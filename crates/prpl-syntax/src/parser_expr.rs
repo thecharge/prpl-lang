@@ -585,12 +585,12 @@ impl Parser<'_> {
             .strip_prefix("0x")
             .or_else(|| clean.strip_prefix("0X"))
         {
-            i64::from_str_radix(hex, 16).unwrap_or(0)
+            u64::from_str_radix(hex, 16).map_or(0, u64::cast_signed)
         } else if let Some(bin) = clean
             .strip_prefix("0b")
             .or_else(|| clean.strip_prefix("0B"))
         {
-            i64::from_str_radix(bin, 2).unwrap_or(0)
+            u64::from_str_radix(bin, 2).map_or(0, u64::cast_signed)
         } else {
             clean.parse::<i64>().unwrap_or(0)
         };

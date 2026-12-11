@@ -190,7 +190,7 @@ print(-q3)
     assert_eq!(lines[23], "1");
     assert_eq!(lines[24], "2");
     assert_eq!(lines[25], "[0, 1, 2]");
-    assert_eq!(lines[26], "-12.0<m*s^-1>");
+    assert_eq!(lines[26], "-12.0 m/s");
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn value_equality_show_and_allocator_edge_cases() {
     assert_eq!(Value::Void, Value::Void);
     assert_ne!(Value::Int(1), Value::Text("1".to_owned()));
 
-    let mut rec = BTreeMap::new();
+    let mut rec = indexmap::IndexMap::new();
     rec.insert("k".to_owned(), Value::Text("v".to_owned()));
     assert_eq!(show_value(&Value::Record(rec)), "{ k: \"v\" }");
 
@@ -315,12 +315,12 @@ fn value_partial_eq_variants() {
         Value::List(vec![Value::Int(1)]),
         Value::List(vec![Value::Int(2)])
     );
-    let mut m1 = BTreeMap::new();
+    let mut m1 = indexmap::IndexMap::new();
     m1.insert("a".to_owned(), Value::Int(1));
-    let mut m2 = BTreeMap::new();
+    let mut m2 = indexmap::IndexMap::new();
     m2.insert("a".to_owned(), Value::Int(2));
     assert_eq!(Value::Record(m1.clone()), Value::Record(m1));
-    assert_ne!(Value::Record(BTreeMap::new()), Value::Record(m2));
+    assert_ne!(Value::Record(indexmap::IndexMap::new()), Value::Record(m2));
     let mut dm = BTreeMap::new();
     dm.insert("m".to_owned(), 1);
     assert_ne!(
@@ -399,12 +399,12 @@ print(s)
     assert_eq!(lines[3], "false");
     assert_eq!(lines[4], "false");
     assert_eq!(lines[5], "-2.5");
-    assert_eq!(lines[6], "6.0<m^2>");
+    assert_eq!(lines[6], "6.0 m^2");
     assert_eq!(lines[7], "7");
     assert_eq!(lines[8], "2.5");
     assert_eq!(lines[9], "3.0");
-    assert_eq!(lines[10], "24");
-    assert_eq!(lines[11], "56");
+    assert_eq!(lines[10], "40");
+    assert_eq!(lines[11], "72");
     assert_eq!(lines[12], "99");
     assert_eq!(lines[13], "hi");
     assert_eq!(lines[14], "ok");

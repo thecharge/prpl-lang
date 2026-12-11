@@ -2,14 +2,14 @@
 //! `test`, `mutate`, and `doc`.
 
 use crate::commands_core::{
-    find_positional, parse_and_check, print_diags, read_and_parse, temp_bin_path,
+    find_flag_value, find_positional, parse_and_check, print_diags, read_and_parse, temp_bin_path,
 };
 use prpl_backend_c11::{compile_c11_to_binary, emit_c11};
 use prpl_backend_smt::prove_program;
 use prpl_pir::PirModule;
 use prpl_test::{
-    SnapshotMode, TestRunConfig, check_doc_drift, generate_docs_from_source, run_mutation_suite,
-    run_test_source, run_type_fuzzer, write_doc_bundle,
+    SnapshotMode, TestRunConfig, TestTier, check_doc_drift, generate_docs_from_source, run_kb_doc,
+    run_mutation_suite, run_test_source, run_type_fuzzer, write_doc_bundle,
 };
 use std::path::Path;
 use std::process::Command;
@@ -37,8 +37,14 @@ pub(crate) fn cmd_test(args: &[String]) -> u8 {
     if fuzz_mode {
         return run_fuzz_cmd(file, &src);
     }
-    if use_vm || show_cov || snap_mode != SnapshotMode::Check {
-        return run_vm_test_cmd(path, file, &src, show_cov, snap_mode);
+    let tier_filter = match find_flag_value(args, "--tier") {
+        Some("unit") => Some(TestTier::Unit),
+        Some("integration") => Some(TestTier::Integration),
+        Some("e2e") => Some(TestTier::E2e),
+        _ => None,
+    };
+    if use_vm || show_cov || snap_mode != SnapshotMode::Check || tier_filter.is_some() {
+        return run_vm_test_cmd(path, file, &src, show_cov, snap_mode, tier_filter);
     }
     run_native_test_cmd(path)
 }
@@ -64,6 +70,7 @@ fn run_vm_test_cmd(
     src: &str,
     show_cov: bool,
     snapshot_mode: SnapshotMode,
+    tier_filter: Option<TestTier>,
 ) -> u8 {
     let base_dir = path
         .parent()
@@ -73,6 +80,8 @@ fn run_vm_test_cmd(
     let cfg = TestRunConfig {
         base_dir,
         snapshot_mode,
+        tier_filter,
+        source_file: Some(path.to_path_buf()),
         ..TestRunConfig::default()
     };
     let rep = run_test_source(file, src, &cfg);
@@ -81,25 +90,54 @@ fn run_vm_test_cmd(
         return 3;
     }
     for c in &rep.cases {
-        if c.passed {
-            println!("PASS {}", c.name);
+        let runs_tag = if c.runs > 1 {
+            format!(" ({} runs)", c.runs)
         } else {
-            eprintln!("FAIL {}\n     {}", c.name, c.error.as_deref().unwrap_or(""));
+            String::new()
+        };
+        let tier_tag = match c.tier {
+            TestTier::Unit => "",
+            TestTier::Integration => " [integration]",
+            TestTier::E2e => " [e2e]",
+        };
+        if c.passed {
+            println!("PASS {}{runs_tag}{tier_tag}", c.name);
+        } else {
+            println!(
+                "FAIL {}{tier_tag}\n     {}",
+                c.name,
+                c.error.as_deref().unwrap_or("")
+            );
         }
     }
     println!(
-        "{} passed, {} failed (tiers: unit {}, integration {}, e2e {})",
+        "{} passed, {} failed, in both memory backends",
         rep.passed_count(),
         rep.failed_count(),
-        rep.unit_count,
-        rep.integration_count,
-        rep.e2e_count
+    );
+    println!(
+        "tiers: unit {}, integration {}, e2e {}",
+        rep.unit_count, rep.integration_count, rep.e2e_count
     );
     if show_cov {
+        #[allow(clippy::cast_precision_loss)]
+        let pct = if rep.coverage.total_lines == 0 {
+            100.0
+        } else {
+            (rep.coverage.covered_lines as f64 * 100.0) / rep.coverage.total_lines as f64
+        };
         println!(
-            "coverage: {}% ({}/{} lines)",
-            rep.coverage.percent, rep.coverage.covered_lines, rep.coverage.total_lines
+            "coverage: {} of {} statements ran ({pct:.1}%)",
+            rep.coverage.covered_lines, rep.coverage.total_lines
         );
+        for (fname, lines) in &rep.coverage.missed_by_file {
+            let line_list = lines
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(", ");
+            println!("{fname}: lines {line_list} never ran");
+        }
     }
     u8::from(rep.failed_count() > 0)
 }
@@ -166,8 +204,9 @@ pub(crate) fn cmd_prove(args: &[String]) -> u8 {
 }
 
 pub(crate) fn cmd_mutate(args: &[String]) -> u8 {
+    let min_score: Option<f64> = find_flag_value(args, "--min").and_then(|v| v.parse::<f64>().ok());
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl mutate <file.prpl>");
+        eprintln!("Usage: prpl mutate [--min <pct>] <file.prpl>");
         return 3;
     };
     let path = Path::new(file);
@@ -181,19 +220,59 @@ pub(crate) fn cmd_mutate(args: &[String]) -> u8 {
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."))
             .to_path_buf(),
+        source_file: Some(path.to_path_buf()),
         ..TestRunConfig::default()
     };
     let rep = run_mutation_suite(file, &src, &cfg);
     if !rep.diagnostics.is_empty() {
-        print_diags(&rep.diagnostics, false);
-        return 3;
+        for d in &rep.diagnostics {
+            if d.code == "E044" {
+                println!("E044: {}", d.message);
+            } else {
+                eprintln!("{d}");
+            }
+        }
+        return if rep.diagnostics.iter().all(|d| d.code == "E044") {
+            1
+        } else {
+            3
+        };
+    }
+    for ex in &rep.excluded {
+        println!(
+            "EXCLUDED {}:{}: {} ({})",
+            ex.file, ex.line, ex.description, ex.reason
+        );
+    }
+    for m in &rep.mutants {
+        if !m.killed {
+            println!(
+                "SURVIVED {}:{}: {}, and every test still passed",
+                m.file, m.line, m.description
+            );
+        }
     }
     let killed = rep.mutants.iter().filter(|m| m.killed).count();
-    println!(
-        "mutate {file}: {killed}/{} killed ({}%)",
-        rep.mutants.len(),
-        rep.kill_score_pct()
-    );
+    let total = rep.mutants.len();
+    #[allow(clippy::cast_precision_loss)]
+    let pct = if total == 0 {
+        100.0
+    } else {
+        (killed as f64 * 100.0) / total as f64
+    };
+    if rep.excluded.is_empty() {
+        println!("mutation score: {killed} of {total} mutants killed ({pct:.1}%)");
+    } else {
+        println!(
+            "mutation score: {killed} of {total} mutants killed ({pct:.1}%), {} excluded with a reason",
+            rep.excluded.len()
+        );
+    }
+    if let Some(min) = min_score
+        && pct < min
+    {
+        return 1;
+    }
     0
 }
 
@@ -210,6 +289,19 @@ pub(crate) fn cmd_doc(args: &[String]) -> u8 {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    if work_dir.join("kb.toml").is_file() {
+        let out = run_kb_doc(file_str, &src, work_dir, check_only);
+        if !out.diagnostics.is_empty() {
+            print_diags(&out.diagnostics, false);
+        }
+        if !out.stdout.is_empty() {
+            print!("{}", out.stdout);
+        }
+        if !out.stderr.is_empty() {
+            eprint!("{}", out.stderr);
+        }
+        return out.exit_code;
+    }
     let bundle = match generate_docs_from_source(file_str, &src, work_dir, readme_mode) {
         Ok(b) => b,
         Err(diags) => {

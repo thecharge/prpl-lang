@@ -51,6 +51,8 @@ pub enum SoundTy {
     MutContainer(String, Box<SoundTy>),
     /// Generic type parameter `T`.
     Generic(String),
+    /// Null literal value (`null`), compatible only with `Optional(T)`.
+    Null,
     /// Error/unknown sentinel.
     Unknown,
 }
@@ -279,7 +281,15 @@ pub fn is_type_compatible(actual: &SoundTy, expected: &SoundTy, is_mut: bool) ->
     if matches!(actual, SoundTy::Data) {
         return matches!(expected, SoundTy::Data);
     }
+    if matches!(actual, SoundTy::Null) {
+        return matches!(expected, SoundTy::Optional(_) | SoundTy::Null);
+    }
     if is_mut {
+        if let (SoundTy::List(a), SoundTy::List(_)) = (actual, expected)
+            && matches!(a.as_ref(), SoundTy::Unknown)
+        {
+            return true;
+        }
         return actual == expected;
     }
     match (actual, expected) {
@@ -297,7 +307,13 @@ pub fn is_type_compatible(actual: &SoundTy, expected: &SoundTy, is_mut: bool) ->
             lo_ok && hi_ok
         }
         (SoundTy::Float(u1), SoundTy::Float(u2)) => u1 == u2,
-        (SoundTy::List(a), SoundTy::List(e)) => is_type_compatible(a, e, false),
+        (a, SoundTy::Optional(inner)) => is_type_compatible(a, inner, false),
+        (SoundTy::List(a), SoundTy::List(e) | SoundTy::Array(e, _)) => {
+            is_type_compatible(a, e, false)
+        }
+        (SoundTy::Array(a, sa), SoundTy::Array(e, se)) => {
+            is_type_compatible(a, e, false) && sa == se
+        }
         (SoundTy::MutContainer(k1, t1), SoundTy::MutContainer(k2, t2)) => {
             // Mutable containers are strictly invariant in T!
             k1 == k2 && t1 == t2
@@ -314,8 +330,8 @@ pub fn is_type_compatible(actual: &SoundTy, expected: &SoundTy, is_mut: bool) ->
                 nominal: enom,
             },
         ) => {
-            if *anom || *enom {
-                return an == en && af == ef;
+            if (*anom || *enom) && an.is_some() && en.is_some() && an != en {
+                return false;
             }
             // Covariant structural width subtyping for immutable records.
             ef.iter().all(|(k, et)| {
@@ -419,18 +435,44 @@ pub fn check_soundness_passes(program: &Program, file: &str) -> Vec<Diagnostic> 
 
 type SoundFnSig = (Vec<(bool, SoundTy)>, SoundTy);
 
+#[derive(Debug, Clone)]
+struct SoundRecordDef {
+    fields: BTreeMap<String, SoundTy>,
+    defaults: BTreeSet<String>,
+    has_tparams: bool,
+    nominal: bool,
+}
+
 struct SoundnessCtx<'a> {
     file: &'a str,
     enums: BTreeMap<String, BTreeSet<String>>,
+    enum_payloads: BTreeMap<(String, String), Vec<SoundTy>>,
+    records: BTreeMap<String, SoundRecordDef>,
     fn_sigs: BTreeMap<String, Vec<SoundFnSig>>,
+    fn_decls: BTreeMap<String, Vec<FnDecl>>,
+    used_std: BTreeSet<String>,
+    current_ret: Option<SoundTy>,
+    handled_err_variants: BTreeMap<String, BTreeSet<String>>,
     diags: Vec<Diagnostic>,
 }
 
 impl<'a> SoundnessCtx<'a> {
+    #[allow(clippy::too_many_lines)]
     fn new(program: &Program, file: &'a str) -> Self {
         let mut enums = BTreeMap::new();
+        let mut enum_payloads = BTreeMap::new();
+        let mut records = BTreeMap::new();
         let mut fn_sigs: BTreeMap<String, Vec<SoundFnSig>> = BTreeMap::new();
+        let mut fn_decls: BTreeMap<String, Vec<FnDecl>> = BTreeMap::new();
+        let mut used_std = BTreeSet::new();
+
+        // Pass 1: collect enums, records, and std imports
         for item in &program.items {
+            if let Item::Use { path, .. } = item
+                && let Some(mod_name) = path.strip_prefix("std/")
+            {
+                used_std.insert(mod_name.to_owned());
+            }
             let inner = match item {
                 Item::Export { item, .. } => item.as_ref(),
                 other => other,
@@ -440,16 +482,78 @@ impl<'a> SoundnessCtx<'a> {
                     ed.name.clone(),
                     ed.variants.iter().map(|v| v.name.clone()).collect(),
                 );
-            } else if let Item::FnDecl(fd) = inner {
+            }
+        }
+
+        // Pass 2: collect enum payloads and record definitions
+        let empty_tp = BTreeSet::new();
+        for item in &program.items {
+            let inner = match item {
+                Item::Export { item, .. } => item.as_ref(),
+                other => other,
+            };
+            if let Item::EnumDecl(ed) = inner {
+                for v in &ed.variants {
+                    let ptys = v
+                        .fields
+                        .iter()
+                        .map(|t| lower_sound_ty_ctx(t, &enums, &records, &empty_tp))
+                        .collect();
+                    enum_payloads.insert((ed.name.clone(), v.name.clone()), ptys);
+                }
+            } else if let Item::TypeDecl(td) = inner
+                && let TypeExpr::Record(fields) = &td.ty
+            {
+                let mut f_map = BTreeMap::new();
+                let mut defaults = BTreeSet::new();
+                let nominal = td
+                    .decorators
+                    .iter()
+                    .any(|d| matches!(d.name.as_str(), "pack" | "align"));
+                for f in fields {
+                    let mut fty = lower_sound_ty_ctx(&f.ty, &enums, &records, &empty_tp);
+                    if f.optional && !matches!(fty, SoundTy::Optional(_)) {
+                        fty = SoundTy::Optional(Box::new(fty));
+                    }
+                    if f.optional || f.default.is_some() || matches!(fty, SoundTy::Optional(_)) {
+                        defaults.insert(f.name.clone());
+                    }
+                    f_map.insert(f.name.clone(), fty);
+                }
+                records.insert(
+                    td.name.clone(),
+                    SoundRecordDef {
+                        fields: f_map,
+                        defaults,
+                        has_tparams: !td.tparams.is_empty(),
+                        nominal,
+                    },
+                );
+            }
+        }
+
+        // Pass 3: collect function signatures and declarations
+        for item in &program.items {
+            let inner = match item {
+                Item::Export { item, .. } => item.as_ref(),
+                other => other,
+            };
+            if let Item::FnDecl(fd) = inner {
+                let tp_set: BTreeSet<String> = fd.tparams.iter().map(|t| t.name.clone()).collect();
                 let params = fd
                     .params
                     .iter()
-                    .map(|p| (p.is_mut, lower_sound_ty(&p.ty, &enums)))
+                    .map(|p| {
+                        (
+                            p.is_mut,
+                            lower_sound_ty_ctx(&p.ty, &enums, &records, &tp_set),
+                        )
+                    })
                     .collect();
                 let ret = fd.ret.as_ref().map_or(SoundTy::Void, |r| {
-                    let ok = lower_sound_ty(&r.ok_ty, &enums);
+                    let ok = lower_sound_ty_ctx(&r.ok_ty, &enums, &records, &tp_set);
                     if let Some(err) = &r.err_ty {
-                        SoundTy::Result(Box::new(ok), format!("{err:?}"))
+                        SoundTy::Result(Box::new(ok), type_expr_short_name(err))
                     } else {
                         ok
                     }
@@ -458,12 +562,23 @@ impl<'a> SoundnessCtx<'a> {
                     .entry(fd.name.clone())
                     .or_default()
                     .push((params, ret));
+                fn_decls
+                    .entry(fd.name.clone())
+                    .or_default()
+                    .push(fd.clone());
             }
         }
+
         Self {
             file,
             enums,
+            enum_payloads,
+            records,
             fn_sigs,
+            fn_decls,
+            used_std,
+            current_ret: None,
+            handled_err_variants: BTreeMap::new(),
             diags: Vec::new(),
         }
     }
@@ -495,14 +610,30 @@ impl<'a> SoundnessCtx<'a> {
     }
 
     fn check_fn(&mut self, fd: &FnDecl) {
+        let tp_set: BTreeSet<String> = fd.tparams.iter().map(|t| t.name.clone()).collect();
         let mut env = BTreeMap::new();
         for p in &fd.params {
             if let Pattern::Ident(name) = &p.pat {
-                env.insert(name.clone(), lower_sound_ty(&p.ty, &self.enums));
+                env.insert(
+                    name.clone(),
+                    lower_sound_ty_ctx(&p.ty, &self.enums, &self.records, &tp_set),
+                );
             }
         }
+        let ret_ty = fd.ret.as_ref().map_or(SoundTy::Void, |r| {
+            let ok = lower_sound_ty_ctx(&r.ok_ty, &self.enums, &self.records, &tp_set);
+            if let Some(err) = &r.err_ty {
+                SoundTy::Result(Box::new(ok), type_expr_short_name(err))
+            } else {
+                ok
+            }
+        });
+        let prev_ret = self.current_ret.replace(ret_ty);
+        let prev_handled = std::mem::take(&mut self.handled_err_variants);
         self.check_block(&fd.body, &mut env, false, None);
         self.check_enum_exhaustiveness(&fd.body, &env);
+        self.handled_err_variants = prev_handled;
+        self.current_ret = prev_ret;
     }
 
     fn check_block(
@@ -517,6 +648,7 @@ impl<'a> SoundnessCtx<'a> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn check_stmt(
         &mut self,
         stmt: &Stmt,
@@ -581,8 +713,35 @@ impl<'a> SoundnessCtx<'a> {
             | Stmt::Defer { expr, .. } => {
                 let _ = self.infer_expr(expr, env, allow_any, cap_outer);
             }
-            Stmt::Return { value: Some(v), .. }
-            | Stmt::Exit {
+            Stmt::Return {
+                value: Some(v),
+                line,
+            } => {
+                let got = self.infer_expr(v, env, allow_any, cap_outer);
+                if let Some(expected) = &self.current_ret {
+                    let exp_ok = match expected {
+                        SoundTy::Result(ok, _) => ok.as_ref(),
+                        other => other,
+                    };
+                    if let (SoundTy::Float(u1), SoundTy::Float(u2)) = (&got, exp_ok)
+                        && u1 != u2
+                    {
+                        self.diags.push(Diagnostic::error(
+                            "E012",
+                            self.file,
+                            *line,
+                            format!(
+                                "return unit '{}' does not match declared '{}'",
+                                u1.format_canonical(),
+                                u2.format_canonical()
+                            ),
+                            "Both sides must have the same unit.",
+                            "Convert the value to the declared unit before returning.",
+                        ));
+                    }
+                }
+            }
+            Stmt::Exit {
                 message: Some(v), ..
             } => {
                 let _ = self.infer_expr(v, env, allow_any, cap_outer);
@@ -596,7 +755,7 @@ impl<'a> SoundnessCtx<'a> {
         cond: &Expr,
         then_block: &Block,
         else_branch: Option<&ElseBranch>,
-        env: &BTreeMap<String, SoundTy>,
+        env: &mut BTreeMap<String, SoundTy>,
         allow_any: bool,
         cap_outer: Option<&BTreeSet<String>>,
     ) {
@@ -613,6 +772,35 @@ impl<'a> SoundnessCtx<'a> {
             then_env.insert(name.clone(), named_scalar_ty(&path[0], &self.enums));
         }
         self.check_block(then_block, &mut then_env, allow_any, cap_outer);
+        let then_exits = then_block
+            .stmts
+            .iter()
+            .any(|s| matches!(s, Stmt::Return { .. } | Stmt::Exit { .. }));
+        if then_exits
+            && let Expr::Is { expr, target, .. } = cond
+            && let Expr::Ident { name, .. } = expr.as_ref()
+            && let Some(cur_ty) = env.get(name).cloned()
+        {
+            match (target, cur_ty) {
+                (IsTarget::Null, SoundTy::Optional(inner)) => {
+                    env.insert(name.clone(), *inner);
+                }
+                (IsTarget::Named { path, .. }, SoundTy::Result(inner, err_name)) => {
+                    if path.len() == 1 {
+                        env.insert(name.clone(), *inner);
+                    } else if path.len() == 2 && path[0] == err_name {
+                        let handled = self.handled_err_variants.entry(name.clone()).or_default();
+                        handled.insert(path[1].clone());
+                        if let Some(all_variants) = self.enums.get(&err_name)
+                            && all_variants.is_subset(handled)
+                        {
+                            env.insert(name.clone(), *inner);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         if let Some(eb) = else_branch {
             let mut else_env = env.clone();
             match eb {
@@ -637,8 +825,34 @@ impl<'a> SoundnessCtx<'a> {
         cap_outer: Option<&BTreeSet<String>>,
     ) {
         let actual = self.infer_expr(value, env, allow_any, cap_outer);
-        let declared = ty.map(|t| lower_sound_ty(t, &self.enums));
+        let empty_tp = BTreeSet::new();
+        let declared = ty.map(|t| lower_sound_ty_ctx(t, &self.enums, &self.records, &empty_tp));
         if let Some(exp) = &declared {
+            // Static multi-dimensional array literal shape check (S-TYP-35)
+            if let SoundTy::Array(_, exp_shape) = exp
+                && let Some(lit_dims) = infer_list_literal_shape(value)
+                && !shape_matches_dims(exp_shape, &lit_dims)
+            {
+                self.diags.push(Diagnostic::error(
+                    "E005",
+                    self.file,
+                    line,
+                    "array literal shape does not match declared array dimensions",
+                    "Every fixed axis length must match the declared shape.",
+                    "Adjust the literal elements or declared array shape.",
+                ));
+            }
+            let is_int_range_check =
+                matches!((&actual, exp), (SoundTy::Int(_, _), SoundTy::Int(_, _)));
+            let is_literal_mut_list = is_mut
+                && matches!(
+                    (&actual, exp),
+                    (SoundTy::List(a), SoundTy::List(e))
+                        if matches!((a.as_ref(), e.as_ref()), (SoundTy::Int(_, _), SoundTy::Int(_, _)))
+                );
+            let is_array_literal =
+                matches!(exp, SoundTy::Array(_, _)) && matches!(actual, SoundTy::List(_));
+            let is_record_with_defaults = check_record_literal_compat(&actual, exp, &self.records);
             if matches!(actual, SoundTy::Result(_, _)) && !matches!(exp, SoundTy::Result(_, _)) {
                 self.diags.push(Diagnostic::error(
                     "E006",
@@ -648,7 +862,12 @@ impl<'a> SoundnessCtx<'a> {
                     "A T or E value must be handled before use.",
                     "Handle the error with or return, or default, or if x is.",
                 ));
-            } else if !is_type_compatible(&actual, exp, is_mut) {
+            } else if !is_int_range_check
+                && !is_literal_mut_list
+                && !is_array_literal
+                && !is_record_with_defaults
+                && !is_type_compatible(&actual, exp, is_mut)
+            {
                 self.diags.push(Diagnostic::error(
                     "E005",
                     self.file,
@@ -664,6 +883,7 @@ impl<'a> SoundnessCtx<'a> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn infer_expr(
         &mut self,
         expr: &Expr,
@@ -681,19 +901,279 @@ impl<'a> SoundnessCtx<'a> {
                 SoundTy::Float(dim)
             }
             Expr::Bool { .. } => SoundTy::Bool,
+            Expr::Null { .. } => SoundTy::Null,
             Expr::Str { .. } => SoundTy::Text,
             Expr::Ident { name, .. } => env.get(name).cloned().unwrap_or(SoundTy::Unknown),
+            Expr::Unary { op, expr, line } => {
+                let inner = self.infer_expr(expr, env, allow_any, cap_outer);
+                match op {
+                    prpl_syntax::ast::UnaryOp::Not => SoundTy::Bool,
+                    prpl_syntax::ast::UnaryOp::Neg => {
+                        if !matches!(
+                            inner,
+                            SoundTy::Int(_, _)
+                                | SoundTy::Float(_)
+                                | SoundTy::Generic(_)
+                                | SoundTy::Unknown
+                        ) {
+                            self.diags.push(Diagnostic::error(
+                                "E005",
+                                self.file,
+                                *line,
+                                "unary minus requires a number",
+                                "Only int or float values can be negated.",
+                                "Use a numeric value with `-`.",
+                            ));
+                            return SoundTy::Unknown;
+                        }
+                        inner
+                    }
+                }
+            }
+            Expr::List { items, line } => {
+                let mut elem_ty = SoundTy::Unknown;
+                for (is_spread, item) in items {
+                    let raw_t = self.infer_expr(item, env, allow_any, cap_outer);
+                    let t = if *is_spread {
+                        match raw_t {
+                            SoundTy::List(inner) | SoundTy::Array(inner, _) => *inner,
+                            other => other,
+                        }
+                    } else {
+                        raw_t
+                    };
+                    let t = match t {
+                        SoundTy::Int(_, _) => SoundTy::Int(None, None),
+                        other => other,
+                    };
+                    if elem_ty == SoundTy::Unknown {
+                        elem_ty = t;
+                    } else if t != SoundTy::Unknown
+                        && !matches!((&elem_ty, &t), (SoundTy::Int(_, _), SoundTy::Int(_, _)))
+                        && !is_type_compatible(&t, &elem_ty, false)
+                        && !is_type_compatible(&elem_ty, &t, false)
+                    {
+                        self.diags.push(Diagnostic::error(
+                            "E005",
+                            self.file,
+                            *line,
+                            "list elements must have the same type",
+                            "Every item in a PRPL list shares one element type.",
+                            "Keep all list items the same type.",
+                        ));
+                    }
+                }
+                SoundTy::List(Box::new(elem_ty))
+            }
+            Expr::Record { fields, .. } => {
+                let mut map = BTreeMap::new();
+                let mut has_spread = false;
+                for f in fields {
+                    match f {
+                        prpl_syntax::ast::RecordFieldInit::Spread(e) => {
+                            has_spread = true;
+                            let _ = self.infer_expr(e, env, allow_any, cap_outer);
+                        }
+                        prpl_syntax::ast::RecordFieldInit::Field { name, value } => {
+                            let ft = self.infer_expr(value, env, allow_any, cap_outer);
+                            map.insert(name.clone(), ft);
+                        }
+                    }
+                }
+                if has_spread {
+                    SoundTy::Unknown
+                } else {
+                    SoundTy::Record {
+                        name: None,
+                        fields: map,
+                        nominal: false,
+                    }
+                }
+            }
+            Expr::Field { value, field, line } => {
+                if let Expr::Ident { name: mod_name, .. } = value.as_ref()
+                    && self.used_std.contains(mod_name)
+                    && !std_module_has_member(mod_name, field)
+                {
+                    self.diags.push(Diagnostic::error(
+                        "E002",
+                        self.file,
+                        *line,
+                        format!("{mod_name}.{field} is not defined"),
+                        format!("The standard module std/{mod_name} has no export named {field}."),
+                        format!("Check the exported names of std/{mod_name}."),
+                    ));
+                    return SoundTy::Unknown;
+                }
+                let base_ty = self.infer_expr(value, env, allow_any, cap_outer);
+                if matches!(base_ty, SoundTy::Result(_, _)) {
+                    self.diags.push(Diagnostic::error(
+                        "E006",
+                        self.file,
+                        *line,
+                        "fallible result used without or or is",
+                        "A T or E value must be handled before reading fields.",
+                        "Handle the error with or return, or default, or if x is.",
+                    ));
+                    return SoundTy::Unknown;
+                }
+                if let SoundTy::Record { fields, .. } = base_ty {
+                    return fields.get(field).cloned().unwrap_or(SoundTy::Unknown);
+                }
+                SoundTy::Unknown
+            }
+            Expr::Index {
+                value,
+                indices,
+                line,
+            } => {
+                let base_ty = self.infer_expr(value, env, allow_any, cap_outer);
+                for (axis, idx) in indices.iter().enumerate() {
+                    if let prpl_syntax::ast::IndexItem::Single(idx_expr) = idx {
+                        let _ = self.infer_expr(idx_expr, env, allow_any, cap_outer);
+                        if let SoundTy::Array(_, ref shape) = base_ty
+                            && let Expr::Int { value: iv, .. } = idx_expr
+                            && let Some(ShapeDim::Fixed(dim_len)) = shape.dims.get(axis)
+                            && (*iv < 0 || usize::try_from(*iv).is_ok_and(|u| u >= *dim_len))
+                        {
+                            self.diags.push(Diagnostic::error(
+                                "E005",
+                                self.file,
+                                *line,
+                                format!(
+                                    "axis {axis} index {iv} is out of bounds for size {dim_len}"
+                                ),
+                                "Array dimensions are statically checked against constant indices.",
+                                format!(
+                                    "Use an index between 0 and {}.",
+                                    dim_len.saturating_sub(1)
+                                ),
+                            ));
+                        }
+                    }
+                }
+                let has_slice = indices
+                    .iter()
+                    .any(|idx| matches!(idx, prpl_syntax::ast::IndexItem::Slice { .. }));
+                match base_ty {
+                    SoundTy::List(elem) => {
+                        if has_slice {
+                            SoundTy::List(elem)
+                        } else {
+                            *elem
+                        }
+                    }
+                    SoundTy::Array(elem, shape) => {
+                        if has_slice {
+                            let rem_dims: Vec<ShapeDim> = indices
+                                .iter()
+                                .enumerate()
+                                .filter_map(|(axis, idx)| {
+                                    if matches!(idx, prpl_syntax::ast::IndexItem::Slice { .. }) {
+                                        shape.dims.get(axis).cloned()
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .collect();
+                            SoundTy::Array(elem, ArrayShape { dims: rem_dims })
+                        } else {
+                            *elem
+                        }
+                    }
+                    _ => SoundTy::Unknown,
+                }
+            }
+            Expr::Pipe { left, right, line } => {
+                let left_ty = self.infer_expr(left, env, allow_any, cap_outer);
+                if let Expr::Call { callee, args, .. } = right.as_ref()
+                    && let Expr::Ident { name, .. } = callee.as_ref()
+                    && name == "filter"
+                    && let Some((_, Expr::Lambda { params, body, .. })) = args.first()
+                {
+                    let mut lam_env = env.clone();
+                    let elem_ty = match &left_ty {
+                        SoundTy::List(e) => e.as_ref().clone(),
+                        _ => SoundTy::Unknown,
+                    };
+                    if let Some((Pattern::Ident(pname), _)) = params.first() {
+                        lam_env.insert(pname.clone(), elem_ty);
+                    }
+                    let pred_ty = match body {
+                        prpl_syntax::ast::LambdaBody::Expr(e) => {
+                            self.infer_expr(e, &lam_env, allow_any, cap_outer)
+                        }
+                        prpl_syntax::ast::LambdaBody::Block(_) => SoundTy::Unknown,
+                    };
+                    if pred_ty != SoundTy::Unknown && pred_ty != SoundTy::Bool {
+                        self.diags.push(Diagnostic::error(
+                            "E005",
+                            self.file,
+                            *line,
+                            "filter predicate must return bool",
+                            "filter keeps items where the predicate returns true.",
+                            "Return a bool comparison from the filter lambda.",
+                        ));
+                    }
+                    return left_ty;
+                }
+                self.infer_expr(right, env, allow_any, cap_outer)
+            }
             Expr::As { expr, ty, .. } => {
                 let _ = self.infer_expr(expr, env, allow_any, cap_outer);
+                let empty_tp = BTreeSet::new();
                 SoundTy::Result(
-                    Box::new(lower_sound_ty(ty, &self.enums)),
+                    Box::new(lower_sound_ty_ctx(
+                        ty,
+                        &self.enums,
+                        &self.records,
+                        &empty_tp,
+                    )),
                     "ValidationError".to_owned(),
                 )
             }
-            Expr::Or { left, .. } => match self.infer_expr(left, env, allow_any, cap_outer) {
-                SoundTy::Result(ok, _) | SoundTy::Optional(ok) => *ok,
-                other => other,
-            },
+            Expr::Or { left, action, line } => {
+                let left_ty = self.infer_expr(left, env, allow_any, cap_outer);
+                let base = match &left_ty {
+                    SoundTy::Result(ok, err_name) => {
+                        if let prpl_syntax::ast::OrAction::Default(_) = action
+                            && self.enums.contains_key(err_name)
+                        {
+                            self.diags.push(Diagnostic::warning(
+                                "W001",
+                                self.file,
+                                *line,
+                                format!("the default after `or` hides the error {err_name}"),
+                                "A typed error says what went wrong. A default throws that away.",
+                                "Check it with `is`, or use `or return` to pass it on.",
+                            ));
+                        }
+                        ok.as_ref().clone()
+                    }
+                    SoundTy::Optional(ok) => ok.as_ref().clone(),
+                    other => other.clone(),
+                };
+                if let prpl_syntax::ast::OrAction::Default(def) = action {
+                    let def_ty = self.infer_expr(def, env, allow_any, cap_outer);
+                    let both_ints =
+                        matches!((&def_ty, &base), (SoundTy::Int(_, _), SoundTy::Int(_, _)));
+                    if base != SoundTy::Unknown
+                        && def_ty != SoundTy::Unknown
+                        && !both_ints
+                        && !is_type_compatible(&def_ty, &base, false)
+                    {
+                        self.diags.push(Diagnostic::error(
+                            "E005",
+                            self.file,
+                            *line,
+                            "default value after `or` has incompatible type",
+                            "Both sides of `or` give one value, so they need one type.",
+                            "Use a default of the same type.",
+                        ));
+                    }
+                }
+                base
+            }
             Expr::Binary {
                 op,
                 left,
@@ -721,7 +1201,11 @@ impl<'a> SoundnessCtx<'a> {
                     cap_outer.cloned()
                 };
                 self.check_block(body, &mut inner_env, allow_any, next_cap.as_ref());
-                SoundTy::Void
+                if body.stmts.iter().any(|s| matches!(s, Stmt::Yield { .. })) {
+                    SoundTy::List(Box::new(SoundTy::Unknown))
+                } else {
+                    SoundTy::Void
+                }
             }
             _ => SoundTy::Unknown,
         }
@@ -740,7 +1224,11 @@ impl<'a> SoundnessCtx<'a> {
     ) -> SoundTy {
         let lt = self.infer_expr(left, env, allow_any, cap_outer);
         let rt = self.infer_expr(right, env, allow_any, cap_outer);
-        if matches!(lt, SoundTy::Optional(_)) || matches!(rt, SoundTy::Optional(_)) {
+        let is_null_cmp = matches!(op, BinOp::Eq | BinOp::Ne)
+            && (matches!(lt, SoundTy::Null) || matches!(rt, SoundTy::Null));
+        if !is_null_cmp
+            && (matches!(lt, SoundTy::Optional(_)) || matches!(rt, SoundTy::Optional(_)))
+        {
             self.diags.push(Diagnostic::error(
                 "E005",
                 self.file,
@@ -792,6 +1280,24 @@ impl<'a> SoundnessCtx<'a> {
                 }
             }
         }
+        if matches!(
+            op,
+            BinOp::Eq
+                | BinOp::Ne
+                | BinOp::Lt
+                | BinOp::Le
+                | BinOp::Gt
+                | BinOp::Ge
+                | BinOp::And
+                | BinOp::Or
+        ) {
+            return SoundTy::Bool;
+        }
+        if matches!(op, BinOp::Mul | BinOp::Div | BinOp::Pow)
+            && (matches!(lt, SoundTy::Unknown) || matches!(rt, SoundTy::Unknown))
+        {
+            return SoundTy::Unknown;
+        }
         lt
     }
 
@@ -837,6 +1343,7 @@ impl<'a> SoundnessCtx<'a> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn infer_call(
         &mut self,
         callee: &Expr,
@@ -850,6 +1357,84 @@ impl<'a> SoundnessCtx<'a> {
             .iter()
             .map(|(_, a)| self.infer_expr(a, env, allow_any, cap_outer))
             .collect();
+        if let Expr::Field { value, field, .. } = callee {
+            if let Expr::Ident { name: mod_name, .. } = value.as_ref() {
+                if self.used_std.contains(mod_name) && !std_module_has_member(mod_name, field) {
+                    self.diags.push(Diagnostic::error(
+                        "E002",
+                        self.file,
+                        line,
+                        format!("{mod_name}.{field} is not defined"),
+                        format!("The standard module std/{mod_name} has no export named {field}."),
+                        format!("Check the exported names of std/{mod_name}."),
+                    ));
+                    return SoundTy::Unknown;
+                }
+                if let Some(payload_tys) = self
+                    .enum_payloads
+                    .get(&(mod_name.clone(), field.clone()))
+                    .cloned()
+                {
+                    for (exp_ty, arg_ty) in payload_tys.iter().zip(arg_tys.iter()) {
+                        if !is_type_compatible(arg_ty, exp_ty, false) {
+                            self.diags.push(Diagnostic::error(
+                                "E005",
+                                self.file,
+                                line,
+                                format!("wrong payload type for {mod_name}.{field}"),
+                                "Enum variant payload arguments must match the declared types.",
+                                "Pass a value of the declared payload type.",
+                            ));
+                        }
+                    }
+                    return SoundTy::Enum(mod_name.clone());
+                }
+                match (mod_name.as_str(), field.as_str()) {
+                    ("board", "put") => {
+                        if let (Some(SoundTy::MutContainer(k, elem)), Some(val_ty)) =
+                            (arg_tys.first(), arg_tys.get(2))
+                            && k == "Board"
+                            && !is_type_compatible(val_ty, elem, false)
+                        {
+                            self.diags.push(Diagnostic::error(
+                                "E005",
+                                self.file,
+                                line,
+                                "board.put value does not match Board element type",
+                                "A Board<T> only accepts values of type T.",
+                                "Store a value matching the Board element type.",
+                            ));
+                        }
+                        return SoundTy::Void;
+                    }
+                    ("queue", "pop") => {
+                        if let Some(SoundTy::MutContainer(k, elem)) = arg_tys.first()
+                            && k == "Ring"
+                        {
+                            return SoundTy::Optional(elem.clone());
+                        }
+                        return SoundTy::Unknown;
+                    }
+                    ("http", "get" | "post" | "put" | "delete" | "request") => {
+                        return SoundTy::Result(Box::new(SoundTy::Unknown), "HttpError".to_owned());
+                    }
+                    ("db", "query" | "query_with") => {
+                        return SoundTy::Result(
+                            Box::new(SoundTy::List(Box::new(SoundTy::Unknown))),
+                            "DbError".to_owned(),
+                        );
+                    }
+                    ("mem", "limit") => {
+                        return SoundTy::Result(
+                            Box::new(SoundTy::Unknown),
+                            "MemoryError".to_owned(),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            return SoundTy::Unknown;
+        }
         let Expr::Ident { name, .. } = callee else {
             return SoundTy::Unknown;
         };
@@ -867,43 +1452,129 @@ impl<'a> SoundnessCtx<'a> {
         if name == "read" {
             return SoundTy::Data;
         }
-        if let Some(sigs) = self.fn_sigs.get(name).cloned()
-            && let Some((params, ret)) = sigs.first()
+        if name == "matmul"
+            && let (Some(SoundTy::Array(el, sa)), Some(SoundTy::Array(_, sb))) =
+                (arg_tys.first(), arg_tys.get(1))
+            && sa.dims.len() == 2
+            && sb.dims.len() == 2
         {
-            for ((is_mut, exp_ty), (arg_ty, (_, arg_expr))) in
-                params.iter().zip(arg_tys.iter().zip(args))
-            {
-                if *is_mut
-                    && let Expr::Ident { name: aname, .. } = arg_expr
-                    && let Some(outer) = cap_outer
-                    && outer.contains(aname)
-                {
-                    self.diags.push(Diagnostic::error(
-                        "E004",
-                        self.file,
-                        line,
-                        format!("cap loop cannot pass outer '{aname}' as mut"),
-                        "Concurrent cap iterations cannot pass outside bindings as mut.",
-                        "Copy the value or collect results with yield.",
-                    ));
-                }
-                if !is_type_compatible(arg_ty, exp_ty, *is_mut) {
+            if sa.dims[1] != sb.dims[0] {
+                self.diags.push(Diagnostic::error(
+                    "E005",
+                    self.file,
+                    line,
+                    "matmul inner array dimensions do not match",
+                    "Matrix multiplication requires (M, K) x (K, N).",
+                    "Transpose or reshape one of the matrices so inner dimensions match.",
+                ));
+            }
+            return SoundTy::Array(
+                el.clone(),
+                ArrayShape {
+                    dims: vec![sa.dims[0].clone(), sb.dims[1].clone()],
+                },
+            );
+        }
+        if let Some(sigs) = self.fn_sigs.get(name).cloned()
+            && let Some(decls) = self.fn_decls.get(name).cloned()
+        {
+            let has_spread = args.iter().any(|(sp, _)| *sp);
+            if !has_spread {
+                let arity_ok = decls.iter().any(|d| {
+                    let min_args = d
+                        .params
+                        .iter()
+                        .filter(|p| p.default.is_none() && !p.optional && !p.is_rest)
+                        .count();
+                    let has_rest = d.params.iter().any(|p| p.is_rest);
+                    args.len() >= min_args && (has_rest || args.len() <= d.params.len())
+                });
+                if !arity_ok {
                     self.diags.push(Diagnostic::error(
                         "E005",
                         self.file,
                         line,
-                        format!("argument type mismatch in call to '{name}'"),
-                        "Value violates parameter type, Data boundary, or mut invariance.",
-                        "Pass a value matching the parameter type.",
+                        format!("wrong number of arguments in call to '{name}'"),
+                        "The call passes a different number of arguments than declared.",
+                        "Pass the declared number of arguments.",
                     ));
+                    return SoundTy::Unknown;
                 }
             }
-            return ret.clone();
+            // Select matching overload when multiple overloads exist
+            let chosen_idx = if sigs.len() > 1 {
+                sigs.iter()
+                    .position(|(params, _)| {
+                        let mut s = BTreeMap::new();
+                        params
+                            .iter()
+                            .zip(arg_tys.iter())
+                            .all(|((is_mut, exp), arg)| {
+                                unify_generic(exp, arg, &mut s);
+                                let res = substitute_sound_ty(exp, &s);
+                                is_type_compatible(arg, &res, *is_mut)
+                            })
+                    })
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            if let Some(((params, ret), decl)) = sigs.get(chosen_idx).zip(decls.get(chosen_idx)) {
+                let mut subst: BTreeMap<String, SoundTy> = BTreeMap::new();
+                for ((is_mut, exp_ty), (arg_ty, (_, arg_expr))) in
+                    params.iter().zip(arg_tys.iter().zip(args))
+                {
+                    if *is_mut
+                        && let Expr::Ident { name: aname, .. } = arg_expr
+                        && let Some(outer) = cap_outer
+                        && outer.contains(aname)
+                    {
+                        self.diags.push(Diagnostic::error(
+                            "E004",
+                            self.file,
+                            line,
+                            format!("cap loop cannot pass outer '{aname}' as mut"),
+                            "Concurrent cap iterations cannot pass outside bindings as mut.",
+                            "Copy the value or collect results with yield.",
+                        ));
+                    }
+                    unify_generic(exp_ty, arg_ty, &mut subst);
+                    let resolved_exp = substitute_sound_ty(exp_ty, &subst);
+                    let rest_compat = matches!(&resolved_exp, SoundTy::List(inner) if is_type_compatible(arg_ty, inner, false));
+                    if !is_type_compatible(arg_ty, &resolved_exp, *is_mut) && !rest_compat {
+                        self.diags.push(Diagnostic::error(
+                            "E005",
+                            self.file,
+                            line,
+                            format!("argument type mismatch in call to '{name}'"),
+                            "Value violates parameter type, Data boundary, or mut invariance.",
+                            "Pass a value matching the parameter type.",
+                        ));
+                    }
+                }
+                // If generic function instantiated with concrete types, check body with concrete bindings!
+                if !decl.tparams.is_empty() && !subst.is_empty() {
+                    let mut inst_env = BTreeMap::new();
+                    for (p, (_, pty)) in decl.params.iter().zip(params.iter()) {
+                        if let Pattern::Ident(pname) = &p.pat {
+                            inst_env.insert(pname.clone(), substitute_sound_ty(pty, &subst));
+                        }
+                    }
+                    let prev_ret = self.current_ret.replace(substitute_sound_ty(ret, &subst));
+                    self.check_block(&decl.body, &mut inst_env, allow_any, None);
+                    self.current_ret = prev_ret;
+                }
+                return substitute_sound_ty(ret, &subst);
+            }
         }
         SoundTy::Unknown
     }
 
     fn check_enum_exhaustiveness(&mut self, block: &Block, env: &BTreeMap<String, SoundTy>) {
+        // If the block ends with a fallback return statement, remaining variants are handled.
+        if matches!(block.stmts.last(), Some(Stmt::Return { .. })) {
+            return;
+        }
         // Group top-level `if x is Enum.Variant` checks on enum variables.
         let mut handled: BTreeMap<(String, String), (usize, BTreeSet<String>)> = BTreeMap::new();
         for stmt in &block.stmts {
@@ -973,10 +1644,19 @@ fn collect_enum_is_arms(
     }
 }
 
-fn lower_sound_ty(te: &TypeExpr, enums: &BTreeMap<String, BTreeSet<String>>) -> SoundTy {
+#[allow(clippy::too_many_lines)]
+fn lower_sound_ty_ctx(
+    te: &TypeExpr,
+    enums: &BTreeMap<String, BTreeSet<String>>,
+    records: &BTreeMap<String, SoundRecordDef>,
+    tparams: &BTreeSet<String>,
+) -> SoundTy {
     match te {
         TypeExpr::Limits { base, lo, hi, .. } => {
-            if matches!(lower_sound_ty(base, enums), SoundTy::Int(_, _)) {
+            if matches!(
+                lower_sound_ty_ctx(base, enums, records, tparams),
+                SoundTy::Int(_, _)
+            ) {
                 let lo_v = match lo {
                     Some(LimitBound::Int(v)) => Some(*v),
                     _ => None,
@@ -987,11 +1667,15 @@ fn lower_sound_ty(te: &TypeExpr, enums: &BTreeMap<String, BTreeSet<String>>) -> 
                 };
                 SoundTy::Int(lo_v, hi_v)
             } else {
-                lower_sound_ty(base, enums)
+                lower_sound_ty_ctx(base, enums, records, tparams)
             }
         }
-        TypeExpr::Optional(inner) => SoundTy::Optional(Box::new(lower_sound_ty(inner, enums))),
-        TypeExpr::List(inner) => SoundTy::List(Box::new(lower_sound_ty(inner, enums))),
+        TypeExpr::Optional(inner) => {
+            SoundTy::Optional(Box::new(lower_sound_ty_ctx(inner, enums, records, tparams)))
+        }
+        TypeExpr::List(inner) => {
+            SoundTy::List(Box::new(lower_sound_ty_ctx(inner, enums, records, tparams)))
+        }
         TypeExpr::Array { elem, dims } => {
             let sdims = dims
                 .iter()
@@ -1001,14 +1685,19 @@ fn lower_sound_ty(te: &TypeExpr, enums: &BTreeMap<String, BTreeSet<String>>) -> 
                 })
                 .collect();
             SoundTy::Array(
-                Box::new(lower_sound_ty(elem, enums)),
+                Box::new(lower_sound_ty_ctx(elem, enums, records, tparams)),
                 ArrayShape { dims: sdims },
             )
         }
         TypeExpr::Record(fields) => {
             let map = fields
                 .iter()
-                .map(|f| (f.name.clone(), lower_sound_ty(&f.ty, enums)))
+                .map(|f| {
+                    (
+                        f.name.clone(),
+                        lower_sound_ty_ctx(&f.ty, enums, records, tparams),
+                    )
+                })
                 .collect();
             SoundTy::Record {
                 name: None,
@@ -1018,10 +1707,16 @@ fn lower_sound_ty(te: &TypeExpr, enums: &BTreeMap<String, BTreeSet<String>>) -> 
         }
         TypeExpr::Named { path, args } => {
             let name = path.last().map_or("", String::as_str);
+            if tparams.contains(name) {
+                return SoundTy::Generic(name.to_owned());
+            }
             if matches!(name, "Ring" | "Board" | "Map" | "Set" | "Buf")
                 && let Some(TypeArg::Type(t)) = args.first()
             {
-                return SoundTy::MutContainer(name.to_owned(), Box::new(lower_sound_ty(t, enums)));
+                return SoundTy::MutContainer(
+                    name.to_owned(),
+                    Box::new(lower_sound_ty_ctx(t, enums, records, tparams)),
+                );
             }
             if matches!(name, "float" | "f64" | "f32" | "f16" | "bf16") {
                 let dim = args
@@ -1033,9 +1728,202 @@ fn lower_sound_ty(te: &TypeExpr, enums: &BTreeMap<String, BTreeSet<String>>) -> 
                     .unwrap_or_default();
                 return SoundTy::Float(dim);
             }
+            if let Some(rec) = records.get(name) {
+                let full_name = if args.is_empty() {
+                    name.to_owned()
+                } else {
+                    let arg_s: Vec<String> = args
+                        .iter()
+                        .map(|a| match a {
+                            TypeArg::Type(t) => type_expr_short_name(t),
+                            TypeArg::Unit(u) => u.clone(),
+                            TypeArg::Int(n) => n.to_string(),
+                            TypeArg::Float(f) => f.to_string(),
+                            TypeArg::Text(s) => format!("\"{s}\""),
+                        })
+                        .collect();
+                    format!("{name}<{}>", arg_s.join(","))
+                };
+                return SoundTy::Record {
+                    name: Some(full_name),
+                    fields: rec.fields.clone(),
+                    nominal: rec.nominal || rec.has_tparams || !args.is_empty(),
+                };
+            }
             named_scalar_ty(name, enums)
         }
         _ => SoundTy::Unknown,
+    }
+}
+
+fn type_expr_short_name(te: &TypeExpr) -> String {
+    match te {
+        TypeExpr::Named { path, .. } => path.join("."),
+        other => format!("{other:?}"),
+    }
+}
+
+fn infer_list_literal_shape(expr: &Expr) -> Option<Vec<usize>> {
+    let Expr::List { items, .. } = expr else {
+        return None;
+    };
+    let mut dims = vec![items.len()];
+    if let Some((_, first)) = items.first()
+        && let Some(sub) = infer_list_literal_shape(first)
+    {
+        dims.extend(sub);
+    }
+    Some(dims)
+}
+
+fn shape_matches_dims(shape: &ArrayShape, dims: &[usize]) -> bool {
+    if shape.dims.len() != dims.len() {
+        return false;
+    }
+    shape
+        .dims
+        .iter()
+        .zip(dims.iter())
+        .all(|(sd, &actual)| match sd {
+            ShapeDim::Fixed(exp) => *exp == actual,
+            ShapeDim::Named(_) => true,
+        })
+}
+
+fn check_record_literal_compat(
+    actual: &SoundTy,
+    expected: &SoundTy,
+    records: &BTreeMap<String, SoundRecordDef>,
+) -> bool {
+    let (
+        SoundTy::Record {
+            name: None,
+            fields: af,
+            ..
+        },
+        SoundTy::Record {
+            name: Some(en),
+            fields: ef,
+            ..
+        },
+    ) = (actual, expected)
+    else {
+        return false;
+    };
+    let base_name = en.split('<').next().unwrap_or(en);
+    let defaults = records.get(base_name).map(|r| &r.defaults);
+    ef.iter().all(|(k, et)| {
+        if let Some(at) = af.get(k) {
+            is_type_compatible(at, et, false)
+        } else {
+            defaults.is_some_and(|d| d.contains(k))
+        }
+    })
+}
+
+fn std_module_has_member(module: &str, member: &str) -> bool {
+    match module {
+        "http" => matches!(
+            member,
+            "get" | "post" | "put" | "delete" | "request" | "HttpError" | "Response"
+        ),
+        "db" => matches!(member, "query" | "query_with" | "exec" | "DbError"),
+        "mem" => matches!(member, "limit" | "used" | "peak" | "MemoryError"),
+        "board" => matches!(
+            member,
+            "open" | "get" | "put" | "get_or_make" | "delete" | "keys" | "len" | "Board"
+        ),
+        "queue" => matches!(member, "ring" | "push" | "pop" | "items" | "len" | "Ring"),
+        "bits" => matches!(
+            member,
+            "and" | "or" | "xor" | "not" | "shl" | "shr" | "add_carry" | "sub_borrow"
+        ),
+        "gpu" => matches!(member, "run" | "map"),
+        "testing" => matches!(
+            member,
+            "run" | "mock" | "snap" | "check_snapshot" | "assert_eq"
+        ),
+        "math" => matches!(
+            member,
+            "abs"
+                | "min"
+                | "max"
+                | "sqrt"
+                | "pow"
+                | "floor"
+                | "ceil"
+                | "round"
+                | "sin"
+                | "cos"
+                | "tan"
+                | "log"
+                | "exp"
+                | "pi"
+                | "e"
+        ),
+        "fs" => matches!(member, "read" | "write" | "exists" | "safe_path" | "remove"),
+        "os" => matches!(member, "env" | "exec" | "run" | "args" | "exit"),
+        "html" => matches!(member, "escape" | "raw"),
+        "json" => matches!(member, "parse" | "stringify" | "encode" | "decode"),
+        "csv" => matches!(member, "parse" | "write" | "read"),
+        "time" => matches!(member, "now" | "sleep" | "elapsed"),
+        "pool" => matches!(member, "new" | "alloc" | "free" | "Pool"),
+        _ => true,
+    }
+}
+
+fn unify_generic(param: &SoundTy, arg: &SoundTy, subst: &mut BTreeMap<String, SoundTy>) {
+    if matches!(arg, SoundTy::Unknown) {
+        return;
+    }
+    match param {
+        SoundTy::Generic(tp) => {
+            subst.entry(tp.clone()).or_insert_with(|| arg.clone());
+        }
+        SoundTy::List(p) => {
+            if let SoundTy::List(a) = arg {
+                unify_generic(p, a, subst);
+            }
+        }
+        SoundTy::Optional(p) => {
+            if let SoundTy::Optional(a) = arg {
+                unify_generic(p, a, subst);
+            } else {
+                unify_generic(p, arg, subst);
+            }
+        }
+        SoundTy::Array(p, _) => {
+            if let SoundTy::Array(a, _) = arg {
+                unify_generic(p, a, subst);
+            }
+        }
+        SoundTy::MutContainer(_, p) => {
+            if let SoundTy::MutContainer(_, a) = arg {
+                unify_generic(p, a, subst);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn substitute_sound_ty(ty: &SoundTy, subst: &BTreeMap<String, SoundTy>) -> SoundTy {
+    if subst.is_empty() {
+        return ty.clone();
+    }
+    match ty {
+        SoundTy::Generic(tp) => subst.get(tp).cloned().unwrap_or_else(|| ty.clone()),
+        SoundTy::List(inner) => SoundTy::List(Box::new(substitute_sound_ty(inner, subst))),
+        SoundTy::Optional(inner) => SoundTy::Optional(Box::new(substitute_sound_ty(inner, subst))),
+        SoundTy::Array(inner, shape) => {
+            SoundTy::Array(Box::new(substitute_sound_ty(inner, subst)), shape.clone())
+        }
+        SoundTy::Result(ok, err) => {
+            SoundTy::Result(Box::new(substitute_sound_ty(ok, subst)), err.clone())
+        }
+        SoundTy::MutContainer(k, inner) => {
+            SoundTy::MutContainer(k.clone(), Box::new(substitute_sound_ty(inner, subst)))
+        }
+        other => other.clone(),
     }
 }
 

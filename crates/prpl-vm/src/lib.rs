@@ -6,11 +6,13 @@
 
 mod builtins_rt;
 pub mod eval;
+mod pkg_loader;
 pub mod sim;
 mod validate;
 pub mod value;
 
 pub use eval::{VmConfig, VmOutcome, run_program};
+pub use indexmap::IndexMap;
 pub use sim::{
     ClusterSimulator, NodeError, RegionMeta, RegionStatus, SimulatedAllocator, SlabSlot,
     SlotProfile, SlotState,

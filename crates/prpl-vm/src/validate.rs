@@ -1,9 +1,10 @@
-//! Runtime `as` validation helpers for CSV, JSON, records, and `limits` (`Task 5.4`).
+//! Runtime `as` validation helpers for CSV, JSON, records, `limits`, and `check` (`Task 5.4`).
 
 use crate::eval::{Vm, json_to_value, validation_err};
 use crate::value::{Value, show_value};
+use indexmap::IndexMap;
 use prpl_stdlib::{csv, json, unicode_scalar_len};
-use prpl_syntax::ast::{LimitBound, TypeExpr};
+use prpl_syntax::ast::{LimitBound, TypeArg, TypeExpr};
 use std::collections::BTreeMap;
 
 impl Vm<'_> {
@@ -13,6 +14,12 @@ impl Vm<'_> {
                 self.validate_csv_list(&raw, elem)
             }
             (Value::Data { format, raw }, target) if format == "json" => {
+                match json::parse_json(&raw) {
+                    Ok(jv) => self.validate_as(json_to_value(jv), target, field_path),
+                    Err(e) => validation_err(field_path, &e),
+                }
+            }
+            (Value::Text(raw), target) if looks_like_json_target(&raw, target) => {
                 match json::parse_json(&raw) {
                     Ok(jv) => self.validate_as(json_to_value(jv), target, field_path),
                     Err(e) => validation_err(field_path, &e),
@@ -34,17 +41,100 @@ impl Vm<'_> {
                 }
                 Value::List(out)
             }
-            (Value::Record(map), TypeExpr::Named { path, .. }) => {
+            (
+                v,
+                TypeExpr::Check {
+                    base,
+                    param,
+                    cond,
+                    message,
+                },
+            ) => self.validate_check(v, base, param, cond, message, field_path),
+            (
+                v,
+                TypeExpr::Limits {
+                    base,
+                    lo,
+                    hi,
+                    message,
+                },
+            ) => self.validate_limits(
+                v,
+                base,
+                lo.as_ref(),
+                hi.as_ref(),
+                message.as_deref(),
+                field_path,
+            ),
+            (v, TypeExpr::Named { path, args }) => {
                 let name = path.last().map_or("", String::as_str);
-                self.validate_named_record(map, name, field_path)
+                self.validate_named(v, name, args, field_path)
             }
-            (v, TypeExpr::Limits { base, lo, hi, .. }) => {
-                self.validate_limits(v, base, lo.as_ref(), hi.as_ref(), field_path)
-            }
-            (v, TypeExpr::Named { path, .. }) => {
-                validate_primitive(v, path.last().map(String::as_str), field_path)
+            (Value::Record(map), TypeExpr::Record(fields)) => {
+                self.validate_record_fields(map, fields, field_path)
             }
             (v, _) => v,
+        }
+    }
+
+    fn validate_named(
+        &mut self,
+        val: Value,
+        name: &str,
+        args: &[TypeArg],
+        field_path: &str,
+    ) -> Value {
+        if let Some(td) = self.records.get(name).cloned() {
+            let mut type_env = BTreeMap::new();
+            for (tp, arg) in td.tparams.iter().zip(args.iter()) {
+                match arg {
+                    TypeArg::Text(s) => {
+                        type_env.insert(tp.name.clone(), Value::Text(s.clone()));
+                    }
+                    TypeArg::Int(n) => {
+                        type_env.insert(tp.name.clone(), Value::Int(*n));
+                    }
+                    TypeArg::Float(f) => {
+                        type_env.insert(tp.name.clone(), Value::Float(*f));
+                    }
+                    _ => {}
+                }
+            }
+            let pushed = !type_env.is_empty();
+            if pushed {
+                self.scopes.push(type_env);
+            }
+            let out = self.validate_as(val, &td.ty, field_path);
+            if pushed {
+                self.scopes.pop();
+            }
+            return out;
+        }
+        validate_primitive(val, Some(name), field_path)
+    }
+
+    fn validate_check(
+        &mut self,
+        val: Value,
+        base: &TypeExpr,
+        param: &str,
+        cond: &prpl_syntax::ast::Expr,
+        message: &str,
+        field_path: &str,
+    ) -> Value {
+        let coerced = self.validate_as(val, base, field_path);
+        if matches!(coerced, Value::Err { .. }) {
+            return coerced;
+        }
+        let mut scope = BTreeMap::new();
+        scope.insert(param.to_owned(), coerced.clone());
+        self.scopes.push(scope);
+        let ok = matches!(self.eval_expr(cond), Ok(Value::Bool(true)));
+        self.scopes.pop();
+        if ok {
+            coerced
+        } else {
+            validation_err(field_path, message)
         }
     }
 
@@ -63,26 +153,45 @@ impl Vm<'_> {
         Value::List(out)
     }
 
-    fn validate_named_record(
+    pub(crate) fn apply_record_defaults(
         &mut self,
-        mut map: BTreeMap<String, Value>,
-        name: &str,
-        field_path: &str,
+        mut map: IndexMap<String, Value>,
+        type_name: &str,
     ) -> Value {
-        let Some(td) = self.records.get(name).cloned() else {
+        let Some(td) = self.records.get(type_name).cloned() else {
             return Value::Record(map);
         };
         let TypeExpr::Record(fields) = td.ty else {
             return Value::Record(map);
         };
-        let mut out = BTreeMap::new();
+        for f in fields {
+            if !map.contains_key(&f.name) {
+                if let Some(def) = &f.default
+                    && let Ok(dv) = self.eval_expr(def)
+                {
+                    map.insert(f.name, dv);
+                } else if f.optional {
+                    map.insert(f.name, Value::Null);
+                }
+            }
+        }
+        Value::Record(map)
+    }
+
+    fn validate_record_fields(
+        &mut self,
+        mut map: IndexMap<String, Value>,
+        fields: &[prpl_syntax::ast::RecordFieldDecl],
+        field_path: &str,
+    ) -> Value {
+        let mut out = IndexMap::new();
         for f in fields {
             let fpath = if field_path.is_empty() {
                 f.name.clone()
             } else {
                 format!("{field_path}.{}", f.name)
             };
-            let raw_field = map.remove(&f.name);
+            let raw_field = map.shift_remove(&f.name);
             let empty_str = matches!(&raw_field, Some(Value::Text(s)) if s.trim().is_empty());
             let val_to_check = match raw_field {
                 Some(v) if !empty_str => v,
@@ -102,7 +211,7 @@ impl Vm<'_> {
             if matches!(checked, Value::Err { .. }) {
                 return checked;
             }
-            out.insert(f.name, checked);
+            out.insert(f.name.clone(), checked);
         }
         Value::Record(out)
     }
@@ -113,23 +222,27 @@ impl Vm<'_> {
         base: &TypeExpr,
         lo: Option<&LimitBound>,
         hi: Option<&LimitBound>,
+        custom_msg: Option<&str>,
         field_path: &str,
     ) -> Value {
         let coerced = self.validate_as(val, base, field_path);
         if matches!(coerced, Value::Err { .. }) {
             return coerced;
         }
+        let lo_str = format_bound(lo);
+        let hi_str = format_bound(hi);
+        let default_range_msg = || format!("must be from {lo_str} to {hi_str}");
         match &coerced {
             Value::Int(n) => {
                 if let Some(LimitBound::Int(min)) = lo
                     && *n < *min
                 {
-                    return validation_err(field_path, "below lower limit");
+                    return validation_err(field_path, custom_msg.unwrap_or(&default_range_msg()));
                 }
                 if let Some(LimitBound::Int(max)) = hi
                     && *n > *max
                 {
-                    return validation_err(field_path, "above upper limit");
+                    return validation_err(field_path, custom_msg.unwrap_or(&default_range_msg()));
                 }
             }
             Value::Text(s) => {
@@ -137,17 +250,34 @@ impl Vm<'_> {
                 if let Some(LimitBound::Int(min)) = lo
                     && len < *min
                 {
-                    return validation_err(field_path, "text too short");
+                    return validation_err(field_path, custom_msg.unwrap_or(&default_range_msg()));
                 }
                 if let Some(LimitBound::Int(max)) = hi
                     && len > *max
                 {
-                    return validation_err(field_path, "text too long");
+                    return validation_err(field_path, custom_msg.unwrap_or(&default_range_msg()));
                 }
             }
             _ => {}
         }
         coerced
+    }
+}
+
+fn looks_like_json_target(raw: &str, target: &TypeExpr) -> bool {
+    let trimmed = raw.trim_start();
+    if !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
+        return false;
+    }
+    !matches!(target, TypeExpr::Named { path, .. } if path.last().map(String::as_str) == Some("text"))
+}
+
+fn format_bound(b: Option<&LimitBound>) -> String {
+    match b {
+        Some(LimitBound::Int(n)) => n.to_string(),
+        Some(LimitBound::Float(f)) => f.to_string(),
+        Some(LimitBound::Ident(s)) => s.clone(),
+        None => "any".to_owned(),
     }
 }
 

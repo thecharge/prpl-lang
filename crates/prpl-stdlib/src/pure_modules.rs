@@ -488,14 +488,36 @@ impl<T> RingBuf<T> {
 
     /// Push `val`, overwriting the oldest element when full (flat O(1) memory, `S-MEM-22`).
     pub fn push(&mut self, val: T) {
+        let _ = self.push_returning_evicted(val);
+    }
+
+    /// Push `val` and return the evicted oldest item if the ring was already full.
+    pub fn push_returning_evicted(&mut self, val: T) -> Option<T> {
         let cap = self.slots.len();
         let idx = (self.head + self.len) % cap;
-        self.slots[idx] = Some(val);
         if self.len == cap {
             self.head = (self.head + 1) % cap;
+            self.slots[idx].replace(val)
         } else {
+            self.slots[idx] = Some(val);
             self.len += 1;
+            None
         }
+    }
+
+    /// Return elements in FIFO order without removing them.
+    pub fn items(&self) -> Vec<T>
+    where
+        T: Clone,
+    {
+        let cap = self.slots.len();
+        let mut out = Vec::with_capacity(self.len);
+        for i in 0..self.len {
+            if let Some(v) = &self.slots[(self.head + i) % cap] {
+                out.push(v.clone());
+            }
+        }
+        out
     }
 
     /// Pop the oldest element.

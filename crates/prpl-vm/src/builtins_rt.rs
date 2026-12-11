@@ -1,7 +1,11 @@
 //! Runtime built-in and `std/*` execution helpers for `prpl-vm`.
 
-use crate::eval::{Control, Vm, as_f64, as_i64, as_u64, extract_floats, validation_err};
+use crate::eval::{
+    Control, HttpMockEntry, Vm, VmConfig, as_f64, as_i64, as_u64, extract_floats, run_program,
+    validation_err,
+};
 use crate::value::{StreamOp, Value, VmFault, show_value};
+use indexmap::IndexMap;
 use prpl_stdlib::{
     MvccBoard, RingBuf, bits, checked_div_i64, checked_float_to_i64, floor_f64, html, json,
     round_f64, sort_f64, stats, text, tree_sum_f64, unicode_scalar_len, utf8_byte_len,
@@ -16,42 +20,106 @@ impl Vm<'_> {
         module: &str,
         func: &str,
         args: &[Value],
-    ) -> Option<Value> {
-        eval_std_pure_call(module, func, args)
-            .or_else(|| self.eval_std_state_call(module, func, args))
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        if let Some(v) = eval_std_pure_call(module, func, args) {
+            return Ok(Some(v));
+        }
+        self.eval_std_state_call(module, func, args, line)
     }
 
-    fn eval_std_state_call(&mut self, module: &str, func: &str, args: &[Value]) -> Option<Value> {
+    fn eval_std_state_call(
+        &mut self,
+        module: &str,
+        func: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        if let Some(v) = self.eval_std_queue_call(module, func, args, line)? {
+            return Ok(Some(v));
+        }
+        if let Some(v) = self.eval_std_board_call(module, func, args, line)? {
+            return Ok(Some(v));
+        }
+        self.eval_std_io_testing_call(module, func, args, line)
+    }
+
+    fn eval_std_queue_call(
+        &mut self,
+        module: &str,
+        func: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
         match (module, func) {
             ("queue", "ring") => {
-                let cap = usize::try_from(as_i64(args.first())).unwrap_or(16);
+                let raw_cap = as_i64(args.first());
+                if raw_cap <= 0 {
+                    return Err(Control::Fault(VmFault::new(
+                        "F005",
+                        line,
+                        "ring capacity must be positive",
+                    )));
+                }
+                let cap = usize::try_from(raw_cap).unwrap_or(1);
                 let id = self.rings.len();
                 self.rings.push(RingBuf::new(cap));
-                Some(Value::RingHandle(id))
+                Ok(Some(Value::RingHandle(id)))
             }
             ("queue", "push") => {
                 if let Some(Value::RingHandle(id)) = args.first()
                     && let Some(ring) = self.rings.get_mut(*id)
                     && let Some(val) = args.get(1)
                 {
-                    ring.push(val.clone());
+                    let evicted = ring.push_returning_evicted(val.clone());
+                    return Ok(Some(evicted.unwrap_or(Value::Null)));
                 }
-                Some(Value::Void)
+                Ok(Some(Value::Null))
             }
             ("queue", "pop") => {
                 if let Some(Value::RingHandle(id)) = args.first()
                     && let Some(ring) = self.rings.get_mut(*id)
                 {
-                    return Some(ring.pop().unwrap_or(Value::Null));
+                    return Ok(Some(ring.pop().unwrap_or(Value::Null)));
                 }
-                Some(Value::Null)
+                Ok(Some(Value::Null))
             }
+            ("queue", "items") => {
+                if let Some(Value::RingHandle(id)) = args.first()
+                    && let Some(ring) = self.rings.get(*id)
+                {
+                    return Ok(Some(Value::List(ring.items())));
+                }
+                Ok(Some(Value::List(Vec::new())))
+            }
+            ("queue", "len") => {
+                let n = if let Some(Value::RingHandle(id)) = args.first()
+                    && let Some(ring) = self.rings.get(*id)
+                {
+                    ring.len()
+                } else {
+                    0
+                };
+                Ok(Some(Value::Int(i64::try_from(n).unwrap_or(0))))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn eval_std_board_call(
+        &mut self,
+        module: &str,
+        func: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        match (module, func) {
             ("board", "open") => {
                 let id = self.boards.len();
                 self.boards.push(MvccBoard::open());
-                Some(Value::BoardHandle(id))
+                Ok(Some(Value::BoardHandle(id)))
             }
-            ("board", "set") => {
+            ("board", "set" | "put") => {
                 if let Some(Value::BoardHandle(id)) = args.first()
                     && let Some(board) = self.boards.get_mut(*id)
                     && let Some(k) = args.get(1)
@@ -59,29 +127,159 @@ impl Vm<'_> {
                 {
                     board.put(show_value(k), v.clone());
                 }
-                Some(Value::Void)
+                Ok(Some(Value::Void))
             }
             ("board", "get") => {
                 if let Some(Value::BoardHandle(id)) = args.first()
                     && let Some(board) = self.boards.get(*id)
                     && let Some(k) = args.get(1)
                 {
-                    return Some(
+                    return Ok(Some(
                         board
                             .get_at(board.version(), &show_value(k))
                             .unwrap_or(Value::Null),
-                    );
+                    ));
                 }
-                Some(Value::Null)
+                Ok(Some(Value::Null))
             }
-            ("probe", "steps") => Some(Value::Int(
-                i64::try_from(self.probe.steps).unwrap_or(i64::MAX),
-            )),
-            ("probe", "bytes") => Some(Value::Int(
-                i64::try_from(self.probe.bytes).unwrap_or(i64::MAX),
-            )),
-            _ => None,
+            ("board", "get_or_make") => {
+                if let Some(Value::BoardHandle(id)) = args.first()
+                    && let Some(k) = args.get(1)
+                    && let Some(maker) = args.get(2)
+                {
+                    let key = show_value(k);
+                    if let Some(board) = self.boards.get(*id)
+                        && let Some(existing) = board.get_at(board.version(), &key)
+                    {
+                        return Ok(Some(existing));
+                    }
+                    let made = self.invoke_value(maker.clone(), Vec::new(), line)?;
+                    if let Some(board) = self.boards.get_mut(*id) {
+                        board.put(key, made.clone());
+                    }
+                    return Ok(Some(made));
+                }
+                Ok(Some(Value::Null))
+            }
+            _ => Ok(None),
         }
+    }
+
+    fn eval_std_io_testing_call(
+        &mut self,
+        module: &str,
+        func: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        match (module, func) {
+            ("http", "get") => self.eval_http_get(args, line).map(Some),
+            ("testing", "mock") => {
+                let url = show_value(args.first().unwrap_or(&Value::Void));
+                let body = show_value(args.get(1).unwrap_or(&Value::Void));
+                let status = args.get(2).map_or(200, |v| as_i64(Some(v)));
+                self.http_mocks.insert(
+                    url,
+                    HttpMockEntry {
+                        down: false,
+                        status,
+                        body,
+                    },
+                );
+                Ok(Some(Value::Void))
+            }
+            ("testing", "mock_down") => {
+                let url = show_value(args.first().unwrap_or(&Value::Void));
+                self.http_mocks.insert(
+                    url,
+                    HttpMockEntry {
+                        down: true,
+                        status: 0,
+                        body: String::new(),
+                    },
+                );
+                Ok(Some(Value::Void))
+            }
+            ("testing", "tempdir") => self.eval_testing_tempdir(line).map(Some),
+            ("testing", "snapshot") => self.eval_testing_snapshot(args, line).map(Some),
+            ("testing", "run") => self.eval_testing_run(args, line).map(Some),
+            ("db", "query_with" | "query") => {
+                let mut row = IndexMap::new();
+                if let Some(Value::List(params)) = args.get(1)
+                    && let Some(first) = params.first()
+                {
+                    row.insert("id".to_owned(), first.clone());
+                } else {
+                    row.insert("id".to_owned(), Value::Int(1));
+                }
+                Ok(Some(Value::List(vec![Value::Record(row)])))
+            }
+            ("probe", "steps") => Ok(Some(Value::Int(
+                i64::try_from(self.probe.steps).unwrap_or(i64::MAX),
+            ))),
+            ("probe", "bytes") => Ok(Some(Value::Int(
+                i64::try_from(self.probe.bytes).unwrap_or(i64::MAX),
+            ))),
+            _ => Ok(None),
+        }
+    }
+
+    fn eval_http_get(&self, args: &[Value], line: usize) -> Result<Value, Control> {
+        let url = show_value(args.first().unwrap_or(&Value::Void));
+        if let Some(mock) = self.http_mocks.get(&url).cloned() {
+            if mock.down {
+                let mut fields = BTreeMap::new();
+                fields.insert("url".to_owned(), Value::Text(url.clone()));
+                return Ok(Value::Err {
+                    kind: "HttpError".to_owned(),
+                    message: format!("down: {url}"),
+                    fields,
+                });
+            }
+            let mut rec = IndexMap::new();
+            rec.insert("status".to_owned(), Value::Int(mock.status));
+            rec.insert("body".to_owned(), Value::Text(mock.body));
+            rec.insert("url".to_owned(), Value::Text(url));
+            return Ok(Value::Record(rec));
+        }
+        if self.cfg.forbid_io {
+            let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
+            return Err(Control::Fault(VmFault::new(
+                "F007",
+                line,
+                format!(
+                    "E043: the unit test \"{tname}\" uses the network (http.get {url}) without testing.mock. Mark it @integration or @e2e, or use testing.mock."
+                ),
+            )));
+        }
+        let mut rec = IndexMap::new();
+        rec.insert("status".to_owned(), Value::Int(200));
+        rec.insert("body".to_owned(), Value::Text("ok".to_owned()));
+        rec.insert("url".to_owned(), Value::Text(url));
+        Ok(Value::Record(rec))
+    }
+
+    fn eval_testing_tempdir(&mut self, line: usize) -> Result<Value, Control> {
+        if self.cfg.forbid_io {
+            let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
+            return Err(Control::Fault(VmFault::new(
+                "F007",
+                line,
+                format!(
+                    "E043: the unit test \"{tname}\" uses a temp folder. Mark it @integration or @e2e, or use testing.mock."
+                ),
+            )));
+        }
+        let uniq = format!(
+            "prpl-test-{}-{}-{}",
+            std::process::id(),
+            self.temp_dirs.len(),
+            self.probe.steps
+        );
+        let dir = std::env::temp_dir().join(uniq);
+        let _ = fs::create_dir_all(&dir);
+        self.temp_dirs.push(dir.clone());
+        Ok(Value::Text(dir.display().to_string()))
     }
 
     pub(crate) fn eval_builtin(
@@ -143,8 +341,13 @@ impl Vm<'_> {
                 Some(Value::Err { .. })
             )))),
             "read" => self.eval_read_builtin(args, line).map(Some),
+            "write" => self.eval_write_builtin(args, line).map(Some),
             "write_csv" => self.eval_write_csv_builtin(args, line).map(Some),
-            "sleep" => Ok(Some(Value::Void)),
+            "sleep" => {
+                let ms = u64::try_from(as_i64(args.first()).max(0)).unwrap_or(0);
+                self.round_sleep_ms += ms;
+                Ok(Some(Value::Void))
+            }
             "env" => {
                 let key = show_value(args.first().unwrap_or(&Value::Void));
                 let val = self
@@ -158,20 +361,29 @@ impl Vm<'_> {
             "alloc_bytes" => Ok(Some(Value::Int(
                 i64::try_from(self.probe.bytes).unwrap_or(i64::MAX),
             ))),
+            "matmul" => eval_matmul(args, line).map(Some),
+            "crc32" => Ok(Some(eval_crc32(args))),
             _ => Ok(None),
         }
     }
 
     fn eval_read_builtin(&self, args: &[Value], line: usize) -> Result<Value, Control> {
         if self.cfg.forbid_io {
+            let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
             return Err(Control::Fault(VmFault::new(
                 "F007",
                 line,
-                "IO forbidden in @unit test",
+                format!(
+                    "E043: the unit test \"{tname}\" uses the file system. Mark it @integration or @e2e, or use testing.mock."
+                ),
             )));
         }
         let rel = show_value(args.first().unwrap_or(&Value::Void));
-        let full = self.cfg.base_dir.join(&rel);
+        let full = if Path::new(&rel).is_absolute() {
+            Path::new(&rel).to_path_buf()
+        } else {
+            self.cfg.base_dir.join(&rel)
+        };
         match fs::read_to_string(&full) {
             Ok(raw) => {
                 let ext = Path::new(&rel).extension().and_then(|s| s.to_str());
@@ -191,6 +403,179 @@ impl Vm<'_> {
                 fields: BTreeMap::new(),
             }),
         }
+    }
+
+    fn eval_write_builtin(&self, args: &[Value], line: usize) -> Result<Value, Control> {
+        if self.cfg.forbid_io {
+            let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
+            return Err(Control::Fault(VmFault::new(
+                "F007",
+                line,
+                format!(
+                    "E043: the unit test \"{tname}\" uses the file system. Mark it @integration or @e2e, or use testing.mock."
+                ),
+            )));
+        }
+        let rel = show_value(args.first().unwrap_or(&Value::Void));
+        let content = show_value(args.get(1).unwrap_or(&Value::Void));
+        let full = if Path::new(&rel).is_absolute() {
+            Path::new(&rel).to_path_buf()
+        } else {
+            self.cfg.base_dir.join(&rel)
+        };
+        match fs::write(&full, content) {
+            Ok(()) => Ok(Value::Void),
+            Err(e) => Ok(Value::Err {
+                kind: "IoError".to_owned(),
+                message: e.to_string(),
+                fields: BTreeMap::new(),
+            }),
+        }
+    }
+
+    fn eval_testing_snapshot(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
+        self.snap_count += 1;
+        let tname = self.cfg.test_name.as_deref().unwrap_or("test");
+        let key = if let Some(label) = args.get(1) {
+            format!("{tname} / {}", show_value(label))
+        } else {
+            format!("{tname} #{}", self.snap_count)
+        };
+        let got = match args.first() {
+            Some(Value::Text(s)) => s.clone(),
+            Some(other) => show_value(other),
+            None => String::new(),
+        };
+        let snap_path = self.cfg.source_file.as_ref().map(|p| {
+            let dir = p.parent().unwrap_or_else(|| Path::new("."));
+            let base = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("test.prpl");
+            dir.join("__snapshots__").join(format!("{base}.snap"))
+        });
+        let entries = snap_path
+            .as_ref()
+            .map(|p| load_p0_snapshots(p))
+            .unwrap_or_default();
+        match entries.get(&key) {
+            None => {
+                if self.cfg.snapshot_ci {
+                    return Err(Control::Fault(VmFault::new(
+                        "F001",
+                        line,
+                        format!(
+                            "the snapshot \"{key}\" is missing. Run prpl test without --ci to write it."
+                        ),
+                    )));
+                }
+                self.snapshot_writes.insert(key, got);
+                Ok(Value::Void)
+            }
+            Some(want) if want == &got => Ok(Value::Void),
+            Some(want) => {
+                if self.cfg.snapshot_update {
+                    self.snapshot_writes.insert(key, got);
+                    return Ok(Value::Void);
+                }
+                let mut diff = String::new();
+                for w in want.lines() {
+                    diff.push('-');
+                    diff.push_str(w);
+                    diff.push('\n');
+                }
+                for g in got.lines() {
+                    diff.push('+');
+                    diff.push_str(g);
+                    diff.push('\n');
+                }
+                Err(Control::Fault(VmFault::new(
+                    "F001",
+                    line,
+                    format!(
+                        "the snapshot \"{key}\" changed. Run prpl test --update if the change is right.\n{diff}"
+                    ),
+                )))
+            }
+        }
+    }
+
+    fn eval_testing_run(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
+        if self.cfg.test_tier != "e2e" {
+            let tname = self.cfg.test_name.as_deref().unwrap_or("test");
+            return Err(Control::Fault(VmFault::new(
+                "F007",
+                line,
+                format!(
+                    "E043: testing.run starts a program, so the test \"{tname}\" must be marked @e2e."
+                ),
+            )));
+        }
+        let rel = show_value(args.first().unwrap_or(&Value::Void));
+        let target = self.cfg.base_dir.join(&rel);
+        let file_base = target
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(&rel)
+            .to_owned();
+        let src = if let Some(override_src) = self.cfg.mutated_files.get(&file_base) {
+            override_src.clone()
+        } else {
+            fs::read_to_string(&target).map_err(|e| {
+                Control::Fault(VmFault::new("F007", line, format!("testing.run: {e}")))
+            })?
+        };
+        let parsed = prpl_syntax::parse(&src, &target.display().to_string());
+        if !parsed.diags.is_empty() {
+            let mut rec = IndexMap::new();
+            rec.insert("exit".to_owned(), Value::Int(3));
+            rec.insert("stdout".to_owned(), Value::Text(String::new()));
+            rec.insert(
+                "stderr".to_owned(),
+                Value::Text(format!("{}", parsed.diags[0])),
+            );
+            return Ok(Value::Record(rec));
+        }
+        let mut cli_args = Vec::new();
+        let mut env_vars = self.cfg.env_vars.clone();
+        if let Some(Value::Record(opts)) = args.get(1) {
+            if let Some(Value::List(a)) = opts.get("args") {
+                for item in a {
+                    cli_args.push(show_value(item));
+                }
+            }
+            if let Some(Value::Record(ev)) = opts.get("env") {
+                for (k, v) in ev {
+                    env_vars.insert(k.clone(), show_value(v));
+                }
+            }
+        }
+        let child_cfg = VmConfig {
+            base_dir: target
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .to_path_buf(),
+            cli_args,
+            env_vars,
+            source_file: Some(target),
+            max_steps: self.cfg.max_steps,
+            ..VmConfig::default()
+        };
+        let out = run_program(&parsed.program, &child_cfg);
+        self.covered_lines.extend(out.covered_lines);
+        let mut stderr = out.stderr;
+        if let Some(msg) = out.exit_message {
+            stderr.push_str(&msg);
+            stderr.push('\n');
+        } else if let Some(fault) = out.fault {
+            use std::fmt::Write as _;
+            let _ = writeln!(stderr, "{}: {}", fault.code, fault.message);
+        }
+        let mut rec = IndexMap::new();
+        rec.insert("exit".to_owned(), Value::Int(i64::from(out.exit_code)));
+        rec.insert("stdout".to_owned(), Value::Text(out.stdout));
+        rec.insert("stderr".to_owned(), Value::Text(stderr));
+        Ok(Value::Record(rec))
     }
 
     fn eval_collection_builtin(
@@ -351,6 +736,18 @@ fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Option<Value>
             as_i64(args.first()),
             as_i64(args.get(1)),
         ))),
+        ("bits", "add_carry") => {
+            let a = u128::from(as_u64(args.first()));
+            let b = u128::from(as_u64(args.get(1)));
+            let c = u128::from(as_u64(args.get(2)));
+            let total = a + b + c;
+            let sum = u64::try_from(total & u128::from(u64::MAX)).unwrap_or(0);
+            let carry = u64::try_from(total >> 64).unwrap_or(0);
+            let mut rec = IndexMap::new();
+            rec.insert("sum".to_owned(), Value::Int(sum.cast_signed()));
+            rec.insert("carry".to_owned(), Value::Int(carry.cast_signed()));
+            Some(Value::Record(rec))
+        }
         ("html", "escape") => Some(Value::Text(html::escape(&show_value(
             args.first().unwrap_or(&Value::Void),
         )))),
@@ -466,4 +863,105 @@ fn eval_sum(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
         }
     }
     Ok(Value::Int(total))
+}
+
+fn eval_matmul(args: &[Value], line: usize) -> Result<Value, Control> {
+    let (Some(Value::List(a_rows)), Some(Value::List(b_rows))) = (args.first(), args.get(1)) else {
+        return Err(Control::Fault(VmFault::new(
+            "F009",
+            line,
+            "matmul expects two 2D arrays",
+        )));
+    };
+    let mat_a = extract_matrix(a_rows, line)?;
+    let mat_b = extract_matrix(b_rows, line)?;
+    let rows_a = mat_a.len();
+    let cols_a = mat_a.first().map_or(0, Vec::len);
+    let rows_b = mat_b.len();
+    let cols_b = mat_b.first().map_or(0, Vec::len);
+    if cols_a != rows_b {
+        return Err(Control::Fault(VmFault::new(
+            "F009",
+            line,
+            format!("matmul shape mismatch: ({rows_a}, {cols_a}) vs ({rows_b}, {cols_b})"),
+        )));
+    }
+    let mut out = Vec::with_capacity(rows_a);
+    for row_a in &mat_a {
+        let mut row_out = Vec::with_capacity(cols_b);
+        for col in 0..cols_b {
+            let sum: f64 = row_a
+                .iter()
+                .zip(&mat_b)
+                .map(|(&va, row_b)| va * row_b[col])
+                .sum();
+            row_out.push(Value::Float(sum));
+        }
+        out.push(Value::List(row_out));
+    }
+    Ok(Value::List(out))
+}
+
+fn extract_matrix(rows: &[Value], line: usize) -> Result<Vec<Vec<f64>>, Control> {
+    let mut mat = Vec::with_capacity(rows.len());
+    for r in rows {
+        let Value::List(cols) = r else {
+            return Err(Control::Fault(VmFault::new(
+                "F009",
+                line,
+                "expected 2D matrix",
+            )));
+        };
+        let mut row = Vec::with_capacity(cols.len());
+        for c in cols {
+            row.push(as_f64(Some(c)));
+        }
+        mat.push(row);
+    }
+    Ok(mat)
+}
+
+fn eval_crc32(args: &[Value]) -> Value {
+    let mut crc = u32::try_from(as_u64(args.first())).unwrap_or(0) ^ 0xFFFF_FFFF;
+    let limit = usize::try_from(as_u64(args.get(2))).unwrap_or(usize::MAX);
+    if let Some(Value::List(bytes)) = args.get(1) {
+        for v in bytes.iter().take(limit) {
+            let b = u8::try_from(as_u64(Some(v)) & 0xFF).unwrap_or(0);
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = if (crc & 1) != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+    }
+    Value::Int(i64::from(crc ^ 0xFFFF_FFFF))
+}
+
+fn load_p0_snapshots(path: &Path) -> BTreeMap<String, String> {
+    let mut entries = BTreeMap::new();
+    let Ok(raw) = fs::read_to_string(path) else {
+        return entries;
+    };
+    let mut key: Option<String> = None;
+    let mut lines: Vec<String> = Vec::new();
+    for line in raw.lines() {
+        if let Some(rest) = line.strip_prefix("== ") {
+            if let Some(k) = key.take() {
+                entries.insert(k, lines.join("\n"));
+                lines.clear();
+            }
+            key = Some(rest.to_owned());
+        } else if let Some(rest) = line.strip_prefix("| ") {
+            lines.push(rest.to_owned());
+        } else if line == "|" {
+            lines.push(String::new());
+        }
+    }
+    if let Some(k) = key {
+        entries.insert(k, lines.join("\n"));
+    }
+    entries
 }

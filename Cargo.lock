@@ -618,20 +618,24 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "toml",
 ]
 
 [[package]]
 name = "prpl-vm"
 version = "0.1.0"
 dependencies = [
+ "indexmap",
  "prpl-check",
  "prpl-diag",
  "prpl-stdlib",
  "prpl-syntax",
  "rstest",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

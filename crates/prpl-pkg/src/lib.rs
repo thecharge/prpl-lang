@@ -5,6 +5,7 @@
 
 pub mod contracts;
 pub mod fetch;
+pub mod graph_check;
 pub mod licenses;
 pub mod loader;
 pub mod lockfile;
@@ -20,6 +21,7 @@ pub use contracts::{
     validate_memory_contract,
 };
 pub use fetch::{FetchedDep, FetchedSource, fetch_dependency, hash_tree_sha256};
+pub use graph_check::check_package_graph;
 pub use licenses::{
     AppliedLicenseException, LicenseSubject, evaluate_license_policy,
     merge_non_loosening_license_policy, render_cyclonedx_sbom, render_third_party_licenses,

@@ -1,0 +1,436 @@
+//! Folder-package & `use` dependency loader for `prpl-vm` (`Task 5.4`, `S-PKG-1..25`).
+//!
+//! Resolves:
+//! 1. Sibling `.prpl` files in the same package directory (merging into the current namespace)
+//! 2. Subpackage imports `use "<pkg>/<subpkg>"`
+//! 3. `[dependencies]` in `pkg.toml`: `path = "..."`, `workspace = true`, and `$PRPL_REGISTRY` MVS
+
+use crate::eval::Vm;
+use crate::value::Value;
+use prpl_syntax::ast::{FnDecl, Item, Program, TypeDecl};
+use prpl_syntax::parse;
+use semver::Version;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Loaded runtime module namespace for an imported package.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct LoadedModule {
+    /// Module functions (including overloads).
+    pub(crate) functions: BTreeMap<String, Vec<FnDecl>>,
+    /// Module record / alias type declarations.
+    pub(crate) records: BTreeMap<String, TypeDecl>,
+    /// Module enum declarations.
+    pub(crate) enums: BTreeMap<String, Vec<String>>,
+    /// Evaluated module-level `let` bindings (`export let answer = 42`).
+    pub(crate) globals: BTreeMap<String, Value>,
+    /// Nested imported sub-modules visible inside this module's functions.
+    pub(crate) deps: BTreeMap<String, LoadedModule>,
+}
+
+#[derive(Debug, Clone)]
+struct DepTarget {
+    pkg_name: String,
+    path: Option<PathBuf>,
+    workspace: bool,
+    version_req: Option<String>,
+}
+
+impl Vm<'_> {
+    /// Load sibling package `.prpl` files and recursively resolve all `use` imports.
+    pub(crate) fn load_package_context(&mut self, entry_program: &Program, entry_dir: &Path) {
+        if !entry_dir.join("pkg.toml").is_file() {
+            // Standalone file outside a package folder: only resolve explicit `use` imports if any.
+            let mut reg_versions: BTreeMap<(String, u64), Version> = BTreeMap::new();
+            let deps = BTreeMap::new();
+            for item in &entry_program.items {
+                if let Item::Use { path, .. } = item {
+                    if path.starts_with("std/") {
+                        continue;
+                    }
+                    if let Some((alias, loaded)) =
+                        self.resolve_and_load_import(path, entry_dir, None, &deps, &reg_versions)
+                    {
+                        self.modules.insert(alias, loaded);
+                    }
+                }
+            }
+            let _ = &mut reg_versions;
+            return;
+        }
+        let mut reg_versions: BTreeMap<(String, u64), Version> = BTreeMap::new();
+        collect_mvs_registry_versions(entry_dir, &mut reg_versions);
+
+        // 1. Merge sibling non-test `.prpl` files in `entry_dir` into the current namespace
+        if let Ok(entries) = fs::read_dir(entry_dir) {
+            let mut files: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.extension().and_then(|e| e.to_str()) == Some("prpl")
+                        && !p
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .is_some_and(|s| s.ends_with("_test.prpl") || s == "main.prpl")
+                })
+                .collect();
+            files.sort();
+            for sibling in files {
+                let base_name = sibling
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_owned();
+                let src_opt = self
+                    .cfg
+                    .mutated_files
+                    .get(&base_name)
+                    .cloned()
+                    .or_else(|| fs::read_to_string(&sibling).ok());
+                if let Some(src) = src_opt {
+                    let parsed = parse(&src, &sibling.display().to_string());
+                    if parsed.diags.is_empty() {
+                        self.register_decls(&parsed.program);
+                        for item in &parsed.program.items {
+                            let inner = match item {
+                                Item::Export { item, .. } => item.as_ref(),
+                                other => other,
+                            };
+                            if let Item::Stmt(s) = inner {
+                                let _ = self.exec_stmt(s);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Resolve every `use` item in entry program
+        let pkg_name = read_pkg_name(entry_dir);
+        let deps = parse_pkg_deps(entry_dir);
+        for item in &entry_program.items {
+            if let Item::Use { path, .. } = item {
+                if path.starts_with("std/") {
+                    continue;
+                }
+                if let Some((alias, loaded)) = self.resolve_and_load_import(
+                    path,
+                    entry_dir,
+                    pkg_name.as_deref(),
+                    &deps,
+                    &reg_versions,
+                ) {
+                    self.modules.insert(alias, loaded);
+                }
+            }
+        }
+    }
+
+    fn resolve_and_load_import(
+        &mut self,
+        use_path: &str,
+        cur_dir: &Path,
+        cur_pkg_name: Option<&str>,
+        deps: &BTreeMap<String, DepTarget>,
+        mvs: &BTreeMap<(String, u64), Version>,
+    ) -> Option<(String, LoadedModule)> {
+        let alias = use_path.rsplit('/').next().unwrap_or(use_path).to_owned();
+        let target_dir = resolve_import_dir(use_path, cur_dir, cur_pkg_name, deps, mvs)?;
+        let loaded = self.load_module_dir(&target_dir, mvs);
+        Some((alias, loaded))
+    }
+
+    fn load_module_dir(
+        &mut self,
+        dir: &Path,
+        mvs: &BTreeMap<(String, u64), Version>,
+    ) -> LoadedModule {
+        let mut mod_obj = LoadedModule::default();
+        let pkg_name = read_pkg_name(dir);
+        let deps = parse_pkg_deps(dir);
+
+        let Ok(entries) = fs::read_dir(dir) else {
+            return mod_obj;
+        };
+        let mut files: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension().and_then(|e| e.to_str()) == Some("prpl")
+                    && !p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|s| s.ends_with("_test.prpl"))
+            })
+            .collect();
+        files.sort();
+
+        let mut stmts = Vec::new();
+        let mut uses = Vec::new();
+        for f in files {
+            collect_loaded_file_items(&f, &mut mod_obj, &mut stmts, &mut uses);
+        }
+
+        for u in uses {
+            if let Some((alias, child)) =
+                self.resolve_and_load_import(&u, dir, pkg_name.as_deref(), &deps, mvs)
+            {
+                mod_obj.deps.insert(alias, child);
+            }
+        }
+
+        if !stmts.is_empty() {
+            let saved_fns = std::mem::replace(&mut self.functions, mod_obj.functions.clone());
+            let saved_recs = std::mem::replace(&mut self.records, mod_obj.records.clone());
+            let saved_mods = std::mem::replace(&mut self.modules, mod_obj.deps.clone());
+            self.scopes.push(BTreeMap::new());
+            for s in &stmts {
+                let _ = self.exec_stmt(s);
+            }
+            let scope_vals = self.scopes.pop().unwrap_or_default();
+            mod_obj.globals = scope_vals;
+            self.functions = saved_fns;
+            self.records = saved_recs;
+            self.modules = saved_mods;
+        }
+        mod_obj
+    }
+}
+
+fn collect_loaded_file_items(
+    f: &Path,
+    mod_obj: &mut LoadedModule,
+    stmts: &mut Vec<prpl_syntax::ast::Stmt>,
+    uses: &mut Vec<String>,
+) {
+    let Ok(src) = fs::read_to_string(f) else {
+        return;
+    };
+    let parsed = parse(&src, &f.display().to_string());
+    if !parsed.diags.is_empty() {
+        return;
+    }
+    for item in parsed.program.items {
+        if let Item::Use { path, .. } = &item {
+            if !path.starts_with("std/") {
+                uses.push(path.clone());
+            }
+            continue;
+        }
+        let (export_decs, inner) = match item {
+            Item::Export {
+                decorators, item, ..
+            } => (decorators, *item),
+            other => (Vec::new(), other),
+        };
+        match inner {
+            Item::FnDecl(mut fd) => {
+                if !export_decs.is_empty() {
+                    let mut combined = export_decs;
+                    combined.extend(fd.decorators);
+                    fd.decorators = combined;
+                }
+                mod_obj
+                    .functions
+                    .entry(fd.name.clone())
+                    .or_default()
+                    .push(fd);
+            }
+            Item::TypeDecl(td) => {
+                mod_obj.records.insert(td.name.clone(), td);
+            }
+            Item::EnumDecl(ed) => {
+                mod_obj.enums.insert(
+                    ed.name.clone(),
+                    ed.variants.into_iter().map(|v| v.name).collect(),
+                );
+            }
+            Item::Stmt(s) => stmts.push(s),
+            _ => {}
+        }
+    }
+}
+
+fn read_pkg_name(dir: &Path) -> Option<String> {
+    let raw = fs::read_to_string(dir.join("pkg.toml")).ok()?;
+    let val: toml::Value = toml::from_str(&raw).ok()?;
+    val.get("package")?
+        .get("name")?
+        .as_str()
+        .map(ToOwned::to_owned)
+}
+
+fn parse_pkg_deps(dir: &Path) -> BTreeMap<String, DepTarget> {
+    let mut out = BTreeMap::new();
+    let Ok(raw) = fs::read_to_string(dir.join("pkg.toml")) else {
+        return out;
+    };
+    let Ok(val) = toml::from_str::<toml::Value>(&raw) else {
+        return out;
+    };
+    let Some(table) = val.get("dependencies").and_then(toml::Value::as_table) else {
+        return out;
+    };
+    for (alias, spec) in table {
+        let mut target = DepTarget {
+            pkg_name: alias.clone(),
+            path: None,
+            workspace: false,
+            version_req: None,
+        };
+        if let Some(s) = spec.as_str() {
+            target.version_req = Some(s.to_owned());
+        } else if let Some(t) = spec.as_table() {
+            if let Some(p) = t.get("package").and_then(toml::Value::as_str) {
+                p.clone_into(&mut target.pkg_name);
+            }
+            if let Some(p) = t.get("path").and_then(toml::Value::as_str) {
+                target.path = Some(dir.join(p));
+            }
+            if let Some(w) = t.get("workspace").and_then(toml::Value::as_bool) {
+                target.workspace = w;
+            }
+            if let Some(v) = t.get("version").and_then(toml::Value::as_str) {
+                target.version_req = Some(v.to_owned());
+            }
+        }
+        out.insert(alias.clone(), target);
+    }
+    out
+}
+
+fn collect_mvs_registry_versions(dir: &Path, mvs: &mut BTreeMap<(String, u64), Version>) {
+    let deps = parse_pkg_deps(dir);
+    for dep in deps.values() {
+        if let Some(p) = &dep.path {
+            collect_mvs_registry_versions(p, mvs);
+        }
+        if let Some(vreq) = &dep.version_req
+            && let Some(ver) = parse_loose_semver(vreq)
+        {
+            let key = (dep.pkg_name.clone(), ver.major);
+            mvs.entry(key)
+                .and_modify(|cur| {
+                    if ver > *cur {
+                        *cur = ver.clone();
+                    }
+                })
+                .or_insert(ver);
+        }
+    }
+}
+
+fn parse_loose_semver(s: &str) -> Option<Version> {
+    let clean = s.trim().trim_start_matches('^').trim_start_matches(">=");
+    if let Ok(v) = Version::parse(clean) {
+        return Some(v);
+    }
+    let parts: Vec<&str> = clean.split('.').collect();
+    match parts.len() {
+        1 => Version::parse(&format!("{clean}.0.0")).ok(),
+        2 => Version::parse(&format!("{clean}.0")).ok(),
+        _ => None,
+    }
+}
+
+fn resolve_import_dir(
+    use_path: &str,
+    cur_dir: &Path,
+    cur_pkg_name: Option<&str>,
+    deps: &BTreeMap<String, DepTarget>,
+    mvs: &BTreeMap<(String, u64), Version>,
+) -> Option<PathBuf> {
+    if let Some((first, rest)) = use_path.split_once('/') {
+        if cur_pkg_name == Some(first) {
+            let sub = cur_dir.join(rest);
+            if sub.is_dir() {
+                return Some(sub);
+            }
+        }
+        if let Some(dep) = deps.get(first)
+            && let Some(base) = resolve_dep_dir(dep, cur_dir, mvs)
+        {
+            let sub = base.join(rest);
+            if sub.is_dir() {
+                return Some(sub);
+            }
+        }
+    }
+    if let Some(dep) = deps.get(use_path) {
+        return resolve_dep_dir(dep, cur_dir, mvs);
+    }
+    let local = cur_dir.join(use_path);
+    local.is_dir().then_some(local)
+}
+
+fn resolve_dep_dir(
+    dep: &DepTarget,
+    cur_dir: &Path,
+    mvs: &BTreeMap<(String, u64), Version>,
+) -> Option<PathBuf> {
+    if let Some(p) = &dep.path {
+        return Some(p.clone());
+    }
+    if dep.workspace {
+        return find_workspace_member(cur_dir, &dep.pkg_name);
+    }
+    if let Some(vreq) = &dep.version_req
+        && let Some(min_ver) = parse_loose_semver(vreq)
+        && let Ok(reg_root) = std::env::var("PRPL_REGISTRY")
+    {
+        let chosen = mvs
+            .get(&(dep.pkg_name.clone(), min_ver.major))
+            .cloned()
+            .unwrap_or(min_ver);
+        let pkg_reg = Path::new(&reg_root).join(&dep.pkg_name);
+        if let Ok(entries) = fs::read_dir(&pkg_reg) {
+            let mut candidates: Vec<(Version, PathBuf)> = entries
+                .flatten()
+                .filter_map(|e| {
+                    let v = Version::parse(&e.file_name().to_string_lossy()).ok()?;
+                    (v.major == chosen.major && v >= chosen).then_some((v, e.path()))
+                })
+                .collect();
+            candidates.sort_by(|a, b| a.0.cmp(&b.0));
+            if let Some((_, dir)) = candidates.first() {
+                return Some(dir.clone());
+            }
+        }
+    }
+    None
+}
+
+fn find_workspace_member(start_dir: &Path, target_name: &str) -> Option<PathBuf> {
+    let mut cur = Some(start_dir.to_path_buf());
+    while let Some(dir) = cur {
+        let manifest_path = dir.join("pkg.toml");
+        if let Ok(raw) = fs::read_to_string(&manifest_path)
+            && let Ok(val) = toml::from_str::<toml::Value>(&raw)
+            && let Some(ws) = val.get("workspace")
+            && let Some(members) = ws.get("members").and_then(toml::Value::as_array)
+        {
+            for m in members.iter().filter_map(toml::Value::as_str) {
+                let candidate_dirs: Vec<PathBuf> = if let Some(prefix) = m.strip_suffix("/*") {
+                    fs::read_dir(dir.join(prefix))
+                        .ok()
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.is_dir())
+                        .collect()
+                } else {
+                    vec![dir.join(m)]
+                };
+                for cdir in candidate_dirs {
+                    if read_pkg_name(&cdir).as_deref() == Some(target_name) {
+                        return Some(cdir);
+                    }
+                }
+            }
+        }
+        cur = dir.parent().map(Path::to_path_buf);
+    }
+    None
+}

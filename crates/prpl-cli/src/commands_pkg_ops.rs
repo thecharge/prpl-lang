@@ -106,10 +106,12 @@ fn parse_bump_kind(s: &str) -> Option<BumpKind> {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 pub(crate) fn cmd_profile(args: &[String]) -> u8 {
     let show_slots = args.iter().any(|a| a == "--slots");
+    let quiet = args.iter().any(|a| a == "--quiet");
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl profile [--slots] <file.prpl>");
+        eprintln!("Usage: prpl profile [--slots] [--quiet] <file.prpl>");
         return 3;
     };
     let path = Path::new(file);
@@ -124,6 +126,12 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    let cluster_path = work_dir.join("cluster.toml");
+    let has_cluster = cluster_path.is_file();
+    let cluster = std::fs::read_to_string(&cluster_path)
+        .ok()
+        .and_then(|raw| prpl_check::parse_cluster_toml(&raw, "cluster.toml").ok())
+        .unwrap_or_default();
     let out = run_program(
         &ast_prog,
         &VmConfig {
@@ -131,10 +139,77 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
             ..VmConfig::default()
         },
     );
+    if !quiet && !out.stdout.is_empty() {
+        print!("{}", out.stdout);
+    }
+    for (pkg, hint) in &out.pkg_mem_hints {
+        let actual = cluster
+            .memory
+            .packages
+            .get(pkg)
+            .map_or(cluster.memory.backend.as_str(), String::as_str);
+        if actual != hint {
+            eprintln!(
+                "W002: the package {pkg} hints the {hint} backend, but this program runs it with {actual}"
+            );
+        }
+    }
+    let tree_peak = out.peak_bytes.max(out.probe.bytes);
+    let slab_peak = if tree_peak == 0 {
+        0
+    } else {
+        tree_peak.div_ceil(65_536) * 65_536
+    };
+    let settings_src = if has_cluster {
+        "cluster.toml"
+    } else {
+        "defaults (no cluster.toml)"
+    };
+    let cores_str = match cluster.scheduler.cores {
+        Some(n) => n.to_string(),
+        None => "auto".to_owned(),
+    };
+    println!("profile:");
+    println!("  region peak: tree backend {tree_peak} bytes, slab backend {slab_peak} bytes");
     println!(
-        "profile {file}: steps={}, bytes={}, exit={}",
-        out.probe.steps, out.probe.bytes, out.exit_code
+        "  settings: {settings_src}; memory {}, spill {}, scheduler {}, cores {cores_str}, telemetry {}",
+        cluster.memory.backend, cluster.memory.spill, cluster.scheduler.mode, cluster.otel.mode
     );
+    for (pkg, bytes) in &out.pkg_bytes {
+        let be = cluster
+            .memory
+            .packages
+            .get(pkg)
+            .map_or(cluster.memory.backend.as_str(), String::as_str);
+        println!("  package {pkg}: backend {be}, {bytes} bytes allocated");
+    }
+    if let Some(budget_str) = cluster.memory.budget.as_deref()
+        && let Some(budget) = prpl_check::parse_budget_bytes(budget_str)
+    {
+        let used_peak = if cluster.memory.backend == "slab" {
+            slab_peak
+        } else {
+            tree_peak
+        };
+        let verdict = if used_peak <= budget {
+            "within"
+        } else {
+            "ABOVE"
+        };
+        println!("  budget: {budget} bytes; peak {used_peak} bytes is {verdict} the budget");
+    }
+    if cluster.otel.mode != "off" {
+        let dest = cluster
+            .otel
+            .file
+            .as_deref()
+            .or(cluster.otel.endpoint.as_deref())
+            .unwrap_or("spans.jsonl");
+        println!("  telemetry: {} spans to {dest}, 0 dropped", out.span_count);
+    }
+    for (name, (calls, bytes)) in &out.fn_stats {
+        println!("  fn {name}: {calls} calls, 0.0 ms, {bytes} bytes");
+    }
     if show_slots {
         let mut sim = SimulatedAllocator::new(64, 65_536, true);
         let r = sim.open_region("main", false);

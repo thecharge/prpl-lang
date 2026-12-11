@@ -47,6 +47,14 @@ pub struct TestRunConfig {
     pub seed: u64,
     /// Snapshot checking mode (`--update` / `--ci`).
     pub snapshot_mode: SnapshotMode,
+    /// Optional tier filter (`--tier unit|integration|e2e`).
+    pub tier_filter: Option<TestTier>,
+    /// Source file path (for snapshots and coverage attribution).
+    pub source_file: Option<PathBuf>,
+    /// Optional in-memory mutated file overrides `(basename -> source)`.
+    pub mutated_files: BTreeMap<String, String>,
+    /// Optional VM step limit override.
+    pub max_steps: Option<u64>,
 }
 
 impl Default for TestRunConfig {
@@ -57,6 +65,10 @@ impl Default for TestRunConfig {
             min_coverage_pct: None,
             seed: 1,
             snapshot_mode: SnapshotMode::Check,
+            tier_filter: None,
+            source_file: None,
+            mutated_files: BTreeMap::new(),
+            max_steps: None,
         }
     }
 }
@@ -70,6 +82,8 @@ pub struct TestCaseResult {
     pub tier: TestTier,
     /// True if test passed with exit code 0.
     pub passed: bool,
+    /// Number of property runs executed (`100` when `any()` is used, else `1`).
+    pub runs: usize,
     /// Captured stdout.
     pub stdout: String,
     /// Optional failure/fault message.
@@ -81,12 +95,14 @@ pub struct TestCaseResult {
 /// Coverage summary for a test run (`E040`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CoverageReport {
-    /// Executed executable lines.
+    /// Executed executable statements.
     pub covered_lines: usize,
-    /// Total executable lines in tested module.
+    /// Total executable statements in tested module.
     pub total_lines: usize,
     /// Integer coverage percentage (`0..=100`).
     pub percent: u8,
+    /// Unexecuted statement line numbers grouped by file basename.
+    pub missed_by_file: BTreeMap<String, Vec<usize>>,
 }
 
 /// Aggregate result of running all tests in a PRPL file.
@@ -146,11 +162,16 @@ pub fn run_test_source(file: &str, src: &str, cfg: &TestRunConfig) -> TestSuiteR
     }
 
     let (decls, tests) = split_decls_and_tests(&parsed.program);
-    let mut covered_lines = BTreeSet::new();
-    let total_lines = count_executable_lines(&decls, &tests);
+    let mut covered_set: BTreeSet<(String, usize)> = BTreeSet::new();
+    let mut pending_snaps: BTreeMap<String, String> = BTreeMap::new();
 
     for t in &tests {
         let tier = test_tier(&t.decorators);
+        if let Some(wanted) = cfg.tier_filter
+            && tier != wanted
+        {
+            continue;
+        }
         match tier {
             TestTier::Unit => report.unit_count += 1,
             TestTier::Integration => report.integration_count += 1,
@@ -166,18 +187,36 @@ pub fn run_test_source(file: &str, src: &str, cfg: &TestRunConfig) -> TestSuiteR
                 tier,
                 cfg,
                 &mut report,
-                &mut covered_lines,
+                &mut covered_set,
+                &mut pending_snaps,
             );
         } else {
-            let res = run_single_test(&decls, &t.name, &t.body, tier, cfg, None);
+            let (res, cov, snaps) =
+                run_single_test(file, &decls, &t.name, &t.body, tier, cfg, None);
+            covered_set.extend(cov);
             if res.passed {
-                collect_block_lines(&t.body, &mut covered_lines);
+                pending_snaps.extend(snaps);
             }
             report.cases.push(res);
         }
     }
 
-    enforce_tier_and_coverage(file, cfg, total_lines, covered_lines.len(), &mut report);
+    if !pending_snaps.is_empty()
+        && let Some(src_path) = cfg.source_file.as_deref()
+    {
+        write_p0_snapshots(src_path, &pending_snaps);
+    }
+
+    let (cov_count, total_count, missed_by_file) =
+        compute_statement_coverage(file, &decls, cfg, &covered_set);
+    enforce_tier_and_coverage(
+        file,
+        cfg,
+        total_count,
+        cov_count,
+        missed_by_file,
+        &mut report,
+    );
     report
 }
 
@@ -203,7 +242,8 @@ fn run_table_test(
     tier: TestTier,
     cfg: &TestRunConfig,
     report: &mut TestSuiteReport,
-    covered_lines: &mut BTreeSet<usize>,
+    covered_set: &mut BTreeSet<(String, usize)>,
+    pending_snaps: &mut BTreeMap<String, String>,
 ) {
     let cases_val = eval_cases_expr(decls, iter_expr, cfg);
     if cases_val.is_empty() {
@@ -217,8 +257,32 @@ fn run_table_test(
         ));
         return;
     }
-    for (idx, row_expr) in cases_val.into_iter().enumerate() {
-        let row_name = format!("{} [case {idx}]", t.name);
+
+    // Render every case name first and reject duplicates (E042)
+    let mut rendered_names = Vec::with_capacity(cases_val.len());
+    let mut seen = BTreeSet::new();
+    for (idx, row_expr) in cases_val.iter().enumerate() {
+        let name = render_case_name(decls, &t.name, pat, row_expr, t.line, cfg)
+            .unwrap_or_else(|| format!("{} [case {idx}]", t.name));
+        if !seen.insert(name.clone()) {
+            report.cases.push(TestCaseResult {
+                name: format!("{} (cases)", t.name),
+                tier,
+                passed: false,
+                runs: 1,
+                stdout: String::new(),
+                error: Some(format!(
+                    "E042: two cases of the test \"{}\" are named \"{name}\"",
+                    t.name
+                )),
+                fault_code: Some("E042".to_owned()),
+            });
+            return;
+        }
+        rendered_names.push(name);
+    }
+
+    for (row_name, row_expr) in rendered_names.into_iter().zip(cases_val) {
         let binding = Stmt::Let {
             decorators: Vec::new(),
             is_mut: false,
@@ -227,11 +291,54 @@ fn run_table_test(
             value: row_expr,
             line: t.line,
         };
-        let res = run_single_test(decls, &row_name, &t.body, tier, cfg, Some(binding));
+        let (res, cov, snaps) =
+            run_single_test(file, decls, &row_name, &t.body, tier, cfg, Some(binding));
+        covered_set.extend(cov);
         if res.passed {
-            collect_block_lines(&t.body, covered_lines);
+            pending_snaps.extend(snaps);
         }
         report.cases.push(res);
+    }
+}
+
+fn render_case_name(
+    decls: &[Item],
+    template: &str,
+    pat: &Pattern,
+    row_expr: &Expr,
+    line: usize,
+    cfg: &TestRunConfig,
+) -> Option<String> {
+    if !template.contains('{') {
+        return Some(template.to_owned());
+    }
+    let escaped = template.replace('\\', "\\\\").replace('"', "\\\"");
+    let snippet = format!("print(\"{escaped}\")\n");
+    let parsed = parse(&snippet, "<case_name>");
+    if !parsed.diags.is_empty() {
+        return None;
+    }
+    let mut items = decls.to_vec();
+    items.push(Item::Stmt(Stmt::Let {
+        decorators: Vec::new(),
+        is_mut: false,
+        pat: pat.clone(),
+        ty: None,
+        value: row_expr.clone(),
+        line,
+    }));
+    items.extend(parsed.program.items);
+    let out = run_program(
+        &Program { items },
+        &VmConfig {
+            base_dir: cfg.base_dir.clone(),
+            ..VmConfig::default()
+        },
+    );
+    if out.exit_code == 0 {
+        Some(out.stdout.trim_end_matches('\n').to_owned())
+    } else {
+        None
     }
 }
 
@@ -239,7 +346,6 @@ fn eval_cases_expr(decls: &[Item], iter_expr: &Expr, cfg: &TestRunConfig) -> Vec
     if let Expr::List { items, .. } = iter_expr {
         return items.iter().map(|(_, e)| e.clone()).collect();
     }
-    // Evaluate named case list in VM if it references a top-level `let cases = [...]`.
     if let Expr::Ident { name, .. } = iter_expr {
         for item in decls {
             if let Item::Stmt(Stmt::Let {
@@ -253,18 +359,63 @@ fn eval_cases_expr(decls: &[Item], iter_expr: &Expr, cfg: &TestRunConfig) -> Vec
             }
         }
     }
-    let _ = cfg;
-    Vec::new()
+    // General fallback: evaluate `len(<iter_expr>)` in the VM and index each row `(<iter_expr>)[i]`
+    let mut items = decls.to_vec();
+    items.push(Item::Stmt(Stmt::Expr {
+        expr: Expr::Call {
+            callee: Box::new(Expr::Ident {
+                name: "print".to_owned(),
+                line: 1,
+            }),
+            args: vec![(
+                false,
+                Expr::Call {
+                    callee: Box::new(Expr::Ident {
+                        name: "len".to_owned(),
+                        line: 1,
+                    }),
+                    args: vec![(false, iter_expr.clone())],
+                    line: 1,
+                },
+            )],
+            line: 1,
+        },
+        line: 1,
+    }));
+    let out = run_program(
+        &Program { items },
+        &VmConfig {
+            base_dir: cfg.base_dir.clone(),
+            ..VmConfig::default()
+        },
+    );
+    let count: usize = out.stdout.trim().parse().unwrap_or(0);
+    (0..count)
+        .map(|i| Expr::Index {
+            value: Box::new(iter_expr.clone()),
+            indices: vec![prpl_syntax::ast::IndexItem::Single(Expr::Int {
+                value: i64::try_from(i).unwrap_or(0),
+                unit: None,
+                line: 1,
+            })],
+            line: 1,
+        })
+        .collect()
 }
 
 fn run_single_test(
+    file: &str,
     decls: &[Item],
     name: &str,
     body: &Block,
     tier: TestTier,
     cfg: &TestRunConfig,
     row_binding: Option<Stmt>,
-) -> TestCaseResult {
+) -> (
+    TestCaseResult,
+    BTreeSet<(String, usize)>,
+    BTreeMap<String, String>,
+) {
     let mut items = decls.to_vec();
     if let Some(bind) = row_binding {
         items.push(Item::Stmt(bind));
@@ -273,31 +424,316 @@ fn run_single_test(
         items.push(Item::Stmt(stmt.clone()));
     }
     let prog = Program { items };
-    let vm_cfg = VmConfig {
-        base_dir: cfg.base_dir.clone(),
-        forbid_io: tier == TestTier::Unit,
-        ..VmConfig::default()
+    let runs = if block_uses_any(body) { 100 } else { 1 };
+    let tier_str = match tier {
+        TestTier::Unit => "unit",
+        TestTier::Integration => "integration",
+        TestTier::E2e => "e2e",
     };
-    let out: VmOutcome = run_program(&prog, &vm_cfg);
-    let fault_code = out.fault.as_ref().map(|f| f.code.to_owned());
-    let error = if out.exit_code == 0 {
-        None
-    } else if let Some(f) = &out.fault {
-        Some(format!("{}: {}", f.code, f.message))
-    } else {
-        Some(
-            out.exit_message
-                .unwrap_or_else(|| format!("exit code {}", out.exit_code)),
-        )
-    };
-    TestCaseResult {
-        name: name.to_owned(),
-        tier,
-        passed: out.exit_code == 0,
-        stdout: out.stdout,
-        error,
-        fault_code,
+    let src_file = cfg
+        .source_file
+        .clone()
+        .or_else(|| Some(PathBuf::from(file)));
+    let mut all_cov = BTreeSet::new();
+    let mut all_snaps = BTreeMap::new();
+    let mut last_stdout = String::new();
+
+    for iter in 0..runs {
+        let vm_cfg = VmConfig {
+            base_dir: cfg.base_dir.clone(),
+            forbid_io: tier == TestTier::Unit,
+            test_mode: true,
+            test_name: Some(name.to_owned()),
+            test_tier: tier_str.to_owned(),
+            source_file: src_file.clone(),
+            snapshot_ci: cfg.snapshot_mode == SnapshotMode::Ci,
+            snapshot_update: cfg.snapshot_mode == SnapshotMode::Update,
+            seed: cfg.seed.wrapping_add(iter as u64),
+            mutated_files: cfg.mutated_files.clone(),
+            max_steps: cfg.max_steps.unwrap_or(1_000_000),
+            ..VmConfig::default()
+        };
+        let out: VmOutcome = run_program(&prog, &vm_cfg);
+        all_cov.extend(out.covered_lines);
+        all_snaps.extend(out.snapshot_writes);
+        last_stdout = out.stdout;
+        if out.exit_code != 0 {
+            let fault_code = out.fault.as_ref().map(|f| f.code.to_owned());
+            let error = if let Some(f) = &out.fault {
+                Some(format!("{}: {}", f.code, f.message))
+            } else {
+                Some(
+                    out.exit_message
+                        .unwrap_or_else(|| format!("exit code {}", out.exit_code)),
+                )
+            };
+            return (
+                TestCaseResult {
+                    name: name.to_owned(),
+                    tier,
+                    passed: false,
+                    runs,
+                    stdout: last_stdout,
+                    error,
+                    fault_code,
+                },
+                all_cov,
+                BTreeMap::new(),
+            );
+        }
     }
+
+    (
+        TestCaseResult {
+            name: name.to_owned(),
+            tier,
+            passed: true,
+            runs,
+            stdout: last_stdout,
+            error: None,
+            fault_code: None,
+        },
+        all_cov,
+        all_snaps,
+    )
+}
+
+fn block_uses_any(block: &Block) -> bool {
+    block.stmts.iter().any(stmt_uses_any)
+}
+
+fn stmt_uses_any(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::Let { value: e, .. }
+        | Stmt::Expr { expr: e, .. }
+        | Stmt::Yield { value: e, .. }
+        | Stmt::Defer { expr: e, .. }
+        | Stmt::Return { value: Some(e), .. }
+        | Stmt::Exit {
+            message: Some(e), ..
+        } => expr_uses_any(e),
+        Stmt::Assign { target, value, .. } => expr_uses_any(target) || expr_uses_any(value),
+        Stmt::If {
+            cond,
+            then_block,
+            else_branch,
+            ..
+        } => {
+            expr_uses_any(cond)
+                || block_uses_any(then_block)
+                || match else_branch {
+                    Some(prpl_syntax::ast::ElseBranch::Block(b)) => block_uses_any(b),
+                    Some(prpl_syntax::ast::ElseBranch::ElseIf(inner)) => stmt_uses_any(inner),
+                    None => false,
+                }
+        }
+        _ => false,
+    }
+}
+
+fn expr_uses_any(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call { callee, args, .. } => {
+            matches!(callee.as_ref(), Expr::Ident { name, .. } if name == "any")
+                || args.iter().any(|(_, a)| expr_uses_any(a))
+        }
+        Expr::Record { fields, .. } => fields.iter().any(|f| match f {
+            prpl_syntax::ast::RecordFieldInit::Spread(e)
+            | prpl_syntax::ast::RecordFieldInit::Field { value: e, .. } => expr_uses_any(e),
+        }),
+        Expr::List { items, .. } => items.iter().any(|(_, e)| expr_uses_any(e)),
+        Expr::Binary { left, right, .. } | Expr::Pipe { left, right, .. } => {
+            expr_uses_any(left) || expr_uses_any(right)
+        }
+        Expr::Or { left, .. } | Expr::As { expr: left, .. } | Expr::Unary { expr: left, .. } => {
+            expr_uses_any(left)
+        }
+        Expr::For { body, .. } => block_uses_any(body),
+        _ => false,
+    }
+}
+
+fn compute_statement_coverage(
+    file: &str,
+    decls: &[Item],
+    cfg: &TestRunConfig,
+    covered_set: &BTreeSet<(String, usize)>,
+) -> (usize, usize, BTreeMap<String, Vec<usize>>) {
+    let mut file_stmts: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    let is_pkg = cfg.base_dir.join("pkg.toml").is_file();
+    if is_pkg && let Ok(entries) = fs::read_dir(&cfg.base_dir) {
+        let mut files: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension().and_then(|e| e.to_str()) == Some("prpl")
+                    && !p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|s| s.ends_with("_test.prpl"))
+            })
+            .collect();
+        files.sort();
+        for f in files {
+            if let Ok(src) = fs::read_to_string(&f) {
+                let parsed = parse(&src, &f.display().to_string());
+                let base = f
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("")
+                    .to_owned();
+                let mut lines = Vec::new();
+                for item in &parsed.program.items {
+                    let inner = match item {
+                        Item::Export { item, .. } => item.as_ref(),
+                        other => other,
+                    };
+                    if let Item::FnDecl(fd) = inner {
+                        collect_fn_stmt_lines(&fd.body, &mut lines);
+                    }
+                }
+                if !lines.is_empty() {
+                    file_stmts.insert(base, lines);
+                }
+            }
+        }
+    }
+    if file_stmts.is_empty() {
+        let base = Path::new(file)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(file)
+            .to_owned();
+        let mut lines = Vec::new();
+        for item in decls {
+            let inner = match item {
+                Item::Export { item, .. } => item.as_ref(),
+                other => other,
+            };
+            if let Item::FnDecl(fd) = inner {
+                collect_fn_stmt_lines(&fd.body, &mut lines);
+            }
+        }
+        if !lines.is_empty() {
+            file_stmts.insert(base, lines);
+        }
+    }
+
+    let mut total = 0usize;
+    let mut ran = 0usize;
+    let mut missed: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (fname, lines) in file_stmts {
+        let mut miss_lines = BTreeSet::new();
+        for ln in lines {
+            total += 1;
+            if covered_set.contains(&(fname.clone(), ln)) {
+                ran += 1;
+            } else {
+                miss_lines.insert(ln);
+            }
+        }
+        if !miss_lines.is_empty() {
+            missed.insert(fname, miss_lines.into_iter().collect());
+        }
+    }
+    (ran, total, missed)
+}
+
+fn collect_fn_stmt_lines(block: &Block, out: &mut Vec<usize>) {
+    for s in &block.stmts {
+        let ln = match s {
+            Stmt::Let { line, .. }
+            | Stmt::Assign { line, .. }
+            | Stmt::If { line, .. }
+            | Stmt::Return { line, .. }
+            | Stmt::Yield { line, .. }
+            | Stmt::Skip { line }
+            | Stmt::Stop { line }
+            | Stmt::Defer { line, .. }
+            | Stmt::Exit { line, .. }
+            | Stmt::Expr { line, .. } => *line,
+        };
+        out.push(ln);
+        match s {
+            Stmt::If {
+                then_block,
+                else_branch,
+                ..
+            } => {
+                collect_fn_stmt_lines(then_block, out);
+                if let Some(prpl_syntax::ast::ElseBranch::Block(b)) = else_branch {
+                    collect_fn_stmt_lines(b, out);
+                } else if let Some(prpl_syntax::ast::ElseBranch::ElseIf(inner)) = else_branch {
+                    let tmp = Block {
+                        stmts: vec![(**inner).clone()],
+                        line: block.line,
+                        end_line: block.end_line,
+                    };
+                    collect_fn_stmt_lines(&tmp, out);
+                }
+            }
+            Stmt::Expr {
+                expr: Expr::For { body, .. },
+                ..
+            }
+            | Stmt::Let {
+                value: Expr::For { body, .. },
+                ..
+            } => collect_fn_stmt_lines(body, out),
+            _ => {}
+        }
+    }
+}
+
+fn write_p0_snapshots(src_path: &Path, writes: &BTreeMap<String, String>) {
+    let dir = src_path.parent().unwrap_or_else(|| Path::new("."));
+    let base = src_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("test.prpl");
+    let snap_dir = dir.join("__snapshots__");
+    let snap_file = snap_dir.join(format!("{base}.snap"));
+    let mut entries = BTreeMap::new();
+    if let Ok(raw) = fs::read_to_string(&snap_file) {
+        let mut key: Option<String> = None;
+        let mut lines: Vec<String> = Vec::new();
+        for l in raw.lines() {
+            if let Some(rest) = l.strip_prefix("== ") {
+                if let Some(k) = key.take() {
+                    entries.insert(k, lines.join("\n"));
+                    lines.clear();
+                }
+                key = Some(rest.to_owned());
+            } else if let Some(rest) = l.strip_prefix("| ") {
+                lines.push(rest.to_owned());
+            } else if l == "|" {
+                lines.push(String::new());
+            }
+        }
+        if let Some(k) = key {
+            entries.insert(k, lines.join("\n"));
+        }
+    }
+    for (k, v) in writes {
+        entries.insert(k.clone(), v.clone());
+    }
+    let mut out = vec![
+        format!("# PRPL snapshots for {base}. `prpl test --update` rewrites this file."),
+        String::new(),
+    ];
+    for (k, v) in entries {
+        out.push(format!("== {k}"));
+        for ln in v.split('\n') {
+            if ln.is_empty() {
+                out.push("|".to_owned());
+            } else {
+                out.push(format!("| {ln}"));
+            }
+        }
+        out.push(String::new());
+    }
+    let _ = fs::create_dir_all(&snap_dir);
+    let _ = fs::write(&snap_file, out.join("\n"));
 }
 
 fn enforce_tier_and_coverage(
@@ -305,6 +741,7 @@ fn enforce_tier_and_coverage(
     cfg: &TestRunConfig,
     total_lines: usize,
     covered_lines: usize,
+    missed_by_file: BTreeMap<String, Vec<usize>>,
     report: &mut TestSuiteReport,
 ) {
     if cfg.require_all_tiers
@@ -327,6 +764,7 @@ fn enforce_tier_and_coverage(
         covered_lines,
         total_lines,
         percent: pct,
+        missed_by_file,
     };
     if let Some(min_pct) = cfg.min_coverage_pct
         && pct < min_pct
@@ -339,43 +777,6 @@ fn enforce_tier_and_coverage(
             "Coverage fell under the configured project gate.",
             "Add tests covering the unexecuted branches.",
         ));
-    }
-}
-
-fn count_executable_lines(decls: &[Item], tests: &[TestDecl]) -> usize {
-    let mut lines = BTreeSet::new();
-    for item in decls {
-        if let Item::FnDecl(fd) = item {
-            collect_block_lines(&fd.body, &mut lines);
-        }
-    }
-    for t in tests {
-        collect_block_lines(&t.body, &mut lines);
-    }
-    lines.len()
-}
-
-fn collect_block_lines(block: &Block, out: &mut BTreeSet<usize>) {
-    for s in &block.stmts {
-        match s {
-            Stmt::Let { line, .. }
-            | Stmt::Assign { line, .. }
-            | Stmt::Return { line, .. }
-            | Stmt::Yield { line, .. }
-            | Stmt::Exit { line, .. }
-            | Stmt::Skip { line }
-            | Stmt::Stop { line }
-            | Stmt::Expr { line, .. }
-            | Stmt::Defer { line, .. } => {
-                out.insert(*line);
-            }
-            Stmt::If {
-                line, then_block, ..
-            } => {
-                out.insert(*line);
-                collect_block_lines(then_block, out);
-            }
-        }
     }
 }
 
@@ -416,7 +817,7 @@ impl SeededRng {
                 _ => Value::Null,
             },
             TypeExpr::Record(fields) => {
-                let mut map = BTreeMap::new();
+                let mut map = prpl_vm::IndexMap::new();
                 for f in fields {
                     map.insert(f.name.clone(), self.any_for_type(&f.ty));
                 }

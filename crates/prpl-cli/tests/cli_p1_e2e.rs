@@ -81,7 +81,7 @@ fn cli_p1_run_vm_exit_codes_and_analysis_commands() {
         .unwrap();
     assert_eq!(prof_out.status.code(), Some(0));
     let prof_text = String::from_utf8_lossy(&prof_out.stdout);
-    assert!(prof_text.contains("steps="));
+    assert!(prof_text.contains("region peak:"));
     assert!(prof_text.contains("EMPTY="));
 }
 

@@ -2,6 +2,7 @@
 //! deterministic E2E documentation generator (`prpl-test`, Tasks 5.6 & 5.7).
 
 pub mod docgen;
+pub mod kb_doc;
 pub mod mutate;
 pub mod runner;
 
@@ -9,7 +10,10 @@ pub use docgen::{
     DocBundle, DocEntry, DriftReport, KbEntry, check_doc_drift, doc_fingerprint,
     generate_docs_from_source, write_doc_bundle,
 };
-pub use mutate::{FuzzCrash, MutantRecord, MutationReport, run_mutation_suite, run_type_fuzzer};
+pub use kb_doc::{KbDocOutcome, run_kb_doc};
+pub use mutate::{
+    ExcludedMutant, FuzzCrash, MutantRecord, MutationReport, run_mutation_suite, run_type_fuzzer,
+};
 pub use runner::{
     CoverageReport, MockRegistry, SeededRng, SnapshotMode, TestCaseResult, TestRunConfig,
     TestSuiteReport, TestTier, check_snapshot, run_property_factory, run_test_source, test_tier,

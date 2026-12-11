@@ -6,7 +6,8 @@ use crate::compliance::callee_dotted_name;
 use prpl_diag::Diagnostic;
 use prpl_pkg::{MemoryContract, check_memory_compatibility};
 use prpl_syntax::ast::{
-    Block, ElseBranch, Expr, FnDecl, ForKind, Item, Pattern, Program, Stmt, TypeArg, TypeExpr,
+    Block, ElseBranch, Expr, FnDecl, ForKind, Item, LambdaBody, Pattern, Program, Stmt, TypeArg,
+    TypeExpr,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,6 +47,18 @@ pub fn check_memory_boundaries(
     let zero_storage = cluster.memory.spill == "none";
     let recursive = find_recursive_functions(&call_graph);
     let mut mem_limit_wrapped_pkgs = Vec::new();
+    let mut limit_protected_fns = BTreeSet::new();
+    let mut top_unprotected_calls = BTreeSet::new();
+    for item in &program.items {
+        if let Item::Stmt(s) = item {
+            collect_stmt_limit_protection(
+                s,
+                false,
+                &mut limit_protected_fns,
+                &mut top_unprotected_calls,
+            );
+        }
+    }
     let mut ctx = MemWalkCtx {
         recursive: &recursive,
         zero_storage,
@@ -55,8 +68,10 @@ pub fn check_memory_boundaries(
     };
 
     for (name, fd) in &fns {
+        let protected = limit_protected_fns.contains(name.as_str())
+            && !top_unprotected_calls.contains(name.as_str());
         let mut outer_muts = BTreeSet::new();
-        ctx.check_block(&fd.body, name, false, false, &mut outer_muts);
+        ctx.check_block(&fd.body, name, protected, false, &mut outer_muts);
     }
 
     let mut top_muts = BTreeSet::new();
@@ -351,7 +366,7 @@ impl MemWalkCtx<'_> {
                 self.check_expr(value, fn_name, inside_limit, inside_loop, outer_muts);
             }
             Stmt::Yield { value, line } => {
-                if self.zero_storage && !inside_limit {
+                if self.zero_storage && !inside_limit && !inside_loop {
                     self.diags
                         .push(e046(self.file, *line, fn_name, "yield generator"));
                 }
@@ -540,4 +555,87 @@ fn e046(file: &str, line: usize, fn_name: &str, kind: &str) -> Diagnostic {
         "Zero-storage mode requires mem.limit around growable work.",
         "Wrap this call or loop inside mem.limit(\"...\").",
     )
+}
+
+fn collect_stmt_limit_protection(
+    stmt: &Stmt,
+    inside_limit: bool,
+    protected: &mut BTreeSet<String>,
+    unprotected: &mut BTreeSet<String>,
+) {
+    match stmt {
+        Stmt::Let { value, .. }
+        | Stmt::Expr { expr: value, .. }
+        | Stmt::Yield { value, .. }
+        | Stmt::Defer { expr: value, .. }
+        | Stmt::Return {
+            value: Some(value), ..
+        } => collect_expr_limit_protection(value, inside_limit, protected, unprotected),
+        Stmt::Assign { value, .. } => {
+            collect_expr_limit_protection(value, inside_limit, protected, unprotected);
+        }
+        Stmt::If {
+            cond,
+            then_block,
+            else_branch,
+            ..
+        } => {
+            collect_expr_limit_protection(cond, inside_limit, protected, unprotected);
+            for s in &then_block.stmts {
+                collect_stmt_limit_protection(s, inside_limit, protected, unprotected);
+            }
+            if let Some(ElseBranch::Block(b)) = else_branch {
+                for s in &b.stmts {
+                    collect_stmt_limit_protection(s, inside_limit, protected, unprotected);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_expr_limit_protection(
+    expr: &Expr,
+    inside_limit: bool,
+    protected: &mut BTreeSet<String>,
+    unprotected: &mut BTreeSet<String>,
+) {
+    match expr {
+        Expr::Call { callee, args, .. } => {
+            let is_mem_lim = callee_dotted_name(callee).as_deref() == Some("mem.limit");
+            if let Expr::Ident { name, .. } = callee.as_ref() {
+                if inside_limit {
+                    protected.insert(name.clone());
+                } else {
+                    unprotected.insert(name.clone());
+                }
+            }
+            for (_, a) in args {
+                collect_expr_limit_protection(
+                    a,
+                    inside_limit || is_mem_lim,
+                    protected,
+                    unprotected,
+                );
+            }
+        }
+        Expr::Lambda { body, .. } => match body {
+            LambdaBody::Expr(e) => {
+                collect_expr_limit_protection(e, inside_limit, protected, unprotected);
+            }
+            LambdaBody::Block(b) => {
+                for s in &b.stmts {
+                    collect_stmt_limit_protection(s, inside_limit, protected, unprotected);
+                }
+            }
+        },
+        Expr::Or { left, .. } => {
+            collect_expr_limit_protection(left, inside_limit, protected, unprotected);
+        }
+        Expr::Pipe { left, right, .. } | Expr::Binary { left, right, .. } => {
+            collect_expr_limit_protection(left, inside_limit, protected, unprotected);
+            collect_expr_limit_protection(right, inside_limit, protected, unprotected);
+        }
+        _ => {}
+    }
 }

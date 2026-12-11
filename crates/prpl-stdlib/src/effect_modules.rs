@@ -336,10 +336,15 @@ impl MemBoundary {
     pub fn try_alloc(&mut self, bytes: u64) -> Result<(), (u64, u64)> {
         let next = self.used_bytes.saturating_add(bytes);
         if next > self.limit_bytes {
-            return Err((next, self.limit_bytes));
+            return Err((bytes, self.limit_bytes));
         }
         self.used_bytes = next;
         Ok(())
+    }
+
+    /// Release `bytes` when an inner lexical scope exits cleanly.
+    pub fn release(&mut self, bytes: u64) {
+        self.used_bytes = self.used_bytes.saturating_sub(bytes);
     }
 
     /// O(1) scope reset reclaiming all boundary memory.

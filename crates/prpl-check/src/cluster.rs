@@ -14,8 +14,8 @@ pub struct ClusterConfig {
     /// `[scheduler]` concurrency scheduler mode and worker core count.
     #[serde(default)]
     pub scheduler: ClusterScheduler,
-    /// `[otel]` OpenTelemetry mode and export target.
-    #[serde(default)]
+    /// `[otel]` / `[telemetry]` OpenTelemetry mode and export target.
+    #[serde(default, alias = "telemetry")]
     pub otel: ClusterOtel,
     /// `[stages]` distributed stage topology and transport settings.
     #[serde(default)]
@@ -80,6 +80,9 @@ pub struct ClusterOtel {
     pub mode: String,
     /// Optional endpoint or file path.
     pub endpoint: Option<String>,
+    /// Optional local telemetry file (`mode = "file"`).
+    #[serde(default)]
+    pub file: Option<String>,
 }
 
 impl Default for ClusterOtel {
@@ -87,6 +90,7 @@ impl Default for ClusterOtel {
         Self {
             mode: default_otel_mode(),
             endpoint: None,
+            file: None,
         }
     }
 }
@@ -176,6 +180,14 @@ pub fn validate_cluster_config(cfg: &ClusterConfig, file: &str) -> Vec<Diagnosti
             format!("invalid spill mode '{}'", cfg.memory.spill),
             "Memory spill must be disk or none.",
             "Set memory.spill to \"disk\" or \"none\".",
+        ));
+    }
+    if cfg.memory.spill == "none" && cfg.memory.budget.is_none() {
+        diags.push(e045(
+            file,
+            "zero-storage mode requires a memory budget",
+            "When spill is none, cluster.toml must declare memory.budget.",
+            "Add budget = \"512MB\" under [memory] in cluster.toml.",
         ));
     }
     if let Some(budget) = &cfg.memory.budget

@@ -22,6 +22,35 @@ pub struct AstMetadata {
     pub escape_hatches: Vec<EscapeHatchRecord>,
 }
 
+/// A single mutation site inside a function for `prpl ast --json`.
+#[derive(Debug, Clone, Serialize)]
+pub struct MutationRecord {
+    /// 1-based source line.
+    pub line: usize,
+    /// Mutation kind (`"declare"`, `"assign"`, `"mut input"`).
+    pub kind: String,
+    /// Target variable name.
+    pub name: String,
+}
+
+/// A taint source or sink call site for `prpl ast --json`.
+#[derive(Debug, Clone, Serialize)]
+pub struct TaintCallSite {
+    /// 1-based source line.
+    pub line: usize,
+    /// Dotted call name such as `"http.get"`.
+    pub call: String,
+}
+
+/// Taint summary for one function in `prpl ast --json`.
+#[derive(Debug, Clone, Serialize)]
+pub struct FnTaintMeta {
+    /// Taint sources invoked inside this function.
+    pub sources: Vec<TaintCallSite>,
+    /// Taint sinks invoked inside this function.
+    pub sinks: Vec<TaintCallSite>,
+}
+
 /// Function metrics and annotations inside `prpl ast --json`.
 #[derive(Debug, Clone, Serialize)]
 pub struct FnMetadata {
@@ -35,6 +64,12 @@ pub struct FnMetadata {
     pub complexity: usize,
     /// Maximum control-flow nesting depth.
     pub max_nesting: usize,
+    /// True if the function may wait on IO, timers, or board operations (`S-EXE-3`).
+    pub waits: bool,
+    /// Recorded mutation sites inside the function.
+    pub mutations: Vec<MutationRecord>,
+    /// Taint sources and sinks invoked inside the function.
+    pub taint: FnTaintMeta,
     /// Decorator names attached to the function.
     pub decorators: Vec<String>,
     /// Whether marked `export`.
@@ -58,6 +93,19 @@ pub fn check_compliance_and_security(
     cfg: &ComplianceConfig,
     file: &str,
 ) -> (AstMetadata, Vec<Diagnostic>) {
+    check_compliance_and_security_at_level(program, cfg, 2, file)
+}
+
+/// Run compliance, level-gate defaults, mutation gate (`E018`), `extern fn` gate (`E015`),
+/// escape-hatch budget (`E019`), complexity (`E017`), and interprocedural taint (`E016`).
+#[allow(clippy::too_many_lines)]
+pub fn check_compliance_and_security_at_level(
+    program: &Program,
+    cfg: &ComplianceConfig,
+    level: u8,
+    file: &str,
+) -> (AstMetadata, Vec<Diagnostic>) {
+    let eff = effective_compliance(cfg, level);
     let mut diags = Vec::new();
     let mut fn_metas = Vec::new();
     let mut types = Vec::new();
@@ -67,7 +115,8 @@ pub fn check_compliance_and_security(
         inspect_item(
             item,
             false,
-            cfg,
+            &eff,
+            level,
             file,
             &mut fn_metas,
             &mut types,
@@ -76,38 +125,93 @@ pub fn check_compliance_and_security(
         );
     }
 
-    if hatches.len() > cfg.max_escape_hatches {
+    if hatches.len() > eff.max_escape_hatches {
         diags.push(Diagnostic::error(
             "E019",
             file,
-            hatches[cfg.max_escape_hatches].line,
+            hatches[eff.max_escape_hatches].line,
             format!(
                 "package uses {} escape hatches (limit {})",
                 hatches.len(),
-                cfg.max_escape_hatches
+                eff.max_escape_hatches
             ),
             "Escape hatches are strictly budgeted per package.",
             "Remove unnecessary escape hatches or refactor the flagged code.",
         ));
     }
 
-    // Run taint, secret, and weak-crypto checks across top-level statements and functions.
-    let mut top_tainted = BTreeSet::new();
+    // Collect function declarations for interprocedural taint propagation.
+    let mut fn_param_names: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for item in &program.items {
-        match item {
-            Item::Stmt(s) => check_stmt_security(s, &mut top_tainted, cfg, file, &mut diags),
-            Item::FnDecl(f) => check_fn_security(f, cfg, file, &mut diags),
-            Item::Export { item: inner, .. } => {
-                if let Item::FnDecl(f) = inner.as_ref() {
-                    check_fn_security(f, cfg, file, &mut diags);
-                } else if let Item::Stmt(s) = inner.as_ref() {
-                    check_stmt_security(s, &mut top_tainted, cfg, file, &mut diags);
-                }
+        let inner = match item {
+            Item::Export { item, .. } => item.as_ref(),
+            other => other,
+        };
+        if let Item::FnDecl(fd) = inner {
+            let names = fd
+                .params
+                .iter()
+                .map(|p| match &p.pat {
+                    Pattern::Ident(n) => n.clone(),
+                    _ => String::new(),
+                })
+                .collect();
+            fn_param_names.insert(fd.name.clone(), names);
+        }
+    }
+
+    // Pass 1: run top-level security and collect tainted parameters passed to user functions.
+    let mut top_tainted = BTreeSet::new();
+    let mut tainted_params: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for item in &program.items {
+        let inner = match item {
+            Item::Export { item, .. } => item.as_ref(),
+            other => other,
+        };
+        if let Item::Stmt(s) = inner {
+            check_stmt_security(
+                s,
+                &mut top_tainted,
+                &fn_param_names,
+                &mut tainted_params,
+                &eff,
+                file,
+                &mut diags,
+            );
+        }
+    }
+
+    // Pass 2: check all functions and tests with interprocedurally tainted params seeded.
+    for item in &program.items {
+        let inner = match item {
+            Item::Export { item, .. } => item.as_ref(),
+            other => other,
+        };
+        match inner {
+            Item::FnDecl(f) => {
+                let mut seed = tainted_params.get(&f.name).cloned().unwrap_or_default();
+                check_fn_security(
+                    f,
+                    &mut seed,
+                    &fn_param_names,
+                    &mut tainted_params,
+                    &eff,
+                    file,
+                    &mut diags,
+                );
             }
             Item::TestDecl(t) => {
                 let mut local = BTreeSet::new();
                 for s in &t.body.stmts {
-                    check_stmt_security(s, &mut local, cfg, file, &mut diags);
+                    check_stmt_security(
+                        s,
+                        &mut local,
+                        &fn_param_names,
+                        &mut tainted_params,
+                        &eff,
+                        file,
+                        &mut diags,
+                    );
                 }
             }
             _ => {}
@@ -123,6 +227,46 @@ pub fn check_compliance_and_security(
     (meta, diags)
 }
 
+fn effective_compliance(cfg: &ComplianceConfig, level: u8) -> ComplianceConfig {
+    let def = ComplianceConfig::default();
+    let mut out = cfg.clone();
+    match level {
+        1 => {
+            if out.max_fn_lines == def.max_fn_lines {
+                out.max_fn_lines = usize::MAX;
+            }
+            if out.max_complexity == def.max_complexity {
+                out.max_complexity = usize::MAX;
+            }
+            if out.max_nesting == def.max_nesting {
+                out.max_nesting = usize::MAX;
+            }
+            if out.max_escape_hatches == def.max_escape_hatches {
+                out.max_escape_hatches = usize::MAX;
+            }
+            if out.taint == def.taint {
+                "warn".clone_into(&mut out.taint);
+            }
+        }
+        3 => {
+            if out.max_fn_lines == def.max_fn_lines {
+                out.max_fn_lines = 50;
+            }
+            if out.max_complexity == def.max_complexity {
+                out.max_complexity = 10;
+            }
+            if out.max_nesting == def.max_nesting {
+                out.max_nesting = 3;
+            }
+            if out.max_escape_hatches == def.max_escape_hatches {
+                out.max_escape_hatches = 3;
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
 /// Serialize [`AstMetadata`] as canonical pretty JSON (`prpl ast --json`, `S-TOOL-3`).
 pub fn ast_metadata_to_json(meta: &AstMetadata) -> String {
     serde_json::to_string_pretty(meta).unwrap_or_else(|_| "{}".to_owned())
@@ -133,6 +277,7 @@ fn inspect_item(
     item: &Item,
     exported: bool,
     cfg: &ComplianceConfig,
+    level: u8,
     file: &str,
     fn_metas: &mut Vec<FnMetadata>,
     types: &mut Vec<String>,
@@ -146,7 +291,9 @@ fn inspect_item(
             ..
         } => {
             collect_escape_hatches(decorators, file, hatches, diags);
-            inspect_item(inner, true, cfg, file, fn_metas, types, hatches, diags);
+            inspect_item(
+                inner, true, cfg, level, file, fn_metas, types, hatches, diags,
+            );
         }
         Item::TypeDecl(td) => {
             collect_escape_hatches(&td.decorators, file, hatches, diags);
@@ -156,13 +303,41 @@ fn inspect_item(
             collect_escape_hatches(&ed.decorators, file, hatches, diags);
             types.push(ed.name.clone());
         }
+        Item::ExternDecl(ex) => {
+            collect_escape_hatches(&ex.decorators, file, hatches, diags);
+            if !ex.decorators.iter().any(|d| d.name == "allow_unsafe") {
+                diags.push(Diagnostic::error(
+                    "E015",
+                    file,
+                    ex.line,
+                    format!("extern fn {} needs @allow_unsafe", ex.name),
+                    "C code is outside the safety rules.",
+                    "Add @allow_unsafe(\"reason\") before it.",
+                ));
+            }
+        }
         Item::FnDecl(fd) => {
             collect_escape_hatches(&fd.decorators, file, hatches, diags);
-            let meta = check_fn_metrics_and_decorators(fd, exported, cfg, file, diags);
+            let meta = check_fn_metrics_and_decorators(fd, exported, cfg, level, file, diags);
             fn_metas.push(meta);
         }
-        Item::Stmt(Stmt::Let { decorators, .. }) => {
+        Item::Stmt(Stmt::Let {
+            decorators,
+            is_mut,
+            line,
+            ..
+        }) => {
             collect_escape_hatches(decorators, file, hatches, diags);
+            if level >= 3 && *is_mut && !decorators.iter().any(|d| d.name == "allow_mutation") {
+                diags.push(Diagnostic::error(
+                    "E018",
+                    file,
+                    *line,
+                    "this value changes without a reason",
+                    "The mutation gate is error at this level.",
+                    "Add @allow_mutation(\"reason\") on the line before.",
+                ));
+            }
         }
         _ => {}
     }
@@ -199,10 +374,12 @@ fn collect_escape_hatches(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn check_fn_metrics_and_decorators(
     fd: &FnDecl,
     exported: bool,
     cfg: &ComplianceConfig,
+    level: u8,
     file: &str,
     diags: &mut Vec<Diagnostic>,
 ) -> FnMetadata {
@@ -266,10 +443,50 @@ fn check_fn_metrics_and_decorators(
         ));
     }
 
+    // Level 3 mutation gate (E018, S-CMP-4).
+    if level >= 3
+        && !dec_names.iter().any(|n| n == "allow_mutation")
+        && let Some(mut_line) = first_mutation_line(fd)
+    {
+        diags.push(Diagnostic::error(
+            "E018",
+            file,
+            mut_line,
+            format!("{} changes data without a reason", fd.name),
+            "The mutation gate is error at this level.",
+            format!("Add @allow_mutation(\"reason\") before fn {}.", fd.name),
+        ));
+    }
+
     // @gpu purity check (E022, S-L3-5).
     if dec_names.iter().any(|n| n == "gpu") {
         check_gpu_purity(fd, file, diags);
     }
+
+    let mut mutations = Vec::new();
+    let mut sources = Vec::new();
+    let mut sinks = Vec::new();
+    let mut waits = false;
+    for p in &fd.params {
+        if p.is_mut {
+            let pname = match &p.pat {
+                Pattern::Ident(n) => n.clone(),
+                _ => "pattern".to_owned(),
+            };
+            mutations.push(MutationRecord {
+                line: p.line,
+                kind: "mut input".to_owned(),
+                name: pname,
+            });
+        }
+    }
+    collect_fn_ast_meta(
+        &fd.body,
+        &mut mutations,
+        &mut sources,
+        &mut sinks,
+        &mut waits,
+    );
 
     FnMetadata {
         name: fd.name.clone(),
@@ -277,8 +494,141 @@ fn check_fn_metrics_and_decorators(
         lines,
         complexity,
         max_nesting,
+        waits,
+        mutations,
+        taint: FnTaintMeta { sources, sinks },
         decorators: dec_names,
         exported,
+    }
+}
+
+fn collect_fn_ast_meta(
+    block: &Block,
+    mutations: &mut Vec<MutationRecord>,
+    sources: &mut Vec<TaintCallSite>,
+    sinks: &mut Vec<TaintCallSite>,
+    waits: &mut bool,
+) {
+    for s in &block.stmts {
+        match s {
+            Stmt::Let {
+                is_mut,
+                pat,
+                value,
+                line,
+                ..
+            } => {
+                if *is_mut {
+                    let name = match pat {
+                        Pattern::Ident(n) => n.clone(),
+                        _ => "pattern".to_owned(),
+                    };
+                    mutations.push(MutationRecord {
+                        line: *line,
+                        kind: "declare".to_owned(),
+                        name,
+                    });
+                }
+                collect_expr_ast_meta(value, mutations, sources, sinks, waits);
+            }
+            Stmt::Assign {
+                target,
+                value,
+                line,
+                ..
+            } => {
+                let mut root = target;
+                while let Expr::Field { value: inner, .. } | Expr::Index { value: inner, .. } = root
+                {
+                    root = inner;
+                }
+                let name = match root {
+                    Expr::Ident { name, .. } => name.clone(),
+                    _ => "?".to_owned(),
+                };
+                mutations.push(MutationRecord {
+                    line: *line,
+                    kind: "assign".to_owned(),
+                    name,
+                });
+                collect_expr_ast_meta(value, mutations, sources, sinks, waits);
+            }
+            Stmt::If {
+                cond,
+                then_block,
+                else_branch,
+                ..
+            } => {
+                collect_expr_ast_meta(cond, mutations, sources, sinks, waits);
+                collect_fn_ast_meta(then_block, mutations, sources, sinks, waits);
+                if let Some(ElseBranch::Block(b)) = else_branch {
+                    collect_fn_ast_meta(b, mutations, sources, sinks, waits);
+                } else if let Some(ElseBranch::ElseIf(inner)) = else_branch {
+                    let tmp = Block {
+                        stmts: vec![(**inner).clone()],
+                        line: block.line,
+                        end_line: block.end_line,
+                    };
+                    collect_fn_ast_meta(&tmp, mutations, sources, sinks, waits);
+                }
+            }
+            Stmt::Expr { expr, .. }
+            | Stmt::Yield { value: expr, .. }
+            | Stmt::Defer { expr, .. }
+            | Stmt::Return {
+                value: Some(expr), ..
+            }
+            | Stmt::Exit {
+                message: Some(expr),
+                ..
+            } => collect_expr_ast_meta(expr, mutations, sources, sinks, waits),
+            _ => {}
+        }
+    }
+}
+
+fn collect_expr_ast_meta(
+    expr: &Expr,
+    mutations: &mut Vec<MutationRecord>,
+    sources: &mut Vec<TaintCallSite>,
+    sinks: &mut Vec<TaintCallSite>,
+    waits: &mut bool,
+) {
+    match expr {
+        Expr::Call { callee, args, line } => {
+            if let Some(name) = callee_dotted_name(callee) {
+                if is_io_or_wait_call(&name) || name == "board.get_or_make" || name == "gpu.run" {
+                    *waits = true;
+                }
+                if is_taint_source(&name) {
+                    sources.push(TaintCallSite {
+                        line: *line,
+                        call: name.clone(),
+                    });
+                }
+                if is_taint_sink(&name) {
+                    sinks.push(TaintCallSite {
+                        line: *line,
+                        call: name,
+                    });
+                }
+            }
+            for (_, a) in args {
+                collect_expr_ast_meta(a, mutations, sources, sinks, waits);
+            }
+        }
+        Expr::Or { left, .. }
+        | Expr::Unary { expr: left, .. }
+        | Expr::As { expr: left, .. }
+        | Expr::Field { value: left, .. } => {
+            collect_expr_ast_meta(left, mutations, sources, sinks, waits);
+        }
+        Expr::Binary { left, right, .. } | Expr::Pipe { left, right, .. } => {
+            collect_expr_ast_meta(left, mutations, sources, sinks, waits);
+            collect_expr_ast_meta(right, mutations, sources, sinks, waits);
+        }
+        Expr::For { body, .. } => collect_fn_ast_meta(body, mutations, sources, sinks, waits),
+        _ => {}
     }
 }
 
@@ -364,16 +714,27 @@ fn check_gpu_expr(expr: &Expr, fn_name: &str, file: &str, diags: &mut Vec<Diagno
     }
 }
 
-fn check_fn_security(fd: &FnDecl, cfg: &ComplianceConfig, file: &str, diags: &mut Vec<Diagnostic>) {
-    let mut tainted = BTreeSet::new();
+#[allow(clippy::too_many_arguments)]
+fn check_fn_security(
+    fd: &FnDecl,
+    tainted: &mut BTreeSet<String>,
+    fn_params: &BTreeMap<String, Vec<String>>,
+    tainted_params: &mut BTreeMap<String, BTreeSet<String>>,
+    cfg: &ComplianceConfig,
+    file: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
     for s in &fd.body.stmts {
-        check_stmt_security(s, &mut tainted, cfg, file, diags);
+        check_stmt_security(s, tainted, fn_params, tainted_params, cfg, file, diags);
     }
 }
 
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn check_stmt_security(
     stmt: &Stmt,
     tainted: &mut BTreeSet<String>,
+    fn_params: &BTreeMap<String, Vec<String>>,
+    tainted_params: &mut BTreeMap<String, BTreeSet<String>>,
     cfg: &ComplianceConfig,
     file: &str,
     diags: &mut Vec<Diagnostic>,
@@ -382,7 +743,8 @@ fn check_stmt_security(
         Stmt::Let {
             pat, value, line, ..
         } => {
-            let is_tainted = eval_expr_security(value, tainted, cfg, file, diags);
+            let is_tainted =
+                eval_expr_security(value, tainted, fn_params, tainted_params, cfg, file, diags);
             if let Pattern::Ident(name) = pat {
                 check_secret_binding(name, value, *line, file, diags);
                 if is_tainted {
@@ -393,7 +755,8 @@ fn check_stmt_security(
             }
         }
         Stmt::Assign { target, value, .. } => {
-            let is_tainted = eval_expr_security(value, tainted, cfg, file, diags);
+            let is_tainted =
+                eval_expr_security(value, tainted, fn_params, tainted_params, cfg, file, diags);
             if let Expr::Ident { name, .. } = target {
                 if is_tainted {
                     tainted.insert(name.clone());
@@ -408,21 +771,37 @@ fn check_stmt_security(
             else_branch,
             ..
         } => {
-            let _ = eval_expr_security(cond, tainted, cfg, file, diags);
+            let _ = eval_expr_security(cond, tainted, fn_params, tainted_params, cfg, file, diags);
             let mut then_t = tainted.clone();
             for s in &then_block.stmts {
-                check_stmt_security(s, &mut then_t, cfg, file, diags);
+                check_stmt_security(s, &mut then_t, fn_params, tainted_params, cfg, file, diags);
             }
             if let Some(eb) = else_branch {
                 let mut else_t = tainted.clone();
                 match eb {
                     ElseBranch::Block(b) => {
                         for s in &b.stmts {
-                            check_stmt_security(s, &mut else_t, cfg, file, diags);
+                            check_stmt_security(
+                                s,
+                                &mut else_t,
+                                fn_params,
+                                tainted_params,
+                                cfg,
+                                file,
+                                diags,
+                            );
                         }
                     }
                     ElseBranch::ElseIf(inner) => {
-                        check_stmt_security(inner, &mut else_t, cfg, file, diags);
+                        check_stmt_security(
+                            inner,
+                            &mut else_t,
+                            fn_params,
+                            tainted_params,
+                            cfg,
+                            file,
+                            diags,
+                        );
                     }
                 }
                 tainted.extend(else_t);
@@ -439,15 +818,18 @@ fn check_stmt_security(
             message: Some(expr),
             ..
         } => {
-            let _ = eval_expr_security(expr, tainted, cfg, file, diags);
+            let _ = eval_expr_security(expr, tainted, fn_params, tainted_params, cfg, file, diags);
         }
         _ => {}
     }
 }
 
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn eval_expr_security(
     expr: &Expr,
     tainted: &BTreeSet<String>,
+    fn_params: &BTreeMap<String, Vec<String>>,
+    tainted_params: &mut BTreeMap<String, BTreeSet<String>>,
     cfg: &ComplianceConfig,
     file: &str,
     diags: &mut Vec<Diagnostic>,
@@ -460,7 +842,15 @@ fn eval_expr_security(
                 match p {
                     StrPart::Literal(lit) => check_secret_literal(lit, *line, file, diags),
                     StrPart::Interp(inner) => {
-                        if eval_expr_security(inner, tainted, cfg, file, diags) {
+                        if eval_expr_security(
+                            inner,
+                            tainted,
+                            fn_params,
+                            tainted_params,
+                            cfg,
+                            file,
+                            diags,
+                        ) {
                             any_tainted = true;
                         }
                     }
@@ -472,19 +862,34 @@ fn eval_expr_security(
         Expr::As { expr: inner, .. }
         | Expr::Unary { expr: inner, .. }
         | Expr::Field { value: inner, .. }
-        | Expr::Or { left: inner, .. } => eval_expr_security(inner, tainted, cfg, file, diags),
+        | Expr::Or { left: inner, .. } => {
+            eval_expr_security(inner, tainted, fn_params, tainted_params, cfg, file, diags)
+        }
         Expr::Binary { left, right, .. } | Expr::Pipe { left, right, .. } => {
-            let lt = eval_expr_security(left, tainted, cfg, file, diags);
-            let rt = eval_expr_security(right, tainted, cfg, file, diags);
+            let lt = eval_expr_security(left, tainted, fn_params, tainted_params, cfg, file, diags);
+            let rt =
+                eval_expr_security(right, tainted, fn_params, tainted_params, cfg, file, diags);
             lt || rt
         }
         Expr::Call { callee, args, line } => {
             let arg_tainted: Vec<bool> = args
                 .iter()
-                .map(|(_, a)| eval_expr_security(a, tainted, cfg, file, diags))
+                .map(|(_, a)| {
+                    eval_expr_security(a, tainted, fn_params, tainted_params, cfg, file, diags)
+                })
                 .collect();
             let any_arg_tainted = arg_tainted.iter().any(|&b| b);
             if let Some(name) = callee_dotted_name(callee) {
+                if let Some(pnames) = fn_params.get(&name) {
+                    for (pname, &is_t) in pnames.iter().zip(arg_tainted.iter()) {
+                        if is_t && !pname.is_empty() {
+                            tainted_params
+                                .entry(name.clone())
+                                .or_default()
+                                .insert(pname.clone());
+                        }
+                    }
+                }
                 if is_weak_crypto_call(&name) {
                     diags.push(Diagnostic::error(
                         "E036",
@@ -522,7 +927,7 @@ fn eval_expr_security(
         Expr::For { body, .. } => {
             let mut local = tainted.clone();
             for s in &body.stmts {
-                check_stmt_security(s, &mut local, cfg, file, diags);
+                check_stmt_security(s, &mut local, fn_params, tainted_params, cfg, file, diags);
             }
             false
         }
@@ -631,11 +1036,12 @@ fn count_complexity(block: &Block) -> usize {
     for s in &block.stmts {
         match s {
             Stmt::If {
+                cond,
                 then_block,
                 else_branch,
                 ..
             } => {
-                c += 1 + count_complexity(then_block);
+                c += 1 + count_expr_complexity(cond) + count_complexity(then_block);
                 if let Some(eb) = else_branch {
                     match eb {
                         ElseBranch::Block(b) => c += count_complexity(b),
@@ -650,14 +1056,97 @@ fn count_complexity(block: &Block) -> usize {
                     }
                 }
             }
-            Stmt::Expr {
-                expr: Expr::For { body, .. },
-                ..
-            } => c += 1 + count_complexity(body),
+            Stmt::Expr { expr, .. }
+            | Stmt::Let { value: expr, .. }
+            | Stmt::Assign { value: expr, .. }
+            | Stmt::Yield { value: expr, .. }
+            | Stmt::Return {
+                value: Some(expr), ..
+            } => c += count_expr_complexity(expr),
             _ => {}
         }
     }
     c
+}
+
+fn count_expr_complexity(expr: &Expr) -> usize {
+    match expr {
+        Expr::Binary {
+            op, left, right, ..
+        } => {
+            let add = usize::from(matches!(
+                op,
+                prpl_syntax::ast::BinOp::And | prpl_syntax::ast::BinOp::Or
+            ));
+            add + count_expr_complexity(left) + count_expr_complexity(right)
+        }
+        Expr::For { body, .. } => 1 + count_complexity(body),
+        Expr::Or { left, .. } => 1 + count_expr_complexity(left),
+        Expr::Unary { expr: inner, .. } => count_expr_complexity(inner),
+        _ => 0,
+    }
+}
+
+fn first_mutation_line(fd: &FnDecl) -> Option<usize> {
+    for p in &fd.params {
+        if p.is_mut {
+            return Some(p.line);
+        }
+    }
+    first_mutation_in_block(&fd.body)
+}
+
+fn first_mutation_in_block(block: &Block) -> Option<usize> {
+    for s in &block.stmts {
+        match s {
+            Stmt::Let {
+                is_mut: true, line, ..
+            }
+            | Stmt::Assign { line, .. } => return Some(*line),
+            Stmt::If {
+                then_block,
+                else_branch,
+                ..
+            } => {
+                if let Some(l) = first_mutation_in_block(then_block) {
+                    return Some(l);
+                }
+                if let Some(eb) = else_branch {
+                    match eb {
+                        ElseBranch::Block(b) => {
+                            if let Some(l) = first_mutation_in_block(b) {
+                                return Some(l);
+                            }
+                        }
+                        ElseBranch::ElseIf(inner) => {
+                            let tmp = Block {
+                                stmts: vec![(**inner).clone()],
+                                line: block.line,
+                                end_line: block.end_line,
+                            };
+                            if let Some(l) = first_mutation_in_block(&tmp) {
+                                return Some(l);
+                            }
+                        }
+                    }
+                }
+            }
+            Stmt::Expr {
+                expr: Expr::For { body, .. },
+                ..
+            }
+            | Stmt::Let {
+                value: Expr::For { body, .. },
+                ..
+            } => {
+                if let Some(l) = first_mutation_in_block(body) {
+                    return Some(l);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 fn measure_nesting(block: &Block, depth: usize) -> usize {

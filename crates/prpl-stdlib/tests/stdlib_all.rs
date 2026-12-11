@@ -214,7 +214,7 @@ fn effect_modules_safe_path_mvcc_board_mem_boundary_and_probe() {
 
     let mut lim = MemBoundary::new(100);
     assert!(lim.try_alloc(60).is_ok());
-    assert_eq!(lim.try_alloc(50), Err((110, 100)));
+    assert_eq!(lim.try_alloc(50), Err((50, 100)));
     lim.reset();
     assert_eq!(lim.used_bytes, 0);
 

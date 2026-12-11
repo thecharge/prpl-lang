@@ -15,7 +15,7 @@ pub use cluster::{
 };
 pub use compliance::{
     AstMetadata, EscapeHatchRecord, FnMetadata, ast_metadata_to_json, callee_dotted_name,
-    check_compliance_and_security, summarize_metrics,
+    check_compliance_and_security, check_compliance_and_security_at_level, summarize_metrics,
 };
 pub use levels::check_level_gates;
 pub use memory::{MemoryCheckResult, WaitKind, check_memory_boundaries};
@@ -28,8 +28,9 @@ pub use units::{ArrayShape, ShapeDim, UnitDim};
 
 use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{
-    BinOp, Block, ElseBranch, Expr, FnDecl, ForKind, Item, LimitBound, OrAction, Pattern, Program,
-    Stmt, StrPart, TypeDecl, TypeExpr, UnaryOp,
+    BinOp, Block, ElseBranch, Expr, FnDecl, ForKind, IndexItem, IsTarget, Item, LambdaBody,
+    LimitBound, ListPatItem, OrAction, Pattern, Program, RecPatField, RecordFieldInit, Stmt,
+    StrPart, TypeDecl, TypeExpr, UnaryOp,
 };
 use std::collections::BTreeMap;
 
@@ -117,12 +118,19 @@ struct Binding {
     ty: Ty,
     is_mut: bool,
     decl_line: usize,
+    lambda_depth: usize,
+    loop_depth: usize,
 }
 
 struct Checker<'a> {
     file: &'a str,
     scopes: Vec<BTreeMap<String, Binding>>,
     current_ret: Option<Ty>,
+    loop_depth: usize,
+    value_loop_depth: usize,
+    in_generator: bool,
+    lambda_depth: usize,
+    enum_variants: std::collections::BTreeSet<String>,
     result: CheckResult,
 }
 
@@ -132,6 +140,11 @@ impl<'a> Checker<'a> {
             file,
             scopes: vec![BTreeMap::new()],
             current_ret: None,
+            loop_depth: 0,
+            value_loop_depth: 0,
+            in_generator: false,
+            lambda_depth: 0,
+            enum_variants: std::collections::BTreeSet::new(),
             result: CheckResult::default(),
         }
     }
@@ -139,10 +152,48 @@ impl<'a> Checker<'a> {
     fn collect_decls(&mut self, program: &Program) {
         for item in &program.items {
             match item {
-                Item::TypeDecl(td) => self.register_type(td),
+                Item::Use { path, line } => {
+                    let mod_name = path
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or(path)
+                        .split('@')
+                        .next()
+                        .unwrap_or(path);
+                    self.bind(mod_name, Ty::Unknown, false, *line);
+                }
+                Item::TypeDecl(td) => {
+                    self.register_type(td);
+                    self.bind(&td.name, Ty::Unknown, false, td.line);
+                }
+                Item::EnumDecl(ed) => {
+                    self.bind(&ed.name, Ty::Unknown, false, ed.line);
+                    for v in &ed.variants {
+                        self.enum_variants.insert(v.name.clone());
+                    }
+                }
                 Item::FnDecl(fd) => self.register_fn(fd),
+                Item::ExternDecl(ex) => {
+                    let params = ex.params.iter().map(|p| self.resolve_type(&p.ty)).collect();
+                    let ret = ex
+                        .ret
+                        .as_ref()
+                        .map_or(Ty::Void, |r| self.resolve_type(&r.ok_ty));
+                    self.result
+                        .functions
+                        .insert(ex.name.clone(), FnSig { params, ret });
+                }
                 Item::Export { item, .. } => match item.as_ref() {
-                    Item::TypeDecl(td) => self.register_type(td),
+                    Item::TypeDecl(td) => {
+                        self.register_type(td);
+                        self.bind(&td.name, Ty::Unknown, false, td.line);
+                    }
+                    Item::EnumDecl(ed) => {
+                        self.bind(&ed.name, Ty::Unknown, false, ed.line);
+                        for v in &ed.variants {
+                            self.enum_variants.insert(v.name.clone());
+                        }
+                    }
                     Item::FnDecl(fd) => self.register_fn(fd),
                     _ => {}
                 },
@@ -192,7 +243,14 @@ impl<'a> Checker<'a> {
     }
 
     fn register_fn(&mut self, fd: &FnDecl) {
-        if self.result.functions.contains_key(&fd.name) {
+        let params: Vec<Ty> = fd.params.iter().map(|p| self.resolve_type(&p.ty)).collect();
+        let ret = fd
+            .ret
+            .as_ref()
+            .map_or(Ty::Void, |r| self.resolve_type(&r.ok_ty));
+        if let Some(prev) = self.result.functions.get(&fd.name)
+            && prev.params == params
+        {
             self.result.diags.push(Diagnostic::error(
                 "E054",
                 self.file,
@@ -203,11 +261,6 @@ impl<'a> Checker<'a> {
             ));
             return;
         }
-        let params = fd.params.iter().map(|p| self.resolve_type(&p.ty)).collect();
-        let ret = fd
-            .ret
-            .as_ref()
-            .map_or(Ty::Void, |r| self.resolve_type(&r.ok_ty));
         self.result
             .functions
             .insert(fd.name.clone(), FnSig { params, ret });
@@ -261,6 +314,13 @@ impl<'a> Checker<'a> {
                     }
                 }
                 Item::TestDecl(td) => {
+                    let is_unit = !td
+                        .decorators
+                        .iter()
+                        .any(|d| matches!(d.name.as_str(), "integration" | "e2e"));
+                    if is_unit {
+                        self.check_unit_test_tier(&td.body, &td.name);
+                    }
                     self.push_scope();
                     self.check_block(&td.body);
                     self.pop_scope();
@@ -272,18 +332,25 @@ impl<'a> Checker<'a> {
     }
 
     fn check_fn(&mut self, fd: &FnDecl) {
-        let sig = self.result.functions.get(&fd.name).cloned();
-        let ret_ty = sig.as_ref().map_or(Ty::Void, |s| s.ret.clone());
+        let is_yield_gen = fd.ret.as_ref().is_some_and(|r| r.is_yield);
+        let prev_gen = self.in_generator;
+        self.in_generator = is_yield_gen;
+        let ret_ty = fd
+            .ret
+            .as_ref()
+            .map_or(Ty::Void, |r| self.resolve_type(&r.ok_ty));
         let prev_ret = self.current_ret.replace(ret_ty.clone());
         self.push_scope();
         for param in &fd.params {
-            if let Pattern::Ident(name) = &param.pat {
-                let ty = self.resolve_type(&param.ty);
-                self.bind(name, ty, param.is_mut, param.line);
-            }
+            let ty = self.resolve_type(&param.ty);
+            self.bind_pattern(&param.pat, ty, param.is_mut, param.line);
         }
         self.check_block(&fd.body);
-        if ret_ty != Ty::Void && !block_always_returns(&fd.body) {
+        if !is_yield_gen
+            && ret_ty != Ty::Void
+            && !block_always_returns(&fd.body)
+            && !block_ends_with_is_chain(&fd.body)
+        {
             self.result.diags.push(Diagnostic::error(
                 "E007",
                 self.file,
@@ -295,11 +362,25 @@ impl<'a> Checker<'a> {
         }
         self.pop_scope();
         self.current_ret = prev_ret;
+        self.in_generator = prev_gen;
     }
 
     fn check_block(&mut self, block: &Block) {
         for stmt in &block.stmts {
             self.check_stmt(stmt);
+            // Flow narrowing after early-returning `if x is Error/null { return ... }`
+            if let Stmt::If {
+                cond: Expr::Is { expr, .. },
+                then_block,
+                ..
+            } = stmt
+                && block_always_returns(then_block)
+                && let Expr::Ident { name, line } = expr.as_ref()
+                && let Some(binding) = self.lookup(name).cloned()
+                && let Ty::Result(ok) = binding.ty
+            {
+                self.bind(name, *ok, binding.is_mut, *line);
+            }
         }
     }
 
@@ -315,9 +396,7 @@ impl<'a> Checker<'a> {
             } => {
                 let val_ty = self.check_expr(value);
                 let final_ty = ty.as_ref().map_or(val_ty, |t| self.resolve_type(t));
-                if let Pattern::Ident(name) = pat {
-                    self.bind(name, final_ty, *is_mut, *line);
-                }
+                self.bind_pattern(pat, final_ty, *is_mut, *line);
             }
             Stmt::Assign {
                 target,
@@ -332,39 +411,98 @@ impl<'a> Checker<'a> {
                 line,
             } => self.check_if(cond, then_block, else_branch.as_ref(), *line),
             Stmt::Return { value, line } => self.check_return(value.as_ref(), *line),
-            Stmt::Expr { expr, .. }
-            | Stmt::Yield { value: expr, .. }
-            | Stmt::Defer { expr, .. } => {
+            Stmt::Expr {
+                expr: Expr::For { kind, body, .. },
+                ..
+            } => {
+                let _ = self.check_for(kind, body, false);
+            }
+            Stmt::Expr { expr, .. } | Stmt::Defer { expr, .. } => {
                 let _ = self.check_expr(expr);
+            }
+            Stmt::Yield { value, line } => {
+                if !self.in_generator && self.value_loop_depth == 0 {
+                    self.result.diags.push(Diagnostic::error(
+                        "E032",
+                        self.file,
+                        *line,
+                        "yield has no place to go",
+                        "yield works in a generator or in a for loop used as a value.",
+                        "Use the loop as a value: let xs = for ...",
+                    ));
+                }
+                let _ = self.check_expr(value);
             }
             Stmt::Exit { message, .. } => {
                 if let Some(m) = message {
                     let _ = self.check_expr(m);
                 }
             }
-            Stmt::Skip { .. } | Stmt::Stop { .. } => {}
+            Stmt::Skip { line } => {
+                if self.loop_depth == 0 {
+                    self.result.diags.push(Diagnostic::error(
+                        "E031",
+                        self.file,
+                        *line,
+                        "skip is outside a loop",
+                        "skip only works inside for.",
+                        "Remove it, or use return.",
+                    ));
+                }
+            }
+            Stmt::Stop { line } => {
+                if self.loop_depth == 0 {
+                    self.result.diags.push(Diagnostic::error(
+                        "E031",
+                        self.file,
+                        *line,
+                        "stop is outside a loop",
+                        "stop only works inside for.",
+                        "Remove it, or use return.",
+                    ));
+                }
+            }
         }
     }
 
     fn check_assign(&mut self, target: &Expr, value: &Expr, line: usize) {
-        if let Expr::Ident { name, .. } = target
-            && let Some(binding) = self.lookup(name).cloned()
-            && !binding.is_mut
+        if let Some(root_name) = assign_root_name(target)
+            && let Some(binding) = self.lookup(root_name).cloned()
         {
-            let diag = Diagnostic::error(
-                "E003",
-                self.file,
-                line,
-                format!("{name} cannot change"),
-                format!("You made {name} with let. A let value stays the same."),
-                format!("on line {}, write let mut {name}", binding.decl_line),
-            )
-            .with_patch(
-                binding.decl_line,
-                format!("let {name}"),
-                format!("let mut {name}"),
-            );
-            self.result.diags.push(diag);
+            if self.lambda_depth > binding.lambda_depth {
+                self.result.diags.push(Diagnostic::error(
+                    "E003",
+                    self.file,
+                    line,
+                    format!("{root_name} cannot change inside a short function"),
+                    "A short function copies the values it uses.",
+                    "Return the new value instead of changing it.",
+                ));
+            } else if !binding.is_mut {
+                let diag = Diagnostic::error(
+                    "E003",
+                    self.file,
+                    line,
+                    format!("{root_name} cannot change"),
+                    format!("You made {root_name} with let. A let value stays the same."),
+                    format!("on line {}, write let mut {root_name}", binding.decl_line),
+                )
+                .with_patch(
+                    binding.decl_line,
+                    format!("let {root_name}"),
+                    format!("let mut {root_name}"),
+                );
+                self.result.diags.push(diag);
+            } else if self.loop_depth > binding.loop_depth && expr_allocates_heap(value) {
+                self.result.diags.push(Diagnostic::warning(
+                    "W003",
+                    self.file,
+                    line,
+                    format!("each round of this loop keeps a new value of {root_name} in memory"),
+                    "A loop assigning a new record, list, or text to an outer let mut keeps older copies alive.",
+                    "Update fields in place or limit memory with mem.limit.",
+                ));
+            }
         }
         let _ = self.check_expr(target);
         let _ = self.check_expr(value);
@@ -389,6 +527,7 @@ impl<'a> Checker<'a> {
             ));
         }
         self.push_scope();
+        self.bind_is_cond(cond, line);
         self.check_block(then_block);
         self.pop_scope();
         if let Some(eb) = else_branch {
@@ -406,9 +545,7 @@ impl<'a> Checker<'a> {
     fn check_return(&mut self, value: Option<&Expr>, line: usize) {
         let got = value.map_or(Ty::Void, |e| self.check_expr(e));
         if let Some(expected) = &self.current_ret
-            && got != Ty::Unknown
-            && *expected != Ty::Unknown
-            && got != *expected
+            && !types_compatible(&got, expected)
         {
             self.result.diags.push(Diagnostic::error(
                 "E005",
@@ -421,6 +558,7 @@ impl<'a> Checker<'a> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn check_expr(&mut self, expr: &Expr) -> Ty {
         match expr {
             Expr::Int { .. } => Ty::Int,
@@ -457,11 +595,84 @@ impl<'a> Checker<'a> {
                 let _ = self.check_expr(expr);
                 Ty::Result(Box::new(self.resolve_type(ty)))
             }
-            Expr::Or { left, action, .. } => self.check_or(left, action),
+            Expr::Is { expr, .. } => {
+                let _ = self.check_expr(expr);
+                Ty::Bool
+            }
+            Expr::Or { left, action, line } => self.check_or(left, action, *line),
+            Expr::List { items, .. } => {
+                let mut elem_ty = Ty::Unknown;
+                for (_, item) in items {
+                    let t = self.check_expr(item);
+                    if elem_ty == Ty::Unknown {
+                        elem_ty = t;
+                    }
+                }
+                Ty::List(Box::new(elem_ty))
+            }
+            Expr::Record { fields, .. } => {
+                for f in fields {
+                    match f {
+                        RecordFieldInit::Spread(e) | RecordFieldInit::Field { value: e, .. } => {
+                            let _ = self.check_expr(e);
+                        }
+                    }
+                }
+                Ty::Unknown
+            }
+            Expr::Pipe { left, right, .. } => {
+                let _ = self.check_expr(left);
+                self.check_expr(right)
+            }
+            Expr::Index { value, indices, .. } => {
+                let base_ty = self.check_expr(value);
+                for idx in indices {
+                    match idx {
+                        IndexItem::Single(e) => {
+                            let _ = self.check_expr(e);
+                        }
+                        IndexItem::Slice { start, end } => {
+                            if let Some(s) = start {
+                                let _ = self.check_expr(s);
+                            }
+                            if let Some(e) = end {
+                                let _ = self.check_expr(e);
+                            }
+                        }
+                    }
+                }
+                match base_ty {
+                    Ty::List(elem) => *elem,
+                    _ => Ty::Unknown,
+                }
+            }
+            Expr::Lambda { params, body, line } => {
+                let prev_loop = self.loop_depth;
+                let prev_val_loop = self.value_loop_depth;
+                self.lambda_depth += 1;
+                self.loop_depth = 0;
+                self.value_loop_depth = 0;
+                self.push_scope();
+                for (pat, ty) in params {
+                    let pty = ty.as_ref().map_or(Ty::Unknown, |t| self.resolve_type(t));
+                    self.bind_pattern(pat, pty, false, *line);
+                }
+                match body {
+                    LambdaBody::Expr(e) => {
+                        let _ = self.check_expr(e);
+                    }
+                    LambdaBody::Block(b) => self.check_block(b),
+                }
+                self.pop_scope();
+                self.lambda_depth -= 1;
+                self.loop_depth = prev_loop;
+                self.value_loop_depth = prev_val_loop;
+                Ty::Unknown
+            }
             Expr::Call { callee, args, .. } => self.check_call(callee, args),
             Expr::Field { value, field, line } => self.check_field(value, field, *line),
-            Expr::For { kind, body, .. } => self.check_for(kind, body),
-            _ => Ty::Unknown,
+            Expr::For { kind, body, .. } => self.check_for(kind, body, true),
+            Expr::Null { .. } => Ty::Unknown,
         }
     }
 
@@ -483,12 +694,31 @@ impl<'a> Checker<'a> {
         Ty::Unknown
     }
 
-    fn check_or(&mut self, left: &Expr, action: &OrAction) -> Ty {
+    fn check_or(&mut self, left: &Expr, action: &OrAction, line: usize) -> Ty {
         let left_ty = self.check_expr(left);
-        if let OrAction::Default(def) = action {
-            let _ = self.check_expr(def);
-        } else if let OrAction::Exit(Some(msg)) | OrAction::Return(Some(msg)) = action {
-            let _ = self.check_expr(msg);
+        match action {
+            OrAction::Default(def) => {
+                let _ = self.check_expr(def);
+            }
+            OrAction::Exit(Some(msg)) | OrAction::Return(Some(msg)) => {
+                let _ = self.check_expr(msg);
+            }
+            OrAction::Skip | OrAction::Stop if self.loop_depth == 0 && self.lambda_depth == 0 => {
+                let kw = if matches!(action, OrAction::Skip) {
+                    "skip"
+                } else {
+                    "stop"
+                };
+                self.result.diags.push(Diagnostic::error(
+                    "E031",
+                    self.file,
+                    line,
+                    format!("or {kw} is outside a loop"),
+                    format!("{kw} only works inside for."),
+                    "Use or return, or or exit.",
+                ));
+            }
+            _ => {}
         }
         match left_ty {
             Ty::Result(ok) => *ok,
@@ -496,8 +726,12 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn check_for(&mut self, kind: &ForKind, body: &Block) -> Ty {
+    fn check_for(&mut self, kind: &ForKind, body: &Block, as_value: bool) -> Ty {
         self.push_scope();
+        self.loop_depth += 1;
+        if as_value {
+            self.value_loop_depth += 1;
+        }
         match kind {
             ForKind::Each { pat, iter, .. } => {
                 let iter_ty = self.check_expr(iter);
@@ -505,9 +739,7 @@ impl<'a> Checker<'a> {
                     Ty::List(inner) => *inner,
                     _ => Ty::Unknown,
                 };
-                if let Pattern::Ident(name) = pat {
-                    self.bind(name, elem_ty, false, body.line);
-                }
+                self.bind_pattern(pat, elem_ty, false, body.line);
             }
             ForKind::While(cond) => {
                 let _ = self.check_expr(cond);
@@ -515,8 +747,16 @@ impl<'a> Checker<'a> {
             ForKind::Forever => {}
         }
         self.check_block(body);
+        if as_value {
+            self.value_loop_depth -= 1;
+        }
+        self.loop_depth -= 1;
         self.pop_scope();
-        Ty::Void
+        if block_has_yield(body) {
+            Ty::List(Box::new(Ty::Unknown))
+        } else {
+            Ty::Void
+        }
     }
 
     fn check_binary(&mut self, op: BinOp, left: &Expr, right: &Expr, line: usize) -> Ty {
@@ -561,7 +801,21 @@ impl<'a> Checker<'a> {
         for (_, a) in args {
             let _ = self.check_expr(a);
         }
-        if let Expr::Ident { name, .. } = callee {
+        if let Expr::Ident { name, line } = callee {
+            if self.enum_variants.contains(name)
+                && self.lookup(name).is_none()
+                && !self.result.functions.contains_key(name)
+            {
+                self.result.diags.push(Diagnostic::error(
+                    "E002",
+                    self.file,
+                    *line,
+                    format!("{name} is not defined"),
+                    "Enum variants must be written with their enum name.",
+                    format!("Write EnumName.{name}(...) instead."),
+                ));
+                return Ty::Unknown;
+            }
             return match name.as_str() {
                 "print" | "assert" => Ty::Void,
                 "read" => Ty::Data,
@@ -586,7 +840,7 @@ impl<'a> Checker<'a> {
                 return f.ty.clone();
             }
             self.result.diags.push(Diagnostic::error(
-                "E002",
+                "E005",
                 self.file,
                 line,
                 format!("record '{rec_name}' has no field '{field}'"),
@@ -597,12 +851,139 @@ impl<'a> Checker<'a> {
         Ty::Unknown
     }
 
+    fn bind_pattern(&mut self, pat: &Pattern, ty: Ty, is_mut: bool, line: usize) {
+        match pat {
+            Pattern::Ident(name) if name != "_" => self.bind(name, ty, is_mut, line),
+            Pattern::Ident(_) => {}
+            Pattern::Record(fields) => {
+                for f in fields {
+                    match f {
+                        RecPatField::Rest(name) => self.bind(name, Ty::Unknown, is_mut, line),
+                        RecPatField::Field { pat, default, .. } => {
+                            if let Some(d) = default {
+                                let _ = self.check_expr(d);
+                            }
+                            self.bind_pattern(pat, Ty::Unknown, is_mut, line);
+                        }
+                    }
+                }
+            }
+            Pattern::List(items) => {
+                let elem_ty = match ty {
+                    Ty::List(inner) => *inner,
+                    _ => Ty::Unknown,
+                };
+                for item in items {
+                    match item {
+                        ListPatItem::Rest(name) => {
+                            self.bind(name, Ty::List(Box::new(elem_ty.clone())), is_mut, line);
+                        }
+                        ListPatItem::Item { pat, default } => {
+                            if let Some(d) = default {
+                                let _ = self.check_expr(d);
+                            }
+                            self.bind_pattern(pat, elem_ty.clone(), is_mut, line);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn bind_is_cond(&mut self, cond: &Expr, line: usize) {
+        match cond {
+            Expr::Is {
+                target: IsTarget::Named { bindings, .. },
+                ..
+            } => {
+                for b in bindings {
+                    self.bind_pattern(b, Ty::Unknown, false, line);
+                }
+            }
+            Expr::Binary {
+                op: BinOp::And,
+                left,
+                right,
+                ..
+            } => {
+                self.bind_is_cond(left, line);
+                self.bind_is_cond(right, line);
+            }
+            _ => {}
+        }
+    }
+
     fn push_scope(&mut self) {
         self.scopes.push(BTreeMap::new());
     }
 
     fn pop_scope(&mut self) {
         self.scopes.pop();
+    }
+
+    fn check_unit_test_tier(&mut self, block: &Block, test_name: &str) {
+        for s in &block.stmts {
+            self.check_unit_stmt(s, test_name);
+        }
+    }
+
+    fn check_unit_stmt(&mut self, stmt: &Stmt, test_name: &str) {
+        match stmt {
+            Stmt::Let { value: e, .. }
+            | Stmt::Expr { expr: e, .. }
+            | Stmt::Assign { value: e, .. }
+            | Stmt::Return { value: Some(e), .. } => self.check_unit_expr(e, test_name),
+            Stmt::If {
+                cond,
+                then_block,
+                else_branch,
+                ..
+            } => {
+                self.check_unit_expr(cond, test_name);
+                self.check_unit_test_tier(then_block, test_name);
+                if let Some(ElseBranch::Block(b)) = else_branch {
+                    self.check_unit_test_tier(b, test_name);
+                } else if let Some(ElseBranch::ElseIf(inner)) = else_branch {
+                    self.check_unit_stmt(inner, test_name);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn check_unit_expr(&mut self, expr: &Expr, test_name: &str) {
+        match expr {
+            Expr::Call { callee, args, line } => {
+                if let Some(name) = callee_dotted_name(callee)
+                    && name == "testing.run"
+                {
+                    self.result.diags.push(Diagnostic::error(
+                        "E043",
+                        self.file,
+                        *line,
+                        format!(
+                            "testing.run starts a program, so the test \"{test_name}\" must be marked @e2e"
+                        ),
+                        "Unit tests cannot start external programs.",
+                        "Add @e2e above the test block.",
+                    ));
+                }
+                for (_, a) in args {
+                    self.check_unit_expr(a, test_name);
+                }
+            }
+            Expr::Or { left, .. }
+            | Expr::As { expr: left, .. }
+            | Expr::Unary { expr: left, .. } => {
+                self.check_unit_expr(left, test_name);
+            }
+            Expr::Binary { left, right, .. } | Expr::Pipe { left, right, .. } => {
+                self.check_unit_expr(left, test_name);
+                self.check_unit_expr(right, test_name);
+            }
+            Expr::For { body, .. } => self.check_unit_test_tier(body, test_name),
+            _ => {}
+        }
     }
 
     fn bind(&mut self, name: &str, ty: Ty, is_mut: bool, decl_line: usize) {
@@ -613,6 +994,8 @@ impl<'a> Checker<'a> {
                     ty,
                     is_mut,
                     decl_line,
+                    lambda_depth: self.lambda_depth,
+                    loop_depth: self.loop_depth,
                 },
             );
         }
@@ -621,6 +1004,48 @@ impl<'a> Checker<'a> {
     fn lookup(&self, name: &str) -> Option<&Binding> {
         self.scopes.iter().rev().find_map(|s| s.get(name))
     }
+}
+
+fn types_compatible(got: &Ty, expected: &Ty) -> bool {
+    if *got == Ty::Unknown || *expected == Ty::Unknown || got == expected {
+        return true;
+    }
+    match (got, expected) {
+        (Ty::List(a), Ty::List(b)) | (Ty::Result(a), Ty::Result(b)) => types_compatible(a, b),
+        (a, Ty::Result(b)) => types_compatible(a, b),
+        _ => false,
+    }
+}
+
+fn block_has_yield(block: &Block) -> bool {
+    block.stmts.iter().any(|s| match s {
+        Stmt::Yield { .. } => true,
+        Stmt::If {
+            then_block,
+            else_branch,
+            ..
+        } => {
+            block_has_yield(then_block)
+                || match else_branch {
+                    Some(ElseBranch::Block(b)) => block_has_yield(b),
+                    _ => false,
+                }
+        }
+        _ => false,
+    })
+}
+
+fn block_ends_with_is_chain(block: &Block) -> bool {
+    block.stmts.iter().any(|s| {
+        matches!(
+            s,
+            Stmt::If {
+                cond: Expr::Is { .. },
+                then_block,
+                ..
+            } if block_always_returns(then_block)
+        )
+    })
 }
 
 fn block_always_returns(block: &Block) -> bool {
@@ -633,6 +1058,25 @@ fn block_always_returns(block: &Block) -> bool {
         } => block_always_returns(then_block) && block_always_returns(else_blk),
         _ => false,
     })
+}
+
+fn assign_root_name(target: &Expr) -> Option<&str> {
+    let mut cur = target;
+    loop {
+        match cur {
+            Expr::Ident { name, .. } => return Some(name.as_str()),
+            Expr::Field { value, .. } | Expr::Index { value, .. } => cur = value,
+            _ => return None,
+        }
+    }
+}
+
+fn expr_allocates_heap(expr: &Expr) -> bool {
+    match expr {
+        Expr::Record { .. } | Expr::List { .. } => true,
+        Expr::Str { parts, .. } => parts.iter().any(|p| matches!(p, StrPart::Interp(_))),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

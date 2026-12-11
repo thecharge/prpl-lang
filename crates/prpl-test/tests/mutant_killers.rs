@@ -120,17 +120,20 @@ fn mutation_score_and_type_fuzzer_all_types_and_limits() {
         mutants: vec![
             MutantRecord {
                 id: 1,
+                file: "a.prpl".to_owned(),
                 line: 1,
                 description: "a".to_owned(),
                 killed: true,
             },
             MutantRecord {
                 id: 2,
+                file: "a.prpl".to_owned(),
                 line: 2,
                 description: "b".to_owned(),
                 killed: false,
             },
         ],
+        excluded: Vec::new(),
         diagnostics: Vec::new(),
     };
     assert_eq!(rep.kill_score_pct(), 50);

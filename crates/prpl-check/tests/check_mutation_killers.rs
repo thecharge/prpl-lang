@@ -85,7 +85,7 @@ fn take(r: Rec): int {
         check_codes(
             "type P = { age: int }\nlet ps = read(\"x\") as P[] or []\nfor p in ps {\n    let _ = p.nope\n}\n"
         ),
-        vec!["E002"]
+        vec!["E005"]
     );
     assert!(check_codes("let ok = !false\nif ok {\n    for i in 0..3 {\n        let n = -i\n        print(\"{n}\")\n    }\n}\n").is_empty());
 }

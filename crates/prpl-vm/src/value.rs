@@ -1,6 +1,7 @@
 //! Runtime values, canonical `show()` formatting matching the P0 oracle,
 //! and fault codes (`F001`–`F009`).
 
+use indexmap::IndexMap;
 use prpl_stdlib::canonicalize_nan;
 use prpl_syntax::ast::{FnDecl, LambdaBody, Pattern};
 use std::collections::BTreeMap;
@@ -70,8 +71,8 @@ pub enum Value {
     },
     /// Homogeneous list (`T[]`).
     List(Vec<Value>),
-    /// Structural or nominal record.
-    Record(BTreeMap<String, Value>),
+    /// Structural or nominal record (preserves insertion order matching P0 oracle).
+    Record(IndexMap<String, Value>),
     /// Enum variant value (`Enum.Variant(fields...)`).
     Enum {
         /// Enum type name.
@@ -173,6 +174,36 @@ impl VmFault {
     }
 }
 
+/// Estimated bytes for the memory simulation (`S-MEM-3`), matching P0 `size_of`.
+pub fn size_of_value(val: &Value) -> u64 {
+    match val {
+        Value::Text(s) => 16 + u64::try_from(s.len()).unwrap_or(0),
+        Value::Record(m) => 16 + 8 * u64::try_from(m.len()).unwrap_or(0),
+        Value::List(xs) => 16 + 8 * u64::try_from(xs.len()).unwrap_or(0),
+        Value::Data { raw, .. } => 16 + u64::try_from(raw.len()).unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// Deep estimated bytes of a value and all nested lists/records.
+pub fn size_deep_value(val: &Value) -> u64 {
+    let mut n = size_of_value(val);
+    match val {
+        Value::List(xs) => {
+            for x in xs {
+                n += size_deep_value(x);
+            }
+        }
+        Value::Record(m) => {
+            for v in m.values() {
+                n += size_deep_value(v);
+            }
+        }
+        _ => {}
+    }
+    n
+}
+
 /// Format a PRPL runtime value canonically, matching the frozen P0 VM `show()`.
 pub fn show_value(val: &Value) -> String {
     match val {
@@ -183,20 +214,35 @@ pub fn show_value(val: &Value) -> String {
             if dims.is_empty() {
                 num
             } else {
-                let u = prpl_stdlib::text::join(
-                    &dims
-                        .iter()
-                        .map(|(k, p)| {
-                            if *p == 1 {
-                                k.clone()
-                            } else {
-                                format!("{k}^{p}")
-                            }
-                        })
-                        .collect::<Vec<_>>(),
-                    "*",
-                );
-                format!("{num}<{u}>")
+                let mut pos = Vec::new();
+                let mut neg = Vec::new();
+                for (k, p) in dims {
+                    if *p > 0 {
+                        pos.push(if *p == 1 {
+                            k.clone()
+                        } else {
+                            format!("{k}^{p}")
+                        });
+                    } else if *p < 0 {
+                        let ap = -*p;
+                        neg.push(if ap == 1 {
+                            k.clone()
+                        } else {
+                            format!("{k}^{ap}")
+                        });
+                    }
+                }
+                let unit_str = match (pos.is_empty(), neg.is_empty()) {
+                    (false, true) => pos.join("*"),
+                    (false, false) => format!("{}/{}", pos.join("*"), neg.join("*")),
+                    (true, false) => format!("1/{}", neg.join("*")),
+                    (true, true) => String::new(),
+                };
+                if unit_str.is_empty() {
+                    num
+                } else {
+                    format!("{num} {unit_str}")
+                }
             }
         }
         Value::Bool(b) => if *b { "true" } else { "false" }.to_owned(),
