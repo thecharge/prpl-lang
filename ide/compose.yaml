@@ -31,7 +31,7 @@ services:
     pids_limit: 32
     mem_limit: 128m
     ports:
-      - "127.0.0.1:8080:8080"
+      - "${PRPL_IDE_HOST:-127.0.0.1}:${PRPL_IDE_PORT:-8080}:8080"
     depends_on:
       - vm-api
     networks:

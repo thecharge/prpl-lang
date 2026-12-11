@@ -2,10 +2,12 @@
 //! streaming `as` validator lowering, mutant-schemata instrumentation,
 //! OpenTelemetry pass tracing, and mandatory structural verifier (`Tasks 6.1–6.4`).
 
+pub mod lower;
 pub mod schemata;
 pub mod ssa;
 pub mod validator;
 
+pub use lower::lower_program;
 pub use schemata::{
     OtelSpan, PassTracer, SchemataMutant, SchemataPlan, instrument_mutant_schemata,
     mutant_binop_pair,
@@ -19,11 +21,9 @@ pub use validator::{
     count_required_fields, lower_stream_validator, validate_csv_streaming_zero_alloc,
 };
 
-use prpl_check::{CheckResult, RecordSchema, Ty, WaitKind};
-use prpl_syntax::ast::{
-    AssignOp, BinOp, Block, ElseBranch, Expr, ExternDecl, FnDecl, ForKind, IndexItem, Item,
-    LambdaBody, OrAction, Pattern, Program, Stmt, StrPart, UnaryOp,
-};
+use prpl_check::{RecordSchema, Ty, WaitKind};
+use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Embedded `std/meta` build metadata emitted into native C11 binaries.
@@ -59,23 +59,40 @@ pub struct PirExternFn {
     pub ret: Ty,
 }
 
+/// Lowered `prove "name" { ... }` block ready for SMT lowering (`Task 7.2`).
+#[derive(Debug, Clone)]
+pub struct PirProve {
+    /// Proof block name.
+    pub name: String,
+    /// Optional `@bound(n)` loop unroll bound.
+    pub bound: Option<usize>,
+    /// Body statements inside the proof block.
+    pub body: Vec<PirStmt>,
+}
+
 /// A lowered, verified PIR module ready for any backend adapter.
 #[derive(Debug, Clone)]
 pub struct PirModule {
     /// Canonical record schemas (`BTreeMap` for reproducible builds).
     pub records: BTreeMap<String, RecordSchema>,
+    /// Declared enums mapped to their ordered variant names.
+    pub enums: BTreeMap<String, Vec<String>>,
     /// Records marked `@pack` (forbidding field reordering / padding).
     pub packed_records: BTreeSet<String>,
     /// Explicit `@align(N)` overrides keyed by record name.
     pub record_aligns: BTreeMap<String, usize>,
+    /// Imported modules `(path, alias)` from `use` items (`std/*` or packages).
+    pub imports: Vec<(String, String)>,
     /// Foreign `extern fn` declarations.
     pub externs: Vec<PirExternFn>,
-    /// User-defined functions.
+    /// User-defined functions (overloads uniquely disambiguated).
     pub functions: Vec<PirFn>,
     /// Entry-file top-level statements (`main`).
     pub main_stmts: Vec<PirStmt>,
     /// Executable test blocks (`test "name" { ... }`).
     pub tests: Vec<PirTest>,
+    /// Formal `prove` blocks (`prove "name" { ... }`).
+    pub proves: Vec<PirProve>,
     /// Embedded `std/meta` metadata.
     pub build_meta: PirBuildMeta,
 }
@@ -112,16 +129,82 @@ pub struct PirTest {
     pub body: Vec<PirStmt>,
 }
 
+/// Right-hand action of a `T or E` / optional handler in PIR.
+#[derive(Debug, Clone)]
+pub enum PirOrAction {
+    /// `or default_expr` (stored in `PirExpr::OrElse::fallback`).
+    Default,
+    /// `or return [expr]`
+    Return(Option<Box<PirExpr>>),
+    /// `or exit [expr]`
+    Exit(Option<Box<PirExpr>>),
+    /// `or skip`
+    Skip,
+    /// `or stop`
+    Stop,
+}
+
+/// Target of an `x is ...` pattern/type test in PIR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PirIsTarget {
+    /// `is null`
+    Null,
+    /// `is Type` or `is Enum.Variant(a, b)`
+    Named {
+        /// Path segments.
+        path: Vec<String>,
+        /// Extracted payload binding names.
+        bindings: Vec<String>,
+    },
+}
+
+/// Record literal entry in PIR.
+#[derive(Debug, Clone)]
+pub enum PirRecordField {
+    /// `...expr`
+    Spread(PirExpr),
+    /// `name: value`
+    Field {
+        /// Field name.
+        name: String,
+        /// Field value expression.
+        value: PirExpr,
+    },
+}
+
+/// Index or slice item inside multi-axis `a[i, lo:hi]` in PIR.
+#[derive(Debug, Clone)]
+pub enum PirIndexItem {
+    /// Single index `i`.
+    Single(PirExpr),
+    /// Slice `lo:hi`.
+    Slice {
+        /// Optional start index.
+        start: Option<Box<PirExpr>>,
+        /// Optional end index.
+        end: Option<Box<PirExpr>>,
+    },
+}
+
 /// Lowered statement in PIR.
 #[derive(Debug, Clone)]
 pub enum PirStmt {
-    /// Variable declaration.
+    /// Simple identifier variable declaration.
     Let {
         /// Variable name.
         name: String,
         /// Static type.
         ty: Ty,
         /// Initializer.
+        value: PirExpr,
+    },
+    /// Destructuring or wildcard binding declaration (`let [a, b] = ...`, `let { x, y } = ...`, `let _ = ...`).
+    LetPattern {
+        /// Bound identifier names extracted from the pattern.
+        names: Vec<String>,
+        /// Static type of the right-hand value.
+        ty: Ty,
+        /// Initializer expression.
         value: PirExpr,
     },
     /// CSV file load + validation into a list of typed records (`read(path) as T[] or exit "msg"`).
@@ -135,10 +218,19 @@ pub enum PirStmt {
         /// Message printed to stderr on failure (`exit 1`).
         exit_msg: String,
     },
-    /// Assignment.
+    /// Simple variable assignment.
     Assign {
         /// Target variable name.
         name: String,
+        /// Assignment operator.
+        op: AssignOp,
+        /// Right-hand value.
+        value: PirExpr,
+    },
+    /// Indexed or field assignment (`arr[i] = v`, `obj.field = v`).
+    AssignTarget {
+        /// Target lvalue expression.
+        target: PirExpr,
         /// Assignment operator.
         op: AssignOp,
         /// Right-hand value.
@@ -175,6 +267,17 @@ pub enum PirStmt {
         /// Body statements.
         body: Vec<PirStmt>,
     },
+    /// General iterable loop (`for pat in expr [cap N|auto]`).
+    ForEach {
+        /// Bound pattern variable names.
+        pat_names: Vec<String>,
+        /// Iterable expression.
+        iter: PirExpr,
+        /// Optional concurrency cap (`Some(0)` = `cap auto`, `Some(n)` = `cap n`).
+        cap: Option<usize>,
+        /// Body statements.
+        body: Vec<PirStmt>,
+    },
     /// Conditional loop `for cond { ... }`.
     While {
         /// Loop condition.
@@ -187,7 +290,7 @@ pub enum PirStmt {
         /// Body statements.
         body: Vec<PirStmt>,
     },
-    /// Structured concurrency loop `for var in start..end cap N { ... }`.
+    /// Structured concurrency range loop `for var in start..end cap N { ... }`.
     CapFor {
         /// Loop variable.
         var: String,
@@ -234,7 +337,7 @@ pub enum PirStmt {
     Expr(PirExpr),
 }
 
-/// Piece of a `print(...)` call.
+/// Piece of a `print(...)` call or interpolated string.
 #[derive(Debug, Clone)]
 pub enum PirPrintPart {
     /// Constant literal text.
@@ -243,20 +346,45 @@ pub enum PirPrintPart {
     Expr(PirExpr, Ty),
 }
 
-/// Lowered typed expression in PIR.
+/// Lowered typed expression in PIR (covers 100% of Level 1–3 AST expressions).
 #[derive(Debug, Clone)]
 pub enum PirExpr {
-    /// 64-bit integer literal.
+    /// 64-bit integer literal (physical unit erased).
     Int(i64),
-    /// 64-bit float literal.
+    /// 64-bit float literal (physical unit erased).
     Float(f64),
     /// Boolean literal.
     Bool(bool),
+    /// `null` literal.
+    Null,
     /// Constant text literal.
     Text(String),
+    /// Interpolated string expression (`"hello {name}"`).
+    Format(Vec<PirPrintPart>),
     /// Variable reference.
     Var(String, Ty),
-    /// Field access on a record variable.
+    /// List literal `[a, ...rest, b]`.
+    List {
+        /// Elements with spread flag `(is_spread, expr)`.
+        items: Vec<(bool, PirExpr)>,
+        /// Inferred element type.
+        elem_ty: Ty,
+    },
+    /// Record literal `{ ...base, k: v }`.
+    RecordLit {
+        /// Record field initializers.
+        fields: Vec<PirRecordField>,
+        /// Result type.
+        ty: Ty,
+    },
+    /// Half-open integer range `start..end`.
+    Range {
+        /// Inclusive start.
+        start: Box<PirExpr>,
+        /// Exclusive end.
+        end: Box<PirExpr>,
+    },
+    /// Field access on a known record variable.
     Field {
         /// Base variable name.
         base: String,
@@ -265,6 +393,15 @@ pub enum PirExpr {
         /// Field name.
         field: String,
         /// Field type.
+        ty: Ty,
+    },
+    /// General field / enum variant / module member access (`expr.field`).
+    FieldExpr {
+        /// Base expression.
+        base: Box<PirExpr>,
+        /// Field or member name.
+        field: String,
+        /// Inferred result type.
         ty: Ty,
     },
     /// List length `len(list_var)`.
@@ -287,7 +424,7 @@ pub enum PirExpr {
         /// Result type.
         ty: Ty,
     },
-    /// Function call.
+    /// Direct function call `callee(args...)`.
     Call {
         /// Function name.
         callee: String,
@@ -296,7 +433,27 @@ pub enum PirExpr {
         /// Return type.
         ret_ty: Ty,
     },
-    /// Checked indexing `base[index]` (traps `F003` on out-of-bounds).
+    /// Module or value method call `receiver.method(args...)` (covers all `std/*` calls).
+    MethodCall {
+        /// Receiver expression (e.g. `math`, `json`, `board`, `xs`).
+        receiver: Box<PirExpr>,
+        /// Method or module function name.
+        method: String,
+        /// Arguments.
+        args: Vec<PirExpr>,
+        /// Return type.
+        ret_ty: Ty,
+    },
+    /// Indirect call on a closure / higher-order expression `callee(args...)`.
+    IndirectCall {
+        /// Callable expression.
+        callee: Box<PirExpr>,
+        /// Arguments.
+        args: Vec<PirExpr>,
+        /// Return type.
+        ret_ty: Ty,
+    },
+    /// Checked single-axis indexing `base[index]` (traps `F003` on out-of-bounds).
     Index {
         /// Base collection expression.
         base: Box<PirExpr>,
@@ -305,131 +462,57 @@ pub enum PirExpr {
         /// Element type.
         ty: Ty,
     },
-    /// Fallback propagation `left or fallback`.
-    OrElse {
-        /// Fallible expression.
-        left: Box<PirExpr>,
-        /// Default value expression.
-        fallback: Box<PirExpr>,
+    /// Slice or multi-axis indexing `base[lo:hi, ...]`.
+    Slice {
+        /// Base collection expression.
+        base: Box<PirExpr>,
+        /// Axis index/slice items.
+        items: Vec<PirIndexItem>,
         /// Result type.
         ty: Ty,
     },
+    /// Streaming validation cast `expr as T`.
+    As {
+        /// Input expression.
+        expr: Box<PirExpr>,
+        /// Target type.
+        target_ty: Ty,
+        /// Human-readable target type name.
+        target_name: String,
+    },
+    /// Pattern/type check `expr is Target`.
+    Is {
+        /// Tested expression.
+        expr: Box<PirExpr>,
+        /// Pattern target (`null` or `Type` / `Enum.Variant(a, b)`).
+        target: PirIsTarget,
+    },
+    /// Error/optional handler `left or action`.
+    OrElse {
+        /// Fallible expression.
+        left: Box<PirExpr>,
+        /// Default fallback expression (for `PirOrAction::Default`, else `PirExpr::Null`).
+        fallback: Box<PirExpr>,
+        /// Exact `or` control-flow action.
+        action: PirOrAction,
+        /// Result type.
+        ty: Ty,
+    },
+    /// Closure `(params) => body`.
+    Lambda {
+        /// Parameter list `(name, type)`.
+        params: Vec<(String, Ty)>,
+        /// Lowered body statements.
+        body: Vec<PirStmt>,
+        /// Return type.
+        ret_ty: Ty,
+    },
+    /// Loop expression `for ... { ... }`.
+    ForExpr(Box<PirStmt>),
 }
 
-/// Lower a checked AST `Program` into a typed `PirModule`.
-pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
-    let mut ctx = LowerCtx {
-        checked,
-        vars: BTreeMap::new(),
-    };
-    let mut functions = Vec::new();
-    let mut externs = Vec::new();
-    let mut main_stmts = Vec::new();
-    let mut tests = Vec::new();
-    let mut packed_records = BTreeSet::new();
-    let mut record_aligns = BTreeMap::new();
-
-    for item in &program.items {
-        let inner = match item {
-            Item::Export { item, .. } => item.as_ref(),
-            other => other,
-        };
-        match inner {
-            Item::TypeDecl(td) => {
-                for dec in &td.decorators {
-                    if dec.name == "pack" {
-                        packed_records.insert(td.name.clone());
-                    } else if dec.name == "align"
-                        && let Some(Expr::Int { value, .. }) = dec.args.first()
-                        && let Ok(al) = usize::try_from(*value)
-                    {
-                        record_aligns.insert(td.name.clone(), al);
-                    }
-                }
-            }
-            Item::ExternDecl(ex) => externs.push(lower_extern(ex)),
-            Item::FnDecl(fd) => functions.push(ctx.lower_fn(fd)),
-            Item::TestDecl(td) => {
-                let doc_path = td.decorators.iter().find_map(|d| {
-                    if d.name == "doc" {
-                        d.args.first().and_then(extract_plain_str)
-                    } else {
-                        None
-                    }
-                });
-                let saved = ctx.vars.clone();
-                let body = ctx.lower_block(&td.body);
-                ctx.vars = saved;
-                tests.push(PirTest {
-                    name: td.name.clone(),
-                    doc_path,
-                    doc: td.doc.clone(),
-                    span: td.span,
-                    body,
-                });
-            }
-            Item::Stmt(stmt) => {
-                if let Some(ps) = ctx.lower_stmt(stmt) {
-                    main_stmts.push(ps);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    PirModule {
-        records: checked.records.clone(),
-        packed_records,
-        record_aligns,
-        externs,
-        functions,
-        main_stmts,
-        tests,
-        build_meta: PirBuildMeta::default(),
-    }
-}
-
-fn lower_extern(ex: &ExternDecl) -> PirExternFn {
-    let params = ex
-        .params
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let name = match &p.pat {
-                Pattern::Ident(n) => n.clone(),
-                _ => format!("arg{i}"),
-            };
-            (name, type_expr_to_ty(&p.ty))
-        })
-        .collect();
-    let ret = ex
-        .ret
-        .as_ref()
-        .map_or(Ty::Void, |r| type_expr_to_ty(&r.ok_ty));
-    PirExternFn {
-        name: ex.name.clone(),
-        params,
-        ret,
-    }
-}
-
-fn type_expr_to_ty(ty: &prpl_syntax::ast::TypeExpr) -> Ty {
-    match ty {
-        prpl_syntax::ast::TypeExpr::Named { path, .. } => match path.last().map(String::as_str) {
-            Some("int") => Ty::Int,
-            Some("float") => Ty::Float,
-            Some("bool") => Ty::Bool,
-            Some("text") => Ty::Text,
-            Some(other) => Ty::Record(other.to_owned()),
-            None => Ty::Unknown,
-        },
-        prpl_syntax::ast::TypeExpr::Limits { base, .. } => type_expr_to_ty(base),
-        prpl_syntax::ast::TypeExpr::List(elem) => Ty::List(Box::new(type_expr_to_ty(elem))),
-        _ => Ty::Unknown,
-    }
-}
-
-/// Structural PIR verifier ensuring record references and lowered SSA invariants hold.
+/// Structural PIR verifier ensuring record references, nested expressions/bodies,
+/// and lowered SSA invariants hold across the entire module.
 pub fn pir_verify(module: &PirModule) -> Result<(), String> {
     for stmt in &module.main_stmts {
         verify_stmt(stmt, &module.records)?;
@@ -444,520 +527,192 @@ pub fn pir_verify(module: &PirModule) -> Result<(), String> {
             verify_stmt(stmt, &module.records)?;
         }
     }
+    for p in &module.proves {
+        for stmt in &p.body {
+            verify_stmt(stmt, &module.records)?;
+        }
+    }
     let ssa = lower_to_ssa(module);
     verify_ssa_module(&ssa)
 }
 
 fn verify_stmt(stmt: &PirStmt, records: &BTreeMap<String, RecordSchema>) -> Result<(), String> {
     match stmt {
-        PirStmt::LoadCsv { record_name, .. } | PirStmt::ForRecordList { record_name, .. }
-            if !records.contains_key(record_name) =>
-        {
+        PirStmt::LoadCsv { record_name, .. } if !records.contains_key(record_name) => {
             Err(format!("PIR references unknown record '{record_name}'"))
         }
+        PirStmt::ForRecordList {
+            record_name, body, ..
+        } => {
+            if !records.contains_key(record_name) {
+                return Err(format!("PIR references unknown record '{record_name}'"));
+            }
+            verify_stmts(body, records)
+        }
+        PirStmt::Let { value, .. }
+        | PirStmt::LetPattern { value, .. }
+        | PirStmt::Assign { value, .. }
+        | PirStmt::Defer(value)
+        | PirStmt::Yield(value)
+        | PirStmt::Assert { cond: value, .. }
+        | PirStmt::Expr(value) => verify_expr(value, records),
+        PirStmt::AssignTarget { target, value, .. } => {
+            verify_expr(target, records)?;
+            verify_expr(value, records)
+        }
         PirStmt::If {
+            cond,
             then_body,
             else_body,
+        } => {
+            verify_expr(cond, records)?;
+            verify_stmts(then_body, records)?;
+            verify_stmts(else_body, records)
+        }
+        PirStmt::ForRange {
+            start, end, body, ..
+        }
+        | PirStmt::CapFor {
+            start, end, body, ..
+        } => {
+            verify_expr(start, records)?;
+            verify_expr(end, records)?;
+            verify_stmts(body, records)
+        }
+        PirStmt::ForEach { iter, body, .. } => {
+            verify_expr(iter, records)?;
+            verify_stmts(body, records)
+        }
+        PirStmt::While { cond, body } => {
+            verify_expr(cond, records)?;
+            verify_stmts(body, records)
+        }
+        PirStmt::Forever { body } | PirStmt::MemLimit { body, .. } => verify_stmts(body, records),
+        PirStmt::Return(Some(e)) => verify_expr(e, records),
+        PirStmt::Print(parts) => verify_parts(parts, records),
+        PirStmt::LoadCsv { .. }
+        | PirStmt::Return(None)
+        | PirStmt::Skip
+        | PirStmt::Stop
+        | PirStmt::Exit(_) => Ok(()),
+    }
+}
+
+fn verify_stmts(stmts: &[PirStmt], records: &BTreeMap<String, RecordSchema>) -> Result<(), String> {
+    for s in stmts {
+        verify_stmt(s, records)?;
+    }
+    Ok(())
+}
+
+fn verify_parts(
+    parts: &[PirPrintPart],
+    records: &BTreeMap<String, RecordSchema>,
+) -> Result<(), String> {
+    for part in parts {
+        if let PirPrintPart::Expr(e, _) = part {
+            verify_expr(e, records)?;
+        }
+    }
+    Ok(())
+}
+
+fn verify_expr(expr: &PirExpr, records: &BTreeMap<String, RecordSchema>) -> Result<(), String> {
+    match expr {
+        PirExpr::Field { record_name, .. } if !records.contains_key(record_name) => {
+            Err(format!("PIR references unknown record '{record_name}'"))
+        }
+        PirExpr::Format(parts) => verify_parts(parts, records),
+        PirExpr::List { items, .. } => items.iter().try_for_each(|(_, e)| verify_expr(e, records)),
+        PirExpr::RecordLit { fields, .. } => fields.iter().try_for_each(|f| match f {
+            PirRecordField::Spread(e) | PirRecordField::Field { value: e, .. } => {
+                verify_expr(e, records)
+            }
+        }),
+        PirExpr::Range { start, end }
+        | PirExpr::Binary {
+            left: start,
+            right: end,
+            ..
+        }
+        | PirExpr::Index {
+            base: start,
+            index: end,
             ..
         } => {
-            for s in then_body.iter().chain(else_body.iter()) {
-                verify_stmt(s, records)?;
-            }
-            Ok(())
+            verify_expr(start, records)?;
+            verify_expr(end, records)
         }
-        PirStmt::ForRange { body, .. }
-        | PirStmt::ForRecordList { body, .. }
-        | PirStmt::While { body, .. }
-        | PirStmt::Forever { body }
-        | PirStmt::CapFor { body, .. }
-        | PirStmt::MemLimit { body, .. } => {
-            for s in body {
-                verify_stmt(s, records)?;
-            }
-            Ok(())
+        PirExpr::Unary { expr: inner, .. }
+        | PirExpr::FieldExpr { base: inner, .. }
+        | PirExpr::As { expr: inner, .. }
+        | PirExpr::Is { expr: inner, .. } => verify_expr(inner, records),
+        PirExpr::Call { args, .. } => args.iter().try_for_each(|a| verify_expr(a, records)),
+        PirExpr::MethodCall { receiver, args, .. } => {
+            verify_expr(receiver, records)?;
+            args.iter().try_for_each(|a| verify_expr(a, records))
         }
-        _ => Ok(()),
-    }
-}
-
-struct LowerCtx<'a> {
-    checked: &'a CheckResult,
-    vars: BTreeMap<String, Ty>,
-}
-
-impl LowerCtx<'_> {
-    fn lower_fn(&mut self, fd: &FnDecl) -> PirFn {
-        let saved = self.vars.clone();
-        let sig = self.checked.functions.get(&fd.name);
-        let mut params = Vec::new();
-        for (idx, p) in fd.params.iter().enumerate() {
-            if let Pattern::Ident(name) = &p.pat {
-                let ty = sig
-                    .and_then(|s| s.params.get(idx))
-                    .cloned()
-                    .unwrap_or(Ty::Int);
-                self.vars.insert(name.clone(), ty.clone());
-                params.push((name.clone(), ty));
-            }
+        PirExpr::IndirectCall { callee, args, .. } => {
+            verify_expr(callee, records)?;
+            args.iter().try_for_each(|a| verify_expr(a, records))
         }
-        let ret = sig.map_or(Ty::Void, |s| s.ret.clone());
-        let is_generator = fd.ret.as_ref().is_some_and(|r| r.is_yield);
-        let body = self.lower_block(&fd.body);
-        let wait_kind = if is_generator || body_may_wait(&body) {
-            WaitKind::MayWait
-        } else {
-            WaitKind::Sync
-        };
-        self.vars = saved;
-        PirFn {
-            name: fd.name.clone(),
-            params,
-            ret,
-            wait_kind,
-            is_generator,
-            body,
+        PirExpr::Slice { base, items, .. } => {
+            verify_expr(base, records)?;
+            verify_slice_items(items, records)
         }
-    }
-
-    fn lower_block(&mut self, block: &Block) -> Vec<PirStmt> {
-        let mut out = Vec::new();
-        for stmt in &block.stmts {
-            if let Some(ps) = self.lower_stmt(stmt) {
-                out.push(ps);
-            }
-        }
-        out
-    }
-
-    fn lower_stmt(&mut self, stmt: &Stmt) -> Option<PirStmt> {
-        match stmt {
-            Stmt::Let { pat, value, .. } => {
-                let Pattern::Ident(name) = pat else {
-                    return None;
-                };
-                if let Some(csv) = self.try_lower_csv_load(name, value) {
-                    return Some(csv);
-                }
-                let (expr, ty) = self.lower_expr(value);
-                self.vars.insert(name.clone(), ty.clone());
-                Some(PirStmt::Let {
-                    name: name.clone(),
-                    ty,
-                    value: expr,
-                })
-            }
-            Stmt::Assign {
-                target, op, value, ..
-            } => {
-                if let Expr::Ident { name, .. } = target {
-                    let (val, _) = self.lower_expr(value);
-                    Some(PirStmt::Assign {
-                        name: name.clone(),
-                        op: *op,
-                        value: val,
-                    })
-                } else {
-                    None
-                }
-            }
-            Stmt::If {
-                cond,
-                then_block,
-                else_branch,
-                ..
-            } => {
-                let (cond_e, _) = self.lower_expr(cond);
-                let then_body = self.lower_block(then_block);
-                let else_body = match else_branch {
-                    Some(ElseBranch::Block(b)) => self.lower_block(b),
-                    Some(ElseBranch::ElseIf(inner)) => self.lower_stmt(inner).into_iter().collect(),
-                    None => Vec::new(),
-                };
-                Some(PirStmt::If {
-                    cond: cond_e,
-                    then_body,
-                    else_body,
-                })
-            }
-            Stmt::Return { value, .. } => Some(PirStmt::Return(
-                value.as_ref().map(|e| self.lower_expr(e).0),
-            )),
-            Stmt::Defer { expr, .. } => Some(PirStmt::Defer(self.lower_expr(expr).0)),
-            Stmt::Yield { value, .. } => Some(PirStmt::Yield(self.lower_expr(value).0)),
-            Stmt::Skip { .. } => Some(PirStmt::Skip),
-            Stmt::Stop { .. } => Some(PirStmt::Stop),
-            Stmt::Exit { message, .. } => {
-                Some(PirStmt::Exit(message.as_ref().and_then(extract_plain_str)))
-            }
-            Stmt::Expr { expr, line } => self.lower_expr_stmt(expr, *line),
-        }
-    }
-
-    fn try_lower_csv_load(&mut self, var_name: &str, expr: &Expr) -> Option<PirStmt> {
-        let Expr::Or { left, action, .. } = expr else {
-            return None;
-        };
-        let Expr::As {
-            expr: read_expr,
-            ty: prpl_syntax::ast::TypeExpr::List(elem_ty),
+        PirExpr::OrElse {
+            left,
+            fallback,
+            action,
             ..
-        } = left.as_ref()
-        else {
-            return None;
-        };
-        let prpl_syntax::ast::TypeExpr::Named { path: ty_path, .. } = elem_ty.as_ref() else {
-            return None;
-        };
-        let Expr::Call { callee, args, .. } = read_expr.as_ref() else {
-            return None;
-        };
-        if !matches!(callee.as_ref(), Expr::Ident { name, .. } if name == "read") {
-            return None;
+        } => {
+            verify_expr(left, records)?;
+            verify_expr(fallback, records)?;
+            verify_or_action(action, records)
         }
-        let path = args.first().and_then(|(_, e)| extract_plain_str(e))?;
-        let record_name = ty_path.last()?.clone();
-        let exit_msg = match action {
-            OrAction::Exit(Some(e)) => extract_plain_str(e).unwrap_or_else(|| "load failed".into()),
-            _ => "load failed".into(),
-        };
-        self.vars.insert(
-            var_name.to_owned(),
-            Ty::List(Box::new(Ty::Record(record_name.clone()))),
-        );
-        Some(PirStmt::LoadCsv {
-            var_name: var_name.to_owned(),
-            record_name,
-            path,
-            exit_msg,
-        })
-    }
-
-    fn lower_expr_stmt(&mut self, expr: &Expr, line: usize) -> Option<PirStmt> {
-        match expr {
-            Expr::Call { callee, args, .. } => {
-                if let Expr::Ident { name, .. } = callee.as_ref() {
-                    if name == "print" {
-                        let mut parts = Vec::new();
-                        for (idx, (_, e)) in args.iter().enumerate() {
-                            if idx > 0 {
-                                parts.push(PirPrintPart::Lit(" ".to_owned()));
-                            }
-                            parts.extend(self.lower_print_arg(e));
-                        }
-                        return Some(PirStmt::Print(parts));
-                    }
-                    if name == "assert" {
-                        let cond = args
-                            .first()
-                            .map_or(PirExpr::Bool(false), |(_, e)| self.lower_expr(e).0);
-                        let message = args
-                            .get(1)
-                            .and_then(|(_, e)| extract_plain_str(e))
-                            .unwrap_or_else(|| "the condition is false".into());
-                        return Some(PirStmt::Assert {
-                            cond,
-                            message,
-                            line,
-                        });
-                    }
-                }
-                if let Expr::Field { value, field, .. } = callee.as_ref()
-                    && let Expr::Ident { name, .. } = value.as_ref()
-                    && name == "mem"
-                    && field == "limit"
-                {
-                    return Some(self.lower_mem_limit(args));
-                }
-                Some(PirStmt::Expr(self.lower_expr(expr).0))
-            }
-            Expr::For { kind, body, .. } => self.lower_for(kind, body),
-            _ => Some(PirStmt::Expr(self.lower_expr(expr).0)),
-        }
-    }
-
-    fn lower_mem_limit(&mut self, args: &[(bool, Expr)]) -> PirStmt {
-        let limit_bytes = match args.first() {
-            Some((_, Expr::Int { value, .. })) => u64::try_from(*value).unwrap_or(65_536),
-            _ => 65_536,
-        };
-        let body = match args.get(1) {
-            Some((
-                _,
-                Expr::Lambda {
-                    body: LambdaBody::Block(b),
-                    ..
-                },
-            )) => self.lower_block(b),
-            Some((
-                _,
-                Expr::Lambda {
-                    body: LambdaBody::Expr(e),
-                    ..
-                },
-            )) => {
-                vec![PirStmt::Expr(self.lower_expr(e).0)]
-            }
-            _ => Vec::new(),
-        };
-        PirStmt::MemLimit { limit_bytes, body }
-    }
-
-    fn lower_for(&mut self, kind: &ForKind, body: &Block) -> Option<PirStmt> {
-        match kind {
-            ForKind::While(cond) => {
-                let (c, _) = self.lower_expr(cond);
-                Some(PirStmt::While {
-                    cond: c,
-                    body: self.lower_block(body),
-                })
-            }
-            ForKind::Forever => Some(PirStmt::Forever {
-                body: self.lower_block(body),
-            }),
-            ForKind::Each { pat, iter, cap } => {
-                let Pattern::Ident(var) = pat else {
-                    return None;
-                };
-                if let Expr::Range { start, end, .. } = iter.as_ref() {
-                    let (s, _) = self.lower_expr(start);
-                    let (e, _) = self.lower_expr(end);
-                    let saved = self.vars.clone();
-                    self.vars.insert(var.clone(), Ty::Int);
-                    let b = self.lower_block(body);
-                    self.vars = saved;
-                    if let Some(cap_spec) = cap {
-                        let cap_n = match cap_spec {
-                            prpl_syntax::ast::CapSpec::Fixed(value) => {
-                                usize::try_from(*value).unwrap_or(0)
-                            }
-                            prpl_syntax::ast::CapSpec::Auto => 0,
-                        };
-                        return Some(PirStmt::CapFor {
-                            var: var.clone(),
-                            start: s,
-                            end: e,
-                            cap: cap_n,
-                            body: b,
-                        });
-                    }
-                    return Some(PirStmt::ForRange {
-                        var: var.clone(),
-                        start: s,
-                        end: e,
-                        body: b,
-                    });
-                }
-                if let Expr::Ident { name: list_var, .. } = iter.as_ref()
-                    && let Some(Ty::List(elem)) = self.vars.get(list_var).cloned()
-                    && let Ty::Record(record_name) = *elem
-                {
-                    let saved = self.vars.clone();
-                    self.vars
-                        .insert(var.clone(), Ty::Record(record_name.clone()));
-                    let b = self.lower_block(body);
-                    self.vars = saved;
-                    return Some(PirStmt::ForRecordList {
-                        var: var.clone(),
-                        record_name,
-                        list_var: list_var.clone(),
-                        body: b,
-                    });
-                }
-                None
-            }
-        }
-    }
-
-    fn lower_print_arg(&mut self, expr: &Expr) -> Vec<PirPrintPart> {
-        if let Expr::Str { parts, .. } = expr {
-            return parts
-                .iter()
-                .map(|p| match p {
-                    StrPart::Literal(s) => PirPrintPart::Lit(s.clone()),
-                    StrPart::Interp(inner) => {
-                        let (e, ty) = self.lower_expr(inner);
-                        PirPrintPart::Expr(e, ty)
-                    }
-                })
-                .collect();
-        }
-        let (e, ty) = self.lower_expr(expr);
-        vec![PirPrintPart::Expr(e, ty)]
-    }
-
-    fn lower_expr(&mut self, expr: &Expr) -> (PirExpr, Ty) {
-        match expr {
-            Expr::Int { value, .. } => (PirExpr::Int(*value), Ty::Int),
-            Expr::Float { value, .. } => (PirExpr::Float(*value), Ty::Float),
-            Expr::Bool { value, .. } => (PirExpr::Bool(*value), Ty::Bool),
-            Expr::Str { .. } => (
-                PirExpr::Text(extract_plain_str(expr).unwrap_or_default()),
-                Ty::Text,
-            ),
-            Expr::Ident { name, .. } => {
-                let ty = self.vars.get(name).cloned().unwrap_or(Ty::Int);
-                (PirExpr::Var(name.clone(), ty.clone()), ty)
-            }
-            Expr::Field { value, field, .. } => self.lower_field(value, field),
-            Expr::Unary { op, expr, .. } => {
-                let (inner, ty) = self.lower_expr(expr);
-                let out_ty = match op {
-                    UnaryOp::Not => Ty::Bool,
-                    UnaryOp::Neg => ty,
-                };
-                (
-                    PirExpr::Unary {
-                        op: *op,
-                        expr: Box::new(inner),
-                    },
-                    out_ty,
-                )
-            }
-            Expr::Binary {
-                op, left, right, ..
-            } => self.lower_binary(*op, left, right),
-            Expr::Call { callee, args, .. } => self.lower_call(callee, args),
-            Expr::Index { value, indices, .. } => {
-                let (base, bty) = self.lower_expr(value);
-                let idx_expr = match indices.first() {
-                    Some(IndexItem::Single(e)) => self.lower_expr(e).0,
-                    _ => PirExpr::Int(0),
-                };
-                let elem_ty = match bty {
-                    Ty::List(e) => *e,
-                    _ => Ty::Int,
-                };
-                (
-                    PirExpr::Index {
-                        base: Box::new(base),
-                        index: Box::new(idx_expr),
-                        ty: elem_ty.clone(),
-                    },
-                    elem_ty,
-                )
-            }
-            Expr::Or { left, action, .. } => {
-                let (lv, lty) = self.lower_expr(left);
-                let fb = match action {
-                    OrAction::Default(e) => self.lower_expr(e).0,
-                    _ => PirExpr::Int(0),
-                };
-                (
-                    PirExpr::OrElse {
-                        left: Box::new(lv),
-                        fallback: Box::new(fb),
-                        ty: lty.clone(),
-                    },
-                    lty,
-                )
-            }
-            _ => (PirExpr::Int(0), Ty::Unknown),
-        }
-    }
-
-    fn lower_field(&self, value: &Expr, field: &str) -> (PirExpr, Ty) {
-        if let Expr::Ident { name: base, .. } = value
-            && let Some(Ty::Record(rec_name)) = self.vars.get(base).cloned()
-            && let Some(schema) = self.checked.records.get(&rec_name)
-            && let Some(f) = schema.fields.iter().find(|f| f.name == field)
-        {
-            return (
-                PirExpr::Field {
-                    base: base.clone(),
-                    record_name: rec_name,
-                    field: field.to_owned(),
-                    ty: f.ty.clone(),
-                },
-                f.ty.clone(),
-            );
-        }
-        (PirExpr::Int(0), Ty::Unknown)
-    }
-
-    fn lower_binary(&mut self, op: BinOp, left: &Expr, right: &Expr) -> (PirExpr, Ty) {
-        let (l, lt) = self.lower_expr(left);
-        let (r, _) = self.lower_expr(right);
-        let ty = match op {
-            BinOp::Eq
-            | BinOp::Ne
-            | BinOp::Lt
-            | BinOp::Le
-            | BinOp::Gt
-            | BinOp::Ge
-            | BinOp::And
-            | BinOp::Or => Ty::Bool,
-            _ => lt,
-        };
-        (
-            PirExpr::Binary {
-                op,
-                left: Box::new(l),
-                right: Box::new(r),
-                ty: ty.clone(),
-            },
-            ty,
-        )
-    }
-
-    fn lower_call(&mut self, callee: &Expr, args: &[(bool, Expr)]) -> (PirExpr, Ty) {
-        if let Expr::Ident { name, .. } = callee {
-            if name == "len"
-                && let Some((_, Expr::Ident { name: list_var, .. })) = args.first()
-            {
-                return (PirExpr::ListLen(list_var.clone()), Ty::Int);
-            }
-            let lowered_args: Vec<PirExpr> =
-                args.iter().map(|(_, a)| self.lower_expr(a).0).collect();
-            let ret_ty = match name.as_str() {
-                "print" | "assert" | "sleep" => Ty::Void,
-                "div" | "int" => Ty::Int,
-                "float" => Ty::Float,
-                other => self
-                    .checked
-                    .functions
-                    .get(other)
-                    .map_or(Ty::Int, |s| s.ret.clone()),
-            };
-            return (
-                PirExpr::Call {
-                    callee: name.clone(),
-                    args: lowered_args,
-                    ret_ty: ret_ty.clone(),
-                },
-                ret_ty,
-            );
-        }
-        (PirExpr::Int(0), Ty::Unknown)
+        PirExpr::Lambda { body, .. } => verify_stmts(body, records),
+        PirExpr::ForExpr(stmt) => verify_stmt(stmt, records),
+        PirExpr::Int(_)
+        | PirExpr::Float(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Null
+        | PirExpr::Text(_)
+        | PirExpr::Var(_, _)
+        | PirExpr::Field { .. }
+        | PirExpr::ListLen(_) => Ok(()),
     }
 }
 
-fn body_may_wait(stmts: &[PirStmt]) -> bool {
-    stmts.iter().any(|s| match s {
-        PirStmt::Yield(_) | PirStmt::CapFor { .. } => true,
-        PirStmt::If {
-            then_body,
-            else_body,
-            ..
-        } => body_may_wait(then_body) || body_may_wait(else_body),
-        PirStmt::ForRange { body, .. }
-        | PirStmt::ForRecordList { body, .. }
-        | PirStmt::While { body, .. }
-        | PirStmt::Forever { body }
-        | PirStmt::MemLimit { body, .. } => body_may_wait(body),
-        _ => false,
-    })
-}
-
-fn extract_plain_str(expr: &Expr) -> Option<String> {
-    if let Expr::Str { parts, .. } = expr {
-        let mut s = String::new();
-        for p in parts {
-            if let StrPart::Literal(lit) = p {
-                s.push_str(lit);
+fn verify_slice_items(
+    items: &[PirIndexItem],
+    records: &BTreeMap<String, RecordSchema>,
+) -> Result<(), String> {
+    for item in items {
+        match item {
+            PirIndexItem::Single(e) => verify_expr(e, records)?,
+            PirIndexItem::Slice { start, end } => {
+                if let Some(s) = start {
+                    verify_expr(s, records)?;
+                }
+                if let Some(e) = end {
+                    verify_expr(e, records)?;
+                }
             }
         }
-        Some(s)
-    } else {
-        None
+    }
+    Ok(())
+}
+
+fn verify_or_action(
+    action: &PirOrAction,
+    records: &BTreeMap<String, RecordSchema>,
+) -> Result<(), String> {
+    match action {
+        PirOrAction::Return(Some(e)) | PirOrAction::Exit(Some(e)) => verify_expr(e, records),
+        PirOrAction::Default
+        | PirOrAction::Return(None)
+        | PirOrAction::Exit(None)
+        | PirOrAction::Skip
+        | PirOrAction::Stop => Ok(()),
     }
 }

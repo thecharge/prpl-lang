@@ -4,10 +4,11 @@
 
 use prpl_check::{WaitKind, check_program};
 use prpl_pir::{
-    BlockId, PassTracer, PirStmt, RegionId, SsaInst, SsaTerminator, StreamFormat, TaintTag,
-    ValueId, count_required_fields, instrument_mutant_schemata, lower_program,
-    lower_stream_validator, lower_to_ssa, mutant_binop_pair, pir_verify, render_ssa_module,
-    validate_csv_streaming_zero_alloc, verify_ssa_module,
+    BlockId, PassTracer, PirExpr, PirIsTarget, PirOrAction, PirStmt, RegionId, SsaInst,
+    SsaTerminator, StreamFormat, TaintTag, ValueId, count_required_fields,
+    instrument_mutant_schemata, lower_program, lower_stream_validator, lower_to_ssa,
+    mutant_binop_pair, pir_verify, render_ssa_module, validate_csv_streaming_zero_alloc,
+    verify_ssa_module,
 };
 use prpl_syntax::ast::BinOp;
 use prpl_syntax::parse;
@@ -280,4 +281,270 @@ fn rich(n: int): int {
     assert_eq!(mutant_binop_pair(BinOp::Gt), Some((">", ">=")));
     assert_eq!(mutant_binop_pair(BinOp::Ge), Some((">=", ">")));
     assert_eq!(mutant_binop_pair(BinOp::And), None);
+}
+
+#[test]
+fn task_6_2_exhaustive_level1_to_3_pir_and_ssa_lowering() {
+    let src = r#"
+use "std/math"
+use "std/json"
+use "std/http"
+
+enum Choice {
+    None
+    Some(int)
+}
+
+type Boxed = {
+    x: int
+}
+
+fn add(a: int, b: int): int {
+    return a + b
+}
+
+fn overload_fn(x: int): int { return x }
+fn overload_fn(x: text): text { return x }
+
+fn handle_all(c: Choice, xs: int[]): int {
+    if c is Choice.Some(v) {
+        let msg = "got {v}"
+        let _ = msg
+    } else if c is null {
+        return 0
+    }
+    let dbl = (n: int) => n * 2
+    let piped = 3 |> add(4)
+    let [first, ...rest] = xs
+    let mut ys = [1, 2, 3]
+    ys[0] = first
+    let sl = ys[0:2]
+    let rec = { x: piped }
+    let root = math.sqrt(9.0)
+    let raw = http.get("https://example.invalid") or return 0
+    let parsed = json.parse(raw) as Boxed or exit "bad json"
+    for item in ys cap auto {
+        yield item
+    }
+    let _ = dbl
+    let _ = rest
+    let _ = sl
+    let _ = rec
+    let _ = root
+    let _ = parsed
+    return 1
+}
+
+prove "nonneg" {
+    assert(1 + 1 == 2)
+}
+"#;
+    let parsed = parse(src, "task62.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "task62.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    pir_verify(&pir).expect("pir_verify must succeed on all L1-L3 constructs");
+
+    assert_eq!(pir.imports.len(), 3);
+    assert!(pir.enums.contains_key("Choice"));
+    assert_eq!(pir.proves.len(), 1);
+    assert_eq!(pir.proves[0].name, "nonneg");
+    // Overloaded functions get distinct SSA names
+    assert!(pir.functions.iter().any(|f| f.name == "overload_fn"));
+    assert!(
+        pir.functions
+            .iter()
+            .any(|f| f.name == "overload_fn$overload1")
+    );
+
+    let handle_fn = pir
+        .functions
+        .iter()
+        .find(|f| f.name == "handle_all")
+        .expect("handle_all lowered");
+    assert_eq!(handle_fn.wait_kind, WaitKind::MayWait);
+    assert_task_6_2_pir_body(&handle_fn.body);
+    assert_task_6_2_ssa_body(&pir);
+}
+
+fn assert_task_6_2_pir_body(body: &[PirStmt]) {
+    assert!(matches!(
+        &body[0],
+        PirStmt::If {
+            cond: PirExpr::Is {
+                target: PirIsTarget::Named { path, bindings },
+                ..
+            },
+            ..
+        } if path == &["Choice", "Some"] && bindings == &["v"]
+    ));
+    assert!(body.iter().any(|s| matches!(
+        s,
+        PirStmt::Let {
+            name,
+            value: PirExpr::Lambda { .. },
+            ..
+        } if name == "dbl"
+    )));
+    assert!(body.iter().any(|s| matches!(
+        s,
+        PirStmt::Let {
+            name,
+            value: PirExpr::Call { callee, args, .. },
+            ..
+        } if name == "piped" && callee == "add" && args.len() == 2
+    )));
+    assert!(body.iter().any(|s| matches!(
+        s,
+        PirStmt::LetPattern { names, .. } if names == &["first", "rest"]
+    )));
+    assert!(
+        body.iter()
+            .any(|s| matches!(s, PirStmt::AssignTarget { .. }))
+    );
+    assert!(body.iter().any(|s| matches!(
+        s,
+        PirStmt::Let {
+            name,
+            value: PirExpr::Slice { .. },
+            ..
+        } if name == "sl"
+    )));
+    assert!(body.iter().any(|s| matches!(
+        s,
+        PirStmt::Let {
+            name,
+            value: PirExpr::RecordLit { .. },
+            ..
+        } if name == "rec"
+    )));
+    assert!(body.iter().any(|s| matches!(
+        s,
+        PirStmt::Let {
+            name,
+            value: PirExpr::MethodCall { method, .. },
+            ..
+        } if name == "root" && method == "sqrt"
+    )));
+    assert!(body.iter().any(|s| matches!(
+        s,
+        PirStmt::Let {
+            name,
+            value: PirExpr::OrElse { action: PirOrAction::Return(Some(_)), .. },
+            ..
+        } if name == "raw"
+    )));
+    assert!(body.iter().any(|s| matches!(
+        s,
+        PirStmt::Let {
+            name,
+            value: PirExpr::OrElse { action: PirOrAction::Exit(Some(_)), .. },
+            ..
+        } if name == "parsed"
+    )));
+    assert!(
+        body.iter()
+            .any(|s| matches!(s, PirStmt::ForEach { cap: Some(0), .. }))
+    );
+}
+
+fn assert_task_6_2_ssa_body(pir: &prpl_pir::PirModule) {
+    let ssa = lower_to_ssa(pir);
+    verify_ssa_module(&ssa).expect("SSA module must verify");
+    let ssa_fn = ssa
+        .functions
+        .iter()
+        .find(|f| f.name == "handle_all")
+        .unwrap();
+    let insts = &ssa_fn.arena.values;
+    assert!(
+        insts
+            .iter()
+            .any(|v| matches!(v.inst, SsaInst::TypeIs { .. }))
+    );
+    assert!(
+        insts
+            .iter()
+            .any(|v| matches!(v.inst, SsaInst::FormatStr(_)))
+    );
+    assert!(
+        insts
+            .iter()
+            .any(|v| matches!(v.inst, SsaInst::MakeClosure { .. }))
+    );
+    assert!(insts.iter().any(|v| matches!(v.inst, SsaInst::MakeList(_))));
+    assert!(
+        insts
+            .iter()
+            .any(|v| matches!(v.inst, SsaInst::MakeRecord(_)))
+    );
+    assert!(
+        insts
+            .iter()
+            .any(|v| matches!(v.inst, SsaInst::Slice { .. }))
+    );
+    assert!(
+        insts
+            .iter()
+            .any(|v| matches!(v.inst, SsaInst::StoreTarget { .. }))
+    );
+    assert!(
+        insts
+            .iter()
+            .any(|v| matches!(v.inst, SsaInst::ValidateAs { .. }))
+    );
+    assert!(
+        insts
+            .iter()
+            .any(|v| matches!(v.inst, SsaInst::OrUnwrap { .. }))
+    );
+    assert!(insts.iter().any(
+        |v| matches!(v.inst, SsaInst::MethodCall { ref method, .. } if method == "get")
+            && v.taint == TaintTag::Tainted
+    ));
+}
+
+#[test]
+fn task_6_2_pir_verify_passes_100_percent_conformance_examples_and_both_books() {
+    fn collect_prpl(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    collect_prpl(&p, out);
+                } else if p.extension().and_then(|s| s.to_str()) == Some("prpl") {
+                    out.push(p);
+                }
+            }
+        }
+    }
+
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let proto_root = repo_root.join("prototype/PRPL-Draft-6-E2E-v7/PRPL");
+    let mut files = Vec::new();
+    collect_prpl(&proto_root.join("conformance/cases"), &mut files);
+    collect_prpl(&proto_root.join("examples"), &mut files);
+    collect_prpl(&proto_root.join("book"), &mut files);
+    collect_prpl(&repo_root.join("docs"), &mut files);
+    files.sort();
+
+    let mut parseable_total = 0usize;
+    let mut verified_total = 0usize;
+    for path in &files {
+        let text = fs::read_to_string(path).unwrap();
+        let parsed = parse(&text, &path.display().to_string());
+        if parsed.diags.is_empty() {
+            parseable_total += 1;
+            let checked = check_program(&parsed.program, &path.display().to_string());
+            let pir = lower_program(&parsed.program, &checked);
+            pir_verify(&pir)
+                .unwrap_or_else(|e| panic!("pir_verify failed for {}: {e}", path.display()));
+            verified_total += 1;
+        }
+    }
+    assert_eq!(verified_total, parseable_total);
+    assert!(
+        verified_total >= 140,
+        "expected >=140 verified conformance/example/book files, got {verified_total}"
+    );
 }

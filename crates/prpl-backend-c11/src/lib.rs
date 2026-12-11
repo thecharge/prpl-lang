@@ -850,6 +850,21 @@ pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String 
             emit_expr_with_prefix(base, var_prefix)
         ),
         PirExpr::OrElse { left, .. } => emit_expr_with_prefix(left, var_prefix),
+        PirExpr::FieldExpr { base, field, .. } => {
+            format!("({}).{field}", emit_expr_with_prefix(base, var_prefix))
+        }
+        PirExpr::As { expr, .. } => emit_expr_with_prefix(expr, var_prefix),
+        PirExpr::Is { expr, .. } => format!("(({}) != 0)", emit_expr_with_prefix(expr, var_prefix)),
+        PirExpr::MethodCall { method, args, .. } => emit_call_expr(method, args, var_prefix),
+        PirExpr::Null
+        | PirExpr::Format(_)
+        | PirExpr::List { .. }
+        | PirExpr::RecordLit { .. }
+        | PirExpr::Range { .. }
+        | PirExpr::IndirectCall { .. }
+        | PirExpr::Slice { .. }
+        | PirExpr::Lambda { .. }
+        | PirExpr::ForExpr(_) => "INT64_C(0)".to_owned(),
     }
 }
 

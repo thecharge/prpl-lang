@@ -29,5 +29,7 @@ cargo deny check
 ## 3. Preview Docs and the Web IDE Locally
 
 1. Run `./scripts/dev_pages.sh` to preview the GitHub Pages docs and WASM web IDE locally.
-2. Run `./scripts/dev_ide.sh` to start the hardened Docker Compose web IDE locally.
-3. Run `./scripts/clean.sh` to remove transient caches and temporary files at any time.
+2. Set `PRPL_PAGES_PORT`, `PRPL_IDE_PORT`, or copy `.env.example` to `.env` to pick custom ports.
+3. Pass `--port 8090` if port `8080` is busy, or let the script pick the next free port automatically.
+4. Run `./scripts/dev_ide.sh` to start the hardened Docker Compose web IDE locally.
+5. Run `./scripts/clean.sh` to remove transient caches and temporary files at any time.

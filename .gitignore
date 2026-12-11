@@ -40,7 +40,8 @@ __pycache__/
 .venv/
 node_modules/
 
-# Local preview outputs
+# Local preview outputs and user port overrides
+/.env
 /.prpl-tmp/
 /site/.preview/
 

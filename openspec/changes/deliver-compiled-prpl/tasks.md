@@ -59,7 +59,7 @@
 ## 6. Phase P2 Compiler MVP: Typed PIR, Backend Facade & C11 Native Adapter (`zig cc`)
 
 - [x] 6.1 Implement `crates/prpl-pir` core arena-allocated typed SSA IR (regions, lexical scopes, `defer` unwind edges, `Sync`/`MayWait` coloring, erased physical units, `@pack`/`@align` layouts, taint labels, and bounds/assert facts) + mandatory `pir_verify` structural verifier — verify unit + `insta` IR snapshot tests
-- [ ] 6.2 Implement AST→PIR lowering for all Level 1–3 expressions, control flow, `T or E`, `if ... is`, closures, generators, `cap` loops, `mem.limit`, and `std/*` calls in `crates/prpl-pir` — verify `pir_verify` passes on 100% of conformance cases and books
+- [x] 6.2 Implement AST→PIR lowering for all Level 1–3 expressions, control flow, `T or E`, `if ... is`, closures, generators, `cap` loops, `mem.limit`, and `std/*` calls in `crates/prpl-pir` — verify `pir_verify` passes on 100% of conformance cases and books
 - [x] 6.3 Implement single-pass zero-extra-allocation streaming `as` validator lowering (JSON, CSV, lines → typed structs/lists with field-path `ValidationError`, `S-TYP-25`, `S-TYP-26`) in `crates/prpl-pir` — verify zero-extra-allocation probe test and validation conformance cases
 - [x] 6.4 Implement mutant-schemata PIR instrumentation (`PRPL_MUTANT_ID` single-compile switch) and compiler-pass OpenTelemetry spans (`prpl build --otel`, `B-OBS-1`) — verify single-compile `prpl mutate` matches VM mutant kill results and exports pass spans
 - [x] 6.5 Implement `crates/prpl-backend` capability-advertising facade (`BackendAdapter` trait, `TargetCapabilities` manifest, `[build] backend` / per-stage `cluster.toml` / `--backend` selection) — verify capability rejection unit tests

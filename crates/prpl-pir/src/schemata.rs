@@ -80,8 +80,12 @@ fn collect_stmts_mutants(
             }
             PirStmt::ForRecordList { body, .. }
             | PirStmt::CapFor { body, .. }
+            | PirStmt::ForEach { body, .. }
             | PirStmt::MemLimit { body, .. }
             | PirStmt::Forever { body } => collect_stmts_mutants(fn_name, body, next_id, out),
+            PirStmt::LetPattern { value, .. } | PirStmt::AssignTarget { value, .. } => {
+                collect_expr_mutants(fn_name, value, next_id, out);
+            }
             _ => {}
         }
     }

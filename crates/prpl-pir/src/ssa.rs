@@ -3,7 +3,10 @@
 //! erased physical units, `@pack`/`@align` layouts, taint labels, bounds/assert facts,
 //! and mandatory structural SSA verifier (`verify_ssa_module`).
 
-use crate::{PirExpr, PirFn, PirModule, PirStmt};
+use crate::{
+    PirExpr, PirFn, PirIndexItem, PirIsTarget, PirModule, PirOrAction, PirPrintPart,
+    PirRecordField, PirStmt,
+};
 use prpl_check::{Ty, WaitKind};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
 use serde::{Deserialize, Serialize};
@@ -169,6 +172,86 @@ pub enum SsaInst {
     MemLimitExit,
     /// Print formatted text parts.
     Print(Vec<ValueId>),
+    /// `null` constant.
+    ConstNull,
+    /// Interpolated string format.
+    FormatStr(Vec<ValueId>),
+    /// Construct a list value from element SSA values.
+    MakeList(Vec<ValueId>),
+    /// Construct a record value from `(field_name, value)` pairs (`"..."` for spread).
+    MakeRecord(Vec<(String, ValueId)>),
+    /// Construct a half-open integer range `start..end`.
+    MakeRange {
+        /// Inclusive start.
+        start: ValueId,
+        /// Exclusive end.
+        end: ValueId,
+    },
+    /// Streaming `as T` validation cast.
+    ValidateAs {
+        /// Input value.
+        val: ValueId,
+        /// Target type display name.
+        target: String,
+    },
+    /// Pattern/type test `val is Target`.
+    TypeIs {
+        /// Tested value.
+        val: ValueId,
+        /// Target pattern.
+        target: PirIsTarget,
+    },
+    /// Error/optional unwrap `val or action`.
+    OrUnwrap {
+        /// Fallible value.
+        val: ValueId,
+        /// Fallback or action operand value (when present).
+        fallback: Option<ValueId>,
+        /// Action kind tag (`default`, `return`, `exit`, `skip`, `stop`).
+        action: String,
+    },
+    /// Module or value method call `receiver.method(args...)`.
+    MethodCall {
+        /// Receiver value.
+        receiver: ValueId,
+        /// Method or module symbol name.
+        method: String,
+        /// Evaluated arguments.
+        args: Vec<ValueId>,
+    },
+    /// Indirect closure/callable invocation `callee(args...)`.
+    IndirectCall {
+        /// Callable SSA value.
+        callee: ValueId,
+        /// Evaluated arguments.
+        args: Vec<ValueId>,
+    },
+    /// Dynamic field / enum / module member access `base.field`.
+    FieldAccess {
+        /// Base SSA value.
+        base: ValueId,
+        /// Field or member name.
+        field: String,
+    },
+    /// Slice or multi-axis index operation.
+    Slice {
+        /// Base collection value.
+        base: ValueId,
+        /// Evaluated axis/bound values.
+        operands: Vec<ValueId>,
+    },
+    /// Allocate a closure value capturing lexical scope.
+    MakeClosure {
+        /// Parameter names.
+        params: Vec<String>,
+    },
+    /// Store to an indexed or field target lvalue.
+    StoreTarget {
+        /// Target lvalue expression.
+        target: ValueId,
+        /// Stored RHS value.
+        val: ValueId,
+    },
 }
 
 /// Basic-block control-flow terminator.
@@ -581,6 +664,31 @@ impl SsaBuilder {
             PirStmt::Expr(e) => {
                 let _ = self.lower_expr(e);
             }
+            PirStmt::LoadCsv { .. } | PirStmt::LetPattern { .. } | PirStmt::AssignTarget { .. } => {
+                self.lower_binding_stmt(stmt);
+            }
+            PirStmt::ForRecordList { body, .. }
+            | PirStmt::CapFor { body, .. }
+            | PirStmt::Forever { body } => {
+                if matches!(stmt, PirStmt::CapFor { .. }) {
+                    self.wait_kind = WaitKind::MayWait;
+                }
+                let prev = self.push_region();
+                self.lower_stmts(body);
+                self.cur_region = prev;
+            }
+            PirStmt::ForEach {
+                pat_names,
+                iter,
+                cap,
+                body,
+            } => self.lower_for_each_ssa(pat_names, iter, *cap, body),
+            _ => {}
+        }
+    }
+
+    fn lower_binding_stmt(&mut self, stmt: &PirStmt) {
+        match stmt {
             PirStmt::LoadCsv { var_name, path, .. } => {
                 let p = self.emit(
                     Ty::Text,
@@ -598,18 +706,50 @@ impl SsaBuilder {
                     },
                 );
             }
-            PirStmt::ForRecordList { body, .. }
-            | PirStmt::CapFor { body, .. }
-            | PirStmt::Forever { body } => {
-                if matches!(stmt, PirStmt::CapFor { .. }) {
-                    self.wait_kind = WaitKind::MayWait;
+            PirStmt::LetPattern { names, ty, value } => {
+                let v = self.lower_expr(value);
+                for name in names {
+                    self.emit_clean(
+                        ty.clone(),
+                        SsaInst::StoreVar {
+                            name: name.clone(),
+                            val: v,
+                        },
+                    );
                 }
-                let prev = self.push_region();
-                self.lower_stmts(body);
-                self.cur_region = prev;
+            }
+            PirStmt::AssignTarget { target, value, .. } => {
+                let t = self.lower_expr(target);
+                let v = self.lower_expr(value);
+                self.emit_clean(Ty::Void, SsaInst::StoreTarget { target: t, val: v });
             }
             _ => {}
         }
+    }
+
+    fn lower_for_each_ssa(
+        &mut self,
+        pat_names: &[String],
+        iter: &PirExpr,
+        cap: Option<usize>,
+        body: &[PirStmt],
+    ) {
+        if cap.is_some() {
+            self.wait_kind = WaitKind::MayWait;
+        }
+        let iter_v = self.lower_expr(iter);
+        let prev = self.push_region();
+        for name in pat_names {
+            self.emit_clean(
+                Ty::Unknown,
+                SsaInst::StoreVar {
+                    name: name.clone(),
+                    val: iter_v,
+                },
+            );
+        }
+        self.lower_stmts(body);
+        self.cur_region = prev;
     }
 
     fn lower_if(&mut self, cond: &PirExpr, then_body: &[PirStmt], else_body: &[PirStmt]) {
@@ -760,6 +900,7 @@ impl SsaBuilder {
                 None,
                 SsaInst::ConstText(s.clone()),
             ),
+            PirExpr::Null => self.emit_clean(Ty::Unknown, SsaInst::ConstNull),
             PirExpr::Var(n, ty) => self.emit(
                 ty.clone(),
                 TaintTag::Clean,
@@ -836,19 +977,216 @@ impl SsaBuilder {
                 let i = self.lower_expr(index);
                 self.emit_clean(ty.clone(), SsaInst::Index { base: b, index: i })
             }
-            PirExpr::OrElse { left, fallback, ty } => {
-                let lv = self.lower_expr(left);
-                let _fv = self.lower_expr(fallback);
+            PirExpr::OrElse {
+                left,
+                fallback,
+                action,
+                ty,
+            } => self.lower_or_else_ssa(left, fallback, action, ty),
+            other => self.lower_extended_expr(other),
+        }
+    }
+
+    fn lower_extended_expr(&mut self, expr: &PirExpr) -> ValueId {
+        match expr {
+            PirExpr::Format(parts) => {
+                let vals: Vec<ValueId> = parts
+                    .iter()
+                    .map(|p| match p {
+                        PirPrintPart::Lit(s) => {
+                            self.emit_clean(Ty::Text, SsaInst::ConstText(s.clone()))
+                        }
+                        PirPrintPart::Expr(e, _) => self.lower_expr(e),
+                    })
+                    .collect();
+                self.emit_clean(Ty::Text, SsaInst::FormatStr(vals))
+            }
+            PirExpr::List { items, elem_ty } => {
+                let vals: Vec<ValueId> = items.iter().map(|(_, e)| self.lower_expr(e)).collect();
+                self.emit_clean(Ty::List(Box::new(elem_ty.clone())), SsaInst::MakeList(vals))
+            }
+            PirExpr::RecordLit { fields, ty } => {
+                let pairs: Vec<(String, ValueId)> = fields
+                    .iter()
+                    .map(|f| match f {
+                        PirRecordField::Spread(e) => ("...".to_owned(), self.lower_expr(e)),
+                        PirRecordField::Field { name, value } => {
+                            (name.clone(), self.lower_expr(value))
+                        }
+                    })
+                    .collect();
+                self.emit_clean(ty.clone(), SsaInst::MakeRecord(pairs))
+            }
+            PirExpr::Range { start, end } => {
+                let s = self.lower_expr(start);
+                let e = self.lower_expr(end);
+                self.emit_clean(
+                    Ty::List(Box::new(Ty::Int)),
+                    SsaInst::MakeRange { start: s, end: e },
+                )
+            }
+            PirExpr::FieldExpr { base, field, ty } => {
+                let b = self.lower_expr(base);
                 self.emit_clean(
                     ty.clone(),
-                    SsaInst::Call {
-                        callee: "__or_else".to_owned(),
-                        args: vec![lv],
+                    SsaInst::FieldAccess {
+                        base: b,
+                        field: field.clone(),
                     },
+                )
+            }
+            PirExpr::MethodCall {
+                receiver,
+                method,
+                args,
+                ret_ty,
+            } => self.lower_method_call_ssa(receiver, method, args, ret_ty),
+            PirExpr::IndirectCall {
+                callee,
+                args,
+                ret_ty,
+            } => {
+                let cv = self.lower_expr(callee);
+                let avals: Vec<ValueId> = args.iter().map(|a| self.lower_expr(a)).collect();
+                self.emit_clean(
+                    ret_ty.clone(),
+                    SsaInst::IndirectCall {
+                        callee: cv,
+                        args: avals,
+                    },
+                )
+            }
+            other => self.lower_typed_control_expr(other),
+        }
+    }
+
+    fn lower_typed_control_expr(&mut self, expr: &PirExpr) -> ValueId {
+        match expr {
+            PirExpr::Slice { base, items, ty } => self.lower_slice_ssa(base, items, ty),
+            PirExpr::As {
+                expr,
+                target_ty,
+                target_name,
+            } => {
+                let v = self.lower_expr(expr);
+                let taint = self.arena.get(v).map_or(TaintTag::Clean, |sv| sv.taint);
+                self.emit(
+                    target_ty.clone(),
+                    taint,
+                    None,
+                    SsaInst::ValidateAs {
+                        val: v,
+                        target: target_name.clone(),
+                    },
+                )
+            }
+            PirExpr::Is { expr, target } => {
+                let v = self.lower_expr(expr);
+                self.emit_clean(
+                    Ty::Bool,
+                    SsaInst::TypeIs {
+                        val: v,
+                        target: target.clone(),
+                    },
+                )
+            }
+            PirExpr::Lambda {
+                params,
+                body,
+                ret_ty,
+            } => {
+                let prev = self.push_region();
+                self.lower_stmts(body);
+                self.cur_region = prev;
+                let pnames = params.iter().map(|(n, _)| n.clone()).collect();
+                self.emit_clean(ret_ty.clone(), SsaInst::MakeClosure { params: pnames })
+            }
+            PirExpr::ForExpr(stmt) => {
+                self.lower_stmt(stmt);
+                self.emit_clean(
+                    Ty::List(Box::new(Ty::Unknown)),
+                    SsaInst::MakeList(Vec::new()),
                 )
             }
             _ => unreachable!(),
         }
+    }
+
+    fn lower_or_else_ssa(
+        &mut self,
+        left: &PirExpr,
+        fallback: &PirExpr,
+        action: &PirOrAction,
+        ty: &Ty,
+    ) -> ValueId {
+        let lv = self.lower_expr(left);
+        let (fb_val, tag) = match action {
+            PirOrAction::Default => (Some(self.lower_expr(fallback)), "default"),
+            PirOrAction::Return(opt) => (opt.as_ref().map(|e| self.lower_expr(e)), "return"),
+            PirOrAction::Exit(opt) => (opt.as_ref().map(|e| self.lower_expr(e)), "exit"),
+            PirOrAction::Skip => (None, "skip"),
+            PirOrAction::Stop => (None, "stop"),
+        };
+        self.emit_clean(
+            ty.clone(),
+            SsaInst::OrUnwrap {
+                val: lv,
+                fallback: fb_val,
+                action: tag.to_owned(),
+            },
+        )
+    }
+
+    fn lower_method_call_ssa(
+        &mut self,
+        receiver: &PirExpr,
+        method: &str,
+        args: &[PirExpr],
+        ret_ty: &Ty,
+    ) -> ValueId {
+        let is_tainted_mod = matches!(
+            receiver,
+            PirExpr::Var(name, _) if matches!(name.as_str(), "http" | "db" | "fs")
+        );
+        if is_tainted_mod || matches!(receiver, PirExpr::Var(name, _) if name == "board") {
+            self.wait_kind = WaitKind::MayWait;
+        }
+        let rv = self.lower_expr(receiver);
+        let avals: Vec<ValueId> = args.iter().map(|a| self.lower_expr(a)).collect();
+        let taint = if is_tainted_mod {
+            TaintTag::Tainted
+        } else {
+            TaintTag::Clean
+        };
+        self.emit(
+            ret_ty.clone(),
+            taint,
+            None,
+            SsaInst::MethodCall {
+                receiver: rv,
+                method: method.to_owned(),
+                args: avals,
+            },
+        )
+    }
+
+    fn lower_slice_ssa(&mut self, base: &PirExpr, items: &[PirIndexItem], ty: &Ty) -> ValueId {
+        let bv = self.lower_expr(base);
+        let mut operands = Vec::new();
+        for item in items {
+            match item {
+                PirIndexItem::Single(e) => operands.push(self.lower_expr(e)),
+                PirIndexItem::Slice { start, end } => {
+                    if let Some(s) = start {
+                        operands.push(self.lower_expr(s));
+                    }
+                    if let Some(e) = end {
+                        operands.push(self.lower_expr(e));
+                    }
+                }
+            }
+        }
+        self.emit_clean(ty.clone(), SsaInst::Slice { base: bv, operands })
     }
 }
 
@@ -947,22 +1285,63 @@ fn verify_inst_operands(f: &SsaFn, vid: ValueId, val_count: usize) -> Result<(),
         | SsaInst::Unary { val, .. }
         | SsaInst::Assert { cond: val, .. }
         | SsaInst::RegisterDefer { action: val, .. }
-        | SsaInst::Yield(val) => check_ref(*val),
+        | SsaInst::Yield(val)
+        | SsaInst::ValidateAs { val, .. }
+        | SsaInst::TypeIs { val, .. }
+        | SsaInst::FieldAccess { base: val, .. } => check_ref(*val),
         SsaInst::Binary { lhs, rhs, .. }
         | SsaInst::Index {
             base: lhs,
             index: rhs,
+        }
+        | SsaInst::MakeRange {
+            start: lhs,
+            end: rhs,
+        }
+        | SsaInst::StoreTarget {
+            target: lhs,
+            val: rhs,
         } => {
             check_ref(*lhs)?;
             check_ref(*rhs)
         }
-        SsaInst::Call { args, .. } | SsaInst::Print(args) => {
-            for &a in args {
-                check_ref(a)?;
+        SsaInst::OrUnwrap { val, fallback, .. } => {
+            check_ref(*val)?;
+            if let Some(fb) = fallback {
+                check_ref(*fb)?;
             }
             Ok(())
         }
-        _ => Ok(()),
+        SsaInst::Call { args, .. }
+        | SsaInst::Print(args)
+        | SsaInst::FormatStr(args)
+        | SsaInst::MakeList(args) => args.iter().try_for_each(|&a| check_ref(a)),
+        SsaInst::MakeRecord(pairs) => pairs.iter().try_for_each(|(_, v)| check_ref(*v)),
+        SsaInst::MethodCall {
+            receiver: head,
+            args,
+            ..
+        }
+        | SsaInst::IndirectCall { callee: head, args }
+        | SsaInst::Slice {
+            base: head,
+            operands: args,
+        } => {
+            check_ref(*head)?;
+            args.iter().try_for_each(|&a| check_ref(a))
+        }
+        SsaInst::Param { .. }
+        | SsaInst::ConstInt(_)
+        | SsaInst::ConstFloat(_)
+        | SsaInst::ConstBool(_)
+        | SsaInst::ConstNull
+        | SsaInst::ConstText(_)
+        | SsaInst::LoadVar(_)
+        | SsaInst::FieldLoad { .. }
+        | SsaInst::ListLen(_)
+        | SsaInst::MemLimitEnter { .. }
+        | SsaInst::MemLimitExit
+        | SsaInst::MakeClosure { .. } => Ok(()),
     }
 }
 
