@@ -379,6 +379,9 @@ pub fn lower_to_ssa(module: &PirModule) -> SsaModule {
         let main_fn = PirFn {
             name: "__main".to_owned(),
             params: Vec::new(),
+            param_defaults: Vec::new(),
+            has_rest_param: false,
+            mut_params: Vec::new(),
             ret: Ty::Void,
             wait_kind: WaitKind::Sync,
             is_generator: false,
@@ -706,7 +709,9 @@ impl SsaBuilder {
                     },
                 );
             }
-            PirStmt::LetPattern { names, ty, value } => {
+            PirStmt::LetPattern {
+                names, ty, value, ..
+            } => {
                 let v = self.lower_expr(value);
                 for name in names {
                     self.emit_clean(
@@ -1101,6 +1106,7 @@ impl SsaBuilder {
                 let pnames = params.iter().map(|(n, _)| n.clone()).collect();
                 self.emit_clean(ret_ty.clone(), SsaInst::MakeClosure { params: pnames })
             }
+            PirExpr::Spread(inner) => self.lower_expr(inner),
             PirExpr::ForExpr(stmt) => {
                 self.lower_stmt(stmt);
                 self.emit_clean(

@@ -3,8 +3,9 @@
 //! pipelines, destructuring, and `std/*` calls (`Task 6.2`).
 
 use crate::{
-    PirBuildMeta, PirExpr, PirExternFn, PirFn, PirIndexItem, PirIsTarget, PirModule, PirOrAction,
-    PirPrintPart, PirProve, PirRecordField, PirStmt, PirTest,
+    PirBuildMeta, PirExpr, PirExternFn, PirFn, PirIndexItem, PirIsTarget, PirListPatItem,
+    PirModule, PirOrAction, PirPattern, PirPrintPart, PirProve, PirRecPatField, PirRecordField,
+    PirStmt, PirTest,
 };
 use prpl_check::{CheckResult, Ty, WaitKind};
 use prpl_syntax::ast::{
@@ -30,6 +31,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
     let mut proves = Vec::new();
     let mut packed_records = BTreeSet::new();
     let mut record_aligns = BTreeMap::new();
+    let mut record_field_c_types = BTreeMap::new();
 
     for item in &program.items {
         let inner = match item {
@@ -41,7 +43,12 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
                 let effective = path.rsplit('/').next().unwrap_or(path).to_owned();
                 imports.push((path.clone(), effective));
             }
-            Item::TypeDecl(td) => collect_type_meta(td, &mut packed_records, &mut record_aligns),
+            Item::TypeDecl(td) => collect_type_meta(
+                td,
+                &mut packed_records,
+                &mut record_aligns,
+                &mut record_field_c_types,
+            ),
             Item::EnumDecl(ed) => {
                 let variants = ed.variants.iter().map(|v| v.name.clone()).collect();
                 enums.insert(ed.name.clone(), variants);
@@ -57,6 +64,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
 
     PirModule {
         records: checked.records.clone(),
+        record_field_c_types,
         enums,
         packed_records,
         record_aligns,
@@ -74,6 +82,7 @@ fn collect_type_meta(
     td: &prpl_syntax::ast::TypeDecl,
     packed_records: &mut BTreeSet<String>,
     record_aligns: &mut BTreeMap<String, usize>,
+    record_field_c_types: &mut BTreeMap<(String, String), String>,
 ) {
     for dec in &td.decorators {
         if dec.name == "pack" {
@@ -84,6 +93,37 @@ fn collect_type_meta(
         {
             record_aligns.insert(td.name.clone(), al);
         }
+    }
+    if let TypeExpr::Record(fields) = &td.ty {
+        for f in fields {
+            if let Some(cty) = type_expr_c_scalar(&f.ty) {
+                record_field_c_types.insert((td.name.clone(), f.name.clone()), cty.to_owned());
+            }
+        }
+    }
+}
+
+fn type_expr_c_scalar(ty: &TypeExpr) -> Option<&'static str> {
+    match ty {
+        TypeExpr::Named { path, .. } => match path.last().map(String::as_str)? {
+            "u8" => Some("uint8_t"),
+            "i8" => Some("int8_t"),
+            "u16" => Some("uint16_t"),
+            "i16" => Some("int16_t"),
+            "u32" => Some("uint32_t"),
+            "i32" => Some("int32_t"),
+            "u64" => Some("uint64_t"),
+            "i64" | "int" => Some("int64_t"),
+            "usize" => Some("size_t"),
+            "isize" => Some("intptr_t"),
+            "f32" => Some("float"),
+            "f64" | "float" => Some("double"),
+            "bool" => Some("bool"),
+            "text" => Some("const char *"),
+            _ => None,
+        },
+        TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } => type_expr_c_scalar(base),
+        _ => None,
     }
 }
 
@@ -111,8 +151,11 @@ fn lower_extern(ex: &ExternDecl) -> PirExternFn {
 fn type_expr_to_ty(ty: &TypeExpr) -> Ty {
     match ty {
         TypeExpr::Named { path, .. } => match path.last().map(String::as_str) {
-            Some("int") => Ty::Int,
-            Some("float") => Ty::Float,
+            Some(
+                "int" | "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64"
+                | "usize",
+            ) => Ty::Int,
+            Some("float" | "f16" | "bf16" | "f32" | "f64") => Ty::Float,
             Some("bool") => Ty::Bool,
             Some("text") => Ty::Text,
             Some("void") => Ty::Void,
@@ -209,6 +252,9 @@ impl LowerCtx<'_> {
         let saved = self.vars.clone();
         let sig = self.checked.functions.get(&fd.name);
         let mut params = Vec::new();
+        let mut param_defaults = Vec::new();
+        let mut mut_params = Vec::new();
+        let has_rest_param = fd.params.last().is_some_and(|p| p.is_rest);
         for (idx, p) in fd.params.iter().enumerate() {
             let ty = sig
                 .and_then(|s| s.params.get(idx))
@@ -225,6 +271,8 @@ impl LowerCtx<'_> {
                 }
                 params.push((format!("__pat{idx}"), ty));
             }
+            param_defaults.push(p.default.as_ref().map(|d| self.lower_expr(d).0));
+            mut_params.push(p.is_mut);
         }
         let ret = sig.map_or_else(
             || {
@@ -245,6 +293,9 @@ impl LowerCtx<'_> {
         PirFn {
             name: self.unique_fn_name(&fd.name),
             params,
+            param_defaults,
+            has_rest_param,
+            mut_params,
             ret,
             wait_kind,
             is_generator,
@@ -371,10 +422,43 @@ impl LowerCtx<'_> {
         for n in &names {
             self.vars.insert(n.clone(), Ty::Unknown);
         }
+        let lowered_pat = self.lower_pattern(pat);
         PirStmt::LetPattern {
             names,
+            pattern: lowered_pat,
             ty,
             value: expr,
+        }
+    }
+
+    fn lower_pattern(&mut self, pat: &Pattern) -> PirPattern {
+        match pat {
+            Pattern::Ident(n) => PirPattern::Ident(n.clone()),
+            Pattern::List(items) => PirPattern::List(
+                items
+                    .iter()
+                    .map(|it| match it {
+                        ListPatItem::Rest(n) => PirListPatItem::Rest(n.clone()),
+                        ListPatItem::Item { pat, default } => PirListPatItem::Item {
+                            pat: self.lower_pattern(pat),
+                            default: default.as_ref().map(|d| self.lower_expr(d).0),
+                        },
+                    })
+                    .collect(),
+            ),
+            Pattern::Record(fields) => PirPattern::Record(
+                fields
+                    .iter()
+                    .map(|f| match f {
+                        RecPatField::Rest(n) => PirRecPatField::Rest(n.clone()),
+                        RecPatField::Field { name, pat, default } => PirRecPatField::Field {
+                            name: name.clone(),
+                            pat: self.lower_pattern(pat),
+                            default: default.as_ref().map(|d| self.lower_expr(d).0),
+                        },
+                    })
+                    .collect(),
+            ),
         }
     }
 
@@ -971,7 +1055,17 @@ impl LowerCtx<'_> {
         {
             return (PirExpr::ListLen(list_var.clone()), Ty::Int);
         }
-        let lowered_args: Vec<PirExpr> = args.iter().map(|(_, a)| self.lower_expr(a).0).collect();
+        let lowered_args: Vec<PirExpr> = args
+            .iter()
+            .map(|(spread, a)| {
+                let e = self.lower_expr(a).0;
+                if *spread {
+                    PirExpr::Spread(Box::new(e))
+                } else {
+                    e
+                }
+            })
+            .collect();
         self.build_call_with_lowered_args(callee, lowered_args)
     }
 

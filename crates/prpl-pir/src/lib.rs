@@ -75,6 +75,8 @@ pub struct PirProve {
 pub struct PirModule {
     /// Canonical record schemas (`BTreeMap` for reproducible builds).
     pub records: BTreeMap<String, RecordSchema>,
+    /// Exact C11 scalar types for record fields (`(record, field) -> "uint8_t" | "uint32_t" | ...`).
+    pub record_field_c_types: BTreeMap<(String, String), String>,
     /// Declared enums mapped to their ordered variant names.
     pub enums: BTreeMap<String, Vec<String>>,
     /// Records marked `@pack` (forbidding field reordering / padding).
@@ -104,6 +106,12 @@ pub struct PirFn {
     pub name: String,
     /// Parameters `(name, type)`.
     pub params: Vec<(String, Ty)>,
+    /// Optional default value expressions aligned with `params`.
+    pub param_defaults: Vec<Option<PirExpr>>,
+    /// True when the last parameter is a `...rest` variadic slice.
+    pub has_rest_param: bool,
+    /// Which parameters are declared `mut` (pass-by-reference writeback).
+    pub mut_params: Vec<bool>,
     /// Return type.
     pub ret: Ty,
     /// Suspension coloring (`Sync` vs `MayWait`).
@@ -186,6 +194,47 @@ pub enum PirIndexItem {
     },
 }
 
+/// Structured destructuring pattern lowered into PIR (`Task 6.2`, `Task 13.2`).
+#[derive(Debug, Clone)]
+pub enum PirPattern {
+    /// Identifier or `_`.
+    Ident(String),
+    /// List destructuring `[a, b = 1, ...rest]`.
+    List(Vec<PirListPatItem>),
+    /// Record destructuring `{ a, b: x = 1, ...rest }`.
+    Record(Vec<PirRecPatField>),
+}
+
+/// One element in a PIR list destructuring pattern.
+#[derive(Debug, Clone)]
+pub enum PirListPatItem {
+    /// `...rest`
+    Rest(String),
+    /// `pat [= default]`
+    Item {
+        /// Nested binding pattern.
+        pat: PirPattern,
+        /// Optional default value.
+        default: Option<PirExpr>,
+    },
+}
+
+/// One field in a PIR record destructuring pattern.
+#[derive(Debug, Clone)]
+pub enum PirRecPatField {
+    /// `...rest`
+    Rest(String),
+    /// `field: pat [= default]`
+    Field {
+        /// Record field name.
+        name: String,
+        /// Nested binding pattern.
+        pat: PirPattern,
+        /// Optional default value.
+        default: Option<PirExpr>,
+    },
+}
+
 /// Lowered statement in PIR.
 #[derive(Debug, Clone)]
 pub enum PirStmt {
@@ -202,6 +251,8 @@ pub enum PirStmt {
     LetPattern {
         /// Bound identifier names extracted from the pattern.
         names: Vec<String>,
+        /// Full nested destructuring pattern for codegen.
+        pattern: PirPattern,
         /// Static type of the right-hand value.
         ty: Ty,
         /// Initializer expression.
@@ -507,6 +558,8 @@ pub enum PirExpr {
         /// Return type.
         ret_ty: Ty,
     },
+    /// Spread argument wrapper `...expr` inside calls.
+    Spread(Box<PirExpr>),
     /// Loop expression `for ... { ... }`.
     ForExpr(Box<PirStmt>),
 }
@@ -646,7 +699,8 @@ fn verify_expr(expr: &PirExpr, records: &BTreeMap<String, RecordSchema>) -> Resu
         PirExpr::Unary { expr: inner, .. }
         | PirExpr::FieldExpr { base: inner, .. }
         | PirExpr::As { expr: inner, .. }
-        | PirExpr::Is { expr: inner, .. } => verify_expr(inner, records),
+        | PirExpr::Is { expr: inner, .. }
+        | PirExpr::Spread(inner) => verify_expr(inner, records),
         PirExpr::Call { args, .. } => args.iter().try_for_each(|a| verify_expr(a, records)),
         PirExpr::MethodCall { receiver, args, .. } => {
             verify_expr(receiver, records)?;

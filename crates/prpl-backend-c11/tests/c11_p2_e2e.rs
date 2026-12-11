@@ -380,6 +380,93 @@ fn c11_adapter_cross_schemata_and_statemachine_assertions() {
     assert!(mc_c.contains("puts(\"end\");"));
 }
 
+#[test]
+fn task_6_6_sync_conformance_suite_matches_vm_byte_for_byte_under_asan_ubsan() {
+    let cases_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases");
+    let sync_cases = [
+        "ctl_assert",
+        "ctl_exit",
+        "ctl_for_forms",
+        "ctl_is",
+        "err_or_forms",
+        "fn_basics",
+        "l3_extern",
+        "l3_layout",
+        "lex_numbers_text",
+        "syn_continuation",
+        "typ_arrays",
+        "typ_as_passes_error",
+        "typ_broadcast",
+        "typ_int_div",
+        "typ_mix",
+        "typ_optional",
+        "typ_overflow",
+        "typ_static_narrowing_ok",
+        "val_destructuring",
+        "val_let_mut",
+        "val_spread",
+    ];
+    let dir = tempdir().unwrap();
+    for name in sync_cases {
+        let path = cases_dir.join(format!("{name}.prpl"));
+        let src = fs::read_to_string(&path).expect("read conformance case");
+        let parsed = parse(&src, &path.display().to_string());
+        assert!(parsed.diags.is_empty(), "{name}: {:?}", parsed.diags);
+        let checked = check_program(&parsed.program, &path.display().to_string());
+        let pir = lower_program(&parsed.program, &checked);
+        let c_src = emit_c11(&pir, None).unwrap_or_else(|e| panic!("{name} emit: {e}"));
+
+        let bin = dir.path().join(name);
+        compile_c11_with_options(
+            &c_src,
+            &bin,
+            &BuildOptions {
+                sanitize: true,
+                opt_level: 1,
+                ..BuildOptions::default()
+            },
+        )
+        .unwrap_or_else(|e| panic!("{name} ASan+UBSan compile: {e}"));
+
+        let native = Command::new(&bin)
+            .current_dir(&cases_dir)
+            .output()
+            .expect("run native ASan+UBSan binary");
+        let vm = run_program(
+            &parsed.program,
+            &VmConfig {
+                base_dir: cases_dir.clone(),
+                ..VmConfig::default()
+            },
+        );
+        assert_eq!(
+            native.status.code().unwrap_or(-1),
+            vm.exit_code,
+            "{name} exit code mismatch (stderr={})",
+            String::from_utf8_lossy(&native.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&native.stdout),
+            vm.stdout,
+            "{name} stdout mismatch"
+        );
+    }
+
+    // Also verify Tasks 13.1-13.3 ergonomics (backtick templates, nested destructuring, slicing, Day-1 methods) under ASan+UBSan!
+    let ergo = r#"
+let arr = [10, 20, 30, 40, 50]
+let obj = { k: "ok", sub: { inner: 42 }, nums: [1, 2, 3, 4] }
+let { k, sub: { inner: renamed }, nums: [_, ...tail] } = obj
+let [head, ...mid, last] = arr
+let card = `k="{k}" id={renamed}
+tail={tail} slice={arr[1...2]} last={arr[-1]}`
+print(card)
+print(arr.map((x) => x * 2).filter((x) => x >= 60), head, mid, last)
+"#;
+    compile_and_run_parity(ergo, true);
+}
+
 fn sha256_file(path: &Path) -> String {
     let bytes = fs::read(path).unwrap();
     let digest = Sha256::digest(&bytes);
