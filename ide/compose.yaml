@@ -1,0 +1,42 @@
+# Hardened PRPL Web IDE Docker Compose stack (`Task 9.7`).
+# Security invariants: uid 10001, read_only rootfs, cap_drop ALL, no-new-privileges, no external internet.
+services:
+  vm-api:
+    build:
+      context: ..
+      dockerfile: ide/vm-api/Dockerfile
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 256m
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    networks:
+      - prpl_internal
+
+  web:
+    build:
+      context: ..
+      dockerfile: ide/web/Dockerfile
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 32
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - vm-api
+    networks:
+      - prpl_internal
+
+networks:
+  prpl_internal:
+    internal: true

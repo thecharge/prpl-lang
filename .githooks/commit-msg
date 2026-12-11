@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Enforce Conventional Commits and <= 20-word subject line.
+set -euo pipefail
+
+MSG_FILE="$1"
+SUBJECT="$(head -n 1 "$MSG_FILE" | tr -d '\r')"
+
+# Allow git merge / revert / fixup messages cleanly only when explicitly formatted.
+PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|chore|ci|revert)(\([a-z0-9._/-]+\))?!?: .{3,}$'
+if [[ ! "$SUBJECT" =~ $PATTERN ]]; then
+    echo "commit-msg FAILED: subject does not match Conventional Commits." >&2
+    echo "Got: $SUBJECT" >&2
+    echo "Fix: use 'feat(scope): short plain summary' or 'fix: short summary'." >&2
+    exit 1
+fi
+
+WORD_COUNT="$(echo "$SUBJECT" | wc -w)"
+if [[ "$WORD_COUNT" -gt 20 ]]; then
+    echo "commit-msg FAILED: subject has $WORD_COUNT words (max 20)." >&2
+    echo "Fix: shorten the commit subject to 20 words or fewer." >&2
+    exit 1
+fi
+
+exit 0

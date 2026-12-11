@@ -1,0 +1,9 @@
+**/__pycache__
+**/node_modules
+ide/web/static/vendor
+ide/e2e/screenshots
+quality/.coverage*
+docs
+*.zip
+.git
+spans.jsonl

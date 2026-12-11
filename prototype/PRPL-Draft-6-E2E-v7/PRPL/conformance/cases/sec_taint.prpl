@@ -1,0 +1,11 @@
+// covers: S-SEC-1, S-SEC-2, S-SEC-3, S-TYP-27
+// level: 2
+use "std/db"
+fn find(id_text: text): int {
+    let id = id_text as int(1, _) or 0
+    let rows = db.query("SELECT * FROM users WHERE id = {id}") or return 0
+    return len(rows)
+}
+let wanted = env("USER_ID") or "1"
+print(find(wanted))
+// expect-error: E016

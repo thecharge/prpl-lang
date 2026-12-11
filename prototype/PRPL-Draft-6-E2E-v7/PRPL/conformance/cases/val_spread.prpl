@@ -1,0 +1,15 @@
+// covers: S-VAL-9, S-VAL-10, S-VAL-11
+let user = { name: "Ada", age: 36 }
+let older = { ...user, age: user.age + 1 }
+let all = [...[1, 2], 3]
+fn total(...values: float[]): float {
+    return sum(values)
+}
+print(older)
+print(user)
+print(all)
+print(total(1.0, ...[2.0, 3.0]))
+// expect: { name: "Ada", age: 37 }
+// expect: { name: "Ada", age: 36 }
+// expect: [1, 2, 3]
+// expect: 6.0

@@ -1,0 +1,6 @@
+# Industry-standard Rust mutation testing configuration (cargo-mutants)
+examine_globs = ["crates/*/src/**/*.rs"]
+exclude_globs = ["crates/prpl-cli/src/main.rs"]
+timeout_multiplier = 3.0
+minimum_test_timeout = 20
+test_tool = "nextest"

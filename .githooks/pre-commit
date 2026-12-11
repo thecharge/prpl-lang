@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Fast local pre-commit gate (< 30s on staged files) with zero-junk enforcement.
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+STAGED="$(git diff --cached --name-only --diff-filter=ACM)"
+if [[ -z "$STAGED" ]]; then
+    exit 0
+fi
+
+# 1. Zero-Junk Gate: block temp scripts, coverage, mutation dumps, or build artifacts
+while IFS= read -r f; do
+    case "$f" in
+        prototype/*|openspec/*) continue ;;
+        *.tmp|*.temp|*.bak|*.profraw|*.profdata|.coverage|.coverage.*|mutants.out/*|mutants.out.old/*|target/*|*.o|*.a|*.so|*.exe)
+            echo "pre-commit FAILED: junk or transient file staged: $f" >&2
+            echo "Fix: unstage it and run ./scripts/clean.sh." >&2
+            exit 1
+            ;;
+    esac
+done <<< "$STAGED"
+
+# 2. Gitleaks staged secret scan
+if command -v gitleaks >/dev/null 2>&1; then
+    GITLEAKS_ARGS=(protect --staged --no-banner --redact)
+    if [[ -f "$ROOT/.gitleaks.toml" ]]; then
+        GITLEAKS_ARGS+=(--config "$ROOT/.gitleaks.toml")
+    fi
+    gitleaks "${GITLEAKS_ARGS[@]}"
+fi
+
+# 3. Rust formatting & clippy (only when Rust files are staged)
+RUST_FILES="$(echo "$STAGED" | grep -E '\.rs$' || true)"
+if [[ -n "$RUST_FILES" ]] && [[ -f "$ROOT/Cargo.toml" ]]; then
+    cargo fmt --all -- --check
+    cargo clippy --workspace --all-targets -- -D warnings
+fi
+
+# 4. C11 formatting (only when C/H files under runtime/ are staged)
+C_FILES="$(echo "$STAGED" | grep -E '^runtime/.*\.(c|h)$' || true)"
+if [[ -n "$C_FILES" ]] && command -v clang-format >/dev/null 2>&1; then
+    while IFS= read -r cf; do
+        clang-format --dry-run --Werror "$cf"
+    done <<< "$C_FILES"
+fi
+
+# 5. Prose check (Vale ASD-STE100 + ISO 24495-1 + <= 20 words) on staged Markdown docs
+MD_FILES="$(echo "$STAGED" | grep -E '\.md$' | grep -vE '^(prototype/|openspec/|tests/)' || true)"
+if [[ -n "$MD_FILES" ]] && [[ -f "$ROOT/scripts/check_prose.py" ]]; then
+    # shellcheck disable=SC2086
+    python3 "$ROOT/scripts/check_prose.py" $MD_FILES
+fi
+
+# 6. License check when Cargo manifests change
+if echo "$STAGED" | grep -qE '(^|/)Cargo\.(toml|lock)$' && [[ -f "$ROOT/deny.toml" ]]; then
+    if command -v cargo-deny >/dev/null 2>&1; then
+        cargo deny check licenses bans sources
+    fi
+fi
+
+exit 0

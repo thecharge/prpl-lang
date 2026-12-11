@@ -1,0 +1,4 @@
+// covers: S-PKG-16, S-PKG-17
+use "geometry"
+print(geometry.area(1.0))
+// expect-error: E033

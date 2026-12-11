@@ -1,0 +1,72 @@
+$ prpl run 01_adults.prpl
+Ada from London is an adult
+Chen from Taipei is an adult
+2 adults out of 4 people
+(exit code 0)
+
+$ prpl run --level 2 02_errors.prpl
+hello Ada, age 36
+missing file: data/missing.json
+bad data in data/bad.json
+(exit code 0)
+
+$ prpl run --level 2 --trace 03_parallel.prpl
+[9, 10, 11, 12, 9, 10]
+total 61
+trace: cap loop line 8: round 0 on worker 1, 0 to 90 ms, done
+trace: cap loop line 8: round 1 on worker 2, 0 to 100 ms, done
+trace: cap loop line 8: round 2 on worker 3, 0 to 110 ms, done
+trace: cap loop line 8: round 3 on worker 1, 90 to 210 ms, done
+trace: cap loop line 8: round 4 on worker 2, 100 to 190 ms, done
+trace: cap loop line 8: round 5 on worker 3, 110 to 210 ms, done
+(exit code 0)
+
+$ prpl run --level 2 04_streams.prpl
+[3, 13, 23, 43, 53]
+(exit code 0)
+
+$ prpl run --level 2 05_science.prpl
+wrote spring.csv
+0.3333333325000004
+(exit code 0)
+
+$ head -4 spring.csv
+t,x,v
+0.0,1.0,0.0
+0.01,0.9996,-0.04
+0.02,0.9988009600000001,-0.079904
+
+$ prpl test --level 3 06_proofs.prpl
+PASS carry survives when b is the maximum and carry is 1
+1 passed, 0 failed, in both memory backends
+tiers: unit 1, integration 0, e2e 0
+(exit code 0)
+
+$ prpl prove --level 3 06_proofs.prpl
+PROVED add256 is commutative and zero changes nothing: 2 obligations
+1 proved, 0 not proved
+(exit code 0)
+
+$ prpl check --level 2 07_mistakes.prpl
+07_mistakes.prpl: E003: count cannot change (line 5)
+You made it with let. A let value stays the same.
+Fix: On line 4, write let mut count.
+07_mistakes.prpl: E004: total cannot change here (line 9)
+Rounds of a cap loop run at the same time.
+Fix: Yield each value from the loop, then combine them after it.
+07_mistakes.prpl: E016: tainted data reaches a database query (line 13)
+The value comes from outside the program. It can contain an attack.
+Fix: Use db.query_with and pass the value in the list of values.
+(exit code 3)
+
+$ prpl profile --level 2 --quiet 05_science.prpl
+profile:
+  simulated time: 0.0 ms
+  tasks: 10002, cap loops: 1
+  region peak: tree backend 80056 bytes, slab backend 135168 bytes
+  settings: defaults (no cluster.toml); memory auto, spill disk, scheduler work_stealing, cores auto, telemetry off
+  package main: backend auto, 80016 bytes allocated
+  fn integrate: 1 calls, 0.0 ms, 80016 bytes
+  fn lambda: 10000 calls, 0.0 ms, 0 bytes
+(exit code 0)
+

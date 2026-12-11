@@ -1,0 +1,679 @@
+{
+  "title": "Inside the PRPL VM, by Its Tests",
+  "sections": {
+    "01-unit": "Unit tests",
+    "01-unit/01-lexer": "Lexer",
+    "01-unit/02-parser": "Parser",
+    "01-unit/03-values": "Values",
+    "01-unit/04-types": "Static types",
+    "02-integration": "Integration tests",
+    "02-integration/01-checker": "Checker",
+    "02-integration/02-runtime": "Runtime",
+    "02-integration/03-packages": "Packages",
+    "02-integration/04-language-server": "Language server",
+    "03-e2e": "End-to-end tests"
+  },
+  "pages": [
+    {
+      "path": "01-unit/01-lexer/01-numbers",
+      "title": "Numbers can have underscores",
+      "prose": "The lexer drops `_` inside numbers. So `1_000` is one thousand.\nHex and binary numbers become whole numbers too.",
+      "recipe": "def numbers_drop_underscores(doc):\n    toks = doc.show(\"tokens\", tokens(\"let n = 1_000 + 0xFF + 0b101 + 2.5\"))\n    nums = [v for k, v in toks if k == \"NUM\"]\n    assert nums == [1000, 255, 5, 2.5], nums",
+      "helpers": [
+        "def tokens(src):\n    \"\"\"Lex PRPL text. Returns (kind, value) pairs without line breaks.\"\"\"\n    return [(t.kind, t.val) for t in join_lines(lex(src)) if t.kind not in (\"NL\", \"EOF\")]"
+      ],
+      "output": "tokens: [('KW', 'let'), ('NAME', 'n'), ('OP', '='), ('NUM', 1000), ('OP', '+'), ('NUM', 255), ('OP', '+'), ('NUM', 5), ('OP', '+'), ('NUM', 2.5)]\n",
+      "test": "numbers_drop_underscores",
+      "file": "test_unit.py",
+      "line": 8,
+      "fingerprint": "86d417003ffc",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/01-lexer/02-units",
+      "title": "A unit sticks to its number",
+      "prose": "`9.81<m/s^2>` is one token. The unit has no space before it.\nA number with a unit is always a decimal.",
+      "recipe": "def units_stick_to_numbers(doc):\n    from prplvm.lexer import lex\n\n    tok = [t for t in lex(\"let g = 9.81<m/s^2>\") if t.kind == \"NUM\"][0]\n    doc.show(\"value\", tok.val)\n    doc.show(\"unit\", tok.unit)\n    assert tok.val == 9.81 and tok.unit == {\"m\": 1, \"s\": -2}",
+      "helpers": [],
+      "output": "value: 9.81\nunit: {'m': 1, 's': -2}\n",
+      "test": "units_stick_to_numbers",
+      "file": "test_unit.py",
+      "line": 18,
+      "fingerprint": "e4663c5bb31f",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/01-lexer/03-keywords",
+      "title": "Keywords are reserved",
+      "prose": "A keyword cannot be a name. The lexer marks it as a keyword, not a name.",
+      "recipe": "def keywords_are_reserved(doc):\n    toks = doc.show(\"tokens\", tokens(\"let mut cap = 5\"))\n    assert (\"KW\", \"mut\") in toks and (\"KW\", \"cap\") in toks",
+      "helpers": [
+        "def tokens(src):\n    \"\"\"Lex PRPL text. Returns (kind, value) pairs without line breaks.\"\"\"\n    return [(t.kind, t.val) for t in join_lines(lex(src)) if t.kind not in (\"NL\", \"EOF\")]"
+      ],
+      "output": "tokens: [('KW', 'let'), ('KW', 'mut'), ('KW', 'cap'), ('OP', '='), ('NUM', 5)]\n",
+      "test": "keywords_are_reserved",
+      "file": "test_unit.py",
+      "line": 31,
+      "fingerprint": "cde2fbcc097d",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/01-lexer/04-continuation",
+      "title": "A line can continue",
+      "prose": "A line that ends with `+` goes on to the next line.\nA next line that starts with `|>` also continues the line.",
+      "recipe": "def lines_join_after_operators(doc):\n    toks = tokens(\"let x = 1 +\\n    2\\nlet y = xs\\n    |> sum()\")\n    doc.show(\"tokens\", toks)\n    assert toks.count((\"KW\", \"let\")) == 2",
+      "helpers": [
+        "def tokens(src):\n    \"\"\"Lex PRPL text. Returns (kind, value) pairs without line breaks.\"\"\"\n    return [(t.kind, t.val) for t in join_lines(lex(src)) if t.kind not in (\"NL\", \"EOF\")]"
+      ],
+      "output": "tokens: [('KW', 'let'), ('NAME', 'x'), ('OP', '='), ('NUM', 1), ('OP', '+'), ('NUM', 2), ('KW', 'let'), ('NAME', 'y'), ('OP', '='), ('NAME', 'xs'), ('OP', '|>'), ('NAME', 'sum'), ('OP', '('), ('OP', ')')]\n",
+      "test": "lines_join_after_operators",
+      "file": "test_unit.py",
+      "line": 39,
+      "fingerprint": "813167d4abb5",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/02-parser/01-precedence",
+      "title": "Math comes before comparison",
+      "prose": "`a + b * 2 > c` groups as `(a + (b * 2)) > c`.",
+      "recipe": "def math_binds_tighter_than_compare(doc):\n    e = first_expr(\"a + b * 2 > c\")\n    doc.show(\"top\", e.op)\n    doc.show(\"left\", e.left.op)\n    doc.show(\"left.right\", e.left.right.op)\n    assert (e.op, e.left.op, e.left.right.op) == (\">\", \"+\", \"*\")",
+      "helpers": [
+        "def program(src):\n    \"\"\"Parse PRPL text into a program node.\"\"\"\n    return parse(src, \"case.prpl\")",
+        "def first_expr(src):\n    \"\"\"Parse one line and return the expression of its first statement.\"\"\"\n    item = program(src).items[0]\n    return getattr(item, \"expr\", None) or getattr(item, \"value\", None)"
+      ],
+      "output": "top: >\nleft: +\nleft.right: *\n",
+      "test": "math_binds_tighter_than_compare",
+      "file": "test_unit.py",
+      "line": 49,
+      "fingerprint": "42d783c875d4",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/02-parser/02-for-forms",
+      "title": "Three forms of for",
+      "prose": "`for x in xs` walks a list. `for test` repeats while true. Plain `for` repeats forever.",
+      "recipe": "def three_forms_of_for(doc):\n    prog = program(\"for x in xs {\\n    skip\\n}\\nfor n < 3 {\\n    stop\\n}\\nfor {\\n    stop\\n}\\n\")\n    kinds = []\n    for item in prog.items:\n        kinds.append(item.form)\n    doc.show(\"forms\", kinds)\n    assert len(set(kinds)) == 3, kinds",
+      "helpers": [
+        "def program(src):\n    \"\"\"Parse PRPL text into a program node.\"\"\"\n    return parse(src, \"case.prpl\")"
+      ],
+      "output": "forms: ['each', 'cond', 'forever']\n",
+      "test": "three_forms_of_for",
+      "file": "test_unit.py",
+      "line": 60,
+      "fingerprint": "0906b7746d07",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/02-parser/03-chained-compare",
+      "title": "Comparisons do not chain",
+      "prose": "`a < b < c` is an error with a fix. Write `a < b && b < c` instead.",
+      "recipe": "def comparisons_do_not_chain(doc):\n    from prplvm.errors import CompileError\n\n    try:\n        program(\"let ok = a < b < c\")\n        raise AssertionError(\"it parsed\")\n    except CompileError as e:\n        doc.show(\"code\", e.code)\n        doc.show(\"fix\", e.fix)\n        assert e.code == \"E001\"",
+      "helpers": [
+        "def program(src):\n    \"\"\"Parse PRPL text into a program node.\"\"\"\n    return parse(src, \"case.prpl\")"
+      ],
+      "output": "code: E001\nfix: Write a < b && b < c.\n",
+      "test": "comparisons_do_not_chain",
+      "file": "test_unit.py",
+      "line": 72,
+      "fingerprint": "e002cf11449f",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/02-parser/04-cap-needs-a-number",
+      "title": "cap takes a number or auto",
+      "prose": "`cap 4` and `cap auto` are valid. A name after `cap` is an error.\nThe mutation tests found that no test checked this.",
+      "recipe": "def cap_takes_a_number_or_auto(doc):\n    from prplvm.errors import CompileError\n\n    program(\"for x in xs cap 4 {\\n    skip\\n}\\nfor x in xs cap auto {\\n    skip\\n}\\n\")\n    try:\n        program(\"for x in xs cap n {\\n    skip\\n}\\n\")\n        raise AssertionError(\"cap n parsed\")\n    except CompileError as e:\n        doc.show(\"cap n\", e.code)\n        assert e.code == \"E001\"",
+      "helpers": [
+        "def program(src):\n    \"\"\"Parse PRPL text into a program node.\"\"\"\n    return parse(src, \"case.prpl\")"
+      ],
+      "output": "cap n: E001\n",
+      "test": "cap_takes_a_number_or_auto",
+      "file": "test_unit.py",
+      "line": 117,
+      "fingerprint": "0890ec04bc72",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/02-parser/05-is-before-and",
+      "title": "is comes before &&",
+      "prose": "`a is Shape.Circle(r) && r > 1` groups as `(a is ...) && (r > 1)`.\nThe mutation tests found that no test checked this.",
+      "recipe": "def is_binds_tighter_than_and(doc):\n    e = first_expr(\"a is Shape.Circle(r) && r > 1\")\n    doc.show(\"top\", e.op)\n    doc.show(\"left\", e.left.kind)\n    assert e.op == \"&&\" and e.left.kind == \"Is\"",
+      "helpers": [
+        "def program(src):\n    \"\"\"Parse PRPL text into a program node.\"\"\"\n    return parse(src, \"case.prpl\")",
+        "def first_expr(src):\n    \"\"\"Parse one line and return the expression of its first statement.\"\"\"\n    item = program(src).items[0]\n    return getattr(item, \"expr\", None) or getattr(item, \"value\", None)"
+      ],
+      "output": "top: &&\nleft: Is\n",
+      "test": "is_binds_tighter_than_and",
+      "file": "test_unit.py",
+      "line": 133,
+      "fingerprint": "97441f2fe18e",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/02-parser/06-keyword-fields",
+      "title": "A field name can be a keyword",
+      "prose": "After a dot, a keyword is a field name. So `job.type` and `trip.in` work.",
+      "recipe": "def a_field_name_can_be_a_keyword(doc):\n    e = first_expr(\"job.type\")\n    doc.show(\"kind\", e.kind)\n    doc.show(\"field\", e.name)\n    assert e.kind == \"Field\" and e.name == \"type\"",
+      "helpers": [
+        "def program(src):\n    \"\"\"Parse PRPL text into a program node.\"\"\"\n    return parse(src, \"case.prpl\")",
+        "def first_expr(src):\n    \"\"\"Parse one line and return the expression of its first statement.\"\"\"\n    item = program(src).items[0]\n    return getattr(item, \"expr\", None) or getattr(item, \"value\", None)"
+      ],
+      "output": "kind: Field\nfield: type\n",
+      "test": "a_field_name_can_be_a_keyword",
+      "file": "test_unit.py",
+      "line": 144,
+      "fingerprint": "5a070548be93",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/03-values/01-show",
+      "title": "Values print the way you write them",
+      "prose": "Text inside a record has quotes. Decimals always show a point.",
+      "recipe": "def values_print_as_source(doc):\n    text = doc.show(\"record\", show(Record(name=\"Ada\", age=36)))\n    num = doc.show(\"float\", show(6.0))\n    assert text == '{ name: \"Ada\", age: 36 }' and num == \"6.0\"",
+      "helpers": [],
+      "output": "record: { name: \"Ada\", age: 36 }\nfloat: 6.0\n",
+      "test": "values_print_as_source",
+      "file": "test_unit.py",
+      "line": 87,
+      "fingerprint": "f9370605507a",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/03-values/02-equal",
+      "title": "Equal means the same structure",
+      "prose": "Two records are equal when every field is equal. Lists must also have the same order.",
+      "recipe": "def equal_compares_structure(doc):\n    same = doc.show(\"same records\", equal(Record(a=1, b=[1, 2]), Record(a=1, b=[1, 2])))\n    order = doc.show(\"lists in another order\", equal([1, 2], [2, 1]))\n    assert same is True and order is False",
+      "helpers": [],
+      "output": "same records: True\nlists in another order: False\n",
+      "test": "equal_compares_structure",
+      "file": "test_unit.py",
+      "line": 96,
+      "fingerprint": "44bfa57e02f7",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/03-values/03-sized",
+      "title": "Sized numbers keep their type",
+      "prose": "A `u8` value remembers that it is a `u8`. A copy keeps the same type.",
+      "recipe": "def sized_ints_keep_their_type(doc):\n    import copy\n\n    v = SInt(200, \"u8\")\n    doc.show(\"type\", v.ty)\n    doc.show(\"copy type\", copy.deepcopy(v).ty)\n    assert copy.deepcopy(v).ty == \"u8\"",
+      "helpers": [],
+      "output": "type: u8\ncopy type: u8\n",
+      "test": "sized_ints_keep_their_type",
+      "file": "test_unit.py",
+      "line": 105,
+      "fingerprint": "e7d5bddb7a0f",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/03-values/04-quantities",
+      "title": "Quantities compare value and unit",
+      "prose": "Two quantities are equal only when the number and the unit are both the same.",
+      "recipe": "def quantities_compare_value_and_unit(doc):\n    from prplvm.values import Quantity\n\n    same = doc.show(\"1 m and 1 m\", equal([Quantity(1.0, {\"m\": 1})], [Quantity(1.0, {\"m\": 1})]))\n    other = doc.show(\"1 m and 1 s\", equal([Quantity(1.0, {\"m\": 1})], [Quantity(1.0, {\"s\": 1})]))\n    assert same is True and other is False",
+      "helpers": [],
+      "output": "1 m and 1 m: True\n1 m and 1 s: False\n",
+      "test": "quantities_compare_value_and_unit",
+      "file": "test_unit.py",
+      "line": 154,
+      "fingerprint": "c047330fd213",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/04-types/01-rules",
+      "title": "Type rules, one row each",
+      "prose": "Each row is a small program. The checker must give exactly the listed error codes, without running anything.",
+      "recipe": "def type_rules_by_example(doc):\n    run_rows(doc, ROWS, lambda body: \"fn t() {\\n\" + \"\\n\".join(\"    \" + ln for ln in body.split(\"\\n\")) + \"\\n}\\n\")",
+      "helpers": [],
+      "output": "int into int: ok no errors\nint into float: ok ['E005']\nfloat into int: ok ['E005']\ntext into int: ok ['E005']\nunit into same unit: ok no errors\nplain float into a unit: ok ['E005']\nother unit: ok ['E012']\nunit math: ok no errors\nunit math wrong: ok ['E012']\nunit power: ok no errors\nunit add: ok ['E012']\nunit compare: ok ['E012']\nunit equal: ok ['E012']\nint plus float: ok ['E010']\nint times int: ok no errors\nint divide: ok ['E009']\nfloat divide: ok no errors\nint power: ok no errors\nfloat power int: ok no errors\nint power float: ok ['E010']\nmodulo: ok no errors\ntext plus text: ok no errors\ntext plus int: ok ['E005']\ncompare text: ok no errors\ncompare bool: ok ['E005']\nequal int text: ok ['E005']\nand needs bool: ok ['E005']\nor needs bool: ok ['E005']\nnot needs bool: ok ['E005']\nminus needs number: ok ['E005']\nif needs bool: ok ['E005']\nfor test needs bool: ok ['E005']\nnull into optional: ok no errors\nnull into int: ok ['E005']\noptional math: ok ['E005']\noptional into int: ok ['E005']\noptional with or: ok no errors\noptional field: ok ['E005']\nresult math: ok ['E006']\nresult field: ok ['E006']\nresult into int: ok ['E006']\nresult unused: ok ['E006']\nresult with or: ok no errors\nor default type: ok ['E005']\nor exit: ok no errors\nas gives a result: ok ['E006']\nas with or: ok no errors\nrecord ok: ok no errors\nrecord wrong field: ok ['E005']\nrecord missing field: ok ['E005']\nrecord unknown field read: ok ['E005']\nrecord spread: ok no errors\nfield of int: ok ['E005']\nvalue args same: ok no errors\nvalue args differ: ok ['E005']\nenum choice: ok no errors\nenum payload: ok ['E005']\nenum unknown choice: ok ['E005']\nenum into other: ok ['E005']\nlist ok: ok no errors\nlist mixed: ok ['E005']\nlist int float: ok ['E010']\nlist into wrong: ok ['E005']\nindex by text: ok ['E005']\nslice by float: ok ['E005']\nindex gives elem: ok no errors\nslice gives list: ok no errors\ntext index: ok no errors\ncall arity: ok ['E005']\ncall not a function: ok ['E005']\ngeneric binds: ok no errors\ngeneric wrong: ok ['E005']\nmap lambda: ok no errors\nmap lambda wrong: ok ['E005']\nfilter needs bool: ok ['E005']\ntake needs int: ok ['E005']\nfirst gives optional: ok ['E005']\nsum of ints: ok no errors\ndiv needs ints: ok ['E005']\nsqrt needs float: ok ['E010']\nrange needs ints: ok ['E005']\nassert needs bool: ok ['E005']\nenv gives optional: ok ['E005']\nread gives a result: ok ['E006']\nas passes an error on: ok no errors\nas result unchecked: ok ['E006']\nwrite unchecked: ok ['E006']\nloop as value: ok no errors\nloop as value wrong: ok ['E005']\nloop walks a result: ok ['E006']\nloop walks an optional: ok ['E005']\nany outside a test: ok ['E005']\nmock needs a body: ok ['E005']\nmock status is int: ok ['E005']\nrun options are typed: ok ['E005']\nrun gives typed fields: ok ['E005']\nrun fields ok: ok no errors\nunknown testing member: ok ['E002']\ndestructure gives field types: ok ['E005']\ndestructure unknown field: ok ['E005']\nlist destructure: ok no errors\nlist destructure wrong: ok ['E005']\ngeneric list result: ok ['E005']\ngeneric optional: ok ['E005']\nlambda returns a type: ok ['E005']\nlambda input typed: ok ['E005']\ncompound assign: ok ['E010']\nassign wrong type: ok ['E005']\nfield assign wrong: ok ['E005']\nmem.limit gives a result: ok ['E006']\nmem.limit with or: ok no errors\nmem.limit bytes are int: ok ['E005']\nmem.limit result type: ok ['E005']\nmemory error payload: ok no errors\nmemory error unknown choice: ok ['E005']\nmemory error message: ok no errors\nonly ValidationError has a path: ok ['E005']\narray literal fits its shape: ok no errors\narray literal of a wrong shape: ok ['E005']\narray of a wrong element type: ok ['E005']\narray math with a number: ok no errors\narray math with a wrong number type: ok ['E010']\narray shapes conflict: ok ['E005']\na row broadcasts: ok no errors\nsize 1 broadcasts: ok no errors\nbroadcast result shape: ok ['E005']\nunknown size is checked later: ok no errors\narray units: ok ['E012']\none element: ok no errors\na row by slice: ok no errors\na column by slice: ok no errors\na column of a wrong size: ok ['E005']\ntoo many positions: ok ['E005']\nposition outside an axis: ok ['E005']\nmatmul result shape: ok no errors\nmatmul shapes do not fit: ok ['E005']\nmatmul needs matrices: ok ['E005']\nlet mut list can grow: ok no errors\nlet list keeps its size: ok ['E005']\nrecord rest has the other fields: ok no errors\nrecord rest has no taken field: ok ['E005']\ntyped board: ok no errors\nboard needs its value type: ok ['E047']\nboard value type is checked: ok ['E005']\nboard get is optional: ok ['E005']\nboard get with a default: ok no errors\nboard needs a handle: ok ['E005']\nboards of other types differ: ok ['E005']\nring of records: ok no errors\nring needs its value type: ok ['E047']\nring of text cannot be: ok ['E048']\nring of unsized lists cannot be: ok ['E048']\nring of sized arrays: ok no errors\nring push type: ok ['E005']\nring pop is optional: ok ['E005']\nring items: ok no errors\nring is not a board: ok ['E005']\nenv gives an optional: ok ['E005']\nenv name is checked: ok ['E005']\nmap result type: ok ['E005']\nlen of an optional list: ok no errors\nsum of an optional list: ok ['E005']\nsum of several values: ok no errors\nsum of several values has their type: ok ['E005']\nan int power stays int: ok no errors\na float power: ok no errors\ngeneric std call without a declared type: ok ['E005']\n",
+      "test": "type_rules_by_example",
+      "file": "test_typecheck.py",
+      "line": 301,
+      "fingerprint": "adb8f3c6f23f",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/04-types/02-narrowing",
+      "title": "Narrowing, returns, generics, and overloads",
+      "prose": "A check with `is` changes what a name can be in the code after it. Returns and generic bodies are checked too.",
+      "recipe": "def narrowing_and_functions(doc):\n    run_rows(doc, NARROW, lambda body: body + \"\\n\")",
+      "helpers": [],
+      "output": "text | null is optional: ok ['E005']\nrest inputs take the element type: ok ['E005']\nrest inputs of the right type: ok no errors\ngeneric type args per use: ok ['E005']\ngeneric type args match: ok no errors\nunion after is: ok no errors\nunion rest is not int: ok ['E005']\nunion inside is: ok no errors\nelse-if chain leaves: ok no errors\ngenerator may not return a value: ok no errors\nvoid function returns nothing: ok ['E005']\nnull check then use: ok no errors\nno null check: ok ['E005']\nnull check without leaving: ok ['E005']\nelse branch is not null: ok no errors\nerror check then use: ok no errors\nevery choice handled: ok no errors\none choice handled: ok ['E006']\nvariant binds payload: ok no errors\nvariant payload type: ok ['E005']\nreturn in a result function: ok no errors\nreturn of a wrong type: ok ['E005']\nor return passes the error: ok no errors\ngenerator yields its type: ok no errors\ngenerator yields a wrong type: ok ['E005']\ngeneric body per use: ok ['E005']\noverload picks a version: ok no errors\noverload with no version: ok ['E005']\nvalue-parameter generic: ok ['E005']\n",
+      "test": "narrowing_and_functions",
+      "file": "test_typecheck.py",
+      "line": 308,
+      "fingerprint": "84f8cf2ea8d1",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/04-types/03-messages",
+      "title": "Messages name both types",
+      "prose": "A type error says what was expected and what came. Units are written the way you write them.",
+      "recipe": "def type_messages_name_both_types(doc):\n    msgs = type_messages(\"fn t() {\\n    let v: float<m/s> = 2.0<m>\\n    let w: float<m/s^2> = 1.0<s>\\n}\\nprint(1)\\n\")\n    for m in msgs:\n        doc.show(\"message\", m)\n    assert msgs == [\"expected float<m/s>, got float<m>\", \"expected float<m/s^2>, got float<s>\"], msgs",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def type_messages(src, level=2):\n    \"\"\"The first line of each static error message.\"\"\"\n    from prplvm.cli import compile_all\n\n    _, _, errors, _ = compile_all(source_file(src), level)\n    return [e.message for e in errors]"
+      ],
+      "output": "message: expected float<m/s>, got float<m>\nmessage: expected float<m/s^2>, got float<s>\n",
+      "test": "type_messages_name_both_types",
+      "file": "test_typecheck.py",
+      "line": 315,
+      "fingerprint": "8c084d8e0be8",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "01-unit/04-types/04-growing-loops",
+      "title": "Values that pile up in a loop",
+      "prose": "Warning W003: a loop gives a `let mut` from outside it a new list or record each round.\nThe region keeps every old value until its block ends. A ring keeps memory flat.",
+      "recipe": "def values_that_pile_up_in_a_loop(doc):\n    failures = []\n    for name, body, want in GROWS:\n        got = warning_codes(HEAD + \"fn t() {\\n\" + \"\\n\".join(\"    \" + line for line in body.split(\"\\n\")) + \"\\n}\\nprint(1)\\n\")\n        ok = got == want\n        doc.show(name, f\"{'ok' if ok else 'WRONG'} {got or 'no warnings'}\")\n        if not ok:\n            failures.append(f\"{name}: want {want}, got {got}\")\n    assert not failures, \"; \".join(failures)",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def warning_codes(src, level=2):\n    \"\"\"Static warning codes for one program, sorted.\"\"\"\n    from prplvm.cli import compile_all\n\n    _, _, _, warnings = compile_all(source_file(src), level)\n    return sorted({w.code for w in warnings})"
+      ],
+      "output": "a record replaced in a loop: ok ['W003']\na list grown in a loop: ok ['W003']\na number in a loop: ok no warnings\nmade inside the loop: ok no warnings\noutside any loop: ok no warnings\na ring instead: ok no warnings\n",
+      "test": "values_that_pile_up_in_a_loop",
+      "file": "test_typecheck.py",
+      "line": 335,
+      "fingerprint": "4124804e374d",
+      "lang": "python",
+      "tier": "unit"
+    },
+    {
+      "path": "02-integration/01-checker/01-let-is-constant",
+      "title": "A let value cannot change",
+      "prose": "The checker stops a change to a value without `mut`. The code is E003.",
+      "recipe": "def let_cannot_change(doc):\n    codes = doc.show(\"codes\", diagnostics(\"let n = 1\\nn = 2\\n\"))\n    assert codes == [\"E003\"]",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def diagnostics(src, level=2):\n    \"\"\"Compile PRPL text with the checker. Returns the error codes.\"\"\"\n    from prplvm.cli import compile_all\n\n    _, _, errors, _ = compile_all(source_file(src), level)\n    return [e.code for e in errors]"
+      ],
+      "output": "codes: ['E003']\n",
+      "test": "let_cannot_change",
+      "file": "test_integration.py",
+      "line": 7,
+      "fingerprint": "fd20abc78acb",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/01-checker/02-cap-shared-write",
+      "title": "Parallel rounds cannot share a value",
+      "prose": "A `cap` loop that changes an outside value gives E004. Rounds would race.",
+      "recipe": "def cap_loop_cannot_write_outside(doc):\n    codes = doc.show(\"codes\", diagnostics(\"let mut total = 0\\nfor i in 0..4 cap 2 {\\n    total += i\\n}\\n\"))\n    assert codes == [\"E004\"]",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def diagnostics(src, level=2):\n    \"\"\"Compile PRPL text with the checker. Returns the error codes.\"\"\"\n    from prplvm.cli import compile_all\n\n    _, _, errors, _ = compile_all(source_file(src), level)\n    return [e.code for e in errors]"
+      ],
+      "output": "codes: ['E004']\n",
+      "test": "cap_loop_cannot_write_outside",
+      "file": "test_integration.py",
+      "line": 15,
+      "fingerprint": "199d9dd11c0c",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/01-checker/03-taint",
+      "title": "Outside text cannot reach a database",
+      "prose": "Text from outside the program is tainted. A query built from it gives E016.",
+      "recipe": "def tainted_text_cannot_reach_a_sink(doc):\n    src = (\n        'use \"std/db\"\\n'\n        'let wanted = env(\"USER_ID\") or \"1\"\\n'\n        'let rows = db.query(\"SELECT * FROM users WHERE id = {wanted}\") or exit \"no\"\\n'\n        \"print(len(rows))\\n\"\n    )\n    codes = doc.show(\"codes\", diagnostics(src))\n    assert codes == [\"E016\"], codes",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def diagnostics(src, level=2):\n    \"\"\"Compile PRPL text with the checker. Returns the error codes.\"\"\"\n    from prplvm.cli import compile_all\n\n    _, _, errors, _ = compile_all(source_file(src), level)\n    return [e.code for e in errors]"
+      ],
+      "output": "codes: ['E016']\n",
+      "test": "tainted_text_cannot_reach_a_sink",
+      "file": "test_integration.py",
+      "line": 23,
+      "fingerprint": "1eaec4669aaa",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/01-checker/04-assert-is-not-return",
+      "title": "assert does not end a function",
+      "prose": "A function that ends with `assert` can still reach its end without a value. So it gives E007.",
+      "recipe": "def assert_does_not_end_a_function(doc):\n    codes = doc.show(\"codes\", diagnostics(\"fn f(n: int): int {\\n    assert(n > 0)\\n}\\nprint(f(1))\\n\"))\n    assert codes == [\"E007\"], codes",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def diagnostics(src, level=2):\n    \"\"\"Compile PRPL text with the checker. Returns the error codes.\"\"\"\n    from prplvm.cli import compile_all\n\n    _, _, errors, _ = compile_all(source_file(src), level)\n    return [e.code for e in errors]"
+      ],
+      "output": "codes: ['E007']\n",
+      "test": "assert_does_not_end_a_function",
+      "file": "test_integration.py",
+      "line": 109,
+      "fingerprint": "169d973fd012",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/02-runtime/01-backends-agree",
+      "title": "Both memory backends agree",
+      "prose": "The tree and slab backends must print the same text. Only time and memory may differ.",
+      "recipe": "def backends_give_the_same_output(doc):\n    src = \"let xs = for i in 0..50 {\\n    yield [i, i * i]\\n}\\nprint(len(xs))\\nprint(xs[49])\\n\"\n    tree = doc.show(\"tree\", execute(src, memory=\"tree\"))\n    slab = doc.show(\"slab\", execute(src, memory=\"slab\"))\n    assert tree == slab == \"50\\n[49, 2401]\\n\"",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def execute(src, level=2, memory=\"auto\", seed=0):\n    \"\"\"Run PRPL text in the VM. Returns what it printed, or the fault code.\"\"\"\n    from prplvm.cli import compile_all, bind_imports\n    from prplvm.interp import Interp\n    from prplvm.errors import Fault\n\n    loader, entry, errors, _ = compile_all(source_file(src), level)\n    assert not errors, [e.render() for e in errors]\n    out = io.StringIO()\n    vm = Interp(out, io.StringIO(), level=level, memory=memory, seed=seed)\n    bind_imports(vm, loader)\n    try:\n        for pkg in loader.order:\n            vm.load_package(pkg, run_top=pkg is entry)\n        vm.run_entry(entry)\n    except Fault as f:\n        return f.code\n    return out.getvalue()"
+      ],
+      "output": "tree: 50\n[49, 2401]\n\nslab: 50\n[49, 2401]\n\n",
+      "test": "backends_give_the_same_output",
+      "file": "test_integration.py",
+      "line": 37,
+      "fingerprint": "1bbd4045c0e9",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/02-runtime/02-cap-is-deterministic",
+      "title": "Parallel loops give the same list every time",
+      "prose": "The scheduler seed changes the order of work. It never changes the result.",
+      "recipe": "def cap_gives_the_same_list_for_any_seed(doc):\n    src = \"let xs = for i in 0..8 cap 4 {\\n    sleep(10 * (8 - i))\\n    yield i * 3\\n}\\nprint(xs)\\n\"\n    outs = {execute(src, seed=s) for s in range(5)}\n    doc.show(\"different outputs over 5 seeds\", len(outs))\n    doc.show(\"output\", outs.pop())\n    assert len(outs) == 0",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def execute(src, level=2, memory=\"auto\", seed=0):\n    \"\"\"Run PRPL text in the VM. Returns what it printed, or the fault code.\"\"\"\n    from prplvm.cli import compile_all, bind_imports\n    from prplvm.interp import Interp\n    from prplvm.errors import Fault\n\n    loader, entry, errors, _ = compile_all(source_file(src), level)\n    assert not errors, [e.render() for e in errors]\n    out = io.StringIO()\n    vm = Interp(out, io.StringIO(), level=level, memory=memory, seed=seed)\n    bind_imports(vm, loader)\n    try:\n        for pkg in loader.order:\n            vm.load_package(pkg, run_top=pkg is entry)\n        vm.run_entry(entry)\n    except Fault as f:\n        return f.code\n    return out.getvalue()"
+      ],
+      "output": "different outputs over 5 seeds: 1\noutput: [0, 3, 6, 9, 12, 15, 18, 21]\n\n",
+      "test": "cap_gives_the_same_list_for_any_seed",
+      "file": "test_integration.py",
+      "line": 47,
+      "fingerprint": "66c410da4f83",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/02-runtime/03-overflow",
+      "title": "Overflow stops the program",
+      "prose": "A whole number that grows past its limit is a fault, F002. It never wraps silently.",
+      "recipe": "def overflow_is_a_fault(doc):\n    code = doc.show(\"result\", execute(\"let n: i8 = 120\\nlet m = n + 10\\nprint(m)\\n\", level=3))\n    assert code == \"F002\"",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def execute(src, level=2, memory=\"auto\", seed=0):\n    \"\"\"Run PRPL text in the VM. Returns what it printed, or the fault code.\"\"\"\n    from prplvm.cli import compile_all, bind_imports\n    from prplvm.interp import Interp\n    from prplvm.errors import Fault\n\n    loader, entry, errors, _ = compile_all(source_file(src), level)\n    assert not errors, [e.render() for e in errors]\n    out = io.StringIO()\n    vm = Interp(out, io.StringIO(), level=level, memory=memory, seed=seed)\n    bind_imports(vm, loader)\n    try:\n        for pkg in loader.order:\n            vm.load_package(pkg, run_top=pkg is entry)\n        vm.run_entry(entry)\n    except Fault as f:\n        return f.code\n    return out.getvalue()"
+      ],
+      "output": "result: F002\n",
+      "test": "overflow_is_a_fault",
+      "file": "test_integration.py",
+      "line": 58,
+      "fingerprint": "9d7d2cf89c2a",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/02-runtime/04-defer-order",
+      "title": "Cleanup runs in reverse order",
+      "prose": "`defer` lines run when the block ends. The last one runs first.",
+      "recipe": "def defer_runs_last_first(doc):\n    src = 'fn work() {\\n    defer print(\"first defer\")\\n    defer print(\"second defer\")\\n    print(\"body\")\\n}\\nwork()\\n'\n    out = doc.show(\"output\", execute(src).splitlines())\n    assert out == [\"body\", \"second defer\", \"first defer\"]",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def execute(src, level=2, memory=\"auto\", seed=0):\n    \"\"\"Run PRPL text in the VM. Returns what it printed, or the fault code.\"\"\"\n    from prplvm.cli import compile_all, bind_imports\n    from prplvm.interp import Interp\n    from prplvm.errors import Fault\n\n    loader, entry, errors, _ = compile_all(source_file(src), level)\n    assert not errors, [e.render() for e in errors]\n    out = io.StringIO()\n    vm = Interp(out, io.StringIO(), level=level, memory=memory, seed=seed)\n    bind_imports(vm, loader)\n    try:\n        for pkg in loader.order:\n            vm.load_package(pkg, run_top=pkg is entry)\n        vm.run_entry(entry)\n    except Fault as f:\n        return f.code\n    return out.getvalue()"
+      ],
+      "output": "output: ['body', 'second defer', 'first defer']\n",
+      "test": "defer_runs_last_first",
+      "file": "test_integration.py",
+      "line": 66,
+      "fingerprint": "614d1c5cd74c",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/03-packages/01-two-files-one-package",
+      "title": "Files in one folder are one package",
+      "prose": "A function in one file can call a function in another file of the same folder.",
+      "recipe": "def files_in_a_folder_share_names(doc):\n    root = project(\n        {\n            \"pkg.toml\": '[package]\\nname = \"app\"\\nlevel = 2\\n',\n            \"main.prpl\": 'print(greet(\"Ana\"))\\n',\n            \"greet.prpl\": 'fn greet(n: text): text {\\n    return \"Hi {n}\"\\n}\\n',\n        }\n    )\n    code, out, err = prpl(\"run\", root + \"/main.prpl\")\n    doc.show(\"exit\", code)\n    doc.show(\"output\", out.strip())\n    assert code == 0 and out == \"Hi Ana\\n\", err",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def project(files):\n    \"\"\"Write a folder of files. `files` maps a relative path to its text. Returns the folder.\"\"\"\n    root = tempfile.mkdtemp(prefix=\"prpl-proj-\")\n    for rel, text in files.items():\n        source_file(text, root, rel)\n    return root",
+        "def prpl(*args, cwd=None):\n    \"\"\"Run the prpl command as a user would. Returns (exit code, stdout, stderr).\"\"\"\n    p = subprocess.run([sys.executable, VM, *args], capture_output=True, text=True, check=False, cwd=cwd, timeout=120)\n    return p.returncode, p.stdout, p.stderr"
+      ],
+      "output": "exit: 0\noutput: Hi Ana\n",
+      "test": "files_in_a_folder_share_names",
+      "file": "test_integration.py",
+      "line": 75,
+      "fingerprint": "5522ba00eca9",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/03-packages/02-private-by-default",
+      "title": "Names are private by default",
+      "prose": "Another package can use only names marked `export`. Other names give E002.",
+      "recipe": "def names_are_private_by_default(doc):\n    root = project(\n        {\n            \"pkg.toml\": '[package]\\nname = \"app\"\\nlevel = 2\\n',\n            \"main.prpl\": 'use \"app/tools\"\\nprint(tools.hidden())\\n',\n            \"tools/a.prpl\": \"fn hidden(): int {\\n    return 1\\n}\\n\",\n        }\n    )\n    code, out, err = prpl(\"run\", root + \"/main.prpl\")\n    doc.show(\"exit\", code)\n    doc.show(\"first line\", err.splitlines()[0].split(\": \", 1)[1])\n    assert code == 3 and \"E002\" in err",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def project(files):\n    \"\"\"Write a folder of files. `files` maps a relative path to its text. Returns the folder.\"\"\"\n    root = tempfile.mkdtemp(prefix=\"prpl-proj-\")\n    for rel, text in files.items():\n        source_file(text, root, rel)\n    return root",
+        "def prpl(*args, cwd=None):\n    \"\"\"Run the prpl command as a user would. Returns (exit code, stdout, stderr).\"\"\"\n    p = subprocess.run([sys.executable, VM, *args], capture_output=True, text=True, check=False, cwd=cwd, timeout=120)\n    return p.returncode, p.stdout, p.stderr"
+      ],
+      "output": "exit: 3\nfirst line: E002: tools.hidden is not defined (line 2)\n",
+      "test": "names_are_private_by_default",
+      "file": "test_integration.py",
+      "line": 92,
+      "fingerprint": "5483a47bde11",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/04-language-server/01-diagnostics",
+      "title": "The editor shows checker errors",
+      "prose": "The language server runs the real checker on the unsaved text. So the editor and `prpl check` agree.",
+      "recipe": "def lsp_reports_checker_errors(doc):\n    root, lsp = lsp_session(PKG)\n    uri = lsp.open(root + \"/main.prpl\", \"let n = 1\\nn = 2\\nprint(doub(n))\\n\")\n    diags = [(d[\"code\"], d[\"range\"][\"start\"][\"line\"] + 1) for d in lsp.diagnostics(uri)]\n    lsp.close()\n    doc.show(\"errors (code, line)\", diags)\n    assert diags == [(\"E003\", 2), (\"E002\", 3)]",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def project(files):\n    \"\"\"Write a folder of files. `files` maps a relative path to its text. Returns the folder.\"\"\"\n    root = tempfile.mkdtemp(prefix=\"prpl-proj-\")\n    for rel, text in files.items():\n        source_file(text, root, rel)\n    return root",
+        "def diagnostics(src, level=2):\n    \"\"\"Compile PRPL text with the checker. Returns the error codes.\"\"\"\n    from prplvm.cli import compile_all\n\n    _, _, errors, _ = compile_all(source_file(src), level)\n    return [e.code for e in errors]",
+        "def lsp_session(files, level=2):\n    \"\"\"A project folder and a language server that has it open.\"\"\"\n    root = project(files)\n    return root, LspClient(root, level)"
+      ],
+      "output": "errors (code, line): [('E003', 2), ('E002', 3)]\n",
+      "test": "lsp_reports_checker_errors",
+      "file": "test_lsp.py",
+      "line": 16,
+      "fingerprint": "a70722e3405a",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/04-language-server/02-completion",
+      "title": "Completion knows the package",
+      "prose": "Completion offers keywords, built-ins, snippets, and the names of every file in the package.",
+      "recipe": "def lsp_completes_names(doc):\n    root, lsp = lsp_session(PKG)\n    uri = lsp.open(root + \"/main.prpl\", 'use \"std/http\"\\nprint(do)\\nlet s = Shape.\\nhttp.\\n')\n    labels = {\n        i[\"label\"] for i in lsp.request(\"textDocument/completion\", {\"textDocument\": {\"uri\": uri}, \"position\": {\"line\": 1, \"character\": 8}})\n    }\n    variants = [\n        i[\"label\"] for i in lsp.request(\"textDocument/completion\", {\"textDocument\": {\"uri\": uri}, \"position\": {\"line\": 2, \"character\": 14}})\n    ]\n    members = [\n        i[\"label\"] for i in lsp.request(\"textDocument/completion\", {\"textDocument\": {\"uri\": uri}, \"position\": {\"line\": 3, \"character\": 5}})\n    ]\n    lsp.close()\n    doc.show(\"has double, for, print, doc test\", sorted({\"double\", \"for\", \"print\", \"doc test\"} & labels))\n    doc.show(\"after Shape.\", variants)\n    doc.show(\"after http.\", members)\n    assert {\"double\", \"for\", \"print\", \"doc test\"} <= labels and variants == [\"Circle\", \"Square\"] and members == [\"get\"]",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def project(files):\n    \"\"\"Write a folder of files. `files` maps a relative path to its text. Returns the folder.\"\"\"\n    root = tempfile.mkdtemp(prefix=\"prpl-proj-\")\n    for rel, text in files.items():\n        source_file(text, root, rel)\n    return root",
+        "def lsp_session(files, level=2):\n    \"\"\"A project folder and a language server that has it open.\"\"\"\n    root = project(files)\n    return root, LspClient(root, level)"
+      ],
+      "output": "has double, for, print, doc test: ['doc test', 'double', 'for', 'print']\nafter Shape.: ['Circle', 'Square']\nafter http.: ['get']\n",
+      "test": "lsp_completes_names",
+      "file": "test_lsp.py",
+      "line": 28,
+      "fingerprint": "356d27bd15a7",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/04-language-server/03-hover-and-definition",
+      "title": "Hover and go to definition",
+      "prose": "Hover shows the signature and the `///` text of a function. Go to definition opens the file and line.",
+      "recipe": "def lsp_hover_and_definition(doc):\n    root, lsp = lsp_session(PKG)\n    uri = lsp.open(root + \"/main.prpl\", \"print(double(2))\\n\")\n    pos = {\"textDocument\": {\"uri\": uri}, \"position\": {\"line\": 0, \"character\": 8}}\n    hover = lsp.request(\"textDocument/hover\", pos)[\"contents\"][\"value\"]\n    where = lsp.request(\"textDocument/definition\", pos)\n    lsp.close()\n    doc.show(\"hover\", hover.replace(\"\\n\", \" | \"))\n    doc.show(\"definition\", f\"{where['uri'].rsplit('/', 1)[1]} line {where['range']['start']['line'] + 1}\")\n    assert \"export fn double(n: int): int\" in hover and \"Doubles a number.\" in hover and where[\"uri\"].endswith(\"util.prpl\")",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def project(files):\n    \"\"\"Write a folder of files. `files` maps a relative path to its text. Returns the folder.\"\"\"\n    root = tempfile.mkdtemp(prefix=\"prpl-proj-\")\n    for rel, text in files.items():\n        source_file(text, root, rel)\n    return root",
+        "def lsp_session(files, level=2):\n    \"\"\"A project folder and a language server that has it open.\"\"\"\n    root = project(files)\n    return root, LspClient(root, level)"
+      ],
+      "output": "hover: ```prpl | export fn double(n: int): int | ``` |  | Doubles a number. |  | util.prpl, line 2\ndefinition: util.prpl line 2\n",
+      "test": "lsp_hover_and_definition",
+      "file": "test_lsp.py",
+      "line": 50,
+      "fingerprint": "208b13501229",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/04-language-server/04-quick-fix",
+      "title": "Quick fixes come from the checker",
+      "prose": "When `prpl check` has a patch, the editor offers it as a quick fix.",
+      "recipe": "def lsp_offers_the_checker_patch(doc):\n    root, lsp = lsp_session(PKG)\n    uri = lsp.open(root + \"/main.prpl\", \"let n = 1\\nn = 2\\n\")\n    diags = lsp.diagnostics(uri)\n    actions = lsp.request(\n        \"textDocument/codeAction\", {\"textDocument\": {\"uri\": uri}, \"range\": diags[0][\"range\"], \"context\": {\"diagnostics\": diags}}\n    )\n    lsp.close()\n    edit = actions[0][\"edit\"][\"changes\"][uri][0]\n    doc.show(\"title\", actions[0][\"title\"])\n    doc.show(\"new line 1\", edit[\"newText\"])\n    assert edit[\"newText\"] == \"let mut n = 1\"",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def project(files):\n    \"\"\"Write a folder of files. `files` maps a relative path to its text. Returns the folder.\"\"\"\n    root = tempfile.mkdtemp(prefix=\"prpl-proj-\")\n    for rel, text in files.items():\n        source_file(text, root, rel)\n    return root",
+        "def diagnostics(src, level=2):\n    \"\"\"Compile PRPL text with the checker. Returns the error codes.\"\"\"\n    from prplvm.cli import compile_all\n\n    _, _, errors, _ = compile_all(source_file(src), level)\n    return [e.code for e in errors]",
+        "def lsp_session(files, level=2):\n    \"\"\"A project folder and a language server that has it open.\"\"\"\n    root = project(files)\n    return root, LspClient(root, level)"
+      ],
+      "output": "title: Fix: On line 1, write let mut n.\nnew line 1: let mut n = 1\n",
+      "test": "lsp_offers_the_checker_patch",
+      "file": "test_lsp.py",
+      "line": 65,
+      "fingerprint": "bc5aba4f67ff",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "02-integration/04-language-server/05-inferred-types",
+      "title": "Hover shows the inferred type",
+      "prose": "The static checker gives every name a type. Hover shows the type, even when the code does not write it.",
+      "recipe": "def lsp_hover_shows_inferred_types(doc):\n    root, lsp = lsp_session(PKG)\n    src = \"fn demo(): int {\\n    let xs = [1, 2, 3] |> map(n => n * 2) |> collect()\\n    let first = xs[0]\\n    return first\\n}\\n\"\n    uri = lsp.open(root + \"/main.prpl\", src)\n    xs = lsp.request(\"textDocument/hover\", {\"textDocument\": {\"uri\": uri}, \"position\": {\"line\": 2, \"character\": 17}})\n    first = lsp.request(\"textDocument/hover\", {\"textDocument\": {\"uri\": uri}, \"position\": {\"line\": 3, \"character\": 12}})\n    lsp.close()\n    doc.show(\"xs\", xs[\"contents\"][\"value\"].splitlines()[1])\n    doc.show(\"first\", first[\"contents\"][\"value\"].splitlines()[1])\n    assert \"xs: int[]\" in xs[\"contents\"][\"value\"] and \"first: int\" in first[\"contents\"][\"value\"]",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def project(files):\n    \"\"\"Write a folder of files. `files` maps a relative path to its text. Returns the folder.\"\"\"\n    root = tempfile.mkdtemp(prefix=\"prpl-proj-\")\n    for rel, text in files.items():\n        source_file(text, root, rel)\n    return root",
+        "def lsp_session(files, level=2):\n    \"\"\"A project folder and a language server that has it open.\"\"\"\n    root = project(files)\n    return root, LspClient(root, level)"
+      ],
+      "output": "xs: xs: int[]\nfirst: first: int\n",
+      "test": "lsp_hover_shows_inferred_types",
+      "file": "test_lsp.py",
+      "line": 82,
+      "fingerprint": "870b83391ce4",
+      "lang": "python",
+      "tier": "integration"
+    },
+    {
+      "path": "03-e2e/01-exit-codes",
+      "title": "Exit codes say what happened",
+      "prose": "0 is success. 1 is `exit`. 2 is a fault. 3 is a compile error.",
+      "recipe": "def exit_codes_say_what_happened(doc):\n    cases = {\"ok\": 'print(\"hi\")\\n', \"exit\": 'exit \"stop here\"\\n', \"fault\": 'assert(false, \"no\")\\n', \"compile\": \"let n = 1\\nn = 2\\n\"}\n    got = {}\n    for name, src in cases.items():\n        got[name] = prpl(\"run\", source_file(src), \"--level\", \"2\")[0]\n    doc.show(\"codes\", got)\n    assert got == {\"ok\": 0, \"exit\": 1, \"fault\": 2, \"compile\": 3}",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def prpl(*args, cwd=None):\n    \"\"\"Run the prpl command as a user would. Returns (exit code, stdout, stderr).\"\"\"\n    p = subprocess.run([sys.executable, VM, *args], capture_output=True, text=True, check=False, cwd=cwd, timeout=120)\n    return p.returncode, p.stdout, p.stderr"
+      ],
+      "output": "codes: {'ok': 0, 'exit': 1, 'fault': 2, 'compile': 3}\n",
+      "test": "exit_codes_say_what_happened",
+      "file": "test_e2e.py",
+      "line": 9,
+      "fingerprint": "cccf360d9a16",
+      "lang": "python",
+      "tier": "e2e"
+    },
+    {
+      "path": "03-e2e/02-check-json",
+      "title": "Diagnostics are data",
+      "prose": "`prpl check --json` gives each problem with a code, file, line, message, why, and fix.",
+      "recipe": "def check_json_has_every_field(doc):\n    code, out, _ = prpl(\"check\", source_file(\"let n = 1\\nn = 2\\n\"), \"--json\")\n    d = json.loads(out)[0]\n    doc.show(\"keys\", sorted(d))\n    doc.show(\"code\", d[\"code\"])\n    assert {\"code\", \"file\", \"line\", \"message\", \"why\", \"fix\"} <= set(d) and code == 3",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def prpl(*args, cwd=None):\n    \"\"\"Run the prpl command as a user would. Returns (exit code, stdout, stderr).\"\"\"\n    p = subprocess.run([sys.executable, VM, *args], capture_output=True, text=True, check=False, cwd=cwd, timeout=120)\n    return p.returncode, p.stdout, p.stderr"
+      ],
+      "output": "keys: ['code', 'file', 'fix', 'line', 'message', 'why']\ncode: E003\n",
+      "test": "check_json_has_every_field",
+      "file": "test_e2e.py",
+      "line": 21,
+      "fingerprint": "72b5fc2e5870",
+      "lang": "python",
+      "tier": "e2e"
+    },
+    {
+      "path": "03-e2e/03-fmt",
+      "title": "One canonical form",
+      "prose": "`prpl fmt --check` fails on code that is not in the one canonical form.",
+      "recipe": "def fmt_finds_non_canonical_code(doc):\n    good = prpl(\"fmt\", source_file(\"let x = 1\\n\"), \"--check\")[0]\n    bad = prpl(\"fmt\", source_file(\"let x=1\\n\"), \"--check\")[0]\n    doc.show(\"canonical\", good)\n    doc.show(\"not canonical\", bad)\n    assert good == 0 and bad != 0",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def prpl(*args, cwd=None):\n    \"\"\"Run the prpl command as a user would. Returns (exit code, stdout, stderr).\"\"\"\n    p = subprocess.run([sys.executable, VM, *args], capture_output=True, text=True, check=False, cwd=cwd, timeout=120)\n    return p.returncode, p.stdout, p.stderr"
+      ],
+      "output": "canonical: 0\nnot canonical: 1\n",
+      "test": "fmt_finds_non_canonical_code",
+      "file": "test_e2e.py",
+      "line": 32,
+      "fingerprint": "a67c3fcd5dc0",
+      "lang": "python",
+      "tier": "e2e"
+    },
+    {
+      "path": "03-e2e/04-prove",
+      "title": "A proof finds the bad case",
+      "prose": "`prpl prove` says \"proved\" or gives the exact values that break the claim.",
+      "recipe": "def prove_finds_a_counterexample(doc):\n    src = (\n        \"fn twice(n: int): int {\\n    return n * 2\\n}\\n\"\n        'prove \"twice is bigger\" {\\n    let n: int(0, 100) = any()\\n    assert(twice(n) > n)\\n}\\n'\n    )\n    code, out, _ = prpl(\"prove\", source_file(src), \"--level\", \"2\")\n    doc.show(\"exit\", code)\n    doc.show(\"report\", out.strip().splitlines()[0])\n    assert code != 0 and \"n = 0\" in out",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def prpl(*args, cwd=None):\n    \"\"\"Run the prpl command as a user would. Returns (exit code, stdout, stderr).\"\"\"\n    p = subprocess.run([sys.executable, VM, *args], capture_output=True, text=True, check=False, cwd=cwd, timeout=120)\n    return p.returncode, p.stdout, p.stderr"
+      ],
+      "output": "exit: 1\nreport: FAILED twice is bigger (line 4)\n",
+      "test": "prove_finds_a_counterexample",
+      "file": "test_e2e.py",
+      "line": 43,
+      "fingerprint": "23a834fa81c6",
+      "lang": "python",
+      "tier": "e2e"
+    },
+    {
+      "path": "03-e2e/05-doc",
+      "title": "The book comes from passing tests",
+      "prose": "`prpl doc --check` on the PRPL book shows that every page matches a passing test.",
+      "recipe": "def doc_writes_pages_only_from_passing_tests(doc):\n    import os\n\n    book = os.path.join(os.path.dirname(__file__), \"..\", \"..\", \"book\")\n    code, out, _ = prpl(\"doc\", book, \"--check\")\n    doc.show(\"exit\", code)\n    doc.show(\"result\", out.strip())\n    assert code == 0",
+      "helpers": [
+        "def prpl(*args, cwd=None):\n    \"\"\"Run the prpl command as a user would. Returns (exit code, stdout, stderr).\"\"\"\n    p = subprocess.run([sys.executable, VM, *args], capture_output=True, text=True, check=False, cwd=cwd, timeout=120)\n    return p.returncode, p.stdout, p.stderr"
+      ],
+      "output": "exit: 0\nresult: The docs match the tests.\n",
+      "test": "doc_writes_pages_only_from_passing_tests",
+      "file": "test_e2e.py",
+      "line": 57,
+      "fingerprint": "0b308230f68d",
+      "lang": "python",
+      "tier": "e2e"
+    },
+    {
+      "path": "03-e2e/06-ast-metrics",
+      "title": "The AST counts lines exactly",
+      "prose": "`prpl ast --json` gives each function its line count, from `fn` to the closing brace.",
+      "recipe": "def ast_json_counts_lines(doc):\n    src = \"fn f(n: int): int {\\n    let m = n + 1\\n    return m\\n}\\nprint(f(1))\\n\"\n    meta = json.loads(prpl(\"ast\", source_file(src), \"--json\")[1])[0][\"meta\"]\n    doc.show(\"lines\", meta[\"lines\"])\n    doc.show(\"complexity\", meta[\"complexity\"])\n    assert meta[\"lines\"] == 4 and meta[\"complexity\"] == 1",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def prpl(*args, cwd=None):\n    \"\"\"Run the prpl command as a user would. Returns (exit code, stdout, stderr).\"\"\"\n    p = subprocess.run([sys.executable, VM, *args], capture_output=True, text=True, check=False, cwd=cwd, timeout=120)\n    return p.returncode, p.stdout, p.stderr"
+      ],
+      "output": "lines: 4\ncomplexity: 1\n",
+      "test": "ast_json_counts_lines",
+      "file": "test_e2e.py",
+      "line": 70,
+      "fingerprint": "a4b006baf774",
+      "lang": "python",
+      "tier": "e2e"
+    },
+    {
+      "path": "03-e2e/07-profile-tasks",
+      "title": "Each cap round is one task",
+      "prose": "`prpl profile` counts the main task and one task per round of a `cap` loop.",
+      "recipe": "def profile_counts_one_task_per_round(doc):\n    src = \"let xs = for i in 0..10 cap 2 {\\n    yield i\\n}\\nprint(len(xs))\\n\"\n    out = prpl(\"profile\", source_file(src), \"--level\", \"2\")[1]\n    line = next(x.strip() for x in out.splitlines() if \"tasks:\" in x)\n    doc.show(\"profile\", line)\n    assert line == \"tasks: 11, cap loops: 1\"",
+      "helpers": [
+        "def source_file(src, folder=None, name=\"main.prpl\"):\n    \"\"\"Write PRPL text to a new file and return its path.\"\"\"\n    folder = folder or tempfile.mkdtemp(prefix=\"prpl-case-\")\n    path = os.path.join(folder, name)\n    os.makedirs(os.path.dirname(path), exist_ok=True)\n    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(src)\n    return path",
+        "def prpl(*args, cwd=None):\n    \"\"\"Run the prpl command as a user would. Returns (exit code, stdout, stderr).\"\"\"\n    p = subprocess.run([sys.executable, VM, *args], capture_output=True, text=True, check=False, cwd=cwd, timeout=120)\n    return p.returncode, p.stdout, p.stderr"
+      ],
+      "output": "profile: tasks: 11, cap loops: 1\n",
+      "test": "profile_counts_one_task_per_round",
+      "file": "test_e2e.py",
+      "line": 81,
+      "fingerprint": "a2c13f96ed9c",
+      "lang": "python",
+      "tier": "e2e"
+    }
+  ]
+}

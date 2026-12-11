@@ -1,0 +1,7 @@
+Package: prpl
+Version: 1.0.0
+Architecture: amd64
+Maintainer: PRPL Maintainers <maintainers@prpl-lang.org>
+License: MIT
+Description: PRPL compiled zero-GC systems language toolchain
+ Standalone static MIT toolchain binary with zero runtime dependencies.

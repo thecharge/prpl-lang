@@ -1,0 +1,16 @@
+; PRPL Core Proof 2 (B-PRF-2): Structural/packed record field offset disjointness (expect: unsat)
+; expect: unsat
+(set-logic QF_LIA)
+(declare-const off0 Int)
+(declare-const sz0 Int)
+(declare-const off1 Int)
+(declare-const sz1 Int)
+(declare-const total Int)
+(assert (= off0 0))
+(assert (= sz0 1))
+(assert (>= off1 (+ off0 sz0)))
+(assert (= sz1 8))
+(assert (>= total (+ off1 sz1)))
+; Negated goal: field 1 overlaps field 0 or exceeds struct total size.
+(assert (or (< off1 (+ off0 sz0)) (> (+ off1 sz1) total)))
+(check-sat)

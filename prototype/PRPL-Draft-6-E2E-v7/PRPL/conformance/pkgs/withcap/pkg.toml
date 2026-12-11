@@ -1,0 +1,7 @@
+[package]
+name = "withcap"
+level = 2
+entry = "main.prpl"
+
+[capabilities]
+net = true

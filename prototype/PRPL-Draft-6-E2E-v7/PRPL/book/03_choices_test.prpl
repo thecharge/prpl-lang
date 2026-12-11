@@ -1,0 +1,27 @@
+/// # Choose with if
+/// `if` runs a block only when the test is true.
+/// `else if` and `else` give other paths. Only one path runs.
+@doc("03-choices/01-if")
+test "choose with if" {
+    for temp in [5, 18, 30] {
+        if temp > 25 {
+            print("{temp}: hot")
+        } else if temp > 15 {
+            print("{temp}: warm")
+        } else {
+            print("{temp}: cold")
+        }
+    }
+}
+
+/// # Ask what a value is
+/// An `enum` lists the kinds a value can be. `is` asks which kind it is.
+/// `is` also takes out the values inside.
+@doc("03-choices/02-is")
+test "ask what a value is" {
+    let d = Discount.Percent(10)
+    if d is Discount.Percent(p) {
+        print("{p} percent off")
+    }
+    assert(apply(1_000, d) == 900)
+}

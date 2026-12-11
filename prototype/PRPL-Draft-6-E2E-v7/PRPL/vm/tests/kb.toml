@@ -1,0 +1,16 @@
+# The order and titles of the VM book. vm/tests/run.py reads this file.
+[book]
+title = "Inside the PRPL VM, by Its Tests"
+
+[sections]
+"01-unit" = "Unit tests"
+"01-unit/01-lexer" = "Lexer"
+"01-unit/02-parser" = "Parser"
+"01-unit/03-values" = "Values"
+"01-unit/04-types" = "Static types"
+"02-integration" = "Integration tests"
+"02-integration/01-checker" = "Checker"
+"02-integration/02-runtime" = "Runtime"
+"02-integration/03-packages" = "Packages"
+"02-integration/04-language-server" = "Language server"
+"03-e2e" = "End-to-end tests"

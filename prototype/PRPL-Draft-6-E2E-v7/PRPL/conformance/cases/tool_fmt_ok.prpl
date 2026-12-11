@@ -1,0 +1,5 @@
+// covers: S-SYN-1, S-SYN-2
+// command: fmt
+let x = 1
+print(x)
+// expect-contains: canonical

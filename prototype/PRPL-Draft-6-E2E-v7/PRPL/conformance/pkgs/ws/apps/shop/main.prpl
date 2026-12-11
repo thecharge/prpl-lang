@@ -1,0 +1,5 @@
+// covers: S-PKG-22, S-PKG-23, S-PKG-24, S-PKG-25, S-MEM-12
+use "money"
+let a: money.Money<"EUR"> = { cents: 100, currency: "EUR" }
+print(money.add(a, a).cents)
+// expect: 200

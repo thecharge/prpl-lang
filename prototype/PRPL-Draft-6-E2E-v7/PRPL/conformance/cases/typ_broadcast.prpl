@@ -1,0 +1,23 @@
+// covers: S-TYP-33, S-TYP-34, S-TYP-35
+// level: 2
+let m: float[2, 3] = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
+let row: float[3] = [10.0, 20.0, 30.0]
+let col: float[2, 1] = [[100.0], [200.0]]
+let a: float[2, 3] = m + row
+let b: float[2, 3] = m + col
+let c: float[2, 3] = m * 2.0
+let d: float[3] = m[1, :]
+let e: float[2] = m[:, 0]
+let f: float[3, 3] = matmul([[1.0], [2.0], [3.0]], [[1.0, 2.0, 3.0]])
+print(a)
+print(b)
+print(c[0, 2])
+print(d)
+print(e)
+print(f[2, 2])
+// expect: [[11.0, 22.0, 33.0], [14.0, 25.0, 36.0]]
+// expect: [[101.0, 102.0, 103.0], [204.0, 205.0, 206.0]]
+// expect: 6.0
+// expect: [4.0, 5.0, 6.0]
+// expect: [1.0, 4.0]
+// expect: 9.0

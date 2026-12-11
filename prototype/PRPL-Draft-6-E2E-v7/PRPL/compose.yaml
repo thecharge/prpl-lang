@@ -1,0 +1,54 @@
+# PRPL: the VM service and the web IDE.  docker compose up --build  then open http://localhost:8080
+name: prpl
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  vm:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: docker/vm.Dockerfile
+      network: host            # lets builds use a local proxy. Harmless without one.
+      args:
+        HTTPS_PROXY: ${HTTPS_PROXY:-}
+    image: prpl/vm:dev
+    volumes:
+      - workspaces:/workspaces
+    networks: [internal]       # user code runs here, with no internet access
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 512
+    environment:
+      PRPL_RUN_CPU_SECONDS: "300"
+
+  ide:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: docker/ide.Dockerfile
+      network: host
+      args:
+        HTTPS_PROXY: ${HTTPS_PROXY:-}
+    image: prpl/ide:dev
+    ports:
+      - "${PRPL_IDE_PORT:-8080}:8080"
+    environment:
+      VM_URL: http://vm:8700
+    depends_on:
+      vm:
+        condition: service_healthy
+    networks: [internal, public]
+    mem_limit: 512m
+
+networks:
+  internal:
+    internal: true
+  public: {}
+
+volumes:
+  workspaces: {}

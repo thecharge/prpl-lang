@@ -1,0 +1,20 @@
+// covers: S-MEM-20, S-CNF-5
+fn naturals(): yield int {
+    let mut n = 0
+    for {
+        yield n
+        n += 1
+    }
+}
+fn count(n: int): int {
+    if n == 0 {
+        return 0
+    }
+    return 1 + count(n - 1)
+}
+fn wrapper(): int {
+    return count(3)
+}
+print(naturals() |> take(3) |> collect())
+print(wrapper())
+// expect-error: E046

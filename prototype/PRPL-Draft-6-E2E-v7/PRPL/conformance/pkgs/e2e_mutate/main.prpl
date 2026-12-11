@@ -1,0 +1,7 @@
+fn main(args: text[]) {
+    if len(args) == 1 && args[0] == "hi" {
+        print("hello")
+        return
+    }
+    exit "say hi"
+}

@@ -1,0 +1,9 @@
+// covers: S-TOOL-1, S-TOOL-2, R-TOOL-3
+// command: check
+// args: --json
+let count = 0
+count += 1
+// expect-contains: "code": "E003"
+// expect-contains: "replace": "let count"
+// expect-contains: "with": "let mut count"
+// expect-exit: 3

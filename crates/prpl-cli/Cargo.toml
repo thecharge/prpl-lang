@@ -1,0 +1,35 @@
+[package]
+name = "prpl-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "prpl"
+path = "src/main.rs"
+
+[dependencies]
+prpl-backend.workspace = true
+prpl-backend-c11.workspace = true
+prpl-backend-cranelift.workspace = true
+prpl-backend-smt.workspace = true
+prpl-check.workspace = true
+prpl-diag.workspace = true
+prpl-expand.workspace = true
+prpl-lsp.workspace = true
+prpl-pir.workspace = true
+prpl-pkg.workspace = true
+prpl-syntax.workspace = true
+prpl-test.workspace = true
+prpl-vm.workspace = true
+semver.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

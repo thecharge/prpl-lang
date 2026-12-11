@@ -1,0 +1,3 @@
+fn secret(): int {
+    return 3
+}

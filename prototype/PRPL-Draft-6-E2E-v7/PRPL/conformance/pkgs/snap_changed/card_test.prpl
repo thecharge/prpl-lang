@@ -1,0 +1,11 @@
+// covers: S-TST-9
+// command: test
+use "std/testing"
+test "the card" {
+    testing.snapshot("Ana (32)")
+}
+// expect-contains: FAIL the card
+// expect-contains: the snapshot "the card #1" changed. Run prpl test --update if the change is right.
+// expect-contains: -Ana (31)
+// expect-contains: +Ana (32)
+// expect-exit: 1

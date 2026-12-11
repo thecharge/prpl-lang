@@ -1,0 +1,12 @@
+extends: existence
+message: "Avoid passive phrase '%s'. Use active voice (ASD-STE100 / ISO 24495-1)."
+level: error
+ignorecase: true
+tokens:
+  - '\bis\s+being\s+\w+ed\b'
+  - '\bwas\s+being\s+\w+ed\b'
+  - '\bwill\s+be\s+\w+ed\s+by\b'
+  - '\bare\s+\w+ed\s+by\b'
+  - '\bis\s+\w+ed\s+by\b'
+  - '\bwas\s+\w+ed\s+by\b'
+  - '\bwere\s+\w+ed\s+by\b'

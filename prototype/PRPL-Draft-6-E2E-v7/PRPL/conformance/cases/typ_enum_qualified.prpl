@@ -1,0 +1,9 @@
+// covers: S-TYP-10
+// level: 2
+enum Shape {
+    Circle(float)
+    Dot
+}
+let a = Shape.Circle(1.0)
+let b = Circle(1.0)
+// expect-error: E002

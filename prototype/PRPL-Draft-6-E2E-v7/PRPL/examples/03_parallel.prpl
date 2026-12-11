@@ -1,0 +1,12 @@
+// Level 2: a cap loop on 3 simulated workers. Run with --trace to see the schedule.
+fn check(url: text): int {
+    sleep(10 * len(url))
+    return len(url)
+}
+
+let urls = ["a.example", "bb.example", "ccc.example", "dddd.example", "e.example", "ff.example"]
+let sizes = for url in urls cap 3 {
+    yield check(url)
+}
+print(sizes)
+print("total {sum(sizes)}")

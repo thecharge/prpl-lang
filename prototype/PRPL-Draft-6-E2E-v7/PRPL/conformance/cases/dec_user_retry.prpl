@@ -1,0 +1,18 @@
+// covers: S-DEC-1, S-DEC-4, S-DEC-5, S-DEC-6, S-DEC-2
+// level: 2
+@decorator
+fn twice(f: fn(): int): fn(): int {
+    return () => f() + f()
+}
+@decorator
+fn plus_one(f: fn(): int): fn(): int {
+    return () => f() + 1
+}
+@plus_one
+@twice
+@idempotent
+fn five(): int {
+    return 5
+}
+print(five())
+// expect: 11

@@ -1,0 +1,24 @@
+// covers: S-VER-3, S-VER-4, S-VER-6
+// level: 3
+// command: prove
+use "std/bits"
+type Int256 = { limbs: u64[4] }
+@allow_mutation("a running carry")
+fn add256(a: Int256, b: Int256): Int256 {
+    let mut out: u64[4] = [0, 0, 0, 0]
+    let mut carry: u64 = 0
+    for i in 0..4 {
+        let { sum, carry: next } = bits.add_carry(a.limbs[i], b.limbs[i], carry)
+        out[i] = sum
+        carry = next
+    }
+    return { limbs: out }
+}
+prove "add256 is commutative and zero changes nothing" {
+    let a: Int256 = any()
+    let b: Int256 = any()
+    let zero: Int256 = { limbs: [0, 0, 0, 0] }
+    assert(add256(a, b) == add256(b, a))
+    assert(add256(a, zero) == a)
+}
+// expect-contains: PROVED add256 is commutative and zero changes nothing

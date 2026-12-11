@@ -1,0 +1,11 @@
+/// # How this book is made
+/// Each page of this book is a test. `@doc` gives the page its place.
+/// The `///` lines above the test become the text of the page.
+/// `prpl doc` runs every test first. If one fails, it writes no pages.
+/// So the code and output on every page are real.
+@doc("09-testing/01-pages")
+test "how this book is made" {
+    let pages_need_passing_tests = true
+    print(pages_need_passing_tests)
+    assert(pages_need_passing_tests)
+}

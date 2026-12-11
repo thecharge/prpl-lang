@@ -1,0 +1,19 @@
+// covers: S-ERR-5, S-CTL-4, S-CNF-5, S-CHK-1, S-CHK-4
+// level: 2
+type User = { name: text }
+enum LoadError {
+    NotFound(text)
+    BadData(text)
+}
+fn load(path: text): User or LoadError {
+    return LoadError.NotFound(path)
+}
+fn greet(path: text): text {
+    let user = load(path)
+    if user is LoadError.NotFound(p) {
+        return "missing {p}"
+    }
+    return user.name
+}
+print(greet("x"))
+// expect-error: E006

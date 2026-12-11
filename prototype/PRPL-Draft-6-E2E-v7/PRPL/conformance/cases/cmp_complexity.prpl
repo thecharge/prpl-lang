@@ -1,0 +1,27 @@
+// covers: S-CMP-2, S-CMP-3
+// level: 3
+fn grade(n: int, bonus: bool, late: bool): text {
+    if n > 90 && bonus {
+        return "A+"
+    }
+    if n > 80 || bonus {
+        if late {
+            return "B-"
+        }
+        return "B"
+    }
+    if n > 70 {
+        return "C"
+    }
+    if n > 60 && !late {
+        return "D"
+    }
+    if n > 50 {
+        return "E"
+    }
+    if n > 40 {
+        return "G"
+    }
+    return "F"
+}
+// expect-error: E017

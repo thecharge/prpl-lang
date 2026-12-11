@@ -1,0 +1,44 @@
+# 3-node PRPL cluster Docker Compose topology for chaos testing (`Task 12.4`).
+services:
+  node-1:
+    build:
+      context: ..
+      dockerfile: packaging/Dockerfile.toolchain
+    environment:
+      - PRPL_NODE_ID=1
+      - PRPL_PEERS=node-2:9102,node-3:9103
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [prpl_cluster]
+
+  node-2:
+    build:
+      context: ..
+      dockerfile: packaging/Dockerfile.toolchain
+    environment:
+      - PRPL_NODE_ID=2
+      - PRPL_PEERS=node-1:9101,node-3:9103
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [prpl_cluster]
+
+  node-3:
+    build:
+      context: ..
+      dockerfile: packaging/Dockerfile.toolchain
+    environment:
+      - PRPL_NODE_ID=3
+      - PRPL_PEERS=node-1:9101,node-2:9102
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [prpl_cluster]
+
+networks:
+  prpl_cluster:
+    internal: true

@@ -1,0 +1,13 @@
+# Minimal rootless MIT OCI PRPL v1.0 toolchain image (`Task 12.5`)
+FROM rust:1.88-slim AS builder
+WORKDIR /src
+COPY . .
+RUN cargo build --release -p prpl-cli
+
+FROM debian:bookworm-slim
+RUN useradd -u 10001 -r -s /usr/sbin/nologin prpl
+COPY --from=builder /src/target/release/prpl /usr/local/bin/prpl
+COPY man/prpl.1 /usr/local/share/man/man1/prpl.1
+LABEL org.opencontainers.image.licenses="MIT"
+USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/prpl"]

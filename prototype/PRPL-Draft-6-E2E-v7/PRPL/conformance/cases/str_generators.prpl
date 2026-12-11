@@ -1,0 +1,20 @@
+// covers: S-STR-1, S-STR-2, S-STR-4, S-STR-5
+// level: 2
+let mut pulled = 0
+fn count_up(limit: int): yield int {
+    let mut i = 0
+    for i < limit {
+        print("made {i}")
+        yield i
+        i += 1
+    }
+}
+let evens = count_up(1_000_000_000)
+    |> filter(n => n % 2 == 0)
+    |> take(2)
+    |> collect()
+print(evens)
+// expect: made 0
+// expect: made 1
+// expect: made 2
+// expect: [0, 2]

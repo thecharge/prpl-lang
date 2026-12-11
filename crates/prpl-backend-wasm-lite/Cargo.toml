@@ -1,0 +1,20 @@
+[package]
+name = "prpl-backend-wasm-lite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+prpl-backend = { workspace = true }
+prpl-check = { workspace = true }
+prpl-pir = { workspace = true }
+prpl-syntax = { workspace = true }
+
+[dev-dependencies]
+prpl-vm = { workspace = true }
+tempfile = "3"
+
+[lints]
+workspace = true

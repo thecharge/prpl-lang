@@ -1,0 +1,4 @@
+// covers: S-PKG-7, S-PKG-8, S-PKG-9
+use "geometry"
+print(geometry.area(2.0))
+// expect-error: E014

@@ -1,0 +1,8 @@
+// The shop as a program: prpl run main.prpl --cart demo
+fn main(args: text[]) {
+    if len(args) == 2 && args[0] == "--cart" && args[1] == "demo" {
+        print(receipt(demo_cart(), Discount.Percent(10)))
+        return
+    }
+    exit "use: prpl run main.prpl --cart demo"
+}

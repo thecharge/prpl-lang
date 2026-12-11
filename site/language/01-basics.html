@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>01 Basics — PRPL</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="../index.html">Home</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../internals/index.html">Internals Book</a>
+      <a href="../README.html">Quick Start</a>
+      <a href="../ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+<h1>Chapter 1: Basics and Functions</h1>
+<p>Values are immutable by default.</p>
+<p>Add <code>mut</code> when a variable needs to change.</p>
+<p>Every whole-number operation checks for overflow.</p>
+<pre><code class="lang-prpl">test &quot;Basics and Functions&quot; {
+    let mut sum = 0
+    for i in 1..6 {
+        sum += square(i)
+    }
+    assert(sum == 55, &quot;sum of squares 1..5 is 55&quot;)
+    print(&quot;sum = {sum}&quot;)
+}</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">sum = 55</code></pre>
+<p>Verified test: <code>Basics and Functions</code> (<code>e833841f6959</code>).</p>
+  </main>
+</body>
+</html>

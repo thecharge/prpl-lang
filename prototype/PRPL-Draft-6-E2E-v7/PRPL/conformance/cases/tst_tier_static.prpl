@@ -1,0 +1,8 @@
+// covers: S-TST-11, S-CNF-5
+// level: 2
+use "std/testing"
+test "a unit test that starts a program" {
+    let r = testing.run("main.prpl")
+    assert(r.exit == 0)
+}
+// expect-error: E043

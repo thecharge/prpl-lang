@@ -1,0 +1,387 @@
+//! Phase P2 C11 backend E2E tests (`Tasks 6.4, 6.6, 6.7, 6.8, 6.9`):
+//! native vs `prpl-vm` parity, ASan+UBSan clean execution, stackless `MayWait`
+//! state-machine + MSB->LSB `defer_mask` unwinding, single-compile `PRPL_MUTANT_ID`
+//! schemata, `zig cc` cross-compilation, and dual-directory SHA-256 reproducibility.
+
+use prpl_backend::BackendAdapter;
+use prpl_backend_c11::{
+    BuildOptions, C11Backend, CrossTarget, build_compiler_args, compile_c11_to_binary,
+    compile_c11_with_options, emit_c11, emit_c11_with_schemata,
+};
+use prpl_check::check_program;
+use prpl_pir::lower_program;
+use prpl_syntax::parse;
+use prpl_vm::{VmConfig, run_program};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use tempfile::tempdir;
+
+fn compile_and_run_parity(src: &str, sanitize: bool) {
+    let parsed = parse(src, "parity.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "parity.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let c_src = emit_c11(&pir, None).expect("emit c11");
+
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join("prog");
+    let opts = BuildOptions {
+        sanitize,
+        ..BuildOptions::default()
+    };
+    compile_c11_with_options(&c_src, &bin, &opts).expect("compile c11");
+
+    let native = Command::new(&bin).output().expect("run native binary");
+    let vm = run_program(&parsed.program, &VmConfig::default());
+
+    assert_eq!(
+        native.status.code().unwrap_or(-1),
+        vm.exit_code,
+        "exit code mismatch"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&native.stdout),
+        vm.stdout,
+        "stdout mismatch"
+    );
+}
+
+#[test]
+fn sync_c11_matches_prpl_vm_and_is_asan_ubsan_clean() {
+    let src = r#"
+fn compute(n: int): int {
+    defer print("cleanup-1")
+    defer print("cleanup-2")
+    let mut acc = 0
+    let mut i = 0
+    for i < n {
+        i += 1
+        if i == 2 {
+            skip
+        }
+        if i == 5 {
+            stop
+        }
+        acc += i * 3
+    }
+    return acc
+}
+
+let res = compute(10)
+print("res={res}")
+assert(res == 24, "expected 24")
+"#;
+    compile_and_run_parity(src, false);
+    compile_and_run_parity(src, true);
+}
+
+#[test]
+fn checked_overflow_f002_and_div_zero_f004_trap_with_exit_2() {
+    let ovf_src = "let x = 9223372036854775807 + 1\nprint(x)\n";
+    compile_and_run_parity(ovf_src, false);
+
+    let div0_src = "let x = div(10, 0)\nprint(x)\n";
+    compile_and_run_parity(div0_src, false);
+}
+
+#[test]
+fn may_wait_state_machine_unwinds_defer_mask_in_lifo_order_under_asan() {
+    let src = r#"
+fn stream_task(x: int): yield int {
+    defer print("first-registered")
+    defer print("second-registered")
+    yield x
+    yield x + 1
+}
+
+stream_task(7)
+print("done")
+"#;
+    let parsed = parse(src, "sm.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "sm.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let c_src = C11Backend.emit(&pir).expect("emit state machine c11");
+    assert!(c_src.contains("prpl_task_hdr_t"));
+    assert!(c_src.contains("switch (f->hdr.state)"));
+    assert!(c_src.contains("defer_mask"));
+    assert!(c_src.contains("prpl_trampoline_run"));
+
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join("sm_bin");
+    compile_c11_with_options(
+        &c_src,
+        &bin,
+        &BuildOptions {
+            sanitize: true,
+            ..BuildOptions::default()
+        },
+    )
+    .expect("compile state machine under ASan+UBSan");
+
+    let out = Command::new(&bin).output().unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "second-registered\nfirst-registered\ndone\n"
+    );
+}
+
+#[test]
+fn single_compile_mutant_schemata_switches_via_env_without_recompiling() {
+    let src = r#"
+fn add(a: int, b: int): int {
+    return a + b
+}
+
+test "add works" {
+    assert(add(2, 3) == 5, "sum")
+}
+"#;
+    let parsed = parse(src, "mut.prpl");
+    let checked = check_program(&parsed.program, "mut.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let c_src = emit_c11_with_schemata(&pir, Some(0)).unwrap();
+    assert!(c_src.contains("PRPL_MUTANT_ID"));
+
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join("mut_bin");
+    compile_c11_to_binary(&c_src, &bin).unwrap();
+
+    // Baseline PRPL_MUTANT_ID=0 passes
+    let base = Command::new(&bin)
+        .env("PRPL_MUTANT_ID", "0")
+        .output()
+        .unwrap();
+    assert_eq!(base.status.code(), Some(0));
+
+    // Mutant PRPL_MUTANT_ID=1 (`a + b` -> `a - b`) is killed (F001 exit 2)
+    let killed = Command::new(&bin)
+        .env("PRPL_MUTANT_ID", "1")
+        .output()
+        .unwrap();
+    assert_eq!(killed.status.code(), Some(2));
+}
+
+#[test]
+fn packed_aligned_extern_and_embedded_meta_emit_valid_c11() {
+    let src = r#"
+@pack
+type Pkt = {
+    tag: bool
+    seq: int
+}
+
+@align(16)
+type Vec2 = {
+    x: float
+    y: float
+}
+
+@allow_unsafe("ffi")
+extern fn ext_ping(v: int): int
+
+print("ok")
+"#;
+    let parsed = parse(src, "meta.prpl");
+    let checked = check_program(&parsed.program, "meta.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let c_src = emit_c11(&pir, None).unwrap();
+    assert!(c_src.contains("__attribute__((packed))"));
+    assert!(c_src.contains("_Alignas(16)"));
+    assert!(c_src.contains("extern int64_t ext_ping(int64_t v);"));
+    assert!(c_src.contains("PRPL_META_VERSION"));
+    assert!(c_src.contains("PRPL_META_GIT_REV"));
+    assert!(c_src.contains("PRPL_META_LOCK_SHA256"));
+}
+
+#[test]
+fn deterministic_reproducible_sha256_and_cross_compilation() {
+    let src = "fn sq(x: int): int {\n    return x * x\n}\nprint(sq(9))\n";
+    let parsed = parse(src, "repro.prpl");
+    let checked = check_program(&parsed.program, "repro.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let c_src = emit_c11(&pir, None).unwrap();
+
+    // Build in two completely different directories and verify identical SHA-256!
+    let dir_a = tempdir().unwrap();
+    let dir_b = tempdir().unwrap();
+    let bin_a = dir_a.path().join("app");
+    let bin_b = dir_b.path().join("app");
+    compile_c11_to_binary(&c_src, &bin_a).unwrap();
+    compile_c11_to_binary(&c_src, &bin_b).unwrap();
+
+    let hash_a = sha256_file(&bin_a);
+    let hash_b = sha256_file(&bin_b);
+    assert_eq!(
+        hash_a, hash_b,
+        "binaries from two directories must be bit-identical"
+    );
+
+    // Cross-compile to ARM64 and RISC-V 64 Linux static ELF binaries via MIT zig cc!
+    for target in [CrossTarget::LinuxAarch64, CrossTarget::LinuxRiscv64] {
+        let out = dir_a.path().join(format!("app_{}", target.zig_triple()));
+        compile_c11_with_options(
+            &c_src,
+            &out,
+            &BuildOptions {
+                target,
+                ..BuildOptions::default()
+            },
+        )
+        .unwrap_or_else(|e| panic!("cross-compile to {} failed: {e}", target.zig_triple()));
+        let bytes = fs::read(&out).unwrap();
+        assert_eq!(&bytes[0..4], b"\x7fELF", "expected valid ELF header");
+    }
+
+    // Verify all 6 CrossTarget triples format cleanly
+    for target in [
+        CrossTarget::LinuxX86_64,
+        CrossTarget::MacosX86_64,
+        CrossTarget::MacosAarch64,
+        CrossTarget::WindowsX86_64,
+    ] {
+        let (_, args) = build_compiler_args(
+            Path::new("/tmp/a.c"),
+            Path::new("/tmp/a"),
+            &BuildOptions {
+                target,
+                ..BuildOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(args.iter().any(|a| a == target.zig_triple()));
+    }
+}
+
+#[test]
+fn c11_csv_loader_and_all_operators_and_control_flow_parity() {
+    let examples_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples");
+    let adults_src = fs::read_to_string(examples_dir.join("01_adults.prpl")).unwrap();
+    let parsed = parse(&adults_src, "01_adults.prpl");
+    let checked = check_program(&parsed.program, "01_adults.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let c_src = emit_c11(&pir, None).unwrap();
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join("adults");
+    compile_c11_to_binary(&c_src, &bin).unwrap();
+    let out = Command::new(&bin)
+        .current_dir(&examples_dir)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "Ada from London is an adult\nChen from Taipei is an adult\n2 adults out of 4 people\n"
+    );
+
+    let ops_src = r#"
+fn calc_ops(a: int, b: int): int {
+    let mut x = a
+    x -= 1
+    x *= 2
+    if x != b && x >= 2 || false {
+        return (x % 5) + (2 ^ 3) - (-1)
+    } else {
+        return 0
+    }
+}
+let mut s = 0
+for i in 0..4 {
+    s += i
+}
+let f: float = 3.5 + 1.0 - 2.0 * 1.0 / 2.0
+let ok: bool = !false && (1 <= 2) && (3 > 2) && (1 < 2)
+mem.limit(1024, () => {
+    print("calc={calc_ops(4, 99)} s={s} f={f} ok={ok}")
+})
+"#;
+    compile_and_run_parity(ops_src, false);
+
+    let exit_src = "exit \"stop-now\"\n";
+    let p_ex = parse(exit_src, "ex.prpl");
+    let c_ex = check_program(&p_ex.program, "ex.prpl");
+    let pir_ex = lower_program(&p_ex.program, &c_ex);
+    let bin_ex = dir.path().join("ex");
+    compile_c11_to_binary(&emit_c11(&pir_ex, None).unwrap(), &bin_ex).unwrap();
+    let out_ex = Command::new(&bin_ex).output().unwrap();
+    assert_eq!(out_ex.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out_ex.stderr).contains("stop-now"));
+}
+
+#[test]
+fn c11_adapter_cross_schemata_and_statemachine_assertions() {
+    use prpl_backend::TargetCap;
+    assert_eq!(C11Backend.name(), "c11");
+    let caps = C11Backend.capabilities();
+    assert!(caps.has(TargetCap::Threads));
+    assert!(caps.has(TargetCap::Heap));
+    assert!(caps.has(TargetCap::Spill));
+
+    assert!(CrossTarget::LinuxX86_64.is_linux_musl());
+    assert!(!CrossTarget::MacosAarch64.is_linux_musl());
+    assert_eq!(
+        CrossTarget::HostNative.is_linux_musl(),
+        cfg!(target_os = "linux")
+    );
+
+    let (_, musl_args) = build_compiler_args(
+        Path::new("/tmp/a.c"),
+        Path::new("/tmp/a"),
+        &BuildOptions::default(),
+    )
+    .unwrap();
+    assert!(musl_args.iter().any(|a| a == "-Wl,--build-id=none"));
+
+    let (_, san_args) = build_compiler_args(
+        Path::new("/tmp/a.c"),
+        Path::new("/tmp/a"),
+        &BuildOptions {
+            sanitize: true,
+            ..BuildOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(!san_args.iter().any(|a| a == "-Wl,--build-id=none"));
+    assert!(san_args.iter().any(|a| a.contains("fsanitize=address")));
+
+    let (_, mac_args) = build_compiler_args(
+        Path::new("/tmp/a.c"),
+        Path::new("/tmp/a"),
+        &BuildOptions {
+            target: CrossTarget::MacosAarch64,
+            ..BuildOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(!mac_args.iter().any(|a| a == "-Wl,--build-id=none"));
+
+    let sch_src = "fn cmp_sub(a: int, b: int): int {\n    if a == b { return a - b } else { return a + b }\n}\n";
+    let sp = parse(sch_src, "s.prpl");
+    let sc = check_program(&sp.program, "s.prpl");
+    let spir = lower_program(&sp.program, &sc);
+    let sc_c = emit_c11_with_schemata(&spir, None).unwrap();
+    assert!(sc_c.contains("prpl_active_mutant_id() == 1"));
+    assert!(sc_c.contains("prpl_active_mutant_id() == 2"));
+    assert!(sc_c.contains("prpl_active_mutant_id() == 3"));
+    assert!(sc_c.contains("        return"));
+
+    let sm_src = "type Pt = { x: int }\nfn id_pt(p: Pt): int { return p.x }\nfn nested_gen(flag: bool): yield int {\n    if flag { yield 1 }\n    for i in 0..2 { yield i }\n}\ndefer print(\"end\")\nprint(1)\n";
+    let mp = parse(sm_src, "m.prpl");
+    let mc = check_program(&mp.program, "m.prpl");
+    let mpir = lower_program(&mp.program, &mc);
+    let mc_c = emit_c11(&mpir, None).unwrap();
+    assert!(mc_c.contains("prpl_rec_Pt prpl_v_p"));
+    assert!(mc_c.contains("case 1:"));
+    assert!(mc_c.contains("case 2:"));
+    assert!(mc_c.contains("puts(\"end\");"));
+}
+
+fn sha256_file(path: &Path) -> String {
+    let bytes = fs::read(path).unwrap();
+    let digest = Sha256::digest(&bytes);
+    format!("{digest:x}")
+}

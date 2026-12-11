@@ -1,0 +1,9 @@
+// covers: S-CTL-1, S-CNF-5, S-CHK-1, S-CHK-3
+// level: 2
+fn never_called() {
+    if 1 {
+        print("yes")
+    }
+}
+print(1)
+// expect-error: E005

@@ -1,0 +1,352 @@
+[
+  {
+    "id": "T01",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 1 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 1 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "5\n"
+  },
+  {
+    "id": "T02",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 2 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 2 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "9\n"
+  },
+  {
+    "id": "T03",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 3 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 3 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "13\n"
+  },
+  {
+    "id": "T04",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 4 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 4 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "17\n"
+  },
+  {
+    "id": "T05",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 5 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 5 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "21\n"
+  },
+  {
+    "id": "T06",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 6 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 6 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "25\n"
+  },
+  {
+    "id": "T07",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 7 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 7 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "29\n"
+  },
+  {
+    "id": "T08",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 8 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 8 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "33\n"
+  },
+  {
+    "id": "T09",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 9 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 9 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "37\n"
+  },
+  {
+    "id": "T10",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 10 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 10 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "41\n"
+  },
+  {
+    "id": "T11",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 11 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 11 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "45\n"
+  },
+  {
+    "id": "T12",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 12 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 12 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "49\n"
+  },
+  {
+    "id": "T13",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 13 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 13 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "53\n"
+  },
+  {
+    "id": "T14",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 14 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 14 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "57\n"
+  },
+  {
+    "id": "T15",
+    "category": "functions",
+    "prompt": "Write a PRPL program with fn f(x: int): int returning x * 15 + 1 and print f(4).",
+    "reference": "fn f(x: int): int {\n    return x * 15 + 1\n}\nprint(f(4))\n",
+    "expected_stdout": "61\n"
+  },
+  {
+    "id": "T16",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 3 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..4 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "6\n"
+  },
+  {
+    "id": "T17",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 4 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..5 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "10\n"
+  },
+  {
+    "id": "T18",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 5 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..6 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "15\n"
+  },
+  {
+    "id": "T19",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 6 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..7 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "21\n"
+  },
+  {
+    "id": "T20",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 7 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..8 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "28\n"
+  },
+  {
+    "id": "T21",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 8 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..9 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "36\n"
+  },
+  {
+    "id": "T22",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 9 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..10 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "45\n"
+  },
+  {
+    "id": "T23",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 10 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..11 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "55\n"
+  },
+  {
+    "id": "T24",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 11 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..12 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "66\n"
+  },
+  {
+    "id": "T25",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 12 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..13 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "78\n"
+  },
+  {
+    "id": "T26",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 13 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..14 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "91\n"
+  },
+  {
+    "id": "T27",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 14 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..15 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "105\n"
+  },
+  {
+    "id": "T28",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 15 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..16 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "120\n"
+  },
+  {
+    "id": "T29",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 16 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..17 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "136\n"
+  },
+  {
+    "id": "T30",
+    "category": "loops",
+    "prompt": "Sum integers from 1 to 17 inclusive in PRPL and print the total.",
+    "reference": "let mut total = 0\nfor i in 1..18 {\n    total += i\n}\nprint(total)\n",
+    "expected_stdout": "153\n"
+  },
+  {
+    "id": "T31",
+    "category": "guards",
+    "prompt": "Clamp -4 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(-4))\n",
+    "expected_stdout": "0\n"
+  },
+  {
+    "id": "T32",
+    "category": "guards",
+    "prompt": "Clamp -3 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(-3))\n",
+    "expected_stdout": "0\n"
+  },
+  {
+    "id": "T33",
+    "category": "guards",
+    "prompt": "Clamp -2 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(-2))\n",
+    "expected_stdout": "0\n"
+  },
+  {
+    "id": "T34",
+    "category": "guards",
+    "prompt": "Clamp -1 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(-1))\n",
+    "expected_stdout": "0\n"
+  },
+  {
+    "id": "T35",
+    "category": "guards",
+    "prompt": "Clamp 0 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(0))\n",
+    "expected_stdout": "0\n"
+  },
+  {
+    "id": "T36",
+    "category": "guards",
+    "prompt": "Clamp 1 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(1))\n",
+    "expected_stdout": "1\n"
+  },
+  {
+    "id": "T37",
+    "category": "guards",
+    "prompt": "Clamp 2 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(2))\n",
+    "expected_stdout": "2\n"
+  },
+  {
+    "id": "T38",
+    "category": "guards",
+    "prompt": "Clamp 3 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(3))\n",
+    "expected_stdout": "3\n"
+  },
+  {
+    "id": "T39",
+    "category": "guards",
+    "prompt": "Clamp 4 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(4))\n",
+    "expected_stdout": "4\n"
+  },
+  {
+    "id": "T40",
+    "category": "guards",
+    "prompt": "Clamp 5 to at least 0 using a PRPL function and print the result.",
+    "reference": "fn clamp0(v: int): int {\n    if v < 0 {\n        return 0\n    }\n    return v\n}\nprint(clamp0(5))\n",
+    "expected_stdout": "5\n"
+  },
+  {
+    "id": "T41",
+    "category": "strings_asserts",
+    "prompt": "Compute 1 squared, assert it equals 1, and print 'sq=1'.",
+    "reference": "let v = 1 * 1\nassert(v == 1, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=1\n"
+  },
+  {
+    "id": "T42",
+    "category": "strings_asserts",
+    "prompt": "Compute 2 squared, assert it equals 4, and print 'sq=4'.",
+    "reference": "let v = 2 * 2\nassert(v == 4, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=4\n"
+  },
+  {
+    "id": "T43",
+    "category": "strings_asserts",
+    "prompt": "Compute 3 squared, assert it equals 9, and print 'sq=9'.",
+    "reference": "let v = 3 * 3\nassert(v == 9, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=9\n"
+  },
+  {
+    "id": "T44",
+    "category": "strings_asserts",
+    "prompt": "Compute 4 squared, assert it equals 16, and print 'sq=16'.",
+    "reference": "let v = 4 * 4\nassert(v == 16, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=16\n"
+  },
+  {
+    "id": "T45",
+    "category": "strings_asserts",
+    "prompt": "Compute 5 squared, assert it equals 25, and print 'sq=25'.",
+    "reference": "let v = 5 * 5\nassert(v == 25, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=25\n"
+  },
+  {
+    "id": "T46",
+    "category": "strings_asserts",
+    "prompt": "Compute 6 squared, assert it equals 36, and print 'sq=36'.",
+    "reference": "let v = 6 * 6\nassert(v == 36, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=36\n"
+  },
+  {
+    "id": "T47",
+    "category": "strings_asserts",
+    "prompt": "Compute 7 squared, assert it equals 49, and print 'sq=49'.",
+    "reference": "let v = 7 * 7\nassert(v == 49, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=49\n"
+  },
+  {
+    "id": "T48",
+    "category": "strings_asserts",
+    "prompt": "Compute 8 squared, assert it equals 64, and print 'sq=64'.",
+    "reference": "let v = 8 * 8\nassert(v == 64, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=64\n"
+  },
+  {
+    "id": "T49",
+    "category": "strings_asserts",
+    "prompt": "Compute 9 squared, assert it equals 81, and print 'sq=81'.",
+    "reference": "let v = 9 * 9\nassert(v == 81, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=81\n"
+  },
+  {
+    "id": "T50",
+    "category": "strings_asserts",
+    "prompt": "Compute 10 squared, assert it equals 100, and print 'sq=100'.",
+    "reference": "let v = 10 * 10\nassert(v == 100, \"square\")\nprint(\"sq={v}\")\n",
+    "expected_stdout": "sq=100\n"
+  }
+]

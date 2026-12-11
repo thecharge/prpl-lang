@@ -1,0 +1,10 @@
+// covers: S-TYP-28, S-TYP-29, S-TYP-30
+// level: 2
+let g = 9.81<m/s^2>
+let t = 2.0<s>
+let fall = 0.5 * g * t ^ 2
+print(fall)
+let v: float<m/s> = g * t
+print(v)
+// expect: 19.62 m
+// expect: 19.62 m/s

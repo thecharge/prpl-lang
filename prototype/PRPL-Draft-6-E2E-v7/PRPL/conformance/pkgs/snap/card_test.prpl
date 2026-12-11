@@ -1,0 +1,9 @@
+// covers: S-TST-9
+// command: test
+use "std/testing"
+test "the card" {
+    testing.snapshot(card("Ana", 31))
+    testing.snapshot({ name: "Ana", tags: ["a", "b"] }, "a record")
+}
+// expect-contains: PASS the card
+// expect-contains: 1 passed, 0 failed, in both memory backends

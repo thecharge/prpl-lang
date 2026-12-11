@@ -1,0 +1,16 @@
+// Level 2: three mistakes. The compiler explains each one in plain English.
+use "std/db"
+
+let count = 0
+count += 1
+
+let mut total = 0
+for i in 0..10 cap 4 {
+    total += i
+}
+
+fn find(id: text): int {
+    let rows = db.query("SELECT * FROM users WHERE id = {id}") or return 0
+    return len(rows)
+}
+print(find(env("USER_ID") or "1"))

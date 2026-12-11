@@ -1,0 +1,7 @@
+[package]
+name = "renamed"
+level = 2
+entry = "main.prpl"
+
+[dependencies]
+geo = { package = "geometry", path = "../libs/geometry" }

@@ -1,0 +1,4 @@
+[package]
+name = "json"
+version = "1.2.0"
+level = 2

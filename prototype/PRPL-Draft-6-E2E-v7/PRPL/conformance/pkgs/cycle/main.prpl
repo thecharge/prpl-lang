@@ -1,0 +1,4 @@
+// covers: S-PKG-10
+use "cycle/a"
+print(a.f())
+// expect-error: E013

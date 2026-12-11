@@ -1,0 +1,16 @@
+// covers: S-TOOL-3, R-TOOL-2, S-EXE-3
+// level: 2
+// command: ast
+// args: --json
+use "std/http"
+fn fetch_len(url: text): int {
+    let mut tries = 0
+    tries += 1
+    let page = http.get(url) or return 0
+    return len(page.body)
+}
+// expect-contains: "name": "fetch_len"
+// expect-contains: "complexity": 2
+// expect-contains: "waits": true
+// expect-contains: "kind": "assign"
+// expect-contains: "call": "http.get"

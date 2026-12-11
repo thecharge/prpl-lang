@@ -1,0 +1,7 @@
+# PRPL snapshots for card_test.prpl. `prpl test --update` rewrites this file.
+
+== the card #1
+| Ana (31)
+
+== the card / a record
+| { name: "Ana", tags: ["a", "b"] }

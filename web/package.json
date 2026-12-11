@@ -1,0 +1,9 @@
+{
+  "name": "prpl-web-ide",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test_web.mjs"
+  }
+}

@@ -1,0 +1,15 @@
+// covers: S-ERR-10, S-DEC-2
+// level: 2
+@isolate
+fn risky(n: int): int or Fault {
+    assert(n > 0, "n must be positive")
+    return n
+}
+let a = risky(5) or 0
+let b = risky(-1)
+print(a)
+if b is Fault {
+    print("the fault became an error")
+}
+// expect: 5
+// expect: the fault became an error

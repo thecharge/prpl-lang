@@ -1,0 +1,22 @@
+// covers: S-TST-13
+// level: 2
+// command: mutate
+// args: --min 100
+fn clamp(n: int): int {
+    if n > 100 { // mutate: skip "at 100 both paths give 100"
+        return 100
+    }
+    return n
+}
+@mutate_skip("only prints a banner")
+fn banner() {
+    print("== shop ==")
+}
+test "clamp" {
+    assert(clamp(150) == 100)
+    assert(clamp(7) == 7)
+}
+// expect-contains: EXCLUDED tst_mutate_exclude.prpl:6: `>` became `>=` (at 100 both paths give 100)
+// expect-contains: EXCLUDED tst_mutate_exclude.prpl:6: `100` became `101` (at 100 both paths give 100)
+// expect-contains: EXCLUDED tst_mutate_exclude.prpl:13: the statement was removed (only prints a banner)
+// expect-contains: mutation score: 1 of 1 mutants killed (100.0%), 3 excluded with a reason

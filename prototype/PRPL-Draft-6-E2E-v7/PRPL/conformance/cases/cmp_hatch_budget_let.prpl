@@ -1,0 +1,21 @@
+// covers: S-CMP-5
+// level: 3
+@allow_mutation("one")
+fn a() {
+    let mut x = 1
+    x = 2
+}
+@allow_mutation("two")
+fn b() {
+    let mut x = 1
+    x = 2
+}
+@allow_mutation("three")
+fn c() {
+    let mut x = 1
+    x = 2
+}
+@allow_mutation("a counter for the whole file")
+let mut runs = 0
+runs += 1
+// expect-error: E019

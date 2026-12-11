@@ -1,0 +1,6 @@
+// covers: S-MEM-22
+// level: 2
+use "std/queue"
+let n = 0
+let r: Ring<int> = queue.ring(n)
+// expect-fault: F005

@@ -1,0 +1,10 @@
+// covers: S-CMP-1, S-CMP-4, S-VAL-6
+// level: 3
+fn total(xs: int[]): int {
+    let mut acc = 0
+    for x in xs {
+        acc += x
+    }
+    return acc
+}
+// expect-error: E018

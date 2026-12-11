@@ -1,0 +1,5 @@
+// covers: S-STR-3, S-CNF-5, S-CHK-1, S-CHK-3
+// level: 2
+let big = [1, 2, 3] |> filter(n => n * 2) |> collect()
+print(big)
+// expect-error: E005

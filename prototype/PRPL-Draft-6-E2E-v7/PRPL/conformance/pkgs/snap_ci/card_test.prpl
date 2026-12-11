@@ -1,0 +1,9 @@
+// covers: S-TST-9
+// command: test
+// args: --ci
+use "std/testing"
+test "a new snapshot" {
+    testing.snapshot("never saved")
+}
+// expect-contains: the snapshot "a new snapshot #1" is missing. Run prpl test without --ci to write it.
+// expect-exit: 1

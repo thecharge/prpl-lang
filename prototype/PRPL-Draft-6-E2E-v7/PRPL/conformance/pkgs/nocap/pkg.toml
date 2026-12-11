@@ -1,0 +1,4 @@
+[package]
+name = "nocap"
+level = 2
+entry = "main.prpl"

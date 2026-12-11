@@ -1,0 +1,3 @@
+// covers: S-SET-1
+print(1)
+// expect-error: E045

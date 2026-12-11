@@ -1,0 +1,13 @@
+// covers: S-L3-5, S-L3-6
+// level: 3
+use "std/gpu"
+@gpu
+@allow_mutation("the kernel writes its output buffer")
+fn saxpy(i: u32, a: f32, x: f32[], mut y: f32[]) {
+    y[i] = a * x[i] + y[i]
+}
+@allow_mutation("the output buffer")
+let mut y = [1.0, 1.0, 1.0]
+gpu.run(saxpy, 3, 2.0, [1.0, 2.0, 3.0], y)
+print(y)
+// expect: [3.0, 5.0, 7.0]

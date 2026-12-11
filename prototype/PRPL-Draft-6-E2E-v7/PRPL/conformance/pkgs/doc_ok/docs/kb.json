@@ -1,0 +1,22 @@
+{
+  "title": "Tiny Book",
+  "sections": {
+    "01-basics": "Basics"
+  },
+  "pages": [
+    {
+      "path": "01-basics/01-double",
+      "title": "Double a number",
+      "prose": "`double` gives two times its input.",
+      "recipe": "test \"double a number\" {\n    print(double(sample()))\n    assert(double(4) == 8)\n}",
+      "helpers": [
+        "fn sample(): int {\n    return 21\n}"
+      ],
+      "output": "42\n",
+      "test": "double a number",
+      "file": "book_test.prpl",
+      "line": 9,
+      "fingerprint": "eb450d64eb37"
+    }
+  ]
+}

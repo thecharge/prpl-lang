@@ -1,0 +1,29 @@
+name: Feature or RFC Proposal
+description: Propose a new capability, standard module, or compiler improvement.
+labels: ["rfc", "triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: Explain what gap this proposal solves and why PRPL needs it.
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: Proposed design
+      description: Show the exact syntax, package API, or CLI behavior. Keep one form per concept.
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Target PRPL level
+      options:
+        - "Level 1 (Script)"
+        - "Level 2 (App)"
+        - "Level 3 (System)"
+        - "Toolchain / Packaging"
+    validations:
+      required: true

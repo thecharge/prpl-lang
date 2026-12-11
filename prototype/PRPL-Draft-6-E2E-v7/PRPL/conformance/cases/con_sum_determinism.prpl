@@ -1,0 +1,13 @@
+// covers: S-CON-9, S-PER-3
+// level: 2
+let xs = for i in 0..20_000 cap auto {
+    yield 1.0 / float(i + 1)
+}
+let a = sum(xs)
+let ys = for i in 0..20_000 cap 1 {
+    yield 1.0 / float(i + 1)
+}
+print(a == sum(ys))
+print(a)
+// expect: true
+// expect: 10.480728217229293

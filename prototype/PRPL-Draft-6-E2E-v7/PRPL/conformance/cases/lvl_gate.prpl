@@ -1,0 +1,6 @@
+// covers: S-LVL-1, S-LVL-2, S-LVL-3, S-LVL-4
+enum Color {
+    Red
+    Blue
+}
+// expect-error: E030

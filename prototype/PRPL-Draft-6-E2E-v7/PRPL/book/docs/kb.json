@@ -1,0 +1,427 @@
+{
+  "title": "PRPL by Example",
+  "sections": {
+    "01-start": "Start here",
+    "02-values": "Values",
+    "03-choices": "Choices",
+    "04-loops": "Loops",
+    "05-errors": "When things fail",
+    "06-functions": "Functions",
+    "07-shop": "A small shop, tested",
+    "08-together": "Work at the same time",
+    "09-testing": "Tests that write the book"
+  },
+  "pages": [
+    {
+      "path": "01-start/01-hello",
+      "title": "Say hello",
+      "prose": "A program is a list of lines. PRPL runs them from top to bottom.\n`print` shows text on the screen.",
+      "recipe": "test \"say hello\" {\n    print(\"Hello, world\")\n}",
+      "helpers": [],
+      "output": "Hello, world\n",
+      "test": "say hello",
+      "file": "01_start_test.prpl",
+      "line": 5,
+      "fingerprint": "6a75bab49c77"
+    },
+    {
+      "path": "01-start/02-names",
+      "title": "Give a value a name",
+      "prose": "`let` gives a value a name. Put the name in braces to use it inside text.\nA name made with `let` never changes.",
+      "recipe": "test \"give a value a name\" {\n    let name = \"Ana\"\n    let age = 31\n    print(\"{name} is {age} years old\")\n    assert(age == 31)\n}",
+      "helpers": [],
+      "output": "Ana is 31 years old\n",
+      "test": "give a value a name",
+      "file": "01_start_test.prpl",
+      "line": 13,
+      "fingerprint": "b12d13b74150"
+    },
+    {
+      "path": "01-start/03-change",
+      "title": "Change a value",
+      "prose": "Add `mut` when a value must change. `+=` adds to the value.\nWithout `mut`, the change is an error.",
+      "recipe": "test \"change a value\" {\n    let mut count = 0\n    count += 1\n    count += 1\n    print(\"count is {count}\")\n    assert(count == 2)\n}",
+      "helpers": [],
+      "output": "count is 2\n",
+      "test": "change a value",
+      "file": "01_start_test.prpl",
+      "line": 24,
+      "fingerprint": "14ccdcf61cf1"
+    },
+    {
+      "path": "02-values/01-numbers",
+      "title": "Whole numbers and decimals",
+      "prose": "An `int` is a whole number. A `float` has a decimal point.\nUse `div` to divide whole numbers. `/` is for decimals only.",
+      "recipe": "test \"whole numbers and decimals\" {\n    let apples = 7\n    let people = 2\n    print(div(apples, people))\n    print(apples % people)\n    print(7.0 / 2.0)\n    print(2.0 ^ 3)\n    assert(div(apples, people) == 3)\n}",
+      "helpers": [],
+      "output": "3\n1\n3.5\n8.0\n",
+      "test": "whole numbers and decimals",
+      "file": "02_values_test.prpl",
+      "line": 5,
+      "fingerprint": "501a41960cc9"
+    },
+    {
+      "path": "02-values/02-lists",
+      "title": "Lists",
+      "prose": "A list holds values in order. The first value has index 0.\n`len` counts the values. A slice like `[1:3]` takes a part.",
+      "recipe": "test \"lists\" {\n    let colors = [\"red\", \"green\", \"blue\", \"gray\"]\n    print(len(colors))\n    print(colors[0])\n    print(colors[1:3])\n    assert(colors[3] == \"gray\")\n}",
+      "helpers": [],
+      "output": "4\nred\n[\"green\", \"blue\"]\n",
+      "test": "lists",
+      "file": "02_values_test.prpl",
+      "line": 19,
+      "fingerprint": "5132867e97ae"
+    },
+    {
+      "path": "02-values/03-records",
+      "title": "Records",
+      "prose": "A record groups named values. Use a dot to read one value.\nBraces on the left side take values out by name.",
+      "recipe": "test \"records\" {\n    let ana = { name: \"Ana\", age: 31 }\n    print(ana.name)\n    let { name, age } = ana\n    print(\"{name}, {age}\")\n    assert(age == 31)\n}",
+      "helpers": [],
+      "output": "Ana\nAna, 31\n",
+      "test": "records",
+      "file": "02_values_test.prpl",
+      "line": 31,
+      "fingerprint": "27db20fff149"
+    },
+    {
+      "path": "02-values/04-spread",
+      "title": "Copy with changes",
+      "prose": "Three dots copy every value into a new record or list.\nThen you can change some values. The old record stays the same.",
+      "recipe": "test \"copy with changes\" {\n    let ana = { name: \"Ana\", age: 31 }\n    let older = { ...ana, age: ana.age + 1 }\n    let more = [...[1, 2], 3]\n    print(older)\n    print(ana)\n    print(more)\n    assert(ana.age == 31)\n}",
+      "helpers": [],
+      "output": "{ name: \"Ana\", age: 32 }\n{ name: \"Ana\", age: 31 }\n[1, 2, 3]\n",
+      "test": "copy with changes",
+      "file": "02_values_test.prpl",
+      "line": 43,
+      "fingerprint": "46196622c8c4"
+    },
+    {
+      "path": "03-choices/01-if",
+      "title": "Choose with if",
+      "prose": "`if` runs a block only when the test is true.\n`else if` and `else` give other paths. Only one path runs.",
+      "recipe": "test \"choose with if\" {\n    for temp in [5, 18, 30] {\n        if temp > 25 {\n            print(\"{temp}: hot\")\n        } else if temp > 15 {\n            print(\"{temp}: warm\")\n        } else {\n            print(\"{temp}: cold\")\n        }\n    }\n}",
+      "helpers": [],
+      "output": "5: cold\n18: warm\n30: hot\n",
+      "test": "choose with if",
+      "file": "03_choices_test.prpl",
+      "line": 5,
+      "fingerprint": "4721a3934c11"
+    },
+    {
+      "path": "03-choices/02-is",
+      "title": "Ask what a value is",
+      "prose": "An `enum` lists the kinds a value can be. `is` asks which kind it is.\n`is` also takes out the values inside.",
+      "recipe": "test \"ask what a value is\" {\n    let d = Discount.Percent(10)\n    if d is Discount.Percent(p) {\n        print(\"{p} percent off\")\n    }\n    assert(apply(1_000, d) == 900)\n}",
+      "helpers": [],
+      "output": "10 percent off\n",
+      "test": "ask what a value is",
+      "file": "03_choices_test.prpl",
+      "line": 21,
+      "fingerprint": "757983817aea"
+    },
+    {
+      "path": "04-loops/01-each",
+      "title": "Do something for each value",
+      "prose": "`for` is the only loop. This form runs once for each value in a list.",
+      "recipe": "test \"do something for each value\" {\n    for fruit in [\"apple\", \"pear\"] {\n        print(\"I like {fruit}\")\n    }\n}",
+      "helpers": [],
+      "output": "I like apple\nI like pear\n",
+      "test": "do something for each value",
+      "file": "04_loops_test.prpl",
+      "line": 4,
+      "fingerprint": "d30111a25a7f"
+    },
+    {
+      "path": "04-loops/02-count",
+      "title": "Count",
+      "prose": "`0..3` means 0, 1, and 2. The last number is not part of it.",
+      "recipe": "test \"count\" {\n    let mut total = 0\n    for i in 0..3 {\n        print(i)\n        total += i\n    }\n    assert(total == 3)\n}",
+      "helpers": [],
+      "output": "0\n1\n2\n",
+      "test": "count",
+      "file": "04_loops_test.prpl",
+      "line": 13,
+      "fingerprint": "6e3c4198b01d"
+    },
+    {
+      "path": "04-loops/03-while",
+      "title": "Repeat while a test is true",
+      "prose": "Put a test after `for` to repeat while it is true.\nPlain `for` with no test repeats until `stop`.",
+      "recipe": "test \"repeat while a test is true\" {\n    let mut n = 1\n    for n < 100 {\n        n = n * 3\n    }\n    print(n)\n    assert(n == 243)\n}",
+      "helpers": [],
+      "output": "243\n",
+      "test": "repeat while a test is true",
+      "file": "04_loops_test.prpl",
+      "line": 26,
+      "fingerprint": "55d52007eeb8"
+    },
+    {
+      "path": "04-loops/04-skip-stop",
+      "title": "Skip a value or stop the loop",
+      "prose": "`skip` goes to the next value. `stop` ends the loop.",
+      "recipe": "test \"skip a value or stop the loop\" {\n    for n in 1..10 {\n        if n % 2 == 0 {\n            skip\n        }\n        if n > 6 {\n            stop\n        }\n        print(n)\n    }\n}",
+      "helpers": [],
+      "output": "1\n3\n5\n",
+      "test": "skip a value or stop the loop",
+      "file": "04_loops_test.prpl",
+      "line": 38,
+      "fingerprint": "38466d8dc09b"
+    },
+    {
+      "path": "04-loops/05-collect",
+      "title": "Make a list with a loop",
+      "prose": "A loop can give a list. Each `yield` adds one value to it.",
+      "recipe": "test \"make a list with a loop\" {\n    let squares = for n in 1..5 {\n        yield n * n\n    }\n    print(squares)\n    assert(len(squares) == 4)\n}",
+      "helpers": [],
+      "output": "[1, 4, 9, 16]\n",
+      "test": "make a list with a loop",
+      "file": "04_loops_test.prpl",
+      "line": 53,
+      "fingerprint": "bc5b7166bf60"
+    },
+    {
+      "path": "05-errors/01-backup",
+      "title": "Use a backup value",
+      "prose": "`as` turns text into a number. It can fail.\n`or` gives the value to use when it fails.",
+      "recipe": "test \"use a backup value\" {\n    let good = \"42\" as int or 0\n    let bad = \"forty\" as int or 0\n    print(good)\n    print(bad)\n    assert(bad == 0)\n}",
+      "helpers": [],
+      "output": "42\n0\n",
+      "test": "use a backup value",
+      "file": "05_errors_test.prpl",
+      "line": 5,
+      "fingerprint": "c444cd6a2cb4"
+    },
+    {
+      "path": "05-errors/02-own-errors",
+      "title": "Say what went wrong",
+      "prose": "A function can return a value or an error. Write the two types with `or` between them.\nThe caller uses `is` to see which one came back.",
+      "recipe": "test \"say what went wrong\" {\n    for word in [\"7\", \"seven\", \"-3\"] {\n        let r = parse_count(word)\n        if r is CountError.NotANumber(w) {\n            print(\"{w} is not a number\")\n        } else if r is CountError.BelowZero(n) {\n            print(\"{n} is below zero\")\n        } else {\n            print(\"count is {r}\")\n        }\n    }\n}",
+      "helpers": [
+        "enum CountError {\n    NotANumber(text)\n    BelowZero(int)\n}",
+        "fn parse_count(word: text): int or CountError {\n    let n = word as int or return CountError.NotANumber(word)\n    if n < 0 {\n        return CountError.BelowZero(n)\n    }\n    return n\n}"
+      ],
+      "output": "count is 7\nseven is not a number\n-3 is below zero\n",
+      "test": "say what went wrong",
+      "file": "05_errors_test.prpl",
+      "line": 17,
+      "fingerprint": "68eba6d384c2"
+    },
+    {
+      "path": "05-errors/03-limits",
+      "title": "Limits on values",
+      "prose": "A type can set limits, like `int(0, 150)`. Data that breaks a limit gives an error.\nThe error message is yours.",
+      "recipe": "test \"limits on values\" {\n    let ok = \"\\{\\\"name\\\": \\\"Tea\\\", \\\"cents\\\": 250, \\\"count\\\": 2}\" as Item or exit \"bad\"\n    print(money(line_total(ok)))\n    let bad = \"\\{\\\"name\\\": \\\"\\\", \\\"cents\\\": 250, \\\"count\\\": 2}\" as Item\n    if bad is ValidationError {\n        print(bad.message)\n    }\n}",
+      "helpers": [],
+      "output": "5.00\nA name has 1 to 40 letters\n",
+      "test": "limits on values",
+      "file": "05_errors_test.prpl",
+      "line": 47,
+      "fingerprint": "9011ca683907"
+    },
+    {
+      "path": "06-functions/01-fn",
+      "title": "Make a function",
+      "prose": "`fn` makes a function. Give each input a type. The type after `:` is the result.",
+      "recipe": "test \"make a function\" {\n    print(area(3, 4))\n    assert(area(2, 5) == 10)\n}",
+      "helpers": [
+        "fn area(width: int, height: int): int {\n    return width * height\n}"
+      ],
+      "output": "12\n",
+      "test": "make a function",
+      "file": "06_functions_test.prpl",
+      "line": 4,
+      "fingerprint": "639d57d0f2ab"
+    },
+    {
+      "path": "06-functions/02-pipes",
+      "title": "Small functions and pipes",
+      "prose": "`x => x * 2` is a small function with no name.\n`|>` passes a value to the next step. Read it as \"then\".",
+      "recipe": "test \"small functions and pipes\" {\n    let big = [3, 8, 1, 9]\n        |> filter(n => n > 2)\n        |> map(n => n * 10)\n        |> collect()\n    print(big)\n    assert(len(big) == 3)\n}",
+      "helpers": [],
+      "output": "[30, 80, 90]\n",
+      "test": "small functions and pipes",
+      "file": "06_functions_test.prpl",
+      "line": 17,
+      "fingerprint": "b999db905076"
+    },
+    {
+      "path": "06-functions/03-generators",
+      "title": "Values on demand",
+      "prose": "A function with `yield` makes values one at a time.\n`take` asks for only as many as it needs. So the list can be endless.",
+      "recipe": "test \"values on demand\" {\n    let first = naturals() |> take(4) |> collect()\n    print(first)\n}",
+      "helpers": [
+        "fn naturals(): yield int {\n    let mut n = 0\n    for {\n        yield n\n        n += 1\n    }\n}"
+      ],
+      "output": "[0, 1, 2, 3]\n",
+      "test": "values on demand",
+      "file": "06_functions_test.prpl",
+      "line": 30,
+      "fingerprint": "026f1e83b9c0"
+    },
+    {
+      "path": "06-functions/04-decorators",
+      "title": "Wrap a function",
+      "prose": "A decorator wraps a function in another function.\nMark it with `@decorator`. Then put `@name` above any function.",
+      "recipe": "test \"wrap a function\" {\n    print(five())\n    assert(five() == 10)\n}",
+      "helpers": [
+        "@decorator\nfn twice(f: fn(): int): fn(): int {\n    return () => f() + f()\n}",
+        "@twice\n@idempotent\nfn five(): int {\n    return 5\n}"
+      ],
+      "output": "10\n",
+      "test": "wrap a function",
+      "file": "06_functions_test.prpl",
+      "line": 47,
+      "fingerprint": "a988549ff6b1"
+    },
+    {
+      "path": "07-shop/01-factories",
+      "title": "Build test data with a factory",
+      "prose": "A factory makes valid test data. `{ ...any(), name: \"Tea\" }` makes a random valid Item, then sets the name.\nThe test fixes only the fields it checks. It runs 100 times with other random values.",
+      "recipe": "test \"build test data with a factory\" {\n    let tea: Item = { ...any(), name: \"Tea\", cents: 250, count: 2 }\n    let cake: Item = { ...any(), cents: 400, count: 1 }\n    assert(cart_total([tea, cake]) == 900)\n}",
+      "helpers": [],
+      "output": "",
+      "test": "build test data with a factory",
+      "file": "07_shop_test.prpl",
+      "line": 7,
+      "fingerprint": "3a74ff1997f7"
+    },
+    {
+      "path": "07-shop/02-cases",
+      "title": "One recipe, many cases",
+      "prose": "`test \"...\" for c in cases` runs the body once per case. Each case is its own test, with its own name.\nOne failing case does not hide the others. The name of each case comes from its fields.",
+      "recipe": "test \"apply {c.label}\" for c in discount_cases() {\n    let got = apply(c.total, c.discount)\n    print(\"{money(c.total)} with {c.label} is {money(got)}\")\n    assert(got == c.want)\n}",
+      "helpers": [],
+      "output": "\u2500\u2500 apply nothing\n10.00 with nothing is 10.00\n\u2500\u2500 apply 25 percent\n10.00 with 25 percent is 7.50\n\u2500\u2500 apply 3.00 off\n10.00 with 3.00 off is 7.00\n\u2500\u2500 apply 10.00 off\n10.00 with 10.00 off is 0.00\n\u2500\u2500 apply 5.00 off a small total\n2.00 with 5.00 off a small total is 0.00\n\u2500\u2500 apply 0 percent\n2.05 with 0 percent is 2.05\n",
+      "test": "apply {c.label}",
+      "file": "07_shop_test.prpl",
+      "line": 17,
+      "fingerprint": "1d520989e2aa"
+    },
+    {
+      "path": "07-shop/03-any",
+      "title": "A rule that holds for every value",
+      "prose": "`any()` picks random values inside the limits. The test runs 100 times.\nHere the rule is: a discount never gives a total below zero.",
+      "recipe": "test \"a rule that holds for every value\" {\n    let total: int(0, 100_000) = any()\n    let off: int(0, 200_000) = any()\n    let pct: int(0, 100) = any()\n    assert(apply(total, Discount.Off(off)) >= 0)\n    assert(apply(total, Discount.Percent(pct)) >= 0)\n    assert(apply(total, Discount.Percent(pct)) <= total)\n}",
+      "helpers": [],
+      "output": "",
+      "test": "a rule that holds for every value",
+      "file": "07_shop_test.prpl",
+      "line": 38,
+      "fingerprint": "dcfd8b5f4b92"
+    },
+    {
+      "path": "07-shop/04-money",
+      "title": "Show money as text",
+      "prose": "`money` writes cents as a price with two digits after the point.\nThe cases 10 and 123456 were added after `prpl mutate` found gaps.",
+      "recipe": "test \"money({c.cents}) is {c.want}\" for c in money_cases() {\n    assert(money(c.cents) == c.want)\n}",
+      "helpers": [],
+      "output": "\u2500\u2500 money(5) is 0.05\n\u2500\u2500 money(10) is 0.10\n\u2500\u2500 money(50) is 0.50\n\u2500\u2500 money(1234) is 12.34\n\u2500\u2500 money(123456) is 1234.56\n",
+      "test": "money({c.cents}) is {c.want}",
+      "file": "07_shop_test.prpl",
+      "line": 51,
+      "fingerprint": "545c2962b849"
+    },
+    {
+      "path": "07-shop/05-snapshots",
+      "title": "Check a whole text with a snapshot",
+      "prose": "`testing.snapshot(value)` saves the value the first time. Later runs compare it and show a diff.\n`prpl test --update` saves a new snapshot when a change is right. `--ci` fails when one is missing.",
+      "recipe": "test \"the receipt layout\" {\n    let text = receipt(demo_cart(), Discount.Percent(10))\n    print(text)\n    testing.snapshot(text)\n}",
+      "helpers": [],
+      "output": "Tea x2 5.00\nCake x1 4.00\ntotal 8.10\n",
+      "test": "the receipt layout",
+      "file": "07_shop_test.prpl",
+      "line": 69,
+      "fingerprint": "cce6b8b2751c"
+    },
+    {
+      "path": "07-shop/06-mocks",
+      "title": "Replace the network with a mock",
+      "prose": "`testing.mock(url, body)` gives a fixed answer to `http.get` in this test only.\nSo this stays a unit test. A unit test that reaches the real network fails.",
+      "recipe": "test \"convert to dollars with a price feed\" {\n    testing.mock(\"https://prices.test/usd\", \"1.10\")\n    let usd = in_usd(1_000, \"https://prices.test/usd\") or exit \"no exchange rate\"\n    print(usd)\n    assert(usd == 1_100)\n    testing.mock_down(\"https://prices.test/down\")\n    let failed = in_usd(1_000, \"https://prices.test/down\")\n    assert(failed is ShopError)\n}",
+      "helpers": [],
+      "output": "1100\n",
+      "test": "convert to dollars with a price feed",
+      "file": "07_shop_test.prpl",
+      "line": 79,
+      "fingerprint": "e47f410e2735"
+    },
+    {
+      "path": "07-shop/07-integration",
+      "title": "An integration test with real files",
+      "prose": "`@integration` marks a test that uses real files or services. `testing.tempdir()` gives a new empty folder.\nThe folder is deleted when the test ends.",
+      "recipe": "@integration\ntest \"load a cart from a file\" {\n    let dir = testing.tempdir()\n    write(\"{dir}/cart.json\", \"[\\{\\\"name\\\": \\\"Tea\\\", \\\"cents\\\": 250, \\\"count\\\": 2}]\") or exit \"cannot write\"\n    let cart = load_cart(\"{dir}/cart.json\") or exit \"cannot load\"\n    print(money(cart_total(cart)))\n    assert(len(cart) == 1)\n    let missing = load_cart(\"{dir}/nothing.json\")\n    assert(missing is ShopError)\n}",
+      "helpers": [],
+      "output": "5.00\n",
+      "test": "load a cart from a file",
+      "file": "07_shop_test.prpl",
+      "line": 94,
+      "fingerprint": "1a470ec95c22"
+    },
+    {
+      "path": "07-shop/08-e2e",
+      "title": "An end-to-end test runs the program",
+      "prose": "`@e2e` marks a test that runs the whole program, as a user does. `testing.run` gives the exit code and the output.",
+      "recipe": "@e2e\ntest \"the program prints a receipt\" {\n    let r = testing.run(\"main.prpl\", { args: [\"--cart\", \"demo\"] })\n    assert(r.exit == 0)\n    testing.snapshot(r.stdout)\n    let wrong = testing.run(\"main.prpl\", { args: [\"--oops\"] })\n    assert(wrong.exit == 1)\n    let extra = testing.run(\"main.prpl\", { args: [\"--cart\", \"demo\", \"more\"] })\n    assert(extra.exit == 1, \"prpl mutate found that no test gave an extra argument\")\n}",
+      "helpers": [],
+      "output": "",
+      "test": "the program prints a receipt",
+      "file": "07_shop_test.prpl",
+      "line": 108,
+      "fingerprint": "49a1bf37c81a"
+    },
+    {
+      "path": "08-together/01-cap",
+      "title": "Run rounds at the same time",
+      "prose": "`cap 3` lets up to three rounds of the loop run at once.\nThe list keeps the order of the rounds, even when some finish early.",
+      "recipe": "test \"run rounds at the same time\" {\n    let squares = for i in 0..6 cap 3 {\n        sleep(60 - i * 10)\n        yield i * i\n    }\n    print(squares)\n    assert(squares == [0, 1, 4, 9, 16, 25])\n}",
+      "helpers": [],
+      "output": "[0, 1, 4, 9, 16, 25]\n",
+      "test": "run rounds at the same time",
+      "file": "08_together_test.prpl",
+      "line": 8,
+      "fingerprint": "2f9fa8565251"
+    },
+    {
+      "path": "08-together/02-memory-limits",
+      "title": "Give a task a memory limit",
+      "prose": "`mem.limit(bytes, f)` runs `f` inside a memory boundary. It gives the value of `f`, or `MemoryError.Full`.\nWhen memory runs out, the boundary frees its memory at once. Then the program goes on.\nIn zero-storage mode, every loop with `cap` must run inside such a boundary.",
+      "recipe": "test \"give a task a memory limit\" {\n    let fits = mem.limit(10_000, () => len(numbers(10))) or -1\n    print(fits)\n    let too_big = mem.limit(1_000, () => len(numbers(500)))\n    if too_big is MemoryError.Full(needed, limit) {\n        print(\"needed {needed} more bytes, but the limit is {limit}\")\n    }\n    assert(fits == 10)\n}",
+      "helpers": [
+        "fn numbers(n: int): int[] {\n    let xs = for i in 0..n {\n        yield i\n    }\n    return xs\n}"
+      ],
+      "output": "10\nneeded 4016 more bytes, but the limit is 1000\n",
+      "test": "give a task a memory limit",
+      "file": "08_together_test.prpl",
+      "line": 22,
+      "fingerprint": "fd2007344e0e"
+    },
+    {
+      "path": "08-together/03-ring-queue",
+      "title": "Keep the last values in a ring",
+      "prose": "A ring queue has a fixed number of slots. When it is full, a new value takes the place of the oldest one.\nEach slot is paid for once. A loop that pushes a million values uses the same memory as one that pushes three.\nA ring holds values of one fixed size: numbers, bool, or records of them.",
+      "recipe": "test \"keep the last values in a ring\" {\n    let recent: Ring<Reading> = queue.ring(3)\n    for i in 0..10 {\n        queue.push(recent, { minute: i, celsius: 20.0 + float(i) })\n    }\n    let last = queue.items(recent) |> map(r => r.minute) |> collect()\n    print(last)\n    assert(last == [7, 8, 9])\n    let fits = mem.limit(2_000, () => count_in_ring(100_000)) or -1\n    print(fits)\n    assert(fits == 3)\n}",
+      "helpers": [
+        "type Reading = { minute: int, celsius: float }",
+        "fn count_in_ring(n: int): int {\n    let r: Ring<Reading> = queue.ring(3)\n    for i in 0..n {\n        queue.push(r, { minute: i, celsius: 0.0 })\n    }\n    return queue.len(r)\n}"
+      ],
+      "output": "[7, 8, 9]\n3\n",
+      "test": "keep the last values in a ring",
+      "file": "08_together_test.prpl",
+      "line": 44,
+      "fingerprint": "9aac8c16c272"
+    },
+    {
+      "path": "09-testing/01-pages",
+      "title": "How this book is made",
+      "prose": "Each page of this book is a test. `@doc` gives the page its place.\nThe `///` lines above the test become the text of the page.\n`prpl doc` runs every test first. If one fails, it writes no pages.\nSo the code and output on every page are real.",
+      "recipe": "test \"how this book is made\" {\n    let pages_need_passing_tests = true\n    print(pages_need_passing_tests)\n    assert(pages_need_passing_tests)\n}",
+      "helpers": [],
+      "output": "true\n",
+      "test": "how this book is made",
+      "file": "09_testing_test.prpl",
+      "line": 7,
+      "fingerprint": "5462e72aa529"
+    }
+  ]
+}

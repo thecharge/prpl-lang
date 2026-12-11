@@ -1,0 +1,8 @@
+[package]
+name = "mutate_toml"
+level = 2
+
+[[mutation.exclude]]
+file = "lib.prpl"
+line = 2
+reason = "the log line has no effect on results"

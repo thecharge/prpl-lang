@@ -1,0 +1,11 @@
+// covers: S-TYP-13, S-CNF-5, S-CHK-1, S-CHK-3, S-CHK-5
+// level: 2
+fn first<T>(xs: T[]): T {
+    return xs[0]
+}
+fn never_called() {
+    let n: int = first(["a"])
+    print(n)
+}
+print(1)
+// expect-error: E005

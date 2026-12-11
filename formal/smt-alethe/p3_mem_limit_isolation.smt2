@@ -1,0 +1,15 @@
+; Theorem P3: Bounded mem.limit Isolation (expect: unsat)
+; expect: unsat
+(set-logic QF_LIA)
+(declare-const used Int)
+(declare-const req Int)
+(declare-const limit Int)
+(declare-const granted Bool)
+(assert (>= used 0))
+(assert (>= req 0))
+(assert (>= limit 0))
+(assert (= granted (<= (+ used req) limit)))
+; Negated goal: allocation granted while exceeding limit.
+(assert granted)
+(assert (> (+ used req) limit))
+(check-sat)

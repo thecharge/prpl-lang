@@ -1,0 +1,21 @@
+// covers: S-FN-4, S-FN-5, S-CHK-6
+// level: 2
+type Circle = { r: float }
+type Square = { side: float }
+fn area(c: Circle): float {
+    return 3.0 * c.r ^ 2
+}
+fn area(s: Square): float {
+    return s.side ^ 2
+}
+fn total_area<T>(items: T[]): float {
+    return items |> map(x => area(x)) |> sum()
+}
+let c: Circle = { r: 1.0 }
+let s: Square = { side: 2.0 }
+print(area(c))
+print(area(s))
+print(total_area([c, c]))
+// expect: 3.0
+// expect: 4.0
+// expect: 6.0

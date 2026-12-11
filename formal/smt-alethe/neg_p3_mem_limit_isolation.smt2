@@ -1,0 +1,13 @@
+; Negative control for P3: within-budget allocation IS granted (expect: sat)
+; expect: sat
+(set-logic QF_LIA)
+(declare-const used Int)
+(declare-const req Int)
+(declare-const limit Int)
+(declare-const granted Bool)
+(assert (= used 10))
+(assert (= req 5))
+(assert (= limit 20))
+(assert (= granted (<= (+ used req) limit)))
+(assert granted)
+(check-sat)

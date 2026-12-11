@@ -1,0 +1,28 @@
+// covers: S-CTL-1, S-CTL-2, S-CTL-3, S-CTL-4, S-CTL-5, S-CTL-6
+// level: 2
+enum Shape {
+    Circle(float)
+    Rect(float, float)
+}
+fn area(s: Shape): float {
+    if s is Shape.Circle(r) {
+        return 3.0 * r ^ 2
+    }
+    if s is Shape.Rect(w, h) {
+        return w * h
+    }
+}
+fn describe(id: int | text): text {
+    if id is int {
+        return "number {id}"
+    }
+    return "name {id}"
+}
+print(area(Shape.Circle(1.0)))
+print(area(Shape.Rect(2.0, 3.0)))
+print(describe(7))
+print(describe("x7"))
+// expect: 3.0
+// expect: 6.0
+// expect: number 7
+// expect: name x7

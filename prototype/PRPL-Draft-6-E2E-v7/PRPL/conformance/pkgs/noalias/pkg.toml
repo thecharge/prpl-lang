@@ -1,0 +1,4 @@
+[package]
+name = "noalias"
+level = 2
+entry = "main.prpl"

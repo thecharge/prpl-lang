@@ -1,0 +1,3 @@
+[telemetry]
+mode = "stream"
+endpoint = "stderr"

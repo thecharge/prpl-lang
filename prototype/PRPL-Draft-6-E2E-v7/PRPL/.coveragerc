@@ -1,0 +1,9 @@
+[run]
+source = ${PRPL_ROOT}/vm/prplvm
+parallel = True
+concurrency = thread
+data_file = ${PRPL_ROOT}/quality/.coverage
+
+[report]
+show_missing = False
+skip_covered = False

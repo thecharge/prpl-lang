@@ -1,0 +1,8 @@
+// covers: S-L3-4
+// level: 3
+@allow_unsafe("hash bytes with the C zlib library")
+extern fn crc32(seed: u32, data: u8[], size: usize): u32
+
+let data = [104, 105]
+print(crc32(0, data, 2))
+// expect: 3633523372

@@ -1,0 +1,4 @@
+// covers: S-PKG-3
+use "private/calc"
+print(calc.secret())
+// expect-error: E002

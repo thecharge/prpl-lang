@@ -1,0 +1,9 @@
+// covers: S-ERR-5, S-CNF-5, S-CHK-1, S-CHK-3
+// level: 2
+use "std/http"
+fn status(url: text): int {
+    let r = http.get(url)
+    return r.status
+}
+print(status("https://example.test"))
+// expect-error: E006

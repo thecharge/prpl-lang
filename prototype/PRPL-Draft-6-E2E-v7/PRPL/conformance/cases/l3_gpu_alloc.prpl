@@ -1,0 +1,7 @@
+// covers: S-L3-5
+// level: 3
+@gpu
+fn bad(i: u32) {
+    let tmp = [1, 2, 3]
+}
+// expect-error: E022

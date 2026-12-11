@@ -1,0 +1,21 @@
+// covers: S-TYP-17, S-TYP-18, S-TYP-19, S-TYP-22, S-TYP-24, S-TYP-8
+// level: 2
+type Signup = {
+    name: text(1, 5, "Name must have 1 to 5 letters")
+    age: int(13, _)
+}
+let ok = "\{\"name\": \"Ada\", \"age\": 36}" as Signup or exit "bad"
+print(ok)
+let bad = "\{\"name\": \"Bartholomew\", \"age\": 36}" as Signup
+if bad is ValidationError {
+    print(bad.message)
+    print(bad.path)
+}
+let young = "\{\"name\": \"Bo\", \"age\": 9}" as Signup
+if young is ValidationError {
+    print(young.message)
+}
+// expect: { name: "Ada", age: 36 }
+// expect: Name must have 1 to 5 letters
+// expect: name
+// expect: must be from 13 to any

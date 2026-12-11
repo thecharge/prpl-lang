@@ -1,0 +1,17 @@
+// covers: S-KB-1, S-KB-5
+// command: doc
+// expect-error: E038
+
+/// # First
+/// One page.
+@doc("01-basics/01-first")
+test "first" {
+    assert(true)
+}
+
+/// # Second
+/// Another page with the same number.
+@doc("01-basics/01-second")
+test "second" {
+    assert(true)
+}

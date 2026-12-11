@@ -1,0 +1,17 @@
+// covers: S-MEM-1, S-MEM-2, S-MEM-3, S-MEM-4, S-MEM-7, S-MEM-9, S-MEM-10
+// level: 2
+// command: profile
+// args: --quiet
+fn make_rows(n: int): int {
+    let rows = for i in 0..n {
+        yield { id: i, name: "row {i}" }
+    }
+    return len(rows)
+}
+let mut total = 0
+for k in 0..50 {
+    total += make_rows(100)
+}
+print(total)
+// expect-contains: region peak: tree backend
+// expect-contains: fn make_rows: 50 calls

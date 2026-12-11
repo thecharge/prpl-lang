@@ -1,0 +1,5 @@
+[[package]]
+identity = "geometry"
+version = "1.2.0"
+source = "../libs/geometry"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"

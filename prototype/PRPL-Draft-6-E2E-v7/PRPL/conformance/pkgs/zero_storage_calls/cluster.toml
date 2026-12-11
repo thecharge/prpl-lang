@@ -1,0 +1,3 @@
+[memory]
+spill = "none"
+budget = "8KB"

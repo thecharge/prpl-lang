@@ -1,0 +1,6 @@
+// covers: S-MEM-20, S-CNF-5
+let xs = for i in 0..3 cap 2 {
+    yield i
+}
+print(xs)
+// expect-error: E046

@@ -1,0 +1,14 @@
+// covers: S-TST-13
+// level: 2
+// command: mutate
+fn clamp(n: int): int {
+    if n > 100 { // mutate: skip
+        return 100
+    }
+    return n
+}
+test "clamp" {
+    assert(clamp(150) == 100)
+}
+// expect-contains: E044: tst_mutate_no_reason.prpl:5: a mutate skip needs a reason
+// expect-exit: 1

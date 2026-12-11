@@ -1,0 +1,26 @@
+// covers: S-CTL-7, S-CTL-8, S-CTL-9
+for i in 0..3 {
+    print("count {i}")
+}
+let mut n = 0
+for n < 2 {
+    n += 1
+}
+print("n is {n}")
+let mut k = 0
+for {
+    k += 1
+    if k == 2 {
+        skip
+    }
+    if k > 3 {
+        stop
+    }
+    print("k is {k}")
+}
+// expect: count 0
+// expect: count 1
+// expect: count 2
+// expect: n is 2
+// expect: k is 1
+// expect: k is 3

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>02 Typed Ssa Pir — PRPL</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="../index.html">Home</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../internals/index.html">Internals Book</a>
+      <a href="../README.html">Quick Start</a>
+      <a href="../ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+<h1>Internals 2: Typed SSA PIR</h1>
+<p>Checked programs lower into an arena-backed SSA representation called PIR.</p>
+<p>PIR tags each function as <code>Sync</code> or <code>MayWait</code> before code generation.</p>
+<pre><code class="lang-prpl">test &quot;Typed SSA PIR&quot; {
+    let a = 6
+    let b = 7
+    let product = a * b
+    assert(product == 42, &quot;ssa constant folding matches runtime&quot;)
+    print(&quot;pir result = {product}&quot;)
+}</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">pir result = 42</code></pre>
+<p>Verified test: <code>Typed SSA PIR</code> (<code>75892c5966dd</code>).</p>
+  </main>
+</body>
+</html>

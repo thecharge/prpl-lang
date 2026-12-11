@@ -1,0 +1,4 @@
+// covers: S-VAL-1, S-VAL-3, S-DIA-1
+let count = 0
+count += 1
+// expect-error: E003

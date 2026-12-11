@@ -1,0 +1,4 @@
+// covers: S-PKG-4
+use "entryonly/lib"
+print(lib.f())
+// expect-error: E034

@@ -1,0 +1,10 @@
+// covers: S-MEM-23
+// level: 2
+// command: check
+type State = { x: float, v: float }
+let mut s: State = { x: 1.0, v: 0.0 }
+for i in 0..3 {
+    s = { x: s.x + s.v, v: s.v - 0.5 }
+}
+print(s.x)
+// expect-contains: W003: each round of this loop keeps a new value of s in memory (line 7)

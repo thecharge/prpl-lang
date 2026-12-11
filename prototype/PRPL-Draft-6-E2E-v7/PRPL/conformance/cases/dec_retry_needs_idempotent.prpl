@@ -1,0 +1,17 @@
+// covers: S-DEC-7
+// level: 2
+@decorator
+fn retry(times: int, f: fn(): int): fn(): int {
+    return () => {
+        let mut r = f()
+        for i in 1..times {
+            r = f()
+        }
+        return r
+    }
+}
+@retry(3)
+fn charge(): int {
+    return 1
+}
+// expect-error: E021

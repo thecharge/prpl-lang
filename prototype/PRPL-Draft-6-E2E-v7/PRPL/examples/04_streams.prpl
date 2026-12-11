@@ -1,0 +1,22 @@
+// Level 2: a lazy generator. It makes only the values that the pipeline pulls.
+fn primes(): yield int {
+    let mut n = 2
+    for {
+        let mut d = 2
+        let mut prime = true
+        for d * d <= n {
+            if n % d == 0 {
+                prime = false
+                stop
+            }
+            d += 1
+        }
+        if prime {
+            yield n
+        }
+        n += 1
+    }
+}
+
+let first = primes() |> filter(p => p % 10 == 3) |> take(5) |> collect()
+print(first)

@@ -1,0 +1,7 @@
+// covers: S-FN-3
+let mut total = 0
+let add = (x: int) => {
+    total += x
+    return total
+}
+// expect-error: E003

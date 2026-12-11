@@ -1,0 +1,8 @@
+// covers: S-TST-13
+// command: mutate
+// args: --min 100
+test "add" {
+    assert(add(2, 3) == 5)
+}
+// expect-contains: EXCLUDED lib.prpl:2: the statement was removed (the log line has no effect on results)
+// expect-contains: mutation score: 1 of 1 mutants killed (100.0%), 1 excluded with a reason

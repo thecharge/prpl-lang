@@ -1,0 +1,13 @@
+{
+  "name": "prpl-web-ide",
+  "private": true,
+  "description": "Front-end libraries for the PRPL web IDE. They are copied to static/vendor.",
+  "scripts": {
+    "vendor": "node copy-vendor.mjs"
+  },
+  "dependencies": {
+    "marked": "18.4.1",
+    "mermaid": "12.4.1",
+    "monaco-editor": "0.58.0"
+  }
+}

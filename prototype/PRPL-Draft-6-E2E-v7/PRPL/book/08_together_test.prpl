@@ -1,0 +1,65 @@
+use "std/mem"
+use "std/queue"
+
+/// # Run rounds at the same time
+/// `cap 3` lets up to three rounds of the loop run at once.
+/// The list keeps the order of the rounds, even when some finish early.
+@doc("08-together/01-cap")
+test "run rounds at the same time" {
+    let squares = for i in 0..6 cap 3 {
+        sleep(60 - i * 10)
+        yield i * i
+    }
+    print(squares)
+    assert(squares == [0, 1, 4, 9, 16, 25])
+}
+
+/// # Give a task a memory limit
+/// `mem.limit(bytes, f)` runs `f` inside a memory boundary. It gives the value of `f`, or `MemoryError.Full`.
+/// When memory runs out, the boundary frees its memory at once. Then the program goes on.
+/// In zero-storage mode, every loop with `cap` must run inside such a boundary.
+@doc("08-together/02-memory-limits")
+test "give a task a memory limit" {
+    let fits = mem.limit(10_000, () => len(numbers(10))) or -1
+    print(fits)
+    let too_big = mem.limit(1_000, () => len(numbers(500)))
+    if too_big is MemoryError.Full(needed, limit) {
+        print("needed {needed} more bytes, but the limit is {limit}")
+    }
+    assert(fits == 10)
+}
+
+fn numbers(n: int): int[] {
+    let xs = for i in 0..n {
+        yield i
+    }
+    return xs
+}
+
+/// # Keep the last values in a ring
+/// A ring queue has a fixed number of slots. When it is full, a new value takes the place of the oldest one.
+/// Each slot is paid for once. A loop that pushes a million values uses the same memory as one that pushes three.
+/// A ring holds values of one fixed size: numbers, bool, or records of them.
+@doc("08-together/03-ring-queue")
+test "keep the last values in a ring" {
+    let recent: Ring<Reading> = queue.ring(3)
+    for i in 0..10 {
+        queue.push(recent, { minute: i, celsius: 20.0 + float(i) })
+    }
+    let last = queue.items(recent) |> map(r => r.minute) |> collect()
+    print(last)
+    assert(last == [7, 8, 9])
+    let fits = mem.limit(2_000, () => count_in_ring(100_000)) or -1
+    print(fits)
+    assert(fits == 3)
+}
+
+type Reading = { minute: int, celsius: float }
+
+fn count_in_ring(n: int): int {
+    let r: Ring<Reading> = queue.ring(3)
+    for i in 0..n {
+        queue.push(r, { minute: i, celsius: 0.0 })
+    }
+    return queue.len(r)
+}

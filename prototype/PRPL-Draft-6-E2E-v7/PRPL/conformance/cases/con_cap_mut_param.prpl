@@ -1,0 +1,10 @@
+// covers: S-CON-4
+// level: 2
+fn bump(mut n: int) {
+    n += 1
+}
+let mut count = 0
+for i in 0..3 cap 2 {
+    bump(count)
+}
+// expect-error: E004

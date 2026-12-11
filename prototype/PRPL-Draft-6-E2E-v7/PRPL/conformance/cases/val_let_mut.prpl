@@ -1,0 +1,19 @@
+// covers: S-VAL-2, S-VAL-5
+// level: 2
+let mut count = 0
+count += 1
+let mut xs = [3, 1, 2]
+fn sort_in_place(mut ys: int[]) {
+    ys = sort(ys)
+}
+sort_in_place(xs)
+print(count)
+print(xs)
+let copy = xs
+xs[0] = 9
+print(copy)
+print(xs)
+// expect: 1
+// expect: [1, 2, 3]
+// expect: [1, 2, 3]
+// expect: [9, 2, 3]

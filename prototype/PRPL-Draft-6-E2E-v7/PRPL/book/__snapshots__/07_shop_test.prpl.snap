@@ -1,0 +1,12 @@
+# PRPL snapshots for 07_shop_test.prpl. `prpl test --update` rewrites this file.
+
+== the program prints a receipt #1
+| Tea x2 5.00
+| Cake x1 4.00
+| total 8.10
+|
+
+== the receipt layout #1
+| Tea x2 5.00
+| Cake x1 4.00
+| total 8.10

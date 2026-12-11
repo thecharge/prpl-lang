@@ -1,0 +1,7 @@
+// covers: S-TYP-3, S-CNF-5, S-CHK-1, S-CHK-3
+// level: 2
+fn add(a: int, b: float): float {
+    return a + b
+}
+print(1)
+// expect-error: E010

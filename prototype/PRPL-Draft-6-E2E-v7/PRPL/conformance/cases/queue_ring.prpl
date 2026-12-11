@@ -1,0 +1,29 @@
+// covers: S-MEM-22, S-MEM-18
+// level: 2
+use "std/queue"
+use "std/mem"
+type Reading = { t: float, value: float }
+fn keep_last(n: int): float[] {
+    let recent: Ring<Reading> = queue.ring(3)
+    for i in 0..n {
+        queue.push(recent, { t: float(i), value: float(i) * 2.0 })
+    }
+    return queue.items(recent) |> map(r => r.value) |> collect()
+}
+print(keep_last(2))
+print(keep_last(10))
+print(len(mem.limit(2_000, () => keep_last(50_000)) or []))
+let r: Ring<int> = queue.ring(2)
+print(queue.push(r, 1))
+print(queue.push(r, 2))
+print(queue.push(r, 3))
+print(queue.pop(r))
+print(queue.len(r))
+// expect: [0.0, 2.0]
+// expect: [14.0, 16.0, 18.0]
+// expect: 3
+// expect: null
+// expect: null
+// expect: 1
+// expect: 2
+// expect: 1

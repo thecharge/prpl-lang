@@ -1,0 +1,16 @@
+// covers: S-TST-6
+// level: 2
+// command: mutate
+// args: --min 100
+fn grade(score: int): text {
+    if score >= 50 {
+        return "pass"
+    }
+    return "fail"
+}
+test "the edge of a pass" {
+    assert(grade(50) == "pass")
+    assert(grade(49) == "fail")
+}
+// expect-contains: mutation score: 2 of 2 mutants killed (100.0%)
+// expect-exit: 0

@@ -1,0 +1,8 @@
+// covers: S-TYP-12, S-CNF-5, S-CHK-1, S-CHK-3
+// level: 2
+type Person = { name: text }
+fn age_of(p: Person): int {
+    return p.age
+}
+print(1)
+// expect-error: E005

@@ -1,0 +1,3 @@
+// covers: S-LEX-3, S-DIA-2
+let for = 5
+// expect-error: E001

@@ -1,0 +1,815 @@
+//! Expression, pattern, and string-interpolation parsing for PRPL (`S-SYN-8`).
+
+use crate::ast::{
+    BinOp, CapSpec, Expr, ForKind, IndexItem, IsTarget, LambdaBody, ListPatItem, OrAction, Pattern,
+    RecPatField, RecordFieldInit, StrPart, UnaryOp,
+};
+use crate::parser::{Parser, parse};
+use crate::token::SyntaxKind;
+
+impl Parser<'_> {
+    pub(crate) fn parse_expr(&mut self) -> Expr {
+        if self.at(SyntaxKind::KwFor) {
+            return self.parse_for_expr();
+        }
+        if self.is_lambda_start() {
+            return self.parse_lambda();
+        }
+        self.parse_or_expr()
+    }
+
+    fn is_lambda_start(&self) -> bool {
+        if self.at(SyntaxKind::Ident) && self.peek_kind(1) == SyntaxKind::FatArrow {
+            return true;
+        }
+        if !self.at(SyntaxKind::LParen) {
+            return false;
+        }
+        let mut depth = 0usize;
+        let mut i = 0usize;
+        loop {
+            match self.peek_kind(i) {
+                SyntaxKind::LParen => depth += 1,
+                SyntaxKind::RParen => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        return self.peek_kind(i + 1) == SyntaxKind::FatArrow;
+                    }
+                }
+                SyntaxKind::Eof => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+
+    fn parse_lambda(&mut self) -> Expr {
+        let line = self.cur().line;
+        let mut params = Vec::new();
+        if self.at(SyntaxKind::Ident) {
+            params.push((Pattern::Ident(self.bump().text), None));
+        } else {
+            self.expect(SyntaxKind::LParen, "'('");
+            while !self.at(SyntaxKind::RParen) && !self.at(SyntaxKind::Eof) {
+                let pat = self.parse_pattern();
+                let ty = if self.eat(SyntaxKind::Colon) {
+                    Some(self.parse_type_expr())
+                } else {
+                    None
+                };
+                params.push((pat, ty));
+                if !self.eat(SyntaxKind::Comma) {
+                    break;
+                }
+            }
+            self.expect(SyntaxKind::RParen, "')'");
+        }
+        self.expect(SyntaxKind::FatArrow, "'=>'");
+        let body = if self.at(SyntaxKind::LBrace) {
+            LambdaBody::Block(self.parse_block())
+        } else {
+            LambdaBody::Expr(Box::new(self.parse_expr()))
+        };
+        Expr::Lambda { params, body, line }
+    }
+
+    fn parse_for_expr(&mut self) -> Expr {
+        let line = self.bump().line;
+        if self.at(SyntaxKind::LBrace) {
+            let body = self.parse_block();
+            return Expr::For {
+                kind: ForKind::Forever,
+                body,
+                line,
+            };
+        }
+        if self.is_for_in_header() {
+            let pat = self.parse_pattern();
+            self.expect(SyntaxKind::KwIn, "'in'");
+            let iter = self.parse_expr();
+            let cap = if self.eat(SyntaxKind::KwCap) {
+                if self.at(SyntaxKind::Ident) && self.cur().text == "auto" {
+                    self.bump();
+                    Some(CapSpec::Auto)
+                } else {
+                    let raw = self.bump().text.replace('_', "");
+                    Some(CapSpec::Fixed(raw.parse::<i64>().unwrap_or(1)))
+                }
+            } else {
+                None
+            };
+            let body = self.parse_block();
+            return Expr::For {
+                kind: ForKind::Each {
+                    pat,
+                    iter: Box::new(iter),
+                    cap,
+                },
+                body,
+                line,
+            };
+        }
+        let cond = self.parse_expr();
+        let body = self.parse_block();
+        Expr::For {
+            kind: ForKind::While(Box::new(cond)),
+            body,
+            line,
+        }
+    }
+
+    fn is_for_in_header(&self) -> bool {
+        let mut depth = 0usize;
+        let mut i = 0usize;
+        loop {
+            match self.peek_kind(i) {
+                SyntaxKind::LBrace if depth == 0 => {
+                    if i == 0 {
+                        depth += 1;
+                    } else {
+                        return false;
+                    }
+                }
+                SyntaxKind::LBrace | SyntaxKind::LBracket | SyntaxKind::LParen => depth += 1,
+                SyntaxKind::RBrace | SyntaxKind::RBracket | SyntaxKind::RParen => {
+                    depth = depth.saturating_sub(1);
+                }
+                SyntaxKind::KwIn if depth == 0 => return true,
+                SyntaxKind::Newline | SyntaxKind::Eof => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+
+    fn parse_or_expr(&mut self) -> Expr {
+        let mut left = self.parse_pipe_expr();
+        while self.at(SyntaxKind::KwOr) {
+            let line = self.bump().line;
+            let action = match self.cur().kind {
+                SyntaxKind::KwReturn => {
+                    self.bump();
+                    if self.is_or_action_end() {
+                        OrAction::Return(None)
+                    } else {
+                        OrAction::Return(Some(Box::new(self.parse_pipe_expr())))
+                    }
+                }
+                SyntaxKind::KwExit => {
+                    self.bump();
+                    if self.is_or_action_end() {
+                        OrAction::Exit(None)
+                    } else {
+                        OrAction::Exit(Some(Box::new(self.parse_pipe_expr())))
+                    }
+                }
+                SyntaxKind::KwSkip => {
+                    self.bump();
+                    OrAction::Skip
+                }
+                SyntaxKind::KwStop => {
+                    self.bump();
+                    OrAction::Stop
+                }
+                _ => OrAction::Default(Box::new(self.parse_pipe_expr())),
+            };
+            let is_terminal = !matches!(action, OrAction::Default(_));
+            left = Expr::Or {
+                left: Box::new(left),
+                action,
+                line,
+            };
+            if is_terminal {
+                break;
+            }
+        }
+        left
+    }
+
+    fn is_or_action_end(&self) -> bool {
+        matches!(
+            self.cur().kind,
+            SyntaxKind::Newline
+                | SyntaxKind::RBrace
+                | SyntaxKind::RParen
+                | SyntaxKind::RBracket
+                | SyntaxKind::Comma
+                | SyntaxKind::Eof
+                | SyntaxKind::Semicolon
+        )
+    }
+
+    fn parse_pipe_expr(&mut self) -> Expr {
+        let mut left = self.parse_logic_or();
+        loop {
+            let saved = self.pos;
+            while self.at(SyntaxKind::Newline) {
+                self.bump();
+            }
+            if self.at(SyntaxKind::PipeGt) {
+                let line = self.bump().line;
+                let right = self.parse_logic_or();
+                left = Expr::Pipe {
+                    left: Box::new(left),
+                    right: Box::new(right),
+                    line,
+                };
+            } else {
+                self.pos = saved;
+                break;
+            }
+        }
+        left
+    }
+
+    fn parse_logic_or(&mut self) -> Expr {
+        let mut left = self.parse_logic_and();
+        while self.at(SyntaxKind::PipePipe) {
+            let line = self.bump().line;
+            self.skip_blank_lines();
+            let right = self.parse_logic_and();
+            left = Expr::Binary {
+                op: BinOp::Or,
+                left: Box::new(left),
+                right: Box::new(right),
+                line,
+            };
+        }
+        left
+    }
+
+    fn parse_logic_and(&mut self) -> Expr {
+        let mut left = self.parse_equality();
+        while self.at(SyntaxKind::AmpAmp) {
+            let line = self.bump().line;
+            self.skip_blank_lines();
+            let right = self.parse_equality();
+            left = Expr::Binary {
+                op: BinOp::And,
+                left: Box::new(left),
+                right: Box::new(right),
+                line,
+            };
+        }
+        left
+    }
+
+    fn parse_equality(&mut self) -> Expr {
+        let left = self.parse_comparison();
+        let op = match self.cur().kind {
+            SyntaxKind::EqEq => BinOp::Eq,
+            SyntaxKind::BangEq => BinOp::Ne,
+            _ => return left,
+        };
+        let line = self.bump().line;
+        self.skip_blank_lines();
+        let right = self.parse_comparison();
+        if matches!(self.cur().kind, SyntaxKind::EqEq | SyntaxKind::BangEq) {
+            self.error_here(
+                "comparisons cannot chain",
+                "PRPL forbids chained equality comparisons.",
+                "Combine two comparisons with &&.",
+            );
+        }
+        Expr::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+            line,
+        }
+    }
+
+    fn parse_comparison(&mut self) -> Expr {
+        let left = self.parse_range();
+        if self.at(SyntaxKind::KwIs) {
+            let line = self.bump().line;
+            let target = self.parse_is_target();
+            return Expr::Is {
+                expr: Box::new(left),
+                target,
+                line,
+            };
+        }
+        let op = match self.cur().kind {
+            SyntaxKind::Lt => BinOp::Lt,
+            SyntaxKind::LtEq => BinOp::Le,
+            SyntaxKind::Gt => BinOp::Gt,
+            SyntaxKind::GtEq => BinOp::Ge,
+            _ => return left,
+        };
+        let line = self.bump().line;
+        self.skip_blank_lines();
+        let right = self.parse_range();
+        if matches!(
+            self.cur().kind,
+            SyntaxKind::Lt | SyntaxKind::LtEq | SyntaxKind::Gt | SyntaxKind::GtEq
+        ) {
+            self.error_here(
+                "comparisons cannot chain",
+                "PRPL forbids chained comparisons like a < b < c.",
+                "Write a < b && b < c instead.",
+            );
+        }
+        Expr::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+            line,
+        }
+    }
+
+    fn parse_is_target(&mut self) -> IsTarget {
+        if self.eat(SyntaxKind::KwNull) {
+            return IsTarget::Null;
+        }
+        let mut path = vec![self.expect_ident("type or enum name")];
+        if self.eat(SyntaxKind::Dot) {
+            path.push(self.expect_ident("enum choice"));
+        }
+        let mut bindings = Vec::new();
+        if self.eat(SyntaxKind::LParen) {
+            while !self.at(SyntaxKind::RParen) && !self.at(SyntaxKind::Eof) {
+                bindings.push(self.parse_pattern());
+                if !self.eat(SyntaxKind::Comma) {
+                    break;
+                }
+            }
+            self.expect(SyntaxKind::RParen, "')'");
+        }
+        IsTarget::Named { path, bindings }
+    }
+
+    fn parse_range(&mut self) -> Expr {
+        let left = self.parse_cast();
+        if self.at(SyntaxKind::DotDot) {
+            let line = self.bump().line;
+            let right = self.parse_cast();
+            return Expr::Range {
+                start: Box::new(left),
+                end: Box::new(right),
+                line,
+            };
+        }
+        left
+    }
+
+    fn parse_cast(&mut self) -> Expr {
+        let left = self.parse_additive();
+        if self.at(SyntaxKind::KwAs) {
+            let line = self.bump().line;
+            let ty = self.parse_type_expr();
+            return Expr::As {
+                expr: Box::new(left),
+                ty,
+                line,
+            };
+        }
+        left
+    }
+
+    fn parse_additive(&mut self) -> Expr {
+        let mut left = self.parse_multiplicative();
+        while matches!(self.cur().kind, SyntaxKind::Plus | SyntaxKind::Minus) {
+            let op = if self.cur().kind == SyntaxKind::Plus {
+                BinOp::Add
+            } else {
+                BinOp::Sub
+            };
+            let line = self.bump().line;
+            self.skip_blank_lines();
+            let right = self.parse_multiplicative();
+            left = Expr::Binary {
+                op,
+                left: Box::new(left),
+                right: Box::new(right),
+                line,
+            };
+        }
+        left
+    }
+
+    fn parse_multiplicative(&mut self) -> Expr {
+        let mut left = self.parse_unary();
+        while matches!(
+            self.cur().kind,
+            SyntaxKind::Star | SyntaxKind::Slash | SyntaxKind::Percent
+        ) {
+            let op = match self.cur().kind {
+                SyntaxKind::Star => BinOp::Mul,
+                SyntaxKind::Slash => BinOp::Div,
+                _ => BinOp::Rem,
+            };
+            let line = self.bump().line;
+            self.skip_blank_lines();
+            let right = self.parse_unary();
+            left = Expr::Binary {
+                op,
+                left: Box::new(left),
+                right: Box::new(right),
+                line,
+            };
+        }
+        left
+    }
+
+    fn parse_unary(&mut self) -> Expr {
+        if matches!(self.cur().kind, SyntaxKind::Minus | SyntaxKind::Bang) {
+            let op = if self.cur().kind == SyntaxKind::Minus {
+                UnaryOp::Neg
+            } else {
+                UnaryOp::Not
+            };
+            let line = self.bump().line;
+            let expr = self.parse_unary();
+            return Expr::Unary {
+                op,
+                expr: Box::new(expr),
+                line,
+            };
+        }
+        self.parse_power()
+    }
+
+    fn parse_power(&mut self) -> Expr {
+        let base = self.parse_postfix();
+        if self.at(SyntaxKind::Caret) {
+            let line = self.bump().line;
+            self.skip_blank_lines();
+            let exp = self.parse_unary();
+            return Expr::Binary {
+                op: BinOp::Pow,
+                left: Box::new(base),
+                right: Box::new(exp),
+                line,
+            };
+        }
+        base
+    }
+
+    fn parse_postfix(&mut self) -> Expr {
+        let mut expr = self.parse_primary();
+        loop {
+            if self.at(SyntaxKind::LParen) {
+                expr = self.parse_call_suffix(expr);
+            } else if self.at(SyntaxKind::LBracket) {
+                expr = self.parse_index_suffix(expr);
+            } else if self.at(SyntaxKind::Dot) {
+                let line = self.bump().line;
+                let field = self.expect_field_name();
+                expr = Expr::Field {
+                    value: Box::new(expr),
+                    field,
+                    line,
+                };
+            } else {
+                break;
+            }
+        }
+        expr
+    }
+
+    fn parse_call_suffix(&mut self, callee: Expr) -> Expr {
+        let line = self.bump().line;
+        self.skip_newlines();
+        let mut args = Vec::new();
+        while !self.at(SyntaxKind::RParen) && !self.at(SyntaxKind::Eof) {
+            let is_spread = self.eat(SyntaxKind::DotDotDot);
+            args.push((is_spread, self.parse_expr()));
+            self.skip_newlines();
+            if !self.eat(SyntaxKind::Comma) {
+                break;
+            }
+            self.skip_newlines();
+        }
+        self.expect(SyntaxKind::RParen, "')'");
+        Expr::Call {
+            callee: Box::new(callee),
+            args,
+            line,
+        }
+    }
+
+    fn parse_index_suffix(&mut self, value: Expr) -> Expr {
+        let line = self.bump().line;
+        let mut indices = Vec::new();
+        while !self.at(SyntaxKind::RBracket) && !self.at(SyntaxKind::Eof) {
+            let item = if self.eat(SyntaxKind::Colon) {
+                let end = if matches!(self.cur().kind, SyntaxKind::Comma | SyntaxKind::RBracket) {
+                    None
+                } else {
+                    Some(self.parse_expr())
+                };
+                IndexItem::Slice { start: None, end }
+            } else {
+                let first = self.parse_expr();
+                if self.eat(SyntaxKind::Colon) {
+                    let end = if matches!(self.cur().kind, SyntaxKind::Comma | SyntaxKind::RBracket)
+                    {
+                        None
+                    } else {
+                        Some(self.parse_expr())
+                    };
+                    IndexItem::Slice {
+                        start: Some(first),
+                        end,
+                    }
+                } else {
+                    IndexItem::Single(first)
+                }
+            };
+            indices.push(item);
+            if !self.eat(SyntaxKind::Comma) {
+                break;
+            }
+        }
+        self.expect(SyntaxKind::RBracket, "']'");
+        Expr::Index {
+            value: Box::new(value),
+            indices,
+            line,
+        }
+    }
+
+    fn parse_primary(&mut self) -> Expr {
+        let line = self.cur().line;
+        match self.cur().kind {
+            SyntaxKind::IntLit => self.parse_int_lit(),
+            SyntaxKind::FloatLit => self.parse_float_lit(),
+            SyntaxKind::KwTrue => {
+                self.bump();
+                Expr::Bool { value: true, line }
+            }
+            SyntaxKind::KwFalse => {
+                self.bump();
+                Expr::Bool { value: false, line }
+            }
+            SyntaxKind::KwNull => {
+                self.bump();
+                Expr::Null { line }
+            }
+            SyntaxKind::StringLit => self.parse_string_expr(),
+            SyntaxKind::Ident => Expr::Ident {
+                name: self.bump().text,
+                line,
+            },
+            SyntaxKind::LBracket => self.parse_list_lit(),
+            SyntaxKind::LBrace => self.parse_record_lit(),
+            SyntaxKind::LParen => {
+                self.bump();
+                self.skip_newlines();
+                let inner = self.parse_expr();
+                self.skip_newlines();
+                self.expect(SyntaxKind::RParen, "')'");
+                inner
+            }
+            _ => {
+                self.error_here(
+                    "expected expression",
+                    &format!(
+                        "Found '{}' where an expression was needed.",
+                        self.cur().text
+                    ),
+                    "Write a value, name, call, or literal.",
+                );
+                self.bump();
+                Expr::Null { line }
+            }
+        }
+    }
+
+    fn parse_int_lit(&mut self) -> Expr {
+        let tok = self.bump();
+        let line = tok.line;
+        let clean = tok.text.replace('_', "");
+        let value = if let Some(hex) = clean
+            .strip_prefix("0x")
+            .or_else(|| clean.strip_prefix("0X"))
+        {
+            i64::from_str_radix(hex, 16).unwrap_or(0)
+        } else if let Some(bin) = clean
+            .strip_prefix("0b")
+            .or_else(|| clean.strip_prefix("0B"))
+        {
+            i64::from_str_radix(bin, 2).unwrap_or(0)
+        } else {
+            clean.parse::<i64>().unwrap_or(0)
+        };
+        let unit = self.parse_opt_unit_suffix(tok.span.end);
+        Expr::Int { value, unit, line }
+    }
+
+    fn parse_float_lit(&mut self) -> Expr {
+        let tok = self.bump();
+        let line = tok.line;
+        let value = tok.text.replace('_', "").parse::<f64>().unwrap_or(0.0);
+        let unit = self.parse_opt_unit_suffix(tok.span.end);
+        Expr::Float { value, unit, line }
+    }
+
+    fn parse_opt_unit_suffix(&mut self, prev_end: usize) -> Option<String> {
+        if self.at(SyntaxKind::Lt) && self.cur().span.start == prev_end {
+            self.bump();
+            Some(self.scan_unit_until_gt())
+        } else {
+            None
+        }
+    }
+
+    fn parse_list_lit(&mut self) -> Expr {
+        let line = self.bump().line;
+        self.skip_newlines();
+        let mut items = Vec::new();
+        while !self.at(SyntaxKind::RBracket) && !self.at(SyntaxKind::Eof) {
+            let is_spread = self.eat(SyntaxKind::DotDotDot);
+            items.push((is_spread, self.parse_expr()));
+            self.skip_newlines();
+            if !self.eat(SyntaxKind::Comma) {
+                break;
+            }
+            self.skip_newlines();
+        }
+        self.expect(SyntaxKind::RBracket, "']'");
+        Expr::List { items, line }
+    }
+
+    fn parse_record_lit(&mut self) -> Expr {
+        let line = self.bump().line;
+        self.skip_newlines();
+        let mut fields = Vec::new();
+        while !self.at(SyntaxKind::RBrace) && !self.at(SyntaxKind::Eof) {
+            if self.eat(SyntaxKind::DotDotDot) {
+                fields.push(RecordFieldInit::Spread(self.parse_expr()));
+            } else {
+                let fline = self.cur().line;
+                let name = self.expect_field_name();
+                let value = if self.eat(SyntaxKind::Colon) {
+                    self.parse_expr()
+                } else {
+                    Expr::Ident {
+                        name: name.clone(),
+                        line: fline,
+                    }
+                };
+                fields.push(RecordFieldInit::Field { name, value });
+            }
+            self.skip_newlines();
+            if !self.eat(SyntaxKind::Comma) {
+                break;
+            }
+            self.skip_newlines();
+        }
+        self.expect(SyntaxKind::RBrace, "'}'");
+        Expr::Record { fields, line }
+    }
+
+    fn parse_string_expr(&mut self) -> Expr {
+        let tok = self.bump();
+        let line = tok.line;
+        let multiline = tok.text.starts_with("\"\"\"");
+        let inner = if multiline {
+            tok.text
+                .strip_prefix("\"\"\"")
+                .and_then(|s| s.strip_suffix("\"\"\""))
+                .unwrap_or(&tok.text)
+        } else {
+            tok.text
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+                .unwrap_or(&tok.text)
+        };
+        let parts = self.split_interpolations(inner, line);
+        Expr::Str {
+            parts,
+            multiline,
+            line,
+        }
+    }
+
+    fn split_interpolations(&mut self, inner: &str, line: usize) -> Vec<StrPart> {
+        let mut parts = Vec::new();
+        let mut lit = String::new();
+        let bytes = inner.as_bytes();
+        let mut i = 0usize;
+        while i < bytes.len() {
+            if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                let esc = match bytes[i + 1] {
+                    b'n' => '\n',
+                    b'r' => '\r',
+                    b't' => '\t',
+                    b'0' => '\0',
+                    other => other as char,
+                };
+                lit.push(esc);
+                i += 2;
+                continue;
+            }
+            if bytes[i] == b'{' {
+                if !lit.is_empty() {
+                    parts.push(StrPart::Literal(std::mem::take(&mut lit)));
+                }
+                let expr_start = i + 1;
+                let mut depth = 1usize;
+                i += 1;
+                while i < bytes.len() && depth > 0 {
+                    match bytes[i] {
+                        b'{' => depth += 1,
+                        b'}' => depth -= 1,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+                let expr_src = &inner[expr_start..i.saturating_sub(1)];
+                let sub = parse(expr_src, self.file);
+                if let Some(crate::ast::Item::Stmt(crate::ast::Stmt::Expr { expr, .. })) =
+                    sub.program.items.into_iter().next()
+                {
+                    parts.push(StrPart::Interp(expr));
+                } else {
+                    parts.push(StrPart::Interp(Expr::Null { line }));
+                }
+                for mut d in sub.diags {
+                    d.line = line;
+                    self.diags.push(d);
+                }
+                continue;
+            }
+            if let Some(ch) = inner[i..].chars().next() {
+                lit.push(ch);
+                i += ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+        if !lit.is_empty() || parts.is_empty() {
+            parts.push(StrPart::Literal(lit));
+        }
+        parts
+    }
+
+    pub(crate) fn parse_pattern(&mut self) -> Pattern {
+        if self.at(SyntaxKind::LBrace) {
+            return self.parse_rec_pattern();
+        }
+        if self.at(SyntaxKind::LBracket) {
+            return self.parse_list_pattern();
+        }
+        Pattern::Ident(self.expect_ident("name"))
+    }
+
+    fn parse_rec_pattern(&mut self) -> Pattern {
+        self.bump();
+        self.skip_newlines();
+        let mut fields = Vec::new();
+        while !self.at(SyntaxKind::RBrace) && !self.at(SyntaxKind::Eof) {
+            if self.eat(SyntaxKind::DotDotDot) {
+                fields.push(RecPatField::Rest(self.expect_ident("rest name")));
+            } else {
+                let name = self.expect_field_name();
+                let pat = if self.eat(SyntaxKind::Colon) {
+                    self.parse_pattern()
+                } else {
+                    Pattern::Ident(name.clone())
+                };
+                let default = if self.eat(SyntaxKind::Eq) {
+                    Some(self.parse_expr())
+                } else {
+                    None
+                };
+                fields.push(RecPatField::Field { name, pat, default });
+            }
+            self.skip_newlines();
+            if !self.eat(SyntaxKind::Comma) {
+                break;
+            }
+            self.skip_newlines();
+        }
+        self.expect(SyntaxKind::RBrace, "'}'");
+        Pattern::Record(fields)
+    }
+
+    fn parse_list_pattern(&mut self) -> Pattern {
+        self.bump();
+        self.skip_newlines();
+        let mut items = Vec::new();
+        while !self.at(SyntaxKind::RBracket) && !self.at(SyntaxKind::Eof) {
+            if self.eat(SyntaxKind::DotDotDot) {
+                items.push(ListPatItem::Rest(self.expect_ident("rest name")));
+            } else {
+                let pat = self.parse_pattern();
+                let default = if self.eat(SyntaxKind::Eq) {
+                    Some(self.parse_expr())
+                } else {
+                    None
+                };
+                items.push(ListPatItem::Item { pat, default });
+            }
+            self.skip_newlines();
+            if !self.eat(SyntaxKind::Comma) {
+                break;
+            }
+            self.skip_newlines();
+        }
+        self.expect(SyntaxKind::RBracket, "']'");
+        Pattern::List(items)
+    }
+}

@@ -1,0 +1,12 @@
+// covers: S-ERR-6
+// level: 2
+// command: check
+enum LoadError {
+    Missing(text)
+}
+fn load(name: text): int or LoadError {
+    return LoadError.Missing(name)
+}
+let n = load("a") or 0
+print(n)
+// expect-contains: W001: the default after `or` hides the error LoadError (line 10)

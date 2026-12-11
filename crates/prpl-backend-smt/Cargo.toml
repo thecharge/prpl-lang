@@ -1,0 +1,15 @@
+[package]
+name = "prpl-backend-smt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+prpl-diag.workspace = true
+prpl-syntax.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

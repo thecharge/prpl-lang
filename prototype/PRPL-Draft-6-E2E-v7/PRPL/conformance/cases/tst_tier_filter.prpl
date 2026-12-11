@@ -1,0 +1,19 @@
+// covers: S-TST-12
+// level: 2
+// command: test
+// args: --tier integration
+use "std/testing"
+test "a unit test" {
+    assert(true)
+}
+@integration
+test "an integration test" {
+    let dir = testing.tempdir()
+    write("{dir}/a.txt", "hello") or exit "no"
+    let back = read("{dir}/a.txt") or exit "no"
+    let words = back as text or ""
+    assert(words == "hello")
+}
+// expect-contains: PASS an integration test [integration]
+// expect-contains: 1 passed, 0 failed, in both memory backends
+// expect-contains: tiers: unit 0, integration 1, e2e 0

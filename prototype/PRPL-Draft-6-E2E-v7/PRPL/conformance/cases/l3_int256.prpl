@@ -1,0 +1,21 @@
+// covers: S-L3-1, S-L3-2, S-TYP-7
+// level: 3
+use "std/bits"
+@pack
+type Int256 = { limbs: u64[4] }
+@allow_mutation("a running carry")
+fn add256(a: Int256, b: Int256): Int256 {
+    let mut out: u64[4] = [0, 0, 0, 0]
+    let mut carry: u64 = 0
+    for i in 0..4 {
+        let { sum, carry: next } = bits.add_carry(a.limbs[i], b.limbs[i], carry)
+        out[i] = sum
+        carry = next
+    }
+    return { limbs: out }
+}
+let top: u64 = 0xFFFF_FFFF_FFFF_FFFF
+let five: u64 = 5
+let c = add256({ limbs: [top, five, 0, 0] }, { limbs: [1, top, 0, 0] })
+print(c.limbs)
+// expect: [0, 5, 1, 0]

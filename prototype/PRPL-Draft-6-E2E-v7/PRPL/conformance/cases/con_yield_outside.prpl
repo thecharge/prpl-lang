@@ -1,0 +1,7 @@
+// covers: S-CON-8
+// level: 2
+fn f(): int {
+    yield 1
+    return 2
+}
+// expect-error: E032

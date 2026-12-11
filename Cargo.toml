@@ -1,0 +1,75 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/prpl-diag",
+    "crates/prpl-syntax",
+    "crates/prpl-pkg",
+    "crates/prpl-check",
+    "crates/prpl-expand",
+    "crates/prpl-pir",
+    "crates/prpl-opt",
+    "crates/prpl-stdlib",
+    "crates/prpl-vm",
+    "crates/prpl-backend",
+    "crates/prpl-backend-c11",
+    "crates/prpl-backend-llvm",
+    "crates/prpl-backend-cranelift",
+    "crates/prpl-backend-gpu",
+    "crates/prpl-backend-smt",
+    "crates/prpl-backend-wasm-lite",
+    "crates/prpl-interop",
+    "crates/prpl-test",
+    "crates/prpl-lsp",
+    "crates/prpl-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/prpl-lang/prpl"
+rust-version = "1.88"
+
+[workspace.dependencies]
+prpl-diag = { path = "crates/prpl-diag", version = "0.1.0" }
+prpl-syntax = { path = "crates/prpl-syntax", version = "0.1.0" }
+prpl-pkg = { path = "crates/prpl-pkg", version = "0.1.0" }
+prpl-check = { path = "crates/prpl-check", version = "0.1.0" }
+prpl-expand = { path = "crates/prpl-expand", version = "0.1.0" }
+prpl-stdlib = { path = "crates/prpl-stdlib", version = "0.1.0" }
+prpl-vm = { path = "crates/prpl-vm", version = "0.1.0" }
+prpl-test = { path = "crates/prpl-test", version = "0.1.0" }
+prpl-pir = { path = "crates/prpl-pir", version = "0.1.0" }
+prpl-backend = { path = "crates/prpl-backend", version = "0.1.0" }
+prpl-backend-c11 = { path = "crates/prpl-backend-c11", version = "0.1.0" }
+prpl-backend-llvm = { path = "crates/prpl-backend-llvm", version = "0.1.0" }
+prpl-backend-cranelift = { path = "crates/prpl-backend-cranelift", version = "0.1.0" }
+prpl-backend-gpu = { path = "crates/prpl-backend-gpu", version = "0.1.0" }
+prpl-backend-smt = { path = "crates/prpl-backend-smt", version = "0.1.0" }
+prpl-backend-wasm-lite = { path = "crates/prpl-backend-wasm-lite", version = "0.1.0" }
+prpl-opt = { path = "crates/prpl-opt", version = "0.1.0" }
+prpl-interop = { path = "crates/prpl-interop", version = "0.1.0" }
+prpl-lsp = { path = "crates/prpl-lsp", version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+semver = { version = "1", features = ["serde"] }
+spdx = "0.10"
+rowan = "0.16"
+sha2 = "0.10"
+proptest = "1"
+rstest = "0.25"
+insta = { version = "1", features = ["json"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"

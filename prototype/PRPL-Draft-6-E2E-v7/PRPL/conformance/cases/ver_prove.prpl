@@ -1,0 +1,40 @@
+// covers: S-VER-1, S-VER-2, S-VER-3, S-VER-5, R-VER-1
+// level: 2
+// command: prove
+fn clamp(x: int, lo: int, hi: int): int {
+    if x < lo {
+        return lo
+    }
+    if x > hi {
+        return hi
+    }
+    return x
+}
+prove "clamp stays inside the limits" {
+    let x: int = any()
+    let lo: int(0, 100) = any()
+    let hi: int(0, 100) = any()
+    assume(lo <= hi)
+    let r = clamp(x, lo, hi)
+    assert(r >= lo && r <= hi)
+}
+prove "clamp without the assumption" {
+    let x: int = any()
+    let lo: int(0, 100) = any()
+    let hi: int(0, 100) = any()
+    let r = clamp(x, lo, hi)
+    assert(r >= lo && r <= hi)
+}
+fn add(a: int, b: int): int {
+    return a + b
+}
+prove "add can overflow" {
+    let a: int = any()
+    let b: int = any()
+    assert(add(a, b) == add(b, a))
+}
+// expect-contains: PROVED clamp stays inside the limits
+// expect-contains: FAILED clamp without the assumption
+// expect-contains: Counterexample:
+// expect-contains: whole-number overflow (F002)
+// expect-exit: 1

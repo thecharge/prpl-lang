@@ -1,0 +1,4 @@
+// covers: S-L3-4
+// level: 3
+extern fn crc32(seed: u32, data: u8[], size: usize): u32
+// expect-error: E015

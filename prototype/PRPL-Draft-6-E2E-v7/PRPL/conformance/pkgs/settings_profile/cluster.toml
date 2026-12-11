@@ -1,0 +1,10 @@
+[memory]
+backend = "slab"
+budget = "4KB"
+
+[memory.packages]
+geo = "tree"
+
+[telemetry]
+mode = "file"
+file = "spans.jsonl"

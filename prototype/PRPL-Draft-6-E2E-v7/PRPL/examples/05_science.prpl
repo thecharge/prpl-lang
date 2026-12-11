@@ -1,0 +1,38 @@
+// Level 2: units, a damped spring streamed to CSV, and a parallel integral.
+use "std/queue"
+
+type SpringState = {
+    t: float<s>
+    x: float<m>
+    v: float<m/s>
+}
+
+fn solve_spring(start: SpringState, k: float<1/s^2>, c: float<1/s>, dt: float<s>, steps: int): yield SpringState {
+    // A ring of one slot holds the state. Each step reuses the slot, so memory stays flat.
+    let state: Ring<SpringState> = queue.ring(1)
+    queue.push(state, start)
+    for i in 0..steps {
+        let s = queue.pop(state) or start
+        yield s
+        let acc: float<m/s^2> = -k * s.x - c * s.v
+        let v = s.v + acc * dt
+        let x = s.x + v * dt
+        queue.push(state, { t: s.t + dt, x, v })
+    }
+}
+
+let start: SpringState = { t: 0.0<s>, x: 1.0<m>, v: 0.0<m/s> }
+solve_spring(start, 4.0<1/s^2>, 0.2<1/s>, 0.01<s>, 500)
+    |> write_csv("spring.csv") or exit "Cannot write spring.csv"
+print("wrote spring.csv")
+
+fn integrate(f: fn(float): float, a: float, b: float, steps: int): float {
+    let dx = (b - a) / float(steps)
+    let areas = for i in 0..steps cap auto {
+        let x = a + (float(i) + 0.5) * dx
+        yield f(x) * dx
+    }
+    return sum(areas)
+}
+
+print(integrate(x => x ^ 2, 0.0, 1.0, 10_000))

@@ -1,0 +1,42 @@
+// covers: S-TYP-12, S-FN-5, S-STR-3, S-CTL-4, S-CHK-1, S-CHK-2
+// level: 2
+type Point = { x: float, y: float }
+enum Shape {
+    Dot(Point)
+    Box(Point, Point)
+}
+fn width(s: Shape): float {
+    if s is Shape.Box(a, b) {
+        return b.x - a.x
+    }
+    return 0.0
+}
+fn pick<T>(xs: T[], i: int): T? {
+    if i < len(xs) {
+        return xs[i]
+    }
+    return null
+}
+let origin: Point = { x: 0.0, y: 0.0 }
+let moved = { ...origin, x: 3.0 }
+let shapes = [Shape.Dot(origin), Shape.Box(origin, moved)]
+let widths = shapes |> map(s => width(s)) |> collect()
+let first = pick(widths, 1) or 0.0
+let squares: int[] = for i in 0..4 {
+    yield i * i
+}
+let label = if_label(first > 1.0)
+print(widths)
+print(first)
+print(squares)
+print(label)
+fn if_label(big: bool): text {
+    if big {
+        return "big"
+    }
+    return "small"
+}
+// expect: [0.0, 3.0]
+// expect: 3.0
+// expect: [0, 1, 4, 9]
+// expect: big

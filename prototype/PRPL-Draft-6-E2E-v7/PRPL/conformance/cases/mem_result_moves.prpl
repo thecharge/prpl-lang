@@ -1,0 +1,32 @@
+// covers: S-MEM-5, S-MEM-6, S-MEM-18
+// level: 2
+use "std/mem"
+fn chunk(): int[] {
+    let xs = for i in 0..100 {
+        yield i
+    }
+    return xs
+}
+fn keep(n: int): int {
+    let mut kept: int[][] = []
+    for i in 0..n {
+        kept = [...kept, chunk()]
+    }
+    return len(kept)
+}
+fn drop(n: int): int {
+    let mut total = 0
+    for i in 0..n {
+        total = total + len(chunk())
+    }
+    return total
+}
+print(mem.limit(5_000, () => drop(20)) or -1)
+print(mem.limit(5_000, () => keep(4)) or -1)
+let r = mem.limit(5_000, () => keep(20))
+if r is MemoryError.Full(needed, limit) {
+    print("kept too much: needed {needed}, limit {limit}")
+}
+// expect: 2000
+// expect: 4
+// expect: kept too much: needed 816, limit 5000

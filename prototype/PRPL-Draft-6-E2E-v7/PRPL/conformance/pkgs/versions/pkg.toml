@@ -1,0 +1,9 @@
+[package]
+name = "versions"
+level = 2
+entry = "main.prpl"
+
+[dependencies]
+liba = { path = "../libs/liba" }
+libb = { path = "../libs/libb" }
+json2 = { package = "json", version = "2.0" }

@@ -1,0 +1,3 @@
+// covers: S-SYN-4
+print("hi");
+// expect-error: E001

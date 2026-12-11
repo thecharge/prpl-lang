@@ -1,0 +1,9 @@
+export fn add(a: int, b: int): int {
+    return a + secret()
+}
+
+fn secret(): int {
+    return 3
+}
+
+export let answer = 42

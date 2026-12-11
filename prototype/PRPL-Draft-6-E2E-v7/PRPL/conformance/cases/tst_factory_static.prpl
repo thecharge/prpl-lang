@@ -1,0 +1,8 @@
+// covers: S-TST-8, S-CNF-5, S-CHK-8
+// level: 2
+fn never_called() {
+    let n = any()
+    print(n)
+}
+print(1)
+// expect-error: E005

@@ -1,0 +1,8 @@
+// covers: S-TST-7
+// level: 2
+// command: test
+test "case {c}" for c in [1, 2, 1] {
+    assert(c > 0)
+}
+// expect-contains: E042: two cases of the test "case {c}" are named "case 1"
+// expect-exit: 1

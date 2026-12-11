@@ -1,0 +1,36 @@
+// covers: S-ERR-1, S-ERR-2, S-ERR-3, R-ERR-2
+// level: 2
+enum LoadError {
+    NotFound(text)
+    BadData(text)
+}
+type User = { name: text }
+fn load(path: text): User or LoadError {
+    let raw = read(path) or return LoadError.NotFound(path)
+    let user = raw as User or return LoadError.BadData(path)
+    return user
+}
+fn first_name(path: text): text or LoadError {
+    let u = load(path) or return
+    return u.name
+}
+let r = first_name("missing.json")
+if r is LoadError.NotFound(p) {
+    print("missing {p}")
+}
+let port = env("SURELY_NOT_SET_PORT") or "8080"
+print(port)
+for x in [1, 2, 3] {
+    let v = (if_odd(x)) or skip
+    print(v)
+}
+fn if_odd(x: int): int? {
+    if x % 2 == 1 {
+        return x
+    }
+    return null
+}
+// expect: missing missing.json
+// expect: 8080
+// expect: 1
+// expect: 3

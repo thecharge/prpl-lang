@@ -1,0 +1,7 @@
+// covers: S-CTL-10
+print("before")
+exit "Cannot start"
+print("after")
+// expect: before
+// expect-exit: 1
+// expect-stderr: Cannot start

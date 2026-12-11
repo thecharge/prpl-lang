@@ -1,0 +1,51 @@
+/// # Whole numbers and decimals
+/// An `int` is a whole number. A `float` has a decimal point.
+/// Use `div` to divide whole numbers. `/` is for decimals only.
+@doc("02-values/01-numbers")
+test "whole numbers and decimals" {
+    let apples = 7
+    let people = 2
+    print(div(apples, people))
+    print(apples % people)
+    print(7.0 / 2.0)
+    print(2.0 ^ 3)
+    assert(div(apples, people) == 3)
+}
+
+/// # Lists
+/// A list holds values in order. The first value has index 0.
+/// `len` counts the values. A slice like `[1:3]` takes a part.
+@doc("02-values/02-lists")
+test "lists" {
+    let colors = ["red", "green", "blue", "gray"]
+    print(len(colors))
+    print(colors[0])
+    print(colors[1:3])
+    assert(colors[3] == "gray")
+}
+
+/// # Records
+/// A record groups named values. Use a dot to read one value.
+/// Braces on the left side take values out by name.
+@doc("02-values/03-records")
+test "records" {
+    let ana = { name: "Ana", age: 31 }
+    print(ana.name)
+    let { name, age } = ana
+    print("{name}, {age}")
+    assert(age == 31)
+}
+
+/// # Copy with changes
+/// Three dots copy every value into a new record or list.
+/// Then you can change some values. The old record stays the same.
+@doc("02-values/04-spread")
+test "copy with changes" {
+    let ana = { name: "Ana", age: 31 }
+    let older = { ...ana, age: ana.age + 1 }
+    let more = [...[1, 2], 3]
+    print(older)
+    print(ana)
+    print(more)
+    assert(ana.age == 31)
+}

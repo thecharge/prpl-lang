@@ -1,0 +1,10 @@
+; Negative control for P1: parent-to-child store IS allowed (expect: sat)
+; expect: sat
+(set-logic QF_LIA)
+(declare-const depth_parent Int)
+(declare-const depth_child Int)
+(declare-const can_store Bool)
+(assert (= can_store (>= depth_child depth_parent)))
+(assert (> depth_child depth_parent))
+(assert can_store)
+(check-sat)

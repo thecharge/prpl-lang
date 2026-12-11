@@ -1,0 +1,9 @@
+// covers: S-KB-2
+// command: doc
+// expect-error: E039
+
+/// This text has no heading.
+@doc("01-basics/01-untitled")
+test "untitled" {
+    assert(true)
+}

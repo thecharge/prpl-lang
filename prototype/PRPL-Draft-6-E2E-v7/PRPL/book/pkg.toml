@@ -1,0 +1,11 @@
+[package]
+name = "book"
+level = 2
+entry = "main.prpl"
+
+[capabilities]
+net = true
+
+[compliance]
+min_coverage = 100
+min_mutation_score = 100

@@ -1,0 +1,370 @@
+//! Complete 22-module `std/*` registry with capability, taint, and target gating
+//! plus effectful runtime primitives (`std/fs`, `std/board`, `std/mem`, `std/probe`, `Task 5.3`).
+
+use crate::builtins::{TaintRole, TargetProfile, TargetSupport};
+use prpl_diag::Diagnostic;
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
+
+/// Metadata descriptor for one standard library module (`std/*`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StdModuleSpec {
+    /// Canonical import path (e.g. `"std/http"`).
+    pub path: &'static str,
+    /// True if effectful/runtime; false if pure data module.
+    pub effectful: bool,
+    /// Required capability from `pkg.toml` (None if capability-free).
+    pub capability: Option<&'static str>,
+    /// Target profile availability (`Native`, `Wasm`, `Embedded`).
+    pub targets: TargetSupport,
+    /// Primary taint behavior.
+    pub taint: TaintRole,
+}
+
+/// Complete catalog of all 22 normative `std/*` modules.
+pub const STD_MODULES: &[StdModuleSpec] = &[
+    // 12 Pure / Data modules (Task 5.2)
+    StdModuleSpec {
+        path: "std/bits",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/text",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/map",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/set",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/buf",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/csv",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/json",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/stats",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/html",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Sanitizer,
+    },
+    StdModuleSpec {
+        path: "std/queue",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/meta",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/once",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    // 10 Effectful / Runtime modules (Task 5.3)
+    StdModuleSpec {
+        path: "std/http",
+        effectful: true,
+        capability: Some("net"),
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Source,
+    },
+    StdModuleSpec {
+        path: "std/db",
+        effectful: true,
+        capability: Some("fs:write"),
+        targets: TargetSupport::NATIVE_ONLY,
+        taint: TaintRole::Sink,
+    },
+    StdModuleSpec {
+        path: "std/fs",
+        effectful: true,
+        capability: Some("fs:read"),
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Sanitizer,
+    },
+    StdModuleSpec {
+        path: "std/os",
+        effectful: true,
+        capability: Some("exec"),
+        targets: TargetSupport::NATIVE_ONLY,
+        taint: TaintRole::Sink,
+    },
+    StdModuleSpec {
+        path: "std/board",
+        effectful: true,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/mem",
+        effectful: true,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/pool",
+        effectful: true,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/gpu",
+        effectful: true,
+        capability: Some("gpu"),
+        targets: TargetSupport::NATIVE_ONLY,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/testing",
+        effectful: true,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
+        path: "std/probe",
+        effectful: true,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+];
+
+/// Look up a `std/*` module specification by path.
+pub fn lookup_std_module(path: &str) -> Option<&'static StdModuleSpec> {
+    STD_MODULES.iter().find(|m| m.path == path)
+}
+
+/// Statically verify a `std/*` import is supported on `target`, returning a clear
+/// target-capability diagnostic when unsupported (e.g. `std/http` on `Embedded`).
+pub fn check_module_target_support(
+    module_path: &str,
+    target: TargetProfile,
+    file: &str,
+    line: usize,
+) -> Result<(), Box<Diagnostic>> {
+    let Some(spec) = lookup_std_module(module_path) else {
+        return Err(Box::new(Diagnostic::error(
+            "E002",
+            file,
+            line,
+            format!("unknown standard module '{module_path}'"),
+            "No built-in std/* module has this name.",
+            "Check the module name against the 22 PRPL std/* modules.",
+        )));
+    };
+    if !spec.targets.supports(target) {
+        return Err(Box::new(Diagnostic::error(
+            "E015",
+            file,
+            line,
+            format!("module '{module_path}' is not supported on {target:?} target"),
+            "This target profile does not provide the required OS or runtime facility.",
+            "Remove this import or target a supported profile.",
+        )));
+    }
+    Ok(())
+}
+
+/// `std/fs` safe-path sanitizer blocking path traversal (`..` / absolute escapes, `S-SEC-4`).
+pub fn safe_path(base_dir: &Path, user_rel: &str) -> Result<PathBuf, &'static str> {
+    let rel = Path::new(user_rel);
+    if rel.is_absolute() {
+        return Err("path traversal: absolute path rejected");
+    }
+    let mut clean = PathBuf::new();
+    for comp in rel.components() {
+        match comp {
+            Component::Normal(seg) => clean.push(seg),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err("path traversal: parent or root component rejected");
+            }
+        }
+    }
+    Ok(base_dir.join(clean))
+}
+
+/// `std/board`: MVCC snapshot-isolated blackboard (`S-MEM-14..16`).
+#[derive(Debug, Clone)]
+pub struct MvccBoard<T> {
+    version: u64,
+    snapshots: BTreeMap<u64, BTreeMap<String, T>>,
+}
+
+impl<T: Clone> Default for MvccBoard<T> {
+    fn default() -> Self {
+        let mut snapshots = BTreeMap::new();
+        snapshots.insert(0, BTreeMap::new());
+        Self {
+            version: 0,
+            snapshots,
+        }
+    }
+}
+
+impl<T: Clone> MvccBoard<T> {
+    /// Open a fresh MVCC board at version 0.
+    pub fn open() -> Self {
+        Self::default()
+    }
+
+    /// Current committed version number.
+    pub const fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// Read `key` at a pinned snapshot version (`S-MEM-14`).
+    pub fn get_at(&self, snapshot_ver: u64, key: &str) -> Option<T> {
+        self.snapshots
+            .range(..=snapshot_ver)
+            .next_back()
+            .and_then(|(_, map)| map.get(key).cloned())
+    }
+
+    /// Single-flight `get_or_make`: returns existing key or computes & commits once (`S-MEM-15`).
+    pub fn get_or_make(&mut self, key: &str, make: impl FnOnce() -> T) -> T {
+        if let Some(existing) = self.get_at(self.version, key) {
+            return existing;
+        }
+        let val = make();
+        self.put(key.to_owned(), val.clone());
+        val
+    }
+
+    /// Commit a single key update as a new MVCC version.
+    pub fn put(&mut self, key: String, val: T) -> u64 {
+        let mut next = self
+            .snapshots
+            .get(&self.version)
+            .cloned()
+            .unwrap_or_default();
+        next.insert(key, val);
+        self.version += 1;
+        self.snapshots.insert(self.version, next);
+        self.version
+    }
+
+    /// Commit concurrent `cap` writes deterministically in ascending round order
+    /// (highest round index wins on key collision, `S-MEM-16`).
+    pub fn commit_cap_rounds(&mut self, mut writes: Vec<(usize, String, T)>) -> u64 {
+        writes.sort_by_key(|(round, _, _)| *round);
+        let mut next = self
+            .snapshots
+            .get(&self.version)
+            .cloned()
+            .unwrap_or_default();
+        for (_, k, v) in writes {
+            next.insert(k, v);
+        }
+        self.version += 1;
+        self.snapshots.insert(self.version, next);
+        self.version
+    }
+}
+
+/// `std/mem`: zero-storage memory boundary tracker (`S-MEM-17..21`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemBoundary {
+    /// Maximum bytes allowed inside this boundary.
+    pub limit_bytes: u64,
+    /// Bytes currently allocated inside this boundary.
+    pub used_bytes: u64,
+}
+
+impl MemBoundary {
+    /// Create a new `mem.limit` boundary.
+    pub const fn new(limit_bytes: u64) -> Self {
+        Self {
+            limit_bytes,
+            used_bytes: 0,
+        }
+    }
+
+    /// Attempt to allocate `bytes`, returning `Err((needed, limit))` for `MemoryError.Full`.
+    pub fn try_alloc(&mut self, bytes: u64) -> Result<(), (u64, u64)> {
+        let next = self.used_bytes.saturating_add(bytes);
+        if next > self.limit_bytes {
+            return Err((next, self.limit_bytes));
+        }
+        self.used_bytes = next;
+        Ok(())
+    }
+
+    /// O(1) scope reset reclaiming all boundary memory.
+    pub fn reset(&mut self) {
+        self.used_bytes = 0;
+    }
+}
+
+/// `std/probe`: deterministic step and allocation byte counter (`B-TST-1`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProbeCounter {
+    /// Exact executed VM/runtime steps.
+    pub steps: u64,
+    /// Exact allocated bytes recorded.
+    pub bytes: u64,
+}
+
+impl ProbeCounter {
+    /// Record `n` execution steps.
+    pub fn add_steps(&mut self, n: u64) {
+        self.steps = self.steps.saturating_add(n);
+    }
+
+    /// Record `n` allocated bytes.
+    pub fn add_bytes(&mut self, n: u64) {
+        self.bytes = self.bytes.saturating_add(n);
+    }
+}

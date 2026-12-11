@@ -1,0 +1,4 @@
+export fn add(a: int, b: int): int {
+    print("adding")
+    return a + b
+}

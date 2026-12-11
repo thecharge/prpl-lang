@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>04 Loops — PRPL</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="../index.html">Home</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../internals/index.html">Internals Book</a>
+      <a href="../README.html">Quick Start</a>
+      <a href="../ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+<h1>Chapter 4: Loops and Deterministic Order</h1>
+<p>Loops accumulate values in strict deterministic order.</p>
+<p>Native C11 and the reference VM produce identical output.</p>
+<pre><code class="lang-prpl">test &quot;Deterministic Loops&quot; {
+    let mut total = 0
+    let mut count = 0
+    for n in 2..6 {
+        total += square(n)
+        count += 1
+    }
+    assert(count == 4, &quot;four loop iterations&quot;)
+    assert(total == 54, &quot;sum of squares 2..5 is 54&quot;)
+    print(&quot;count={count} total={total}&quot;)
+}</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">count=4 total=54</code></pre>
+<p>Verified test: <code>Deterministic Loops</code> (<code>f37b21fc61e6</code>).</p>
+  </main>
+</body>
+</html>

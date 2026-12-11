@@ -1,0 +1,6 @@
+// covers: S-VAL-4, R-FN-2
+fn bump(n: int): int {
+    n += 1
+    return n
+}
+// expect-error: E003

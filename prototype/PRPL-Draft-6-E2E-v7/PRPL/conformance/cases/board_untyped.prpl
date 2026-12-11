@@ -1,0 +1,5 @@
+// covers: S-MEM-14
+// level: 2
+use "std/board"
+let cache = board.open("squares")
+// expect-error: E047

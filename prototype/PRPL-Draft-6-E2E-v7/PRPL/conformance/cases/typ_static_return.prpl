@@ -1,0 +1,10 @@
+// covers: S-TYP-12, S-CNF-5, S-CHK-1, S-CHK-3
+// level: 2
+fn pick(flag: bool): int {
+    if flag {
+        return "text"
+    }
+    return 1
+}
+print(pick(false))
+// expect-error: E005

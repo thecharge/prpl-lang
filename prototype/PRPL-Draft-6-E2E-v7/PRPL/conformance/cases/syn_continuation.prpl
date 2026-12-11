@@ -1,0 +1,10 @@
+// covers: S-SYN-5, S-STR-3
+let total = 1 +
+    2
+let xs = [1, 2, 3, 4]
+    |> filter(x => x > 1)
+    |> map(x => x * 10)
+print(total)
+print(xs)
+// expect: 3
+// expect: [20, 30, 40]

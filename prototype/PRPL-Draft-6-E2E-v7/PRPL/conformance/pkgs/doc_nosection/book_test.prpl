@@ -1,0 +1,10 @@
+// covers: S-KB-5
+// command: doc
+// expect-error: E037
+
+/// # Lost page
+/// The folder 02-extra is not in kb.toml.
+@doc("02-extra/01-lost")
+test "lost page" {
+    assert(true)
+}

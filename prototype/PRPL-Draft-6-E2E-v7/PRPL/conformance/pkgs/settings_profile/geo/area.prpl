@@ -1,0 +1,7 @@
+@memory("slab")
+export fn squares(n: int): int[] {
+    let xs = for i in 0..n {
+        yield i * i
+    }
+    return xs
+}

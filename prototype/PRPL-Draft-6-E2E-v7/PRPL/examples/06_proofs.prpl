@@ -1,0 +1,32 @@
+// Level 3: a 256-bit integer, tested and proven.
+use "std/bits"
+
+@pack
+type Int256 = { limbs: u64[4] }
+
+@allow_mutation("a running carry")
+fn add256(a: Int256, b: Int256): Int256 {
+    let mut out: u64[4] = [0, 0, 0, 0]
+    let mut carry: u64 = 0
+    for i in 0..4 {
+        let { sum, carry: next } = bits.add_carry(a.limbs[i], b.limbs[i], carry)
+        out[i] = sum
+        carry = next
+    }
+    return { limbs: out }
+}
+
+test "carry survives when b is the maximum and carry is 1" {
+    let top: u64 = 0xFFFF_FFFF_FFFF_FFFF
+    let five: u64 = 5
+    let c = add256({ limbs: [top, five, 0, 0] }, { limbs: [1, top, 0, 0] })
+    assert(c.limbs == [0, 5, 1, 0], "the carry is not lost")
+}
+
+prove "add256 is commutative and zero changes nothing" {
+    let a: Int256 = any()
+    let b: Int256 = any()
+    let zero: Int256 = { limbs: [0, 0, 0, 0] }
+    assert(add256(a, b) == add256(b, a))
+    assert(add256(a, zero) == a)
+}

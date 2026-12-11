@@ -1,0 +1,78 @@
+// The code that the book tests. Prices are whole cents.
+use "std/http"
+
+export type Item = {
+    name: text(1, 40, "A name has 1 to 40 letters")
+    cents: int(0, 1_000_000)
+    count: int(1, 100)
+}
+
+export enum Discount {
+    Nothing
+    Percent(int)
+    Off(int)
+}
+
+export fn line_total(item: Item): int {
+    return item.cents * item.count
+}
+
+export fn cart_total(items: Item[]): int {
+    return items |> map(i => line_total(i)) |> sum()
+}
+
+export fn apply(total: int, d: Discount): int {
+    if d is Discount.Percent(p) {
+        return total - div(total * p, 100)
+    }
+    if d is Discount.Off(c) {
+        if c > total { // mutate: skip "when c equals total, both paths give 0"
+            return 0
+        }
+        return total - c
+    }
+    return total
+}
+
+export fn money(cents: int): text {
+    let whole = div(cents, 100)
+    let rest = cents % 100
+    if rest < 10 {
+        return "{whole}.0{rest}"
+    }
+    return "{whole}.{rest}"
+}
+
+export enum ShopError {
+    NoFile(text)
+    BadRows(text)
+    NoFeed(text)
+}
+
+export fn in_usd(cents: int, feed: text): int or ShopError {
+    let page = http.get(feed) or return ShopError.NoFeed(feed)
+    let rate = page.body as float or return ShopError.NoFeed(feed)
+    return round(float(cents) * rate)
+}
+
+export fn load_cart(path: text): Item[] or ShopError {
+    let raw = read(path) or return ShopError.NoFile(path)
+    let items = raw as Item[] or return ShopError.BadRows(path)
+    return items
+}
+
+export fn receipt(items: Item[], d: Discount): text {
+    let mut out = ""
+    for i in items {
+        out += "{i.name} x{i.count} {money(line_total(i))}\n"
+    }
+    out += "total {money(apply(cart_total(items), d))}"
+    return out
+}
+
+export fn demo_cart(): Item[] {
+    return [
+        { name: "Tea", cents: 250, count: 2 },
+        { name: "Cake", cents: 400, count: 1 },
+    ]
+}

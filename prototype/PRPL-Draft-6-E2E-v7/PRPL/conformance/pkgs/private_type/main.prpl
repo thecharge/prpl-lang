@@ -1,0 +1,6 @@
+// covers: S-PKG-3, S-CHK-7, S-CNF-5
+use "private_type/geo"
+let x: geo.Shown = { a: 1 }
+let y: geo.Hidden = { a: 1 }
+print(x)
+// expect-error: E002

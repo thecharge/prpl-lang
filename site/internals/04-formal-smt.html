@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>04 Formal Smt — PRPL</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="../index.html">Home</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../internals/index.html">Internals Book</a>
+      <a href="../README.html">Quick Start</a>
+      <a href="../ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+<h1>Internals 4: Formal SMT Verification</h1>
+<p>Proof blocks translate directly to SMT-LIB2 queries for Z3 and cvc5.</p>
+<p>Failing proofs print short plain-English counterexamples under 20 words.</p>
+<pre><code class="lang-prpl">test &quot;Formal SMT Verification&quot; {
+    let x = clamp_zero(-100)
+    assert(x &gt;= 0, &quot;postcondition holds&quot;)
+    print(&quot;smt invariant ok: {x}&quot;)
+}</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">smt invariant ok: 0</code></pre>
+<p>Verified test: <code>Formal SMT Verification</code> (<code>8e03a848a98c</code>).</p>
+  </main>
+</body>
+</html>

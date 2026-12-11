@@ -1,0 +1,12 @@
+; Negative control for P2: live slot with matching generation IS accessible (expect: sat)
+; expect: sat
+(set-logic QF_LIA)
+(declare-const ptr_gen Int)
+(declare-const slot_gen Int)
+(declare-const freed Bool)
+(declare-const access_ok Bool)
+(assert (=> freed (> slot_gen ptr_gen)))
+(assert (= access_ok (= ptr_gen slot_gen)))
+(assert (not freed))
+(assert access_ok)
+(check-sat)

@@ -1,0 +1,13 @@
+// covers: S-KB-7
+// command: doc
+// args: --check
+// expect: out of date: 01-basics/01-double.md
+// expect: 1 file(s) are out of date. Run prpl doc.
+// expect-exit: 1
+
+/// # Double a number
+/// `double` gives two times its input.
+@doc("01-basics/01-double")
+test "double a number" {
+    assert(double(4) == 8)
+}

@@ -1,0 +1,27 @@
+[package]
+name = "prpl-fuzz"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+prpl-check = { path = "../crates/prpl-check" }
+prpl-syntax = { path = "../crates/prpl-syntax" }
+prpl-vm = { path = "../crates/prpl-vm" }
+
+[[bin]]
+name = "fuzz_parser_checker"
+path = "fuzz_targets/fuzz_parser_checker.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fuzz_prpl_smith"
+path = "fuzz_targets/fuzz_prpl_smith.rs"
+test = false
+doc = false

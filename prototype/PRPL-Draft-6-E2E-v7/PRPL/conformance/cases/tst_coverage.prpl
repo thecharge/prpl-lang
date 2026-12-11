@@ -1,0 +1,16 @@
+// covers: S-TST-5
+// level: 2
+// command: test
+// args: --coverage
+fn grade(score: int): text {
+    if score >= 50 {
+        return "pass"
+    }
+    return "fail"
+}
+test "a high score passes" {
+    assert(grade(80) == "pass")
+}
+// expect-contains: PASS a high score passes
+// expect-contains: coverage: 2 of 3 statements ran (66.7%)
+// expect-contains: tst_coverage.prpl: lines 9 never ran

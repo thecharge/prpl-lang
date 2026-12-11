@@ -1,0 +1,16 @@
+// covers: S-TST-6
+// level: 2
+// command: mutate
+fn steps(n: int): int {
+    let mut i = 0
+    let mut count = 0
+    for i < n {
+        i += 1
+        count += 1
+    }
+    return count
+}
+test "three steps" {
+    assert(steps(3) == 3)
+}
+// expect-contains: mutation score: 7 of 7 mutants killed (100.0%)

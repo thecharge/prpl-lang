@@ -1,0 +1,16 @@
+// covers: S-CON-6
+// level: 2
+fn job(i: int): int {
+    sleep(10)
+    assert(i != 2, "job 2 breaks")
+    return i
+}
+let out = for i in 0..20 cap 2 {
+    defer print("cleanup {i}")
+    yield job(i)
+}
+// expect: cleanup 0
+// expect: cleanup 1
+// expect: cleanup 2
+// expect: cleanup 3
+// expect-fault: F001

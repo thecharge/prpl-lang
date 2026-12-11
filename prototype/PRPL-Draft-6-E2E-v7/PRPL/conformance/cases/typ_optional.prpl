@@ -1,0 +1,15 @@
+// covers: S-TYP-11, S-TYP-12, S-TYP-13
+type User = {
+    name: text
+    nickname?: text
+    city: text = "unknown"
+}
+let u: User = { name: "Ada" }
+print(u.nickname or "none")
+print(u.city)
+if u.nickname == null {
+    print("no nickname")
+}
+// expect: none
+// expect: unknown
+// expect: no nickname

@@ -1,0 +1,18 @@
+name: Package or Ecosystem Request
+description: Request a standard library module, editor grammar fix, or target support.
+labels: ["ecosystem", "triage"]
+body:
+  - type: input
+    id: area
+    attributes:
+      label: Module or tool area
+      placeholder: "std/map, prpl lsp, WASM playground, or embedded target"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Use case and constraints
+      description: Describe the memory, capability, and target needs.
+    validations:
+      required: true

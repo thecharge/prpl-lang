@@ -1,0 +1,10 @@
+// covers: S-TYP-12, S-CNF-5, S-CHK-1, S-CHK-3
+// level: 2
+fn twice(n: int): int {
+    return n * 2
+}
+fn never_called() {
+    print(twice("x"))
+}
+print(1)
+// expect-error: E005

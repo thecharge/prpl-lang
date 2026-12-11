@@ -1,0 +1,11 @@
+{"run_id":"1797008005-85920848","line":59,"new":{"module_name":"pir_all","snapshot_name":"ssa_lowering_verifier_layouts_and_inline_snapshot","metadata":{"source":"crates/prpl-pir/tests/pir_all.rs","assertion_line":59,"expression":"rendered.lines().take(12).collect::<Vec<_>>().join(\"\\n\")"},"snapshot":"layout @pack Header size=9 align=1\nlayout Padded size=16 align=8\nfn compute [Sync] -> Int (defers=1) {\n  bb0 (r0):\n    v0: Int [Clean] = Param { index: 0, name: \"x\" }\n    v1: Text [Clean] = ConstText(\"done\")\n    v2: Int [Clean] = Call { callee: \"print\", args: [ValueId(1)] }\n    v3: Void [Clean] = RegisterDefer { slot: 0, action: ValueId(2) }\n    v4: Int [Clean] = ConstInt(0)\n    v5: Int [Clean] = StoreVar { name: \"acc\", val: ValueId(4) }\n    v6: Int [Clean] = ConstInt(0)\n    v7: Int [Clean] = StoreVar { name: \"i\", val: ValueId(6) }"},"old":{"module_name":"pir_all","metadata":{},"snapshot":"layout @pack Header size=9 align=1\nlayout Padded size=16 align=8\nfn compute [Sync] -> Int (defers=1) {\n  bb0 (r0):\n    v0: Int [Clean] = Param { index: 0, name: \"x\" }\n    v1: Text [Clean] = ConstText(\"done\")\n    v2: Void [Clean] = Call { callee: \"print\", args: [ValueId(1)] }\n    v3: Void [Clean] = RegisterDefer { slot: 0, action: ValueId(2) }\n    v4: Int [Clean] = ConstInt(0)\n    v5: Int [Clean] = StoreVar { name: \"acc\", val: ValueId(4) }\n    v6: Int [Clean] = ConstInt(0)\n    v7: Int [Clean] = StoreVar { name: \"i\", val: ValueId(6) }"}}
+{"run_id":"1797008016-248899111","line":59,"new":null,"old":null}
+{"run_id":"1797008485-578353457","line":59,"new":null,"old":null}
+{"run_id":"1797008516-983839626","line":59,"new":null,"old":null}
+{"run_id":"1797008537-821978414","line":59,"new":null,"old":null}
+{"run_id":"1797008754-335387597","line":59,"new":null,"old":null}
+{"run_id":"1797009134-876810609","line":59,"new":null,"old":null}
+{"run_id":"35f86c31-144d-4a4d-b3d5-c7eaf0f93d7e","line":59,"new":null,"old":null}
+{"run_id":"14cc092b-3abf-4542-8f13-e9df93314ca4","line":59,"new":null,"old":null}
+{"run_id":"aeed1df3-3fae-4d5a-a5d2-3b2fa7237a17","line":59,"new":null,"old":null}
+{"run_id":"90739010-c8e7-4cf3-ae34-a1a4ca8b3543","line":59,"new":null,"old":null}

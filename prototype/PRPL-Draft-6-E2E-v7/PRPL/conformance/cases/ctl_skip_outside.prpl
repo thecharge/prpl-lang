@@ -1,0 +1,3 @@
+// covers: S-CTL-9
+skip
+// expect-error: E031

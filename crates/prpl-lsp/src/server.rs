@@ -1,0 +1,226 @@
+//! JSON-RPC 2.0 `LspServer` state machine and stdio transport (`Task 9.1`).
+
+use crate::features::{
+    KbHoverDoc, analyze_document, build_code_actions, build_completions, build_cross_file_rename,
+    build_document_symbols, build_format_edits, build_hover, find_definition, parse_kb_json,
+    word_at_position,
+};
+use prpl_diag::Diagnostic;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::io::{BufRead, Write};
+
+/// Stateful PRPL Language Server (reusable in stdio CLI and WASM browser workers).
+#[derive(Debug, Default)]
+pub struct LspServer {
+    docs: BTreeMap<String, String>,
+    diags: BTreeMap<String, Vec<Diagnostic>>,
+    kb: Vec<KbHoverDoc>,
+    shutdown_requested: bool,
+}
+
+impl LspServer {
+    /// Create a fresh LSP server optionally preloaded with `docs/kb.json`.
+    pub fn with_kb_json(kb_json: Option<&str>) -> Self {
+        Self {
+            kb: kb_json.map_or_else(Vec::new, parse_kb_json),
+            ..Self::default()
+        }
+    }
+
+    /// True after a `shutdown` request has been processed.
+    pub const fn is_shutdown(&self) -> bool {
+        self.shutdown_requested
+    }
+
+    /// Handle one decoded JSON-RPC message and return zero or more outgoing JSON-RPC messages.
+    pub fn handle_message(&mut self, msg: &Value) -> Vec<Value> {
+        let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
+        let id = msg.get("id").cloned();
+        let params = msg.get("params").cloned().unwrap_or(Value::Null);
+
+        match method {
+            "initialize" => vec![ok_response(id, initialize_capabilities())],
+            "shutdown" => {
+                self.shutdown_requested = true;
+                vec![ok_response(id, Value::Null)]
+            }
+            "textDocument/didOpen" => self.on_did_open(&params),
+            "textDocument/didChange" => self.on_did_change(&params),
+            "textDocument/completion" => {
+                vec![ok_response(id, Value::Array(build_completions(&self.docs)))]
+            }
+            "textDocument/hover" => vec![ok_response(id, self.on_hover(&params))],
+            "textDocument/definition" => vec![ok_response(id, self.on_definition(&params))],
+            "textDocument/documentSymbol" => {
+                let uri = doc_uri(&params);
+                let syms = self
+                    .docs
+                    .get(&uri)
+                    .map_or_else(Vec::new, |t| build_document_symbols(&uri, t));
+                vec![ok_response(id, Value::Array(syms))]
+            }
+            "textDocument/codeAction" => {
+                let uri = doc_uri(&params);
+                let acts = self
+                    .diags
+                    .get(&uri)
+                    .map_or_else(Vec::new, |ds| build_code_actions(&uri, ds));
+                vec![ok_response(id, Value::Array(acts))]
+            }
+            "textDocument/rename" => vec![ok_response(id, self.on_rename(&params))],
+            "textDocument/formatting" => {
+                let uri = doc_uri(&params);
+                let edits = self
+                    .docs
+                    .get(&uri)
+                    .map_or_else(Vec::new, |t| build_format_edits(t));
+                vec![ok_response(id, Value::Array(edits))]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn on_did_open(&mut self, params: &Value) -> Vec<Value> {
+        let td = &params["textDocument"];
+        let uri = td["uri"].as_str().unwrap_or("");
+        let text = td["text"].as_str().unwrap_or("").to_owned();
+        self.update_doc(uri, text)
+    }
+
+    fn on_did_change(&mut self, params: &Value) -> Vec<Value> {
+        let uri = doc_uri(params);
+        let text = params["contentChanges"]
+            .as_array()
+            .and_then(|arr| arr.last())
+            .and_then(|c| c.get("text"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        self.update_doc(&uri, text)
+    }
+
+    fn update_doc(&mut self, uri: &str, text: String) -> Vec<Value> {
+        let (diags, lsp_diags) = analyze_document(uri, &text);
+        self.docs.insert(uri.to_owned(), text);
+        self.diags.insert(uri.to_owned(), diags);
+        vec![json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/publishDiagnostics",
+            "params": { "uri": uri, "diagnostics": lsp_diags }
+        })]
+    }
+
+    fn on_hover(&self, params: &Value) -> Value {
+        let Some(word) = self.word_from_params(params) else {
+            return Value::Null;
+        };
+        build_hover(&word, &self.docs, &self.kb).unwrap_or(Value::Null)
+    }
+
+    fn on_definition(&self, params: &Value) -> Value {
+        let Some(word) = self.word_from_params(params) else {
+            return Value::Null;
+        };
+        find_definition(&word, &self.docs).unwrap_or(Value::Null)
+    }
+
+    fn on_rename(&self, params: &Value) -> Value {
+        let Some(old_name) = self.word_from_params(params) else {
+            return Value::Null;
+        };
+        let new_name = params["newName"].as_str().unwrap_or("");
+        build_cross_file_rename(&old_name, new_name, &self.docs)
+    }
+
+    fn word_from_params(&self, params: &Value) -> Option<String> {
+        let uri = doc_uri(params);
+        let text = self.docs.get(&uri)?;
+        let line = usize::try_from(params["position"]["line"].as_u64()?).ok()?;
+        let ch = usize::try_from(params["position"]["character"].as_u64()?).ok()?;
+        word_at_position(text, line, ch)
+    }
+}
+
+/// Run the LSP server over standard input/output using LSP `Content-Length` framing.
+pub fn run_stdio_server(kb_json: Option<&str>) -> std::io::Result<()> {
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    let mut reader = stdin.lock();
+    let mut writer = stdout.lock();
+    let mut server = LspServer::with_kb_json(kb_json);
+
+    while let Some(msg) = read_lsp_frame(&mut reader)? {
+        if msg.get("method").and_then(Value::as_str) == Some("exit") {
+            break;
+        }
+        for resp in server.handle_message(&msg) {
+            write_lsp_frame(&mut writer, &resp)?;
+        }
+    }
+    Ok(())
+}
+
+/// Read one `Content-Length`-framed JSON-RPC payload.
+pub fn read_lsp_frame<R: BufRead>(reader: &mut R) -> std::io::Result<Option<Value>> {
+    let mut content_len: Option<usize> = None;
+    loop {
+        let mut line = String::new();
+        let n = reader.read_line(&mut line)?;
+        if n == 0 {
+            return Ok(None);
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        if let Some(rest) = trimmed.strip_prefix("Content-Length:") {
+            content_len = rest.trim().parse::<usize>().ok();
+        }
+    }
+    let Some(len) = content_len else {
+        return Ok(None);
+    };
+    let mut buf = vec![0u8; len];
+    reader.read_exact(&mut buf)?;
+    let val = serde_json::from_slice(&buf).unwrap_or(Value::Null);
+    Ok(Some(val))
+}
+
+/// Write one `Content-Length`-framed JSON-RPC payload.
+pub fn write_lsp_frame<W: Write>(writer: &mut W, payload: &Value) -> std::io::Result<()> {
+    let body = serde_json::to_string(payload).unwrap_or_else(|_| "{}".to_owned());
+    write!(writer, "Content-Length: {}\r\n\r\n{body}", body.len())?;
+    writer.flush()
+}
+
+fn doc_uri(params: &Value) -> String {
+    params["textDocument"]["uri"]
+        .as_str()
+        .unwrap_or("")
+        .to_owned()
+}
+
+fn ok_response(id: Option<Value>, result: Value) -> Value {
+    let mut map = serde_json::Map::new();
+    map.insert("jsonrpc".to_owned(), Value::String("2.0".to_owned()));
+    map.insert("id".to_owned(), id.unwrap_or(Value::Null));
+    map.insert("result".to_owned(), result);
+    Value::Object(map)
+}
+
+fn initialize_capabilities() -> Value {
+    json!({
+        "capabilities": {
+            "textDocumentSync": 1,
+            "completionProvider": { "triggerCharacters": [".", ":"] },
+            "hoverProvider": true,
+            "definitionProvider": true,
+            "documentSymbolProvider": true,
+            "codeActionProvider": true,
+            "renameProvider": true,
+            "documentFormattingProvider": true
+        },
+        "serverInfo": { "name": "prpl-lsp", "version": "0.1.0" }
+    })
+}

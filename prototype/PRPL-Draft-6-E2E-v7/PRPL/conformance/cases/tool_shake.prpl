@@ -1,0 +1,17 @@
+// covers: S-TOOL-6
+// level: 2
+// command: shake
+fn used(): int {
+    return helper() + 1
+}
+fn helper(): int {
+    return 1
+}
+fn never_called(): int {
+    return 2
+}
+type Unused = { a: int }
+print(used())
+// expect-contains: removed main.never_called (line 10): nothing reaches it
+// expect-contains: removed main.Unused (line 13): nothing reaches it
+// expect-contains: kept 2 declarations, removed 2

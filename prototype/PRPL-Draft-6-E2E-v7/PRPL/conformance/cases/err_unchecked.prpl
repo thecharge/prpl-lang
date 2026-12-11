@@ -1,0 +1,13 @@
+// covers: S-ERR-5
+// level: 2
+enum E {
+    Bad
+}
+fn may(n: int): int or E {
+    if n > 0 {
+        return n
+    }
+    return E.Bad
+}
+print(may(-1) + 1)
+// expect-error: E006

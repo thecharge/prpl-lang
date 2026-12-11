@@ -1,0 +1,14 @@
+# The order and titles of the book. prpl doc reads this file.
+[book]
+title = "PRPL by Example"
+
+[sections]
+"01-start" = "Start here"
+"02-values" = "Values"
+"03-choices" = "Choices"
+"04-loops" = "Loops"
+"05-errors" = "When things fail"
+"06-functions" = "Functions"
+"07-shop" = "A small shop, tested"
+"08-together" = "Work at the same time"
+"09-testing" = "Tests that write the book"

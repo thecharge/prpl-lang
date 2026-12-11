@@ -1,0 +1,5 @@
+[book]
+title = "Tiny Book"
+
+[sections]
+"01-basics" = "Basics"

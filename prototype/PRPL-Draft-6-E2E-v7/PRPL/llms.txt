@@ -1,0 +1,265 @@
+# PRPL reference for AI models
+
+> PRPL is a small, strictly typed systems language with no garbage collector.
+> Any function can wait for input or output. Never write async or await.
+> One statement per line. No semicolons. One space around each operator.
+
+## 1. Values
+
+```prpl
+let name = "Ada"
+let mut score = 0
+score += 10
+print("{name} has {score} points")
+```
+
+- `let` declares every value. It never changes. `let mut` can change.
+- Text holds values with `{ }`. Write `\{` for a real brace.
+- `int` and `float` never mix. Write `float(n)`. `int / int` is an error: use `div(a, b)`.
+- `^` is power. A float base may have an int power: `x ^ 2`.
+
+## 2. Types and validation
+
+```prpl
+type Person = {
+    name: text(1, 50, "Name must have 1 to 50 letters")
+    age: int(0, 150)
+    city: text = "unknown"
+    bio?: text
+}
+
+type Even = int check(n => n % 2 == 0, "must be even")
+
+let people = read("people.csv") as Person[] or exit "Bad CSV file"
+```
+
+- `int(0, 150)` allows 0 to 150. `_` means no limit: `int(1, _)`.
+- For `text` and lists, the limits apply to the length.
+- `bio?: text` can be missing. `= value` gives a default.
+- `as Type` checks outside data. It can fail, so add `or`.
+- Other types: `int[]`, `u64[4]`, `text?`, `A | B`, `A & B`, `Page<T>`, `Money<"EUR">`.
+
+## 3. Choosing: `if` and `is`
+
+```prpl
+enum Shape {
+    Circle(float)
+    Rect(float, float)
+}
+
+fn area(s: Shape): float {
+    if s is Shape.Circle(r) {
+        return 3.14159 * r ^ 2
+    }
+    if s is Shape.Rect(w, h) {
+        return w * h
+    }
+}
+```
+
+- `if` is the only way to choose. There is no `match` and no `switch`.
+- `x is Enum.Choice(a)` checks a choice and names its data.
+- `x is int`, `x is null`, and `x is SomeError` also work.
+- The compiler checks that every enum choice is handled.
+
+## 4. Errors and `or`
+
+```prpl
+enum LoadError {
+    NotFound(text)
+    BadData(text)
+}
+
+fn load_user(path: text): Person or LoadError {
+    let raw = read(path) or return LoadError.NotFound(path)
+    let user = raw as Person or return LoadError.BadData(path)
+    return user
+}
+
+let user = load_user("ada.json")
+if user is LoadError.NotFound(p) {
+    exit "Missing {p}"
+}
+if user is LoadError.BadData(p) {
+    exit "Bad data in {p}"
+}
+print(user.name)
+```
+
+| Form | On an error or `null` |
+|---|---|
+| `x or 8080` | Use the default. |
+| `x or return` | Pass the same error up. |
+| `x or return MyError.Bad` | Return a new error. |
+| `x or exit "msg"` | Print `msg` and end the program. |
+| `x or skip` | Go to the next loop item. |
+| `x or stop` | Leave the loop. |
+
+- `or` stays on the same line as `x`.
+- `||` and `&&` are only for true and false values.
+
+## 5. The only loop: `for`
+
+```prpl
+for i in 0..10 {
+    print("{i}")
+}
+
+for url in urls cap 8 {
+    let page = http.get(url) or skip
+    print(len(page.body))
+}
+
+let mut n = 0
+for n < 5 {
+    n += 1
+}
+
+for {
+    let line = read_line() or stop
+    if line == "quit" {
+        stop
+    }
+}
+```
+
+- `0..10` counts 0 to 9. There is no `while`, `break`, or `continue`.
+- `skip` goes to the next item. `stop` leaves the loop. `exit` ends the program.
+- `cap 8` runs up to 8 items at once. `cap auto` lets the runtime choose.
+- A `cap` loop cannot change an outside `let mut` value. Use `yield` instead.
+
+## 6. Loop values, generators, pipelines
+
+```prpl
+let sizes = for url in urls cap auto {
+    let page = http.get(url) or skip
+    yield len(page.body)
+}
+let total = sum(sizes)
+
+fn count_up(limit: int): yield int {
+    let mut i = 0
+    for i < limit {
+        yield i
+        i += 1
+    }
+}
+
+let evens = count_up(100)
+    |> filter(x => x % 2 == 0)
+    |> take(10)
+    |> collect()
+```
+
+- `a |> f(b)` means `f(a, b)`. A line that starts with `|>` continues the line above.
+- Results of a `cap` loop keep the input order.
+
+## 7. Destructuring and spread
+
+```prpl
+let { name, age } = user
+let { role: job, ...rest } = user
+let [first, ...others] = scores
+let older = { ...user, age: user.age + 1 }
+let all = [...scores, 100]
+
+fn total(...values: float[]): float {
+    return sum(values)
+}
+```
+
+## 8. Functions and decorators
+
+```prpl
+fn greet(name: text, title?: text): text {
+    let t = title or "friend"
+    return "Hello, {t} {name}"
+}
+
+let square = (x: float) => x * x
+
+@isolate
+fn handle(n: int): int or Fault {
+    assert(n > 0, "n must be positive")
+    return n
+}
+```
+
+- Always write `return`. No return type means `void`.
+- A short function copies the values it uses. It cannot change them.
+- A `mut` input lets a function change the caller's `let mut` value.
+
+## 9. Packages
+
+```prpl
+use "std/http"
+use "shop/calc"
+
+export fn ping(url: text): bool {
+    let res = http.get(url) or return false
+    return res.status == 200
+}
+```
+
+- One folder is one package. Names are private unless you write `export`.
+- `use "shop/calc"` gives the name `calc`. There is no `use ... as`.
+- Fix name clashes by renaming the dependency key in `pkg.toml`.
+
+## 10. Tests and proofs
+
+```prpl
+test "double works" {
+    assert(double(4) == 8, "4 doubled is 8")
+}
+
+prove "clamp stays inside" {
+    let x: int = any()
+    let lo: int(0, 100) = any()
+    let hi: int(0, 100) = any()
+    assume(lo <= hi)
+    let r = clamp(x, lo, hi)
+    assert(r >= lo && r <= hi)
+}
+```
+
+- Test files end in `_test.prpl`.
+
+```prpl
+use "std/testing"
+
+test "half of {c.n}" for c in [{ n: 4, want: 2 }, { n: 8, want: 4 }] {
+    assert(div(c.n, 2) == c.want)
+}
+
+test "factory" {
+    let p: Person = { ...any(), name: "Ana" }
+    testing.snapshot(card(p.name))
+}
+
+@e2e
+test "program" {
+    let r = testing.run("main.prpl", { args: ["hi"] })
+    assert(r.exit == 0)
+}
+```
+
+- `for c in cases` makes one test per case. Each case name must differ.
+- A unit test may not touch files, programs, or the network. Use `testing.mock`, or mark it `@integration` or `@e2e`.
+- `testing.snapshot`, `testing.tempdir`, `testing.mock`, `testing.mock_down`, `testing.run` exist.
+- The checker types everything before running. `int` and `float` never mix. A result needs `or` or `is` before use.
+
+## 11. Rules for AI models
+
+1. Never write `async`, `await`, `while`, `match`, `class`, semicolons, or `? :`.
+2. Always write `return`.
+3. Use `||` and `&&` for true and false. Use `or` only for errors and `null`.
+4. Write `let mut` if a value changes.
+5. Never change an outside value inside a `cap` loop.
+6. Handle every enum choice with `if ... is`.
+7. Use `as Type` on outside data, then add `or`.
+8. Ranges and units have no spaces: `0..n`, `2.0<s>`.
+9. Run `prpl check --json`, then `prpl fix`.
+10. Check optional values with `is null`, and results with `is ErrorType`, before using them.
+11. In zero-storage mode, wrap `cap` loops, generators, and recursion in `mem.limit(bytes, () => ...)`, and handle `MemoryError`.
+12. Join lists with `[...a, ...b]`. `a + b` on lists adds each pair of elements.
+13. Give boards and rings a type: `let cache: Board<int> = board.open("c")`, `let r: Ring<float> = queue.ring(10)`. Keep the last values of a loop in a ring.

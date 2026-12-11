@@ -1,0 +1,8 @@
+// covers: S-SEC-5, S-CMP-6
+// command: sec
+let key = "AKIAABCDEFGHIJKLMNOP"
+let digest = "md5"
+print(key)
+// expect-contains: E035: a secret is in the code
+// expect-contains: E036: weak crypto is used
+// expect-exit: 1

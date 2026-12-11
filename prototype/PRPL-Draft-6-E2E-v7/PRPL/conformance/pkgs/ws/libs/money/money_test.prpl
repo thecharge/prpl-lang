@@ -1,0 +1,18 @@
+// covers: S-PKG-2, S-TST-1, S-TST-2, S-TST-3, S-PKG-22
+// command: test
+test "adding euros keeps euros" {
+    let a: Money<"EUR"> = { cents: 150, currency: "EUR" }
+    let b: Money<"EUR"> = { cents: 250, currency: "EUR" }
+    assert(add(a, b).cents == 400, "1.50 + 2.50 is 4.00")
+}
+
+test "a sum of money is never negative" {
+    let a: int(0, 1_000_000) = any()
+    let b: int(0, 1_000_000) = any()
+    let x: Money<"EUR"> = { cents: a, currency: "EUR" }
+    let y: Money<"EUR"> = { cents: b, currency: "EUR" }
+    assert(add(x, y).cents >= 0, "sums stay positive")
+}
+// expect-contains: PASS adding euros keeps euros
+// expect-contains: PASS a sum of money is never negative (100 runs)
+// expect-contains: 2 passed, 0 failed, in both memory backends

@@ -1,0 +1,4 @@
+use "json"
+export fn json_version(): text {
+    return json.version()
+}

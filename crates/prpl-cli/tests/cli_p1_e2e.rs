@@ -1,0 +1,168 @@
+//! End-to-end tests for all Phase P1 `prpl` CLI subcommands and exit codes (`Task 5.8`).
+
+use std::fs;
+use std::process::Command;
+use tempfile::tempdir;
+
+fn prpl_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_prpl")
+}
+
+#[test]
+fn cli_p1_run_vm_exit_codes_and_analysis_commands() {
+    let dir = tempdir().unwrap();
+
+    // Exit 0 on VM
+    let ok_file = dir.path().join("ok.prpl");
+    fs::write(
+        &ok_file,
+        "fn dbl(x: int): int {\n    return x * 2\n}\nprint(dbl(21))\n",
+    )
+    .unwrap();
+    let run_ok = Command::new(prpl_bin())
+        .args(["run", "--vm", ok_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(run_ok.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&run_ok.stdout), "42\n");
+
+    // Exit 1 on `exit "stop"`
+    let exit_file = dir.path().join("exit1.prpl");
+    fs::write(&exit_file, "exit \"bye\"\n").unwrap();
+    let run_exit = Command::new(prpl_bin())
+        .args(["run", "--vm", exit_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(run_exit.status.code(), Some(1));
+
+    // Exit 2 on runtime fault (F001 assert)
+    let fault_file = dir.path().join("fault.prpl");
+    fs::write(&fault_file, "assert(false, \"boom\")\n").unwrap();
+    let run_fault = Command::new(prpl_bin())
+        .args(["run", "--vm", fault_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(run_fault.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&run_fault.stderr).contains("F001"));
+
+    // Exit 3 on syntax/check error
+    let bad_file = dir.path().join("bad.prpl");
+    fs::write(&bad_file, "let x = \n").unwrap();
+    let check_bad = Command::new(prpl_bin())
+        .args(["check", "--json", bad_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(check_bad.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&check_bad.stdout).contains("E001"));
+
+    // ast --json, sec, shake, profile --slots
+    let ast_out = Command::new(prpl_bin())
+        .args(["ast", "--json", ok_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(ast_out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&ast_out.stdout).contains("\"dbl\""));
+
+    let sec_out = Command::new(prpl_bin())
+        .args(["sec", ok_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(sec_out.status.code(), Some(0));
+
+    let shake_out = Command::new(prpl_bin())
+        .args(["shake", ok_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(shake_out.status.code(), Some(0));
+
+    let prof_out = Command::new(prpl_bin())
+        .args(["profile", "--slots", ok_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(prof_out.status.code(), Some(0));
+    let prof_text = String::from_utf8_lossy(&prof_out.stdout);
+    assert!(prof_text.contains("steps="));
+    assert!(prof_text.contains("EMPTY="));
+}
+
+#[test]
+fn cli_p1_test_mutate_fuzz_version_lock_and_completions() {
+    let dir = tempdir().unwrap();
+
+    let test_file = dir.path().join("math_test.prpl");
+    fs::write(
+        &test_file,
+        "fn add(a: int, b: int): int {\n    return a + b\n}\ntest \"adds\" {\n    assert(add(2, 3) == 5, \"ok\")\n}\n",
+    )
+    .unwrap();
+
+    let t_out = Command::new(prpl_bin())
+        .args(["test", "--vm", "--coverage", test_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(t_out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&t_out.stdout).contains("coverage:"));
+
+    let m_out = Command::new(prpl_bin())
+        .args(["mutate", test_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(m_out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&m_out.stdout).contains("killed"));
+
+    let f_out = Command::new(prpl_bin())
+        .args(["test", "--fuzz", test_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    // Type-driven fuzzer catches i64::MAX + i64::MAX -> F002 overflow!
+    assert_eq!(f_out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&f_out.stderr).contains("F002"));
+
+    let safe_file = dir.path().join("safe.prpl");
+    fs::write(
+        &safe_file,
+        "fn is_even(x: int): bool {\n    return x % 2 == 0\n}\n",
+    )
+    .unwrap();
+    let f_safe = Command::new(prpl_bin())
+        .args(["test", "--fuzz", safe_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(f_safe.status.code(), Some(0));
+
+    // pkg.toml + prpl.lock + version --json + lock --check
+    fs::write(dir.path().join("LICENSE"), "MIT License\n").unwrap();
+    fs::write(
+        dir.path().join("pkg.toml"),
+        "[package]\nname = \"demo\"\nversion = \"1.2.3\"\nlicense = \"MIT\"\nlicense_file = \"LICENSE\"\nowner = \"demo-org\"\ndescription = \"Demo package.\"\nauthors = [{ name = \"Ada\" }]\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("prpl.lock"),
+        "lockfile_version = 1\nprpl_toolchain = \">=0.1.0\"\n\n[[root]]\nname = \"demo\"\nversion = \"1.2.3\"\napi_sha256 = \"0000\"\n",
+    )
+    .unwrap();
+
+    let ver_out = Command::new(prpl_bin())
+        .args(["version", "--json", dir.path().to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(ver_out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&ver_out.stdout).contains("\"1.2.3\""));
+
+    let lock_out = Command::new(prpl_bin())
+        .args(["lock", "--check", dir.path().to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(lock_out.status.code(), Some(0));
+
+    // Shell completions for bash, zsh, fish, powershell
+    for shell in ["bash", "zsh", "fish", "powershell"] {
+        let comp = Command::new(prpl_bin())
+            .args(["completions", shell])
+            .output()
+            .unwrap();
+        assert_eq!(comp.status.code(), Some(0), "failed shell {shell}");
+        assert!(!comp.stdout.is_empty());
+    }
+}

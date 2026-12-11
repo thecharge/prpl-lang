@@ -1,0 +1,13 @@
+// covers: S-TST-8, S-TST-2
+// level: 2
+// command: test
+type Item = {
+    name: text(1, 40)
+    cents: int(0, 1_000_000)
+    count: int(1, 100)
+}
+test "a factory fixes some fields and fills the rest" {
+    let tea: Item = { ...any(), name: "Tea", count: 2 }
+    assert(tea.name == "Tea" && tea.count == 2 && tea.cents >= 0)
+}
+// expect-contains: PASS a factory fixes some fields and fills the rest (100 runs)

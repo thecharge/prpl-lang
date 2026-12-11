@@ -1,0 +1,10 @@
+// covers: S-SET-1, S-SET-5
+// args: --trace
+let xs = for i in 0..4 cap auto {
+    sleep(40 - i * 10)
+    yield i
+}
+print(xs)
+// expect: [0, 1, 2, 3]
+// expect-stderr: round 2 on worker 1, 40 to 60 ms
+// expect-stderr: round 3 on worker 2, 30 to 40 ms

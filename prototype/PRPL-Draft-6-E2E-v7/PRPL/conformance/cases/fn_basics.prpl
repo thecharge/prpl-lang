@@ -1,0 +1,13 @@
+// covers: S-FN-1, S-FN-2, S-FN-6
+fn greet(name: text, title?: text, mark: text = "!"): text {
+    let t = title or "friend"
+    return "Hello, {t} {name}{mark}"
+}
+let square = (x: float) => x * x
+let apply = (f: fn(float): float, v: float) => f(v)
+print(greet("Ada"))
+print(greet("Ada", "Dr."))
+print(apply(square, 3.0))
+// expect: Hello, friend Ada!
+// expect: Hello, Dr. Ada!
+// expect: 9.0

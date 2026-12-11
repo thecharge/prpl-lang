@@ -1,0 +1,22 @@
+// covers: S-KB-1, S-KB-2, S-KB-3, S-KB-4, S-KB-6, S-KB-7, S-KB-8, S-TST-4
+// command: doc
+// args: --check
+// expect: The docs match the tests.
+
+/// # Double a number
+/// `double` gives two times its input.
+@doc("01-basics/01-double")
+test "double a number" {
+    print(double(sample()))
+    assert(double(4) == 8)
+}
+
+fn sample(): int {
+    return 21
+}
+
+/// # A test without a page
+/// This test runs, but it has no page.
+test "no page" {
+    assert(double(0) == 0)
+}

@@ -1,0 +1,12 @@
+// covers: S-TYP-32, S-TYP-33, S-TYP-34
+// level: 2
+let a: float[2, 2] = [[1.0, 2.0], [3.0, 4.0]]
+let b = a * 2.0
+print(b)
+print(matmul(a, a))
+print(a[1, 0])
+print(a[0, :])
+// expect: [[2.0, 4.0], [6.0, 8.0]]
+// expect: [[7.0, 10.0], [15.0, 22.0]]
+// expect: 3.0
+// expect: [1.0, 2.0]

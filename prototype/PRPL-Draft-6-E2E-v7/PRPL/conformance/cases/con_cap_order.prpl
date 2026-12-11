@@ -1,0 +1,16 @@
+// covers: S-CON-1, S-CON-2, S-CON-3, S-CON-5, S-CON-7, S-PER-3
+// level: 2
+fn slow_square(i: int): int {
+    sleep(100 - i * 10)
+    return i * i
+}
+let squares = for i in 0..6 cap 3 {
+    yield slow_square(i)
+}
+print(squares)
+let same = for i in 0..6 cap 1 {
+    yield slow_square(i)
+}
+print(squares == same)
+// expect: [0, 1, 4, 9, 16, 25]
+// expect: true

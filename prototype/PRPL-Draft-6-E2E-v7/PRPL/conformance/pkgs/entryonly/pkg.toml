@@ -1,0 +1,4 @@
+[package]
+name = "entryonly"
+level = 2
+entry = "main.prpl"

@@ -1,0 +1,16 @@
+// covers: S-CTL-6
+// level: 2
+enum Shape {
+    Circle(float)
+    Rect(float, float)
+    Dot
+}
+fn area(s: Shape): float {
+    if s is Shape.Circle(r) {
+        return 3.0 * r ^ 2
+    }
+    if s is Shape.Rect(w, h) {
+        return w * h
+    }
+}
+// expect-error: E008

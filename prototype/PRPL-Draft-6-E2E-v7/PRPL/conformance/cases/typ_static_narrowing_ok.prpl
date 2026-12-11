@@ -1,0 +1,34 @@
+// covers: S-TYP-12, S-CTL-4, S-CHK-1, S-CHK-3, S-CHK-4
+// level: 2
+enum Shape {
+    Circle(float)
+    Square(float)
+}
+fn area(s: Shape): float {
+    if s is Shape.Circle(r) {
+        return 3.0 * r * r
+    }
+    if s is Shape.Square(w) {
+        return w * w
+    }
+    return 0.0
+}
+fn plus_one(x: int?): int {
+    if x is null {
+        return 0
+    }
+    return x + 1
+}
+fn parse(word: text): int {
+    let r = word as int
+    if r is ValidationError {
+        return -1
+    }
+    return r + 1
+}
+print(area(Shape.Square(2.0)))
+print(plus_one(4))
+print(parse("41"))
+// expect: 4.0
+// expect: 5
+// expect: 42

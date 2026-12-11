@@ -1,0 +1,116 @@
+use "std/testing"
+
+/// # Build test data with a factory
+/// A factory makes valid test data. `{ ...any(), name: "Tea" }` makes a random valid Item, then sets the name.
+/// The test fixes only the fields it checks. It runs 100 times with other random values.
+@doc("07-shop/01-factories")
+test "build test data with a factory" {
+    let tea: Item = { ...any(), name: "Tea", cents: 250, count: 2 }
+    let cake: Item = { ...any(), cents: 400, count: 1 }
+    assert(cart_total([tea, cake]) == 900)
+}
+
+/// # One recipe, many cases
+/// `test "..." for c in cases` runs the body once per case. Each case is its own test, with its own name.
+/// One failing case does not hide the others. The name of each case comes from its fields.
+@doc("07-shop/02-cases")
+test "apply {c.label}" for c in discount_cases() {
+    let got = apply(c.total, c.discount)
+    print("{money(c.total)} with {c.label} is {money(got)}")
+    assert(got == c.want)
+}
+
+fn discount_cases(): { total: int, discount: Discount, label: text, want: int }[] {
+    return [
+        { total: 1_000, discount: Discount.Nothing, label: "nothing", want: 1_000 },
+        { total: 1_000, discount: Discount.Percent(25), label: "25 percent", want: 750 },
+        { total: 1_000, discount: Discount.Off(300), label: "3.00 off", want: 700 },
+        { total: 1_000, discount: Discount.Off(1_000), label: "10.00 off", want: 0 },
+        { total: 200, discount: Discount.Off(500), label: "5.00 off a small total", want: 0 },
+        { total: 205, discount: Discount.Percent(0), label: "0 percent", want: 205 },
+    ]
+}
+
+/// # A rule that holds for every value
+/// `any()` picks random values inside the limits. The test runs 100 times.
+/// Here the rule is: a discount never gives a total below zero.
+@doc("07-shop/03-any")
+test "a rule that holds for every value" {
+    let total: int(0, 100_000) = any()
+    let off: int(0, 200_000) = any()
+    let pct: int(0, 100) = any()
+    assert(apply(total, Discount.Off(off)) >= 0)
+    assert(apply(total, Discount.Percent(pct)) >= 0)
+    assert(apply(total, Discount.Percent(pct)) <= total)
+}
+
+/// # Show money as text
+/// `money` writes cents as a price with two digits after the point.
+/// The cases 10 and 123456 were added after `prpl mutate` found gaps.
+@doc("07-shop/04-money")
+test "money({c.cents}) is {c.want}" for c in money_cases() {
+    assert(money(c.cents) == c.want)
+}
+
+fn money_cases(): { cents: int, want: text }[] {
+    return [
+        { cents: 5, want: "0.05" },
+        { cents: 10, want: "0.10" },
+        { cents: 50, want: "0.50" },
+        { cents: 1_234, want: "12.34" },
+        { cents: 123_456, want: "1234.56" },
+    ]
+}
+
+/// # Check a whole text with a snapshot
+/// `testing.snapshot(value)` saves the value the first time. Later runs compare it and show a diff.
+/// `prpl test --update` saves a new snapshot when a change is right. `--ci` fails when one is missing.
+@doc("07-shop/05-snapshots")
+test "the receipt layout" {
+    let text = receipt(demo_cart(), Discount.Percent(10))
+    print(text)
+    testing.snapshot(text)
+}
+
+/// # Replace the network with a mock
+/// `testing.mock(url, body)` gives a fixed answer to `http.get` in this test only.
+/// So this stays a unit test. A unit test that reaches the real network fails.
+@doc("07-shop/06-mocks")
+test "convert to dollars with a price feed" {
+    testing.mock("https://prices.test/usd", "1.10")
+    let usd = in_usd(1_000, "https://prices.test/usd") or exit "no exchange rate"
+    print(usd)
+    assert(usd == 1_100)
+    testing.mock_down("https://prices.test/down")
+    let failed = in_usd(1_000, "https://prices.test/down")
+    assert(failed is ShopError)
+}
+
+/// # An integration test with real files
+/// `@integration` marks a test that uses real files or services. `testing.tempdir()` gives a new empty folder.
+/// The folder is deleted when the test ends.
+@doc("07-shop/07-integration")
+@integration
+test "load a cart from a file" {
+    let dir = testing.tempdir()
+    write("{dir}/cart.json", "[\{\"name\": \"Tea\", \"cents\": 250, \"count\": 2}]") or exit "cannot write"
+    let cart = load_cart("{dir}/cart.json") or exit "cannot load"
+    print(money(cart_total(cart)))
+    assert(len(cart) == 1)
+    let missing = load_cart("{dir}/nothing.json")
+    assert(missing is ShopError)
+}
+
+/// # An end-to-end test runs the program
+/// `@e2e` marks a test that runs the whole program, as a user does. `testing.run` gives the exit code and the output.
+@doc("07-shop/08-e2e")
+@e2e
+test "the program prints a receipt" {
+    let r = testing.run("main.prpl", { args: ["--cart", "demo"] })
+    assert(r.exit == 0)
+    testing.snapshot(r.stdout)
+    let wrong = testing.run("main.prpl", { args: ["--oops"] })
+    assert(wrong.exit == 1)
+    let extra = testing.run("main.prpl", { args: ["--cart", "demo", "more"] })
+    assert(extra.exit == 1, "prpl mutate found that no test gave an extra argument")
+}

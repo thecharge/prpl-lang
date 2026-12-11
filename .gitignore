@@ -1,0 +1,50 @@
+# Rust build outputs and caches
+/target/
+**/*.rs.bk
+*.profraw
+*.profdata
+
+# C / C11 build outputs
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+/runtime/c11/build/
+
+# Mutation, coverage, and fuzz transient outputs
+/mutants.out/
+/mutants.out.old/
+.coverage
+.coverage.*
+coverage.xml
+lcov.info
+/fuzz/artifacts/
+/fuzz/corpus/
+
+# Temporary, scratch, and editor junk
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+node_modules/
+
+# Local preview outputs
+/.prpl-tmp/
+/site/.preview/
+
+# Keep local agent config untouched
+/.agent/
+/.claude/
+/.codex/

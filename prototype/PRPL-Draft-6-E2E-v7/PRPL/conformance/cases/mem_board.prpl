@@ -1,0 +1,14 @@
+// covers: S-MEM-14, S-MEM-15
+// level: 2
+use "std/board"
+let mut made = 0
+let cache: Board<int> = board.open("squares")
+fn square(n: int): int {
+    print("making {n}")
+    return n * n
+}
+let a = board.get_or_make(cache, 4, () => square(4))
+let b = board.get_or_make(cache, 4, () => square(4))
+print(a + b)
+// expect: making 4
+// expect: 32

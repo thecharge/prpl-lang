@@ -1,0 +1,31 @@
+extends: substitution
+message: "Use '%s' instead of '%s' (ASD-STE100 plain word)."
+level: error
+ignorecase: true
+swap:
+  utilize: use
+  utilizes: uses
+  utilizing: using
+  terminate: stop
+  terminates: stops
+  commence: start
+  initiate: start
+  implementing: building
+  prior to: before
+  subsequent to: after
+  in order to: to
+  as a result of: because of
+  regarding: about
+  approximately: about
+  additional: more
+  sufficient: enough
+  attempt: try
+  assist: help
+  demonstrate: show
+  indicate: show
+  obtain: get
+  perform: run
+  possess: have
+  require: need
+  retain: keep
+  verify that: check that

@@ -1,0 +1,7 @@
+[package]
+name = "collide"
+level = 2
+entry = "main.prpl"
+
+[dependencies]
+geometry = { path = "../libs/geometry" }

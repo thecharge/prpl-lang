@@ -1,0 +1,7 @@
+// covers: S-CON-4
+// level: 2
+let mut total = 0
+for i in 0..10 cap 4 {
+    total += i
+}
+// expect-error: E004

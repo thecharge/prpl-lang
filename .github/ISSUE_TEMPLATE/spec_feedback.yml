@@ -1,0 +1,18 @@
+name: Language Spec Feedback
+description: Report an ambiguity, contradiction, or gap in SPEC.md or prpl.gbnf.
+labels: ["spec", "triage"]
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Normative rule ID
+      placeholder: "S-TYP-6, S-MEM-20, or E049"
+    validations:
+      required: true
+  - type: textarea
+    id: issue
+    attributes:
+      label: Ambiguity or gap
+      description: Explain what is unclear and propose one exact normative rule.
+    validations:
+      required: true

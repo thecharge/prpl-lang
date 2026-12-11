@@ -1,0 +1,6 @@
+// covers: S-TYP-35
+// level: 2
+let a: float[2, 3] = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
+let b: float[2, 2] = [[1.0, 0.0], [0.0, 1.0]]
+let c = a + b
+// expect-error: E005

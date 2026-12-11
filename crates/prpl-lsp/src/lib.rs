@@ -1,0 +1,7 @@
+//! PRPL Language Server Protocol (`prpl lsp`, Task 9.1, `B-TOOL-1`).
+
+pub mod features;
+pub mod server;
+
+pub use features::{KbHoverDoc, parse_kb_json};
+pub use server::{LspServer, read_lsp_frame, run_stdio_server, write_lsp_frame};

@@ -1,0 +1,4 @@
+[package]
+name = "e2e_app"
+level = 2
+entry = "main.prpl"

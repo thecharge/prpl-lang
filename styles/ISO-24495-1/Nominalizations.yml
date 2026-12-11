@@ -1,0 +1,15 @@
+extends: existence
+message: "Avoid nominalization '%s'. Use a direct action verb (ISO 24495-1)."
+level: error
+ignorecase: true
+tokens:
+  - 'make a decision'
+  - 'reach a conclusion'
+  - 'perform an investigation'
+  - 'give consideration to'
+  - 'take into consideration'
+  - 'make an assumption'
+  - 'provide assistance'
+  - 'carry out an analysis'
+  - 'conduct a review'
+  - 'have an impact on'

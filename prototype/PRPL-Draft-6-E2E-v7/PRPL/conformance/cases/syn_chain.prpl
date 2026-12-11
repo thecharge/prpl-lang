@@ -1,0 +1,4 @@
+// covers: S-SYN-9
+let a = 1
+let ok = a < 2 < 3
+// expect-error: E001

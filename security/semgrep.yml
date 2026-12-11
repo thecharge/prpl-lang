@@ -1,0 +1,33 @@
+rules:
+  - id: prpl-no-unsafe-rust-in-compiler
+    languages: [rust]
+    message: "Compiler crates forbid unsafe blocks (S-CNF-4)."
+    severity: ERROR
+    pattern: "unsafe { ... }"
+    paths:
+      include:
+        - "crates/**"
+
+  - id: prpl-no-weak-c-random
+    languages: [c]
+    message: "Do not use rand() or srand() in libprpl_rt."
+    severity: ERROR
+    pattern-either:
+      - pattern: rand(...)
+      - pattern: srand(...)
+    paths:
+      include:
+        - "runtime/c11/**"
+
+  - id: prpl-no-unsafe-c-string
+    languages: [c]
+    message: "Do not use unbounded C string functions (strcpy, strcat, sprintf, gets)."
+    severity: ERROR
+    pattern-either:
+      - pattern: strcpy(...)
+      - pattern: strcat(...)
+      - pattern: sprintf(...)
+      - pattern: gets(...)
+    paths:
+      include:
+        - "runtime/c11/**"

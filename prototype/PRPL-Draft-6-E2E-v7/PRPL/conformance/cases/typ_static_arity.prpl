@@ -1,0 +1,10 @@
+// covers: S-FN-1, S-CNF-5, S-CHK-1, S-CHK-3
+// level: 2
+fn one(n: int): int {
+    return n
+}
+fn never_called() {
+    print(one(1, 2))
+}
+print(1)
+// expect-error: E005

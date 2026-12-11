@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home — PRPL</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="index.html">Home</a>
+      <a href="language/index.html">Language Book</a>
+      <a href="internals/index.html">Internals Book</a>
+      <a href="README.html">Quick Start</a>
+      <a href="ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+    <section class="hero">
+      <h1>PRPL — Compiled Zero-GC Systems Language</h1>
+      <p>Intuition follows form. Form follows function. Every example in these docs comes from a passing E2E test verified on both the Tier-0 VM and native C11.</p>
+    </section>
+    <div class="cards">
+      <a class="card" href="ide/index.html">
+        <h3>Browser WASM-JIT IDE</h3>
+        <p>Run PRPL directly in your browser via Tier-0 VM or live WebAssembly.compile with zero server.</p>
+      </a>
+      <a class="card" href="language/index.html">
+        <h3>PRPL Language Book</h3>
+        <p>Step-by-step plain-English guide to basics, typed CSV validation, errors, loops, and proofs.</p>
+      </a>
+      <a class="card" href="internals/index.html">
+        <h3>Compiler Internals Book</h3>
+        <p>Lossless CST, typed SSA PIR, pure-MIT C11 runtime arenas, and formal SMT verification.</p>
+      </a>
+      <a class="card" href="README.html">
+        <h3>Quick Start &amp; CLI</h3>
+        <p>Build native binaries, run tests, check drift, and explore the PRPL toolchain locally.</p>
+      </a>
+    </div>
+  </main>
+</body>
+</html>
