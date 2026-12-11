@@ -5,7 +5,8 @@
 
 /// Self-contained strict ISO C11 runtime header for full PRPL values and built-ins.
 pub const PRPL_VAL_RUNTIME_PART1: &str = r#"
-/* ===== PRPL Pure-MIT ISO C11 Value Runtime (ASan/LSan/UBSan Clean) ===== */
+/* ===== PRPL Pure-MIT ISO C11 Value Runtime (ASan/LSan/UBSan/TSan Clean) ===== */
+#include <setjmp.h>
 #include <stddef.h>
 #include <stdarg.h>
 
@@ -60,7 +61,8 @@ typedef enum {
     PV_REC,
     PV_ENUM,
     PV_ERR,
-    PV_FN
+    PV_FN,
+    PV_STREAM
 } prpl_tag_t;
 
 typedef struct prpl_val prpl_val_t;
@@ -68,7 +70,80 @@ typedef struct prpl_vlist prpl_vlist_t;
 typedef struct prpl_vrec prpl_vrec_t;
 typedef struct prpl_venum prpl_venum_t;
 typedef struct prpl_verr prpl_verr_t;
+typedef struct prpl_vstream prpl_vstream_t;
 typedef prpl_val_t (*prpl_closure_fn_t)(prpl_vrec_t *env, int argc, const prpl_val_t *argv);
+typedef bool (*prpl_step_val_fn_t)(void *frame, prpl_val_t *out);
+
+typedef struct prpl_unwind_frame {
+    uint64_t defer_mask;
+    jmp_buf jb;
+    struct prpl_unwind_frame *prev;
+} prpl_unwind_frame_t;
+
+typedef struct prpl_mem_budget {
+    int64_t used;
+    int64_t limit;
+    int64_t needed;
+    bool tripped;
+    jmp_buf jb;
+    struct prpl_mem_budget *prev;
+} prpl_mem_budget_t;
+
+static _Thread_local prpl_unwind_frame_t *g_prpl_unwind = NULL;
+static _Thread_local prpl_mem_budget_t *g_prpl_mem = NULL;
+static _Thread_local bool g_prpl_in_fault = false;
+static _Thread_local const char *g_prpl_fault_code = NULL;
+static _Thread_local char g_prpl_fault_msg[256];
+static _Thread_local int g_prpl_fault_line = 0;
+
+static void prpl_unwind_raise(const char *code, const char *msg, int line) {
+    if (g_prpl_unwind) {
+        g_prpl_in_fault = true;
+        g_prpl_fault_code = code;
+        snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "%s", msg ? msg : "");
+        g_prpl_fault_line = line;
+        longjmp(g_prpl_unwind->jb, 1);
+    }
+    fprintf(stderr, "%s: %s (line %d)\n", code, msg ? msg : "", line);
+    exit(2);
+}
+
+static void prpl_rethrow_fault(void) {
+    if (!g_prpl_in_fault) return;
+    if (g_prpl_unwind) {
+        longjmp(g_prpl_unwind->jb, 1);
+    }
+    fprintf(stderr, "%s: %s (line %d)\n", g_prpl_fault_code ? g_prpl_fault_code : "F001", g_prpl_fault_msg, g_prpl_fault_line);
+    exit(2);
+}
+
+static void pv_mem_account(int64_t bytes) {
+    if (bytes <= 0 || !g_prpl_mem) return;
+    for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
+        if (b->used + bytes > b->limit) {
+            if (!b->tripped) {
+                b->needed = bytes;
+                b->tripped = true;
+            }
+            g_prpl_in_fault = true;
+            g_prpl_fault_code = "MEM_FULL";
+            snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "memory is full");
+            g_prpl_fault_line = 0;
+            if (g_prpl_unwind) longjmp(g_prpl_unwind->jb, 2);
+            longjmp(b->jb, 2);
+        }
+    }
+    for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
+        b->used += bytes;
+    }
+}
+
+static void pv_mem_release(int64_t bytes) {
+    if (bytes <= 0 || !g_prpl_mem) return;
+    for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
+        b->used = (b->used > bytes) ? (b->used - bytes) : 0;
+    }
+}
 
 struct prpl_val {
     prpl_tag_t tag;
@@ -81,6 +156,7 @@ struct prpl_val {
         prpl_vrec_t *rec;
         prpl_venum_t *en;
         prpl_verr_t *err;
+        prpl_vstream_t *stream;
         struct {
             prpl_closure_fn_t fn;
             prpl_vrec_t *env;
@@ -278,6 +354,12 @@ static void pv_fmt_float(prpl_sbuf_t *sb, double f) {
     if (isinf(f)) { sb_append(sb, f < 0 ? "-inf" : "inf"); return; }
     if (f == 0.0) f = 0.0;
     snprintf(tmp, sizeof(tmp), "%.15g", f);
+    if (strtod(tmp, NULL) != f) {
+        snprintf(tmp, sizeof(tmp), "%.16g", f);
+        if (strtod(tmp, NULL) != f) {
+            snprintf(tmp, sizeof(tmp), "%.17g", f);
+        }
+    }
     if (!strchr(tmp, '.') && !strchr(tmp, 'e') && !strchr(tmp, 'E')) {
         size_t l = strlen(tmp);
         if (l + 2 < sizeof(tmp)) { tmp[l] = '.'; tmp[l + 1] = '0'; tmp[l + 2] = '\0'; }
@@ -336,6 +418,9 @@ static void pv_fmt_into(prpl_sbuf_t *sb, prpl_val_t v, bool quoted) {
             break;
         case PV_FN:
             sb_append(sb, "<fn>");
+            break;
+        case PV_STREAM:
+            sb_append(sb, "<stream>");
             break;
     }
 }
@@ -682,6 +767,12 @@ static prpl_val_t pv_attr(prpl_val_t v, const char *field) {
         if (strcmp(field, "round") == 0) return pv_int((int64_t)llround(v.as.f));
     }
     if (v.tag == PV_ERR && v.as.err && strcmp(field, "message") == 0) return pv_text(v.as.err->msg);
+    if (v.tag == PV_ENUM && v.as.en && strcmp(field, "message") == 0 && strcmp(v.as.en->enum_name, "MemoryError") == 0 && v.as.en->fields && v.as.en->fields->len >= 2) {
+        char buf[160];
+        snprintf(buf, sizeof(buf), "memory is full: %" PRId64 " more bytes were needed, and the limit is %" PRId64,
+            v.as.en->fields->items[0].as.i, v.as.en->fields->items[1].as.i);
+        return pv_text(prpl_rt_strdup(buf));
+    }
     return pv_null();
 }
 
@@ -785,6 +876,120 @@ static prpl_val_t pv_builtin_read(int argc, const prpl_val_t *argv) {
     return pv_text(buf);
 }
 
+typedef enum {
+    SOP_FILTER = 1,
+    SOP_MAP = 2,
+    SOP_TAKE = 3
+} prpl_sop_kind_t;
+
+typedef struct prpl_stream_op {
+    prpl_sop_kind_t kind;
+    prpl_val_t fn;
+    int64_t remaining;
+    struct prpl_stream_op *next;
+} prpl_stream_op_t;
+
+struct prpl_vstream {
+    void *frame;
+    prpl_step_val_fn_t step;
+    prpl_stream_op_t *ops_head;
+    prpl_stream_op_t *ops_tail;
+};
+
+static prpl_val_t pv_stream_new(void *frame, prpl_step_val_fn_t step) {
+    prpl_vstream_t *st = (prpl_vstream_t *)prpl_rt_alloc(sizeof(prpl_vstream_t));
+    st->frame = frame;
+    st->step = step;
+    prpl_val_t v; memset(&v, 0, sizeof(v)); v.tag = PV_STREAM; v.as.stream = st; return v;
+}
+
+static prpl_val_t pv_stream_add_op(prpl_val_t s, prpl_sop_kind_t kind, prpl_val_t fn, int64_t n) {
+    if (s.tag != PV_STREAM || !s.as.stream) return s;
+    prpl_stream_op_t *op = (prpl_stream_op_t *)prpl_rt_alloc(sizeof(prpl_stream_op_t));
+    op->kind = kind;
+    op->fn = fn;
+    op->remaining = n;
+    if (!s.as.stream->ops_head) {
+        s.as.stream->ops_head = op;
+        s.as.stream->ops_tail = op;
+    } else {
+        s.as.stream->ops_tail->next = op;
+        s.as.stream->ops_tail = op;
+    }
+    return s;
+}
+
+static bool pv_stream_next(prpl_vstream_t *st, prpl_val_t *out) {
+    if (!st || !st->step) return false;
+    for (;;) {
+        for (prpl_stream_op_t *op = st->ops_head; op; op = op->next) {
+            if (op->kind == SOP_TAKE && op->remaining <= 0) return false;
+        }
+        prpl_val_t cur;
+        if (!st->step(st->frame, &cur)) return false;
+        bool keep = true;
+        for (prpl_stream_op_t *op = st->ops_head; op; op = op->next) {
+            if (op->kind == SOP_FILTER) {
+                if (!pv_truthy(pv_call_val(op->fn, 1, &cur))) { keep = false; break; }
+            } else if (op->kind == SOP_MAP) {
+                cur = pv_call_val(op->fn, 1, &cur);
+            } else if (op->kind == SOP_TAKE) {
+                if (op->remaining <= 0) return false;
+                op->remaining--;
+            }
+        }
+        if (keep) { *out = cur; return true; }
+    }
+}
+
+static int64_t pv_mem_size_val(prpl_val_t v) {
+    if (v.tag == PV_LIST && v.as.list) return 16 + v.as.list->len * 8;
+    if (v.tag == PV_REC && v.as.rec) return 16 + v.as.rec->len * 16;
+    if (v.tag == PV_TEXT && v.as.s) return 16 + (int64_t)strlen(v.as.s);
+    return 0;
+}
+
+static prpl_val_t pv_stream_collect(prpl_val_t s) {
+    if (s.tag == PV_LIST) return s;
+    prpl_val_t out = pv_list_new();
+    if (s.tag == PV_STREAM && s.as.stream) {
+        prpl_val_t item;
+        while (pv_stream_next(s.as.stream, &item)) {
+            pv_list_push_mut(out.as.list, item);
+        }
+    }
+    pv_mem_account(pv_mem_size_val(out));
+    return out;
+}
+
+static double pv_tree_sum_f64(const double *vals, int64_t n) {
+    if (n <= 0) return 0.0;
+    int64_t nb = (n + 4095) / 4096;
+    double *blocks = (double *)prpl_rt_alloc((size_t)nb * sizeof(double));
+    for (int64_t b = 0; b < nb; ++b) {
+        int64_t start = b * 4096;
+        int64_t end = start + 4096;
+        if (end > n) end = n;
+        double acc = 0.0;
+        for (int64_t i = start; i < end; ++i) acc += vals[i];
+        blocks[b] = acc;
+    }
+    while (nb > 1) {
+        int64_t nnb = (nb + 1) / 2;
+        for (int64_t i = 0; i < nnb; ++i) {
+            if (i * 2 + 1 < nb) blocks[i] = blocks[i * 2] + blocks[i * 2 + 1];
+            else blocks[i] = blocks[i * 2];
+        }
+        nb = nnb;
+    }
+    return blocks[0];
+}
+
+static prpl_val_t pv_make_mem_full(int64_t needed, int64_t limit) {
+    prpl_val_t args[2] = { pv_int(needed), pv_int(limit) };
+    return pv_enum_new("MemoryError", "Full", 2, args);
+}
+
 static prpl_val_t pv_builtin_crc32(int argc, const prpl_val_t *argv) {
     uint32_t crc = (argc > 0 && argv[0].tag == PV_INT ? (uint32_t)argv[0].as.i : 0u) ^ 0xFFFFFFFFu;
     if (argc > 1 && argv[1].tag == PV_LIST && argv[1].as.list) {
@@ -839,45 +1044,57 @@ static prpl_val_t pv_builtin(const char *name, int argc, const prpl_val_t *argv,
     if (strcmp(name, "round") == 0 && argc >= 1) return pv_int((int64_t)llround(argv[0].as.f));
     if (strcmp(name, "sum") == 0 && argc >= 1 && argv[0].tag == PV_LIST && argv[0].as.list) {
         bool is_f = false;
-        for (int64_t i = 0; i < argv[0].as.list->len; ++i) {
+        int64_t n = argv[0].as.list->len;
+        for (int64_t i = 0; i < n; ++i) {
             if (argv[0].as.list->items[i].tag == PV_FLOAT) is_f = true;
         }
         if (is_f) {
-            double acc = 0.0;
-            for (int64_t i = 0; i < argv[0].as.list->len; ++i) {
+            double *fs = (double *)prpl_rt_alloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+            for (int64_t i = 0; i < n; ++i) {
                 prpl_val_t it = argv[0].as.list->items[i];
-                acc += it.tag == PV_FLOAT ? it.as.f : (double)it.as.i;
+                fs[i] = it.tag == PV_FLOAT ? it.as.f : (double)it.as.i;
             }
-            return pv_float(acc);
+            return pv_float(pv_tree_sum_f64(fs, n));
         }
         int64_t acc = 0;
-        for (int64_t i = 0; i < argv[0].as.list->len; ++i) acc = prpl_add_i64(acc, argv[0].as.list->items[i].as.i, line);
+        for (int64_t i = 0; i < n; ++i) acc = prpl_add_i64(acc, argv[0].as.list->items[i].as.i, line);
         return pv_int(acc);
     }
     if (strcmp(name, "sort") == 0 && argc >= 1) return pv_sort_list(argv[0]);
-    if (strcmp(name, "filter") == 0 && argc >= 2 && argv[0].tag == PV_LIST && argv[0].as.list) {
-        prpl_val_t out = pv_list_new();
-        for (int64_t i = 0; i < argv[0].as.list->len; ++i) {
-            prpl_val_t it = argv[0].as.list->items[i];
-            if (pv_truthy(pv_call_val(argv[1], 1, &it))) pv_list_push_mut(out.as.list, it);
+    if (strcmp(name, "filter") == 0 && argc >= 2) {
+        if (argv[0].tag == PV_STREAM) return pv_stream_add_op(argv[0], SOP_FILTER, argv[1], 0);
+        if (argv[0].tag == PV_LIST && argv[0].as.list) {
+            prpl_val_t out = pv_list_new();
+            for (int64_t i = 0; i < argv[0].as.list->len; ++i) {
+                prpl_val_t it = argv[0].as.list->items[i];
+                if (pv_truthy(pv_call_val(argv[1], 1, &it))) pv_list_push_mut(out.as.list, it);
+            }
+            return out;
         }
-        return out;
     }
-    if (strcmp(name, "map") == 0 && argc >= 2 && argv[0].tag == PV_LIST && argv[0].as.list) {
-        prpl_val_t out = pv_list_new();
-        for (int64_t i = 0; i < argv[0].as.list->len; ++i) {
-            prpl_val_t it = argv[0].as.list->items[i];
-            pv_list_push_mut(out.as.list, pv_call_val(argv[1], 1, &it));
+    if (strcmp(name, "map") == 0 && argc >= 2) {
+        if (argv[0].tag == PV_STREAM) return pv_stream_add_op(argv[0], SOP_MAP, argv[1], 0);
+        if (argv[0].tag == PV_LIST && argv[0].as.list) {
+            prpl_val_t out = pv_list_new();
+            for (int64_t i = 0; i < argv[0].as.list->len; ++i) {
+                prpl_val_t it = argv[0].as.list->items[i];
+                pv_list_push_mut(out.as.list, pv_call_val(argv[1], 1, &it));
+            }
+            return out;
         }
-        return out;
     }
-    if (strcmp(name, "take") == 0 && argc >= 2 && argv[0].tag == PV_LIST && argv[0].as.list) {
+    if (strcmp(name, "take") == 0 && argc >= 2) {
         int64_t n = argv[1].tag == PV_INT && argv[1].as.i > 0 ? argv[1].as.i : 0;
-        if (n > argv[0].as.list->len) n = argv[0].as.list->len;
-        prpl_val_t out = pv_list_new();
-        for (int64_t i = 0; i < n; ++i) pv_list_push_mut(out.as.list, argv[0].as.list->items[i]);
-        return out;
+        if (argv[0].tag == PV_STREAM) return pv_stream_add_op(argv[0], SOP_TAKE, pv_null(), n);
+        if (argv[0].tag == PV_LIST && argv[0].as.list) {
+            if (n > argv[0].as.list->len) n = argv[0].as.list->len;
+            prpl_val_t out = pv_list_new();
+            for (int64_t i = 0; i < n; ++i) pv_list_push_mut(out.as.list, argv[0].as.list->items[i]);
+            return out;
+        }
     }
+    if (strcmp(name, "collect") == 0 && argc >= 1) return pv_stream_collect(argv[0]);
+    if (strcmp(name, "sleep") == 0) return pv_null();
     if (strcmp(name, "first") == 0 && argc >= 1 && argv[0].tag == PV_LIST && argv[0].as.list) {
         return argv[0].as.list->len > 0 ? argv[0].as.list->items[0] : pv_null();
     }

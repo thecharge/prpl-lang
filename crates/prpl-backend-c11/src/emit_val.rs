@@ -5,7 +5,7 @@
 //! without GNU extensions (`-std=c11 -Wall -Wextra -Werror`, ASan+LSan+UBSan clean).
 
 use crate::c_runtime::{PRPL_VAL_RUNTIME_PART1, PRPL_VAL_RUNTIME_PART2, PRPL_VAL_RUNTIME_PART3};
-use crate::{C11_PREAMBLE, emit_build_meta, escape_c_str};
+use crate::{C11_PREAMBLE, STATE_MACHINE_RUNTIME, emit_build_meta, escape_c_str};
 use prpl_check::{RecordSchema, Ty};
 use prpl_pir::{
     PirExpr, PirFn, PirIndexItem, PirIsTarget, PirListPatItem, PirModule, PirOrAction, PirPattern,
@@ -25,6 +25,7 @@ pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> boo
         if f.has_rest_param
             || f.param_defaults.iter().any(Option::is_some)
             || f.mut_params.iter().any(|m| *m)
+            || has_defer_and_assert(&f.body)
             || stmts_need_val(&f.body)
         {
             return true;
@@ -34,12 +35,22 @@ pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> boo
         Some(i) => module.tests.get(i).map_or(&[][..], |t| t.body.as_slice()),
         None => module.main_stmts.as_slice(),
     };
-    stmts_need_val(stmts)
+    has_defer_and_assert(stmts) || stmts_need_val(stmts)
+}
+
+fn has_defer_and_assert(stmts: &[PirStmt]) -> bool {
+    let has_d = stmts.iter().any(|s| matches!(s, PirStmt::Defer(_)));
+    let has_a = stmts.iter().any(|s| matches!(s, PirStmt::Assert { .. }));
+    has_d && has_a
 }
 
 fn stmts_need_val(stmts: &[PirStmt]) -> bool {
     stmts.iter().any(|s| match s {
-        PirStmt::LetPattern { .. } | PirStmt::AssignTarget { .. } | PirStmt::ForEach { .. } => true,
+        PirStmt::LetPattern { .. }
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::ForEach { .. }
+        | PirStmt::CapFor { .. }
+        | PirStmt::MemLimit { .. } => true,
         PirStmt::Let { ty, value, .. } => {
             matches!(ty, Ty::Unknown | Ty::List(_) | Ty::Data) || expr_needs_val(value)
         }
@@ -59,14 +70,9 @@ fn stmts_need_val(stmts: &[PirStmt]) -> bool {
         } => expr_needs_val(cond) || stmts_need_val(then_body) || stmts_need_val(else_body),
         PirStmt::ForRange {
             start, end, body, ..
-        }
-        | PirStmt::CapFor {
-            start, end, body, ..
         } => expr_needs_val(start) || expr_needs_val(end) || stmts_need_val(body),
         PirStmt::While { cond, body } => expr_needs_val(cond) || stmts_need_val(body),
-        PirStmt::Forever { body }
-        | PirStmt::ForRecordList { body, .. }
-        | PirStmt::MemLimit { body, .. } => stmts_need_val(body),
+        PirStmt::Forever { body } | PirStmt::ForRecordList { body, .. } => stmts_need_val(body),
         _ => false,
     })
 }
@@ -111,6 +117,8 @@ fn expr_needs_val(expr: &PirExpr) -> bool {
                     | "read"
                     | "write"
                     | "matmul"
+                    | "collect"
+                    | "sleep"
             ) || args.iter().any(expr_needs_val)
         }
         PirExpr::Unary { expr: inner, .. } => expr_needs_val(inner),
@@ -130,15 +138,17 @@ pub fn emit_sync_val_module(
     emitter.emit_all(test_index)
 }
 
-struct ValEmitter<'a> {
+pub(crate) struct ValEmitter<'a> {
     module: &'a PirModule,
     fn_names: BTreeSet<String>,
     fn_mut_params: BTreeMap<String, Vec<bool>>,
     hoisted_lambdas: String,
     tmp_counter: usize,
     lambda_counter: usize,
-    local_vars: Vec<BTreeSet<String>>,
+    pub(crate) local_vars: Vec<BTreeSet<String>>,
     mut_ref_vars: BTreeSet<String>,
+    pub(crate) frame_prefix: Option<String>,
+    yield_target: Option<String>,
 }
 
 impl<'a> ValEmitter<'a> {
@@ -158,6 +168,8 @@ impl<'a> ValEmitter<'a> {
             lambda_counter: 0,
             local_vars: vec![BTreeSet::new()],
             mut_ref_vars: BTreeSet::new(),
+            frame_prefix: None,
+            yield_target: None,
         }
     }
 
@@ -171,6 +183,9 @@ impl<'a> ValEmitter<'a> {
         let mut head = String::with_capacity(8192);
         head.push_str(C11_PREAMBLE);
         emit_build_meta(&mut head, &self.module.build_meta);
+        if self.module.functions.iter().any(|f| f.is_generator) {
+            head.push_str(STATE_MACHINE_RUNTIME);
+        }
         head.push_str(PRPL_VAL_RUNTIME_PART1);
         head.push_str(PRPL_VAL_RUNTIME_PART2);
         head.push_str(PRPL_VAL_RUNTIME_PART3);
@@ -201,7 +216,7 @@ impl<'a> ValEmitter<'a> {
 
         // Emit main()
         let mut main_buf = String::new();
-        main_buf.push_str("int main(void) {\n");
+        main_buf.push_str("int main(void) {\n    g_prpl_fault_hook = prpl_unwind_raise;\n");
         let stmts: &[PirStmt] = if let Some(idx) = test_index {
             let t: &PirTest = self
                 .module
@@ -250,6 +265,10 @@ impl<'a> ValEmitter<'a> {
     }
 
     fn emit_fn_def(&mut self, out: &mut String, f: &PirFn) {
+        if f.is_generator {
+            crate::emit_coro::emit_generator_fn(self, out, f);
+            return;
+        }
         let sig = fn_c_signature(f);
         let _ = writeln!(out, "{sig} {{");
         let saved_locals = std::mem::take(&mut self.local_vars);
@@ -298,31 +317,129 @@ impl<'a> ValEmitter<'a> {
 
     fn emit_block(&mut self, out: &mut String, stmts: &[PirStmt], indent: usize, in_fn: bool) {
         let pad = "    ".repeat(indent);
-        let mut defers: Vec<&PirExpr> = Vec::new();
+        let defers: Vec<&PirExpr> = stmts
+            .iter()
+            .filter_map(|s| match s {
+                PirStmt::Defer(e) => Some(e),
+                _ => None,
+            })
+            .collect();
+        if defers.is_empty() {
+            for stmt in stmts {
+                match stmt {
+                    PirStmt::Return(opt) => {
+                        let rv = opt.as_ref().map(|e| self.emit_expr(out, e, &pad));
+                        if in_fn {
+                            let ret_expr = rv.unwrap_or_else(|| "pv_null()".to_owned());
+                            let _ = writeln!(out, "{pad}return {ret_expr};");
+                        } else {
+                            let _ = writeln!(out, "{pad}return 0;");
+                        }
+                    }
+                    other => self.emit_stmt(out, other, indent, in_fn),
+                }
+            }
+            return;
+        }
+
+        let uf = self.fresh("uf");
+        let _ = writeln!(out, "{pad}prpl_unwind_frame_t {uf};");
+        let _ = writeln!(out, "{pad}memset(&{uf}, 0, sizeof({uf}));");
+        let _ = writeln!(out, "{pad}{uf}.prev = g_prpl_unwind;");
+        let _ = writeln!(out, "{pad}g_prpl_unwind = &{uf};");
+        let _ = writeln!(out, "{pad}if (setjmp({uf}.jb) == 0) {{");
+        let ip = format!("{pad}    ");
+        let mut defer_bit = 0usize;
         for stmt in stmts {
             match stmt {
-                PirStmt::Defer(e) => defers.push(e),
+                PirStmt::Defer(_) => {
+                    let _ = writeln!(out, "{ip}{uf}.defer_mask |= (1ULL << {defer_bit}U);");
+                    defer_bit += 1;
+                }
                 PirStmt::Return(opt) => {
-                    let rv = opt.as_ref().map(|e| self.emit_expr(out, e, &pad));
-                    for d in defers.iter().rev() {
-                        let _ = self.emit_expr(out, d, &pad);
-                    }
+                    let rv = opt.as_ref().map(|e| self.emit_expr(out, e, &ip));
+                    let rtmp = self.fresh("rv");
                     if in_fn {
                         let ret_expr = rv.unwrap_or_else(|| "pv_null()".to_owned());
-                        let _ = writeln!(out, "{pad}return {ret_expr};");
+                        let _ = writeln!(out, "{ip}prpl_val_t {rtmp} = {ret_expr};");
+                    }
+                    let _ = writeln!(out, "{ip}g_prpl_unwind = {uf}.prev;");
+                    self.emit_defer_mask_unwind(out, &ip, &uf, &defers);
+                    if in_fn {
+                        let _ = writeln!(out, "{ip}return {rtmp};");
                     } else {
-                        let _ = writeln!(out, "{pad}return 0;");
+                        let _ = writeln!(out, "{ip}return 0;");
                     }
                 }
-                other => self.emit_stmt(out, other, indent, in_fn),
+                other => self.emit_stmt(out, other, indent + 1, in_fn),
             }
         }
-        for d in defers.iter().rev() {
-            let _ = self.emit_expr(out, d, &pad);
-        }
+        let _ = writeln!(out, "{pad}}}");
+        let _ = writeln!(out, "{pad}g_prpl_unwind = {uf}.prev;");
+        self.emit_defer_mask_unwind(out, &pad, &uf, &defers);
+        let _ = writeln!(out, "{pad}if (g_prpl_in_fault) prpl_rethrow_fault();");
     }
 
-    fn emit_stmt(&mut self, out: &mut String, stmt: &PirStmt, indent: usize, in_fn: bool) {
+    fn emit_defer_mask_unwind(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        uf: &str,
+        defers: &[&PirExpr],
+    ) {
+        let bitv = self.fresh("db");
+        let _ = writeln!(out, "{pad}for (int {bitv} = 63; {bitv} >= 0; --{bitv}) {{");
+        let _ = writeln!(
+            out,
+            "{pad}    if (({uf}.defer_mask & (1ULL << (unsigned){bitv})) != 0ULL) {{"
+        );
+        let _ = writeln!(
+            out,
+            "{pad}        {uf}.defer_mask &= ~(1ULL << (unsigned){bitv});"
+        );
+        let _ = writeln!(out, "{pad}        switch ({bitv}) {{");
+        let apad = format!("{pad}                ");
+        for (idx, dexpr) in defers.iter().enumerate() {
+            let _ = writeln!(out, "{pad}            case {idx}: {{");
+            self.emit_defer_action(out, dexpr, &apad);
+            let _ = writeln!(out, "{pad}                break;\n{pad}            }}");
+        }
+        let _ = writeln!(
+            out,
+            "{pad}            default: break;\n{pad}        }}\n{pad}    }}\n{pad}}}"
+        );
+    }
+
+    pub(crate) fn emit_defer_action(&mut self, out: &mut String, expr: &PirExpr, pad: &str) {
+        if let PirExpr::Call { callee, args, .. } = expr
+            && callee == "print"
+        {
+            if args.is_empty() {
+                let _ = writeln!(out, "{pad}printf(\"\\n\");");
+            } else {
+                let arr = self.fresh("dp");
+                let vals: Vec<String> = args.iter().map(|a| self.emit_expr(out, a, pad)).collect();
+                let n = vals.len();
+                let _ = writeln!(
+                    out,
+                    "{pad}prpl_val_t {arr}[{n}] = {{ {} }};",
+                    vals.join(", ")
+                );
+                let _ = writeln!(out, "{pad}pv_print_parts({n}, {arr});");
+            }
+            return;
+        }
+        let v = self.emit_expr(out, expr, pad);
+        let _ = writeln!(out, "{pad}(void)({v});");
+    }
+
+    pub(crate) fn emit_stmt(
+        &mut self,
+        out: &mut String,
+        stmt: &PirStmt,
+        indent: usize,
+        in_fn: bool,
+    ) {
         let pad = "    ".repeat(indent);
         match stmt {
             PirStmt::Let { name, ty, value } => self.emit_let(out, &pad, name, ty, value),
@@ -337,19 +454,7 @@ impl<'a> ValEmitter<'a> {
                 record_name,
                 path,
                 exit_msg,
-            } => {
-                self.declare_var(var_name);
-                let _ = writeln!(
-                    out,
-                    "{pad}prpl_val_t prpl_v_{var_name} = pv_load_csv_{record_name}(\"{}\");",
-                    escape_c_str(path)
-                );
-                let _ = writeln!(
-                    out,
-                    "{pad}if (prpl_v_{var_name}.tag == PV_ERR) {{ fprintf(stderr, \"{}\\n\"); exit(1); }}",
-                    escape_c_str(exit_msg)
-                );
-            }
+            } => self.emit_load_csv(out, &pad, var_name, record_name, path, exit_msg),
             PirStmt::Assign { name, op, value } => self.emit_assign(out, &pad, name, *op, value),
             PirStmt::AssignTarget { target, op, value } => {
                 self.emit_assign_target(out, &pad, target, *op, value);
@@ -395,10 +500,43 @@ impl<'a> ValEmitter<'a> {
             }
             PirStmt::Expr(e) => {
                 let v = self.emit_expr(out, e, &pad);
-                let _ = writeln!(out, "{pad}(void)({v});");
+                let tmp = self.fresh("ex");
+                let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {v};");
+                let _ = writeln!(
+                    out,
+                    "{pad}if ({tmp}.tag == PV_STREAM && {tmp}.as.stream) {{ prpl_val_t _ig; while (pv_stream_next({tmp}.as.stream, &_ig)) {{}} }}"
+                );
             }
-            PirStmt::Defer(_) | PirStmt::Yield(_) | PirStmt::Return(_) => {}
+            PirStmt::Yield(e) => {
+                if let Some(target) = self.yield_target.clone() {
+                    let yv = self.emit_expr(out, e, &pad);
+                    let _ = writeln!(out, "{pad}pv_list_push_mut({target}.as.list, {yv});");
+                }
+            }
+            PirStmt::Defer(_) | PirStmt::Return(_) => {}
         }
+    }
+
+    fn emit_load_csv(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        var_name: &str,
+        record_name: &str,
+        path: &str,
+        exit_msg: &str,
+    ) {
+        self.declare_var(var_name);
+        let _ = writeln!(
+            out,
+            "{pad}prpl_val_t prpl_v_{var_name} = pv_load_csv_{record_name}(\"{}\");",
+            escape_c_str(path)
+        );
+        let _ = writeln!(
+            out,
+            "{pad}if (prpl_v_{var_name}.tag == PV_ERR) {{ fprintf(stderr, \"{}\\n\"); exit(1); }}",
+            escape_c_str(exit_msg)
+        );
     }
 
     fn emit_print_stmt(&mut self, out: &mut String, pad: &str, parts: &[PirPrintPart]) {
@@ -431,14 +569,14 @@ impl<'a> ValEmitter<'a> {
                 start,
                 end,
                 body,
-            }
-            | PirStmt::CapFor {
+            } => self.emit_for_range(out, &pad, var, start, end, body, indent, in_fn),
+            PirStmt::CapFor {
                 var,
                 start,
                 end,
+                cap,
                 body,
-                ..
-            } => self.emit_for_range(out, &pad, var, start, end, body, indent, in_fn),
+            } => self.emit_cap_for(out, &pad, var, start, end, *cap, body, indent, in_fn),
             PirStmt::ForRecordList {
                 var,
                 list_var,
@@ -524,6 +662,86 @@ impl<'a> ValEmitter<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
+    fn emit_cap_for(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        var: &str,
+        start: &PirExpr,
+        end: &PirExpr,
+        cap: usize,
+        body: &[PirStmt],
+        indent: usize,
+        in_fn: bool,
+    ) {
+        let sv = self.emit_expr(out, start, pad);
+        let ev = self.emit_expr(out, end, pad);
+        let lo = self.fresh("clo");
+        let hi = self.fresh("chi");
+        let w = self.fresh("cw");
+        let wend = self.fresh("cwe");
+        let iv = self.fresh("ci");
+        let uf = self.fresh("cuf");
+        let wf = self.fresh("cwf");
+        let wcode = self.fresh("cwcd");
+        let wmsg = self.fresh("cwmg");
+        let wline = self.fresh("cwln");
+        let wave_sz = if cap == 0 { 4 } else { cap };
+
+        let _ = writeln!(out, "{pad}int64_t {lo} = ({sv}).as.i;");
+        let _ = writeln!(out, "{pad}int64_t {hi} = ({ev}).as.i;");
+        let _ = writeln!(
+            out,
+            "{pad}for (int64_t {w} = {lo}; {w} < {hi}; {w} += {wave_sz}) {{"
+        );
+        let _ = writeln!(
+            out,
+            "{pad}    int64_t {wend} = ({w} + {wave_sz} < {hi}) ? ({w} + {wave_sz}) : {hi};"
+        );
+        let _ = writeln!(
+            out,
+            "{pad}    volatile bool {wf} = false; const char *{wcode} = NULL; char {wmsg}[256] = {{0}}; int {wline} = 0;"
+        );
+        let _ = writeln!(
+            out,
+            "{pad}    for (int64_t {iv} = {w}; {iv} < {wend}; ++{iv}) {{"
+        );
+        let _ = writeln!(out, "{pad}        prpl_unwind_frame_t {uf};");
+        let _ = writeln!(out, "{pad}        memset(&{uf}, 0, sizeof({uf}));");
+        let _ = writeln!(out, "{pad}        {uf}.prev = g_prpl_unwind;");
+        let _ = writeln!(out, "{pad}        g_prpl_unwind = &{uf};");
+        let _ = writeln!(out, "{pad}        if (setjmp({uf}.jb) == 0) {{");
+        let _ = writeln!(
+            out,
+            "{pad}            prpl_val_t prpl_v_{var} = pv_int({iv});"
+        );
+        let _ = writeln!(out, "{pad}            (void)prpl_v_{var};");
+        self.push_scope_var(var);
+        self.emit_block(out, body, indent + 3, in_fn);
+        self.local_vars.pop();
+        let _ = writeln!(out, "{pad}        }}");
+        let _ = writeln!(out, "{pad}        g_prpl_unwind = {uf}.prev;");
+        let _ = writeln!(out, "{pad}        if (g_prpl_in_fault) {{");
+        let _ = writeln!(out, "{pad}            if (!{wf}) {{");
+        let _ = writeln!(
+            out,
+            "{pad}                {wf} = true; {wcode} = g_prpl_fault_code; memcpy({wmsg}, g_prpl_fault_msg, sizeof({wmsg})); {wline} = g_prpl_fault_line;"
+        );
+        let _ = writeln!(out, "{pad}            }}");
+        let _ = writeln!(out, "{pad}            g_prpl_in_fault = false;");
+        let _ = writeln!(out, "{pad}        }}");
+        let _ = writeln!(out, "{pad}    }}");
+        let _ = writeln!(out, "{pad}    if ({wf}) {{");
+        let _ = writeln!(
+            out,
+            "{pad}        g_prpl_in_fault = true; g_prpl_fault_code = {wcode}; memcpy(g_prpl_fault_msg, {wmsg}, sizeof(g_prpl_fault_msg)); g_prpl_fault_line = {wline};"
+        );
+        let _ = writeln!(out, "{pad}        prpl_rethrow_fault();");
+        let _ = writeln!(out, "{pad}    }}");
+        let _ = writeln!(out, "{pad}}}");
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn emit_for_each(
         &mut self,
         out: &mut String,
@@ -555,11 +773,45 @@ impl<'a> ValEmitter<'a> {
         }
         self.emit_block(out, body, indent + 1, in_fn);
         self.local_vars.pop();
-        let _ = writeln!(out, "{pad}}}");
+        let _ = writeln!(
+            out,
+            "{pad}}} else if ({col}.tag == PV_STREAM && {col}.as.stream) {{"
+        );
+        let sit = self.fresh("sit");
+        let snap = self.fresh("msnap");
+        let _ = writeln!(out, "{pad}    prpl_val_t {sit};");
+        let _ = writeln!(
+            out,
+            "{pad}    int64_t {snap} = g_prpl_mem ? g_prpl_mem->used : 0;"
+        );
+        let _ = writeln!(
+            out,
+            "{pad}    while (pv_stream_next({col}.as.stream, &{sit})) {{"
+        );
+        self.local_vars.push(BTreeSet::new());
+        if let Some(first) = pat_names.first() {
+            let _ = writeln!(out, "{pad}        prpl_val_t prpl_v_{first} = {sit};");
+            let _ = writeln!(out, "{pad}        (void)prpl_v_{first};");
+            if let Some(s) = self.local_vars.last_mut() {
+                s.insert(first.clone());
+            }
+        }
+        self.emit_block(out, body, indent + 2, in_fn);
+        self.local_vars.pop();
+        let _ = writeln!(
+            out,
+            "{pad}        if (g_prpl_mem && g_prpl_mem->used > {snap}) pv_mem_release(g_prpl_mem->used - {snap});"
+        );
+        let _ = writeln!(out, "{pad}    }}\n{pad}}}");
     }
 
     fn emit_let(&mut self, out: &mut String, pad: &str, name: &str, ty: &Ty, value: &PirExpr) {
         let rv = self.emit_expr(out, value, pad);
+        if let Some(pfx) = self.frame_prefix.clone() {
+            self.declare_var(name);
+            let _ = writeln!(out, "{pad}{pfx}prpl_v_{name} = pv_clone({rv});");
+            return;
+        }
         let needs_decl = !self.is_declared_in_cur_scope(name);
         self.declare_var(name);
         if needs_decl {
@@ -810,6 +1062,7 @@ impl<'a> ValEmitter<'a> {
                         out,
                         "{pad}    prpl_val_t prpl_v_{bname} = ({iv}.tag == PV_ENUM && {iv}.as.en->fields && {bi} < {iv}.as.en->fields->len) ? {iv}.as.en->fields->items[{bi}] : pv_null();"
                     );
+                    let _ = writeln!(out, "{pad}    (void)prpl_v_{bname};");
                 }
             }
         }
@@ -826,7 +1079,7 @@ impl<'a> ValEmitter<'a> {
         }
     }
 
-    fn emit_expr(&mut self, out: &mut String, expr: &PirExpr, pad: &str) -> String {
+    pub(crate) fn emit_expr(&mut self, out: &mut String, expr: &PirExpr, pad: &str) -> String {
         match expr {
             PirExpr::Int(n) => format!("pv_int(INT64_C({n}))"),
             PirExpr::Float(f) => format!("pv_float({f:?})"),
@@ -963,7 +1216,16 @@ impl<'a> ValEmitter<'a> {
             }
             PirExpr::Lambda { params, body, .. } => self.emit_lambda(out, pad, params, body),
             PirExpr::Spread(inner) => self.emit_expr(out, inner, pad),
-            PirExpr::ForExpr(_) => "pv_list_new()".to_owned(),
+            PirExpr::ForExpr(stmt) => {
+                let res = self.fresh("fres");
+                let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_list_new();");
+                let prev = self.yield_target.replace(res.clone());
+                let indent = pad.len() / 4;
+                self.emit_stmt(out, stmt, indent, true);
+                self.yield_target = prev;
+                let _ = writeln!(out, "{pad}pv_mem_account(pv_mem_size_val({res}));");
+                res
+            }
             _ => "pv_null()".to_owned(),
         }
     }
@@ -1152,6 +1414,13 @@ impl<'a> ValEmitter<'a> {
         method: &str,
         args: &[PirExpr],
     ) -> String {
+        if let PirExpr::Var(mname, _) = receiver
+            && mname == "mem"
+            && method == "limit"
+            && args.len() >= 2
+        {
+            return self.emit_mem_limit_call(out, pad, &args[0], &args[1]);
+        }
         let (an, av) = self.emit_arg_list(out, pad, args);
         if let PirExpr::Var(ename, _) = receiver
             && self.module.enums.contains_key(ename)
@@ -1167,6 +1436,48 @@ impl<'a> ValEmitter<'a> {
             "pv_method({rv}, \"{}\", {an}, {av}, 0)",
             escape_c_str(method)
         )
+    }
+
+    fn emit_mem_limit_call(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        limit_expr: &PirExpr,
+        body_fn_expr: &PirExpr,
+    ) -> String {
+        let lv = self.emit_expr(out, limit_expr, pad);
+        let fv = self.emit_expr(out, body_fn_expr, pad);
+        let mres = self.fresh("mres");
+        let mb = self.fresh("mb");
+        let muf = self.fresh("muf");
+        let _ = writeln!(out, "{pad}prpl_val_t {mres} = pv_null();");
+        let _ = writeln!(out, "{pad}prpl_mem_budget_t {mb};");
+        let _ = writeln!(out, "{pad}memset(&{mb}, 0, sizeof({mb}));");
+        let _ = writeln!(
+            out,
+            "{pad}{mb}.limit = ({lv}.tag == PV_INT) ? {lv}.as.i : 65536;"
+        );
+        let _ = writeln!(out, "{pad}{mb}.prev = g_prpl_mem;");
+        let _ = writeln!(out, "{pad}g_prpl_mem = &{mb};");
+        let _ = writeln!(out, "{pad}prpl_unwind_frame_t {muf};");
+        let _ = writeln!(out, "{pad}memset(&{muf}, 0, sizeof({muf}));");
+        let _ = writeln!(out, "{pad}{muf}.prev = g_prpl_unwind;");
+        let _ = writeln!(out, "{pad}g_prpl_unwind = &{muf};");
+        let _ = writeln!(out, "{pad}if (setjmp({muf}.jb) == 0) {{");
+        let _ = writeln!(out, "{pad}    {mres} = pv_call_val({fv}, 0, NULL);");
+        let _ = writeln!(out, "{pad}}}");
+        let _ = writeln!(out, "{pad}g_prpl_unwind = {muf}.prev;");
+        let _ = writeln!(out, "{pad}g_prpl_mem = {mb}.prev;");
+        let _ = writeln!(out, "{pad}if ({mb}.tripped) {{");
+        let _ = writeln!(out, "{pad}    g_prpl_in_fault = false;");
+        let _ = writeln!(
+            out,
+            "{pad}    {mres} = pv_make_mem_full({mb}.needed, {mb}.limit);"
+        );
+        let _ = writeln!(out, "{pad}}} else if (g_prpl_in_fault) {{");
+        let _ = writeln!(out, "{pad}    prpl_rethrow_fault();");
+        let _ = writeln!(out, "{pad}}}");
+        mres
     }
 
     fn emit_arg_list(&mut self, out: &mut String, pad: &str, args: &[PirExpr]) -> (String, String) {
@@ -1371,7 +1682,9 @@ impl<'a> ValEmitter<'a> {
     }
 
     fn var_ref(&self, name: &str) -> String {
-        if self.mut_ref_vars.contains(name) {
+        if let Some(ref pfx) = self.frame_prefix {
+            format!("{pfx}prpl_v_{name}")
+        } else if self.mut_ref_vars.contains(name) {
             format!("(*prpl_p_{name})")
         } else {
             format!("prpl_v_{name}")

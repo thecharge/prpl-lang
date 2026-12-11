@@ -60,6 +60,8 @@ pub struct BuildOptions {
     pub target: CrossTarget,
     /// Enable `AddressSanitizer` + `UndefinedBehaviorSanitizer` (`-fsanitize=address,undefined`).
     pub sanitize: bool,
+    /// Enable `ThreadSanitizer` (`-fsanitize=thread -pthread`) for concurrent `cap` verification.
+    pub tsan: bool,
     /// Enforce bit-for-bit reproducible builds (`SOURCE_DATE_EPOCH=0`, prefix maps, no build-id).
     pub deterministic: bool,
     /// Optimization level (`0`, `1`, `2`, `3`).
@@ -71,6 +73,7 @@ impl Default for BuildOptions {
         Self {
             target: CrossTarget::HostNative,
             sanitize: false,
+            tsan: false,
             deterministic: true,
             opt_level: 2,
         }
@@ -112,9 +115,10 @@ pub fn build_compiler_args(
     opts: &BuildOptions,
 ) -> Result<(&'static str, Vec<String>), String> {
     let use_zig = has_tool("zig", &["version"]);
+    let any_san = opts.sanitize || opts.tsan;
     let (program, mut args): (&str, Vec<String>) = if use_zig {
         let mut zig_args = vec!["cc".into()];
-        if !opts.sanitize {
+        if !any_san {
             zig_args.extend(["-target".into(), opts.target.zig_triple().into()]);
             if opts.target.is_linux_musl() {
                 zig_args.push("-static".into());
@@ -140,7 +144,13 @@ pub fn build_compiler_args(
         "-Wno-unused-function".into(),
     ]);
 
-    if opts.sanitize {
+    if opts.tsan {
+        args.extend([
+            "-fsanitize=thread".into(),
+            "-fno-omit-frame-pointer".into(),
+            "-pthread".into(),
+        ]);
+    } else if opts.sanitize {
         args.extend([
             "-fsanitize=address,undefined".into(),
             "-fno-omit-frame-pointer".into(),
@@ -154,7 +164,7 @@ pub fn build_compiler_args(
             .to_string();
         args.push(format!("-ffile-prefix-map={dir}=/prpl"));
         args.push(format!("-fdebug-prefix-map={dir}=/prpl"));
-        if opts.target.is_linux_musl() && !opts.sanitize {
+        if opts.target.is_linux_musl() && !any_san {
             args.push("-Wl,--build-id=none".into());
         }
     }

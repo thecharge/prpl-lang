@@ -42,6 +42,7 @@ pub fn build_rootless_container_bundle(
     let opts = BuildOptions {
         target: CrossTarget::LinuxX86_64,
         sanitize: false,
+        tsan: false,
         deterministic: true,
         opt_level: 2,
     };

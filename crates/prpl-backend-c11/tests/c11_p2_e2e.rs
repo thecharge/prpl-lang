@@ -467,6 +467,182 @@ print(arr.map((x) => x * 2).filter((x) => x >= 60), head, mid, last)
     compile_and_run_parity(ergo, true);
 }
 
+#[allow(clippy::too_many_arguments)]
+fn assert_case_sanitized_parity(
+    cases_dir: &Path,
+    out_dir: &Path,
+    name: &str,
+    c_src: &str,
+    vm_exit: i32,
+    vm_stdout: &str,
+    opts: &BuildOptions,
+    tag: &str,
+) {
+    let bin = out_dir.join(format!("{name}_{tag}"));
+    compile_c11_with_options(c_src, &bin, opts)
+        .unwrap_or_else(|e| panic!("{name} {tag} compile: {e}"));
+    let out = Command::new(&bin)
+        .current_dir(cases_dir)
+        .output()
+        .expect("run native sanitized binary");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.contains("WARNING: ThreadSanitizer"),
+        "{name} TSan data race detected:\n{stderr}"
+    );
+    assert_eq!(
+        out.status.code().unwrap_or(-1),
+        vm_exit,
+        "{name} {tag} exit code mismatch (stderr={stderr})"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        vm_stdout,
+        "{name} {tag} stdout mismatch"
+    );
+}
+
+#[test]
+fn task_6_7_may_wait_defer_cap_generator_mem_limit_parity_under_asan_ubsan_tsan() {
+    let (_, tsan_args) = build_compiler_args(
+        Path::new("/tmp/a.c"),
+        Path::new("/tmp/a"),
+        &BuildOptions {
+            tsan: true,
+            ..BuildOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(tsan_args.iter().any(|a| a == "-fsanitize=thread"));
+    assert!(tsan_args.iter().any(|a| a == "-pthread"));
+
+    let cases_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases");
+    let may_wait_cases = [
+        "ctl_defer",
+        "con_cap_order",
+        "con_cap_cancel",
+        "con_sum_determinism",
+        "str_generators",
+        "mem_limit",
+        "mem_limit_nested",
+        "mem_yield_moves",
+    ];
+    let dir = tempdir().unwrap();
+    let asan_opts = BuildOptions {
+        sanitize: true,
+        opt_level: 1,
+        ..BuildOptions::default()
+    };
+    let tsan_opts = BuildOptions {
+        tsan: true,
+        opt_level: 1,
+        ..BuildOptions::default()
+    };
+    for name in may_wait_cases {
+        let path = cases_dir.join(format!("{name}.prpl"));
+        let src = fs::read_to_string(&path).expect("read conformance case");
+        let parsed = parse(&src, &path.display().to_string());
+        assert!(parsed.diags.is_empty(), "{name}: {:?}", parsed.diags);
+        let checked = check_program(&parsed.program, &path.display().to_string());
+        let pir = lower_program(&parsed.program, &checked);
+        let c_src = emit_c11(&pir, None).unwrap_or_else(|e| panic!("{name} emit: {e}"));
+
+        if name == "str_generators" {
+            assert!(c_src.contains("prpl_task_hdr_t"));
+            assert!(c_src.contains("switch (f->hdr.state)"));
+            assert!(c_src.contains("defer_mask") || c_src.contains("prpl_unwind_count_up"));
+        }
+
+        let vm = run_program(
+            &parsed.program,
+            &VmConfig {
+                base_dir: cases_dir.clone(),
+                ..VmConfig::default()
+            },
+        );
+        assert_case_sanitized_parity(
+            &cases_dir,
+            dir.path(),
+            name,
+            &c_src,
+            vm.exit_code,
+            &vm.stdout,
+            &asan_opts,
+            "asan",
+        );
+        assert_case_sanitized_parity(
+            &cases_dir,
+            dir.path(),
+            name,
+            &c_src,
+            vm.exit_code,
+            &vm.stdout,
+            &tsan_opts,
+            "tsan",
+        );
+    }
+}
+
+#[test]
+fn task_6_7_defer_unwinds_on_memory_error_and_generator_fault() {
+    // Defer unwind on MemoryError inside mem.limit + generator defer unwind on fault
+    let mem_defer = r#"
+use "std/mem"
+fn alloc_with_defer(): int {
+    defer print("first-defer")
+    defer print("second-defer")
+    let xs = for i in 0..500 {
+        yield i
+    }
+    return len(xs)
+}
+let r = mem.limit(1_000, () => alloc_with_defer())
+if r is MemoryError.Full(needed, limit) {
+    print("caught {needed}/{limit}")
+}
+"#;
+    compile_and_run_parity(mem_defer, true);
+
+    let gen_defer_fault = r#"
+fn failing_gen(n: int): yield int {
+    defer print("gen-defer-1")
+    defer print("gen-defer-2")
+    let mut i = 0
+    for i < n {
+        if i == 2 {
+            assert(false, "gen-boom")
+        }
+        yield i
+        i += 1
+    }
+}
+for x in failing_gen(5) {
+    print("got {x}")
+}
+"#;
+    compile_and_run_parity(gen_defer_fault, true);
+
+    // Multi-yield generator with locals inside while + if (verifies state IDs and frame lifting)
+    let multi_yield_gen = r#"
+fn pairs(n: int): yield int {
+    let mut i = 0
+    for i < n {
+        let doubled = i * 2
+        if doubled > 0 {
+            let bonus = doubled + 10
+            print("bonus={bonus}")
+        }
+        yield doubled
+        yield doubled + 1
+        i += 1
+    }
+}
+print(pairs(3) |> collect())
+"#;
+    compile_and_run_parity(multi_yield_gen, true);
+}
+
 fn sha256_file(path: &Path) -> String {
     let bytes = fs::read(path).unwrap();
     let digest = Sha256::digest(&bytes);
