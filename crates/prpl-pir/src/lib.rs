@@ -637,9 +637,13 @@ impl LowerCtx<'_> {
             Expr::Call { callee, args, .. } => {
                 if let Expr::Ident { name, .. } = callee.as_ref() {
                     if name == "print" {
-                        let parts = args
-                            .first()
-                            .map_or_else(Vec::new, |(_, e)| self.lower_print_arg(e));
+                        let mut parts = Vec::new();
+                        for (idx, (_, e)) in args.iter().enumerate() {
+                            if idx > 0 {
+                                parts.push(PirPrintPart::Lit(" ".to_owned()));
+                            }
+                            parts.extend(self.lower_print_arg(e));
+                        }
                         return Some(PirStmt::Print(parts));
                     }
                     if name == "assert" {

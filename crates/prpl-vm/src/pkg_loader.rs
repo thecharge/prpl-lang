@@ -38,8 +38,53 @@ struct DepTarget {
 }
 
 impl Vm<'_> {
+    /// Parse and register declarations + top-level statements from a sibling package source.
+    fn load_sibling_source(&mut self, src: &str, label: &str) {
+        let parsed = parse(src, label);
+        if parsed.diags.is_empty() {
+            self.register_decls(&parsed.program);
+            for item in &parsed.program.items {
+                let inner = match item {
+                    Item::Export { item, .. } => item.as_ref(),
+                    other => other,
+                };
+                if let Item::Stmt(s) = inner {
+                    let _ = self.exec_stmt(s);
+                }
+            }
+        }
+    }
+
+    /// Load sibling package `.prpl` files from the in-memory virtual filesystem (browser WASM IDE).
+    fn load_virtual_package_context(&mut self) {
+        if !self.cfg.virtual_files.contains_key("pkg.toml") {
+            return;
+        }
+        let current_base = self.current_file.clone();
+        let siblings: Vec<(String, String)> = self
+            .cfg
+            .virtual_files
+            .iter()
+            .filter(|(k, _)| {
+                std::path::Path::new(k).extension().and_then(|e| e.to_str()) == Some("prpl")
+                    && !k.contains('/')
+                    && !k.ends_with("_test.prpl")
+                    && k.as_str() != "main.prpl"
+                    && k.as_str() != current_base.as_str()
+            })
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        for (name, src) in siblings {
+            self.load_sibling_source(&src, &name);
+        }
+    }
+
     /// Load sibling package `.prpl` files and recursively resolve all `use` imports.
     pub(crate) fn load_package_context(&mut self, entry_program: &Program, entry_dir: &Path) {
+        if !self.cfg.virtual_files.is_empty() {
+            self.load_virtual_package_context();
+            return;
+        }
         if !entry_dir.join("pkg.toml").is_file() {
             // Standalone file outside a package folder: only resolve explicit `use` imports if any.
             let mut reg_versions: BTreeMap<(String, u64), Version> = BTreeMap::new();
@@ -89,19 +134,7 @@ impl Vm<'_> {
                     .cloned()
                     .or_else(|| fs::read_to_string(&sibling).ok());
                 if let Some(src) = src_opt {
-                    let parsed = parse(&src, &sibling.display().to_string());
-                    if parsed.diags.is_empty() {
-                        self.register_decls(&parsed.program);
-                        for item in &parsed.program.items {
-                            let inner = match item {
-                                Item::Export { item, .. } => item.as_ref(),
-                                other => other,
-                            };
-                            if let Item::Stmt(s) = inner {
-                                let _ = self.exec_stmt(s);
-                            }
-                        }
-                    }
+                    self.load_sibling_source(&src, &sibling.display().to_string());
                 }
             }
         }

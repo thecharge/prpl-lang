@@ -4,6 +4,12 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "test": "node --test test_web.mjs"
+    "test": "node --test test_web.mjs",
+    "e2e": "node e2e_playwright.mjs",
+    "mutate": "npx stryker run"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.1.1",
+    "playwright-core": "^1.66.0"
   }
 }

@@ -2,7 +2,10 @@
 //! diagnostics, completion, `kb.json`-backed hover, go-to-definition,
 //! document outline, quick fixes, cross-file rename, and canonical formatting.
 
-use prpl_check::{check_compliance_and_security, check_program};
+use prpl_check::{
+    ClusterConfig, check_compliance_and_security_at_level, check_level_gates,
+    check_memory_boundaries, check_program, check_soundness_passes,
+};
 use prpl_diag::{Diagnostic, Severity};
 use prpl_pkg::ComplianceConfig;
 use prpl_stdlib::{BUILTINS, STD_MODULES};
@@ -20,29 +23,72 @@ pub struct KbHoverDoc {
     pub summary: String,
 }
 
-/// Parse `docs/kb.json` into hover docs keyed by lowercase terms.
+/// Parse `docs/kb.json` (both book `{ pages: [...] }` and flat array formats) into hover docs.
 pub fn parse_kb_json(raw: &str) -> Vec<KbHoverDoc> {
-    let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(raw) else {
+    let Ok(val) = serde_json::from_str::<Value>(raw) else {
         return Vec::new();
     };
-    arr.into_iter()
-        .filter_map(|v| {
-            let title = v.get("title")?.as_str()?.to_owned();
-            let summary = v.get("summary")?.as_str()?.to_owned();
-            Some(KbHoverDoc { title, summary })
-        })
-        .collect()
+    if let Some(arr) = val.as_array() {
+        return arr
+            .iter()
+            .filter_map(|v| {
+                let title = v.get("title")?.as_str()?.to_owned();
+                let summary = v.get("summary")?.as_str()?.to_owned();
+                Some(KbHoverDoc { title, summary })
+            })
+            .collect();
+    }
+    if let Some(pages) = val.get("pages").and_then(Value::as_array) {
+        return pages
+            .iter()
+            .filter_map(|v| {
+                let title = v.get("title")?.as_str()?.to_owned();
+                let prose = v.get("prose").and_then(Value::as_str).unwrap_or("");
+                let recipe = v.get("recipe").and_then(Value::as_str).unwrap_or("");
+                let summary = if recipe.is_empty() {
+                    prose.to_owned()
+                } else {
+                    format!("{prose}\n\n```prpl\n{recipe}\n```")
+                };
+                Some(KbHoverDoc { title, summary })
+            })
+            .collect();
+    }
+    Vec::new()
 }
 
-/// Run parser + static checker and return PRPL diagnostics + LSP diagnostic JSON array.
+/// Run parser + full static checker at default level 2.
 pub fn analyze_document(uri: &str, text: &str) -> (Vec<Diagnostic>, Vec<Value>) {
+    analyze_document_at_level(uri, text, 2)
+}
+
+/// Run parser + full static checker (`check_program`, soundness, level gates, compliance, memory)
+/// and return PRPL diagnostics + LSP diagnostic JSON array.
+pub fn analyze_document_at_level(
+    uri: &str,
+    text: &str,
+    level: u8,
+) -> (Vec<Diagnostic>, Vec<Value>) {
     let parsed = parse(text, uri);
     let mut diags = parsed.diags;
     if diags.is_empty() {
         diags.extend(check_program(&parsed.program, uri).diags);
-        let (_, sec) =
-            check_compliance_and_security(&parsed.program, &ComplianceConfig::default(), uri);
+        diags.extend(check_soundness_passes(&parsed.program, uri));
+        diags.extend(check_level_gates(&parsed.program, level, uri));
+        let (_, sec) = check_compliance_and_security_at_level(
+            &parsed.program,
+            &ComplianceConfig::default(),
+            level,
+            uri,
+        );
         diags.extend(sec);
+        let mem = check_memory_boundaries(
+            &parsed.program,
+            &ClusterConfig::default(),
+            &BTreeMap::new(),
+            uri,
+        );
+        diags.extend(mem.diags);
     }
     let lsp_diags = diags
         .iter()

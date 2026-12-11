@@ -168,6 +168,7 @@ def page_shell(title: str, body_html: str, prefix: str) -> str:
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{html.escape(title)} — PRPL</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{prefix}assets/site.css">
 </head>
 <body>
@@ -240,11 +241,23 @@ def build_site(out_dir: Path) -> None:
     (out_dir / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "docs" / "kb.json", out_dir / "docs" / "kb.json")
 
-    # Copy client-side WASM Web IDE
+    # Copy client-side Real Rust-WASM + Monaco Web IDE
     ide_dst = out_dir / "ide"
     ide_dst.mkdir(parents=True, exist_ok=True)
-    for fname in ("index.html", "app.js", "prpl_engine.js", "style.css"):
+    for fname in (
+        "index.html",
+        "app.js",
+        "prpl-lang.js",
+        "wasm-bridge.js",
+        "style.css",
+        "projects.json",
+        "docs_data.json",
+    ):
         shutil.copy2(ROOT / "web" / fname, ide_dst / fname)
+    for dname in ("pkg", "vendor"):
+        src_sub = ROOT / "web" / dname
+        if src_sub.is_dir():
+            shutil.copytree(src_sub, ide_dst / dname)
 
 
 def check_links(site_dir: Path) -> list[str]:
@@ -253,7 +266,7 @@ def check_links(site_dir: Path) -> list[str]:
     for html_file in sorted(site_dir.rglob("*.html")):
         content = html_file.read_text(encoding="utf-8")
         for target in attr_re.findall(content):
-            if target.startswith(("http://", "https://", "mailto:", "#")):
+            if target.startswith(("http://", "https://", "mailto:", "#", "data:")):
                 continue
             resolved = (html_file.parent / target.split("#", 1)[0]).resolve()
             if not resolved.exists():

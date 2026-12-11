@@ -1,56 +1,108 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PRPL Playground — Client-Side WASM-JIT &amp; Tier-0 VM</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRPL Browser IDE (Rust WASM + Monaco + Live LSP)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" data-name="vs/editor/editor.main" href="./vendor/vs/editor/editor.main.css">
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <span>PRPL Web IDE</span>
-      <span class="badge">100% Client-Side • Zero Server</span>
-    </div>
-    <div class="toolbar">
-      <select id="recipe" aria-label="Select PRPL recipe"></select>
-      <select id="mode" aria-label="Execution engine">
-        <option value="wasm">Browser WASM-JIT (WebAssembly.compile)</option>
-        <option value="vm">Tier-0 Reference VM</option>
-      </select>
-      <button id="btn-check" type="button">Check</button>
-      <button id="btn-fmt" type="button">Format</button>
-      <button id="btn-run" class="primary" type="button">Run</button>
-      <nav class="nav-links">
-        <a href="../index.html">Home</a>
-        <a href="../language/index.html">Language Book</a>
-        <a href="../internals/index.html">Internals Book</a>
+<header id="top">
+  <div class="brand"><span class="logo">PRPL</span><span class="sub">WASM IDE</span></div>
+  <label class="field">Project
+    <select id="project"></select>
+  </label>
+  <div class="sep"></div>
+  <label class="field" title="Toggle between the full 167/167 Rust Tier-0 VM (WASM) and live Browser WASM-JIT (prpl-backend-wasm-lite -> WebAssembly.compile)">Engine
+    <select id="engine">
+      <option value="vm" selected>Rust Tier-0 VM (WASM)</option>
+      <option value="jit">Browser WASM-JIT (WebAssembly.compile)</option>
+    </select>
+  </label>
+  <div class="sep"></div>
+  <div class="toolbar" id="toolbar">
+    <button data-cmd="run" class="primary" title="Run (Ctrl+Enter)">Run</button>
+    <button data-cmd="test" title="Run tests in the Rust WASM VM">Test</button>
+    <button data-cmd="test" data-coverage="1" title="Run tests with statement coverage">Coverage</button>
+    <button data-cmd="check" title="Run full Rust static checker">Check</button>
+    <button data-cmd="fix" title="Apply automated checker patches">Fix</button>
+    <button data-cmd="fmt" title="Format to canonical PRPL">Fmt</button>
+    <button data-cmd="mutate" title="Run AST mutation tests">Mutate</button>
+    <button data-cmd="shake" title="Dead-code reachability analysis">Shake</button>
+    <button data-cmd="sec" title="Security, taint, secrets, and crypto scan">Sec</button>
+    <button data-cmd="profile" title="Memory peaks and call profile">Profile</button>
+    <button data-cmd="ast" title="Structured AST metadata JSON">AST</button>
+  </div>
+  <div class="sep"></div>
+  <label class="field">Level
+    <select id="level">
+      <option value="1">1</option>
+      <option value="2" selected>2</option>
+      <option value="3">3</option>
+    </select>
+  </label>
+  <label class="field">Tier
+    <select id="tier">
+      <option value="">all</option>
+      <option value="unit">unit</option>
+      <option value="integration">integration</option>
+      <option value="e2e">e2e</option>
+    </select>
+  </label>
+  <label class="field" title="Space-separated CLI args passed to fn main(args: text[])">Inputs
+    <input id="args" size="8" placeholder="a b c">
+  </label>
+  <label class="field" title="Level 3: force a @stage to fail with NodeError">Fail stage
+    <input id="fail-stage" size="6" placeholder="none">
+  </label>
+  <label class="field check"><input type="checkbox" id="trace"> Trace</label>
+  <div class="grow"></div>
+  <span id="wasm-status" class="pill off" title="Compiled Rust WASM engine">WASM…</span>
+  <span id="lsp-status" class="pill off" title="Rust LSP in WASM">LSP…</span>
+</header>
+<main id="layout">
+  <aside id="side">
+    <section>
+      <h3>Files <button id="new-file" class="mini" title="Create virtual file">+</button></h3>
+      <ul id="files" class="tree"></ul>
+    </section>
+    <section>
+      <h3>Outline</h3>
+      <ul id="outline" class="tree"></ul>
+    </section>
+  </aside>
+  <section id="center">
+    <div id="tabs"></div>
+    <div id="editor"></div>
+    <div id="bottom">
+      <nav class="ptabs">
+        <button data-panel="output" class="on">Output</button>
+        <button data-panel="problems">Problems <span id="problem-count">0</span></button>
+        <button data-panel="ast">AST</button>
+        <button data-panel="wat">WAT / WASM-JIT</button>
       </nav>
+      <div id="panel-output" class="panel on"><pre id="output">Loading compiled Rust WASM toolchain…</pre></div>
+      <div id="panel-problems" class="panel"><ul id="problems"></ul></div>
+      <div id="panel-ast" class="panel"><pre id="ast"></pre></div>
+      <div id="panel-wat" class="panel"><pre id="wat-view">Switch Engine to Browser WASM-JIT and press Run to inspect live compiled WebAssembly.</pre></div>
     </div>
-  </header>
-
-  <main>
-    <section class="pane">
-      <div class="pane-header">
-        <span>main.prpl</span>
-        <span>MIT • Zero-GC Systems Language</span>
-      </div>
-      <textarea id="editor" spellcheck="false" aria-label="PRPL source editor"></textarea>
-      <div class="meta-bar" id="hover-doc">Move cursor onto any keyword for live hover docs.</div>
-    </section>
-
-    <section class="pane">
-      <div class="pane-header">
-        <span>Output &amp; Diagnostics</span>
-        <span id="status">Ready</span>
-      </div>
-      <pre id="output"></pre>
-      <div class="meta-bar">
-        <span>Compiles PRPL directly to WebAssembly 1.0 bytecode in your browser.</span>
-      </div>
-    </section>
-  </main>
-
-  <script type="module" src="app.js"></script>
+  </section>
+  <aside id="docs">
+    <nav class="ptabs">
+      <button data-doc="book" class="on">Book</button>
+      <button data-doc="syntax">Syntax</button>
+      <button data-doc="internals">Internals</button>
+      <button data-doc="llms">llms.txt</button>
+    </nav>
+    <div id="doc-view" class="markdown"></div>
+  </aside>
+</main>
+<script src="./vendor/marked.umd.js"></script>
+<script src="./vendor/mermaid.min.js"></script>
+<script src="./vendor/vs/loader.js"></script>
+<script src="./prpl-lang.js"></script>
+<script type="module" src="./app.js"></script>
 </body>
 </html>

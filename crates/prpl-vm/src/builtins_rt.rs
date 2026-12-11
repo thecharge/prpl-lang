@@ -379,6 +379,24 @@ impl Vm<'_> {
             )));
         }
         let rel = show_value(args.first().unwrap_or(&Value::Void));
+        let norm = rel.strip_prefix("./").unwrap_or(&rel);
+        if let Some(raw) = self
+            .virtual_fs
+            .get(&rel)
+            .or_else(|| self.virtual_fs.get(norm))
+            .cloned()
+        {
+            let ext = Path::new(&rel).extension().and_then(|s| s.to_str());
+            let format = match ext {
+                Some("csv") => "csv",
+                Some("json") => "json",
+                _ => "text",
+            };
+            return Ok(Value::Data {
+                format: format.to_owned(),
+                raw,
+            });
+        }
         let full = if Path::new(&rel).is_absolute() {
             Path::new(&rel).to_path_buf()
         } else {
@@ -405,7 +423,7 @@ impl Vm<'_> {
         }
     }
 
-    fn eval_write_builtin(&self, args: &[Value], line: usize) -> Result<Value, Control> {
+    fn eval_write_builtin(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
         if self.cfg.forbid_io {
             let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
             return Err(Control::Fault(VmFault::new(
@@ -418,6 +436,11 @@ impl Vm<'_> {
         }
         let rel = show_value(args.first().unwrap_or(&Value::Void));
         let content = show_value(args.get(1).unwrap_or(&Value::Void));
+        if cfg!(target_arch = "wasm32") || !self.cfg.virtual_files.is_empty() {
+            self.virtual_fs.insert(rel.clone(), content.clone());
+            self.written_files.insert(rel, content);
+            return Ok(Value::Void);
+        }
         let full = if Path::new(&rel).is_absolute() {
             Path::new(&rel).to_path_buf()
         } else {
@@ -709,6 +732,11 @@ impl Vm<'_> {
                     csv_out.push('\n');
                 }
             }
+        }
+        if cfg!(target_arch = "wasm32") || !self.cfg.virtual_files.is_empty() {
+            self.virtual_fs.insert(rel.clone(), csv_out.clone());
+            self.written_files.insert(rel, csv_out);
+            return Ok(Value::Void);
         }
         match fs::write(&full, csv_out) {
             Ok(()) => Ok(Value::Void),

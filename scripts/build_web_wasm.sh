@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Build the real Rust WebAssembly PRPL engine + Monaco Browser IDE + static GitHub Pages site/.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+echo "==> Building prpl-wasm-web for wasm32-unknown-unknown (release)"
+cargo build --release --target wasm32-unknown-unknown -p prpl-wasm-web
+
+echo "==> Running wasm-bindgen into web/pkg/"
+rm -rf web/pkg
+wasm-bindgen --target web --out-dir web/pkg --no-typescript \
+  target/wasm32-unknown-unknown/release/prpl_wasm_web.wasm
+
+echo "==> Refreshing vendored Monaco + Marked + Mermaid assets"
+mkdir -p web/vendor
+cp -r prototype/PRPL-Draft-6-E2E-v7/PRPL/ide/web/static/vendor/* web/vendor/
+
+echo "==> Bundling projects and docs data"
+python3 scripts/generate_web_bundle_data.py
+
+echo "==> Building static GitHub Pages bundle in site/"
+python3 scripts/build_pages.py --check-links

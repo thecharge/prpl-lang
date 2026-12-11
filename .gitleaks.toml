@@ -8,5 +8,7 @@ description = "Ignore frozen prototype test fixtures containing intentional secr
 paths = [
     '''prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/sec_scan\.prpl''',
     '''prototype/PRPL-Draft-6-E2E-v7/PRPL/ide/web/static/vendor/.*''',
+    '''web/vendor/.*''',
+    '''site/ide/vendor/.*''',
     '''tests/hooks/fixtures/.*''',
 ]

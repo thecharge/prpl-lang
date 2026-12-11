@@ -1,9 +1,9 @@
 //! JSON-RPC 2.0 `LspServer` state machine and stdio transport (`Task 9.1`).
 
 use crate::features::{
-    KbHoverDoc, analyze_document, build_code_actions, build_completions, build_cross_file_rename,
-    build_document_symbols, build_format_edits, build_hover, find_definition, parse_kb_json,
-    word_at_position,
+    KbHoverDoc, analyze_document_at_level, build_code_actions, build_completions,
+    build_cross_file_rename, build_document_symbols, build_format_edits, build_hover,
+    find_definition, parse_kb_json, word_at_position,
 };
 use prpl_diag::Diagnostic;
 use serde_json::{Value, json};
@@ -11,12 +11,25 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 
 /// Stateful PRPL Language Server (reusable in stdio CLI and WASM browser workers).
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct LspServer {
     docs: BTreeMap<String, String>,
     diags: BTreeMap<String, Vec<Diagnostic>>,
     kb: Vec<KbHoverDoc>,
+    level: u8,
     shutdown_requested: bool,
+}
+
+impl Default for LspServer {
+    fn default() -> Self {
+        Self {
+            docs: BTreeMap::new(),
+            diags: BTreeMap::new(),
+            kb: Vec::new(),
+            level: 2,
+            shutdown_requested: false,
+        }
+    }
 }
 
 impl LspServer {
@@ -40,7 +53,39 @@ impl LspServer {
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
 
         match method {
-            "initialize" => vec![ok_response(id, initialize_capabilities())],
+            "initialize" => {
+                if let Some(lvl) = params
+                    .get("initializationOptions")
+                    .and_then(|o| o.get("level"))
+                    .and_then(Value::as_u64)
+                    .and_then(|v| u8::try_from(v).ok())
+                    && (1..=3).contains(&lvl)
+                {
+                    self.level = lvl;
+                }
+                vec![ok_response(id, initialize_capabilities())]
+            }
+            "workspace/didChangeConfiguration" => {
+                if let Some(lvl) = params
+                    .get("settings")
+                    .and_then(|s| s.get("level"))
+                    .and_then(Value::as_u64)
+                    .and_then(|v| u8::try_from(v).ok())
+                    && (1..=3).contains(&lvl)
+                {
+                    self.level = lvl;
+                }
+                let uris: Vec<(String, String)> = self
+                    .docs
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                let mut out = Vec::new();
+                for (u, t) in uris {
+                    out.extend(self.update_doc(&u, t));
+                }
+                out
+            }
             "shutdown" => {
                 self.shutdown_requested = true;
                 vec![ok_response(id, Value::Null)]
@@ -101,7 +146,7 @@ impl LspServer {
     }
 
     fn update_doc(&mut self, uri: &str, text: String) -> Vec<Value> {
-        let (diags, lsp_diags) = analyze_document(uri, &text);
+        let (diags, lsp_diags) = analyze_document_at_level(uri, &text, self.level);
         self.docs.insert(uri.to_owned(), text);
         self.diags.insert(uri.to_owned(), diags);
         vec![json!({

@@ -59,6 +59,8 @@ pub struct VmConfig {
     pub active_mutant: Option<usize>,
     /// Optional mutated child source override `(file_basename, mutated_source)` for E2E mutation testing.
     pub mutated_files: BTreeMap<String, String>,
+    /// Optional in-memory virtual filesystem (`filename -> content`) for browser WASM execution.
+    pub virtual_files: BTreeMap<String, String>,
 }
 
 impl Default for VmConfig {
@@ -84,6 +86,7 @@ impl Default for VmConfig {
             seed: 1,
             active_mutant: None,
             mutated_files: BTreeMap::new(),
+            virtual_files: BTreeMap::new(),
         }
     }
 }
@@ -117,6 +120,8 @@ pub struct VmOutcome {
     pub covered_lines: BTreeSet<(String, usize)>,
     /// Pending snapshot writes `(key -> value)` recorded during this test run.
     pub snapshot_writes: BTreeMap<String, String>,
+    /// Files written into the in-memory virtual filesystem during execution (`write`, `write_csv`).
+    pub written_files: BTreeMap<String, String>,
 }
 
 #[derive(Debug)]
@@ -174,6 +179,8 @@ pub(crate) struct Vm<'a> {
     pub(crate) current_file: String,
     pub(crate) in_fn_depth: usize,
     pub(crate) covered_lines: BTreeSet<(String, usize)>,
+    pub(crate) virtual_fs: BTreeMap<String, String>,
+    pub(crate) written_files: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone)]
@@ -247,6 +254,7 @@ pub fn run_program(program: &Program, cfg: &VmConfig) -> VmOutcome {
         span_count: vm.span_count,
         covered_lines: vm.covered_lines,
         snapshot_writes: vm.snapshot_writes,
+        written_files: vm.written_files,
     }
 }
 
@@ -290,6 +298,8 @@ impl<'a> Vm<'a> {
             current_file,
             in_fn_depth: 0,
             covered_lines: BTreeSet::new(),
+            virtual_fs: cfg.virtual_files.clone(),
+            written_files: BTreeMap::new(),
         }
     }
 
@@ -315,6 +325,7 @@ impl<'a> Vm<'a> {
             span_count: self.span_count,
             covered_lines: self.covered_lines.clone(),
             snapshot_writes: self.snapshot_writes.clone(),
+            written_files: self.written_files.clone(),
         }
     }
 
@@ -334,6 +345,7 @@ impl<'a> Vm<'a> {
             span_count: self.span_count,
             covered_lines: self.covered_lines.clone(),
             snapshot_writes: self.snapshot_writes.clone(),
+            written_files: self.written_files.clone(),
         }
     }
 
