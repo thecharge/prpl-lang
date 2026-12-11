@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>02 Types Validation — PRPL</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="../index.html">Home</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../internals/index.html">Internals Book</a>
+      <a href="../README.html">Quick Start</a>
+      <a href="../ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+<h1>Chapter 2: Types and Data Validation</h1>
+<p>Record types define exact bounds and default values.</p>
+<p>The <code>as</code> operator validates outside CSV data in one pass.</p>
+<pre><code class="lang-prpl">test &quot;Types and Validation&quot; {
+    let people = read(&quot;../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv&quot;) as Person[] or exit &quot;missing people.csv&quot;
+    let mut adults = 0
+    for p in people {
+        if p.age &gt;= 18 {
+            adults += 1
+            print(&quot;{p.name} ({p.city}) is {p.age}&quot;)
+        }
+    }
+    assert(adults == 2, &quot;two adults in sample&quot;)
+    print(&quot;adults = {adults} / {len(people)}&quot;)
+}</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">Ada (London) is 36
+Chen (Taipei) is 41
+adults = 2 / 4</code></pre>
+<p>Verified test: <code>Types and Validation</code> (<code>140ccce8b630</code>).</p>
+  </main>
+</body>
+</html>

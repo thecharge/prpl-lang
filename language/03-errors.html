@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>03 Errors — PRPL</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="../index.html">Home</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../internals/index.html">Internals Book</a>
+      <a href="../README.html">Quick Start</a>
+      <a href="../ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+<h1>Chapter 3: Explicit Error Handling</h1>
+<p>PRPL replaces hidden exceptions with explicit checks and fallbacks.</p>
+<p>Guard boundary inputs cleanly before computing results.</p>
+<pre><code class="lang-prpl">test &quot;Explicit Error Handling&quot; {
+    let ok_val = safe_delta(50, 8)
+    let fallback = safe_delta(50, 0)
+    assert(ok_val == 42, &quot;valid input returns 42&quot;)
+    assert(fallback == 0, &quot;invalid bound returns safe fallback&quot;)
+    print(&quot;ok={ok_val} fallback={fallback}&quot;)
+}</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">ok=42 fallback=0</code></pre>
+<p>Verified test: <code>Explicit Error Handling</code> (<code>9ab11df21f00</code>).</p>
+  </main>
+</body>
+</html>

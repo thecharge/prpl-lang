@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PRPL Playground — Client-Side WASM-JIT &amp; Tier-0 VM</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>PRPL Web IDE</span>
+      <span class="badge">100% Client-Side • Zero Server</span>
+    </div>
+    <div class="toolbar">
+      <select id="recipe" aria-label="Select PRPL recipe"></select>
+      <select id="mode" aria-label="Execution engine">
+        <option value="wasm">Browser WASM-JIT (WebAssembly.compile)</option>
+        <option value="vm">Tier-0 Reference VM</option>
+      </select>
+      <button id="btn-check" type="button">Check</button>
+      <button id="btn-fmt" type="button">Format</button>
+      <button id="btn-run" class="primary" type="button">Run</button>
+      <nav class="nav-links">
+        <a href="../index.html">Home</a>
+        <a href="../language/index.html">Language Book</a>
+        <a href="../internals/index.html">Internals Book</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="pane">
+      <div class="pane-header">
+        <span>main.prpl</span>
+        <span>MIT • Zero-GC Systems Language</span>
+      </div>
+      <textarea id="editor" spellcheck="false" aria-label="PRPL source editor"></textarea>
+      <div class="meta-bar" id="hover-doc">Move cursor onto any keyword for live hover docs.</div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-header">
+        <span>Output &amp; Diagnostics</span>
+        <span id="status">Ready</span>
+      </div>
+      <pre id="output"></pre>
+      <div class="meta-bar">
+        <span>Compiles PRPL directly to WebAssembly 1.0 bytecode in your browser.</span>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

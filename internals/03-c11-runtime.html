@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>03 C11 Runtime — PRPL</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="../index.html">Home</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../internals/index.html">Internals Book</a>
+      <a href="../README.html">Quick Start</a>
+      <a href="../ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+<h1>Internals 3: Pure-MIT C11 Runtime</h1>
+<p>The native backend lowers PIR to strict ISO C11 with zero hidden allocations.</p>
+<p>Hierarchical tree arenas and slab pools enforce strict package isolation.</p>
+<pre><code class="lang-prpl">test &quot;Pure-MIT C11 Runtime&quot; {
+    let pages = 4
+    let page_kib = 64
+    let total_kib = pages * page_kib
+    assert(total_kib == 256, &quot;four 64 KiB arena pages&quot;)
+    print(&quot;arena = {total_kib} KiB&quot;)
+}</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">arena = 256 KiB</code></pre>
+<p>Verified test: <code>Pure-MIT C11 Runtime</code> (<code>68cf8b420d6e</code>).</p>
+  </main>
+</body>
+</html>

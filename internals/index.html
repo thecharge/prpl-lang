@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Index — PRPL</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="../index.html">Home</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../internals/index.html">Internals Book</a>
+      <a href="../README.html">Quick Start</a>
+      <a href="../ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+<h1>PRPL Internals Guide</h1>
+<pre><code class="lang-mermaid">flowchart LR
+    n0[&quot;Frontend CST Pipeline&quot;]
+    n1[&quot;Typed SSA PIR&quot;]
+    n0 --&gt; n1
+    n2[&quot;Pure-MIT C11 Runtime&quot;]
+    n1 --&gt; n2
+    n3[&quot;Formal SMT Verification&quot;]
+    n2 --&gt; n3</code></pre>
+<h2>Chapters</h2>
+<ul>
+<li><a href="01-frontend-cst.html">Frontend CST Pipeline</a></li>
+<li><a href="02-typed-ssa-pir.html">Typed SSA PIR</a></li>
+<li><a href="03-c11-runtime.html">Pure-MIT C11 Runtime</a></li>
+<li><a href="04-formal-smt.html">Formal SMT Verification</a></li>
+</ul>
+  </main>
+</body>
+</html>

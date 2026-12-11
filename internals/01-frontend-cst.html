@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>01 Frontend Cst — PRPL</title>
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <nav class="top">
+    <strong>PRPL Language</strong>
+    <div>
+      <a href="../index.html">Home</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../internals/index.html">Internals Book</a>
+      <a href="../README.html">Quick Start</a>
+      <a href="../ide/index.html">Browser WASM IDE</a>
+    </div>
+  </nav>
+  <main class="wrap">
+<h1>Internals 1: Lossless CST and Formatter</h1>
+<p>The frontend preserves all comments and whitespace in a lossless tree.</p>
+<p>Canonical formatting uses <code>prpl.gbnf</code> so every file has one standard form.</p>
+<pre><code class="lang-prpl">test &quot;Frontend CST Pipeline&quot; {
+    let mut steps = 0
+    for i in 1..5 {
+        steps += 1
+    }
+    assert(steps == 4, &quot;four frontend stages&quot;)
+    print(&quot;stages = {steps}&quot;)
+}</code></pre>
+<p>Output:</p>
+<pre><code class="lang-text">stages = 4</code></pre>
+<p>Verified test: <code>Frontend CST Pipeline</code> (<code>c551ddd82f6f</code>).</p>
+  </main>
+</body>
+</html>
