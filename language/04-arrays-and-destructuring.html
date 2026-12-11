@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 4: Arrays, Slicing, and Destructuring — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start &amp; CLI</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="../language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="../language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="../language/04-arrays-and-destructuring.html" class="active">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="../language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="../language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="../language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 4: Arrays, Slicing, and Destructuring</strong></div>
+<h1 id="chapter-4-arrays-slicing-and-destructuring">Chapter 4: Arrays, Slicing, and Destructuring</h1>
+<p>Lists combine Python-style negative indexing with TypeScript-style destructuring.</p>
+<h2 id="indexing-and-slicing-forms">Indexing and Slicing Forms</h2>
+<table><thead><tr><th>Syntax</th><th>Meaning</th><th>Example on <code>[10, 20, 30, 40, 50]</code></th></tr></thead><tbody><tr><td><code>arr[1]</code></td><td>Single element (0-based)</td><td><code>20</code></td></tr><tr><td><code>arr[-1]</code></td><td>Negative index from end</td><td><code>50</code></td></tr><tr><td><code>arr[1:3]</code></td><td>Half-open colon slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[0..3]</code></td><td>Half-open range slice</td><td><code>[10, 20, 30]</code></td></tr><tr><td><code>arr[1...2]</code></td><td>Inclusive range slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[-2:]</code></td><td>Last two elements</td><td><code>[40, 50]</code></td></tr><tr><td><code>arr[:-1]</code></td><td>All except the last element</td><td><code>[10, 20, 30, 40]</code></td></tr></tbody></table>
+<h2 id="nested-record-and-array-destructuring">Nested Record and Array Destructuring</h2>
+<p>Destructure flat records, renamed nested fields, arrays with <code>...rest</code>, and mixed structures.</p>
+<p>Use <code>_</code> to skip unwanted elements cleanly.</p>
+<p>Rest patterns work at the start, middle, or end of a list pattern.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Arrays, Slicing, and Nested Destructuring&quot;</span> {
+    <span class="tok-kw">let</span> arr <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;positive and negative indexing&quot;</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span><span class="tok-op">...</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;inclusive range slice&quot;</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">3</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;half-open range slice&quot;</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-op">-</span><span class="tok-num">2</span>:] <span class="tok-op">==</span> [<span class="tok-num">40</span>, <span class="tok-num">50</span>], <span class="tok-str">&quot;negative open-ended slice&quot;</span>)
+
+    <span class="tok-kw">let</span> doubled <span class="tok-op">=</span> arr.<span class="tok-bi">map</span>((x) <span class="tok-op">=&gt;</span> x <span class="tok-op">*</span> <span class="tok-num">2</span>).<span class="tok-bi">filter</span>((x) <span class="tok-op">=&gt;</span> x <span class="tok-op">&gt;=</span> <span class="tok-num">60</span>)
+    <span class="tok-bi">assert</span>(doubled <span class="tok-op">==</span> [<span class="tok-num">60</span>, <span class="tok-num">80</span>, <span class="tok-num">100</span>], <span class="tok-str">&quot;functional array methods&quot;</span>)
+
+    <span class="tok-kw">let</span> payload <span class="tok-op">=</span> {
+        tag: <span class="tok-str">&quot;ok&quot;</span>,
+        meta: { nested_id: <span class="tok-num">99</span> },
+        items: [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>],
+    }
+    <span class="tok-kw">let</span> { tag, meta: { nested_id: id }, items: [_, <span class="tok-op">...</span>tail] } <span class="tok-op">=</span> payload
+    <span class="tok-kw">let</span> [head, <span class="tok-op">...</span>mid, last] <span class="tok-op">=</span> arr
+
+    <span class="tok-bi">assert</span>(tag <span class="tok-op">==</span> <span class="tok-str">&quot;ok&quot;</span> <span class="tok-op">&amp;&amp;</span> id <span class="tok-op">==</span> <span class="tok-num">99</span>, <span class="tok-str">&quot;nested renamed record destructuring&quot;</span>)
+    <span class="tok-bi">assert</span>(tail <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>], <span class="tok-str">&quot;nested list destructuring with wildcard and rest&quot;</span>)
+    <span class="tok-bi">assert</span>(head <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> last <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;middle rest destructuring&quot;</span>)
+
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;id=<span class="tok-interp">{id}</span> tail=<span class="tok-interp">{tail}</span> mid=<span class="tok-interp">{mid}</span> doubled=<span class="tok-interp">{doubled}</span>&quot;</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40] doubled=[60, 80, 100]</code></pre></div>
+<p>Verified test: <code>Arrays, Slicing, and Nested Destructuring</code> (<code>0319902d2355</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/03-core-types-and-attributes.html"><span class="dir">← Previous</span><span class="title">Chapter 3: Core Types and Day-1 Attributes</span></a><a class="next" href="../language/05-types-validation.html"><span class="dir">Next →</span><span class="title">Chapter 5: Typed Schemas and One-Pass Validation</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#indexing-and-slicing-forms">Indexing and Slicing Forms</a></li><li class="lvl2"><a href="#nested-record-and-array-destructuring">Nested Record and Array Destructuring</a></li></ul></aside>
+  </div>
+  
+</body>
+</html>

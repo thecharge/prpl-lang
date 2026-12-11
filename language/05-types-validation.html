@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 5: Typed Schemas and One-Pass Validation — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start &amp; CLI</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="../language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="../language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="../language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="../language/05-types-validation.html" class="active">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="../language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="../language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 5: Typed Schemas and One-Pass Validation</strong></div>
+<h1 id="chapter-5-typed-schemas-and-one-pass-validation">Chapter 5: Typed Schemas and One-Pass Validation</h1>
+<p>Record types declare exact numeric bounds, text lengths, and default field values.</p>
+<p>Outside files return opaque <code>Data</code> that cannot be used until validated with <code>as</code>.</p>
+<p>The <code>as</code> operator validates JSON or CSV in one pass with field-path errors.</p>
+<h2 id="validation-pipeline">Validation Pipeline</h2>
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+    Raw[&quot;read(file) -&gt; Data (Tainted)&quot;] --&gt; Cast[&quot;as Person[]&quot;]
+    Cast --&gt;|Valid| Typed[&quot;Typed Person[]&quot;]
+    Cast --&gt;|Invalid| Err[&quot;ValidationError handled by or&quot;]</div></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Types and Data Validation&quot;</span> {
+    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;missing people.csv&quot;</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> adults <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> p <span class="tok-kw">in</span> people {
+        <span class="tok-kw">let</span> { name, age, city } <span class="tok-op">=</span> p
+        <span class="tok-kw">if</span> age <span class="tok-op">&gt;=</span> <span class="tok-num">18</span> {
+            adults <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
+            <span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{name}</span> (<span class="tok-interp">{city}</span>) is <span class="tok-interp">{age}</span>&quot;</span>)
+        }
+    }
+    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;two adults in sample&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;adults = <span class="tok-interp">{adults}</span> / <span class="tok-interp">{people.len}</span>&quot;</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Ada (London) is 36
+Chen (Taipei) is 41
+adults = 2 / 4</code></pre></div>
+<p>Verified test: <code>Types and Data Validation</code> (<code>10d649f49c85</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/04-arrays-and-destructuring.html"><span class="dir">← Previous</span><span class="title">Chapter 4: Arrays, Slicing, and Destructuring</span></a><a class="next" href="../language/06-errors-and-loops.html"><span class="dir">Next →</span><span class="title">Chapter 6: Explicit Error Handling and Control Flow</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#validation-pipeline">Validation Pipeline</a></li></ul></aside>
+  </div>
+  <script src="../assets/mermaid.min.js"></script>
+<script>if(window.mermaid){window.mermaid.initialize({startOnLoad:true,theme:"dark"});}</script>
+</body>
+</html>

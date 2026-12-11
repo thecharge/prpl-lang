@@ -3,44 +3,85 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Index — PRPL</title>
+  <title>PRPL Language Guide — PRPL Docs</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
-  <nav class="top">
-    <strong>PRPL Language</strong>
-    <div>
-      <a href="../index.html">Home</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start &amp; CLI</a>
       <a href="../language/index.html">Language Book</a>
-      <a href="../internals/index.html">Internals Book</a>
-      <a href="../README.html">Quick Start</a>
-      <a href="../ide/index.html">Browser WASM IDE</a>
-    </div>
-  </nav>
-  <main class="wrap">
-<h1>PRPL Language Guide</h1>
-<pre><code class="lang-mermaid">flowchart LR
-    n0[&quot;Basics and Functions&quot;]
-    n1[&quot;Types and Validation&quot;]
+      <a href="../language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html" class="active">Language Book Index</a></li>
+<li><a href="../language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="../language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="../language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="../language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="../language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="../language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="../language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>PRPL Language Guide</strong></div>
+<h1 id="prpl-language-guide">PRPL Language Guide</h1>
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+    n0[&quot;Getting Started and CLI&quot;]
+    n1[&quot;Variables and Backtick Template Literals&quot;]
     n0 --&gt; n1
-    n2[&quot;Explicit Error Handling&quot;]
+    n2[&quot;Core Types and Day-1 Attributes&quot;]
     n1 --&gt; n2
-    n3[&quot;Deterministic Loops&quot;]
+    n3[&quot;Arrays, Slicing, and Nested Destructuring&quot;]
     n2 --&gt; n3
-    n4[&quot;Filtering Verified Records&quot;]
+    n4[&quot;Types and Data Validation&quot;]
     n3 --&gt; n4
-    n5[&quot;Zero-GC Memory and Proofs&quot;]
-    n4 --&gt; n5</code></pre>
-<h2>Chapters</h2>
+    n5[&quot;Explicit Error Handling and Loops&quot;]
+    n4 --&gt; n5
+    n6[&quot;Zero-GC Memory and Proofs&quot;]
+    n5 --&gt; n6</div></div>
+<h2 id="chapters">Chapters</h2>
 <ul>
-<li><a href="01-basics.html">Basics and Functions</a></li>
-<li><a href="02-types-validation.html">Types and Validation</a></li>
-<li><a href="03-errors.html">Explicit Error Handling</a></li>
-<li><a href="04-loops.html">Deterministic Loops</a></li>
-<li><a href="05-filtering.html">Filtering Verified Records</a></li>
-<li><a href="06-memory-and-proofs.html">Zero-GC Memory and Proofs</a></li>
+<li><a href="01-basics.html">Getting Started and CLI</a>.</li>
+<li><a href="02-strings-and-bindings.html">Variables and Backtick Template Literals</a>.</li>
+<li><a href="03-core-types-and-attributes.html">Core Types and Day-1 Attributes</a>.</li>
+<li><a href="04-arrays-and-destructuring.html">Arrays, Slicing, and Nested Destructuring</a>.</li>
+<li><a href="05-types-validation.html">Types and Data Validation</a>.</li>
+<li><a href="06-errors-and-loops.html">Explicit Error Handling and Loops</a>.</li>
+<li><a href="07-memory-and-proofs.html">Zero-GC Memory and Proofs</a>.</li>
 </ul>
-  </main>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../README.html"><span class="dir">← Previous</span><span class="title">Quick Start &amp; CLI</span></a><a class="next" href="../language/01-basics.html"><span class="dir">Next →</span><span class="title">Chapter 1: Getting Started and CLI</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#chapters">Chapters</a></li></ul></aside>
+  </div>
+  <script src="../assets/mermaid.min.js"></script>
+<script>if(window.mermaid){window.mermaid.initialize({startOnLoad:true,theme:"dark"});}</script>
 </body>
 </html>

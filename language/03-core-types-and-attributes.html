@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 3: Core Types and Day-1 Attributes — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start &amp; CLI</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="../language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="../language/03-core-types-and-attributes.html" class="active">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="../language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="../language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="../language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="../language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 3: Core Types and Day-1 Attributes</strong></div>
+<h1 id="chapter-3-core-types-and-day-1-attributes">Chapter 3: Core Types and Day-1 Attributes</h1>
+<p>PRPL separates integers, floats, text, lists, records, and external data strictly.</p>
+<p>Every core type exposes built-in attributes and methods from day one.</p>
+<h2 id="core-types-reference">Core Types Reference</h2>
+<table><thead><tr><th>Type</th><th>Examples</th><th>Key Attributes and Methods</th></tr></thead><tbody><tr><td><code>int</code></td><td><code>42</code>, <code>-7</code>, <code>0xff</code></td><td><code>.abs</code>, <code>.is_even</code>, <code>.is_odd</code>, <code>.sign</code>, <code>.min()</code>, <code>.max()</code>, <code>.clamp()</code>, <code>.to_float()</code>, <code>.to_text()</code></td></tr><tr><td><code>float</code></td><td><code>3.14</code>, <code>-2.5</code></td><td><code>.abs</code>, <code>.floor</code>, <code>.ceil</code>, <code>.round</code>, <code>.is_finite</code>, <code>.sqrt()</code>, <code>.clamp()</code>, <code>.to_int()</code>, <code>.to_text()</code></td></tr><tr><td><code>bool</code></td><td><code>true</code>, <code>false</code></td><td><code>.to_int()</code>, <code>.to_text()</code></td></tr><tr><td><code>text</code></td><td><code>&quot;hi&quot;</code>, <code> `multi` </code></td><td><code>.len</code>, <code>.byte_len</code>, <code>.is_empty</code>, <code>.chars</code>, <code>.lines</code>, <code>.upper()</code>, <code>.lower()</code>, <code>.trim()</code>, <code>.split()</code>, <code>.replace()</code>, <code>.contains()</code>, <code>.starts_with()</code>, <code>.ends_with()</code>, <code>.slice()</code></td></tr><tr><td><code>T[]</code></td><td><code>[1, 2, 3]</code></td><td><code>.len</code>, <code>.is_empty</code>, <code>.first</code>, <code>.last</code>, <code>.map()</code>, <code>.filter()</code>, <code>.reduce()</code>, <code>.find()</code>, <code>.some()</code>, <code>.every()</code>, <code>.slice()</code>, <code>.take()</code>, <code>.drop()</code>, <code>.chunk()</code>, <code>.reverse()</code>, <code>.sort()</code>, <code>.unique()</code>, <code>.flatten()</code>, <code>.contains()</code>, <code>.index_of()</code>, <code>.push()</code>, <code>.concat()</code>, <code>.join()</code>, <code>.sum()</code>, <code>.min()</code>, <code>.max()</code>, <code>.enumerate()</code>, <code>.zip()</code></td></tr><tr><td><code>record</code></td><td><code>{ a: 1, b: 2 }</code></td><td><code>.keys</code>, <code>.values</code>, <code>.len</code>, <code>.entries()</code>, <code>.has()</code>, <code>.get()</code>, <code>.merge()</code></td></tr><tr><td><code>Data</code></td><td><code>read(&quot;f.csv&quot;)</code></td><td>Opaque untrusted input that must pass through <code>as T</code></td></tr><tr><td><code>Ring&lt;T&gt;</code></td><td><code>mem.ring(8)</code></td><td>Fixed-size circular buffer with flat memory</td></tr><tr><td><code>Board&lt;T&gt;</code></td><td><code>board.new()</code></td><td>MVCC key-value board for safe parallel sharing</td></tr></tbody></table>
+<h2 id="verified-core-type-operations">Verified Core Type Operations</h2>
+<p>Every method below returns a new value without mutating inputs.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Core Types and Day-1 Attributes&quot;</span> {
+    <span class="tok-kw">let</span> n <span class="tok-op">=</span> <span class="tok-op">-</span><span class="tok-num">7</span>
+    <span class="tok-kw">let</span> f <span class="tok-op">=</span> <span class="tok-op">-</span><span class="tok-num">3.7</span>
+    <span class="tok-kw">let</span> s <span class="tok-op">=</span> <span class="tok-str">&quot;  Hello PRPL  &quot;</span>
+    <span class="tok-kw">let</span> rec <span class="tok-op">=</span> { name: <span class="tok-str">&quot;Ada&quot;</span>, role: <span class="tok-str">&quot;engineer&quot;</span> }
+
+    <span class="tok-bi">assert</span>(n.<span class="tok-bi">abs</span> <span class="tok-op">==</span> <span class="tok-num">7</span> <span class="tok-op">&amp;&amp;</span> n.is_odd <span class="tok-op">&amp;&amp;</span> n.clamp(<span class="tok-op">-</span><span class="tok-num">5</span>, <span class="tok-num">5</span>) <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">5</span>, <span class="tok-str">&quot;int attributes work&quot;</span>)
+    <span class="tok-bi">assert</span>(f.<span class="tok-bi">floor</span> <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">4</span> <span class="tok-op">&amp;&amp;</span> f.ceil <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">3</span> <span class="tok-op">&amp;&amp;</span> <span class="tok-num">9.0</span>.<span class="tok-bi">sqrt</span>() <span class="tok-op">==</span> <span class="tok-num">3.0</span>, <span class="tok-str">&quot;float attributes work&quot;</span>)
+    <span class="tok-bi">assert</span>(s.trim().<span class="tok-bi">upper</span>() <span class="tok-op">==</span> <span class="tok-str">&quot;HELLO PRPL&quot;</span>, <span class="tok-str">&quot;text methods chain cleanly&quot;</span>)
+    <span class="tok-bi">assert</span>(rec.has(<span class="tok-str">&quot;name&quot;</span>) <span class="tok-op">&amp;&amp;</span> rec.<span class="tok-bi">len</span> <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;record attributes work&quot;</span>)
+    <span class="tok-bi">assert</span>(rec.merge({ city: <span class="tok-str">&quot;London&quot;</span> }).<span class="tok-bi">len</span> <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">&quot;record merge returns updated copy&quot;</span>)
+
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;int=<span class="tok-interp">{n.abs}</span> float=<span class="tok-interp">{f.round}</span> text=<span class="tok-interp">{s.trim().lower()}</span> keys=<span class="tok-interp">{rec.keys}</span>&quot;</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">int=7 float=-4 text=hello prpl keys=[&quot;name&quot;, &quot;role&quot;]</code></pre></div>
+<p>Verified test: <code>Core Types and Day-1 Attributes</code> (<code>bcbd9b6d1bf0</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/02-strings-and-bindings.html"><span class="dir">← Previous</span><span class="title">Chapter 2: Variables, Functions, and Template Literals</span></a><a class="next" href="../language/04-arrays-and-destructuring.html"><span class="dir">Next →</span><span class="title">Chapter 4: Arrays, Slicing, and Destructuring</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#core-types-reference">Core Types Reference</a></li><li class="lvl2"><a href="#verified-core-type-operations">Verified Core Type Operations</a></li></ul></aside>
+  </div>
+  
+</body>
+</html>

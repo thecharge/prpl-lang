@@ -3,44 +3,89 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Home — PRPL</title>
+  <title>Home — PRPL Docs</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-  <nav class="top">
-    <strong>PRPL Language</strong>
-    <div>
-      <a href="index.html">Home</a>
+  <header class="top">
+    <a class="brand-link" href="index.html">PRPL DOCS</a>
+    <nav>
+      <a href="README.html">Quick Start &amp; CLI</a>
       <a href="language/index.html">Language Book</a>
-      <a href="internals/index.html">Internals Book</a>
-      <a href="README.html">Quick Start</a>
-      <a href="ide/index.html">Browser WASM IDE</a>
-    </div>
-  </nav>
-  <main class="wrap">
+      <a href="language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="internals/index.html">Internals</a>
+      <a class="cta" href="ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="index.html" class="active">Overview</a></li>
+<li><a href="README.html">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="language/index.html">Language Book Index</a></li>
+<li><a href="language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="internals/index.html">Internals Index</a></li>
+<li><a href="internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <strong>Home</strong></div>
     <section class="hero">
       <h1>PRPL — Compiled Zero-GC Systems Language</h1>
-      <p>Intuition follows form. Form follows function. Every example in these docs comes from a passing E2E test verified on both the Tier-0 VM and native C11.</p>
+      <p>Intuition follows form. Form follows function. Every code example in this official documentation portal is self-generated from passing E2E tests and verified against the reference VM.</p>
     </section>
+    <div class="mermaid-wrap"><div class="mermaid">flowchart LR
+      Src["PRPL Source (.prpl)"] --> Check["prpl check / fmt / lsp"]
+      Check --> VM["prpl run (Tier-0 VM)"]
+      Check --> Native["prpl build (ISO C11 + zig cc)"]
+      Check --> Wasm["Browser WASM-JIT IDE"]
+      Check --> Docs["prpl doc (Self-Generating E2E Docs)"]
+    </div></div>
     <div class="cards">
       <a class="card" href="ide/index.html">
         <h3>Browser WASM-JIT IDE</h3>
-        <p>Run PRPL directly in your browser via Tier-0 VM or live WebAssembly.compile with zero server.</p>
+        <p>Monaco Editor with live Rust WASM LSP autocomplete, syntax highlighting, Tier-0 VM, and WebAssembly.compile JIT.</p>
       </a>
-      <a class="card" href="language/index.html">
+      <a class="card" href="language/01-basics.html">
         <h3>PRPL Language Book</h3>
-        <p>Step-by-step plain-English guide to basics, typed CSV validation, errors, loops, and proofs.</p>
+        <p>Getting Started, CLI guide, backtick template literals, core types &amp; Day-1 attributes, slicing, nested destructuring, validation, and proofs.</p>
       </a>
-      <a class="card" href="internals/index.html">
+      <a class="card" href="language/03-core-types-and-attributes.html">
+        <h3>Core Types &amp; Attributes</h3>
+        <p>Complete reference for int, float, text, list, record, Data, Ring, and Board methods and properties.</p>
+      </a>
+      <a class="card" href="internals/01-frontend-cst.html">
         <h3>Compiler Internals Book</h3>
-        <p>Lossless CST, typed SSA PIR, pure-MIT C11 runtime arenas, and formal SMT verification.</p>
-      </a>
-      <a class="card" href="README.html">
-        <h3>Quick Start &amp; CLI</h3>
-        <p>Build native binaries, run tests, check drift, and explore the PRPL toolchain locally.</p>
+        <p>Lossless Rowan CST, exhaustive typed SSA PIR, pure-MIT C11 arenas, and dual-solver Z3 + cvc5 + Carcara proofs.</p>
       </a>
     </div>
-  </main>
+      <nav class="pager" aria-label="Topic navigation"><div></div><a class="next" href="README.html"><span class="dir">Next →</span><span class="title">Quick Start &amp; CLI</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><p style="color:var(--muted);margin:0;">Overview</p></aside>
+  </div>
+  <script src="assets/mermaid.min.js"></script>
+<script>if(window.mermaid){window.mermaid.initialize({startOnLoad:true,theme:"dark"});}</script>
 </body>
 </html>

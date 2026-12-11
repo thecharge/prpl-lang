@@ -3,118 +3,251 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Book — PRPL</title>
+  <title>PRPL Language Book — PRPL Docs</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
-  <nav class="top">
-    <strong>PRPL Language</strong>
-    <div>
-      <a href="../index.html">Home</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start &amp; CLI</a>
       <a href="../language/index.html">Language Book</a>
-      <a href="../internals/index.html">Internals Book</a>
-      <a href="../README.html">Quick Start</a>
-      <a href="../ide/index.html">Browser WASM IDE</a>
-    </div>
-  </nav>
-  <main class="wrap">
-<h1>PRPL Language Book</h1>
-<h1>Chapter 1: Basics and Functions</h1>
-<p>Values are immutable by default.</p>
-<p>Add <code>mut</code> when a variable needs to change.</p>
-<p>Every whole-number operation checks for overflow.</p>
-<pre><code class="lang-prpl">test &quot;Basics and Functions&quot; {
-    let mut sum = 0
-    for i in 1..6 {
-        sum += square(i)
+      <a href="../language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="../language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="../language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="../language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="../language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="../language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="../language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="../language/book.html" class="active">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>PRPL Language Book</strong></div>
+<h1 id="prpl-language-book">PRPL Language Book</h1>
+<h1 id="chapter-1-getting-started-and-cli">Chapter 1: Getting Started and CLI</h1>
+<p>PRPL is a strictly typed, zero-GC compiled language under the MIT license.</p>
+<p>Every program runs on the reference VM or compiles to native code.</p>
+<h2 id="how-the-toolchain-works">How the Toolchain Works</h2>
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+    Src[&quot;PRPL Source (.prpl)&quot;] --&gt; Parse[&quot;prpl check / fmt&quot;]
+    Parse --&gt; VM[&quot;prpl run (Tier-0 VM)&quot;]
+    Parse --&gt; Build[&quot;prpl build (Native C11)&quot;]
+    Parse --&gt; Test[&quot;prpl test / mutate / doc&quot;]
+    Parse --&gt; Wasm[&quot;Browser WASM IDE&quot;]</div></div>
+<h2 id="essential-cli-commands">Essential CLI Commands</h2>
+<table><thead><tr><th>Command</th><th>Purpose</th></tr></thead><tbody><tr><td><code>prpl run file.prpl</code></td><td>Execute a PRPL file on the Tier-0 VM</td></tr><tr><td><code>prpl build file.prpl -o out</code></td><td>Compile a standalone native binary via C11</td></tr><tr><td><code>prpl check file.prpl</code></td><td>Run static type, unit, taint, and memory checks</td></tr><tr><td><code>prpl fix file.prpl</code></td><td>Apply safe compiler patches automatically</td></tr><tr><td><code>prpl fmt file.prpl</code></td><td>Format code to canonical <code>prpl.gbnf</code> style</td></tr><tr><td><code>prpl test file.prpl</code></td><td>Run tests across both memory backends</td></tr><tr><td><code>prpl mutate file.prpl</code></td><td>Run built-in AST mutation testing</td></tr><tr><td><code>prpl doc --check</code></td><td>Verify generated docs match passing E2E tests</td></tr><tr><td><code>prpl lsp</code></td><td>Start the JSON-RPC Language Server</td></tr></tbody></table>
+<h2 id="local-build-and-preview">Local Build and Preview</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">-p</span> prpl-cli
+<span class="tok-kw">./target/debug/prpl</span> run prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl
+<span class="tok-kw">./scripts/dev_pages.sh</span> <span class="tok-op">--port</span> 8081</code></pre></div>
+<h2 id="your-first-verified-program">Your First Verified Program</h2>
+<p>Run any file with <code>prpl run</code> or test it directly in the Browser IDE.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Getting Started and CLI&quot;</span> {
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> <span class="tok-bi">sum</span> <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..</span><span class="tok-num">6</span> {
+        <span class="tok-bi">sum</span> <span class="tok-op">+</span><span class="tok-op">=</span> square(i)
     }
-    assert(sum == 55, &quot;sum of squares 1..5 is 55&quot;)
-    print(&quot;sum = {sum}&quot;)
-}</code></pre>
+    <span class="tok-bi">assert</span>(<span class="tok-bi">sum</span> <span class="tok-op">==</span> <span class="tok-num">55</span>, <span class="tok-str">&quot;sum of squares 1..5 is 55&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;sum = <span class="tok-interp">{sum}</span>&quot;</span>)
+}</code></pre></div>
 <p>Output:</p>
-<pre><code class="lang-text">sum = 55</code></pre>
-<p>Verified test: <code>Basics and Functions</code> (<code>e833841f6959</code>).</p>
-<h1>Chapter 2: Types and Data Validation</h1>
-<p>Record types define exact bounds and default values.</p>
-<p>The <code>as</code> operator validates outside CSV data in one pass.</p>
-<pre><code class="lang-prpl">test &quot;Types and Validation&quot; {
-    let people = read(&quot;../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv&quot;) as Person[] or exit &quot;missing people.csv&quot;
-    let mut adults = 0
-    for p in people {
-        if p.age &gt;= 18 {
-            adults += 1
-            print(&quot;{p.name} ({p.city}) is {p.age}&quot;)
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">sum = 55</code></pre></div>
+<p>Verified test: <code>Getting Started and CLI</code> (<code>72a334fd4518</code>).</p>
+<h1 id="chapter-2-variables-functions-and-template-literals">Chapter 2: Variables, Functions, and Template Literals</h1>
+<p>PRPL uses <code>let</code> for immutable bindings by default.</p>
+<p>There is no <code>const</code> keyword because <code>let</code> is already immutable.</p>
+<p>Add <code>mut</code> only when a binding must change later.</p>
+<h2 id="string-and-template-literals">String and Template Literals</h2>
+<p>PRPL supports three text forms with <code>{expr}</code> interpolation and backslash escapes.</p>
+<ul>
+<li>Double-quoted <code>&quot;hello {name}&quot;</code> for single-line text.</li>
+<li>Backtick template <code> `line 1\nline 2 with &quot;quotes&quot;` </code> for multiline text and unescaped quotes.</li>
+<li>Triple-quoted <code>&quot;&quot;&quot;...&quot;&quot;&quot;</code> for long literal blocks.</li>
+</ul>
+<p>Escape <code>{</code>, <code> ` </code>, <code>&quot;</code>, and <code>\</code> with a leading backslash <code>\</code>.</p>
+<h2 id="checked-arithmetic">Checked Arithmetic</h2>
+<p>Whole-number math checks overflow on every step and traps <code>F002</code>.</p>
+<p>Use <code>div(a, b)</code> for integer division because <code>/</code> is for floats only.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Variables and Backtick Template Literals&quot;</span> {
+    <span class="tok-kw">let</span> lang <span class="tok-op">=</span> <span class="tok-str">&quot;PRPL&quot;</span>
+    <span class="tok-kw">let</span> version <span class="tok-op">=</span> <span class="tok-num">1</span>
+    <span class="tok-kw">let</span> card <span class="tok-op">=</span> <span class="tok-str">`Language: &quot;<span class="tok-interp">{lang}</span>&quot; v<span class="tok-interp">{version}</span>
+Quotes: &#x27;single&#x27; and &quot;double&quot; work without escaping
+Literal braces: <span class="tok-esc">\{</span>escaped<span class="tok-esc">\}</span> and <span class="tok-esc">\`</span>tick<span class="tok-esc">\`</span>`</span>
+    <span class="tok-bi">assert</span>(card.contains(<span class="tok-str">&quot;PRPL&quot;</span>), <span class="tok-str">&quot;template embeds variables&quot;</span>)
+    <span class="tok-bi">assert</span>(card.lines.<span class="tok-bi">len</span> <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">&quot;template keeps three lines&quot;</span>)
+    <span class="tok-bi">print</span>(card)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Language: &quot;PRPL&quot; v1
+Quotes: &#x27;single&#x27; and &quot;double&quot; work without escaping
+Literal braces: {escaped} and `tick`</code></pre></div>
+<p>Verified test: <code>Variables and Backtick Template Literals</code> (<code>94b193b0958d</code>).</p>
+<h1 id="chapter-3-core-types-and-day-1-attributes">Chapter 3: Core Types and Day-1 Attributes</h1>
+<p>PRPL separates integers, floats, text, lists, records, and external data strictly.</p>
+<p>Every core type exposes built-in attributes and methods from day one.</p>
+<h2 id="core-types-reference">Core Types Reference</h2>
+<table><thead><tr><th>Type</th><th>Examples</th><th>Key Attributes and Methods</th></tr></thead><tbody><tr><td><code>int</code></td><td><code>42</code>, <code>-7</code>, <code>0xff</code></td><td><code>.abs</code>, <code>.is_even</code>, <code>.is_odd</code>, <code>.sign</code>, <code>.min()</code>, <code>.max()</code>, <code>.clamp()</code>, <code>.to_float()</code>, <code>.to_text()</code></td></tr><tr><td><code>float</code></td><td><code>3.14</code>, <code>-2.5</code></td><td><code>.abs</code>, <code>.floor</code>, <code>.ceil</code>, <code>.round</code>, <code>.is_finite</code>, <code>.sqrt()</code>, <code>.clamp()</code>, <code>.to_int()</code>, <code>.to_text()</code></td></tr><tr><td><code>bool</code></td><td><code>true</code>, <code>false</code></td><td><code>.to_int()</code>, <code>.to_text()</code></td></tr><tr><td><code>text</code></td><td><code>&quot;hi&quot;</code>, <code> `multi` </code></td><td><code>.len</code>, <code>.byte_len</code>, <code>.is_empty</code>, <code>.chars</code>, <code>.lines</code>, <code>.upper()</code>, <code>.lower()</code>, <code>.trim()</code>, <code>.split()</code>, <code>.replace()</code>, <code>.contains()</code>, <code>.starts_with()</code>, <code>.ends_with()</code>, <code>.slice()</code></td></tr><tr><td><code>T[]</code></td><td><code>[1, 2, 3]</code></td><td><code>.len</code>, <code>.is_empty</code>, <code>.first</code>, <code>.last</code>, <code>.map()</code>, <code>.filter()</code>, <code>.reduce()</code>, <code>.find()</code>, <code>.some()</code>, <code>.every()</code>, <code>.slice()</code>, <code>.take()</code>, <code>.drop()</code>, <code>.chunk()</code>, <code>.reverse()</code>, <code>.sort()</code>, <code>.unique()</code>, <code>.flatten()</code>, <code>.contains()</code>, <code>.index_of()</code>, <code>.push()</code>, <code>.concat()</code>, <code>.join()</code>, <code>.sum()</code>, <code>.min()</code>, <code>.max()</code>, <code>.enumerate()</code>, <code>.zip()</code></td></tr><tr><td><code>record</code></td><td><code>{ a: 1, b: 2 }</code></td><td><code>.keys</code>, <code>.values</code>, <code>.len</code>, <code>.entries()</code>, <code>.has()</code>, <code>.get()</code>, <code>.merge()</code></td></tr><tr><td><code>Data</code></td><td><code>read(&quot;f.csv&quot;)</code></td><td>Opaque untrusted input that must pass through <code>as T</code></td></tr><tr><td><code>Ring&lt;T&gt;</code></td><td><code>mem.ring(8)</code></td><td>Fixed-size circular buffer with flat memory</td></tr><tr><td><code>Board&lt;T&gt;</code></td><td><code>board.new()</code></td><td>MVCC key-value board for safe parallel sharing</td></tr></tbody></table>
+<h2 id="verified-core-type-operations">Verified Core Type Operations</h2>
+<p>Every method below returns a new value without mutating inputs.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Core Types and Day-1 Attributes&quot;</span> {
+    <span class="tok-kw">let</span> n <span class="tok-op">=</span> <span class="tok-op">-</span><span class="tok-num">7</span>
+    <span class="tok-kw">let</span> f <span class="tok-op">=</span> <span class="tok-op">-</span><span class="tok-num">3.7</span>
+    <span class="tok-kw">let</span> s <span class="tok-op">=</span> <span class="tok-str">&quot;  Hello PRPL  &quot;</span>
+    <span class="tok-kw">let</span> rec <span class="tok-op">=</span> { name: <span class="tok-str">&quot;Ada&quot;</span>, role: <span class="tok-str">&quot;engineer&quot;</span> }
+
+    <span class="tok-bi">assert</span>(n.<span class="tok-bi">abs</span> <span class="tok-op">==</span> <span class="tok-num">7</span> <span class="tok-op">&amp;&amp;</span> n.is_odd <span class="tok-op">&amp;&amp;</span> n.clamp(<span class="tok-op">-</span><span class="tok-num">5</span>, <span class="tok-num">5</span>) <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">5</span>, <span class="tok-str">&quot;int attributes work&quot;</span>)
+    <span class="tok-bi">assert</span>(f.<span class="tok-bi">floor</span> <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">4</span> <span class="tok-op">&amp;&amp;</span> f.ceil <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">3</span> <span class="tok-op">&amp;&amp;</span> <span class="tok-num">9.0</span>.<span class="tok-bi">sqrt</span>() <span class="tok-op">==</span> <span class="tok-num">3.0</span>, <span class="tok-str">&quot;float attributes work&quot;</span>)
+    <span class="tok-bi">assert</span>(s.trim().<span class="tok-bi">upper</span>() <span class="tok-op">==</span> <span class="tok-str">&quot;HELLO PRPL&quot;</span>, <span class="tok-str">&quot;text methods chain cleanly&quot;</span>)
+    <span class="tok-bi">assert</span>(rec.has(<span class="tok-str">&quot;name&quot;</span>) <span class="tok-op">&amp;&amp;</span> rec.<span class="tok-bi">len</span> <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;record attributes work&quot;</span>)
+    <span class="tok-bi">assert</span>(rec.merge({ city: <span class="tok-str">&quot;London&quot;</span> }).<span class="tok-bi">len</span> <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">&quot;record merge returns updated copy&quot;</span>)
+
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;int=<span class="tok-interp">{n.abs}</span> float=<span class="tok-interp">{f.round}</span> text=<span class="tok-interp">{s.trim().lower()}</span> keys=<span class="tok-interp">{rec.keys}</span>&quot;</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">int=7 float=-4 text=hello prpl keys=[&quot;name&quot;, &quot;role&quot;]</code></pre></div>
+<p>Verified test: <code>Core Types and Day-1 Attributes</code> (<code>bcbd9b6d1bf0</code>).</p>
+<h1 id="chapter-4-arrays-slicing-and-destructuring">Chapter 4: Arrays, Slicing, and Destructuring</h1>
+<p>Lists combine Python-style negative indexing with TypeScript-style destructuring.</p>
+<h2 id="indexing-and-slicing-forms">Indexing and Slicing Forms</h2>
+<table><thead><tr><th>Syntax</th><th>Meaning</th><th>Example on <code>[10, 20, 30, 40, 50]</code></th></tr></thead><tbody><tr><td><code>arr[1]</code></td><td>Single element (0-based)</td><td><code>20</code></td></tr><tr><td><code>arr[-1]</code></td><td>Negative index from end</td><td><code>50</code></td></tr><tr><td><code>arr[1:3]</code></td><td>Half-open colon slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[0..3]</code></td><td>Half-open range slice</td><td><code>[10, 20, 30]</code></td></tr><tr><td><code>arr[1...2]</code></td><td>Inclusive range slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[-2:]</code></td><td>Last two elements</td><td><code>[40, 50]</code></td></tr><tr><td><code>arr[:-1]</code></td><td>All except the last element</td><td><code>[10, 20, 30, 40]</code></td></tr></tbody></table>
+<h2 id="nested-record-and-array-destructuring">Nested Record and Array Destructuring</h2>
+<p>Destructure flat records, renamed nested fields, arrays with <code>...rest</code>, and mixed structures.</p>
+<p>Use <code>_</code> to skip unwanted elements cleanly.</p>
+<p>Rest patterns work at the start, middle, or end of a list pattern.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Arrays, Slicing, and Nested Destructuring&quot;</span> {
+    <span class="tok-kw">let</span> arr <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;positive and negative indexing&quot;</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span><span class="tok-op">...</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;inclusive range slice&quot;</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">3</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;half-open range slice&quot;</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-op">-</span><span class="tok-num">2</span>:] <span class="tok-op">==</span> [<span class="tok-num">40</span>, <span class="tok-num">50</span>], <span class="tok-str">&quot;negative open-ended slice&quot;</span>)
+
+    <span class="tok-kw">let</span> doubled <span class="tok-op">=</span> arr.<span class="tok-bi">map</span>((x) <span class="tok-op">=&gt;</span> x <span class="tok-op">*</span> <span class="tok-num">2</span>).<span class="tok-bi">filter</span>((x) <span class="tok-op">=&gt;</span> x <span class="tok-op">&gt;=</span> <span class="tok-num">60</span>)
+    <span class="tok-bi">assert</span>(doubled <span class="tok-op">==</span> [<span class="tok-num">60</span>, <span class="tok-num">80</span>, <span class="tok-num">100</span>], <span class="tok-str">&quot;functional array methods&quot;</span>)
+
+    <span class="tok-kw">let</span> payload <span class="tok-op">=</span> {
+        tag: <span class="tok-str">&quot;ok&quot;</span>,
+        meta: { nested_id: <span class="tok-num">99</span> },
+        items: [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>],
+    }
+    <span class="tok-kw">let</span> { tag, meta: { nested_id: id }, items: [_, <span class="tok-op">...</span>tail] } <span class="tok-op">=</span> payload
+    <span class="tok-kw">let</span> [head, <span class="tok-op">...</span>mid, last] <span class="tok-op">=</span> arr
+
+    <span class="tok-bi">assert</span>(tag <span class="tok-op">==</span> <span class="tok-str">&quot;ok&quot;</span> <span class="tok-op">&amp;&amp;</span> id <span class="tok-op">==</span> <span class="tok-num">99</span>, <span class="tok-str">&quot;nested renamed record destructuring&quot;</span>)
+    <span class="tok-bi">assert</span>(tail <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>], <span class="tok-str">&quot;nested list destructuring with wildcard and rest&quot;</span>)
+    <span class="tok-bi">assert</span>(head <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> last <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;middle rest destructuring&quot;</span>)
+
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;id=<span class="tok-interp">{id}</span> tail=<span class="tok-interp">{tail}</span> mid=<span class="tok-interp">{mid}</span> doubled=<span class="tok-interp">{doubled}</span>&quot;</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40] doubled=[60, 80, 100]</code></pre></div>
+<p>Verified test: <code>Arrays, Slicing, and Nested Destructuring</code> (<code>0319902d2355</code>).</p>
+<h1 id="chapter-5-typed-schemas-and-one-pass-validation">Chapter 5: Typed Schemas and One-Pass Validation</h1>
+<p>Record types declare exact numeric bounds, text lengths, and default field values.</p>
+<p>Outside files return opaque <code>Data</code> that cannot be used until validated with <code>as</code>.</p>
+<p>The <code>as</code> operator validates JSON or CSV in one pass with field-path errors.</p>
+<h2 id="validation-pipeline">Validation Pipeline</h2>
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+    Raw[&quot;read(file) -&gt; Data (Tainted)&quot;] --&gt; Cast[&quot;as Person[]&quot;]
+    Cast --&gt;|Valid| Typed[&quot;Typed Person[]&quot;]
+    Cast --&gt;|Invalid| Err[&quot;ValidationError handled by or&quot;]</div></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Types and Data Validation&quot;</span> {
+    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;missing people.csv&quot;</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> adults <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> p <span class="tok-kw">in</span> people {
+        <span class="tok-kw">let</span> { name, age, city } <span class="tok-op">=</span> p
+        <span class="tok-kw">if</span> age <span class="tok-op">&gt;=</span> <span class="tok-num">18</span> {
+            adults <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
+            <span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{name}</span> (<span class="tok-interp">{city}</span>) is <span class="tok-interp">{age}</span>&quot;</span>)
         }
     }
-    assert(adults == 2, &quot;two adults in sample&quot;)
-    print(&quot;adults = {adults} / {len(people)}&quot;)
-}</code></pre>
+    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;two adults in sample&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;adults = <span class="tok-interp">{adults}</span> / <span class="tok-interp">{people.len}</span>&quot;</span>)
+}</code></pre></div>
 <p>Output:</p>
-<pre><code class="lang-text">Ada (London) is 36
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Ada (London) is 36
 Chen (Taipei) is 41
-adults = 2 / 4</code></pre>
-<p>Verified test: <code>Types and Validation</code> (<code>140ccce8b630</code>).</p>
-<h1>Chapter 3: Explicit Error Handling</h1>
-<p>PRPL replaces hidden exceptions with explicit checks and fallbacks.</p>
-<p>Guard boundary inputs cleanly before computing results.</p>
-<pre><code class="lang-prpl">test &quot;Explicit Error Handling&quot; {
-    let ok_val = safe_delta(50, 8)
-    let fallback = safe_delta(50, 0)
-    assert(ok_val == 42, &quot;valid input returns 42&quot;)
-    assert(fallback == 0, &quot;invalid bound returns safe fallback&quot;)
-    print(&quot;ok={ok_val} fallback={fallback}&quot;)
-}</code></pre>
-<p>Output:</p>
-<pre><code class="lang-text">ok=42 fallback=0</code></pre>
-<p>Verified test: <code>Explicit Error Handling</code> (<code>9ab11df21f00</code>).</p>
-<h1>Chapter 4: Loops and Deterministic Order</h1>
-<p>Loops accumulate values in strict deterministic order.</p>
-<p>Native C11 and the reference VM produce identical output.</p>
-<pre><code class="lang-prpl">test &quot;Deterministic Loops&quot; {
-    let mut total = 0
-    let mut count = 0
-    for n in 2..6 {
-        total += square(n)
-        count += 1
+adults = 2 / 4</code></pre></div>
+<p>Verified test: <code>Types and Data Validation</code> (<code>10d649f49c85</code>).</p>
+<h1 id="chapter-6-explicit-error-handling-and-control-flow">Chapter 6: Explicit Error Handling and Control Flow</h1>
+<p>PRPL has no hidden exceptions or silent null crashes.</p>
+<p>Handle fallible expressions right at the call site with <code>or</code>.</p>
+<h2 id="supported-or-handlers">Supported <code>or</code> Handlers</h2>
+<table><thead><tr><th>Form</th><th>Effect on Failure</th></tr></thead><tbody><tr><td><code>expr or fallback</code></td><td>Use the fallback default value</td></tr><tr><td><code>expr or return err</code></td><td>Return early from the current function</td></tr><tr><td><code>expr or exit &quot;msg&quot;</code></td><td>Print message to stderr and exit 1</td></tr><tr><td><code>expr or skip</code></td><td>Skip to the next loop iteration</td></tr><tr><td><code>expr or stop</code></td><td>Break out of the current loop</td></tr></tbody></table>
+<h2 id="deterministic-loops">Deterministic Loops</h2>
+<p>Loops run in strict deterministic order on both the VM and compiled native binaries.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Explicit Error Handling and Loops&quot;</span> {
+    <span class="tok-kw">let</span> ok_val <span class="tok-op">=</span> safe_delta(<span class="tok-num">50</span>, <span class="tok-num">8</span>)
+    <span class="tok-kw">let</span> fallback <span class="tok-op">=</span> safe_delta(<span class="tok-num">50</span>, <span class="tok-num">0</span>)
+    <span class="tok-bi">assert</span>(ok_val <span class="tok-op">==</span> <span class="tok-num">42</span>, <span class="tok-str">&quot;valid input returns 42&quot;</span>)
+    <span class="tok-bi">assert</span>(fallback <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">&quot;invalid bound returns safe fallback&quot;</span>)
+
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> n <span class="tok-kw">in</span> <span class="tok-num">2</span><span class="tok-op">..</span><span class="tok-num">6</span> {
+        total <span class="tok-op">+</span><span class="tok-op">=</span> square(n)
     }
-    assert(count == 4, &quot;four loop iterations&quot;)
-    assert(total == 54, &quot;sum of squares 2..5 is 54&quot;)
-    print(&quot;count={count} total={total}&quot;)
-}</code></pre>
+    <span class="tok-bi">assert</span>(total <span class="tok-op">==</span> <span class="tok-num">54</span>, <span class="tok-str">&quot;sum of squares 2..5 is 54&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;ok=<span class="tok-interp">{ok_val}</span> fallback=<span class="tok-interp">{fallback}</span> total=<span class="tok-interp">{total}</span>&quot;</span>)
+}</code></pre></div>
 <p>Output:</p>
-<pre><code class="lang-text">count=4 total=54</code></pre>
-<p>Verified test: <code>Deterministic Loops</code> (<code>f37b21fc61e6</code>).</p>
-<h1>Chapter 5: Filtering Verified Records</h1>
-<p>Loops filter typed records without manual memory management.</p>
-<p>Scoped buffers free automatically on exit.</p>
-<pre><code class="lang-prpl">test &quot;Filtering Verified Records&quot; {
-    let people = read(&quot;../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv&quot;) as Person[] or exit &quot;missing people.csv&quot;
-    let mut min_age = 999
-    for p in people {
-        if p.age &lt; min_age {
-            min_age = p.age
-        }
-    }
-    assert(min_age == 12, &quot;youngest age is 12&quot;)
-    print(&quot;youngest = {min_age}&quot;)
-}</code></pre>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">ok=42 fallback=0 total=54</code></pre></div>
+<p>Verified test: <code>Explicit Error Handling and Loops</code> (<code>f7055240a943</code>).</p>
+<h1 id="chapter-7-zero-gc-memory-concurrency-and-proofs">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</h1>
+<p>PRPL frees scoped regions in O(1) time with no garbage collector pauses.</p>
+<p>Structured <code>cap</code> loops prevent data races statically at compile time.</p>
+<p>Pure functions support automated SMT verification with <code>prove</code> blocks.</p>
+<h2 id="scoped-region-lifecycle">Scoped Region Lifecycle</h2>
+<div class="mermaid-wrap"><div class="mermaid">stateDiagram-v2
+    [*] --&gt; ScopeEnter: Enter block or mem.limit
+    ScopeEnter --&gt; Allocate: Bump-allocate in 64 KiB page
+    Allocate --&gt; Adopt: Return or yield promotes result
+    Allocate --&gt; ScopeExit: Normal exit, error, or defer unwind
+    Adopt --&gt; ScopeExit
+    ScopeExit --&gt; [*]: O(1) page reset</div></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Zero-GC Memory and Proofs&quot;</span> {
+    <span class="tok-kw">let</span> a <span class="tok-op">=</span> clamp_zero(<span class="tok-op">-</span><span class="tok-num">12</span>)
+    <span class="tok-kw">let</span> b <span class="tok-op">=</span> clamp_zero(<span class="tok-num">9</span>)
+    <span class="tok-bi">assert</span>(a <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">&quot;negative clamps to zero&quot;</span>)
+    <span class="tok-bi">assert</span>(b <span class="tok-op">==</span> <span class="tok-num">9</span>, <span class="tok-str">&quot;positive stays unchanged&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;clamped: <span class="tok-interp">{a}</span>, <span class="tok-interp">{b}</span>&quot;</span>)
+}</code></pre></div>
 <p>Output:</p>
-<pre><code class="lang-text">youngest = 12</code></pre>
-<p>Verified test: <code>Filtering Verified Records</code> (<code>36454f2f3f3d</code>).</p>
-<h1>Chapter 6: Zero-GC Memory and Proofs</h1>
-<p>PRPL frees scoped regions in O(1) time without garbage collection.</p>
-<p>Pure helper functions support static SMT verification with <code>prpl prove</code>.</p>
-<pre><code class="lang-prpl">test &quot;Zero-GC Memory and Proofs&quot; {
-    let a = clamp_zero(-12)
-    let b = clamp_zero(9)
-    assert(a == 0, &quot;negative clamps to zero&quot;)
-    assert(b == 9, &quot;positive stays unchanged&quot;)
-    print(&quot;clamped: {a}, {b}&quot;)
-}</code></pre>
-<p>Output:</p>
-<pre><code class="lang-text">clamped: 0, 9</code></pre>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">clamped: 0, 9</code></pre></div>
 <p>Verified test: <code>Zero-GC Memory and Proofs</code> (<code>aee3a84f5ed0</code>).</p>
-  </main>
+      
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#how-the-toolchain-works">How the Toolchain Works</a></li><li class="lvl2"><a href="#essential-cli-commands">Essential CLI Commands</a></li><li class="lvl2"><a href="#local-build-and-preview">Local Build and Preview</a></li><li class="lvl2"><a href="#your-first-verified-program">Your First Verified Program</a></li><li class="lvl2"><a href="#string-and-template-literals">String and Template Literals</a></li><li class="lvl2"><a href="#checked-arithmetic">Checked Arithmetic</a></li><li class="lvl2"><a href="#core-types-reference">Core Types Reference</a></li><li class="lvl2"><a href="#verified-core-type-operations">Verified Core Type Operations</a></li><li class="lvl2"><a href="#indexing-and-slicing-forms">Indexing and Slicing Forms</a></li><li class="lvl2"><a href="#nested-record-and-array-destructuring">Nested Record and Array Destructuring</a></li><li class="lvl2"><a href="#validation-pipeline">Validation Pipeline</a></li><li class="lvl2"><a href="#supported-or-handlers">Supported `or` Handlers</a></li><li class="lvl2"><a href="#deterministic-loops">Deterministic Loops</a></li><li class="lvl2"><a href="#scoped-region-lifecycle">Scoped Region Lifecycle</a></li></ul></aside>
+  </div>
+  <script src="../assets/mermaid.min.js"></script>
+<script>if(window.mermaid){window.mermaid.initialize({startOnLoad:true,theme:"dark"});}</script>
 </body>
 </html>

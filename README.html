@@ -3,66 +3,99 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Quick Start — PRPL</title>
+  <title>Quick Start &amp; CLI — PRPL Docs</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-  <nav class="top">
-    <strong>PRPL Language</strong>
-    <div>
-      <a href="index.html">Home</a>
+  <header class="top">
+    <a class="brand-link" href="index.html">PRPL DOCS</a>
+    <nav>
+      <a href="README.html">Quick Start &amp; CLI</a>
       <a href="language/index.html">Language Book</a>
-      <a href="internals/index.html">Internals Book</a>
-      <a href="README.html">Quick Start</a>
-      <a href="ide/index.html">Browser WASM IDE</a>
-    </div>
-  </nav>
-  <main class="wrap">
-<h1>PRPL Language</h1>
+      <a href="language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="internals/index.html">Internals</a>
+      <a class="cta" href="ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="README.html" class="active">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="language/index.html">Language Book Index</a></li>
+<li><a href="language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="internals/index.html">Internals Index</a></li>
+<li><a href="internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Getting Started</span> / <strong>Quick Start &amp; CLI</strong></div>
+<h1 id="prpl-language">PRPL Language</h1>
 <blockquote>Intuition follows form. Form follows function.</blockquote>
 <p>PRPL is a strictly typed, zero-GC compiled systems language under the MIT license.</p>
 <p>Every example below comes from a passing native E2E test.</p>
-<h2>Quick Start</h2>
-<pre><code class="lang-bash">cargo build -p prpl-cli
-./target/debug/prpl run prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl
-./target/debug/prpl build prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl -o /tmp/adults
-./target/debug/prpl test docs/readme_doc_test.prpl
-./target/debug/prpl doc --readme --check</code></pre>
-<h2>Verified Native Math and Functions</h2>
+<h2 id="quick-start">Quick Start</h2>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">-p</span> prpl-cli
+<span class="tok-kw">./target/debug/prpl</span> run prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl
+<span class="tok-kw">./target/debug/prpl</span> build prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl <span class="tok-op">-o</span> /tmp/adults
+<span class="tok-kw">./target/debug/prpl</span> test docs/readme_doc_test.prpl
+<span class="tok-kw">./target/debug/prpl</span> doc <span class="tok-op">--readme</span> <span class="tok-op">--check</span></code></pre></div>
+<h2 id="verified-native-math-and-functions">Verified Native Math and Functions</h2>
 <p>PRPL compiles typed functions directly to native machine code through strict ISO C11.</p>
 <p>Whole-number math checks overflow on every step.</p>
-<pre><code class="lang-prpl">test &quot;compiled native functions&quot; {
-    let mut total = 0
-    for i in 1..5 {
-        total += double(i)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;compiled native functions&quot;</span> {
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..</span><span class="tok-num">5</span> {
+        total <span class="tok-op">+</span><span class="tok-op">=</span> double(i)
     }
-    assert(total == 20, &quot;sum of doubles is 20&quot;)
-    print(&quot;total = {total}&quot;)
-}</code></pre>
+    <span class="tok-bi">assert</span>(total <span class="tok-op">==</span> <span class="tok-num">20</span>, <span class="tok-str">&quot;sum of doubles is 20&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;total = <span class="tok-interp">{total}</span>&quot;</span>)
+}</code></pre></div>
 <p>Output:</p>
-<pre><code class="lang-text">total = 20</code></pre>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">total = 20</code></pre></div>
 <p>Verified native test: <code>compiled native functions</code> (fingerprint <code>1c33304c8f3c</code>).</p>
-<h2>Verified CSV Validation at Native Speed</h2>
+<h2 id="verified-csv-validation-at-native-speed">Verified CSV Validation at Native Speed</h2>
 <p>Types validate outside data in one pass with limits and defaults.</p>
-<pre><code class="lang-prpl">test &quot;native csv validation matches oracle&quot; {
-    let people = read(&quot;../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv&quot;) as Person[] or exit &quot;Cannot read people.csv&quot;
-    let mut adults = 0
-    for p in people {
-        if p.age &gt;= 18 {
-            adults += 1
-            print(&quot;{p.name} from {p.city} is an adult&quot;)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;native csv validation matches oracle&quot;</span> {
+    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;Cannot read people.csv&quot;</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> adults <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> p <span class="tok-kw">in</span> people {
+        <span class="tok-kw">if</span> p.age <span class="tok-op">&gt;=</span> <span class="tok-num">18</span> {
+            adults <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
+            <span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{p.name}</span> from <span class="tok-interp">{p.city}</span> is an adult&quot;</span>)
         }
     }
-    assert(adults == 2, &quot;two adults in sample&quot;)
-    print(&quot;{adults} adults out of {len(people)} people&quot;)
-}</code></pre>
+    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;two adults in sample&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{adults}</span> adults out of <span class="tok-interp">{len(people)}</span> people&quot;</span>)
+}</code></pre></div>
 <p>Output:</p>
-<pre><code class="lang-text">Ada from London is an adult
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Ada from London is an adult
 Chen from Taipei is an adult
-2 adults out of 4 people</code></pre>
+2 adults out of 4 people</code></pre></div>
 <p>Verified native test: <code>native csv validation matches oracle</code> (fingerprint <code>d59fbe304d78</code>).</p>
-<h2>Standards and Guides</h2>
+<h2 id="standards-and-guides">Standards and Guides</h2>
 <ul>
 <li>Coding guidelines: <code>docs/guidelines/CODING_GUIDELINES.md</code></li>
 <li>STRIDE threat model: <code>docs/guidelines/THREAT_MODEL.md</code></li>
@@ -70,6 +103,10 @@ Chen from Taipei is an adult
 <li>Local workflow guide: <code>docs/dev/WORKFLOW.md</code></li>
 <li>OpenSpec v1.0 blueprint: <code>openspec/changes/deliver-compiled-prpl/design.md</code></li>
 </ul>
-  </main>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="index.html"><span class="dir">← Previous</span><span class="title">Overview</span></a><a class="next" href="language/index.html"><span class="dir">Next →</span><span class="title">Language Book Index</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#quick-start">Quick Start</a></li><li class="lvl2"><a href="#verified-native-math-and-functions">Verified Native Math and Functions</a></li><li class="lvl2"><a href="#verified-csv-validation-at-native-speed">Verified CSV Validation at Native Speed</a></li><li class="lvl2"><a href="#standards-and-guides">Standards and Guides</a></li></ul></aside>
+  </div>
+  
 </body>
 </html>
