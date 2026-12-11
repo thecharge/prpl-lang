@@ -15,7 +15,11 @@
 
 html, body {
   margin: 0;
-  height: 100%;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   color: var(--text);
   font: 13px/1.45 system-ui, -apple-system, Segoe UI, sans-serif;
@@ -44,6 +48,7 @@ select, input[type="text"], input:not([type="checkbox"]) {
 }
 
 #top {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -52,6 +57,15 @@ select, input[type="text"], input:not([type="checkbox"]) {
   background: var(--panel);
   flex-wrap: wrap;
 }
+.top-link {
+  color: var(--cyan);
+  text-decoration: none;
+  font-weight: 600;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.top-link:hover { border-color: var(--cyan); }
 
 .brand .logo { font-weight: 800; letter-spacing: 2px; color: var(--accent); font-size: 16px; }
 .brand .sub { color: var(--dim); margin-left: 4px; font-size: 11px; }
@@ -73,14 +87,24 @@ select, input[type="text"], input:not([type="checkbox"]) {
 .pill.jit { background: #1a3142; color: var(--cyan); border-color: #2b5c7d; }
 
 #layout {
+  flex: 1 1 0;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 225px 1fr 410px;
-  height: calc(100% - 46px);
+  grid-template-columns: 210px minmax(0, 1fr) 360px;
+  overflow: hidden;
+}
+#layout.docs-hidden {
+  grid-template-columns: 210px minmax(0, 1fr);
+}
+#layout.docs-hidden #docs {
+  display: none;
 }
 
 #side {
   border-right: 1px solid var(--line);
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
   background: var(--panel);
 }
 #side h3 {
@@ -109,11 +133,14 @@ select, input[type="text"], input:not([type="checkbox"]) {
 #outline i { color: var(--accent); font-style: normal; font-size: 10px; display: inline-block; width: 32px; }
 
 #center {
-  display: grid;
-  grid-template-rows: 32px 1fr 240px;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 #tabs {
+  flex: 0 0 32px;
   display: flex;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
@@ -128,13 +155,21 @@ select, input[type="text"], input:not([type="checkbox"]) {
 }
 .tab.on { background: #1b1626; color: var(--text); border-bottom: 2px solid var(--accent); }
 .tab b { margin-left: 8px; color: var(--dim); font-weight: normal; }
-#editor { min-height: 0; }
+#editor {
+  flex: 1 1 0;
+  min-height: 160px;
+  min-width: 0;
+  overflow: hidden;
+}
 
 #bottom {
+  flex: 0 0 32%;
+  min-height: 160px;
+  max-height: 55%;
   border-top: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  overflow: hidden;
   background: var(--panel);
 }
 .ptabs {
@@ -180,9 +215,11 @@ select, input[type="text"], input:not([type="checkbox"]) {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   background: var(--panel);
 }
-#doc-view { overflow: auto; padding: 6px 16px 24px; flex: 1; }
+#doc-view { overflow: auto; padding: 6px 16px 24px; flex: 1 1 0; min-height: 0; }
 .markdown h1 { font-size: 19px; color: #fff; }
 .markdown h2 { font-size: 15px; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
 .markdown h3 { font-size: 13.5px; color: var(--cyan); }

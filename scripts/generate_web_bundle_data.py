@@ -38,6 +38,25 @@ def main() -> None:
                 "05_science.prpl": read_opt(ex_dir / "05_science.prpl"),
                 "06_proofs.prpl": read_opt(ex_dir / "06_proofs.prpl"),
                 "07_mistakes.prpl": read_opt(ex_dir / "07_mistakes.prpl"),
+                "08_ergonomics_types.prpl": (
+                    "// Try backtick multiline templates, nested destructuring, slicing & Day-1 type methods!\n"
+                    "let arr = [10, 20, 30, 40, 50]\n"
+                    "print(\"last:\", arr[-1], \"slice 1...2:\", arr[1...2], \"last 2:\", arr[-2:])\n"
+                    "print(\"doubled >= 60:\", arr.map((x) => x * 2).filter((x) => x >= 60))\n"
+                    "\n"
+                    "let some_obj = {\n"
+                    "    key: \"val\",\n"
+                    "    another_key: { some_sub_key: 42 },\n"
+                    "    some_key: [1, 2, 3, 4, 5],\n"
+                    "}\n"
+                    "let { another_key: { some_sub_key: renamed }, some_key: [_, ...tail] } = some_obj\n"
+                    "let [head, ...mid, last] = arr\n"
+                    "\n"
+                    "let summary = `Nested renamed: \"{renamed}\"\n"
+                    "Tail after wildcard: {tail}\n"
+                    "Head={head}, Mid={mid}, Last={last}`\n"
+                    "print(summary)\n"
+                ),
             },
         },
         {
@@ -117,7 +136,7 @@ def main() -> None:
             internals_parts.append(p.read_text(encoding="utf-8"))
     internals_md = "\n\n---\n\n".join(internals_parts) or "# PRPL Compiler Internals\n"
 
-    book_md = read_opt(book_dir / "docs" / "book.md")
+    book_md = read_opt(ROOT / "docs" / "language" / "book.md") or read_opt(book_dir / "docs" / "book.md")
     syntax_md = read_opt(PROTO / "PRPL-Syntax.md") or read_opt(ROOT / "PRPL-Syntax.md")
     llms_txt = read_opt(PROTO / "llms.txt") or read_opt(ROOT / "llms.txt")
     kb_json = read_opt(book_dir / "docs" / "kb.json") or read_opt(ROOT / "docs" / "kb.json") or "{}"

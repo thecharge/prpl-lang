@@ -3,36 +3,84 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>01 Frontend Cst — PRPL</title>
+  <title>Internals 1: Compiler Architecture and Lossless Frontend — PRPL Docs</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
-  <nav class="top">
-    <strong>PRPL Language</strong>
-    <div>
-      <a href="../index.html">Home</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start &amp; CLI</a>
       <a href="../language/index.html">Language Book</a>
-      <a href="../internals/index.html">Internals Book</a>
-      <a href="../README.html">Quick Start</a>
-      <a href="../ide/index.html">Browser WASM IDE</a>
-    </div>
-  </nav>
-  <main class="wrap">
-<h1>Internals 1: Lossless CST and Formatter</h1>
-<p>The frontend preserves all comments and whitespace in a lossless tree.</p>
-<p>Canonical formatting uses <code>prpl.gbnf</code> so every file has one standard form.</p>
-<pre><code class="lang-prpl">test &quot;Frontend CST Pipeline&quot; {
-    let mut steps = 0
-    for i in 1..5 {
-        steps += 1
-    }
-    assert(steps == 4, &quot;four frontend stages&quot;)
-    print(&quot;stages = {steps}&quot;)
-}</code></pre>
+      <a href="../language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="../language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="../language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="../language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="../language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="../language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="../language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html" class="active">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Compiler Internals</span> / <strong>Internals 1: Compiler Architecture and Lossless Frontend</strong></div>
+<h1 id="internals-1-compiler-architecture-and-lossless-frontend">Internals 1: Compiler Architecture and Lossless Frontend</h1>
+<p>Every source file passes through a single deterministic Rust frontend.</p>
+<p>The lexer and parser build a lossless <code>rowan</code> concrete syntax tree (CST).</p>
+<p>Comments and whitespace stay attached so <code>prpl fmt</code> is strictly idempotent.</p>
+<h2 id="end-to-end-compiler-pipeline">End-to-End Compiler Pipeline</h2>
+<div class="mermaid-wrap"><div class="mermaid">flowchart TD
+    Source[&quot;PRPL Source (.prpl)&quot;] --&gt; Lexer[&quot;UTF-8 Lexer (prpl-syntax)&quot;]
+    Lexer --&gt; CST[&quot;Lossless Rowan CST + Typed AST&quot;]
+    CST --&gt; Check[&quot;Static Checker (prpl-check): Types, Units, Taint, Memory&quot;]
+    Check --&gt; Expand[&quot;Macro Expand &amp; Tree Shake (prpl-expand)&quot;]
+    Expand --&gt; PIR[&quot;Typed SSA PIR + pir_verify (prpl-pir)&quot;]
+    PIR --&gt; Opt[&quot;Optimizer Passes (prpl-opt)&quot;]
+    Opt --&gt; C11[&quot;ISO C11 Backend + zig cc&quot;]
+    Opt --&gt; WasmLite[&quot;Browser WASM-Lite JIT&quot;]
+    Opt --&gt; SMT[&quot;SMT-LIB2 Formal Prover&quot;]
+    CST --&gt; VM[&quot;Tier-0 Reference VM (prpl-vm)&quot;]</div></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Frontend CST Pipeline&quot;</span> {
+    <span class="tok-kw">let</span> stages <span class="tok-op">=</span> [<span class="tok-str">&quot;lex&quot;</span>, <span class="tok-str">&quot;cst&quot;</span>, <span class="tok-str">&quot;ast&quot;</span>, <span class="tok-str">&quot;check&quot;</span>, <span class="tok-str">&quot;pir&quot;</span>]
+    <span class="tok-bi">assert</span>(stages.<span class="tok-bi">len</span> <span class="tok-op">==</span> <span class="tok-num">5</span>, <span class="tok-str">&quot;five core frontend stages&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`stages = <span class="tok-interp">{stages.join(&quot; -&gt; &quot;)}</span>`</span>)
+}</code></pre></div>
 <p>Output:</p>
-<pre><code class="lang-text">stages = 4</code></pre>
-<p>Verified test: <code>Frontend CST Pipeline</code> (<code>c551ddd82f6f</code>).</p>
-  </main>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">stages = lex -&gt; cst -&gt; ast -&gt; check -&gt; pir</code></pre></div>
+<p>Verified test: <code>Frontend CST Pipeline</code> (<code>1fa2711feed0</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../internals/index.html"><span class="dir">← Previous</span><span class="title">Internals Index</span></a><a class="next" href="../internals/02-typed-ssa-pir.html"><span class="dir">Next →</span><span class="title">Internals 2: Typed SSA PIR and Verification</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#end-to-end-compiler-pipeline">End-to-End Compiler Pipeline</a></li></ul></aside>
+  </div>
+  <script src="../assets/mermaid.min.js"></script>
+<script>if(window.mermaid){window.mermaid.initialize({startOnLoad:true,theme:"dark"});}</script>
 </body>
 </html>

@@ -1,6 +1,18 @@
-# Internals 4: Formal SMT Verification
-Proof blocks translate directly to SMT-LIB2 queries for Z3 and cvc5.
-Failing proofs print short plain-English counterexamples under 20 words.
+# Internals 4: Formal SMT Verification Pipeline
+Proof blocks translate directly into SMT-LIB2 bit-vector and float queries.
+Dual solvers (`Z3` and `cvc5`) verify invariants independently with Carcara proof certificates.
+Failing proofs print plain-English counterexamples under 20 words.
+
+## Dual-Solver Verification Flow
+```mermaid
+flowchart LR
+    Prove["prove block in PIR"] --> SMT["SMT-LIB2 Exact Bit-Vectors & IEEE 754"]
+    SMT --> Z3["Z3 Solver"]
+    SMT --> CVC5["cvc5 --proof-format-mode=alethe"]
+    CVC5 --> Carcara["Carcara Proof Checker"]
+    Z3 --> Result["Verified Theorem or <=20-word Counterexample"]
+    Carcara --> Result
+```
 
 ```prpl
 test "Formal SMT Verification" {

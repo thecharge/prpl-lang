@@ -1,9 +1,10 @@
 //! JSON-RPC 2.0 `LspServer` state machine and stdio transport (`Task 9.1`).
 
+use crate::complete::build_completions_at;
 use crate::features::{
-    KbHoverDoc, analyze_document_at_level, build_code_actions, build_completions,
-    build_cross_file_rename, build_document_symbols, build_format_edits, build_hover,
-    find_definition, parse_kb_json, word_at_position,
+    KbHoverDoc, analyze_document_at_level, build_code_actions, build_cross_file_rename,
+    build_document_symbols, build_format_edits, build_hover, find_definition, parse_kb_json,
+    word_at_position,
 };
 use prpl_diag::Diagnostic;
 use serde_json::{Value, json};
@@ -92,9 +93,7 @@ impl LspServer {
             }
             "textDocument/didOpen" => self.on_did_open(&params),
             "textDocument/didChange" => self.on_did_change(&params),
-            "textDocument/completion" => {
-                vec![ok_response(id, Value::Array(build_completions(&self.docs)))]
-            }
+            "textDocument/completion" => vec![ok_response(id, self.on_completion(&params))],
             "textDocument/hover" => vec![ok_response(id, self.on_hover(&params))],
             "textDocument/definition" => vec![ok_response(id, self.on_definition(&params))],
             "textDocument/documentSymbol" => {
@@ -154,6 +153,14 @@ impl LspServer {
             "method": "textDocument/publishDiagnostics",
             "params": { "uri": uri, "diagnostics": lsp_diags }
         })]
+    }
+
+    fn on_completion(&self, params: &Value) -> Value {
+        let uri = doc_uri(params);
+        let line = usize::try_from(params["position"]["line"].as_u64().unwrap_or(0)).unwrap_or(0);
+        let ch =
+            usize::try_from(params["position"]["character"].as_u64().unwrap_or(0)).unwrap_or(0);
+        Value::Array(build_completions_at(&self.docs, &uri, line, ch))
     }
 
     fn on_hover(&self, params: &Value) -> Value {

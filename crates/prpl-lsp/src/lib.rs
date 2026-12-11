@@ -1,5 +1,6 @@
 //! PRPL Language Server Protocol (`prpl lsp`, Task 9.1, `B-TOOL-1`).
 
+pub mod complete;
 pub mod features;
 pub mod server;
 

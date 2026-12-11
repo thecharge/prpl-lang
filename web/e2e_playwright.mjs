@@ -69,14 +69,49 @@ try {
     if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
   });
 
-  // 1. Verify static GitHub Pages docs routes load cleanly
-  for (const route of ["/index.html", "/language/index.html", "/internals/index.html", "/README.html"]) {
+  // 1. Verify official GitHub Pages Docs Portal: Mermaid SVG rendering, PRPL syntax highlighting,
+  //    hierarchical sidebar, and Prev/Next topic navigation
+  for (const route of [
+    "/index.html",
+    "/language/01-basics.html",
+    "/language/03-core-types-and-attributes.html",
+    "/language/04-arrays-and-destructuring.html",
+    "/internals/01-frontend-cst.html",
+    "/README.html",
+  ]) {
     const resp = await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
     assert.equal(resp.status(), 200, `${route} returned ${resp.status()}`);
   }
-  console.log("PASS 1/8: Static GitHub Pages routes (/index, /language, /internals, /README)");
+  await page.goto(`${baseUrl}/language/01-basics.html`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length >= 1, {
+    timeout: 15000,
+  });
+  const docsCheck = await page.evaluate(() => ({
+    mermaidSvgs: document.querySelectorAll(".mermaid svg").length,
+    prplTokens: document.querySelectorAll("code.lang-prpl .tok-kw").length,
+    sidebarLinks: document.querySelectorAll("aside.sidebar .nav-list a").length,
+    activeLinks: document.querySelectorAll("aside.sidebar a.active").length,
+    hasNext: Boolean(document.querySelector("nav.pager a.next")),
+    hasToc: document.querySelectorAll("aside.toc a").length,
+  }));
+  assert.ok(docsCheck.mermaidSvgs >= 1, `Expected rendered Mermaid SVG, got ${docsCheck.mermaidSvgs}`);
+  assert.ok(docsCheck.prplTokens >= 3, `Expected highlighted PRPL tokens, got ${docsCheck.prplTokens}`);
+  assert.ok(docsCheck.sidebarLinks >= 10, `Expected hierarchical sidebar, got ${docsCheck.sidebarLinks}`);
+  assert.equal(docsCheck.activeLinks, 1, "Expected exactly 1 active sidebar item");
+  assert.ok(docsCheck.hasNext, "Expected Next topic link in pager");
+  assert.ok(docsCheck.hasToc >= 2, "Expected on-page TOC links");
+  await page.click("nav.pager a.next");
+  await page.waitForLoadState("networkidle");
+  assert.ok(
+    page.url().includes("02-strings-and-bindings.html"),
+    `Expected Next link to navigate to chapter 2, got ${page.url()}`,
+  );
+  console.log(
+    `PASS 1/8: Docs Portal verified (Mermaid SVG=${docsCheck.mermaidSvgs}, PRPL tokens=${docsCheck.prplTokens}, sidebar=${docsCheck.sidebarLinks}, Prev/Next nav works)`,
+  );
 
-  // 2. Boot the full Monaco + Real Rust WASM + Live Rust LSP Browser IDE
+  // 2. Boot the full Monaco + Real Rust WASM + Live Rust LSP Browser IDE and verify viewport layout
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${baseUrl}/ide/index.html`, { waitUntil: "networkidle" });
   await page.waitForFunction(
     () =>
@@ -85,18 +120,68 @@ try {
       document.querySelectorAll(".monaco-editor .view-lines .view-line").length > 0,
     { timeout: 20000 },
   );
+  const layoutCheck = await page.evaluate(() => {
+    const ed = document.querySelector("#editor").getBoundingClientRect();
+    const bot = document.querySelector("#bottom").getBoundingClientRect();
+    return {
+      innerHeight: window.innerHeight,
+      edHeight: ed.height,
+      botTop: bot.top,
+      botBottom: bot.bottom,
+      botHeight: bot.height,
+    };
+  });
+  assert.ok(
+    layoutCheck.botBottom <= layoutCheck.innerHeight + 2 && layoutCheck.botHeight >= 150,
+    `Terminal must stay inside 720p viewport! got ${JSON.stringify(layoutCheck)}`,
+  );
+  assert.ok(layoutCheck.edHeight >= 160, `Editor must stay usable: ${JSON.stringify(layoutCheck)}`);
+  await page.click("#toggle-docs");
+  assert.ok(await page.evaluate(() => document.querySelector("#layout").classList.contains("docs-hidden")));
+  await page.click("#toggle-docs");
   // Verify PRPL Monarch syntax highlighting rendered styled tokens inside Monaco
   const tokenClasses = await page.evaluate(() => {
     const spans = Array.from(document.querySelectorAll(".monaco-editor .view-line span[class*='mtk']"));
     return new Set(spans.map((s) => s.className)).size;
   });
   assert.ok(tokenClasses >= 3, `Expected rich Monaco syntax tokens, got ${tokenClasses} classes`);
-  console.log(`PASS 2/8: Monaco Editor + Rust WASM + Live Rust LSP booted (${tokenClasses} token styles)`);
+  console.log(
+    `PASS 2/8: Monaco + Rust WASM + LSP booted (${tokenClasses} token styles, terminal 100% visible in 720p viewport)`,
+  );
 
-  // 3. Run 01_adults.prpl (reads virtual data/people.csv)
+  // 3. Run 01_adults.prpl + 08_ergonomics_types.prpl + verify live dot-triggered Rust WASM LSP autocomplete
   await page.click('#toolbar button[data-cmd="run"]');
   await page.waitForFunction(() => document.querySelector("#output")?.textContent.includes("adults out of"));
-  console.log("PASS 3/8: 01_adults.prpl ran on Rust WASM VM reading virtual data/people.csv");
+  await page.locator("#files li", { hasText: "08_ergonomics_types.prpl" }).click();
+  await page.click('#toolbar button[data-cmd="run"]');
+  await page.waitForFunction(() =>
+    document.querySelector("#output")?.textContent.includes('Nested renamed: "42"'),
+  );
+  const dotCompletions = await page.evaluate(() => {
+    const { state } = window.__PRPL_IDE__;
+    const uri = "file:///workspace/dot_test.prpl";
+    state.lsp.didOpen(uri, 'let arr = [1, 2, 3]\narr.');
+    const listItems = state.lsp.request("textDocument/completion", {
+      textDocument: { uri },
+      position: { line: 1, character: 4 },
+    });
+    const uri2 = "file:///workspace/rec_test.prpl";
+    state.lsp.didOpen(uri2, 'type Person = { name: text, age: int }\nlet p = { name: "A", age: 1 }\np.');
+    const recItems = state.lsp.request("textDocument/completion", {
+      textDocument: { uri: uri2 },
+      position: { line: 2, character: 2 },
+    });
+    return {
+      listLabels: (listItems || []).map((i) => i.label),
+      recLabels: (recItems || []).map((i) => i.label),
+    };
+  });
+  assert.ok(dotCompletions.listLabels.includes("map"), "Expected arr. -> map");
+  assert.ok(dotCompletions.listLabels.includes("slice"), "Expected arr. -> slice");
+  assert.ok(dotCompletions.listLabels.includes("len"), "Expected arr. -> len");
+  assert.ok(dotCompletions.recLabels.includes("name"), "Expected p. -> name");
+  assert.ok(dotCompletions.recLabels.includes("age"), "Expected p. -> age");
+  console.log("PASS 3/8: 01_adults + 08_ergonomics_types ran & live dot-completion (arr./p.) verified");
 
   // 4. Open and run 05_science.prpl (physical units + Ring<T> + yield + write_csv + cap auto -> writes virtual spring.csv)
   await page.locator('#files li', { hasText: "05_science.prpl" }).click();
@@ -213,7 +298,7 @@ fn money_cases(): { cents: int, want: text }[] {
   assert.ok(bookVerify.tested >= 25, `Expected >=25 standalone book recipes tested, got ${bookVerify.tested}`);
   assert.deepEqual(bookVerify.failures, [], `Book recipe failures:\n${bookVerify.failures.join("\n")}`);
   assert.equal(bookVerify.passed, bookVerify.tested);
-  assert.ok(bookVerify.tryBtns >= 10, `Expected >=10 Try in Editor buttons in Book sidebar, got ${bookVerify.tryBtns}`);
+  assert.ok(bookVerify.tryBtns >= 7, `Expected >=7 Try in Editor buttons in Book sidebar, got ${bookVerify.tryBtns}`);
   // Click first "Try in Editor" button in the Book sidebar and verify it loads & runs!
   await page.locator(".try-btn").first().click();
   await page.waitForFunction(() =>

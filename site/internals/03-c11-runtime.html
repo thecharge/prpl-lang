@@ -3,35 +3,81 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>03 C11 Runtime — PRPL</title>
+  <title>Internals 3: Pure-MIT C11 Runtime Arenas — PRPL Docs</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body>
-  <nav class="top">
-    <strong>PRPL Language</strong>
-    <div>
-      <a href="../index.html">Home</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start &amp; CLI</a>
       <a href="../language/index.html">Language Book</a>
-      <a href="../internals/index.html">Internals Book</a>
-      <a href="../README.html">Quick Start</a>
-      <a href="../ide/index.html">Browser WASM IDE</a>
-    </div>
-  </nav>
-  <main class="wrap">
-<h1>Internals 3: Pure-MIT C11 Runtime</h1>
-<p>The native backend lowers PIR to strict ISO C11 with zero hidden allocations.</p>
-<p>Hierarchical tree arenas and slab pools enforce strict package isolation.</p>
-<pre><code class="lang-prpl">test &quot;Pure-MIT C11 Runtime&quot; {
-    let pages = 4
-    let page_kib = 64
-    let total_kib = pages * page_kib
-    assert(total_kib == 256, &quot;four 64 KiB arena pages&quot;)
-    print(&quot;arena = {total_kib} KiB&quot;)
-}</code></pre>
+      <a href="../language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="../language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="../language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="../language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="../language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="../language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="../language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="../internals/03-c11-runtime.html" class="active">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Compiler Internals</span> / <strong>Internals 3: Pure-MIT C11 Runtime Arenas</strong></div>
+<h1 id="internals-3-pure-mit-c11-runtime-arenas">Internals 3: Pure-MIT C11 Runtime Arenas</h1>
+<p>Native binaries link against a pure-MIT C11 runtime with zero garbage collection.</p>
+<p>Two arena strategies (<code>tree</code> and <code>slab</code>) support per-package isolation and spill rules.</p>
+<p>Stackless coroutines unwind registered <code>defer</code> masks from MSB to LSB deterministically.</p>
+<h2 id="runtime-memory-architecture">Runtime Memory Architecture</h2>
+<div class="mermaid-wrap"><div class="mermaid">flowchart TD
+    Owner[&quot;Global Owner Table (pkg_id, backend, spill_policy, isolation)&quot;]
+    Owner --&gt; Tree[&quot;Tree Arena (64 KiB pages, O(1) scope reset)&quot;]
+    Owner --&gt; Slab[&quot;Slab Pool (SIMD control bytes, segregated classes)&quot;]
+    Tree --&gt; Zero[&quot;NO_SPILL volatile zero-wipe on exit&quot;]
+    Slab --&gt; Spill[&quot;CLOCK cold spill (T-R / S-R)&quot;]</div></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Pure-MIT C11 Runtime&quot;</span> {
+    <span class="tok-kw">let</span> pages <span class="tok-op">=</span> <span class="tok-num">4</span>
+    <span class="tok-kw">let</span> page_kib <span class="tok-op">=</span> <span class="tok-num">64</span>
+    <span class="tok-kw">let</span> total_kib <span class="tok-op">=</span> pages <span class="tok-op">*</span> page_kib
+    <span class="tok-bi">assert</span>(total_kib <span class="tok-op">==</span> <span class="tok-num">256</span>, <span class="tok-str">&quot;four 64 KiB arena pages&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;arena = <span class="tok-interp">{total_kib}</span> KiB&quot;</span>)
+}</code></pre></div>
 <p>Output:</p>
-<pre><code class="lang-text">arena = 256 KiB</code></pre>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">arena = 256 KiB</code></pre></div>
 <p>Verified test: <code>Pure-MIT C11 Runtime</code> (<code>68cf8b420d6e</code>).</p>
-  </main>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../internals/02-typed-ssa-pir.html"><span class="dir">← Previous</span><span class="title">Internals 2: Typed SSA PIR and Verification</span></a><a class="next" href="../internals/04-formal-smt.html"><span class="dir">Next →</span><span class="title">Internals 4: Formal SMT Verification Pipeline</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#runtime-memory-architecture">Runtime Memory Architecture</a></li></ul></aside>
+  </div>
+  <script src="../assets/mermaid.min.js"></script>
+<script>if(window.mermaid){window.mermaid.initialize({startOnLoad:true,theme:"dark"});}</script>
 </body>
 </html>

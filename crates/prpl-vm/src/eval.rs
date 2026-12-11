@@ -2,6 +2,7 @@
 //! lexical scopes, `defer` LIFO unwind, `or`, `is`, `for`/`cap`, generators,
 //! `as` validation, `Ring<T>`, `Board<T>`, `mem.limit`, `std/probe`, and `F001`–`F009`.
 
+use crate::methods::{eval_value_attr, resolve_signed_index, resolve_slice_bound};
 use crate::pkg_loader::LoadedModule;
 use crate::value::{StreamOp, Value, VmFault, show_value, size_deep_value, size_of_value};
 use indexmap::IndexMap;
@@ -849,7 +850,13 @@ impl<'a> Vm<'a> {
             return Ok(v.clone());
         }
         match self.eval_expr(value)? {
-            Value::Record(map) => Ok(map.get(field).cloned().unwrap_or(Value::Null)),
+            Value::Record(map) => {
+                if let Some(v) = map.get(field) {
+                    Ok(v.clone())
+                } else {
+                    Ok(eval_value_attr(&Value::Record(map), field).unwrap_or(Value::Null))
+                }
+            }
             Value::Err {
                 message, fields, ..
             } => {
@@ -859,7 +866,7 @@ impl<'a> Vm<'a> {
                     Ok(fields.get(field).cloned().unwrap_or(Value::Null))
                 }
             }
-            _ => Ok(Value::Null),
+            other => Ok(eval_value_attr(&other, field).unwrap_or(Value::Null)),
         }
     }
 
@@ -1005,30 +1012,42 @@ impl<'a> Vm<'a> {
                         "index must be int",
                     )));
                 };
-                let u = usize::try_from(i).map_err(|_| {
+                let u = resolve_signed_index(i, xs.len()).ok_or_else(|| {
                     Control::Fault(VmFault::new("F003", line, "index out of bounds"))
                 })?;
-                let elem = xs.get(u).cloned().ok_or_else(|| {
-                    Control::Fault(VmFault::new("F003", line, "index out of bounds"))
-                })?;
+                let elem = xs[u].clone();
                 self.eval_index_axes(elem, rest, line)
+            }
+            (Value::Text(s), IndexItem::Single(idx_expr)) => {
+                let Value::Int(i) = self.eval_expr(idx_expr)? else {
+                    return Err(Control::Fault(VmFault::new(
+                        "F003",
+                        line,
+                        "index must be int",
+                    )));
+                };
+                let chars: Vec<char> = s.chars().collect();
+                let u = resolve_signed_index(i, chars.len()).ok_or_else(|| {
+                    Control::Fault(VmFault::new("F003", line, "index out of bounds"))
+                })?;
+                Ok(Value::Text(chars[u].to_string()))
             }
             (Value::List(xs), IndexItem::Slice { start, end }) => {
                 let lo = match start {
                     Some(e) => match self.eval_expr(e)? {
-                        Value::Int(i) => usize::try_from(i).unwrap_or(0),
+                        Value::Int(i) => resolve_slice_bound(i, xs.len()),
                         _ => 0,
                     },
                     None => 0,
                 };
                 let hi = match end {
                     Some(e) => match self.eval_expr(e)? {
-                        Value::Int(i) => usize::try_from(i).unwrap_or(xs.len()),
+                        Value::Int(i) => resolve_slice_bound(i, xs.len()),
                         _ => xs.len(),
                     },
                     None => xs.len(),
                 };
-                let slice = xs[lo.min(xs.len())..hi.min(xs.len())].to_vec();
+                let slice = xs[lo..hi.max(lo)].to_vec();
                 if rest.is_empty() {
                     Ok(Value::List(slice))
                 } else {
@@ -1043,19 +1062,19 @@ impl<'a> Vm<'a> {
                 let len = unicode_scalar_len(&s);
                 let lo = match start {
                     Some(e) => match self.eval_expr(e)? {
-                        Value::Int(i) => usize::try_from(i).unwrap_or(0),
+                        Value::Int(i) => resolve_slice_bound(i, len),
                         _ => 0,
                     },
                     None => 0,
                 };
                 let hi = match end {
                     Some(e) => match self.eval_expr(e)? {
-                        Value::Int(i) => usize::try_from(i).unwrap_or(len),
+                        Value::Int(i) => resolve_slice_bound(i, len),
                         _ => len,
                     },
                     None => len,
                 };
-                Ok(Value::Text(text::slice_chars(&s, lo, hi)))
+                Ok(Value::Text(text::slice_chars(&s, lo, hi.max(lo))))
             }
             _ => Ok(Value::Null),
         }
@@ -1409,6 +1428,18 @@ impl<'a> Vm<'a> {
                 let alloc_delta = self.probe.bytes.saturating_sub(bytes_before);
                 *self.pkg_bytes.entry(mod_name.clone()).or_insert(0) += alloc_delta;
                 return res;
+            }
+        }
+        if let Expr::Field { value, field, .. } = callee {
+            let recv = self.eval_expr(value)?;
+            if let Value::Record(ref m) = recv
+                && let Some(callable) = m.get(field).cloned()
+                && matches!(callable, Value::Closure { .. })
+            {
+                return self.invoke_value(callable, args, line);
+            }
+            if let Some(res) = self.eval_value_method(recv, field, &args, line)? {
+                return Ok(res);
             }
         }
         if let Expr::Ident { name, .. } = callee {
@@ -2011,24 +2042,32 @@ impl<'a> Vm<'a> {
                     Value::List(xs) => xs,
                     _ => Vec::new(),
                 };
-                for (i, item) in items.iter().enumerate() {
-                    match item {
-                        ListPatItem::Item { pat, default } => {
-                            let mut v = elems.get(i).cloned().unwrap_or(Value::Null);
-                            if v == Value::Null
-                                && let Some(def) = default
-                                && let Ok(dv) = self.eval_expr(def)
-                            {
-                                v = dv;
-                            }
-                            self.bind_pattern(pat, v);
+                if let Some(rest_pos) = items
+                    .iter()
+                    .position(|it| matches!(it, ListPatItem::Rest(_)))
+                {
+                    let suffix_len = items.len() - rest_pos - 1;
+                    let rest_end = elems.len().saturating_sub(suffix_len).max(rest_pos);
+                    for (i, item) in items[..rest_pos].iter().enumerate() {
+                        self.bind_list_item(item, elems.get(i).cloned().unwrap_or(Value::Null));
+                    }
+                    if let ListPatItem::Rest(name) = &items[rest_pos]
+                        && name != "_"
+                    {
+                        let slice = elems
+                            .get(rest_pos..rest_end.min(elems.len()))
+                            .map_or_else(Vec::new, ToOwned::to_owned);
+                        if let Some(scope) = self.scopes.last_mut() {
+                            scope.insert(name.clone(), Value::List(slice));
                         }
-                        ListPatItem::Rest(name) => {
-                            let rest = elems.get(i..).map_or_else(Vec::new, ToOwned::to_owned);
-                            if let Some(scope) = self.scopes.last_mut() {
-                                scope.insert(name.clone(), Value::List(rest));
-                            }
-                        }
+                    }
+                    for (j, item) in items[rest_pos + 1..].iter().enumerate() {
+                        let idx = rest_end + j;
+                        self.bind_list_item(item, elems.get(idx).cloned().unwrap_or(Value::Null));
+                    }
+                } else {
+                    for (i, item) in items.iter().enumerate() {
+                        self.bind_list_item(item, elems.get(i).cloned().unwrap_or(Value::Null));
                     }
                 }
             }
@@ -2058,6 +2097,18 @@ impl<'a> Vm<'a> {
                 }
             }
             Pattern::Ident(_) => {}
+        }
+    }
+
+    fn bind_list_item(&mut self, item: &ListPatItem, mut v: Value) {
+        if let ListPatItem::Item { pat, default } = item {
+            if v == Value::Null
+                && let Some(def) = default
+                && let Ok(dv) = self.eval_expr(def)
+            {
+                v = dv;
+            }
+            self.bind_pattern(pat, v);
         }
     }
 

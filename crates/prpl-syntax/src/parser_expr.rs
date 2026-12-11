@@ -513,6 +513,40 @@ impl Parser<'_> {
                         start: Some(first),
                         end,
                     }
+                } else if self.eat(SyntaxKind::DotDotDot) {
+                    let end = if matches!(self.cur().kind, SyntaxKind::Comma | SyntaxKind::RBracket)
+                    {
+                        None
+                    } else {
+                        let raw_end = self.parse_expr();
+                        if matches!(
+                            &raw_end,
+                            Expr::Unary { op: UnaryOp::Neg, expr, .. }
+                                if matches!(expr.as_ref(), Expr::Int { value: 1, .. })
+                        ) {
+                            None
+                        } else {
+                            Some(Expr::Binary {
+                                op: BinOp::Add,
+                                left: Box::new(raw_end),
+                                right: Box::new(Expr::Int {
+                                    value: 1,
+                                    unit: None,
+                                    line,
+                                }),
+                                line,
+                            })
+                        }
+                    };
+                    IndexItem::Slice {
+                        start: Some(first),
+                        end,
+                    }
+                } else if let Expr::Range { start, end, .. } = first {
+                    IndexItem::Slice {
+                        start: Some(*start),
+                        end: Some(*end),
+                    }
                 } else {
                     IndexItem::Single(first)
                 }
@@ -665,17 +699,27 @@ impl Parser<'_> {
     fn parse_string_expr(&mut self) -> Expr {
         let tok = self.bump();
         let line = tok.line;
-        let multiline = tok.text.starts_with("\"\"\"");
-        let inner = if multiline {
-            tok.text
+        let (inner, multiline) = if tok.text.starts_with("\"\"\"") {
+            let s = tok
+                .text
                 .strip_prefix("\"\"\"")
                 .and_then(|s| s.strip_suffix("\"\"\""))
-                .unwrap_or(&tok.text)
+                .unwrap_or(&tok.text);
+            (s, true)
+        } else if tok.text.starts_with('`') {
+            let s = tok
+                .text
+                .strip_prefix('`')
+                .and_then(|s| s.strip_suffix('`'))
+                .unwrap_or(&tok.text);
+            (s, s.contains('\n'))
         } else {
-            tok.text
+            let s = tok
+                .text
                 .strip_prefix('"')
                 .and_then(|s| s.strip_suffix('"'))
-                .unwrap_or(&tok.text)
+                .unwrap_or(&tok.text);
+            (s, false)
         };
         let parts = self.split_interpolations(inner, line);
         Expr::Str {

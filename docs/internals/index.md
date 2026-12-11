@@ -13,7 +13,7 @@ flowchart LR
 
 ## Chapters
 
-- [Frontend CST Pipeline](01-frontend-cst.md)
-- [Typed SSA PIR](02-typed-ssa-pir.md)
-- [Pure-MIT C11 Runtime](03-c11-runtime.md)
-- [Formal SMT Verification](04-formal-smt.md)
+- [Frontend CST Pipeline](01-frontend-cst.md).
+- [Typed SSA PIR](02-typed-ssa-pir.md).
+- [Pure-MIT C11 Runtime](03-c11-runtime.md).
+- [Formal SMT Verification](04-formal-smt.md).

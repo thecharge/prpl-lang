@@ -6,6 +6,7 @@
 
 mod builtins_rt;
 pub mod eval;
+mod methods;
 mod pkg_loader;
 pub mod sim;
 mod validate;

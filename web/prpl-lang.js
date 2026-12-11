@@ -34,12 +34,14 @@ window.registerPrpl = function registerPrpl(monaco) {
       { open: "[", close: "]" },
       { open: "(", close: ")" },
       { open: '"', close: '"', notIn: ["string"] },
+      { open: "`", close: "`", notIn: ["string"] },
     ],
     surroundingPairs: [
       { open: "{", close: "}" },
       { open: "[", close: "]" },
       { open: "(", close: ")" },
       { open: '"', close: '"' },
+      { open: "`", close: "`" },
     ],
     indentationRules: {
       increaseIndentPattern: /\{\s*$/,
@@ -58,6 +60,7 @@ window.registerPrpl = function registerPrpl(monaco) {
         [/\/\/.*$/, "comment"],
         [/@[a-zA-Z_]\w*/, "annotation"],
         [/"""/, "string", "@mlstring"],
+        [/`/, "string", "@tplstring"],
         [/"/, "string", "@string"],
         [/(\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(<[^>\s]+>)/, ["number", "type.unit"]],
         [/0x[0-9a-fA-F_]+|0b[01_]+/, "number.hex"],
@@ -93,6 +96,12 @@ window.registerPrpl = function registerPrpl(monaco) {
         [/"""/, "string", "@pop"],
         [/[^"]+/, "string"],
         [/"/, "string"],
+      ],
+      tplstring: [
+        [/\\./, "string.escape"],
+        [/\{/, { token: "string.interp", next: "@interp" }],
+        [/`/, "string", "@pop"],
+        [/[^\\`{]+/, "string"],
       ],
     },
   });

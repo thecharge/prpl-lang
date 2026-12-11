@@ -641,8 +641,13 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
+                let has_slice = indices
+                    .iter()
+                    .any(|idx| matches!(idx, IndexItem::Slice { .. }));
                 match base_ty {
+                    Ty::List(_) if has_slice => base_ty,
                     Ty::List(elem) => *elem,
+                    Ty::Text => Ty::Text,
                     _ => Ty::Unknown,
                 }
             }
@@ -828,16 +833,23 @@ impl<'a> Checker<'a> {
                     .map_or(Ty::Unknown, |s| s.ret.clone()),
             };
         }
+        if let Expr::Field { value, field, .. } = callee {
+            let base_ty = self.check_expr(value);
+            return infer_value_method_ty(&base_ty, field);
+        }
         Ty::Unknown
     }
 
     fn check_field(&mut self, value: &Expr, field: &str, line: usize) -> Ty {
         let base_ty = self.check_expr(value);
-        if let Ty::Record(rec_name) = base_ty
-            && let Some(schema) = self.result.records.get(&rec_name)
+        if let Ty::Record(rec_name) = &base_ty
+            && let Some(schema) = self.result.records.get(rec_name)
         {
             if let Some(f) = schema.fields.iter().find(|f| f.name == field) {
                 return f.ty.clone();
+            }
+            if matches!(field, "keys" | "values" | "len") {
+                return infer_value_attr_ty(&base_ty, field);
             }
             self.result.diags.push(Diagnostic::error(
                 "E005",
@@ -847,8 +859,9 @@ impl<'a> Checker<'a> {
                 "Only declared fields can be read from a record.",
                 "Check the field name in the type declaration.",
             ));
+            return Ty::Unknown;
         }
-        Ty::Unknown
+        infer_value_attr_ty(&base_ty, field)
     }
 
     fn bind_pattern(&mut self, pat: &Pattern, ty: Ty, is_mut: bool, line: usize) {
@@ -856,14 +869,25 @@ impl<'a> Checker<'a> {
             Pattern::Ident(name) if name != "_" => self.bind(name, ty, is_mut, line),
             Pattern::Ident(_) => {}
             Pattern::Record(fields) => {
+                let rec_schema = match &ty {
+                    Ty::Record(rname) => self.result.records.get(rname).cloned(),
+                    _ => None,
+                };
                 for f in fields {
                     match f {
-                        RecPatField::Rest(name) => self.bind(name, Ty::Unknown, is_mut, line),
-                        RecPatField::Field { pat, default, .. } => {
+                        RecPatField::Rest(name) if name != "_" => {
+                            self.bind(name, ty.clone(), is_mut, line);
+                        }
+                        RecPatField::Rest(_) => {}
+                        RecPatField::Field { name, pat, default } => {
                             if let Some(d) = default {
                                 let _ = self.check_expr(d);
                             }
-                            self.bind_pattern(pat, Ty::Unknown, is_mut, line);
+                            let field_ty = rec_schema
+                                .as_ref()
+                                .and_then(|s| s.fields.iter().find(|fi| fi.name == *name))
+                                .map_or(Ty::Unknown, |fi| fi.ty.clone());
+                            self.bind_pattern(pat, field_ty, is_mut, line);
                         }
                     }
                 }
@@ -875,9 +899,10 @@ impl<'a> Checker<'a> {
                 };
                 for item in items {
                     match item {
-                        ListPatItem::Rest(name) => {
+                        ListPatItem::Rest(name) if name != "_" => {
                             self.bind(name, Ty::List(Box::new(elem_ty.clone())), is_mut, line);
                         }
+                        ListPatItem::Rest(_) => {}
                         ListPatItem::Item { pat, default } => {
                             if let Some(d) = default {
                                 let _ = self.check_expr(d);
@@ -1076,6 +1101,42 @@ fn expr_allocates_heap(expr: &Expr) -> bool {
         Expr::Record { .. } | Expr::List { .. } => true,
         Expr::Str { parts, .. } => parts.iter().any(|p| matches!(p, StrPart::Interp(_))),
         _ => false,
+    }
+}
+
+fn infer_value_attr_ty(base_ty: &Ty, field: &str) -> Ty {
+    match field {
+        "len" | "byte_len" | "sign" | "floor" | "ceil" | "round" => Ty::Int,
+        "is_empty" | "is_even" | "is_odd" | "is_finite" | "is_nan" => Ty::Bool,
+        "chars" | "lines" | "keys" => Ty::List(Box::new(Ty::Text)),
+        "values" => Ty::List(Box::new(Ty::Unknown)),
+        "abs" => base_ty.clone(),
+        "first" | "last" => match base_ty {
+            Ty::List(elem) => (**elem).clone(),
+            _ => Ty::Unknown,
+        },
+        _ => Ty::Unknown,
+    }
+}
+
+fn infer_value_method_ty(base_ty: &Ty, method: &str) -> Ty {
+    match method {
+        "len" | "byte_len" | "index_of" | "floor" | "ceil" | "round" | "to_int" => Ty::Int,
+        "to_float" | "sqrt" => Ty::Float,
+        "is_empty" | "contains" | "includes" | "starts_with" | "ends_with" | "some" | "any"
+        | "every" | "all" | "has" => Ty::Bool,
+        "upper" | "lower" | "trim" | "replace" | "join" | "repeat" | "to_text" => Ty::Text,
+        "split" | "chars" | "lines" | "keys" => Ty::List(Box::new(Ty::Text)),
+        "slice" | "take" | "drop" | "reverse" | "sort" | "unique" | "filter" | "push"
+        | "concat" | "abs" | "min" | "max" | "clamp" => base_ty.clone(),
+        "first" | "last" | "get" | "find" => match base_ty {
+            Ty::List(elem) => (**elem).clone(),
+            _ => Ty::Unknown,
+        },
+        "map" | "chunk" | "flatten" | "flat" | "enumerate" | "zip" | "values" | "entries" => {
+            Ty::List(Box::new(Ty::Unknown))
+        }
+        _ => Ty::Unknown,
     }
 }
 

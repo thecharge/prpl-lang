@@ -10,5 +10,6 @@ paths = [
     '''prototype/PRPL-Draft-6-E2E-v7/PRPL/ide/web/static/vendor/.*''',
     '''web/vendor/.*''',
     '''site/ide/vendor/.*''',
+    '''site/assets/mermaid\.min\.js''',
     '''tests/hooks/fixtures/.*''',
 ]

@@ -1,6 +1,17 @@
-# Internals 3: Pure-MIT C11 Runtime
-The native backend lowers PIR to strict ISO C11 with zero hidden allocations.
-Hierarchical tree arenas and slab pools enforce strict package isolation.
+# Internals 3: Pure-MIT C11 Runtime Arenas
+Native binaries link against a pure-MIT C11 runtime with zero garbage collection.
+Two arena strategies (`tree` and `slab`) support per-package isolation and spill rules.
+Stackless coroutines unwind registered `defer` masks from MSB to LSB deterministically.
+
+## Runtime Memory Architecture
+```mermaid
+flowchart TD
+    Owner["Global Owner Table (pkg_id, backend, spill_policy, isolation)"]
+    Owner --> Tree["Tree Arena (64 KiB pages, O(1) scope reset)"]
+    Owner --> Slab["Slab Pool (SIMD control bytes, segregated classes)"]
+    Tree --> Zero["NO_SPILL volatile zero-wipe on exit"]
+    Slab --> Spill["CLOCK cold spill (T-R / S-R)"]
+```
 
 ```prpl
 test "Pure-MIT C11 Runtime" {

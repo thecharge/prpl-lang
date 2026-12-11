@@ -1,0 +1,105 @@
+//! Tests for Tasks 13.1, 13.2, and 13.3:
+//! - Multiline backtick template literals with `{expr}`, unescaped quotes, and `\` escapes
+//! - Nested record/array destructuring (`...rest` in any position, defaults, mixed nesting)
+//! - Comprehensive array/text indexing (`arr[-1]`, `arr[1:3]`, `arr[0..3]`, `arr[1...2]`, `arr[-2:]`)
+//! - Day-1 attributes and methods across `list`, `text`, `int`, `float`, `bool`, and `record`.
+
+use prpl_check::check_program;
+use prpl_syntax::{format_source, parse};
+use prpl_vm::{VmConfig, run_program};
+
+fn run_checked(src: &str) -> String {
+    let parsed = parse(src, "ergonomics.prpl");
+    assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "ergonomics.prpl");
+    assert!(checked.diags.is_empty(), "check diags: {:?}", checked.diags);
+    let out = run_program(&parsed.program, &VmConfig::default());
+    assert_eq!(
+        out.exit_code, 0,
+        "vm failed: stdout={} stderr={} fault={:?}",
+        out.stdout, out.stderr, out.fault
+    );
+    out.stdout
+}
+
+#[test]
+fn task_13_1_backtick_template_literals_multiline_quotes_and_escapes() {
+    let src = r#"let name = "Ada"
+let msg = `Hello "{name}" & 'PRPL'
+Line 2 with \{literal\} and \`tick\``
+print(msg)
+"#;
+    let formatted = format_source(src);
+    assert_eq!(format_source(&formatted), formatted);
+    let stdout = run_checked(src);
+    assert_eq!(
+        stdout,
+        "Hello \"Ada\" & 'PRPL'\nLine 2 with {literal} and `tick`\n"
+    );
+}
+
+#[test]
+fn task_13_2_nested_record_and_array_destructuring() {
+    let src = r#"
+let some_obj = {
+    key: "val",
+    another_key: { some_sub_key: 42 },
+    some_key: [1, 2, 3, 4, 5],
+}
+let { key, another_key: { some_sub_key: some_other_name } } = some_obj
+let { some_key: [_, ...tail] } = some_obj
+let [head, ...mid, last] = [10, 20, 30, 40, 50]
+let [a, b = 99] = [7]
+print("{key}:{some_other_name}")
+print(tail)
+print("{head}:{mid}:{last}:{a}:{b}")
+"#;
+    let stdout = run_checked(src);
+    assert_eq!(stdout, "val:42\n[2, 3, 4, 5]\n10:[20, 30, 40]:50:7:99\n");
+}
+
+#[test]
+fn task_13_3_comprehensive_array_indexing_slicing_and_core_type_methods() {
+    let src = r#"
+let arr = [10, 20, 30, 40, 50]
+print(arr[1], arr[-1], arr[1:3], arr[0..3], arr[1...2], arr[0...3], arr[-2:], arr[:-1])
+print(arr.len, arr.is_empty, arr.first, arr.last)
+print(arr.map((x) => x * 2).filter((x) => x >= 60))
+print(arr.reduce(0, (a, b) => a + b), arr.contains(30), arr.index_of(40), arr.reverse().take(2))
+print([3, 1, 2, 1].sort().unique().join("-"))
+
+let s = "  Hello PRPL  "
+print(s.trim().upper(), s.trim().lower(), s.trim().split(" ").len, "PRPL"[-1], "PRPL"[1...2])
+
+let n = -7
+print(n.abs, n.is_odd, n.sign, n.clamp(-5, 5), 5.to_text())
+
+let f = -3.7
+print(f.abs, f.floor, f.ceil, f.round, 9.0.sqrt())
+
+let rec = { a: 1, b: 2 }
+print(rec.keys, rec.has("a"), rec.get("c", 99), rec.merge({ c: 3 }).len)
+"#;
+    let stdout = run_checked(src);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(
+        lines[0],
+        "20 50 [20, 30] [10, 20, 30] [20, 30] [10, 20, 30, 40] [40, 50] [10, 20, 30, 40]"
+    );
+    assert_eq!(lines[1], "5 false 10 50");
+    assert_eq!(lines[2], "[60, 80, 100]");
+    assert_eq!(lines[3], "150 true 3 [50, 40]");
+    assert_eq!(lines[4], "1-2-3");
+    assert_eq!(lines[5], "HELLO PRPL hello prpl 2 L RP");
+    assert_eq!(lines[6], "7 true -1 -5 5");
+    assert_eq!(lines[7], "3.7 -4 -3 -4 3.0");
+    assert_eq!(lines[8], "[\"a\", \"b\"] true 99 3");
+}
+
+#[test]
+fn task_13_3_negative_out_of_bounds_still_traps_f003() {
+    let parsed = parse("let xs = [1, 2]\nprint(xs[-3])\n", "oob.prpl");
+    let out = run_program(&parsed.program, &VmConfig::default());
+    assert_eq!(out.exit_code, 2);
+    assert_eq!(out.fault.as_ref().map(|f| f.code), Some("F003"));
+}

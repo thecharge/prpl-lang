@@ -944,6 +944,7 @@ pub(crate) fn unquote_plain(raw: &str) -> String {
     let inner = raw
         .strip_prefix("\"\"\"")
         .and_then(|s| s.strip_suffix("\"\"\""))
+        .or_else(|| raw.strip_prefix('`').and_then(|s| s.strip_suffix('`')))
         .or_else(|| raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')))
         .unwrap_or(raw);
     let mut out = String::with_capacity(inner.len());

@@ -73,8 +73,9 @@ function lspKindToMonaco(monaco, k) {
   const K = monaco.languages.CompletionItemKind;
   return (
     {
+      2: K.Method,
       3: K.Function,
-      5: K.Class,
+      5: K.Field,
       6: K.Variable,
       7: K.Class,
       9: K.Module,
@@ -559,13 +560,26 @@ async function boot() {
     state.editor = monaco.editor.create($("#editor"), {
       theme: "prpl-dark",
       automaticLayout: true,
+      fixedOverflowWidgets: true,
       minimap: { enabled: false },
       fontSize: 13.5,
       tabSize: 4,
       insertSpaces: true,
       scrollBeyondLastLine: false,
+      quickSuggestions: { other: true, comments: false, strings: false },
+      quickSuggestionsDelay: 40,
+      suggestOnTriggerCharacters: true,
+      wordBasedSuggestions: "off",
+      acceptSuggestionOnEnter: "on",
     });
     state.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runCommand("run"));
+    const toggleDocsBtn = $("#toggle-docs");
+    if (toggleDocsBtn) {
+      toggleDocsBtn.onclick = () => {
+        $("#layout").classList.toggle("docs-hidden");
+        state.editor.layout();
+      };
+    }
 
     const projSelect = $("#project");
     for (const p of state.projects) {

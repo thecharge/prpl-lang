@@ -46,6 +46,7 @@ impl<'a> Lexer<'a> {
                 b'\n' | b'\r' => self.scan_newline(),
                 b'/' if self.peek_at(1) == Some(b'/') => self.scan_comment(),
                 b'"' => self.scan_string(line),
+                b'`' => self.scan_backtick_string(line),
                 b'0'..=b'9' => self.scan_number(),
                 b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.scan_ident(),
                 _ => self.scan_punct(line),
@@ -182,6 +183,41 @@ impl<'a> Lexer<'a> {
             "unterminated text literal",
             "Reached end of file before closing quote.",
             "Add a closing double quote.",
+        ));
+        SyntaxKind::Error
+    }
+
+    fn scan_backtick_string(&mut self, start_line: usize) -> SyntaxKind {
+        self.advance_byte();
+        let mut brace_depth = 0usize;
+        while self.pos < self.bytes.len() {
+            match self.bytes[self.pos] {
+                b'\\' => {
+                    self.advance_byte();
+                    self.advance_char();
+                }
+                b'{' => {
+                    brace_depth += 1;
+                    self.advance_byte();
+                }
+                b'}' if brace_depth > 0 => {
+                    brace_depth -= 1;
+                    self.advance_byte();
+                }
+                b'`' if brace_depth == 0 => {
+                    self.advance_byte();
+                    return SyntaxKind::StringLit;
+                }
+                _ => self.advance_char(),
+            }
+        }
+        self.diags.push(Diagnostic::error(
+            "E001",
+            self.file,
+            start_line,
+            "unterminated template literal",
+            "Reached end of file before closing backtick.",
+            "Add a closing backtick ` to end the template literal.",
         ));
         SyntaxKind::Error
     }

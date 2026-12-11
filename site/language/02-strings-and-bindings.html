@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chapter 2: Variables, Functions, and Template Literals — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start &amp; CLI</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; CLI</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
+<li><a href="../language/02-strings-and-bindings.html" class="active">Chapter 2: Variables, Functions, and Template Literals</a></li>
+<li><a href="../language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
+<li><a href="../language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
+<li><a href="../language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
+<li><a href="../language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
+<li><a href="../language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 2: Variables, Functions, and Template Literals</strong></div>
+<h1 id="chapter-2-variables-functions-and-template-literals">Chapter 2: Variables, Functions, and Template Literals</h1>
+<p>PRPL uses <code>let</code> for immutable bindings by default.</p>
+<p>There is no <code>const</code> keyword because <code>let</code> is already immutable.</p>
+<p>Add <code>mut</code> only when a binding must change later.</p>
+<h2 id="string-and-template-literals">String and Template Literals</h2>
+<p>PRPL supports three text forms with <code>{expr}</code> interpolation and backslash escapes.</p>
+<ul>
+<li>Double-quoted <code>&quot;hello {name}&quot;</code> for single-line text.</li>
+<li>Backtick template <code> `line 1\nline 2 with &quot;quotes&quot;` </code> for multiline text and unescaped quotes.</li>
+<li>Triple-quoted <code>&quot;&quot;&quot;...&quot;&quot;&quot;</code> for long literal blocks.</li>
+</ul>
+<p>Escape <code>{</code>, <code> ` </code>, <code>&quot;</code>, and <code>\</code> with a leading backslash <code>\</code>.</p>
+<h2 id="checked-arithmetic">Checked Arithmetic</h2>
+<p>Whole-number math checks overflow on every step and traps <code>F002</code>.</p>
+<p>Use <code>div(a, b)</code> for integer division because <code>/</code> is for floats only.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Variables and Backtick Template Literals&quot;</span> {
+    <span class="tok-kw">let</span> lang <span class="tok-op">=</span> <span class="tok-str">&quot;PRPL&quot;</span>
+    <span class="tok-kw">let</span> version <span class="tok-op">=</span> <span class="tok-num">1</span>
+    <span class="tok-kw">let</span> card <span class="tok-op">=</span> <span class="tok-str">`Language: &quot;<span class="tok-interp">{lang}</span>&quot; v<span class="tok-interp">{version}</span>
+Quotes: &#x27;single&#x27; and &quot;double&quot; work without escaping
+Literal braces: <span class="tok-esc">\{</span>escaped<span class="tok-esc">\}</span> and <span class="tok-esc">\`</span>tick<span class="tok-esc">\`</span>`</span>
+    <span class="tok-bi">assert</span>(card.contains(<span class="tok-str">&quot;PRPL&quot;</span>), <span class="tok-str">&quot;template embeds variables&quot;</span>)
+    <span class="tok-bi">assert</span>(card.lines.<span class="tok-bi">len</span> <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">&quot;template keeps three lines&quot;</span>)
+    <span class="tok-bi">print</span>(card)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Language: &quot;PRPL&quot; v1
+Quotes: &#x27;single&#x27; and &quot;double&quot; work without escaping
+Literal braces: {escaped} and `tick`</code></pre></div>
+<p>Verified test: <code>Variables and Backtick Template Literals</code> (<code>94b193b0958d</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/01-basics.html"><span class="dir">← Previous</span><span class="title">Chapter 1: Getting Started and CLI</span></a><a class="next" href="../language/03-core-types-and-attributes.html"><span class="dir">Next →</span><span class="title">Chapter 3: Core Types and Day-1 Attributes</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#string-and-template-literals">String and Template Literals</a></li><li class="lvl2"><a href="#checked-arithmetic">Checked Arithmetic</a></li></ul></aside>
+  </div>
+  
+</body>
+</html>

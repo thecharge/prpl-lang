@@ -221,9 +221,14 @@ fn validate_doc_entry(
             "Choose a unique relative @doc path without '..'.",
         ));
     }
+    let mut in_fence = false;
     for line in &t.doc {
         let trimmed = line.trim();
-        if trimmed.starts_with('#') || trimmed.is_empty() {
+        if trimmed.starts_with("```") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence || trimmed.starts_with('#') || trimmed.starts_with('|') || trimmed.is_empty() {
             continue;
         }
         for sentence in trimmed.split(['.', '!', '?']) {
@@ -412,7 +417,7 @@ fn render_book_index(heading: &str, pages: &[(String, String)]) -> String {
     }
     out.push_str("```\n\n## Chapters\n\n");
     for (slug, title) in pages {
-        let _ = writeln!(out, "- [{title}]({slug}.md)");
+        let _ = writeln!(out, "- [{title}]({slug}.md).");
     }
     out
 }
