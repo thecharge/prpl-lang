@@ -1,120 +1,622 @@
-import { checkPrpl, formatPrpl, hoverInfo, runTier0Vm, runWasmJit } from './prpl_engine.js';
+// PRPL Browser IDE controller: Monaco Editor + Real Rust WASM LSP + Tier-0 VM + Browser WASM-JIT
+import {
+  WasmLspClient,
+  initPrplWasm,
+  runPrplTool,
+  runPrplVm,
+  runPrplWasmJit,
+} from "./wasm-bridge.js";
 
-const BUILTIN_RECIPES = [
-  {
-    id: 'squares',
-    title: 'Chapter 1: Basics and Functions',
-    code: `fn square(n: int): int {
-    return n * n
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+const state = {
+  monaco: null,
+  editor: null,
+  lsp: null,
+  projects: [],
+  docs: {},
+  currentProject: null,
+  files: {},
+  generatedFiles: new Set(),
+  openTabs: [],
+  activeFile: null,
+  models: new Map(),
+  diagnostics: new Map(),
+  changeTimer: null,
+};
+
+function fileUri(name) {
+  return `file:///workspace/${name}`;
 }
 
-let mut sum = 0
-for i in 1..6 {
-    sum += square(i)
-}
-assert(sum == 55, "sum of squares 1..5 is 55")
-print("sum = {sum}")`,
-  },
-  {
-    id: 'fib',
-    title: 'Recursive Fibonacci (WASM-JIT)',
-    code: `fn fib(n: int): int {
-    if n <= 1 {
-        return n
-    }
-    return fib(n - 1) + fib(n - 2)
+function fileLanguage(name) {
+  if (name.endsWith(".prpl")) return "prpl";
+  if (name.endsWith(".json")) return "json";
+  if (name.endsWith(".toml")) return "ini";
+  if (name.endsWith(".md")) return "markdown";
+  return "plaintext";
 }
 
-let answer = fib(12)
-assert(answer == 144, "fib(12) is 144")
-print("fib(12) = {answer}")`,
-  },
-  {
-    id: 'clamp',
-    title: 'Zero-GC Bounds Guard',
-    code: `fn clamp_zero(x: int): int {
-    if x < 0 {
-        return 0
-    }
-    return x
+function setPill(id, text, cls) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = `pill ${cls}`;
 }
 
-let a = clamp_zero(-12)
-let b = clamp_zero(9)
-assert(a == 0, "negative clamps to zero")
-print("clamped: {a}, {b}")`,
-  },
-];
+function showPanel(name) {
+  $$("#bottom .ptabs button").forEach((b) => b.classList.toggle("on", b.dataset.panel === name));
+  $$("#bottom .panel").forEach((p) => p.classList.toggle("on", p.id === `panel-${name}`));
+}
 
-const editor = document.getElementById('editor');
-const output = document.getElementById('output');
-const statusEl = document.getElementById('status');
-const hoverEl = document.getElementById('hover-doc');
-const modeSel = document.getElementById('mode');
-const recipeSel = document.getElementById('recipe');
+function appendOutput(header, body, cls = "") {
+  const out = $("#output");
+  out.innerHTML = "";
+  const hdr = document.createElement("div");
+  hdr.className = "cmd";
+  hdr.textContent = header;
+  out.appendChild(hdr);
+  const pre = document.createElement("div");
+  pre.className = cls;
+  pre.textContent = body;
+  out.appendChild(pre);
+}
 
-let kbEntries = [];
-
-async function init() {
-  try {
-    const resp = await fetch('../docs/kb.json');
-    if (resp.ok) kbEntries = await resp.json();
-  } catch { /* offline / standalone mode */ }
-
-  BUILTIN_RECIPES.forEach((r, idx) => {
-    const opt = document.createElement('option');
-    opt.value = String(idx);
-    opt.textContent = r.title;
-    recipeSel.appendChild(opt);
+function loadMonaco() {
+  return new Promise((resolve, reject) => {
+    window.require.config({ paths: { vs: "./vendor/vs" } });
+    window.require(["vs/editor/editor.main"], () => resolve(window.monaco), reject);
   });
-  editor.value = BUILTIN_RECIPES[0].code;
-
-  recipeSel.addEventListener('change', () => {
-    const r = BUILTIN_RECIPES[Number(recipeSel.value)];
-    if (r) { editor.value = r.code; runCurrent(); }
-  });
-  document.getElementById('btn-run').addEventListener('click', runCurrent);
-  document.getElementById('btn-fmt').addEventListener('click', () => {
-    editor.value = formatPrpl(editor.value);
-    statusEl.textContent = 'Formatted to canonical PRPL form.';
-  });
-  document.getElementById('btn-check').addEventListener('click', () => {
-    const res = checkPrpl(editor.value);
-    renderResult({ ...res, mode: 'Static Check', stdout: res.ok ? 'OK: zero diagnostics.' : '', elapsedMs: 0 });
-  });
-  editor.addEventListener('keyup', updateHover);
-  editor.addEventListener('click', updateHover);
-  await runCurrent();
 }
 
-function updateHover() {
-  const pos = editor.selectionStart || 0;
-  const text = editor.value;
-  let start = pos, end = pos;
-  while (start > 0 && /[A-Za-z0-9_]/.test(text[start - 1])) start--;
-  while (end < text.length && /[A-Za-z0-9_]/.test(text[end])) end++;
-  const word = text.slice(start, end);
-  const info = word ? hoverInfo(word, kbEntries) : null;
-  hoverEl.textContent = info || 'Move cursor onto any keyword (`fn`, `let`, `for`, `assert`, `print`) for docs.';
+function lspKindToMonaco(monaco, k) {
+  const K = monaco.languages.CompletionItemKind;
+  return (
+    {
+      3: K.Function,
+      5: K.Class,
+      6: K.Variable,
+      7: K.Class,
+      9: K.Module,
+      10: K.Enum,
+      12: K.Function,
+      13: K.Variable,
+      14: K.Keyword,
+      15: K.Snippet,
+      20: K.EnumMember,
+    }[k] || K.Text
+  );
 }
 
-async function runCurrent() {
-  const mode = modeSel.value;
-  const res = mode === 'wasm' ? await runWasmJit(editor.value) : runTier0Vm(editor.value);
-  renderResult(res);
+function lspSymbolKind(monaco, k) {
+  const S = monaco.languages.SymbolKind;
+  return { 5: S.Class, 10: S.Enum, 12: S.Function, 13: S.Variable }[k] || S.Variable;
 }
 
-function renderResult(res) {
-  if (res.ok) {
-    output.classList.remove('diag-err');
-    output.textContent = res.stdout || '(no stdout)';
-    const extra = res.wasmBytes ? ` • ${res.wasmBytes} bytes .wasm • compile ${res.compileMs} ms` : '';
-    statusEl.textContent = `${res.mode} • OK in ${res.elapsedMs} ms${extra}`;
-  } else {
-    output.classList.add('diag-err');
-    output.textContent = res.diagnostics.map((d) => `line ${d.line}: ${d.code}: ${d.message}`).join('\n');
-    statusEl.textContent = `${res.mode} • ${res.diagnostics.length} diagnostic(s)`;
+function lspRangeToMonaco(monaco, r) {
+  return new monaco.Range(
+    r.start.line + 1,
+    r.start.character + 1,
+    r.end.line + 1,
+    r.end.character + 1,
+  );
+}
+
+function registerMonacoLspProviders(monaco) {
+  monaco.languages.registerCompletionItemProvider("prpl", {
+    triggerCharacters: [".", "@", '"'],
+    provideCompletionItems(model, position) {
+      if (!state.lsp) return { suggestions: [] };
+      const word = model.getWordUntilPosition(position);
+      const range = {
+        startLineNumber: position.lineNumber,
+        endLineNumber: position.lineNumber,
+        startColumn: word.startColumn,
+        endColumn: word.endColumn,
+      };
+      const items =
+        state.lsp.request("textDocument/completion", {
+          textDocument: { uri: model.uri.toString() },
+          position: { line: position.lineNumber - 1, character: position.column - 1 },
+        }) || [];
+      return {
+        suggestions: items.map((it) => ({
+          label: it.label,
+          kind: lspKindToMonaco(monaco, it.kind),
+          detail: it.detail || "",
+          documentation: it.documentation || "",
+          insertText: it.insertText || it.label,
+          range,
+        })),
+      };
+    },
+  });
+
+  monaco.languages.registerHoverProvider("prpl", {
+    provideHover(model, position) {
+      if (!state.lsp) return null;
+      const res = state.lsp.request("textDocument/hover", {
+        textDocument: { uri: model.uri.toString() },
+        position: { line: position.lineNumber - 1, character: position.column - 1 },
+      });
+      if (!res || !res.contents) return null;
+      const val = typeof res.contents === "string" ? res.contents : res.contents.value || "";
+      return { contents: [{ value: val }] };
+    },
+  });
+
+  monaco.languages.registerDefinitionProvider("prpl", {
+    provideDefinition(model, position) {
+      if (!state.lsp) return null;
+      const res = state.lsp.request("textDocument/definition", {
+        textDocument: { uri: model.uri.toString() },
+        position: { line: position.lineNumber - 1, character: position.column - 1 },
+      });
+      if (!res || !res.uri || !res.range) return null;
+      return {
+        uri: monaco.Uri.parse(res.uri),
+        range: lspRangeToMonaco(monaco, res.range),
+      };
+    },
+  });
+
+  monaco.languages.registerDocumentSymbolProvider("prpl", {
+    provideDocumentSymbols(model) {
+      if (!state.lsp) return [];
+      const syms =
+        state.lsp.request("textDocument/documentSymbol", {
+          textDocument: { uri: model.uri.toString() },
+        }) || [];
+      return syms.map((s) => {
+        const range = lspRangeToMonaco(monaco, s.location ? s.location.range : s.range);
+        return {
+          name: s.name,
+          kind: lspSymbolKind(monaco, s.kind),
+          range,
+          selectionRange: range,
+        };
+      });
+    },
+  });
+
+  monaco.languages.registerCodeActionProvider("prpl", {
+    provideCodeActions(model) {
+      if (!state.lsp) return { actions: [], dispose() {} };
+      const actions =
+        state.lsp.request("textDocument/codeAction", {
+          textDocument: { uri: model.uri.toString() },
+          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+          context: { diagnostics: [] },
+        }) || [];
+      return {
+        actions: actions.map((a) => {
+          const edits = [];
+          const changes = a.edit && a.edit.changes ? a.edit.changes : {};
+          for (const [uri, list] of Object.entries(changes)) {
+            for (const ed of list) {
+              edits.push({
+                resource: monaco.Uri.parse(uri),
+                textEdit: { range: lspRangeToMonaco(monaco, ed.range), text: ed.newText },
+              });
+            }
+          }
+          return { title: a.title, kind: "quickfix", edit: { edits } };
+        }),
+        dispose() {},
+      };
+    },
+  });
+
+  monaco.languages.registerDocumentFormattingEditProvider("prpl", {
+    provideDocumentFormattingEdits(model) {
+      if (!state.lsp) return [];
+      const edits =
+        state.lsp.request("textDocument/formatting", {
+          textDocument: { uri: model.uri.toString() },
+          options: { tabSize: 4, insertSpaces: true },
+        }) || [];
+      return edits.map((e) => ({
+        range: lspRangeToMonaco(monaco, e.range),
+        text: e.newText,
+      }));
+    },
+  });
+
+  monaco.languages.registerRenameProvider("prpl", {
+    provideRenameEdits(model, position, newName) {
+      if (!state.lsp) return { edits: [] };
+      const wsEdit = state.lsp.request("textDocument/rename", {
+        textDocument: { uri: model.uri.toString() },
+        position: { line: position.lineNumber - 1, character: position.column - 1 },
+        newName,
+      });
+      const edits = [];
+      const changes = wsEdit && wsEdit.changes ? wsEdit.changes : {};
+      for (const [uri, list] of Object.entries(changes)) {
+        for (const ed of list) {
+          edits.push({
+            resource: monaco.Uri.parse(uri),
+            textEdit: { range: lspRangeToMonaco(monaco, ed.range), text: ed.newText },
+          });
+        }
+      }
+      return { edits };
+    },
+  });
+}
+
+function handleLspNotification(method, params) {
+  if (method !== "textDocument/publishDiagnostics" || !params) return;
+  const uri = params.uri;
+  const diags = params.diagnostics || [];
+  state.diagnostics.set(uri, diags);
+  const model = state.models.get(uri);
+  if (model && state.monaco) {
+    const markers = diags.map((d) => ({
+      severity:
+        d.severity === 2
+          ? state.monaco.MarkerSeverity.Warning
+          : state.monaco.MarkerSeverity.Error,
+      code: d.code || "",
+      message: d.message || "",
+      startLineNumber: (d.range?.start?.line ?? 0) + 1,
+      startColumn: (d.range?.start?.character ?? 0) + 1,
+      endLineNumber: (d.range?.end?.line ?? 0) + 1,
+      endColumn: (d.range?.end?.character ?? 80) + 1,
+      source: "prpl",
+    }));
+    state.monaco.editor.setModelMarkers(model, "prpl", markers);
+  }
+  renderProblems();
+}
+
+function renderProblems() {
+  const ul = $("#problems");
+  ul.innerHTML = "";
+  const uri = state.activeFile ? fileUri(state.activeFile) : null;
+  const diags = (uri && state.diagnostics.get(uri)) || [];
+  $("#problem-count").textContent = String(diags.length);
+  if (!diags.length) {
+    const li = document.createElement("li");
+    li.className = "ok";
+    li.textContent = "No problems in this file.";
+    ul.appendChild(li);
+    return;
+  }
+  for (const d of diags) {
+    const li = document.createElement("li");
+    const line = (d.range?.start?.line ?? 0) + 1;
+    li.className = d.severity === 2 ? "warn" : "err";
+    li.innerHTML = `<b>${d.code || "ERR"}</b><span>line ${line}: ${escapeHtml(d.message)}</span>`;
+    li.onclick = () => {
+      state.editor.revealLineInCenter(line);
+      state.editor.setPosition({ lineNumber: line, column: 1 });
+      state.editor.focus();
+    };
+    ul.appendChild(li);
   }
 }
 
-init();
+function renderOutline() {
+  const ul = $("#outline");
+  ul.innerHTML = "";
+  if (!state.activeFile || !state.activeFile.endsWith(".prpl") || !state.lsp) return;
+  const syms =
+    state.lsp.request("textDocument/documentSymbol", {
+      textDocument: { uri: fileUri(state.activeFile) },
+    }) || [];
+  for (const s of syms) {
+    const li = document.createElement("li");
+    const line = ((s.location ? s.location.range : s.range)?.start?.line ?? 0) + 1;
+    const tag = { 5: "type", 10: "enum", 12: "fn", 13: "let" }[s.kind] || "sym";
+    li.innerHTML = `<i>${tag}</i>${escapeHtml(s.name)}`;
+    li.onclick = () => {
+      state.editor.revealLineInCenter(line);
+      state.editor.setPosition({ lineNumber: line, column: 1 });
+      state.editor.focus();
+    };
+    ul.appendChild(li);
+  }
+}
+
+function renderFileTree() {
+  const ul = $("#files");
+  ul.innerHTML = "";
+  for (const name of Object.keys(state.files).sort()) {
+    const li = document.createElement("li");
+    li.className = name === state.activeFile ? "file on" : "file";
+    const badge = state.generatedFiles.has(name) ? '<span class="badge">out</span>' : "";
+    li.innerHTML = `${escapeHtml(name)}${badge}`;
+    li.onclick = () => openFile(name);
+    ul.appendChild(li);
+  }
+}
+
+function renderTabs() {
+  const bar = $("#tabs");
+  bar.innerHTML = "";
+  for (const name of state.openTabs) {
+    const div = document.createElement("div");
+    div.className = name === state.activeFile ? "tab on" : "tab";
+    div.textContent = name;
+    div.onclick = () => openFile(name);
+    bar.appendChild(div);
+  }
+}
+
+function ensureModel(name) {
+  const uriStr = fileUri(name);
+  if (state.models.has(uriStr)) return state.models.get(uriStr);
+  const uri = state.monaco.Uri.parse(uriStr);
+  const existing = state.monaco.editor.getModel(uri);
+  const model =
+    existing ||
+    state.monaco.editor.createModel(state.files[name] || "", fileLanguage(name), uri);
+  model.onDidChangeContent(() => {
+    const text = model.getValue();
+    state.files[name] = text;
+    if (name.endsWith(".prpl") && state.lsp) {
+      clearTimeout(state.changeTimer);
+      state.changeTimer = setTimeout(() => {
+        state.lsp.didChange(uriStr, text);
+        renderOutline();
+      }, 120);
+    }
+  });
+  state.models.set(uriStr, model);
+  if (name.endsWith(".prpl") && state.lsp) {
+    state.lsp.didOpen(uriStr, state.files[name] || "");
+  }
+  return model;
+}
+
+function openFile(name) {
+  if (!(name in state.files)) return;
+  if (!state.openTabs.includes(name)) state.openTabs.push(name);
+  state.activeFile = name;
+  const model = ensureModel(name);
+  state.editor.setModel(model);
+  if (name.endsWith(".prpl") && state.lsp) {
+    state.lsp.didChange(fileUri(name), model.getValue());
+  }
+  renderFileTree();
+  renderTabs();
+  renderProblems();
+  renderOutline();
+}
+
+function loadProject(projId) {
+  const proj = state.projects.find((p) => p.id === projId) || state.projects[0];
+  if (!proj) return;
+  state.currentProject = proj;
+  state.files = { ...proj.files };
+  state.generatedFiles.clear();
+  state.openTabs = [];
+  for (const model of state.models.values()) model.dispose();
+  state.models.clear();
+  state.diagnostics.clear();
+  $("#level").value = String(proj.default_level || 2);
+  if (state.lsp) state.lsp.setLevel(proj.default_level || 2);
+  for (const name of Object.keys(state.files)) {
+    if (name.endsWith(".prpl")) ensureModel(name);
+  }
+  openFile(proj.default_file || Object.keys(state.files)[0]);
+  appendOutput(
+    `$ loaded project: ${proj.name}`,
+    `Opened ${state.activeFile}. Press Run (Ctrl+Enter) or switch Engine to Browser WASM-JIT.`,
+    "dim",
+  );
+}
+
+async function runCommand(cmd, extra = {}) {
+  if (!state.activeFile) return;
+  const source = state.files[state.activeFile] || "";
+  const level = Number($("#level").value || 2);
+  const engine = $("#engine").value;
+  const tier = $("#tier").value;
+  const args = ($("#args").value || "").trim().split(/\s+/).filter(Boolean);
+  const failStage = ($("#fail-stage").value || "").trim();
+  const trace = $("#trace").checked;
+
+  document.body.classList.add("busy");
+  try {
+    if (cmd === "run") {
+      if (engine === "jit") {
+        const res = await runPrplWasmJit(source, { fileName: state.activeFile, level });
+        $("#wat-view").textContent =
+          res.wat || res.stderr || "No WAT generated (check compilation error in Output).";
+        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        const hdr = `$ prpl run --backend wasm-lite ${state.activeFile}  [${res.wasmSize} bytes .wasm | compile ${res.compileMs} ms | exec ${res.elapsedMs} ms | exit ${res.exit_code}]`;
+        appendOutput(hdr, body || "(no output)", res.exit_code === 0 ? "ok" : "err");
+        showPanel("output");
+      } else {
+        const res = runPrplVm(source, {
+          fileName: state.activeFile,
+          level,
+          files: state.files,
+          args,
+          failStage,
+          trace,
+        });
+        if (res.written_files) {
+          for (const [fname, content] of Object.entries(res.written_files)) {
+            state.files[fname] = content;
+            state.generatedFiles.add(fname);
+            const existing = state.models.get(fileUri(fname));
+            if (existing) existing.setValue(content);
+          }
+          renderFileTree();
+        }
+        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        const hdr = `$ prpl run --vm --level ${level} ${state.activeFile}  [${res.steps} steps | ${res.peak_bytes} B peak | ${res.elapsedMs} ms | exit ${res.exit_code}]`;
+        appendOutput(hdr, body || "(no output)", res.exit_code === 0 ? "" : "err");
+        showPanel("output");
+      }
+      return;
+    }
+
+    const res = runPrplTool(cmd, source, {
+      fileName: state.activeFile,
+      level,
+      files: state.files,
+      tier,
+      coverage: Boolean(extra.coverage),
+    });
+
+    if (cmd === "fix" && res.count > 0 && res.patched !== undefined) {
+      const model = state.models.get(fileUri(state.activeFile));
+      if (model) model.setValue(res.patched);
+    }
+    if (cmd === "fmt" && res.formatted !== undefined && !res.canonical) {
+      const model = state.models.get(fileUri(state.activeFile));
+      if (model) model.setValue(res.formatted);
+    }
+    if (cmd === "ast") {
+      $("#ast").textContent = res.output || "";
+      showPanel("ast");
+      return;
+    }
+    const label = extra.coverage ? "test --coverage" : cmd;
+    appendOutput(
+      `$ prpl ${label} ${state.activeFile}  [exit ${res.exit_code ?? 0}]`,
+      res.output || "(no output)",
+      (res.exit_code ?? 0) === 0 ? "" : "err",
+    );
+    showPanel("output");
+  } finally {
+    document.body.classList.remove("busy");
+  }
+}
+
+async function renderDocTab(tab) {
+  $$("#docs .ptabs button").forEach((b) => b.classList.toggle("on", b.dataset.doc === tab));
+  const view = $("#doc-view");
+  const raw = state.docs[tab] || "";
+  if (tab === "llms") {
+    view.innerHTML = `<pre><code>${escapeHtml(raw)}</code></pre>`;
+    return;
+  }
+  view.innerHTML = window.marked ? window.marked.parse(raw) : `<pre>${escapeHtml(raw)}</pre>`;
+  // Add 1-click "Try in Editor" button to every PRPL code fence
+  view.querySelectorAll("pre > code.language-prpl").forEach((codeEl) => {
+    const pre = codeEl.parentElement;
+    const btn = document.createElement("button");
+    btn.className = "try-btn";
+    btn.textContent = "Try in Editor";
+    btn.onclick = () => {
+      const snippet = codeEl.textContent || "";
+      state.files["scratch.prpl"] = snippet;
+      const existing = state.models.get(fileUri("scratch.prpl"));
+      if (existing) existing.setValue(snippet);
+      openFile("scratch.prpl");
+      runCommand("run");
+    };
+    pre.appendChild(btn);
+  });
+  // Render mermaid diagrams
+  if (window.mermaid) {
+    const blocks = view.querySelectorAll("pre > code.language-mermaid");
+    for (const codeEl of blocks) {
+      const div = document.createElement("div");
+      div.className = "mermaid";
+      div.textContent = codeEl.textContent || "";
+      codeEl.parentElement.replaceWith(div);
+    }
+    try {
+      await window.mermaid.run({ nodes: view.querySelectorAll(".mermaid") });
+    } catch (_) {
+      // keep raw diagram if mermaid encounters syntax edge case
+    }
+  }
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+async function boot() {
+  try {
+    const [monaco, projectsResp, docsResp] = await Promise.all([
+      loadMonaco(),
+      fetch("./projects.json").then((r) => r.json()),
+      fetch("./docs_data.json").then((r) => r.json()),
+      initPrplWasm(),
+    ]);
+    state.monaco = monaco;
+    state.projects = projectsResp;
+    state.docs = docsResp;
+
+    window.registerPrpl(monaco);
+    registerMonacoLspProviders(monaco);
+
+    state.lsp = new WasmLspClient(docsResp.kb_json, 2, handleLspNotification);
+    setPill("#wasm-status", "Rust WASM Ready", "on");
+    setPill("#lsp-status", "LSP Ready", "on");
+
+    state.editor = monaco.editor.create($("#editor"), {
+      theme: "prpl-dark",
+      automaticLayout: true,
+      minimap: { enabled: false },
+      fontSize: 13.5,
+      tabSize: 4,
+      insertSpaces: true,
+      scrollBeyondLastLine: false,
+    });
+    state.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runCommand("run"));
+
+    const projSelect = $("#project");
+    for (const p of state.projects) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = p.name;
+      projSelect.appendChild(opt);
+    }
+    projSelect.onchange = () => loadProject(projSelect.value);
+
+    $("#engine").onchange = () => {
+      const isJit = $("#engine").value === "jit";
+      setPill("#wasm-status", isJit ? "WASM-JIT Active" : "Rust WASM Ready", isJit ? "jit" : "on");
+    };
+    $("#level").onchange = () => {
+      if (state.lsp) state.lsp.setLevel(Number($("#level").value));
+      renderProblems();
+    };
+    $("#new-file").onclick = () => {
+      const name = window.prompt("New virtual file name (e.g. demo.prpl or data.csv):", "demo.prpl");
+      if (!name || !name.trim()) return;
+      const clean = name.trim();
+      if (!(clean in state.files)) {
+        state.files[clean] = clean.endsWith(".prpl") ? 'print("Hello from PRPL!")\n' : "";
+      }
+      openFile(clean);
+    };
+
+    $$("#toolbar button").forEach((btn) => {
+      btn.onclick = () =>
+        runCommand(btn.dataset.cmd, { coverage: btn.dataset.coverage === "1" });
+    });
+    $$("#bottom .ptabs button").forEach((btn) => {
+      btn.onclick = () => showPanel(btn.dataset.panel);
+    });
+    $$("#docs .ptabs button").forEach((btn) => {
+      btn.onclick = () => renderDocTab(btn.dataset.doc);
+    });
+
+    if (window.mermaid) {
+      window.mermaid.initialize({ startOnLoad: false, theme: "dark" });
+    }
+    loadProject(state.projects[0].id);
+    await renderDocTab("book");
+
+    // Expose hook for automated Playwright E2E verification
+    window.__PRPL_IDE__ = { state, runCommand, runPrplTool, loadProject, openFile };
+  } catch (err) {
+    setPill("#wasm-status", "WASM Error", "off");
+    appendOutput("Initialization failed", String(err), "err");
+  }
+}
+
+boot();
