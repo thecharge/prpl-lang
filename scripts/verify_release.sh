@@ -39,7 +39,7 @@ python3 "$ROOT/benchmarks/constrained_decoding/run_benchmark.py" --mode oracle
 echo "[6/9] Pure-MIT C11 Cluster Transport & Checkpoint ASan+UBSan Gate"
 TMP_CLUSTER_BIN="$(mktemp)"
 zig cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
-    "$ROOT/runtime/c11/test_cluster.c" -o "$TMP_CLUSTER_BIN"
+    "$ROOT/runtime/c11/test_cluster.c" -lpthread -lrt -o "$TMP_CLUSTER_BIN"
 "$TMP_CLUSTER_BIN"
 rm -f "$TMP_CLUSTER_BIN"
 

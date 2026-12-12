@@ -1,16 +1,33 @@
 /*
  * PRPL Distributed Cluster Transport & Task Checkpoint/Migration (`Tasks 12.2 & 12.3`)
- * Pure-MIT strict ISO C11 implementation:
+ * Pure-MIT strict ISO C11 + POSIX implementation:
  *  - `@stage("name")` transport negotiation: POSIX SHM -> GPU IPC -> RDMA/SoftRoCE -> QUIC/TCP
- *  - Typed `NodeError` wrapping + W3C `traceparent` OTel context propagation
+ *  - Real POSIX SHM (`shm_open`/`mmap`), real TCP loopback (`AF_INET`/`SOCK_STREAM`),
+ *    and real UDP/QUIC-framed loopback (`AF_INET`/`SOCK_DGRAM`) with socket timeouts
+ *  - Typed `NodeError` wrapping + W3C `traceparent` OTel context wire propagation
  *  - Closed-value task serialization (`fn_id`, `state_id`, region pages, frozen parent SHA-256)
- *  - `@checkpoint` persistence & cross-node pause-migrate-resume parity
+ *  - Atomic `@checkpoint` disk persistence & cross-node pause-migrate-resume parity
  */
 
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <netinet/in.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <unistd.h>
 
 typedef enum {
     PRPL_TRANSPORT_POSIX_SHM = 1,
@@ -40,8 +57,22 @@ typedef struct {
     uint8_t flags;
 } prpl_otel_trace_ctx_t;
 
-#define PRPL_CKPT_MAGIC 0x5052434Bu /* "PRCK" */
+#define PRPL_CKPT_MAGIC 0x5052434Bu  /* "PRCK" */
+#define PRPL_STAGE_MAGIC 0x50525354u /* "PRST" */
 #define PRPL_CKPT_MAX_REGION 4096u
+#define PRPL_STAGE_MAX_NAME 64u
+#define PRPL_STAGE_MAX_PAYLOAD 4096u
+
+typedef struct {
+    uint32_t magic;
+    uint32_t transport;
+    uint32_t epoch;
+    uint32_t payload_len;
+    uint32_t checksum;
+    char stage_name[PRPL_STAGE_MAX_NAME];
+    prpl_otel_trace_ctx_t trace_ctx;
+    uint8_t payload[PRPL_STAGE_MAX_PAYLOAD];
+} prpl_stage_frame_t;
 
 typedef struct {
     uint32_t magic;
@@ -55,6 +86,22 @@ typedef struct {
     uint8_t region_data[PRPL_CKPT_MAX_REGION];
 } prpl_task_checkpoint_t;
 
+static uint32_t prpl_fnv1a_32(const uint8_t *buf, size_t len) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < len; ++i) {
+        h ^= (uint32_t)buf[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+/* Probe whether a Linux InfiniBand / SoftRoCE (`rxe`) device is present. */
+bool prpl_detect_softroce_device(void) {
+    struct stat st;
+    return stat("/sys/class/infiniband", &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+/* Hierarchical transport selector: POSIX SHM -> GPU IPC -> RDMA/SoftRoCE -> QUIC/TCP. */
 prpl_transport_kind_t prpl_negotiate_transport(prpl_link_caps_t caps) {
     if (caps.same_host) {
         return PRPL_TRANSPORT_POSIX_SHM;
@@ -68,15 +115,234 @@ prpl_transport_kind_t prpl_negotiate_transport(prpl_link_caps_t caps) {
     return PRPL_TRANSPORT_QUIC_TCP;
 }
 
-static uint32_t prpl_fnv1a_32(const uint8_t *buf, size_t len) {
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < len; ++i) {
-        h ^= (uint32_t)buf[i];
-        h *= 16777619u;
+/* Format W3C `traceparent` header: `00-<32hex>-<16hex>-<2hex>` (55 bytes + NUL). */
+bool prpl_format_traceparent(prpl_otel_trace_ctx_t ctx, char *out, size_t out_cap) {
+    if (!out || out_cap < 56u) {
+        return false;
     }
-    return h;
+    int n = snprintf(out, out_cap, "00-%016llx%016llx-%016llx-%02x",
+                     (unsigned long long)ctx.trace_hi, (unsigned long long)ctx.trace_lo,
+                     (unsigned long long)ctx.span_id, (unsigned)ctx.flags);
+    return n == 55;
 }
 
+/* Parse W3C `traceparent` header into `prpl_otel_trace_ctx_t`. */
+bool prpl_parse_traceparent(const char *hdr, prpl_otel_trace_ctx_t *out) {
+    if (!hdr || !out || strlen(hdr) != 55u) {
+        return false;
+    }
+    unsigned long long hi = 0, lo = 0, span = 0;
+    unsigned ver = 0, flags = 0;
+    if (sscanf(hdr, "%2x-%16llx%16llx-%16llx-%2x", &ver, &hi, &lo, &span, &flags) != 5) {
+        return false;
+    }
+    if (ver != 0u) {
+        return false;
+    }
+    out->trace_hi = (uint64_t)hi;
+    out->trace_lo = (uint64_t)lo;
+    out->span_id = (uint64_t)span;
+    out->flags = (uint8_t)flags;
+    return true;
+}
+
+/* Build and checksum a `@stage("name")` wire frame carrying W3C OTel trace context. */
+prpl_node_error_t prpl_stage_frame_pack(prpl_stage_frame_t *frame, const char *stage_name,
+                                        prpl_transport_kind_t transport, uint32_t epoch,
+                                        prpl_otel_trace_ctx_t trace_ctx, const uint8_t *payload,
+                                        uint32_t payload_len) {
+    if (!frame || !stage_name || payload_len > PRPL_STAGE_MAX_PAYLOAD) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    memset(frame, 0, sizeof(*frame));
+    frame->magic = PRPL_STAGE_MAGIC;
+    frame->transport = (uint32_t)transport;
+    frame->epoch = epoch;
+    frame->payload_len = payload_len;
+    snprintf(frame->stage_name, sizeof(frame->stage_name), "%s", stage_name);
+    frame->trace_ctx = trace_ctx;
+    if (payload_len > 0u && payload != NULL) {
+        memcpy(frame->payload, payload, payload_len);
+    }
+    frame->checksum = prpl_fnv1a_32(frame->payload, payload_len) ^ frame->epoch ^ frame->transport ^
+                      prpl_fnv1a_32((const uint8_t *)frame->stage_name, strlen(frame->stage_name));
+    return PRPL_NODE_OK;
+}
+
+prpl_node_error_t prpl_stage_frame_verify(const prpl_stage_frame_t *frame, uint32_t min_epoch) {
+    if (!frame || frame->magic != PRPL_STAGE_MAGIC || frame->payload_len > PRPL_STAGE_MAX_PAYLOAD) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    if (frame->epoch < min_epoch) {
+        return PRPL_NODE_ERR_PARTITIONED;
+    }
+    uint32_t expected = prpl_fnv1a_32(frame->payload, frame->payload_len) ^ frame->epoch ^
+                        frame->transport ^
+                        prpl_fnv1a_32((const uint8_t *)frame->stage_name,
+                                      strnlen(frame->stage_name, PRPL_STAGE_MAX_NAME));
+    if (expected != frame->checksum) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    return PRPL_NODE_OK;
+}
+
+/* Transport 1: Real POSIX Shared Memory (`shm_open` + `ftruncate` + `mmap`) zero-copy exchange. */
+prpl_node_error_t prpl_shm_publish_frame(const char *shm_name, const prpl_stage_frame_t *frame) {
+    if (!shm_name || !frame) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    int fd = shm_open(shm_name, O_CREAT | O_RDWR, 0600);
+    if (fd < 0) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    if (ftruncate(fd, (off_t)sizeof(*frame)) != 0) {
+        close(fd);
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    void *mem = mmap(NULL, sizeof(*frame), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (mem == MAP_FAILED) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    memcpy(mem, frame, sizeof(*frame));
+    munmap(mem, sizeof(*frame));
+    return PRPL_NODE_OK;
+}
+
+prpl_node_error_t prpl_shm_consume_frame(const char *shm_name, prpl_stage_frame_t *out,
+                                         uint32_t min_epoch) {
+    if (!shm_name || !out) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    int fd = shm_open(shm_name, O_RDONLY, 0600);
+    if (fd < 0) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    void *mem = mmap(NULL, sizeof(*out), PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    if (mem == MAP_FAILED) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    memcpy(out, mem, sizeof(*out));
+    munmap(mem, sizeof(*out));
+    shm_unlink(shm_name);
+    return prpl_stage_frame_verify(out, min_epoch);
+}
+
+static bool prpl_write_all(int fd, const uint8_t *buf, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t n = send(fd, buf + sent, len - sent, 0);
+        if (n <= 0) {
+            return false;
+        }
+        sent += (size_t)n;
+    }
+    return true;
+}
+
+static prpl_node_error_t prpl_read_all(int fd, uint8_t *buf, size_t len) {
+    size_t got = 0;
+    while (got < len) {
+        ssize_t n = recv(fd, buf + got, len - got, 0);
+        if (n < 0) {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                return PRPL_NODE_ERR_TIMEOUT;
+            }
+            return PRPL_NODE_ERR_DISCONNECTED;
+        }
+        if (n == 0) {
+            return PRPL_NODE_ERR_DISCONNECTED;
+        }
+        got += (size_t)n;
+    }
+    return PRPL_NODE_OK;
+}
+
+/* Transport 2: Real TCP loopback (`127.0.0.1`) stage RPC client with timeout & NodeError mapping.
+ */
+prpl_node_error_t prpl_tcp_stage_rpc(uint16_t port, uint32_t timeout_ms,
+                                     const prpl_stage_frame_t *req, prpl_stage_frame_t *resp,
+                                     uint32_t min_epoch) {
+    if (!req || !resp) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    struct timeval tv;
+    tv.tv_sec = (time_t)(timeout_ms / 1000u);
+    tv.tv_usec = (suseconds_t)((timeout_ms % 1000u) * 1000u);
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
+        int e = errno;
+        close(fd);
+        return (e == ETIMEDOUT || e == EAGAIN) ? PRPL_NODE_ERR_TIMEOUT : PRPL_NODE_ERR_DISCONNECTED;
+    }
+    if (!prpl_write_all(fd, (const uint8_t *)req, sizeof(*req))) {
+        close(fd);
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    prpl_node_error_t rerr = prpl_read_all(fd, (uint8_t *)resp, sizeof(*resp));
+    close(fd);
+    if (rerr != PRPL_NODE_OK) {
+        return rerr;
+    }
+    return prpl_stage_frame_verify(resp, min_epoch);
+}
+
+/* Transport 3: Real UDP/QUIC-framed loopback (`127.0.0.1`) datagram stage RPC with timeout. */
+prpl_node_error_t prpl_quic_dgram_stage_rpc(uint16_t port, uint32_t timeout_ms,
+                                            const prpl_stage_frame_t *req, prpl_stage_frame_t *resp,
+                                            uint32_t min_epoch) {
+    if (!req || !resp) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    struct timeval tv;
+    tv.tv_sec = (time_t)(timeout_ms / 1000u);
+    tv.tv_usec = (suseconds_t)((timeout_ms % 1000u) * 1000u);
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+    size_t wire_len = offsetof(prpl_stage_frame_t, payload) + req->payload_len;
+    ssize_t sent =
+        sendto(fd, req, wire_len, 0, (const struct sockaddr *)&addr, (socklen_t)sizeof(addr));
+    if (sent != (ssize_t)wire_len) {
+        close(fd);
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    memset(resp, 0, sizeof(*resp));
+    ssize_t got = recvfrom(fd, resp, sizeof(*resp), 0, NULL, NULL);
+    int err = errno;
+    close(fd);
+    if (got < 0) {
+        return (err == EAGAIN || err == EWOULDBLOCK) ? PRPL_NODE_ERR_TIMEOUT
+                                                     : PRPL_NODE_ERR_DISCONNECTED;
+    }
+    if ((size_t)got < offsetof(prpl_stage_frame_t, payload)) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    return prpl_stage_frame_verify(resp, min_epoch);
+}
+
+/* Task 12.3: Closed-value task checkpoint serialization, atomic disk write & verified resume. */
 prpl_node_error_t prpl_checkpoint_serialize(prpl_task_checkpoint_t *out, uint32_t fn_id,
                                             uint32_t state_id, uint32_t epoch,
                                             const uint8_t parent_sha256[32],
@@ -118,4 +384,49 @@ prpl_node_error_t prpl_checkpoint_verify_and_resume(const prpl_task_checkpoint_t
         return PRPL_NODE_ERR_CORRUPT_CKPT;
     }
     return PRPL_NODE_OK;
+}
+
+prpl_node_error_t prpl_checkpoint_write_file(const char *path, const prpl_task_checkpoint_t *ckpt) {
+    if (!path || !ckpt) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    char tmp_path[512];
+    int n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%d", path, (int)getpid());
+    if (n <= 0 || (size_t)n >= sizeof(tmp_path)) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    FILE *fp = fopen(tmp_path, "wb");
+    if (!fp) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    size_t wrote = fwrite(ckpt, 1u, sizeof(*ckpt), fp);
+    int flush_rc = fflush(fp);
+    int close_rc = fclose(fp);
+    if (wrote != sizeof(*ckpt) || flush_rc != 0 || close_rc != 0) {
+        unlink(tmp_path);
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    if (rename(tmp_path, path) != 0) {
+        unlink(tmp_path);
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    return PRPL_NODE_OK;
+}
+
+prpl_node_error_t prpl_checkpoint_read_file(const char *path, prpl_task_checkpoint_t *out,
+                                            const uint8_t expected_parent_sha256[32],
+                                            uint32_t min_epoch) {
+    if (!path || !out) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    FILE *fp = fopen(path, "rb");
+    if (!fp) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    size_t got = fread(out, 1u, sizeof(*out), fp);
+    fclose(fp);
+    if (got != sizeof(*out)) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    return prpl_checkpoint_verify_and_resume(out, expected_parent_sha256, min_epoch);
 }
