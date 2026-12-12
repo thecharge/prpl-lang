@@ -1216,7 +1216,11 @@ impl<'a> Vm<'a> {
                     )));
                 };
                 let u = resolve_signed_index(i, xs.len()).ok_or_else(|| {
-                    Control::Fault(VmFault::new("F003", line, "index out of bounds"))
+                    Control::Fault(VmFault::new(
+                        "F003",
+                        line,
+                        format!("index {i} out of bounds for length {}", xs.len()),
+                    ))
                 })?;
                 let elem = xs[u].clone();
                 self.eval_index_axes(elem, rest, line)
@@ -1231,7 +1235,11 @@ impl<'a> Vm<'a> {
                 };
                 let chars: Vec<char> = s.chars().collect();
                 let u = resolve_signed_index(i, chars.len()).ok_or_else(|| {
-                    Control::Fault(VmFault::new("F003", line, "index out of bounds"))
+                    Control::Fault(VmFault::new(
+                        "F003",
+                        line,
+                        format!("index {i} out of bounds for length {}", chars.len()),
+                    ))
                 })?;
                 Ok(Value::Text(chars[u].to_string()))
             }

@@ -1,8 +1,83 @@
-.TH PRPL 1 "PRPL 0.1.0" "PRPL Toolchain" "User Commands"
+.TH PRPL 1 "2026-12-12" "prpl 0.1.0" "PRPL Manual"
 .SH NAME
 prpl \- compiled zero-GC systems language toolchain
 .SH SYNOPSIS
 .B prpl
-[run|build|check|fix|fmt|ast|sec|shake|test|mutate|doc|lock|version|profile|help|completions]
+\fICOMMAND\fR [\fIOPTIONS\fR] [\fIFILE\fR]
+.SH DESCRIPTION
+PRPL compiles readable code to fast native binaries without garbage collection.
+.SH COMMANDS
+.TP
+.B prpl init [--force] [dir]
+Scaffold a new runnable PRPL project with pkg.toml and tests
+.TP
+.B prpl run [--vm] [--otel <mode>] <file.prpl>
+Run natively (C11) or on the Tier-0 reference VM
+.TP
+.B prpl build <file.prpl> [-o <out>]
+Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets
+.TP
+.B prpl fmt [--check|--stdout] <file.prpl>
+Format PRPL source in-place to canonical prpl.gbnf form
+.TP
+.B prpl fix <file.prpl>
+Apply automated diagnostic fix patches
+.TP
+.B prpl repl
+Start interactive stateful PRPL REPL
+.TP
+.B prpl lsp
+Start stdio JSON-RPC Language Server
+.TP
+.B prpl learn [topic]
+Interactive PRPL quick lessons with verified snippets
+.TP
+.B prpl resume <checkpoint.json>
+Resume an authenticated serialized PRPL checkpoint
+.TP
+.B prpl check [--json] [--level N] <file>
+Run static type, soundness, level, and security checks
+.TP
+.B prpl test [--vm|--fuzz|--coverage|--update] <file>
+Run @unit, @integration, and @e2e test suites
+.TP
+.B prpl prove <file.prpl>
+Run SMT formal proofs with vendored Z3 / cvc5
+.TP
+.B prpl mutate <file.prpl>
+Run mutation testing with E044 exclusion audit
+.TP
+.B prpl sec <file.prpl>
+Run AppSec taint, secret, crypto, freeze, and license audit
+.TP
+.B prpl profile [--slots] [--otel-out <path>] <file>
+Profile wall timings, allocations, slab slots, and OTel spans
+.TP
+.B prpl ast [--json] <file.prpl>
+Inspect AST structure and compliance metrics
+.TP
+.B prpl shake <file.prpl>
+Report reachable and pruned symbols
+.TP
+.B prpl doc [--readme] [--check] [file]
+Generate or drift-check E2E-verified documentation
+.TP
+.B prpl sig [dir]
+Emit compact <2,000-token API and memory signature
+.TP
+.B prpl lock [--check|--frozen|--upgrade]
+Resolve, verify, or upgrade prpl.lock
+.TP
+.B prpl version [--explain|--auto|--pre|--set|--json]
+Compute compiler-verified SemVer bump and changelog
+.TP
+.B prpl publish [--registry dir] [--branch b]
+Verify policies, run backend tests, and publish a release
+.TP
+.B prpl completions <bash|zsh|fish|powershell>
+Generate shell tab-completion scripts
+.TP
+.B prpl help [--man]
+Show grouped help or roff man(1) page
 .SH EXIT STATUS
-0 OK, 1 exit, 2 runtime fault (F001-F009), 3 compile error, 4 internal error.
+0 success, 1 check/test failure, 2 runtime fault, 3 compile/usage error, 4 internal error.

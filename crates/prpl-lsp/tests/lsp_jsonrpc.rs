@@ -108,3 +108,72 @@ fn assert_workspace_lsp_features(srv: &mut LspServer, a_uri: &str, b_uri: &str) 
             .contains("fn helper(x: int): int {")
     );
 }
+
+#[test]
+fn task_17_3_cross_crate_stdlib_catalog_and_embedded_kb_consistency() {
+    // 1. Default LspServer embeds docs/kb.json regardless of CWD
+    let mut srv = LspServer::default();
+    let uri = "file:///catalog.prpl";
+    srv.handle_message(&json!({
+        "jsonrpc": "2.0", "method": "textDocument/didOpen",
+        "params": {
+            "textDocument": {
+                "uri": uri, "languageId": "prpl", "version": 1,
+                "text": "mem.\nboard.\nqueue.\njson.\nstats.\n@\nlet xs = [1, 2]\nxs.\n"
+            }
+        }
+    }));
+
+    let labels = |srv: &mut LspServer, line: u32, ch: u32| -> Vec<String> {
+        let resp = srv.handle_message(&json!({
+            "jsonrpc": "2.0", "id": 100 + line, "method": "textDocument/completion",
+            "params": { "textDocument": { "uri": uri }, "position": { "line": line, "character": ch } }
+        }));
+        resp[0]["result"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v["label"].as_str().map(ToOwned::to_owned))
+            .collect()
+    };
+
+    // Reconciled canonical members (zero stale mem.ring / board.new / json.stringify / stats.stdev)
+    let mem_items = labels(&mut srv, 0, 4);
+    assert!(mem_items.contains(&"limit".to_owned()) && mem_items.contains(&"rss_bytes".to_owned()));
+    assert!(!mem_items.contains(&"ring".to_owned()));
+
+    let board_items = labels(&mut srv, 1, 6);
+    assert!(board_items.contains(&"open".to_owned()) && board_items.contains(&"put".to_owned()));
+    assert!(!board_items.contains(&"new".to_owned()) && !board_items.contains(&"set".to_owned()));
+
+    let queue_items = labels(&mut srv, 2, 6);
+    assert!(queue_items.contains(&"ring".to_owned()) && queue_items.contains(&"push".to_owned()));
+
+    let json_items = labels(&mut srv, 3, 5);
+    assert!(json_items.contains(&"parse".to_owned()) && json_items.contains(&"format".to_owned()));
+    assert!(!json_items.contains(&"stringify".to_owned()));
+
+    let stats_items = labels(&mut srv, 4, 6);
+    assert!(stats_items.contains(&"stddev".to_owned()));
+    assert!(!stats_items.contains(&"stdev".to_owned()));
+
+    // Canonical decorators match prpl-stdlib::CANONICAL_DECORATORS
+    let dec_items = labels(&mut srv, 5, 1);
+    for d in prpl_stdlib::CANONICAL_DECORATORS {
+        assert!(
+            dec_items.contains(&d.name.to_owned()),
+            "missing decorator @{}",
+            d.name
+        );
+    }
+
+    // Pruned method synonyms must NOT appear in list completions
+    let list_items = labels(&mut srv, 7, 3);
+    assert!(list_items.contains(&"some".to_owned()) && list_items.contains(&"reduce".to_owned()));
+    for pruned in ["any", "includes", "flat", "fold"] {
+        assert!(
+            !list_items.contains(&pruned.to_owned()),
+            "pruned synonym `{pruned}` leaked into completions"
+        );
+    }
+}

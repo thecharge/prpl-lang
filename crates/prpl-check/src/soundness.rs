@@ -858,9 +858,9 @@ impl<'a> SoundnessCtx<'a> {
                     "E006",
                     self.file,
                     line,
-                    "fallible result used without or or is",
-                    "A T or E value must be handled before use.",
-                    "Handle the error with or return, or default, or if x is.",
+                    "fallible result used without `or` or `is`",
+                    "A `T or E` value must be handled before use.",
+                    "Handle the error with `or return`, `or default`, or `if x is`.",
                 ));
             } else if !is_int_range_check
                 && !is_literal_mut_list
@@ -868,13 +868,18 @@ impl<'a> SoundnessCtx<'a> {
                 && !is_record_with_defaults
                 && !is_type_compatible(&actual, exp, is_mut)
             {
+                let (code, msg) = classify_type_mismatch(&actual, exp, "`let` binding");
                 self.diags.push(Diagnostic::error(
-                    "E005",
+                    code,
                     self.file,
                     line,
-                    "type or variance mismatch in let binding",
-                    "The value does not satisfy the declared type or mut invariance.",
-                    "Convert the value explicitly or match the exact mutable type.",
+                    msg,
+                    format!(
+                        "Expected `{}`, got `{}` (strict type and `mut` invariance apply).",
+                        describe_sound_ty(exp),
+                        describe_sound_ty(&actual)
+                    ),
+                    "Convert the value explicitly or match the declared type.",
                 ));
             }
         }
@@ -1570,21 +1575,30 @@ impl<'a> SoundnessCtx<'a> {
                             "E004",
                             self.file,
                             line,
-                            format!("cap loop cannot pass outer '{aname}' as mut"),
-                            "Concurrent cap iterations cannot pass outside bindings as mut.",
-                            "Copy the value or collect results with yield.",
+                            format!("`cap` loop cannot pass outer '{aname}' as `mut`"),
+                            "Concurrent `cap` iterations cannot pass outside bindings as `mut`.",
+                            "Copy the value or collect results with `yield`.",
                         ));
                     }
                     unify_generic(exp_ty, arg_ty, &mut subst);
                     let resolved_exp = substitute_sound_ty(exp_ty, &subst);
                     let rest_compat = matches!(&resolved_exp, SoundTy::List(inner) if is_type_compatible(arg_ty, inner, false));
                     if !is_type_compatible(arg_ty, &resolved_exp, *is_mut) && !rest_compat {
+                        let (code, msg) = classify_type_mismatch(
+                            arg_ty,
+                            &resolved_exp,
+                            &format!("call to '{name}'"),
+                        );
                         self.diags.push(Diagnostic::error(
-                            "E005",
+                            code,
                             self.file,
                             line,
-                            format!("argument type mismatch in call to '{name}'"),
-                            "Value violates parameter type, Data boundary, or mut invariance.",
+                            msg,
+                            format!(
+                                "Expected `{}`, got `{}` (check `Data` boundary or `mut` invariance).",
+                                describe_sound_ty(&resolved_exp),
+                                describe_sound_ty(arg_ty)
+                            ),
                             "Pass a value matching the parameter type.",
                         ));
                     }
@@ -1939,62 +1953,67 @@ fn check_record_literal_compat(
     })
 }
 
+fn describe_sound_ty(ty: &SoundTy) -> String {
+    match ty {
+        SoundTy::Int(Some(lo), Some(hi)) => format!("int({lo}, {hi})"),
+        SoundTy::Int(_, _) => "int".to_owned(),
+        SoundTy::Float(u) if !u.is_dimensionless() => format!("float<{}>", u.format_canonical()),
+        SoundTy::Float(_) => "float".to_owned(),
+        SoundTy::Bool => "bool".to_owned(),
+        SoundTy::Text => "text".to_owned(),
+        SoundTy::Void => "void".to_owned(),
+        SoundTy::Null => "null".to_owned(),
+        SoundTy::Data => "Data".to_owned(),
+        SoundTy::List(inner) => format!("{}[]", describe_sound_ty(inner)),
+        SoundTy::Array(inner, _) => format!("{}[..]", describe_sound_ty(inner)),
+        SoundTy::Optional(inner) => format!("{}?", describe_sound_ty(inner)),
+        SoundTy::Result(ok, err) => format!("{} or {err}", describe_sound_ty(ok)),
+        SoundTy::Record { name, .. } => name.clone().unwrap_or_else(|| "record".to_owned()),
+        SoundTy::Enum(name) | SoundTy::Generic(name) => name.clone(),
+        SoundTy::MutContainer(kind, inner) => format!("{kind}<{}>", describe_sound_ty(inner)),
+        SoundTy::Unknown => "unknown".to_owned(),
+    }
+}
+
+fn classify_type_mismatch(
+    actual: &SoundTy,
+    expected: &SoundTy,
+    ctx: &str,
+) -> (&'static str, String) {
+    match (actual, expected) {
+        (SoundTy::Float(au), SoundTy::Float(eu)) if au != eu => (
+            "E012",
+            format!(
+                "unit mismatch in {ctx}: expected `{}`, got `{}`",
+                eu.format_canonical(),
+                au.format_canonical()
+            ),
+        ),
+        (SoundTy::Int(_, _), SoundTy::Float(_)) | (SoundTy::Float(_), SoundTy::Int(_, _)) => (
+            "E009",
+            format!(
+                "numeric type mismatch in {ctx}: expected `{}`, got `{}`",
+                describe_sound_ty(expected),
+                describe_sound_ty(actual)
+            ),
+        ),
+        _ => (
+            "E005",
+            format!(
+                "type mismatch in {ctx}: expected `{}`, got `{}`",
+                describe_sound_ty(expected),
+                describe_sound_ty(actual)
+            ),
+        ),
+    }
+}
+
 fn std_module_has_member(module: &str, member: &str) -> bool {
+    let members = prpl_stdlib::std_module_members(module);
+    if !members.is_empty() {
+        return members.iter().any(|m| m.name == member);
+    }
     match module {
-        "http" => matches!(
-            member,
-            "get" | "post" | "put" | "delete" | "request" | "HttpError" | "Response"
-        ),
-        "db" => matches!(member, "query" | "query_with" | "exec" | "DbError"),
-        "mem" => matches!(
-            member,
-            "limit" | "used" | "peak" | "rss_bytes" | "MemoryError"
-        ),
-        "board" => matches!(
-            member,
-            "open" | "get" | "put" | "get_or_make" | "delete" | "keys" | "len" | "Board"
-        ),
-        "queue" => matches!(member, "ring" | "push" | "pop" | "items" | "len" | "Ring"),
-        "bits" => matches!(
-            member,
-            "and" | "or" | "xor" | "not" | "shl" | "shr" | "add_carry" | "sub_borrow"
-        ),
-        "gpu" => matches!(member, "run"),
-        "testing" => matches!(
-            member,
-            "run"
-                | "mock"
-                | "mock_down"
-                | "tempdir"
-                | "snapshot"
-                | "snap"
-                | "check_snapshot"
-                | "assert_eq"
-        ),
-        "math" => matches!(
-            member,
-            "abs"
-                | "min"
-                | "max"
-                | "sqrt"
-                | "pow"
-                | "floor"
-                | "ceil"
-                | "round"
-                | "sin"
-                | "cos"
-                | "tan"
-                | "log"
-                | "exp"
-                | "pi"
-                | "e"
-        ),
-        "fs" => matches!(member, "read" | "write" | "exists" | "safe_path" | "remove"),
-        "os" => matches!(member, "env" | "exec" | "run" | "args" | "exit"),
-        "html" => matches!(member, "escape" | "raw"),
-        "json" => matches!(member, "parse" | "stringify" | "encode" | "decode"),
-        "csv" => matches!(member, "parse" | "write" | "read"),
-        "time" => matches!(member, "now" | "sleep" | "elapsed"),
         "pool" => matches!(member, "new" | "alloc" | "free" | "Pool"),
         _ => true,
     }

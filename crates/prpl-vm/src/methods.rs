@@ -161,7 +161,7 @@ impl Vm<'_> {
                 }
                 Ok(Some(Value::List(out)))
             }
-            "reduce" | "fold" => {
+            "reduce" => {
                 let Some(mut acc) = args.first().cloned() else {
                     return Ok(Some(Value::Null));
                 };
@@ -185,7 +185,7 @@ impl Vm<'_> {
                 }
                 Ok(Some(Value::Null))
             }
-            "some" | "any" => {
+            "some" => {
                 let Some(cb) = args.first().cloned() else {
                     return Ok(Some(Value::Bool(false)));
                 };
@@ -196,7 +196,7 @@ impl Vm<'_> {
                 }
                 Ok(Some(Value::Bool(false)))
             }
-            "every" | "all" => {
+            "every" => {
                 let Some(cb) = args.first().cloned() else {
                     return Ok(Some(Value::Bool(true)));
                 };
@@ -214,10 +214,6 @@ impl Vm<'_> {
 
 fn eval_list_pure_method(xs: &[Value], method: &str, args: &[Value]) -> Option<Value> {
     match method {
-        "len" => Some(Value::Int(i64::try_from(xs.len()).unwrap_or(0))),
-        "is_empty" => Some(Value::Bool(xs.is_empty())),
-        "first" => Some(xs.first().cloned().unwrap_or(Value::Null)),
-        "last" => Some(xs.last().cloned().unwrap_or(Value::Null)),
         "get" => {
             let idx = match args.first() {
                 Some(Value::Int(i)) => *i,
@@ -256,8 +252,8 @@ fn eval_list_pure_method(xs: &[Value], method: &str, args: &[Value]) -> Option<V
         "reverse" => Some(Value::List(xs.iter().rev().cloned().collect())),
         "sort" => Some(list_sort(xs)),
         "unique" => Some(list_unique(xs)),
-        "flatten" | "flat" => Some(list_flatten(xs)),
-        "contains" | "includes" => Some(Value::Bool(args.first().is_some_and(|v| xs.contains(v)))),
+        "flatten" => Some(list_flatten(xs)),
+        "contains" => Some(Value::Bool(args.first().is_some_and(|v| xs.contains(v)))),
         "index_of" => {
             let pos = args
                 .first()
@@ -409,11 +405,6 @@ fn list_extremum(xs: &[Value], find_min: bool) -> Value {
 fn eval_text_method(s: &str, method: &str, args: &[Value]) -> Option<Value> {
     let arg_str = |idx: usize| args.get(idx).map(show_value).unwrap_or_default();
     match method {
-        "len" => Some(Value::Int(
-            i64::try_from(unicode_scalar_len(s)).unwrap_or(0),
-        )),
-        "byte_len" => Some(Value::Int(i64::try_from(s.len()).unwrap_or(0))),
-        "is_empty" => Some(Value::Bool(s.is_empty())),
         "upper" => Some(Value::Text(s.to_uppercase())),
         "lower" => Some(Value::Text(s.to_lowercase())),
         "trim" => Some(Value::Text(s.trim().to_owned())),
@@ -424,7 +415,7 @@ fn eval_text_method(s: &str, method: &str, args: &[Value]) -> Option<Value> {
             ))
         }
         "replace" => Some(Value::Text(s.replace(&arg_str(0), &arg_str(1)))),
-        "contains" | "includes" => Some(Value::Bool(s.contains(&arg_str(0)))),
+        "contains" => Some(Value::Bool(s.contains(&arg_str(0)))),
         "starts_with" => Some(Value::Bool(s.starts_with(&arg_str(0)))),
         "ends_with" => Some(Value::Bool(s.ends_with(&arg_str(0)))),
         "slice" => {
@@ -472,7 +463,6 @@ fn eval_text_method(s: &str, method: &str, args: &[Value]) -> Option<Value> {
 
 fn eval_int_method(n: i64, method: &str, args: &[Value]) -> Option<Value> {
     match method {
-        "abs" => Some(Value::Int(n.saturating_abs())),
         "min" => match args.first() {
             Some(Value::Int(o)) => Some(Value::Int(n.min(*o))),
             _ => Some(Value::Int(n)),
@@ -494,13 +484,6 @@ fn eval_int_method(n: i64, method: &str, args: &[Value]) -> Option<Value> {
 
 fn eval_float_method(f: f64, method: &str, args: &[Value]) -> Option<Value> {
     match method {
-        "abs" => Some(Value::Float(f.abs())),
-        #[allow(clippy::cast_possible_truncation)]
-        "floor" => Some(Value::Int(f.floor() as i64)),
-        #[allow(clippy::cast_possible_truncation)]
-        "ceil" => Some(Value::Int(f.ceil() as i64)),
-        #[allow(clippy::cast_possible_truncation)]
-        "round" => Some(Value::Int(f.round() as i64)),
         "sqrt" => Some(Value::Float(f.sqrt())),
         "min" => match args.first() {
             Some(Value::Float(o)) => Some(Value::Float(f.min(*o))),
@@ -533,10 +516,6 @@ fn eval_bool_method(b: bool, method: &str) -> Option<Value> {
 
 fn eval_record_method(map: IndexMap<String, Value>, method: &str, args: &[Value]) -> Option<Value> {
     match method {
-        "keys" => Some(Value::List(
-            map.keys().map(|k| Value::Text(k.clone())).collect(),
-        )),
-        "values" => Some(Value::List(map.values().cloned().collect())),
         "entries" => Some(Value::List(
             map.into_iter()
                 .map(|(k, v)| {

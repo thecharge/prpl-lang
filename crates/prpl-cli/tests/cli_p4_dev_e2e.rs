@@ -178,3 +178,129 @@ fn cli_lsp_stdio_roundtrip() {
     assert!(stdout.contains("\"prpl-lsp\""));
     assert!(stdout.contains("\"id\":2"));
 }
+
+#[test]
+fn task_17_4_learn_snippets_parse_help_grouped_completions_and_man() {
+    // 1. Every `prpl learn <topic>` snippet must parse with zero errors (no illegal semicolons!)
+    for topic in ["basics", "errors", "parallel", "memory", "proofs"] {
+        let out = Command::new(prpl_bin())
+            .args(["learn", topic])
+            .output()
+            .expect("prpl learn");
+        assert!(out.status.success(), "learn {topic} failed");
+        let text = String::from_utf8_lossy(&out.stdout);
+        let code: String = text
+            .lines()
+            .skip(1)
+            .map(|l| l.strip_prefix("  ").unwrap_or(l))
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+        let parsed = prpl_syntax::parse(&code, &format!("learn_{topic}.prpl"));
+        assert!(
+            parsed.diags.is_empty(),
+            "learn `{topic}` snippet failed to parse:\n{code}\ndiags={:?}",
+            parsed.diags
+        );
+    }
+
+    // 2. Grouped `--help`, complete `completions`, and complete `help --man` share one command table
+    let help = Command::new(prpl_bin()).arg("--help").output().unwrap();
+    let help_s = String::from_utf8_lossy(&help.stdout);
+    assert!(
+        help_s.contains("Develop:")
+            && help_s.contains("Verify:")
+            && help_s.contains("Package & Tooling:")
+    );
+
+    let comp = Command::new(prpl_bin())
+        .args(["completions", "bash"])
+        .output()
+        .unwrap();
+    let comp_s = String::from_utf8_lossy(&comp.stdout);
+    let man = Command::new(prpl_bin())
+        .args(["help", "--man"])
+        .output()
+        .unwrap();
+    let man_s = String::from_utf8_lossy(&man.stdout);
+    for cmd in [
+        "init",
+        "run",
+        "build",
+        "check",
+        "fix",
+        "fmt",
+        "ast",
+        "sec",
+        "shake",
+        "test",
+        "prove",
+        "mutate",
+        "doc",
+        "lock",
+        "version",
+        "profile",
+        "sig",
+        "learn",
+        "publish",
+        "lsp",
+        "repl",
+        "resume",
+        "completions",
+        "help",
+    ] {
+        assert!(help_s.contains(cmd), "--help missing `{cmd}`");
+        assert!(comp_s.contains(cmd), "completions missing `{cmd}`");
+        assert!(man_s.contains(cmd), "man page missing `{cmd}`");
+    }
+}
+
+#[test]
+fn task_17_4_prpl_init_and_diagnostic_prose() {
+    let tmp = tempdir().unwrap();
+    let app_dir = tmp.path().join("hello_app");
+    let init = Command::new(prpl_bin())
+        .args(["init", app_dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(init.status.success(), "prpl init failed");
+    assert!(app_dir.join("pkg.toml").exists());
+    assert!(app_dir.join("main.prpl").exists());
+    assert!(app_dir.join("main_test.prpl").exists());
+
+    let run = Command::new(prpl_bin())
+        .args(["run", "--vm", app_dir.join("main.prpl").to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(run.status.success());
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "Hello, PRPL!\n");
+
+    let test = Command::new(prpl_bin())
+        .args([
+            "test",
+            "--vm",
+            app_dir.join("main_test.prpl").to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        test.status.success(),
+        "prpl test on init project failed: {} {}",
+        String::from_utf8_lossy(&test.stdout),
+        String::from_utf8_lossy(&test.stderr)
+    );
+
+    // Diagnostic prose includes expected/actual types & F003 index/length
+    let oob = tmp.path().join("oob.prpl");
+    fs::write(&oob, "let xs = [1, 2]\nprint(xs[5])\n").unwrap();
+    let oob_out = Command::new(prpl_bin())
+        .args(["run", "--vm", oob.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(oob_out.status.code(), Some(2));
+    let oob_err = String::from_utf8_lossy(&oob_out.stderr);
+    assert!(
+        oob_err.contains("index 5 out of bounds for length 2"),
+        "got: {oob_err}"
+    );
+}

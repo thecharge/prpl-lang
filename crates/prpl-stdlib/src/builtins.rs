@@ -143,7 +143,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "write_csv",
-        signature: "fn(path: text, rows: T[]): void or IoError",
+        signature: "fn(rows: T[], path: text): void or IoError",
         taint: TaintRole::Sink,
         capability: Some("fs:write"),
         targets: TargetSupport::HOSTED,
@@ -352,6 +352,22 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     BuiltinSpec {
         name: "is_ok",
         signature: "fn(r: T or E): bool",
+        taint: TaintRole::Neutral,
+        capability: None,
+        targets: TargetSupport::ALL,
+        may_wait: false,
+    },
+    BuiltinSpec {
+        name: "is_err",
+        signature: "fn(r: T or E): bool",
+        taint: TaintRole::Neutral,
+        capability: None,
+        targets: TargetSupport::ALL,
+        may_wait: false,
+    },
+    BuiltinSpec {
+        name: "text",
+        signature: "fn(v: T): text",
         taint: TaintRole::Neutral,
         capability: None,
         targets: TargetSupport::ALL,

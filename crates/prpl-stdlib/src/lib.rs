@@ -3,6 +3,7 @@
 //! target profile availability gating, taint annotations, and deterministic primitives.
 
 pub mod builtins;
+pub mod catalog;
 pub mod effect_modules;
 pub mod pure_modules;
 
@@ -10,6 +11,10 @@ pub use builtins::{
     BUILTINS, BuiltinSpec, TREE_REDUCE_BLOCK, TaintRole, TargetProfile, TargetSupport,
     canonicalize_nan, checked_div_i64, checked_float_to_i64, floor_f64, lookup_builtin, matmul_f64,
     round_f64, sort_f64, total_cmp_f64, tree_sum_f64, unicode_scalar_len, utf8_byte_len,
+};
+pub use catalog::{
+    CANONICAL_DECORATORS, DecoratorSpec, StdMemberSpec, TypeMemberSpec, core_type_members,
+    std_module_has_member, std_module_members,
 };
 pub use effect_modules::{
     MemBoundary, MvccBoard, ProbeCounter, STD_MODULES, StdModuleSpec, check_module_target_support,

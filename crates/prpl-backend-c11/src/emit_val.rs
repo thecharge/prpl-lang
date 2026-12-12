@@ -119,6 +119,8 @@ fn expr_needs_val(expr: &PirExpr) -> bool {
                     | "float"
                     | "int"
                     | "text"
+                    | "is_ok"
+                    | "is_err"
                     | "sum"
                     | "sort"
                     | "map"
@@ -2535,6 +2537,8 @@ fn is_known_c11_builtin(name: &str) -> bool {
             | "float"
             | "int"
             | "text"
+            | "is_ok"
+            | "is_err"
             | "abs"
             | "sqrt"
             | "floor"
@@ -2565,7 +2569,7 @@ fn is_known_c11_builtin(name: &str) -> bool {
 fn is_known_std_method(module: &str, method: &str) -> bool {
     match module {
         "queue" => matches!(method, "ring" | "push" | "pop" | "items" | "len"),
-        "board" => matches!(method, "open" | "put" | "set" | "get" | "get_or_make"),
+        "board" => matches!(method, "open" | "put" | "get" | "get_or_make"),
         "bits" => matches!(
             method,
             "add_carry"

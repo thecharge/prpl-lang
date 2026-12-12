@@ -925,7 +925,11 @@ static prpl_val_t pv_pow(prpl_val_t a, prpl_val_t b, int line) {
 pub const PRPL_VAL_RUNTIME_PART3: &str = r#"
 static int64_t pv_resolve_idx(int64_t idx, int64_t len, int line) {
     int64_t r = idx < 0 ? len + idx : idx;
-    if (r < 0 || r >= len) prpl_fault("F003", "index out of bounds", line);
+    if (r < 0 || r >= len) {
+        char buf[96];
+        snprintf(buf, sizeof(buf), "index %lld out of bounds for length %lld", (long long)idx, (long long)len);
+        prpl_fault("F003", buf, line);
+    }
     return r;
 }
 
@@ -1612,6 +1616,8 @@ static prpl_val_t pv_builtin(const char *name, int argc, const prpl_val_t *argv,
         return pv_int(0);
     }
     if (strcmp(name, "text") == 0 && argc >= 1) return pv_text(pv_to_str(argv[0]));
+    if (strcmp(name, "is_ok") == 0 && argc >= 1) return pv_bool(argv[0].tag != PV_ERR);
+    if (strcmp(name, "is_err") == 0 && argc >= 1) return pv_bool(argv[0].tag == PV_ERR);
     if (strcmp(name, "abs") == 0 && argc >= 1) {
         if (argv[0].tag == PV_INT) {
             if (argv[0].as.i == INT64_MIN) { prpl_fault("F002", "whole-number overflow", line); return pv_int(0); }
@@ -1855,10 +1861,6 @@ static prpl_val_t pv_text_split_raw(const char *s, const char *sep) {
 
 static prpl_val_t pv_method_list(prpl_val_t recv, const char *method, int argc, const prpl_val_t *argv, int line) {
     prpl_vlist_t *xs = recv.as.list;
-    if (strcmp(method, "len") == 0) return pv_int(xs->len);
-    if (strcmp(method, "is_empty") == 0) return pv_bool(xs->len == 0);
-    if (strcmp(method, "first") == 0) return xs->len > 0 ? xs->items[0] : pv_null();
-    if (strcmp(method, "last") == 0) return xs->len > 0 ? xs->items[xs->len - 1] : pv_null();
     if (strcmp(method, "get") == 0 && argc >= 1 && argv[0].tag == PV_INT) {
         int64_t idx = argv[0].as.i < 0 ? xs->len + argv[0].as.i : argv[0].as.i;
         return (idx >= 0 && idx < xs->len) ? xs->items[idx] : pv_null();
@@ -1873,7 +1875,7 @@ static prpl_val_t pv_method_list(prpl_val_t recv, const char *method, int argc, 
     }
     if (strcmp(method, "map") == 0 && argc >= 1) { prpl_val_t a[2] = { recv, argv[0] }; return pv_builtin("map", 2, a, line); }
     if (strcmp(method, "filter") == 0 && argc >= 1) { prpl_val_t a[2] = { recv, argv[0] }; return pv_builtin("filter", 2, a, line); }
-    if ((strcmp(method, "reduce") == 0 || strcmp(method, "fold") == 0) && argc >= 2) {
+    if (strcmp(method, "reduce") == 0 && argc >= 2) {
         prpl_val_t acc = argv[0];
         for (int64_t i = 0; i < xs->len; ++i) {
             prpl_val_t pair[2] = { acc, xs->items[i] };
@@ -1888,14 +1890,14 @@ static prpl_val_t pv_method_list(prpl_val_t recv, const char *method, int argc, 
         }
         return pv_null();
     }
-    if ((strcmp(method, "some") == 0 || strcmp(method, "any") == 0) && argc >= 1) {
+    if (strcmp(method, "some") == 0 && argc >= 1) {
         for (int64_t i = 0; i < xs->len; ++i) {
             prpl_val_t it = xs->items[i];
             if (pv_truthy(pv_call_val(argv[0], 1, &it))) return pv_bool(true);
         }
         return pv_bool(false);
     }
-    if ((strcmp(method, "every") == 0 || strcmp(method, "all") == 0) && argc >= 1) {
+    if (strcmp(method, "every") == 0 && argc >= 1) {
         for (int64_t i = 0; i < xs->len; ++i) {
             prpl_val_t it = xs->items[i];
             if (!pv_truthy(pv_call_val(argv[0], 1, &it))) return pv_bool(false);
@@ -1903,29 +1905,6 @@ static prpl_val_t pv_method_list(prpl_val_t recv, const char *method, int argc, 
         return pv_bool(true);
     }
     if (strcmp(method, "sort") == 0) return pv_sort_list(recv);
-    if (strcmp(method, "chunks") == 0) {
-        int64_t n = (argc >= 1 && argv[0].tag == PV_INT && argv[0].as.i > 0) ? argv[0].as.i : 1;
-        prpl_val_t out = pv_list_new();
-        const unsigned char *p = (const unsigned char *)recv.as.s;
-        while (*p) {
-            const unsigned char *start = p;
-            int64_t cnt = 0;
-            while (*p && cnt < n) {
-                size_t clen = 1;
-                if ((*p & 0xE0u) == 0xC0u && p[1]) clen = 2;
-                else if ((*p & 0xF0u) == 0xE0u && p[1] && p[2]) clen = 3;
-                else if ((*p & 0xF8u) == 0xF0u && p[1] && p[2] && p[3]) clen = 4;
-                p += clen;
-                cnt++;
-            }
-            size_t bytes = (size_t)(p - start);
-            char *buf = (char *)prpl_rt_alloc(bytes + 1);
-            memcpy(buf, start, bytes);
-            buf[bytes] = '\0';
-            pv_list_push_mut(out.as.list, pv_text(buf));
-        }
-        return out;
-    }
     if (strcmp(method, "reverse") == 0) {
         prpl_val_t out = pv_list_new();
         for (int64_t i = xs->len - 1; i >= 0; --i) pv_list_push_mut(out.as.list, xs->items[i]);
@@ -1959,7 +1938,7 @@ static prpl_val_t pv_method_list(prpl_val_t recv, const char *method, int argc, 
         }
         return out;
     }
-    if (strcmp(method, "flatten") == 0 || strcmp(method, "flat") == 0) {
+    if (strcmp(method, "flatten") == 0) {
         prpl_val_t out = pv_list_new();
         for (int64_t i = 0; i < xs->len; ++i) {
             if (xs->items[i].tag == PV_LIST && xs->items[i].as.list) {
@@ -2024,7 +2003,7 @@ static prpl_val_t pv_method_list(prpl_val_t recv, const char *method, int argc, 
         }
         return pv_text(sb.data ? sb.data : "");
     }
-    if ((strcmp(method, "contains") == 0 || strcmp(method, "includes") == 0) && argc >= 1) {
+    if (strcmp(method, "contains") == 0 && argc >= 1) {
         for (int64_t i = 0; i < xs->len; ++i) if (pv_eq_raw(xs->items[i], argv[0])) return pv_bool(true);
         return pv_bool(false);
     }
@@ -2037,8 +2016,7 @@ static prpl_val_t pv_method_list(prpl_val_t recv, const char *method, int argc, 
 }
 
 static prpl_val_t pv_method_text(prpl_val_t recv, const char *method, int argc, const prpl_val_t *argv) {
-    if (strcmp(method, "len") == 0 || strcmp(method, "byte_len") == 0 || strcmp(method, "is_empty") == 0
-        || strcmp(method, "chars") == 0 || strcmp(method, "lines") == 0) {
+    if (strcmp(method, "chars") == 0 || strcmp(method, "lines") == 0) {
         return pv_attr(recv, method);
     }
     if (strcmp(method, "upper") == 0) {
@@ -2060,7 +2038,7 @@ static prpl_val_t pv_method_text(prpl_val_t recv, const char *method, int argc, 
         memcpy(out, s, l); out[l] = '\0';
         return pv_text(out);
     }
-    if ((strcmp(method, "contains") == 0 || strcmp(method, "includes") == 0) && argc >= 1) {
+    if (strcmp(method, "contains") == 0 && argc >= 1) {
         return pv_bool(strstr(recv.as.s, pv_to_str(argv[0])) != NULL);
     }
     if (strcmp(method, "starts_with") == 0 && argc >= 1) {
@@ -2150,7 +2128,6 @@ static prpl_val_t pv_method(prpl_val_t recv, const char *method, int argc, const
     if (recv.tag == PV_LIST && recv.as.list) return pv_method_list(recv, method, argc, argv, line);
     if (recv.tag == PV_TEXT) return pv_method_text(recv, method, argc, argv);
     if (recv.tag == PV_INT) {
-        if (strcmp(method, "abs") == 0) return pv_attr(recv, "abs");
         if (strcmp(method, "min") == 0 && argc >= 1 && argv[0].tag == PV_INT) {
             return pv_int(recv.as.i < argv[0].as.i ? recv.as.i : argv[0].as.i);
         }
@@ -2167,10 +2144,6 @@ static prpl_val_t pv_method(prpl_val_t recv, const char *method, int argc, const
         if (strcmp(method, "to_float") == 0) return pv_float((double)recv.as.i);
     }
     if (recv.tag == PV_FLOAT) {
-        if (strcmp(method, "abs") == 0) return pv_float(fabs(recv.as.f));
-        if (strcmp(method, "floor") == 0) return pv_int((int64_t)floor(recv.as.f));
-        if (strcmp(method, "ceil") == 0) return pv_int((int64_t)ceil(recv.as.f));
-        if (strcmp(method, "round") == 0) return pv_int((int64_t)llround(recv.as.f));
         if (strcmp(method, "sqrt") == 0) return pv_float(sqrt(recv.as.f));
         if (strcmp(method, "min") == 0 && argc >= 1) {
             double o = argv[0].tag == PV_FLOAT ? argv[0].as.f : (double)argv[0].as.i;
@@ -2196,8 +2169,6 @@ static prpl_val_t pv_method(prpl_val_t recv, const char *method, int argc, const
         if (strcmp(method, "to_text") == 0) return pv_text(recv.as.b ? "true" : "false");
     }
     if (recv.tag == PV_REC && recv.as.rec) {
-        if (strcmp(method, "keys") == 0) return pv_attr(recv, "keys");
-        if (strcmp(method, "values") == 0) return pv_attr(recv, "values");
         if (strcmp(method, "entries") == 0) {
             prpl_val_t out = pv_list_new();
             for (int64_t i = 0; i < recv.as.rec->len; ++i) {

@@ -213,228 +213,39 @@ fn member_completions_for_ty(ty: &Ty, checked: &CheckResult) -> Vec<Value> {
     }
 }
 
-fn to_items(entries: &[(&str, u32, &str, &str)]) -> Vec<Value> {
+fn to_catalog_items(entries: &[prpl_stdlib::TypeMemberSpec]) -> Vec<Value> {
     entries
         .iter()
-        .map(|(l, k, d, doc)| json!({ "label": l, "kind": k, "detail": d, "documentation": doc }))
+        .map(|m| {
+            let kind = if m.is_method { 2u32 } else { 5u32 };
+            json!({
+                "label": m.name,
+                "kind": kind,
+                "detail": m.signature,
+                "documentation": m.doc,
+            })
+        })
         .collect()
 }
 
-const LIST_MEMBERS: &[(&str, u32, &str, &str)] = &[
-    ("len", 5, "int", "Number of elements in the list."),
-    (
-        "is_empty",
-        5,
-        "bool",
-        "True when the list has zero elements.",
-    ),
-    ("first", 5, "T?", "First element or null if empty."),
-    ("last", 5, "T?", "Last element or null if empty."),
-    (
-        "map",
-        2,
-        "fn(fn(T): U): U[]",
-        "Transform every element with a closure.",
-    ),
-    (
-        "filter",
-        2,
-        "fn(fn(T): bool): T[]",
-        "Keep elements where predicate is true.",
-    ),
-    (
-        "reduce",
-        2,
-        "fn(init, fn(acc, x): U): U",
-        "Fold elements into a single value.",
-    ),
-    (
-        "find",
-        2,
-        "fn(fn(T): bool): T?",
-        "First matching element or null.",
-    ),
-    (
-        "some",
-        2,
-        "fn(fn(T): bool): bool",
-        "True if any element matches.",
-    ),
-    (
-        "every",
-        2,
-        "fn(fn(T): bool): bool",
-        "True if all elements match.",
-    ),
-    (
-        "slice",
-        2,
-        "fn(start, end?): T[]",
-        "Extract sub-list (supports negative indices).",
-    ),
-    ("take", 2, "fn(n): T[]", "First n elements."),
-    ("drop", 2, "fn(n): T[]", "Skip first n elements."),
-    (
-        "chunk",
-        2,
-        "fn(size): T[][]",
-        "Split into chunks of given size.",
-    ),
-    ("reverse", 2, "fn(): T[]", "Return reversed copy."),
-    ("sort", 2, "fn(): T[]", "Return sorted copy (total order)."),
-    (
-        "unique",
-        2,
-        "fn(): T[]",
-        "Remove duplicates preserving order.",
-    ),
-    (
-        "flatten",
-        2,
-        "fn(): T[]",
-        "Flatten one level of nested lists.",
-    ),
-    ("contains", 2, "fn(x): bool", "True when list contains x."),
-    ("index_of", 2, "fn(x): int", "Index of x or -1 if absent."),
-    ("push", 2, "fn(x): T[]", "Return new list with x appended."),
-    ("concat", 2, "fn(other): T[]", "Concatenate two lists."),
-    ("join", 2, "fn(sep): text", "Join elements into text."),
-    (
-        "enumerate",
-        2,
-        "fn(): { index, value }[]",
-        "Pair each element with its index.",
-    ),
-    ("zip", 2, "fn(other): [T, U][]", "Zip elements pairwise."),
-    ("sum", 2, "fn(): int | float", "Sum all numeric elements."),
-    ("min", 2, "fn(): T?", "Smallest element or null."),
-    ("max", 2, "fn(): T?", "Largest element or null."),
-];
-
 fn list_member_completions() -> Vec<Value> {
-    to_items(LIST_MEMBERS)
+    to_catalog_items(prpl_stdlib::core_type_members("list"))
 }
 
 fn text_member_completions() -> Vec<Value> {
-    to_items(&[
-        ("len", 5, "int", "Unicode scalar character count."),
-        ("byte_len", 5, "int", "UTF-8 byte length."),
-        ("is_empty", 5, "bool", "True when text is empty."),
-        ("chars", 5, "text[]", "List of Unicode scalar characters."),
-        ("lines", 5, "text[]", "List of lines."),
-        ("upper", 2, "fn(): text", "Uppercase text."),
-        ("lower", 2, "fn(): text", "Lowercase text."),
-        (
-            "trim",
-            2,
-            "fn(): text",
-            "Strip leading and trailing whitespace.",
-        ),
-        ("split", 2, "fn(sep): text[]", "Split text on separator."),
-        (
-            "replace",
-            2,
-            "fn(from, to): text",
-            "Replace all occurrences.",
-        ),
-        (
-            "contains",
-            2,
-            "fn(sub): bool",
-            "True when text contains substring.",
-        ),
-        (
-            "starts_with",
-            2,
-            "fn(pre): bool",
-            "True when text starts with prefix.",
-        ),
-        (
-            "ends_with",
-            2,
-            "fn(suf): bool",
-            "True when text ends with suffix.",
-        ),
-        (
-            "slice",
-            2,
-            "fn(start, end?): text",
-            "Slice by Unicode scalar index.",
-        ),
-        ("repeat", 2, "fn(n): text", "Repeat text n times."),
-        ("reverse", 2, "fn(): text", "Reverse Unicode characters."),
-    ])
+    to_catalog_items(prpl_stdlib::core_type_members("text"))
 }
 
 fn int_member_completions() -> Vec<Value> {
-    to_items(&[
-        ("abs", 5, "int", "Absolute value."),
-        ("is_even", 5, "bool", "True when divisible by 2."),
-        ("is_odd", 5, "bool", "True when not divisible by 2."),
-        ("sign", 5, "int", "Sign (-1, 0, or 1)."),
-        ("min", 2, "fn(other): int", "Minimum of two integers."),
-        ("max", 2, "fn(other): int", "Maximum of two integers."),
-        (
-            "clamp",
-            2,
-            "fn(lo, hi): int",
-            "Clamp integer into [lo, hi].",
-        ),
-        ("to_float", 2, "fn(): float", "Convert explicitly to float."),
-        ("to_text", 2, "fn(): text", "Format integer as text."),
-    ])
+    to_catalog_items(prpl_stdlib::core_type_members("int"))
 }
 
 fn float_member_completions() -> Vec<Value> {
-    to_items(&[
-        ("abs", 5, "float", "Absolute value."),
-        ("floor", 5, "int", "Largest integer <= value."),
-        ("ceil", 5, "int", "Smallest integer >= value."),
-        ("round", 5, "int", "Nearest integer."),
-        (
-            "is_finite",
-            5,
-            "bool",
-            "True when neither NaN nor infinite.",
-        ),
-        ("is_nan", 5, "bool", "True when NaN."),
-        ("sqrt", 2, "fn(): float", "Square root."),
-        (
-            "clamp",
-            2,
-            "fn(lo, hi): float",
-            "Clamp float into [lo, hi].",
-        ),
-        ("to_int", 2, "fn(): int", "Truncate explicitly to int."),
-        ("to_text", 2, "fn(): text", "Format float as text."),
-    ])
+    to_catalog_items(prpl_stdlib::core_type_members("float"))
 }
 
 fn record_method_completions() -> Vec<Value> {
-    to_items(&[
-        ("keys", 5, "text[]", "Ordered list of record field names."),
-        ("values", 5, "any[]", "Ordered list of record field values."),
-        ("len", 5, "int", "Number of fields in the record."),
-        (
-            "entries",
-            2,
-            "fn(): { key, value }[]",
-            "List of { key, value } entries.",
-        ),
-        ("has", 2, "fn(key): bool", "True when field exists."),
-        (
-            "get",
-            2,
-            "fn(key, default?): any",
-            "Field value or default.",
-        ),
-        (
-            "merge",
-            2,
-            "fn(other): record",
-            "Return merged copy with overrides.",
-        ),
-    ])
+    to_catalog_items(prpl_stdlib::core_type_members("record"))
 }
 
 fn common_member_completions() -> Vec<Value> {
@@ -445,61 +256,19 @@ fn common_member_completions() -> Vec<Value> {
 }
 
 fn std_module_member_completions(module: &str) -> Option<Vec<Value>> {
-    let members: &[(&str, &str)] = match module {
-        "mem" => &[
-            ("limit", "mem.limit(bytes, () => { ... })"),
-            ("ring", "mem.ring(cap)"),
-            ("push", "mem.push(ring, val)"),
-            ("items", "mem.items(ring)"),
-        ],
-        "board" => &[
-            ("new", "board.new()"),
-            ("set", "board.set(b, key, val)"),
-            ("get", "board.get(b, key)"),
-            ("get_or_make", "board.get_or_make(b, key, fn)"),
-        ],
-        "json" => &[
-            ("parse", "json.parse(text)"),
-            ("stringify", "json.stringify(val)"),
-        ],
-        "csv" => &[("parse", "csv.parse(text)"), ("write", "csv.write(rows)")],
-        "text" => &[
-            ("upper", "text.upper(s)"),
-            ("lower", "text.lower(s)"),
-            ("trim", "text.trim(s)"),
-            ("split", "text.split(s, sep)"),
-            ("replace", "text.replace(s, from, to)"),
-            ("contains", "text.contains(s, sub)"),
-        ],
-        "stats" => &[
-            ("mean", "stats.mean(xs)"),
-            ("median", "stats.median(xs)"),
-            ("stdev", "stats.stdev(xs)"),
-        ],
-        "bits" => &[
-            ("and", "bits.and(a, b)"),
-            ("or", "bits.or(a, b)"),
-            ("xor", "bits.xor(a, b)"),
-            ("shl", "bits.shl(a, n)"),
-            ("shr", "bits.shr(a, n)"),
-            ("popcount", "bits.popcount(a)"),
-        ],
-        "testing" => &[
-            ("snapshot", "testing.snapshot(name, val)"),
-            ("tempdir", "testing.tempdir()"),
-            ("run", "testing.run(fn)"),
-        ],
-        "probe" => &[("steps", "probe.steps()"), ("bytes", "probe.bytes()")],
-        _ => return None,
-    };
+    let members = prpl_stdlib::std_module_members(module);
+    if members.is_empty() {
+        return None;
+    }
     Some(
         members
             .iter()
-            .map(|(name, sig)| {
+            .map(|m| {
                 json!({
-                    "label": name,
+                    "label": m.name,
                     "kind": 3,
-                    "detail": format!("std/{module}.{sig}"),
+                    "detail": format!("std/{module}: {}", m.signature),
+                    "documentation": m.doc,
                 })
             })
             .collect(),
@@ -507,31 +276,16 @@ fn std_module_member_completions(module: &str) -> Option<Vec<Value>> {
 }
 
 fn decorator_completions() -> Vec<Value> {
-    [
-        (
-            "doc",
-            "@doc(\"language/chapter\") — bind test to documentation",
-        ),
-        ("unit", "@unit — unit test tier"),
-        ("integration", "@integration — integration test tier"),
-        ("e2e", "@e2e — end-to-end test tier"),
-        ("pack", "@pack — forbid record field reordering/padding"),
-        ("align", "@align(N) — explicit byte alignment"),
-        ("pin", "@pin — pin value in memory"),
-        ("span", "@span(\"name\") — OpenTelemetry trace span"),
-        ("gpu", "@gpu — GPU kernel function"),
-        ("stage", "@stage(\"name\") — distributed execution stage"),
-        ("checkpoint", "@checkpoint — resumable stage checkpoint"),
-        ("idempotent", "@idempotent — retry-safe function"),
-        ("bound", "@bound(N) — SMT loop unroll bound"),
-        (
-            "allow_unsafe",
-            "@allow_unsafe(\"reason\") — FFI escape hatch",
-        ),
-    ]
-    .into_iter()
-    .map(|(name, detail)| json!({ "label": name, "kind": 14, "detail": detail }))
-    .collect()
+    prpl_stdlib::CANONICAL_DECORATORS
+        .iter()
+        .map(|d| {
+            json!({
+                "label": d.name,
+                "kind": 14,
+                "detail": d.doc,
+            })
+        })
+        .collect()
 }
 
 fn append_local_var_completions(uri: &str, text: &str, items: &mut Vec<Value>) {

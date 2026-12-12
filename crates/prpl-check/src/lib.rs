@@ -828,6 +828,8 @@ impl<'a> Checker<'a> {
                 "read_lines" | "read_chunks" => Ty::List(Box::new(Ty::Text)),
                 "len" | "byte_len" | "div" | "int" | "now_ms" | "now_ns" => Ty::Int,
                 "float" => Ty::Float,
+                "text" => Ty::Text,
+                "is_ok" | "is_err" => Ty::Bool,
                 other => self
                     .result
                     .functions
@@ -1123,19 +1125,18 @@ fn infer_value_attr_ty(base_ty: &Ty, field: &str) -> Ty {
 
 fn infer_value_method_ty(base_ty: &Ty, method: &str) -> Ty {
     match method {
-        "len" | "byte_len" | "index_of" | "floor" | "ceil" | "round" | "to_int" => Ty::Int,
+        "index_of" | "to_int" => Ty::Int,
         "to_float" | "sqrt" => Ty::Float,
-        "is_empty" | "contains" | "includes" | "starts_with" | "ends_with" | "some" | "any"
-        | "every" | "all" | "has" => Ty::Bool,
+        "contains" | "starts_with" | "ends_with" | "some" | "every" | "has" => Ty::Bool,
         "upper" | "lower" | "trim" | "replace" | "join" | "repeat" | "to_text" => Ty::Text,
-        "split" | "chars" | "lines" | "chunks" | "keys" => Ty::List(Box::new(Ty::Text)),
+        "split" | "chars" | "lines" | "chunks" => Ty::List(Box::new(Ty::Text)),
         "slice" | "take" | "drop" | "reverse" | "sort" | "unique" | "filter" | "push"
-        | "concat" | "abs" | "min" | "max" | "clamp" => base_ty.clone(),
-        "first" | "last" | "get" | "find" => match base_ty {
+        | "concat" | "min" | "max" | "clamp" => base_ty.clone(),
+        "get" | "find" => match base_ty {
             Ty::List(elem) => (**elem).clone(),
             _ => Ty::Unknown,
         },
-        "map" | "chunk" | "flatten" | "flat" | "enumerate" | "zip" | "values" | "entries" => {
+        "map" | "chunk" | "flatten" | "enumerate" | "zip" | "entries" => {
             Ty::List(Box::new(Ty::Unknown))
         }
         _ => Ty::Unknown,

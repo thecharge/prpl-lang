@@ -456,7 +456,11 @@ fn run_single_test(
         if out.exit_code != 0 {
             let fault_code = out.fault.as_ref().map(|f| f.code.to_owned());
             let error = if let Some(f) = &out.fault {
-                Some(format!("{}: {}", f.code, f.message))
+                if f.message.starts_with("E043:") {
+                    Some(f.message.clone())
+                } else {
+                    Some(format!("{}: {}", f.code, f.message))
+                }
             } else {
                 Some(
                     out.exit_message

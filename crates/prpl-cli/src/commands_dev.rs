@@ -138,27 +138,93 @@ pub(crate) fn cmd_sig(args: &[String]) -> u8 {
     0
 }
 
+pub(crate) const LEARN_TOPICS: &[(&str, &str, &str)] = &[
+    (
+        "basics",
+        "PRPL Basics: Level 1 immutable bindings, explicit `mut`, and zero semicolons",
+        "let x = 10\nlet mut n = 0\nfn add(a: int, b: int): int {\n    return a + b\n}\nprint(add(x, n))\n",
+    ),
+    (
+        "errors",
+        "PRPL Errors: explicit `T or E` results and Level 1 `enum` + `if ... is`",
+        "enum LoadError { BadData(text) }\nfn load(ok: bool): int or LoadError {\n    if !ok {\n        return LoadError.BadData(\"bad\")\n    }\n    return 42\n}\nlet val = load(true) or 0\nprint(val)\n",
+    ),
+    (
+        "parallel",
+        "PRPL Parallel Loops: `cap` bounds concurrency while keeping results in input order",
+        "fn work(x: int): int {\n    return x * 2\n}\nlet ys = for x in 1..=4 cap 2 {\n    yield work(x)\n}\nprint(ys)\n",
+    ),
+    (
+        "memory",
+        "PRPL Memory: zero GC, O(1) region exit, and unit-typed `mem.limit` trailing blocks",
+        "use \"std/mem\"\nlet res = mem.limit(64<MB>) {\n    return [1, 2, 3]\n}\nprint(res)\n",
+    ),
+    (
+        "proofs",
+        "PRPL Proofs: static SMT verification via vendored Z3 / cvc5 (`prpl prove file.prpl`)",
+        "fn clamp_pos(x: int): int {\n    if x < 0 {\n        return 0\n    }\n    return x\n}\nprove \"clamp_non_negative\" {\n    let x: int = any()\n    assert(clamp_pos(x) >= 0, \"result is non-negative\")\n}\n",
+    ),
+];
+
+pub(crate) fn cmd_init(args: &[String]) -> u8 {
+    let force = args.iter().any(|a| a == "--force" || a == "-f");
+    let target = find_positional(args).unwrap_or(".");
+    let dir = Path::new(target);
+    let pkg_name = dir
+        .file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| *s != "." && !s.is_empty())
+        .unwrap_or("my_prpl_app")
+        .replace(['-', ' '], "_");
+    let manifest_path = dir.join("pkg.toml");
+    if manifest_path.exists() && !force {
+        eprintln!(
+            "Refusing to overwrite existing {}. Pass --force to reinitialize.",
+            manifest_path.display()
+        );
+        return 3;
+    }
+    if let Err(e) = fs::create_dir_all(dir) {
+        eprintln!("Cannot create {}: {e}", dir.display());
+        return 3;
+    }
+    let pkg_toml = format!(
+        "[package]\nname = \"{pkg_name}\"\nversion = \"0.1.0\"\nlevel = 1\nlicense = \"MIT\"\nowner = \"team@example.com\"\ndescription = \"Starter PRPL application.\"\n"
+    );
+    let main_prpl = "fn greet(name: text): text {\n    return \"Hello, {name}!\"\n}\n\nprint(greet(\"PRPL\"))\n";
+    let test_prpl = "fn greet(name: text): text {\n    return \"Hello, {name}!\"\n}\n\n@unit\ntest \"greet returns greeting\" {\n    assert(greet(\"PRPL\") == \"Hello, PRPL!\", \"greets caller\")\n}\n";
+    let gitignore = "target/\n*.out\nspans.jsonl\n";
+    for (rel, body) in [
+        ("pkg.toml", pkg_toml.as_str()),
+        ("main.prpl", main_prpl),
+        ("main_test.prpl", test_prpl),
+        (".gitignore", gitignore),
+    ] {
+        if let Err(e) = fs::write(dir.join(rel), body) {
+            eprintln!("Cannot write {rel}: {e}");
+            return 3;
+        }
+    }
+    println!(
+        "Initialized PRPL project '{pkg_name}' in {}.\nNext:\n  prpl run {}/main.prpl\n  prpl test {}/main_test.prpl",
+        dir.display(),
+        dir.display(),
+        dir.display()
+    );
+    0
+}
+
 pub(crate) fn cmd_learn(args: &[String]) -> u8 {
     let topic = args.first().map_or("index", String::as_str);
-    match topic {
-        "basics" => println!(
-            "PRPL Basics:\n  let x = 10            // Immutable value\n  let mut n = 0         // Mutable value\n  fn add(a: int, b: int): int {{ return a + b }}"
-        ),
-        "errors" => println!(
-            "PRPL Errors:\n  let user = raw as User or return LoadError.BadData(path)\n  if user is LoadError.BadData(p) {{ print(p) }}"
-        ),
-        "parallel" => println!(
-            "PRPL Parallel Loops:\n  let ys = for x in xs cap 4 {{ yield work(x) }}\n  Results always return in input order."
-        ),
-        "memory" => println!(
-            "PRPL Memory:\n  No garbage collector. Regions free in O(1) on scope exit.\n  Use mem.limit(\"64MB\", () => ...) for strict caps."
-        ),
-        "proofs" => println!(
-            "PRPL Proofs:\n  prove \"clamp\" {{ let x: int = any(); assert(clamp(x, 0, 10) >= 0) }}\n  Run: prpl prove file.prpl"
-        ),
-        _ => println!(
+    if let Some((_, header, snippet)) = LEARN_TOPICS.iter().find(|(t, _, _)| *t == topic) {
+        println!("{header}");
+        for line in snippet.lines() {
+            println!("  {line}");
+        }
+    } else {
+        println!(
             "PRPL Interactive Guide (`prpl learn <topic>`):\n  Topics: basics, errors, parallel, memory, proofs"
-        ),
+        );
     }
     0
 }

@@ -472,7 +472,7 @@ pub(crate) fn cmd_completions(args: &[String]) -> u8 {
         eprintln!("Usage: prpl completions <bash|zsh|fish|powershell>");
         return 3;
     };
-    let cmds = "run build check fix fmt ast sec shake test mutate doc lock version profile help completions";
+    let cmds = crate::cli_spec::completion_command_list();
     match shell {
         "bash" => println!(
             "_prpl_completions() {{\n    COMPREPLY=( $(compgen -W \"{cmds}\" -- \"${{COMP_WORDS[1]}}\") )\n}}\ncomplete -F _prpl_completions prpl"

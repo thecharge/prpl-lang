@@ -21,12 +21,16 @@ pub struct LspServer {
     shutdown_requested: bool,
 }
 
+/// Canonical PRPL knowledge base embedded at compile time (`Task 17.3`)
+/// so hover docs work regardless of the editor's current working directory.
+const EMBEDDED_KB_JSON: &str = include_str!("../../../docs/kb.json");
+
 impl Default for LspServer {
     fn default() -> Self {
         Self {
             docs: BTreeMap::new(),
             diags: BTreeMap::new(),
-            kb: Vec::new(),
+            kb: parse_kb_json(EMBEDDED_KB_JSON),
             level: 2,
             shutdown_requested: false,
         }
@@ -34,10 +38,15 @@ impl Default for LspServer {
 }
 
 impl LspServer {
-    /// Create a fresh LSP server optionally preloaded with `docs/kb.json`.
+    /// Create a fresh LSP server optionally preloaded with a custom `docs/kb.json`
+    /// (defaults to the compile-time embedded `docs/kb.json`).
     pub fn with_kb_json(kb_json: Option<&str>) -> Self {
+        let kb = match kb_json {
+            Some(raw) => parse_kb_json(raw),
+            None => parse_kb_json(EMBEDDED_KB_JSON),
+        };
         Self {
-            kb: kb_json.map_or_else(Vec::new, parse_kb_json),
+            kb,
             ..Self::default()
         }
     }

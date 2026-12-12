@@ -551,9 +551,9 @@ fn e046(file: &str, line: usize, fn_name: &str, kind: &str) -> Diagnostic {
         "E046",
         file,
         line,
-        format!("growable {kind} in '{fn_name}' outside mem.limit"),
-        "Zero-storage mode requires mem.limit around growable work.",
-        "Wrap this call or loop inside mem.limit(\"...\").",
+        format!("growable {kind} in '{fn_name}' outside `mem.limit`"),
+        "Zero-storage mode requires `mem.limit` around growable work.",
+        "Wrap this call or loop inside `mem.limit(14<MB>) { ... }`.",
     )
 }
 

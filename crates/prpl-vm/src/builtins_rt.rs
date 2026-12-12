@@ -356,6 +356,13 @@ impl Vm<'_> {
                 args.first(),
                 Some(Value::Err { .. })
             )))),
+            "is_err" => Ok(Some(Value::Bool(matches!(
+                args.first(),
+                Some(Value::Err { .. })
+            )))),
+            "text" => Ok(Some(Value::Text(show_value(
+                args.first().unwrap_or(&Value::Void),
+            )))),
             "read" => self.eval_read_builtin(args, line).map(Some),
             "read_lines" => self.eval_read_lines_builtin(args, line).map(Some),
             "read_chunks" => self.eval_read_chunks_builtin(args, line).map(Some),
