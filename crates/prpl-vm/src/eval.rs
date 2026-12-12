@@ -1757,7 +1757,166 @@ impl<'a> Vm<'a> {
                     limit = Some(limit.map_or(lim, |prev: usize| prev.min(lim)));
                     cur = *inner;
                 }
+                StreamOp::FileLines {
+                    path,
+                    virtual_content,
+                } => {
+                    stages.reverse();
+                    return self.drive_file_lines_stream(
+                        path.as_deref(),
+                        virtual_content.as_deref(),
+                        stages,
+                        limit,
+                        for_loop,
+                    );
+                }
+                StreamOp::FileChunks {
+                    path,
+                    virtual_content,
+                    chunk_bytes,
+                } => {
+                    stages.reverse();
+                    return self.drive_file_chunks_stream(
+                        path.as_deref(),
+                        virtual_content.as_deref(),
+                        chunk_bytes,
+                        stages,
+                        limit,
+                        for_loop,
+                    );
+                }
             }
+        }
+    }
+
+    fn drive_file_lines_stream(
+        &mut self,
+        path: Option<&std::path::Path>,
+        virtual_content: Option<&str>,
+        stages: Vec<StreamStage>,
+        limit: Option<usize>,
+        for_loop: Option<(Pattern, Block, usize)>,
+    ) -> Result<Vec<Value>, Control> {
+        use std::io::BufRead;
+        if limit == Some(0) {
+            return Ok(Vec::new());
+        }
+        let prev = self.stream_consumer.replace(StreamConsumer {
+            stages,
+            limit,
+            out: Vec::new(),
+            for_loop,
+        });
+        let mut term: Option<Control> = None;
+        if let Some(raw) = virtual_content {
+            for line in raw.lines() {
+                let ctrl = self.feed_stream_consumer(Value::Text(line.to_owned()));
+                if !matches!(ctrl, Control::Next) {
+                    term = Some(ctrl);
+                    break;
+                }
+            }
+        } else if let Some(p) = path
+            && let Ok(file) = std::fs::File::open(p)
+        {
+            let mut reader = std::io::BufReader::with_capacity(65_536, file);
+            let mut buf = String::new();
+            loop {
+                buf.clear();
+                match reader.read_line(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        let trimmed = buf.trim_end_matches(['\r', '\n']);
+                        let ctrl = self.feed_stream_consumer(Value::Text(trimmed.to_owned()));
+                        if !matches!(ctrl, Control::Next) {
+                            term = Some(ctrl);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        let consumer = self.stream_consumer.take();
+        self.stream_consumer = prev;
+        match term {
+            None | Some(Control::StopGenerator) => Ok(consumer.map_or_else(Vec::new, |c| c.out)),
+            Some(other) => Err(other),
+        }
+    }
+
+    fn drive_file_chunks_stream(
+        &mut self,
+        path: Option<&std::path::Path>,
+        virtual_content: Option<&str>,
+        chunk_bytes: usize,
+        stages: Vec<StreamStage>,
+        limit: Option<usize>,
+        for_loop: Option<(Pattern, Block, usize)>,
+    ) -> Result<Vec<Value>, Control> {
+        use std::io::BufRead;
+        if limit == Some(0) {
+            return Ok(Vec::new());
+        }
+        let prev = self.stream_consumer.replace(StreamConsumer {
+            stages,
+            limit,
+            out: Vec::new(),
+            for_loop,
+        });
+        let mut term: Option<Control> = None;
+        let mut acc = String::with_capacity(chunk_bytes.min(262_144));
+        if let Some(raw) = virtual_content {
+            for line in raw.split_inclusive('\n') {
+                if !acc.is_empty() && acc.len() + line.len() > chunk_bytes {
+                    let chunk = std::mem::take(&mut acc);
+                    let ctrl = self.feed_stream_consumer(Value::Text(chunk));
+                    if !matches!(ctrl, Control::Next) {
+                        term = Some(ctrl);
+                        break;
+                    }
+                }
+                acc.push_str(line);
+            }
+            if term.is_none() && !acc.is_empty() {
+                let ctrl = self.feed_stream_consumer(Value::Text(std::mem::take(&mut acc)));
+                if !matches!(ctrl, Control::Next) {
+                    term = Some(ctrl);
+                }
+            }
+        } else if let Some(p) = path
+            && let Ok(file) = std::fs::File::open(p)
+        {
+            let mut reader = std::io::BufReader::with_capacity(65_536, file);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if !acc.is_empty() && acc.len() + line.len() > chunk_bytes {
+                            let chunk = std::mem::take(&mut acc);
+                            let ctrl = self.feed_stream_consumer(Value::Text(chunk));
+                            if !matches!(ctrl, Control::Next) {
+                                term = Some(ctrl);
+                                break;
+                            }
+                        }
+                        acc.push_str(&line);
+                    }
+                }
+            }
+            if term.is_none() && !acc.is_empty() {
+                let ctrl = self.feed_stream_consumer(Value::Text(std::mem::take(&mut acc)));
+                if !matches!(ctrl, Control::Next) {
+                    term = Some(ctrl);
+                }
+            }
+        }
+        let consumer = self.stream_consumer.take();
+        self.stream_consumer = prev;
+        match term {
+            None | Some(Control::StopGenerator) => Ok(consumer.map_or_else(Vec::new, |c| c.out)),
+            Some(other) => Err(other),
         }
     }
 

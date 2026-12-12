@@ -56,42 +56,7 @@ fn emit_type_check_as(
 ) -> String {
     let res = em.fresh("tcv");
     if tc.base == "record" {
-        let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_parse_json({iv});");
-        let _ = writeln!(out, "{pad}if ({res}.tag != PV_ERR) {{");
-        let ip = format!("{pad}    ");
-        for f in &tc.fields {
-            let fv = em.fresh("fv");
-            let fname = escape_c_str(&f.name);
-            let _ = writeln!(out, "{ip}if ({res}.tag != PV_ERR) {{");
-            let _ = writeln!(
-                out,
-                "{ip}    prpl_val_t {fv} = pv_rec_get_field({res}, \"{fname}\");"
-            );
-            if matches!(f.base.as_str(), "int" | "float" | "text" | "bool") {
-                let _ = writeln!(
-                    out,
-                    "{ip}    {fv} = pv_as_cast({fv}, \"{}\");",
-                    escape_c_str(&f.base)
-                );
-            }
-            if let Some((lo, hi, ref msg)) = f.limits {
-                emit_limits_check_stmt(
-                    out,
-                    &format!("{ip}    "),
-                    &fv,
-                    lo,
-                    hi,
-                    msg.as_deref(),
-                    &f.name,
-                );
-            }
-            let _ = writeln!(
-                out,
-                "{ip}    if ({fv}.tag == PV_ERR) {{ {res} = {fv}; }} else if ({res}.tag == PV_REC && {res}.as.rec) {{ pv_rec_set_mut({res}.as.rec, \"{fname}\", {fv}); }}"
-            );
-            let _ = writeln!(out, "{ip}}}");
-        }
-        let _ = writeln!(out, "{pad}}}");
+        emit_record_type_check(em, out, pad, iv, &res, tc);
     } else {
         let _ = writeln!(
             out,
@@ -128,6 +93,71 @@ fn emit_type_check_as(
         let _ = writeln!(out, "{pad}}}");
     }
     res
+}
+
+fn emit_record_type_check(
+    em: &mut ValEmitter<'_>,
+    out: &mut String,
+    pad: &str,
+    iv: &str,
+    res: &str,
+    tc: &PirTypeCheck,
+) {
+    if tc.fields.is_empty() {
+        let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_parse_json({iv});");
+    } else {
+        let jf = em.fresh("jf");
+        let fnames: Vec<String> = tc
+            .fields
+            .iter()
+            .map(|f| format!("\"{}\"", escape_c_str(&f.name)))
+            .collect();
+        let nf = fnames.len();
+        let _ = writeln!(
+            out,
+            "{pad}static const char *const {jf}[{nf}] = {{ {} }};",
+            fnames.join(", ")
+        );
+        let _ = writeln!(
+            out,
+            "{pad}prpl_val_t {res} = pv_json_extract_fields({iv}, {nf}, {jf});"
+        );
+    }
+    let _ = writeln!(out, "{pad}if ({res}.tag != PV_ERR) {{");
+    let ip = format!("{pad}    ");
+    for f in &tc.fields {
+        let fv = em.fresh("fv");
+        let fname = escape_c_str(&f.name);
+        let _ = writeln!(out, "{ip}if ({res}.tag != PV_ERR) {{");
+        let _ = writeln!(
+            out,
+            "{ip}    prpl_val_t {fv} = pv_rec_get_field({res}, \"{fname}\");"
+        );
+        if matches!(f.base.as_str(), "int" | "float" | "text" | "bool") {
+            let _ = writeln!(
+                out,
+                "{ip}    {fv} = pv_as_cast({fv}, \"{}\");",
+                escape_c_str(&f.base)
+            );
+        }
+        if let Some((lo, hi, ref msg)) = f.limits {
+            emit_limits_check_stmt(
+                out,
+                &format!("{ip}    "),
+                &fv,
+                lo,
+                hi,
+                msg.as_deref(),
+                &f.name,
+            );
+        }
+        let _ = writeln!(
+            out,
+            "{ip}    if ({fv}.tag == PV_ERR) {{ {res} = {fv}; }} else if ({res}.tag == PV_REC && {res}.as.rec) {{ pv_rec_set_mut({res}.as.rec, \"{fname}\", {fv}); }}"
+        );
+        let _ = writeln!(out, "{ip}}}");
+    }
+    let _ = writeln!(out, "{pad}}}");
 }
 
 fn emit_limits_check_stmt(

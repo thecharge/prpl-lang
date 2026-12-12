@@ -824,7 +824,8 @@ impl<'a> Checker<'a> {
             return match name.as_str() {
                 "print" | "assert" => Ty::Void,
                 "read" => Ty::Data,
-                "len" | "div" | "int" => Ty::Int,
+                "read_lines" | "read_chunks" => Ty::List(Box::new(Ty::Text)),
+                "len" | "byte_len" | "div" | "int" | "now_ms" | "now_ns" => Ty::Int,
                 "float" => Ty::Float,
                 other => self
                     .result

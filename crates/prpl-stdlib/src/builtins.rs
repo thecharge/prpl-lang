@@ -118,6 +118,22 @@ pub const BUILTINS: &[BuiltinSpec] = &[
         may_wait: true,
     },
     BuiltinSpec {
+        name: "read_lines",
+        signature: "fn(path: text): stream<text> or IoError",
+        taint: TaintRole::Source,
+        capability: Some("fs:read"),
+        targets: TargetSupport::HOSTED,
+        may_wait: true,
+    },
+    BuiltinSpec {
+        name: "read_chunks",
+        signature: "fn(path: text, chunk_bytes: int): stream<text> or IoError",
+        taint: TaintRole::Source,
+        capability: Some("fs:read"),
+        targets: TargetSupport::HOSTED,
+        may_wait: true,
+    },
+    BuiltinSpec {
         name: "write",
         signature: "fn(path: text, content: text): void or IoError",
         taint: TaintRole::Sink,
@@ -383,6 +399,14 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "now_ms",
+        signature: "fn(): int",
+        taint: TaintRole::Neutral,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        may_wait: false,
+    },
+    BuiltinSpec {
+        name: "now_ns",
         signature: "fn(): int",
         taint: TaintRole::Neutral,
         capability: None,

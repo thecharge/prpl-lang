@@ -80,31 +80,187 @@ static void pv_json_skip_ws(const char **p) {
     while (**p == ' ' || **p == '\t' || **p == '\n' || **p == '\r') (*p)++;
 }
 
-static prpl_val_t pv_json_parse_val(const char **p);
-
 static char *pv_json_parse_str(const char **p) {
     if (**p != '"') return NULL;
     (*p)++;
-    prpl_sbuf_t sb = { NULL, 0, 0 };
-    while (**p && **p != '"') {
-        if (**p == '\\' && (*p)[1]) {
-            (*p)++;
-            char c = **p;
-            if (c == 'n') c = '\n';
-            else if (c == 't') c = '\t';
-            else if (c == 'r') c = '\r';
-            sb_append_n(&sb, &c, 1);
-            (*p)++;
+    const char *start = *p;
+    const char *scan = start;
+    bool has_esc = false;
+    while (*scan && *scan != '"') {
+        if (*scan == '\\') {
+            has_esc = true;
+            scan++;
+            if (*scan) scan++;
         } else {
-            sb_append_n(&sb, *p, 1);
-            (*p)++;
+            scan++;
         }
     }
-    if (**p == '"') (*p)++;
-    return sb.data ? sb.data : prpl_rt_strdup("");
+    size_t raw_len = (size_t)(scan - start);
+    if (*scan == '"') *p = scan + 1;
+    else *p = scan;
+    char *out = (char *)prpl_rt_alloc(raw_len + 1u);
+    if (!has_esc) {
+        if (raw_len > 0u) memcpy(out, start, raw_len);
+        out[raw_len] = '\0';
+        return out;
+    }
+    size_t w = 0u;
+    const char *q = start;
+    while (q < scan) {
+        if (*q == '\\' && (q + 1) < scan) {
+            q++;
+            char c = *q++;
+            if (c == 'n') out[w++] = '\n';
+            else if (c == 't') out[w++] = '\t';
+            else if (c == 'r') out[w++] = '\r';
+            else if (c == 'b') out[w++] = '\b';
+            else if (c == 'f') out[w++] = '\f';
+            else out[w++] = c;
+        } else {
+            out[w++] = *q++;
+        }
+    }
+    out[w] = '\0';
+    return out;
 }
 
 #define PRPL_JSON_MAX_DEPTH 128
+
+static bool pv_json_skip_str(const char **p) {
+    if (**p != '"') return false;
+    (*p)++;
+    while (**p && **p != '"') {
+        if (**p == '\\' && (*p)[1]) (*p) += 2;
+        else (*p)++;
+    }
+    if (**p != '"') return false;
+    (*p)++;
+    return true;
+}
+
+static bool pv_json_skip_val(const char **p, int depth) {
+    if (depth > PRPL_JSON_MAX_DEPTH) return false;
+    pv_json_skip_ws(p);
+    char ch = **p;
+    if (ch == '"') return pv_json_skip_str(p);
+    if (ch == '{') {
+        (*p)++;
+        pv_json_skip_ws(p);
+        if (**p == '}') { (*p)++; return true; }
+        while (**p) {
+            pv_json_skip_ws(p);
+            if (!pv_json_skip_str(p)) return false;
+            pv_json_skip_ws(p);
+            if (**p != ':') return false;
+            (*p)++;
+            if (!pv_json_skip_val(p, depth + 1)) return false;
+            pv_json_skip_ws(p);
+            if (**p == ',') { (*p)++; continue; }
+            if (**p == '}') { (*p)++; return true; }
+            return false;
+        }
+        return false;
+    }
+    if (ch == '[') {
+        (*p)++;
+        pv_json_skip_ws(p);
+        if (**p == ']') { (*p)++; return true; }
+        while (**p) {
+            if (!pv_json_skip_val(p, depth + 1)) return false;
+            pv_json_skip_ws(p);
+            if (**p == ',') { (*p)++; continue; }
+            if (**p == ']') { (*p)++; return true; }
+            return false;
+        }
+        return false;
+    }
+    if (strncmp(*p, "true", 4) == 0) { *p += 4; return true; }
+    if (strncmp(*p, "false", 5) == 0) { *p += 5; return true; }
+    if (strncmp(*p, "null", 4) == 0) { *p += 4; return true; }
+    if (ch == '-' || (ch >= '0' && ch <= '9')) {
+        if (**p == '-') (*p)++;
+        if (**p < '0' || **p > '9') return false;
+        while (**p >= '0' && **p <= '9') (*p)++;
+        if (**p == '.') {
+            (*p)++;
+            while (**p >= '0' && **p <= '9') (*p)++;
+        }
+        if (**p == 'e' || **p == 'E') {
+            (*p)++;
+            if (**p == '+' || **p == '-') (*p)++;
+            while (**p >= '0' && **p <= '9') (*p)++;
+        }
+        return true;
+    }
+    return false;
+}
+
+static prpl_val_t pv_json_parse_val_depth(const char **p, int depth);
+
+/* Single-pass zero-DOM JSON schema projection parser (`Task 16.2`):
+ * scans a JSON object once, compares raw key slices against `names[0..nfields]`,
+ * parses ONLY requested schema fields, and skips unreferenced fields with zero allocations. */
+static prpl_val_t pv_json_extract_fields(prpl_val_t v, int nfields, const char *const *names) {
+    if (v.tag == PV_ERR) return v;
+    if (v.tag == PV_REC) return v;
+    if (v.tag != PV_TEXT || !v.as.s) return pv_err("ValidationError", "expected json text");
+    const char *p = v.as.s;
+    pv_json_skip_ws(&p);
+    if (*p != '{') return pv_err("ValidationError", "expected json object");
+    p++;
+    prpl_val_t rec = pv_rec_new();
+    pv_json_skip_ws(&p);
+    if (*p == '}') return rec;
+    while (*p) {
+        pv_json_skip_ws(&p);
+        if (*p != '"') return pv_err("ValidationError", "invalid json key");
+        const char *kstart = p + 1;
+        const char *kscan = kstart;
+        bool k_esc = false;
+        while (*kscan && *kscan != '"') {
+            if (*kscan == '\\' && kscan[1]) { k_esc = true; kscan += 2; }
+            else kscan++;
+        }
+        if (*kscan != '"') return pv_err("ValidationError", "unterminated json key");
+        size_t klen = (size_t)(kscan - kstart);
+        int match_idx = -1;
+        if (!k_esc) {
+            for (int i = 0; i < nfields; ++i) {
+                if (strlen(names[i]) == klen && memcmp(names[i], kstart, klen) == 0) {
+                    match_idx = i;
+                    break;
+                }
+            }
+            p = kscan + 1;
+        } else {
+            char *kdec = pv_json_parse_str(&p);
+            if (!kdec) return pv_err("ValidationError", "invalid json key");
+            for (int i = 0; i < nfields; ++i) {
+                if (strcmp(names[i], kdec) == 0) {
+                    match_idx = i;
+                    break;
+                }
+            }
+        }
+        pv_json_skip_ws(&p);
+        if (*p != ':') return pv_err("ValidationError", "expected ':'");
+        p++;
+        if (match_idx >= 0) {
+            prpl_val_t fv = pv_json_parse_val_depth(&p, 1);
+            if (fv.tag == PV_ERR) return fv;
+            pv_rec_set_mut(rec.as.rec, names[match_idx], fv);
+        } else {
+            if (!pv_json_skip_val(&p, 1)) {
+                return pv_err("ValidationError", "invalid json value");
+            }
+        }
+        pv_json_skip_ws(&p);
+        if (*p == ',') { p++; continue; }
+        if (*p == '}') { p++; return rec; }
+        return pv_err("ValidationError", "expected '}'");
+    }
+    return pv_err("ValidationError", "unterminated json object");
+}
 
 static prpl_val_t pv_json_parse_val_depth(const char **p, int depth) {
     if (depth > PRPL_JSON_MAX_DEPTH) {
@@ -627,6 +783,31 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
 #endif
         return pv_null();
     }
+    return pv_null();
+}
+
+static int64_t pv_process_rss_bytes(void) {
+#if defined(__linux__) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    FILE *fp = fopen("/proc/self/statm", "rb");
+    if (fp) {
+        long long total_pg = 0, rss_pg = 0;
+        int got = fscanf(fp, "%lld %lld", &total_pg, &rss_pg);
+        fclose(fp);
+        if (got == 2 && rss_pg >= 0) {
+            long psz = sysconf(_SC_PAGESIZE);
+            return (int64_t)rss_pg * (int64_t)(psz > 0 ? psz : 4096L);
+        }
+    }
+#endif
+    return g_prpl_mem ? g_prpl_mem->used : 0;
+}
+
+static prpl_val_t pv_std_mem(const char *method, int argc, const prpl_val_t *argv) {
+    (void)argc;
+    (void)argv;
+    if (strcmp(method, "rss_bytes") == 0) return pv_int(pv_process_rss_bytes());
+    if (strcmp(method, "used") == 0) return pv_int(g_prpl_mem ? g_prpl_mem->used : 0);
+    if (strcmp(method, "peak") == 0) return pv_int(pv_process_rss_bytes());
     return pv_null();
 }
 

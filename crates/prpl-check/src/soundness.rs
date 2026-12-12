@@ -1450,6 +1450,9 @@ impl<'a> SoundnessCtx<'a> {
                             "MemoryError".to_owned(),
                         );
                     }
+                    ("mem", "used" | "peak" | "rss_bytes") => {
+                        return SoundTy::Int(None, None);
+                    }
                     _ => {}
                 }
             }
@@ -1471,6 +1474,12 @@ impl<'a> SoundnessCtx<'a> {
         }
         if name == "read" {
             return SoundTy::Data;
+        }
+        if name == "read_lines" || name == "read_chunks" {
+            return SoundTy::List(Box::new(SoundTy::Text));
+        }
+        if name == "now_ms" || name == "now_ns" {
+            return SoundTy::Int(None, None);
         }
         if name == "matmul"
             && let (Some(SoundTy::Array(el, sa)), Some(SoundTy::Array(_, sb))) =
@@ -1848,7 +1857,10 @@ fn std_module_has_member(module: &str, member: &str) -> bool {
             "get" | "post" | "put" | "delete" | "request" | "HttpError" | "Response"
         ),
         "db" => matches!(member, "query" | "query_with" | "exec" | "DbError"),
-        "mem" => matches!(member, "limit" | "used" | "peak" | "MemoryError"),
+        "mem" => matches!(
+            member,
+            "limit" | "used" | "peak" | "rss_bytes" | "MemoryError"
+        ),
         "board" => matches!(
             member,
             "open" | "get" | "put" | "get_or_make" | "delete" | "keys" | "len" | "Board"

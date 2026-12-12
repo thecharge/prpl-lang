@@ -1522,7 +1522,7 @@ pub fn callee_dotted_name(callee: &Expr) -> Option<String> {
 fn is_taint_source(name: &str) -> bool {
     matches!(
         name,
-        "http.get" | "http.post" | "read" | "read_line" | "read_lines" | "env"
+        "http.get" | "http.post" | "read" | "read_line" | "read_lines" | "read_chunks" | "env"
     )
 }
 
@@ -1585,7 +1585,7 @@ fn has_weak_crypto_arg(name: &str, args: &[(bool, Expr)]) -> bool {
 fn is_io_or_wait_call(name: &str) -> bool {
     matches!(
         name,
-        "print" | "read" | "write" | "sleep" | "open" | "create"
+        "print" | "read" | "read_lines" | "read_chunks" | "write" | "sleep" | "open" | "create"
     ) || name.starts_with("http.")
         || name.starts_with("db.")
         || name.starts_with("fs.")

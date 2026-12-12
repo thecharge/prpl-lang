@@ -946,14 +946,19 @@ impl<'a> ValEmitter<'a> {
             out,
             "{pad}    int64_t {snap} = g_prpl_mem ? g_prpl_mem->used : 0;"
         );
-        let _ = writeln!(
-            out,
-            "{pad}    while (pv_stream_next({col}.as.stream, &{sit})) {{"
-        );
         if release_temp {
             let _ = writeln!(
                 out,
-                "{pad}        prpl_arena_mark_t {smark} = prpl_arena_save();"
+                "{pad}    prpl_arena_mark_t {smark} = prpl_arena_save();"
+            );
+            let _ = writeln!(
+                out,
+                "{pad}    while ((prpl_arena_rewind({smark}), pv_stream_next({col}.as.stream, &{sit}))) {{"
+            );
+        } else {
+            let _ = writeln!(
+                out,
+                "{pad}    while (pv_stream_next({col}.as.stream, &{sit})) {{"
             );
         }
         self.local_vars.push(BTreeSet::new());
@@ -966,14 +971,15 @@ impl<'a> ValEmitter<'a> {
         }
         self.emit_block(out, body, indent + 2, in_fn);
         self.local_vars.pop();
-        if release_temp {
-            let _ = writeln!(out, "{pad}        prpl_arena_rewind({smark});");
-        }
         let _ = writeln!(
             out,
             "{pad}        if (g_prpl_mem && g_prpl_mem->used > {snap}) pv_mem_release(g_prpl_mem->used - {snap});"
         );
-        let _ = writeln!(out, "{pad}    }}\n{pad}}}");
+        let _ = writeln!(out, "{pad}    }}");
+        if release_temp {
+            let _ = writeln!(out, "{pad}    prpl_arena_rewind({smark});");
+        }
+        let _ = writeln!(out, "{pad}}}");
     }
 
     fn emit_let(&mut self, out: &mut String, pad: &str, name: &str, ty: &Ty, value: &PirExpr) {
@@ -1674,6 +1680,7 @@ impl<'a> ValEmitter<'a> {
                     | "stats"
                     | "json"
                     | "csv"
+                    | "mem"
             ) {
                 if !is_known_std_method(mname, method) {
                     self.errors
@@ -1693,6 +1700,7 @@ impl<'a> ValEmitter<'a> {
                     "stats" => format!("pv_std_stats(\"{em}\", {an}, {av})"),
                     "json" => format!("pv_std_json(\"{em}\", {an}, {av})"),
                     "csv" => format!("pv_std_csv(\"{em}\", {an}, {av})"),
+                    "mem" => format!("pv_std_mem(\"{em}\", {an}, {av})"),
                     _ => format!("pv_std_testing(\"{em}\", {an}, {av})"),
                 };
             }
@@ -2305,6 +2313,10 @@ fn is_known_c11_builtin(name: &str) -> bool {
             | "crc32"
             | "matmul"
             | "read"
+            | "read_lines"
+            | "read_chunks"
+            | "now_ns"
+            | "now_ms"
             | "write"
             | "env"
             | "any"
@@ -2342,6 +2354,7 @@ fn is_known_std_method(module: &str, method: &str) -> bool {
         "stats" => matches!(method, "mean" | "median" | "variance" | "stddev"),
         "json" => matches!(method, "parse" | "format"),
         "csv" => matches!(method, "parse"),
+        "mem" => matches!(method, "rss_bytes" | "used" | "peak"),
         _ => false,
     }
 }

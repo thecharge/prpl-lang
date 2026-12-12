@@ -380,7 +380,11 @@ impl LowerCtx<'_> {
         } else {
             type_expr_name(core)
         };
-        if check.is_some() || limits.is_some() || fields.iter().any(|f| f.limits.is_some()) {
+        if base == "record"
+            || check.is_some()
+            || limits.is_some()
+            || fields.iter().any(|f| f.limits.is_some())
+        {
             Some(PirTypeCheck {
                 base,
                 type_params,
@@ -1238,10 +1242,11 @@ impl LowerCtx<'_> {
     fn infer_call_ret_ty(&self, name: &str) -> Ty {
         match name {
             "print" | "assert" | "sleep" | "write" | "write_csv" => Ty::Void,
-            "div" | "int" | "len" | "byte_len" => Ty::Int,
+            "div" | "int" | "len" | "byte_len" | "now_ms" | "now_ns" => Ty::Int,
             "float" | "sqrt" | "pow" => Ty::Float,
             "text" | "env" => Ty::Text,
             "read" => Ty::Data,
+            "read_lines" | "read_chunks" => Ty::List(Box::new(Ty::Text)),
             other => self
                 .checked
                 .functions
@@ -1257,7 +1262,7 @@ fn infer_method_ret_ty(receiver: &Expr, method: &str) -> Ty {
             ("http" | "db" | "fs", _) | ("json" | "csv", "parse" | "read") => return Ty::Data,
             ("text" | "json" | "csv", "stringify" | "write" | "join" | "trim") => return Ty::Text,
             ("math" | "stats", _) => return Ty::Float,
-            ("bits", _) => return Ty::Int,
+            ("bits", _) | ("mem", "used" | "peak" | "rss_bytes") => return Ty::Int,
             _ => {}
         }
     }

@@ -43,6 +43,22 @@ pub enum StreamOp {
         /// Maximum items to pull.
         limit: usize,
     },
+    /// Lazy streaming file-lines source (`read_lines(path)`).
+    FileLines {
+        /// Filesystem path (when not reading from `virtual_fs`).
+        path: Option<std::path::PathBuf>,
+        /// In-memory content when backed by `virtual_fs`.
+        virtual_content: Option<String>,
+    },
+    /// Lazy line-aligned streaming file-chunks source (`read_chunks(path, chunk_bytes)`).
+    FileChunks {
+        /// Filesystem path (when not reading from `virtual_fs`).
+        path: Option<std::path::PathBuf>,
+        /// In-memory content when backed by `virtual_fs`.
+        virtual_content: Option<String>,
+        /// Maximum chunk byte target.
+        chunk_bytes: usize,
+    },
 }
 
 /// Runtime PRPL value in the Tier-0 reference VM.

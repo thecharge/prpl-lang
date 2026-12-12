@@ -220,6 +220,13 @@ impl Vm<'_> {
             ("probe", "bytes") => Ok(Some(Value::Int(
                 i64::try_from(self.probe.bytes).unwrap_or(i64::MAX),
             ))),
+            ("mem", "used") => Ok(Some(Value::Int(
+                i64::try_from(self.live_bytes).unwrap_or(i64::MAX),
+            ))),
+            ("mem", "peak") => Ok(Some(Value::Int(
+                i64::try_from(self.peak_bytes).unwrap_or(i64::MAX),
+            ))),
+            ("mem", "rss_bytes") => Ok(Some(Value::Int(read_process_rss_bytes(self.peak_bytes)))),
             _ => Ok(None),
         }
     }
@@ -350,6 +357,10 @@ impl Vm<'_> {
                 Some(Value::Err { .. })
             )))),
             "read" => self.eval_read_builtin(args, line).map(Some),
+            "read_lines" => self.eval_read_lines_builtin(args, line).map(Some),
+            "read_chunks" => self.eval_read_chunks_builtin(args, line).map(Some),
+            "now_ms" => Ok(Some(Value::Int(monotonic_now_ns() / 1_000_000))),
+            "now_ns" => Ok(Some(Value::Int(monotonic_now_ns()))),
             "write" => self.eval_write_builtin(args, line).map(Some),
             "write_csv" => self.eval_write_csv_builtin(args, line).map(Some),
             "sleep" => {
@@ -376,6 +387,88 @@ impl Vm<'_> {
             "matmul" => eval_matmul(args, line).map(Some),
             "crc32" => Ok(Some(eval_crc32(args))),
             _ => Ok(None),
+        }
+    }
+
+    fn resolve_read_target(&self, rel: &str, line: usize) -> Result<ReadTarget, Control> {
+        if self.cfg.forbid_io {
+            let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
+            return Err(Control::Fault(VmFault::new(
+                "F007",
+                line,
+                format!(
+                    "E043: the unit test \"{tname}\" uses the file system. Mark it @integration or @e2e, or use testing.mock."
+                ),
+            )));
+        }
+        let norm = rel.strip_prefix("./").unwrap_or(rel);
+        if let Some(raw) = self
+            .virtual_fs
+            .get(rel)
+            .or_else(|| self.virtual_fs.get(norm))
+            .cloned()
+        {
+            return Ok(ReadTarget::Virtual(raw));
+        }
+        let full = if self.cfg.sandbox_fs {
+            match resolve_sandbox_path(&self.cfg.base_dir, rel) {
+                Ok(p) => p,
+                Err(msg) => {
+                    return Ok(ReadTarget::IoErr(Value::Err {
+                        kind: "IoError".to_owned(),
+                        message: msg,
+                        fields: BTreeMap::new(),
+                    }));
+                }
+            }
+        } else if Path::new(rel).is_absolute() {
+            Path::new(rel).to_path_buf()
+        } else {
+            self.cfg.base_dir.join(rel)
+        };
+        if !full.is_file() {
+            return Ok(ReadTarget::IoErr(Value::Err {
+                kind: "IoError".to_owned(),
+                message: format!("cannot read {rel}"),
+                fields: BTreeMap::new(),
+            }));
+        }
+        Ok(ReadTarget::Path(full))
+    }
+
+    fn eval_read_lines_builtin(&self, args: &[Value], line: usize) -> Result<Value, Control> {
+        let rel = show_value(args.first().unwrap_or(&Value::Void));
+        match self.resolve_read_target(&rel, line)? {
+            ReadTarget::Path(p) => Ok(Value::Stream(Box::new(StreamOp::FileLines {
+                path: Some(p),
+                virtual_content: None,
+            }))),
+            ReadTarget::Virtual(raw) => Ok(Value::Stream(Box::new(StreamOp::FileLines {
+                path: None,
+                virtual_content: Some(raw),
+            }))),
+            ReadTarget::IoErr(io_err) => Ok(io_err),
+        }
+    }
+
+    fn eval_read_chunks_builtin(&self, args: &[Value], line: usize) -> Result<Value, Control> {
+        let rel = show_value(args.first().unwrap_or(&Value::Void));
+        let req = as_i64(args.get(1));
+        let chunk_bytes = usize::try_from(if req > 0 { req } else { 262_144 })
+            .unwrap_or(262_144)
+            .clamp(1024, 4 * 1024 * 1024);
+        match self.resolve_read_target(&rel, line)? {
+            ReadTarget::Path(p) => Ok(Value::Stream(Box::new(StreamOp::FileChunks {
+                path: Some(p),
+                virtual_content: None,
+                chunk_bytes,
+            }))),
+            ReadTarget::Virtual(raw) => Ok(Value::Stream(Box::new(StreamOp::FileChunks {
+                path: None,
+                virtual_content: Some(raw),
+                chunk_bytes,
+            }))),
+            ReadTarget::IoErr(io_err) => Ok(io_err),
         }
     }
 
@@ -1143,4 +1236,40 @@ fn resolve_sandbox_path(base_dir: &Path, rel: &str) -> Result<std::path::PathBuf
         }
     }
     Ok(candidate)
+}
+
+enum ReadTarget {
+    Path(std::path::PathBuf),
+    Virtual(String),
+    IoErr(Value),
+}
+
+fn monotonic_now_ns() -> i64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::sync::OnceLock;
+        use std::time::Instant;
+        static START: OnceLock<Instant> = OnceLock::new();
+        let elapsed = START.get_or_init(Instant::now).elapsed().as_nanos();
+        i64::try_from(elapsed).unwrap_or(i64::MAX)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        0
+    }
+}
+
+fn read_process_rss_bytes(fallback_peak: u64) -> i64 {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(statm) = fs::read_to_string("/proc/self/statm")
+            && let Some(res_pages) = statm
+                .split_whitespace()
+                .nth(1)
+                .and_then(|s| s.parse::<u64>().ok())
+        {
+            return i64::try_from(res_pages.saturating_mul(4096)).unwrap_or(i64::MAX);
+        }
+    }
+    i64::try_from(fallback_peak).unwrap_or(i64::MAX)
 }
