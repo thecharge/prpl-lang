@@ -1,0 +1,478 @@
+//! Real Cranelift (`cranelift-codegen` + `cranelift-frontend` + `cranelift-object`)
+//! SSA IR lowering and native host machine-code compiler (`Task 11.4`, `R-BLD-7`).
+//!
+//! Zero `unsafe` code (`#![forbid(unsafe_code)]`): compiles verified PIR functions into
+//! verified Cranelift CLIF IR and native x86-64/ARM64 ELF object files (`ObjectModule`).
+
+use cranelift_codegen::ir::condcodes::IntCC;
+use cranelift_codegen::ir::{AbiParam, InstBuilder, TrapCode, Value, types};
+use cranelift_codegen::settings::{self, Configurable};
+use cranelift_codegen::verify_function;
+use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
+use cranelift_module::{FuncId, Linkage, Module};
+use cranelift_object::{ObjectBuilder, ObjectModule};
+use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt, pir_verify};
+use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
+use std::collections::BTreeMap;
+
+/// Artifact produced by compiling one or more PIR functions via Cranelift.
+#[derive(Debug, Clone)]
+pub struct CompiledCraneliftArtifact {
+    /// Verified Cranelift CLIF IR text for every compiled function.
+    pub clif_ir: String,
+    /// Names of functions compiled to native machine code.
+    pub compiled_functions: Vec<String>,
+    /// Native ELF/Mach-O/COFF relocatable object bytes emitted by Cranelift.
+    pub object_bytes: Vec<u8>,
+}
+
+/// Compile all numeric/integer PIR functions in `module` to real native host
+/// machine code via Cranelift (`ObjectModule`), verifying every CLIF function.
+pub fn compile_module_with_cranelift(
+    module: &PirModule,
+) -> Result<CompiledCraneliftArtifact, String> {
+    pir_verify(module)?;
+    compile_fns_with_cranelift(&module.functions)
+}
+
+fn compile_fns_with_cranelift(functions: &[PirFn]) -> Result<CompiledCraneliftArtifact, String> {
+    let mut flag_builder = settings::builder();
+    flag_builder
+        .set("opt_level", "speed")
+        .map_err(|e| format!("cranelift flag: {e}"))?;
+    let isa_builder =
+        cranelift_native::builder().map_err(|e| format!("cranelift host isa: {e}"))?;
+    let isa = isa_builder
+        .finish(settings::Flags::new(flag_builder))
+        .map_err(|e| format!("cranelift isa finish: {e}"))?;
+
+    let obj_builder = ObjectBuilder::new(
+        isa,
+        "prpl_cranelift_jit",
+        cranelift_module::default_libcall_names(),
+    )
+    .map_err(|e| format!("cranelift object builder: {e}"))?;
+    let mut obj_mod = ObjectModule::new(obj_builder);
+
+    let mut func_ids: BTreeMap<String, FuncId> = BTreeMap::new();
+    let eligible: Vec<&PirFn> = functions
+        .iter()
+        .filter(|f| is_cranelift_eligible(f))
+        .collect();
+
+    for f in &eligible {
+        let mut sig = obj_mod.make_signature();
+        for _ in &f.params {
+            sig.params.push(AbiParam::new(types::I64));
+        }
+        sig.returns.push(AbiParam::new(types::I64));
+        let id = obj_mod
+            .declare_function(&format!("prpl_jit_{}", f.name), Linkage::Export, &sig)
+            .map_err(|e| format!("declare {}: {e}", f.name))?;
+        func_ids.insert(f.name.clone(), id);
+    }
+
+    let mut clif_ir = String::new();
+    let mut compiled_functions = Vec::new();
+    let mut fb_ctx = FunctionBuilderContext::new();
+    let mut ctx = obj_mod.make_context();
+
+    for f in &eligible {
+        let id = func_ids[&f.name];
+        ctx.func.signature = obj_mod
+            .declarations()
+            .get_function_decl(id)
+            .signature
+            .clone();
+        lower_fn_to_clif(&mut obj_mod, &mut ctx, &mut fb_ctx, f, &func_ids)?;
+        verify_function(&ctx.func, obj_mod.isa())
+            .map_err(|e| format!("cranelift verify {}: {e}", f.name))?;
+        clif_ir.push_str(&ctx.func.display().to_string());
+        clif_ir.push('\n');
+        obj_mod
+            .define_function(id, &mut ctx)
+            .map_err(|e| format!("define {}: {e}", f.name))?;
+        obj_mod.clear_context(&mut ctx);
+        compiled_functions.push(f.name.clone());
+    }
+
+    let product = obj_mod.finish();
+    let object_bytes = product
+        .emit()
+        .map_err(|e| format!("emit cranelift object: {e}"))?;
+    Ok(CompiledCraneliftArtifact {
+        clif_ir,
+        compiled_functions,
+        object_bytes,
+    })
+}
+
+/// Compile a single hot PIR function to verified CLIF IR + native ELF object bytes.
+pub fn compile_single_fn_with_cranelift(
+    func: &PirFn,
+    peers: &[PirFn],
+) -> Result<CompiledCraneliftArtifact, String> {
+    let mut batch = vec![func.clone()];
+    for peer in peers {
+        if peer.name != func.name && is_cranelift_eligible(peer) {
+            batch.push(peer.clone());
+        }
+    }
+    compile_fns_with_cranelift(&batch)
+}
+
+/// Returns whether a PIR function uses pure integer/control-flow forms lowerable to Cranelift SSA.
+pub fn is_cranelift_eligible(f: &PirFn) -> bool {
+    !f.is_generator && f.body.iter().all(stmt_eligible)
+}
+
+fn stmt_eligible(s: &PirStmt) -> bool {
+    match s {
+        PirStmt::Let { value, .. }
+        | PirStmt::Assign { value, .. }
+        | PirStmt::Expr(value)
+        | PirStmt::Return(Some(value)) => expr_eligible(value),
+        PirStmt::Return(None) => true,
+        PirStmt::If {
+            cond,
+            then_body,
+            else_body,
+        } => {
+            expr_eligible(cond)
+                && then_body.iter().all(stmt_eligible)
+                && else_body.iter().all(stmt_eligible)
+        }
+        PirStmt::ForRange {
+            start, end, body, ..
+        } => expr_eligible(start) && expr_eligible(end) && body.iter().all(stmt_eligible),
+        PirStmt::While { cond, body } => expr_eligible(cond) && body.iter().all(stmt_eligible),
+        _ => false,
+    }
+}
+
+fn expr_eligible(e: &PirExpr) -> bool {
+    match e {
+        PirExpr::Int(_) | PirExpr::Bool(_) | PirExpr::Var(_, _) => true,
+        PirExpr::Unary { expr, .. } => expr_eligible(expr),
+        PirExpr::Binary {
+            op, left, right, ..
+        } => !matches!(op, BinOp::Pow) && expr_eligible(left) && expr_eligible(right),
+        PirExpr::Call { args, .. } => args.iter().all(expr_eligible),
+        _ => false,
+    }
+}
+
+struct ClifLowerer<'a, 'b> {
+    obj_mod: &'a mut ObjectModule,
+    builder: FunctionBuilder<'b>,
+    vars: BTreeMap<String, Variable>,
+    func_ids: &'a BTreeMap<String, FuncId>,
+    next_var: u32,
+}
+
+impl ClifLowerer<'_, '_> {
+    fn var_for(&mut self, name: &str) -> Variable {
+        if let Some(&v) = self.vars.get(name) {
+            return v;
+        }
+        let v = Variable::from_u32(self.next_var);
+        self.next_var += 1;
+        self.builder.declare_var(v, types::I64);
+        let zero = self.builder.ins().iconst(types::I64, 0);
+        self.builder.def_var(v, zero);
+        self.vars.insert(name.to_owned(), v);
+        v
+    }
+
+    fn lower_stmts(&mut self, stmts: &[PirStmt]) -> Result<bool, String> {
+        for s in stmts {
+            if self.lower_stmt(s)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn lower_stmt(&mut self, s: &PirStmt) -> Result<bool, String> {
+        match s {
+            PirStmt::Let { name, value, .. } => {
+                let v = self.lower_expr(value)?;
+                let var = self.var_for(name);
+                self.builder.def_var(var, v);
+                Ok(false)
+            }
+            PirStmt::Assign { name, op, value } => {
+                let rhs = self.lower_expr(value)?;
+                let var = self.var_for(name);
+                let cur = self.builder.use_var(var);
+                let next = match op {
+                    AssignOp::Set => rhs,
+                    AssignOp::Add => self.emit_checked_add(cur, rhs),
+                    AssignOp::Sub => self.emit_checked_sub(cur, rhs),
+                    AssignOp::Mul => self.emit_checked_mul(cur, rhs),
+                    AssignOp::Div => self.emit_checked_div(cur, rhs),
+                };
+                self.builder.def_var(var, next);
+                Ok(false)
+            }
+            PirStmt::Return(opt) => {
+                let v = match opt {
+                    Some(e) => self.lower_expr(e)?,
+                    None => self.builder.ins().iconst(types::I64, 0),
+                };
+                self.builder.ins().return_(&[v]);
+                Ok(true)
+            }
+            PirStmt::If {
+                cond,
+                then_body,
+                else_body,
+            } => self.lower_if(cond, then_body, else_body),
+            PirStmt::ForRange {
+                var,
+                start,
+                end,
+                body,
+            } => self.lower_for_range(var, start, end, body),
+            PirStmt::While { cond, body } => self.lower_while(cond, body),
+            PirStmt::Expr(e) => {
+                let _ = self.lower_expr(e)?;
+                Ok(false)
+            }
+            _ => Ok(false),
+        }
+    }
+
+    fn lower_if(
+        &mut self,
+        cond: &PirExpr,
+        then_body: &[PirStmt],
+        else_body: &[PirStmt],
+    ) -> Result<bool, String> {
+        let cv = self.lower_expr(cond)?;
+        let then_blk = self.builder.create_block();
+        let else_blk = self.builder.create_block();
+        let merge_blk = self.builder.create_block();
+        self.builder.ins().brif(cv, then_blk, &[], else_blk, &[]);
+
+        self.builder.switch_to_block(then_blk);
+        self.builder.seal_block(then_blk);
+        let then_ret = self.lower_stmts(then_body)?;
+        if !then_ret {
+            self.builder.ins().jump(merge_blk, &[]);
+        }
+
+        self.builder.switch_to_block(else_blk);
+        self.builder.seal_block(else_blk);
+        let else_ret = self.lower_stmts(else_body)?;
+        if !else_ret {
+            self.builder.ins().jump(merge_blk, &[]);
+        }
+
+        self.builder.switch_to_block(merge_blk);
+        self.builder.seal_block(merge_blk);
+        Ok(then_ret && else_ret)
+    }
+
+    fn lower_for_range(
+        &mut self,
+        var: &str,
+        start: &PirExpr,
+        end: &PirExpr,
+        body: &[PirStmt],
+    ) -> Result<bool, String> {
+        let s_val = self.lower_expr(start)?;
+        let e_val = self.lower_expr(end)?;
+        let iv = self.var_for(var);
+        self.builder.def_var(iv, s_val);
+
+        let hdr = self.builder.create_block();
+        let bblk = self.builder.create_block();
+        let exit = self.builder.create_block();
+        self.builder.ins().jump(hdr, &[]);
+
+        self.builder.switch_to_block(hdr);
+        let cur = self.builder.use_var(iv);
+        let cond = self.builder.ins().icmp(IntCC::SignedLessThan, cur, e_val);
+        self.builder.ins().brif(cond, bblk, &[], exit, &[]);
+
+        self.builder.switch_to_block(bblk);
+        self.builder.seal_block(bblk);
+        let body_ret = self.lower_stmts(body)?;
+        if !body_ret {
+            let cur2 = self.builder.use_var(iv);
+            let one = self.builder.ins().iconst(types::I64, 1);
+            let next = self.builder.ins().iadd(cur2, one);
+            self.builder.def_var(iv, next);
+            self.builder.ins().jump(hdr, &[]);
+        }
+        self.builder.seal_block(hdr);
+        self.builder.switch_to_block(exit);
+        self.builder.seal_block(exit);
+        Ok(false)
+    }
+
+    fn lower_while(&mut self, cond: &PirExpr, body: &[PirStmt]) -> Result<bool, String> {
+        let hdr = self.builder.create_block();
+        let bblk = self.builder.create_block();
+        let exit = self.builder.create_block();
+        self.builder.ins().jump(hdr, &[]);
+
+        self.builder.switch_to_block(hdr);
+        let cv = self.lower_expr(cond)?;
+        self.builder.ins().brif(cv, bblk, &[], exit, &[]);
+
+        self.builder.switch_to_block(bblk);
+        self.builder.seal_block(bblk);
+        let body_ret = self.lower_stmts(body)?;
+        if !body_ret {
+            self.builder.ins().jump(hdr, &[]);
+        }
+        self.builder.seal_block(hdr);
+        self.builder.switch_to_block(exit);
+        self.builder.seal_block(exit);
+        Ok(false)
+    }
+
+    fn lower_expr(&mut self, e: &PirExpr) -> Result<Value, String> {
+        match e {
+            PirExpr::Int(n) => Ok(self.builder.ins().iconst(types::I64, *n)),
+            PirExpr::Bool(b) => Ok(self.builder.ins().iconst(types::I64, i64::from(*b))),
+            PirExpr::Var(name, _) => {
+                let v = self.var_for(name);
+                Ok(self.builder.use_var(v))
+            }
+            PirExpr::Unary { op, expr } => {
+                let inner = self.lower_expr(expr)?;
+                match op {
+                    UnaryOp::Neg => {
+                        let zero = self.builder.ins().iconst(types::I64, 0);
+                        Ok(self.emit_checked_sub(zero, inner))
+                    }
+                    UnaryOp::Not => {
+                        let zero = self.builder.ins().iconst(types::I64, 0);
+                        let is_z = self.builder.ins().icmp(IntCC::Equal, inner, zero);
+                        Ok(self.builder.ins().uextend(types::I64, is_z))
+                    }
+                }
+            }
+            PirExpr::Binary {
+                op, left, right, ..
+            } => {
+                let l = self.lower_expr(left)?;
+                let r = self.lower_expr(right)?;
+                Ok(self.emit_binary(*op, l, r))
+            }
+            PirExpr::Call { callee, args, .. } => {
+                let Some(&fid) = self.func_ids.get(callee) else {
+                    return Err(format!("cranelift callee not declared: {callee}"));
+                };
+                let mut vals = Vec::with_capacity(args.len());
+                for a in args {
+                    vals.push(self.lower_expr(a)?);
+                }
+                let fref = self.obj_mod.declare_func_in_func(fid, self.builder.func);
+                let call = self.builder.ins().call(fref, &vals);
+                Ok(self.builder.inst_results(call)[0])
+            }
+            other => Err(format!("unsupported PIR expr in Cranelift: {other:?}")),
+        }
+    }
+
+    fn emit_binary(&mut self, op: BinOp, l: Value, r: Value) -> Value {
+        match op {
+            BinOp::Add => self.emit_checked_add(l, r),
+            BinOp::Sub => self.emit_checked_sub(l, r),
+            BinOp::Mul => self.emit_checked_mul(l, r),
+            BinOp::Div => self.emit_checked_div(l, r),
+            BinOp::Rem => self.builder.ins().srem(l, r),
+            BinOp::Eq => self.emit_cmp(IntCC::Equal, l, r),
+            BinOp::Ne => self.emit_cmp(IntCC::NotEqual, l, r),
+            BinOp::Lt => self.emit_cmp(IntCC::SignedLessThan, l, r),
+            BinOp::Le => self.emit_cmp(IntCC::SignedLessThanOrEqual, l, r),
+            BinOp::Gt => self.emit_cmp(IntCC::SignedGreaterThan, l, r),
+            BinOp::Ge => self.emit_cmp(IntCC::SignedGreaterThanOrEqual, l, r),
+            BinOp::And => {
+                let z = self.builder.ins().iconst(types::I64, 0);
+                let lb = self.builder.ins().icmp(IntCC::NotEqual, l, z);
+                let rb = self.builder.ins().icmp(IntCC::NotEqual, r, z);
+                let both = self.builder.ins().band(lb, rb);
+                self.builder.ins().uextend(types::I64, both)
+            }
+            BinOp::Or => {
+                let z = self.builder.ins().iconst(types::I64, 0);
+                let lb = self.builder.ins().icmp(IntCC::NotEqual, l, z);
+                let rb = self.builder.ins().icmp(IntCC::NotEqual, r, z);
+                let any = self.builder.ins().bor(lb, rb);
+                self.builder.ins().uextend(types::I64, any)
+            }
+            BinOp::Pow => self.builder.ins().iconst(types::I64, 0),
+        }
+    }
+
+    fn emit_cmp(&mut self, cc: IntCC, l: Value, r: Value) -> Value {
+        let c = self.builder.ins().icmp(cc, l, r);
+        self.builder.ins().uextend(types::I64, c)
+    }
+
+    fn emit_checked_add(&mut self, l: Value, r: Value) -> Value {
+        let (sum, ov) = self.builder.ins().sadd_overflow(l, r);
+        self.builder.ins().trapnz(ov, TrapCode::INTEGER_OVERFLOW);
+        sum
+    }
+
+    fn emit_checked_sub(&mut self, l: Value, r: Value) -> Value {
+        let (diff, ov) = self.builder.ins().ssub_overflow(l, r);
+        self.builder.ins().trapnz(ov, TrapCode::INTEGER_OVERFLOW);
+        diff
+    }
+
+    fn emit_checked_mul(&mut self, l: Value, r: Value) -> Value {
+        let (prod, ov) = self.builder.ins().smul_overflow(l, r);
+        self.builder.ins().trapnz(ov, TrapCode::INTEGER_OVERFLOW);
+        prod
+    }
+
+    fn emit_checked_div(&mut self, l: Value, r: Value) -> Value {
+        let z = self.builder.ins().iconst(types::I64, 0);
+        let dz = self.builder.ins().icmp(IntCC::Equal, r, z);
+        self.builder
+            .ins()
+            .trapnz(dz, TrapCode::INTEGER_DIVISION_BY_ZERO);
+        self.builder.ins().sdiv(l, r)
+    }
+}
+
+fn lower_fn_to_clif(
+    obj_mod: &mut ObjectModule,
+    ctx: &mut cranelift_codegen::Context,
+    fb_ctx: &mut FunctionBuilderContext,
+    f: &PirFn,
+    func_ids: &BTreeMap<String, FuncId>,
+) -> Result<(), String> {
+    let mut builder = FunctionBuilder::new(&mut ctx.func, fb_ctx);
+    let entry = builder.create_block();
+    builder.append_block_params_for_function_params(entry);
+    builder.switch_to_block(entry);
+    builder.seal_block(entry);
+
+    let mut lowerer = ClifLowerer {
+        obj_mod,
+        builder,
+        vars: BTreeMap::new(),
+        func_ids,
+        next_var: 0,
+    };
+    let entry_params: Vec<Value> = lowerer.builder.block_params(entry).to_vec();
+    for ((pname, _), val) in f.params.iter().zip(entry_params) {
+        let v = lowerer.var_for(pname);
+        lowerer.builder.def_var(v, val);
+    }
+    let returned = lowerer.lower_stmts(&f.body)?;
+    if !returned {
+        let zero = lowerer.builder.ins().iconst(types::I64, 0);
+        lowerer.builder.ins().return_(&[zero]);
+    }
+    lowerer.builder.finalize();
+    Ok(())
+}

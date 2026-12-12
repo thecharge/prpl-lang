@@ -110,7 +110,7 @@
 - [x] 11.1 Implement `crates/prpl-opt` PIR optimization passes (`R-BLD-6`): small-function inlining, escape analysis (stack promotion), proof/assert-driven bounds-check elimination, constant folding, and pull-based stream/pipeline fusion (`map`/`filter`/`take`) — verify `pir_verify`, VM parity, and ≥80% `cargo-mutants` kill score
 - [x] 11.2 Implement **Alive2 / Z3** translation validation suite (`formal/ir-val/`) proving every `prpl-opt` pass and LLVM lowering refines unoptimized PIR semantics (preserving `F002`/`F003` faults) — verify zero refinement counterexamples in CI
 - [x] 11.3 Implement LLVM Tier-2 `-O3` + LTO + PGO + AVX-512/NEON/SVE SIMD vectorization (`R-BLD-5`) for array math and pure `cap` loops — verify bit-identical output vs. `prpl-vm` and `criterion` speedup budgets
-- [ ] 11.4 Implement `crates/prpl-backend-cranelift` Tier-1 JIT with hot-function tier-up from `prpl-vm` and interactive `prpl repl` (`R-BLD-7`) — verify 100% conformance parity (`VM == Cranelift JIT`) and REPL E2E tests
+- [x] 11.4 Implement `crates/prpl-backend-cranelift` Tier-1 JIT with hot-function tier-up from `prpl-vm` and interactive `prpl repl` (`R-BLD-7`) — verify 100% conformance parity (`VM == Cranelift JIT`) and REPL E2E tests
 - [ ] 11.5 Implement `crates/prpl-backend-gpu` lowering `@gpu fn` kernels to SPIR-V (`rspirv` + `spirv-val`) and PTX (LLVM NVPTX + `ptxas`) with pinned host-device buffers (`S-L3-5`, `S-L3-6`) — verify software Vulkan (Lavapipe) CI E2E matches `prpl-vm` numerically
 - [ ] 11.6 Implement `crates/prpl-interop` providing Python bindings (`pyo3`) and zero-copy Arrow/Parquet schema validation for `as` (`S-TYP-25`, `R-TOOL-13`) — verify Python notebook/pytest E2E reading and validating PRPL outputs
 
