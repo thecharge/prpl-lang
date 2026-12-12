@@ -422,10 +422,13 @@ impl<'a> ValEmitter<'a> {
                 }
                 let _ = writeln!(
                     out,
-                    "#ifdef __wasm__\n{pad}if (g_prpl_in_fault) goto {ulbl};\n#endif"
+                    "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{pad}if (g_prpl_in_fault) goto {ulbl};\n#endif"
                 );
             }
-            let _ = writeln!(out, "#ifdef __wasm__\n{ulbl}: (void)0;\n#endif");
+            let _ = writeln!(
+                out,
+                "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{ulbl}: (void)0;\n#endif"
+            );
             return;
         }
 
@@ -463,11 +466,14 @@ impl<'a> ValEmitter<'a> {
             }
             let _ = writeln!(
                 out,
-                "#ifdef __wasm__\n{ip}if (g_prpl_in_fault) goto {ulbl};\n#endif"
+                "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{ip}if (g_prpl_in_fault) goto {ulbl};\n#endif"
             );
         }
         let _ = writeln!(out, "{pad}}}");
-        let _ = writeln!(out, "#ifdef __wasm__\n{ulbl}: (void)0;\n#endif");
+        let _ = writeln!(
+            out,
+            "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{ulbl}: (void)0;\n#endif"
+        );
         let _ = writeln!(out, "{pad}g_prpl_unwind = {uf}.prev;");
         self.emit_defer_mask_unwind(out, &pad, &uf, &defers);
         let _ = writeln!(out, "{pad}if (g_prpl_in_fault) prpl_rethrow_fault();");

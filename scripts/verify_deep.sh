@@ -64,6 +64,11 @@ if [[ -x "$ROOT/scripts/verify_wasm_targets.sh" ]]; then
     "$ROOT/scripts/verify_wasm_targets.sh"
 fi
 
+echo "== Deep Gate: Embedded no_std targets (nm + QEMU ARM & RISC-V) =="
+if [[ -x "$ROOT/scripts/verify_embedded_qemu.sh" ]]; then
+    "$ROOT/scripts/verify_embedded_qemu.sh"
+fi
+
 echo "== Deep Gate: prose checks =="
 python3 "$ROOT/scripts/check_prose.py" \
     SECURITY.md CONTRIBUTING.md GOVERNANCE.md CODE_OF_CONDUCT.md \

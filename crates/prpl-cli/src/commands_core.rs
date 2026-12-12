@@ -84,6 +84,8 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--registry"
                 | "--branch"
                 | "--profile"
+                | "--arch"
+                | "--slab-bytes"
                 | "--target"
                 | "--fail-stage"
                 | "--tier"
@@ -409,22 +411,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         return build_wasm_target(&pir, path, triple, args, out_path);
     }
     if profile == Some("embedded") {
-        let obj = out_path.unwrap_or_else(|| path.with_extension("o"));
-        return match compile_embedded_object(&pir, EmbeddedArch::ArmCortexM4, 4096, &obj) {
-            Ok(rep) => {
-                println!(
-                    "Built no_std embedded object {} ({} bytes, target={})",
-                    obj.display(),
-                    rep.object_bytes,
-                    rep.target
-                );
-                0
-            }
-            Err(e) => {
-                eprintln!("{e}");
-                3
-            }
-        };
+        return build_embedded_profile(&pir, path, args, emit_c, out_path);
     }
     if container {
         let dir = out_path.unwrap_or_else(|| path.with_extension("oci"));
@@ -461,6 +448,56 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         return 3;
     }
     0
+}
+
+fn build_embedded_profile(
+    pir: &prpl_pir::PirModule,
+    path: &Path,
+    args: &[String],
+    emit_c: bool,
+    out_path: Option<PathBuf>,
+) -> u8 {
+    let arch = match find_flag_value(args, "--arch").unwrap_or("cortex-m4") {
+        "cortex-m4" | "arm" | "thumb" => EmbeddedArch::ArmCortexM4,
+        "riscv32" | "rv32" => EmbeddedArch::Riscv32Imac,
+        other => {
+            eprintln!("Unsupported embedded --arch `{other}`. Use cortex-m4 or riscv32.");
+            return 3;
+        }
+    };
+    let slab_bytes = find_flag_value(args, "--slab-bytes")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(16_384);
+    if emit_c {
+        return match prpl_backend_c11::emit_embedded_c11(pir, slab_bytes) {
+            Ok(c) => {
+                print!("{c}");
+                0
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                3
+            }
+        };
+    }
+    let obj = out_path.unwrap_or_else(|| path.with_extension("o"));
+    match compile_embedded_object(pir, arch, slab_bytes, &obj) {
+        Ok(rep) => {
+            println!(
+                "Built no_std embedded object {} ({} bytes, target={}, slab={}B, undef={})",
+                obj.display(),
+                rep.object_bytes,
+                rep.target,
+                rep.slab_bytes,
+                rep.undefined_symbols.len()
+            );
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            3
+        }
+    }
 }
 
 fn build_wasm_target(

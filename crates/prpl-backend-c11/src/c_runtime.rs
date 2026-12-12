@@ -6,7 +6,7 @@
 /// Self-contained strict ISO C11 runtime header for full PRPL values and built-ins.
 pub const PRPL_VAL_RUNTIME_PART1: &str = r#"
 /* ===== PRPL Pure-MIT ISO C11 Value Runtime (ASan/LSan/UBSan/TSan Clean) ===== */
-#if !defined(__wasm__)
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 #include <setjmp.h>
 #define PRPL_TLS _Thread_local
 #else
@@ -162,7 +162,7 @@ static void prpl_unwind_raise(const char *code, const char *msg, int line) {
         g_prpl_fault_code = code;
         snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "%s", msg ? msg : "");
         g_prpl_fault_line = line;
-#if !defined(__wasm__)
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
         longjmp(g_prpl_unwind->jb, 1);
 #else
         return;
@@ -175,7 +175,7 @@ static void prpl_unwind_raise(const char *code, const char *msg, int line) {
 static void prpl_rethrow_fault(void) {
     if (!g_prpl_in_fault) return;
     if (g_prpl_unwind) {
-#if !defined(__wasm__)
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
         longjmp(g_prpl_unwind->jb, 1);
 #else
         return;
@@ -211,7 +211,7 @@ static void pv_mem_account(int64_t bytes) {
             g_prpl_fault_code = "MEM_FULL";
             snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "memory is full");
             g_prpl_fault_line = 0;
-#if !defined(__wasm__)
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
             if (g_prpl_unwind) longjmp(g_prpl_unwind->jb, 2);
             longjmp(b->jb, 2);
 #else
@@ -571,7 +571,7 @@ static prpl_val_t pv_concat_parts(int n, const prpl_val_t *parts) {
 }
 
 static void pv_print_parts(int n, const prpl_val_t *parts) {
-#ifdef __wasm__
+#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)
     if (g_prpl_in_fault) return;
 #endif
     prpl_sbuf_t sb = { NULL, 0, 0 };

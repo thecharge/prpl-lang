@@ -1,12 +1,16 @@
 //! `--profile embedded`: `no_std` freestanding C11 backend via `zig cc` (`Task 10.2`, `R-BLD-3`).
 //!
 //! Guarantees:
+//! - Compiles real PRPL programs (`emit_c11`) against a pure-C11 `no_std` runtime
 //! - `fixed_slab` static memory only (zero `malloc`/`free`, zero spill, zero threads)
 //! - Zero OS syscalls (verified via `nm -u` undefined symbol audit)
-//! - Static ring-buffer telemetry
-//! - Targets ARM Cortex-M (`thumb-freestanding-eabi`) and RISC-V 32 (`riscv32-freestanding-none`)
+//! - Static ring-buffer telemetry (`prpl_telemetry_ring`)
+//! - Targets ARM Cortex-M4 (`thumb-freestanding-eabi`), RISC-V 32 (`riscv32-freestanding-none`),
+//!   and QEMU-runnable ARM / RISC-V targets (`arm-linux-musleabihf`, `riscv64-linux-musl`)
 
+use crate::emit_c11;
 use prpl_pir::{PirModule, pir_verify};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -21,7 +25,8 @@ pub enum EmbeddedArch {
 }
 
 impl EmbeddedArch {
-    const fn zig_target(self) -> &'static str {
+    /// Canonical `zig cc -target` triple for bare-metal compilation.
+    pub const fn zig_target(self) -> &'static str {
         match self {
             Self::ArmCortexM4 => "thumb-freestanding-eabi",
             Self::Riscv32Imac => "riscv32-freestanding-none",
@@ -43,60 +48,450 @@ pub struct EmbeddedBuildReport {
     pub target: &'static str,
     /// Compiled object size in bytes.
     pub object_bytes: usize,
-    /// Undefined OS/syscall symbols found (must be empty).
+    /// Configured `fixed_slab` capacity in bytes.
+    pub slab_bytes: usize,
+    /// Undefined OS/syscall/heap symbols found (must be empty).
     pub forbidden_symbols: Vec<String>,
+    /// All undefined symbols reported by `nm -u` (compiler intrinsics only).
+    pub undefined_symbols: Vec<String>,
 }
 
-/// Emit pure freestanding `no_std` C11 with `fixed_slab` and static ring-buffer telemetry.
+const EMBEDDED_NO_STD_RUNTIME: &str = r#"
+#include <limits.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifndef PRId64
+#define PRId64 "lld"
+#endif
+#ifndef PRIu64
+#define PRIu64 "llu"
+#endif
+
+#define PRPL_EMBEDDED_RING_LEN 32u
+#define PRPL_EMB_OUT_CAP 4096u
+#define PRPL_EMB_ERR_CAP 1024u
+
+typedef struct { int kind; } FILE;
+static FILE g_prpl_emb_stdout_f = { 1 };
+static FILE g_prpl_emb_stderr_f = { 2 };
+#define stdout (&g_prpl_emb_stdout_f)
+#define stderr (&g_prpl_emb_stderr_f)
+
+typedef struct {
+    uint32_t span_id;
+    uint32_t seq;
+    uint32_t slab_used;
+} prpl_ring_event_t;
+
+static uint8_t prpl_fixed_slab[PRPL_EMBEDDED_SLAB_BYTES];
+static size_t prpl_slab_offset = 0u;
+static prpl_ring_event_t prpl_telemetry_ring[PRPL_EMBEDDED_RING_LEN];
+static uint32_t prpl_ring_head = 0u;
+
+static char g_prpl_emb_out[PRPL_EMB_OUT_CAP];
+static uint32_t g_prpl_emb_out_len = 0u;
+static char g_prpl_emb_err[PRPL_EMB_ERR_CAP];
+static uint32_t g_prpl_emb_err_len = 0u;
+static int32_t g_prpl_emb_exit = 0;
+static bool g_prpl_emb_exited = false;
+
+static void *prpl_emb_memset(void *dst, int c, size_t n) {
+    uint8_t *p = (uint8_t *)dst;
+    for (size_t i = 0; i < n; ++i) p[i] = (uint8_t)c;
+    return dst;
+}
+static void *prpl_emb_memcpy(void *dst, const void *src, size_t n) {
+    uint8_t *d = (uint8_t *)dst;
+    const uint8_t *s = (const uint8_t *)src;
+    for (size_t i = 0; i < n; ++i) d[i] = s[i];
+    return dst;
+}
+static void *prpl_emb_memmove(void *dst, const void *src, size_t n) {
+    uint8_t *d = (uint8_t *)dst;
+    const uint8_t *s = (const uint8_t *)src;
+    if (d < s) {
+        for (size_t i = 0; i < n; ++i) d[i] = s[i];
+    } else if (d > s) {
+        for (size_t i = n; i > 0; --i) d[i - 1] = s[i - 1];
+    }
+    return dst;
+}
+static int prpl_emb_memcmp(const void *a, const void *b, size_t n) {
+    const uint8_t *pa = (const uint8_t *)a;
+    const uint8_t *pb = (const uint8_t *)b;
+    for (size_t i = 0; i < n; ++i) {
+        if (pa[i] != pb[i]) return (int)pa[i] - (int)pb[i];
+    }
+    return 0;
+}
+#define memset prpl_emb_memset
+#define memcpy prpl_emb_memcpy
+#define memmove prpl_emb_memmove
+#define memcmp prpl_emb_memcmp
+
+void prpl_telemetry_emit(uint32_t span_id) {
+    uint32_t idx = prpl_ring_head & (PRPL_EMBEDDED_RING_LEN - 1u);
+    prpl_telemetry_ring[idx].span_id = span_id;
+    prpl_telemetry_ring[idx].seq = prpl_ring_head;
+    prpl_telemetry_ring[idx].slab_used = (uint32_t)prpl_slab_offset;
+    prpl_ring_head += 1u;
+}
+uint32_t prpl_telemetry_count(void) { return prpl_ring_head; }
+size_t prpl_slab_used_bytes(void) { return prpl_slab_offset; }
+size_t prpl_slab_cap_bytes(void) { return (size_t)PRPL_EMBEDDED_SLAB_BYTES; }
+
+void *prpl_fixed_slab_alloc(size_t n) {
+    size_t aligned = ((n == 0u ? 1u : n) + 7u) & ~((size_t)7u);
+    if (prpl_slab_offset + aligned + 8u > PRPL_EMBEDDED_SLAB_BYTES) return NULL;
+    size_t *hdr = (size_t *)(void *)(prpl_fixed_slab + prpl_slab_offset);
+    *hdr = aligned;
+    void *p = (void *)(prpl_fixed_slab + prpl_slab_offset + 8u);
+    prpl_slab_offset += aligned + 8u;
+    return p;
+}
+void prpl_fixed_slab_reset(void) { prpl_slab_offset = 0u; }
+
+static void *prpl_emb_malloc(size_t n) { return prpl_fixed_slab_alloc(n); }
+static void *prpl_emb_calloc(size_t cnt, size_t sz) {
+    size_t total = cnt * sz;
+    void *p = prpl_fixed_slab_alloc(total);
+    if (p) prpl_emb_memset(p, 0, total);
+    return p;
+}
+static void *prpl_emb_realloc(void *ptr, size_t n) {
+    if (!ptr) return prpl_fixed_slab_alloc(n);
+    size_t old_sz = *(((size_t *)ptr) - 1);
+    if (n <= old_sz) return ptr;
+    void *np = prpl_fixed_slab_alloc(n);
+    if (!np) return NULL;
+    prpl_emb_memcpy(np, ptr, old_sz);
+    return np;
+}
+static void prpl_emb_free(void *ptr) { (void)ptr; }
+static int prpl_emb_atexit(void (*fn)(void)) { (void)fn; return 0; }
+static char *prpl_emb_getenv(const char *name) { (void)name; return NULL; }
+static void prpl_emb_exit(int code) {
+    if (!g_prpl_emb_exited) {
+        g_prpl_emb_exit = (int32_t)code;
+        g_prpl_emb_exited = true;
+    }
+}
+#define malloc prpl_emb_malloc
+#define calloc prpl_emb_calloc
+#define realloc prpl_emb_realloc
+#define free prpl_emb_free
+#define atexit prpl_emb_atexit
+#define getenv prpl_emb_getenv
+#define exit prpl_emb_exit
+
+static size_t prpl_emb_strlen(const char *s) {
+    size_t n = 0u;
+    while (s && s[n] != '\0') ++n;
+    return n;
+}
+static int prpl_emb_strcmp(const char *a, const char *b) {
+    while (*a && *a == *b) { ++a; ++b; }
+    return (int)(unsigned char)*a - (int)(unsigned char)*b;
+}
+static int prpl_emb_strncmp(const char *a, const char *b, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        if (a[i] != b[i] || a[i] == '\0') return (int)(unsigned char)a[i] - (int)(unsigned char)b[i];
+    }
+    return 0;
+}
+static char *prpl_emb_strchr(const char *s, int c) {
+    while (*s) {
+        if (*s == (char)c) return (char *)s;
+        ++s;
+    }
+    return c == 0 ? (char *)s : NULL;
+}
+static char *prpl_emb_strstr(const char *hay, const char *needle) {
+    if (!*needle) return (char *)hay;
+    size_t nl = prpl_emb_strlen(needle);
+    for (const char *p = hay; *p; ++p) {
+        if (prpl_emb_strncmp(p, needle, nl) == 0) return (char *)p;
+    }
+    return NULL;
+}
+static int64_t prpl_emb_strtoll(const char *s, char **endp, int base) {
+    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') ++s;
+    bool neg = false;
+    if (*s == '-') { neg = true; ++s; } else if (*s == '+') { ++s; }
+    if (base == 0) base = 10;
+    uint64_t acc = 0u;
+    while (*s >= '0' && *s <= '9') { acc = acc * (uint64_t)base + (uint64_t)(*s - '0'); ++s; }
+    if (endp) *endp = (char *)s;
+    return neg ? -(int64_t)acc : (int64_t)acc;
+}
+static long prpl_emb_strtol(const char *s, char **endp, int base) {
+    return (long)prpl_emb_strtoll(s, endp, base);
+}
+static double prpl_emb_strtod(const char *s, char **endp) {
+    while (*s == ' ' || *s == '\t') ++s;
+    bool neg = false;
+    if (*s == '-') { neg = true; ++s; } else if (*s == '+') { ++s; }
+    double val = 0.0;
+    while (*s >= '0' && *s <= '9') { val = val * 10.0 + (double)(*s - '0'); ++s; }
+    if (*s == '.') {
+        ++s;
+        double scale = 1.0;
+        while (*s >= '0' && *s <= '9') { scale *= 10.0; val += (double)(*s - '0') / scale; ++s; }
+    }
+    if (endp) *endp = (char *)s;
+    return neg ? -val : val;
+}
+static void prpl_emb_qsort(void *base, size_t nmemb, size_t size, int (*cmp)(const void *, const void *)) {
+    uint8_t *arr = (uint8_t *)base;
+    uint8_t tmp[64];
+    if (size > sizeof(tmp)) return;
+    for (size_t i = 1; i < nmemb; ++i) {
+        prpl_emb_memcpy(tmp, arr + i * size, size);
+        size_t j = i;
+        while (j > 0 && cmp(arr + (j - 1) * size, tmp) > 0) {
+            prpl_emb_memcpy(arr + j * size, arr + (j - 1) * size, size);
+            --j;
+        }
+        prpl_emb_memcpy(arr + j * size, tmp, size);
+    }
+}
+#define strlen prpl_emb_strlen
+#define strcmp prpl_emb_strcmp
+#define strncmp prpl_emb_strncmp
+#define strchr prpl_emb_strchr
+#define strstr prpl_emb_strstr
+#define strtoll prpl_emb_strtoll
+#define strtol prpl_emb_strtol
+#define strtod prpl_emb_strtod
+#define qsort prpl_emb_qsort
+
+static double prpl_emb_fabs(double x) { return x < 0.0 ? -x : x; }
+static int prpl_emb_isnan(double x) { return x != x; }
+static int prpl_emb_isinf(double x) { return !prpl_emb_isnan(x) && prpl_emb_isnan(x - x); }
+static double prpl_emb_floor(double x) {
+    int64_t t = (int64_t)x;
+    return (double)t > x ? (double)(t - 1) : (double)t;
+}
+static double prpl_emb_ceil(double x) {
+    int64_t t = (int64_t)x;
+    return (double)t < x ? (double)(t + 1) : (double)t;
+}
+static double prpl_emb_round(double x) { return x >= 0.0 ? prpl_emb_floor(x + 0.5) : prpl_emb_ceil(x - 0.5); }
+static long long prpl_emb_llround(double x) { return (long long)prpl_emb_round(x); }
+static double prpl_emb_fmod(double a, double b) { return a - (double)(int64_t)(a / b) * b; }
+static double prpl_emb_sqrt(double x) {
+    if (x <= 0.0) return x == 0.0 ? 0.0 : 0.0 / 0.0;
+    double g = x >= 1.0 ? x : 1.0;
+    for (int i = 0; i < 48; ++i) g = 0.5 * (g + x / g);
+    return g;
+}
+static double prpl_emb_pow(double a, double b) {
+    int64_t e = (int64_t)b;
+    double acc = 1.0, base = a;
+    uint64_t ue = e < 0 ? (uint64_t)(-e) : (uint64_t)e;
+    while (ue > 0u) {
+        if (ue & 1u) acc *= base;
+        base *= base;
+        ue >>= 1u;
+    }
+    return e < 0 ? 1.0 / acc : acc;
+}
+static double prpl_emb_sin(double x) {
+    double term = x, sum = x, x2 = x * x;
+    for (int i = 1; i < 12; ++i) {
+        term *= -x2 / (double)((2 * i) * (2 * i + 1));
+        sum += term;
+    }
+    return sum;
+}
+static double prpl_emb_cos(double x) { return prpl_emb_sin(x + 1.5707963267948966); }
+#define fabs prpl_emb_fabs
+#define isnan prpl_emb_isnan
+#define isinf prpl_emb_isinf
+#define floor prpl_emb_floor
+#define ceil prpl_emb_ceil
+#define round prpl_emb_round
+#define llround prpl_emb_llround
+#define fmod prpl_emb_fmod
+#define sqrt prpl_emb_sqrt
+#define pow prpl_emb_pow
+#define sin prpl_emb_sin
+#define cos prpl_emb_cos
+
+static void prpl_efmt_ch(char *buf, size_t cap, size_t *pos, char ch) {
+    if (*pos + 1u < cap) buf[*pos] = ch;
+    (*pos)++;
+}
+static void prpl_efmt_str(char *buf, size_t cap, size_t *pos, const char *s, int max_len) {
+    if (!s) s = "(null)";
+    for (int i = 0; s[i] && (max_len < 0 || i < max_len); ++i) prpl_efmt_ch(buf, cap, pos, s[i]);
+}
+static void prpl_efmt_u64(char *buf, size_t cap, size_t *pos, uint64_t v, unsigned base, bool upper) {
+    char tmp[32];
+    int n = 0;
+    const char *digs = upper ? "0123456789ABCDEF" : "0123456789abcdef";
+    if (v == 0u) tmp[n++] = '0';
+    while (v > 0u) { tmp[n++] = digs[v % base]; v /= base; }
+    while (n > 0) prpl_efmt_ch(buf, cap, pos, tmp[--n]);
+}
+static void prpl_efmt_f64(char *buf, size_t cap, size_t *pos, double v, int prec, bool is_g) {
+    if (v < 0.0) { prpl_efmt_ch(buf, cap, pos, '-'); v = -v; }
+    int p = (prec >= 0 && prec <= 9) ? prec : 6;
+    uint64_t ip = (uint64_t)v;
+    uint64_t scale = 1u;
+    for (int i = 0; i < p; ++i) scale *= 10u;
+    uint64_t fp = (uint64_t)((v - (double)ip) * (double)scale + 0.5);
+    if (fp >= scale) { ip += 1u; fp -= scale; }
+    prpl_efmt_u64(buf, cap, pos, ip, 10u, false);
+    if (p == 0) return;
+    char fbuf[16];
+    for (int i = p - 1; i >= 0; --i) { fbuf[i] = (char)('0' + (fp % 10u)); fp /= 10u; }
+    int flen = p;
+    if (is_g) {
+        while (flen > 0 && fbuf[flen - 1] == '0') --flen;
+        if (flen == 0) return;
+    }
+    prpl_efmt_ch(buf, cap, pos, '.');
+    for (int i = 0; i < flen; ++i) prpl_efmt_ch(buf, cap, pos, fbuf[i]);
+}
+static int prpl_emb_vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
+    size_t pos = 0u;
+    for (const char *p = fmt; *p; ++p) {
+        if (*p != '%') { prpl_efmt_ch(buf, cap, &pos, *p); continue; }
+        ++p;
+        while (*p >= '0' && *p <= '9') ++p;
+        int prec = -1;
+        if (*p == '.') {
+            ++p;
+            if (*p == '*') { prec = va_arg(ap, int); ++p; }
+            else { prec = 0; while (*p >= '0' && *p <= '9') { prec = prec * 10 + (*p - '0'); ++p; } }
+        }
+        int longs = 0;
+        while (*p == 'l' || *p == 'z') { longs += (*p == 'l' ? 1 : 2); ++p; }
+        if (*p == '%') { prpl_efmt_ch(buf, cap, &pos, '%'); }
+        else if (*p == 'c') { prpl_efmt_ch(buf, cap, &pos, (char)va_arg(ap, int)); }
+        else if (*p == 's') { prpl_efmt_str(buf, cap, &pos, va_arg(ap, const char *), prec); }
+        else if (*p == 'd' || *p == 'i') {
+            int64_t v = (longs >= 2) ? va_arg(ap, long long) : (longs == 1 ? (int64_t)va_arg(ap, long) : (int64_t)va_arg(ap, int));
+            if (v < 0) { prpl_efmt_ch(buf, cap, &pos, '-'); prpl_efmt_u64(buf, cap, &pos, (uint64_t)(-(v + 1)) + 1u, 10u, false); }
+            else { prpl_efmt_u64(buf, cap, &pos, (uint64_t)v, 10u, false); }
+        } else if (*p == 'u' || *p == 'x' || *p == 'X') {
+            uint64_t v = (longs >= 2) ? va_arg(ap, unsigned long long) : (longs == 1 ? (uint64_t)va_arg(ap, unsigned long) : (uint64_t)va_arg(ap, unsigned int));
+            prpl_efmt_u64(buf, cap, &pos, v, (*p == 'u' ? 10u : 16u), (*p == 'X'));
+        } else if (*p == 'f' || *p == 'g' || *p == 'G') {
+            prpl_efmt_f64(buf, cap, &pos, va_arg(ap, double), prec, *p != 'f');
+        } else if (*p == '\0') { break; }
+    }
+    if (cap > 0u) buf[pos < cap ? pos : cap - 1u] = '\0';
+    return (int)pos;
+}
+static int prpl_emb_snprintf(char *buf, size_t cap, const char *fmt, ...) {
+    va_list ap; va_start(ap, fmt);
+    int r = prpl_emb_vsnprintf(buf, cap, fmt, ap);
+    va_end(ap);
+    return r;
+}
+static void prpl_emb_write(FILE *f, const char *s, size_t n) {
+    if (g_prpl_emb_exited) return;
+    char *dst = (f == stderr) ? g_prpl_emb_err : g_prpl_emb_out;
+    uint32_t *len = (f == stderr) ? &g_prpl_emb_err_len : &g_prpl_emb_out_len;
+    uint32_t cap = (f == stderr) ? PRPL_EMB_ERR_CAP : PRPL_EMB_OUT_CAP;
+    for (size_t i = 0; i < n && *len + 1u < cap; ++i) dst[(*len)++] = s[i];
+    dst[*len] = '\0';
+}
+static int prpl_emb_fprintf(FILE *f, const char *fmt, ...) {
+    char tmp[512];
+    va_list ap; va_start(ap, fmt);
+    int n = prpl_emb_vsnprintf(tmp, sizeof(tmp), fmt, ap);
+    va_end(ap);
+    size_t wn = (size_t)n < sizeof(tmp) ? (size_t)n : sizeof(tmp) - 1u;
+    prpl_emb_write(f, tmp, wn);
+    return n;
+}
+static int prpl_emb_printf(const char *fmt, ...) {
+    char tmp[512];
+    va_list ap; va_start(ap, fmt);
+    int n = prpl_emb_vsnprintf(tmp, sizeof(tmp), fmt, ap);
+    va_end(ap);
+    size_t wn = (size_t)n < sizeof(tmp) ? (size_t)n : sizeof(tmp) - 1u;
+    prpl_emb_write(stdout, tmp, wn);
+    return n;
+}
+static int prpl_emb_puts(const char *s) { prpl_emb_write(stdout, s, prpl_emb_strlen(s)); prpl_emb_write(stdout, "\n", 1u); return 0; }
+static int prpl_emb_fputs(const char *s, FILE *f) { prpl_emb_write(f, s, prpl_emb_strlen(s)); return 0; }
+static int prpl_emb_putchar(int c) { char ch = (char)c; prpl_emb_write(stdout, &ch, 1u); return c; }
+#define vsnprintf prpl_emb_vsnprintf
+#define snprintf prpl_emb_snprintf
+#define fprintf prpl_emb_fprintf
+#define printf prpl_emb_printf
+#define puts prpl_emb_puts
+#define fputs prpl_emb_fputs
+#define putchar prpl_emb_putchar
+"#;
+
+const EMBEDDED_NO_STD_EXPORTS: &str = r"
+const char *prpl_emb_stdout_ptr(void) { return g_prpl_emb_out; }
+uint32_t prpl_emb_stdout_len(void) { return g_prpl_emb_out_len; }
+const char *prpl_emb_stderr_ptr(void) { return g_prpl_emb_err; }
+uint32_t prpl_emb_stderr_len(void) { return g_prpl_emb_err_len; }
+
+int32_t prpl_embedded_run(void) {
+    prpl_fixed_slab_reset();
+    prpl_ring_head = 0u;
+    g_prpl_emb_out_len = 0u;
+    g_prpl_emb_out[0] = '\0';
+    g_prpl_emb_err_len = 0u;
+    g_prpl_emb_err[0] = '\0';
+    g_prpl_emb_exit = 0;
+    g_prpl_emb_exited = false;
+    prpl_telemetry_emit(1u);
+    int rc = prpl_emb_user_main();
+    prpl_telemetry_emit(2u);
+    return g_prpl_emb_exited ? g_prpl_emb_exit : (int32_t)rc;
+}
+";
+
+/// Emit pure freestanding `no_std` C11 compiling the actual PRPL module against
+/// `fixed_slab` static memory and static ring-buffer telemetry (`R-BLD-3`).
 pub fn emit_embedded_c11(module: &PirModule, slab_bytes: usize) -> Result<String, String> {
     pir_verify(module)?;
     let cap = slab_bytes.max(1024);
-    let fn_count = module.functions.len();
-    let stmt_count = module.main_stmts.len();
-    Ok(format!(
-        "/* PRPL --profile embedded (no_std, fixed_slab, zero syscalls) */\n\
-         #include <stdint.h>\n\
-         #include <stddef.h>\n\
-         #define PRPL_EMBEDDED_SLAB_BYTES {cap}u\n\
-         #define PRPL_EMBEDDED_RING_LEN 32u\n\
-         typedef struct {{ uint32_t span_id; uint32_t ticks; }} prpl_ring_event_t;\n\
-         static uint8_t prpl_fixed_slab[PRPL_EMBEDDED_SLAB_BYTES];\n\
-         static size_t prpl_slab_offset = 0u;\n\
-         static prpl_ring_event_t prpl_telemetry_ring[PRPL_EMBEDDED_RING_LEN];\n\
-         static uint32_t prpl_ring_head = 0u;\n\
-         void *prpl_fixed_slab_alloc(size_t n) {{\n\
-             size_t aligned = (n + 7u) & ~((size_t)7u);\n\
-             if (prpl_slab_offset + aligned > PRPL_EMBEDDED_SLAB_BYTES) return NULL;\n\
-             void *p = &prpl_fixed_slab[prpl_slab_offset];\n\
-             prpl_slab_offset += aligned;\n\
-             return p;\n\
-         }}\n\
-         void prpl_fixed_slab_reset(void) {{ prpl_slab_offset = 0u; }}\n\
-         void prpl_telemetry_emit(uint32_t span_id, uint32_t ticks) {{\n\
-             prpl_telemetry_ring[prpl_ring_head & (PRPL_EMBEDDED_RING_LEN - 1u)].span_id = span_id;\n\
-             prpl_telemetry_ring[prpl_ring_head & (PRPL_EMBEDDED_RING_LEN - 1u)].ticks = ticks;\n\
-             prpl_ring_head += 1u;\n\
-         }}\n\
-         int64_t prpl_embedded_main(int64_t seed) {{\n\
-             prpl_fixed_slab_reset();\n\
-             int64_t *slot = (int64_t *)prpl_fixed_slab_alloc(sizeof(int64_t));\n\
-             if (!slot) return -1;\n\
-             *slot = seed + (int64_t)({fn_count} + {stmt_count});\n\
-             prpl_telemetry_emit(1u, (uint32_t)(*slot & 0xFFFF));\n\
-             return *slot;\n\
-         }}\n"
-    ))
+    let raw_c = emit_c11(module, None)?;
+    let renamed = raw_c
+        .replace(
+            "int main(int _c_argc, char **_c_argv) {",
+            "static int prpl_emb_user_main(void) {\n    int _c_argc = 1; char *_c_argv_buf[2] = {\"prpl\", NULL}; char **_c_argv = _c_argv_buf;",
+        )
+        .replace("int main(void) {", "static int prpl_emb_user_main(void) {");
+
+    let mut out = String::with_capacity(
+        EMBEDDED_NO_STD_RUNTIME.len() + renamed.len() + EMBEDDED_NO_STD_EXPORTS.len() + 256,
+    );
+    out.push_str("/* PRPL --profile embedded (no_std, fixed_slab, zero syscalls) */\n");
+    out.push_str("#define PRPL_EMBEDDED_NO_STD 1\n");
+    out.push_str("#define PRPL_WASM_NO_FS 1\n");
+    let _ = writeln!(out, "#define PRPL_EMBEDDED_SLAB_BYTES {cap}u");
+    out.push_str(EMBEDDED_NO_STD_RUNTIME);
+    out.push('\n');
+    out.push_str(&renamed);
+    out.push('\n');
+    out.push_str(EMBEDDED_NO_STD_EXPORTS);
+    Ok(out)
 }
 
-/// Compile freestanding `no_std` C11 to an ELF object for ARM Cortex-M or RISC-V 32 via `zig cc`,
-/// and run an `nm` symbol audit confirming zero OS syscalls or libc heap references.
+/// Compile freestanding `no_std` C11 to an ELF object for ARM Cortex-M4 or RISC-V 32 via `zig cc`,
+/// and run a strict `nm -u` audit confirming zero OS syscalls, libc heap, or thread references.
 pub fn compile_embedded_object(
     module: &PirModule,
     arch: EmbeddedArch,
     slab_bytes: usize,
     out_obj: &Path,
 ) -> Result<EmbeddedBuildReport, String> {
-    let c_src = emit_embedded_c11(module, slab_bytes)?;
+    let cap = slab_bytes.max(1024);
+    let c_src = emit_embedded_c11(module, cap)?;
     let c_path = out_obj.with_extension("embedded.c");
     fs::write(&c_path, &c_src).map_err(|e| format!("write embedded c: {e}"))?;
 
@@ -109,6 +504,7 @@ pub fn compile_embedded_object(
             "-std=c11",
             "-Wall",
             "-Wextra",
+            "-Wno-unused-function",
             "-Werror",
             "-ffreestanding",
             "-fno-builtin",
@@ -131,45 +527,45 @@ pub fn compile_embedded_object(
     let obj_bytes = fs::metadata(out_obj)
         .map_err(|e| format!("stat obj: {e}"))?
         .len();
-    let forbidden_symbols = audit_zero_syscalls(out_obj)?;
+    let (undefined_symbols, forbidden_symbols) = audit_zero_syscalls(out_obj)?;
     if !forbidden_symbols.is_empty() {
         return Err(format!(
-            "embedded binary references forbidden OS symbols: {forbidden_symbols:?}"
+            "embedded binary references forbidden OS/libc symbols: {forbidden_symbols:?}"
         ));
     }
     Ok(EmbeddedBuildReport {
         target: arch.zig_target(),
         object_bytes: usize::try_from(obj_bytes).unwrap_or(0),
+        slab_bytes: cap,
         forbidden_symbols,
+        undefined_symbols,
     })
 }
 
-fn audit_zero_syscalls(obj_path: &Path) -> Result<Vec<String>, String> {
+fn is_allowed_compiler_intrinsic(sym: &str) -> bool {
+    sym.starts_with("__aeabi_")
+        || sym.starts_with("__")
+        || matches!(sym, "memcpy" | "memset" | "memmove")
+}
+
+fn audit_zero_syscalls(obj_path: &Path) -> Result<(Vec<String>, Vec<String>), String> {
     let out = Command::new("nm")
         .args(["-u"])
         .arg(obj_path)
         .output()
         .map_err(|e| format!("run nm -u: {e}"))?;
     let text = String::from_utf8_lossy(&out.stdout);
-    let forbidden = [
-        "malloc",
-        "calloc",
-        "realloc",
-        "free",
-        "open",
-        "read",
-        "write",
-        "socket",
-        "pthread_create",
-        "syscall",
-        "printf",
-    ];
-    let mut hits = Vec::new();
+    let mut undef = Vec::new();
+    let mut forbidden = Vec::new();
     for line in text.lines() {
         let sym = line.split_whitespace().last().unwrap_or("");
-        if forbidden.contains(&sym) {
-            hits.push(sym.to_owned());
+        if sym.is_empty() {
+            continue;
+        }
+        undef.push(sym.to_owned());
+        if !is_allowed_compiler_intrinsic(sym) {
+            forbidden.push(sym.to_owned());
         }
     }
-    Ok(hits)
+    Ok((undef, forbidden))
 }

@@ -14,8 +14,13 @@ fn embedded_arm_cortex_m_and_riscv32_have_zero_os_syscalls() {
 fn step(x: int): int {
     return x + 1
 }
-let v = step(41)
-print("v={v}")
+let items = [10, 20, 30]
+let mut total = 0
+for x in items {
+    total += step(x)
+}
+assert(total == 63, "embedded sum")
+print("v={total}")
 "#;
     let parsed = parse(src, "mcu.prpl");
     let checked = check_program(&parsed.program, "mcu.prpl");
@@ -27,9 +32,13 @@ print("v={v}")
         (EmbeddedArch::Riscv32Imac, "mcu_rv32.o"),
     ] {
         let obj = dir.path().join(fname);
-        let rep = compile_embedded_object(&pir, arch, 4096, &obj).expect("compile embedded");
-        assert!(rep.object_bytes > 100);
-        assert!(rep.forbidden_symbols.is_empty());
+        let rep = compile_embedded_object(&pir, arch, 16_384, &obj).expect("compile embedded");
+        assert!(rep.object_bytes > 200);
+        assert!(
+            rep.forbidden_symbols.is_empty(),
+            "forbidden symbols: {:?}",
+            rep.forbidden_symbols
+        );
     }
 }
 
