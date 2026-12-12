@@ -102,11 +102,18 @@ COPY --from=carcara-builder /out/bin/carcara /usr/local/bin/carcara
 COPY --from=alive2-builder /out/bin/alive /usr/local/bin/alive
 COPY --from=alive2-builder /out/lib/ /usr/local/lib/
 
-# Install Clang-16 sanitizer runtimes + SPIR-V validator + Vulkan dev headers, refresh ldconfig, create UID 10001
-RUN apt-get update && apt-get install -y --no-install-recommends libclang-rt-16-dev spirv-tools libvulkan-dev \
+# Install Clang-16 sanitizer runtimes + SPIR-V validator + Vulkan dev headers + JRE-17 (for Apalache `quint verify`), refresh ldconfig, create UID 10001
+RUN apt-get update && apt-get install -y --no-install-recommends libclang-rt-16-dev spirv-tools libvulkan-dev openjdk-17-jre-headless \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
     && /usr/sbin/ldconfig && /usr/sbin/useradd -m -u 10001 -s /bin/bash prpl
+
+# Pre-install pinned Apache-2.0 Apalache 0.46.1 for offline `quint verify` as UID 10001
 USER 10001
+RUN mkdir -p /home/prpl/.quint/apalache-dist-0.46.1 \
+    && curl -fsSL "https://github.com/apalache-mc/apalache/releases/download/v0.46.1/apalache-0.46.1.tgz" -o /tmp/apalache.tgz \
+    && tar -xzf /tmp/apalache.tgz -C /home/prpl/.quint/apalache-dist-0.46.1 \
+    && rm -f /tmp/apalache.tgz
+RUN ln -sfn apalache-0.46.1 /home/prpl/.quint/apalache-dist-0.46.1/apalache
 WORKDIR /workspace
 
 CMD ["/workspace/scripts/verify_toolchain.sh"]
