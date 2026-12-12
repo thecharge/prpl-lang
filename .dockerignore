@@ -1,0 +1,13 @@
+# Keep Docker build contexts small and free of host build artifacts.
+.git/
+target/
+mutants.out/
+mutants.out.old/
+web/node_modules/
+.venv/
+**/__pycache__/
+**/*.pyc
+*.profraw
+*.profdata
+.prpl-tmp/
+site/.preview/

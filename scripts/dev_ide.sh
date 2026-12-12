@@ -76,7 +76,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "$CHECK_ONLY" == "1" ]]; then
-  python3 ide/test_ide_api.py
+  python3 ide/test_ide_api.py --docker
   exit 0
 fi
 
@@ -95,6 +95,7 @@ fi
 
 export PRPL_IDE_HOST="$HOST"
 export PRPL_IDE_PORT="$PORT"
+cargo build --release -p prpl-cli
 python3 scripts/build_pages.py --check-links
-echo "Starting hardened PRPL Web IDE at http://${HOST}:${PORT}/"
+echo "Starting hardened PRPL Web IDE at http://${HOST}:${PORT}/ide/"
 exec docker compose -f ide/compose.yaml up --build

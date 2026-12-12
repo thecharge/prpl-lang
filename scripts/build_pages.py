@@ -824,6 +824,7 @@ def build_site(out_dir: Path) -> None:
         "style.css",
         "projects.json",
         "docs_data.json",
+        "runtime-config.json",
     ):
         src_f = ROOT / "web" / fname
         if src_f.is_file():
