@@ -55,34 +55,83 @@ impl Vm<'_> {
         }
     }
 
-    /// Load sibling package `.prpl` files from the in-memory virtual filesystem (browser WASM IDE).
-    fn load_virtual_package_context(&mut self) {
-        if !self.cfg.virtual_files.contains_key("pkg.toml") {
-            return;
-        }
-        let current_base = self.current_file.clone();
-        let siblings: Vec<(String, String)> = self
+    /// Load sibling package `.prpl` files and virtual `use` modules from `virtual_files` (browser WASM IDE).
+    fn load_virtual_package_context(&mut self, entry_program: &Program) {
+        let pkg_name = self
             .cfg
             .virtual_files
-            .iter()
-            .filter(|(k, _)| {
-                std::path::Path::new(k).extension().and_then(|e| e.to_str()) == Some("prpl")
-                    && !k.contains('/')
-                    && !k.ends_with("_test.prpl")
-                    && k.as_str() != "main.prpl"
-                    && k.as_str() != current_base.as_str()
-            })
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        for (name, src) in siblings {
-            self.load_sibling_source(&src, &name);
+            .get("pkg.toml")
+            .and_then(|raw| toml::from_str::<toml::Value>(raw).ok())
+            .and_then(|v| {
+                v.get("package")
+                    .and_then(|p| p.get("name"))
+                    .and_then(toml::Value::as_str)
+                    .map(ToOwned::to_owned)
+            });
+
+        if self.cfg.virtual_files.contains_key("pkg.toml") {
+            let current_base = self.current_file.clone();
+            let siblings: Vec<(String, String)> = self
+                .cfg
+                .virtual_files
+                .iter()
+                .filter(|(k, _)| {
+                    std::path::Path::new(k).extension().and_then(|e| e.to_str()) == Some("prpl")
+                        && !k.contains('/')
+                        && !k.ends_with("_test.prpl")
+                        && k.as_str() != "main.prpl"
+                        && k.as_str() != current_base.as_str()
+                })
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            for (name, src) in siblings {
+                self.load_sibling_source(&src, &name);
+            }
+        }
+
+        // Resolve virtual `use` imports from `virtual_files` (e.g. `use "shop/tax"` or `use "tax"`).
+        for item in &entry_program.items {
+            let Item::Use { path, .. } = item else {
+                continue;
+            };
+            if path.starts_with("std/") {
+                continue;
+            }
+            let alias = path.rsplit('/').next().unwrap_or(path).to_owned();
+            let stripped = pkg_name
+                .as_deref()
+                .and_then(|pn| path.strip_prefix(&format!("{pn}/")))
+                .unwrap_or(path.as_str());
+            let prefix = format!("{stripped}/");
+            let single_file = format!("{stripped}.prpl");
+            let mod_files: Vec<(String, String)> = self
+                .cfg
+                .virtual_files
+                .iter()
+                .filter(|(k, _)| {
+                    (k.starts_with(&prefix) || k.as_str() == single_file)
+                        && Path::new(k).extension().and_then(|e| e.to_str()) == Some("prpl")
+                        && !k.ends_with("_test.prpl")
+                })
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            if !mod_files.is_empty() {
+                let mut loaded = LoadedModule::default();
+                for (fname, fsrc) in mod_files {
+                    let parsed = parse(&fsrc, &fname);
+                    if parsed.diags.is_empty() {
+                        collect_virtual_module_items(&parsed.program, &mut loaded);
+                    }
+                }
+                self.modules.insert(alias, loaded);
+            }
         }
     }
 
     /// Load sibling package `.prpl` files and recursively resolve all `use` imports.
     pub(crate) fn load_package_context(&mut self, entry_program: &Program, entry_dir: &Path) {
         if !self.cfg.virtual_files.is_empty() {
-            self.load_virtual_package_context();
+            self.load_virtual_package_context(entry_program);
             return;
         }
         if !entry_dir.join("pkg.toml").is_file() {
@@ -478,4 +527,32 @@ fn find_workspace_member(start_dir: &Path, target_name: &str) -> Option<PathBuf>
         cur = dir.parent().map(Path::to_path_buf);
     }
     None
+}
+
+fn collect_virtual_module_items(prog: &Program, loaded: &mut LoadedModule) {
+    for item in &prog.items {
+        let inner = match item {
+            Item::Export { item, .. } => item.as_ref(),
+            other => other,
+        };
+        match inner {
+            Item::FnDecl(fd) => {
+                loaded
+                    .functions
+                    .entry(fd.name.clone())
+                    .or_default()
+                    .push(fd.clone());
+            }
+            Item::TypeDecl(td) => {
+                loaded.records.insert(td.name.clone(), td.clone());
+            }
+            Item::EnumDecl(ed) => {
+                loaded.enums.insert(
+                    ed.name.clone(),
+                    ed.variants.iter().map(|v| v.name.clone()).collect(),
+                );
+            }
+            _ => {}
+        }
+    }
 }

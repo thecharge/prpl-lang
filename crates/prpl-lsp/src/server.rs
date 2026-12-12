@@ -93,6 +93,7 @@ impl LspServer {
             }
             "textDocument/didOpen" => self.on_did_open(&params),
             "textDocument/didChange" => self.on_did_change(&params),
+            "textDocument/didClose" => self.on_did_close(&params),
             "textDocument/completion" => vec![ok_response(id, self.on_completion(&params))],
             "textDocument/hover" => vec![ok_response(id, self.on_hover(&params))],
             "textDocument/definition" => vec![ok_response(id, self.on_definition(&params))],
@@ -141,7 +142,24 @@ impl LspServer {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
+        if self.docs.get(&uri).is_some_and(|prev| prev == &text) {
+            return Vec::new();
+        }
         self.update_doc(&uri, text)
+    }
+
+    fn on_did_close(&mut self, params: &Value) -> Vec<Value> {
+        let uri = doc_uri(params);
+        self.docs.remove(&uri);
+        self.diags.remove(&uri);
+        vec![json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/publishDiagnostics",
+            "params": {
+                "uri": uri,
+                "diagnostics": []
+            }
+        })]
     }
 
     fn update_doc(&mut self, uri: &str, text: String) -> Vec<Value> {

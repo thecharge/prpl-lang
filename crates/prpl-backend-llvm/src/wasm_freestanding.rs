@@ -26,9 +26,10 @@ static FILE g_prpl_stderr_f = { 2 };
 #define stdout (&g_prpl_stdout_f)
 #define stderr (&g_prpl_stderr_f)
 
-#define PRPL_WASM_ARENA_CAP (16u * 1024u * 1024u)
-static uint8_t g_prpl_wasm_arena[PRPL_WASM_ARENA_CAP];
-static size_t g_prpl_wasm_arena_pos = 0;
+#define PRPL_WASM_MAX_HEAP_BYTES (64u * 1024u * 1024u)
+static uint8_t *g_prpl_wasm_heap_base = NULL;
+static size_t g_prpl_wasm_heap_cap = 0u;
+static size_t g_prpl_wasm_arena_pos = 0u;
 
 #define PRPL_WASM_OUT_CAP 65536u
 #define PRPL_WASM_ERR_CAP 16384u
@@ -73,17 +74,37 @@ static int prpl_fs_memcmp(const void *a, const void *b, size_t n) {
 #define memmove prpl_fs_memmove
 #define memcmp prpl_fs_memcmp
 
+static bool prpl_wasm_ensure_heap(size_t min_cap) {
+    if (min_cap > (size_t)PRPL_WASM_MAX_HEAP_BYTES) return false;
+    if (g_prpl_wasm_heap_cap >= min_cap) return true;
+    size_t want_extra = min_cap - g_prpl_wasm_heap_cap;
+    size_t pages = (want_extra + 65535u) / 65536u;
+    if (pages < 4u) pages = 4u;
+    size_t old_pages = (size_t)__builtin_wasm_memory_grow(0, pages);
+    if (old_pages == (size_t)-1) return false;
+    if (!g_prpl_wasm_heap_base) {
+        g_prpl_wasm_heap_base = (uint8_t *)(uintptr_t)(old_pages * 65536u);
+    }
+    g_prpl_wasm_heap_cap += pages * 65536u;
+    return true;
+}
+
 static void *malloc(size_t n) {
-    size_t need = (n == 0 ? 1u : n);
-    need = (need + 7u) & ~(size_t)7u;
-    if (g_prpl_wasm_arena_pos + need + 8u > PRPL_WASM_ARENA_CAP) return NULL;
-    size_t *hdr = (size_t *)(void *)(g_prpl_wasm_arena + g_prpl_wasm_arena_pos);
-    *hdr = need;
-    void *ptr = (void *)(g_prpl_wasm_arena + g_prpl_wasm_arena_pos + 8u);
-    g_prpl_wasm_arena_pos += need + 8u;
+    size_t req = (n == 0u ? 1u : n);
+    if (req > (size_t)PRPL_WASM_MAX_HEAP_BYTES || req > SIZE_MAX - 16u) return NULL;
+    size_t need = (req + 7u) & ~(size_t)7u;
+    if (need > (size_t)PRPL_WASM_MAX_HEAP_BYTES - 8u) return NULL;
+    if (g_prpl_wasm_arena_pos > (size_t)PRPL_WASM_MAX_HEAP_BYTES - need - 8u) return NULL;
+    size_t end_pos = g_prpl_wasm_arena_pos + need + 8u;
+    if (!prpl_wasm_ensure_heap(end_pos)) return NULL;
+    uint64_t *hdr = (uint64_t *)(void *)(g_prpl_wasm_heap_base + g_prpl_wasm_arena_pos);
+    *hdr = (uint64_t)need;
+    void *ptr = (void *)(g_prpl_wasm_heap_base + g_prpl_wasm_arena_pos + 8u);
+    g_prpl_wasm_arena_pos = end_pos;
     return ptr;
 }
 static void *calloc(size_t cnt, size_t sz) {
+    if (cnt != 0u && sz > SIZE_MAX / cnt) return NULL;
     size_t total = cnt * sz;
     void *p = malloc(total);
     if (p) prpl_fs_memset(p, 0, total);
@@ -91,7 +112,8 @@ static void *calloc(size_t cnt, size_t sz) {
 }
 static void *realloc(void *ptr, size_t n) {
     if (!ptr) return malloc(n);
-    size_t old_sz = *(((size_t *)ptr) - 1);
+    uint64_t old_sz_u64 = *(((uint64_t *)ptr) - 1);
+    size_t old_sz = (size_t)old_sz_u64;
     if (n <= old_sz) return ptr;
     void *np = malloc(n);
     if (!np) return NULL;
@@ -101,11 +123,12 @@ static void *realloc(void *ptr, size_t n) {
 static void free(void *ptr) { (void)ptr; }
 static int atexit(void (*fn)(void)) { (void)fn; return 0; }
 static char *getenv(const char *name) { (void)name; return NULL; }
-static void exit(int code) {
+_Noreturn static void exit(int code) {
     if (!g_prpl_exited) {
         g_prpl_exit_code = (int32_t)code;
         g_prpl_exited = true;
     }
+    __builtin_trap();
 }
 
 static size_t strlen(const char *s) {
@@ -186,34 +209,43 @@ static double strtod(const char *s, char **endp) {
         bool eneg = false;
         if (*s == '-') { eneg = true; ++s; } else if (*s == '+') { ++s; }
         int ev = 0;
-        while (*s >= '0' && *s <= '9') { ev = ev * 10 + (*s - '0'); ++s; }
+        while (*s >= '0' && *s <= '9') {
+            if (ev < 400) ev = ev * 10 + (*s - '0');
+            ++s;
+        }
         exp10 += eneg ? -ev : ev;
     }
+    if (exp10 > 400) exp10 = 400;
+    if (exp10 < -400) exp10 = -400;
     double val = (double)mant;
-    if (exp10 > 0) {
-        double p10 = 1.0;
-        for (int i = 0; i < exp10; ++i) p10 *= 10.0;
-        val *= p10;
-    } else if (exp10 < 0) {
-        double p10 = 1.0;
-        for (int i = 0; i < -exp10; ++i) p10 *= 10.0;
-        val /= p10;
+    int eabs = exp10 < 0 ? -exp10 : exp10;
+    double p10 = 1.0, b10 = 10.0;
+    while (eabs > 0) {
+        if (eabs & 1) p10 *= b10;
+        b10 *= b10;
+        eabs >>= 1;
     }
+    if (exp10 > 0) val *= p10;
+    else if (exp10 < 0) val /= p10;
     if (endp) *endp = (char *)s;
     return neg ? -val : val;
 }
+static void prpl_fs_swap_bytes(uint8_t *a, uint8_t *b, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        uint8_t t = a[i];
+        a[i] = b[i];
+        b[i] = t;
+    }
+}
 static void qsort(void *base, size_t nmemb, size_t size, int (*cmp)(const void *, const void *)) {
     uint8_t *arr = (uint8_t *)base;
-    uint8_t tmp[128];
-    if (size > sizeof(tmp)) return;
+    if (size == 0u || nmemb < 2u) return;
     for (size_t i = 1; i < nmemb; ++i) {
-        prpl_fs_memcpy(tmp, arr + i * size, size);
         size_t j = i;
-        while (j > 0 && cmp(arr + (j - 1) * size, tmp) > 0) {
-            prpl_fs_memcpy(arr + j * size, arr + (j - 1) * size, size);
+        while (j > 0 && cmp(arr + (j - 1u) * size, arr + j * size) > 0) {
+            prpl_fs_swap_bytes(arr + (j - 1u) * size, arr + j * size, size);
             --j;
         }
-        prpl_fs_memcpy(arr + j * size, tmp, size);
     }
 }
 
@@ -221,21 +253,22 @@ static double fabs(double x) { return x < 0.0 ? -x : x; }
 static int isnan(double x) { return x != x; }
 static int isinf(double x) { return !isnan(x) && isnan(x - x); }
 static double floor(double x) {
-    if (isnan(x) || isinf(x)) return x;
+    if (isnan(x) || isinf(x) || fabs(x) >= 4503599627370496.0) return x;
     int64_t t = (int64_t)x;
     return (double)t > x ? (double)(t - 1) : (double)t;
 }
 static double ceil(double x) {
-    if (isnan(x) || isinf(x)) return x;
+    if (isnan(x) || isinf(x) || fabs(x) >= 4503599627370496.0) return x;
     int64_t t = (int64_t)x;
     return (double)t < x ? (double)(t + 1) : (double)t;
 }
 static double round(double x) { return x >= 0.0 ? floor(x + 0.5) : ceil(x - 0.5); }
 static long long llround(double x) { return (long long)round(x); }
 static double fmod(double a, double b) {
-    if (b == 0.0) return 0.0 / 0.0;
-    double q = (double)(int64_t)(a / b);
-    return a - q * b;
+    if (b == 0.0 || isnan(a) || isnan(b)) return 0.0 / 0.0;
+    double q = a / b;
+    double trunc_q = (q >= 0.0) ? floor(q) : ceil(q);
+    return a - trunc_q * b;
 }
 static double sqrt(double x) {
     if (x < 0.0) return 0.0 / 0.0;
@@ -362,16 +395,21 @@ static int vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap) {
             else { prec = 0; while (*p >= '0' && *p <= '9') { prec = prec * 10 + (*p - '0'); ++p; } }
         }
         int longs = 0;
-        while (*p == 'l' || *p == 'z') { longs += (*p == 'l' ? 1 : 2); ++p; }
+        bool is_size = false;
+        while (*p == 'l' || *p == 'z') {
+            if (*p == 'z') is_size = true;
+            else longs += 1;
+            ++p;
+        }
         if (*p == '%') { prpl_fmt_ch(buf, cap, &pos, '%'); }
         else if (*p == 'c') { prpl_fmt_ch(buf, cap, &pos, (char)va_arg(ap, int)); }
         else if (*p == 's') { prpl_fmt_str(buf, cap, &pos, va_arg(ap, const char *), prec); }
         else if (*p == 'd' || *p == 'i') {
-            int64_t v = (longs >= 2) ? va_arg(ap, long long) : (longs == 1 ? (int64_t)va_arg(ap, long) : (int64_t)va_arg(ap, int));
+            int64_t v = is_size ? (int64_t)va_arg(ap, ptrdiff_t) : (longs >= 2 ? va_arg(ap, long long) : (longs == 1 ? (int64_t)va_arg(ap, long) : (int64_t)va_arg(ap, int)));
             if (v < 0) { prpl_fmt_ch(buf, cap, &pos, '-'); prpl_fmt_u64(buf, cap, &pos, (uint64_t)(-(v + 1)) + 1u, 10u, false, width > 0 ? width - 1 : 0, zero_pad); }
             else { prpl_fmt_u64(buf, cap, &pos, (uint64_t)v, 10u, false, width, zero_pad); }
         } else if (*p == 'u' || *p == 'x' || *p == 'X') {
-            uint64_t v = (longs >= 2) ? va_arg(ap, unsigned long long) : (longs == 1 ? (uint64_t)va_arg(ap, unsigned long) : (uint64_t)va_arg(ap, unsigned int));
+            uint64_t v = is_size ? (uint64_t)va_arg(ap, size_t) : (longs >= 2 ? va_arg(ap, unsigned long long) : (longs == 1 ? (uint64_t)va_arg(ap, unsigned long) : (uint64_t)va_arg(ap, unsigned int)));
             prpl_fmt_u64(buf, cap, &pos, v, (*p == 'u' ? 10u : 16u), (*p == 'X'), width, zero_pad);
         } else if (*p == 'f' || *p == 'g' || *p == 'G') {
             prpl_fmt_f64(buf, cap, &pos, va_arg(ap, double), prec, *p != 'f');
@@ -425,9 +463,14 @@ const char *prpl_stdout_ptr(void) { return g_prpl_out_buf; }
 uint32_t prpl_stdout_len(void) { return g_prpl_out_len; }
 const char *prpl_stderr_ptr(void) { return g_prpl_err_buf; }
 uint32_t prpl_stderr_len(void) { return g_prpl_err_len; }
+int32_t prpl_exit_code(void) { return g_prpl_exit_code; }
 
 int32_t prpl_main(void) {
     g_prpl_wasm_arena_pos = 0;
+#ifdef PRPL_VAL_RUNTIME_DEFINED
+    prpl_val_rt_reset_all();
+#endif
+    g_prpl_fault_hook = NULL;
     g_prpl_out_len = 0;
     g_prpl_out_buf[0] = '\0';
     g_prpl_err_len = 0;

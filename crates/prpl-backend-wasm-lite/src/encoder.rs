@@ -60,99 +60,157 @@ pub fn push_section(out: &mut Vec<u8>, id: u8, payload: &[u8]) {
     out.extend_from_slice(payload);
 }
 
-/// Instruction encoder for one WebAssembly function body.
+/// Instruction encoder for one WebAssembly function body (emits binary + WAT in a single pass).
 #[derive(Debug, Default)]
 pub struct FuncBody {
     /// Raw bytecode stream (without leading local declarations or trailing `end`).
     pub code: Vec<u8>,
+    /// Synchronized WAT instruction lines emitted alongside binary opcodes.
+    pub wat: Vec<String>,
 }
 
 impl FuncBody {
     /// Emit `unreachable` (`0x00`).
     pub fn unreachable(&mut self) {
         self.code.push(0x00);
+        self.wat.push("unreachable".to_owned());
     }
 
     /// Emit `block (void)` (`0x02 0x40`).
     pub fn block_void(&mut self) {
         self.code.extend_from_slice(&[0x02, 0x40]);
+        self.wat.push("block".to_owned());
     }
 
     /// Emit `loop (void)` (`0x03 0x40`).
     pub fn loop_void(&mut self) {
         self.code.extend_from_slice(&[0x03, 0x40]);
+        self.wat.push("loop".to_owned());
     }
 
     /// Emit `if (void)` (`0x04 0x40`).
     pub fn if_void(&mut self) {
         self.code.extend_from_slice(&[0x04, 0x40]);
+        self.wat.push("if".to_owned());
+    }
+
+    /// Emit `if (result i64)` (`0x04 0x7E`).
+    pub fn if_i64(&mut self) {
+        self.code.extend_from_slice(&[0x04, ValType::I64 as u8]);
+        self.wat.push("if (result i64)".to_owned());
     }
 
     /// Emit `else` (`0x05`).
     pub fn else_op(&mut self) {
         self.code.push(0x05);
+        self.wat.push("else".to_owned());
     }
 
     /// Emit `end` (`0x0B`).
     pub fn end(&mut self) {
         self.code.push(0x0B);
+        self.wat.push("end".to_owned());
     }
 
     /// Emit `br depth` (`0x0C`).
     pub fn br(&mut self, depth: u32) {
         self.code.push(0x0C);
         push_uleb128(&mut self.code, depth);
+        self.wat.push(format!("br {depth}"));
     }
 
     /// Emit `br_if depth` (`0x0D`).
     pub fn br_if(&mut self, depth: u32) {
         self.code.push(0x0D);
         push_uleb128(&mut self.code, depth);
+        self.wat.push(format!("br_if {depth}"));
     }
 
     /// Emit `return` (`0x0F`).
     pub fn ret(&mut self) {
         self.code.push(0x0F);
+        self.wat.push("return".to_owned());
     }
 
     /// Emit `call func_idx` (`0x10`).
     pub fn call(&mut self, idx: u32) {
         self.code.push(0x10);
         push_uleb128(&mut self.code, idx);
+        self.wat.push(format!("call {idx}"));
     }
 
     /// Emit `drop` (`0x1A`).
     pub fn drop_val(&mut self) {
         self.code.push(0x1A);
+        self.wat.push("drop".to_owned());
     }
 
     /// Emit `local.get idx` (`0x20`).
     pub fn local_get(&mut self, idx: u32) {
         self.code.push(0x20);
         push_uleb128(&mut self.code, idx);
+        self.wat.push(format!("local.get {idx}"));
     }
 
     /// Emit `local.set idx` (`0x21`).
     pub fn local_set(&mut self, idx: u32) {
         self.code.push(0x21);
         push_uleb128(&mut self.code, idx);
+        self.wat.push(format!("local.set {idx}"));
+    }
+
+    /// Emit `global.get idx` (`0x23`).
+    pub fn global_get(&mut self, idx: u32) {
+        self.code.push(0x23);
+        push_uleb128(&mut self.code, idx);
+        self.wat.push(format!("global.get {idx}"));
+    }
+
+    /// Emit `global.set idx` (`0x24`).
+    pub fn global_set(&mut self, idx: u32) {
+        self.code.push(0x24);
+        push_uleb128(&mut self.code, idx);
+        self.wat.push(format!("global.set {idx}"));
     }
 
     /// Emit `i32.const v` (`0x41`).
     pub fn i32_const(&mut self, v: i32) {
         self.code.push(0x41);
         push_sleb128_i32(&mut self.code, v);
+        self.wat.push(format!("i32.const {v}"));
     }
 
     /// Emit `i64.const v` (`0x42`).
     pub fn i64_const(&mut self, v: i64) {
         self.code.push(0x42);
         push_sleb128_i64(&mut self.code, v);
+        self.wat.push(format!("i64.const {v}"));
     }
 
     /// Emit single-byte opcode.
     pub fn op(&mut self, opcode: u8) {
         self.code.push(opcode);
+        let mnem = match opcode {
+            0x45 => "i32.eqz",
+            0x50 => "i64.eqz",
+            0x51 => "i64.eq",
+            0x52 => "i64.ne",
+            0x53 => "i64.lt_s",
+            0x55 => "i64.gt_s",
+            0x57 => "i64.le_s",
+            0x59 => "i64.ge_s",
+            0x7C => "i64.add",
+            0x7D => "i64.sub",
+            0x7E => "i64.mul",
+            0x7F => "i64.div_s",
+            0x81 => "i64.rem_s",
+            0x83 => "i64.and",
+            0x84 => "i64.or",
+            0x85 => "i64.xor",
+            0xAC => "i64.extend_i32_s",
+            _ => "op",
+        };
+        self.wat.push(mnem.to_owned());
     }
 
     /// Encode this function body prefixed by `extra_i64_locals` i64 local declarations.

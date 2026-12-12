@@ -98,6 +98,7 @@ def main() -> None:
                 "pkg.toml": read_opt(book_dir / "pkg.toml"),
                 "main.prpl": read_opt(book_dir / "main.prpl"),
                 "shop.prpl": read_opt(book_dir / "shop.prpl"),
+                "07_shop_test.prpl": read_opt(book_dir / "07_shop_test.prpl"),
                 "shop_test.prpl": (
                     "// Run with Test, Coverage, or Mutate!\n"
                     "fn double(n: int): int {\n"

@@ -701,6 +701,9 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         }
     };
     if let Some(triple) = target {
+        if let Err(code) = check_wasm_cli_gate(&prog, path) {
+            return code;
+        }
         return build_wasm_target(&pir, path, triple, args, out_path);
     }
     if find_flag_value(args, "--backend") == Some("llvm") {
@@ -882,6 +885,32 @@ fn build_embedded_profile(
     }
 }
 
+fn check_wasm_cli_gate(prog: &prpl_syntax::ast::Program, path: &Path) -> Result<(), u8> {
+    let file_str = path.display().to_string();
+    let mut diags = Vec::new();
+    for item in &prog.items {
+        if let prpl_syntax::ast::Item::Use {
+            path: mod_path,
+            line,
+        } = item
+            && mod_path.starts_with("std/")
+            && let Err(d) = prpl_stdlib::check_module_target_support(
+                mod_path,
+                prpl_stdlib::TargetProfile::Wasm,
+                &file_str,
+                *line,
+            )
+        {
+            diags.push(*d);
+        }
+    }
+    if !diags.is_empty() {
+        print_diags(&diags, false);
+        return Err(3);
+    }
+    Ok(())
+}
+
 fn build_wasm_target(
     pir: &prpl_pir::PirModule,
     path: &Path,
@@ -890,11 +919,12 @@ fn build_wasm_target(
     out_path: Option<PathBuf>,
 ) -> u8 {
     let wasm_target = match triple {
-        "wasm32-wasip2" | "wasm32-wasi" => WasmTarget::WasiP2,
+        "wasm32-wasip1" | "wasm32-wasi" => WasmTarget::WasiP1,
+        "wasm32-wasip2" => WasmTarget::WasiP2,
         "wasm32-unknown-unknown" => WasmTarget::BrowserUnknown,
         other => {
             eprintln!(
-                "Unsupported --target `{other}`. Use wasm32-wasip2 or wasm32-unknown-unknown."
+                "Unsupported --target `{other}`. Use wasm32-wasip1, wasm32-wasip2, or wasm32-unknown-unknown."
             );
             return 3;
         }

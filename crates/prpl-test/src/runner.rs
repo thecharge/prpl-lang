@@ -59,6 +59,8 @@ pub struct TestRunConfig {
     pub memory_backend: Option<String>,
     /// Optional global memory budget in bytes (e.g. `fixed_slab` cap).
     pub global_mem_budget: Option<u64>,
+    /// Optional in-memory virtual files (`filename -> source`) for browser WASM execution.
+    pub virtual_files: BTreeMap<String, String>,
 }
 
 impl Default for TestRunConfig {
@@ -75,6 +77,7 @@ impl Default for TestRunConfig {
             max_steps: None,
             memory_backend: None,
             global_mem_budget: None,
+            virtual_files: BTreeMap::new(),
         }
     }
 }
@@ -517,6 +520,7 @@ fn build_test_vm_config(
         max_steps: cfg.max_steps.unwrap_or(1_000_000),
         global_mem_budget: cfg.global_mem_budget,
         env_vars,
+        virtual_files: cfg.virtual_files.clone(),
         sandbox_fs: std::env::var("PRPL_VM_SANDBOX").as_deref() == Ok("1"),
         ..VmConfig::default()
     }

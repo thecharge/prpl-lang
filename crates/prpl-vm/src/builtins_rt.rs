@@ -270,16 +270,25 @@ impl Vm<'_> {
                 ),
             )));
         }
-        let uniq = format!(
-            "prpl-test-{}-{}-{}",
-            std::process::id(),
-            self.temp_dirs.len(),
-            self.probe.steps
-        );
-        let dir = std::env::temp_dir().join(uniq);
-        let _ = fs::create_dir_all(&dir);
-        self.temp_dirs.push(dir.clone());
-        Ok(Value::Text(dir.display().to_string()))
+        #[cfg(target_arch = "wasm32")]
+        {
+            let vdir = format!("/tmp/prpl-virtual-{}", self.temp_dirs.len());
+            self.temp_dirs.push(std::path::PathBuf::from(&vdir));
+            return Ok(Value::Text(vdir));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let uniq = format!(
+                "prpl-test-{}-{}-{}",
+                std::process::id(),
+                self.temp_dirs.len(),
+                self.probe.steps
+            );
+            let dir = std::env::temp_dir().join(uniq);
+            let _ = fs::create_dir_all(&dir);
+            self.temp_dirs.push(dir.clone());
+            Ok(Value::Text(dir.display().to_string()))
+        }
     }
 
     pub(crate) fn eval_builtin(
@@ -504,7 +513,21 @@ impl Vm<'_> {
         });
         let entries = snap_path
             .as_ref()
-            .map(|p| load_p0_snapshots(p))
+            .map(|p| {
+                let key_str = p.to_string_lossy().replace('\\', "/");
+                let norm_key = key_str.strip_prefix("./").unwrap_or(&key_str);
+                if let Some(vraw) = self
+                    .virtual_fs
+                    .get(&key_str)
+                    .or_else(|| self.virtual_fs.get(norm_key))
+                {
+                    parse_p0_snapshots(vraw)
+                } else if cfg!(target_arch = "wasm32") {
+                    BTreeMap::new()
+                } else {
+                    load_p0_snapshots(p)
+                }
+            })
             .unwrap_or_default();
         match entries.get(&key) {
             None => {
@@ -566,13 +589,7 @@ impl Vm<'_> {
             .and_then(|n| n.to_str())
             .unwrap_or(&rel)
             .to_owned();
-        let src = if let Some(override_src) = self.cfg.mutated_files.get(&file_base) {
-            override_src.clone()
-        } else {
-            fs::read_to_string(&target).map_err(|e| {
-                Control::Fault(VmFault::new("F007", line, format!("testing.run: {e}")))
-            })?
-        };
+        let src = self.load_testing_run_source(&rel, &target, &file_base, line)?;
         let parsed = prpl_syntax::parse(&src, &target.display().to_string());
         if !parsed.diags.is_empty() {
             let mut rec = IndexMap::new();
@@ -624,6 +641,27 @@ impl Vm<'_> {
         rec.insert("stdout".to_owned(), Value::Text(out.stdout));
         rec.insert("stderr".to_owned(), Value::Text(stderr));
         Ok(Value::Record(rec))
+    }
+
+    fn load_testing_run_source(
+        &self,
+        rel: &str,
+        target: &Path,
+        file_base: &str,
+        line: usize,
+    ) -> Result<String, Control> {
+        if let Some(override_src) = self.cfg.mutated_files.get(file_base) {
+            return Ok(override_src.clone());
+        }
+        if let Some(vsrc) = self
+            .virtual_fs
+            .get(rel)
+            .or_else(|| self.virtual_fs.get(file_base))
+        {
+            return Ok(vsrc.clone());
+        }
+        fs::read_to_string(target)
+            .map_err(|e| Control::Fault(VmFault::new("F007", line, format!("testing.run: {e}"))))
     }
 
     fn eval_collection_builtin(
@@ -1038,10 +1076,14 @@ fn eval_crc32(args: &[Value]) -> Value {
 }
 
 fn load_p0_snapshots(path: &Path) -> BTreeMap<String, String> {
-    let mut entries = BTreeMap::new();
     let Ok(raw) = fs::read_to_string(path) else {
-        return entries;
+        return BTreeMap::new();
     };
+    parse_p0_snapshots(&raw)
+}
+
+fn parse_p0_snapshots(raw: &str) -> BTreeMap<String, String> {
+    let mut entries = BTreeMap::new();
     let mut key: Option<String> = None;
     let mut lines: Vec<String> = Vec::new();
     for line in raw.lines() {

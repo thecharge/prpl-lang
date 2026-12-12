@@ -2,7 +2,7 @@
 //! static checker, Tier-0 VM, test/mutation runner, `wasm-lite` browser-JIT
 //! encoder, and JSON-RPC 2.0 `LspServer` to `wasm32-unknown-unknown` (`Task 9.5`).
 
-use prpl_backend_wasm_lite::{emit_wasm_bytes, emit_wat};
+use prpl_backend_wasm_lite::emit_wasm_and_wat;
 use prpl_check::{
     ClusterConfig, ast_metadata_to_json, check_compliance_and_security_at_level, check_level_gates,
     check_memory_boundaries, check_program, check_soundness_passes,
@@ -134,8 +134,15 @@ pub fn prpl_run_vm(
 /// Compile PRPL source through `prpl-syntax` → `prpl-check` → `prpl-pir` → `prpl-backend-wasm-lite`
 /// into WebAssembly 1.0 binary bytes (returned as a byte array for `new Uint8Array(...)` → `WebAssembly.compile`).
 #[wasm_bindgen]
-pub fn prpl_compile_wasm_lite(source: &str, file_name: &str, level: u8) -> String {
-    let parsed = parse(source, file_name);
+pub fn prpl_compile_wasm_lite(
+    source: &str,
+    file_name: &str,
+    level: u8,
+    files_json: &str,
+) -> String {
+    let virtual_files = parse_string_map(files_json);
+    let effective = merge_virtual_package_source(source, file_name, &virtual_files);
+    let parsed = parse(&effective, file_name);
     if !parsed.diags.is_empty() {
         return json!({
             "ok": false,
@@ -155,8 +162,8 @@ pub fn prpl_compile_wasm_lite(source: &str, file_name: &str, level: u8) -> Strin
         .to_string();
     }
     let pir = lower_program(&parsed.program, &checked);
-    match (emit_wasm_bytes(&pir), emit_wat(&pir)) {
-        (Ok(bytes), Ok(wat)) => json!({
+    match emit_wasm_and_wat(&pir) {
+        Ok((bytes, wat)) => json!({
             "ok": true,
             "wasm_bytes": bytes,
             "wat": wat,
@@ -164,7 +171,7 @@ pub fn prpl_compile_wasm_lite(source: &str, file_name: &str, level: u8) -> Strin
             "diagnostics": extra,
         })
         .to_string(),
-        (Err(e), _) | (_, Err(e)) => json!({
+        Err(e) => json!({
             "ok": false,
             "error": e,
             "diagnostics": extra,
@@ -173,10 +180,12 @@ pub fn prpl_compile_wasm_lite(source: &str, file_name: &str, level: u8) -> Strin
     }
 }
 
-/// Run `prpl check` static diagnostics at `level`.
+/// Run `prpl check` static diagnostics at `level` (supporting multi-file `files_json`).
 #[wasm_bindgen]
-pub fn prpl_check(source: &str, file_name: &str, level: u8) -> String {
-    let parsed = parse(source, file_name);
+pub fn prpl_check(source: &str, file_name: &str, level: u8, files_json: &str) -> String {
+    let virtual_files = parse_string_map(files_json);
+    let effective = merge_virtual_package_source(source, file_name, &virtual_files);
+    let parsed = parse(&effective, file_name);
     if !parsed.diags.is_empty() {
         return json!({
             "exit_code": 3,
@@ -202,8 +211,10 @@ pub fn prpl_check(source: &str, file_name: &str, level: u8) -> String {
 
 /// Apply all automated `prpl fix` patches from the static checker.
 #[wasm_bindgen]
-pub fn prpl_fix(source: &str, file_name: &str, level: u8) -> String {
-    let parsed = parse(source, file_name);
+pub fn prpl_fix(source: &str, file_name: &str, level: u8, files_json: &str) -> String {
+    let virtual_files = parse_string_map(files_json);
+    let effective = merge_virtual_package_source(source, file_name, &virtual_files);
+    let parsed = parse(&effective, file_name);
     if !parsed.diags.is_empty() {
         return json!({
             "patched": source,
@@ -287,15 +298,22 @@ pub fn prpl_sec(source: &str, file_name: &str) -> String {
             continue;
         }
         let ln = idx + 1;
-        if [
-            "AKIA",
-            "sk_live_",
-            "sk-",
-            "ghp_",
-            "-----BEGIN PRIVATE KEY-----",
-        ]
-        .iter()
-        .any(|p| line_txt.contains(p))
+        let has_pem_key = line_txt.contains("-----BEGIN ") && line_txt.contains("PRIVATE KEY-----");
+        if has_pem_key
+            || [
+                "AKIA",
+                "ASIA",
+                "sk_live_",
+                "sk_test_",
+                "ghp_",
+                "gho_",
+                "github_pat_",
+                "glpat-",
+                "xoxb-",
+                "AIza",
+            ]
+            .iter()
+            .any(|p| line_txt.contains(p))
         {
             findings.push(Diagnostic::error(
                 "E035",
@@ -486,18 +504,26 @@ fn format_test_report(rep: &prpl_test::TestSuiteReport, show_coverage: bool) -> 
     out
 }
 
-/// Run `prpl test` (with optional tier filter and statement coverage) in the browser VM.
+/// Run `prpl test` (with optional tier filter, coverage, and multi-file `files_json`) in the browser VM.
 #[wasm_bindgen]
-pub fn prpl_test_vm(source: &str, file_name: &str, tier: &str, show_coverage: bool) -> String {
+pub fn prpl_test_vm(
+    source: &str,
+    file_name: &str,
+    tier: &str,
+    show_coverage: bool,
+    files_json: &str,
+) -> String {
     let tier_filter = match tier {
         "unit" => Some(TestTier::Unit),
         "integration" => Some(TestTier::Integration),
         "e2e" => Some(TestTier::E2e),
         _ => None,
     };
+    let virtual_files = parse_string_map(files_json);
     let cfg = TestRunConfig {
         tier_filter,
         source_file: Some(PathBuf::from(file_name)),
+        virtual_files,
         ..TestRunConfig::default()
     };
     let rep = run_test_source(file_name, source, &cfg);
@@ -521,9 +547,11 @@ pub fn prpl_test_vm(source: &str, file_name: &str, tier: &str, show_coverage: bo
 
 /// Run `prpl mutate` AST mutation testing in the browser VM.
 #[wasm_bindgen]
-pub fn prpl_mutate(source: &str, file_name: &str) -> String {
+pub fn prpl_mutate(source: &str, file_name: &str, files_json: &str) -> String {
+    let virtual_files = parse_string_map(files_json);
     let cfg = TestRunConfig {
         source_file: Some(PathBuf::from(file_name)),
+        virtual_files,
         ..TestRunConfig::default()
     };
     let rep = run_mutation_suite(file_name, source, &cfg);
@@ -607,4 +635,31 @@ fn parse_string_map(raw: &str) -> BTreeMap<String, String> {
 
 fn parse_string_vec(raw: &str) -> Vec<String> {
     serde_json::from_str(raw).unwrap_or_default()
+}
+
+fn merge_virtual_package_source(
+    source: &str,
+    file_name: &str,
+    virtual_files: &BTreeMap<String, String>,
+) -> String {
+    if !virtual_files.contains_key("pkg.toml") {
+        return source.to_owned();
+    }
+    let mut combined = String::new();
+    for (name, content) in virtual_files {
+        if std::path::Path::new(name)
+            .extension()
+            .and_then(|e| e.to_str())
+            == Some("prpl")
+            && !name.contains('/')
+            && !name.ends_with("_test.prpl")
+            && name.as_str() != "main.prpl"
+            && name.as_str() != file_name
+        {
+            combined.push_str(content);
+            combined.push('\n');
+        }
+    }
+    combined.push_str(source);
+    combined
 }

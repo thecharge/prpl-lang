@@ -99,7 +99,12 @@ const fs = require('fs');
 const bytes = fs.readFileSync(process.argv[1]);
 (async () => {
   const { instance } = await WebAssembly.instantiate(bytes, {});
-  const rc = instance.exports.prpl_main();
+  let rc = 0;
+  try {
+    rc = instance.exports.prpl_main();
+  } catch (_trap) {
+    rc = instance.exports.prpl_exit_code ? (instance.exports.prpl_exit_code() || 2) : 2;
+  }
   const ptr = instance.exports.prpl_stdout_ptr();
   const len = instance.exports.prpl_stdout_len();
   const out = Buffer.from(instance.exports.memory.buffer, ptr, len).toString('utf8');
@@ -448,5 +453,63 @@ print("simd_acc={acc}")
     assert!(
         sve_asm.contains("z0.d") && sve_asm.contains("ld1d"),
         "expected ARM64 SVE vector instructions"
+    );
+}
+
+#[test]
+fn task_15_3_browser_wasm_realloc_repeat_run_and_trap() {
+    let src = r#"
+let mut xs = [1]
+for i in 2..25 {
+    xs = xs.push(i)
+}
+print("n={xs.len()} s={xs.sum()}")
+"#;
+    let parsed = parse(src, "br_realloc.prpl");
+    let checked = check_program(&parsed.program, "br_realloc.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+
+    let dir = tempdir().expect("tmp");
+    let wasm_path = dir.path().join("br_realloc.wasm");
+    let rep = compile_wasm_via_llvm(
+        &pir,
+        WasmTarget::BrowserUnknown,
+        WasiCapabilities::default(),
+        &wasm_path,
+    )
+    .expect("compile browser realloc wasm");
+    assert!(rep.imports.is_empty());
+
+    // Invoke prpl_main() 3 times in a single WebAssembly instance to verify repeat-run reset & 32-bit realloc!
+    let script = r"
+const fs = require('fs');
+const bytes = fs.readFileSync(process.argv[1]);
+(async () => {
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  for (let i = 0; i < 3; ++i) {
+    const rc = instance.exports.prpl_main();
+    if (rc !== 0) process.exit(10 + i);
+    const out = Buffer.from(
+      instance.exports.memory.buffer,
+      instance.exports.prpl_stdout_ptr(),
+      instance.exports.prpl_stdout_len(),
+    ).toString('utf8').trim();
+    if (out !== 'n=24 s=300') { console.error('mismatch:', out); process.exit(20 + i); }
+  }
+  console.log('WASM_REPEAT_REALLOC_OK');
+})().catch((e) => { console.error(e); process.exit(1); });
+";
+    let out = Command::new("node")
+        .args(["-e", script, wasm_path.to_str().expect("path")])
+        .output()
+        .expect("run node");
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).trim(),
+        "WASM_REPEAT_REALLOC_OK"
     );
 }

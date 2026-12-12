@@ -5,13 +5,17 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "==> Building prpl-wasm-web for wasm32-unknown-unknown (release)"
-cargo build --release --target wasm32-unknown-unknown -p prpl-wasm-web
+echo "==> Building prpl-wasm-web for wasm32-unknown-unknown (wasm-release)"
+cargo build --profile wasm-release --target wasm32-unknown-unknown -p prpl-wasm-web
 
 echo "==> Running wasm-bindgen into web/pkg/"
 rm -rf web/pkg
 wasm-bindgen --target web --out-dir web/pkg --no-typescript \
-  target/wasm32-unknown-unknown/release/prpl_wasm_web.wasm
+  target/wasm32-unknown-unknown/wasm-release/prpl_wasm_web.wasm
+if command -v wasm-opt >/dev/null 2>&1; then
+  echo "==> Optimizing web/pkg/prpl_wasm_web_bg.wasm with wasm-opt -Oz"
+  wasm-opt -Oz web/pkg/prpl_wasm_web_bg.wasm -o web/pkg/prpl_wasm_web_bg.wasm
+fi
 
 echo "==> Refreshing vendored Monaco + Marked + Mermaid assets"
 mkdir -p web/vendor

@@ -82,3 +82,11 @@ missing_panics_doc = "allow"
 [profile.dev.package.z3-sys]
 opt-level = 2
 debug = false
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

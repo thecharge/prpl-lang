@@ -19,7 +19,10 @@ use std::process::Command;
 /// WebAssembly target flavor (`R-BLD-2`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WasmTarget {
-    /// Server / CLI WASI target (`wasm32-wasip2` / `wasm32-wasi`).
+    /// Server / CLI WASI Preview 1 core module (`wasm32-wasip1` / `wasm32-wasi`).
+    WasiP1,
+    /// Server / CLI WASI target (`wasm32-wasip2` — emits Preview 1 core module,
+    /// and wraps as a WASI Preview 2 component when `wasm-tools` is available).
     WasiP2,
     /// Browser standalone target (`wasm32-unknown-unknown` / `wasm32-freestanding`).
     BrowserUnknown,
@@ -29,6 +32,7 @@ impl WasmTarget {
     /// Canonical Rust/LLVM target triple string.
     pub const fn triple(self) -> &'static str {
         match self {
+            Self::WasiP1 => "wasm32-wasip1",
             Self::WasiP2 => "wasm32-wasip2",
             Self::BrowserUnknown => "wasm32-unknown-unknown",
         }
@@ -36,7 +40,7 @@ impl WasmTarget {
 
     const fn zig_target(self) -> &'static str {
         match self {
-            Self::WasiP2 => "wasm32-wasi",
+            Self::WasiP1 | Self::WasiP2 => "wasm32-wasi",
             Self::BrowserUnknown => "wasm32-freestanding",
         }
     }
@@ -241,7 +245,7 @@ pub fn compile_wasm_via_llvm(
 ) -> Result<WasmBuildReport, String> {
     let raw_c = emit_c11(module, None)?;
     let c_src = match target {
-        WasmTarget::WasiP2 => raw_c,
+        WasmTarget::WasiP1 | WasmTarget::WasiP2 => raw_c,
         WasmTarget::BrowserUnknown => wasm_freestanding::wrap_freestanding_c11(&raw_c),
     };
     let c_path = out_wasm.with_extension("wasm.c");
@@ -268,7 +272,8 @@ pub fn compile_wasm_via_llvm(
             .arg("-Wl,--export=prpl_stdout_ptr")
             .arg("-Wl,--export=prpl_stdout_len")
             .arg("-Wl,--export=prpl_stderr_ptr")
-            .arg("-Wl,--export=prpl_stderr_len");
+            .arg("-Wl,--export=prpl_stderr_len")
+            .arg("-Wl,--export=prpl_exit_code");
     }
     cmd.arg(&c_path).arg("-o").arg(out_wasm);
     let out = cmd.output().map_err(|e| format!("invoke zig cc: {e}"))?;
