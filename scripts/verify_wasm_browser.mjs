@@ -45,7 +45,12 @@ try {
       const mod = await WebAssembly.compile(raw);
       const imports = WebAssembly.Module.imports(mod);
       const instance = await WebAssembly.instantiate(mod, {});
-      const rc = instance.exports.prpl_main();
+      let rc = 0;
+      try {
+        rc = instance.exports.prpl_main();
+      } catch (_) {
+        rc = 2;
+      }
       const ptr = instance.exports.prpl_stdout_ptr();
       const len = instance.exports.prpl_stdout_len();
       const stdout = new TextDecoder().decode(new Uint8Array(instance.exports.memory.buffer, ptr, len));

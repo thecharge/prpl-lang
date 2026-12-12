@@ -22,7 +22,7 @@ CAP_FILE="prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/con_sum_determini
 VM_OUT="$("$PRPL_BIN" run --vm --level 2 "$CAP_FILE")"
 
 # 1. ARM64 NEON Tier-2 -O3 + LTO cross-compile + qemu-aarch64 execution
-"$PRPL_BIN" build --backend llvm --simd neon "$CAP_FILE" -o "$TMP_DIR/cap_neon"
+"$PRPL_BIN" build --level 2 --backend llvm --simd neon "$CAP_FILE" -o "$TMP_DIR/cap_neon"
 chmod 0755 "$TMP_DIR/cap_neon"
 NEON_OUT="$(docker run --rm -v "$TMP_DIR:$TMP_DIR:ro" prpl-ci-toolchain:local qemu-aarch64 "$TMP_DIR/cap_neon")"
 if [[ "$NEON_OUT" != "$VM_OUT" ]]; then
@@ -32,7 +32,7 @@ fi
 echo "PASS [1/3]: ARM64 NEON Tier-2 -O3+LTO binary matched prpl-vm bit-for-bit on qemu-aarch64."
 
 # 2. Real 2-pass LLVM PGO (-fprofile-instr-generate -> llvm-profdata-16 merge -> -fprofile-instr-use)
-"$PRPL_BIN" build --emit-c "$CAP_FILE" > "$TMP_DIR/cap_pgo.c"
+"$PRPL_BIN" build --level 2 --emit-c "$CAP_FILE" > "$TMP_DIR/cap_pgo.c"
 PGO_OUT="$(docker run --rm -v "$TMP_DIR:$TMP_DIR:ro" prpl-ci-toolchain:local bash -c "
   set -euo pipefail
   clang-16 -std=c11 -O3 -fprofile-instr-generate=/tmp/p.profraw '$TMP_DIR/cap_pgo.c' -lm -o /tmp/cap_gen

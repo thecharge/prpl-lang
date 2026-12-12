@@ -463,7 +463,7 @@ let mut xs = [1]
 for i in 2..25 {
     xs = xs.push(i)
 }
-print("n={xs.len()} s={xs.sum()}")
+print("n={xs.len} s={xs.sum()}")
 "#;
     let parsed = parse(src, "br_realloc.prpl");
     let checked = check_program(&parsed.program, "br_realloc.prpl");

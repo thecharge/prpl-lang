@@ -557,16 +557,115 @@ fn render_book_index(heading: &str, pages: &[(String, String)]) -> String {
     out
 }
 
+const MAN_COMMANDS: &[(&str, &str)] = &[
+    (
+        "prpl init [--force] [dir]",
+        "Scaffold a new runnable PRPL project with pkg.toml and tests",
+    ),
+    (
+        "prpl run [--vm] [--otel <mode>] <file.prpl>",
+        "Run natively (C11) or on the Tier-0 reference VM",
+    ),
+    (
+        "prpl build <file.prpl> [-o <out>]",
+        "Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets",
+    ),
+    (
+        "prpl fmt [--check|--stdout] <file.prpl>",
+        "Format PRPL source in-place to canonical prpl.gbnf form",
+    ),
+    (
+        "prpl fix <file.prpl>",
+        "Apply automated diagnostic fix patches",
+    ),
+    ("prpl repl", "Start interactive stateful PRPL REPL"),
+    ("prpl lsp", "Start stdio JSON-RPC Language Server"),
+    (
+        "prpl learn [topic]",
+        "Interactive PRPL quick lessons with verified snippets",
+    ),
+    (
+        "prpl resume <checkpoint.json>",
+        "Resume an authenticated serialized PRPL checkpoint",
+    ),
+    (
+        "prpl check [--json] [--level N] <file>",
+        "Run static type, soundness, level, and security checks",
+    ),
+    (
+        "prpl test [--vm|--fuzz|--coverage|--update] <file>",
+        "Run @unit, @integration, and @e2e test suites",
+    ),
+    (
+        "prpl prove <file.prpl>",
+        "Run SMT formal proofs with vendored Z3 / cvc5",
+    ),
+    (
+        "prpl mutate <file.prpl>",
+        "Run mutation testing with E044 exclusion audit",
+    ),
+    (
+        "prpl sec <file.prpl>",
+        "Run AppSec taint, secret, crypto, freeze, and license audit",
+    ),
+    (
+        "prpl profile [--slots] [--otel-out <path>] <file>",
+        "Profile wall timings, allocations, slab slots, and OTel spans",
+    ),
+    (
+        "prpl ast [--json] <file.prpl>",
+        "Inspect AST structure and compliance metrics",
+    ),
+    (
+        "prpl shake <file.prpl>",
+        "Report reachable and pruned symbols",
+    ),
+    (
+        "prpl doc [--readme] [--check] [file]",
+        "Generate or drift-check E2E-verified documentation",
+    ),
+    (
+        "prpl sig [dir]",
+        "Emit compact <2,000-token API and memory signature",
+    ),
+    (
+        "prpl lock [--check|--frozen|--upgrade]",
+        "Resolve, verify, or upgrade prpl.lock",
+    ),
+    (
+        "prpl version [--explain|--auto|--pre|--set|--json]",
+        "Compute compiler-verified SemVer bump and changelog",
+    ),
+    (
+        "prpl publish [--registry dir] [--branch b]",
+        "Verify policies, run backend tests, and publish a release",
+    ),
+    (
+        "prpl completions <bash|zsh|fish|powershell>",
+        "Generate shell tab-completion scripts",
+    ),
+    ("prpl help [--man]", "Show grouped help or roff man(1) page"),
+];
+
 fn render_man_page() -> String {
     let ver = env!("CARGO_PKG_VERSION");
-    format!(
+    let mut out = format!(
         ".TH PRPL 1 \"2026-12-12\" \"prpl {ver}\" \"PRPL Manual\"\n\
          .SH NAME\n\
          prpl \\- compiled zero-GC systems language toolchain\n\
          .SH SYNOPSIS\n\
          .B prpl\n\
-         [init|run|build|repl|check|fix|fmt|lsp|learn|test|mutate|prove|sec|profile|shake|ast|doc|resume|lock|version|publish|completions|help]\n\
-         .SH EXIT STATUS\n\
-         0 success, 1 check/test failure, 2 runtime fault (F001-F009), 3 compile/usage error, 4 internal error.\n"
-    )
+         \\fICOMMAND\\fR [\\fIOPTIONS\\fR] [\\fIFILE\\fR]\n\
+         .SH DESCRIPTION\n\
+         PRPL compiles readable code to fast native binaries without garbage collection.\n\
+         .SH COMMANDS\n"
+    );
+    for (usage, summary) in MAN_COMMANDS {
+        let _ = writeln!(out, ".TP\n.B {usage}\n{summary}");
+    }
+    out.push_str(
+        ".SH EXIT STATUS\n\
+         0 success, 1 check/test failure, 2 runtime fault, 3 compile/usage error, 4 internal error.\n",
+    );
+    out
 }

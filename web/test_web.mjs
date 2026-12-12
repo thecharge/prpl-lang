@@ -48,21 +48,39 @@ test("Rust WASM VM runs all real PRPL examples with virtual files", () => {
   assert.ok(adults.stdout.includes("Ada"));
   assert.ok(adults.stdout.includes("adults out of"));
 
-  const sci = runPrplVm(ex.files["05_science.prpl"], {
-    fileName: "05_science.prpl",
+  const hello = runPrplVm(ex.files["00_hello.prpl"], {
+    fileName: "00_hello.prpl",
+    level: 1,
+    files: ex.files,
+  });
+  assert.equal(hello.exit_code, 0);
+  assert.ok(hello.stdout.includes("Hello, PRPL!"));
+
+  const units = runPrplVm(ex.files["11_physical_units.prpl"], {
+    fileName: "11_physical_units.prpl",
     level: 2,
     files: ex.files,
   });
-  assert.equal(sci.exit_code, 0);
-  assert.equal(sci.stdout, "wrote spring.csv\n0.3333333325000004\n");
-  assert.ok("spring.csv" in sci.written_files);
+  assert.equal(units.exit_code, 0);
+  assert.ok(units.stdout.includes("speed=10.0 m/s"));
 
-  const mistakes = runPrplVm(ex.files["07_mistakes.prpl"], {
-    fileName: "07_mistakes.prpl",
+  const jqProj = PROJECTS.find((p) => p.id === "jq_streaming");
+  assert.ok(jqProj);
+  const jqRun = runPrplVm(jqProj.files["streaming_jq.prpl"], {
+    fileName: "streaming_jq.prpl",
+    level: 2,
+    files: jqProj.files,
+  });
+  assert.equal(jqRun.exit_code, 0);
+  assert.ok(jqRun.stdout.includes("jq_streaming_hits=3"));
+  assert.ok(Array.isArray(jqRun.otel_spans) && jqRun.otel_spans.length >= 2);
+
+  const badSyntax = runPrplVm("let x = 1\nx = 2\n", {
+    fileName: "bad.prpl",
     level: 2,
   });
-  assert.equal(mistakes.exit_code, 3);
-  assert.ok(mistakes.stderr.includes("E00"));
+  assert.equal(badSyntax.exit_code, 3);
+  assert.ok(badSyntax.stderr.includes("E003"));
 });
 
 test("Rust WASM VM forwards cli args, failStage, and trace flags", () => {
@@ -108,8 +126,8 @@ test("Browser WASM-JIT matches Tier-0 VM byte-for-byte and handles errors", asyn
   assert.ok(jit.compileMs >= 0 && jit.compileMs < 5000);
   assert.ok(jit.elapsedMs >= 0 && jit.elapsedMs < 5000);
 
-  // Level-gated enum fails at level 1, succeeds at default level 2
-  const lvlSrc = "enum C {\n    A\n}\nprint(1)\n";
+  // Level-gated yield generator fails at level 1, succeeds at level 2
+  const lvlSrc = "fn gen(): yield int {\n    yield 1\n}\nprint(1)\n";
   const jitL1 = await runPrplWasmJit(lvlSrc, { fileName: "lvl.prpl", level: 1 });
   assert.equal(jitL1.exit_code, 3);
   assert.equal(jitL1.stdout, "");
@@ -131,7 +149,8 @@ test("runPrplTool executes every PRPL tool subcommand accurately", () => {
   const good =
     "fn dbl(x: int): int {\n    return x * 2\n}\nfn unused(): int {\n    return 1\n}\nprint(dbl(4))\n";
   assert.equal(runPrplTool("check", good).exit_code, 0);
-  assert.equal(runPrplTool("check", "enum C {\n    A\n}\n", { level: 1 }).exit_code, 3);
+  assert.equal(runPrplTool("check", "fn gen(): yield int {\n    yield 1\n}\n", { level: 1 }).exit_code, 3);
+  assert.equal(runPrplTool("prove", 'prove "triv" {\n    assert(1 + 1 == 2)\n}\n').exit_code, 0);
 
   const mutBad = "let x = 1\nx = 2\n";
   const fixed = runPrplTool("fix", mutBad, { fileName: "a.prpl", level: 1 });
@@ -196,8 +215,8 @@ test("WasmLspClient serves live diagnostics, completions, hover, definition, sym
   assert.equal(lsp.nextId, 1);
 
   const uri = "file:///workspace/demo.prpl";
-  // At initialized level 1, enum triggers E030 immediately
-  lsp.didOpen(uri, "enum Color {\n    Red\n}\n");
+  // At initialized level 1, yield generator triggers E030 immediately
+  lsp.didOpen(uri, "fn gen(): yield int {\n    yield 1\n}\n");
   assert.equal(lsp.versions.get(uri), 1);
   assert.ok(notifications[notifications.length - 1].params.diagnostics.some((d) => d.code === "E030"));
 

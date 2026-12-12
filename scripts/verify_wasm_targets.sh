@@ -61,7 +61,7 @@ for idx, rel in enumerate(cases):
 
     wasi_out = tmp / f"{idx}_{name}.wasi.wasm"
     subprocess.run(
-        [prpl_bin, "build", str(src), "--target", "wasm32-wasip2", "-o", str(wasi_out)],
+        [prpl_bin, "build", "--level", level, str(src), "--target", "wasm32-wasip2", "-o", str(wasi_out)],
         check=True, capture_output=True, text=True
     )
     wt = subprocess.run(
@@ -78,7 +78,7 @@ for idx, rel in enumerate(cases):
 
     br_out = tmp / f"{idx}_{name}.browser.wasm"
     subprocess.run(
-        [prpl_bin, "build", str(src), "--target", "wasm32-unknown-unknown", "-o", str(br_out)],
+        [prpl_bin, "build", "--level", level, str(src), "--target", "wasm32-unknown-unknown", "-o", str(br_out)],
         check=True, capture_output=True, text=True
     )
     manifest.append({

@@ -790,6 +790,155 @@ static void test_mutation_edge_cases(void) {
     edge_ctrl[15] = PRPL_SLOT_EMPTY;
     assert(prpl_slab_probe_scalar(edge_ctrl, PRPL_SLOT_EMPTY) == 0x8001u);
     assert(prpl_slab_probe_simd(edge_ctrl, PRPL_SLOT_EMPTY) == 0x8001u);
+
+    /* OTel JSONL rich span encoding & file flush edge cases */
+    prpl_otel_rich_span_t rspan = {
+        .trace_hi = UINT64_C(0x1122334455667788),
+        .trace_lo = UINT64_C(0x99aabbccddeeff00),
+        .span_id = UINT64_C(0x1234),
+        .parent_span_id = UINT64_C(0x5678),
+        .name = "scan_chunk",
+        .node_id = "coord-1",
+        .transport = "tcp",
+        .start_unix_ns = 1000u,
+        .end_unix_ns = 2500u,
+        .start_mono_ns = 500u,
+        .end_mono_ns = 900u,
+        .bytes_in = 262144,
+        .matches = 19,
+        .rss_bytes = 900000,
+        .rss_peak_bytes = 1000000,
+        .arena_resets = 4u,
+    };
+    char jbuf[1024];
+    assert(prpl_otel_encode_otlp_json_line(NULL, jbuf, sizeof(jbuf)) == 0u);
+    assert(prpl_otel_encode_otlp_json_line(&rspan, NULL, sizeof(jbuf)) == 0u);
+    assert(prpl_otel_encode_otlp_json_line(&rspan, jbuf, 127u) == 0u);
+    assert(prpl_otel_encode_otlp_json_line(&rspan, jbuf, 128u) == 0u);
+    size_t jlen = prpl_otel_encode_otlp_json_line(&rspan, jbuf, sizeof(jbuf));
+    assert(jlen > 128u && strstr(jbuf, "\"duration_ns\":400") != NULL);
+    assert(strstr(jbuf, "\"name\":\"scan_chunk\"") != NULL);
+    assert(prpl_otel_encode_otlp_json_line(&rspan, jbuf, jlen) == 0u);
+
+    prpl_otel_rich_span_t rev_span = rspan;
+    rev_span.end_mono_ns = 100u; /* end < start -> duration_ns == 0 */
+    rev_span.name = NULL;
+    rev_span.node_id = NULL;
+    rev_span.transport = NULL;
+    size_t rlen = prpl_otel_encode_otlp_json_line(&rev_span, jbuf, sizeof(jbuf));
+    assert(rlen > 0u && strstr(jbuf, "\"duration_ns\":0") != NULL);
+    assert(strstr(jbuf, "\"name\":\"span\"") != NULL);
+
+    prpl_otel_rich_span_t eq_span = rspan;
+    eq_span.end_mono_ns = eq_span.start_mono_ns;
+    assert(prpl_otel_encode_otlp_json_line(&eq_span, jbuf, sizeof(jbuf)) > 0u);
+    assert(strstr(jbuf, "\"duration_ns\":0") != NULL);
+
+    assert(!prpl_otel_flush_otlp_json_file(NULL, 1u, "/tmp/prpl_otel_test.jsonl", false));
+    assert(!prpl_otel_flush_otlp_json_file(&rspan, 0u, "/tmp/prpl_otel_test.jsonl", false));
+    assert(!prpl_otel_flush_otlp_json_file(&rspan, 1u, NULL, false));
+    assert(!prpl_otel_flush_otlp_json_file(&rspan, 1u, "/nonexistent_dir_prpl/out.jsonl", false));
+
+    prpl_otel_rich_span_t pair[2] = {rspan, rev_span};
+    const char *jpath = "/tmp/prpl_otel_test.jsonl";
+    assert(prpl_otel_flush_otlp_json_file(pair, 2u, jpath, false));
+    assert(prpl_otel_flush_otlp_json_file(&rspan, 1u, jpath, true));
+    FILE *jf = fopen(jpath, "rb");
+    assert(jf != NULL);
+    char rbuf[4096];
+    size_t got = fread(rbuf, 1u, sizeof(rbuf) - 1u, jf);
+    fclose(jf);
+    unlink(jpath);
+    rbuf[got] = '\0';
+    size_t nl_count = 0u;
+    for (size_t i = 0; i < got; ++i) {
+        if (rbuf[i] == '\n') {
+            nl_count++;
+        }
+    }
+    assert(nl_count == 3u && strstr(rbuf, "112233445566778899aabbccddeeff00") != NULL);
+
+    /* Scheduler worker clamping (>256, >rounds, ==0) & exact 4096-chunk boundary */
+    double clamp_out[3] = {0.0, 0.0, 0.0};
+    assert(prpl_cap_parallel_map(3u, 300u, PRPL_SCHED_WORK_STEALING, cap_identity_round, NULL,
+                                 clamp_out));
+    assert(clamp_out[0] == 1.0 && clamp_out[2] == 3.0);
+    assert(prpl_cap_parallel_map(3u, 0u, PRPL_SCHED_PINNED, cap_identity_round, NULL, clamp_out));
+    assert(clamp_out[1] == 2.0);
+    double *chunk_arr = (double *)calloc(4097u, sizeof(double));
+    assert(chunk_arr != NULL);
+    for (size_t i = 0; i < 4097u; ++i) {
+        chunk_arr[i] = 1.0;
+    }
+    assert(prpl_tree_sum_f64(chunk_arr, 4096u) == 4096.0);
+    assert(prpl_tree_sum_f64(chunk_arr, 4097u) == 4097.0);
+    free(chunk_arr);
+
+    /* Slab destroy zero-wipe + spill fd close + unlink assertions */
+    prpl_owner_table_reset();
+    prpl_slab_t *ds = (prpl_slab_t *)calloc(1u, sizeof(prpl_slab_t));
+    assert(ds != NULL);
+    assert(prpl_slab_init(ds, 32u, "/tmp/prpl_slab_destroy_test.spill"));
+    uint16_t dpkg = prpl_owner_register(PRPL_BACKEND_SLAB, PRPL_SPILL_ALLOW, PRPL_ISOLATION_SHARED);
+    uint8_t payload_a[16];
+    uint8_t payload_b[16];
+    memset(payload_a, 0xAB, sizeof(payload_a));
+    memset(payload_b, 0xCD, sizeof(payload_b));
+    int dslot = prpl_slab_alloc(ds, dpkg, 1u, payload_a, sizeof(payload_a), false);
+    assert(dslot >= 0);
+    prpl_slab_pause_region(ds, 1u);
+    int dslot2 = prpl_slab_alloc(ds, dpkg, 2u, payload_b, sizeof(payload_b), false);
+    assert(dslot2 >= 0);
+    int dslot3 = prpl_slab_alloc(ds, dpkg, 2u, payload_b, sizeof(payload_b), false);
+    assert(dslot3 >= 0 && ds->spill_fd >= 0);
+    /* Verify reload_events increments exactly by 1 on spilled slot readback */
+    uint8_t read_back[16] = {0};
+    assert(prpl_slab_read(ds, dslot, read_back, sizeof(read_back)));
+    assert(memcmp(read_back, payload_a, sizeof(payload_a)) == 0 && ds->reload_events == 1u);
+    assert(ds->max_pause_ns > 0u);
+    /* Mixed region with one FORBID owner must NEVER be evicted */
+    uint16_t forbid_pkg =
+        prpl_owner_register(PRPL_BACKEND_SLAB, PRPL_SPILL_FORBID, PRPL_ISOLATION_SHARED);
+    prpl_slab_t *ms = (prpl_slab_t *)calloc(1u, sizeof(prpl_slab_t));
+    assert(ms != NULL && prpl_slab_init(ms, 32u, "/tmp/prpl_mixed_forbid.spill"));
+    int m0 = prpl_slab_alloc(ms, dpkg, 9u, payload_a, sizeof(payload_a), false);
+    int m1 = prpl_slab_alloc(ms, forbid_pkg, 9u, payload_b, sizeof(payload_b), false);
+    assert(m0 >= 0 && m1 >= 0);
+    prpl_slab_pause_region(ms, 9u);
+    assert(prpl_slab_alloc(ms, dpkg, 10u, payload_a, sizeof(payload_a), false) < 0);
+    assert(ms->spill_events == 0u);
+    assert((ms->ctrl[m0] & 0xC0u) == PRPL_SLOT_LIVE && (ms->ctrl[m1] & 0xC0u) == PRPL_SLOT_LIVE);
+    prpl_slab_destroy(ms);
+    free(ms);
+    /* Multi-move compaction verifies lo++ advances cleanly across 2 moves */
+    prpl_slab_t *comp = (prpl_slab_t *)calloc(1u, sizeof(prpl_slab_t));
+    assert(comp != NULL && prpl_slab_init(comp, 1024u, NULL));
+    int k0 = prpl_slab_alloc(comp, dpkg, 1u, payload_a, sizeof(payload_a), false);
+    int k1 = prpl_slab_alloc(comp, dpkg, 1u, payload_a, sizeof(payload_a), false);
+    int k2 = prpl_slab_alloc(comp, dpkg, 2u, payload_b, sizeof(payload_b), false);
+    int k3 = prpl_slab_alloc(comp, dpkg, 2u, payload_b, sizeof(payload_b), false);
+    assert(k0 == 0 && k1 == 1 && k2 == 2 && k3 == 3);
+    prpl_slab_free_region(comp, 1u);
+    assert(prpl_slab_compact_step(comp, 2u) == 2u);
+    assert((comp->ctrl[0] & 0xC0u) == PRPL_SLOT_LIVE && (comp->ctrl[1] & 0xC0u) == PRPL_SLOT_LIVE);
+    assert((comp->ctrl[2] & 0xC0u) == PRPL_SLOT_EMPTY &&
+           (comp->ctrl[3] & 0xC0u) == PRPL_SLOT_EMPTY);
+    prpl_slab_destroy(comp);
+    free(comp);
+    char saved_path[256];
+    strncpy(saved_path, ds->spill_path, sizeof(saved_path) - 1u);
+    saved_path[sizeof(saved_path) - 1u] = '\0';
+    prpl_slab_destroy(ds);
+    assert(ds->ctrl[dslot2] == PRPL_SLOT_EMPTY && ds->data[dslot2][0] == 0u);
+    assert(ds->spill_fd == -1 && ds->spill_path[0] == '\0');
+    assert(access(saved_path, F_OK) != 0);
+    free(ds);
+
+    /* Pool overflow & ring overflow bounds */
+    prpl_pool_t bad_pool;
+    assert(!prpl_pool_init(&bad_pool, 32u, (SIZE_MAX / 32u) + 1u));
+    prpl_ring_i64_t bad_ring;
+    assert(!prpl_ring_init(&bad_ring, (SIZE_MAX / sizeof(int64_t)) + 1u));
 }
 
 int main(void) {

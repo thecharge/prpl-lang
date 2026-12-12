@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# v1.0 Local Release & GitHub Pages Assurance Gate (`Task 12.6`).
-# Verifies 100% traceability, all deep/formal/hook/Vale/E2E-doc/license/WASM/IDE/cluster/packaging gates.
+# v1.0 Local Release & GitHub Pages Assurance Gate (`Tasks 12.6 & 18.8`).
+# Verifies 100% traceability, all deep/formal/hook/Vale/E2E-doc/license/WASM/IDE/STRIDE/benchmark/cluster/packaging gates.
 set -euo pipefail
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
@@ -16,37 +16,67 @@ echo "=========================================="
 echo " PRPL v1.0 Local Release & Pages Gate"
 echo "=========================================="
 
-echo "[1/9] Deep Assurance Gate (clean, fmt, clippy, deny, nextest, hooks, traceability, SMT, Alive2, Quint, Vale)"
+echo "[1/12] Deep Assurance Gate (clean, fmt, clippy, deny, nextest, hooks, traceability, SMT, Alive2, Quint, Vale)"
 "$ROOT/scripts/verify_deep.sh"
 
-echo "[2/9] E2E Documentation & Books Drift Gate + Vale ASD-STE100"
+echo "[2/12] E2E Documentation & Books Drift Gate + Vale ASD-STE100"
 cargo build -q -p prpl-cli
-"$ROOT/target/debug/prpl" doc --readme --check
+"$ROOT/target/debug/prpl" doc --readme --check "$ROOT/docs/readme_doc_test.prpl"
 "$ROOT/target/debug/prpl" doc --check "$ROOT/docs/books_doc_test.prpl"
 python3 "$ROOT/scripts/check_prose.py" \
-    README.md docs/language/*.md docs/internals/*.md docs/studies/USABILITY_STUDY_PROTOCOL.md
+    README.md docs/PRPL-Syntax.md docs/guides/*.md docs/language/*.md docs/internals/*.md \
+    docs/studies/USABILITY_STUDY_PROTOCOL.md examples/README.md
 
-echo "[3/9] Browser WASM-JIT Web IDE & Static GitHub Pages Gate"
+echo "[3/12] 20 Standalone Capability Examples Gate"
+"$ROOT/scripts/verify_examples.sh"
+
+echo "[4/12] Automated STRIDE Security Regression Suite (16 vectors)"
+PRPL_BIN="$ROOT/target/debug/prpl" python3 "$ROOT/tests/security/run_stride_suite.py"
+
+echo "[5/12] 1.00 GiB <= 14 MB Streaming Benchmark & Unified OTel Artifact Verification"
+python3 - <<'PY'
+import json, pathlib, sys
+p = pathlib.Path("benchmarks/jq_1gb/results/benchmark_report.json")
+assert p.is_file(), "missing benchmark_report.json"
+d = json.loads(p.read_text(encoding="utf-8"))
+assert d["dataset"]["bytes"] >= 1073741824, "dataset must be >= 1.00 GiB"
+assert d["dataset"]["parity_verified"] is True, "benchmark parity not verified"
+runs = {r["id"]: r for r in d["runs"]}
+assert runs["jq_dom_14m"]["oom_killed"] is True, "jq -s DOM slurp must OOM under 14 MB cap"
+assert runs["prpl_local_14m"]["peak_rss_mb"] <= 14.0, "PRPL local exceeded 14 MB cap"
+assert runs["prpl_distributed_2c_14m"]["peak_rss_mb"] <= 14.0, "PRPL 2-container exceeded 14 MB/node cap"
+assert len(d["otel_trace"]["unified_trace_id"]) == 32, "missing unified 32-hex W3C trace_id"
+assert len(d["otel_trace"]["sampled_waterfall"]) >= 20, "missing sampled OTel waterfall spans"
+print(
+    f"Verified 1.00 GiB benchmark artifact: PRPL local {runs['prpl_local_14m']['peak_rss_mb']} MB RSS "
+    f"({runs['prpl_local_14m']['throughput_mb_s']} MB/s), 2-container {runs['prpl_distributed_2c_14m']['peak_rss_mb']} MB/node, "
+    f"trace_id={d['otel_trace']['unified_trace_id']}."
+)
+PY
+
+echo "[6/12] Browser WASM-JIT Web IDE, Static GitHub Pages & Headless Chromium Playwright Gate"
 node --test "$ROOT/web/test_web.mjs"
 "$ROOT/scripts/dev_pages.sh" --check-only
+"$ROOT/scripts/publish_pages.sh" --dry-run
+node "$ROOT/web/e2e_playwright.mjs"
 
-echo "[4/9] Hardened Docker Compose Web IDE Gate"
+echo "[7/12] Hardened Docker Compose Web IDE Gate"
 "$ROOT/scripts/dev_ide.sh" --check-only
 
-echo "[5/9] 50-Task Constrained-Decoding Benchmark Gate"
+echo "[8/12] 50-Task Constrained-Decoding Benchmark Gate"
 python3 "$ROOT/benchmarks/constrained_decoding/run_benchmark.py" --mode oracle
 
-echo "[6/9] Pure-MIT C11 Cluster Transport & Checkpoint ASan+UBSan Gate"
+echo "[9/12] Pure-MIT C11 Cluster Transport & Checkpoint ASan+UBSan Gate"
 TMP_CLUSTER_BIN="$(mktemp)"
 zig cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
     "$ROOT/runtime/c11/test_cluster.c" -lpthread -lrt -o "$TMP_CLUSTER_BIN"
 "$TMP_CLUSTER_BIN"
 rm -f "$TMP_CLUSTER_BIN"
 
-echo "[7/9] 3-Node Cluster Chaos E2E Gate"
+echo "[10/12] 3-Node Cluster Chaos E2E Gate"
 python3 "$ROOT/cluster/chaos_test.py"
 
-echo "[8/9] MIT v1.0 Multi-Platform Packaging, SHA-256, CycloneDX SBOM & SLSA L3 Gate"
+echo "[11/12] MIT v1.0 Multi-Platform Packaging, SHA-256, CycloneDX SBOM & SLSA L3 Gate"
 for pkg_manifest in \
     packaging/homebrew/prpl.rb \
     packaging/apt/control \
@@ -56,9 +86,9 @@ for pkg_manifest in \
 done
 "$ROOT/scripts/package_release.sh" --verify
 
-echo "[9/9] Final Workspace Cleanliness Check"
+echo "[12/12] Final Workspace Cleanliness Check"
 "$ROOT/scripts/clean.sh" --verify
 
 echo "=========================================="
-echo " ALL PRPL v1.0 RELEASE GATES PASSED!"
+echo " ALL 12 PRPL v1.0 RELEASE GATES PASSED!"
 echo "=========================================="

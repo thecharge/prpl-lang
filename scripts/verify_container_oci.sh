@@ -45,7 +45,15 @@ for idx in "${!CASES[@]}"; do
   img="prpl-oci-verify-$$-${idx}:test"
   IMAGES+=("$img")
 
-  "$PRPL_BIN" build --container "$src" -o "$bundle" >/dev/null
+  # Extract level from test header
+  level="2"
+  lvl_line="$(grep -m1 '^// level:' "$src" || true)"
+  if [[ -n "$lvl_line" ]]; then
+    level="${lvl_line#*:}"
+    level="${level// /}"
+  fi
+
+  "$PRPL_BIN" build --level "$level" --container "$src" -o "$bundle" >/dev/null
   docker build --load -q -t "$img" "$bundle" >/dev/null
 
   # Security scan on the built OCI image + SBOM attestation (on first image and every image)

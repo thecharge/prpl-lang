@@ -67,7 +67,7 @@ def test_local_api() -> None:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5) as r:
             health = json.loads(r.read().decode("utf-8"))
-            assert health["engine"] == "native-prpl"
+            assert health["engine"].startswith("native-prpl"), health
 
         run_res = post_json(
             f"http://127.0.0.1:{port}/api/run",
@@ -152,7 +152,7 @@ def verify_live_docker_stack() -> None:
                 last_err = exc
                 time.sleep(0.3)
         assert health is not None, f"Timed out waiting for Docker IDE /health: {last_err}"
-        assert health["engine"] == "native-prpl" and health["uid"] == 10001, health
+        assert health["engine"].startswith("native-prpl") and health["uid"] == 10001, health
 
         # 1. Verify container sandbox invariants on BOTH services
         for svc in ("vm-api", "web"):

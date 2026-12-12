@@ -109,7 +109,7 @@ fn task_15_2_embedded_subset_rejection() {
 
 #[test]
 fn task_15_1_embedded_realloc_repeat_run_and_fault_trap() {
-    let src = "let mut xs = [1]\nfor i in 2..20 {\n    xs = xs.push(i)\n}\nlet s = xs.join(\",\")\nprint(\"len={xs.len()} sum={xs.sum()} s={s}\")\n";
+    let src = "let mut xs = [1]\nfor i in 2..20 {\n    xs = xs.push(i)\n}\nlet s = xs.join(\",\")\nprint(\"len={xs.len} sum={xs.sum()} s={s}\")\n";
     let parsed = parse(src, "emb_realloc.prpl");
     let checked = check_program(&parsed.program, "emb_realloc.prpl");
     let emb_c =
