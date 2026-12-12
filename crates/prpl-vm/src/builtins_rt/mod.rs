@@ -7,6 +7,7 @@ mod std_calls;
 use crate::eval::{Control, Vm, as_i64};
 use crate::value::{Value, VmFault, show_value};
 use prpl_stdlib::{RingBuf, unicode_scalar_len, utf8_byte_len};
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs;
 
 impl Vm<'_> {

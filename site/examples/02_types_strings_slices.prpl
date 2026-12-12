@@ -1,0 +1,23 @@
+// 02: Core Types, Pure Raw Strings, Iterable Text, Unified Slices, and Nested Destructuring
+
+let raw = `C:\data\{not_interpolated}\n"quotes"`
+let multi = """Raw path: {raw}
+Unified range: {1..=4}"""
+
+let arr = [10, 20, 30, 40, 50]
+let [head, ...mid, last] = arr
+let payload = { tag: "ok", meta: { id: 99 }, items: [1, 2, 3, 4] }
+let { tag, meta: { id: item_id }, items: [_, ...tail] } = payload
+
+let letters = "a b c d" |> filter(c => c != " ") |> map(c => c.upper()) |> take(3)
+let chunks = "abcdefg".chunks(3)
+
+assert(arr[1..3] == [20, 30], "half-open slice")
+assert(arr[1..=2] == [20, 30], "inclusive slice")
+assert(arr[-2..] == [40, 50], "negative open-ended slice")
+assert(head == 10 && mid == [20, 30, 40] && last == 50, "middle rest")
+assert(tag == "ok" && item_id == 99 && tail == [2, 3, 4], "nested destructuring")
+assert(letters == ["A", "B", "C"], "streamable text")
+assert(chunks == ["abc", "def", "g"], "text chunks")
+print(multi)
+print("ok: head={head} item_id={item_id} letters={letters}")

@@ -22,3 +22,19 @@ Every commit and push must leave the workspace clean.
 1. Run `./scripts/verify_deep.sh` before finishing a milestone to run full mutation, fuzzing, and formal proofs.
 2. Run `./scripts/verify_release.sh` before cutting a release tag or publishing GitHub Pages.
 3. Run `./scripts/clean.sh --verify` to confirm zero temporary scripts or cache files remain.
+
+## 4. Publishing GitHub Pages Locally
+
+GitHub Actions stays disabled under issue-only governance.
+Publish the verified static portal from your local machine instead:
+
+```bash
+# Preview locally first
+./scripts/dev_pages.sh --port 8081
+
+# Dry-run the GitHub Pages bundle check
+./scripts/publish_pages.sh --dry-run
+
+# Publish verified site/ (with .nojekyll) to the gh-pages branch
+./scripts/publish_pages.sh
+```

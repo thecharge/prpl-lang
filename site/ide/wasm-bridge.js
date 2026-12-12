@@ -13,6 +13,7 @@ import init, {
   prpl_fmt,
   prpl_mutate,
   prpl_profile,
+  prpl_prove,
   prpl_run_vm,
   prpl_sec,
   prpl_shake,
@@ -178,6 +179,8 @@ export function runPrplTool(
         return JSON.parse(prpl_test_vm(source, fileName, tier, Boolean(coverage), filesJson));
       case "mutate":
         return JSON.parse(prpl_mutate(source, fileName, filesJson));
+      case "prove":
+        return JSON.parse(prpl_prove(source, fileName, filesJson));
       default:
         return { exit_code: 3, output: `Unknown command: ${cmd}\n` };
     }

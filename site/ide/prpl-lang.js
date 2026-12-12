@@ -60,7 +60,7 @@ window.registerPrpl = function registerPrpl(monaco) {
         [/\/\/.*$/, "comment"],
         [/@[a-zA-Z_]\w*/, "annotation"],
         [/"""/, "string", "@mlstring"],
-        [/`/, "string", "@tplstring"],
+        [/`/, "string", "@rawstring"],
         [/"/, "string", "@string"],
         [/(\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(<[^>\s]+>)/, ["number", "type.unit"]],
         [/0x[0-9a-fA-F_]+|0b[01_]+/, "number.hex"],
@@ -78,7 +78,7 @@ window.registerPrpl = function registerPrpl(monaco) {
             },
           },
         ],
-        [/\|>|=>|\.\.\.|\.\.|[=!<>]=|&&|\|\||[+\-*/%^=<>!?]/, "operator"],
+        [/\|>|=>|\.\.\.|\.\.=|\.\.|[=!<>]=|&&|\|\||[+\-*/%^=<>!?]/, "operator"],
         [/[{}()[\]]/, "@brackets"],
         [/[,.:]/, "delimiter"],
       ],
@@ -94,14 +94,14 @@ window.registerPrpl = function registerPrpl(monaco) {
       ],
       mlstring: [
         [/"""/, "string", "@pop"],
-        [/[^"]+/, "string"],
-        [/"/, "string"],
-      ],
-      tplstring: [
         [/\\./, "string.escape"],
         [/\{/, { token: "string.interp", next: "@interp" }],
+        [/[^\\"{]+/, "string"],
+        [/"/, "string"],
+      ],
+      rawstring: [
         [/`/, "string", "@pop"],
-        [/[^\\`{]+/, "string"],
+        [/[^`]+/, "string"],
       ],
     },
   });

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Internals 4: Vendored Z3 SMT and Browser WASM-JIT — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL v1.0 DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">1 GB Benchmarks</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../examples/README.html">20 Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html" class="active">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Compiler Internals</span> / <strong>Internals 4: Vendored Z3 SMT and Browser WASM-JIT</strong></div>
+<h1 id="internals-4-vendored-z3-smt-and-browser-wasm-jit">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</h1>
+<p>Proof blocks translate directly from PIR into exact 64-bit bit-vector and IEEE-754 SMT-LIB2 queries.</p>
+<p>The bundled Z3 solver verifies invariants natively without external solver installs.</p>
+<p>In the browser, <code>prpl-backend-wasm-lite</code> compiles PIR directly into executable WebAssembly modules on the fly.</p>
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+    PIR[&quot;Verified PIR&quot;] --&gt; SMT[&quot;SMT-LIB2 Bit-Vectors &amp; Floats&quot;]
+    SMT --&gt; Z3[&quot;Vendored Z3 Solver&quot;]
+    Z3 --&gt; Result[&quot;PROVED or &lt;=20-word Counterexample&quot;]
+    PIR --&gt; Wasm[&quot;prpl-backend-wasm-lite (.wasm + .wat)&quot;]
+    Wasm --&gt; Browser[&quot;WebAssembly.compile in Web Worker&quot;]</div></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gY2xhbXBfdW5pdCh4OiBpbnQpOiBpbnQgewogICAgaWYgeCA8IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBpZiB4ID4gMTAwIHsKICAgICAgICByZXR1cm4gMTAwCiAgICB9CiAgICByZXR1cm4geAp9Cgp0ZXN0ICJGb3JtYWwgU01UIGFuZCBXQVNNLUpJVCIgewogICAgbGV0IHggPSBjbGFtcF91bml0KC0xMDApCiAgICBhc3NlcnQoeCA9PSAwLCAicG9zdGNvbmRpdGlvbiBob2xkcyIpCiAgICBwcmludCgic210IGludmFyaWFudCBvazoge3h9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> clamp_unit(x: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> x <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">if</span> x <span class="tok-op">&gt;</span> <span class="tok-num">100</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">100</span>
+    }
+    <span class="tok-kw">return</span> x
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">&quot;Formal SMT and WASM-JIT&quot;</span> {
+    <span class="tok-kw">let</span> x <span class="tok-op">=</span> clamp_unit(<span class="tok-op">-</span><span class="tok-num">100</span>)
+    <span class="tok-bi">assert</span>(x <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">&quot;postcondition holds&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;smt invariant ok: <span class="tok-interp">{x}</span>&quot;</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">smt invariant ok: 0</code></pre></div>
+<p>Verified test: <code>Formal SMT and WASM-JIT</code> (<code>853ba7b04f7b</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../internals/03-c11-runtime.html"><span class="dir">← Previous</span><span class="title">Internals 3: Pure-MIT C11 Runtime Arenas</span></a><div></div></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><p style="color:var(--muted);margin:0;">Overview</p></aside>
+  </div>
+  <script src="../assets/mermaid.min.js" defer></script>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

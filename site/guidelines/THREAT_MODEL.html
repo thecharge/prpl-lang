@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>PRPL STRIDE Threat Model — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL v1.0 DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">1 GB Benchmarks</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../examples/README.html">20 Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Engineering Standards</span> / <strong>PRPL STRIDE Threat Model</strong></div>
+<h1 id="prpl-stride-threat-model">PRPL STRIDE Threat Model</h1>
+<p>This document lists the core security threats against the PRPL compiler, package manager, runtime, and web tools.</p>
+<p>Every control maps to an automated gate in local hooks or verification scripts.</p>
+<h2 id="1-spoofing">1. Spoofing</h2>
+<ul>
+<li><strong>Threat:</strong> An attacker publishes a fake package or tampers with git history.</li>
+<li><strong>Control:</strong> <code>prpl.lock</code> pins exact commit SHAs, SHA-256 tree hashes, and publisher signatures (<code>E033</code>).</li>
+<li><strong>Control:</strong> <code>prpl publish</code> requires a clean git tree, approved release branch, and verified author signing (<code>E050</code>).</li>
+</ul>
+<h2 id="2-tampering">2. Tampering</h2>
+<ul>
+<li><strong>Threat:</strong> A compromised dependency adds hidden capabilities, copyleft code, or silent breaking changes.</li>
+<li><strong>Control:</strong> <code>pkg.toml</code> checks transitive <code>[licenses]</code> allowlists (<code>E052</code>), capability attenuation (<code>E015</code>), and <code>[memory]</code> contracts (<code>E049</code>).</li>
+<li><strong>Control:</strong> <code>prpl version</code> proves SemVer bumps from the typed API surface (<code>E051</code>).</li>
+<li><strong>Control:</strong> Dual-host reproducible builds verify identical SHA-256 outputs.</li>
+</ul>
+<h2 id="3-repudiation">3. Repudiation</h2>
+<ul>
+<li><strong>Threat:</strong> A developer bypasses security or mutation gates without an audit trail.</li>
+<li><strong>Control:</strong> Every escape hatch, license exception, mutation skip, and package freeze requires a written reason.</li>
+<li><strong>Control:</strong> <code>prpl sec</code> lists every hatch, freeze, and exception in one audit report.</li>
+<li><strong>Control:</strong> Secrets (<code>E035</code>) and weak crypto (<code>E036</code>) allow zero escape hatches.</li>
+</ul>
+<h2 id="4-information-disclosure">4. Information Disclosure</h2>
+<ul>
+<li><strong>Threat:</strong> Secrets leak into git commits or spill from RAM to disk swap files.</li>
+<li><strong>Control:</strong> Gitleaks blocks staged secrets in <code>.githooks/pre-commit</code>.</li>
+<li><strong>Control:</strong> Packages with <code>spill_policy = &quot;forbid&quot;</code> never spill to disk and wipe memory on scope exit.</li>
+<li><strong>Control:</strong> Taint tracking (<code>E016</code>) stops untrusted input from reaching SQL, shell, file, or HTML sinks.</li>
+</ul>
+<h2 id="5-denial-of-service">5. Denial of Service</h2>
+<ul>
+<li><strong>Threat:</strong> Malicious <code>.prpl</code> source or a compile-time <code>@decorator</code> triggers infinite loops or memory exhaustion.</li>
+<li><strong>Control:</strong> The lexer, parser, and monomorphizer enforce strict depth and size bounds.</li>
+<li><strong>Control:</strong> Compile-time <code>@decorator</code> code runs in a capability-free, step-bounded, memory-bounded sandbox.</li>
+<li><strong>Control:</strong> Continuous grammar-aware fuzzing (<code>cargo-fuzz</code>) tests parser and checker crash resistance.</li>
+</ul>
+<h2 id="6-elevation-of-privilege">6. Elevation of Privilege</h2>
+<ul>
+<li><strong>Threat:</strong> Native code, FFI calls, or web IDE jobs escape their declared permissions.</li>
+<li><strong>Control:</strong> Linux binaries enforce <code>[capabilities]</code> at startup with Landlock LSM and seccomp-bpf.</li>
+<li><strong>Control:</strong> The Docker web IDE runs as non-root user 10001 with read-only files and no internet.</li>
+<li><strong>Control:</strong> The client-side WASM demo runs inside the browser sandbox with no host access.</li>
+</ul>
+      
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-spoofing">1. Spoofing</a></li><li class="lvl2"><a href="#2-tampering">2. Tampering</a></li><li class="lvl2"><a href="#3-repudiation">3. Repudiation</a></li><li class="lvl2"><a href="#4-information-disclosure">4. Information Disclosure</a></li><li class="lvl2"><a href="#5-denial-of-service">5. Denial of Service</a></li><li class="lvl2"><a href="#6-elevation-of-privilege">6. Elevation of Privilege</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

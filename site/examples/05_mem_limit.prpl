@@ -1,0 +1,14 @@
+// 05: Unit-Typed Zero-Storage Memory Boundary (`mem.limit(14<MB>) { ... }`)
+
+use "std/mem"
+
+let ok_res = mem.limit(14<MB>) {
+    let mut sum = 0
+    for i in 1..=100 {
+        sum += i
+    }
+    return sum
+} or exit "memory budget exceeded"
+
+assert(ok_res == 5050, "bounded work succeeds inside 14<MB>")
+print("mem_limit_ok={ok_res}")

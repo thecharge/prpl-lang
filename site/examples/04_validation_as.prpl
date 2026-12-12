@@ -1,0 +1,16 @@
+// 04: Schema Validation (`type` constraints + streaming `as T` cast)
+
+type User = {
+    name: text(1, 40),
+    age: int(0, 130),
+}
+
+let raw_ok = `{"name":"Ada","age":36}`
+let raw_bad = `{"name":"Ada","age":250}`
+
+let user = raw_ok as User or exit "valid user failed"
+assert(user.name == "Ada" && user.age == 36, "validated user fields")
+
+let rejected = raw_bad as User
+assert(is_err(rejected), "out-of-range age must fail validation")
+print("validated {user.name} ({user.age}), rejected_out_of_range={is_err(rejected)}")

@@ -3,69 +3,109 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Quick Start &amp; CLI — PRPL Docs</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Quick Start &amp; Install — PRPL Docs</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="assets/site.css">
 </head>
-<body>
+<body data-prefix="">
   <header class="top">
-    <a class="brand-link" href="index.html">PRPL DOCS</a>
+    <a class="brand-link" href="index.html">PRPL v1.0 DOCS</a>
     <nav>
-      <a href="README.html">Quick Start &amp; CLI</a>
+      <a href="README.html">Quick Start</a>
       <a href="language/index.html">Language Book</a>
-      <a href="language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="benchmarks.html">1 GB Benchmarks</a>
       <a href="internals/index.html">Internals</a>
       <a class="cta" href="ide/index.html">Launch Browser IDE ↗</a>
     </nav>
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
 <div class="nav-group-title">Getting Started</div>
 <ul class="nav-list">
 <li><a href="index.html">Overview</a></li>
-<li><a href="README.html" class="active">Quick Start &amp; CLI</a></li>
+<li><a href="README.html" class="active">Quick Start &amp; Install</a></li>
+<li><a href="benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="examples/README.html">20 Runnable Examples</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
 <ul class="nav-list">
 <li><a href="language/index.html">Language Book Index</a></li>
-<li><a href="language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
-<li><a href="language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
-<li><a href="language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
-<li><a href="language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
-<li><a href="language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
-<li><a href="language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
-<li><a href="language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
 <li><a href="language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
 <ul class="nav-list">
 <li><a href="internals/index.html">Internals Index</a></li>
-<li><a href="internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
-<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
 <li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+<li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
     </aside>
     <main class="content">
-      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Getting Started</span> / <strong>Quick Start &amp; CLI</strong></div>
+      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Getting Started</span> / <strong>Quick Start &amp; Install</strong></div>
 <h1 id="prpl-language">PRPL Language</h1>
 <blockquote>Intuition follows form. Form follows function.</blockquote>
-<p>PRPL is a strictly typed, zero-GC compiled systems language under the MIT license.</p>
-<p>Every example below comes from a passing native E2E test.</p>
-<h2 id="quick-start">Quick Start</h2>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">-p</span> prpl-cli
-<span class="tok-kw">./target/debug/prpl</span> run prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl
-<span class="tok-kw">./target/debug/prpl</span> build prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl <span class="tok-op">-o</span> /tmp/adults
-<span class="tok-kw">./target/debug/prpl</span> test docs/readme_doc_test.prpl
-<span class="tok-kw">./target/debug/prpl</span> doc <span class="tok-op">--readme</span> <span class="tok-op">--check</span></code></pre></div>
+<h2 id="what-is-prpl">What Is PRPL?</h2>
+<p>PRPL is a compiled programming language that reads like Python and runs like C.</p>
+<p>It has no garbage collector, no hidden pauses, and strict compile-time safety.</p>
+<p>You can build CLI tools, streaming data pipelines, web apps, and embedded firmware.</p>
+<p>Every example below comes from a passing end-to-end test.</p>
+<h2 id="try-prpl-now">Try PRPL Now</h2>
+<ul>
+<li><strong>Browser IDE (zero install)</strong>: Open the <a href="https://thecharge.github.io/prpl-lang/ide/">PRPL Browser IDE</a> or run <code>./scripts/dev_pages.sh</code>.</li>
+<li><strong>Interactive 1 GB Benchmark &amp; OTel Explorer</strong>: View <a href="https://thecharge.github.io/prpl-lang/benchmarks.html">live 14 MB streaming results</a>.</li>
+<li><strong>Language Book &amp; Guides</strong>: Read the <a href="language/index.html">PRPL Language Book</a> and <a href="examples/README.html">20 runnable examples</a>.</li>
+</ul>
+<h2 id="install-and-hello-world">Install and Hello World</h2>
+<p>Install PRPL on Linux or macOS without Rust, Python, or system Z3:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Quick install script (or use Homebrew, APT, WinGet, or Docker)</span>
+<span class="tok-kw">./scripts/install.sh</span>
+
+<span class="tok-com"># Or run in a clean rootless container</span>
+<span class="tok-kw">docker</span> build <span class="tok-op">-f</span> packaging/Dockerfile.toolchain <span class="tok-op">-t</span> prpl-toolchain .
+
+<span class="tok-com"># Create and run your first program</span>
+<span class="tok-kw">prpl</span> init hello
+<span class="tok-kw">prpl</span> run examples/01_hello.prpl
+<span class="tok-kw">prpl</span> build examples/01_hello.prpl <span class="tok-op">-o</span> ./hello_bin &amp;&amp; ./hello_bin</code></pre></div>
 <h2 id="verified-native-math-and-functions">Verified Native Math and Functions</h2>
 <p>PRPL compiles typed functions directly to native machine code through strict ISO C11.</p>
-<p>Whole-number math checks overflow on every step.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;compiled native functions&quot;</span> {
+<p>Every integer operation checks overflow automatically and traps <code>F002</code> instead of wrapping.</p>
+<p>You can run the same source file on the VM or as a standalone native binary.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gZG91YmxlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIDIKfQoKdGVzdCAiY29tcGlsZWQgbmF0aXZlIGZ1bmN0aW9ucyIgewogICAgbGV0IG11dCB0b3RhbCA9IDAKICAgIGZvciBpIGluIDEuLjUgewogICAgICAgIHRvdGFsICs9IGRvdWJsZShpKQogICAgfQogICAgYXNzZXJ0KHRvdGFsID09IDIwLCAic3VtIG9mIGRvdWJsZXMgaXMgMjAiKQogICAgcHJpbnQoInRvdGFsID0ge3RvdGFsfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> double(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">return</span> n <span class="tok-op">*</span> <span class="tok-num">2</span>
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">&quot;compiled native functions&quot;</span> {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..</span><span class="tok-num">5</span> {
         total <span class="tok-op">+</span><span class="tok-op">=</span> double(i)
@@ -75,11 +115,19 @@
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">total = 20</code></pre></div>
-<p>Verified native test: <code>compiled native functions</code> (fingerprint <code>1c33304c8f3c</code>).</p>
+<p>Verified native test: <code>compiled native functions</code> (fingerprint <code>5d0c2c22371e</code>).</p>
 <h2 id="verified-csv-validation-at-native-speed">Verified CSV Validation at Native Speed</h2>
-<p>Types validate outside data in one pass with limits and defaults.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;native csv validation matches oracle&quot;</span> {
-    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;Cannot read people.csv&quot;</span>
+<p>External files return opaque <code>Data</code> that cannot be used until validated with <code>as</code>.</p>
+<p>A single <code>type</code> declaration defines field bounds, text lengths, and default values.</p>
+<p>Invalid rows return a typed error that you handle explicitly with <code>or</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9ICJ1bmtub3duIgp9Cgp0ZXN0ICJuYXRpdmUgY3N2IHZhbGlkYXRpb24gbWF0Y2hlcyBvcmFjbGUiIHsKICAgIGxldCBwZW9wbGUgPSByZWFkKCJkYXRhL3Blb3BsZS5jc3YiKSBhcyBQZXJzb25bXSBvciBleGl0ICJDYW5ub3QgcmVhZCBwZW9wbGUuY3N2IgogICAgbGV0IG11dCBhZHVsdHMgPSAwCiAgICBmb3IgcCBpbiBwZW9wbGUgewogICAgICAgIGlmIHAuYWdlID49IDE4IHsKICAgICAgICAgICAgYWR1bHRzICs9IDEKICAgICAgICAgICAgcHJpbnQoIntwLm5hbWV9IGZyb20ge3AuY2l0eX0gaXMgYW4gYWR1bHQiKQogICAgICAgIH0KICAgIH0KICAgIGFzc2VydChhZHVsdHMgPT0gMiwgInR3byBhZHVsdHMgaW4gc2FtcGxlIikKICAgIHByaW50KCJ7YWR1bHRzfSBhZHVsdHMgb3V0IG9mIHtsZW4ocGVvcGxlKX0gcGVvcGxlIikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
+    name: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">50</span>)
+    age: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">150</span>)
+    city: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">&quot;unknown&quot;</span>
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">&quot;native csv validation matches oracle&quot;</span> {
+    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;Cannot read people.csv&quot;</span>
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> adults <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> p <span class="tok-kw">in</span> people {
         <span class="tok-kw">if</span> p.age <span class="tok-op">&gt;=</span> <span class="tok-num">18</span> {
@@ -94,19 +142,27 @@
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Ada from London is an adult
 Chen from Taipei is an adult
 2 adults out of 4 people</code></pre></div>
-<p>Verified native test: <code>native csv validation matches oracle</code> (fingerprint <code>d59fbe304d78</code>).</p>
-<h2 id="standards-and-guides">Standards and Guides</h2>
+<p>Verified native test: <code>native csv validation matches oracle</code> (fingerprint <code>5bee5181a208</code>).</p>
+<h2 id="documentation-and-capability-guides">Documentation and Capability Guides</h2>
 <ul>
-<li>Coding guidelines: <code>docs/guidelines/CODING_GUIDELINES.md</code></li>
-<li>STRIDE threat model: <code>docs/guidelines/THREAT_MODEL.md</code></li>
-<li>Local setup guide: <code>docs/dev/LOCAL_SETUP.md</code></li>
-<li>Local workflow guide: <code>docs/dev/WORKFLOW.md</code></li>
-<li>OpenSpec v1.0 blueprint: <code>openspec/changes/deliver-compiled-prpl/design.md</code></li>
+<li>Language Book: <a href="language/index.html">docs/language/index.md</a>.</li>
+<li>Compiler Internals Book: <a href="internals/index.html">docs/internals/index.md</a>.</li>
+<li>Syntax Reference: <a href="PRPL-Syntax.html">docs/PRPL-Syntax.md</a>.</li>
+<li>Full CLI Reference: <a href="guides/cli-reference.html">docs/guides/cli-reference.md</a>.</li>
+<li>Memory Backends and <code>cluster.toml</code>: <a href="guides/memory-and-cluster.html">docs/guides/memory-and-cluster.md</a>.</li>
+<li>OpenTelemetry Observability: <a href="guides/observability-otel.html">docs/guides/observability-otel.md</a>.</li>
+<li>Distributed <code>@stage</code> and Checkpoints: <a href="guides/distributed-stages.html">docs/guides/distributed-stages.md</a>.</li>
+<li>Packaging and Clean-Host Install: <a href="guides/packaging-install.html">docs/guides/packaging-install.md</a>.</li>
+<li>Plain-English Glossary: <a href="guides/glossary.html">docs/guides/glossary.md</a>.</li>
+<li>20 Verified Examples: <a href="examples/README.html">examples/README.md</a>.</li>
+<li>Coding Guidelines: <a href="guidelines/CODING_GUIDELINES.html">docs/guidelines/CODING_GUIDELINES.md</a>.</li>
+<li>STRIDE Threat Model: <a href="guidelines/THREAT_MODEL.html">docs/guidelines/THREAT_MODEL.md</a>.</li>
+<li>Local Setup and Workflow: <a href="dev/LOCAL_SETUP.html">docs/dev/LOCAL_SETUP.md</a> and <a href="dev/WORKFLOW.html">docs/dev/WORKFLOW.md</a>.</li>
 </ul>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="index.html"><span class="dir">← Previous</span><span class="title">Overview</span></a><a class="next" href="language/index.html"><span class="dir">Next →</span><span class="title">Language Book Index</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="index.html"><span class="dir">← Previous</span><span class="title">Overview</span></a><a class="next" href="benchmarks.html"><span class="dir">Next →</span><span class="title">1 GB Benchmark &amp; OTel</span></a></nav>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#quick-start">Quick Start</a></li><li class="lvl2"><a href="#verified-native-math-and-functions">Verified Native Math and Functions</a></li><li class="lvl2"><a href="#verified-csv-validation-at-native-speed">Verified CSV Validation at Native Speed</a></li><li class="lvl2"><a href="#standards-and-guides">Standards and Guides</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#what-is-prpl">What Is PRPL?</a></li><li class="lvl2"><a href="#try-prpl-now">Try PRPL Now</a></li><li class="lvl2"><a href="#install-and-hello-world">Install and Hello World</a></li><li class="lvl2"><a href="#verified-native-math-and-functions">Verified Native Math and Functions</a></li><li class="lvl2"><a href="#verified-csv-validation-at-native-speed">Verified CSV Validation at Native Speed</a></li><li class="lvl2"><a href="#documentation-and-capability-guides">Documentation and Capability Guides</a></li></ul></aside>
   </div>
-  
+  <script src="assets/site.js" defer></script>
 </body>
 </html>

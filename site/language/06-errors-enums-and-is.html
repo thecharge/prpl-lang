@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Chapter 6: Explicit Errors, Enums, and Pattern Checks — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL v1.0 DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">1 GB Benchmarks</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../examples/README.html">20 Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html" class="active">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 6: Explicit Errors, Enums, and Pattern Checks</strong></div>
+<h1 id="chapter-6-explicit-errors-enums-and-pattern-checks">Chapter 6: Explicit Errors, Enums, and Pattern Checks</h1>
+<p>PRPL has no hidden exceptions and no silent null pointer crashes.</p>
+<p>Handle fallible values directly at the call site using <code>or</code>.</p>
+<table><thead><tr><th>Form</th><th>Effect on Failure</th></tr></thead><tbody><tr><td><code>expr or fallback</code></td><td>Substitute a safe default value</td></tr><tr><td><code>expr or return err</code></td><td>Propagate the failure to the caller</td></tr><tr><td><code>expr or exit &quot;msg&quot;</code></td><td>Print a clean error and exit with code 1</td></tr><tr><td><code>expr or skip</code> / <code>stop</code></td><td>Continue or break out of the enclosing loop</td></tr></tbody></table>
+<h2 id="level-1-enum-and-is">Level 1 <code>enum</code> and <code>is</code></h2>
+<p>Model fixed states with <code>enum</code> and unpack variants safely with <code>if value is Enum.Variant(x)</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc2FmZV9kZWx0YShhOiBpbnQsIGI6IGludCk6IGludCB7CiAgICBpZiBiIDw9IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICByZXR1cm4gYSAtIGIKfQoKZW51bSBQYXJzZU91dGNvbWUgewogICAgUmVhZHkoaW50KQogICAgTWlzc2luZyh0ZXh0KQp9Cgp0ZXN0ICJFeHBsaWNpdCBFcnJvciBIYW5kbGluZywgRW51bXMsIGFuZCBQYXR0ZXJuIENoZWNrcyIgewogICAgbGV0IG9rX3ZhbCA9IHNhZmVfZGVsdGEoNTAsIDgpCiAgICBsZXQgZmFsbGJhY2sgPSBzYWZlX2RlbHRhKDUwLCAwKQogICAgbGV0IG91dGNvbWUgPSBQYXJzZU91dGNvbWUuUmVhZHkob2tfdmFsKQogICAgbGV0IG11dCBleHRyYWN0ZWQgPSAwCiAgICBpZiBvdXRjb21lIGlzIFBhcnNlT3V0Y29tZS5SZWFkeSh2KSB7CiAgICAgICAgZXh0cmFjdGVkID0gdgogICAgfQogICAgYXNzZXJ0KGV4dHJhY3RlZCA9PSA0MiAmJiBmYWxsYmFjayA9PSAwLCAiZW51bSBtYXRjaGluZyBhbmQgc2FmZSBmYWxsYmFjayIpCiAgICBwcmludCgiZXh0cmFjdGVkPXtleHRyYWN0ZWR9IGZhbGxiYWNrPXtmYWxsYmFja30iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> safe_delta(a: <span class="tok-ty">int</span>, b: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> b <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">return</span> a <span class="tok-op">-</span> b
+}
+
+<span class="tok-kw">enum</span> <span class="tok-tyid">ParseOutcome</span> {
+    <span class="tok-tyid">Ready</span>(<span class="tok-ty">int</span>)
+    <span class="tok-tyid">Missing</span>(<span class="tok-ty">text</span>)
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">&quot;Explicit Error Handling, Enums, and Pattern Checks&quot;</span> {
+    <span class="tok-kw">let</span> ok_val <span class="tok-op">=</span> safe_delta(<span class="tok-num">50</span>, <span class="tok-num">8</span>)
+    <span class="tok-kw">let</span> fallback <span class="tok-op">=</span> safe_delta(<span class="tok-num">50</span>, <span class="tok-num">0</span>)
+    <span class="tok-kw">let</span> outcome <span class="tok-op">=</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Ready</span>(ok_val)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> extracted <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">if</span> outcome <span class="tok-kw">is</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Ready</span>(v) {
+        extracted <span class="tok-op">=</span> v
+    }
+    <span class="tok-bi">assert</span>(extracted <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> fallback <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">&quot;enum matching and safe fallback&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;extracted=<span class="tok-interp">{extracted}</span> fallback=<span class="tok-interp">{fallback}</span>&quot;</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">extracted=42 fallback=0</code></pre></div>
+<p>Verified test: <code>Explicit Error Handling, Enums, and Pattern Checks</code> (<code>4f041225cf70</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/05-schemas-and-validation.html"><span class="dir">← Previous</span><span class="title">Chapter 5: Typed Schemas and One-Pass Data Validation</span></a><a class="next" href="../language/07-memory-ring-and-board.html"><span class="dir">Next →</span><span class="title">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#level-1-enum-and-is">Level 1 enum and is</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

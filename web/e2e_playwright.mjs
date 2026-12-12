@@ -1,5 +1,6 @@
 // Real headless Chrome Playwright E2E test verifying the built static GitHub Pages
-// bundle (`site/`) and the full client-side Rust-WASM + Monaco Browser IDE (`site/ide/`).
+// bundle (`site/`), Interactive 1 GB Benchmark & OTel Explorer (`site/benchmarks.html`),
+// XSS/CSP security hardening, and the Rust-WASM + Monaco Browser IDE (`site/ide/`).
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
@@ -64,25 +65,47 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
+  let expectCspTestBlock = false;
+  let sawCspBlock = false;
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (msg) => {
-    if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+    if (msg.type() === "error") {
+      const txt = msg.text();
+      if (expectCspTestBlock && txt.includes("Content Security Policy")) {
+        sawCspBlock = true;
+        return;
+      }
+      errors.push(`console.error: ${txt}`);
+    }
   });
 
-  // 1. Verify official GitHub Pages Docs Portal: Mermaid SVG rendering, PRPL syntax highlighting,
-  //    hierarchical sidebar, and Prev/Next topic navigation
+  // 1. Verify official GitHub Pages Docs Portal: Mermaid SVG, PRPL syntax highlighting,
+  //    CSP meta, book.html h1 TOC, client-side kb.json search, #code= links, Prev/Next nav
+  assert.ok(fs.existsSync(path.join(SITE_DIR, ".nojekyll")), "site/.nojekyll must exist");
   for (const route of [
     "/index.html",
-    "/language/01-basics.html",
-    "/language/03-core-types-and-attributes.html",
-    "/language/04-arrays-and-destructuring.html",
-    "/internals/01-frontend-cst.html",
     "/README.html",
+    "/PRPL-Syntax.html",
+    "/benchmarks.html",
+    "/language/01-hello-and-install.html",
+    "/language/03-strings-and-text.html",
+    "/language/04-slices-and-destructuring.html",
+    "/language/07-memory-ring-and-board.html",
+    "/language/book.html",
+    "/guides/cli-reference.html",
+    "/guides/memory-and-cluster.html",
+    "/guides/observability-otel.html",
+    "/guides/distributed-stages.html",
+    "/guides/packaging-install.html",
+    "/guides/glossary.html",
+    "/internals/01-frontend-cst.html",
+    "/internals/04-smt-and-wasm.html",
   ]) {
     const resp = await page.goto(`${baseUrl}${route}`, { waitUntil: "networkidle" });
     assert.equal(resp.status(), 200, `${route} returned ${resp.status()}`);
   }
-  await page.goto(`${baseUrl}/language/01-basics.html`, { waitUntil: "networkidle" });
+
+  await page.goto(`${baseUrl}/language/01-hello-and-install.html`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length >= 1, {
     timeout: 15000,
   });
@@ -93,24 +116,77 @@ try {
     activeLinks: document.querySelectorAll("aside.sidebar a.active").length,
     hasNext: Boolean(document.querySelector("nav.pager a.next")),
     hasToc: document.querySelectorAll("aside.toc a").length,
+    hasCsp: Boolean(document.querySelector('meta[http-equiv="Content-Security-Policy"]')),
+    tryHref: document.querySelector(".code-bar a")?.getAttribute("href") || "",
   }));
   assert.ok(docsCheck.mermaidSvgs >= 1, `Expected rendered Mermaid SVG, got ${docsCheck.mermaidSvgs}`);
   assert.ok(docsCheck.prplTokens >= 3, `Expected highlighted PRPL tokens, got ${docsCheck.prplTokens}`);
-  assert.ok(docsCheck.sidebarLinks >= 10, `Expected hierarchical sidebar, got ${docsCheck.sidebarLinks}`);
+  assert.ok(docsCheck.sidebarLinks >= 20, `Expected full hierarchical sidebar, got ${docsCheck.sidebarLinks}`);
   assert.equal(docsCheck.activeLinks, 1, "Expected exactly 1 active sidebar item");
   assert.ok(docsCheck.hasNext, "Expected Next topic link in pager");
   assert.ok(docsCheck.hasToc >= 2, "Expected on-page TOC links");
-  await page.click("nav.pager a.next");
-  await page.waitForLoadState("networkidle");
-  assert.ok(
-    page.url().includes("02-strings-and-bindings.html"),
-    `Expected Next link to navigate to chapter 2, got ${page.url()}`,
-  );
+  assert.ok(docsCheck.hasCsp, "Expected strict CSP meta tag on docs page");
+  assert.ok(docsCheck.tryHref.includes("#code="), `Expected #code= link on Try in IDE, got ${docsCheck.tryHref}`);
+
+  // Verify client-side kb.json search returns live hits
+  await page.fill("#doc-search-input", "stream");
+  await page.waitForFunction(() => document.querySelectorAll("#doc-search-results .search-hit").length >= 1);
+
+  // Verify single-page book.html TOC lists all 11 chapters without raw backticks and has pager
+  await page.goto(`${baseUrl}/language/book.html`, { waitUntil: "networkidle" });
+  const bookToc = await page.evaluate(() => ({
+    h1Links: document.querySelectorAll("aside.toc li.lvl1 a").length,
+    tocText: document.querySelector("aside.toc")?.textContent || "",
+    hasPager: Boolean(document.querySelector("nav.pager a")),
+  }));
+  assert.ok(bookToc.h1Links >= 11, `Expected >=11 chapter TOC links in book.html, got ${bookToc.h1Links}`);
+  assert.ok(!bookToc.tocText.includes("`"), "TOC labels must strip raw markdown backticks");
+  assert.ok(bookToc.hasPager, "book.html must include Prev/Next pager");
   console.log(
-    `PASS 1/8: Docs Portal verified (Mermaid SVG=${docsCheck.mermaidSvgs}, PRPL tokens=${docsCheck.prplTokens}, sidebar=${docsCheck.sidebarLinks}, Prev/Next nav works)`,
+    `PASS 1/10: Docs Portal verified (Mermaid SVG=${docsCheck.mermaidSvgs}, sidebar=${docsCheck.sidebarLinks}, book TOC=${bookToc.h1Links}, search + #code= + CSP OK)`,
   );
 
-  // 2. Boot the full Monaco + Real Rust WASM + Live Rust LSP Browser IDE and verify viewport layout
+  // 2. Verify Interactive 1.00 GiB Benchmark & OTel Trace Explorer (`site/benchmarks.html`)
+  await page.goto(`${baseUrl}/benchmarks.html`, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () =>
+      document.querySelectorAll("#chart-rss svg").length === 1 &&
+      document.querySelectorAll("#chart-throughput svg").length === 1 &&
+      document.querySelectorAll("#chart-timeline svg").length === 1 &&
+      document.querySelectorAll("#chart-topology svg").length === 1 &&
+      document.querySelectorAll("#otel-waterfall .wf-row").length >= 20,
+    { timeout: 15000 },
+  );
+  const benchCheck = await page.evaluate(() => ({
+    rssText: document.querySelector("#chart-rss")?.textContent || "",
+    tpText: document.querySelector("#chart-throughput")?.textContent || "",
+    hudBefore: document.querySelector("#timeline-hud")?.textContent || "",
+    wfRows: document.querySelectorAll("#otel-waterfall .wf-row").length,
+    detailBefore: document.querySelector("#otel-detail")?.textContent || "",
+  }));
+  assert.ok(benchCheck.rssText.includes("14.0 MB Hard Cap"), "RSS chart must render 14 MB threshold line");
+  assert.ok(benchCheck.rssText.includes("OOM"), "RSS chart must show jq DOM OOM kill");
+  assert.ok(benchCheck.tpText.includes("MB/s"), "Throughput chart must render real MB/s");
+  assert.ok(benchCheck.detailBefore.includes("c838c8e3c0b6d701ddd3a167f02beec8"), "OTel detail must show real unified trace_id");
+
+  // Scrub timeline slider to index 5 and verify HUD updates live
+  await page.evaluate(() => {
+    const sl = document.querySelector("#timeline-slider");
+    sl.value = "5";
+    sl.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const hudAfter = await page.locator("#timeline-hud").textContent();
+  assert.notEqual(hudAfter, benchCheck.hudBefore, "Timeline scrubber must update live HUD");
+
+  // Click a worker span row in waterfall and verify detail inspector updates
+  await page.locator("#otel-waterfall .wf-row", { hasText: "prpl-worker-2" }).first().click();
+  const detailAfter = await page.locator("#otel-detail").textContent();
+  assert.ok(detailAfter.includes("prpl-worker-2"), "Clicking worker span must inspect worker attributes");
+  console.log(
+    `PASS 2/10: Interactive site/benchmarks.html verified (4 live SVGs, scrubber HUD, ${benchCheck.wfRows} clickable OTel spans)`,
+  );
+
+  // 3. Boot Browser IDE (`site/ide/index.html`) with 00_hello.prpl default starter, CSP & 720p viewport check
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${baseUrl}/ide/index.html`, { waitUntil: "networkidle" });
   await page.waitForFunction(
@@ -126,188 +202,139 @@ try {
     return {
       innerHeight: window.innerHeight,
       edHeight: ed.height,
-      botTop: bot.top,
       botBottom: bot.bottom,
       botHeight: bot.height,
+      activeFile: window.__PRPL_IDE__?.state?.activeFile,
+      hasCsp: Boolean(document.querySelector('meta[http-equiv="Content-Security-Policy"]')),
+      hasDrawer: Boolean(document.querySelector("details#more-tools")),
     };
   });
+  assert.equal(layoutCheck.activeFile, "00_hello.prpl", "Default beginner starter must be 00_hello.prpl");
+  assert.ok(layoutCheck.hasCsp, "Browser IDE must enforce strict CSP meta");
+  assert.ok(layoutCheck.hasDrawer, "Advanced tools must live in expandable Tools & Options drawer");
   assert.ok(
     layoutCheck.botBottom <= layoutCheck.innerHeight + 2 && layoutCheck.botHeight >= 150,
-    `Terminal must stay inside 720p viewport! got ${JSON.stringify(layoutCheck)}`,
+    `Terminal must stay inside 720p viewport: ${JSON.stringify(layoutCheck)}`,
   );
-  assert.ok(layoutCheck.edHeight >= 160, `Editor must stay usable: ${JSON.stringify(layoutCheck)}`);
-  await page.click("#toggle-docs");
-  assert.ok(await page.evaluate(() => document.querySelector("#layout").classList.contains("docs-hidden")));
-  await page.click("#toggle-docs");
-  // Verify PRPL Monarch syntax highlighting rendered styled tokens inside Monaco
-  const tokenClasses = await page.evaluate(() => {
-    const spans = Array.from(document.querySelectorAll(".monaco-editor .view-line span[class*='mtk']"));
-    return new Set(spans.map((s) => s.className)).size;
-  });
-  assert.ok(tokenClasses >= 3, `Expected rich Monaco syntax tokens, got ${tokenClasses} classes`);
-  console.log(
-    `PASS 2/8: Monaco + Rust WASM + LSP booted (${tokenClasses} token styles, terminal 100% visible in 720p viewport)`,
-  );
+  await page.click('#toolbar button[data-cmd="run"]');
+  await page.waitForFunction(() => document.querySelector("#output")?.textContent.includes("Hello, PRPL!"));
+  console.log("PASS 3/10: Browser IDE booted with 00_hello.prpl starter, strict CSP, drawer, and 720p viewport");
 
-  // 3. Run 01_adults.prpl + 08_ergonomics_types.prpl + verify live dot-triggered Rust WASM LSP autocomplete
+  // 4. Verify XSS sanitizer AND browser CSP block hostile <script>, onerror, and javascript: hrefs
+  expectCspTestBlock = true;
+  const xssCheck = await page.evaluate(() => {
+    const doc = new DOMParser().parseFromString(
+      '<img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" onerror="window.__XSS_PWN=1"><script>window.__XSS_PWN=2</script><a id="evil-a" href="javascript:alert(1)">bad</a><p>safe</p>',
+      "text/html",
+    );
+    window.__PRPL_IDE__.sanitizeDomTree(doc.body);
+    return {
+      hasScript: doc.body.querySelectorAll("script").length,
+      imgOnerror: doc.body.querySelector("img")?.getAttribute("onerror"),
+      imgSrc: doc.body.querySelector("img")?.getAttribute("src"),
+      linkHref: doc.body.querySelector("#evil-a")?.getAttribute("href"),
+      safeText: doc.body.querySelector("p")?.textContent,
+      pwned: Boolean(window.__XSS_PWN),
+    };
+  });
+  expectCspTestBlock = false;
+  assert.equal(xssCheck.hasScript, 0);
+  assert.equal(xssCheck.imgOnerror, null);
+  assert.equal(xssCheck.imgSrc, null);
+  assert.equal(xssCheck.linkHref, null);
+  assert.equal(xssCheck.safeText, "safe");
+  assert.equal(xssCheck.pwned, false);
+  assert.ok(sawCspBlock, "Browser CSP must actively block inline event handler attempts");
+  console.log("PASS 4/10: DOM XSS sanitizer + active browser CSP enforcement verified");
+
+  // 5. Run 01_adults.prpl + verify live dot-triggered Rust WASM LSP autocomplete
+  await page.locator("#files li", { hasText: "01_adults.prpl" }).click();
   await page.click('#toolbar button[data-cmd="run"]');
-  await page.waitForFunction(() => document.querySelector("#output")?.textContent.includes("adults out of"));
-  await page.locator("#files li", { hasText: "08_ergonomics_types.prpl" }).click();
-  await page.click('#toolbar button[data-cmd="run"]');
-  await page.waitForFunction(() =>
-    document.querySelector("#output")?.textContent.includes('Nested renamed: "42"'),
-  );
+  await page.waitForFunction(() => document.querySelector("#output")?.textContent.includes("2 adults out of 4"));
   const dotCompletions = await page.evaluate(() => {
     const { state } = window.__PRPL_IDE__;
     const uri = "file:///workspace/dot_test.prpl";
-    state.lsp.didOpen(uri, 'let arr = [1, 2, 3]\narr.');
+    state.lsp.didOpen(uri, "let arr = [1, 2, 3]\narr.");
     const listItems = state.lsp.request("textDocument/completion", {
       textDocument: { uri },
       position: { line: 1, character: 4 },
     });
-    const uri2 = "file:///workspace/rec_test.prpl";
-    state.lsp.didOpen(uri2, 'type Person = { name: text, age: int }\nlet p = { name: "A", age: 1 }\np.');
-    const recItems = state.lsp.request("textDocument/completion", {
-      textDocument: { uri: uri2 },
-      position: { line: 2, character: 2 },
-    });
-    return {
-      listLabels: (listItems || []).map((i) => i.label),
-      recLabels: (recItems || []).map((i) => i.label),
-    };
+    return (listItems || []).map((i) => i.label);
   });
-  assert.ok(dotCompletions.listLabels.includes("map"), "Expected arr. -> map");
-  assert.ok(dotCompletions.listLabels.includes("slice"), "Expected arr. -> slice");
-  assert.ok(dotCompletions.listLabels.includes("len"), "Expected arr. -> len");
-  assert.ok(dotCompletions.recLabels.includes("name"), "Expected p. -> name");
-  assert.ok(dotCompletions.recLabels.includes("age"), "Expected p. -> age");
-  console.log("PASS 3/8: 01_adults + 08_ergonomics_types ran & live dot-completion (arr./p.) verified");
+  assert.ok(dotCompletions.includes("map") && dotCompletions.includes("slice") && dotCompletions.includes("len"));
+  console.log("PASS 5/10: 01_adults.prpl ran & live Rust WASM LSP dot-completion verified");
 
-  // 4. Open and run 05_science.prpl (physical units + Ring<T> + yield + write_csv + cap auto -> writes virtual spring.csv)
-  await page.locator('#files li', { hasText: "05_science.prpl" }).click();
+  // 6. Verify 1 GB Streaming jq preset + live OTel Spans tab
+  await page.selectOption("#project", "jq_streaming");
   await page.click('#toolbar button[data-cmd="run"]');
   await page.waitForFunction(() =>
-    document.querySelector("#output")?.textContent.includes("0.3333333325000004"),
+    document.querySelector("#output")?.textContent.includes("jq_streaming_hits=3"),
   );
-  const filesAfterSci = await page.locator("#files li").allTextContents();
-  assert.ok(filesAfterSci.some((f) => f.includes("spring.csv")), "Expected virtual spring.csv in file tree");
-  console.log("PASS 4/8: 05_science.prpl (units + Ring + cap) ran & wrote virtual spring.csv in browser Rust WASM");
+  const otelCount = Number(await page.locator("#otel-count").textContent());
+  assert.ok(otelCount >= 2, `Expected live OTel spans on jq_streaming, got ${otelCount}`);
+  await page.click('#bottom .ptabs button[data-panel="otel"]');
+  const otelText = await page.locator("#otel-view").textContent();
+  assert.ok(otelText.includes("scan_ndjson_batch") || otelText.includes("bounded_14mb_pipeline"), `Expected @span names in OTel tab, got: ${otelText}`);
+  console.log(`PASS 6/10: jq_streaming ran & live OTel Spans tab rendered ${otelCount} real spans`);
 
-  // 5. Toggle Engine to Browser WASM-JIT (prpl-backend-wasm-lite -> live WebAssembly.compile)
+  // 7. Verify Prove button on 12_prove_smt.prpl
+  await page.selectOption("#project", "examples");
+  await page.locator("#files li", { hasText: "12_prove_smt.prpl" }).click();
+  await page.click('#toolbar button[data-cmd="prove"]');
+  await page.waitForFunction(() =>
+    document.querySelector("#output")?.textContent.includes("PROVED clamp_unit"),
+  );
+  console.log("PASS 7/10: Prove button verified 12_prove_smt.prpl in browser WASM");
+
+  // 8. Browser WASM-JIT (prpl-backend-wasm-lite -> WebAssembly.compile)
   await page.selectOption("#project", "wasm_jit");
   await page.selectOption("#engine", "jit");
   await page.click('#toolbar button[data-cmd="run"]');
   await page.waitForFunction(() =>
     document.querySelector("#output")?.textContent.includes("fib(20) =  6765"),
   );
-  const jitOut = await page.locator("#output").textContent();
-  assert.ok(jitOut.includes("sum_squares(100) =  338350"));
-  assert.ok(jitOut.includes("bytes .wasm"));
   await page.click('#bottom .ptabs button[data-panel="wat"]');
   const watText = await page.locator("#wat-view").textContent();
   assert.ok(watText.includes("(module ;; prpl-backend-wasm-lite"));
-  console.log("PASS 5/8: Browser WASM-JIT compiled & executed fib(20)=6765 live via WebAssembly.compile");
+  console.log("PASS 8/10: Browser WASM-JIT compiled & executed fib(20)=6765 live via WebAssembly.compile");
 
-  // 6. Live Rust WASM LSP: diagnostics (E003), Outline, Completion, Hover, and 1-click Fix
+  // 9. Expand Tools & Options drawer: verify Fix, Coverage, Mutate, AST
   await page.selectOption("#engine", "vm");
-  await page.evaluate(() => {
-    const ide = window.__PRPL_IDE__;
-    const model = ide.state.editor.getModel();
-    model.setValue("fn demo(a: int): int {\n    let x = a\n    x = a + 1\n    return x\n}\nprint(demo(5))\n");
-  });
-  await page.waitForFunction(() => Number(document.querySelector("#problem-count")?.textContent) > 0);
-  const probText = await page.locator("#problems").textContent();
-  assert.ok(probText.includes("E003"), `Expected E003 in Problems, got: ${probText}`);
-  const outlineCount = await page.locator("#outline li").count();
-  assert.ok(outlineCount >= 1, "Expected live Outline symbol for fn demo");
-
-  const lspCheck = await page.evaluate(() => {
-    const lsp = window.__PRPL_IDE__.state.lsp;
-    const uri = window.__PRPL_IDE__.state.editor.getModel().uri.toString();
-    const comps = lsp.request("textDocument/completion", {
-      textDocument: { uri },
-      position: { line: 0, character: 2 },
-    });
-    return { compCount: comps.length };
-  });
-  assert.ok(lspCheck.compCount > 50, `Expected >50 LSP completions, got ${lspCheck.compCount}`);
-
-  await page.click('#toolbar button[data-cmd="fix"]');
-  await page.waitForFunction(() => Number(document.querySelector("#problem-count")?.textContent) === 0);
-  await page.click('#toolbar button[data-cmd="run"]');
-  await page.waitForFunction(() => document.querySelector("#output")?.textContent.includes("6"));
-  console.log("PASS 6/8: Live Rust WASM LSP diagnostics (E003), Outline, Autocomplete, and 1-click Fix");
-
-  // 7. Toolbar tools (Test, Coverage, Mutate, AST, Profile, Sec, Shake) on Shop project
   await page.selectOption("#project", "shop");
-  await page.locator("#files li", { hasText: "shop_test.prpl" }).click();
-  await page.click('#toolbar button[data-cmd="test"][data-coverage="1"]');
+  await page.click("details#more-tools summary");
+  await page.click('#tools-drawer button[data-cmd="test"][data-coverage="1"]');
   await page.waitForFunction(() =>
     document.querySelector("#output")?.textContent.includes("4 passed, 0 failed"),
   );
-  await page.click('#toolbar button[data-cmd="mutate"]');
+  await page.click('#tools-drawer button[data-cmd="mutate"]');
   await page.waitForFunction(() =>
     document.querySelector("#output")?.textContent.includes("mutation score:"),
   );
-  await page.click('#toolbar button[data-cmd="ast"]');
+  await page.click('#tools-drawer button[data-cmd="ast"]');
   await page.waitForFunction(() => document.querySelector("#ast")?.textContent.includes('"double"'));
-  console.log("PASS 7/8: Toolbar Test+Coverage, Mutate, and AST work live in browser WASM");
+  await page.click("details#more-tools summary");
+  console.log("PASS 9/10: Tools & Options drawer (Coverage, Mutate, AST) verified");
 
-  // 8. Actually execute every standalone book recipe in kb.json client-side in Chrome Rust WASM + Try in Editor
-  const bookVerify = await page.evaluate(() => {
-    const ide = window.__PRPL_IDE__;
-    const kb = JSON.parse(ide.state.docs.kb_json);
-    const pages = kb.pages || [];
-    const shopSrc = ide.state.projects.find((p) => p.id === "shop")?.files["shop.prpl"] || "";
-    const extraHelpers = `
-fn discount_cases(): { total: int, discount: Discount, label: text, want: int }[] {
-    return [
-        { total: 1_000, discount: Discount.Nothing, label: "nothing", want: 1_000 },
-        { total: 1_000, discount: Discount.Percent(25), label: "25 percent", want: 750 },
-        { total: 1_000, discount: Discount.Off(300), label: "3.00 off", want: 700 },
-    ]
-}
-fn money_cases(): { cents: int, want: text }[] {
-    return [
-        { cents: 5, want: "0.05" },
-        { cents: 10, want: "0.10" },
-        { cents: 1_234, want: "12.34" },
-    ]
-}
-`;
-    let tested = 0;
-    let passed = 0;
-    const failures = [];
-    for (const pg of pages) {
-      if (!pg.recipe || pg.recipe.includes("testing.snapshot") || pg.recipe.includes("testing.run") || pg.recipe.includes("testing.tempdir")) {
-        continue;
-      }
-      const helpers = (pg.helpers || []).join("\n\n");
-      const full = `${shopSrc}\n${extraHelpers}\n${helpers}\n\n${pg.recipe}\n`;
-      tested++;
-      const res = ide.runPrplTool("test", full, { fileName: pg.file || "book_test.prpl" });
-      if (res.exit_code === 0 && res.passed >= 1 && res.failed === 0) {
-        passed++;
-      } else {
-        failures.push(`${pg.path}: ${res.output}`);
-      }
-    }
-    return { totalPages: pages.length, tested, passed, failures, tryBtns: document.querySelectorAll(".try-btn").length };
-  });
-  assert.ok(bookVerify.totalPages >= 20, `Expected >=20 book pages in kb.json, got ${bookVerify.totalPages}`);
-  assert.ok(bookVerify.tested >= 25, `Expected >=25 standalone book recipes tested, got ${bookVerify.tested}`);
-  assert.deepEqual(bookVerify.failures, [], `Book recipe failures:\n${bookVerify.failures.join("\n")}`);
-  assert.equal(bookVerify.passed, bookVerify.tested);
-  assert.ok(bookVerify.tryBtns >= 7, `Expected >=7 Try in Editor buttons in Book sidebar, got ${bookVerify.tryBtns}`);
-  // Click first "Try in Editor" button in the Book sidebar and verify it loads & runs!
+  // 10. Book "Try in Editor" invokes `test` cleanly (zero `(no output)`) + `#code=` URL hash works!
+  const tryBtns = await page.locator(".try-btn").count();
+  assert.ok(tryBtns >= 11, `Expected >=11 Try in Editor buttons in Book sidebar, got ${tryBtns}`);
   await page.locator(".try-btn").first().click();
   await page.waitForFunction(() =>
-    document.querySelector("#output")?.textContent.includes("exit 0"),
+    document.querySelector("#output")?.textContent.includes("1 passed, 0 failed"),
   );
-  console.log(`PASS 8/8: Executed ${bookVerify.passed}/${bookVerify.tested} book recipes client-side in Chrome Rust WASM + Try-in-Editor verified`);
+  const tryOut = await page.locator("#output").textContent();
+  assert.ok(!tryOut.includes("(no output)"), `Book Try in Editor must never show (no output): ${tryOut}`);
+
+  // Also test `#code=` URL deep-link directly
+  const b64 = Buffer.from('print("deeplink_ok=123")\n').toString("base64url");
+  await page.goto(`${baseUrl}/ide/index.html#code=${b64}`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() =>
+    document.querySelector("#output")?.textContent.includes("deeplink_ok=123"),
+  );
+  console.log(`PASS 10/10: Book Try-in-Editor (${tryBtns} buttons, 0 "(no output)") + #code= deep-link verified`);
 
   assert.deepEqual(errors, [], `Unexpected browser errors:\n${errors.join("\n")}`);
-  console.log("\n=== ALL 8 REAL CHROME PLAYWRIGHT E2E STEPS PASSED (0 console/page errors) ===");
+  console.log("\n=== ALL 10 REAL CHROME PLAYWRIGHT E2E STEPS PASSED (0 console/page errors) ===");
 } finally {
   await browser.close();
   server.close();

@@ -101,6 +101,7 @@ pub fn prpl_run_vm(
         cli_args,
         failed_stages,
         trace_sched: trace,
+        otel_mode: "stream".to_owned(),
         ..VmConfig::default()
     };
     let out = run_program(&parsed.program, &cfg);
@@ -127,8 +128,27 @@ pub fn prpl_run_vm(
         "steps": out.probe.steps,
         "bytes": out.probe.bytes,
         "peak_bytes": out.peak_bytes,
+        "otel_spans": serialize_otel_spans(&out.otel_spans),
     })
     .to_string()
+}
+
+fn serialize_otel_spans(spans: &[prpl_vm::VmOtelSpan]) -> Vec<Value> {
+    spans
+        .iter()
+        .map(|s| {
+            json!({
+                "trace_id": s.trace_id,
+                "span_id": s.span_id,
+                "parent_span_id": s.parent_span_id,
+                "name": s.name,
+                "start_time_unix_nano": s.start_time_unix_nano,
+                "end_time_unix_nano": s.end_time_unix_nano,
+                "duration_ns": s.duration_ns,
+                "rss_bytes": s.rss_bytes,
+            })
+        })
+        .collect()
 }
 
 /// Compile PRPL source through `prpl-syntax` → `prpl-check` → `prpl-pir` → `prpl-backend-wasm-lite`
@@ -604,6 +624,91 @@ pub fn prpl_mutate(source: &str, file_name: &str, files_json: &str) -> String {
         "output": out,
         "killed": killed,
         "total": total,
+    })
+    .to_string()
+}
+
+/// Verify `prove "..." { ... }` blocks in the Browser WASM sandbox using bounded property trials.
+#[wasm_bindgen]
+pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
+    let virtual_files = parse_string_map(files_json);
+    let effective = merge_virtual_package_source(source, file_name, &virtual_files);
+    let parsed = parse(&effective, file_name);
+    if !parsed.diags.is_empty() {
+        return json!({
+            "exit_code": 3,
+            "output": render_diags(&parsed.diags),
+            "proved": 0,
+            "failed": 0,
+        })
+        .to_string();
+    }
+    let mut decls = Vec::new();
+    let mut prove_blocks = Vec::new();
+    for item in &parsed.program.items {
+        match item {
+            prpl_syntax::ast::Item::ProveDecl(p) => prove_blocks.push(p.clone()),
+            prpl_syntax::ast::Item::TestDecl(_) | prpl_syntax::ast::Item::Stmt(_) => {}
+            other => decls.push(other.clone()),
+        }
+    }
+    if prove_blocks.is_empty() {
+        return json!({
+            "exit_code": 0,
+            "output": "No `prove` blocks found in this file.\nTip: Open 12_prove_smt.prpl to try formal proofs.\n",
+            "proved": 0,
+            "failed": 0,
+        })
+        .to_string();
+    }
+    let mut out = String::new();
+    let mut proved = 0usize;
+    let mut failed = 0usize;
+    for p in &prove_blocks {
+        let mut items = decls.clone();
+        for s in &p.body.stmts {
+            items.push(prpl_syntax::ast::Item::Stmt(s.clone()));
+        }
+        let prog = prpl_syntax::ast::Program { items };
+        let mut ok = true;
+        let mut err_msg = String::new();
+        for trial in 1u64..=32 {
+            let res = run_program(
+                &prog,
+                &VmConfig {
+                    source_file: Some(PathBuf::from(file_name)),
+                    virtual_files: virtual_files.clone(),
+                    seed: trial.wrapping_mul(0x9E37_79B9_7F4A_7C15),
+                    ..VmConfig::default()
+                },
+            );
+            if res.exit_code != 0 {
+                ok = false;
+                err_msg = res.fault.map_or_else(
+                    || res.exit_message.unwrap_or_else(|| res.stderr.clone()),
+                    |f| format!("{}: {}", f.code, f.message),
+                );
+                break;
+            }
+        }
+        if ok {
+            proved += 1;
+            let _ = writeln!(
+                out,
+                "PROVED {} (32 bounded browser trials; run `prpl prove` locally for full Z3 SMT)",
+                p.name
+            );
+        } else {
+            failed += 1;
+            let _ = writeln!(out, "FAILED {}\n  Counterexample: {err_msg}", p.name);
+        }
+    }
+    let _ = writeln!(out, "{proved} proved, {failed} not proved");
+    json!({
+        "exit_code": i32::from(failed > 0),
+        "output": out,
+        "proved": proved,
+        "failed": failed,
     })
     .to_string()
 }

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Distributed @stage and Checkpoints Guide — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL v1.0 DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">1 GB Benchmarks</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../examples/README.html">20 Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/distributed-stages.html" class="active">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Distributed @stage and Checkpoints Guide</strong></div>
+<h1 id="distributed-stage-and-checkpoints-guide">Distributed <code>@stage</code> and Checkpoints Guide</h1>
+<p>Level 3 PRPL lets you split pipelines across processes or containers with <code>@stage(&quot;name&quot;)</code>.</p>
+<p>The runtime handles transport selection, failure reporting, trace propagation, and checkpoint recovery.</p>
+<h2 id="writing-a-distributed-stage">Writing a Distributed Stage</h2>
+<p>Mark stage functions with <code>@stage(&quot;worker&quot;)</code> and handle remote failures explicitly with <code>or</code>.</p>
+<p>Every stage call returns a typed <code>NodeError</code> on crash, timeout, or network partition.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWdlKCJ3b3JrZXIiKQpAY2hlY2twb2ludApmbiBwcm9jZXNzX2NodW5rKGlkOiBpbnQsIHdlaWdodDogaW50KTogaW50IHsKICAgIHJldHVybiBpZCAqIHdlaWdodAp9CgpsZXQgb3V0ID0gcHJvY2Vzc19jaHVuayg3LCA2KSBvciBleGl0ICJ3b3JrZXIgdW5hdmFpbGFibGUiCnByaW50KCJzdGFnZV9yZXN1bHQ9e291dH0iKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stage</span>(<span class="tok-str">&quot;worker&quot;</span>)
+<span class="tok-dec">@checkpoint</span>
+<span class="tok-kw">fn</span> process_chunk(id: <span class="tok-ty">int</span>, weight: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">return</span> id <span class="tok-op">*</span> weight
+}
+
+<span class="tok-kw">let</span> out <span class="tok-op">=</span> process_chunk(<span class="tok-num">7</span>, <span class="tok-num">6</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;worker unavailable&quot;</span>
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;stage_result=<span class="tok-interp">{out}</span>&quot;</span>)</code></pre></div>
+<h2 id="transport-negotiation-order">Transport Negotiation Order</h2>
+<p>The C11 cluster runtime picks the fastest available transport automatically:</p>
+<ol>
+<li><strong>POSIX Shared Memory (SHM)</strong> for co-located processes on the same host.</li>
+<li><strong>GPU IPC / NVLink</strong> for pinned GPU tensor handoffs.</li>
+<li><strong>RDMA / SoftRoCE (<code>rxe</code>)</strong> for low-latency cluster interconnects.</li>
+<li><strong>QUIC / TCP</strong> for cross-container and wide-area links.</li>
+</ol>
+<h2 id="checkpoints-and-prpl-resume">Checkpoints and <code>prpl resume</code></h2>
+<p>Functions marked with <code>@checkpoint</code> persist closed-value state with a SHA-256 integrity digest.</p>
+<p>Resume any saved checkpoint from the command line:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> resume ./state.ckpt.json</code></pre></div>
+<p>If a checkpoint file is modified or truncated, <code>prpl resume</code> rejects it immediately before executing any code.</p>
+<p>See <a href="../examples/14_distributed_stage_checkpoint.prpl">examples/14_distributed_stage_checkpoint.prpl</a> for a complete runnable example.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/cli-reference.html"><span class="dir">← Previous</span><span class="title">PRPL CLI Reference</span></a><a class="next" href="../guides/glossary.html"><span class="dir">Next →</span><span class="title">Plain-English Glossary</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#writing-a-distributed-stage">Writing a Distributed Stage</a></li><li class="lvl2"><a href="#transport-negotiation-order">Transport Negotiation Order</a></li><li class="lvl2"><a href="#checkpoints-and-prpl-resume">Checkpoints and prpl resume</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

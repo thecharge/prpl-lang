@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>PRPL Capability Examples — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL v1.0 DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">1 GB Benchmarks</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../examples/README.html" class="active">20 Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Runnable Examples</span> / <strong>PRPL Capability Examples</strong></div>
+<h1 id="prpl-capability-examples">PRPL Capability Examples</h1>
+<p>Every example below is standalone and verified automatically by <code>./scripts/verify_examples.sh</code>.</p>
+<table><thead><tr><th>#</th><th>Example</th><th>Capability</th></tr></thead><tbody><tr><td>01</td><td><code>01_hello.prpl</code></td><td>Level 1 Hello World, functions, string interpolation</td></tr><tr><td>02</td><td><code>02_types_strings_slices.prpl</code></td><td>Core Day-1 types, pure raw <code> `...` </code> strings, iterable/streamable <code>text</code>, unified <code>..</code>/<code>..=</code> slices, nested destructuring</td></tr><tr><td>03</td><td><code>03_errors_enum_is.prpl</code></td><td>Level 1 <code>enum</code>, <code>if ... is</code> flow narrowing, <code>T or E</code> error handling</td></tr><tr><td>04</td><td><code>04_validation_as.prpl</code></td><td><code>type</code> constraints and streaming <code>as T</code> schema validation</td></tr><tr><td>05</td><td><code>05_mem_limit.prpl</code></td><td>Unit-typed <code>mem.limit(14&lt;MB&gt;) { ... }</code> zero-storage boundary</td></tr><tr><td>06</td><td><code>06_memory_backends/</code></td><td><code>tree</code>/<code>slab</code>, <code>spill_policy = &quot;forbid&quot;</code>, <code>isolation = &quot;isolated_arena&quot;</code> via <code>pkg.toml</code> + <code>cluster.toml</code></td></tr><tr><td>07</td><td><code>07_ring_and_board.prpl</code></td><td>Flat-memory <code>queue.ring(cap)</code> (<code>Ring&lt;T&gt;</code>) and MVCC <code>board.open()</code> (<code>Board&lt;T&gt;</code>)</td></tr><tr><td>08</td><td><code>08_cap_concurrency.prpl</code></td><td>Structured <code>for ... cap 4</code> parallel loops with ordered <code>yield</code></td></tr><tr><td>09</td><td><code>09_defer_cleanup.prpl</code></td><td>Deterministic LIFO <code>defer</code> cleanup</td></tr><tr><td>10</td><td><code>10_streams_and_pipelines.prpl</code></td><td>Lazy <code>yield</code> generators and `</td><td>&gt;` stream pipelines</td></tr><tr><td>11</td><td><code>11_physical_units.prpl</code></td><td>Compile-time dimensional unit algebra (<code>float&lt;m/s&gt;</code>)</td></tr><tr><td>12</td><td><code>12_prove_smt.prpl</code></td><td>Formal SMT verification (<code>prpl prove</code> with vendored Z3)</td></tr><tr><td>13</td><td><code>13_gpu_kernel.prpl</code></td><td>Pure <code>@gpu</code> SAXPY compute kernel (<code>--backend gpu</code> SPIR-V &amp; PTX)</td></tr><tr><td>14</td><td><code>14_distributed_stage_checkpoint.prpl</code></td><td>Distributed <code>@stage(&quot;scan&quot;)</code> + <code>@checkpoint</code> / <code>prpl resume</code></td></tr><tr><td>15</td><td><code>15_otel_observability.prpl</code></td><td>End-to-end OpenTelemetry (<code>@span</code>, <code>--otel file</code>)</td></tr><tr><td>16</td><td><code>16_wasm_target.prpl</code></td><td>WebAssembly compilation (<code>--target wasm32-wasip1</code>)</td></tr><tr><td>17</td><td><code>17_embedded_no_std.prpl</code></td><td>Bare-metal <code>no_std</code> embedded target (<code>--profile embedded</code>)</td></tr><tr><td>18</td><td><code>18_rootless_container/</code></td><td>Minimal rootless <code>FROM scratch</code> OCI container (<code>--container</code>)</td></tr><tr><td>19</td><td><code>19_jq_streaming_json.prpl</code></td><td>Bounded-memory zero-DOM streaming JSON (<code>jq</code> alternative)</td></tr><tr><td>20</td><td><code>20_python_arrow_interop/</code></td><td>PyO3 + Arrow/Parquet zero-copy schema validation</td></tr></tbody></table>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../PRPL-Syntax.html"><span class="dir">← Previous</span><span class="title">Syntax Reference</span></a><a class="next" href="../language/index.html"><span class="dir">Next →</span><span class="title">Language Book Index</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><p style="color:var(--muted);margin:0;">Overview</p></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

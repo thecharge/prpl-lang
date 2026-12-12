@@ -3,85 +3,117 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
   <title>PRPL Language Guide — PRPL Docs</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body>
+<body data-prefix="../">
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL DOCS</a>
+    <a class="brand-link" href="../index.html">PRPL v1.0 DOCS</a>
     <nav>
-      <a href="../README.html">Quick Start &amp; CLI</a>
+      <a href="../README.html">Quick Start</a>
       <a href="../language/index.html">Language Book</a>
-      <a href="../language/03-core-types-and-attributes.html">Types &amp; Attributes</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">1 GB Benchmarks</a>
       <a href="../internals/index.html">Internals</a>
       <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
     </nav>
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
 <div class="nav-group-title">Getting Started</div>
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; CLI</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../examples/README.html">20 Runnable Examples</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
 <ul class="nav-list">
 <li><a href="../language/index.html" class="active">Language Book Index</a></li>
-<li><a href="../language/01-basics.html">Chapter 1: Getting Started and CLI</a></li>
-<li><a href="../language/02-strings-and-bindings.html">Chapter 2: Variables, Functions, and Template Literals</a></li>
-<li><a href="../language/03-core-types-and-attributes.html">Chapter 3: Core Types and Day-1 Attributes</a></li>
-<li><a href="../language/04-arrays-and-destructuring.html">Chapter 4: Arrays, Slicing, and Destructuring</a></li>
-<li><a href="../language/05-types-validation.html">Chapter 5: Typed Schemas and One-Pass Validation</a></li>
-<li><a href="../language/06-errors-and-loops.html">Chapter 6: Explicit Error Handling and Control Flow</a></li>
-<li><a href="../language/07-memory-and-proofs.html">Chapter 7: Zero-GC Memory, Concurrency, and Proofs</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
 <ul class="nav-list">
 <li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Compiler Architecture and Lossless Frontend</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Verification</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
 <li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-formal-smt.html">Internals 4: Formal SMT Verification Pipeline</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
     </aside>
     <main class="content">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>PRPL Language Guide</strong></div>
 <h1 id="prpl-language-guide">PRPL Language Guide</h1>
 <div class="mermaid-wrap"><div class="mermaid">flowchart LR
-    n0[&quot;Getting Started and CLI&quot;]
-    n1[&quot;Variables and Backtick Template Literals&quot;]
+    n0[&quot;Hello World and First Function&quot;]
+    n1[&quot;Bindings, Functions, and Checked Math&quot;]
     n0 --&gt; n1
-    n2[&quot;Core Types and Day-1 Attributes&quot;]
+    n2[&quot;Raw Backticks, Multiline Text, and Streamable Text&quot;]
     n1 --&gt; n2
-    n3[&quot;Arrays, Slicing, and Nested Destructuring&quot;]
+    n3[&quot;Core Types, Unified Slices, and Nested Destructuring&quot;]
     n2 --&gt; n3
-    n4[&quot;Types and Data Validation&quot;]
+    n4[&quot;One-Pass CSV Schema Validation&quot;]
     n3 --&gt; n4
-    n5[&quot;Explicit Error Handling and Loops&quot;]
+    n5[&quot;Explicit Error Handling, Enums, and Pattern Checks&quot;]
     n4 --&gt; n5
-    n6[&quot;Zero-GC Memory and Proofs&quot;]
-    n5 --&gt; n6</div></div>
+    n6[&quot;Bounded Memory, Ring Buffer, and MVCC Board&quot;]
+    n5 --&gt; n6
+    n7[&quot;Bounded Parallel Loops with cap&quot;]
+    n6 --&gt; n7
+    n8[&quot;Lazy Generators and Pull-Based Pipelines&quot;]
+    n7 --&gt; n8
+    n9[&quot;Physical Unit Algebra&quot;]
+    n8 --&gt; n9
+    n10[&quot;Formal Invariants and Verified Clamping&quot;]
+    n9 --&gt; n10</div></div>
 <h2 id="chapters">Chapters</h2>
 <ul>
-<li><a href="01-basics.html">Getting Started and CLI</a>.</li>
-<li><a href="02-strings-and-bindings.html">Variables and Backtick Template Literals</a>.</li>
-<li><a href="03-core-types-and-attributes.html">Core Types and Day-1 Attributes</a>.</li>
-<li><a href="04-arrays-and-destructuring.html">Arrays, Slicing, and Nested Destructuring</a>.</li>
-<li><a href="05-types-validation.html">Types and Data Validation</a>.</li>
-<li><a href="06-errors-and-loops.html">Explicit Error Handling and Loops</a>.</li>
-<li><a href="07-memory-and-proofs.html">Zero-GC Memory and Proofs</a>.</li>
+<li><a href="01-hello-and-install.html">Hello World and First Function</a>.</li>
+<li><a href="02-bindings-and-math.html">Bindings, Functions, and Checked Math</a>.</li>
+<li><a href="03-strings-and-text.html">Raw Backticks, Multiline Text, and Streamable Text</a>.</li>
+<li><a href="04-slices-and-destructuring.html">Core Types, Unified Slices, and Nested Destructuring</a>.</li>
+<li><a href="05-schemas-and-validation.html">One-Pass CSV Schema Validation</a>.</li>
+<li><a href="06-errors-enums-and-is.html">Explicit Error Handling, Enums, and Pattern Checks</a>.</li>
+<li><a href="07-memory-ring-and-board.html">Bounded Memory, Ring Buffer, and MVCC Board</a>.</li>
+<li><a href="08-cap-concurrency.html">Bounded Parallel Loops with cap</a>.</li>
+<li><a href="09-streams-and-pipelines.html">Lazy Generators and Pull-Based Pipelines</a>.</li>
+<li><a href="10-physical-units.html">Physical Unit Algebra</a>.</li>
+<li><a href="11-proofs-and-targets.html">Formal Invariants and Verified Clamping</a>.</li>
 </ul>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../README.html"><span class="dir">← Previous</span><span class="title">Quick Start &amp; CLI</span></a><a class="next" href="../language/01-basics.html"><span class="dir">Next →</span><span class="title">Chapter 1: Getting Started and CLI</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../examples/README.html"><span class="dir">← Previous</span><span class="title">20 Runnable Examples</span></a><a class="next" href="../language/01-hello-and-install.html"><span class="dir">Next →</span><span class="title">Chapter 1: Hello World, Install, and First Program</span></a></nav>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#chapters">Chapters</a></li></ul></aside>
   </div>
-  <script src="../assets/mermaid.min.js"></script>
-<script>if(window.mermaid){window.mermaid.initialize({startOnLoad:true,theme:"dark"});}</script>
+  <script src="../assets/mermaid.min.js" defer></script>
+  <script src="../assets/site.js" defer></script>
 </body>
 </html>
