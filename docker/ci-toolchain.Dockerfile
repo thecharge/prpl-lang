@@ -102,8 +102,10 @@ COPY --from=carcara-builder /out/bin/carcara /usr/local/bin/carcara
 COPY --from=alive2-builder /out/bin/alive /usr/local/bin/alive
 COPY --from=alive2-builder /out/lib/ /usr/local/lib/
 
-# Refresh shared library cache and create non-root UID 10001 (R-BLD-4)
-RUN /usr/sbin/ldconfig && /usr/sbin/useradd -m -u 10001 -s /bin/bash prpl
+# Install Clang-16 sanitizer runtimes (ASan/UBSan/TSan/MSan), refresh ldconfig, create UID 10001
+RUN apt-get update && apt-get install -y --no-install-recommends libclang-rt-16-dev \
+    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
+    && /usr/sbin/ldconfig && /usr/sbin/useradd -m -u 10001 -s /bin/bash prpl
 USER 10001
 WORKDIR /workspace
 

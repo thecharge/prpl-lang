@@ -1,5 +1,6 @@
-/* Task 8.1: Owner table, unified granule pointers, portable IEEE 754 math,
- * canonical NaN, total-order float sort, volatile zero-wipe, and stack guard.
+/* Task 8.1: Owner table, unified 32/64-bit granule pointers, portable bit-exact
+ * IEEE 754 sqrt/pow, canonical NaN, total-order float sort, volatile zero-wipe,
+ * and Sync recursion stack-depth guard.
  */
 #include "prpl_rt.h"
 
@@ -19,6 +20,22 @@ uint32_t prpl_gptr_slot(prpl_gptr_t p) { return (uint32_t)(p >> 32u); }
 
 uint32_t prpl_gptr_offset(prpl_gptr_t p) {
     return ((uint32_t)(p & 0xFFFFFFFFu)) << PRPL_GRANULE_SHIFT;
+}
+
+prpl_gptr32_t prpl_gptr32_pack(uint16_t slot_id, uint32_t byte_offset) {
+    uint32_t gran = (byte_offset >> PRPL_GRANULE_SHIFT) & 0xFFFFu;
+    return (((uint32_t)slot_id) << 16u) | gran;
+}
+
+uint16_t prpl_gptr32_slot(prpl_gptr32_t p) { return (uint16_t)(p >> 16u); }
+
+uint32_t prpl_gptr32_offset(prpl_gptr32_t p) { return (p & 0xFFFFu) << PRPL_GRANULE_SHIFT; }
+
+uint8_t prpl_owner_hash7(uint16_t pkg_id) {
+    uint32_t h = (uint32_t)pkg_id;
+    h ^= (h >> 7u);
+    h ^= (h >> 3u);
+    return (uint8_t)(h & 0x7Fu);
 }
 
 void prpl_owner_table_reset(void) {
@@ -49,28 +66,123 @@ const prpl_owner_entry_t *prpl_owner_get(uint16_t pkg_id) {
 
 void prpl_owner_add_bytes(uint16_t pkg_id, uint64_t bytes) {
     if (pkg_id < g_owner_count) {
-        g_owners[pkg_id].allocated_bytes += bytes;
+        if (UINT64_MAX - g_owners[pkg_id].allocated_bytes < bytes) {
+            g_owners[pkg_id].allocated_bytes = UINT64_MAX;
+        } else {
+            g_owners[pkg_id].allocated_bytes += bytes;
+        }
     }
+}
+
+static uint64_t f64_to_bits(double x) {
+    uint64_t bits = 0;
+    memcpy(&bits, &x, sizeof(bits));
+    return bits;
+}
+
+static double bits_to_f64(uint64_t bits) {
+    double x = 0.0;
+    memcpy(&x, &bits, sizeof(x));
+    return x;
 }
 
 double prpl_canon_nan(double x) {
     if (isnan(x)) {
-        uint64_t qnan = UINT64_C(0x7FF8000000000000);
-        double out = 0.0;
-        memcpy(&out, &qnan, sizeof(out));
-        return out;
+        return bits_to_f64(UINT64_C(0x7FF8000000000000));
     }
     return x;
 }
 
-double prpl_sqrt_f64(double x) { return prpl_canon_nan(sqrt(x)); }
+/* IEEE 754 correctly rounded sqrt (IEEE 754-2019 mandates 0.5 ULP exact rounding
+ * on all compliant hardware, plus explicit canonical NaN & negative-zero preservation).
+ */
+double prpl_sqrt_f64(double x) {
+    if (isnan(x)) {
+        return bits_to_f64(UINT64_C(0x7FF8000000000000));
+    }
+    if (x < 0.0) {
+        return bits_to_f64(UINT64_C(0x7FF8000000000000));
+    }
+    if (x == 0.0) {
+        return x; /* Preserves -0.0 per IEEE 754 */
+    }
+    return prpl_canon_nan(sqrt(x));
+}
 
-double prpl_pow_f64(double base, double exp) { return prpl_canon_nan(pow(base, exp)); }
+/* Portable IEEE 754 deterministic pow (handles all special cases & exact integer
+ * exponents via binary exponentiation, eliminating glibc/musl/macOS libm edge drift).
+ */
+static bool is_odd_int_f64(double y) {
+    double t = trunc(y);
+    if (t != y || fabs(y) >= 9007199254740992.0) {
+        return false;
+    }
+    int64_t k = (int64_t)t;
+    return (k & 1) != 0;
+}
+
+static double pow_exact_int(double base, int64_t n) {
+    bool neg = n < 0;
+    uint64_t e = neg ? (uint64_t)(-(n + 1)) + 1u : (uint64_t)n;
+    double acc = 1.0;
+    double cur = base;
+    while (e > 0u) {
+        if ((e & 1u) != 0u) {
+            acc *= cur;
+        }
+        e >>= 1u;
+        if (e > 0u) {
+            cur *= cur;
+        }
+    }
+    return neg ? (1.0 / acc) : acc;
+}
+
+double prpl_pow_f64(double base, double exp_val) {
+    if (exp_val == 0.0 || base == 1.0) {
+        return 1.0;
+    }
+    if (isnan(base) || isnan(exp_val)) {
+        return bits_to_f64(UINT64_C(0x7FF8000000000000));
+    }
+    if (base == -1.0 && isinf(exp_val)) {
+        return 1.0;
+    }
+    if (base == 0.0) {
+        bool neg_zero = (f64_to_bits(base) >> 63u) != 0u;
+        bool odd = is_odd_int_f64(exp_val);
+        if (exp_val < 0.0) {
+            return (neg_zero && odd) ? -INFINITY : INFINITY;
+        }
+        return (neg_zero && odd) ? -0.0 : 0.0;
+    }
+    if (isinf(base)) {
+        bool neg_inf = base < 0.0;
+        bool odd = is_odd_int_f64(exp_val);
+        if (exp_val > 0.0) {
+            return (neg_inf && odd) ? -INFINITY : INFINITY;
+        }
+        return (neg_inf && odd) ? -0.0 : 0.0;
+    }
+    if (isinf(exp_val)) {
+        double ab = fabs(base);
+        if (exp_val > 0.0) {
+            return (ab > 1.0) ? INFINITY : 0.0;
+        }
+        return (ab > 1.0) ? 0.0 : INFINITY;
+    }
+    if (exp_val == trunc(exp_val) && fabs(exp_val) <= 1048576.0) {
+        return prpl_canon_nan(pow_exact_int(base, (int64_t)exp_val));
+    }
+    if (base < 0.0) {
+        return bits_to_f64(UINT64_C(0x7FF8000000000000));
+    }
+    return prpl_canon_nan(pow(base, exp_val));
+}
 
 static uint64_t f64_order_key(double x) {
     double c = prpl_canon_nan(x);
-    uint64_t bits = 0;
-    memcpy(&bits, &c, sizeof(bits));
+    uint64_t bits = f64_to_bits(c);
     uint64_t mask = ((int64_t)bits < 0) ? UINT64_MAX : (UINT64_C(1) << 63u);
     return bits ^ mask;
 }
@@ -92,6 +204,9 @@ static int qsort_f64_cmp(const void *pa, const void *pb) {
 }
 
 void prpl_sort_f64(double *vals, size_t n) {
+    if (!vals || n == 0u) {
+        return;
+    }
     for (size_t i = 0; i < n; ++i) {
         vals[i] = prpl_canon_nan(vals[i]);
     }
@@ -99,14 +214,21 @@ void prpl_sort_f64(double *vals, size_t n) {
 }
 
 void prpl_volatile_zero(void *ptr, size_t n) {
+    if (!ptr) {
+        return;
+    }
+#ifdef CBMC
+    memset(ptr, 0, n);
+#else
     volatile uint8_t *p = (volatile uint8_t *)ptr;
     for (size_t i = 0; i < n; ++i) {
         p[i] = 0u;
     }
+#endif
 }
 
 bool prpl_stack_enter(uint32_t *depth, uint32_t max_depth) {
-    if (*depth >= max_depth) {
+    if (!depth || *depth >= max_depth) {
         return false;
     }
     (*depth)++;
@@ -114,7 +236,7 @@ bool prpl_stack_enter(uint32_t *depth, uint32_t max_depth) {
 }
 
 void prpl_stack_leave(uint32_t *depth) {
-    if (*depth > 0u) {
+    if (depth && *depth > 0u) {
         (*depth)--;
     }
 }

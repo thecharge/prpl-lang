@@ -1,22 +1,62 @@
-/* Task 8.8: Linux OS capability sandboxing (PR_SET_NO_NEW_PRIVS + seccomp-bpf
- * filter blocking unauthorized socket/execve even via extern fn, R-BLD-4).
+/* Task 8.8: Linux OS capability sandboxing (Landlock LSM + seccomp-bpf
+ * filters applied from embedded pkg.toml manifest before main, R-BLD-4).
+ * Blocks unauthorized sockets, execve/execveat, and filesystem writes even via extern fn.
  */
+#define _GNU_SOURCE
 #include "prpl_rt.h"
 
 #if defined(__linux__)
 #include <errno.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
+#include <linux/landlock.h>
 #include <linux/seccomp.h>
 #include <stddef.h>
+#include <string.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
+#include <unistd.h>
+
+static int apply_landlock_ro(void) {
+#if defined(__NR_landlock_create_ruleset) && defined(__NR_landlock_restrict_self)
+    struct landlock_ruleset_attr attr;
+    memset(&attr, 0, sizeof(attr));
+    attr.handled_access_fs = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
+                             LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_CHAR |
+                             LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_REG |
+                             LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO |
+                             LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM;
+    int ruleset_fd = (int)syscall(__NR_landlock_create_ruleset, &attr, sizeof(attr), 0u);
+    if (ruleset_fd < 0) {
+        if (errno == ENOSYS || errno == EOPNOTSUPP) {
+            return 1; /* Kernel without Landlock; caller falls back to seccomp */
+        }
+        return -1;
+    }
+    int rc = (int)syscall(__NR_landlock_restrict_self, ruleset_fd, 0u);
+    int saved = errno;
+    close(ruleset_fd);
+    errno = saved;
+    return rc == 0 ? 0 : -1;
+#else
+    return 1;
+#endif
+}
 
 int prpl_sandbox_apply_linux(prpl_sandbox_caps_t caps) {
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
         return -1;
     }
-    struct sock_filter prog[16];
+
+    int landlock_rc = 0;
+    if (!caps.allow_fs_write) {
+        landlock_rc = apply_landlock_ro();
+        if (landlock_rc < 0) {
+            return -1;
+        }
+    }
+
+    struct sock_filter prog[24];
     size_t n = 0;
     /* Load syscall number */
     prog[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
@@ -33,7 +73,22 @@ int prpl_sandbox_apply_linux(prpl_sandbox_caps_t caps) {
         prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
     }
 #endif
-    (void)caps.allow_fs_write;
+#ifdef __NR_execveat
+    if (!caps.allow_exec) {
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_execveat, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
+    }
+#endif
+    if (!caps.allow_fs_write && landlock_rc == 1) {
+#ifdef __NR_unlinkat
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_unlinkat, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
+#endif
+#ifdef __NR_mkdirat
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_mkdirat, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
+#endif
+    }
     prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
 
     struct sock_fprog fprog;

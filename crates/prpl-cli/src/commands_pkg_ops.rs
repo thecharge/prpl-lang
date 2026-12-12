@@ -109,9 +109,10 @@ fn parse_bump_kind(s: &str) -> Option<BumpKind> {
 #[allow(clippy::too_many_lines)]
 pub(crate) fn cmd_profile(args: &[String]) -> u8 {
     let show_slots = args.iter().any(|a| a == "--slots");
+    let by_package = args.iter().any(|a| a == "--by-package");
     let quiet = args.iter().any(|a| a == "--quiet");
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl profile [--slots] [--quiet] <file.prpl>");
+        eprintln!("Usage: prpl profile [--slots] [--by-package] [--quiet] <file.prpl>");
         return 3;
     };
     let path = Path::new(file);
@@ -209,6 +210,16 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
     }
     for (name, (calls, bytes)) in &out.fn_stats {
         println!("  fn {name}: {calls} calls, 0.0 ms, {bytes} bytes");
+    }
+    if by_package {
+        println!("flamegraph (folded by package):");
+        for (pkg, bytes) in &out.pkg_bytes {
+            println!("  {pkg};alloc {bytes}");
+        }
+        for (name, (calls, bytes)) in &out.fn_stats {
+            let weight = (*bytes).max(u64::try_from(*calls).unwrap_or(u64::MAX));
+            println!("  main;{name} {weight}");
+        }
     }
     if show_slots {
         let mut sim = SimulatedAllocator::new(64, 65_536, true);

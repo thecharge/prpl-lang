@@ -26,7 +26,7 @@ int main(void) {
     assert(prpl_gptr_offset(p) == off);
 
     /* 2. mem.limit never overflows and enforces exact byte cap */
-    prpl_mem_limit_t lim = {1024u, 0u};
+    prpl_mem_limit_t lim = {1024u, 0u, false};
     uint64_t req = nondet_u64();
     if (prpl_mem_limit_charge(&lim, req)) {
         assert(lim.used_bytes <= lim.limit_bytes);

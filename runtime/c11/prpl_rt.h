@@ -1,7 +1,9 @@
 /* PRPL Production C11 Runtime Library (libprpl_rt, MIT License)
- * Covers Tasks 8.1 through 8.10: owner table, granule pointers, tree & slab
- * allocators, NO_SPILL wipe, isolated arenas, CLOCK spill, mem.limit, Ring<T>,
- * MVCC Board<T>, work-stealing/pinned schedulers, Linux sandbox, and fast OTel.
+ * Covers Tasks 8.1 through 8.10: owner table, unified 32/64-bit granule
+ * pointers, portable IEEE 754 math, tree & segregated slab allocators,
+ * NO_SPILL wipe, isolated arenas, CLOCK spill & incremental compaction,
+ * mem.limit, Ring<T>, MVCC Board<T>, work-stealing/pinned schedulers,
+ * Linux Landlock+seccomp sandbox, and hardware-speed OTel.
  */
 #ifndef PRPL_RT_H
 #define PRPL_RT_H
@@ -44,12 +46,20 @@ typedef struct prpl_owner_entry_t {
 #define PRPL_MAX_OWNERS 256u
 #define PRPL_GRANULE_SHIFT 4u
 
-/* Unified 32-bit/64-bit granule slot-offset pointer (S-MEM-12, S-MEM-13). */
+/* Unified 64-bit granule slot-offset pointer (S-MEM-13). */
 typedef uint64_t prpl_gptr_t;
+/* Compact 32-bit granule slot-offset pointer (S-MEM-12: 16-bit slot + 16-bit granule offset). */
+typedef uint32_t prpl_gptr32_t;
 
 prpl_gptr_t prpl_gptr_pack(uint32_t slot_id, uint32_t byte_offset);
 uint32_t prpl_gptr_slot(prpl_gptr_t p);
 uint32_t prpl_gptr_offset(prpl_gptr_t p);
+
+prpl_gptr32_t prpl_gptr32_pack(uint16_t slot_id, uint32_t byte_offset);
+uint16_t prpl_gptr32_slot(prpl_gptr32_t p);
+uint32_t prpl_gptr32_offset(prpl_gptr32_t p);
+
+uint8_t prpl_owner_hash7(uint16_t pkg_id);
 
 void prpl_owner_table_reset(void);
 uint16_t prpl_owner_register(prpl_backend_kind_t backend, prpl_spill_policy_t spill_policy,
@@ -73,7 +83,11 @@ void prpl_stack_leave(uint32_t *depth);
 
 /* ---- 8.2 & 8.4 Tree Arena Allocator, Isolated Arenas & Pool/@pin ---- */
 
+#ifdef CBMC
+#define PRPL_TREE_PAGE_SIZE 32u
+#else
 #define PRPL_TREE_PAGE_SIZE 65536u
+#endif
 
 typedef struct prpl_tree_page_t {
     struct prpl_tree_page_t *next;
@@ -85,6 +99,7 @@ typedef struct prpl_tree_page_t {
 typedef struct prpl_tree_region_t {
     uint16_t owner_pkg_id;
     prpl_tree_page_t *head;
+    prpl_tree_page_t *tail;
     size_t page_count;
     size_t total_bytes;
 } prpl_tree_region_t;
@@ -99,13 +114,16 @@ void prpl_tree_free(prpl_tree_region_t *reg);
 typedef struct prpl_pool_t {
     uint8_t *buf;
     uint8_t *used;
+    uint8_t *pinned;
     size_t slot_size;
     size_t capacity;
 } prpl_pool_t;
 
 bool prpl_pool_init(prpl_pool_t *pool, size_t slot_size, size_t capacity);
 void *prpl_pool_acquire(prpl_pool_t *pool);
-void prpl_pool_release(prpl_pool_t *pool, void *ptr);
+bool prpl_pool_pin(prpl_pool_t *pool, void *ptr, bool pin);
+bool prpl_pool_is_pinned(const prpl_pool_t *pool, const void *ptr);
+bool prpl_pool_release(prpl_pool_t *pool, void *ptr);
 void prpl_pool_destroy(prpl_pool_t *pool);
 
 /* ---- 8.3 & 8.5 Slab Allocator, SIMD Control Bytes & CLOCK Spill ---- */
@@ -117,12 +135,22 @@ typedef enum prpl_slot_state_t {
     PRPL_SLOT_SPILLED = 0xC0u
 } prpl_slot_state_t;
 
+#ifdef CBMC
+#define PRPL_SLAB_MAX_SLOTS 16u
+#define PRPL_SLAB_SLOT_BYTES 256u
+#define PRPL_SLAB_PAUSE_SAMPLES 4u
+#else
 #define PRPL_SLAB_MAX_SLOTS 128u
 #define PRPL_SLAB_SLOT_BYTES 256u
+#define PRPL_SLAB_PAUSE_SAMPLES 128u
+#endif
+#define PRPL_SLAB_SIZE_CLASSES 5u
 
 typedef struct prpl_slab_t {
     uint8_t ctrl[PRPL_SLAB_MAX_SLOTS];
+    uint8_t owner_hash7[PRPL_SLAB_MAX_SLOTS];
     uint8_t ref_bit[PRPL_SLAB_MAX_SLOTS];
+    uint8_t size_class[PRPL_SLAB_MAX_SLOTS];
     uint16_t owner_pkg[PRPL_SLAB_MAX_SLOTS];
     uint32_t region_id[PRPL_SLAB_MAX_SLOTS];
     bool region_paused[PRPL_SLAB_MAX_SLOTS];
@@ -133,9 +161,14 @@ typedef struct prpl_slab_t {
     int spill_fd;
     uint64_t spill_events;
     uint64_t reload_events;
+    uint64_t compact_moves;
     uint64_t max_pause_ns;
+    uint64_t pause_samples_ns[PRPL_SLAB_PAUSE_SAMPLES];
+    size_t pause_sample_count;
 } prpl_slab_t;
 
+uint8_t prpl_slab_size_class(size_t bytes);
+size_t prpl_slab_class_bytes(uint8_t cls);
 uint16_t prpl_slab_probe_scalar(const uint8_t ctrl16[16], uint8_t want_state);
 uint16_t prpl_slab_probe_simd(const uint8_t ctrl16[16], uint8_t want_state);
 prpl_backend_kind_t prpl_select_backend(size_t avg_alloc_bytes, bool long_lived);
@@ -145,17 +178,29 @@ int prpl_slab_alloc(prpl_slab_t *slab, uint16_t owner_pkg, uint32_t region_id, c
                     size_t len, bool pinned);
 void prpl_slab_pause_region(prpl_slab_t *slab, uint32_t region_id);
 bool prpl_slab_read(prpl_slab_t *slab, int slot_idx, void *out_buf, size_t len);
+size_t prpl_slab_compact_step(prpl_slab_t *slab, size_t max_moves);
+uint64_t prpl_slab_pause_percentile_ns(const prpl_slab_t *slab, unsigned pct_x10);
 void prpl_slab_free_region(prpl_slab_t *slab, uint32_t region_id);
 void prpl_slab_destroy(prpl_slab_t *slab);
 
 /* ---- 8.6 Zero-Storage mem.limit, Flat Ring<T>, and MVCC Board<T> ---- */
 
+typedef enum prpl_mem_status_t {
+    PRPL_MEM_OK = 0,
+    PRPL_MEM_ERR_FULL = 1,
+    PRPL_MEM_FAULT_F008 = 2
+} prpl_mem_status_t;
+
 typedef struct prpl_mem_limit_t {
     uint64_t limit_bytes;
     uint64_t used_bytes;
+    bool zero_storage;
 } prpl_mem_limit_t;
 
 bool prpl_mem_limit_charge(prpl_mem_limit_t *lim, uint64_t bytes);
+prpl_mem_status_t prpl_mem_limit_charge_checked(prpl_mem_limit_t *lim, uint64_t bytes,
+                                                bool has_error_handler);
+void prpl_mem_limit_release(prpl_mem_limit_t *lim, uint64_t bytes);
 
 typedef struct prpl_ring_i64_t {
     int64_t *buf;
@@ -167,10 +212,16 @@ typedef struct prpl_ring_i64_t {
 bool prpl_ring_init(prpl_ring_i64_t *r, size_t cap);
 void prpl_ring_push(prpl_ring_i64_t *r, int64_t val);
 bool prpl_ring_pop(prpl_ring_i64_t *r, int64_t *out);
+bool prpl_ring_get(const prpl_ring_i64_t *r, size_t index, int64_t *out);
 void prpl_ring_destroy(prpl_ring_i64_t *r);
 
+#ifdef CBMC
+#define PRPL_BOARD_MAX_VERSIONS 4u
+#define PRPL_BOARD_MAX_KEYS 4u
+#else
 #define PRPL_BOARD_MAX_VERSIONS 32u
 #define PRPL_BOARD_MAX_KEYS 16u
+#endif
 
 typedef struct prpl_board_kv_t {
     char key[32];
@@ -229,6 +280,7 @@ typedef enum prpl_otel_mode_t {
 } prpl_otel_mode_t;
 
 #define PRPL_OTEL_RING_CAP 256u
+#define PRPL_OTEL_MAX_INTERNED 64u
 
 typedef struct prpl_otel_span_rec_t {
     uint32_t span_id;
@@ -241,10 +293,14 @@ typedef struct prpl_otel_ring_t {
     _Atomic uint32_t head;
     _Atomic uint32_t tail;
     _Atomic uint64_t dropped_spans;
+    const char *span_names[PRPL_OTEL_MAX_INTERNED];
+    uint32_t span_name_count;
     prpl_otel_span_rec_t slots[PRPL_OTEL_RING_CAP];
 } prpl_otel_ring_t;
 
 void prpl_otel_init(prpl_otel_ring_t *ring, prpl_otel_mode_t mode);
+uint32_t prpl_otel_intern_span(prpl_otel_ring_t *ring, const char *name);
+const char *prpl_otel_span_name(const prpl_otel_ring_t *ring, uint32_t span_id);
 uint64_t prpl_otel_now_ticks(void);
 static inline void prpl_otel_emit_fast(prpl_otel_ring_t *ring, uint32_t span_id,
                                        uint64_t start_ticks, uint64_t end_ticks) {
@@ -263,6 +319,10 @@ static inline void prpl_otel_emit_fast(prpl_otel_ring_t *ring, uint32_t span_id,
     atomic_store_explicit(&ring->head, h + 1u, memory_order_release);
 }
 size_t prpl_otel_flush_batch(prpl_otel_ring_t *ring, prpl_otel_span_rec_t *out, size_t max_out);
+/* Zero-allocation binary OTLP-framed batch encoder (Task 8.9). */
+size_t prpl_otel_encode_otlp_batch(const prpl_otel_span_rec_t *recs, size_t count, uint8_t *out_buf,
+                                   size_t out_cap);
+size_t prpl_otel_flush_file(prpl_otel_ring_t *ring, const char *path);
 
 #ifdef __cplusplus
 }

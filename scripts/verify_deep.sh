@@ -54,6 +54,11 @@ if [[ -f "$ROOT/formal/quint/verify_quint.py" ]]; then
     python3 "$ROOT/formal/quint/verify_quint.py"
 fi
 
+echo "== Deep Gate: Pure-C11 libprpl_rt (CBMC + Mull-16 + Sanitizers + NEON) =="
+if [[ -x "$ROOT/scripts/verify_runtime_c11.sh" ]]; then
+    "$ROOT/scripts/verify_runtime_c11.sh"
+fi
+
 echo "== Deep Gate: prose checks =="
 python3 "$ROOT/scripts/check_prose.py" \
     SECURITY.md CONTRIBUTING.md GOVERNANCE.md CODE_OF_CONDUCT.md \
