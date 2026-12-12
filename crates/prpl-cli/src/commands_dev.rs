@@ -48,31 +48,7 @@ pub(crate) fn cmd_repl() -> u8 {
 }
 
 pub(crate) fn cmd_resume(args: &[String]) -> u8 {
-    let Some(path) = find_positional(args) else {
-        eprintln!("Usage: prpl resume <checkpoint.json>");
-        return 3;
-    };
-    let Ok(raw) = fs::read_to_string(path) else {
-        eprintln!("Cannot read checkpoint file {path}");
-        return 3;
-    };
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        eprintln!("Invalid checkpoint JSON in {path}");
-        return 3;
-    };
-    let fn_id = val["fn_id"].as_u64().unwrap_or(0);
-    let state_id = val["state_id"].as_u64().unwrap_or(0);
-    let epoch = val["epoch"].as_u64().unwrap_or(0);
-    let sha = val["parent_sha256"].as_str().unwrap_or("");
-    if sha.len() != 64 {
-        eprintln!("Checkpoint {path} missing valid 64-hex frozen parent_sha256");
-        return 3;
-    }
-    println!(
-        "Resumed checkpoint fn_id={fn_id} state_id={state_id} epoch={epoch} parent_sha256={}",
-        &sha[..12]
-    );
-    0
+    crate::checkpoint::cmd_resume(args)
 }
 
 pub(crate) fn cmd_sig(args: &[String]) -> u8 {

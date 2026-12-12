@@ -7,6 +7,7 @@
 //! - `3`: compile / static / CLI usage error
 //! - `4`: internal toolchain error
 
+mod checkpoint;
 mod commands_core;
 mod commands_dev;
 mod commands_pkg_ops;

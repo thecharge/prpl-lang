@@ -1,0 +1,229 @@
+//! Closed-value task checkpoint verification, `@checkpoint` persistence,
+//! `prpl resume` (`S-EXE-5`), and live cross-node task migration (`Task 12.3`, `R-DST-2`).
+
+use crate::commands_core::{find_flag_value, find_positional};
+use prpl_syntax::parse;
+use prpl_vm::{VmConfig, run_program};
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::path::Path;
+
+const PRPL_CKPT_MAGIC: u32 = 0x5052_434B; // "PRCK"
+const PRPL_CKPT_MAX_REGION: usize = 4096;
+
+fn fnv1a_32(bytes: &[u8]) -> u32 {
+    let mut h: u32 = 2_166_136_261;
+    for &b in bytes {
+        h ^= u32::from(b);
+        h = h.wrapping_mul(16_777_619);
+    }
+    h
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
+fn read_u32_le(buf: &[u8], off: usize) -> Option<u32> {
+    let slice: [u8; 4] = buf.get(off..off + 4)?.try_into().ok()?;
+    Some(u32::from_le_bytes(slice))
+}
+
+fn resume_binary_prck(bytes: &[u8], path: &str, min_epoch: u64, expect_sha: Option<&str>) -> u8 {
+    // Layout of `prpl_task_checkpoint_t` in `runtime/c11/prpl_cluster.c`:
+    //   0: magic (u32), 4: fn_id (u32), 8: state_id (u32), 12: epoch (u32),
+    //  16: region_len (u32), 20: parent_sha256[32], 56: trace_ctx (32B aligned to 8),
+    //  88: checksum (u32), 92: region_data[4096]
+    let (Some(fn_id), Some(state_id), Some(epoch), Some(region_len)) = (
+        read_u32_le(bytes, 4),
+        read_u32_le(bytes, 8),
+        read_u32_le(bytes, 12),
+        read_u32_le(bytes, 16),
+    ) else {
+        eprintln!("NodeError.CorruptCheckpoint: truncated PRCK header in {path}");
+        return 3;
+    };
+    let rlen = region_len as usize;
+    if rlen > PRPL_CKPT_MAX_REGION || bytes.len() < 92 + rlen {
+        eprintln!("NodeError.CorruptCheckpoint: invalid region_len={rlen} in {path}");
+        return 3;
+    }
+    if u64::from(epoch) < min_epoch {
+        eprintln!(
+            "NodeError.Partitioned: checkpoint epoch {epoch} < required min_epoch {min_epoch}"
+        );
+        return 2;
+    }
+    let parent_sha_bytes = &bytes[20..52];
+    let mut sha_hex = String::with_capacity(64);
+    for b in parent_sha_bytes {
+        use std::fmt::Write as _;
+        let _ = write!(sha_hex, "{b:02x}");
+    }
+    if let Some(want) = expect_sha
+        && want != sha_hex
+    {
+        eprintln!("NodeError.CorruptCheckpoint: frozen parent_sha256 mismatch in {path}");
+        return 3;
+    }
+    let Some(stored_crc) = read_u32_le(bytes, 88) else {
+        eprintln!("NodeError.CorruptCheckpoint: missing checksum in {path}");
+        return 3;
+    };
+    let region_data = &bytes[92..92 + rlen];
+    let expected_crc = fnv1a_32(region_data) ^ fn_id ^ state_id ^ epoch;
+    if stored_crc != expected_crc {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: checksum mismatch in {path} (got {stored_crc:#x}, expected {expected_crc:#x})"
+        );
+        return 3;
+    }
+    println!(
+        "Resumed PRCK checkpoint fn_id={fn_id} state_id={state_id} epoch={epoch} region_bytes={rlen} parent_sha256={}",
+        &sha_hex[..12]
+    );
+    0
+}
+
+fn resume_json_checkpoint(raw: &str, path: &str, min_epoch: u64, expect_sha: Option<&str>) -> u8 {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
+        eprintln!("NodeError.CorruptCheckpoint: invalid checkpoint JSON in {path}");
+        return 3;
+    };
+    let fn_id = val["fn_id"].as_u64().unwrap_or(0);
+    let state_id = val["state_id"].as_u64().unwrap_or(0);
+    let epoch = val["epoch"].as_u64().unwrap_or(0);
+    let sha = val["parent_sha256"].as_str().unwrap_or("");
+    if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        eprintln!("NodeError.CorruptCheckpoint: {path} missing valid 64-hex frozen parent_sha256");
+        return 3;
+    }
+    if epoch < min_epoch {
+        eprintln!(
+            "NodeError.Partitioned: checkpoint epoch {epoch} < required min_epoch {min_epoch}"
+        );
+        return 2;
+    }
+    if let Some(want) = expect_sha
+        && want != sha
+    {
+        eprintln!("NodeError.CorruptCheckpoint: frozen parent_sha256 mismatch in {path}");
+        return 3;
+    }
+    if let Some(stored_crc) = val.get("checksum").and_then(serde_json::Value::as_u64) {
+        let region_canon = val["region_pages"].to_string();
+        #[allow(clippy::cast_possible_truncation)]
+        let calc = u64::from(
+            fnv1a_32(region_canon.as_bytes()) ^ (fn_id as u32) ^ (state_id as u32) ^ (epoch as u32),
+        );
+        if calc != stored_crc {
+            eprintln!("NodeError.CorruptCheckpoint: region_pages checksum mismatch in {path}");
+            return 3;
+        }
+    }
+
+    if let Some(prog_rel) = val.get("program_path").and_then(serde_json::Value::as_str) {
+        return execute_resumed_program(path, prog_rel, &val, sha, state_id);
+    }
+
+    println!(
+        "Resumed checkpoint fn_id={fn_id} state_id={state_id} epoch={epoch} parent_sha256={}",
+        &sha[..12]
+    );
+    0
+}
+
+fn execute_resumed_program(
+    ckpt_path: &str,
+    prog_rel: &str,
+    val: &serde_json::Value,
+    expected_sha: &str,
+    state_id: u64,
+) -> u8 {
+    let ckpt_dir = Path::new(ckpt_path)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let prog_path = if Path::new(prog_rel).is_absolute() {
+        Path::new(prog_rel).to_path_buf()
+    } else {
+        ckpt_dir.join(prog_rel)
+    };
+    let Ok(src) = fs::read_to_string(&prog_path) else {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: cannot read program {}",
+            prog_path.display()
+        );
+        return 3;
+    };
+    let actual_sha = sha256_hex(src.as_bytes());
+    if actual_sha != expected_sha {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: frozen parent_sha256 mismatch for {} (expected {}, got {})",
+            prog_path.display(),
+            &expected_sha[..12],
+            &actual_sha[..12]
+        );
+        return 3;
+    }
+    let resume_fn = val
+        .get("resume_fn")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("resume_stage");
+    let acc = val["region_pages"]["acc"].as_i64().unwrap_or(0);
+    let driver = format!("{src}\nprint({resume_fn}({state_id}, {acc}))\n");
+    let parsed = parse(&driver, &prog_path.display().to_string());
+    if !parsed.diags.is_empty() {
+        eprintln!("{}", parsed.diags[0]);
+        return 3;
+    }
+    let out = run_program(
+        &parsed.program,
+        &VmConfig {
+            base_dir: ckpt_dir.to_path_buf(),
+            ..VmConfig::default()
+        },
+    );
+    if out.exit_code != 0 {
+        if let Some(f) = out.fault {
+            eprintln!("{}: {}", f.code, f.message);
+        }
+        return u8::try_from(out.exit_code).unwrap_or(2);
+    }
+    print!("{}", out.stdout);
+    0
+}
+
+pub(crate) fn cmd_resume(args: &[String]) -> u8 {
+    let Some(path) = find_positional(args) else {
+        eprintln!(
+            "Usage: prpl resume <checkpoint.json|checkpoint.bin> [--min-epoch N] [--expect-sha256 HEX]"
+        );
+        return 3;
+    };
+    let min_epoch: u64 = find_flag_value(args, "--min-epoch")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let expect_sha = find_flag_value(args, "--expect-sha256");
+
+    let Ok(bytes) = fs::read(path) else {
+        eprintln!("Cannot read checkpoint file {path}");
+        return 3;
+    };
+    if read_u32_le(&bytes, 0) == Some(PRPL_CKPT_MAGIC) {
+        return resume_binary_prck(&bytes, path, min_epoch, expect_sha);
+    }
+    let Ok(raw) = String::from_utf8(bytes) else {
+        eprintln!("NodeError.CorruptCheckpoint: unrecognized binary checkpoint in {path}");
+        return 3;
+    };
+    resume_json_checkpoint(&raw, path, min_epoch, expect_sha)
+}
