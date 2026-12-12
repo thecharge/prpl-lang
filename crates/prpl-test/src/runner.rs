@@ -187,18 +187,12 @@ pub fn run_test_source(file: &str, src: &str, cfg: &TestRunConfig) -> TestSuiteR
             TestTier::E2e => report.e2e_count += 1,
         }
         if let Some((pat, iter_expr)) = &t.for_each {
-            run_table_test(
-                file,
-                &decls,
-                t,
-                pat,
-                iter_expr,
-                tier,
-                cfg,
-                &mut report,
-                &mut covered_set,
-                &mut pending_snaps,
-            );
+            let mut acc = SuiteAccum {
+                report: &mut report,
+                covered_set: &mut covered_set,
+                pending_snaps: &mut pending_snaps,
+            };
+            run_table_test(file, &decls, t, (pat, iter_expr), tier, cfg, &mut acc);
         } else {
             let (res, cov, snaps) =
                 run_single_test(file, &decls, &t.name, &t.body, tier, cfg, None);
@@ -241,22 +235,24 @@ fn split_decls_and_tests(program: &Program) -> (Vec<Item>, Vec<TestDecl>) {
     (decls, tests)
 }
 
-#[allow(clippy::too_many_arguments)]
+struct SuiteAccum<'a> {
+    report: &'a mut TestSuiteReport,
+    covered_set: &'a mut BTreeSet<(String, usize)>,
+    pending_snaps: &'a mut BTreeMap<String, String>,
+}
+
 fn run_table_test(
     file: &str,
     decls: &[Item],
     t: &TestDecl,
-    pat: &Pattern,
-    iter_expr: &Expr,
+    (pat, iter_expr): (&Pattern, &Expr),
     tier: TestTier,
     cfg: &TestRunConfig,
-    report: &mut TestSuiteReport,
-    covered_set: &mut BTreeSet<(String, usize)>,
-    pending_snaps: &mut BTreeMap<String, String>,
+    acc: &mut SuiteAccum<'_>,
 ) {
     let cases_val = eval_cases_expr(decls, iter_expr, cfg);
     if cases_val.is_empty() {
-        report.diagnostics.push(Diagnostic::error(
+        acc.report.diagnostics.push(Diagnostic::error(
             "E042",
             file,
             t.line,
@@ -274,7 +270,7 @@ fn run_table_test(
         let name = render_case_name(decls, &t.name, pat, row_expr, t.line, cfg)
             .unwrap_or_else(|| format!("{} [case {idx}]", t.name));
         if !seen.insert(name.clone()) {
-            report.cases.push(TestCaseResult {
+            acc.report.cases.push(TestCaseResult {
                 name: format!("{} (cases)", t.name),
                 tier,
                 passed: false,
@@ -302,11 +298,11 @@ fn run_table_test(
         };
         let (res, cov, snaps) =
             run_single_test(file, decls, &row_name, &t.body, tier, cfg, Some(binding));
-        covered_set.extend(cov);
+        acc.covered_set.extend(cov);
         if res.passed {
-            pending_snaps.extend(snaps);
+            acc.pending_snaps.extend(snaps);
         }
-        report.cases.push(res);
+        acc.report.cases.push(res);
     }
 }
 
@@ -585,67 +581,71 @@ fn expr_uses_any(expr: &Expr) -> bool {
     }
 }
 
+fn collect_items_stmt_lines(items: &[Item]) -> Vec<usize> {
+    let mut lines = Vec::new();
+    for item in items {
+        let inner = match item {
+            Item::Export { item, .. } => item.as_ref(),
+            other => other,
+        };
+        if let Item::FnDecl(fd) = inner {
+            collect_fn_stmt_lines(&fd.body, &mut lines);
+        }
+    }
+    lines
+}
+
+fn collect_pkg_file_stmts(base_dir: &Path) -> BTreeMap<String, Vec<usize>> {
+    let mut file_stmts = BTreeMap::new();
+    if !base_dir.join("pkg.toml").is_file() {
+        return file_stmts;
+    }
+    let Ok(entries) = fs::read_dir(base_dir) else {
+        return file_stmts;
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension().and_then(|e| e.to_str()) == Some("prpl")
+                && !p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|s| s.ends_with("_test.prpl"))
+        })
+        .collect();
+    files.sort();
+    for f in files {
+        if let Ok(src) = fs::read_to_string(&f) {
+            let parsed = parse(&src, &f.display().to_string());
+            let base = f
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_owned();
+            let lines = collect_items_stmt_lines(&parsed.program.items);
+            if !lines.is_empty() {
+                file_stmts.insert(base, lines);
+            }
+        }
+    }
+    file_stmts
+}
+
 fn compute_statement_coverage(
     file: &str,
     decls: &[Item],
     cfg: &TestRunConfig,
     covered_set: &BTreeSet<(String, usize)>,
 ) -> (usize, usize, BTreeMap<String, Vec<usize>>) {
-    let mut file_stmts: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    let is_pkg = cfg.base_dir.join("pkg.toml").is_file();
-    if is_pkg && let Ok(entries) = fs::read_dir(&cfg.base_dir) {
-        let mut files: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| {
-                p.extension().and_then(|e| e.to_str()) == Some("prpl")
-                    && !p
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|s| s.ends_with("_test.prpl"))
-            })
-            .collect();
-        files.sort();
-        for f in files {
-            if let Ok(src) = fs::read_to_string(&f) {
-                let parsed = parse(&src, &f.display().to_string());
-                let base = f
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("")
-                    .to_owned();
-                let mut lines = Vec::new();
-                for item in &parsed.program.items {
-                    let inner = match item {
-                        Item::Export { item, .. } => item.as_ref(),
-                        other => other,
-                    };
-                    if let Item::FnDecl(fd) = inner {
-                        collect_fn_stmt_lines(&fd.body, &mut lines);
-                    }
-                }
-                if !lines.is_empty() {
-                    file_stmts.insert(base, lines);
-                }
-            }
-        }
-    }
+    let mut file_stmts = collect_pkg_file_stmts(&cfg.base_dir);
     if file_stmts.is_empty() {
         let base = Path::new(file)
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or(file)
             .to_owned();
-        let mut lines = Vec::new();
-        for item in decls {
-            let inner = match item {
-                Item::Export { item, .. } => item.as_ref(),
-                other => other,
-            };
-            if let Item::FnDecl(fd) = inner {
-                collect_fn_stmt_lines(&fd.body, &mut lines);
-            }
-        }
+        let lines = collect_items_stmt_lines(decls);
         if !lines.is_empty() {
             file_stmts.insert(base, lines);
         }

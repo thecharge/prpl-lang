@@ -9,6 +9,7 @@
 
 mod checkpoint;
 mod cli_spec;
+mod commands_build;
 mod commands_core;
 mod commands_dev;
 mod commands_pkg_ops;

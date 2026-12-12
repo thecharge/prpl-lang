@@ -221,7 +221,6 @@ fn collect_code_files(
     out
 }
 
-#[allow(clippy::too_many_lines)]
 fn collect_source_exclusions(
     file_base: &str,
     src: &str,
@@ -231,56 +230,70 @@ fn collect_source_exclusions(
     diags: &mut Vec<Diagnostic>,
 ) {
     for (idx, line_txt) in src.lines().enumerate() {
-        let line_no = idx + 1;
-        // Check `// mutate: skip "reason"` comment
-        if let Some(pos) = line_txt.find("//") {
-            let comment = line_txt[pos + 2..].trim();
-            if let Some(rest) = comment.strip_prefix("mutate:") {
-                let rest = rest.trim();
-                if let Some(after_skip) = rest.strip_prefix("skip") {
-                    let reason = extract_quoted_reason(after_skip).map_or("", str::trim);
-                    let target_line = if line_txt[..pos].trim().is_empty() {
-                        line_no + 1
-                    } else {
-                        line_no
-                    };
-                    if reason.is_empty() {
-                        diags.push(Diagnostic::error(
-                            "E044",
-                            file_base,
-                            line_no,
-                            format!(
-                                "{file_base}:{line_no}: a mutate skip needs a reason, like // mutate: skip \"same result when equal\""
-                            ),
-                            "Every mutation exclusion must explain why the line is excluded.",
-                            "Add a quoted plain-English reason after // mutate: skip.",
-                        ));
-                    } else {
-                        by_line.insert((file_base.to_owned(), target_line), reason.to_owned());
-                    }
-                }
-            }
-        }
-        // Preserve legacy `@mutate("reason")` / `@mutate` check for existing unit tests
-        let trimmed = line_txt.trim();
-        if trimmed.starts_with("@mutate(") || trimmed == "@mutate" {
-            let reason = extract_quoted_reason(trimmed).map_or("", str::trim);
-            if reason.is_empty() {
-                diags.push(Diagnostic::error(
-                    "E044",
-                    file_base,
-                    line_no,
-                    "@mutate exclusion requires a non-empty reason",
-                    "Every mutation exclusion must explain why the line is excluded.",
-                    "Write @mutate(\"reason\") with a plain-English reason.",
-                ));
-            } else {
-                by_line.insert((file_base.to_owned(), line_no + 1), reason.to_owned());
-            }
+        collect_line_exclusions(file_base, idx + 1, line_txt, by_line, diags);
+    }
+    collect_fn_exclusions(file_base, prog, by_fn, diags);
+}
+
+fn collect_line_exclusions(
+    file_base: &str,
+    line_no: usize,
+    line_txt: &str,
+    by_line: &mut BTreeMap<(String, usize), String>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if let Some(pos) = line_txt.find("//")
+        && let Some(after_skip) = line_txt[pos + 2..]
+            .trim()
+            .strip_prefix("mutate:")
+            .map(str::trim)
+            .and_then(|r| r.strip_prefix("skip"))
+    {
+        let reason = extract_quoted_reason(after_skip).map_or("", str::trim);
+        let target_line = if line_txt[..pos].trim().is_empty() {
+            line_no + 1
+        } else {
+            line_no
+        };
+        if reason.is_empty() {
+            diags.push(Diagnostic::error(
+                "E044",
+                file_base,
+                line_no,
+                format!(
+                    "{file_base}:{line_no}: a mutate skip needs a reason, like // mutate: skip \"same result when equal\""
+                ),
+                "Every mutation exclusion must explain why the line is excluded.",
+                "Add a quoted plain-English reason after // mutate: skip.",
+            ));
+        } else {
+            by_line.insert((file_base.to_owned(), target_line), reason.to_owned());
         }
     }
+    let trimmed = line_txt.trim();
+    if trimmed.starts_with("@mutate(") || trimmed == "@mutate" {
+        let reason = extract_quoted_reason(trimmed).map_or("", str::trim);
+        if reason.is_empty() {
+            diags.push(Diagnostic::error(
+                "E044",
+                file_base,
+                line_no,
+                "@mutate exclusion requires a non-empty reason",
+                "Every mutation exclusion must explain why the line is excluded.",
+                "Write @mutate(\"reason\") with a plain-English reason.",
+            ));
+        } else {
+            by_line.insert((file_base.to_owned(), line_no + 1), reason.to_owned());
+        }
+    }
+}
 
-    // Check `@mutate_skip("reason")` on functions
+fn collect_fn_exclusions(
+    file_base: &str,
+    prog: &prpl_syntax::ast::Program,
+    by_fn: &mut BTreeMap<(String, String), String>,
+    diags: &mut Vec<Diagnostic>,
+) {
     for item in &prog.items {
         let (exp_decs, inner) = match item {
             Item::Export {
@@ -288,35 +301,36 @@ fn collect_source_exclusions(
             } => (decorators.as_slice(), item.as_ref()),
             other => (&[][..], other),
         };
-        if let Item::FnDecl(fd) = inner {
-            for d in exp_decs.iter().chain(fd.decorators.iter()) {
-                if d.name == "mutate_skip" {
-                    let reason = match d.args.first() {
-                        Some(Expr::Str { parts, .. }) => parts
-                            .iter()
-                            .filter_map(|p| match p {
-                                StrPart::Literal(s) => Some(s.as_str()),
-                                StrPart::Interp(_) => None,
-                            })
-                            .collect::<String>(),
-                        _ => String::new(),
-                    };
-                    if reason.trim().is_empty() {
-                        diags.push(Diagnostic::error(
-                            "E044",
-                            file_base,
-                            d.line,
-                            format!("{file_base}:{}: @mutate_skip needs a reason", d.line),
-                            "Every mutation exclusion must explain why the function is excluded.",
-                            "Write @mutate_skip(\"reason\").",
-                        ));
-                    } else {
-                        by_fn.insert(
-                            (file_base.to_owned(), fd.name.clone()),
-                            reason.trim().to_owned(),
-                        );
-                    }
-                }
+        let Item::FnDecl(fd) = inner else { continue };
+        for d in exp_decs
+            .iter()
+            .chain(fd.decorators.iter())
+            .filter(|d| d.name == "mutate_skip")
+        {
+            let reason = match d.args.first() {
+                Some(Expr::Str { parts, .. }) => parts
+                    .iter()
+                    .filter_map(|p| match p {
+                        StrPart::Literal(s) => Some(s.as_str()),
+                        StrPart::Interp(_) => None,
+                    })
+                    .collect::<String>(),
+                _ => String::new(),
+            };
+            if reason.trim().is_empty() {
+                diags.push(Diagnostic::error(
+                    "E044",
+                    file_base,
+                    d.line,
+                    format!("{file_base}:{}: @mutate_skip needs a reason", d.line),
+                    "Every mutation exclusion must explain why the function is excluded.",
+                    "Write @mutate_skip(\"reason\").",
+                ));
+            } else {
+                by_fn.insert(
+                    (file_base.to_owned(), fd.name.clone()),
+                    reason.trim().to_owned(),
+                );
             }
         }
     }
@@ -459,7 +473,33 @@ fn collect_block_mutants(
     }
 }
 
-#[allow(clippy::too_many_lines)]
+fn push_replace_mutant(
+    file_base: &str,
+    is_test_file: bool,
+    fn_name: &str,
+    line: usize,
+    (old_tok, new_tok): (String, String),
+    line_occ: &mut BTreeMap<(usize, String), usize>,
+    out: &mut Vec<MutantSite>,
+) {
+    let occ = *line_occ
+        .entry((line, old_tok.clone()))
+        .and_modify(|c| *c += 1)
+        .or_insert(0);
+    out.push(MutantSite {
+        file_base: file_base.to_owned(),
+        is_test_file,
+        line,
+        fn_name: fn_name.to_owned(),
+        description: format!("`{old_tok}` became `{new_tok}`"),
+        kind: MutantKind::ReplaceToken {
+            old_tok,
+            new_tok,
+            occ_on_line: occ,
+        },
+    });
+}
+
 fn collect_expr_mutants(
     file_base: &str,
     is_test_file: bool,
@@ -468,6 +508,9 @@ fn collect_expr_mutants(
     line_occ: &mut BTreeMap<(usize, String), usize>,
     out: &mut Vec<MutantSite>,
 ) {
+    let rec = |e: &Expr, occ: &mut BTreeMap<(usize, String), usize>, o: &mut Vec<MutantSite>| {
+        collect_expr_mutants(file_base, is_test_file, fn_name, e, occ, o);
+    };
     match expr {
         Expr::Binary {
             op,
@@ -475,106 +518,59 @@ fn collect_expr_mutants(
             right,
             line,
         } => {
-            if let Some((old_s, new_s)) = swap_bin_op(*op) {
-                let occ = *line_occ
-                    .entry((*line, old_s.to_owned()))
-                    .and_modify(|c| *c += 1)
-                    .or_insert(0);
-                out.push(MutantSite {
-                    file_base: file_base.to_owned(),
-                    is_test_file,
-                    line: *line,
-                    fn_name: fn_name.to_owned(),
-                    description: format!("`{old_s}` became `{new_s}`"),
-                    kind: MutantKind::ReplaceToken {
-                        old_tok: old_s.to_owned(),
-                        new_tok: new_s.to_owned(),
-                        occ_on_line: occ,
-                    },
-                });
+            if let Some((a, b)) = swap_bin_op(*op) {
+                let pair = (a.to_owned(), b.to_owned());
+                push_replace_mutant(file_base, is_test_file, fn_name, *line, pair, line_occ, out);
             }
-            collect_expr_mutants(file_base, is_test_file, fn_name, left, line_occ, out);
-            collect_expr_mutants(file_base, is_test_file, fn_name, right, line_occ, out);
+            rec(left, line_occ, out);
+            rec(right, line_occ, out);
         }
         Expr::Bool { value, line } => {
-            let old_s = if *value { "true" } else { "false" };
-            let new_s = if *value { "false" } else { "true" };
-            let occ = *line_occ
-                .entry((*line, old_s.to_owned()))
-                .and_modify(|c| *c += 1)
-                .or_insert(0);
-            out.push(MutantSite {
-                file_base: file_base.to_owned(),
-                is_test_file,
-                line: *line,
-                fn_name: fn_name.to_owned(),
-                description: format!("`{old_s}` became `{new_s}`"),
-                kind: MutantKind::ReplaceToken {
-                    old_tok: old_s.to_owned(),
-                    new_tok: new_s.to_owned(),
-                    occ_on_line: occ,
-                },
-            });
+            let pair = if *value {
+                ("true", "false")
+            } else {
+                ("false", "true")
+            };
+            let pair = (pair.0.to_owned(), pair.1.to_owned());
+            push_replace_mutant(file_base, is_test_file, fn_name, *line, pair, line_occ, out);
         }
         Expr::Int { value, line, unit } if unit.is_none() => {
-            let old_s = value.to_string();
-            let new_s = value.saturating_add(1).to_string();
-            let occ = *line_occ
-                .entry((*line, old_s.clone()))
-                .and_modify(|c| *c += 1)
-                .or_insert(0);
-            out.push(MutantSite {
-                file_base: file_base.to_owned(),
-                is_test_file,
-                line: *line,
-                fn_name: fn_name.to_owned(),
-                description: format!("`{old_s}` became `{new_s}`"),
-                kind: MutantKind::ReplaceToken {
-                    old_tok: old_s,
-                    new_tok: new_s,
-                    occ_on_line: occ,
-                },
-            });
+            let pair = (value.to_string(), value.saturating_add(1).to_string());
+            push_replace_mutant(file_base, is_test_file, fn_name, *line, pair, line_occ, out);
         }
         Expr::For { kind, body, .. } => {
             match kind {
-                ForKind::While(cond) => {
-                    collect_expr_mutants(file_base, is_test_file, fn_name, cond, line_occ, out);
-                }
-                ForKind::Each { iter, .. } => {
-                    collect_expr_mutants(file_base, is_test_file, fn_name, iter, line_occ, out);
-                }
+                ForKind::While(cond) => rec(cond, line_occ, out),
+                ForKind::Each { iter, .. } => rec(iter, line_occ, out),
                 ForKind::Forever => {}
             }
             collect_block_mutants(file_base, is_test_file, fn_name, body, line_occ, out);
         }
         Expr::Call { callee, args, .. } => {
-            collect_expr_mutants(file_base, is_test_file, fn_name, callee, line_occ, out);
+            rec(callee, line_occ, out);
             for (_, a) in args {
-                collect_expr_mutants(file_base, is_test_file, fn_name, a, line_occ, out);
+                rec(a, line_occ, out);
             }
         }
         Expr::Index { value, indices, .. } => {
-            collect_expr_mutants(file_base, is_test_file, fn_name, value, line_occ, out);
+            rec(value, line_occ, out);
             for idx in indices {
                 if let prpl_syntax::ast::IndexItem::Single(e) = idx {
-                    collect_expr_mutants(file_base, is_test_file, fn_name, e, line_occ, out);
+                    rec(e, line_occ, out);
                 }
             }
         }
         Expr::Unary { expr: e, .. }
         | Expr::Or { left: e, .. }
         | Expr::As { expr: e, .. }
-        | Expr::Field { value: e, .. } => {
-            collect_expr_mutants(file_base, is_test_file, fn_name, e, line_occ, out);
-        }
+        | Expr::Field { value: e, .. } => rec(e, line_occ, out),
         Expr::Pipe { left, right, .. } => {
-            collect_expr_mutants(file_base, is_test_file, fn_name, left, line_occ, out);
-            collect_expr_mutants(file_base, is_test_file, fn_name, right, line_occ, out);
+            rec(left, line_occ, out);
+            rec(right, line_occ, out);
         }
         Expr::List { items, .. } => {
             for (_, it) in items {
-                collect_expr_mutants(file_base, is_test_file, fn_name, it, line_occ, out);
+                rec(it, line_occ, out);
             }
         }
         _ => {}

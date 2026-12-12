@@ -325,48 +325,7 @@ fn parse_bump_kind(s: &str) -> Option<BumpKind> {
     }
 }
 
-#[allow(clippy::too_many_lines)]
-pub(crate) fn cmd_profile(args: &[String]) -> u8 {
-    let show_slots = args.iter().any(|a| a == "--slots");
-    let by_package = args.iter().any(|a| a == "--by-package");
-    let quiet = args.iter().any(|a| a == "--quiet");
-    let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl profile [--slots] [--by-package] [--quiet] <file.prpl>");
-        return 3;
-    };
-    let path = Path::new(file);
-    let (_, ast_prog) = match read_and_parse(path) {
-        Ok(ok) => ok,
-        Err(diags) => {
-            print_diags(&diags, false);
-            return 3;
-        }
-    };
-    let work_dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let cluster_path = work_dir.join("cluster.toml");
-    let has_cluster = cluster_path.is_file();
-    let cluster = std::fs::read_to_string(&cluster_path)
-        .ok()
-        .and_then(|raw| prpl_check::parse_cluster_toml(&raw, "cluster.toml").ok())
-        .unwrap_or_default();
-    let (otel_mode, otel_out) =
-        crate::commands_core::resolve_otel_settings(args, &cluster, work_dir);
-    let out = run_program(
-        &ast_prog,
-        &VmConfig {
-            base_dir: work_dir.to_path_buf(),
-            telemetry_stream: otel_mode == "stream",
-            otel_mode: otel_mode.clone(),
-            otel_out: otel_out.clone(),
-            ..VmConfig::default()
-        },
-    );
-    if !quiet && !out.stdout.is_empty() {
-        print!("{}", out.stdout);
-    }
+fn emit_profile_mem_warnings(out: &prpl_vm::VmOutcome, cluster: &prpl_check::ClusterConfig) {
     for (pkg, hint) in &out.pkg_mem_hints {
         let actual = cluster
             .memory
@@ -379,6 +338,15 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
             );
         }
     }
+}
+
+fn print_profile_report(
+    out: &prpl_vm::VmOutcome,
+    cluster: &prpl_check::ClusterConfig,
+    has_cluster: bool,
+    otel_mode: &str,
+    otel_out: Option<&Path>,
+) {
     let tree_peak = out.peak_bytes.max(out.probe.bytes);
     let slab_peak = if tree_peak == 0 {
         0
@@ -424,21 +392,23 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
         println!("  budget: {budget} bytes; peak {used_peak} bytes is {verdict} the budget");
     }
     if otel_mode != "off" {
-        let dest = otel_out
-            .as_ref()
-            .map_or_else(|| "spans.jsonl".to_owned(), |p| p.display().to_string());
+        let dest = otel_out.map_or_else(|| "spans.jsonl".to_owned(), |p| p.display().to_string());
         println!(
             "  telemetry: {} spans to {dest}, 0 dropped",
             out.otel_spans.len().max(out.span_count)
         );
     }
     for (name, (calls, bytes)) in &out.fn_stats {
-        let ns = out.fn_timings_ns.get(name).copied().unwrap_or(0);
-        let us = ns / 1000;
-        let ms_whole = us / 1000;
-        let ms_frac = us % 1000;
-        println!("  fn {name}: {calls} calls, {ms_whole}.{ms_frac:03} ms, {bytes} bytes");
+        let us = out.fn_timings_ns.get(name).copied().unwrap_or(0) / 1000;
+        println!(
+            "  fn {name}: {calls} calls, {}.{:03} ms, {bytes} bytes",
+            us / 1000,
+            us % 1000
+        );
     }
+}
+
+fn print_profile_extras(out: &prpl_vm::VmOutcome, by_package: bool, show_slots: bool) {
     if by_package {
         println!("flamegraph (folded by package):");
         for (pkg, bytes) in &out.pkg_bytes {
@@ -464,6 +434,52 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
             slots.p99_pause_us
         );
     }
+}
+
+pub(crate) fn cmd_profile(args: &[String]) -> u8 {
+    let show_slots = args.iter().any(|a| a == "--slots");
+    let by_package = args.iter().any(|a| a == "--by-package");
+    let quiet = args.iter().any(|a| a == "--quiet");
+    let Some(file) = find_positional(args) else {
+        eprintln!("Usage: prpl profile [--slots] [--by-package] [--quiet] <file.prpl>");
+        return 3;
+    };
+    let path = Path::new(file);
+    let (_, ast_prog) = match read_and_parse(path) {
+        Ok(ok) => ok,
+        Err(diags) => {
+            print_diags(&diags, false);
+            return 3;
+        }
+    };
+    let work_dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let cluster_path = work_dir.join("cluster.toml");
+    let has_cluster = cluster_path.is_file();
+    let cluster = std::fs::read_to_string(&cluster_path)
+        .ok()
+        .and_then(|raw| prpl_check::parse_cluster_toml(&raw, "cluster.toml").ok())
+        .unwrap_or_default();
+    let (otel_mode, otel_out) =
+        crate::commands_core::resolve_otel_settings(args, &cluster, work_dir);
+    let out = run_program(
+        &ast_prog,
+        &VmConfig {
+            base_dir: work_dir.to_path_buf(),
+            telemetry_stream: otel_mode == "stream",
+            otel_mode: otel_mode.clone(),
+            otel_out: otel_out.clone(),
+            ..VmConfig::default()
+        },
+    );
+    if !quiet && !out.stdout.is_empty() {
+        print!("{}", out.stdout);
+    }
+    emit_profile_mem_warnings(&out, &cluster);
+    print_profile_report(&out, &cluster, has_cluster, &otel_mode, otel_out.as_deref());
+    print_profile_extras(&out, by_package, show_slots);
     0
 }
 

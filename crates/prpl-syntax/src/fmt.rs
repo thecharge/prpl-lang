@@ -296,72 +296,91 @@ fn needs_space(
 ) -> bool {
     use SyntaxKind as K;
 
-    if matches!(cur.kind, K::Comment | K::DocComment) {
+    if matches!(cur.kind, K::Comment | K::DocComment) || must_separate_dots(prev.kind, cur.kind) {
         return true;
     }
-    // Never glue adjacent dot tokens (`..` + `...` -> `.....` re-lexes differently),
-    // and never glue `..` + `=`/`==`/`=>` (`.. =` -> `..=` re-lexes as DotDotEq).
-    if matches!(prev.kind, K::Dot | K::DotDot | K::DotDotEq | K::DotDotDot)
-        && matches!(cur.kind, K::Dot | K::DotDot | K::DotDotEq | K::DotDotDot)
-    {
-        return true;
-    }
-    if prev.kind == K::DotDot && matches!(cur.kind, K::Eq | K::EqEq | K::FatArrow) {
-        return true;
-    }
-    if prev.kind == K::Colon && in_slice_brackets {
+    if is_tight_punct_pair(prev.kind, cur.kind, in_slice_brackets) {
         return false;
     }
-    if matches!(
-        prev.kind,
-        K::At | K::Dot | K::DotDot | K::DotDotEq | K::DotDotDot | K::Bang
-    ) {
+    if let Some(space) = brace_or_opener_space(prev.kind, cur.kind) {
+        return space;
+    }
+    if is_unary_minus_pair(prev2, prev.kind, cur.kind) {
         return false;
     }
-    if matches!(
-        cur.kind,
-        K::Comma
-            | K::Colon
-            | K::Dot
-            | K::DotDot
-            | K::DotDotEq
-            | K::Question
-            | K::RParen
-            | K::RBracket
-    ) {
-        return false;
+    !(in_angle && (is_angle_tight_op(prev.kind) || is_angle_tight_op(cur.kind)))
+}
+
+fn must_separate_dots(prev: SyntaxKind, cur: SyntaxKind) -> bool {
+    use SyntaxKind as K;
+    let prev_is_dot = matches!(prev, K::Dot | K::DotDot | K::DotDotEq | K::DotDotDot);
+    let cur_is_dot = matches!(cur, K::Dot | K::DotDot | K::DotDotEq | K::DotDotDot);
+    (prev_is_dot && cur_is_dot)
+        || (prev == K::DotDot && matches!(cur, K::Eq | K::EqEq | K::FatArrow))
+}
+
+fn is_tight_punct_pair(prev: SyntaxKind, cur: SyntaxKind, in_slice_brackets: bool) -> bool {
+    use SyntaxKind as K;
+    (prev == K::Colon && in_slice_brackets)
+        || matches!(
+            prev,
+            K::At
+                | K::Dot
+                | K::DotDot
+                | K::DotDotEq
+                | K::DotDotDot
+                | K::Bang
+                | K::LParen
+                | K::LBracket
+        )
+        || matches!(
+            cur,
+            K::Comma
+                | K::Colon
+                | K::Dot
+                | K::DotDot
+                | K::DotDotEq
+                | K::Question
+                | K::RParen
+                | K::RBracket
+        )
+}
+
+fn brace_or_opener_space(prev: SyntaxKind, cur: SyntaxKind) -> Option<bool> {
+    use SyntaxKind as K;
+    if prev == K::LBrace {
+        return Some(cur != K::RBrace);
     }
-    if matches!(prev.kind, K::LParen | K::LBracket) {
-        return false;
+    if cur == K::RBrace {
+        return Some(prev != K::LBrace);
     }
-    if prev.kind == K::LBrace {
-        return cur.kind != K::RBrace;
+    if cur == K::LParen {
+        return Some(!matches!(
+            prev,
+            K::Ident | K::KwFn | K::RParen | K::RBracket
+        ));
     }
-    if cur.kind == K::RBrace {
-        return prev.kind != K::LBrace;
-    }
-    if cur.kind == K::LParen {
-        return !matches!(prev.kind, K::Ident | K::KwFn | K::RParen | K::RBracket);
-    }
-    if cur.kind == K::LBracket {
-        return !matches!(
-            prev.kind,
+    if cur == K::LBracket {
+        return Some(!matches!(
+            prev,
             K::Ident | K::RParen | K::RBracket | K::StringLit | K::RawStringLit | K::Question
-        );
+        ));
     }
-    if prev.kind == K::Minus
+    None
+}
+
+fn is_unary_minus_pair(prev2: Option<&Token>, prev: SyntaxKind, cur: SyntaxKind) -> bool {
+    use SyntaxKind as K;
+    prev == K::Minus
         && is_unary_minus_ctx(prev2)
-        && matches!(cur.kind, K::IntLit | K::FloatLit | K::Ident | K::LParen)
-    {
-        return false;
-    }
-    if in_angle && matches!(prev.kind, K::Slash | K::Caret | K::Star) {
-        return false;
-    }
-    if in_angle && matches!(cur.kind, K::Slash | K::Caret | K::Star) {
-        return false;
-    }
-    true
+        && matches!(cur, K::IntLit | K::FloatLit | K::Ident | K::LParen)
+}
+
+fn is_angle_tight_op(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::Slash | SyntaxKind::Caret | SyntaxKind::Star
+    )
 }
 
 fn is_unary_minus_ctx(prev2: Option<&Token>) -> bool {

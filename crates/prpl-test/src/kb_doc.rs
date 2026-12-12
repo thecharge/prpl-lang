@@ -1,5 +1,6 @@
 //! P0-compatible `kb.toml` book generator & drift checker (`S-KB-1..10`, `E037`–`E039`).
 
+use crate::kb_render::{KbPage, render_kb_files};
 use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{Block, ElseBranch, Expr, ForKind, Item, Program, Stmt, StrPart, TestDecl};
 use prpl_syntax::parse;
@@ -23,75 +24,35 @@ pub struct KbDocOutcome {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-struct KbPage {
-    path: String,
+struct PendingPage<'a> {
+    td: &'a TestDecl,
+    doc_path: String,
     title: String,
     prose: String,
-    recipe: String,
-    helpers: Vec<String>,
-    output: String,
-    test_name: String,
-    file_name: String,
-    line: usize,
-    fingerprint: String,
 }
 
-#[derive(serde::Serialize)]
-struct KbJsonPage<'a> {
-    path: &'a str,
-    title: &'a str,
-    prose: &'a str,
-    recipe: &'a str,
-    helpers: &'a [String],
-    output: &'a str,
-    test: &'a str,
-    file: &'a str,
-    line: usize,
-    fingerprint: &'a str,
-}
-
-#[derive(serde::Serialize)]
-struct KbJsonDoc<'a> {
-    title: &'a str,
-    sections: &'a BTreeMap<String, String>,
-    pages: Vec<KbJsonPage<'a>>,
-}
-
-/// Run `prpl doc` (or `prpl doc --check`) for a package containing `kb.toml`.
-#[allow(clippy::too_many_lines)]
-pub fn run_kb_doc(file: &str, src: &str, work_dir: &Path, check_only: bool) -> KbDocOutcome {
+fn load_kb_manifest(work_dir: &Path) -> Result<(String, BTreeMap<String, String>), KbDocOutcome> {
     let kb_path = work_dir.join("kb.toml");
-    let Ok(kb_raw) = fs::read_to_string(&kb_path) else {
-        return KbDocOutcome {
-            exit_code: 3,
-            stdout: String::new(),
-            stderr: String::new(),
-            diagnostics: vec![Diagnostic::error(
-                "E037",
-                kb_path.display().to_string(),
-                1,
-                "kb.toml is missing",
-                "The book needs its section titles and order.",
-                "Add kb.toml with [book] title and [sections].",
-            )],
-        };
-    };
-    let Ok(kb_val) = toml::from_str::<toml::Value>(&kb_raw) else {
-        return KbDocOutcome {
-            exit_code: 3,
-            stdout: String::new(),
-            stderr: String::new(),
-            diagnostics: vec![Diagnostic::error(
-                "E037",
-                kb_path.display().to_string(),
-                1,
-                "kb.toml is not valid TOML",
-                "The book manifest could not be parsed.",
-                "Fix the TOML syntax in kb.toml.",
-            )],
-        };
-    };
-
+    let kb_raw = fs::read_to_string(&kb_path).map_err(|_| {
+        err_outcome(Diagnostic::error(
+            "E037",
+            kb_path.display().to_string(),
+            1,
+            "kb.toml is missing",
+            "The book needs its section titles and order.",
+            "Add kb.toml with [book] title and [sections].",
+        ))
+    })?;
+    let kb_val = toml::from_str::<toml::Value>(&kb_raw).map_err(|_| {
+        err_outcome(Diagnostic::error(
+            "E037",
+            kb_path.display().to_string(),
+            1,
+            "kb.toml is not valid TOML",
+            "The book manifest could not be parsed.",
+            "Fix the TOML syntax in kb.toml.",
+        ))
+    })?;
     let book_title = kb_val
         .get("book")
         .and_then(|b| b.get("title"))
@@ -106,43 +67,32 @@ pub fn run_kb_doc(file: &str, src: &str, work_dir: &Path, check_only: bool) -> K
             }
         }
     }
-
-    // Validate section names
     for folder in sections.keys() {
         if !folder.split('/').all(is_valid_segment) {
-            return err_outcome(Diagnostic::error(
+            return Err(err_outcome(Diagnostic::error(
                 "E038",
                 kb_path.display().to_string(),
                 1,
                 format!("the section {folder} has the wrong form"),
                 "Each part is two digits, a dash, and lowercase words.",
                 "Write a section like \"03-loops\".",
-            ));
+            )));
         }
     }
+    Ok((book_title, sections))
+}
 
-    let parsed = parse(src, file);
-    if !parsed.diags.is_empty() {
-        return KbDocOutcome {
-            exit_code: 3,
-            stdout: String::new(),
-            stderr: String::new(),
-            diagnostics: parsed.diags,
-        };
-    }
+struct CollectedKbItems<'a> {
+    decl_items: Vec<Item>,
+    named_decls: BTreeMap<String, Vec<(usize, usize)>>,
+    tests: Vec<&'a TestDecl>,
+}
 
-    let src_lines: Vec<&str> = src.lines().collect();
-    let file_base = Path::new(file)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or(file)
-        .to_owned();
-
-    // Collect non-test decls for execution + helper extraction
-    let mut decl_items: Vec<Item> = Vec::new();
+fn collect_kb_items(items: &[Item]) -> CollectedKbItems<'_> {
+    let mut decl_items = Vec::new();
     let mut named_decls: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
-    let mut tests: Vec<&TestDecl> = Vec::new();
-    for item in &parsed.program.items {
+    let mut tests = Vec::new();
+    for item in items {
         match item {
             Item::TestDecl(td) => tests.push(td),
             Item::FnDecl(fd) => {
@@ -175,115 +125,135 @@ pub fn run_kb_doc(file: &str, src: &str, work_dir: &Path, check_only: bool) -> K
             _ => {}
         }
     }
+    CollectedKbItems {
+        decl_items,
+        named_decls,
+        tests,
+    }
+}
 
-    let mut seen_paths: BTreeMap<String, String> = BTreeMap::new();
-    let mut seen_slots: BTreeMap<(String, String), String> = BTreeMap::new();
-    let mut pending: Vec<(&TestDecl, String, String, String)> = Vec::new();
+fn validate_doc_path(
+    file: &str,
+    dline: usize,
+    doc_path: &str,
+    sections: &BTreeMap<String, String>,
+    seen_paths: &BTreeMap<String, String>,
+    seen_slots: &BTreeMap<(String, String), String>,
+) -> Result<(String, String), KbDocOutcome> {
+    let segs: Vec<&str> = doc_path.split('/').collect();
+    for s in &segs {
+        if !is_valid_segment(s) {
+            return Err(err_outcome(Diagnostic::error(
+                "E038",
+                file,
+                dline,
+                format!("the doc path part {s} has the wrong form"),
+                "Each part is two digits, a dash, and lowercase words.",
+                "Write a part like \"03-loops\".",
+            )));
+        }
+    }
+    for k in 1..segs.len() {
+        let folder = segs[..k].join("/");
+        if !sections.contains_key(&folder) {
+            return Err(err_outcome(Diagnostic::error(
+                "E037",
+                file,
+                dline,
+                format!("the section {folder} is not in kb.toml"),
+                "Every folder of the book needs a title in kb.toml.",
+                format!("Add \"{folder}\" = \"Title\" under [sections]."),
+            )));
+        }
+    }
+    if seen_paths.contains_key(doc_path) || sections.contains_key(doc_path) {
+        return Err(err_outcome(Diagnostic::error(
+            "E038",
+            file,
+            dline,
+            format!("two pages use the path {doc_path}"),
+            "Each doc page must have a unique path.",
+            "Give each page its own path.",
+        )));
+    }
+    let parent_dir = segs[..segs.len() - 1].join("/");
+    let num_slot = segs[segs.len() - 1].get(..2).unwrap_or("").to_owned();
+    if seen_slots.contains_key(&(parent_dir.clone(), num_slot.clone())) {
+        return Err(err_outcome(Diagnostic::error(
+            "E038",
+            file,
+            dline,
+            format!("two pages have the number {num_slot} in one section"),
+            "Each page in a section needs its own two-digit number.",
+            "Give each page its own number.",
+        )));
+    }
+    Ok((parent_dir, num_slot))
+}
 
-    for td in &tests {
+fn validate_pending_pages<'a>(
+    file: &str,
+    src_lines: &[&str],
+    sections: &BTreeMap<String, String>,
+    tests: &[&'a TestDecl],
+) -> Result<Vec<PendingPage<'a>>, KbDocOutcome> {
+    let mut seen_paths = BTreeMap::new();
+    let mut seen_slots = BTreeMap::new();
+    let mut pending = Vec::new();
+    for &td in tests {
         let Some((doc_path, dline)) = extract_doc_attr(td) else {
             continue;
         };
-        let segs: Vec<&str> = doc_path.split('/').collect();
-        for s in &segs {
-            if !is_valid_segment(s) {
-                return err_outcome(Diagnostic::error(
-                    "E038",
-                    file,
-                    dline,
-                    format!("the doc path part {s} has the wrong form"),
-                    "Each part is two digits, a dash, and lowercase words.",
-                    "Write a part like \"03-loops\".",
-                ));
-            }
-        }
-        for k in 1..segs.len() {
-            let folder = segs[..k].join("/");
-            if !sections.contains_key(&folder) {
-                return err_outcome(Diagnostic::error(
-                    "E037",
-                    file,
-                    dline,
-                    format!("the section {folder} is not in kb.toml"),
-                    "Every folder of the book needs a title in kb.toml.",
-                    format!("Add \"{folder}\" = \"Title\" under [sections]."),
-                ));
-            }
-        }
-        if seen_paths.contains_key(&doc_path) || sections.contains_key(&doc_path) {
-            return err_outcome(Diagnostic::error(
-                "E038",
-                file,
-                dline,
-                format!("two pages use the path {doc_path}"),
-                "Each doc page must have a unique path.",
-                "Give each page its own path.",
-            ));
-        }
-        let parent_dir = segs[..segs.len() - 1].join("/");
-        let num_slot = segs[segs.len() - 1].get(..2).unwrap_or("").to_owned();
-        if seen_slots.contains_key(&(parent_dir.clone(), num_slot.clone())) {
-            return err_outcome(Diagnostic::error(
-                "E038",
-                file,
-                dline,
-                format!("two pages have the number {num_slot} in one section"),
-                "Each page in a section needs its own two-digit number.",
-                "Give each page its own number.",
-            ));
-        }
+        let (parent_dir, num_slot) =
+            validate_doc_path(file, dline, &doc_path, sections, &seen_paths, &seen_slots)?;
         let label = format!("test \"{}\"", td.name);
         seen_paths.insert(doc_path.clone(), label.clone());
         seen_slots.insert((parent_dir, num_slot), label);
 
-        let prose_lines = extract_prose_above(&src_lines, first_decl_line(td.line, &td.decorators));
-        let Some(first_prose) = prose_lines.first() else {
-            return err_outcome(Diagnostic::error(
+        let prose_lines = extract_prose_above(src_lines, first_decl_line(td.line, &td.decorators));
+        let Some(title_raw) = prose_lines.first().and_then(|l| l.strip_prefix("# ")) else {
+            return Err(err_outcome(Diagnostic::error(
                 "E039",
                 file,
                 td.line,
                 format!("the doc test \"{}\" has no title", td.name),
                 "The first /// line must be a heading.",
                 "Add /// # Title above the test.",
-            ));
-        };
-        let Some(title_raw) = first_prose.strip_prefix("# ") else {
-            return err_outcome(Diagnostic::error(
-                "E039",
-                file,
-                td.line,
-                format!("the doc test \"{}\" has no title", td.name),
-                "The first /// line must be a heading.",
-                "Add /// # Title above the test.",
-            ));
+            )));
         };
         if let Some(bad_sent) = first_long_sentence(&prose_lines) {
-            return err_outcome(Diagnostic::error(
+            return Err(err_outcome(Diagnostic::error(
                 "E039",
                 file,
                 td.line,
                 "a doc sentence has more than 20 words",
                 format!("The sentence is: {bad_sent}"),
                 "Split it into two sentences.",
-            ));
+            )));
         }
-        let title = title_raw.trim().to_owned();
-        let prose = prose_lines[1..].join("\n").trim().to_owned();
-        pending.push((td, doc_path, title, prose));
+        pending.push(PendingPage {
+            td,
+            doc_path,
+            title: title_raw.trim().to_owned(),
+            prose: prose_lines[1..].join("\n").trim().to_owned(),
+        });
     }
+    Ok(pending)
+}
 
-    // Execute every test (doc tests and non-doc tests in the file)
+fn execute_kb_tests(
+    tests: &[&TestDecl],
+    decl_items: &[Item],
+    work_dir: &Path,
+) -> Result<BTreeMap<usize, String>, KbDocOutcome> {
     let mut stdout_log = String::new();
     let mut failed_count = 0usize;
-    let mut outputs: BTreeMap<usize, String> = BTreeMap::new();
+    let mut outputs = BTreeMap::new();
     for (idx, td) in tests.iter().enumerate() {
-        let mut items = decl_items.clone();
-        for st in &td.body.stmts {
-            items.push(Item::Stmt(st.clone()));
-        }
-        let prog = Program { items };
+        let mut items = decl_items.to_vec();
+        items.extend(td.body.stmts.iter().cloned().map(Item::Stmt));
         let res = run_program(
-            &prog,
+            &Program { items },
             &VmConfig {
                 base_dir: work_dir.to_path_buf(),
                 ..VmConfig::default()
@@ -307,54 +277,30 @@ pub fn run_kb_doc(file: &str, src: &str, work_dir: &Path, check_only: bool) -> K
             stdout_log,
             "No pages were written. {failed_count} {noun} failed."
         );
-        return KbDocOutcome {
+        return Err(KbDocOutcome {
             exit_code: 1,
             stdout: stdout_log,
             stderr: String::new(),
             diagnostics: Vec::new(),
-        };
-    }
-
-    // Build KbPage structs in path order
-    let mut pages = Vec::new();
-    for (td, doc_path, title, prose) in pending {
-        let test_idx = tests.iter().position(|t| std::ptr::eq(*t, td)).unwrap_or(0);
-        let output = outputs.get(&test_idx).cloned().unwrap_or_default();
-        let recipe = extract_source_block(
-            &src_lines,
-            first_decl_line(td.line, &td.decorators),
-            td.body.end_line,
-            true,
-        );
-        let used_helpers = find_used_helpers(td, &named_decls, &src_lines);
-        let fp = compute_kb_fingerprint(&recipe, &used_helpers, &output);
-        pages.push(KbPage {
-            path: doc_path,
-            title,
-            prose,
-            recipe,
-            helpers: used_helpers,
-            output,
-            test_name: td.name.clone(),
-            file_name: file_base.clone(),
-            line: td.line,
-            fingerprint: fp,
         });
     }
-    pages.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(outputs)
+}
 
-    let rendered = render_kb_files(&book_title, &sections, &pages);
-    let docs_dir = work_dir.join("docs");
-
+fn write_or_check_kb_files(
+    docs_dir: &Path,
+    rendered: &BTreeMap<String, String>,
+    page_count: usize,
+    check_only: bool,
+) -> KbDocOutcome {
     if check_only {
-        let mut stale = Vec::new();
-        for (rel, expected) in &rendered {
-            let full = docs_dir.join(rel);
-            match fs::read_to_string(&full) {
-                Ok(existing) if existing == *expected => {}
-                _ => stale.push(rel.clone()),
-            }
-        }
+        let stale: Vec<&String> = rendered
+            .iter()
+            .filter(|(rel, expected)| {
+                fs::read_to_string(docs_dir.join(rel)).ok().as_ref() != Some(*expected)
+            })
+            .map(|(rel, _)| rel)
+            .collect();
         if stale.is_empty() {
             return KbDocOutcome {
                 exit_code: 0,
@@ -379,8 +325,7 @@ pub fn run_kb_doc(file: &str, src: &str, work_dir: &Path, check_only: bool) -> K
             diagnostics: Vec::new(),
         };
     }
-
-    for (rel, content) in &rendered {
+    for (rel, content) in rendered {
         let full = docs_dir.join(rel);
         if let Some(parent) = full.parent() {
             let _ = fs::create_dir_all(parent);
@@ -389,10 +334,77 @@ pub fn run_kb_doc(file: &str, src: &str, work_dir: &Path, check_only: bool) -> K
     }
     KbDocOutcome {
         exit_code: 0,
-        stdout: format!("Wrote {} page(s) to {}.\n", pages.len(), docs_dir.display()),
+        stdout: format!("Wrote {page_count} page(s) to {}.\n", docs_dir.display()),
         stderr: String::new(),
         diagnostics: Vec::new(),
     }
+}
+
+/// Run `prpl doc` (or `prpl doc --check`) for a package containing `kb.toml`.
+pub fn run_kb_doc(file: &str, src: &str, work_dir: &Path, check_only: bool) -> KbDocOutcome {
+    let (book_title, sections) = match load_kb_manifest(work_dir) {
+        Ok(v) => v,
+        Err(out) => return out,
+    };
+    let parsed = parse(src, file);
+    if !parsed.diags.is_empty() {
+        return KbDocOutcome {
+            exit_code: 3,
+            stdout: String::new(),
+            stderr: String::new(),
+            diagnostics: parsed.diags,
+        };
+    }
+    let src_lines: Vec<&str> = src.lines().collect();
+    let file_base = Path::new(file)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(file)
+        .to_owned();
+    let collected = collect_kb_items(&parsed.program.items);
+    let (decl_items, named_decls, tests) =
+        (collected.decl_items, collected.named_decls, collected.tests);
+    let pending = match validate_pending_pages(file, &src_lines, &sections, &tests) {
+        Ok(v) => v,
+        Err(out) => return out,
+    };
+    let outputs = match execute_kb_tests(&tests, &decl_items, work_dir) {
+        Ok(v) => v,
+        Err(out) => return out,
+    };
+    let mut pages: Vec<KbPage> = pending
+        .into_iter()
+        .map(|p| {
+            let test_idx = tests
+                .iter()
+                .position(|t| std::ptr::eq(*t, p.td))
+                .unwrap_or(0);
+            let output = outputs.get(&test_idx).cloned().unwrap_or_default();
+            let recipe = extract_source_block(
+                &src_lines,
+                first_decl_line(p.td.line, &p.td.decorators),
+                p.td.body.end_line,
+                true,
+            );
+            let helpers = find_used_helpers(p.td, &named_decls, &src_lines);
+            let fingerprint = compute_kb_fingerprint(&recipe, &helpers, &output);
+            KbPage {
+                path: p.doc_path,
+                title: p.title,
+                prose: p.prose,
+                recipe,
+                helpers,
+                output,
+                test_name: p.td.name.clone(),
+                file_name: file_base.clone(),
+                line: p.td.line,
+                fingerprint,
+            }
+        })
+        .collect();
+    pages.sort_by(|a, b| a.path.cmp(&b.path));
+    let rendered = render_kb_files(&book_title, &sections, &pages);
+    write_or_check_kb_files(&work_dir.join("docs"), &rendered, pages.len(), check_only)
 }
 
 fn err_outcome(diag: Diagnostic) -> KbDocOutcome {
@@ -658,241 +670,4 @@ fn compute_kb_fingerprint(recipe: &str, helpers: &[String], output: &str) -> Str
         let _ = write!(&mut hex, "{b:02x}");
     }
     hex
-}
-
-#[allow(clippy::too_many_lines)]
-fn render_kb_files(
-    title: &str,
-    sections: &BTreeMap<String, String>,
-    pages: &[KbPage],
-) -> BTreeMap<String, String> {
-    let mut files = BTreeMap::new();
-    for (i, pg) in pages.iter().enumerate() {
-        let mut body = vec![format!("# {}", pg.title), String::new()];
-        if !pg.prose.is_empty() {
-            body.push(pg.prose.clone());
-            body.push(String::new());
-        }
-        body.push("## Recipe".to_owned());
-        body.push(String::new());
-        body.push(format!("```prpl\n{}\n```", pg.recipe.trim_end()));
-        body.push(String::new());
-        if !pg.helpers.is_empty() {
-            body.push("## Helpers".to_owned());
-            body.push(String::new());
-            body.push("The recipe uses these declarations from the same file.".to_owned());
-            body.push(String::new());
-            body.push(format!(
-                "```prpl\n{}\n```",
-                pg.helpers.join("\n\n").trim_end()
-            ));
-            body.push(String::new());
-        }
-        body.push("## Output".to_owned());
-        body.push(String::new());
-        if pg.output.trim().is_empty() {
-            body.push("This recipe prints nothing. Its checks pass.".to_owned());
-        } else {
-            body.push(format!("```console\n{}\n```", pg.output.trim_end()));
-        }
-        body.push(String::new());
-        body.push("---".to_owned());
-        body.push(String::new());
-        body.push(format!(
-            "Verified by the test `{}` in `{}` (line {}). It passes in the tree and slab backends. Fingerprint: `{}`.",
-            pg.test_name, pg.file_name, pg.line, pg.fingerprint
-        ));
-        body.push(String::new());
-        let mut nav = Vec::new();
-        if i > 0 {
-            nav.push(format!(
-                "Back: [{}]({}.md)",
-                pages[i - 1].title,
-                rel_path(&pg.path, &pages[i - 1].path)
-            ));
-        }
-        if i + 1 < pages.len() {
-            nav.push(format!(
-                "Next: [{}]({}.md)",
-                pages[i + 1].title,
-                rel_path(&pg.path, &pages[i + 1].path)
-            ));
-        }
-        if !nav.is_empty() {
-            body.push(nav.join(" · "));
-            body.push(String::new());
-        }
-        files.insert(format!("{}.md", pg.path), body.join("\n"));
-    }
-
-    // Folder indexes
-    let mut folders: BTreeSet<String> = BTreeSet::new();
-    folders.insert(String::new());
-    for s in sections.keys() {
-        folders.insert(s.clone());
-    }
-    for folder in folders {
-        let mut kids = BTreeSet::new();
-        for s in sections.keys() {
-            if parent_of(s) == folder {
-                kids.insert(child_of(&folder, s));
-            }
-        }
-        for pg in pages {
-            if parent_of(&pg.path) == folder {
-                kids.insert(child_of(&folder, &pg.path));
-            }
-        }
-        let heading = if folder.is_empty() {
-            title
-        } else {
-            sections.get(&folder).map_or(title, String::as_str)
-        };
-        let mut lines = vec![format!("# {heading}"), String::new()];
-        if folder.is_empty() {
-            let noun = if pages.len() == 1 { "page" } else { "pages" };
-            lines.push(format!(
-                "This book has {} {noun}. A passing test made each page.",
-                pages.len()
-            ));
-            lines.push(String::new());
-            lines.push("```mermaid".to_owned());
-            lines.push("graph TD".to_owned());
-            lines.push(format!("    root[\"{title}\"]"));
-            for (s, stitle) in sections {
-                lines.push(format!(
-                    "    {} --> {}[\"{stitle}\"]",
-                    node_id(parent_of(s)),
-                    node_id(s)
-                ));
-            }
-            lines.push("```".to_owned());
-            lines.push(String::new());
-        }
-        for k in kids {
-            let full = if folder.is_empty() {
-                k.clone()
-            } else {
-                format!("{folder}/{k}")
-            };
-            if let Some(stitle) = sections.get(&full) {
-                lines.push(format!("- [{stitle}]({k}/index.md)"));
-            } else if let Some(pg) = pages.iter().find(|p| p.path == full) {
-                lines.push(format!("- [{}]({k}.md)", pg.title));
-            }
-        }
-        lines.push(String::new());
-        let index_key = if folder.is_empty() {
-            "index.md".to_owned()
-        } else {
-            format!("{folder}/index.md")
-        };
-        files.insert(index_key, lines.join("\n"));
-    }
-
-    // book.md
-    let mut book = vec![format!("# {title}"), String::new()];
-    let mut last_segs: Vec<String> = Vec::new();
-    for pg in pages {
-        let parts: Vec<&str> = pg.path.split('/').collect();
-        let segs: Vec<String> = parts[..parts.len().saturating_sub(1)]
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect();
-        for k in 0..segs.len() {
-            if last_segs.get(..=k) != Some(&segs[..=k]) {
-                let sec_key = segs[..=k].join("/");
-                let sec_title = sections
-                    .get(&sec_key)
-                    .map_or(sec_key.as_str(), String::as_str);
-                book.push(format!("{} {sec_title}", "#".repeat(k + 2)));
-                book.push(String::new());
-            }
-        }
-        last_segs.clone_from(&segs);
-        book.push(format!("{} {}", "#".repeat(segs.len() + 2), pg.title));
-        book.push(String::new());
-        if !pg.prose.is_empty() {
-            book.push(pg.prose.clone());
-            book.push(String::new());
-        }
-        book.push(format!("```prpl\n{}\n```", pg.recipe.trim_end()));
-        book.push(String::new());
-        if !pg.helpers.is_empty() {
-            book.push(format!(
-                "```prpl\n{}\n```",
-                pg.helpers.join("\n\n").trim_end()
-            ));
-            book.push(String::new());
-        }
-        if !pg.output.trim().is_empty() {
-            book.push("Output:".to_owned());
-            book.push(String::new());
-            book.push(format!("```console\n{}\n```", pg.output.trim_end()));
-            book.push(String::new());
-        }
-    }
-    files.insert("book.md".to_owned(), book.join("\n"));
-
-    // kb.json (exact P0 field order)
-    let kb_doc = KbJsonDoc {
-        title,
-        sections,
-        pages: pages
-            .iter()
-            .map(|pg| KbJsonPage {
-                path: &pg.path,
-                title: &pg.title,
-                prose: &pg.prose,
-                recipe: &pg.recipe,
-                helpers: &pg.helpers,
-                output: &pg.output,
-                test: &pg.test_name,
-                file: &pg.file_name,
-                line: pg.line,
-                fingerprint: &pg.fingerprint,
-            })
-            .collect(),
-    };
-    let kb_str = format!(
-        "{}\n",
-        serde_json::to_string_pretty(&kb_doc).unwrap_or_else(|_| "{}".to_owned())
-    );
-    files.insert("kb.json".to_owned(), kb_str);
-
-    files
-}
-
-fn parent_of(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(p, _)| p)
-}
-
-fn child_of(folder: &str, path: &str) -> String {
-    let rest = if folder.is_empty() {
-        path
-    } else {
-        path.get(folder.len() + 1..).unwrap_or(path)
-    };
-    rest.split('/').next().unwrap_or(rest).to_owned()
-}
-
-fn node_id(path: &str) -> String {
-    if path.is_empty() {
-        "root".to_owned()
-    } else {
-        let mut s = "n_".to_owned();
-        for ch in path.chars() {
-            if ch.is_ascii_lowercase() || ch.is_ascii_digit() {
-                s.push(ch);
-            } else {
-                s.push('_');
-            }
-        }
-        s
-    }
-}
-
-fn rel_path(from_path: &str, to_path: &str) -> String {
-    let up = from_path.matches('/').count();
-    format!("{}{to_path}", "../".repeat(up))
 }

@@ -32,6 +32,19 @@ fn spirv_ptx_and_lavapipe_vulkan_affine_and_saxpy_match_vm() {
     );
 }
 
+fn assert_affine_ptx(ptx: &str) {
+    for needle in [
+        ".version 8.0",
+        ".reqntid 64, 1, 1",
+        "mad.lo.u32 %gid, %ctaid, %ntid, %tid;",
+        ".visible .entry affine_step",
+        "mul.lo.s64 %res, %val, 3;",
+        "add.s64 %res, %res, 5;",
+    ] {
+        assert!(ptx.contains(needle), "missing `{needle}` in PTX");
+    }
+}
+
 fn build_and_verify_affine_kernel() -> (GpuKernelSpec, String) {
     let affine_src = r"
 @gpu
@@ -58,13 +71,7 @@ for i in 1..17 {
     assert_eq!(spirv[0], SPIRV_MAGIC);
     validate_spirv_words(&spirv).expect("spirv valid");
 
-    let ptx = emit_ptx(&kernel).expect("emit ptx");
-    assert!(ptx.contains(".version 8.0"));
-    assert!(ptx.contains(".reqntid 64, 1, 1"));
-    assert!(ptx.contains("mad.lo.u32 %gid, %ctaid, %ntid, %tid;"));
-    assert!(ptx.contains(".visible .entry affine_step"));
-    assert!(ptx.contains("mul.lo.s64 %res, %val, 3;"));
-    assert!(ptx.contains("add.s64 %res, %res, 5;"));
+    assert_affine_ptx(&emit_ptx(&kernel).expect("emit ptx"));
     assert!(
         GpuBackend
             .emit(&pir)

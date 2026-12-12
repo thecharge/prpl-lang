@@ -21,6 +21,15 @@ fn proto_path(rel: &str) -> PathBuf {
         .join(rel)
 }
 
+fn assert_failed_cx(outcome: &prpl_backend_smt::ProveOutcome, name: &str, needle: &str) {
+    assert_eq!(outcome.name, name);
+    assert!(!outcome.proved);
+    assert_eq!(outcome.solver, SolverKind::VendoredZ3);
+    let cx = outcome.counterexample.as_deref().unwrap();
+    assert!(cx.contains(needle), "expected `{needle}` in `{cx}`");
+    assert!(cx.split_whitespace().count() <= 20, "too long: {cx}");
+}
+
 #[test]
 fn ver_prove_conformance_matches_expected_proved_failed_and_f002_overflow() {
     let src = fs::read_to_string(proto_path("conformance/cases/ver_prove.prpl")).unwrap();
@@ -39,20 +48,18 @@ fn ver_prove_conformance_matches_expected_proved_failed_and_f002_overflow() {
     assert!(outcomes[0].smt2.contains("(_ BitVec 64)"));
 
     // 2. clamp without the assumption -> FAILED with <=20-word Counterexample
-    assert_eq!(outcomes[1].name, "clamp without the assumption");
-    assert!(!outcomes[1].proved);
-    assert_eq!(outcomes[1].solver, SolverKind::VendoredZ3);
-    let cx1 = outcomes[1].counterexample.as_deref().unwrap();
-    assert!(cx1.starts_with("Counterexample:"));
-    assert!(cx1.split_whitespace().count() <= 20, "too long: {cx1}");
+    assert_failed_cx(
+        &outcomes[1],
+        "clamp without the assumption",
+        "Counterexample:",
+    );
 
     // 3. add can overflow -> FAILED with F002 whole-number overflow from real Z3 model
-    assert_eq!(outcomes[2].name, "add can overflow");
-    assert!(!outcomes[2].proved);
-    assert_eq!(outcomes[2].solver, SolverKind::VendoredZ3);
-    let cx2 = outcomes[2].counterexample.as_deref().unwrap();
-    assert!(cx2.contains("whole-number overflow (F002)"), "got: {cx2}");
-    assert!(cx2.split_whitespace().count() <= 20, "too long: {cx2}");
+    assert_failed_cx(
+        &outcomes[2],
+        "add can overflow",
+        "whole-number overflow (F002)",
+    );
 }
 
 #[test]
@@ -293,13 +300,9 @@ prove "unguarded float self equality fails on NaN" {
     let obs = lower_program_proofs(&parsed.program);
     assert_eq!(obs.len(), 3);
     assert_eq!(obs[0].unroll_bound, 16);
-    assert!(obs[0].smt2.contains("QF_BVFP"));
-    assert!(obs[0].smt2.contains("Float64"));
+    assert!(obs[0].smt2.contains("QF_BVFP") && obs[0].smt2.contains("Float64"));
     assert!(obs[0].smt2.contains("@bound(16)"));
-    assert_eq!(bv64_lit(-1), "#xffffffffffffffff");
-    assert!(fp64_lit(2.0).starts_with("(fp #b0 "));
 
-    // Verify prove_unroll_bound and expr_to_smt2 helpers directly.
     let first_pd = parsed
         .program
         .items
@@ -312,19 +315,17 @@ prove "unguarded float self equality fails on NaN" {
     assert_eq!(prove_unroll_bound(first_pd), 16);
 
     let outcomes = prove_program(&parsed.program);
-    assert!(
-        outcomes[0].proved,
-        "finite float halving should prove: {:?}",
-        outcomes[0]
-    );
-    assert!(
-        outcomes[1].proved,
-        "float identities should prove: {:?}",
-        outcomes[1]
-    );
+    assert!(outcomes[0].proved, "halving: {:?}", outcomes[0]);
+    assert!(outcomes[1].proved, "identities: {:?}", outcomes[1]);
     assert!(!outcomes[2].proved, "IEEE 754 NaN must falsify x == x");
     let cx = outcomes[2].counterexample.as_deref().unwrap();
     assert!(cx.contains("NaN"), "expected NaN counterexample, got: {cx}");
+}
+
+#[test]
+fn smt_literal_counterexample_and_expr_helpers() {
+    assert_eq!(bv64_lit(-1), "#xffffffffffffffff");
+    assert!(fp64_lit(2.0).starts_with("(fp #b0 "));
 
     // Verify <=20-word counterexample formatting including long-reason clamping.
     let msg = format_counterexample("range violated", &[("x", "5".to_owned())]);

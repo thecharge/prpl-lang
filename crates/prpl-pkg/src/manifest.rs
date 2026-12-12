@@ -486,9 +486,9 @@ pub struct ValidationContext<'a> {
     pub git_clean: Option<bool>,
 }
 
-/// Parse `pkg.toml` from TOML text.
+/// Parse `pkg.toml` from TOML text and reject option-injection URLs/refs.
 pub fn parse_manifest(toml_src: &str, file: &str) -> crate::PkgResult<Manifest> {
-    toml::from_str(toml_src).map_err(|err| {
+    let manifest: Manifest = toml::from_str(toml_src).map_err(|err| {
         Box::new(Diagnostic::error(
             "E050",
             file,
@@ -497,7 +497,48 @@ pub fn parse_manifest(toml_src: &str, file: &str) -> crate::PkgResult<Manifest> 
             format!("Could not parse pkg.toml: {err}."),
             "Fix the TOML syntax in pkg.toml.",
         ))
-    })
+    })?;
+    reject_option_injection_urls(&manifest, file)?;
+    Ok(manifest)
+}
+
+fn reject_option_injection_urls(manifest: &Manifest, file: &str) -> crate::PkgResult<()> {
+    let check = |field: &str, val: &str| -> crate::PkgResult<()> {
+        if val.trim_start().starts_with('-') {
+            return Err(Box::new(e050(
+                file,
+                format!("unsafe option-like value in {field}: '{val}'"),
+                "URLs and git selectors must not start with '-' to prevent option injection.",
+                "Use an explicit https://, ssh://, or safe relative path.",
+            )));
+        }
+        Ok(())
+    };
+    if let Some(pkg) = &manifest.package {
+        if let Some(url) = &pkg.repository {
+            check("package.repository", url)?;
+        }
+        if let Some(url) = &pkg.homepage {
+            check("package.homepage", url)?;
+        }
+    }
+    for (name, url) in &manifest.registries {
+        check(&format!("registries.{name}"), url)?;
+    }
+    for (name, dep) in &manifest.dependencies {
+        let d = dep.detailed();
+        for (sub, opt) in [
+            ("git", &d.git),
+            ("branch", &d.branch),
+            ("tag", &d.tag),
+            ("rev", &d.rev),
+        ] {
+            if let Some(v) = opt {
+                check(&format!("dependencies.{name}.{sub}"), v)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Load and parse `pkg.toml` from `dir`.

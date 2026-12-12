@@ -3,6 +3,7 @@
 
 pub mod docgen;
 pub mod kb_doc;
+mod kb_render;
 pub mod mutate;
 pub mod runner;
 

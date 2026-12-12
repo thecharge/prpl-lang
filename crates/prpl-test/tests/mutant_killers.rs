@@ -15,55 +15,11 @@ use tempfile::tempdir;
 fn seeded_rng_exact_values_and_property_failure_and_mocks() {
     let mut r1 = SeededRng::new(42);
     let mut r2 = SeededRng::new(42);
-    let v1 = r1.next_u64();
-    let v2 = r1.next_u64();
-    let v3 = r1.next_u64();
-    assert_eq!(v1, r2.next_u64());
+    let (v1, v2, v3) = (r1.next_u64(), r1.next_u64(), r1.next_u64());
+    assert_eq!((v1, v2, v3), (r2.next_u64(), r2.next_u64(), r2.next_u64()));
     assert_eq!(v1, 6_255_019_084_209_693_600);
     assert_ne!(v1, v2);
     assert_ne!(v2, v3);
-    assert_eq!(v2, r2.next_u64());
-    assert_eq!(v3, r2.next_u64());
-
-    let mut r = SeededRng::new(7);
-    let int_ty = TypeExpr::Named {
-        path: vec!["int".to_owned()],
-        args: Vec::new(),
-    };
-    let flt_ty = TypeExpr::Named {
-        path: vec!["float".to_owned()],
-        args: Vec::new(),
-    };
-    let bool_ty = TypeExpr::Named {
-        path: vec!["bool".to_owned()],
-        args: Vec::new(),
-    };
-    let txt_ty = TypeExpr::Named {
-        path: vec!["text".to_owned()],
-        args: Vec::new(),
-    };
-    let lim_ty = TypeExpr::Limits {
-        base: Box::new(int_ty.clone()),
-        lo: Some(LimitBound::Int(0)),
-        hi: Some(LimitBound::Int(10)),
-        message: None,
-    };
-    let rec_ty = match &parse("type R = { a: int, b: float }", "r.prpl")
-        .program
-        .items[0]
-    {
-        Item::TypeDecl(td) => td.ty.clone(),
-        _ => unreachable!(),
-    };
-
-    assert!(matches!(r.any_for_type(&int_ty), Value::Int(n) if (-500..500).contains(&n)));
-    assert!(
-        matches!(r.any_for_type(&flt_ty), Value::Float(f) if (0.0..100.0).contains(&f) && f.fract() != 0.0)
-    );
-    assert!(matches!(r.any_for_type(&bool_ty), Value::Bool(_)));
-    assert!(matches!(r.any_for_type(&txt_ty), Value::Text(s) if s.starts_with('s')));
-    assert!(matches!(r.any_for_type(&lim_ty), Value::Int(_)));
-    assert!(matches!(r.any_for_type(&rec_ty), Value::Record(m) if m.len() == 2));
 
     let failed = run_property_factory(5, 10, |rng| {
         let _ = rng.next_u64();
@@ -80,6 +36,47 @@ fn seeded_rng_exact_values_and_property_failure_and_mocks() {
     let out = testing_run("let d = read(\"note.txt\")\nprint(d)", dir.path());
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "hello-dir\n");
+}
+
+#[test]
+fn seeded_rng_any_for_type_covers_primitives_limits_and_records() {
+    let mut rng = SeededRng::new(7);
+    let named = |name: &str| TypeExpr::Named {
+        path: vec![name.to_owned()],
+        args: Vec::new(),
+    };
+    let int_ty = named("int");
+    let lim_ty = TypeExpr::Limits {
+        base: Box::new(int_ty.clone()),
+        lo: Some(LimitBound::Int(0)),
+        hi: Some(LimitBound::Int(10)),
+        message: None,
+    };
+    let rec_ty = match &parse("type R = { a: int, b: float }", "r.prpl")
+        .program
+        .items[0]
+    {
+        Item::TypeDecl(td) => td.ty.clone(),
+        _ => unreachable!(),
+    };
+    let Value::Int(iv) = rng.any_for_type(&int_ty) else {
+        panic!("expected int")
+    };
+    assert!((-500..500).contains(&iv));
+    let Value::Float(fv) = rng.any_for_type(&named("float")) else {
+        panic!("expected float")
+    };
+    assert!((0.0..100.0).contains(&fv) && fv.fract() != 0.0);
+    assert!(matches!(rng.any_for_type(&named("bool")), Value::Bool(_)));
+    let Value::Text(tv) = rng.any_for_type(&named("text")) else {
+        panic!("expected text")
+    };
+    assert!(tv.starts_with('s'));
+    assert!(matches!(rng.any_for_type(&lim_ty), Value::Int(_)));
+    let Value::Record(rec) = rng.any_for_type(&rec_ty) else {
+        panic!("expected record")
+    };
+    assert_eq!(rec.len(), 2);
 }
 
 #[test]
@@ -367,6 +364,15 @@ test "non_doc_helper_test" {
 }
 "#;
 
+fn assert_contains_all(haystack: &str, needles: &[&str]) {
+    for needle in needles {
+        assert!(
+            haystack.contains(needle),
+            "missing `{needle}` in:\n{haystack}"
+        );
+    }
+}
+
 #[test]
 fn kb_doc_full_generation_check_and_drift() {
     let dir = tempdir().unwrap();
@@ -386,25 +392,51 @@ fn kb_doc_full_generation_check_and_drift() {
     assert!(ok.stdout.contains("Wrote 3 page(s)"));
 
     let readme = fs::read_to_string(dir.path().join("docs/index.md")).unwrap();
-    assert!(readme.contains("PRPL KB"));
-    assert!(readme.contains("graph TD"));
-    assert!(readme.contains("01-start/index.md"));
-    assert!(readme.contains("02-more/index.md"));
+    assert_contains_all(
+        &readme,
+        &[
+            "PRPL KB",
+            "graph TD",
+            "01-start/index.md",
+            "02-more/index.md",
+            "root[\"PRPL KB\"]",
+            "root --> n_01_start[\"Start\"]",
+            "n_01_start --> n_01_start_01_sub[\"Sub\"]",
+        ],
+    );
     let book_md = fs::read_to_string(dir.path().join("docs/book.md")).unwrap();
-    assert!(book_md.contains("# PRPL KB") && book_md.contains("Output:"));
+    assert_contains_all(&book_md, &["# PRPL KB", "Output:"]);
 
     let p1 = fs::read_to_string(dir.path().join("docs/01-start/01-first.md")).unwrap();
-    assert!(p1.contains("# First Page"));
-    assert!(p1.contains("from-base-dir"));
-    assert!(p1.contains("fn bump"));
-    assert!(p1.contains("type Item"));
-    assert!(p1.contains("Next:"));
+    assert_contains_all(
+        &p1,
+        &[
+            "# First Page",
+            "from-base-dir",
+            "fn bump",
+            "type Item",
+            "Next:",
+        ],
+    );
 
     let p2 = fs::read_to_string(dir.path().join("docs/01-start/01-sub/01-child.md")).unwrap();
-    assert!(p2.contains("enum Kind"));
+    assert_contains_all(
+        &p2,
+        &[
+            "enum Kind",
+            "Next:",
+            "hi",
+            "../../01-start/01-first.md",
+            "../../02-more/01-end.md",
+        ],
+    );
     assert!(p2.contains("Back:") || p2.contains("Previous:"));
-    assert!(p2.contains("Next:"));
-    assert!(p2.contains("hi"));
+
+    let sub_idx = fs::read_to_string(dir.path().join("docs/01-start/index.md")).unwrap();
+    assert_contains_all(
+        &sub_idx,
+        &["- [First Page](01-first.md)", "- [Sub](01-sub/index.md)"],
+    );
 
     let kb_json = fs::read_to_string(dir.path().join("docs/kb.json")).unwrap();
     let parsed_kb: serde_json::Value = serde_json::from_str(&kb_json).unwrap();
@@ -413,23 +445,17 @@ fn kb_doc_full_generation_check_and_drift() {
         fp.len() == 12 && fp.bytes().all(|b| b.is_ascii_hexdigit()),
         "12-char hex SHA-256 fingerprint expected, got {fp}"
     );
-    assert!(readme.contains("root[\"PRPL KB\"]"));
-    assert!(readme.contains("root --> n_01_start[\"Start\"]"));
-    assert!(readme.contains("n_01_start --> n_01_start_01_sub[\"Sub\"]"));
-    let sub_idx = fs::read_to_string(dir.path().join("docs/01-start/index.md")).unwrap();
-    assert!(sub_idx.contains("- [First Page](01-first.md)"));
-    assert!(sub_idx.contains("- [Sub](01-sub/index.md)"));
-    assert!(p2.contains("../../01-start/01-first.md"));
-    assert!(p2.contains("../../02-more/01-end.md"));
 
-    // `--check` passes when fresh
+    // `--check` passes when fresh, reports drift after 1-byte tamper
     let chk_ok = run_kb_doc("book.prpl", KB_BOOK_SRC, dir.path(), true);
     assert_eq!(chk_ok.exit_code, 0);
     assert!(chk_ok.stdout.contains("match"));
 
-    // 1-byte tamper -> `--check` reports drift (exit 1)
-    let tampered = format!("{p1} ");
-    fs::write(dir.path().join("docs/01-start/01-first.md"), tampered).unwrap();
+    fs::write(
+        dir.path().join("docs/01-start/01-first.md"),
+        format!("{p1} "),
+    )
+    .unwrap();
     let chk_bad = run_kb_doc("book.prpl", KB_BOOK_SRC, dir.path(), true);
     assert_eq!(chk_bad.exit_code, 1);
     assert!(chk_bad.stdout.contains("out of date: 01-start/01-first.md"));

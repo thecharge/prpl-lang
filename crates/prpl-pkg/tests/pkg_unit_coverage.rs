@@ -21,7 +21,7 @@ use std::path::Path;
 use tempfile::tempdir;
 
 #[test]
-fn loader_covers_extern_destructuring_missing_dir_and_all_type_sigs() {
+fn loader_covers_extern_destructuring_and_missing_dir() {
     let missing = load_package(Path::new("/nonexistent/prpl_missing_dir"), "x", false);
     assert!(missing.1.iter().any(|d| d.code == "E001"));
 
@@ -41,7 +41,10 @@ let _ = 0
         assert!(pkg.symbols.contains_key(sym), "missing {sym}");
     }
     assert!(!pkg.symbols.contains_key("_"));
+}
 
+#[test]
+fn loader_covers_all_canonical_type_sigs() {
     let sig_src = r#"type T1 = float<m/s>
 type T2 = Box<int, 4, 1.5, "USD">
 type T3 = int[]
@@ -64,16 +67,19 @@ type T10 = int(0, 10)
             _ => unreachable!(),
         })
         .collect();
-    assert_eq!(sigs[0], "float<m/s>");
-    assert_eq!(sigs[1], "Box<int,4,1.5,\"USD\">");
-    assert_eq!(sigs[2], "int[]");
-    assert_eq!(sigs[3], "float[3,N]");
-    assert_eq!(sigs[4], "text?");
-    assert_eq!(sigs[5], "int|text");
-    assert_eq!(sigs[6], "A&B");
-    assert_eq!(sigs[7], "{a:text,z:int}");
-    assert_eq!(sigs[8], "fn(int,text)");
-    assert_eq!(sigs[9], "int");
+    let expected = [
+        "float<m/s>",
+        "Box<int,4,1.5,\"USD\">",
+        "int[]",
+        "float[3,N]",
+        "text?",
+        "int|text",
+        "A&B",
+        "{a:text,z:int}",
+        "fn(int,text)",
+        "int",
+    ];
+    assert_eq!(sigs, expected);
 }
 
 #[test]
@@ -471,7 +477,7 @@ export fn work(n: int(0, 100), flag: bool = false): int or ErrA { return n }
 }
 
 #[test]
-fn manifest_defaults_and_isolated_publish_checks() {
+fn manifest_defaults_are_canonical() {
     let m = parse_manifest(
         "[package]\nname = \"a_b-1\"\nversion = \"1.0.0\"\n",
         "pkg.toml",
@@ -479,22 +485,40 @@ fn manifest_defaults_and_isolated_publish_checks() {
     .unwrap();
     let pkg = m.package.as_ref().unwrap();
     assert_eq!(pkg.level, 1);
-    assert_eq!(m.release.default_branch, "main");
+    assert_eq!(
+        (
+            m.release.default_branch.as_str(),
+            m.release.tag_format.as_str(),
+            m.release.auto_version.as_str(),
+            m.release.changelog.as_str(),
+        ),
+        ("main", "v{version}", "compiler", "CHANGELOG.md")
+    );
     assert_eq!(m.release.release_branches, vec!["main"]);
     assert_eq!(m.release.channels, vec!["stable", "rc", "beta", "alpha"]);
-    assert_eq!(m.release.tag_format, "v{version}");
-    assert_eq!(m.release.auto_version, "compiler");
-    assert_eq!(m.release.changelog, "CHANGELOG.md");
     assert!(m.memory.zero_storage_safe);
-    assert_eq!(m.capabilities.fs, "none");
-    assert_eq!(m.compliance.format, "error");
-    assert_eq!(m.compliance.max_fn_lines, 80);
-    assert_eq!(m.compliance.max_escape_hatches, 5);
+    assert_eq!(
+        (
+            m.capabilities.fs.as_str(),
+            m.compliance.format.as_str(),
+            m.compliance.max_fn_lines,
+            m.compliance.max_escape_hatches,
+        ),
+        ("none", "error", 80, 5)
+    );
     assert_eq!(
         PointerBits::Mode("64".to_owned()).normalized(),
         Ok(Some(64))
     );
+}
 
+#[test]
+fn manifest_isolated_publish_checks() {
+    let m = parse_manifest(
+        "[package]\nname = \"a_b-1\"\nversion = \"1.0.0\"\n",
+        "pkg.toml",
+    )
+    .unwrap();
     // Non-publish mode accepts minimal valid manifest with zero diagnostics.
     assert!(validate_manifest(&m, "pkg.toml", &ValidationContext::default()).is_empty());
 

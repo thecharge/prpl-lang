@@ -23,13 +23,17 @@ while IFS= read -r f; do
     esac
 done <<< "$STAGED"
 
-# 2. Gitleaks staged secret scan
+# 2. Gitleaks staged secret scan (fail-closed unless PRPL_ALLOW_MISSING_TOOLS=1)
 if command -v gitleaks >/dev/null 2>&1; then
     GITLEAKS_ARGS=(protect --staged --no-banner --redact)
     if [[ -f "$ROOT/.gitleaks.toml" ]]; then
         GITLEAKS_ARGS+=(--config "$ROOT/.gitleaks.toml")
     fi
     gitleaks "${GITLEAKS_ARGS[@]}"
+elif [[ "${PRPL_ALLOW_MISSING_TOOLS:-0}" != "1" ]]; then
+    echo "pre-commit FAILED: required scanner 'gitleaks' is not installed on PATH." >&2
+    echo "Install gitleaks (see docs/dev/LOCAL_SETUP.md) or set PRPL_ALLOW_MISSING_TOOLS=1 only for offline recovery." >&2
+    exit 1
 fi
 
 # 3. Rust formatting & clippy (only when Rust files are staged)
@@ -54,10 +58,14 @@ if [[ -n "$MD_FILES" ]] && [[ -f "$ROOT/scripts/check_prose.py" ]]; then
     python3 "$ROOT/scripts/check_prose.py" $MD_FILES
 fi
 
-# 6. License check when Cargo manifests change
-if echo "$STAGED" | grep -qE '(^|/)Cargo\.(toml|lock)$' && [[ -f "$ROOT/deny.toml" ]]; then
+# 6. Advisories, license, bans & sources check when Cargo manifests or deny.toml change (fail-closed)
+if echo "$STAGED" | grep -qE '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' && [[ -f "$ROOT/deny.toml" ]]; then
     if command -v cargo-deny >/dev/null 2>&1; then
-        cargo deny check licenses bans sources
+        cargo deny check advisories licenses bans sources
+    elif [[ "${PRPL_ALLOW_MISSING_TOOLS:-0}" != "1" ]]; then
+        echo "pre-commit FAILED: required scanner 'cargo-deny' is not installed on PATH." >&2
+        echo "Install cargo-deny (cargo install cargo-deny) or set PRPL_ALLOW_MISSING_TOOLS=1 only for offline recovery." >&2
+        exit 1
     fi
 fi
 

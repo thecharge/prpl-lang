@@ -114,19 +114,23 @@ fn assert_main_and_tests(pir: &PirModule) {
     assert_eq!(pir.tests[0].doc_path.as_deref(), Some("doc/sec"));
     assert!(matches!(&pir.tests[0].body[0], PirStmt::Print(p) if !p.is_empty()));
     assert!(matches!(&pir.tests[0].body[1], PirStmt::Assert { .. }));
+    assert_main_load_and_limit(&pir.main_stmts);
+}
+
+fn assert_main_load_and_limit(stmts: &[PirStmt]) {
     assert!(matches!(
-        &pir.main_stmts[0],
+        &stmts[0],
         PirStmt::LoadCsv { exit_msg, .. } if exit_msg == "bad-csv"
     ));
     assert!(matches!(
-        &pir.main_stmts[1],
+        &stmts[1],
         PirStmt::Let {
             value: PirExpr::ListLen(name),
             ..
         } if name == "people"
     ));
     assert!(matches!(
-        &pir.main_stmts[3],
+        &stmts[3],
         PirStmt::MemLimit { limit_bytes: 512, body } if !body.is_empty()
     ));
 }
@@ -281,7 +285,10 @@ fn m(xs: int[]): int {
     assert_eq!(plan.mutants[0].id, 1);
     assert_eq!(plan.mutants[1].id, 2);
     assert_eq!(plan.mutants[2].id, 3);
+    assert_streaming_validator_branches();
+}
 
+fn assert_streaming_validator_branches() {
     let schema = RecordSchema {
         name: "Row".to_owned(),
         fields: vec![
@@ -330,13 +337,18 @@ fn m(xs: int[]): int {
     assert_eq!(stats.rows_validated, 2);
     assert_eq!(stats.extra_allocations, 0);
 
-    assert!(validate_csv_streaming_zero_alloc(&vplan, "i,f,b,t\n0,1.0,true,ab\n").is_err());
-    assert!(validate_csv_streaming_zero_alloc(&vplan, "i,f,b,t\n11,1.0,true,ab\n").is_err());
-    assert!(validate_csv_streaming_zero_alloc(&vplan, "i,f,b,t\n5,nope,true,ab\n").is_err());
-    assert!(validate_csv_streaming_zero_alloc(&vplan, "i,f,b,t\n5,1.0,yes,ab\n").is_err());
-    assert!(validate_csv_streaming_zero_alloc(&vplan, "i,f,b,t\n5,1.0,true,a\n").is_err());
-    assert!(validate_csv_streaming_zero_alloc(&vplan, "i,f,b,t\n5,1.0,true,abcde\n").is_err());
-    assert!(validate_csv_streaming_zero_alloc(&vplan, "i,f,b\n5,1.0,true\n").is_err());
+    let bad_csvs = [
+        "i,f,b,t\n0,1.0,true,ab\n",
+        "i,f,b,t\n11,1.0,true,ab\n",
+        "i,f,b,t\n5,nope,true,ab\n",
+        "i,f,b,t\n5,1.0,yes,ab\n",
+        "i,f,b,t\n5,1.0,true,a\n",
+        "i,f,b,t\n5,1.0,true,abcde\n",
+        "i,f,b\n5,1.0,true\n",
+    ];
+    for csv in bad_csvs {
+        assert!(validate_csv_streaming_zero_alloc(&vplan, csv).is_err());
+    }
 }
 
 #[test]
@@ -416,23 +428,34 @@ fn assert_type_check_lowering(pir: &prpl_pir::PirModule) {
     assert_eq!(money.base, "record");
     assert_eq!(money.type_params, vec!["currency".to_owned()]);
     assert_eq!(money.fields[0].limits, Some((Some(0.0), None, None)));
+    assert_type_check_main_stmts(&pir.main_stmts);
+}
+
+fn assert_type_check_main_stmts(stmts: &[PirStmt]) {
+    let PirStmt::Let {
+        value: PirExpr::OrElse { left: left1, .. },
+        ..
+    } = &stmts[1]
+    else {
+        panic!("expected Let(OrElse) at main_stmts[1]");
+    };
+    assert!(
+        matches!(left1.as_ref(), PirExpr::As { target_name, type_args, .. } if target_name == "Money" && type_args == &["EUR"])
+    );
+
+    let PirStmt::Let {
+        value: PirExpr::OrElse { left: left2, .. },
+        ..
+    } = &stmts[2]
+    else {
+        panic!("expected Let(OrElse) at main_stmts[2]");
+    };
+    assert!(
+        matches!(left2.as_ref(), PirExpr::As { limits: Some((Some(lo), Some(hi), None)), .. } if (*lo - 1.0).abs() < 1e-9 && (*hi - 9.0).abs() < 1e-9)
+    );
 
     assert!(matches!(
-        &pir.main_stmts[1],
-        PirStmt::Let {
-            value: PirExpr::OrElse { left, .. },
-            ..
-        } if matches!(left.as_ref(), PirExpr::As { target_name, type_args, .. } if target_name == "Money" && type_args == &["EUR"])
-    ));
-    assert!(matches!(
-        &pir.main_stmts[2],
-        PirStmt::Let {
-            value: PirExpr::OrElse { left, .. },
-            ..
-        } if matches!(left.as_ref(), PirExpr::As { limits: Some((Some(lo), Some(hi), None)), .. } if (*lo - 1.0).abs() < 1e-9 && (*hi - 9.0).abs() < 1e-9)
-    ));
-    assert!(matches!(
-        &pir.main_stmts[3],
+        &stmts[3],
         PirStmt::Let {
             value: PirExpr::CheckRange { lo: Some(lo), hi: Some(hi), .. },
             ..
@@ -490,6 +513,10 @@ print(a, k)
         .unwrap();
     assert_eq!(sync.wait_kind, WaitKind::Sync);
 
+    assert_pattern_and_negative_verify_edges(&pir);
+}
+
+fn assert_pattern_and_negative_verify_edges(pir: &PirModule) {
     assert!(matches!(&pir.main_stmts[0], PirStmt::LetPattern { names, .. } if names == &["a"]));
     assert!(matches!(&pir.main_stmts[1], PirStmt::LetPattern { names, .. } if names == &["k"]));
     assert!(matches!(&pir.main_stmts[2], PirStmt::Print(parts) if parts.len() == 3));

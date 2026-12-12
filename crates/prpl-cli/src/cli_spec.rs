@@ -227,3 +227,40 @@ pub fn render_man_page() -> String {
     );
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn cli_command_table_has_unique_names_and_all_groups() {
+        let mut names = BTreeSet::new();
+        for cmd in CLI_COMMANDS {
+            assert!(names.insert(cmd.name), "duplicate CLI command {}", cmd.name);
+            assert!(!cmd.usage.is_empty());
+            assert!(!cmd.summary.is_empty());
+        }
+        assert!(names.len() >= 22);
+        assert!(names.contains("init"));
+        assert!(names.contains("prove"));
+        assert!(names.contains("resume"));
+    }
+
+    #[test]
+    fn help_completions_and_man_page_derive_from_single_table() {
+        let help = render_help();
+        assert!(help.contains(env!("CARGO_PKG_VERSION")));
+        assert!(help.contains("Develop:"));
+        assert!(help.contains("Verify:"));
+        assert!(help.contains("Package & Tooling:"));
+
+        let comps = completion_command_list();
+        let man = render_man_page();
+        assert!(man.contains(env!("CARGO_PKG_VERSION")));
+        for cmd in CLI_COMMANDS {
+            assert!(comps.split_whitespace().any(|n| n == cmd.name));
+            assert!(man.contains(cmd.usage));
+        }
+    }
+}

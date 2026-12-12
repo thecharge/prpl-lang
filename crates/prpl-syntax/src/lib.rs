@@ -7,6 +7,7 @@ pub mod fmt;
 pub mod lexer;
 pub mod parser;
 mod parser_expr;
+mod parser_type;
 pub mod token;
 
 pub use ast::{Program, Stmt};
@@ -290,52 +291,90 @@ fn demo(xs: int[]): int {
         assert_eq!(format_source("let k = 2*3/4\n"), "let k = 2 * 3 / 4\n");
     }
 
-    #[test]
-    fn parser_ast_verifies_declarations_types_limits_and_assign_ops() {
-        use ast::{ArrayDim, AssignOp, Item, LimitBound, Stmt, TypeArg, TypeExpr};
-        let src = r#"use "a\nb\tc\r\0\"d"
-export let pi = 3
-type Inter = A & B
-type CheckT = int check(v => v > 0, "pos")
-type LimI = int(-10, _)
-type LimF = float(-1.5, 2.5)
-type Arr = float[3, N]
-type Gen = Box<int, -4, -2.5, "EUR">
-fn id<T, N: int>(mut a: T, ...rest: int[]): T {
-    let mut x = 10
-    x -= 1
-    x *= 2
-    x /= 3
-    return a
-}
-"#;
-        let out = parse(src, "decls.prpl");
+    fn parse_ok(src: &str, file: &str) -> Program {
+        let out = parse(src, file);
         assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
-        assert!(
-            matches!(&out.program.items[0], Item::Use { path, .. } if path == "a\nb\tc\r\0\"d")
+        out.program
+    }
+
+    #[test]
+    fn parser_ast_verifies_declarations_and_types() {
+        use ast::{Item, Stmt, TypeExpr};
+        let prog = parse_ok(
+            "use \"a\\nb\\tc\\r\\0\\\"d\"\nexport let pi = 3\ntype Inter = A & B\ntype CheckT = int check(v => v > 0, \"pos\")\n",
+            "decls.prpl",
         );
-        assert!(
-            matches!(&out.program.items[1], Item::Export { item, .. } if matches!(item.as_ref(), Item::Stmt(Stmt::Let { .. })))
+        let Item::Use { path, .. } = &prog.items[0] else {
+            panic!("expected use");
+        };
+        assert_eq!(path, "a\nb\tc\r\0\"d");
+        let Item::Export { item, .. } = &prog.items[1] else {
+            panic!("expected export");
+        };
+        assert!(matches!(item.as_ref(), Item::Stmt(Stmt::Let { .. })));
+        let Item::TypeDecl(inter) = &prog.items[2] else {
+            panic!("expected type decl");
+        };
+        assert!(matches!(&inter.ty, TypeExpr::Intersection(v) if v.len() == 2));
+        let Item::TypeDecl(chk) = &prog.items[3] else {
+            panic!("expected type decl");
+        };
+        let TypeExpr::Check { param, message, .. } = &chk.ty else {
+            panic!("expected check");
+        };
+        assert_eq!((param.as_str(), message.as_str()), ("v", "pos"));
+    }
+
+    #[test]
+    fn parser_ast_verifies_limits_arrays_and_generics() {
+        use ast::{ArrayDim, Item, LimitBound, TypeArg, TypeExpr};
+        let prog = parse_ok(
+            "type LimI = int(-10, _)\ntype LimF = float(-1.5, 2.5)\ntype Arr = float[3, N]\ntype Gen = Box<int, -4, -2.5, \"EUR\">\n",
+            "decls2.prpl",
         );
-        assert!(
-            matches!(&out.program.items[2], Item::TypeDecl(t) if matches!(&t.ty, TypeExpr::Intersection(v) if v.len() == 2))
+        let ty_at = |i: usize| match &prog.items[i] {
+            Item::TypeDecl(t) => &t.ty,
+            _ => panic!("expected type decl at {i}"),
+        };
+        assert!(matches!(
+            ty_at(0),
+            TypeExpr::Limits {
+                lo: Some(LimitBound::Int(-10)),
+                hi: None,
+                ..
+            }
+        ));
+        let TypeExpr::Limits {
+            lo: Some(LimitBound::Float(v)),
+            ..
+        } = ty_at(1)
+        else {
+            panic!("expected float limit");
+        };
+        assert!((*v + 1.5).abs() < 1e-9);
+        assert!(matches!(
+            ty_at(2),
+            TypeExpr::Array { dims, .. }
+                if matches!(dims.as_slice(), [ArrayDim::Fixed(3), ArrayDim::Named(n)] if n == "N")
+        ));
+        let TypeExpr::Named { args, .. } = ty_at(3) else {
+            panic!("expected generic type");
+        };
+        assert!(matches!(
+            args.as_slice(),
+            [TypeArg::Type(_), TypeArg::Int(-4), TypeArg::Float(f), TypeArg::Text(s)]
+                if (*f + 2.5).abs() < 1e-9 && s == "EUR"
+        ));
+    }
+
+    #[test]
+    fn parser_ast_verifies_fn_params_and_assign_ops() {
+        use ast::{AssignOp, Item, Stmt};
+        let prog = parse_ok(
+            "fn id<T, N: int>(mut a: T, ...rest: int[]): T {\n    let mut x = 10\n    x -= 1\n    x *= 2\n    x /= 3\n    return a\n}\n",
+            "assign.prpl",
         );
-        assert!(
-            matches!(&out.program.items[3], Item::TypeDecl(t) if matches!(&t.ty, TypeExpr::Check { param, message, .. } if param == "v" && message == "pos"))
-        );
-        assert!(
-            matches!(&out.program.items[4], Item::TypeDecl(t) if matches!(&t.ty, TypeExpr::Limits { lo: Some(LimitBound::Int(-10)), hi: None, .. }))
-        );
-        assert!(
-            matches!(&out.program.items[5], Item::TypeDecl(t) if matches!(&t.ty, TypeExpr::Limits { lo: Some(LimitBound::Float(v)), .. } if (*v + 1.5).abs() < 1e-9))
-        );
-        assert!(
-            matches!(&out.program.items[6], Item::TypeDecl(t) if matches!(&t.ty, TypeExpr::Array { dims, .. } if matches!(dims.as_slice(), [ArrayDim::Fixed(3), ArrayDim::Named(n)] if n == "N")))
-        );
-        assert!(
-            matches!(&out.program.items[7], Item::TypeDecl(t) if matches!(&t.ty, TypeExpr::Named { args, .. } if matches!(args.as_slice(), [TypeArg::Type(_), TypeArg::Int(-4), TypeArg::Float(f), TypeArg::Text(s)] if (*f + 2.5).abs() < 1e-9 && s == "EUR")))
-        );
-        let Item::FnDecl(f) = &out.program.items[8] else {
+        let Item::FnDecl(f) = &prog.items[0] else {
             panic!("expected fn")
         };
         assert_eq!(f.tparams.len(), 2);
@@ -354,21 +393,13 @@ fn id<T, N: int>(mut a: T, ...rest: int[]): T {
     }
 
     #[test]
-    fn parser_ast_verifies_ops_and_interpolations() {
-        use ast::{BinOp, Expr, Item, Stmt, StrPart, UnaryOp};
-        let src = r#"fn exprs() {
-    let a = 1 != 2
-    let b = 1 - 2
-    let c = 2 * 3 / 4 % 5
-    let d = !true
-    let e = null
-    let s = "a\nb\tc\r\0\" { { k: 1 }.k } end"
-    let empty = ""
-}
-"#;
-        let out = parse(src, "ops.prpl");
-        assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
-        let Item::FnDecl(f) = &out.program.items[0] else {
+    fn parser_ast_verifies_ops_and_null() {
+        use ast::{BinOp, Expr, Item, Stmt, UnaryOp};
+        let prog = parse_ok(
+            "fn exprs() {\n    let a = 1 != 2\n    let b = 1 - 2\n    let c = 2 * 3 / 4 % 5\n    let d = !true\n    let e = null\n}\n",
+            "ops.prpl",
+        );
+        let Item::FnDecl(f) = &prog.items[0] else {
             panic!("expected fn")
         };
         let val = |i: usize| match &f.body.stmts[i] {
@@ -377,12 +408,23 @@ fn id<T, N: int>(mut a: T, ...rest: int[]): T {
         };
         assert!(matches!(val(0), Expr::Binary { op: BinOp::Ne, .. }));
         assert!(matches!(val(1), Expr::Binary { op: BinOp::Sub, .. }));
-        assert!(matches!(
-            val(2),
-            Expr::Binary { op: BinOp::Rem, left, .. }
-                if matches!(left.as_ref(), Expr::Binary { op: BinOp::Div, left: l2, .. }
-                    if matches!(l2.as_ref(), Expr::Binary { op: BinOp::Mul, .. }))
-        ));
+        let Expr::Binary {
+            op: BinOp::Rem,
+            left,
+            ..
+        } = val(2)
+        else {
+            panic!("expected rem");
+        };
+        let Expr::Binary {
+            op: BinOp::Div,
+            left: l2,
+            ..
+        } = left.as_ref()
+        else {
+            panic!("expected div");
+        };
+        assert!(matches!(l2.as_ref(), Expr::Binary { op: BinOp::Mul, .. }));
         assert!(matches!(
             val(3),
             Expr::Unary {
@@ -391,14 +433,33 @@ fn id<T, N: int>(mut a: T, ...rest: int[]): T {
             }
         ));
         assert!(matches!(val(4), Expr::Null { .. }));
+    }
+
+    #[test]
+    fn parser_ast_verifies_string_interpolations() {
+        use ast::{Expr, Item, Stmt, StrPart};
+        let src = r#"fn exprs() {
+    let s = "a\nb\tc\r\0\" { { k: 1 }.k } end"
+    let empty = ""
+}
+"#;
+        let out = parse(src, "interp.prpl");
+        assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
+        let Item::FnDecl(f) = &out.program.items[0] else {
+            panic!("expected fn")
+        };
+        let val = |i: usize| match &f.body.stmts[i] {
+            Stmt::Let { value, .. } => value,
+            _ => panic!("expected let at {i}"),
+        };
         assert!(matches!(
-            val(5),
+            val(0),
             Expr::Str { parts, .. }
                 if matches!(parts.as_slice(), [StrPart::Literal(a), StrPart::Interp(_), StrPart::Literal(b)]
                     if a == "a\nb\tc\r\0\" " && b == " end")
         ));
         assert!(matches!(
-            val(6),
+            val(1),
             Expr::Str { parts, .. }
                 if matches!(parts.as_slice(), [StrPart::Literal(s)] if s.is_empty())
         ));
@@ -520,7 +581,7 @@ fn id<T, N: int>(mut a: T, ...rest: int[]): T {
     }
 
     #[test]
-    fn task_17_1_and_17_2_syntax_and_formatter_typography() {
+    fn task_17_1_raw_strings_and_slices() {
         // Pure raw backtick strings: zero escapes, zero interpolation
         let raw_src = "let r = `C:\\tmp\\{x}\\n\"ok\"`\n";
         let raw_out = parse(raw_src, "raw.prpl");
@@ -555,19 +616,26 @@ let r = mem.limit(14<MB>) {
 ";
         let ok_out = parse(ok_src, "ok.prpl");
         assert!(ok_out.diags.is_empty(), "diags: {:?}", ok_out.diags);
+    }
 
+    #[test]
+    fn task_17_2_formatter_typography() {
         // Input-independent `Page<T>`, `9.81<m/s^2>`, slice `:`, `..=`, single-arg lambda,
         // continuation lines (`.method()`, `or`), and top-level blank lines.
         let messy = "fn a(): Page <T> {\nlet g = 9.81 <m / s ^ 2>\nlet s = xs[1 : 3]\nlet t = xs[1 ..= 2]\nlet ys = xs.map((x) => x * 2)\n.filter((x) => x > 1)\nlet z = load()\nor return\nreturn ys\n}\nfn b(): int {\nreturn 1\n}\n";
         let fmt1 = format_source(messy);
-        assert!(fmt1.contains("fn a(): Page<T> {"), "got:\n{fmt1}");
-        assert!(fmt1.contains("let g = 9.81<m/s^2>"), "got:\n{fmt1}");
-        assert!(fmt1.contains("let s = xs[1:3]"), "got:\n{fmt1}");
-        assert!(fmt1.contains("let t = xs[1..=2]"), "got:\n{fmt1}");
-        assert!(fmt1.contains("let ys = xs.map(x => x * 2)"), "got:\n{fmt1}");
-        assert!(fmt1.contains("        .filter(x => x > 1)"), "got:\n{fmt1}");
-        assert!(fmt1.contains("        or return"), "got:\n{fmt1}");
-        assert!(fmt1.contains("}\n\nfn b(): int {"), "got:\n{fmt1}");
+        for expected in [
+            "fn a(): Page<T> {",
+            "let g = 9.81<m/s^2>",
+            "let s = xs[1:3]",
+            "let t = xs[1..=2]",
+            "let ys = xs.map(x => x * 2)",
+            "        .filter(x => x > 1)",
+            "        or return",
+            "}\n\nfn b(): int {",
+        ] {
+            assert!(fmt1.contains(expected), "missing `{expected}` in:\n{fmt1}");
+        }
         assert_eq!(format_source(&fmt1), fmt1, "formatter must be idempotent");
     }
 

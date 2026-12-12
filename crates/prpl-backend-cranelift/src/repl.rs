@@ -54,81 +54,81 @@ impl ScannerState {
         *self = Self::default();
     }
 
+    fn step_in_active_mode(&mut self, bytes: &[u8], i: usize, in_dq: &mut bool) -> Option<usize> {
+        let b = bytes[i];
+        if self.in_block_comment {
+            if b == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                self.in_block_comment = false;
+                return Some(i + 2);
+            }
+            return Some(i + 1);
+        }
+        if self.in_triple_str {
+            if bytes.get(i..i + 3) == Some(b"\"\"\"") {
+                self.in_triple_str = false;
+                return Some(i + 3);
+            }
+            return Some(i + 1);
+        }
+        if self.in_backtick_str {
+            if b == b'`' {
+                self.in_backtick_str = false;
+            }
+            return Some(i + 1);
+        }
+        if *in_dq {
+            if b == b'\\' && i + 1 < bytes.len() {
+                return Some(i + 2);
+            }
+            if b == b'"' {
+                *in_dq = false;
+            }
+            return Some(i + 1);
+        }
+        None
+    }
+
+    fn update_delimiter_depth(&mut self, b: u8) {
+        match b {
+            b'{' => self.brace_depth += 1,
+            b'}' => self.brace_depth = (self.brace_depth - 1).max(0),
+            b'(' => self.paren_depth += 1,
+            b')' => self.paren_depth = (self.paren_depth - 1).max(0),
+            b'[' => self.bracket_depth += 1,
+            b']' => self.bracket_depth = (self.bracket_depth - 1).max(0),
+            _ => {}
+        }
+    }
+
     fn feed_line(&mut self, raw: &str) {
         let bytes = raw.as_bytes();
         let mut i = 0;
         let mut in_dq = false;
         while i < bytes.len() {
+            if let Some(next_i) = self.step_in_active_mode(bytes, i, &mut in_dq) {
+                i = next_i;
+                continue;
+            }
             let b = bytes[i];
-            if self.in_block_comment {
-                if b == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
-                    self.in_block_comment = false;
-                    i += 2;
-                } else {
-                    i += 1;
-                }
-                continue;
-            }
-            if self.in_triple_str {
-                if i + 2 < bytes.len() && &bytes[i..i + 3] == b"\"\"\"" {
-                    self.in_triple_str = false;
-                    i += 3;
-                } else {
-                    i += 1;
-                }
-                continue;
-            }
-            if self.in_backtick_str {
-                if b == b'`' {
-                    self.in_backtick_str = false;
-                }
-                i += 1;
-                continue;
-            }
-            if in_dq {
-                if b == b'\\' && i + 1 < bytes.len() {
-                    i += 2;
-                    continue;
-                }
-                if b == b'"' {
-                    in_dq = false;
-                }
-                i += 1;
-                continue;
-            }
-            if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
                 break;
             }
-            if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
                 self.in_block_comment = true;
                 i += 2;
-                continue;
-            }
-            if i + 2 < bytes.len() && &bytes[i..i + 3] == b"\"\"\"" {
+            } else if bytes.get(i..i + 3) == Some(b"\"\"\"") {
                 self.in_triple_str = true;
                 i += 3;
-                continue;
-            }
-            if b == b'"' {
+            } else if b == b'"' {
                 in_dq = true;
                 i += 1;
-                continue;
-            }
-            if b == b'`' {
+            } else if b == b'`' {
                 self.in_backtick_str = true;
                 i += 1;
-                continue;
+            } else {
+                self.update_delimiter_depth(b);
+                i += 1;
             }
-            match b {
-                b'{' => self.brace_depth += 1,
-                b'}' => self.brace_depth = (self.brace_depth - 1).max(0),
-                b'(' => self.paren_depth += 1,
-                b')' => self.paren_depth = (self.paren_depth - 1).max(0),
-                b'[' => self.bracket_depth += 1,
-                b']' => self.bracket_depth = (self.bracket_depth - 1).max(0),
-                _ => {}
-            }
-            i += 1;
         }
     }
 }

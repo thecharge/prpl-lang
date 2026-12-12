@@ -251,8 +251,10 @@ fn calc(a: int, b: int): int {
     let otlp = tracer.to_otlp_json();
     assert!(otlp.contains("resourceSpans"));
     assert!(otlp.contains("prpl.pir.lower"));
+}
 
-    // Cover schemata traversal over loops, calls, unary, and all operator pairs
+#[test]
+fn mutant_schemata_rich_traversal_and_operator_pairs() {
     let rich = "
 fn rich(n: int): int {
     let mut s = 0
@@ -273,14 +275,19 @@ fn rich(n: int): int {
     let rpir = lower_program(&rp.program, &rc);
     let rplan = instrument_mutant_schemata(&rpir);
     assert!(rplan.mutants.len() >= 4);
-    assert_eq!(mutant_binop_pair(BinOp::Sub), Some(("-", "+")));
-    assert_eq!(mutant_binop_pair(BinOp::Mul), Some(("*", "/")));
-    assert_eq!(mutant_binop_pair(BinOp::Ne), Some(("!=", "==")));
-    assert_eq!(mutant_binop_pair(BinOp::Lt), Some(("<", "<=")));
-    assert_eq!(mutant_binop_pair(BinOp::Le), Some(("<=", "<")));
-    assert_eq!(mutant_binop_pair(BinOp::Gt), Some((">", ">=")));
-    assert_eq!(mutant_binop_pair(BinOp::Ge), Some((">=", ">")));
-    assert_eq!(mutant_binop_pair(BinOp::And), None);
+    let pairs = [
+        (BinOp::Sub, Some(("-", "+"))),
+        (BinOp::Mul, Some(("*", "/"))),
+        (BinOp::Ne, Some(("!=", "=="))),
+        (BinOp::Lt, Some(("<", "<="))),
+        (BinOp::Le, Some(("<=", "<"))),
+        (BinOp::Gt, Some((">", ">="))),
+        (BinOp::Ge, Some((">=", ">"))),
+        (BinOp::And, None),
+    ];
+    for (op, expected) in pairs {
+        assert_eq!(mutant_binop_pair(op), expected);
+    }
 }
 
 #[test]

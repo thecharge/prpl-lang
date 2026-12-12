@@ -38,6 +38,12 @@ pub(crate) struct ReturnState {
     pub value: Option<SymVal>,
 }
 
+struct ExecFrame<'a> {
+    env: &'a mut BTreeMap<String, SymVal>,
+    pc: &'a str,
+    ret: &'a mut ReturnState,
+}
+
 /// Mutable lowering context for one `PirProve` obligation.
 pub(crate) struct SmtCtx<'a> {
     pub pir: &'a PirModule,
@@ -231,7 +237,7 @@ impl<'a> SmtCtx<'a> {
                 start,
                 end,
                 body,
-            } => self.exec_for_range(var, start, end, body, env, pc, ret),
+            } => self.exec_for_range(var, (start, end), body, &mut ExecFrame { env, pc, ret }),
             PirStmt::While { cond, body } => self.exec_while(cond, body, env, pc, ret),
             PirStmt::Return(opt) => self.exec_return(opt.as_ref(), env, pc, ret),
             PirStmt::Assert { cond, .. } => {
@@ -364,19 +370,15 @@ impl<'a> SmtCtx<'a> {
         *ret = merge_return_state(self, &c, &then_ret, &else_ret);
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn exec_for_range(
         &mut self,
         var: &str,
-        start: &PirExpr,
-        end: &PirExpr,
+        (start, end): (&PirExpr, &PirExpr),
         body: &[PirStmt],
-        env: &mut BTreeMap<String, SymVal>,
-        pc: &str,
-        ret: &mut ReturnState,
+        frame: &mut ExecFrame<'_>,
     ) {
-        let s_val = eval_expr(self, start, env, pc);
-        let e_val = eval_expr(self, end, env, pc);
+        let s_val = eval_expr(self, start, frame.env, frame.pc);
+        let e_val = eval_expr(self, end, frame.env, frame.pc);
         if let (
             SymVal::Bv64 {
                 const_val: Some(s), ..
@@ -391,7 +393,7 @@ impl<'a> SmtCtx<'a> {
                 .min(self.unroll_bound);
             for step in 0..count {
                 let cur = s + i64::try_from(step).unwrap_or(0);
-                env.insert(
+                frame.env.insert(
                     var.to_owned(),
                     SymVal::Bv64 {
                         term: bv64_lit(cur),
@@ -399,23 +401,19 @@ impl<'a> SmtCtx<'a> {
                         const_val: Some(cur),
                     },
                 );
-                self.exec_stmts(body, env, pc, ret);
+                self.exec_stmts(body, frame.env, frame.pc, frame.ret);
             }
             return;
         }
-        self.exec_symbolic_for_range(var, &s_val, &e_val, body, env, pc, ret);
+        self.exec_symbolic_for_range(var, (&s_val, &e_val), body, frame);
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn exec_symbolic_for_range(
         &mut self,
         var: &str,
-        s_val: &SymVal,
-        e_val: &SymVal,
+        (s_val, e_val): (&SymVal, &SymVal),
         body: &[PirStmt],
-        env: &mut BTreeMap<String, SymVal>,
-        pc: &str,
-        ret: &mut ReturnState,
+        frame: &mut ExecFrame<'_>,
     ) {
         let (SymVal::Bv64 { term: s_term, .. }, SymVal::Bv64 { term: e_term, .. }) = (s_val, e_val)
         else {
@@ -428,9 +426,9 @@ impl<'a> SmtCtx<'a> {
                 &format!("(bvadd {s_term} {offset})"),
             );
             let in_bounds = self.def_tmp(SmtSort::Bool, &format!("(bvslt {cur_term} {e_term})"));
-            let step_pc = smt_and(pc, &in_bounds);
+            let step_pc = smt_and(frame.pc, &in_bounds);
 
-            let mut step_env = env.clone();
+            let mut step_env = frame.env.clone();
             step_env.insert(
                 var.to_owned(),
                 SymVal::Bv64 {
@@ -439,17 +437,17 @@ impl<'a> SmtCtx<'a> {
                     const_val: None,
                 },
             );
-            let mut step_ret = ret.clone();
+            let mut step_ret = frame.ret.clone();
             self.exec_stmts(body, &mut step_env, &step_pc, &mut step_ret);
 
-            let keys: Vec<String> = env.keys().cloned().collect();
+            let keys: Vec<String> = frame.env.keys().cloned().collect();
             for k in keys {
-                if let (Some(nv), Some(ov)) = (step_env.get(&k), env.get(&k)) {
+                if let (Some(nv), Some(ov)) = (step_env.get(&k), frame.env.get(&k)) {
                     let merged = merge_sym_val(self, &in_bounds, nv, ov);
-                    env.insert(k, merged);
+                    frame.env.insert(k, merged);
                 }
             }
-            *ret = merge_return_state(self, &in_bounds, &step_ret, ret);
+            *frame.ret = merge_return_state(self, &in_bounds, &step_ret, frame.ret);
         }
     }
 

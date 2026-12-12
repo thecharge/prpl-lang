@@ -19,7 +19,7 @@ fn check_codes(src: &str) -> Vec<String> {
 }
 
 #[test]
-fn core_checker_verifies_record_metadata_types_and_exact_isolated_errors() {
+fn core_checker_verifies_record_metadata_and_fn_signatures() {
     let schema_src = r#"type Rec = {
     a: int(1, 9) = 5
     b: text = "hi"
@@ -57,7 +57,10 @@ fn take(r: Rec): int {
         vec![Ty::Record("Rec".to_owned())]
     );
     assert_eq!(res.functions["take"].ret, Ty::Int);
+}
 
+#[test]
+fn core_checker_verifies_exact_isolated_errors() {
     // Exact isolated diagnostics.
     assert!(check_codes("fn ok(x: int): int {\n    if x > 0 {\n        return 1\n    } else {\n        return 2\n    }\n}\n").is_empty());
     assert_eq!(
@@ -183,64 +186,81 @@ fn compliance_enforces_exact_line_complexity_and_nesting_thresholds() {
     );
 }
 
-#[test]
-fn compliance_isolates_gpu_idempotent_and_taint_propagation_paths() {
+fn compliance_codes(src: &str) -> Vec<String> {
     let cfg = ComplianceConfig::default();
-    let run = |s: &str| {
-        check_compliance_and_security(&parse(s, "g.prpl").program, &cfg, "g.prpl")
-            .1
-            .into_iter()
-            .map(|d| d.code)
-            .collect::<Vec<_>>()
-    };
+    check_compliance_and_security(&parse(src, "g.prpl").program, &cfg, "g.prpl")
+        .1
+        .into_iter()
+        .map(|d| d.code)
+        .collect()
+}
 
+#[test]
+fn compliance_isolates_gpu_and_idempotent_rules() {
     // Pure @gpu and @idempotent @retry pass cleanly.
-    assert!(run("@gpu\nfn ok(x: int): int { return x + 1 }\n").is_empty());
-    assert!(run("@idempotent\n@retry(3)\nfn ok() { print(\"a\") }\n").is_empty());
-    assert_eq!(run("@retry(3)\nfn bad() { print(\"a\") }\n"), vec!["E021"]);
+    assert!(compliance_codes("@gpu\nfn ok(x: int): int { return x + 1 }\n").is_empty());
+    assert!(compliance_codes("@idempotent\n@retry(3)\nfn ok() { print(\"a\") }\n").is_empty());
+    assert_eq!(
+        compliance_codes("@retry(3)\nfn bad() { print(\"a\") }\n"),
+        vec!["E021"]
+    );
 
     // Isolated @gpu violations.
-    assert_eq!(run("@gpu\nfn g(): yield int { yield 1 }\n"), vec!["E022"]);
-    assert_eq!(run("@gpu\nfn g() { let a = [1] }\n"), vec!["E022"]);
     assert_eq!(
-        run("@gpu\nfn g(x: int): int { return g(x) }\n"),
+        compliance_codes("@gpu\nfn g(): yield int { yield 1 }\n"),
         vec!["E022"]
     );
     assert_eq!(
-        run("@gpu\nfn g(mut x: int) { x = print(x) }\n"),
+        compliance_codes("@gpu\nfn g() { let a = [1] }\n"),
         vec!["E022"]
     );
     assert_eq!(
-        run("@gpu\nfn g(a: int): int { return a + print(a) }\n"),
+        compliance_codes("@gpu\nfn g(x: int): int { return g(x) }\n"),
         vec!["E022"]
     );
+    assert_eq!(
+        compliance_codes("@gpu\nfn g(mut x: int) { x = print(x) }\n"),
+        vec!["E022"]
+    );
+    assert_eq!(
+        compliance_codes("@gpu\nfn g(a: int): int { return a + print(a) }\n"),
+        vec!["E022"]
+    );
+}
 
+#[test]
+fn compliance_isolates_taint_propagation_paths() {
     // Isolated taint paths: top-level, export fn, test block, assign, if, string interp, binary concat.
-    assert_eq!(run("let r = read(\"x\")\ndb.query(r)\n"), vec!["E016"]);
     assert_eq!(
-        run("export fn f() {\n    let r = read(\"x\")\n    db.query(r)\n}\n"),
+        compliance_codes("let r = read(\"x\")\ndb.query(r)\n"),
         vec!["E016"]
     );
     assert_eq!(
-        run("test \"t\" {\n    let r = read(\"x\")\n    db.query(r)\n}\n"),
+        compliance_codes("export fn f() {\n    let r = read(\"x\")\n    db.query(r)\n}\n"),
         vec!["E016"]
     );
     assert_eq!(
-        run("fn f() {\n    let mut q = \"ok\"\n    q = read(\"x\")\n    db.query(q)\n}\n"),
+        compliance_codes("test \"t\" {\n    let r = read(\"x\")\n    db.query(r)\n}\n"),
         vec!["E016"]
     );
     assert_eq!(
-        run(
+        compliance_codes(
+            "fn f() {\n    let mut q = \"ok\"\n    q = read(\"x\")\n    db.query(q)\n}\n"
+        ),
+        vec!["E016"]
+    );
+    assert_eq!(
+        compliance_codes(
             "fn f(b: bool) {\n    let mut q = \"ok\"\n    if b { q = read(\"x\") }\n    db.query(q)\n}\n"
         ),
         vec!["E016"]
     );
     assert_eq!(
-        run("fn f() {\n    let r = read(\"x\")\n    db.query(\"SELECT {r}\")\n}\n"),
+        compliance_codes("fn f() {\n    let r = read(\"x\")\n    db.query(\"SELECT {r}\")\n}\n"),
         vec!["E016"]
     );
     assert_eq!(
-        run("fn f() {\n    let r = read(\"x\")\n    db.query(\"SELECT \" + r)\n}\n"),
+        compliance_codes("fn f() {\n    let r = read(\"x\")\n    db.query(\"SELECT \" + r)\n}\n"),
         vec!["E016"]
     );
 }

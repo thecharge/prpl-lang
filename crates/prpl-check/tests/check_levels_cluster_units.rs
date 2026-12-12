@@ -9,7 +9,7 @@ use prpl_check::{
 use prpl_syntax::parse;
 
 #[test]
-fn cluster_toml_validates_all_valid_and_invalid_settings() {
+fn cluster_toml_validates_valid_settings_and_budgets() {
     let valid = r#"
 [memory]
 backend = "slab"
@@ -40,7 +40,10 @@ transport = "quic"
     assert_eq!(parse_budget_bytes("1GB"), Some(1024 * 1024 * 1024));
     assert_eq!(parse_budget_bytes("0MB"), None);
     assert_eq!(parse_budget_bytes("512TB"), None);
+}
 
+#[test]
+fn cluster_toml_validates_defaults_and_rejects_invalid_settings() {
     // Defaults pass cleanly.
     let def = ClusterConfig::default();
     assert_eq!(def.memory.backend, "auto");
@@ -127,7 +130,7 @@ extern fn c_abs(x: int): int
 }
 
 #[test]
-fn physical_unit_algebra_and_static_array_broadcasting() {
+fn physical_unit_algebra_canonicalizes_and_cancels() {
     let m = UnitDim::parse("m").unwrap();
     let s = UnitDim::parse("s").unwrap();
     let mps = m.div(&s);
@@ -146,7 +149,10 @@ fn physical_unit_algebra_and_static_array_broadcasting() {
     assert!(m.pow(0).is_dimensionless());
     assert!(UnitDim::parse("m^bad").is_err());
     assert!(UnitDim::parse("123").is_err());
+}
 
+#[test]
+fn static_array_broadcasting_and_matmul_shapes() {
     // Array shapes & NumPy right-aligned broadcasting.
     let a = ArrayShape {
         dims: vec![ShapeDim::Fixed(3), ShapeDim::Fixed(1)],

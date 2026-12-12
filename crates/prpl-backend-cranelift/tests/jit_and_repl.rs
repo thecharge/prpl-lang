@@ -214,7 +214,7 @@ fn task_11_4_all_58_conformance_cases_match_vm_on_cranelift_tier_up() {
 }
 
 #[test]
-fn interactive_repl_supports_multiline_tier_up_and_cli_pipe() {
+fn interactive_repl_supports_multiline_and_tier_up() {
     let mut repl = ReplSession::default();
     assert_eq!(
         repl.eval_line("let x = 20").expect("let"),
@@ -232,8 +232,10 @@ fn interactive_repl_supports_multiline_tier_up_and_cli_pipe() {
         Some("42".to_owned())
     );
     let stats = repl.eval_line(":stats").expect("stats").unwrap();
-    assert!(stats.contains("history=2"), "{stats}");
-    assert!(stats.contains("add1"), "{stats}");
+    assert!(
+        stats.contains("history=2") && stats.contains("add1"),
+        "{stats}"
+    );
     let clif = repl.eval_line(":clif add1").expect("clif").unwrap();
     assert!(clif.contains("sadd_overflow"), "{clif}");
     assert!(
@@ -248,7 +250,11 @@ fn interactive_repl_supports_multiline_tier_up_and_cli_pipe() {
             .unwrap()
             .contains("cleared")
     );
+}
 
+#[test]
+fn interactive_repl_enforces_soundness_and_cli_pipe() {
+    let mut repl = ReplSession::default();
     // Soundness checks (`E005`) and `use` declarations must work inside REPL.
     let bad_err = repl
         .eval_line("let bad: int = \"not_an_int\"")
@@ -290,7 +296,7 @@ fn interactive_repl_supports_multiline_tier_up_and_cli_pipe() {
 }
 
 #[test]
-fn repl_ignores_brackets_in_strings_and_comments_and_never_replays_side_effects() {
+fn repl_ignores_brackets_in_strings_and_comments_and_tracks_multiline_lists() {
     let mut repl = ReplSession::default();
     // Braces/brackets inside strings and comments must NOT enter multiline mode
     assert_eq!(
@@ -325,7 +331,11 @@ fn repl_ignores_brackets_in_strings_and_comments_and_never_replays_side_effects(
         repl.eval_line("xs[1]").expect("index xs"),
         Some("20".to_owned())
     );
+}
 
+#[test]
+fn repl_never_replays_side_effects_and_persists_mutations() {
+    let mut repl = ReplSession::default();
     // Side effects in `let` initializers must execute ONCE and NEVER replay on later lines
     assert_eq!(repl.eval_line("fn init_once(): int {").expect("fn1"), None);
     assert_eq!(repl.eval_line("    print(\"BOOT\")").expect("fn2"), None);

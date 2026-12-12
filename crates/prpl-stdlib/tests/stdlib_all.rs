@@ -47,7 +47,7 @@ fn all_builtins_and_22_std_modules_are_registered_with_target_and_taint_metadata
 }
 
 #[test]
-fn numeric_string_reduction_and_matmul_builtins_behave_deterministically() {
+fn numeric_and_string_builtins_behave_deterministically() {
     assert_eq!(checked_div_i64(7, 2), Ok(3));
     assert_eq!(checked_div_i64(-7, 2), Ok(-3));
     assert_eq!(checked_div_i64(1, 0), Err("F004"));
@@ -64,7 +64,10 @@ fn numeric_string_reduction_and_matmul_builtins_behave_deterministically() {
     assert_eq!(utf8_byte_len("café"), 5);
     assert_eq!(text::slice_chars("café", 1, 4), "afé");
     assert_eq!(text::slice_chars("café", 3, 1), "");
+}
 
+#[test]
+fn reduction_sort_and_matmul_builtins_behave_deterministically() {
     // Fixed 4,096-element tree sum across multiple chunks.
     let big = vec![0.25_f64; 10_000];
     assert!((tree_sum_f64(&big) - 2500.0).abs() < 1e-9);
@@ -83,7 +86,7 @@ fn numeric_string_reduction_and_matmul_builtins_behave_deterministically() {
 }
 
 #[test]
-fn pure_std_modules_bits_map_set_buf_csv_json_stats_html_queue_meta_once() {
+fn pure_std_bits_module_wrapping_and_bitwise_ops() {
     assert_eq!(bits::wrap_add(i64::MAX, 1), i64::MIN);
     assert_eq!(bits::wrap_sub(i64::MIN, 1), i64::MAX);
     assert_eq!(bits::wrap_mul(i64::MAX, 2), -2);
@@ -94,6 +97,10 @@ fn pure_std_modules_bits_map_set_buf_csv_json_stats_html_queue_meta_once() {
     assert_eq!(bits::or(0b1100, 0b1010), 0b1110);
     assert_eq!(bits::xor(0b1100, 0b1010), 0b0110);
     assert_eq!(bits::not(0), u64::MAX);
+}
+
+#[test]
+fn pure_std_bits_shifts_and_text_helpers() {
     assert_eq!(bits::shl(1, 4), 16);
     assert_eq!(bits::shr(16, 4), 1);
     assert_eq!(bits::rotl(1, 63), 1 << 63);
@@ -106,7 +113,10 @@ fn pure_std_modules_bits_map_set_buf_csv_json_stats_html_queue_meta_once() {
     assert_eq!(text::join(&["a".to_owned(), "b".to_owned()], "-"), "a-b");
     assert_eq!(text::trim("  hi \n"), "hi");
     assert_eq!(text::replace("foo bar", "bar", "baz"), "foo baz");
+}
 
+#[test]
+fn pure_std_ordered_map_and_ordered_set() {
     let mut m = OrderedMap::new();
     m.insert("b", 2);
     m.insert("a", 1);
@@ -128,7 +138,10 @@ fn pure_std_modules_bits_map_set_buf_csv_json_stats_html_queue_meta_once() {
     assert_eq!(s1.intersection(&s2).as_slice(), &["y"]);
     assert!(s1.remove(&"x"));
     assert!(!s1.remove(&"missing"));
+}
 
+#[test]
+fn pure_std_buf_and_byte_buf() {
     let mut buf = Buf::new();
     buf.push(1);
     buf.extend_from([2, 3]);
@@ -147,7 +160,7 @@ fn pure_std_modules_bits_map_set_buf_csv_json_stats_html_queue_meta_once() {
 }
 
 #[test]
-fn pure_csv_json_stats_html_queue_meta_and_once_modules() {
+fn pure_csv_json_stats_and_html_modules() {
     let rows = csv::parse_csv("name,note\nAda,\"hi, \"\"world\"\"\"\n");
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["note"], "hi, \"world\"");
@@ -167,7 +180,10 @@ fn pure_csv_json_stats_html_queue_meta_and_once_modules() {
         html::escape("<a href=\"x\" & 'y'>"),
         "&lt;a href=&quot;x&quot; &amp; &#x27;y&#x27;&gt;"
     );
+}
 
+#[test]
+fn pure_queue_meta_and_once_modules() {
     let mut ring = RingBuf::new(2);
     ring.push(10);
     ring.push(20);

@@ -71,13 +71,23 @@ pub fn check_memory_boundaries(
         let protected = limit_protected_fns.contains(name.as_str())
             && !top_unprotected_calls.contains(name.as_str());
         let mut outer_muts = BTreeSet::new();
-        ctx.check_block(&fd.body, name, protected, false, &mut outer_muts);
+        let scope = WalkScope {
+            fn_name: name,
+            inside_limit: protected,
+            inside_loop: false,
+        };
+        ctx.check_block(&fd.body, scope, &mut outer_muts);
     }
 
     let mut top_muts = BTreeSet::new();
+    let main_scope = WalkScope {
+        fn_name: "<main>",
+        inside_limit: false,
+        inside_loop: false,
+    };
     for item in &program.items {
         if let Item::Stmt(s) = item {
-            ctx.check_stmt(s, "<main>", false, false, &mut top_muts);
+            ctx.check_stmt(s, main_scope, &mut top_muts);
         }
     }
 
@@ -295,6 +305,29 @@ fn find_recursive_functions(graph: &BTreeMap<String, BTreeSet<String>>) -> BTree
     rec
 }
 
+#[derive(Clone, Copy)]
+struct WalkScope<'a> {
+    fn_name: &'a str,
+    inside_limit: bool,
+    inside_loop: bool,
+}
+
+impl WalkScope<'_> {
+    fn in_loop(self) -> Self {
+        Self {
+            inside_loop: true,
+            ..self
+        }
+    }
+
+    fn in_limit(self) -> Self {
+        Self {
+            inside_limit: true,
+            ..self
+        }
+    }
+}
+
 struct MemWalkCtx<'a> {
     recursive: &'a BTreeSet<String>,
     zero_storage: bool,
@@ -307,24 +340,15 @@ impl MemWalkCtx<'_> {
     fn check_block(
         &mut self,
         block: &Block,
-        fn_name: &str,
-        inside_limit: bool,
-        inside_loop: bool,
+        scope: WalkScope<'_>,
         outer_muts: &mut BTreeSet<String>,
     ) {
         for stmt in &block.stmts {
-            self.check_stmt(stmt, fn_name, inside_limit, inside_loop, outer_muts);
+            self.check_stmt(stmt, scope, outer_muts);
         }
     }
 
-    fn check_stmt(
-        &mut self,
-        stmt: &Stmt,
-        fn_name: &str,
-        inside_limit: bool,
-        inside_loop: bool,
-        outer_muts: &mut BTreeSet<String>,
-    ) {
+    fn check_stmt(&mut self, stmt: &Stmt, scope: WalkScope<'_>, outer_muts: &mut BTreeSet<String>) {
         match stmt {
             Stmt::Let {
                 is_mut,
@@ -336,12 +360,12 @@ impl MemWalkCtx<'_> {
             } => {
                 check_board_and_ring_decl(ty.as_ref(), value, *line, self.file, self.diags);
                 if *is_mut
-                    && !inside_loop
+                    && !scope.inside_loop
                     && let Pattern::Ident(name) = pat
                 {
                     outer_muts.insert(name.clone());
                 }
-                self.check_expr(value, fn_name, inside_limit, inside_loop, outer_muts);
+                self.check_expr(value, scope, outer_muts);
             }
             Stmt::Assign {
                 target,
@@ -349,7 +373,7 @@ impl MemWalkCtx<'_> {
                 line,
                 ..
             } => {
-                if inside_loop
+                if scope.inside_loop
                     && let Expr::Ident { name, .. } = target
                     && outer_muts.contains(name)
                     && matches!(value, Expr::List { .. })
@@ -363,14 +387,14 @@ impl MemWalkCtx<'_> {
                         "Use Ring<T> or Buf<T> for bounded loop accumulation.",
                     ));
                 }
-                self.check_expr(value, fn_name, inside_limit, inside_loop, outer_muts);
+                self.check_expr(value, scope, outer_muts);
             }
             Stmt::Yield { value, line } => {
-                if self.zero_storage && !inside_limit && !inside_loop {
+                if self.zero_storage && !scope.inside_limit && !scope.inside_loop {
                     self.diags
-                        .push(e046(self.file, *line, fn_name, "yield generator"));
+                        .push(e046(self.file, *line, scope.fn_name, "yield generator"));
                 }
-                self.check_expr(value, fn_name, inside_limit, inside_loop, outer_muts);
+                self.check_expr(value, scope, outer_muts);
             }
             Stmt::If {
                 cond,
@@ -378,15 +402,15 @@ impl MemWalkCtx<'_> {
                 else_branch,
                 ..
             } => {
-                self.check_expr(cond, fn_name, inside_limit, inside_loop, outer_muts);
-                self.check_block(then_block, fn_name, inside_limit, inside_loop, outer_muts);
+                self.check_expr(cond, scope, outer_muts);
+                self.check_block(then_block, scope, outer_muts);
                 if let Some(eb) = else_branch {
                     match eb {
                         ElseBranch::Block(b) => {
-                            self.check_block(b, fn_name, inside_limit, inside_loop, outer_muts);
+                            self.check_block(b, scope, outer_muts);
                         }
                         ElseBranch::ElseIf(inner) => {
-                            self.check_stmt(inner, fn_name, inside_limit, inside_loop, outer_muts);
+                            self.check_stmt(inner, scope, outer_muts);
                         }
                     }
                 }
@@ -395,93 +419,79 @@ impl MemWalkCtx<'_> {
             | Stmt::Defer { expr, .. }
             | Stmt::Return {
                 value: Some(expr), ..
-            } => self.check_expr(expr, fn_name, inside_limit, inside_loop, outer_muts),
+            } => self.check_expr(expr, scope, outer_muts),
             _ => {}
         }
     }
 
-    fn check_expr(
-        &mut self,
-        expr: &Expr,
-        fn_name: &str,
-        inside_limit: bool,
-        inside_loop: bool,
-        outer_muts: &mut BTreeSet<String>,
-    ) {
+    fn check_expr(&mut self, expr: &Expr, scope: WalkScope<'_>, outer_muts: &mut BTreeSet<String>) {
         match expr {
             Expr::Call { callee, args, line } => {
-                self.check_call(
-                    callee,
-                    args,
-                    *line,
-                    fn_name,
-                    inside_limit,
-                    inside_loop,
-                    outer_muts,
-                );
+                self.check_call(callee, args, *line, scope, outer_muts);
             }
             Expr::For { kind, body, line } => {
                 if let ForKind::Each { cap: Some(_), .. } = kind
                     && self.zero_storage
-                    && !inside_limit
+                    && !scope.inside_limit
                 {
-                    self.diags.push(e046(self.file, *line, fn_name, "cap loop"));
+                    self.diags
+                        .push(e046(self.file, *line, scope.fn_name, "cap loop"));
                 }
-                self.check_block(body, fn_name, inside_limit, true, outer_muts);
+                self.check_block(body, scope.in_loop(), outer_muts);
             }
             Expr::Or { left, .. }
             | Expr::As { expr: left, .. }
             | Expr::Unary { expr: left, .. } => {
-                self.check_expr(left, fn_name, inside_limit, inside_loop, outer_muts);
+                self.check_expr(left, scope, outer_muts);
             }
             Expr::Binary { left, right, .. } | Expr::Pipe { left, right, .. } => {
-                self.check_expr(left, fn_name, inside_limit, inside_loop, outer_muts);
-                self.check_expr(right, fn_name, inside_limit, inside_loop, outer_muts);
+                self.check_expr(left, scope, outer_muts);
+                self.check_expr(right, scope, outer_muts);
             }
             _ => {}
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn check_call(
         &mut self,
         callee: &Expr,
         args: &[(bool, Expr)],
         line: usize,
-        fn_name: &str,
-        inside_limit: bool,
-        inside_loop: bool,
+        scope: WalkScope<'_>,
         outer_muts: &mut BTreeSet<String>,
     ) {
         if let Some(name) = callee_dotted_name(callee) {
             if name == "mem.limit" {
+                let limit_scope = scope.in_limit();
                 for (_, a) in args {
                     if let Expr::Lambda {
                         body: prpl_syntax::ast::LambdaBody::Block(b),
                         ..
                     } = a
                     {
-                        self.check_block(b, fn_name, true, inside_loop, outer_muts);
+                        self.check_block(b, limit_scope, outer_muts);
                     } else {
-                        self.check_expr(a, fn_name, true, inside_loop, outer_muts);
+                        self.check_expr(a, limit_scope, outer_muts);
                     }
                 }
                 return;
             }
-            if inside_limit && let Some((pkg, _)) = name.split_once('.') {
+            if scope.inside_limit
+                && let Some((pkg, _)) = name.split_once('.')
+            {
                 self.wrapped_pkgs.push(pkg.to_owned());
             }
-            if self.zero_storage && !inside_limit && self.recursive.contains(&name) {
+            if self.zero_storage && !scope.inside_limit && self.recursive.contains(&name) {
                 self.diags.push(e046(
                     self.file,
                     line,
-                    fn_name,
-                    &format!("recursive call '{fn_name} -> {name}'"),
+                    scope.fn_name,
+                    &format!("recursive call '{} -> {name}'", scope.fn_name),
                 ));
             }
         }
         for (_, a) in args {
-            self.check_expr(a, fn_name, inside_limit, inside_loop, outer_muts);
+            self.check_expr(a, scope, outer_muts);
         }
     }
 }

@@ -1,0 +1,156 @@
+//! Core soundness passes for Tasks 4.2, 4.3, and 4.4:
+//! canonical record layouts & recursive boxing, variance (`E005`), opaque `Data`,
+//! `any()` restriction, unchecked `T or E` (`E006`), `if ... is` narrowing & enum
+//! exhaustiveness (`E008`), order-independent most-specific overloads (`E054`),
+//! physical units (`E012`), static shapes, generic instantiation stacks, and
+//! `cap` outer-write guards (`E004`).
+
+mod calls;
+mod expr;
+mod layout;
+mod stmt;
+mod types;
+
+pub use layout::{compute_record_layouts, detect_recursive_types};
+pub use types::{generic_instantiation_error, is_type_compatible, resolve_overload};
+
+use crate::units::{ArrayShape, UnitDim};
+use prpl_diag::Diagnostic;
+use prpl_syntax::ast::{FnDecl, Program};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Rich static type used by the soundness & overload engine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SoundTy {
+    /// Whole number with optional refinement range `(lo, hi)`.
+    Int(Option<i64>, Option<i64>),
+    /// Float with canonical compile-time physical unit (`1` = dimensionless).
+    Float(UnitDim),
+    /// UTF-8 text.
+    Text,
+    /// Boolean.
+    Bool,
+    /// Void/unit.
+    Void,
+    /// Opaque external input (`read(...)`) requiring `as T` before use.
+    Data,
+    /// Structural or nominal record with field map.
+    Record {
+        /// Optional declared type name.
+        name: Option<String>,
+        /// Field name -> type.
+        fields: BTreeMap<String, SoundTy>,
+        /// True when decorated with `@pack` or `@align` (nominal layout).
+        nominal: bool,
+    },
+    /// Declared algebraic enum.
+    Enum(String),
+    /// Optional `T?`.
+    Optional(Box<SoundTy>),
+    /// Homogeneous list `T[]`.
+    List(Box<SoundTy>),
+    /// Fixed/symbolic multi-dimensional array `T[D1, D2]`.
+    Array(Box<SoundTy>, ArrayShape),
+    /// Fallible result `T or E`.
+    Result(Box<SoundTy>, String),
+    /// Strictly invariant mutable container (`Ring`, `Board`, `Map`, `Set`, `Buf`).
+    MutContainer(String, Box<SoundTy>),
+    /// Generic type parameter `T`.
+    Generic(String),
+    /// Null literal value (`null`), compatible only with `Optional(T)`.
+    Null,
+    /// Error/unknown sentinel.
+    Unknown,
+}
+
+/// Canonical layout metadata for a declared record type (`S-TYP-6`, `S-TYP-7`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CanonicalRecordLayout {
+    /// Record type name.
+    pub name: String,
+    /// True when `@pack` or `@align` keeps declared field order.
+    pub is_nominal: bool,
+    /// Field names in final C11 struct layout order.
+    pub field_order: Vec<String>,
+    /// True when type participates in a recursive cycle requiring region-slot boxing.
+    pub needs_boxing: bool,
+}
+
+/// Specificity tier for order-independent overload resolution (`S-FN-5`, `E054`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum OverloadSpecificity {
+    /// Generic type parameter `T`.
+    Generic = 1,
+    /// Structural record supertype (fewer required fields).
+    StructuralSuper = 2,
+    /// Exact concrete match (highest priority).
+    Exact = 3,
+}
+
+/// One candidate overload function signature.
+#[derive(Debug, Clone)]
+pub struct OverloadCandidate {
+    /// Function name.
+    pub name: String,
+    /// First parameter type.
+    pub first_param: SoundTy,
+    /// Return type.
+    pub ret: SoundTy,
+    /// Source line.
+    pub line: usize,
+}
+
+/// Run extended soundness checks across `program`:
+/// `any()` scope restriction (`S-CHK-8`), `cap` outer-write guard (`E004`),
+/// physical unit algebra (`E012`), unchecked `T or E` (`E006`), unchecked `T?` (`E005`),
+/// opaque `Data` misuse (`E005`), and exhaustive enum `if ... is` narrowing (`E008`).
+pub fn check_soundness_passes(program: &Program, file: &str) -> Vec<Diagnostic> {
+    let mut ctx = SoundnessCtx::new(program, file);
+    ctx.run(program);
+    ctx.diags
+}
+
+pub(super) type SoundFnSig = (Vec<(bool, SoundTy)>, SoundTy);
+
+#[derive(Debug, Clone)]
+pub(super) struct SoundRecordDef {
+    pub(super) fields: BTreeMap<String, SoundTy>,
+    pub(super) defaults: BTreeSet<String>,
+    pub(super) has_tparams: bool,
+    pub(super) nominal: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct EvalScope<'a> {
+    pub(super) allow_any: bool,
+    pub(super) cap_outer: Option<&'a BTreeSet<String>>,
+}
+
+impl<'a> EvalScope<'a> {
+    pub(super) const fn new(allow_any: bool) -> Self {
+        Self {
+            allow_any,
+            cap_outer: None,
+        }
+    }
+
+    pub(super) const fn with_cap(self, cap_outer: Option<&'a BTreeSet<String>>) -> Self {
+        Self {
+            allow_any: self.allow_any,
+            cap_outer,
+        }
+    }
+}
+
+pub(super) struct SoundnessCtx<'a> {
+    pub(super) file: &'a str,
+    pub(super) enums: BTreeMap<String, BTreeSet<String>>,
+    pub(super) enum_payloads: BTreeMap<(String, String), Vec<SoundTy>>,
+    pub(super) records: BTreeMap<String, SoundRecordDef>,
+    pub(super) fn_sigs: BTreeMap<String, Vec<SoundFnSig>>,
+    pub(super) fn_decls: BTreeMap<String, Vec<FnDecl>>,
+    pub(super) used_std: BTreeSet<String>,
+    pub(super) current_ret: Option<SoundTy>,
+    pub(super) handled_err_variants: BTreeMap<String, BTreeSet<String>>,
+    pub(super) diags: Vec<Diagnostic>,
+}

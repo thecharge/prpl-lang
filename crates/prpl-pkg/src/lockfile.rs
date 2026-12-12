@@ -202,7 +202,6 @@ impl Lockfile {
 }
 
 /// Build a `LockedPackage` from a resolved MVS node and fetched hashes.
-#[allow(clippy::too_many_arguments)]
 pub fn build_locked_package(
     pkg: &ResolvedPackage,
     source: LockedSource,

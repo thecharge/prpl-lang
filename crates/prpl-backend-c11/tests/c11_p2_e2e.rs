@@ -313,7 +313,7 @@ mem.limit(1024, () => {
 }
 
 #[test]
-fn c11_adapter_cross_schemata_and_statemachine_assertions() {
+fn c11_adapter_and_cross_compiler_args_assertions() {
     use prpl_backend::TargetCap;
     assert_eq!(C11Backend.name(), "c11");
     let caps = C11Backend.capabilities();
@@ -358,7 +358,10 @@ fn c11_adapter_cross_schemata_and_statemachine_assertions() {
     )
     .unwrap();
     assert!(!mac_args.iter().any(|a| a == "-Wl,--build-id=none"));
+}
 
+#[test]
+fn c11_schemata_and_statemachine_assertions() {
     let sch_src = "fn cmp_sub(a: int, b: int): int {\n    if a == b { return a - b } else { return a + b }\n}\n";
     let sp = parse(sch_src, "s.prpl");
     let sc = check_program(&sp.program, "s.prpl");
@@ -486,14 +489,12 @@ print(lim_res, c is Color.Red)
     compile_and_run_parity(ergo, true);
 }
 
-#[allow(clippy::too_many_arguments)]
 fn assert_case_sanitized_parity(
     cases_dir: &Path,
     out_dir: &Path,
     name: &str,
     c_src: &str,
-    vm_exit: i32,
-    vm_stdout: &str,
+    (vm_exit, vm_stdout): (i32, &str),
     opts: &BuildOptions,
     tag: &str,
 ) {
@@ -585,8 +586,7 @@ fn task_6_7_may_wait_defer_cap_generator_mem_limit_parity_under_asan_ubsan_tsan(
             dir.path(),
             name,
             &c_src,
-            vm.exit_code,
-            &vm.stdout,
+            (vm.exit_code, &vm.stdout),
             &asan_opts,
             "asan",
         );
@@ -595,8 +595,7 @@ fn task_6_7_may_wait_defer_cap_generator_mem_limit_parity_under_asan_ubsan_tsan(
             dir.path(),
             name,
             &c_src,
-            vm.exit_code,
-            &vm.stdout,
+            (vm.exit_code, &vm.stdout),
             &tsan_opts,
             "tsan",
         );

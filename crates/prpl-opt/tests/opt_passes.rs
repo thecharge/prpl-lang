@@ -133,6 +133,36 @@ fn bounds_elimination_and_stream_fusion_work() {
     assert_eq!(fused.stages[2], StreamStage::Take(5));
 }
 
+fn collect_main_lets(stmts: &[PirStmt]) -> std::collections::BTreeMap<&str, PirExpr> {
+    let mut map = std::collections::BTreeMap::new();
+    for s in stmts {
+        if let PirStmt::Let { name, value, .. } = s {
+            map.insert(name.as_str(), value.clone());
+        }
+    }
+    map
+}
+
+fn assert_folded_ints(map: &std::collections::BTreeMap<&str, PirExpr>, expected: &[(&str, i64)]) {
+    for &(name, val) in expected {
+        assert!(
+            matches!(map.get(name), Some(PirExpr::Int(v)) if *v == val),
+            "expected {name} to fold to Int({val}), got {:?}",
+            map.get(name)
+        );
+    }
+}
+
+fn assert_folded_bools(map: &std::collections::BTreeMap<&str, PirExpr>, expected: &[(&str, bool)]) {
+    for &(name, val) in expected {
+        assert!(
+            matches!(map.get(name), Some(PirExpr::Bool(v)) if *v == val),
+            "expected {name} to fold to Bool({val}), got {:?}",
+            map.get(name)
+        );
+    }
+}
+
 #[test]
 fn all_fold_operators_recursion_guard_and_escape_analysis_are_exact() {
     let src = r#"
@@ -185,28 +215,27 @@ assert(b1 && !b2 && b3 && c1 && c2 && c3 && c4 && c5 && c6 && b_eq && b_ne, "boo
     assert_eq!(rep.stack_promoted_locals, total_main_lets);
 
     // Assert exact folded AST values for every operator to kill fold_bin_const / fold_expr mutants
-    let mut folded_map = std::collections::BTreeMap::new();
-    for s in &opt.main_stmts {
-        if let PirStmt::Let { name, value, .. } = s {
-            folded_map.insert(name.as_str(), value.clone());
-        }
-    }
-    assert!(matches!(folded_map.get("s1"), Some(PirExpr::Int(7))));
-    assert!(matches!(folded_map.get("s2"), Some(PirExpr::Int(42))));
-    assert!(matches!(folded_map.get("s3"), Some(PirExpr::Int(5))));
-    assert!(matches!(folded_map.get("s4"), Some(PirExpr::Int(3))));
-    assert!(matches!(folded_map.get("s5"), Some(PirExpr::Int(-9))));
-    assert!(matches!(folded_map.get("b1"), Some(PirExpr::Bool(true))));
-    assert!(matches!(folded_map.get("b2"), Some(PirExpr::Bool(false))));
-    assert!(matches!(folded_map.get("b3"), Some(PirExpr::Bool(true))));
-    assert!(matches!(folded_map.get("c1"), Some(PirExpr::Bool(true))));
-    assert!(matches!(folded_map.get("c2"), Some(PirExpr::Bool(true))));
-    assert!(matches!(folded_map.get("c3"), Some(PirExpr::Bool(true))));
-    assert!(matches!(folded_map.get("c4"), Some(PirExpr::Bool(true))));
-    assert!(matches!(folded_map.get("c5"), Some(PirExpr::Bool(true))));
-    assert!(matches!(folded_map.get("c6"), Some(PirExpr::Bool(true))));
-    assert!(matches!(folded_map.get("b_eq"), Some(PirExpr::Bool(true))));
-    assert!(matches!(folded_map.get("b_ne"), Some(PirExpr::Bool(true))));
+    let folded_map = collect_main_lets(&opt.main_stmts);
+    assert_folded_ints(
+        &folded_map,
+        &[("s1", 7), ("s2", 42), ("s3", 5), ("s4", 3), ("s5", -9)],
+    );
+    assert_folded_bools(
+        &folded_map,
+        &[
+            ("b1", true),
+            ("b2", false),
+            ("b3", true),
+            ("c1", true),
+            ("c2", true),
+            ("c3", true),
+            ("c4", true),
+            ("c5", true),
+            ("c6", true),
+            ("b_eq", true),
+            ("b_ne", true),
+        ],
+    );
 }
 
 #[test]
@@ -303,24 +332,24 @@ let drop_mul1 = k * 1
     let pir = lower_program(&parsed.program, &checked);
     let (opt, _) = optimize_pir(&pir).expect("opt");
 
-    let mut m = std::collections::BTreeMap::new();
-    for s in &opt.main_stmts {
-        if let PirStmt::Let { name, value, .. } = s {
-            m.insert(name.as_str(), value.clone());
-        }
-    }
-    assert!(matches!(m.get("eq_f"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("ne_f"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("lt_f"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("lt_f2"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("le_f"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("gt_f"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("gt_f2"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("ge_f"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("ba_t"), Some(PirExpr::Bool(true))));
-    assert!(matches!(m.get("bo_f"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("beq_f"), Some(PirExpr::Bool(false))));
-    assert!(matches!(m.get("bne_f"), Some(PirExpr::Bool(false))));
+    let m = collect_main_lets(&opt.main_stmts);
+    assert_folded_bools(
+        &m,
+        &[
+            ("eq_f", false),
+            ("ne_f", false),
+            ("lt_f", false),
+            ("lt_f2", false),
+            ("le_f", false),
+            ("gt_f", false),
+            ("gt_f2", false),
+            ("ge_f", false),
+            ("ba_t", true),
+            ("bo_f", false),
+            ("beq_f", false),
+            ("bne_f", false),
+        ],
+    );
     assert!(matches!(
         m.get("keep_mul0"),
         Some(PirExpr::Binary { op: BinOp::Mul, .. })

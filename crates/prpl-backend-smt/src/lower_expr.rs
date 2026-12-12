@@ -142,7 +142,20 @@ pub(crate) fn eval_binary_vals(
                     signed: rs,
                     const_val: rc,
                 },
-            ) => eval_bv_binop(ctx, op, lt, rt, *ls && *rs, *lc, *rc, pc),
+            ) => eval_bv_binop(
+                ctx,
+                op,
+                BvOperand {
+                    term: lt,
+                    const_val: *lc,
+                },
+                BvOperand {
+                    term: rt,
+                    const_val: *rc,
+                },
+                *ls && *rs,
+                pc,
+            ),
             _ => SymVal::Bool("false".to_owned()),
         },
     }
@@ -171,17 +184,21 @@ fn eval_fp_binop(ctx: &mut SmtCtx<'_>, op: BinOp, l: &str, r: &str) -> SymVal {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[derive(Clone, Copy)]
+struct BvOperand<'a> {
+    term: &'a str,
+    const_val: Option<i64>,
+}
+
 fn eval_bv_binop(
     ctx: &mut SmtCtx<'_>,
     op: BinOp,
-    l: &str,
-    r: &str,
+    lhs: BvOperand<'_>,
+    rhs: BvOperand<'_>,
     signed: bool,
-    lc: Option<i64>,
-    rc: Option<i64>,
     pc: &str,
 ) -> SymVal {
+    let (l, r, lc, rc) = (lhs.term, rhs.term, lhs.const_val, rhs.const_val);
     let sort = SmtSort::Bv64 { signed };
     match op {
         BinOp::Add => {

@@ -236,46 +236,58 @@ impl<'a> Lexer<'a> {
         SyntaxKind::Error
     }
 
+    fn advance_while(&mut self, pred: fn(u8) -> bool) {
+        while self.peek_at(0).is_some_and(pred) {
+            self.advance_byte();
+        }
+    }
+
+    fn try_scan_prefixed_int(&mut self) -> bool {
+        if self.bytes[self.pos] != b'0' {
+            return false;
+        }
+        match self.peek_at(1) {
+            Some(b'x' | b'X') => {
+                self.advance_byte();
+                self.advance_byte();
+                self.advance_while(|b| b.is_ascii_hexdigit() || b == b'_');
+                true
+            }
+            Some(b'b' | b'B') => {
+                self.advance_byte();
+                self.advance_byte();
+                self.advance_while(|b| matches!(b, b'0' | b'1' | b'_'));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn scan_float_exponent(&mut self) -> bool {
+        if !matches!(self.peek_at(0), Some(b'e' | b'E')) {
+            return false;
+        }
+        self.advance_byte();
+        if matches!(self.peek_at(0), Some(b'+' | b'-')) {
+            self.advance_byte();
+        }
+        self.advance_while(|b| b.is_ascii_digit());
+        true
+    }
+
     fn scan_number(&mut self) -> SyntaxKind {
-        if self.bytes[self.pos] == b'0' && matches!(self.peek_at(1), Some(b'x' | b'X')) {
-            self.advance_byte();
-            self.advance_byte();
-            while matches!(
-                self.peek_at(0),
-                Some(b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F' | b'_')
-            ) {
-                self.advance_byte();
-            }
+        if self.try_scan_prefixed_int() {
             return SyntaxKind::IntLit;
         }
-        if self.bytes[self.pos] == b'0' && matches!(self.peek_at(1), Some(b'b' | b'B')) {
-            self.advance_byte();
-            self.advance_byte();
-            while matches!(self.peek_at(0), Some(b'0' | b'1' | b'_')) {
-                self.advance_byte();
-            }
-            return SyntaxKind::IntLit;
-        }
-        while matches!(self.peek_at(0), Some(b'0'..=b'9' | b'_')) {
-            self.advance_byte();
-        }
+        self.advance_while(|b| b.is_ascii_digit() || b == b'_');
         let mut is_float = false;
-        if self.peek_at(0) == Some(b'.') && matches!(self.peek_at(1), Some(b'0'..=b'9')) {
+        if self.peek_at(0) == Some(b'.') && self.peek_at(1).is_some_and(|b| b.is_ascii_digit()) {
             is_float = true;
             self.advance_byte();
-            while matches!(self.peek_at(0), Some(b'0'..=b'9' | b'_')) {
-                self.advance_byte();
-            }
+            self.advance_while(|b| b.is_ascii_digit() || b == b'_');
         }
-        if matches!(self.peek_at(0), Some(b'e' | b'E')) {
+        if self.scan_float_exponent() {
             is_float = true;
-            self.advance_byte();
-            if matches!(self.peek_at(0), Some(b'+' | b'-')) {
-                self.advance_byte();
-            }
-            while matches!(self.peek_at(0), Some(b'0'..=b'9')) {
-                self.advance_byte();
-            }
         }
         if is_float {
             SyntaxKind::FloatLit

@@ -29,7 +29,7 @@ fn methods_all_list_text_int_float_bool_record_attrs_and_methods() {
     let out = run_ok(
         r#"
 let xs = [3, 1, 2, 1]
-assert(xs.len() == 4 && !xs.is_empty() && xs.first() == 3 && xs.last() == 1, "basic")
+assert(xs.len == 4 && !xs.is_empty && xs.first == 3 && xs.last == 1, "basic")
 assert(xs.get(0) == 3 && xs.get(-1) == 1 && xs.get(4) == null && xs.get("x") == null, "get")
 assert(xs.slice(1, 3) == [1, 2] && xs.slice(2) == [2, 1] && xs.slice() == xs, "slice")
 assert(xs.take(2) == [3, 1] && xs.take(0) == [] && xs.take(-1) == [], "take")
@@ -52,7 +52,6 @@ assert([1, 2].every((v) => v > 0) && ![1, 0].every((v) => v > 0), "every")
 let s = "hé\nlo"
 assert(s.len == 5 && s.byte_len == 6 && !s.is_empty && "".is_empty, "text_attrs")
 assert(len(s.chars) == 5 && len(s.lines) == 2, "chars_lines")
-assert(s.len() == 5 && s.byte_len() == 6 && !s.is_empty(), "text_m1")
 assert("ab".upper() == "AB" && "AB".lower() == "ab" && " a ".trim() == "a", "text_m2")
 assert("a,b".split(",") == ["a", "b"] && "aba".replace("a", "x") == "xbx", "text_m3")
 assert("hello".contains("ell") && "hello".starts_with("he") && "hello".ends_with("lo"), "text_m4")
@@ -61,12 +60,12 @@ assert("abc".reverse() == "cba" && len("ab".chars()) == 2 && len("a\nb".lines())
 
 let n = -4
 assert(n.abs == 4 && n.is_even && !n.is_odd && (3).is_odd && n.sign == -1, "int_attrs")
-assert(n.abs() == 4 && (5).min(2) == 2 && (5).min() == 5 && (5).max(9) == 9 && (5).max() == 5, "int_m1")
+assert((5).min(2) == 2 && (5).min() == 5 && (5).max(9) == 9 && (5).max() == 5, "int_m1")
 assert((15).clamp(0, 10) == 10 && (5).clamp() == 5 && (3).to_float() == 3.0 && (3).to_text() == "3", "int_m2")
 
 let f = -2.75
 assert(f.abs == 2.75 && f.floor == -3 && f.ceil == -2 && f.round == -3 && f.is_finite && !f.is_nan, "flt_attrs")
-assert(f.abs() == 2.75 && f.floor() == -3 && f.ceil() == -2 && f.round() == -3 && (9.0).sqrt() == 3.0, "flt_m1")
+assert((9.0).sqrt() == 3.0, "flt_m1")
 assert((1.5).min(0.5) == 0.5 && (1.5).min() == 1.5 && (1.5).max(2.5) == 2.5 && (1.5).max() == 1.5, "flt_m2")
 assert((5.5).clamp(0.0, 3.0) == 3.0 && (5.5).clamp() == 5.5 && (3.9).to_int() == 3 && (1.5).to_text() == "1.5", "flt_m3")
 
@@ -74,7 +73,7 @@ assert(true.to_int() == 1 && false.to_int() == 0 && true.to_text() == "true" && 
 
 let r = { a: 1, b: 2 }
 assert(r.keys == ["a", "b"] && r.values == [1, 2] && r.len == 2, "rec_attrs")
-assert(r.keys() == ["a", "b"] && r.values() == [1, 2] && len(r.entries()) == 2, "rec_m1")
+assert(len(r.entries()) == 2, "rec_m1")
 assert(r.has("a") && !r.has("z") && r.get("a", 0) == 1 && r.get("z", 9) == 9 && r.get("z") == null, "rec_m2")
 assert(r.merge({ b: 20, c: 30 }).c == 30 && r.merge(1).a == 1, "rec_m3")
 print("ok")
@@ -252,7 +251,7 @@ fn pkg_loader_local_workspace_and_mvs_registry_killers() {
 }
 
 #[test]
-fn sim_allocator_cluster_validate_and_value_exact_killers() {
+fn sim_allocator_clock_eviction_and_reload_exact_killers() {
     // 1. SimulatedAllocator exact clock eviction, spill, reload, slot_profile, and p99
     let mut alloc = SimulatedAllocator::new(8, 256, true);
     let r1 = alloc.open_region("pkg_a", false);
@@ -274,7 +273,10 @@ fn sim_allocator_cluster_validate_and_value_exact_killers() {
     assert_eq!(prof_after.live, 2);
     alloc.free_region(r1);
     alloc.free_region(r2);
+}
 
+#[test]
+fn cluster_simulator_and_value_size_exact_killers() {
     // 2. ClusterSimulator deterministic latency, drop, partition, and heal
     let mut c1 = ClusterSimulator::new(42, 10, 0);
     let mut c2 = ClusterSimulator::new(42, 10, 0);

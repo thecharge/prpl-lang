@@ -54,38 +54,41 @@ print(alloc_bytes() >= 0)
     let out = run(src);
     assert_eq!(out.exit_code, 0, "fault: {:?}", out.fault);
     let lines: Vec<&str> = out.stdout.lines().collect();
-    assert_eq!(lines[0], "8");
-    assert_eq!(lines[1], "14");
-    assert_eq!(lines[2], "6");
-    assert_eq!(lines[3], "15");
-    assert_eq!(lines[4], "&lt;b&gt;a&amp;b&lt;/b&gt;");
-    assert_eq!(lines[5], "hi");
-    assert_eq!(lines[6], "[\"a\", \"b\", \"c\"]");
-    assert_eq!(lines[7], "2.0");
-    assert_eq!(lines[8], "2");
-    assert_eq!(lines[9], "1");
-    assert_eq!(lines[10], "7");
-    assert_eq!(lines[11], "2.5");
-    assert_eq!(lines[12], "3.0");
-    assert_eq!(lines[13], "3");
-    assert_eq!(lines[14], "2");
-    assert_eq!(lines[15], "3");
-    assert_eq!(lines[16], "1");
-    assert_eq!(lines[17], "42");
-    assert_eq!(lines[18], "4.0");
-    assert_eq!(lines[19], "6");
-    assert_eq!(lines[20], "4.0");
-    assert_eq!(lines[21], "3.0");
-    assert_eq!(lines[22], "[1.0, 2.0, 3.0]");
-    assert_eq!(lines[23], "[1, 2, 3]");
-    assert_eq!(lines[24], "AB");
-    assert_eq!(lines[25], "ab");
-    assert_eq!(lines[26], "9");
-    assert_eq!(lines[27], "[1, 2]");
-    assert_eq!(lines[28], "[5, 6]");
-    assert_eq!(lines[29], "[11, 12]");
-    assert_eq!(lines[30], "[3, 4]");
-    assert_eq!(lines[31], "true");
+    let expected = [
+        "8",
+        "14",
+        "6",
+        "15",
+        "&lt;b&gt;a&amp;b&lt;/b&gt;",
+        "hi",
+        "[\"a\", \"b\", \"c\"]",
+        "2.0",
+        "2",
+        "1",
+        "7",
+        "2.5",
+        "3.0",
+        "3",
+        "2",
+        "3",
+        "1",
+        "42",
+        "4.0",
+        "6",
+        "4.0",
+        "3.0",
+        "[1.0, 2.0, 3.0]",
+        "[1, 2, 3]",
+        "AB",
+        "ab",
+        "9",
+        "[1, 2]",
+        "[5, 6]",
+        "[11, 12]",
+        "[3, 4]",
+        "true",
+    ];
+    assert_eq!(lines, expected);
 }
 
 #[test]
@@ -164,33 +167,36 @@ print(-q3)
     let out = run(src);
     assert_eq!(out.exit_code, 0, "fault: {:?}", out.fault);
     let lines: Vec<&str> = out.stdout.lines().collect();
-    assert_eq!(lines[0], "28");
-    assert_eq!(lines[1], "true");
-    assert_eq!(lines[2], "true");
-    assert_eq!(lines[3], "false");
-    assert_eq!(lines[4], "true");
-    assert_eq!(lines[5], "true");
-    assert_eq!(lines[6], "true");
-    assert_eq!(lines[7], "true");
-    assert_eq!(lines[8], "true");
-    assert_eq!(lines[9], "8");
-    assert_eq!(lines[10], "3.0");
-    assert_eq!(lines[11], "3.0");
-    assert_eq!(lines[12], "8.0");
-    assert_eq!(lines[13], "true");
-    assert_eq!(lines[14], "true");
-    assert_eq!(lines[15], "true");
-    assert_eq!(lines[16], "true");
-    assert_eq!(lines[17], "ab");
-    assert_eq!(lines[18], "[1, 2, 3]");
-    assert_eq!(lines[19], "[20, 30]");
-    assert_eq!(lines[20], "éll");
-    assert_eq!(lines[21], "10");
-    assert_eq!(lines[22], "[20, 30, 40]");
-    assert_eq!(lines[23], "1");
-    assert_eq!(lines[24], "2");
-    assert_eq!(lines[25], "[0, 1, 2]");
-    assert_eq!(lines[26], "-12.0 m/s");
+    let expected = [
+        "28",
+        "true",
+        "true",
+        "false",
+        "true",
+        "true",
+        "true",
+        "true",
+        "true",
+        "8",
+        "3.0",
+        "3.0",
+        "8.0",
+        "true",
+        "true",
+        "true",
+        "true",
+        "ab",
+        "[1, 2, 3]",
+        "[20, 30]",
+        "éll",
+        "10",
+        "[20, 30, 40]",
+        "1",
+        "2",
+        "[0, 1, 2]",
+        "-12.0 m/s",
+    ];
+    assert_eq!(lines, expected);
 }
 
 #[test]
@@ -259,8 +265,6 @@ fn value_equality_show_and_allocator_edge_cases() {
 
     let mut rec = indexmap::IndexMap::new();
     rec.insert("k".to_owned(), Value::Text("v".to_owned()));
-    assert_eq!(show_value(&Value::Record(rec)), "{ k: \"v\" }");
-
     let e1 = Value::Enum {
         enum_name: "Color".to_owned(),
         variant: "Red".to_owned(),
@@ -271,8 +275,6 @@ fn value_equality_show_and_allocator_edge_cases() {
         variant: "Rgb".to_owned(),
         fields: vec![Value::Int(1)],
     };
-    assert_eq!(show_value(&e1), "Color.Red");
-    assert_eq!(show_value(&e2), "Color.Rgb(1)");
     assert_eq!(e1, e1.clone());
 
     let err = Value::Err {
@@ -281,15 +283,26 @@ fn value_equality_show_and_allocator_edge_cases() {
         fields: BTreeMap::new(),
     };
     assert_eq!(err, err.clone());
-    assert_eq!(show_value(&err), "IoError(missing)");
-    assert_eq!(show_value(&Value::RingHandle(0)), "Ring#0");
-    assert_eq!(show_value(&Value::BoardHandle(1)), "Board#1");
-    assert_eq!(show_value(&Value::Float(f64::NAN)), "NaN");
-    assert_eq!(show_value(&Value::Float(f64::INFINITY)), "inf");
-    assert_eq!(show_value(&Value::Float(f64::NEG_INFINITY)), "-inf");
-    assert_eq!(VmFault::new("F009", 1, "x").code, "F009");
 
-    // SimulatedAllocator out-of-budget / out-of-slots / invalid touch errors
+    let shown = [
+        (Value::Record(rec), "{ k: \"v\" }"),
+        (e1, "Color.Red"),
+        (e2, "Color.Rgb(1)"),
+        (err, "IoError(missing)"),
+        (Value::RingHandle(0), "Ring#0"),
+        (Value::BoardHandle(1), "Board#1"),
+        (Value::Float(f64::NAN), "NaN"),
+        (Value::Float(f64::INFINITY), "inf"),
+        (Value::Float(f64::NEG_INFINITY), "-inf"),
+    ];
+    for (val, expected) in shown {
+        assert_eq!(show_value(&val), expected);
+    }
+    assert_eq!(VmFault::new("F009", 1, "x").code, "F009");
+}
+
+#[test]
+fn simulated_allocator_out_of_budget_and_slot_edges() {
     let mut no_spill = SimulatedAllocator::new(2, 100, false);
     let r = no_spill.open_region("a", false);
     let r2 = no_spill.open_region("b", false);
@@ -393,20 +406,9 @@ print(s)
     let out = run(src);
     assert_eq!(out.exit_code, 0, "fault: {:?}", out.fault);
     let lines: Vec<&str> = out.stdout.lines().collect();
-    assert_eq!(lines[0], "true");
-    assert_eq!(lines[1], "false");
-    assert_eq!(lines[2], "false");
-    assert_eq!(lines[3], "false");
-    assert_eq!(lines[4], "false");
-    assert_eq!(lines[5], "-2.5");
-    assert_eq!(lines[6], "6.0 m^2");
-    assert_eq!(lines[7], "7");
-    assert_eq!(lines[8], "2.5");
-    assert_eq!(lines[9], "3.0");
-    assert_eq!(lines[10], "40");
-    assert_eq!(lines[11], "72");
-    assert_eq!(lines[12], "99");
-    assert_eq!(lines[13], "hi");
-    assert_eq!(lines[14], "ok");
-    assert_eq!(lines[15], "30");
+    let expected = [
+        "true", "false", "false", "false", "false", "-2.5", "6.0 m^2", "7", "2.5", "3.0", "40",
+        "72", "99", "hi", "ok", "30",
+    ];
+    assert_eq!(lines, expected);
 }

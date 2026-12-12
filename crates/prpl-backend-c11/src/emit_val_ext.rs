@@ -15,7 +15,6 @@ pub(crate) fn c_fn_ident(name: &str) -> String {
 }
 
 /// Emit `expr as T` with JSON parsing, field/value limit checks, and `check(...)` predicates.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_as_validate(
     em: &mut ValEmitter<'_>,
     out: &mut String,

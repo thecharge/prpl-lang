@@ -80,6 +80,13 @@ pub fn check_package_graph(entry_path: &Path, entry_program: &Program) -> Vec<Di
         visiting.push(canon_entry);
     }
 
+    let mut walk_ctx = ImportWalkCtx {
+        root_dir: entry_dir,
+        root_pkg_name: pkg_name.as_deref(),
+        visiting: &mut visiting,
+        visited: &mut visited,
+        diags: &mut diags,
+    };
     for item in &entry_program.items {
         if let Item::Use { path, line } = item {
             if path.starts_with("std/") {
@@ -87,16 +94,7 @@ pub fn check_package_graph(entry_path: &Path, entry_program: &Program) -> Vec<Di
             }
             let alias = path.rsplit('/').next().unwrap_or(path).to_owned();
             if let Some(target_dir) = resolve_dep_dir(path, entry_dir, pkg_name.as_deref(), &deps) {
-                let exports = walk_imported_dir(
-                    &target_dir,
-                    entry_dir,
-                    pkg_name.as_deref(),
-                    &mut visiting,
-                    &mut visited,
-                    &file_str,
-                    *line,
-                    &mut diags,
-                );
+                let exports = walk_imported_dir(&mut walk_ctx, &target_dir, &file_str, *line);
                 module_exports.insert(alias, exports);
             }
         }
@@ -462,21 +460,24 @@ fn collect_dep_policy_subjects(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+struct ImportWalkCtx<'a> {
+    root_dir: &'a Path,
+    root_pkg_name: Option<&'a str>,
+    visiting: &'a mut Vec<PathBuf>,
+    visited: &'a mut BTreeSet<PathBuf>,
+    diags: &'a mut Vec<Diagnostic>,
+}
+
 fn walk_imported_dir(
+    ctx: &mut ImportWalkCtx<'_>,
     dir: &Path,
-    root_dir: &Path,
-    root_pkg_name: Option<&str>,
-    visiting: &mut Vec<PathBuf>,
-    visited: &mut BTreeSet<PathBuf>,
     caller_file: &str,
     caller_line: usize,
-    diags: &mut Vec<Diagnostic>,
 ) -> ImportedExports {
     let mut exports = ImportedExports::default();
     let canon = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    if visiting.contains(&canon) {
-        diags.push(Diagnostic::error(
+    if ctx.visiting.contains(&canon) {
+        ctx.diags.push(Diagnostic::error(
             "E013",
             caller_file,
             caller_line,
@@ -486,8 +487,8 @@ fn walk_imported_dir(
         ));
         return exports;
     }
-    visiting.push(canon.clone());
-    let already_walked = !visited.insert(canon);
+    ctx.visiting.push(canon.clone());
+    let already_walked = !ctx.visited.insert(canon);
 
     let sub_pkg_val = fs::read_to_string(dir.join("pkg.toml"))
         .ok()
@@ -511,29 +512,20 @@ fn walk_imported_dir(
 
     let mut child_uses: Vec<(String, String, usize)> = Vec::new();
     for f in files {
-        collect_module_file_symbols(&f, already_walked, &mut exports, &mut child_uses, diags);
+        collect_module_file_symbols(&f, already_walked, &mut exports, &mut child_uses, ctx.diags);
     }
 
     if !already_walked {
         for (u, f_str, u_line) in child_uses {
-            let target = resolve_dep_dir(&u, dir, root_pkg_name, &sub_deps)
-                .or_else(|| resolve_dep_dir(&u, root_dir, root_pkg_name, &sub_deps));
+            let target = resolve_dep_dir(&u, dir, ctx.root_pkg_name, &sub_deps)
+                .or_else(|| resolve_dep_dir(&u, ctx.root_dir, ctx.root_pkg_name, &sub_deps));
             if let Some(tdir) = target {
-                let _ = walk_imported_dir(
-                    &tdir,
-                    root_dir,
-                    root_pkg_name,
-                    visiting,
-                    visited,
-                    &f_str,
-                    u_line,
-                    diags,
-                );
+                let _ = walk_imported_dir(ctx, &tdir, &f_str, u_line);
             }
         }
     }
 
-    let _ = visiting.pop();
+    let _ = ctx.visiting.pop();
     exports
 }
 
