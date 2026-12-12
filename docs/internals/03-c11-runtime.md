@@ -1,16 +1,15 @@
 # Internals 3: Pure-MIT C11 Runtime Arenas
-Native binaries link against a pure-MIT C11 runtime with zero garbage collection.
-Two arena strategies (`tree` and `slab`) support per-package isolation and spill rules.
-Stackless coroutines unwind registered `defer` masks from MSB to LSB deterministically.
+Native binaries link against a pure-MIT ISO C11 runtime with zero garbage collection.
+Two arena strategies (`tree` and `slab`) support per-package isolation, spill rules, and Landlock/seccomp sandboxing.
+Stackless coroutines unwind registered `defer` masks in strict LIFO order even on `MemoryError` faults.
 
-## Runtime Memory Architecture
 ```mermaid
 flowchart TD
     Owner["Global Owner Table (pkg_id, backend, spill_policy, isolation)"]
     Owner --> Tree["Tree Arena (64 KiB pages, O(1) scope reset)"]
-    Owner --> Slab["Slab Pool (SIMD control bytes, segregated classes)"]
+    Owner --> Slab["Slab Pool (segregated classes + CLOCK eviction)"]
     Tree --> Zero["NO_SPILL volatile zero-wipe on exit"]
-    Slab --> Spill["CLOCK cold spill (T-R / S-R)"]
+    Slab --> Spill["Bounded cold spill or F005 trap"]
 ```
 
 ```prpl

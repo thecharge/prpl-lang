@@ -197,6 +197,9 @@ static bool pv_eq_raw(prpl_val_t a, prpl_val_t b) {
                 if (!pv_eq_raw(a.as.en->fields->items[i], b.as.en->fields->items[i])) return false;
             }
             return true;
+        case PV_QTY:
+            return a.as.qty.val == b.as.qty.val && a.as.qty.m == b.as.qty.m &&
+                   a.as.qty.s == b.as.qty.s && a.as.qty.kg == b.as.qty.kg && a.as.qty.a == b.as.qty.a;
         default: return false;
     }
 }
@@ -204,6 +207,7 @@ static bool pv_eq_raw(prpl_val_t a, prpl_val_t b) {
 static int pv_cmp_raw(prpl_val_t a, prpl_val_t b) {
     if (a.tag == PV_INT && b.tag == PV_INT) return (a.as.i > b.as.i) - (a.as.i < b.as.i);
     if (a.tag == PV_FLOAT && b.tag == PV_FLOAT) return (a.as.f > b.as.f) - (a.as.f < b.as.f);
+    if (a.tag == PV_QTY && b.tag == PV_QTY) return (a.as.qty.val > b.as.qty.val) - (a.as.qty.val < b.as.qty.val);
     if (a.tag == PV_TEXT && b.tag == PV_TEXT) return strcmp(a.as.s, b.as.s);
     if (a.tag == PV_BOOL && b.tag == PV_BOOL) return (int)a.as.b - (int)b.as.b;
     return strcmp(pv_to_str(a), pv_to_str(b));

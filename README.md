@@ -2,24 +2,46 @@
 
 > Intuition follows form. Form follows function.
 
-PRPL is a strictly typed, zero-GC compiled systems language under the MIT license.
-Every example below comes from a passing native E2E test.
+## What Is PRPL?
 
-## Quick Start
+PRPL is a compiled programming language that reads like Python and runs like C.
+It has no garbage collector, no hidden pauses, and strict compile-time safety.
+You can build CLI tools, streaming data pipelines, web apps, and embedded firmware.
+Every example below comes from a passing end-to-end test.
+
+## Try PRPL Now
+
+- **Browser IDE (zero install)**: Open the [PRPL Browser IDE](https://thecharge.github.io/prpl-lang/ide/) or run `./scripts/dev_pages.sh`.
+- **Interactive 1 GB Benchmark & OTel Explorer**: View [live 14 MB streaming results](https://thecharge.github.io/prpl-lang/benchmarks.html).
+- **Language Book & Guides**: Read the [PRPL Language Book](docs/language/index.md) and [20 runnable examples](examples/README.md).
+
+## Install and Hello World
+
+Install PRPL on Linux or macOS without Rust, Python, or system Z3:
 
 ```bash
-cargo build -p prpl-cli
-./target/debug/prpl run prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl
-./target/debug/prpl build prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl -o /tmp/adults
-./target/debug/prpl test docs/readme_doc_test.prpl
-./target/debug/prpl doc --readme --check
+# Quick install script (or use Homebrew, APT, WinGet, or Docker)
+./scripts/install.sh
+
+# Or run in a clean rootless container
+docker build -f packaging/Dockerfile.toolchain -t prpl-toolchain .
+
+# Create and run your first program
+prpl init hello
+prpl run examples/01_hello.prpl
+prpl build examples/01_hello.prpl -o ./hello_bin && ./hello_bin
 ```
 
 ## Verified Native Math and Functions
 PRPL compiles typed functions directly to native machine code through strict ISO C11.
-Whole-number math checks overflow on every step.
+Every integer operation checks overflow automatically and traps `F002` instead of wrapping.
+You can run the same source file on the VM or as a standalone native binary.
 
 ```prpl
+fn double(n: int): int {
+    return n * 2
+}
+
 test "compiled native functions" {
     let mut total = 0
     for i in 1..5 {
@@ -36,14 +58,22 @@ Output:
 total = 20
 ```
 
-Verified native test: `compiled native functions` (fingerprint `1c33304c8f3c`).
+Verified native test: `compiled native functions` (fingerprint `5d0c2c22371e`).
 
 ## Verified CSV Validation at Native Speed
-Types validate outside data in one pass with limits and defaults.
+External files return opaque `Data` that cannot be used until validated with `as`.
+A single `type` declaration defines field bounds, text lengths, and default values.
+Invalid rows return a typed error that you handle explicitly with `or`.
 
 ```prpl
+type Person = {
+    name: text(1, 50)
+    age: int(0, 150)
+    city: text = "unknown"
+}
+
 test "native csv validation matches oracle" {
-    let people = read("../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv") as Person[] or exit "Cannot read people.csv"
+    let people = read("data/people.csv") as Person[] or exit "Cannot read people.csv"
     let mut adults = 0
     for p in people {
         if p.age >= 18 {
@@ -64,12 +94,20 @@ Chen from Taipei is an adult
 2 adults out of 4 people
 ```
 
-Verified native test: `native csv validation matches oracle` (fingerprint `d59fbe304d78`).
+Verified native test: `native csv validation matches oracle` (fingerprint `5bee5181a208`).
 
-## Standards and Guides
+## Documentation and Capability Guides
 
-- Coding guidelines: `docs/guidelines/CODING_GUIDELINES.md`
-- STRIDE threat model: `docs/guidelines/THREAT_MODEL.md`
-- Local setup guide: `docs/dev/LOCAL_SETUP.md`
-- Local workflow guide: `docs/dev/WORKFLOW.md`
-- OpenSpec v1.0 blueprint: `openspec/changes/deliver-compiled-prpl/design.md`
+- Language Book: [docs/language/index.md](docs/language/index.md).
+- Compiler Internals Book: [docs/internals/index.md](docs/internals/index.md).
+- Syntax Reference: [docs/PRPL-Syntax.md](docs/PRPL-Syntax.md).
+- Full CLI Reference: [docs/guides/cli-reference.md](docs/guides/cli-reference.md).
+- Memory Backends and `cluster.toml`: [docs/guides/memory-and-cluster.md](docs/guides/memory-and-cluster.md).
+- OpenTelemetry Observability: [docs/guides/observability-otel.md](docs/guides/observability-otel.md).
+- Distributed `@stage` and Checkpoints: [docs/guides/distributed-stages.md](docs/guides/distributed-stages.md).
+- Packaging and Clean-Host Install: [docs/guides/packaging-install.md](docs/guides/packaging-install.md).
+- Plain-English Glossary: [docs/guides/glossary.md](docs/guides/glossary.md).
+- 20 Verified Examples: [examples/README.md](examples/README.md).
+- Coding Guidelines: [docs/guidelines/CODING_GUIDELINES.md](docs/guidelines/CODING_GUIDELINES.md).
+- STRIDE Threat Model: [docs/guidelines/THREAT_MODEL.md](docs/guidelines/THREAT_MODEL.md).
+- Local Setup and Workflow: [docs/dev/LOCAL_SETUP.md](docs/dev/LOCAL_SETUP.md) and [docs/dev/WORKFLOW.md](docs/dev/WORKFLOW.md).

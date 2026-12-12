@@ -1,15 +1,15 @@
-# Internals 2: Typed SSA PIR and Verification
-Checked programs lower exhaustively into an arena-backed SSA IR called PIR.
+# Internals 2: Typed SSA PIR and Optimizer
+Checked AST modules lower exhaustively into an arena-backed SSA IR called PIR (`prpl-pir`).
 PIR erases physical units after checking and tags every function as `Sync` or `MayWait`.
-A mandatory verifier (`pir_verify`) checks dominance, regions, layouts, and defer bounds.
+A mandatory verifier checks dominance, region lifetimes, and defer bitmask bounds before optimization.
 
-## PIR Lowering Flow
 ```mermaid
 flowchart LR
     AST["Checked AST"] --> PIR["Typed PIR (PirModule)"]
     PIR --> SSA["Arena SSA (SsaModule)"]
     SSA --> Verify["verify_ssa_module (Dominance + Regions + <=64 Defers)"]
-    Verify --> Backends["Target Backends"]
+    Verify --> Opt["prpl-opt (Inline, Escape, Bounds, Stream Fusion)"]
+    Opt --> Backends["Native C11 / LLVM / Cranelift / GPU / WASM"]
 ```
 
 ```prpl

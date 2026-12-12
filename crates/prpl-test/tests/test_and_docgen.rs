@@ -227,3 +227,69 @@ fn docgen_matches_repo_readme_byte_for_byte() {
         drift.out_of_date
     );
 }
+
+#[test]
+fn docgen_snippets_include_referenced_decls_and_run_standalone() {
+    let dir = tempdir().unwrap();
+    let src = r#"
+type Point = {
+    x: int
+    y: int
+}
+
+enum Status {
+    Ok(int)
+    Err(text)
+}
+
+fn manhattan(p: Point): int {
+    return p.x.abs + p.y.abs
+}
+
+fn unused_fn(): int {
+    return 999
+}
+
+/// ## Standalone Recipes
+/// Every rendered doc snippet includes referenced declarations automatically.
+@doc("language/01-standalone")
+test "point distance" {
+    let p = { x: -3, y: 4 }
+    let s = Status.Ok(manhattan(p))
+    if s is Status.Ok(d) {
+        assert(d == 7, "distance is 7")
+    } else {
+        assert(false, "expected Ok")
+    }
+    print("dist={manhattan(p)}")
+}
+"#;
+    let bundle = generate_docs_from_source("standalone.prpl", src, dir.path(), false).unwrap();
+    assert_eq!(bundle.entries.len(), 1);
+    let recipe = &bundle.entries[0].recipe;
+    assert!(
+        recipe.contains("type Point"),
+        "missing type Point:\n{recipe}"
+    );
+    assert!(
+        recipe.contains("enum Status"),
+        "missing enum Status:\n{recipe}"
+    );
+    assert!(
+        recipe.contains("fn manhattan"),
+        "missing fn manhattan:\n{recipe}"
+    );
+    assert!(
+        !recipe.contains("unused_fn"),
+        "unreferenced fn leaked:\n{recipe}"
+    );
+
+    // Verify the extracted recipe itself parses and passes standalone!
+    let rep = run_test_source("extracted.prpl", recipe, &TestRunConfig::default());
+    assert!(
+        rep.is_ok(),
+        "standalone recipe failed: {:?}",
+        rep.diagnostics
+    );
+    assert_eq!(rep.passed_count(), 1);
+}

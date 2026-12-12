@@ -1,175 +1,158 @@
 # PRPL Language Book
 
-# Chapter 1: Getting Started and CLI
-PRPL is a strictly typed, zero-GC compiled language under the MIT license.
-Every program runs on the reference VM or compiles to native code.
+# Chapter 1: Hello World, Install, and First Program
+PRPL is a compiled language that reads like Python and runs at native C speed.
+It has no garbage collector, no hidden pauses, and one unified toolchain binary.
+Every code example in this book comes from a verified, runnable test.
+
+## Quick Install (Zero Rust, Python, or Z3 Needed)
+```bash
+# Install locally via the universal SHA-256 verified script
+./scripts/install.sh
+
+# Or launch a new project and run your first file
+prpl init hello
+prpl run examples/01_hello.prpl
+prpl build examples/01_hello.prpl -o ./hello_bin && ./hello_bin
+```
 
 ## How the Toolchain Works
 ```mermaid
 flowchart LR
-    Src["PRPL Source (.prpl)"] --> Parse["prpl check / fmt"]
-    Parse --> VM["prpl run (Tier-0 VM)"]
-    Parse --> Build["prpl build (Native C11)"]
-    Parse --> Test["prpl test / mutate / doc"]
-    Parse --> Wasm["Browser WASM IDE"]
+    Src["PRPL Source (.prpl)"] --> Check["prpl check / fmt"]
+    Check --> VM["prpl run --vm (Tier-0 VM)"]
+    Check --> Build["prpl build (Native C11 / WASM / GPU)"]
+    Check --> Test["prpl test / mutate / prove / doc"]
+    Check --> IDE["Browser WASM IDE"]
 ```
 
-## Essential CLI Commands
-| Command | Purpose |
-| --- | --- |
-| `prpl run file.prpl` | Execute a PRPL file on the Tier-0 VM |
-| `prpl build file.prpl -o out` | Compile a standalone native binary via C11 |
-| `prpl check file.prpl` | Run static type, unit, taint, and memory checks |
-| `prpl fix file.prpl` | Apply safe compiler patches automatically |
-| `prpl fmt file.prpl` | Format code to canonical `prpl.gbnf` style |
-| `prpl test file.prpl` | Run tests across both memory backends |
-| `prpl mutate file.prpl` | Run built-in AST mutation testing |
-| `prpl doc --check` | Verify generated docs match passing E2E tests |
-| `prpl lsp` | Start the JSON-RPC Language Server |
-
-## Local Build and Preview
-```bash
-cargo build -p prpl-cli
-./target/debug/prpl run prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl
-./scripts/dev_pages.sh --port 8081
-```
-
-## Your First Verified Program
-Run any file with `prpl run` or test it directly in the Browser IDE.
+## Your First 15-Minute Program
+Write a typed function with `fn`, loop with `for i in 1..6`, and print results clearly.
+Click **Try in Browser IDE** above any snippet to run or edit it immediately.
 
 ```prpl
-test "Getting Started and CLI" {
-    let mut sum = 0
+fn square(n: int): int {
+    return n * n
+}
+
+test "Hello World and First Function" {
+    let mut total = 0
     for i in 1..6 {
-        sum += square(i)
+        total += square(i)
     }
-    assert(sum == 55, "sum of squares 1..5 is 55")
-    print("sum = {sum}")
+    assert(total == 55, "sum of squares 1..5 is 55")
+    print("Hello, PRPL! sum_of_squares = {total}")
 }
 ```
 
 Output:
 
 ```text
-sum = 55
+Hello, PRPL! sum_of_squares = 55
 ```
 
-Verified test: `Getting Started and CLI` (`72a334fd4518`).
+Verified test: `Hello World and First Function` (`5ba7042a0656`).
 
-# Chapter 2: Variables, Functions, and Template Literals
+# Chapter 2: Bindings, Functions, and Checked Math
 PRPL uses `let` for immutable bindings by default.
-There is no `const` keyword because `let` is already immutable.
-Add `mut` only when a binding must change later.
-
-## String and Template Literals
-PRPL supports three text forms with `{expr}` interpolation and backslash escapes.
-- Double-quoted `"hello {name}"` for single-line text.
-- Backtick template `` `line 1\nline 2 with "quotes"` `` for multiline text and unescaped quotes.
-- Triple-quoted `"""..."""` for long literal blocks.
-
-Escape `{`, `` ` ``, `"`, and `\` with a leading backslash `\`.
+There is no `const` keyword because `let` values never change unless you add `mut`.
+Every statement ends with a newline and never uses semicolons.
 
 ## Checked Arithmetic
-Whole-number math checks overflow on every step and traps `F002`.
-Use `div(a, b)` for integer division because `/` is for floats only.
+Whole-number math checks overflow on every step and traps `F002` instead of wrapping silently.
+Use `div(a, b)` for integer division because `/` always performs floating-point division.
+
+## Function Declarations
+Declare parameter types and return types with a colon, as in `fn add(a: int, b: int): int`.
 
 ```prpl
-test "Variables and Backtick Template Literals" {
+test "Bindings, Functions, and Checked Math" {
+    let base = 10
+    let mut acc = base
+    for step in 1..=4 {
+        acc += step
+    }
+    let half = div(acc, 2)
+    assert(acc == 20 && half == 10, "checked integer math and div")
+    print("acc={acc} half={half}")
+}
+```
+
+Output:
+
+```text
+acc=20 half=10
+```
+
+Verified test: `Bindings, Functions, and Checked Math` (`fb5d735de086`).
+
+# Chapter 3: Raw Strings, Multiline Text, and Streamable Text
+PRPL gives you three clean string literals with zero ambiguity.
+
+| Literal | Interpolation `{expr}` | Backslash Escapes `\` | Multiline |
+| :--- | :--- | :--- | :--- |
+| `"hello {name}"` | Yes | Yes | No |
+| `"""..."""` | Yes | Yes | Yes |
+| `` `C:\raw\{literal}` `` | No | No | Yes |
+
+## Pure Raw Backtick Strings
+Backtick strings never interpret `{expr}` or `\`, making regexes, Windows paths, and JSON templates effortless.
+
+## Iterable and Streamable `text`
+Every `text` value works directly in `for ch in s` loops, pipelines (`s |> ...`), `.chars()`, `.lines()`, and `.chunks(n)`.
+
+```prpl
+test "Raw Backticks, Multiline Text, and Streamable Text" {
     let lang = "PRPL"
-    let version = 1
-    let card = `Language: "{lang}" v{version}
-Quotes: 'single' and "double" work without escaping
-Literal braces: \{escaped\} and \`tick\``
-    assert(card.contains("PRPL"), "template embeds variables")
-    assert(card.lines.len == 3, "template keeps three lines")
-    print(card)
+    let raw_path = `C:\users\ada\{literal}`
+    let banner = """Welcome to "{lang}" v1.0
+Single 'quotes' and "double" quotes work cleanly.
+Raw path: {raw_path}"""
+
+    let mut upper_chars = 0
+    for ch in lang {
+        if ch == ch.upper() {
+            upper_chars += 1
+        }
+    }
+    let chunks = "abcdef".chunks(2)
+    assert(raw_path.contains(`{literal}`), "backticks stay 100% raw")
+    assert(upper_chars == 4 && chunks == ["ab", "cd", "ef"], "iterable and chunkable text")
+    assert(banner.lines.len == 3, "multiline triple-quoted text")
+    print("raw={raw_path} chunks={chunks}")
 }
 ```
 
 Output:
 
 ```text
-Language: "PRPL" v1
-Quotes: 'single' and "double" work without escaping
-Literal braces: {escaped} and `tick`
+raw=C:\users\ada\{literal} chunks=["ab", "cd", "ef"]
 ```
 
-Verified test: `Variables and Backtick Template Literals` (`94b193b0958d`).
+Verified test: `Raw Backticks, Multiline Text, and Streamable Text` (`063e007964f5`).
 
-# Chapter 3: Core Types and Day-1 Attributes
-PRPL separates integers, floats, text, lists, records, and external data strictly.
-Every core type exposes built-in attributes and methods from day one.
+# Chapter 4: Core Types, Unified Slices, and Destructuring
+PRPL combines Python-style slicing with TypeScript-style nested destructuring.
+Every core type exposes clean Day-1 properties (`.len`, `.is_empty`, `.abs`) and immutable methods.
 
-## Core Types Reference
-| Type | Examples | Key Attributes and Methods |
-| --- | --- | --- |
-| `int` | `42`, `-7`, `0xff` | `.abs`, `.is_even`, `.is_odd`, `.sign`, `.min()`, `.max()`, `.clamp()`, `.to_float()`, `.to_text()` |
-| `float` | `3.14`, `-2.5` | `.abs`, `.floor`, `.ceil`, `.round`, `.is_finite`, `.sqrt()`, `.clamp()`, `.to_int()`, `.to_text()` |
-| `bool` | `true`, `false` | `.to_int()`, `.to_text()` |
-| `text` | `"hi"`, `` `multi` `` | `.len`, `.byte_len`, `.is_empty`, `.chars`, `.lines`, `.upper()`, `.lower()`, `.trim()`, `.split()`, `.replace()`, `.contains()`, `.starts_with()`, `.ends_with()`, `.slice()` |
-| `T[]` | `[1, 2, 3]` | `.len`, `.is_empty`, `.first`, `.last`, `.map()`, `.filter()`, `.reduce()`, `.find()`, `.some()`, `.every()`, `.slice()`, `.take()`, `.drop()`, `.chunk()`, `.reverse()`, `.sort()`, `.unique()`, `.flatten()`, `.contains()`, `.index_of()`, `.push()`, `.concat()`, `.join()`, `.sum()`, `.min()`, `.max()`, `.enumerate()`, `.zip()` |
-| `record` | `{ a: 1, b: 2 }` | `.keys`, `.values`, `.len`, `.entries()`, `.has()`, `.get()`, `.merge()` |
-| `Data` | `read("f.csv")` | Opaque untrusted input that must pass through `as T` |
-| `Ring<T>` | `mem.ring(8)` | Fixed-size circular buffer with flat memory |
-| `Board<T>` | `board.new()` | MVCC key-value board for safe parallel sharing |
+## Unified Range and Slice Syntax
+Both `for` loops and `[...]` slices use `..` (half-open) and `..=` (inclusive).
+The `...` token is reserved exclusively for spread, rest patterns, and variadic arguments.
 
-## Verified Core Type Operations
-Every method below returns a new value without mutating inputs.
-
-```prpl
-test "Core Types and Day-1 Attributes" {
-    let n = -7
-    let f = -3.7
-    let s = "  Hello PRPL  "
-    let rec = { name: "Ada", role: "engineer" }
-
-    assert(n.abs == 7 && n.is_odd && n.clamp(-5, 5) == -5, "int attributes work")
-    assert(f.floor == -4 && f.ceil == -3 && 9.0.sqrt() == 3.0, "float attributes work")
-    assert(s.trim().upper() == "HELLO PRPL", "text methods chain cleanly")
-    assert(rec.has("name") && rec.len == 2, "record attributes work")
-    assert(rec.merge({ city: "London" }).len == 3, "record merge returns updated copy")
-
-    print("int={n.abs} float={f.round} text={s.trim().lower()} keys={rec.keys}")
-}
-```
-
-Output:
-
-```text
-int=7 float=-4 text=hello prpl keys=["name", "role"]
-```
-
-Verified test: `Core Types and Day-1 Attributes` (`bcbd9b6d1bf0`).
-
-# Chapter 4: Arrays, Slicing, and Destructuring
-Lists combine Python-style negative indexing with TypeScript-style destructuring.
-
-## Indexing and Slicing Forms
 | Syntax | Meaning | Example on `[10, 20, 30, 40, 50]` |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | `arr[1]` | Single element (0-based) | `20` |
-| `arr[-1]` | Negative index from end | `50` |
-| `arr[1:3]` | Half-open colon slice | `[20, 30]` |
-| `arr[0..3]` | Half-open range slice | `[10, 20, 30]` |
-| `arr[1...2]` | Inclusive range slice | `[20, 30]` |
-| `arr[-2:]` | Last two elements | `[40, 50]` |
-| `arr[:-1]` | All except the last element | `[10, 20, 30, 40]` |
-
-## Nested Record and Array Destructuring
-Destructure flat records, renamed nested fields, arrays with `...rest`, and mixed structures.
-Use `_` to skip unwanted elements cleanly.
-Rest patterns work at the start, middle, or end of a list pattern.
+| `arr[-1]` | Last element via negative index | `50` |
+| `arr[0..3]` | Half-open slice | `[10, 20, 30]` |
+| `arr[1..=2]` | Inclusive slice | `[20, 30]` |
+| `arr[-2..]` | Last two elements | `[40, 50]` |
 
 ```prpl
-test "Arrays, Slicing, and Nested Destructuring" {
+test "Core Types, Unified Slices, and Nested Destructuring" {
     let arr = [10, 20, 30, 40, 50]
     assert(arr[1] == 20 && arr[-1] == 50, "positive and negative indexing")
-    assert(arr[1...2] == [20, 30], "inclusive range slice")
-    assert(arr[0..3] == [10, 20, 30], "half-open range slice")
-    assert(arr[-2:] == [40, 50], "negative open-ended slice")
-
-    let doubled = arr.map((x) => x * 2).filter((x) => x >= 60)
-    assert(doubled == [60, 80, 100], "functional array methods")
+    assert(arr[0..3] == [10, 20, 30] && arr[1..=2] == [20, 30], "half-open and inclusive slices")
+    assert(arr[-2..] == [40, 50], "open-ended negative slice")
 
     let payload = {
         tag: "ok",
@@ -179,38 +162,41 @@ test "Arrays, Slicing, and Nested Destructuring" {
     let { tag, meta: { nested_id: id }, items: [_, ...tail] } = payload
     let [head, ...mid, last] = arr
 
-    assert(tag == "ok" && id == 99, "nested renamed record destructuring")
-    assert(tail == [2, 3, 4, 5], "nested list destructuring with wildcard and rest")
+    assert(tag == "ok" && id == 99 && tail == [2, 3, 4, 5], "nested record and list destructuring")
     assert(head == 10 && mid == [20, 30, 40] && last == 50, "middle rest destructuring")
-
-    print("id={id} tail={tail} mid={mid} doubled={doubled}")
+    print("id={id} tail={tail} mid={mid}")
 }
 ```
 
 Output:
 
 ```text
-id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40] doubled=[60, 80, 100]
+id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40]
 ```
 
-Verified test: `Arrays, Slicing, and Nested Destructuring` (`0319902d2355`).
+Verified test: `Core Types, Unified Slices, and Nested Destructuring` (`33d3097e37d1`).
 
-# Chapter 5: Typed Schemas and One-Pass Validation
-Record types declare exact numeric bounds, text lengths, and default field values.
-Outside files return opaque `Data` that cannot be used until validated with `as`.
-The `as` operator validates JSON or CSV in one pass with field-path errors.
+# Chapter 5: Typed Schemas and One-Pass Data Validation
+Reading an external file returns opaque `Data` that your code cannot touch until validated.
+Define a `type` schema with numeric bounds, text length limits, and default values.
+Apply `as Person[]` to validate CSV or JSON in a single pass with clear field-path errors.
 
-## Validation Pipeline
 ```mermaid
 flowchart LR
-    Raw["read(file) -> Data (Tainted)"] --> Cast["as Person[]"]
+    Raw["read(file) -> Data (Untrusted)"] --> Cast["as Person[]"]
     Cast -->|Valid| Typed["Typed Person[]"]
     Cast -->|Invalid| Err["ValidationError handled by or"]
 ```
 
 ```prpl
-test "Types and Data Validation" {
-    let people = read("../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv") as Person[] or exit "missing people.csv"
+type Person = {
+    name: text(1, 50)
+    age: int(0, 150)
+    city: text = "unknown"
+}
+
+test "One-Pass CSV Schema Validation" {
+    let people = read("data/people.csv") as Person[] or exit "missing data/people.csv"
     let mut adults = 0
     for p in people {
         let { name, age, city } = p
@@ -232,57 +218,64 @@ Chen (Taipei) is 41
 adults = 2 / 4
 ```
 
-Verified test: `Types and Data Validation` (`10d649f49c85`).
+Verified test: `One-Pass CSV Schema Validation` (`bf2b1603d841`).
 
-# Chapter 6: Explicit Error Handling and Control Flow
-PRPL has no hidden exceptions or silent null crashes.
-Handle fallible expressions right at the call site with `or`.
+# Chapter 6: Explicit Errors, Enums, and Pattern Checks
+PRPL has no hidden exceptions and no silent null pointer crashes.
+Handle fallible values directly at the call site using `or`.
 
-## Supported `or` Handlers
 | Form | Effect on Failure |
-| --- | --- |
-| `expr or fallback` | Use the fallback default value |
-| `expr or return err` | Return early from the current function |
-| `expr or exit "msg"` | Print message to stderr and exit 1 |
-| `expr or skip` | Skip to the next loop iteration |
-| `expr or stop` | Break out of the current loop |
+| :--- | :--- |
+| `expr or fallback` | Substitute a safe default value |
+| `expr or return err` | Propagate the failure to the caller |
+| `expr or exit "msg"` | Print a clean error and exit with code 1 |
+| `expr or skip` / `stop` | Continue or break out of the enclosing loop |
 
-## Deterministic Loops
-Loops run in strict deterministic order on both the VM and compiled native binaries.
+## Level 1 `enum` and `is`
+Model fixed states with `enum` and unpack variants safely with `if value is Enum.Variant(x)`.
 
 ```prpl
-test "Explicit Error Handling and Loops" {
+fn safe_delta(a: int, b: int): int {
+    if b <= 0 {
+        return 0
+    }
+    return a - b
+}
+
+enum ParseOutcome {
+    Ready(int)
+    Missing(text)
+}
+
+test "Explicit Error Handling, Enums, and Pattern Checks" {
     let ok_val = safe_delta(50, 8)
     let fallback = safe_delta(50, 0)
-    assert(ok_val == 42, "valid input returns 42")
-    assert(fallback == 0, "invalid bound returns safe fallback")
-
-    let mut total = 0
-    for n in 2..6 {
-        total += square(n)
+    let outcome = ParseOutcome.Ready(ok_val)
+    let mut extracted = 0
+    if outcome is ParseOutcome.Ready(v) {
+        extracted = v
     }
-    assert(total == 54, "sum of squares 2..5 is 54")
-    print("ok={ok_val} fallback={fallback} total={total}")
+    assert(extracted == 42 && fallback == 0, "enum matching and safe fallback")
+    print("extracted={extracted} fallback={fallback}")
 }
 ```
 
 Output:
 
 ```text
-ok=42 fallback=0 total=54
+extracted=42 fallback=0
 ```
 
-Verified test: `Explicit Error Handling and Loops` (`f7055240a943`).
+Verified test: `Explicit Error Handling, Enums, and Pattern Checks` (`4f041225cf70`).
 
-# Chapter 7: Zero-GC Memory, Concurrency, and Proofs
-PRPL frees scoped regions in O(1) time with no garbage collector pauses.
-Structured `cap` loops prevent data races statically at compile time.
-Pure functions support automated SMT verification with `prove` blocks.
+# Chapter 7: Zero-GC Memory, `mem.limit`, `Ring`, and `Board`
+PRPL allocates values inside scoped regions and frees each region in O(1) time on exit.
+Use `mem.limit(14<MB>) { ... }` with PRPL unit literals to enforce an exact memory ceiling.
+Fixed-capacity `Ring` buffers and MVCC `Board` stores share data safely without a garbage collector.
 
-## Scoped Region Lifecycle
 ```mermaid
 stateDiagram-v2
-    [*] --> ScopeEnter: Enter block or mem.limit
+    [*] --> ScopeEnter: Enter block or mem.limit(14<MB>)
     ScopeEnter --> Allocate: Bump-allocate in 64 KiB page
     Allocate --> Adopt: Return or yield promotes result
     Allocate --> ScopeExit: Normal exit, error, or defer unwind
@@ -291,20 +284,165 @@ stateDiagram-v2
 ```
 
 ```prpl
-test "Zero-GC Memory and Proofs" {
-    let a = clamp_zero(-12)
-    let b = clamp_zero(9)
-    assert(a == 0, "negative clamps to zero")
-    assert(b == 9, "positive stays unchanged")
-    print("clamped: {a}, {b}")
+use "std/mem"
+
+use "std/queue"
+
+use "std/board"
+
+test "Bounded Memory, Ring Buffer, and MVCC Board" {
+    let bounded = mem.limit(14<MB>) {
+        let mut total = 0
+        for i in 1..=10 {
+            total += i
+        }
+        return total
+    } or exit "memory budget exceeded"
+
+    let mut r: Ring<int> = queue.ring(3)
+    queue.push(r, 10)
+    queue.push(r, 20)
+    queue.push(r, 30)
+    queue.push(r, 40)
+    let items = queue.items(r)
+
+    let mut b: Board<int> = board.open()
+    board.put(b, "hits", 7)
+    let hits = board.get(b, "hits") or 0
+
+    assert(bounded == 55 && items == [20, 30, 40] && hits == 7, "mem.limit, Ring, and Board")
+    print("bounded={bounded} ring={items} board={hits}")
 }
 ```
 
 Output:
 
 ```text
-clamped: 0, 9
+bounded=55 ring=[20, 30, 40] board=7
 ```
 
-Verified test: `Zero-GC Memory and Proofs` (`aee3a84f5ed0`).
+Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`209649f665d4`).
+
+# Chapter 8: Structured Concurrency with `cap`
+Run parallel work safely using `for item in items cap N`.
+The `cap N` clause bounds concurrency so a spike in input size never explodes memory or threads.
+The compiler prevents shared mutable races statically before your binary ever runs.
+
+```prpl
+fn square(n: int): int {
+    return n * n
+}
+
+test "Bounded Parallel Loops with cap" {
+    let inputs = [2, 3, 4, 5]
+    let squares = for x in inputs cap 2 {
+        yield square(x)
+    }
+    assert(squares == [4, 9, 16, 25], "deterministic parallel cap loop")
+    print("squares={squares}")
+}
+```
+
+Output:
+
+```text
+squares=[4, 9, 16, 25]
+```
+
+Verified test: `Bounded Parallel Loops with cap` (`eff2d8ac3238`).
+
+# Chapter 9: Lazy Streams and Pipelines
+Functions with `: yield T` compile into stackless state machines that produce one item at a time.
+Chain streams with `|>` to filter, map, and take values in constant memory.
+This same streaming architecture lets PRPL search a 1.00 GiB JSON file under a 14 MB ceiling.
+
+```prpl
+fn even_numbers(limit: int): yield int {
+    for i in 0..limit {
+        if i % 2 == 0 {
+            yield i
+        }
+    }
+}
+
+test "Lazy Generators and Pull-Based Pipelines" {
+    let top_three = even_numbers(20)
+        |> filter(x => x > 4)
+        |> map(x => x * 10)
+        |> take(3)
+        |> collect()
+    assert(top_three == [60, 80, 100], "lazy generator pipeline")
+    print("top_three={top_three}")
+}
+```
+
+Output:
+
+```text
+top_three=[60, 80, 100]
+```
+
+Verified test: `Lazy Generators and Pull-Based Pipelines` (`d5913b9d328a`).
+
+# Chapter 10: Physical Units and Compile-Time Dimensions
+Attach physical units like `<m>`, `<s>`, `<kg>`, and `<MB>` directly to numeric values.
+The compiler checks dimensional algebra at compile time and erases unit overhead completely at runtime.
+Adding meters to seconds fails before compilation finishes instead of failing in production.
+
+```prpl
+test "Physical Unit Algebra" {
+    let dist = 100.0<m>
+    let elapsed = 10.0<s>
+    let speed = dist / elapsed
+    assert(speed == 10.0<m/s>, "meters divided by seconds equals m/s")
+    print("speed={speed}")
+}
+```
+
+Output:
+
+```text
+speed=10.0 m/s
+```
+
+Verified test: `Physical Unit Algebra` (`18cd70b9de8e`).
+
+# Chapter 11: Formal Proofs, Packages, and Multi-Target Builds
+Pure functions support automated mathematical proofs using `prove` and the bundled Z3 SMT solver.
+Unlike unit tests that sample a few cases, `prpl prove` checks every possible 64-bit integer input.
+Build the same codebase for native Linux/macOS/Windows, WebAssembly WASI, Cortex-M4, GPU, or OCI containers.
+
+```bash
+prpl prove examples/12_prove_smt.prpl
+prpl build --target wasm32-wasip1 examples/16_wasm_target.prpl -o app.wasm
+prpl build --container examples/18_rootless_container/main.prpl -o oci_bundle
+```
+
+```prpl
+fn clamp_unit(x: int): int {
+    if x < 0 {
+        return 0
+    }
+    if x > 100 {
+        return 100
+    }
+    return x
+}
+
+test "Formal Invariants and Verified Clamping" {
+    let lo = clamp_unit(-40)
+    let mid = clamp_unit(42)
+    let hi = clamp_unit(250)
+    assert(lo == 0 && mid == 42 && hi == 100, "clamp_unit invariant holds")
+    print("clamped={lo},{mid},{hi}")
+}
+```
+
+Output:
+
+```text
+clamped=0,42,100
+```
+
+Verified test: `Formal Invariants and Verified Clamping` (`9b21772312bc`).
 

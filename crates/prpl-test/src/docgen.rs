@@ -100,11 +100,7 @@ pub fn generate_docs_from_source(
             continue;
         }
         let stdout = execute_doc_test(file, &decls, t, work_dir)?;
-        let recipe = src
-            .get(t.span.start..t.span.end)
-            .unwrap_or("")
-            .trim()
-            .to_owned();
+        let recipe = build_standalone_recipe(src, &decls, t);
         let fp = doc_fingerprint(&recipe, &stdout);
         entries.push(DocEntry {
             target,
@@ -285,6 +281,120 @@ fn execute_doc_test(
     Ok(out.stdout)
 }
 
+fn build_standalone_recipe(src: &str, decls: &[Item], t: &TestDecl) -> String {
+    let test_src = src.get(t.span.start..t.span.end).unwrap_or("").trim();
+    let lines: Vec<&str> = src.lines().collect();
+    let decl_slices: Vec<(String, String)> = decls
+        .iter()
+        .filter_map(|item| extract_decl_name_and_source(item, &lines))
+        .collect();
+
+    let mut needed_idents = collect_ident_tokens(test_src);
+    let mut selected = vec![false; decl_slices.len()];
+    loop {
+        let mut changed = false;
+        for (idx, (name, text)) in decl_slices.iter().enumerate() {
+            if !selected[idx] && needed_idents.contains(name.as_str()) {
+                selected[idx] = true;
+                needed_idents.extend(collect_ident_tokens(text));
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    let mut parts: Vec<&str> = decl_slices
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, (_, text))| selected[idx].then_some(text.as_str()))
+        .collect();
+    parts.push(test_src);
+    parts.join("\n\n")
+}
+
+fn extract_decl_name_and_source(item: &Item, lines: &[&str]) -> Option<(String, String)> {
+    match item {
+        Item::Use { path, line } => {
+            let alias = path.rsplit('/').next()?.to_owned();
+            let slice = slice_lines(lines, *line, *line)?;
+            Some((alias, slice))
+        }
+        Item::FnDecl(f) => {
+            let start = f.decorators.first().map_or(f.line, |d| d.line.min(f.line));
+            let slice = slice_lines(lines, start, f.end_line)?;
+            Some((f.name.clone(), slice))
+        }
+        Item::TypeDecl(td) => {
+            let start = td
+                .decorators
+                .first()
+                .map_or(td.line, |d| d.line.min(td.line));
+            let end = find_balanced_end_line(lines, td.line);
+            let slice = slice_lines(lines, start, end)?;
+            Some((td.name.clone(), slice))
+        }
+        Item::EnumDecl(ed) => {
+            let start = ed
+                .decorators
+                .first()
+                .map_or(ed.line, |d| d.line.min(ed.line));
+            let end = find_balanced_end_line(lines, ed.line);
+            let slice = slice_lines(lines, start, end)?;
+            Some((ed.name.clone(), slice))
+        }
+        _ => None,
+    }
+}
+
+fn slice_lines(lines: &[&str], start_1based: usize, end_1based: usize) -> Option<String> {
+    if start_1based == 0 || end_1based < start_1based || start_1based > lines.len() {
+        return None;
+    }
+    let end = end_1based.min(lines.len());
+    Some(lines[start_1based - 1..end].join("\n").trim().to_owned())
+}
+
+fn find_balanced_end_line(lines: &[&str], start_1based: usize) -> usize {
+    let mut depth = 0i32;
+    let mut saw_brace = false;
+    for (idx, line) in lines
+        .iter()
+        .enumerate()
+        .skip(start_1based.saturating_sub(1))
+    {
+        for ch in line.chars() {
+            if ch == '{' {
+                depth += 1;
+                saw_brace = true;
+            } else if ch == '}' {
+                depth -= 1;
+            }
+        }
+        if !saw_brace || depth <= 0 {
+            return idx + 1;
+        }
+    }
+    lines.len()
+}
+
+fn collect_ident_tokens(src: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut cur = String::new();
+    for ch in src.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            cur.push(ch);
+        } else if !cur.is_empty() {
+            out.insert(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.is_empty() {
+        out.insert(cur);
+    }
+    out
+}
+
 /// Compute deterministic 12-hex SHA-256 fingerprint for a recipe + stdout pair.
 pub fn doc_fingerprint(recipe: &str, stdout: &str) -> String {
     let mut h = Sha256::new();
@@ -299,19 +409,32 @@ fn render_readme(entries: &[&DocEntry]) -> String {
     let mut out = String::new();
     out.push_str("# PRPL Language\n\n");
     out.push_str("> Intuition follows form. Form follows function.\n\n");
+    out.push_str("## What Is PRPL?\n\n");
     out.push_str(
-        "PRPL is a strictly typed, zero-GC compiled systems language under the MIT license.\n",
+        "PRPL is a compiled programming language that reads like Python and runs like C.\n",
     );
-    out.push_str("Every example below comes from a passing native E2E test.\n\n");
-    out.push_str("## Quick Start\n\n");
+    out.push_str(
+        "It has no garbage collector, no hidden pauses, and strict compile-time safety.\n",
+    );
+    out.push_str(
+        "You can build CLI tools, streaming data pipelines, web apps, and embedded firmware.\n",
+    );
+    out.push_str("Every example below comes from a passing end-to-end test.\n\n");
+    out.push_str("## Try PRPL Now\n\n");
+    out.push_str("- **Browser IDE (zero install)**: Open the [PRPL Browser IDE](https://thecharge.github.io/prpl-lang/ide/) or run `./scripts/dev_pages.sh`.\n");
+    out.push_str("- **Interactive 1 GB Benchmark & OTel Explorer**: View [live 14 MB streaming results](https://thecharge.github.io/prpl-lang/benchmarks.html).\n");
+    out.push_str("- **Language Book & Guides**: Read the [PRPL Language Book](docs/language/index.md) and [20 runnable examples](examples/README.md).\n\n");
+    out.push_str("## Install and Hello World\n\n");
+    out.push_str("Install PRPL on Linux or macOS without Rust, Python, or system Z3:\n\n");
     out.push_str("```bash\n");
-    out.push_str("cargo build -p prpl-cli\n");
-    out.push_str(
-        "./target/debug/prpl run prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl\n",
-    );
-    out.push_str("./target/debug/prpl build prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl -o /tmp/adults\n");
-    out.push_str("./target/debug/prpl test docs/readme_doc_test.prpl\n");
-    out.push_str("./target/debug/prpl doc --readme --check\n");
+    out.push_str("# Quick install script (or use Homebrew, APT, WinGet, or Docker)\n");
+    out.push_str("./scripts/install.sh\n\n");
+    out.push_str("# Or run in a clean rootless container\n");
+    out.push_str("docker build -f packaging/Dockerfile.toolchain -t prpl-toolchain .\n\n");
+    out.push_str("# Create and run your first program\n");
+    out.push_str("prpl init hello\n");
+    out.push_str("prpl run examples/01_hello.prpl\n");
+    out.push_str("prpl build examples/01_hello.prpl -o ./hello_bin && ./hello_bin\n");
     out.push_str("```\n\n");
 
     for e in entries {
@@ -331,12 +454,24 @@ fn render_readme(entries: &[&DocEntry]) -> String {
         );
     }
 
-    out.push_str("## Standards and Guides\n\n");
-    out.push_str("- Coding guidelines: `docs/guidelines/CODING_GUIDELINES.md`\n");
-    out.push_str("- STRIDE threat model: `docs/guidelines/THREAT_MODEL.md`\n");
-    out.push_str("- Local setup guide: `docs/dev/LOCAL_SETUP.md`\n");
-    out.push_str("- Local workflow guide: `docs/dev/WORKFLOW.md`\n");
-    out.push_str("- OpenSpec v1.0 blueprint: `openspec/changes/deliver-compiled-prpl/design.md`\n");
+    out.push_str("## Documentation and Capability Guides\n\n");
+    out.push_str("- Language Book: [docs/language/index.md](docs/language/index.md).\n");
+    out.push_str(
+        "- Compiler Internals Book: [docs/internals/index.md](docs/internals/index.md).\n",
+    );
+    out.push_str("- Syntax Reference: [docs/PRPL-Syntax.md](docs/PRPL-Syntax.md).\n");
+    out.push_str(
+        "- Full CLI Reference: [docs/guides/cli-reference.md](docs/guides/cli-reference.md).\n",
+    );
+    out.push_str("- Memory Backends and `cluster.toml`: [docs/guides/memory-and-cluster.md](docs/guides/memory-and-cluster.md).\n");
+    out.push_str("- OpenTelemetry Observability: [docs/guides/observability-otel.md](docs/guides/observability-otel.md).\n");
+    out.push_str("- Distributed `@stage` and Checkpoints: [docs/guides/distributed-stages.md](docs/guides/distributed-stages.md).\n");
+    out.push_str("- Packaging and Clean-Host Install: [docs/guides/packaging-install.md](docs/guides/packaging-install.md).\n");
+    out.push_str("- Plain-English Glossary: [docs/guides/glossary.md](docs/guides/glossary.md).\n");
+    out.push_str("- 20 Verified Examples: [examples/README.md](examples/README.md).\n");
+    out.push_str("- Coding Guidelines: [docs/guidelines/CODING_GUIDELINES.md](docs/guidelines/CODING_GUIDELINES.md).\n");
+    out.push_str("- STRIDE Threat Model: [docs/guidelines/THREAT_MODEL.md](docs/guidelines/THREAT_MODEL.md).\n");
+    out.push_str("- Local Setup and Workflow: [docs/dev/LOCAL_SETUP.md](docs/dev/LOCAL_SETUP.md) and [docs/dev/WORKFLOW.md](docs/dev/WORKFLOW.md).\n");
     out
 }
 
@@ -423,13 +558,15 @@ fn render_book_index(heading: &str, pages: &[(String, String)]) -> String {
 }
 
 fn render_man_page() -> String {
-    ".TH PRPL 1 \"PRPL 0.1.0\" \"PRPL Toolchain\" \"User Commands\"\n\
-     .SH NAME\n\
-     prpl \\- compiled zero-GC systems language toolchain\n\
-     .SH SYNOPSIS\n\
-     .B prpl\n\
-     [run|build|check|fix|fmt|ast|sec|shake|test|mutate|doc|lock|version|profile|help|completions]\n\
-     .SH EXIT STATUS\n\
-     0 OK, 1 exit, 2 runtime fault (F001-F009), 3 compile error, 4 internal error.\n"
-        .to_owned()
+    let ver = env!("CARGO_PKG_VERSION");
+    format!(
+        ".TH PRPL 1 \"2026-12-12\" \"prpl {ver}\" \"PRPL Manual\"\n\
+         .SH NAME\n\
+         prpl \\- compiled zero-GC systems language toolchain\n\
+         .SH SYNOPSIS\n\
+         .B prpl\n\
+         [init|run|build|repl|check|fix|fmt|lsp|learn|test|mutate|prove|sec|profile|shake|ast|doc|resume|lock|version|publish|completions|help]\n\
+         .SH EXIT STATUS\n\
+         0 success, 1 check/test failure, 2 runtime fault (F001-F009), 3 compile/usage error, 4 internal error.\n"
+    )
 }

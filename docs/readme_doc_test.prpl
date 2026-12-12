@@ -4,7 +4,8 @@ fn double(n: int): int {
 
 /// ## Verified Native Math and Functions
 /// PRPL compiles typed functions directly to native machine code through strict ISO C11.
-/// Whole-number math checks overflow on every step.
+/// Every integer operation checks overflow automatically and traps `F002` instead of wrapping.
+/// You can run the same source file on the VM or as a standalone native binary.
 @doc("00-readme/01-functions")
 test "compiled native functions" {
     let mut total = 0
@@ -22,11 +23,13 @@ type Person = {
 }
 
 /// ## Verified CSV Validation at Native Speed
-/// Types validate outside data in one pass with limits and defaults.
+/// External files return opaque `Data` that cannot be used until validated with `as`.
+/// A single `type` declaration defines field bounds, text lengths, and default values.
+/// Invalid rows return a typed error that you handle explicitly with `or`.
 @doc("00-readme/02-csv-validation")
 @integration
 test "native csv validation matches oracle" {
-    let people = read("../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv") as Person[] or exit "Cannot read people.csv"
+    let people = read("data/people.csv") as Person[] or exit "Cannot read people.csv"
     let mut adults = 0
     for p in people {
         if p.age >= 18 {
