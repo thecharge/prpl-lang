@@ -10,7 +10,7 @@
 </head>
 <body data-prefix="">
   <header class="top">
-    <a class="brand-link" href="index.html">PRPL v1.0.0-alpha.1</a>
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.1</span></a>
     <nav>
       <a href="README.html">Quick Start</a>
       <a href="language/index.html">Language Book</a>
@@ -18,7 +18,7 @@
       <a href="benchmarks.html">Benchmarks</a>
       <a href="guides/language-comparison.html">Comparison</a>
       <a href="internals/index.html">Internals</a>
-      <a class="cta" href="ide/index.html">Launch Browser IDE ↗</a>
+      <a class="cta" href="ide/index.html">Browser IDE ↗</a>
     </nav>
   </header>
   <div class="docs-shell">
@@ -56,8 +56,12 @@
 <ul class="nav-list">
 <li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
 <li><a href="guides/glossary.html">Plain-English Glossary</a></li>
 <li><a href="guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
 <li><a href="guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
@@ -80,9 +84,51 @@
     </aside>
     <main class="content">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Benchmarks</span> / <strong>1 GB Benchmark &amp; OTel Explorer</strong></div>
+    <span class="eyebrow">Verified Telemetry · Docker 14 MB Cap · Zero Mocked Data</span>
     <h1>1.00 GiB Streaming JSON &amp; prpl-grep Benchmarks</h1>
-    <p>Every metric below loads live from <code>benchmarks/benchmark_report.json</code>. We ran <code>benchmarks/jq_1gb/run_benchmark.py</code> inside strict Docker 14 MB memory limits.</p>
+    <p>Every chart loads live from <code>benchmarks/benchmark_report.json</code> and <code>benchmarks/grep_report.json</code>. All runs enforce exact output parity.</p>
     <p id="bench-status" class="otel-meta-header">Loading benchmark_report.json…</p>
+
+    <h2 id="methodology">Methodology, Topology &amp; Honest Trade-Offs</h2>
+    <div class="bench-callouts">
+      <div class="callout callout-accent">
+        <span class="eyebrow">01 · Methodology</span>
+        <h3>What Was Tested</h3>
+        <p>The JSON suite scans 1,024 MiB of NDJSON (3.89M lines) inside strict Docker <code>--memory=14m</code> limits.</p>
+        <p>The grep suite runs 5 workloads on a 128 MiB corpus against <code>ripgrep 14.1</code> and <code>GNU grep</code>.</p>
+      </div>
+      <div class="callout callout-signal">
+        <span class="eyebrow">02 · Local vs. Distributed</span>
+        <h3>1-Node Local vs. 2-Node TCP</h3>
+        <p><strong>Local run</strong> (<code>prpl_local_14m</code>): single container, 1.28 MB RSS, 366.4 MB/s sustained throughput.</p>
+        <p><strong>Distributed run</strong> (<code>prpl_distributed_2c_14m</code>): 2 containers over TCP <code>@stage</code>, 1.28 MB/node, 196.2 MB/s.</p>
+      </div>
+      <div class="callout callout-accent">
+        <span class="eyebrow">03 · Public 5–10 GiB Dataset</span>
+        <h3>Reproduce on Real GH Archive</h3>
+        <p>Run <code>benchmarks/jq_1gb/download_public_dataset.sh</code> to fetch real public GitHub event streams.</p>
+        <p>Pass <code>24</code> hours for 5–8 GiB uncompressed NDJSON, or <code>48</code> hours for 10+ GiB.</p>
+      </div>
+      <div class="callout callout-win">
+        <span class="eyebrow">04 · Where PRPL Wins</span>
+        <h3>Bounded RAM, Small Binaries, Safe Regex</h3>
+        <ul>
+          <li><strong>1.28 MB RSS</strong> on 1 GiB JSON (3.7× faster than <code>jq</code> NDJSON; <code>jq -s</code> OOMs).</li>
+          <li><strong>262 KiB static binary</strong> (19.6× smaller than <code>ripgrep</code>) with 0.64 MB RSS in W1/W2.</li>
+          <li><strong>2.07 ms ReDoS safety</strong> in W5 via linear-time Thompson NFA (34,000× faster than Python <code>re</code>).</li>
+        </ul>
+      </div>
+      <div class="callout callout-loss">
+        <span class="eyebrow">05 · Where ripgrep &amp; jq Win</span>
+        <h3>Honest Losses &amp; Intentional Limits</h3>
+        <ul>
+          <li><strong>W3 regex alternation:</strong> <code>ripgrep</code> wins 2.7× (3,899 vs 1,456 MB/s) using multi-threaded SIMD DFA.</li>
+          <li><strong>Query breadth:</strong> <code>jq</code> supports arbitrary nested JSON transforms and a mature plugin ecosystem.</li>
+          <li><strong>No PCRE2 backtracking:</strong> <code>prpl-grep</code> omits <code>-P/--pcre2</code> by design to guarantee linear time.</li>
+        </ul>
+      </div>
+    </div>
+
     <div id="bench-kpis" class="bench-kpis"></div>
 
     <h2 id="head-to-head">1. Head-to-Head Peak RSS &amp; Throughput (14 MB Cap)</h2>
@@ -124,7 +170,7 @@
     <p>Run <code>benchmarks/grep_rg/run_benchmark.sh</code> to reproduce every metric below. Data loads live from <code>benchmarks/grep_report.json</code>.</p>
     <div id="grep-kpis" class="bench-kpis"></div>
     <div class="bench-panel">
-      <h3>Throughput &amp; Peak RSS: prpl-grep vs. ripgrep vs. GNU grep (128 MB)</h3>
+      <h3>Throughput &amp; Peak RSS: W1 Literal, W2 -i Fold &amp; W3 Regex Alternation (128 MB)</h3>
       <div id="chart-grep-speed"></div>
     </div>
     <div class="bench-panel">
@@ -140,9 +186,9 @@
     <p><a class="btn-primary" href="ide/index.html#example=prpl_grep">Run prpl-grep Live in Browser IDE →</a></p>
     
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="README.html"><span class="dir">← Previous</span><span class="title">Quick Start &amp; Install</span></a><a class="next" href="PRPL-Syntax.html"><span class="dir">Next →</span><span class="title">Syntax Reference</span></a></nav>
-      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#head-to-head">1. Head-to-Head Peak RSS &amp; Throughput</a></li><li class="lvl2"><a href="#watermark-timeline">2. Scrubbable Memory Watermark Timeline</a></li><li class="lvl2"><a href="#distributed-otel">3. 2-Container @stage Topology &amp; OTel Waterfall</a></li><li class="lvl2"><a href="#prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#methodology">Methodology, Topology &amp; Trade-Offs</a></li><li class="lvl2"><a href="#head-to-head">1. Head-to-Head Peak RSS &amp; Throughput</a></li><li class="lvl2"><a href="#watermark-timeline">2. Scrubbable Memory Watermark Timeline</a></li><li class="lvl2"><a href="#distributed-otel">3. 2-Container @stage Topology &amp; OTel Waterfall</a></li><li class="lvl2"><a href="#prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
   <script src="assets/benchmarks.js" defer></script>

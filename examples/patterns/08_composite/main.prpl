@@ -1,0 +1,72 @@
+// GoF Pattern 08: Composite (Structural)
+// Models a uniform file/folder tree using a flat zero-GC node arena and tagged `NodeKind` enum.
+
+enum NodeKind {
+    File(int),
+    Folder(int[]),
+}
+
+type FsEntry = {
+    name: text,
+    kind: NodeKind,
+}
+
+fn total_size(entries: FsEntry[], idx: int): int {
+    let entry = entries[idx]
+    if entry.kind is NodeKind.File(bytes) {
+        return bytes
+    }
+    if entry.kind is NodeKind.Folder(children) {
+        let mut sum = 0
+        for child_idx in children {
+            sum = sum + total_size(entries, child_idx)
+        }
+        return sum
+    }
+    return 0
+}
+
+fn file_count(entries: FsEntry[], idx: int): int {
+    let entry = entries[idx]
+    if entry.kind is NodeKind.File(_) {
+        return 1
+    }
+    if entry.kind is NodeKind.Folder(children) {
+        let mut count = 0
+        for child_idx in children {
+            count = count + file_count(entries, child_idx)
+        }
+        return count
+    }
+    return 0
+}
+
+fn sample_tree(): FsEntry[] {
+    return [
+        { name: "repo", kind: NodeKind.Folder([1, 2, 6]) },
+        { name: "src", kind: NodeKind.Folder([3, 4]) },
+        { name: "docs", kind: NodeKind.Folder([5]) },
+        { name: "main.prpl", kind: NodeKind.File(420) },
+        { name: "lib.prpl", kind: NodeKind.File(380) },
+        { name: "guide.md", kind: NodeKind.File(200) },
+        { name: "pkg.toml", kind: NodeKind.File(120) },
+    ]
+}
+
+fn main() {
+    let tree = sample_tree()
+    print("composite: files={file_count(tree, 0)} total_bytes={total_size(tree, 0)}")
+}
+
+test "composite tree aggregates leaf sizes and counts recursively" {
+    let tree = sample_tree()
+    assert(file_count(tree, 0) == 4, "counts all nested files")
+    assert(total_size(tree, 0) == 1120, "sums all leaf byte sizes")
+    assert(total_size(tree, 1) == 800, "subtree query works uniformly")
+}
+
+test "empty composite folder has zero size and zero files" {
+    let empty: FsEntry[] = [{ name: "empty", kind: NodeKind.Folder([]) }]
+    assert(total_size(empty, 0) == 0, "empty folder size is 0")
+    assert(file_count(empty, 0) == 0, "empty folder has 0 files")
+}

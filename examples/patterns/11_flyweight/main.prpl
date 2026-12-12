@@ -1,0 +1,61 @@
+// GoF Pattern 11: Flyweight (Structural)
+// Interns shared intrinsic `TreeSpecies` data in a `Board<T>` while trees store only extrinsic coords.
+
+use "std/board"
+
+type TreeSpecies = {
+    name: text,
+    color: text,
+    mesh_kb: int,
+}
+
+type TreeInstance = {
+    x: int,
+    y: int,
+    species_key: text,
+}
+
+fn intern_species(mut pool: Board<TreeSpecies>, key: text, color: text, mesh_kb: int): TreeSpecies {
+    return board.get_or_make(pool, key, () => {
+        return { name: key, color: color, mesh_kb: mesh_kb }
+    })
+}
+
+fn plant_tree(mut pool: Board<TreeSpecies>, key: text, color: text, x: int, y: int): TreeInstance {
+    let _ = intern_species(pool, key, color, 64)
+    return { x: x, y: y, species_key: key }
+}
+
+fn render_tree(pool: Board<TreeSpecies>, tree: TreeInstance): text {
+    let fallback: TreeSpecies = { name: "unknown", color: "gray", mesh_kb: 0 }
+    let sp = board.get(pool, tree.species_key) or fallback
+    return "{sp.name}({sp.color})@({tree.x},{tree.y})"
+}
+
+fn main() {
+    let mut pool: Board<TreeSpecies> = board.open()
+    let forest = [
+        plant_tree(pool, "oak", "green", 1, 2),
+        plant_tree(pool, "oak", "ignored-color", 3, 4),
+        plant_tree(pool, "pine", "emerald", 5, 6),
+        plant_tree(pool, "oak", "ignored-color", 7, 8),
+    ]
+    let first = render_tree(pool, forest[0])
+    let second = render_tree(pool, forest[1])
+    let third = render_tree(pool, forest[2])
+    print("flyweight: count={forest.len} sample=[{first}, {second}, {third}]")
+}
+
+test "flyweight factory reuses first interned intrinsic species state" {
+    let mut pool: Board<TreeSpecies> = board.open()
+    let t1 = plant_tree(pool, "birch", "silver", 10, 20)
+    let t2 = plant_tree(pool, "birch", "purple-ignored", 30, 40)
+    assert(render_tree(pool, t1) == "birch(silver)@(10,20)", "first tree uses intrinsic color")
+    assert(render_tree(pool, t2) == "birch(silver)@(30,40)", "second tree shares original flyweight")
+}
+
+test "unknown species key degrades cleanly to fallback metadata" {
+    let pool: Board<TreeSpecies> = board.open()
+    let orphan: TreeInstance = { x: 0, y: 0, species_key: "ghost" }
+    assert(render_tree(pool, orphan) == "unknown(gray)@(0,0)", "missing key uses safe fallback")
+}

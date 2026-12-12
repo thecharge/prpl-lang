@@ -1,0 +1,7 @@
+[package]
+name = "pattern_21_strategy"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Strategy pattern swapping shipping rate calculators via first-class PRPL functions."

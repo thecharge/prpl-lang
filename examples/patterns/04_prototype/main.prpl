@@ -1,0 +1,58 @@
+// GoF Pattern 04: Prototype (Creational)
+// Clones preconfigured unit prototypes via immutable structural spread without shared mutation.
+
+use "std/board"
+
+type Unit = {
+    id: text,
+    archetype: text,
+    hp: int,
+    armor: int,
+    tags: text[],
+}
+
+fn clone_unit(proto: Unit, new_id: text, bonus_hp: int): Unit {
+    return {
+        ...proto,
+        id: new_id,
+        hp: proto.hp + bonus_hp,
+        tags: proto.tags.push("cloned"),
+    }
+}
+
+fn spawn_from_registry(reg: Board<Unit>, key: text, new_id: text, bonus_hp: int): Unit? {
+    let found = board.get(reg, key)
+    if found == null {
+        return null
+    }
+    return clone_unit(found, new_id, bonus_hp)
+}
+
+fn seed_registry(): Board<Unit> {
+    let mut reg: Board<Unit> = board.open()
+    board.put(reg, "scout", { id: "proto-scout", archetype: "scout", hp: 60, armor: 10, tags: ["fast"] })
+    board.put(reg, "titan", { id: "proto-titan", archetype: "titan", hp: 240, armor: 85, tags: ["heavy"] })
+    return reg
+}
+
+fn main() {
+    let reg = seed_registry()
+    let fallback: Unit = { id: "none", archetype: "none", hp: 0, armor: 0, tags: [] }
+    let s1 = spawn_from_registry(reg, "scout", "scout-01", 15) or fallback
+    let t1 = spawn_from_registry(reg, "titan", "titan-01", 40) or fallback
+    let orig = board.get(reg, "scout") or fallback
+    print("prototype: orig_hp={orig.hp} clone={s1.id}({s1.hp}) heavy={t1.id}({t1.hp})")
+}
+
+test "cloning prototype customizes fields without mutating template" {
+    let proto: Unit = { id: "base", archetype: "drone", hp: 100, armor: 20, tags: ["air"] }
+    let copy = clone_unit(proto, "drone-7", 25)
+    assert(proto.id == "base" && proto.hp == 100 && proto.tags.len == 1, "prototype immutable")
+    assert(copy.id == "drone-7" && copy.hp == 125 && copy.tags.len == 2, "clone customized")
+}
+
+test "registry returns null for unknown prototype keys" {
+    let reg = seed_registry()
+    let missing = spawn_from_registry(reg, "dragon", "d-1", 10)
+    assert(missing == null, "missing prototype yields null")
+}

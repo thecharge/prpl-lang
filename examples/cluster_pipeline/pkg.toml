@@ -1,0 +1,16 @@
+[package]
+name = "cluster_pipeline"
+version = "1.0.0-alpha.1"
+level = 3
+owner = "Radoslav Sandov"
+license = "MIT"
+description = "Same-node cap concurrency and multi-node @stage cluster pipeline with OTel and std/log."
+
+[capabilities]
+stage = true
+
+[memory]
+supported = ["tree", "slab"]
+preferred = "tree"
+zero_storage_safe = true
+spill_policy = "forbid"

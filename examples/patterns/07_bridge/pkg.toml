@@ -1,0 +1,7 @@
+[package]
+name = "pattern_07_bridge"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Bridge pattern separating remote control abstractions from device implementation drivers."

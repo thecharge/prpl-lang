@@ -1,0 +1,55 @@
+// GoF Pattern 16: Iterator (Behavioral)
+// Exposes lazy custom traversal using PRPL `yield` generators and `|>` stream pipelines.
+
+fn range_step(start: int, end_val: int, step: int): yield int {
+    if step > 0 && start < end_val {
+        let count = div(end_val - start - 1, step) + 1
+        for i in 0..count {
+            yield start + i * step
+        }
+    }
+}
+
+fn fib_stream(count: int): yield int {
+    let mut a = 0
+    let mut b = 1
+    for _ in 0..count {
+        yield a
+        let next = a + b
+        a = b
+        b = next
+    }
+}
+
+fn collect_step_squares(start: int, end_val: int, step: int): int[] {
+    return range_step(start, end_val, step)
+        |> map((n) => n * n)
+        |> collect()
+}
+
+fn even_fibs(count: int, limit: int): int[] {
+    return fib_stream(count)
+        |> filter((n) => n % 2 == 0)
+        |> take(limit)
+        |> collect()
+}
+
+fn main() {
+    let stepped = collect_step_squares(1, 10, 3)
+    let fibs = even_fibs(12, 4)
+    print("iterator: squares={stepped} even_fibs={fibs}")
+}
+
+test "yield generators stream stepped ranges and fibonacci values lazily" {
+    let sq = collect_step_squares(2, 9, 2)
+    let fibs = even_fibs(12, 4)
+    assert(sq == [4, 16, 36, 64], "stepped range squares")
+    assert(fibs == [0, 2, 8, 34], "first four even fibonacci numbers")
+}
+
+test "iterator handles empty or invalid step ranges cleanly" {
+    let bad_step = collect_step_squares(0, 10, 0)
+    let empty_bounds = collect_step_squares(10, 5, 2)
+    assert(bad_step == [], "non-positive step yields empty list")
+    assert(empty_bounds == [], "inverted bounds yield empty list")
+}

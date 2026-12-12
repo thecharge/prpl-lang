@@ -1,0 +1,7 @@
+[package]
+name = "pattern_09_decorator"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Decorator pattern combining PRPL @decorator macros with composable function wrappers."

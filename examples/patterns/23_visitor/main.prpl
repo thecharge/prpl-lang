@@ -1,0 +1,98 @@
+// GoF Pattern 23: Visitor (Behavioral)
+// Separates independent operations (word counting, HTML rendering) from a stable `DocNode` hierarchy.
+
+enum DocNode {
+    Heading(int, text),
+    Paragraph(text),
+    CodeBlock(text, text),
+}
+
+fn count_words(s: text): int {
+    let trimmed = s.trim()
+    if trimmed.is_empty {
+        return 0
+    }
+    let parts = trimmed.split(" ")
+    let mut n = 0
+    for word in parts {
+        if !word.is_empty {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn visit_word_count(node: DocNode): int {
+    if node is DocNode.Heading(level, title) {
+        let _ = level
+        return count_words(title)
+    }
+    if node is DocNode.Paragraph(body) {
+        return count_words(body)
+    }
+    if node is DocNode.CodeBlock(lang, src) {
+        let _ = lang
+        return count_words(src)
+    }
+    return 0
+}
+
+fn visit_html(node: DocNode): text {
+    if node is DocNode.Heading(level, title) {
+        return "<h{level}>{title}</h{level}>"
+    }
+    if node is DocNode.Paragraph(body) {
+        return "<p>{body}</p>"
+    }
+    if node is DocNode.CodeBlock(lang, src) {
+        return "<pre data-lang=\"{lang}\">{src}</pre>"
+    }
+    return ""
+}
+
+fn total_words(nodes: list<DocNode>): int {
+    let mut sum = 0
+    for node in nodes {
+        sum = sum + visit_word_count(node)
+    }
+    return sum
+}
+
+fn render_all(nodes: list<DocNode>, visitor: fn(DocNode): text): text {
+    let mut parts: text[] = []
+    for node in nodes {
+        parts = parts.push(visitor(node))
+    }
+    return parts.join("")
+}
+
+fn sample_doc(): list<DocNode> {
+    return [
+        DocNode.Heading(1, "PRPL Guide"),
+        DocNode.Paragraph("Zero GC systems safety"),
+        DocNode.CodeBlock("prpl", "let x = 42"),
+    ]
+}
+
+fn main() {
+    let doc = sample_doc()
+    let words = total_words(doc)
+    let html = render_all(doc, visit_html)
+    print("visitor: words={words} html={html}")
+}
+
+test "independent visitors compute word counts and HTML over the same AST" {
+    let doc = sample_doc()
+    let words = total_words(doc)
+    let html = render_all(doc, visit_html)
+    assert(words == 10, "2 + 4 + 4 words across three nodes")
+    assert(html.contains("<h1>PRPL Guide</h1>"), "heading rendered")
+    assert(html.contains("<p>Zero GC systems safety</p>"), "paragraph rendered")
+    assert(html.contains("data-lang=\"prpl\""), "code block rendered")
+}
+
+test "visitors handle blank content nodes safely" {
+    let sparse = [DocNode.Paragraph("   "), DocNode.Heading(2, "End")]
+    assert(total_words(sparse) == 1, "blank paragraph counts as zero words")
+    assert(render_all(sparse, visit_html) == "<p>   </p><h2>End</h2>", "renders all nodes cleanly")
+}

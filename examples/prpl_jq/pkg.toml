@@ -1,0 +1,17 @@
+[package]
+name = "prpl_jq"
+version = "1.0.0-alpha.1"
+level = 3
+owner = "Radoslav Sandov"
+license = "MIT"
+description = "Query-capable streaming jq alternative in PRPL with 14 MB cap and @stage RPC."
+
+[capabilities]
+fs = "read"
+stage = true
+
+[memory]
+supported = ["tree", "slab"]
+preferred = "tree"
+zero_storage_safe = true
+spill_policy = "forbid"

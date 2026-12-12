@@ -1,0 +1,376 @@
+// prpl-jq: real query-capable streaming jq clone written in pure Level 3 PRPL
+// Supports jq filter pipelines (., .field, .a.b, .[i], .[], select(... and/or ...),
+// keys, length, has("k"), reverse, add, map(...)), -r raw, -c compact, -s slurp,
+// -n null, --stats, bounded 14 MB streaming, @span OTel, and @stage("jq") RPC.
+use "std/fs"
+use "std/json"
+use "std/mem"
+use "std/meta"
+
+type JqOpts = {
+    raw_output: bool,
+    slurp: bool,
+    null_input: bool,
+    stats: bool,
+    help: bool,
+    version: bool,
+    filter: text,
+    paths: list<text>,
+}
+
+fn default_jq_opts(): JqOpts {
+    return {
+        raw_output: false,
+        slurp: false,
+        null_input: false,
+        stats: false,
+        help: false,
+        version: false,
+        filter: ".",
+        paths: [],
+    }
+}
+
+fn print_jq_help() {
+    print("Usage: prpl-jq [OPTIONS] FILTER [FILE ...]")
+    print("  -r, --raw-output      Output strings without JSON quotes")
+    print("  -c, --compact-output  Compact single-line JSON output (default)")
+    print("  -s, --slurp           Read all inputs into an array before filtering")
+    print("  -n, --null-input      Run filter once with null input")
+    print("  --stats               Print streamed items and peak RSS bytes")
+    print("  -V, --version         Print version and author")
+    print("Filters: . | .field | .a.b | .[i] | .[] | select(a op b [and/or ...])")
+    print("         keys | length | has(\"k\") | reverse | add | map(subfilter)")
+}
+
+fn apply_jq_flag_1(o: JqOpts, a: text): JqOpts {
+    if a == "-r" || a == "--raw-output" { return { ...o, raw_output: true } }
+    if a == "-s" || a == "--slurp" { return { ...o, slurp: true } }
+    if a == "-n" || a == "--null-input" { return { ...o, null_input: true } }
+    return o
+}
+
+fn apply_jq_flag_2(o: JqOpts, a: text): JqOpts {
+    if a == "--stats" { return { ...o, stats: true } }
+    if a == "-h" || a == "--help" { return { ...o, help: true } }
+    if a == "-V" || a == "--version" { return { ...o, version: true } }
+    return o
+}
+
+fn is_jq_flag(a: text): bool {
+    let flags = [
+        "-r", "--raw-output", "-c", "--compact-output", "-s", "--slurp",
+        "-n", "--null-input", "--stats", "-h", "--help", "-V", "--version",
+    ]
+    return flags.contains(a)
+}
+
+fn parse_jq_step(args: list<text>, i: int, o: JqOpts, pos: list<text>): JqOpts {
+    if i >= args.len {
+        if pos.len > 0 {
+            return { ...o, filter: pos[0], paths: pos[1..] }
+        }
+        return o
+    }
+    let a = args[i]
+    if is_jq_flag(a) {
+        let next_o = apply_jq_flag_2(apply_jq_flag_1(o, a), a)
+        return parse_jq_step(args, i + 1, next_o, pos)
+    }
+    return parse_jq_step(args, i + 1, o, pos.push(a))
+}
+
+fn parse_jq_args(args: list<text>): JqOpts {
+    return parse_jq_step(args, 0, default_jq_opts(), [])
+}
+
+fn strip_quotes(s: text): text {
+    let t = s.trim()
+    if t.len >= 2 && t.starts_with("\"") && t.ends_with("\"") {
+        return t.slice(1, t.len - 1)
+    }
+    return t
+}
+
+fn resolve_array_idx(raw_json: text, inner: text): text {
+    let idx = int(inner.trim())
+    let xs = json.decode(raw_json) or []
+    return json.format(xs.get(idx))
+}
+
+fn resolve_path_step(raw_json: text, seg: text): text {
+    if seg == "" || raw_json == "null" { return raw_json }
+    if seg.starts_with("[") && seg.ends_with("]") {
+        return resolve_array_idx(raw_json, seg.slice(1, seg.len - 1))
+    }
+    if seg.contains("[") {
+        let parts = seg.split("[")
+        let rec = json.decode(raw_json) or {}
+        let sub = json.format(rec.get(parts[0], null))
+        return resolve_path_step(sub, "[{parts[1]}")
+    }
+    let rec = json.decode(raw_json) or {}
+    return json.format(rec.get(seg, null))
+}
+
+fn walk_dot_segs(cur: text, segs: list<text>, i: int): text {
+    if i >= segs.len || cur == "null" { return cur }
+    return walk_dot_segs(resolve_path_step(cur, segs[i]), segs, i + 1)
+}
+
+fn eval_dot_path(raw_json: text, expr: text): text {
+    let t = expr.trim()
+    if t == "." || !t.starts_with(".") { return raw_json }
+    let segs = t.slice(1, t.len).split(".")
+    return walk_dot_segs(raw_json, segs, 0)
+}
+
+fn eval_atom_json(raw_json: text, expr: text): text {
+    let t = expr.trim()
+    if t.starts_with(".") { return eval_dot_path(raw_json, t) }
+    return t
+}
+
+fn compare_json_nums(lhs: text, op: text, rhs: text): bool {
+    let ln = int(lhs)
+    let rn = int(rhs)
+    if op == ">" { return ln > rn }
+    if op == ">=" { return ln >= rn }
+    if op == "<" { return ln < rn }
+    if op == "<=" { return ln <= rn }
+    return false
+}
+
+fn compare_json_vals(lhs: text, op: text, rhs: text): bool {
+    if op == "==" { return lhs == rhs }
+    if op == "!=" { return lhs != rhs }
+    return compare_json_nums(lhs, op, rhs)
+}
+
+fn eval_comparison(raw_json: text, expr: text): bool {
+    let ops = ["==", "!=", ">=", "<=", ">", "<"]
+    for op in ops {
+        if expr.contains(op) {
+            let parts = expr.split(op)
+            if parts.len >= 2 {
+                let lhs = eval_atom_json(raw_json, parts[0])
+                let rhs = eval_atom_json(raw_json, parts[1])
+                return compare_json_vals(lhs, op, rhs)
+            }
+        }
+    }
+    let v = eval_atom_json(raw_json, expr)
+    return v != "null" && v != "false"
+}
+
+fn eval_and_clause(raw_json: text, clause: text): bool {
+    for p in clause.split(" and ") {
+        if !eval_comparison(raw_json, p.trim()) { return false }
+    }
+    return true
+}
+
+fn eval_predicate(raw_json: text, pred: text): bool {
+    for b in pred.split(" or ") {
+        if eval_and_clause(raw_json, b.trim()) { return true }
+    }
+    return false
+}
+
+fn eval_select(raw_json: text, stage: text): list<text> {
+    let inner = stage.slice(7, stage.len - 1).trim()
+    if eval_predicate(raw_json, inner) { return [raw_json] }
+    return []
+}
+
+fn eval_list_builtin(raw_json: text, stage: text): list<text> {
+    if stage == "length" {
+        let val = json.decode(raw_json) or []
+        return [json.format(len(val))]
+    }
+    if stage == "reverse" {
+        let xs = json.decode(raw_json) or []
+        return [json.format(xs[::-1])]
+    }
+    if stage == "add" {
+        let xs = json.decode(raw_json) or []
+        return [json.format(sum(xs))]
+    }
+    return [eval_dot_path(raw_json, stage)]
+}
+
+fn eval_builtin_stage(raw_json: text, stage: text): list<text> {
+    if stage == "keys" {
+        let rec = json.decode(raw_json) or {}
+        return [json.format(sort(rec.keys))]
+    }
+    if stage.starts_with("has(") && stage.ends_with(")") {
+        let key = strip_quotes(stage.slice(4, stage.len - 1))
+        let rec = json.decode(raw_json) or {}
+        return [json.format(rec.has(key))]
+    }
+    return eval_list_builtin(raw_json, stage)
+}
+
+fn eval_map_stage(raw_json: text, inner: text): list<text> {
+    let xs = json.decode(raw_json) or []
+    let mapped = xs.map((el) => {
+        let sub = eval_filter_list([json.format(el)], inner)
+        if sub.len > 0 { return json.decode(sub[0]) or null }
+        return null
+    })
+    return [json.format(mapped)]
+}
+
+fn eval_single_stage(raw_json: text, raw_stage: text): list<text> {
+    let stage = raw_stage.trim()
+    if stage == "" || stage == "." { return [raw_json] }
+    if stage == ".[]" {
+        let xs = json.decode(raw_json) or []
+        return xs.map((el) => json.format(el))
+    }
+    if stage.starts_with("select(") && stage.ends_with(")") {
+        return eval_select(raw_json, stage)
+    }
+    if stage.starts_with("map(") && stage.ends_with(")") {
+        return eval_map_stage(raw_json, stage.slice(4, stage.len - 1).trim())
+    }
+    return eval_builtin_stage(raw_json, stage)
+}
+
+fn append_all(dst: list<text>, src: list<text>, i: int): list<text> {
+    if i >= src.len { return dst }
+    return append_all(dst.push(src[i]), src, i + 1)
+}
+
+fn apply_stage_to_items(items: list<text>, stage: text, i: int, acc: list<text>): list<text> {
+    if i >= items.len { return acc }
+    let produced = eval_single_stage(items[i], stage)
+    return apply_stage_to_items(items, stage, i + 1, append_all(acc, produced, 0))
+}
+
+fn apply_stages(items: list<text>, stages: list<text>, i: int): list<text> {
+    if i >= stages.len { return items }
+    let next = apply_stage_to_items(items, stages[i], 0, [])
+    return apply_stages(next, stages, i + 1)
+}
+
+fn eval_filter_list(initial: list<text>, filter: text): list<text> {
+    return apply_stages(initial, filter.split("|"), 0)
+}
+
+fn format_jq_output(encoded: text, raw_output: bool): text {
+    if raw_output && encoded.starts_with("\"") && encoded.ends_with("\"") {
+        return strip_quotes(encoded)
+    }
+    return encoded
+}
+
+@span("jq_chunk")
+@stage("jq")
+@allow_mutation("count emitted NDJSON rows in bounded 256 KiB chunk")
+fn process_ndjson_chunk(chunk: text, filter: text, raw_output: bool): int {
+    let mut emitted = 0
+    for line in chunk.split("\n") {
+        let trimmed = line.trim()
+        if trimmed == "" { skip }
+        let parsed = json.decode(trimmed) or skip
+        let outs = eval_filter_list([json.format(parsed)], filter)
+        for o in outs {
+            print(format_jq_output(o, raw_output))
+            emitted += 1
+        }
+    }
+    return emitted
+}
+
+@span("jq_stream")
+@allow_mutation("accumulate streamed row count across chunks")
+fn run_stream_file(path: text, o: JqOpts): int {
+    let mut total_emitted = 0
+    for chunk in read_chunks(path, 262144) {
+        total_emitted += process_ndjson_chunk(chunk, o.filter, o.raw_output)
+    }
+    if o.stats {
+        let rss = mem.rss_bytes()
+        print("STATS emitted={total_emitted} rss_bytes={rss}")
+    }
+    return total_emitted
+}
+
+@allow_mutation("slurp NDJSON lines into array for -s mode")
+fn run_slurp_file(path: text, o: JqOpts): int {
+    let mut raw_items: list<text> = []
+    for line in read_lines(path) {
+        let trimmed = line.trim()
+        if trimmed == "" { skip }
+        let parsed = json.decode(trimmed) or skip
+        raw_items = raw_items.push(json.format(parsed))
+    }
+    let joined = raw_items.join(",")
+    let arr_json = "[{joined}]"
+    let outs = eval_filter_list([arr_json], o.filter)
+    for item in outs {
+        print(format_jq_output(item, o.raw_output))
+    }
+    return outs.len
+}
+
+fn execute_jq(o: JqOpts): int {
+    if o.null_input {
+        let outs = eval_filter_list(["null"], o.filter)
+        for item in outs { print(format_jq_output(item, o.raw_output)) }
+        return 0
+    }
+    if o.paths.len == 0 {
+        print("prpl-jq: provide an input file path (or -n for null input)")
+        return 2
+    }
+    for p in o.paths {
+        if !fs.exists(p) {
+            print("prpl-jq: file not found: {p}")
+            return 2
+        }
+        if o.slurp {
+            let _ = run_slurp_file(p, o)
+        } else {
+            let _ = run_stream_file(p, o)
+        }
+    }
+    return 0
+}
+
+test "nested field extraction and select with and/or" {
+    let row = `{"service":"checkout","level":"error","latency_ms":420,"meta":{"region":"eu"}}`
+    let hit = eval_filter_list([row], `select(.level == "error" and .latency_ms > 250) | .meta.region`)
+    assert(hit.len == 1 && hit[0] == `"eu"`, "select + nested path extracts eu")
+    let miss = eval_filter_list([row], `select(.level == "info")`)
+    assert(miss.len == 0, "non-matching select filters out row")
+}
+
+test "keys, length, has, reverse, and add filters" {
+    let doc = `{"b":2,"a":1,"nums":[10,20,30]}`
+    let ks = eval_filter_list([doc], "keys")
+    assert(ks[0] == `["a","b","nums"]`, "keys returns sorted keys")
+    let rev = eval_filter_list([doc], ".nums | reverse")
+    assert(rev[0] == "[30,20,10]", "reverse uses PRPL ::-1 slice")
+    let total = eval_filter_list([doc], ".nums | add")
+    assert(total[0] == "60", "add sums numeric list")
+    let h = eval_filter_list([doc], `has("a")`)
+    assert(h[0] == "true", "has detects existing key")
+}
+
+fn main(args: list<text>): int {
+    let o = parse_jq_args(args)
+    if o.version {
+        print("prpl-jq {meta.version()} ({meta.about()})")
+        return 0
+    }
+    if o.help {
+        print_jq_help()
+        return 0
+    }
+    return mem.limit(14<MB>) {
+        return execute_jq(o)
+    }
+}

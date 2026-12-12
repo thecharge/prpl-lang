@@ -1,0 +1,7 @@
+[package]
+name = "pattern_06_adapter"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Adapter pattern translating legacy imperial telemetry into structural metric records."

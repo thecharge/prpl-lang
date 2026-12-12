@@ -10,7 +10,7 @@
 </head>
 <body data-prefix="../">
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL v1.0.0-alpha.1</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.1</span></a>
     <nav>
       <a href="../README.html">Quick Start</a>
       <a href="../language/index.html">Language Book</a>
@@ -18,7 +18,7 @@
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
       <a href="../internals/index.html">Internals</a>
-      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
   </header>
   <div class="docs-shell">
@@ -56,8 +56,12 @@
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
 <li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
 <li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
@@ -86,12 +90,16 @@
 <h2 id="unified-range-and-slice-syntax">Unified Range and Slice Syntax</h2>
 <p>Both <code>for</code> loops and <code>[...]</code> slices use <code>..</code> (half-open) and <code>..=</code> (inclusive).</p>
 <p>The <code>...</code> token is reserved exclusively for spread, rest patterns, and variadic arguments.</p>
-<table><thead><tr><th>Syntax</th><th>Meaning</th><th>Example on <code>[10, 20, 30, 40, 50]</code></th></tr></thead><tbody><tr><td><code>arr[1]</code></td><td>Single element (0-based)</td><td><code>20</code></td></tr><tr><td><code>arr[-1]</code></td><td>Last element via negative index</td><td><code>50</code></td></tr><tr><td><code>arr[0..3]</code></td><td>Half-open slice</td><td><code>[10, 20, 30]</code></td></tr><tr><td><code>arr[1..=2]</code></td><td>Inclusive slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[-2..]</code></td><td>Last two elements</td><td><code>[40, 50]</code></td></tr></tbody></table>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiQ29yZSBUeXBlcywgVW5pZmllZCBTbGljZXMsIGFuZCBOZXN0ZWQgRGVzdHJ1Y3R1cmluZyIgewogICAgbGV0IGFyciA9IFsxMCwgMjAsIDMwLCA0MCwgNTBdCiAgICBhc3NlcnQoYXJyWzFdID09IDIwICYmIGFyclstMV0gPT0gNTAsICJwb3NpdGl2ZSBhbmQgbmVnYXRpdmUgaW5kZXhpbmciKQogICAgYXNzZXJ0KGFyclswLi4zXSA9PSBbMTAsIDIwLCAzMF0gJiYgYXJyWzEuLj0yXSA9PSBbMjAsIDMwXSwgImhhbGYtb3BlbiBhbmQgaW5jbHVzaXZlIHNsaWNlcyIpCiAgICBhc3NlcnQoYXJyWy0yLi5dID09IFs0MCwgNTBdLCAib3Blbi1lbmRlZCBuZWdhdGl2ZSBzbGljZSIpCgogICAgbGV0IHBheWxvYWQgPSB7CiAgICAgICAgdGFnOiAib2siLAogICAgICAgIG1ldGE6IHsgbmVzdGVkX2lkOiA5OSB9LAogICAgICAgIGl0ZW1zOiBbMSwgMiwgMywgNCwgNV0sCiAgICB9CiAgICBsZXQgeyB0YWcsIG1ldGE6IHsgbmVzdGVkX2lkOiBpZCB9LCBpdGVtczogW18sIC4uLnRhaWxdIH0gPSBwYXlsb2FkCiAgICBsZXQgW2hlYWQsIC4uLm1pZCwgbGFzdF0gPSBhcnIKCiAgICBhc3NlcnQodGFnID09ICJvayIgJiYgaWQgPT0gOTkgJiYgdGFpbCA9PSBbMiwgMywgNCwgNV0sICJuZXN0ZWQgcmVjb3JkIGFuZCBsaXN0IGRlc3RydWN0dXJpbmciKQogICAgYXNzZXJ0KGhlYWQgPT0gMTAgJiYgbWlkID09IFsyMCwgMzAsIDQwXSAmJiBsYXN0ID09IDUwLCAibWlkZGxlIHJlc3QgZGVzdHJ1Y3R1cmluZyIpCiAgICBwcmludCgiaWQ9e2lkfSB0YWlsPXt0YWlsfSBtaWQ9e21pZH0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Core Types, Unified Slices, and Nested Destructuring&quot;</span> {
+<table><thead><tr><th>Syntax</th><th>Meaning</th><th>Example on <code>[10, 20, 30, 40, 50]</code></th></tr></thead><tbody><tr><td><code>arr[1]</code></td><td>Single element (0-based)</td><td><code>20</code></td></tr><tr><td><code>arr[-1]</code></td><td>Last element via negative index</td><td><code>50</code></td></tr><tr><td><code>arr[0..3]</code></td><td>Half-open slice</td><td><code>[10, 20, 30]</code></td></tr><tr><td><code>arr[1..=2]</code></td><td>Inclusive slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[-2..]</code></td><td>Last two elements</td><td><code>[40, 50]</code></td></tr><tr><td><code>arr[-1..=2]</code></td><td>Descending reverse slice</td><td><code>[50, 40, 30]</code></td></tr><tr><td><code>arr[::-1]</code></td><td>Full reversed copy</td><td><code>[50, 40, 30, 20, 10]</code></td></tr><tr><td><code>arr[0..5:2]</code></td><td>Stepped stride slice</td><td><code>[10, 30, 50]</code></td></tr></tbody></table>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiQ29yZSBUeXBlcywgVW5pZmllZCBTbGljZXMsIGFuZCBOZXN0ZWQgRGVzdHJ1Y3R1cmluZyIgewogICAgbGV0IGFyciA9IFsxMCwgMjAsIDMwLCA0MCwgNTBdCiAgICBhc3NlcnQoYXJyWzFdID09IDIwICYmIGFyclstMV0gPT0gNTAsICJwb3NpdGl2ZSBhbmQgbmVnYXRpdmUgaW5kZXhpbmciKQogICAgYXNzZXJ0KGFyclswLi4zXSA9PSBbMTAsIDIwLCAzMF0gJiYgYXJyWzEuLj0yXSA9PSBbMjAsIDMwXSwgImhhbGYtb3BlbiBhbmQgaW5jbHVzaXZlIHNsaWNlcyIpCiAgICBhc3NlcnQoYXJyWy0yLi5dID09IFs0MCwgNTBdLCAib3Blbi1lbmRlZCBuZWdhdGl2ZSBzbGljZSIpCiAgICBhc3NlcnQoYXJyWy0xLi49Ml0gPT0gWzUwLCA0MCwgMzBdLCAiZGVzY2VuZGluZyBuZWdhdGl2ZSBpbmNsdXNpdmUgc2xpY2UiKQogICAgYXNzZXJ0KGFycls6Oi0xXSA9PSBbNTAsIDQwLCAzMCwgMjAsIDEwXSwgImZ1bGwgcmV2ZXJzZSBzdGVwIHNsaWNlIikKICAgIGFzc2VydChhcnJbMC4uNToyXSA9PSBbMTAsIDMwLCA1MF0sICJwb3NpdGl2ZSBzdGVwIHNsaWNlIikKICAgIGFzc2VydCgicHJwbCJbOjotMV0gPT0gImxwcnAiLCAicmV2ZXJzZSB0ZXh0IHNsaWNlIikKCiAgICBsZXQgcGF5bG9hZCA9IHsKICAgICAgICB0YWc6ICJvayIsCiAgICAgICAgbWV0YTogeyBuZXN0ZWRfaWQ6IDk5IH0sCiAgICAgICAgaXRlbXM6IFsxLCAyLCAzLCA0LCA1XSwKICAgIH0KICAgIGxldCB7IHRhZywgbWV0YTogeyBuZXN0ZWRfaWQ6IGlkIH0sIGl0ZW1zOiBbXywgLi4udGFpbF0gfSA9IHBheWxvYWQKICAgIGxldCBbaGVhZCwgLi4ubWlkLCBsYXN0XSA9IGFycgoKICAgIGFzc2VydCh0YWcgPT0gIm9rIiAmJiBpZCA9PSA5OSAmJiB0YWlsID09IFsyLCAzLCA0LCA1XSwgIm5lc3RlZCByZWNvcmQgYW5kIGxpc3QgZGVzdHJ1Y3R1cmluZyIpCiAgICBhc3NlcnQoaGVhZCA9PSAxMCAmJiBtaWQgPT0gWzIwLCAzMCwgNDBdICYmIGxhc3QgPT0gNTAsICJtaWRkbGUgcmVzdCBkZXN0cnVjdHVyaW5nIikKICAgIHByaW50KCJpZD17aWR9IHRhaWw9e3RhaWx9IG1pZD17bWlkfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Core Types, Unified Slices, and Nested Destructuring&quot;</span> {
     <span class="tok-kw">let</span> arr <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
     <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;positive and negative indexing&quot;</span>)
     <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">3</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>] <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;half-open and inclusive slices&quot;</span>)
     <span class="tok-bi">assert</span>(arr[<span class="tok-op">-</span><span class="tok-num">2</span><span class="tok-op">..</span>] <span class="tok-op">==</span> [<span class="tok-num">40</span>, <span class="tok-num">50</span>], <span class="tok-str">&quot;open-ended negative slice&quot;</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-op">-</span><span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">50</span>, <span class="tok-num">40</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;descending negative inclusive slice&quot;</span>)
+    <span class="tok-bi">assert</span>(arr[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> [<span class="tok-num">50</span>, <span class="tok-num">40</span>, <span class="tok-num">30</span>, <span class="tok-num">20</span>, <span class="tok-num">10</span>], <span class="tok-str">&quot;full reverse step slice&quot;</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">5</span>:<span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">30</span>, <span class="tok-num">50</span>], <span class="tok-str">&quot;positive step slice&quot;</span>)
+    <span class="tok-bi">assert</span>(<span class="tok-str">&quot;prpl&quot;</span>[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-str">&quot;lprp&quot;</span>, <span class="tok-str">&quot;reverse text slice&quot;</span>)
 
     <span class="tok-kw">let</span> payload <span class="tok-op">=</span> {
         tag: <span class="tok-str">&quot;ok&quot;</span>,
@@ -107,9 +115,9 @@
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40]</code></pre></div>
-<p>Verified test: <code>Core Types, Unified Slices, and Nested Destructuring</code> (<code>33d3097e37d1</code>).</p>
+<p>Verified test: <code>Core Types, Unified Slices, and Nested Destructuring</code> (<code>3ae8b6cb0a24</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/03-strings-and-text.html"><span class="dir">← Previous</span><span class="title">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</span></a><a class="next" href="../language/05-schemas-and-validation.html"><span class="dir">Next →</span><span class="title">Chapter 5: Typed Schemas and One-Pass Data Validation</span></a></nav>
-      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#unified-range-and-slice-syntax">Unified Range and Slice Syntax</a></li></ul></aside>
   </div>

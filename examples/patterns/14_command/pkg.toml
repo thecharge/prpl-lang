@@ -1,0 +1,7 @@
+[package]
+name = "pattern_14_command"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Command pattern encapsulating text edits as replayable, undoable tagged enums."
