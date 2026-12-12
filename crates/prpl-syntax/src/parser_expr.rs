@@ -9,13 +9,20 @@ use crate::token::SyntaxKind;
 
 impl Parser<'_> {
     pub(crate) fn parse_expr(&mut self) -> Expr {
-        if self.at(SyntaxKind::KwFor) {
-            return self.parse_for_expr();
+        let line = self.cur().line;
+        if !self.enter_depth() {
+            self.leave_depth();
+            return Expr::Null { line };
         }
-        if self.is_lambda_start() {
-            return self.parse_lambda();
-        }
-        self.parse_or_expr()
+        let res = if self.at(SyntaxKind::KwFor) {
+            self.parse_for_expr()
+        } else if self.is_lambda_start() {
+            self.parse_lambda()
+        } else {
+            self.parse_or_expr()
+        };
+        self.leave_depth();
+        res
     }
 
     fn is_lambda_start(&self) -> bool {
@@ -25,22 +32,11 @@ impl Parser<'_> {
         if !self.at(SyntaxKind::LParen) {
             return false;
         }
-        let mut depth = 0usize;
-        let mut i = 0usize;
-        loop {
-            match self.peek_kind(i) {
-                SyntaxKind::LParen => depth += 1,
-                SyntaxKind::RParen => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        return self.peek_kind(i + 1) == SyntaxKind::FatArrow;
-                    }
-                }
-                SyntaxKind::Eof => return false,
-                _ => {}
-            }
-            i += 1;
-        }
+        self.matching_rparen
+            .get(self.pos)
+            .and_then(|opt| *opt)
+            .and_then(|close| self.tokens.get(close + 1))
+            .is_some_and(|tok| tok.kind == SyntaxKind::FatArrow)
     }
 
     fn parse_lambda(&mut self) -> Expr {
@@ -791,13 +787,19 @@ impl Parser<'_> {
     }
 
     pub(crate) fn parse_pattern(&mut self) -> Pattern {
-        if self.at(SyntaxKind::LBrace) {
-            return self.parse_rec_pattern();
+        if !self.enter_depth() {
+            self.leave_depth();
+            return Pattern::Ident("_".to_owned());
         }
-        if self.at(SyntaxKind::LBracket) {
-            return self.parse_list_pattern();
-        }
-        Pattern::Ident(self.expect_ident("name"))
+        let res = if self.at(SyntaxKind::LBrace) {
+            self.parse_rec_pattern()
+        } else if self.at(SyntaxKind::LBracket) {
+            self.parse_list_pattern()
+        } else {
+            Pattern::Ident(self.expect_ident("name"))
+        };
+        self.leave_depth();
+        res
     }
 
     fn parse_rec_pattern(&mut self) -> Pattern {

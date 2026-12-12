@@ -104,7 +104,12 @@ static char *pv_json_parse_str(const char **p) {
     return sb.data ? sb.data : prpl_rt_strdup("");
 }
 
-static prpl_val_t pv_json_parse_val(const char **p) {
+#define PRPL_JSON_MAX_DEPTH 128
+
+static prpl_val_t pv_json_parse_val_depth(const char **p, int depth) {
+    if (depth > PRPL_JSON_MAX_DEPTH) {
+        return pv_err("ValidationError", "json nesting depth exceeded");
+    }
     pv_json_skip_ws(p);
     if (**p == '{') {
         (*p)++;
@@ -118,7 +123,7 @@ static prpl_val_t pv_json_parse_val(const char **p) {
             pv_json_skip_ws(p);
             if (**p != ':') return pv_err("ValidationError", "expected ':'");
             (*p)++;
-            prpl_val_t v = pv_json_parse_val(p);
+            prpl_val_t v = pv_json_parse_val_depth(p, depth + 1);
             if (v.tag == PV_ERR) return v;
             pv_rec_set_mut(rec.as.rec, k, v);
             pv_json_skip_ws(p);
@@ -134,7 +139,7 @@ static prpl_val_t pv_json_parse_val(const char **p) {
         pv_json_skip_ws(p);
         if (**p == ']') { (*p)++; return lst; }
         while (**p) {
-            prpl_val_t item = pv_json_parse_val(p);
+            prpl_val_t item = pv_json_parse_val_depth(p, depth + 1);
             if (item.tag == PV_ERR) return item;
             pv_list_push_mut(lst.as.list, item);
             pv_json_skip_ws(p);
@@ -174,7 +179,7 @@ static prpl_val_t pv_parse_json(prpl_val_t v) {
     if (v.tag == PV_REC || v.tag == PV_LIST) return v;
     if (v.tag != PV_TEXT) return pv_err("ValidationError", "expected json text");
     const char *p = v.as.s;
-    return pv_json_parse_val(&p);
+    return pv_json_parse_val_depth(&p, 0);
 }
 
 struct prpl_vring {
@@ -348,19 +353,17 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
         return pv_null();
     }
     if (strcmp(method, "tempdir") == 0) {
-#if defined(__wasm__) || defined(PRPL_WASM_NO_FS)
+#if defined(__wasm__) || defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD) || (!defined(__unix__) && !defined(__APPLE__))
         return pv_text("/tmp");
 #else
-        static int td_seq = 0;
-        char dir[256], cmd[320];
-        snprintf(dir, sizeof(dir), "/tmp/prpl_td_%d_%d", (int)g_prpl_snap_seq, td_seq++);
-        snprintf(cmd, sizeof(cmd), "mkdir -p \"%s\"", dir);
-        (void)system(cmd);
-        return pv_text(prpl_rt_strdup(dir));
+        char tmpl[] = "/tmp/prpl_td_XXXXXX";
+        char *made = mkdtemp(tmpl);
+        if (!made) return pv_err("IoError", "cannot create temp directory");
+        return pv_text(prpl_rt_strdup(made));
 #endif
     }
     if (strcmp(method, "run") == 0 && argc >= 1) {
-#if defined(__wasm__) || defined(PRPL_WASM_NO_FS)
+#if defined(__wasm__) || defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD) || (!defined(__unix__) && !defined(__APPLE__))
         prpl_val_t rec = pv_rec_new();
         pv_rec_set_mut(rec.as.rec, "exit", pv_int(1));
         pv_rec_set_mut(rec.as.rec, "stdout", pv_text(""));
@@ -369,32 +372,57 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
         const char *bin = getenv("PRPL_BIN");
         if (!bin || !bin[0]) bin = "prpl";
         const char *file = pv_to_str(argv[0]);
-        static int run_seq = 0;
-        char outpath[256];
-        snprintf(outpath, sizeof(outpath), "/tmp/prpl_trun_%d.out", run_seq++);
-        prpl_sbuf_t cmd = { NULL, 0, 0 };
-        sb_append(&cmd, "\""); sb_append(&cmd, bin); sb_append(&cmd, "\" run \"");
-        sb_append(&cmd, file); sb_append(&cmd, "\"");
+        int64_t extra = 0;
+        prpl_vlist_t *alist_ptr = NULL;
         if (argc >= 2 && argv[1].tag == PV_REC && argv[1].as.rec) {
             prpl_val_t alist = pv_rec_get_field(argv[1], "args");
             if (alist.tag == PV_LIST && alist.as.list) {
-                for (int64_t i = 0; i < alist.as.list->len; ++i) {
-                    sb_append(&cmd, " \"");
-                    sb_append(&cmd, pv_to_str(alist.as.list->items[i]));
-                    sb_append(&cmd, "\"");
-                }
+                alist_ptr = alist.as.list;
+                extra = alist_ptr->len;
             }
         }
-        sb_append(&cmd, " > \""); sb_append(&cmd, outpath); sb_append(&cmd, "\" 2>/dev/null");
-        int rc = system(cmd.data);
-        int exit_code = (rc == 0) ? 0 : ((rc >> 8) & 0xFF);
-        if (rc != 0 && exit_code == 0) exit_code = 1;
-        prpl_val_t farg = pv_text(outpath);
-        prpl_val_t fcontent = pv_builtin_read(1, &farg);
-        remove(outpath);
+        if (extra > 256) extra = 256;
+        char *exec_argv[264];
+        size_t pos = 0;
+        exec_argv[pos++] = (char *)bin;
+        exec_argv[pos++] = (char *)"run";
+        exec_argv[pos++] = (char *)file;
+        for (int64_t i = 0; i < extra; ++i) {
+            exec_argv[pos++] = (char *)pv_to_str(alist_ptr->items[i]);
+        }
+        exec_argv[pos] = NULL;
+        int pfd[2] = { -1, -1 };
+        int exit_code = 1;
+        prpl_sbuf_t out_sb = { NULL, 0, 0 };
+        if (pipe(pfd) == 0) {
+            pid_t pid = fork();
+            if (pid == 0) {
+                close(pfd[0]);
+                (void)dup2(pfd[1], STDOUT_FILENO);
+                close(pfd[1]);
+                execvp(bin, exec_argv);
+                _exit(127);
+            } else if (pid > 0) {
+                close(pfd[1]);
+                char rbuf[4096];
+                ssize_t nr;
+                while ((nr = read(pfd[0], rbuf, sizeof(rbuf))) > 0) {
+                    sb_append_n(&out_sb, rbuf, (size_t)nr);
+                }
+                close(pfd[0]);
+                int wstatus = 0;
+                if (waitpid(pid, &wstatus, 0) > 0) {
+                    if (WIFEXITED(wstatus)) exit_code = WEXITSTATUS(wstatus);
+                    else exit_code = 1;
+                }
+            } else {
+                close(pfd[0]);
+                close(pfd[1]);
+            }
+        }
         prpl_val_t rec = pv_rec_new();
         pv_rec_set_mut(rec.as.rec, "exit", pv_int((int64_t)exit_code));
-        pv_rec_set_mut(rec.as.rec, "stdout", fcontent.tag == PV_TEXT ? fcontent : pv_text(""));
+        pv_rec_set_mut(rec.as.rec, "stdout", pv_text(out_sb.data ? out_sb.data : ""));
         return rec;
 #endif
     }

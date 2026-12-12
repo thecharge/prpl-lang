@@ -216,8 +216,15 @@ fn make_trace_stmt(fn_name: &str, line: usize) -> Stmt {
     }
 }
 
-fn wrap_in_retry_loop(body: Block, attempts: i64, line: usize) -> Block {
+fn wrap_in_retry_loop(mut body: Block, attempts: i64, line: usize) -> Block {
     let end_line = body.end_line;
+    let terminates = body
+        .stmts
+        .last()
+        .is_some_and(|s| matches!(s, Stmt::Return { .. } | Stmt::Stop { .. }));
+    if !terminates {
+        body.stmts.push(Stmt::Stop { line: end_line });
+    }
     let loop_stmt = Stmt::Expr {
         expr: Expr::For {
             kind: ForKind::Each {

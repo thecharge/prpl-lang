@@ -25,6 +25,8 @@ pub struct OptReport {
     pub stack_promoted_locals: usize,
     /// Index/bounds checks eliminated via range or `assert` facts.
     pub bounds_checks_eliminated: usize,
+    /// Adjacent stream pipeline stages fused into single pull passes.
+    pub streams_fused: usize,
 }
 
 /// One pull-based stream pipeline stage for fusion (`map`/`filter`/`take`).
@@ -80,8 +82,12 @@ pub fn optimize_pir(module: &PirModule) -> Result<(PirModule, OptReport), String
     }
     inline_stmts(&mut out.main_stmts, &inline_map, &mut report);
     fold_stmts(&mut out.main_stmts, &mut report);
+    fuse_stmts_streams(&mut out.main_stmts, &mut report);
     report.stack_promoted_locals += count_stack_promotable(&out.main_stmts);
     report.bounds_checks_eliminated += count_proven_bounds(&out.main_stmts, &BTreeSet::new());
+    for f in &mut out.functions {
+        fuse_stmts_streams(&mut f.body, &mut report);
+    }
 
     pir_verify(&out)?;
     Ok((out, report))
@@ -151,6 +157,40 @@ fn substitute_vars(expr: &PirExpr, env: &BTreeMap<String, PirExpr>) -> PirExpr {
     }
 }
 
+fn expr_is_pure_for_inline(expr: &PirExpr) -> bool {
+    match expr {
+        PirExpr::Int(_)
+        | PirExpr::Float(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Null
+        | PirExpr::Text(_)
+        | PirExpr::Var(_, _)
+        | PirExpr::Field { .. }
+        | PirExpr::ListLen(_)
+        | PirExpr::Quantity { .. } => true,
+        PirExpr::Unary { expr: inner, .. } => expr_is_pure_for_inline(inner),
+        PirExpr::Binary { left, right, .. } => {
+            expr_is_pure_for_inline(left) && expr_is_pure_for_inline(right)
+        }
+        _ => false,
+    }
+}
+
+fn count_var_uses(expr: &PirExpr, name: &str) -> usize {
+    match expr {
+        PirExpr::Var(v, _) => usize::from(v == name),
+        PirExpr::Unary { expr: inner, .. } => count_var_uses(inner, name),
+        PirExpr::Binary { left, right, .. }
+        | PirExpr::Index {
+            base: left,
+            index: right,
+            ..
+        } => count_var_uses(left, name) + count_var_uses(right, name),
+        PirExpr::Call { args, .. } => args.iter().map(|a| count_var_uses(a, name)).sum(),
+        _ => 0,
+    }
+}
+
 fn inline_expr(
     expr: &mut PirExpr,
     inline_map: &BTreeMap<String, (Vec<String>, PirExpr)>,
@@ -169,15 +209,87 @@ fn inline_expr(
             if let Some((params, body_expr)) = inline_map.get(callee)
                 && params.len() == args.len()
             {
-                let mut env = BTreeMap::new();
-                for (p, a) in params.iter().zip(args.iter()) {
-                    env.insert(p.clone(), a.clone());
+                let safe_to_inline = params.iter().zip(args.iter()).all(|(p, a)| {
+                    expr_is_pure_for_inline(a) && count_var_uses(body_expr, p) <= 1
+                        || matches!(
+                            a,
+                            PirExpr::Int(_)
+                                | PirExpr::Float(_)
+                                | PirExpr::Bool(_)
+                                | PirExpr::Null
+                                | PirExpr::Var(_, _)
+                        )
+                });
+                if safe_to_inline {
+                    let mut env = BTreeMap::new();
+                    for (p, a) in params.iter().zip(args.iter()) {
+                        env.insert(p.clone(), a.clone());
+                    }
+                    *expr = substitute_vars(body_expr, &env);
+                    report.calls_inlined += 1;
                 }
-                *expr = substitute_vars(body_expr, &env);
-                report.calls_inlined += 1;
             }
         }
         _ => {}
+    }
+}
+
+fn fuse_stmts_streams(stmts: &mut [PirStmt], report: &mut OptReport) {
+    for stmt in stmts {
+        match stmt {
+            PirStmt::Let { value, .. }
+            | PirStmt::Assign { value, .. }
+            | PirStmt::Expr(value)
+            | PirStmt::Return(Some(value)) => fuse_expr_streams(value, report),
+            PirStmt::If {
+                then_body,
+                else_body,
+                ..
+            } => {
+                fuse_stmts_streams(then_body, report);
+                fuse_stmts_streams(else_body, report);
+            }
+            PirStmt::ForRange { body, .. }
+            | PirStmt::ForEach { body, .. }
+            | PirStmt::While { body, .. }
+            | PirStmt::CapFor { body, .. }
+            | PirStmt::MemLimit { body, .. } => fuse_stmts_streams(body, report),
+            _ => {}
+        }
+    }
+}
+
+fn fuse_expr_streams(expr: &mut PirExpr, report: &mut OptReport) {
+    if let PirExpr::Call { callee, args, .. } = expr {
+        for a in args.iter_mut() {
+            fuse_expr_streams(a, report);
+        }
+        // Fuse adjacent `take(take(stream, n1), n2)` into `take(stream, min(n1, n2))` via `fuse_stream_pipeline`.
+        if callee == "take"
+            && args.len() == 2
+            && let PirExpr::Int(n2) = args[1]
+            && let PirExpr::Call {
+                callee: inner_c,
+                args: inner_args,
+                ..
+            } = &mut args[0]
+            && inner_c == "take"
+            && inner_args.len() == 2
+            && let PirExpr::Int(n1) = inner_args[1]
+            && n1 >= 0
+            && n2 >= 0
+        {
+            let fused = fuse_stream_pipeline(&[
+                StreamStage::Take(usize::try_from(n1).unwrap_or(0)),
+                StreamStage::Take(usize::try_from(n2).unwrap_or(0)),
+            ]);
+            if let Some(StreamStage::Take(min_n)) = fused.stages.first() {
+                let src_stream = inner_args[0].clone();
+                args[0] = src_stream;
+                args[1] = PirExpr::Int(i64::try_from(*min_n).unwrap_or(i64::MAX));
+                report.streams_fused += fused.allocations_eliminated.max(1);
+            }
+        }
     }
 }
 

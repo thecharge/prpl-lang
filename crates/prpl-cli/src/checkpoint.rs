@@ -118,7 +118,11 @@ fn resume_json_checkpoint(raw: &str, path: &str, min_epoch: u64, expect_sha: Opt
         eprintln!("NodeError.CorruptCheckpoint: frozen parent_sha256 mismatch in {path}");
         return 3;
     }
-    if let Some(stored_crc) = val.get("checksum").and_then(serde_json::Value::as_u64) {
+    let has_legacy_crc = val.get("checksum").and_then(serde_json::Value::as_u64);
+    let has_integrity = val
+        .get("integrity_sha256")
+        .and_then(serde_json::Value::as_str);
+    if let Some(stored_crc) = has_legacy_crc {
         let region_canon = val["region_pages"].to_string();
         #[allow(clippy::cast_possible_truncation)]
         let calc = u64::from(
@@ -129,8 +133,19 @@ fn resume_json_checkpoint(raw: &str, path: &str, min_epoch: u64, expect_sha: Opt
             return 3;
         }
     }
+    if let Some(stored_integrity) = has_integrity {
+        let calc = compute_checkpoint_integrity(fn_id, state_id, epoch, sha, &val);
+        if calc != stored_integrity {
+            eprintln!("NodeError.CorruptCheckpoint: integrity_sha256 mismatch in {path}");
+            return 3;
+        }
+    }
 
     if let Some(prog_rel) = val.get("program_path").and_then(serde_json::Value::as_str) {
+        if has_legacy_crc.is_none() && has_integrity.is_none() {
+            eprintln!("NodeError.CorruptCheckpoint: missing integrity digest in {path}");
+            return 3;
+        }
         return execute_resumed_program(path, prog_rel, &val, sha, state_id);
     }
 
@@ -139,6 +154,37 @@ fn resume_json_checkpoint(raw: &str, path: &str, min_epoch: u64, expect_sha: Opt
         &sha[..12]
     );
     0
+}
+
+fn is_safe_prpl_ident(s: &str) -> bool {
+    let mut chars = s.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn compute_checkpoint_integrity(
+    fn_id: u64,
+    state_id: u64,
+    epoch: u64,
+    parent_sha: &str,
+    val: &serde_json::Value,
+) -> String {
+    let prog = val
+        .get("program_path")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let rfn = val
+        .get("resume_fn")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("resume_stage");
+    let canonical = format!(
+        "{fn_id}:{state_id}:{epoch}:{parent_sha}:{prog}:{rfn}:{}",
+        val["region_pages"]
+    );
+    sha256_hex(canonical.as_bytes())
 }
 
 fn execute_resumed_program(
@@ -152,11 +198,27 @@ fn execute_resumed_program(
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let prog_path = if Path::new(prog_rel).is_absolute() {
-        Path::new(prog_rel).to_path_buf()
-    } else {
-        ckpt_dir.join(prog_rel)
-    };
+    let rel_p = Path::new(prog_rel);
+    if rel_p.is_absolute()
+        || rel_p
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: unsafe program_path '{prog_rel}' outside checkpoint directory"
+        );
+        return 3;
+    }
+    let prog_path = ckpt_dir.join(rel_p);
+    if let (Ok(canon_dir), Ok(canon_prog)) =
+        (fs::canonicalize(ckpt_dir), fs::canonicalize(&prog_path))
+        && !canon_prog.starts_with(&canon_dir)
+    {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: program_path escapes checkpoint directory: {prog_rel}"
+        );
+        return 3;
+    }
     let Ok(src) = fs::read_to_string(&prog_path) else {
         eprintln!(
             "NodeError.CorruptCheckpoint: cannot read program {}",
@@ -178,6 +240,12 @@ fn execute_resumed_program(
         .get("resume_fn")
         .and_then(serde_json::Value::as_str)
         .unwrap_or("resume_stage");
+    if !is_safe_prpl_ident(resume_fn) {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: unsafe resume_fn identifier '{resume_fn}' in {ckpt_path}"
+        );
+        return 3;
+    }
     let acc = val["region_pages"]["acc"].as_i64().unwrap_or(0);
     let driver = format!("{src}\nprint({resume_fn}({state_id}, {acc}))\n");
     let parsed = parse(&driver, &prog_path.display().to_string());

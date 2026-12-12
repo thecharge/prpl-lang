@@ -156,6 +156,16 @@ fn run_native_test_cmd(path: &Path) -> u8 {
         .unwrap_or_else(|| Path::new("."));
     let bundled = prpl_pkg::bundle_package_program(&prog, work_dir, Some(path));
     let checked = prpl_check::check_program(&bundled, &path.display().to_string());
+    let errors: Vec<prpl_diag::Diagnostic> = checked
+        .diags
+        .iter()
+        .filter(|d| d.severity == prpl_diag::Severity::Error)
+        .cloned()
+        .collect();
+    if !errors.is_empty() {
+        print_diags(&errors, false);
+        return 3;
+    }
     let pir = prpl_pir::lower_program(&bundled, &checked);
     let mut passed = 0usize;
     let mut failed = 0usize;

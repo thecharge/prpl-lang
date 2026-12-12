@@ -460,10 +460,15 @@ pub fn emit_embedded_c11(module: &PirModule, slab_bytes: usize) -> Result<String
     pir_verify(module)?;
     let cap = slab_bytes.max(1024);
     let raw_c = emit_c11(module, None)?;
+    let end_marker = "#endif /* PRPL_HOSTED_INCLUDES_END */";
     let stripped = if let Some(start) = raw_c.find("#if !defined(PRPL_WASM_FREESTANDING)")
-        && let Some(end_rel) = raw_c[start..].find("#endif")
+        && let Some(end_rel) = raw_c[start..].find(end_marker)
     {
-        format!("{}{}", &raw_c[..start], &raw_c[start + end_rel + 6..])
+        format!(
+            "{}{}",
+            &raw_c[..start],
+            &raw_c[start + end_rel + end_marker.len()..]
+        )
     } else {
         raw_c
     };

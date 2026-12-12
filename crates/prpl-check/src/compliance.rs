@@ -7,7 +7,7 @@ use prpl_syntax::ast::{
     Block, Decorator, ElseBranch, Expr, FnDecl, ForKind, Item, Pattern, Program, Stmt, StrPart,
 };
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// Structured metadata emitted for `prpl ast --json` (`S-TOOL-3`).
 #[derive(Debug, Clone, Serialize)]
@@ -160,63 +160,59 @@ pub fn check_compliance_and_security_at_level(
         }
     }
 
-    // Pass 1: run top-level security and collect tainted parameters passed to user functions.
-    let mut top_tainted = BTreeSet::new();
-    let mut tainted_params: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // Pass 1-2 fixpoint: top-level + functions propagate interprocedural parameter & return taint.
+    let mut sec = SecCtx {
+        fn_params: &fn_param_names,
+        tainted_params: BTreeMap::new(),
+        fn_returns: BTreeMap::new(),
+        cfg: &eff,
+        file,
+        diags: Vec::new(),
+    };
+    // Warm-up pass collects tainted params and return summaries without duplicating diagnostics.
+    let mut warm_top = BTreeMap::new();
     for item in &program.items {
-        let inner = match item {
-            Item::Export { item, .. } => item.as_ref(),
-            other => other,
-        };
+        let inner = unwrap_export(item);
         if let Item::Stmt(s) = inner {
-            check_stmt_security(
-                s,
-                &mut top_tainted,
-                &fn_param_names,
-                &mut tainted_params,
-                &eff,
-                file,
-                &mut diags,
-            );
+            check_stmt_security(s, &mut warm_top, &mut sec, None);
         }
     }
-
-    // Pass 2: check all functions and tests with interprocedurally tainted params seeded.
     for item in &program.items {
-        let inner = match item {
-            Item::Export { item, .. } => item.as_ref(),
-            other => other,
-        };
-        match inner {
+        if let Item::FnDecl(f) = unwrap_export(item) {
+            let mut seed = sec.tainted_params.get(&f.name).cloned().unwrap_or_default();
+            let mut ret_taint = 0u8;
+            check_fn_security(f, &mut seed, &mut sec, &mut ret_taint);
+            if ret_taint != 0 {
+                *sec.fn_returns.entry(f.name.clone()).or_insert(0) |= ret_taint;
+            }
+        }
+    }
+    // Final pass with complete return-taint and param-taint summaries records exact diagnostics.
+    sec.diags.clear();
+    let mut top_tainted = BTreeMap::new();
+    for item in &program.items {
+        let inner = unwrap_export(item);
+        if let Item::Stmt(s) = inner {
+            check_stmt_security(s, &mut top_tainted, &mut sec, None);
+        }
+    }
+    for item in &program.items {
+        match unwrap_export(item) {
             Item::FnDecl(f) => {
-                let mut seed = tainted_params.get(&f.name).cloned().unwrap_or_default();
-                check_fn_security(
-                    f,
-                    &mut seed,
-                    &fn_param_names,
-                    &mut tainted_params,
-                    &eff,
-                    file,
-                    &mut diags,
-                );
+                let mut seed = sec.tainted_params.get(&f.name).cloned().unwrap_or_default();
+                let mut ret_taint = 0u8;
+                check_fn_security(f, &mut seed, &mut sec, &mut ret_taint);
             }
             Item::TestDecl(t) => {
-                let mut local = BTreeSet::new();
+                let mut local = BTreeMap::new();
                 for s in &t.body.stmts {
-                    check_stmt_security(
-                        s,
-                        &mut local,
-                        &fn_param_names,
-                        &mut tainted_params,
-                        &eff,
-                        file,
-                        &mut diags,
-                    );
+                    check_stmt_security(s, &mut local, &mut sec, None);
                 }
             }
             _ => {}
         }
     }
+    diags.extend(sec.diags);
 
     let meta = AstMetadata {
         file: file.to_owned(),
@@ -714,55 +710,127 @@ fn check_gpu_expr(expr: &Expr, fn_name: &str, file: &str, diags: &mut Vec<Diagno
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn check_fn_security(
-    fd: &FnDecl,
-    tainted: &mut BTreeSet<String>,
-    fn_params: &BTreeMap<String, Vec<String>>,
-    tainted_params: &mut BTreeMap<String, BTreeSet<String>>,
-    cfg: &ComplianceConfig,
-    file: &str,
-    diags: &mut Vec<Diagnostic>,
-) {
-    for s in &fd.body.stmts {
-        check_stmt_security(s, tainted, fn_params, tainted_params, cfg, file, diags);
+const TAINT_SQL: u8 = 0x01;
+const TAINT_SHELL: u8 = 0x02;
+const TAINT_FS: u8 = 0x04;
+const TAINT_HTML: u8 = 0x08;
+const TAINT_ALL: u8 = TAINT_SQL | TAINT_SHELL | TAINT_FS | TAINT_HTML;
+
+struct SecCtx<'a> {
+    fn_params: &'a BTreeMap<String, Vec<String>>,
+    tainted_params: BTreeMap<String, BTreeMap<String, u8>>,
+    fn_returns: BTreeMap<String, u8>,
+    cfg: &'a ComplianceConfig,
+    file: &'a str,
+    diags: Vec<Diagnostic>,
+}
+
+fn unwrap_export(item: &Item) -> &Item {
+    match item {
+        Item::Export { item, .. } => item.as_ref(),
+        other => other,
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+fn bind_pattern_taint(pat: &Pattern, mask: u8, tainted: &mut BTreeMap<String, u8>) {
+    match pat {
+        Pattern::Ident(name) => {
+            if mask != 0 {
+                tainted.insert(name.clone(), mask);
+            } else {
+                tainted.remove(name);
+            }
+        }
+        Pattern::List(items) => {
+            for item in items {
+                match item {
+                    prpl_syntax::ast::ListPatItem::Item { pat, .. } => {
+                        bind_pattern_taint(pat, mask, tainted);
+                    }
+                    prpl_syntax::ast::ListPatItem::Rest(name) => {
+                        if mask != 0 {
+                            tainted.insert(name.clone(), mask);
+                        } else {
+                            tainted.remove(name);
+                        }
+                    }
+                }
+            }
+        }
+        Pattern::Record(fields) => {
+            for f in fields {
+                match f {
+                    prpl_syntax::ast::RecPatField::Field { pat, .. } => {
+                        bind_pattern_taint(pat, mask, tainted);
+                    }
+                    prpl_syntax::ast::RecPatField::Rest(name) => {
+                        if mask != 0 {
+                            tainted.insert(name.clone(), mask);
+                        } else {
+                            tainted.remove(name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn target_root_ident(expr: &Expr) -> Option<&str> {
+    match expr {
+        Expr::Ident { name, .. } => Some(name.as_str()),
+        Expr::Field { value, .. } | Expr::Index { value, .. } => target_root_ident(value),
+        _ => None,
+    }
+}
+
+fn merge_taint_maps(dst: &mut BTreeMap<String, u8>, src: &BTreeMap<String, u8>) {
+    for (k, &v) in src {
+        if v != 0 {
+            *dst.entry(k.clone()).or_insert(0) |= v;
+        }
+    }
+}
+
+fn check_fn_security(
+    fd: &FnDecl,
+    tainted: &mut BTreeMap<String, u8>,
+    sec: &mut SecCtx<'_>,
+    ret_taint: &mut u8,
+) {
+    for s in &fd.body.stmts {
+        check_stmt_security(s, tainted, sec, Some(ret_taint));
+    }
+}
+
 fn check_stmt_security(
     stmt: &Stmt,
-    tainted: &mut BTreeSet<String>,
-    fn_params: &BTreeMap<String, Vec<String>>,
-    tainted_params: &mut BTreeMap<String, BTreeSet<String>>,
-    cfg: &ComplianceConfig,
-    file: &str,
-    diags: &mut Vec<Diagnostic>,
+    tainted: &mut BTreeMap<String, u8>,
+    sec: &mut SecCtx<'_>,
+    mut ret_taint: Option<&mut u8>,
 ) {
     match stmt {
         Stmt::Let {
             pat, value, line, ..
         } => {
-            let is_tainted =
-                eval_expr_security(value, tainted, fn_params, tainted_params, cfg, file, diags);
+            let mask = eval_expr_security(value, tainted, sec);
             if let Pattern::Ident(name) = pat {
-                check_secret_binding(name, value, *line, file, diags);
-                if is_tainted {
-                    tainted.insert(name.clone());
-                } else {
-                    tainted.remove(name);
-                }
+                check_secret_binding(name, value, *line, sec.file, &mut sec.diags);
             }
+            bind_pattern_taint(pat, mask, tainted);
         }
         Stmt::Assign { target, value, .. } => {
-            let is_tainted =
-                eval_expr_security(value, tainted, fn_params, tainted_params, cfg, file, diags);
+            let mask = eval_expr_security(value, tainted, sec);
             if let Expr::Ident { name, .. } = target {
-                if is_tainted {
-                    tainted.insert(name.clone());
+                if mask != 0 {
+                    tainted.insert(name.clone(), mask);
                 } else {
                     tainted.remove(name);
                 }
+            } else if let Some(root) = target_root_ident(target)
+                && mask != 0
+            {
+                *tainted.entry(root.to_owned()).or_insert(0) |= mask;
             }
         }
         Stmt::If {
@@ -771,177 +839,270 @@ fn check_stmt_security(
             else_branch,
             ..
         } => {
-            let _ = eval_expr_security(cond, tainted, fn_params, tainted_params, cfg, file, diags);
+            let _ = eval_expr_security(cond, tainted, sec);
             let mut then_t = tainted.clone();
             for s in &then_block.stmts {
-                check_stmt_security(s, &mut then_t, fn_params, tainted_params, cfg, file, diags);
+                check_stmt_security(s, &mut then_t, sec, ret_taint.as_deref_mut());
             }
             if let Some(eb) = else_branch {
                 let mut else_t = tainted.clone();
                 match eb {
                     ElseBranch::Block(b) => {
                         for s in &b.stmts {
-                            check_stmt_security(
-                                s,
-                                &mut else_t,
-                                fn_params,
-                                tainted_params,
-                                cfg,
-                                file,
-                                diags,
-                            );
+                            check_stmt_security(s, &mut else_t, sec, ret_taint.as_deref_mut());
                         }
                     }
                     ElseBranch::ElseIf(inner) => {
-                        check_stmt_security(
-                            inner,
-                            &mut else_t,
-                            fn_params,
-                            tainted_params,
-                            cfg,
-                            file,
-                            diags,
-                        );
+                        check_stmt_security(inner, &mut else_t, sec, ret_taint.as_deref_mut());
                     }
                 }
-                tainted.extend(else_t);
+                merge_taint_maps(tainted, &else_t);
             }
-            tainted.extend(then_t);
+            merge_taint_maps(tainted, &then_t);
+        }
+        Stmt::Return {
+            value: Some(expr), ..
+        } => {
+            let mask = eval_expr_security(expr, tainted, sec);
+            if let Some(rt) = ret_taint {
+                *rt |= mask;
+            }
         }
         Stmt::Expr { expr, .. }
         | Stmt::Yield { value: expr, .. }
         | Stmt::Defer { expr, .. }
-        | Stmt::Return {
-            value: Some(expr), ..
-        }
         | Stmt::Exit {
             message: Some(expr),
             ..
         } => {
-            let _ = eval_expr_security(expr, tainted, fn_params, tainted_params, cfg, file, diags);
+            let _ = eval_expr_security(expr, tainted, sec);
         }
         _ => {}
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
-fn eval_expr_security(
-    expr: &Expr,
-    tainted: &BTreeSet<String>,
-    fn_params: &BTreeMap<String, Vec<String>>,
-    tainted_params: &mut BTreeMap<String, BTreeSet<String>>,
-    cfg: &ComplianceConfig,
-    file: &str,
-    diags: &mut Vec<Diagnostic>,
-) -> bool {
+fn const_str_concat(expr: &Expr) -> Option<String> {
     match expr {
-        Expr::Ident { name, .. } => tainted.contains(name),
-        Expr::Str { parts, line, .. } => {
-            let mut any_tainted = false;
+        Expr::Str { parts, .. } => {
+            let mut out = String::new();
             for p in parts {
                 match p {
-                    StrPart::Literal(lit) => check_secret_literal(lit, *line, file, diags),
-                    StrPart::Interp(inner) => {
-                        if eval_expr_security(
-                            inner,
-                            tainted,
-                            fn_params,
-                            tainted_params,
-                            cfg,
-                            file,
-                            diags,
-                        ) {
-                            any_tainted = true;
-                        }
-                    }
+                    StrPart::Literal(s) => out.push_str(s),
+                    StrPart::Interp(_) => return None,
                 }
             }
-            any_tainted
+            Some(out)
         }
-        // Taint persists across `as T` validation (S-TYP-27)!
+        Expr::Binary {
+            op: prpl_syntax::ast::BinOp::Add,
+            left,
+            right,
+            ..
+        } => Some(format!(
+            "{}{}",
+            const_str_concat(left)?,
+            const_str_concat(right)?
+        )),
+        _ => None,
+    }
+}
+
+fn eval_call_security(
+    callee: &Expr,
+    args: &[(bool, Expr)],
+    line: usize,
+    tainted: &mut BTreeMap<String, u8>,
+    sec: &mut SecCtx<'_>,
+) -> u8 {
+    let arg_masks: Vec<u8> = args
+        .iter()
+        .map(|(_, a)| eval_expr_security(a, tainted, sec))
+        .collect();
+    let combined_mask = arg_masks.iter().fold(0u8, |acc, &m| acc | m);
+    if let Some(name) = callee_dotted_name(callee) {
+        if let Some(pnames) = sec.fn_params.get(&name) {
+            for (pname, &m) in pnames.iter().zip(arg_masks.iter()) {
+                if m != 0 && !pname.is_empty() {
+                    *sec.tainted_params
+                        .entry(name.clone())
+                        .or_default()
+                        .entry(pname.clone())
+                        .or_insert(0) |= m;
+                }
+            }
+        }
+        if is_weak_crypto_call(&name) || has_weak_crypto_arg(&name, args) {
+            sec.diags.push(Diagnostic::error(
+                "E036",
+                sec.file,
+                line,
+                format!("weak cryptography '{name}' is forbidden"),
+                "MD5, SHA-1, DES, RC4, and ECB are broken algorithms.",
+                "Use SHA-256, BLAKE3, or AES-GCM instead.",
+            ));
+        }
+        if is_taint_source(&name) {
+            return TAINT_ALL;
+        }
+        let cleared = sanitizer_clear_mask(&name);
+        if cleared != 0 {
+            return combined_mask & !cleared;
+        }
+        let sink_req = taint_sink_mask(&name);
+        if sink_req != 0 && (combined_mask & sink_req) != 0 && sec.cfg.taint != "off" {
+            let diag = Diagnostic::error(
+                "E016",
+                sec.file,
+                line,
+                format!("tainted data reaches sensitive sink '{name}'"),
+                "External data stays tainted across as validation until sanitized.",
+                "Use a sink-specific sanitizer like db.query_with, os.run, fs.safe_path, or html.escape.",
+            );
+            sec.diags.push(if sec.cfg.taint == "warn" {
+                Diagnostic::warning("W001", sec.file, line, diag.message, diag.why, diag.fix)
+            } else {
+                diag
+            });
+        }
+        let fn_ret = sec.fn_returns.get(&name).copied().unwrap_or(0);
+        return combined_mask | fn_ret;
+    }
+    let callee_mask = eval_expr_security(callee, tainted, sec);
+    combined_mask | callee_mask
+}
+
+fn eval_expr_security(expr: &Expr, tainted: &mut BTreeMap<String, u8>, sec: &mut SecCtx<'_>) -> u8 {
+    match expr {
+        Expr::Ident { name, .. } => tainted.get(name).copied().unwrap_or(0),
+        Expr::Str { parts, line, .. } => {
+            let mut mask = 0u8;
+            for p in parts {
+                match p {
+                    StrPart::Literal(lit) => {
+                        check_secret_literal(lit, *line, sec.file, &mut sec.diags);
+                    }
+                    StrPart::Interp(inner) => mask |= eval_expr_security(inner, tainted, sec),
+                }
+            }
+            mask
+        }
         Expr::As { expr: inner, .. }
+        | Expr::Is { expr: inner, .. }
         | Expr::Unary { expr: inner, .. }
-        | Expr::Field { value: inner, .. }
-        | Expr::Or { left: inner, .. } => {
-            eval_expr_security(inner, tainted, fn_params, tainted_params, cfg, file, diags)
+        | Expr::Field { value: inner, .. } => eval_expr_security(inner, tainted, sec),
+        Expr::Or { left, action, .. } => {
+            let mut mask = eval_expr_security(left, tainted, sec);
+            if let prpl_syntax::ast::OrAction::Default(fb)
+            | prpl_syntax::ast::OrAction::Return(Some(fb))
+            | prpl_syntax::ast::OrAction::Exit(Some(fb)) = action
+            {
+                mask |= eval_expr_security(fb, tainted, sec);
+            }
+            mask
         }
-        Expr::Binary { left, right, .. } | Expr::Pipe { left, right, .. } => {
-            let lt = eval_expr_security(left, tainted, fn_params, tainted_params, cfg, file, diags);
-            let rt =
-                eval_expr_security(right, tainted, fn_params, tainted_params, cfg, file, diags);
-            lt || rt
+        Expr::Binary {
+            left, right, line, ..
+        } => {
+            if let Some(joined) = const_str_concat(expr) {
+                check_secret_literal(&joined, *line, sec.file, &mut sec.diags);
+            }
+            eval_expr_security(left, tainted, sec) | eval_expr_security(right, tainted, sec)
         }
-        Expr::Call { callee, args, line } => {
-            let arg_tainted: Vec<bool> = args
-                .iter()
-                .map(|(_, a)| {
-                    eval_expr_security(a, tainted, fn_params, tainted_params, cfg, file, diags)
-                })
-                .collect();
-            let any_arg_tainted = arg_tainted.iter().any(|&b| b);
-            if let Some(name) = callee_dotted_name(callee) {
-                if let Some(pnames) = fn_params.get(&name) {
-                    for (pname, &is_t) in pnames.iter().zip(arg_tainted.iter()) {
-                        if is_t && !pname.is_empty() {
-                            tainted_params
-                                .entry(name.clone())
-                                .or_default()
-                                .insert(pname.clone());
+        Expr::Pipe { left, right, .. }
+        | Expr::Range {
+            start: left,
+            end: right,
+            ..
+        } => eval_expr_security(left, tainted, sec) | eval_expr_security(right, tainted, sec),
+        Expr::Call { callee, args, line } => eval_call_security(callee, args, *line, tainted, sec),
+        Expr::Int { .. } | Expr::Float { .. } | Expr::Bool { .. } | Expr::Null { .. } => 0,
+        other => eval_compound_expr_security(other, tainted, sec),
+    }
+}
+
+fn eval_compound_expr_security(
+    expr: &Expr,
+    tainted: &mut BTreeMap<String, u8>,
+    sec: &mut SecCtx<'_>,
+) -> u8 {
+    match expr {
+        Expr::List { items, .. } => items.iter().fold(0u8, |acc, (_, it)| {
+            acc | eval_expr_security(it, tainted, sec)
+        }),
+        Expr::Record { fields, .. } => fields.iter().fold(0u8, |acc, f| match f {
+            prpl_syntax::ast::RecordFieldInit::Spread(e)
+            | prpl_syntax::ast::RecordFieldInit::Field { value: e, .. } => {
+                acc | eval_expr_security(e, tainted, sec)
+            }
+        }),
+        Expr::Index { value, indices, .. } => {
+            let mut mask = eval_expr_security(value, tainted, sec);
+            for idx in indices {
+                match idx {
+                    prpl_syntax::ast::IndexItem::Single(e) => {
+                        mask |= eval_expr_security(e, tainted, sec);
+                    }
+                    prpl_syntax::ast::IndexItem::Slice { start, end } => {
+                        if let Some(s) = start {
+                            mask |= eval_expr_security(s, tainted, sec);
+                        }
+                        if let Some(e) = end {
+                            mask |= eval_expr_security(e, tainted, sec);
                         }
                     }
                 }
-                if is_weak_crypto_call(&name) {
-                    diags.push(Diagnostic::error(
-                        "E036",
-                        file,
-                        *line,
-                        format!("weak cryptography '{name}' is forbidden"),
-                        "MD5, SHA-1, DES, RC4, and ECB are broken algorithms.",
-                        "Use SHA-256, BLAKE3, or AES-GCM instead.",
-                    ));
-                }
-                if is_taint_source(&name) {
-                    return true;
-                }
-                if is_taint_sanitizer(&name) {
-                    return false;
-                }
-                if is_taint_sink(&name) && any_arg_tainted && cfg.taint != "off" {
-                    let diag = Diagnostic::error(
-                        "E016",
-                        file,
-                        *line,
-                        format!("tainted data reaches sensitive sink '{name}'"),
-                        "External data stays tainted across as validation until sanitized.",
-                        "Use a sanitizer like db.query_with, os.run, fs.safe_path, or html.escape.",
-                    );
-                    diags.push(if cfg.taint == "warn" {
-                        Diagnostic::warning("W001", file, *line, diag.message, diag.why, diag.fix)
-                    } else {
-                        diag
-                    });
-                }
             }
-            any_arg_tainted
+            mask
         }
-        Expr::For { body, .. } => {
+        Expr::Lambda { body, .. } => match body {
+            prpl_syntax::ast::LambdaBody::Expr(e) => eval_expr_security(e, tainted, sec),
+            prpl_syntax::ast::LambdaBody::Block(b) => {
+                let mut local = tainted.clone();
+                let mut ret = 0u8;
+                for s in &b.stmts {
+                    check_stmt_security(s, &mut local, sec, Some(&mut ret));
+                }
+                ret
+            }
+        },
+        Expr::For { kind, body, .. } => {
             let mut local = tainted.clone();
-            for s in &body.stmts {
-                check_stmt_security(s, &mut local, fn_params, tainted_params, cfg, file, diags);
+            match kind {
+                prpl_syntax::ast::ForKind::Each { pat, iter, .. } => {
+                    let it_mask = eval_expr_security(iter, &mut local, sec);
+                    bind_pattern_taint(pat, it_mask, &mut local);
+                }
+                prpl_syntax::ast::ForKind::While(cond) => {
+                    let _ = eval_expr_security(cond, &mut local, sec);
+                }
+                prpl_syntax::ast::ForKind::Forever => {}
             }
-            false
+            for s in &body.stmts {
+                check_stmt_security(s, &mut local, sec, None);
+            }
+            merge_taint_maps(tainted, &local);
+            0
         }
-        _ => false,
+        _ => 0,
     }
 }
 
 fn check_secret_literal(lit: &str, line: usize, file: &str, diags: &mut Vec<Diagnostic>) {
     let prefixes = [
         "sk_live_",
+        "sk_test_",
         "AKIA",
+        "ASIA",
         "ghp_",
+        "gho_",
+        "github_pat_",
+        "glpat-",
+        "xoxb-",
+        "AIza",
         "-----BEGIN PRIVATE KEY-----",
         "-----BEGIN RSA PRIVATE KEY-----",
+        "-----BEGIN EC PRIVATE KEY-----",
+        "-----BEGIN OPENSSH PRIVATE KEY-----",
     ];
     if prefixes.iter().any(|p| lit.contains(p)) {
         diags.push(Diagnostic::error(
@@ -967,8 +1128,7 @@ fn check_secret_binding(
         .iter()
         .any(|k| lower.contains(k));
     if looks_secret
-        && let Expr::Str { parts, .. } = value
-        && let [StrPart::Literal(lit)] = parts.as_slice()
+        && let Some(lit) = const_str_concat(value)
         && lit.len() >= 12
     {
         diags.push(Diagnostic::error(
@@ -996,29 +1156,64 @@ pub fn callee_dotted_name(callee: &Expr) -> Option<String> {
 fn is_taint_source(name: &str) -> bool {
     matches!(
         name,
-        "http.get" | "http.post" | "read" | "read_line" | "env"
+        "http.get" | "http.post" | "read" | "read_line" | "read_lines" | "env"
     )
 }
 
-fn is_taint_sanitizer(name: &str) -> bool {
-    matches!(
-        name,
-        "db.query_with" | "os.run" | "fs.safe_path" | "html.escape"
-    )
+fn sanitizer_clear_mask(name: &str) -> u8 {
+    match name {
+        "db.query_with" => TAINT_SQL,
+        "os.run" => TAINT_SHELL,
+        "fs.safe_path" => TAINT_FS,
+        "html.escape" => TAINT_HTML,
+        _ => 0,
+    }
 }
 
 fn is_taint_sink(name: &str) -> bool {
-    matches!(
-        name,
-        "db.query" | "os.exec" | "write" | "fs.write" | "html.raw"
-    )
+    taint_sink_mask(name) != 0
+}
+
+fn taint_sink_mask(name: &str) -> u8 {
+    match name {
+        "db.query" => TAINT_SQL,
+        "os.exec" | "testing.run" => TAINT_SHELL,
+        "write" | "fs.write" | "write_csv" | "open" | "create" => TAINT_FS,
+        "html.raw" => TAINT_HTML,
+        _ => 0,
+    }
 }
 
 fn is_weak_crypto_call(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    ["md5", "sha1", "des", "rc4", "ecb"]
-        .iter()
-        .any(|w| lower == *w || lower.ends_with(&format!(".{w}")))
+    [
+        "md4",
+        "md5",
+        "sha1",
+        "des",
+        "3des",
+        "rc4",
+        "ecb",
+        "aes128ecb",
+    ]
+    .iter()
+    .any(|w| lower == *w || lower.ends_with(&format!(".{w}")))
+}
+
+fn has_weak_crypto_arg(name: &str, args: &[(bool, Expr)]) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if !(lower.contains("crypto") || lower.contains("hash") || lower.contains("cipher")) {
+        return false;
+    }
+    args.iter().any(|(_, a)| {
+        const_str_concat(a).is_some_and(|s| {
+            let sl = s.to_ascii_lowercase();
+            matches!(
+                sl.as_str(),
+                "md4" | "md5" | "sha1" | "sha-1" | "des" | "3des" | "rc4" | "ecb" | "aes128ecb"
+            )
+        })
+    })
 }
 
 fn is_io_or_wait_call(name: &str) -> bool {

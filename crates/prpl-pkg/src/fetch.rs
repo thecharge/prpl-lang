@@ -183,12 +183,85 @@ fn compute_registry_artifact_hash(pkg_dir: &Path, fallback_tree_hash: &str) -> S
     }
 }
 
+fn validate_safe_dep_name(name: &str) -> crate::PkgResult<()> {
+    if name.is_empty()
+        || name.starts_with('-')
+        || name.contains("..")
+        || name.contains('/')
+        || name.contains('\\')
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+    {
+        return Err(Box::new(Diagnostic::error(
+            "E033",
+            "pkg.toml",
+            1,
+            format!("invalid dependency name '{name}'"),
+            "Dependency names cannot contain path traversal or option flags.",
+            "Use letters, digits, underscores, dots, or internal hyphens.",
+        )));
+    }
+    Ok(())
+}
+
+fn validate_safe_git_arg(val: &str, label: &str) -> crate::PkgResult<()> {
+    if val.is_empty() || val.starts_with('-') || val.chars().any(char::is_control) {
+        return Err(Box::new(Diagnostic::error(
+            "E033",
+            "pkg.toml",
+            1,
+            format!("unsafe git {label} '{val}'"),
+            "Git URLs and refs cannot start with '-' or contain control characters.",
+            "Provide a valid repository URL, branch, tag, or commit hash.",
+        )));
+    }
+    Ok(())
+}
+
+fn resolve_safe_subdir(checkout_dir: &Path, subdir: Option<&str>) -> crate::PkgResult<PathBuf> {
+    let Some(sub) = subdir else {
+        return Ok(checkout_dir.to_path_buf());
+    };
+    let sub_p = Path::new(sub);
+    if sub_p.is_absolute()
+        || sub_p
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(Box::new(Diagnostic::error(
+            "E033",
+            "pkg.toml",
+            1,
+            format!("unsafe git subdir '{sub}'"),
+            "Subdir paths cannot escape the checked-out repository.",
+            "Use a relative path inside the repository without '..'.",
+        )));
+    }
+    let joined = checkout_dir.join(sub_p);
+    if let (Ok(base), Ok(target)) = (fs::canonicalize(checkout_dir), fs::canonicalize(&joined))
+        && !target.starts_with(&base)
+    {
+        return Err(Box::new(Diagnostic::error(
+            "E033",
+            "pkg.toml",
+            1,
+            format!("git subdir '{sub}' escapes checkout"),
+            "Symlink or path traversal left the dependency checkout.",
+            "Use a clean relative directory inside the repository.",
+        )));
+    }
+    Ok(joined)
+}
+
 fn fetch_git_dep(
     name: &str,
     git_url: &str,
     spec: &DetailedDep,
     cache_dir: &Path,
 ) -> crate::PkgResult<FetchedDep> {
+    validate_safe_dep_name(name)?;
+    validate_safe_git_arg(git_url, "url")?;
     let checkout_dir = cache_dir.join(format!("git_{name}"));
     if checkout_dir.exists() {
         let _ = fs::remove_dir_all(&checkout_dir);
@@ -209,6 +282,7 @@ fn fetch_git_dep(
         &[
             "clone",
             "--quiet",
+            "--",
             git_url,
             checkout_dir.to_str().unwrap_or(""),
         ],
@@ -216,13 +290,15 @@ fn fetch_git_dep(
     )?;
 
     let target_ref = resolve_git_target_ref(&checkout_dir, spec, name)?;
-    run_git(&checkout_dir, &["checkout", "--quiet", &target_ref], name)?;
+    validate_safe_git_arg(&target_ref, "ref")?;
+    run_git(
+        &checkout_dir,
+        &["checkout", "--quiet", &target_ref, "--"],
+        name,
+    )?;
 
     let commit = run_git(&checkout_dir, &["rev-parse", "HEAD"], name)?;
-    let root_dir = match &spec.subdir {
-        Some(sub) => checkout_dir.join(sub),
-        None => checkout_dir,
-    };
+    let root_dir = resolve_safe_subdir(&checkout_dir, spec.subdir.as_deref())?;
     let tree_sha256 = hash_tree_sha256(&root_dir)?;
     let mut art_hasher = Sha256::new();
     art_hasher.update(commit.as_bytes());

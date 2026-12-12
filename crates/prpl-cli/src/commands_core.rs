@@ -17,7 +17,7 @@ use prpl_check::{
     validate_cluster_config,
 };
 use prpl_diag::{Diagnostic, Severity, apply_patches, to_json};
-use prpl_expand::shake_program;
+use prpl_expand::{DecoratorBudget, expand_decorators, shake_program};
 use prpl_pir::{PirModule, lower_program};
 use prpl_pkg::{ComplianceConfig, check_package_graph, load_manifest};
 use prpl_syntax::ast::Program;
@@ -47,8 +47,9 @@ pub(crate) fn read_and_parse(path: &Path) -> Result<(String, Program), Vec<Diagn
     }
 }
 
-pub(crate) fn parse_and_check(
+pub(crate) fn parse_and_check_with_level(
     path: &Path,
+    level: u8,
 ) -> Result<(String, Program, PirModule), Vec<Diagnostic>> {
     let file = path.display().to_string();
     let (src, prog) = read_and_parse(path)?;
@@ -57,14 +58,30 @@ pub(crate) fn parse_and_check(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let bundled = prpl_pkg::bundle_package_program(&prog, work_dir, Some(path));
-    let checked = check_program(&bundled, &file);
-    let mut diags = checked.diags.clone();
-    diags.extend(check_soundness_passes(&bundled, &file));
-    if diags.iter().any(|d| d.severity == Severity::Error) {
-        return Err(diags);
+    let expanded = expand_decorators(&bundled, DecoratorBudget::default(), &file);
+    let mut diags = expanded.diags;
+    diags.extend(run_all_static_checks(path, &expanded.program, level));
+    let errors: Vec<Diagnostic> = diags
+        .into_iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    if !errors.is_empty() {
+        return Err(errors);
     }
-    let pir = lower_program(&bundled, &checked);
-    Ok((src, bundled, pir))
+    let checked = check_program(&expanded.program, &file);
+    let pir = lower_program(&expanded.program, &checked);
+    Ok((src, expanded.program, pir))
+}
+
+pub(crate) fn parse_and_check(
+    path: &Path,
+) -> Result<(String, Program, PirModule), Vec<Diagnostic>> {
+    let work_dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let level = resolve_effective_level(&[], work_dir);
+    parse_and_check_with_level(path, level)
 }
 
 pub(crate) fn print_diags(diags: &[Diagnostic], json: bool) {
@@ -104,6 +121,12 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--fail-stage"
                 | "--tier"
                 | "--min"
+                | "--min-epoch"
+                | "--expect-sha256"
+                | "--otel"
+                | "--otel-out"
+                | "--serve-stage"
+                | "--listen"
         ) {
             skip_next = true;
             continue;
@@ -350,20 +373,48 @@ pub(crate) fn cmd_sec(args: &[String]) -> u8 {
 fn has_secret_pattern(line: &str) -> bool {
     let prefixes = [
         "AKIA",
+        "ASIA",
         "sk_live_",
-        "sk-",
+        "sk_test_",
         "ghp_",
+        "gho_",
+        "github_pat_",
+        "glpat-",
+        "xoxb-",
+        "AIza",
         "-----BEGIN PRIVATE KEY-----",
         "-----BEGIN RSA PRIVATE KEY-----",
+        "-----BEGIN EC PRIVATE KEY-----",
+        "-----BEGIN OPENSSH PRIVATE KEY-----",
     ];
-    prefixes.iter().any(|p| line.contains(p))
+    if prefixes.iter().any(|p| line.contains(p)) {
+        return true;
+    }
+    let bytes = line.as_bytes();
+    for i in 0..bytes.len().saturating_sub(23) {
+        if &bytes[i..i + 3] == b"sk-" {
+            let prev_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+            let tail_ok = bytes[i + 3..i + 23]
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || *b == b'_');
+            if prev_ok && tail_ok {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn has_weak_crypto_token(line: &str) -> bool {
     let lower = line.to_ascii_lowercase();
+    if lower.contains("sha-1") || lower.contains("3des") || lower.contains("aes128ecb") {
+        return true;
+    }
     lower
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .any(|tok| matches!(tok, "md5" | "sha1" | "des" | "rc4" | "ecb"))
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|tok| matches!(tok, "md4" | "md5" | "sha1" | "rc4" | "ecb"))
+        || lower.contains("crypto.des")
+        || lower.contains("\"des\"")
 }
 
 pub(crate) fn cmd_shake(args: &[String]) -> u8 {
@@ -480,7 +531,8 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let pir = match parse_and_check(path) {
+    let level = resolve_effective_level(args, work_dir);
+    let pir = match parse_and_check_with_level(path, level) {
         Ok((_, _, pir)) => pir,
         Err(diags) => {
             print_diags(&diags, false);
@@ -766,7 +818,8 @@ fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
             return 3;
         }
     };
-    let diags = run_all_static_checks(path, &prog, level);
+    let bundled = prpl_pkg::bundle_package_program(&prog, work_dir, Some(path));
+    let diags = run_all_static_checks(path, &bundled, level);
     let errors: Vec<Diagnostic> = diags
         .into_iter()
         .filter(|d| d.severity == Severity::Error)
@@ -791,7 +844,7 @@ fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
     let sched_cores = cluster.scheduler.cores.unwrap_or(2);
     let telemetry_stream = cluster.otel.mode == "stream";
     let out = run_program(
-        &prog,
+        &bundled,
         &VmConfig {
             base_dir: work_dir.to_path_buf(),
             global_mem_budget,

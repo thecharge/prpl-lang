@@ -22,8 +22,28 @@ pub struct ParseOutput {
     pub diags: Vec<Diagnostic>,
 }
 
+/// Hard maximum UTF-8 source length accepted by the lexer/parser (`THREAT_MODEL.md` §5).
+pub const MAX_SOURCE_BYTES: usize = 16 * 1024 * 1024;
+/// Hard maximum syntactic nesting depth (`THREAT_MODEL.md` §5, safe on 2 MiB debug & WASM stacks).
+pub const MAX_PARSE_DEPTH: usize = 96;
+
 /// Parse UTF-8 PRPL source text into CST, AST, and diagnostics.
 pub fn parse(source: &str, file: &str) -> ParseOutput {
+    if source.len() > MAX_SOURCE_BYTES {
+        let diag = Diagnostic::error(
+            "E001",
+            file,
+            1,
+            format!("source file exceeds maximum size of {MAX_SOURCE_BYTES} bytes"),
+            "Large inputs are bounded to prevent compiler resource exhaustion.",
+            "Split the file into smaller PRPL modules.",
+        );
+        return ParseOutput {
+            cst: build_lossless_cst(&[]),
+            program: Program { items: Vec::new() },
+            diags: vec![diag],
+        };
+    }
     let (raw_tokens, mut diags) = lex(source, file);
     let cst = build_lossless_cst(&raw_tokens);
     let mut parser = Parser::new(raw_tokens, file, &mut diags);
@@ -40,20 +60,64 @@ pub(crate) struct Parser<'a> {
     pub(crate) pos: usize,
     pub(crate) file: &'a str,
     pub(crate) diags: &'a mut Vec<Diagnostic>,
+    pub(crate) depth: usize,
+    pub(crate) depth_exceeded: bool,
+    pub(crate) matching_rparen: Vec<Option<usize>>,
 }
 
 impl<'a> Parser<'a> {
     fn new(raw_tokens: Vec<Token>, file: &'a str, diags: &'a mut Vec<Diagnostic>) -> Self {
-        let tokens = raw_tokens
+        let tokens: Vec<Token> = raw_tokens
             .into_iter()
             .filter(|t| !matches!(t.kind, SyntaxKind::Whitespace | SyntaxKind::Comment))
             .collect();
+        let mut matching_rparen = vec![None; tokens.len()];
+        let mut paren_stack: Vec<usize> = Vec::new();
+        for (idx, tok) in tokens.iter().enumerate() {
+            match tok.kind {
+                SyntaxKind::LParen => paren_stack.push(idx),
+                SyntaxKind::RParen => {
+                    if let Some(open) = paren_stack.pop() {
+                        matching_rparen[open] = Some(idx);
+                    }
+                }
+                _ => {}
+            }
+        }
         Self {
             tokens,
             pos: 0,
             file,
             diags,
+            depth: 0,
+            depth_exceeded: false,
+            matching_rparen,
         }
+    }
+
+    pub(crate) fn enter_depth(&mut self) -> bool {
+        self.depth += 1;
+        if self.depth > MAX_PARSE_DEPTH {
+            if !self.depth_exceeded {
+                self.depth_exceeded = true;
+                let line = self.cur().line;
+                self.diags.push(Diagnostic::error(
+                    "E001",
+                    self.file,
+                    line,
+                    format!("nesting depth exceeds maximum of {MAX_PARSE_DEPTH}"),
+                    "Deeply nested syntax is bounded to prevent stack overflow.",
+                    "Flatten deeply nested blocks, types, or expressions.",
+                ));
+            }
+            self.pos = self.tokens.len().saturating_sub(1);
+            return false;
+        }
+        true
+    }
+
+    pub(crate) fn leave_depth(&mut self) {
+        self.depth = self.depth.saturating_sub(1);
     }
 
     pub(crate) fn cur(&self) -> &Token {
@@ -521,10 +585,18 @@ impl<'a> Parser<'a> {
 
     pub(crate) fn parse_block(&mut self) -> Block {
         let line = self.cur().line;
+        if !self.enter_depth() {
+            self.leave_depth();
+            return Block {
+                stmts: Vec::new(),
+                line,
+                end_line: line,
+            };
+        }
         self.expect(SyntaxKind::LBrace, "'{'");
         self.skip_newlines();
         let mut stmts = Vec::new();
-        while !self.at(SyntaxKind::RBrace) && !self.at(SyntaxKind::Eof) {
+        while !self.at(SyntaxKind::RBrace) && !self.at(SyntaxKind::Eof) && !self.depth_exceeded {
             let before = self.pos;
             let decs = self.parse_decorators();
             if self.at(SyntaxKind::RBrace) || self.at(SyntaxKind::Eof) {
@@ -537,7 +609,10 @@ impl<'a> Parser<'a> {
             }
         }
         let end_line = self.cur().line;
-        self.expect(SyntaxKind::RBrace, "'}'");
+        if !self.depth_exceeded {
+            self.expect(SyntaxKind::RBrace, "'}'");
+        }
+        self.leave_depth();
         Block {
             stmts,
             line,
@@ -683,14 +758,23 @@ impl<'a> Parser<'a> {
     // ---- Type expressions ---------------------------------------------------
 
     pub(crate) fn parse_type_expr(&mut self) -> TypeExpr {
+        if !self.enter_depth() {
+            self.leave_depth();
+            return TypeExpr::Named {
+                path: vec!["int".to_owned()],
+                args: Vec::new(),
+            };
+        }
         let first = self.parse_type_inter();
         if !self.at(SyntaxKind::Pipe) {
+            self.leave_depth();
             return first;
         }
         let mut items = vec![first];
-        while self.eat(SyntaxKind::Pipe) {
+        while self.eat(SyntaxKind::Pipe) && !self.depth_exceeded {
             items.push(self.parse_type_inter());
         }
+        self.leave_depth();
         TypeExpr::Union(items)
     }
 
