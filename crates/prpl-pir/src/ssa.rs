@@ -387,6 +387,7 @@ pub fn lower_to_ssa(module: &PirModule) -> SsaModule {
             is_generator: false,
             is_isolated: false,
             is_gpu: false,
+            is_checkpoint: false,
             stage_name: None,
             span_name: None,
             decorators: Vec::new(),

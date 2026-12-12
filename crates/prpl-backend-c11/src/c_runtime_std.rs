@@ -829,6 +829,8 @@ typedef struct {
 } prpl_otel_span_t;
 
 static int g_prpl_otel_mode = PRPL_OTEL_RT_OFF;
+static PRPL_TLS int g_prpl_otel_depth = 0;
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 static uint64_t g_prpl_otel_trace_hi = 0u;
 static uint64_t g_prpl_otel_trace_lo = 0u;
 static uint64_t g_prpl_otel_root_parent = 0u;
@@ -838,10 +840,10 @@ static const char *g_prpl_otel_out_path = "spans.jsonl";
 static const char *g_prpl_otel_node_id = "local";
 static const char *g_prpl_otel_transport = "local";
 static PRPL_TLS uint64_t g_prpl_otel_stack[64];
-static PRPL_TLS int g_prpl_otel_depth = 0;
 static char *g_prpl_otel_buf = NULL;
 static size_t g_prpl_otel_buf_len = 0u;
 static bool g_prpl_otel_file_opened = false;
+#endif
 
 static uint64_t prpl_otel_wall_unix_ns(void) {
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(_WIN32)
@@ -863,6 +865,7 @@ static uint64_t prpl_otel_mix64(uint64_t x) {
 }
 
 static void prpl_otel_parse_traceparent_env(const char *tp) {
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
     if (!tp || strlen(tp) != 55u) return;
     unsigned ver = 0u, flags = 0u;
     unsigned long long hi = 0ULL, lo = 0ULL, pid = 0ULL;
@@ -871,6 +874,9 @@ static void prpl_otel_parse_traceparent_env(const char *tp) {
         g_prpl_otel_trace_lo = (uint64_t)lo;
         g_prpl_otel_root_parent = (uint64_t)pid;
     }
+#else
+    (void)tp;
+#endif
 }
 
 static void prpl_otel_rt_flush(void) {
@@ -935,16 +941,21 @@ static void prpl_otel_rt_init(void) {
 }
 
 static void prpl_otel_format_active_traceparent(char *out, size_t cap) {
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
     if (!out || cap < 56u) return;
     uint64_t cur_sp = (g_prpl_otel_depth > 0) ? g_prpl_otel_stack[g_prpl_otel_depth - 1] : g_prpl_otel_root_parent;
     if (cur_sp == 0u) cur_sp = prpl_otel_mix64(g_prpl_otel_trace_lo ^ 1u);
     snprintf(out, cap, "00-%016" PRIx64 "%016" PRIx64 "-%016" PRIx64 "-01",
              g_prpl_otel_trace_hi, g_prpl_otel_trace_lo, cur_sp);
+#else
+    (void)out; (void)cap;
+#endif
 }
 
 static prpl_otel_span_t prpl_otel_span_enter(const char *name) {
     prpl_otel_span_t sp;
     memset(&sp, 0, sizeof(sp));
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
     if (__builtin_expect(g_prpl_otel_mode == PRPL_OTEL_RT_OFF, 1)) {
         return sp;
     }
@@ -957,6 +968,9 @@ static prpl_otel_span_t prpl_otel_span_enter(const char *name) {
     if (g_prpl_otel_depth < 64) {
         g_prpl_otel_stack[g_prpl_otel_depth++] = sp.span_id;
     }
+#else
+    (void)name;
+#endif
     return sp;
 }
 
@@ -966,6 +980,7 @@ static void prpl_otel_span_exit(prpl_otel_span_t *sp) {
     }
     sp->active = false;
     if (g_prpl_otel_depth > 0) g_prpl_otel_depth--;
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
     uint64_t end_mono = (uint64_t)pv_monotonic_now_ns();
     uint64_t end_unix = prpl_otel_wall_unix_ns();
     uint64_t dur_ns = (end_mono >= sp->start_mono_ns) ? (end_mono - sp->start_mono_ns) : 0u;
@@ -990,6 +1005,379 @@ static void prpl_otel_span_exit(prpl_otel_span_t *sp) {
         memcpy(g_prpl_otel_buf + g_prpl_otel_buf_len, line, (size_t)n);
         g_prpl_otel_buf_len += (size_t)n;
     }
+#endif
+}
+
+/* ===== Multi-Container Streaming TCP `@stage("name")` RPC & `@checkpoint` (`Tasks 16.4 & 16.5`) ===== */
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#define PRPL_STAGE_REQ_MAGIC 0x50525343u /* "PRSC" */
+#define PRPL_STAGE_RES_MAGIC 0x50525352u /* "PRSR" */
+#define PRPL_STAGE_MAX_WIRE (8u * 1024u * 1024u)
+
+typedef struct {
+    uint32_t magic;
+    uint32_t flags; /* 1 = single raw text arg, 2 = JSON array of args */
+    uint64_t trace_hi;
+    uint64_t trace_lo;
+    uint64_t parent_span_id;
+    uint64_t auth_tag;
+    uint32_t payload_len;
+    uint32_t reserved;
+} prpl_stage_req_hdr_t;
+
+typedef struct {
+    uint32_t magic;
+    uint32_t status; /* 0 = ok, 1 = error */
+    uint32_t resp_len;
+    uint32_t auth32;
+} prpl_stage_res_hdr_t;
+
+static uint64_t prpl_stage_auth_hash(const uint8_t *payload, size_t len, uint64_t trace_hi, uint64_t trace_lo) {
+    uint64_t h = UINT64_C(14695981039346656037);
+    const char *tok = getenv("PRPL_STAGE_TOKEN");
+    if (tok) {
+        for (const unsigned char *p = (const unsigned char *)tok; *p; ++p) {
+            h ^= (uint64_t)*p;
+            h *= UINT64_C(1099511628211);
+        }
+    }
+    h ^= trace_hi; h *= UINT64_C(1099511628211);
+    h ^= trace_lo; h *= UINT64_C(1099511628211);
+    for (size_t i = 0; i < len; ++i) {
+        h ^= (uint64_t)payload[i];
+        h *= UINT64_C(1099511628211);
+    }
+    return h;
+}
+
+static bool prpl_sock_send_all(int fd, const void *buf, size_t len) {
+    const uint8_t *p = (const uint8_t *)buf;
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t n = send(fd, p + sent, len - sent, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (n == 0) return false;
+        sent += (size_t)n;
+    }
+    return true;
+}
+
+static bool prpl_sock_recv_all(int fd, void *buf, size_t len) {
+    uint8_t *p = (uint8_t *)buf;
+    size_t got = 0;
+    while (got < len) {
+        ssize_t n = recv(fd, p + got, len - got, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (n == 0) return false;
+        got += (size_t)n;
+    }
+    return true;
+}
+
+static int prpl_stage_connect_addr(const char *host_port) {
+    const char *colon = strrchr(host_port, ':');
+    if (!colon || colon == host_port || !colon[1]) return -1;
+    char host[256];
+    size_t hlen = (size_t)(colon - host_port);
+    if (hlen >= sizeof(host)) return -1;
+    memcpy(host, host_port, hlen);
+    host[hlen] = '\0';
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *res = NULL;
+    if (getaddrinfo(host, colon + 1, &hints, &res) != 0 || !res) return -1;
+    int fd = -1;
+    for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
+        int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (s < 0) continue;
+        struct timeval tv; tv.tv_sec = 30; tv.tv_usec = 0;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        int one = 1;
+        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        if (connect(s, ai->ai_addr, ai->ai_addrlen) == 0) { fd = s; break; }
+        close(s);
+    }
+    freeaddrinfo(res);
+    return fd;
+}
+
+static int g_prpl_stage_fd = -1;
+static char g_prpl_stage_addr_cache[256] = { 0 };
+static bool g_prpl_stage_atexit_set = false;
+
+static void prpl_stage_client_close(void) {
+    if (g_prpl_stage_fd >= 0) {
+        close(g_prpl_stage_fd);
+        g_prpl_stage_fd = -1;
+        g_prpl_stage_addr_cache[0] = '\0';
+    }
+}
+
+static prpl_val_t prpl_stage_make_node_err(const char *variant, const char *msg) {
+    prpl_val_t arg = pv_text(msg);
+    return pv_enum_new("NodeError", variant, 1, &arg);
+}
+
+static prpl_val_t prpl_stage_client_call(const char *stage_name, const char *addr, int argc, const prpl_val_t *argv) {
+    if (!addr || !addr[0]) return prpl_stage_make_node_err("Disconnected", "missing stage addr");
+    if (g_prpl_stage_fd < 0 || strcmp(g_prpl_stage_addr_cache, addr) != 0) {
+        prpl_stage_client_close();
+        for (int attempt = 0; attempt < 20 && g_prpl_stage_fd < 0; ++attempt) {
+            g_prpl_stage_fd = prpl_stage_connect_addr(addr);
+            if (g_prpl_stage_fd < 0 && attempt + 1 < 20) {
+                struct timespec ts = { 0, 100000000L };
+                nanosleep(&ts, NULL);
+            }
+        }
+        if (g_prpl_stage_fd < 0) return prpl_stage_make_node_err("Disconnected", "stage tcp connect failed");
+        snprintf(g_prpl_stage_addr_cache, sizeof(g_prpl_stage_addr_cache), "%s", addr);
+        if (!g_prpl_stage_atexit_set) { g_prpl_stage_atexit_set = true; atexit(prpl_stage_client_close); }
+    }
+    char sp_name[96];
+    snprintf(sp_name, sizeof(sp_name), "stage.%s.rpc", stage_name ? stage_name : "remote");
+    prpl_otel_span_t sp = prpl_otel_span_enter(sp_name);
+    const uint8_t *payload = NULL;
+    size_t plen = 0u;
+    uint32_t flags = 2u;
+    prpl_sbuf_t arg_sb = { NULL, 0, 0 };
+    if (argc == 1 && argv[0].tag == PV_TEXT && argv[0].as.s) {
+        flags = 1u;
+        payload = (const uint8_t *)argv[0].as.s;
+        plen = strlen(argv[0].as.s);
+    } else {
+        prpl_val_t lst = pv_list_new();
+        for (int i = 0; i < argc; ++i) pv_list_push_mut(lst.as.list, argv[i]);
+        pv_json_fmt_into(&arg_sb, lst);
+        payload = (const uint8_t *)(arg_sb.data ? arg_sb.data : "[]");
+        plen = arg_sb.data ? arg_sb.len : 2u;
+    }
+    sp.bytes_in = (int64_t)plen;
+    if (plen > PRPL_STAGE_MAX_WIRE) {
+        prpl_otel_span_exit(&sp);
+        return prpl_stage_make_node_err("Disconnected", "stage payload exceeds 8 MiB limit");
+    }
+    prpl_stage_req_hdr_t req;
+    memset(&req, 0, sizeof(req));
+    req.magic = PRPL_STAGE_REQ_MAGIC;
+    req.flags = flags;
+    req.trace_hi = g_prpl_otel_trace_hi;
+    req.trace_lo = g_prpl_otel_trace_lo;
+    req.parent_span_id = sp.active ? sp.span_id : g_prpl_otel_root_parent;
+    req.auth_tag = prpl_stage_auth_hash(payload, plen, req.trace_hi, req.trace_lo);
+    req.payload_len = (uint32_t)plen;
+    if (!prpl_sock_send_all(g_prpl_stage_fd, &req, sizeof(req)) ||
+        (plen > 0u && !prpl_sock_send_all(g_prpl_stage_fd, payload, plen))) {
+        prpl_stage_client_close();
+        prpl_otel_span_exit(&sp);
+        return prpl_stage_make_node_err("Disconnected", "stage tcp send failed");
+    }
+    prpl_stage_res_hdr_t res;
+    if (!prpl_sock_recv_all(g_prpl_stage_fd, &res, sizeof(res)) ||
+        res.magic != PRPL_STAGE_RES_MAGIC || res.resp_len > PRPL_STAGE_MAX_WIRE) {
+        prpl_stage_client_close();
+        prpl_otel_span_exit(&sp);
+        return prpl_stage_make_node_err("Disconnected", "stage tcp recv failed");
+    }
+    char *rbuf = (char *)prpl_rt_alloc((size_t)res.resp_len + 1u);
+    if (res.resp_len > 0u && !prpl_sock_recv_all(g_prpl_stage_fd, rbuf, res.resp_len)) {
+        prpl_stage_client_close();
+        prpl_otel_span_exit(&sp);
+        return prpl_stage_make_node_err("Disconnected", "stage tcp recv body failed");
+    }
+    rbuf[res.resp_len] = '\0';
+    if (res.status != 0u) {
+        prpl_otel_span_exit(&sp);
+        return prpl_stage_make_node_err("Disconnected", rbuf);
+    }
+    const char *rp = rbuf;
+    prpl_val_t parsed = pv_json_parse_val_depth(&rp, 0);
+    if (parsed.tag == PV_REC && parsed.as.rec) {
+        prpl_val_t mv = pv_rec_get_field(parsed, "matches");
+        if (mv.tag == PV_INT) sp.matches = mv.as.i;
+    }
+    prpl_otel_span_exit(&sp);
+    return parsed;
+}
+
+static int prpl_stage_serve_loop(const char *listen_addr, const char *stage_name,
+                                 prpl_val_t (*handler)(prpl_vrec_t *, int, const prpl_val_t *)) {
+    const char *colon = strrchr(listen_addr, ':');
+    if (!colon || !colon[1]) {
+        fprintf(stderr, "Invalid --listen address: %s\n", listen_addr);
+        return 3;
+    }
+    char host[256];
+    size_t hlen = (size_t)(colon - listen_addr);
+    if (hlen >= sizeof(host)) return 3;
+    memcpy(host, listen_addr, hlen);
+    host[hlen] = '\0';
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
+    struct addrinfo *res = NULL;
+    if (getaddrinfo(hlen > 0u ? host : NULL, colon + 1, &hints, &res) != 0 || !res) {
+        fprintf(stderr, "Cannot resolve listen address: %s\n", listen_addr);
+        return 3;
+    }
+    int srv = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    if (srv < 0) { freeaddrinfo(res); return 2; }
+    int one = 1;
+    setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    if (bind(srv, res->ai_addr, res->ai_addrlen) != 0 || listen(srv, 16) != 0) {
+        close(srv); freeaddrinfo(res);
+        fprintf(stderr, "Cannot bind/listen on %s\n", listen_addr);
+        return 2;
+    }
+    freeaddrinfo(res);
+    fprintf(stderr, "prpl stage '%s' listening on %s\n", stage_name, listen_addr);
+    fflush(stderr);
+
+    const char *once_env = getenv("PRPL_STAGE_ONCE");
+    bool serve_once = (once_env && strcmp(once_env, "1") == 0);
+    size_t rx_cap = 300000u;
+    char *rx_buf = (char *)malloc(rx_cap);
+    if (!rx_buf) { close(srv); return 2; }
+
+    char sp_name[96];
+    snprintf(sp_name, sizeof(sp_name), "stage.%s.exec", stage_name);
+
+    for (;;) {
+        int cli = accept(srv, NULL, NULL);
+        if (cli < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        setsockopt(cli, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        prpl_arena_mark_t smark = prpl_arena_save();
+        for (;;) {
+            prpl_arena_rewind(smark);
+            prpl_stage_req_hdr_t req;
+            if (!prpl_sock_recv_all(cli, &req, sizeof(req))) break;
+            if (req.magic != PRPL_STAGE_REQ_MAGIC || req.payload_len > PRPL_STAGE_MAX_WIRE) break;
+            if ((size_t)req.payload_len + 1u > rx_cap) {
+                size_t ncap = (size_t)req.payload_len + 1u;
+                char *nb = (char *)realloc(rx_buf, ncap);
+                if (!nb) break;
+                rx_buf = nb; rx_cap = ncap;
+            }
+            if (req.payload_len > 0u && !prpl_sock_recv_all(cli, rx_buf, req.payload_len)) break;
+            rx_buf[req.payload_len] = '\0';
+
+            uint64_t expected_auth = prpl_stage_auth_hash((const uint8_t *)rx_buf, req.payload_len,
+                                                          req.trace_hi, req.trace_lo);
+            prpl_stage_res_hdr_t rh;
+            memset(&rh, 0, sizeof(rh));
+            rh.magic = PRPL_STAGE_RES_MAGIC;
+            if (expected_auth != req.auth_tag) {
+                const char *emsg = "unauthorized stage token";
+                rh.status = 1u;
+                rh.resp_len = (uint32_t)strlen(emsg);
+                (void)prpl_sock_send_all(cli, &rh, sizeof(rh));
+                (void)prpl_sock_send_all(cli, emsg, rh.resp_len);
+                continue;
+            }
+            if (req.trace_hi != 0u || req.trace_lo != 0u) {
+                g_prpl_otel_trace_hi = req.trace_hi;
+                g_prpl_otel_trace_lo = req.trace_lo;
+                g_prpl_otel_root_parent = req.parent_span_id;
+            }
+            prpl_otel_span_t wsp = prpl_otel_span_enter(sp_name);
+            wsp.bytes_in = (int64_t)req.payload_len;
+            prpl_val_t ret_val = pv_null();
+            if (req.flags == 1u) {
+                prpl_val_t arg0 = pv_text(rx_buf);
+                ret_val = handler(NULL, 1, &arg0);
+            } else {
+                const char *jp = rx_buf;
+                prpl_val_t args_v = pv_json_parse_val_depth(&jp, 0);
+                if (args_v.tag == PV_LIST && args_v.as.list) {
+                    ret_val = handler(NULL, (int)args_v.as.list->len, args_v.as.list->items);
+                } else {
+                    ret_val = handler(NULL, 0, NULL);
+                }
+            }
+            if (ret_val.tag == PV_REC && ret_val.as.rec) {
+                prpl_val_t mv = pv_rec_get_field(ret_val, "matches");
+                if (mv.tag == PV_INT) wsp.matches = mv.as.i;
+            }
+            prpl_sbuf_t rsb = { NULL, 0, 0 };
+            pv_json_fmt_into(&rsb, ret_val);
+            const char *rjson = rsb.data ? rsb.data : "null";
+            size_t rlen = rsb.data ? rsb.len : 4u;
+            prpl_otel_span_exit(&wsp);
+            rh.status = 0u;
+            rh.resp_len = (uint32_t)rlen;
+            if (!prpl_sock_send_all(cli, &rh, sizeof(rh)) ||
+                !prpl_sock_send_all(cli, rjson, rlen)) {
+                break;
+            }
+        }
+        prpl_arena_rewind(smark);
+        close(cli);
+        prpl_otel_rt_flush();
+        if (serve_once) break;
+    }
+    free(rx_buf);
+    close(srv);
+    prpl_otel_rt_flush();
+    return 0;
+}
+#endif
+
+static uint32_t prpl_ckpt_fnv1a(const uint8_t *buf, size_t len) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < len; ++i) {
+        h ^= (uint32_t)buf[i];
+        h *= 16777619u;
+    }
+    return h;
+}
+
+static void prpl_checkpoint_emit_json(const char *fn_name, prpl_val_t state_val) {
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    const char *out_path = getenv("PRPL_CHECKPOINT_OUT");
+    if (!out_path || !out_path[0]) return;
+    prpl_sbuf_t sb = { NULL, 0, 0 };
+    pv_json_fmt_into(&sb, state_val);
+    const char *sjson = sb.data ? sb.data : "null";
+    const char *prog_rel = getenv("PRPL_CHECKPOINT_PROGRAM");
+    const char *parent_sha = getenv("PRPL_CHECKPOINT_SHA256");
+    if (!parent_sha || strlen(parent_sha) != 64u) {
+        parent_sha = PRPL_META_LOCK_SHA256;
+    }
+    uint32_t fn_id = prpl_ckpt_fnv1a((const uint8_t *)fn_name, strlen(fn_name)) & 0xFFFFu;
+    uint32_t state_id = 1u;
+    uint32_t epoch = 1u;
+    uint32_t crc = prpl_ckpt_fnv1a((const uint8_t *)sjson, strlen(sjson)) ^ fn_id ^ state_id ^ epoch;
+    FILE *fp = fopen(out_path, "wb");
+    if (!fp) return;
+    if (prog_rel && prog_rel[0]) {
+        fprintf(fp,
+                "{\"fn_id\":%u,\"state_id\":%u,\"epoch\":%u,\"parent_sha256\":\"%s\","
+                "\"program_path\":\"%s\",\"resume_fn\":\"%s\",\"region_pages\":%s,"
+                "\"state_json\":%s,\"checksum\":%u}\n",
+                fn_id, state_id, epoch, parent_sha, prog_rel, fn_name, sjson, sjson, crc);
+    } else {
+        fprintf(fp,
+                "{\"fn_id\":%u,\"state_id\":%u,\"epoch\":%u,\"parent_sha256\":\"%s\","
+                "\"resume_fn\":\"%s\",\"region_pages\":%s,\"state_json\":%s,\"checksum\":%u}\n",
+                fn_id, state_id, epoch, parent_sha, fn_name, sjson, sjson, crc);
+    }
+    fclose(fp);
+#else
+    (void)fn_name; (void)state_val;
+#endif
 }
 
 static void prpl_val_rt_reset_all(void) {

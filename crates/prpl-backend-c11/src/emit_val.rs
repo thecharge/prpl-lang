@@ -28,6 +28,7 @@ pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> boo
             || f.param_defaults.iter().any(Option::is_some)
             || f.mut_params.iter().any(|m| *m)
             || f.is_isolated
+            || f.is_checkpoint
             || f.stage_name.is_some()
             || f.span_name.is_some()
             || !f.decorators.is_empty()
@@ -218,8 +219,10 @@ impl<'a> ValEmitter<'a> {
         // Emit main()
         let mut main_buf = String::new();
         main_buf.push_str(
-            "int main(int _c_argc, char **_c_argv) {\n    (void)_c_argc; (void)_c_argv;\n    g_prpl_fault_hook = prpl_unwind_raise;\n    pv_init_global_budget();\n    prpl_otel_rt_init();\n    prpl_otel_span_t _root_span = prpl_otel_span_enter(\"program\");\n",
+            "int main(int _c_argc, char **_c_argv) {\n    (void)_c_argc; (void)_c_argv;\n    g_prpl_fault_hook = prpl_unwind_raise;\n    pv_init_global_budget();\n    prpl_otel_rt_init();\n",
         );
+        emit_stage_server_dispatch(&mut main_buf, self.module);
+        main_buf.push_str("    prpl_otel_span_t _root_span = prpl_otel_span_enter(\"program\");\n");
         self.local_vars = vec![BTreeSet::new()];
         self.mut_ref_vars.clear();
         self.active_defers.clear();
@@ -2145,7 +2148,51 @@ fn body_retains_loop_alloc(module: &PirModule, stmts: &[PirStmt]) -> bool {
 }
 
 fn fn_needs_wrapper(f: &PirFn) -> bool {
-    !f.decorators.is_empty() || f.is_isolated || f.span_name.is_some()
+    !f.decorators.is_empty()
+        || f.is_isolated
+        || f.is_checkpoint
+        || f.stage_name.is_some()
+        || f.span_name.is_some()
+}
+
+fn emit_stage_server_dispatch(out: &mut String, module: &PirModule) {
+    let stages: Vec<(&str, String)> = module
+        .functions
+        .iter()
+        .filter_map(|f| {
+            let st = f.stage_name.as_deref()?;
+            if f.mut_params.iter().any(|m| *m) {
+                return None;
+            }
+            Some((st, c_fn_ident(&f.name)))
+        })
+        .collect();
+    if stages.is_empty() {
+        return;
+    }
+    out.push_str(
+        "#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n\
+         \x20   const char *_srv_stage = NULL;\n\
+         \x20   const char *_srv_listen = \"0.0.0.0:9001\";\n\
+         \x20   for (int _si = 1; _si + 1 < _c_argc; ++_si) {\n\
+         \x20       if (strcmp(_c_argv[_si], \"--serve-stage\") == 0) { _srv_stage = _c_argv[++_si]; }\n\
+         \x20       else if (strcmp(_c_argv[_si], \"--listen\") == 0) { _srv_listen = _c_argv[++_si]; }\n\
+         \x20   }\n\
+         \x20   if (_srv_stage) {\n",
+    );
+    for (st, cid) in &stages {
+        let est = escape_c_str(st);
+        let _ = writeln!(
+            out,
+            "        if (strcmp(_srv_stage, \"{est}\") == 0) return prpl_stage_serve_loop(_srv_listen, \"{est}\", prpl_fn_raw_{cid});"
+        );
+    }
+    out.push_str(
+        "        fprintf(stderr, \"Unknown @stage '%s'\\n\", _srv_stage);\n\
+         \x20       return 3;\n\
+         \x20   }\n\
+         #endif\n",
+    );
 }
 
 fn fn_raw_c_signature(f: &PirFn, cid: &str) -> String {
@@ -2178,7 +2225,16 @@ fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &str) {
     if !has_mut {
         out.push_str("    (void)_env;\n");
     }
-    if let Some(sname) = &f.span_name {
+    if let Some(st) = &f.stage_name
+        && !has_mut
+    {
+        emit_stage_rpc_check(out, st);
+    }
+    let eff_span = f
+        .span_name
+        .clone()
+        .or_else(|| f.stage_name.as_ref().map(|s| format!("stage.{s}")));
+    if let Some(sname) = &eff_span {
         let _ = writeln!(
             out,
             "    prpl_otel_span_t _osp = prpl_otel_span_enter(\"{}\");",
@@ -2203,10 +2259,7 @@ fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &str) {
             "    prpl_val_t _res = prpl_fn_raw_{cid}({});",
             pass.join(", ")
         );
-        if f.span_name.is_some() {
-            out.push_str("    prpl_otel_span_exit(&_osp);\n");
-        }
-        out.push_str("    return _res;\n}\n\n");
+        emit_wrapper_epilogue(out, f, eff_span.is_some());
         return;
     }
     if f.is_isolated {
@@ -2217,10 +2270,7 @@ fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &str) {
             out,
             "        _res = prpl_fn_raw_{cid}(_env, _argc, _argv);\n    }}\n    if (g_prpl_in_fault) {{\n        g_prpl_in_fault = false;\n        _res = pv_err(\"Fault\", g_prpl_fault_msg);\n    }}\n    g_prpl_unwind = _iso.prev;"
         );
-        if f.span_name.is_some() {
-            out.push_str("    prpl_otel_span_exit(&_osp);\n");
-        }
-        out.push_str("    return _res;\n}\n\n");
+        emit_wrapper_epilogue(out, f, eff_span.is_some());
     } else if !f.decorators.is_empty() {
         let _ = writeln!(out, "    prpl_val_t _w = pv_fn(prpl_fn_raw_{cid}, NULL);");
         for dec in f.decorators.iter().rev() {
@@ -2228,20 +2278,52 @@ fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &str) {
             let _ = writeln!(out, "    _w = prpl_fn_{dcid}(NULL, 1, &_w);");
         }
         out.push_str("    prpl_val_t _res = pv_call_val(_w, _argc, _argv);\n");
-        if f.span_name.is_some() {
-            out.push_str("    prpl_otel_span_exit(&_osp);\n");
-        }
-        out.push_str("    return _res;\n}\n\n");
+        emit_wrapper_epilogue(out, f, eff_span.is_some());
     } else {
         let _ = writeln!(
             out,
             "    prpl_val_t _res = prpl_fn_raw_{cid}(_env, _argc, _argv);"
         );
-        if f.span_name.is_some() {
-            out.push_str("    prpl_otel_span_exit(&_osp);\n");
-        }
-        out.push_str("    return _res;\n}\n\n");
+        emit_wrapper_epilogue(out, f, eff_span.is_some());
     }
+}
+
+fn emit_stage_rpc_check(out: &mut String, stage_name: &str) {
+    let est = escape_c_str(stage_name);
+    let upper: String = stage_name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let _ = writeln!(
+        out,
+        "#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n\
+         \x20   const char *_fail_st = getenv(\"PRPL_FAIL_STAGE\");\n\
+         \x20   if (_fail_st && strcmp(_fail_st, \"{est}\") == 0) return prpl_stage_make_node_err(\"Disconnected\", \"stage failed\");\n\
+         \x20   const char *_st_addr = getenv(\"PRPL_STAGE_{upper}_ADDR\");\n\
+         \x20   if (!_st_addr || !_st_addr[0]) _st_addr = getenv(\"PRPL_STAGE_ADDR\");\n\
+         \x20   if (_st_addr && _st_addr[0]) return prpl_stage_client_call(\"{est}\", _st_addr, _argc, _argv);\n\
+         #endif"
+    );
+}
+
+fn emit_wrapper_epilogue(out: &mut String, f: &PirFn, has_span: bool) {
+    if f.is_checkpoint {
+        let _ = writeln!(
+            out,
+            "    prpl_checkpoint_emit_json(\"{}\", _res);",
+            escape_c_str(&f.name)
+        );
+    }
+    if has_span {
+        out.push_str("    prpl_otel_span_exit(&_osp);\n");
+    }
+    out.push_str("    return _res;\n}\n\n");
 }
 
 fn fn_c_signature(f: &PirFn, is_overload: bool) -> String {

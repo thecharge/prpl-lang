@@ -16,7 +16,9 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -218,6 +220,11 @@ prpl_node_error_t prpl_shm_consume_frame(const char *shm_name, prpl_stage_frame_
     if (fd < 0) {
         return PRPL_NODE_ERR_DISCONNECTED;
     }
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size < (off_t)sizeof(*out)) {
+        close(fd);
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
     void *mem = mmap(NULL, sizeof(*out), PROT_READ, MAP_SHARED, fd, 0);
     close(fd);
     if (mem == MAP_FAILED) {
@@ -233,7 +240,13 @@ static bool prpl_write_all(int fd, const uint8_t *buf, size_t len) {
     size_t sent = 0;
     while (sent < len) {
         ssize_t n = send(fd, buf + sent, len - sent, 0);
-        if (n <= 0) {
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return false;
+        }
+        if (n == 0) {
             return false;
         }
         sent += (size_t)n;
@@ -246,6 +259,9 @@ static prpl_node_error_t prpl_read_all(int fd, uint8_t *buf, size_t len) {
     while (got < len) {
         ssize_t n = recv(fd, buf + got, len - got, 0);
         if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
                 return PRPL_NODE_ERR_TIMEOUT;
             }
@@ -257,6 +273,77 @@ static prpl_node_error_t prpl_read_all(int fd, uint8_t *buf, size_t len) {
         got += (size_t)n;
     }
     return PRPL_NODE_OK;
+}
+
+/* Resolve `host:port` via `getaddrinfo` and connect with TCP_NODELAY and timeouts (Task 16.4). */
+int prpl_tcp_connect_host(const char *host_port, uint32_t timeout_ms) {
+    if (!host_port || !host_port[0]) {
+        return -1;
+    }
+    const char *colon = strrchr(host_port, ':');
+    if (!colon || colon == host_port || !colon[1]) {
+        return -1;
+    }
+    char host[256];
+    size_t hlen = (size_t)(colon - host_port);
+    if (hlen >= sizeof(host)) {
+        return -1;
+    }
+    memcpy(host, host_port, hlen);
+    host[hlen] = '\0';
+    const char *port_str = colon + 1;
+
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *res = NULL;
+    if (getaddrinfo(host, port_str, &hints, &res) != 0 || !res) {
+        return -1;
+    }
+    int fd = -1;
+    for (struct addrinfo *ai = res; ai != NULL; ai = ai->ai_next) {
+        int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (s < 0) {
+            continue;
+        }
+        struct timeval tv;
+        tv.tv_sec = (time_t)(timeout_ms / 1000u);
+        tv.tv_usec = (suseconds_t)((timeout_ms % 1000u) * 1000u);
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        int one = 1;
+        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        if (connect(s, ai->ai_addr, ai->ai_addrlen) == 0) {
+            fd = s;
+            break;
+        }
+        close(s);
+    }
+    freeaddrinfo(res);
+    return fd;
+}
+
+prpl_node_error_t prpl_tcp_stage_rpc_host(const char *host_port, uint32_t timeout_ms,
+                                          const prpl_stage_frame_t *req, prpl_stage_frame_t *resp,
+                                          uint32_t min_epoch) {
+    if (!req || !resp) {
+        return PRPL_NODE_ERR_CORRUPT_CKPT;
+    }
+    int fd = prpl_tcp_connect_host(host_port, timeout_ms);
+    if (fd < 0) {
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    if (!prpl_write_all(fd, (const uint8_t *)req, sizeof(*req))) {
+        close(fd);
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
+    prpl_node_error_t rerr = prpl_read_all(fd, (uint8_t *)resp, sizeof(*resp));
+    close(fd);
+    if (rerr != PRPL_NODE_OK) {
+        return rerr;
+    }
+    return prpl_stage_frame_verify(resp, min_epoch);
 }
 
 /* Transport 2: Real TCP loopback (`127.0.0.1`) stage RPC client with timeout & NodeError mapping.

@@ -165,6 +165,37 @@ fn is_safe_prpl_ident(s: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
+    let mut k = [0u8; 64];
+    if key.len() > 64 {
+        let mut h = Sha256::new();
+        h.update(key);
+        k[..32].copy_from_slice(&h.finalize());
+    } else {
+        k[..key.len()].copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= k[i];
+        opad[i] ^= k[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(msg);
+    let inner_digest = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_digest);
+    let digest = outer.finalize();
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
 fn compute_checkpoint_integrity(
     fn_id: u64,
     state_id: u64,
@@ -184,7 +215,94 @@ fn compute_checkpoint_integrity(
         "{fn_id}:{state_id}:{epoch}:{parent_sha}:{prog}:{rfn}:{}",
         val["region_pages"]
     );
+    if let Ok(key) = std::env::var("PRPL_CHECKPOINT_KEY")
+        && !key.is_empty()
+    {
+        return hmac_sha256_hex(key.as_bytes(), canonical.as_bytes());
+    }
     sha256_hex(canonical.as_bytes())
+}
+
+fn json_val_to_prpl_expr(v: &serde_json::Value) -> Option<String> {
+    match v {
+        serde_json::Value::Null => Some("null".to_owned()),
+        serde_json::Value::Bool(b) => Some(if *b { "true" } else { "false" }.to_owned()),
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        serde_json::Value::String(s) => {
+            let escaped = s
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', "\\n")
+                .replace('\r', "\\r")
+                .replace('\t', "\\t")
+                .replace('{', "\\{")
+                .replace('}', "\\}");
+            Some(format!("\"{escaped}\""))
+        }
+        serde_json::Value::Array(arr) => {
+            let mut items = Vec::with_capacity(arr.len());
+            for it in arr {
+                items.push(json_val_to_prpl_expr(it)?);
+            }
+            Some(format!("[{}]", items.join(", ")))
+        }
+        serde_json::Value::Object(map) => {
+            let mut fields = Vec::with_capacity(map.len());
+            for (k, val) in map {
+                if !is_safe_prpl_ident(k) {
+                    return None;
+                }
+                fields.push(format!("{k}: {}", json_val_to_prpl_expr(val)?));
+            }
+            Some(format!("{{ {} }}", fields.join(", ")))
+        }
+    }
+}
+
+fn load_verified_resume_source(
+    ckpt_dir: &Path,
+    prog_rel: &str,
+    expected_sha: &str,
+) -> Result<(std::path::PathBuf, String), u8> {
+    let rel_p = Path::new(prog_rel);
+    if rel_p.is_absolute()
+        || rel_p
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: unsafe program_path '{prog_rel}' outside checkpoint directory"
+        );
+        return Err(3);
+    }
+    let prog_path = ckpt_dir.join(rel_p);
+    if let (Ok(canon_dir), Ok(canon_prog)) =
+        (fs::canonicalize(ckpt_dir), fs::canonicalize(&prog_path))
+        && !canon_prog.starts_with(&canon_dir)
+    {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: program_path escapes checkpoint directory: {prog_rel}"
+        );
+        return Err(3);
+    }
+    let Ok(src) = fs::read_to_string(&prog_path) else {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: cannot read program {}",
+            prog_path.display()
+        );
+        return Err(3);
+    };
+    let actual_sha = sha256_hex(src.as_bytes());
+    if actual_sha != expected_sha {
+        eprintln!(
+            "NodeError.CorruptCheckpoint: frozen parent_sha256 mismatch for {} (expected {}, got {})",
+            prog_path.display(),
+            &expected_sha[..12],
+            &actual_sha[..12]
+        );
+        return Err(3);
+    }
+    Ok((prog_path, src))
 }
 
 fn execute_resumed_program(
@@ -198,44 +316,10 @@ fn execute_resumed_program(
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let rel_p = Path::new(prog_rel);
-    if rel_p.is_absolute()
-        || rel_p
-            .components()
-            .any(|c| matches!(c, std::path::Component::ParentDir))
-    {
-        eprintln!(
-            "NodeError.CorruptCheckpoint: unsafe program_path '{prog_rel}' outside checkpoint directory"
-        );
-        return 3;
-    }
-    let prog_path = ckpt_dir.join(rel_p);
-    if let (Ok(canon_dir), Ok(canon_prog)) =
-        (fs::canonicalize(ckpt_dir), fs::canonicalize(&prog_path))
-        && !canon_prog.starts_with(&canon_dir)
-    {
-        eprintln!(
-            "NodeError.CorruptCheckpoint: program_path escapes checkpoint directory: {prog_rel}"
-        );
-        return 3;
-    }
-    let Ok(src) = fs::read_to_string(&prog_path) else {
-        eprintln!(
-            "NodeError.CorruptCheckpoint: cannot read program {}",
-            prog_path.display()
-        );
-        return 3;
+    let (prog_path, src) = match load_verified_resume_source(ckpt_dir, prog_rel, expected_sha) {
+        Ok(ok) => ok,
+        Err(code) => return code,
     };
-    let actual_sha = sha256_hex(src.as_bytes());
-    if actual_sha != expected_sha {
-        eprintln!(
-            "NodeError.CorruptCheckpoint: frozen parent_sha256 mismatch for {} (expected {}, got {})",
-            prog_path.display(),
-            &expected_sha[..12],
-            &actual_sha[..12]
-        );
-        return 3;
-    }
     let resume_fn = val
         .get("resume_fn")
         .and_then(serde_json::Value::as_str)
@@ -246,8 +330,16 @@ fn execute_resumed_program(
         );
         return 3;
     }
-    let acc = val["region_pages"]["acc"].as_i64().unwrap_or(0);
-    let driver = format!("{src}\nprint({resume_fn}({state_id}, {acc}))\n");
+    let driver = if let Some(state_val) = val.get("state_json") {
+        let Some(state_expr) = json_val_to_prpl_expr(state_val) else {
+            eprintln!("NodeError.CorruptCheckpoint: non-serializable state_json in {ckpt_path}");
+            return 3;
+        };
+        format!("{src}\nprint({resume_fn}({state_expr}))\n")
+    } else {
+        let acc = val["region_pages"]["acc"].as_i64().unwrap_or(0);
+        format!("{src}\nprint({resume_fn}({state_id}, {acc}))\n")
+    };
     let parsed = parse(&driver, &prog_path.display().to_string());
     if !parsed.diags.is_empty() {
         eprintln!("{}", parsed.diags[0]);

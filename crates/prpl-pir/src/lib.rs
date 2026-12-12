@@ -153,6 +153,8 @@ pub struct PirFn {
     pub is_isolated: bool,
     /// True when marked `@gpu` (pure compute kernel, `S-L3-5`).
     pub is_gpu: bool,
+    /// True when marked `@checkpoint` (serializes state for `prpl resume`).
+    pub is_checkpoint: bool,
     /// Optional `@stage("name")` cluster stage tag.
     pub stage_name: Option<String>,
     /// Optional `@span("name")` OpenTelemetry span tag.

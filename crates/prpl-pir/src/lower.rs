@@ -312,7 +312,7 @@ impl LowerCtx<'_> {
         let is_generator = fd.ret.as_ref().is_some_and(|r| r.is_yield);
         let mut combined_decs = outer_decs.to_vec();
         combined_decs.extend(fd.decorators.iter().cloned());
-        let (is_isolated, is_gpu, is_decorator, stage_name, span_name, decorators) =
+        let (is_isolated, is_gpu, is_checkpoint, is_decorator, stage_name, span_name, decorators) =
             extract_fn_decorators(&combined_decs, &fd.name);
         let body = self.lower_block(&fd.body);
         let wait_kind = if is_generator || body_may_wait(&body) {
@@ -332,6 +332,7 @@ impl LowerCtx<'_> {
             is_generator,
             is_isolated,
             is_gpu,
+            is_checkpoint,
             stage_name,
             span_name,
             decorators,
@@ -1321,12 +1322,14 @@ fn extract_fn_decorators(
     bool,
     bool,
     bool,
+    bool,
     Option<String>,
     Option<String>,
     Vec<String>,
 ) {
     let is_isolated = decs.iter().any(|d| d.name == "isolate");
     let is_gpu = decs.iter().any(|d| d.name == "gpu");
+    let is_checkpoint = decs.iter().any(|d| d.name == "checkpoint");
     let is_decorator = decs.iter().any(|d| d.name == "decorator");
     let stage_name = decs.iter().find_map(|d| {
         if d.name == "stage" {
@@ -1372,6 +1375,7 @@ fn extract_fn_decorators(
     (
         is_isolated,
         is_gpu,
+        is_checkpoint,
         is_decorator,
         stage_name,
         span_name,
