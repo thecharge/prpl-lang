@@ -1,6 +1,7 @@
 //! Runtime built-in and `std/*` execution helpers for `prpl-vm`.
 
 mod collections;
+mod fs_regex;
 mod io;
 mod std_calls;
 

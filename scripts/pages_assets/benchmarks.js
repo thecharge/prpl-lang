@@ -371,6 +371,160 @@
     showSpanDetail(spans[0]);
   }
 
+  function renderGrepBench(grep) {
+    const kpiHost = document.getElementById("grep-kpis");
+    const chartHost = document.getElementById("chart-grep-speed");
+    const sizeHost = document.getElementById("chart-grep-size");
+    const wfHost = document.getElementById("grep-otel-waterfall");
+    const detailHost = document.getElementById("grep-otel-detail");
+    const metaHost = document.getElementById("grep-otel-meta");
+    if (!grep || !kpiHost) return;
+
+    clear(kpiHost);
+    const w1 = grep.workloads.find((w) => w.id === "W1");
+    const w2 = grep.workloads.find((w) => w.id === "W2");
+    const w5 = grep.workloads.find((w) => w.id === "W5");
+    const sz = grep.binary_size_bytes;
+    const ct = grep.compile_time_ms;
+    const dist = grep.distributed || {};
+
+    const cards = [
+      {
+        label: "Static Binary Size",
+        value: `${(sz.prpl_grep / 1024).toFixed(1)} KiB`,
+        sub: `${sz.prpl_vs_rg_ratio}x smaller than ripgrep (${(sz.ripgrep / (1024 * 1024)).toFixed(2)} MB)`,
+      },
+      {
+        label: "Compile Speed (Cold / CAS)",
+        value: `${ct.prpl_cold_ms} ms / ${ct.prpl_warm_cas_ms} ms`,
+        sub: `${(ct.rg_reference_rust_release_ms / Math.max(1, ct.prpl_cold_ms)).toFixed(1)}x faster cold than Rust release build`,
+      },
+      {
+        label: "W1 & W2 SIMD Throughput",
+        value: `${w1.prpl_mb_s.toFixed(0)} MB/s`,
+        sub: `Peak RSS ${w1.prpl_rss_mb} MB vs ripgrep ${w1.rg_rss_mb} MB (${(w1.rg_rss_mb / Math.max(0.01, w1.prpl_rss_mb)).toFixed(0)}x less RAM)`,
+      },
+      {
+        label: "W5 ReDoS (a+)+b Safety",
+        value: `${w5.prpl_ms} ms`,
+        sub: `Linear Thompson NFA vs Python re ${w5.python_re_ms.toFixed(0)} ms (${(w5.python_re_ms / Math.max(0.01, w5.prpl_ms)).toFixed(0)}x faster)`,
+      },
+    ];
+    for (const c of cards) {
+      const box = document.createElement("div");
+      box.className = "kpi-card";
+      box.innerHTML = `<div class="kpi-label"></div><div class="kpi-value"></div><div class="kpi-sub"></div>`;
+      box.children[0].textContent = c.label;
+      box.children[1].textContent = c.value;
+      box.children[2].textContent = c.sub;
+      kpiHost.appendChild(box);
+    }
+
+    if (chartHost) {
+      clear(chartHost);
+      const rows = [
+        { label: "W1 Literal: prpl-grep", val: w1.prpl_mb_s, sub: `${w1.prpl_mb_s.toFixed(0)} MB/s (${w1.prpl_rss_mb} MB RSS)`, fill: "#38d9a9" },
+        { label: "W1 Literal: ripgrep 14.1", val: w1.rg_mb_s, sub: `${w1.rg_mb_s.toFixed(0)} MB/s (${w1.rg_rss_mb} MB RSS)`, fill: "#82aaff" },
+        { label: "W1 Literal: GNU grep", val: w1.grep_mb_s, sub: `${w1.grep_mb_s.toFixed(0)} MB/s (${w1.grep_rss_mb} MB RSS)`, fill: "#697098" },
+        { label: "W2 -i Fold: prpl-grep", val: w2.prpl_mb_s, sub: `${w2.prpl_mb_s.toFixed(0)} MB/s (${w2.prpl_rss_mb} MB RSS)`, fill: "#38d9a9" },
+        { label: "W2 -i Fold: ripgrep 14.1", val: w2.rg_mb_s, sub: `${w2.rg_mb_s.toFixed(0)} MB/s (${w2.rg_rss_mb} MB RSS)`, fill: "#82aaff" },
+        { label: "W2 -i Fold: GNU grep", val: w2.grep_mb_s, sub: `${w2.grep_mb_s.toFixed(0)} MB/s (${w2.grep_rss_mb} MB RSS)`, fill: "#697098" },
+      ];
+      const w = 780, rowH = 38, padL = 220, padR = 200, padT = 18;
+      const h = padT + rows.length * rowH + 16;
+      const maxVal = Math.max(...rows.map((r) => r.val), 1000);
+      const chartW = w - padL - padR;
+      const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "bench-svg", role: "img", "aria-label": "prpl-grep vs ripgrep throughput chart" });
+      rows.forEach((r, i) => {
+        const y = padT + i * rowH;
+        svg.appendChild(svgEl("text", { x: padL - 10, y: y + 18, fill: "#e6e9f2", "font-size": 12, "text-anchor": "end" }, r.label));
+        const bw = Math.max(4, (r.val / maxVal) * chartW);
+        svg.appendChild(svgEl("rect", { x: padL, y: y + 4, width: bw, height: 20, rx: 4, fill: r.fill }));
+        svg.appendChild(svgEl("text", { x: padL + bw + 8, y: y + 18, fill: "#e6e9f2", "font-size": 11.5, "font-weight": 600 }, r.sub));
+      });
+      chartHost.appendChild(svg);
+    }
+
+    if (sizeHost) {
+      clear(sizeHost);
+      const rows = [
+        { label: "prpl-grep (static musl)", kb: sz.prpl_grep / 1024, fill: "#38d9a9" },
+        { label: "GNU grep 3.11", kb: sz.gnu_grep / 1024, fill: "#c792ea" },
+        { label: "ripgrep 14.1.0", kb: sz.ripgrep / 1024, fill: "#82aaff" },
+      ];
+      const w = 780, rowH = 40, padL = 220, padR = 140, padT = 16;
+      const h = padT + rows.length * rowH + 16;
+      const maxKb = Math.max(...rows.map((r) => r.kb), 100);
+      const chartW = w - padL - padR;
+      const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "bench-svg", role: "img", "aria-label": "Binary size comparison chart" });
+      rows.forEach((r, i) => {
+        const y = padT + i * rowH;
+        svg.appendChild(svgEl("text", { x: padL - 10, y: y + 19, fill: "#e6e9f2", "font-size": 12, "text-anchor": "end" }, r.label));
+        const bw = Math.max(6, (r.kb / maxKb) * chartW);
+        svg.appendChild(svgEl("rect", { x: padL, y: y + 5, width: bw, height: 20, rx: 4, fill: r.fill }));
+        const lbl = r.kb >= 1024 ? `${(r.kb / 1024).toFixed(2)} MB` : `${r.kb.toFixed(1)} KiB`;
+        svg.appendChild(svgEl("text", { x: padL + bw + 8, y: y + 19, fill: "#e6e9f2", "font-size": 12, "font-weight": 600 }, lbl));
+      });
+      sizeHost.appendChild(svg);
+    }
+
+    const spans = (dist.otel_spans && dist.otel_spans.length) ? dist.otel_spans : (grep.otel_spans || []);
+    if (metaHost && spans.length) {
+      metaHost.textContent =
+        `Distributed @stage("grep") TCP | Unified trace_id: ${spans[0].trace_id} | Parity: ${dist.parity_ok ? "EXACT" : "CHECK"} | Elapsed: ${dist.elapsed_ms || 0} ms | Spans: ${dist.spans_count || spans.length}`;
+    }
+    if (wfHost && detailHost && spans.length) {
+      clear(wfHost);
+      const minStart = Math.min(...spans.map((s) => Number(s.start_time_unix_nano || 0)));
+      const maxEnd = Math.max(...spans.map((s) => Number(s.end_time_unix_nano || 0)));
+      const totalNs = Math.max(1, maxEnd - minStart);
+      function showDetail(sp) {
+        clear(detailHost);
+        const h4 = document.createElement("h4");
+        h4.textContent = `prpl-grep Span: ${sp.name} (${sp.node_id})`;
+        const pre = document.createElement("pre");
+        pre.textContent = JSON.stringify(sp, null, 2);
+        detailHost.appendChild(h4);
+        detailHost.appendChild(pre);
+      }
+      spans.forEach((s, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "wf-row" + (idx === 0 ? " selected" : "");
+        const isWorker = String(s.node_id || "").includes("worker");
+        const badge = document.createElement("span");
+        badge.className = isWorker ? "node-badge worker" : "node-badge coord";
+        badge.textContent = s.node_id || "local";
+        const label = document.createElement("span");
+        label.className = "wf-name";
+        label.textContent = s.name;
+        const track = document.createElement("span");
+        track.className = "wf-track";
+        const bar = document.createElement("span");
+        bar.className = isWorker ? "wf-bar worker" : "wf-bar coord";
+        const leftPct = ((Number(s.start_time_unix_nano || minStart) - minStart) / totalNs) * 100;
+        const widthPct = Math.max(2, (Number(s.duration_ns || 0) / totalNs) * 100);
+        bar.style.left = `${Math.min(98, Math.max(0, leftPct)).toFixed(2)}%`;
+        bar.style.width = `${Math.min(100 - leftPct, widthPct).toFixed(2)}%`;
+        track.appendChild(bar);
+        const dur = document.createElement("span");
+        dur.className = "wf-dur";
+        dur.textContent = `${(Number(s.duration_ns || 0) / 1e6).toFixed(2)} ms`;
+        const rss = document.createElement("span");
+        rss.className = "wf-rss";
+        rss.textContent = fmtMb((s.attributes && s.attributes.rss_peak_bytes) || 0);
+        btn.append(badge, label, track, dur, rss);
+        btn.addEventListener("click", () => {
+          wfHost.querySelectorAll(".wf-row.selected").forEach((el) => el.classList.remove("selected"));
+          btn.classList.add("selected");
+          showDetail(s);
+        });
+        wfHost.appendChild(btn);
+      });
+      showDetail(spans[0]);
+    }
+  }
+
   async function init() {
     const status = document.getElementById("bench-status");
     try {
@@ -386,6 +540,14 @@
       renderTopologyAndWaterfall(report);
     } catch (err) {
       if (status) status.textContent = `Failed to load real benchmark_report.json: ${err}`;
+    }
+    try {
+      const gr = await fetch("./benchmarks/grep_report.json");
+      if (gr.ok) {
+        renderGrepBench(await gr.json());
+      }
+    } catch (_err) {
+      /* optional grep report */
     }
   }
 

@@ -13,7 +13,7 @@ use std::path::Path;
 #[test]
 fn all_builtins_and_22_std_modules_are_registered_with_target_and_taint_metadata() {
     assert_eq!(BUILTINS.len(), 47);
-    assert_eq!(STD_MODULES.len(), 22);
+    assert_eq!(STD_MODULES.len(), 23);
     for b in BUILTINS {
         assert_eq!(lookup_builtin(b.name), Some(b));
     }

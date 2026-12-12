@@ -6,6 +6,7 @@ pub mod builtins;
 pub mod catalog;
 pub mod effect_modules;
 pub mod pure_modules;
+pub mod regex_engine;
 
 pub use builtins::{
     BUILTINS, BuiltinSpec, TREE_REDUCE_BLOCK, TaintRole, TargetProfile, TargetSupport,
@@ -24,3 +25,4 @@ pub use pure_modules::{
     Buf, BuildMeta, ByteBuf, OnceCell, OrderedMap, OrderedSet, PRPL_ABOUT, PRPL_AUTHOR,
     PRPL_LICENSE, PRPL_VERSION, RingBuf, bits, csv, html, json, kv_row, stats, text,
 };
+pub use regex_engine::{Regex, contains_bytes};

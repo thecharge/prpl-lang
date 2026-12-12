@@ -1,0 +1,17 @@
+[package]
+name = "prpl_grep"
+version = "1.0.0-alpha.1"
+level = 3
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Streaming SIMD linear-time ripgrep clone written in PRPL."
+
+[capabilities]
+fs = "read"
+stage = true
+
+[memory]
+supported = ["tree", "slab"]
+preferred = "tree"
+zero_storage_safe = true
+spill_policy = "forbid"

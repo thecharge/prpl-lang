@@ -457,6 +457,8 @@ impl ValEmitter<'_> {
                     | "csv"
                     | "mem"
                     | "meta"
+                    | "fs"
+                    | "regex"
             ) {
                 if !is_known_std_method(mname, method) {
                     self.errors
@@ -478,6 +480,8 @@ impl ValEmitter<'_> {
                     "csv" => format!("pv_std_csv(\"{em}\", {an}, {av})"),
                     "mem" => format!("pv_std_mem(\"{em}\", {an}, {av})"),
                     "meta" => format!("pv_std_meta(\"{em}\", {an}, {av})"),
+                    "fs" => format!("pv_std_fs(\"{em}\", {an}, {av})"),
+                    "regex" => format!("pv_std_regex(\"{em}\", {an}, {av})"),
                     _ => format!("pv_std_testing(\"{em}\", {an}, {av})"),
                 };
             }

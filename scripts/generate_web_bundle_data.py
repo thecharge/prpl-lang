@@ -113,10 +113,65 @@ def main() -> None:
             },
         },
         {
+            "id": "prpl_grep",
+            "name": "prpl-grep (ripgrep Clone + Regex NFA)",
+            "default_file": "prpl_grep_demo.prpl",
+            "default_level": 2,
+            "files": {
+                "prpl_grep_demo.prpl": (
+                    "// Interactive prpl-grep demo: linear-time Thompson NFA + std/fs + mem.limit(14<MB>)\n"
+                    "use \"std/fs\"\n"
+                    "use \"std/mem\"\n"
+                    "use \"std/meta\"\n"
+                    "use \"std/regex\"\n"
+                    "\n"
+                    "@span(\"grep_virtual_tree\")\n"
+                    "fn search_logs(pattern: text): int {\n"
+                    "    let files = fs.walk(\"logs\", \"*.log\", false, false)\n"
+                    "    let mut total = 0\n"
+                    "    for f in files {\n"
+                    "        let res = regex.search_file(pattern, f, {\n"
+                    "            fixed: false,\n"
+                    "            ignore_case: false,\n"
+                    "            invert: false,\n"
+                    "            line_numbers: true,\n"
+                    "            count_only: false,\n"
+                    "            files_only: false,\n"
+                    "            max_count: 0,\n"
+                    "            print_direct: true,\n"
+                    "            prefix: f,\n"
+                    "        })\n"
+                    "        total += res.matches\n"
+                    "    }\n"
+                    "    return total\n"
+                    "}\n"
+                    "\n"
+                    "print(\"prpl-grep {meta.version()} ({meta.about()})\")\n"
+                    "let hits = mem.limit(14<MB>) {\n"
+                    "    return search_logs(\"(ERROR|WARN).*timeout=[0-9]+\")\n"
+                    "} or 0\n"
+                    "assert(hits == 3, \"three timeout alerts matched\")\n"
+                    "let redos_safe = regex.is_match(\"(a+)+b\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaac\")\n"
+                    "assert(!redos_safe, \"Thompson NFA rejects ReDoS input in linear time\")\n"
+                    "print(\"matched_lines={hits} redos_blocked=true\")\n"
+                ),
+                "logs/payments.log": (
+                    "2026-12-12T10:00:00Z INFO service=payments status=200\n"
+                    "2026-12-12T10:00:01Z ERROR service=payments timeout=950ms code=GATEWAY_TIMEOUT\n"
+                    "2026-12-12T10:00:02Z WARN service=payments retry=2 timeout=420ms\n"
+                ),
+                "logs/checkout.log": (
+                    "2026-12-12T10:01:00Z INFO service=checkout order=ok\n"
+                    "2026-12-12T10:01:05Z ERROR service=checkout timeout=1200ms code=DB_LOCK\n"
+                ),
+            },
+        },
+        {
             "id": "wasm_jit",
             "name": "Browser WASM-JIT Demo",
             "default_file": "fib_jit.prpl",
             "default_level": 1,
+            "default_engine": "wasm_jit",
             "files": {
                 "fib_jit.prpl": (
                     "// Compiles via Rust prpl-pir -> prpl-backend-wasm-lite -> live WebAssembly.compile!\n"

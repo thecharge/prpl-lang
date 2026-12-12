@@ -247,6 +247,7 @@ static PRPL_TLS uint64_t g_prpl_otel_stack[64];
 static char *g_prpl_otel_buf = NULL;
 static size_t g_prpl_otel_buf_len = 0u;
 static bool g_prpl_otel_file_opened = false;
+static FILE *g_prpl_otel_fp = NULL;
 #endif
 
 static uint64_t prpl_otel_wall_unix_ns(void) {
@@ -290,12 +291,16 @@ static void prpl_otel_rt_flush(void) {
         (void)fwrite(g_prpl_otel_buf, 1u, g_prpl_otel_buf_len, stderr);
         fflush(stderr);
     } else if (g_prpl_otel_mode == PRPL_OTEL_RT_FILE) {
-        const char *fmode = g_prpl_otel_file_opened ? "ab" : "ab";
-        FILE *fp = fopen(g_prpl_otel_out_path, fmode);
-        if (fp) {
-            (void)fwrite(g_prpl_otel_buf, 1u, g_prpl_otel_buf_len, fp);
-            fclose(fp);
-            g_prpl_otel_file_opened = true;
+        if (g_prpl_otel_fp) {
+            (void)fwrite(g_prpl_otel_buf, 1u, g_prpl_otel_buf_len, g_prpl_otel_fp);
+            fflush(g_prpl_otel_fp);
+        } else {
+            FILE *fp = fopen(g_prpl_otel_out_path, "ab");
+            if (fp) {
+                (void)fwrite(g_prpl_otel_buf, 1u, g_prpl_otel_buf_len, fp);
+                fclose(fp);
+                g_prpl_otel_file_opened = true;
+            }
         }
     }
     g_prpl_otel_buf_len = 0u;
@@ -305,6 +310,10 @@ static void prpl_otel_rt_flush(void) {
 static void prpl_otel_rt_shutdown(void) {
     prpl_otel_rt_flush();
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    if (g_prpl_otel_fp) {
+        fclose(g_prpl_otel_fp);
+        g_prpl_otel_fp = NULL;
+    }
     if (g_prpl_otel_buf) {
         free(g_prpl_otel_buf);
         g_prpl_otel_buf = NULL;
@@ -324,6 +333,10 @@ static void prpl_otel_rt_init(void) {
     else { g_prpl_otel_mode = PRPL_OTEL_RT_OFF; return; }
     const char *outp = getenv("PRPL_OTEL_OUT");
     if (outp && outp[0]) g_prpl_otel_out_path = outp;
+    if (g_prpl_otel_mode == PRPL_OTEL_RT_FILE) {
+        g_prpl_otel_fp = fopen(g_prpl_otel_out_path, "ab");
+        if (g_prpl_otel_fp) g_prpl_otel_file_opened = true;
+    }
     const char *nid = getenv("PRPL_NODE_ID");
     if (nid && nid[0]) g_prpl_otel_node_id = nid;
     const char *tr = getenv("PRPL_TRANSPORT");

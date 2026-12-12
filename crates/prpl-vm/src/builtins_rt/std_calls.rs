@@ -220,6 +220,8 @@ impl Vm<'_> {
             ("meta", "lock_sha256") => Ok(Some(Value::Text(
                 "0000000000000000000000000000000000000000000000000000000000000000".to_owned(),
             ))),
+            ("fs", _) => Ok(self.eval_std_fs(func, args)),
+            ("regex", _) => Ok(self.eval_std_regex(func, args)),
             _ => Ok(None),
         }
     }

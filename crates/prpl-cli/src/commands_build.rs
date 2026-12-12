@@ -726,25 +726,41 @@ fn configure_run_child_env(
     }
 }
 
-fn forward_trailing_run_args(cmd: &mut Command, args: &[String], file: &str) {
+fn collect_trailing_run_args(args: &[String], file: &str) -> Vec<String> {
     let Some(pos) = args.iter().position(|a| a == file) else {
-        return;
+        return Vec::new();
     };
+    let mut out = Vec::new();
     let mut i = pos + 1;
+    let mut passthrough = false;
     while i < args.len() {
-        if matches!(
-            args[i].as_str(),
-            "--level" | "--fail-stage" | "--otel" | "--otel-out"
-        ) {
-            i += 2;
-            continue;
-        }
-        if matches!(args[i].as_str(), "--vm" | "--trace") {
+        if !passthrough && args[i] == "--" {
+            passthrough = true;
             i += 1;
             continue;
         }
-        cmd.arg(&args[i]);
+        if !passthrough
+            && matches!(
+                args[i].as_str(),
+                "--level" | "--fail-stage" | "--otel" | "--otel-out"
+            )
+        {
+            i += 2;
+            continue;
+        }
+        if !passthrough && matches!(args[i].as_str(), "--vm" | "--trace" | "--sandbox") {
+            i += 1;
+            continue;
+        }
+        out.push(args[i].clone());
         i += 1;
+    }
+    out
+}
+
+fn forward_trailing_run_args(cmd: &mut Command, args: &[String], file: &str) {
+    for arg in collect_trailing_run_args(args, file) {
+        cmd.arg(arg);
     }
 }
 
@@ -784,10 +800,12 @@ fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
     let telemetry_stream = otel_mode == "stream";
     let sandbox_fs = args.iter().any(|a| a == "--sandbox")
         || std::env::var("PRPL_VM_SANDBOX").as_deref() == Ok("1");
+    let cli_args = collect_trailing_run_args(args, &path.to_string_lossy());
     let out = run_program(
         &bundled,
         &VmConfig {
             base_dir: work_dir.to_path_buf(),
+            cli_args,
             global_mem_budget,
             failed_stages,
             trace_sched,

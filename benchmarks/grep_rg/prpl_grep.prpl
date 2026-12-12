@@ -1,0 +1,208 @@
+// prpl-grep (rungrep): 1:1 ripgrep clone in PRPL
+// Streaming SIMD literal prefilter + linear-time Thompson NFA (zero ReDoS backtracking)
+// Bounded <= 14 MB memory via mem.limit + OpenTelemetry @span + distributed @stage("grep").
+use "std/fs"
+use "std/mem"
+use "std/meta"
+use "std/regex"
+
+type GrepOpts = {
+    fixed: bool,
+    ignore_case: bool,
+    invert: bool,
+    line_numbers: bool,
+    count_only: bool,
+    files_only: bool,
+    hidden: bool,
+    no_ignore: bool,
+    glob: text,
+    max_count: int,
+    pattern: text,
+    target: text,
+    help: bool,
+    version: bool,
+}
+
+fn default_opts(): GrepOpts {
+    return {
+        fixed: false,
+        ignore_case: false,
+        invert: false,
+        line_numbers: false,
+        count_only: false,
+        files_only: false,
+        hidden: false,
+        no_ignore: false,
+        glob: "",
+        max_count: 0,
+        pattern: "",
+        target: ".",
+        help: false,
+        version: false,
+    }
+}
+
+fn print_help() {
+    print("Usage: prpl-grep [OPTIONS] PATTERN [PATH]")
+    print("  -F, --fixed-strings       Interpret pattern as a literal string")
+    print("  -i, --ignore-case         Case-insensitive search")
+    print("  -n, --line-number         Show 1-based line numbers")
+    print("  -c, --count               Show count of matching lines per file")
+    print("  -v, --invert-match        Select non-matching lines")
+    print("  -l, --files-with-matches  Print only paths with matches")
+    print("  -g GLOB                   Filter file names by glob")
+    print("  -m NUM                    Limit matches per file")
+    print("  --hidden                  Search hidden files and directories")
+    print("  --no-ignore               Do not respect .gitignore files")
+}
+
+fn apply_flag_a(o: GrepOpts, a: text): GrepOpts {
+    if a == "-V" || a == "--version" {
+        return { ...o, version: true }
+    }
+    if a == "-h" || a == "--help" {
+        return { ...o, help: true }
+    }
+    if a == "-F" || a == "--fixed-strings" {
+        return { ...o, fixed: true }
+    }
+    if a == "-i" || a == "--ignore-case" {
+        return { ...o, ignore_case: true }
+    }
+    return o
+}
+
+fn apply_flag_b(o: GrepOpts, a: text): GrepOpts {
+    if a == "-n" || a == "--line-number" {
+        return { ...o, line_numbers: true }
+    }
+    if a == "-c" || a == "--count" {
+        return { ...o, count_only: true }
+    }
+    if a == "-v" || a == "--invert-match" {
+        return { ...o, invert: true }
+    }
+    if a == "-l" || a == "--files-with-matches" {
+        return { ...o, files_only: true }
+    }
+    return o
+}
+
+fn apply_flag_c(o: GrepOpts, a: text): GrepOpts {
+    if a == "--hidden" {
+        return { ...o, hidden: true }
+    }
+    if a == "--no-ignore" {
+        return { ...o, no_ignore: true }
+    }
+    return o
+}
+
+fn is_flag(a: text): bool {
+    let flags = [
+        "-V", "--version", "-h", "--help", "-F", "--fixed-strings",
+        "-i", "--ignore-case", "-n", "--line-number", "-c", "--count",
+        "-v", "--invert-match", "-l", "--files-with-matches", "--hidden", "--no-ignore",
+    ]
+    return flags.contains(a)
+}
+
+@allow_mutation("iterate CLI argument vector")
+fn parse_args(args: list<text>): GrepOpts {
+    let mut o = default_opts()
+    let mut pos: list<text> = []
+    let mut i = 0
+    for i < args.len {
+        let a = args[i]
+        if is_flag(a) {
+            o = apply_flag_c(apply_flag_b(apply_flag_a(o, a), a), a)
+        } else if a == "-g" && i + 1 < args.len {
+            i = i + 1
+            o = { ...o, glob: args[i] }
+        } else if a == "-m" && i + 1 < args.len {
+            i = i + 1
+            o = { ...o, max_count: args[i].to_int() or 0 }
+        } else {
+            pos = pos.push(a)
+        }
+        i = i + 1
+    }
+    if pos.len >= 1 {
+        o = { ...o, pattern: pos[0] }
+    }
+    if pos.len >= 2 {
+        o = { ...o, target: pos[1] }
+    }
+    return o
+}
+
+@span("grep_file")
+@stage("grep")
+@allow_mutation("format per-file match options")
+fn search_one_file(o: GrepOpts, path: text, show_filename: bool): int {
+    let mut prefix = ""
+    if show_filename {
+        prefix = path
+    }
+    let opts = {
+        fixed: o.fixed,
+        ignore_case: o.ignore_case,
+        invert: o.invert,
+        line_numbers: o.line_numbers,
+        count_only: o.count_only,
+        files_only: o.files_only,
+        max_count: o.max_count,
+        print_direct: !o.count_only && !o.files_only,
+        prefix: prefix,
+    }
+    let r = regex.search_file(o.pattern, path, opts)
+    let m: int = r.matches
+    return m
+}
+
+@span("grep_walk")
+@allow_mutation("aggregate match counts across walked files")
+fn search_all_files(o: GrepOpts): int {
+    let files = fs.walk(o.target, o.glob, o.hidden, o.no_ignore)
+    let multi = files.len > 1
+    let mut total = 0
+    for f in files {
+        let m = search_one_file(o, f, multi)
+        if m > 0 && o.files_only {
+            print(f)
+        } else if m > 0 && o.count_only {
+            if multi {
+                print("{f}:{m}")
+            } else {
+                print("{m}")
+            }
+        }
+        total = total + m
+    }
+    return total
+}
+
+@span("grep_search")
+fn run_grep(args: list<text>): int {
+    let o = parse_args(args)
+    if o.version {
+        print("prpl-grep {meta.version()} ({meta.about()})")
+        return 0
+    }
+    if o.help {
+        print_help()
+        return 0
+    }
+    if o.pattern == "" {
+        print("prpl-grep: missing PATTERN (try --help)")
+        return 1
+    }
+    mem.limit(14<MB>) {
+        let _ = search_all_files(o)
+    }
+    return 0
+}
+
+fn main(args: list<text>) {
+    let _ = run_grep(args)
+}

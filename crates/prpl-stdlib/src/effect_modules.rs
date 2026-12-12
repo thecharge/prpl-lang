@@ -108,6 +108,13 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         targets: TargetSupport::ALL,
         taint: TaintRole::Neutral,
     },
+    StdModuleSpec {
+        path: "std/regex",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
     // 10 Effectful / Runtime modules (Task 5.3)
     StdModuleSpec {
         path: "std/http",

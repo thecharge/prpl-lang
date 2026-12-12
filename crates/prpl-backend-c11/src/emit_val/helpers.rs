@@ -506,42 +506,59 @@ pub(super) fn is_known_c11_builtin(name: &str) -> bool {
     )
 }
 
+const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
+    ("queue", &["ring", "push", "pop", "items", "len"]),
+    ("board", &["open", "put", "get", "get_or_make"]),
+    (
+        "bits",
+        &[
+            "add_carry",
+            "and",
+            "or",
+            "xor",
+            "shl",
+            "shr",
+            "not",
+            "wrap_add",
+            "wrap_sub",
+            "wrap_mul",
+        ],
+    ),
+    ("http", &["get"]),
+    ("db", &["query", "query_with"]),
+    (
+        "testing",
+        &["mock", "mock_down", "tempdir", "run", "snapshot"],
+    ),
+    ("html", &["escape"]),
+    (
+        "text",
+        &["trim", "upper", "lower", "replace", "join", "split"],
+    ),
+    ("stats", &["mean", "median", "variance", "stddev"]),
+    ("json", &["parse", "format"]),
+    ("csv", &["parse"]),
+    ("mem", &["rss_bytes", "used", "peak"]),
+    (
+        "meta",
+        &[
+            "version",
+            "author",
+            "about",
+            "license",
+            "git_rev",
+            "lock_sha256",
+        ],
+    ),
+    ("fs", &["exists", "is_dir", "is_file", "file_size", "walk"]),
+    (
+        "regex",
+        &["is_match", "is_match_i", "find_all", "search_file"],
+    ),
+];
+
 pub(super) fn is_known_std_method(module: &str, method: &str) -> bool {
-    match module {
-        "queue" => matches!(method, "ring" | "push" | "pop" | "items" | "len"),
-        "board" => matches!(method, "open" | "put" | "get" | "get_or_make"),
-        "bits" => matches!(
-            method,
-            "add_carry"
-                | "and"
-                | "or"
-                | "xor"
-                | "shl"
-                | "shr"
-                | "not"
-                | "wrap_add"
-                | "wrap_sub"
-                | "wrap_mul"
-        ),
-        "http" => matches!(method, "get"),
-        "db" => matches!(method, "query" | "query_with"),
-        "testing" => matches!(
-            method,
-            "mock" | "mock_down" | "tempdir" | "run" | "snapshot"
-        ),
-        "html" => matches!(method, "escape"),
-        "text" => matches!(
-            method,
-            "trim" | "upper" | "lower" | "replace" | "join" | "split"
-        ),
-        "stats" => matches!(method, "mean" | "median" | "variance" | "stddev"),
-        "json" => matches!(method, "parse" | "format"),
-        "csv" => matches!(method, "parse"),
-        "mem" => matches!(method, "rss_bytes" | "used" | "peak"),
-        "meta" => matches!(
-            method,
-            "version" | "author" | "about" | "license" | "git_rev" | "lock_sha256"
-        ),
-        _ => false,
-    }
+    KNOWN_STD_METHODS
+        .iter()
+        .any(|(m, funcs)| *m == module && funcs.contains(&method))
 }

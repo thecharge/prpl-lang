@@ -468,9 +468,52 @@ const FS_MEMBERS: &[StdMemberSpec] = &[
         "Return true when path exists.",
     ),
     std_m(
+        "is_dir",
+        "fs.is_dir(path: text): bool",
+        "Return true when path is a directory.",
+    ),
+    std_m(
+        "is_file",
+        "fs.is_file(path: text): bool",
+        "Return true when path is a regular file.",
+    ),
+    std_m(
+        "file_size",
+        "fs.file_size(path: text): int",
+        "Return file size in bytes or -1 if unreadable.",
+    ),
+    std_m(
+        "walk",
+        "fs.walk(root: text, glob: text, include_hidden: bool, no_ignore: bool): text[]",
+        "Recursively list non-binary files honoring .gitignore and globs.",
+    ),
+    std_m(
         "safe_path",
         "fs.safe_path(base: text, rel: text): text or IoError",
         "Validate a relative path stays inside base (traversal sanitizer).",
+    ),
+];
+
+const REGEX_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "is_match",
+        "regex.is_match(pattern: text, text: text): bool",
+        "Linear-time Thompson NFA match (zero ReDoS backtracking).",
+    ),
+    std_m(
+        "is_match_i",
+        "regex.is_match_i(pattern: text, text: text): bool",
+        "Case-insensitive linear-time regex match.",
+    ),
+    std_m(
+        "find_all",
+        "regex.find_all(pattern: text, text: text): text[]",
+        "Return all non-overlapping matches in text.",
+    ),
+    std_m(
+        "search_file",
+        "regex.search_file(pattern: text, path: text, opts: record): record",
+        "Zero-copy streaming SIMD/NFA file search with bounded memory.",
     ),
 ];
 
@@ -574,6 +617,7 @@ pub fn std_module_members(short_name: &str) -> &'static [StdMemberSpec] {
         "http" => HTTP_MEMBERS,
         "db" => DB_MEMBERS,
         "fs" => FS_MEMBERS,
+        "regex" => REGEX_MEMBERS,
         "os" => OS_MEMBERS,
         "gpu" => GPU_MEMBERS,
         "testing" => TESTING_MEMBERS,

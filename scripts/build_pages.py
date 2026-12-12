@@ -810,6 +810,7 @@ def render_sidebar(
     parts.append(
         '<div class="nav-group"><div class="nav-group-title">Interactive</div>'
         f'<ul class="nav-list"><li><a href="{prefix}ide/index.html">Browser WASM-JIT IDE ↗</a></li>'
+        f'<li><a href="{prefix}ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li>'
         f'<li><a href="{prefix}ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>'
     )
     return "\n".join(parts)
@@ -953,11 +954,32 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <div id="otel-detail" class="otel-detail"></div>
     </div>
     <p><a class="btn-primary" href="ide/index.html#example=jq_streaming">Run Streaming jq + OTel in Browser IDE →</a></p>
+
+    <h2 id="prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + Linear NFA)</h2>
+    <p><code>prpl-grep</code> is a ripgrep clone written in PRPL. It uses AVX2/SSE2 SIMD prefiltering and a linear-time Thompson NFA.</p>
+    <p>Run <code>benchmarks/grep_rg/run_benchmark.sh</code> to reproduce every metric below. Data loads live from <code>benchmarks/grep_report.json</code>.</p>
+    <div id="grep-kpis" class="bench-kpis"></div>
+    <div class="bench-panel">
+      <h3>Throughput &amp; Peak RSS: prpl-grep vs. ripgrep vs. GNU grep (128 MB)</h3>
+      <div id="chart-grep-speed"></div>
+    </div>
+    <div class="bench-panel">
+      <h3>Static Binary Size Comparison</h3>
+      <div id="chart-grep-size"></div>
+    </div>
+    <div class="bench-panel">
+      <h3>Distributed @stage("grep") OpenTelemetry Span Waterfall</h3>
+      <div id="grep-otel-meta" class="otel-meta-header"></div>
+      <div id="grep-otel-waterfall" class="wf-list"></div>
+      <div id="grep-otel-detail" class="otel-detail"></div>
+    </div>
+    <p><a class="btn-primary" href="ide/index.html#example=prpl_grep">Run prpl-grep Live in Browser IDE →</a></p>
     """
     toc = [
         (2, "1. Head-to-Head Peak RSS & Throughput", "head-to-head"),
         (2, "2. Scrubbable Memory Watermark Timeline", "watermark-timeline"),
         (2, "3. 2-Container @stage Topology & OTel Waterfall", "distributed-otel"),
+        (2, "4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)", "prpl-grep-vs-ripgrep"),
     ]
     return body, toc
 
@@ -1025,6 +1047,10 @@ def build_site(out_dir: Path) -> None:
     if bench_report_src.is_file():
         (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
         shutil.copy2(bench_report_src, out_dir / "benchmarks" / "benchmark_report.json")
+    grep_report_src = ROOT / "benchmarks" / "grep_rg" / "grep_report.json"
+    if grep_report_src.is_file():
+        (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(grep_report_src, out_dir / "benchmarks" / "grep_report.json")
     bench_body, bench_toc = build_benchmarks_html()
     (out_dir / "benchmarks.html").write_text(
         page_shell(
