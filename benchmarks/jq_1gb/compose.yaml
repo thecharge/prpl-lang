@@ -1,0 +1,45 @@
+# PRPL 1.00 GiB <= 14 MB 2-Container Rootless `FROM scratch` Benchmark (`Task 16.6`)
+# Both containers are kernel-enforced to 14 MiB RAM + 0 swap (`mem_limit: 14m`, `memswap_limit: 14m`).
+services:
+  worker:
+    image: prpl-jq-1gb:local
+    command: ["--serve-stage", "scan", "--listen", "0.0.0.0:9001"]
+    mem_limit: 14m
+    memswap_limit: 14m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      PRPL_STAGE_ONCE: "1"
+      PRPL_STAGE_TOKEN: "${PRPL_STAGE_TOKEN:-prpl-1gb-bench-token}"
+      PRPL_OTEL_MODE: "file"
+      PRPL_OTEL_OUT: "/otel/worker_spans.jsonl"
+      PRPL_NODE_ID: "prpl-worker-2"
+      PRPL_TRANSPORT: "tcp"
+    volumes:
+      - "${PRPL_OTEL_DIR:-/tmp/prpl_jq_1gb/otel}:/otel:rw"
+
+  coord:
+    image: prpl-jq-1gb:local
+    command: ["/data/events_1gb.ndjson"]
+    depends_on:
+      - worker
+    mem_limit: 14m
+    memswap_limit: 14m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      PRPL_STAGE_SCAN_ADDR: "worker:9001"
+      PRPL_STAGE_TOKEN: "${PRPL_STAGE_TOKEN:-prpl-1gb-bench-token}"
+      PRPL_OTEL_MODE: "file"
+      PRPL_OTEL_OUT: "/otel/coord_spans.jsonl"
+      PRPL_NODE_ID: "prpl-coord-1"
+      PRPL_TRANSPORT: "tcp"
+    volumes:
+      - "${PRPL_DATA_DIR:-/tmp/prpl_jq_1gb}:/data:ro"
+      - "${PRPL_OTEL_DIR:-/tmp/prpl_jq_1gb/otel}:/otel:rw"

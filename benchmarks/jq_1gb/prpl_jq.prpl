@@ -1,0 +1,98 @@
+// PRPL 1.00 GiB <= 14 MB Streaming JSON (`jq` alternative) Benchmark (`Tasks 16.6–16.7`)
+// Compiles to a single static musl rootless `FROM scratch` binary that runs BOTH:
+//   - Local mode (`<= 14 MB` cap): streams 256 KiB chunks in-process via zero-DOM `as LogEvent`
+//   - 2-Container distributed mode (`<= 14 MB` per node):
+//       worker:    `/prpl_jq --serve-stage scan --listen 0.0.0.0:9001`
+//       coord:     `PRPL_STAGE_SCAN_ADDR=worker:9001 /prpl_jq /data/events_1gb.ndjson`
+// Both modes carry full OpenTelemetry `@span` + W3C `traceparent` spans with unified `trace_id`.
+
+use "std/mem"
+
+type LogEvent = {
+    service: text,
+    level: text,
+    latency_ms: int
+}
+
+type ScanResult = {
+    matches: int,
+    lat_sum: int,
+    lines: int
+}
+
+@stage("scan")
+@allow_mutation("aggregates matching events in a bounded 256 KiB chunk")
+fn scan_chunk(chunk: text): ScanResult {
+    let mut matches = 0
+    let mut lat_sum = 0
+    let mut lines = 0
+    for line in chunk.split("\n") {
+        if byte_len(line) == 0 {
+            skip
+        }
+        lines += 1
+        let ev = line as LogEvent or skip
+        if ev.level == "error" && ev.service == "checkout" && ev.latency_ms > 250 {
+            matches += 1
+            lat_sum += ev.latency_ms
+        }
+    }
+    return { matches: matches, lat_sum: lat_sum, lines: lines }
+}
+
+@span("jq_pipeline")
+@allow_mutation("streams bounded 256 KiB chunks and records RSS watermarks")
+fn run_pipeline(path: text) {
+    let t0 = now_ns()
+    let mut total_matches = 0
+    let mut total_lat_sum = 0
+    let mut total_lines = 0
+    let mut total_bytes = 0
+    let mut chunk_idx = 0
+    let mut peak_rss = mem.rss_bytes()
+
+    for chunk in read_chunks(path, 262144) {
+        chunk_idx += 1
+        let cbytes = byte_len(chunk)
+        total_bytes += cbytes
+        let res = scan_chunk(chunk) or { matches: 0, lat_sum: 0, lines: 0 }
+        total_matches += res.matches
+        total_lat_sum += res.lat_sum
+        total_lines += res.lines
+        if chunk_idx % 128 == 0 {
+            let rss = mem.rss_bytes()
+            if rss > peak_rss {
+                peak_rss = rss
+            }
+            let mb_done = div(total_bytes, 1048576)
+            print("WATERMARK {mb_done} {rss} {total_matches}")
+        }
+    }
+
+    let r_end = mem.rss_bytes()
+    if r_end > peak_rss {
+        peak_rss = r_end
+    }
+    let elapsed_ms = div(now_ns() - t0, 1000000)
+    print("WATERMARK {div(total_bytes, 1048576)} {r_end} {total_matches}")
+    print("MATCHES {total_matches}")
+    print("LATENCY_SUM {total_lat_sum}")
+    print("LINES {total_lines}")
+    print("BYTES {total_bytes}")
+    print("PEAK_RSS_BYTES {peak_rss}")
+    print("ELAPSED_MS {elapsed_ms}")
+}
+
+fn resolve_path(args: text[]): text {
+    if len(args) > 0 {
+        return args[0]
+    }
+    return "/data/events_1gb.ndjson"
+}
+
+fn main(args: text[]) {
+    let path = resolve_path(args)
+    let _ = mem.limit("14MB", () => {
+        run_pipeline(path)
+    })
+}

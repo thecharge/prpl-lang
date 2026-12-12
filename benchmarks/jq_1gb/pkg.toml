@@ -1,0 +1,8 @@
+[package]
+name = "prpl_jq_1gb"
+version = "1.0.0"
+
+[capabilities]
+fs = "write"
+net = true
+stage = true

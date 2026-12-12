@@ -1,0 +1,12 @@
+[memory]
+backend = "tree"
+budget = "14MB"
+spill = "none"
+
+[otel]
+mode = "file"
+file = "spans.jsonl"
+
+[stages.scan]
+nodes = ["worker:9001"]
+transport = "tcp"
