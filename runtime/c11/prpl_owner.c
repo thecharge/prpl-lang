@@ -2,21 +2,16 @@
  * IEEE 754 sqrt/pow, canonical NaN, total-order float sort, volatile zero-wipe,
  * and Sync recursion stack-depth guard.
  */
+#include "prpl_os.h"
 #include "prpl_rt.h"
 
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
-#if !defined(CBMC) && defined(__unix__)
-#include <pthread.h>
-static pthread_mutex_t g_owner_mu = PTHREAD_MUTEX_INITIALIZER;
-#define OWNER_LOCK() pthread_mutex_lock(&g_owner_mu)
-#define OWNER_UNLOCK() pthread_mutex_unlock(&g_owner_mu)
-#else
-#define OWNER_LOCK() ((void)0)
-#define OWNER_UNLOCK() ((void)0)
-#endif
+static prpl_os_mutex_t g_owner_mu = PRPL_OS_MUTEX_INIT;
+#define OWNER_LOCK() prpl_os_mutex_lock(&g_owner_mu)
+#define OWNER_UNLOCK() prpl_os_mutex_unlock(&g_owner_mu)
 
 static prpl_owner_entry_t g_owners[PRPL_MAX_OWNERS];
 static uint16_t g_owner_count = 0;

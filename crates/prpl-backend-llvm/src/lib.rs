@@ -103,6 +103,8 @@ pub enum SimdIsa {
     /// Host architecture default vectorization.
     #[default]
     Auto,
+    /// x86-64 AVX2 (`-target x86_64-linux-musl -mcpu=x86_64_v3`).
+    Avx2,
     /// x86-64 AVX-512 (`-target x86_64-linux-musl -mcpu=x86_64_v4 -mprefer-vector-width=512`).
     Avx512,
     /// ARM64 NEON (`-target aarch64-linux-musl`).
@@ -115,6 +117,11 @@ impl SimdIsa {
     fn compiler_flags(self) -> Vec<String> {
         match self {
             Self::Auto => Vec::new(),
+            Self::Avx2 => vec![
+                "-target".to_owned(),
+                "x86_64-linux-musl".to_owned(),
+                "-mcpu=x86_64_v3".to_owned(),
+            ],
             Self::Avx512 => vec![
                 "-target".to_owned(),
                 "x86_64-linux-musl".to_owned(),

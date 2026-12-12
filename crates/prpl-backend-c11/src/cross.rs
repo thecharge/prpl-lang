@@ -22,9 +22,42 @@ pub enum CrossTarget {
     MacosAarch64,
     /// `x86_64-windows-gnu` PE binary.
     WindowsX86_64,
+    /// `aarch64-windows-gnu` PE binary.
+    WindowsAarch64,
+    /// `x86_64-freebsd` ELF binary.
+    FreebsdX86_64,
+    /// `aarch64-freebsd` ELF binary.
+    FreebsdAarch64,
+    /// `x86_64-openbsd` ELF binary.
+    OpenbsdX86_64,
 }
 
 impl CrossTarget {
+    /// Parse a user-facing `--target` name or triple into a [`CrossTarget`].
+    pub fn parse_native_target(s: &str) -> Option<Self> {
+        match s {
+            "linux" | "linux-x86_64" | "x86_64-linux-musl" | "x86_64-unknown-linux-musl" => {
+                Some(Self::LinuxX86_64)
+            }
+            "linux-aarch64" | "aarch64-linux-musl" | "aarch64-unknown-linux-musl" => {
+                Some(Self::LinuxAarch64)
+            }
+            "linux-riscv64" | "riscv64-linux-musl" => Some(Self::LinuxRiscv64),
+            "macos-x86_64" | "x86_64-macos" | "x86_64-apple-darwin" => Some(Self::MacosX86_64),
+            "macos" | "macos-aarch64" | "aarch64-macos" | "aarch64-apple-darwin" => {
+                Some(Self::MacosAarch64)
+            }
+            "windows" | "windows-x86_64" | "x86_64-windows-gnu" | "x86_64-pc-windows-gnu" => {
+                Some(Self::WindowsX86_64)
+            }
+            "windows-aarch64" | "aarch64-windows-gnu" => Some(Self::WindowsAarch64),
+            "freebsd" | "freebsd-x86_64" | "x86_64-freebsd" => Some(Self::FreebsdX86_64),
+            "freebsd-aarch64" | "aarch64-freebsd" => Some(Self::FreebsdAarch64),
+            "openbsd" | "openbsd-x86_64" | "x86_64-openbsd" => Some(Self::OpenbsdX86_64),
+            _ => None,
+        }
+    }
+
     /// Return the exact `zig cc -target <triple>` argument string.
     pub const fn zig_triple(self) -> &'static str {
         match self {
@@ -41,6 +74,10 @@ impl CrossTarget {
             Self::MacosX86_64 => "x86_64-macos",
             Self::MacosAarch64 => "aarch64-macos",
             Self::WindowsX86_64 => "x86_64-windows-gnu",
+            Self::WindowsAarch64 => "aarch64-windows-gnu",
+            Self::FreebsdX86_64 => "x86_64-freebsd",
+            Self::FreebsdAarch64 => "aarch64-freebsd",
+            Self::OpenbsdX86_64 => "x86_64-openbsd",
         }
     }
 

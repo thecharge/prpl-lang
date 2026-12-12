@@ -120,6 +120,7 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--dict"
                 | "--exclude"
                 | "--flamegraph"
+                | "--mcu"
         ) {
             skip_next = true;
             continue;

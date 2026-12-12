@@ -134,6 +134,9 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         }
     };
     if let Some(triple) = target {
+        if let Some(native_target) = prpl_backend_c11::CrossTarget::parse_native_target(triple) {
+            return build_native_cross_target(&pir, path, work_dir, args, native_target, out_path);
+        }
         if let Err(code) = check_wasm_cli_gate(&prog, path) {
             return code;
         }
@@ -194,7 +197,7 @@ fn dispatch_non_c11_backend(
             None
         }
         "llvm" => Some(build_llvm_tier2(pir, path, args, out_path)),
-        "gpu" => Some(build_gpu_target(pir, path, args, out_path)),
+        "gpu" => Some(build_gpu_target(pir, path, args, out_path.as_deref())),
         "wasm-lite" => {
             if let Err(code) = check_wasm_cli_gate(prog, path) {
                 return Some(code);
@@ -254,22 +257,49 @@ fn finish_c11_build(
     0
 }
 
+fn build_native_cross_target(
+    pir: &prpl_pir::PirModule,
+    path: &Path,
+    work_dir: &Path,
+    args: &[String],
+    target: prpl_backend_c11::CrossTarget,
+    out_path: Option<PathBuf>,
+) -> u8 {
+    let c_src = match C11Backend.emit(pir) {
+        Ok(c) => apply_manifest_c11_hardening(c, work_dir, args, true),
+        Err(e) => {
+            eprintln!("Backend error: {e}");
+            return 3;
+        }
+    };
+    let bin = out_path.unwrap_or_else(|| path.with_extension(target.zig_triple()));
+    let opts = prpl_backend_c11::BuildOptions {
+        target,
+        ..prpl_backend_c11::BuildOptions::default()
+    };
+    if let Err(e) = prpl_backend_c11::compile_c11_with_options(&c_src, &bin, &opts) {
+        eprintln!("{e}");
+        return 3;
+    }
+    println!(
+        "Built cross-OS native binary {} (target={})",
+        bin.display(),
+        target.zig_triple()
+    );
+    0
+}
+
 fn build_gpu_target(
     pir: &prpl_pir::PirModule,
     path: &Path,
     args: &[String],
-    out_path: Option<PathBuf>,
+    out_path: Option<&Path>,
 ) -> u8 {
     let fmt = find_flag_value(args, "--gpu-format").unwrap_or_else(|| {
-        if out_path
-            .as_ref()
-            .and_then(|p| p.extension())
-            .and_then(|e| e.to_str())
-            == Some("ptx")
-        {
-            "ptx"
-        } else {
-            "spirv"
+        match out_path.and_then(Path::extension).and_then(|e| e.to_str()) {
+            Some("ptx") => "ptx",
+            Some("wgsl") => "wgsl",
+            _ => "spirv",
         }
     });
     let kernels = match prpl_backend_gpu::extract_gpu_kernels(pir) {
@@ -279,7 +309,42 @@ fn build_gpu_target(
             return 3;
         }
     };
-    let kernel = &kernels[0];
+    let multi = kernels.len() > 1;
+    for kernel in &kernels {
+        let code = emit_single_gpu_kernel(kernel, fmt, path, out_path, multi);
+        if code != 0 {
+            return code;
+        }
+    }
+    0
+}
+
+fn gpu_kernel_out_path(
+    path: &Path,
+    out_path: Option<&Path>,
+    kernel_name: &str,
+    ext: &str,
+    multi: bool,
+) -> PathBuf {
+    if !multi {
+        return out_path.map_or_else(|| path.with_extension(ext), Path::to_path_buf);
+    }
+    let base = out_path.unwrap_or(path);
+    let stem = base
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("kernel");
+    let parent = base.parent().unwrap_or_else(|| Path::new("."));
+    parent.join(format!("{stem}_{kernel_name}.{ext}"))
+}
+
+fn emit_single_gpu_kernel(
+    kernel: &prpl_backend_gpu::GpuKernelSpec,
+    fmt: &str,
+    path: &Path,
+    out_path: Option<&Path>,
+    multi: bool,
+) -> u8 {
     match fmt {
         "spirv" => {
             let bytes = match prpl_backend_gpu::emit_spirv_bytes(kernel) {
@@ -289,7 +354,7 @@ fn build_gpu_target(
                     return 3;
                 }
             };
-            let out = out_path.unwrap_or_else(|| path.with_extension("spv"));
+            let out = gpu_kernel_out_path(path, out_path, &kernel.name, "spv", multi);
             if let Err(e) = std::fs::write(&out, &bytes) {
                 eprintln!("Cannot write {}: {e}", out.display());
                 return 3;
@@ -311,7 +376,7 @@ fn build_gpu_target(
                     return 3;
                 }
             };
-            let out = out_path.unwrap_or_else(|| path.with_extension("ptx"));
+            let out = gpu_kernel_out_path(path, out_path, &kernel.name, "ptx", multi);
             if let Err(e) = std::fs::write(&out, &ptx) {
                 eprintln!("Cannot write {}: {e}", out.display());
                 return 3;
@@ -325,8 +390,30 @@ fn build_gpu_target(
             );
             0
         }
+        "wgsl" => {
+            let wgsl = match prpl_backend_gpu::emit_wgsl(kernel) {
+                Ok(w) => w,
+                Err(e) => {
+                    eprintln!("GPU WGSL error: {e}");
+                    return 3;
+                }
+            };
+            let out = gpu_kernel_out_path(path, out_path, &kernel.name, "wgsl", multi);
+            if let Err(e) = std::fs::write(&out, &wgsl) {
+                eprintln!("Cannot write {}: {e}", out.display());
+                return 3;
+            }
+            println!(
+                "Built GPU WGSL shader {} (entry={}, {} bytes, workgroup_size={})",
+                out.display(),
+                kernel.name,
+                wgsl.len(),
+                kernel.local_size_x
+            );
+            0
+        }
         other => {
-            eprintln!("Unsupported --gpu-format `{other}`. Use spirv or ptx.");
+            eprintln!("Unsupported --gpu-format `{other}`. Use spirv, ptx, or wgsl.");
             3
         }
     }
@@ -340,11 +427,12 @@ fn build_llvm_tier2(
 ) -> u8 {
     let simd_isa = match find_flag_value(args, "--simd").unwrap_or("auto") {
         "auto" => SimdIsa::Auto,
+        "avx2" => SimdIsa::Avx2,
         "avx512" => SimdIsa::Avx512,
         "neon" => SimdIsa::ArmNeon,
         "sve" => SimdIsa::ArmSve,
         other => {
-            eprintln!("Unsupported --simd `{other}`. Use auto, avx512, neon, or sve.");
+            eprintln!("Unsupported --simd `{other}`. Use auto, avx2, avx512, neon, or sve.");
             return 3;
         }
     };
@@ -430,17 +518,18 @@ fn build_embedded_profile(
     emit_c: bool,
     out_path: Option<PathBuf>,
 ) -> u8 {
-    let arch = match find_flag_value(args, "--arch").unwrap_or("cortex-m4") {
-        "cortex-m4" | "arm" | "thumb" => EmbeddedArch::ArmCortexM4,
-        "riscv32" | "rv32" => EmbeddedArch::Riscv32Imac,
-        other => {
-            eprintln!("Unsupported embedded --arch `{other}`. Use cortex-m4 or riscv32.");
-            return 3;
-        }
+    let mcu_sel = find_flag_value(args, "--mcu")
+        .or_else(|| find_flag_value(args, "--arch"))
+        .unwrap_or("cortex-m4");
+    let Some(arch) = EmbeddedArch::from_mcu_name(mcu_sel) else {
+        eprintln!(
+            "Unsupported embedded --mcu/--arch `{mcu_sel}`. Use rp2040, stm32f4, stm32h7, esp32c3, esp32c6, ch32v003, ch32v307, cortex-m4, or riscv32."
+        );
+        return 3;
     };
     let slab_bytes = find_flag_value(args, "--slab-bytes")
         .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(16_384);
+        .unwrap_or_else(|| arch.default_slab_bytes());
     if emit_c {
         return match prpl_backend_c11::emit_embedded_c11(pir, slab_bytes) {
             Ok(c) => {

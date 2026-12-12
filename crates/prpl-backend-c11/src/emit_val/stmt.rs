@@ -48,6 +48,9 @@ impl ValEmitter<'_> {
             })
             .collect();
         if defers.is_empty() {
+            if stmts.is_empty() {
+                return;
+            }
             let ulbl = self.fresh("wu");
             for stmt in stmts {
                 match stmt {

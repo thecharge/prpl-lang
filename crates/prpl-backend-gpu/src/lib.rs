@@ -13,9 +13,11 @@
 
 pub mod ptx;
 pub mod spirv;
+pub mod wgsl;
 
 pub use ptx::emit_ptx;
 pub use spirv::{emit_spirv_bytes, emit_spirv_words, validate_spirv_words};
+pub use wgsl::emit_wgsl;
 
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt, pir_verify};

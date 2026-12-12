@@ -17,26 +17,68 @@ use std::path::Path;
 use std::process::Command;
 
 /// Supported bare-metal embedded MCU architectures (`R-BLD-3`).
+///
+/// Covers Raspberry Pi RP2040 (`ArmCortexM0Plus`), STM32F4 (`ArmCortexM4`),
+/// STM32H7 (`ArmCortexM7`), Espressif ESP32-C3 & WCH CH32V003 (`Riscv32Imc`),
+/// and Espressif ESP32-C6 & WCH CH32V307 (`Riscv32Imac`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmbeddedArch {
-    /// ARM Cortex-M4 (`thumb-freestanding-eabi`).
+    /// ARM Cortex-M0+ (Raspberry Pi RP2040, STM32G0).
+    ArmCortexM0Plus,
+    /// ARM Cortex-M4 (STM32F4, nRF52).
     ArmCortexM4,
-    /// RISC-V 32-bit IMAC (`riscv32-freestanding-none`).
+    /// ARM Cortex-M7 (STM32H7, Teensy 4).
+    ArmCortexM7,
+    /// RISC-V 32-bit IMC (Espressif ESP32-C3, WCH CH32V003/CH32V203).
+    Riscv32Imc,
+    /// RISC-V 32-bit IMAC (Espressif ESP32-C6, WCH CH32V307).
     Riscv32Imac,
 }
 
 impl EmbeddedArch {
+    /// Parse an explicit `--mcu` or `--arch` preset name into a bare-metal [`EmbeddedArch`].
+    pub fn from_mcu_name(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "rp2040" | "cortex-m0" | "cortex-m0plus" | "thumbv6m" | "stm32g0" => {
+                Some(Self::ArmCortexM0Plus)
+            }
+            "stm32" | "stm32f4" | "cortex-m4" | "arm" | "thumbv7em" => Some(Self::ArmCortexM4),
+            "stm32h7" | "cortex-m7" => Some(Self::ArmCortexM7),
+            "esp32c3" | "esp32-c3" | "ch32v003" | "ch32v203" | "wch" | "riscv32imc" => {
+                Some(Self::Riscv32Imc)
+            }
+            "esp32c6" | "esp32-c6" | "ch32v307" | "riscv32" | "riscv32imac" => {
+                Some(Self::Riscv32Imac)
+            }
+            _ => None,
+        }
+    }
+
+    /// Recommended default static `fixed_slab` RAM size for this MCU family.
+    pub const fn default_slab_bytes(self) -> usize {
+        match self {
+            Self::ArmCortexM0Plus | Self::Riscv32Imc => 16 * 1024,
+            Self::ArmCortexM4 | Self::Riscv32Imac => 32 * 1024,
+            Self::ArmCortexM7 => 64 * 1024,
+        }
+    }
+
     /// Canonical `zig cc -target` triple for bare-metal compilation.
     pub const fn zig_target(self) -> &'static str {
         match self {
-            Self::ArmCortexM4 => "thumb-freestanding-eabi",
-            Self::Riscv32Imac => "riscv32-freestanding-none",
+            Self::ArmCortexM0Plus | Self::ArmCortexM4 | Self::ArmCortexM7 => {
+                "thumb-freestanding-eabi"
+            }
+            Self::Riscv32Imc | Self::Riscv32Imac => "riscv32-freestanding-none",
         }
     }
 
     const fn cpu_flag(self) -> &'static str {
         match self {
+            Self::ArmCortexM0Plus => "-mcpu=cortex_m0plus",
             Self::ArmCortexM4 => "-mcpu=cortex_m4",
+            Self::ArmCortexM7 => "-mcpu=cortex_m7",
+            Self::Riscv32Imc => "-mcpu=generic_rv32+m+c",
             Self::Riscv32Imac => "-mcpu=generic_rv32+m+a+c",
         }
     }
@@ -685,7 +727,17 @@ fn check_embedded_expr(expr: &PirExpr, errs: &mut Vec<String>) {
         PirExpr::Call { callee, args, .. } => {
             if matches!(
                 callee.as_str(),
-                "read" | "write" | "write_csv" | "env" | "sleep"
+                "read"
+                    | "read_line"
+                    | "read_lines"
+                    | "read_chunks"
+                    | "write"
+                    | "write_csv"
+                    | "open"
+                    | "create"
+                    | "now_ns"
+                    | "env"
+                    | "sleep"
             ) {
                 errs.push(format!("embedded target forbids OS builtin '{callee}'"));
             }
@@ -702,7 +754,7 @@ fn check_embedded_expr(expr: &PirExpr, errs: &mut Vec<String>) {
             if let PirExpr::Var(m, _) = receiver.as_ref()
                 && matches!(
                     m.as_str(),
-                    "http" | "db" | "fs" | "os" | "board" | "gpu" | "testing"
+                    "http" | "db" | "fs" | "os" | "board" | "gpu" | "testing" | "regex"
                 )
             {
                 errs.push(format!(

@@ -4,18 +4,24 @@
  * and incremental compaction within bounded pause budgets.
  */
 #define _POSIX_C_SOURCE 200809L
+#include "prpl_os.h"
 #include "prpl_rt.h"
 
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
+#if !defined(_WIN32)
 #include <unistd.h>
+#endif
 
-#if defined(__SSE2__)
+#if defined(__AVX2__)
+#include <immintrin.h>
+#elif defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)
 #include <emmintrin.h>
 #elif defined(__ARM_NEON)
 #include <arm_neon.h>
+#elif defined(__wasm_simd128__)
+#include <wasm_simd128.h>
 #endif
 
 static const size_t k_size_classes[PRPL_SLAB_SIZE_CLASSES] = {16u, 32u, 64u, 128u, 256u};
@@ -40,9 +46,7 @@ static uint64_t monotonic_ns(void) {
 #ifdef CBMC
     return 100u;
 #else
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ((uint64_t)ts.tv_sec * UINT64_C(1000000000)) + (uint64_t)ts.tv_nsec;
+    return prpl_os_mono_ns();
 #endif
 }
 
@@ -66,27 +70,43 @@ uint16_t prpl_slab_probe_scalar(const uint8_t ctrl16[16], uint8_t want_state) {
 }
 
 uint16_t prpl_slab_probe_simd(const uint8_t ctrl16[16], uint8_t want_state) {
-#if defined(__SSE2__) && !defined(CBMC)
+#if (defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)) && !defined(CBMC)
     __m128i v = _mm_loadu_si128((const __m128i *)ctrl16);
     __m128i hi = _mm_and_si128(v, _mm_set1_epi8((char)0xC0u));
     __m128i target = _mm_set1_epi8((char)(want_state & 0xC0u));
     __m128i cmp = _mm_cmpeq_epi8(hi, target);
     return (uint16_t)_mm_movemask_epi8(cmp);
 #elif defined(__ARM_NEON) && !defined(CBMC)
+    /* Horizontal NEON bitmask reduction with zero stack spills. */
     uint8x16_t v = vld1q_u8(ctrl16);
     uint8x16_t hi = vandq_u8(v, vdupq_n_u8(0xC0u));
     uint8x16_t eq = vceqq_u8(hi, vdupq_n_u8((uint8_t)(want_state & 0xC0u)));
-    uint8_t lane[16];
-    vst1q_u8(lane, eq);
-    uint16_t mask = 0u;
-    for (uint16_t i = 0u; i < 16u; ++i) {
-        if (lane[i] != 0u) {
-            mask |= (uint16_t)(1u << i);
-        }
-    }
-    return mask;
+    static const uint8_t k_bits[16] = {1u, 2u, 4u, 8u, 16u, 32u, 64u, 128u,
+                                       1u, 2u, 4u, 8u, 16u, 32u, 64u, 128u};
+    uint8x16_t masked = vandq_u8(eq, vld1q_u8(k_bits));
+    uint8_t lo = vaddv_u8(vget_low_u8(masked));
+    uint8_t hi_b = vaddv_u8(vget_high_u8(masked));
+    return (uint16_t)lo | ((uint16_t)hi_b << 8u);
+#elif defined(__wasm_simd128__) && !defined(CBMC)
+    v128_t v = wasm_v128_load(ctrl16);
+    v128_t hi = wasm_v128_and(v, wasm_i8x16_splat((int8_t)0xC0u));
+    v128_t cmp = wasm_i8x16_eq(hi, wasm_i8x16_splat((int8_t)(want_state & 0xC0u)));
+    return (uint16_t)wasm_i8x16_bitmask(cmp);
 #else
     return prpl_slab_probe_scalar(ctrl16, want_state);
+#endif
+}
+
+uint32_t prpl_slab_probe32_simd(const uint8_t ctrl32[32], uint8_t want_state) {
+#if defined(__AVX2__) && !defined(CBMC)
+    __m256i v = _mm256_loadu_si256((const __m256i *)ctrl32);
+    __m256i hi = _mm256_and_si256(v, _mm256_set1_epi8((char)0xC0u));
+    __m256i cmp = _mm256_cmpeq_epi8(hi, _mm256_set1_epi8((char)(want_state & 0xC0u)));
+    return (uint32_t)_mm256_movemask_epi8(cmp);
+#else
+    uint32_t lo = (uint32_t)prpl_slab_probe_simd(ctrl32, want_state);
+    uint32_t hi = (uint32_t)prpl_slab_probe_simd(ctrl32 + 16, want_state);
+    return lo | (hi << 16u);
 #endif
 }
 

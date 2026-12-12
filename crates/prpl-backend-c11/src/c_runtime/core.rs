@@ -23,6 +23,65 @@ typedef int jmp_buf[1];
 #include <sys/prctl.h>
 #endif
 
+#if defined(__AVX2__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+#include <immintrin.h>
+#elif (defined(__SSE2__) || defined(_M_X64) || defined(_M_AMD64)) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+#include <emmintrin.h>
+#elif defined(__ARM_NEON) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+#include <arm_neon.h>
+#endif
+
+static inline const uint8_t *prpl_memchr_simd(const uint8_t *hay, size_t len, uint8_t needle) {
+    size_t i = 0u;
+#if defined(__AVX2__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+    __m256i vn = _mm256_set1_epi8((char)needle);
+    while (i + 32u <= len) {
+        __m256i chunk = _mm256_loadu_si256((const __m256i *)(hay + i));
+        uint32_t mask = (uint32_t)_mm256_movemask_epi8(_mm256_cmpeq_epi8(chunk, vn));
+        if (mask != 0u) {
+            return hay + i + (size_t)__builtin_ctz(mask);
+        }
+        i += 32u;
+    }
+#elif defined(__SSE2__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+    __m128i vn = _mm_set1_epi8((char)needle);
+    while (i + 16u <= len) {
+        __m128i chunk = _mm_loadu_si128((const __m128i *)(hay + i));
+        uint32_t mask = (uint32_t)_mm_movemask_epi8(_mm_cmpeq_epi8(chunk, vn));
+        if (mask != 0u) {
+            return hay + i + (size_t)__builtin_ctz(mask);
+        }
+        i += 16u;
+    }
+#endif
+    for (; i < len; ++i) {
+        if (hay[i] == needle) return hay + i;
+    }
+    return NULL;
+}
+
+static inline const uint8_t *prpl_memmem_simd(const uint8_t *hay, size_t hlen,
+                                              const uint8_t *ned, size_t nlen) {
+    if (nlen == 0u) return hay;
+    if (nlen > hlen) return NULL;
+    if (nlen == 1u) return prpl_memchr_simd(hay, hlen, ned[0]);
+    uint8_t first = ned[0];
+    uint8_t last = ned[nlen - 1u];
+    size_t limit = hlen - nlen + 1u;
+    size_t pos = 0u;
+    while (pos < limit) {
+        const uint8_t *hit = prpl_memchr_simd(hay + pos, limit - pos, first);
+        if (!hit) return NULL;
+        size_t idx = (size_t)(hit - hay);
+        if (hay[idx + nlen - 1u] == last &&
+            (nlen <= 2u || memcmp(hay + idx + 1u, ned + 1u, nlen - 2u) == 0)) {
+            return hay + idx;
+        }
+        pos = idx + 1u;
+    }
+    return NULL;
+}
+
 static void prpl_volatile_zero_rt(void *p, size_t n) {
     volatile uint8_t *vp = (volatile uint8_t *)p;
     for (size_t i = 0; i < n; ++i) {
@@ -39,12 +98,14 @@ typedef struct {
 static uint64_t g_prpl_arena_resets = 0;
 
 static prpl_arena_mark_t prpl_arena_save(void) {
-    prpl_arena_mark_t m = { NULL, 0u };
+    prpl_arena_mark_t m = { NULL, prpl_slab_offset };
     return m;
 }
 
 static void prpl_arena_rewind(prpl_arena_mark_t mark) {
-    (void)mark;
+    if (mark.used <= prpl_slab_offset) {
+        prpl_slab_offset = mark.used;
+    }
     g_prpl_arena_resets++;
 }
 

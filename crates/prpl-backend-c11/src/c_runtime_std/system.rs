@@ -63,6 +63,9 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
         return pv_text("/tmp");
 #else
         char tmpl[] = "/tmp/prpl_td_XXXXXX";
+#if defined(__APPLE__)
+        extern char *mkdtemp(char *);
+#endif
         char *made = mkdtemp(tmpl);
         if (!made) return pv_err("IoError", "cannot create temp directory");
         return pv_text(prpl_rt_strdup(made));
@@ -745,6 +748,27 @@ static uint32_t prpl_ckpt_fnv1a(const uint8_t *buf, size_t len) {
     return h;
 }
 
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+static void prpl_json_write_escaped_fp(FILE *fp, const char *s) {
+    fputc('"', fp);
+    for (const char *p = s ? s : ""; *p; ++p) {
+        if (*p == '"' || *p == '\\') {
+            fputc('\\', fp);
+            fputc(*p, fp);
+        } else if (*p == '\n') {
+            fputs("\\n", fp);
+        } else if (*p == '\r') {
+            fputs("\\r", fp);
+        } else if (*p == '\t') {
+            fputs("\\t", fp);
+        } else {
+            fputc(*p, fp);
+        }
+    }
+    fputc('"', fp);
+}
+#endif
+
 static void prpl_checkpoint_emit_json(const char *fn_name, prpl_val_t state_val) {
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
     const char *out_path = getenv("PRPL_CHECKPOINT_OUT");
@@ -761,21 +785,32 @@ static void prpl_checkpoint_emit_json(const char *fn_name, prpl_val_t state_val)
     uint32_t state_id = 1u;
     uint32_t epoch = 1u;
     uint32_t crc = prpl_ckpt_fnv1a((const uint8_t *)sjson, strlen(sjson)) ^ fn_id ^ state_id ^ epoch;
-    FILE *fp = fopen(out_path, "wb");
-    if (!fp) return;
-    if (prog_rel && prog_rel[0]) {
-        fprintf(fp,
-                "{\"fn_id\":%u,\"state_id\":%u,\"epoch\":%u,\"parent_sha256\":\"%s\","
-                "\"program_path\":\"%s\",\"resume_fn\":\"%s\",\"region_pages\":%s,"
-                "\"state_json\":%s,\"checksum\":%u}\n",
-                fn_id, state_id, epoch, parent_sha, prog_rel, fn_name, sjson, sjson, crc);
-    } else {
-        fprintf(fp,
-                "{\"fn_id\":%u,\"state_id\":%u,\"epoch\":%u,\"parent_sha256\":\"%s\","
-                "\"resume_fn\":\"%s\",\"region_pages\":%s,\"state_json\":%s,\"checksum\":%u}\n",
-                fn_id, state_id, epoch, parent_sha, fn_name, sjson, sjson, crc);
+    size_t plen = strlen(out_path);
+    char *tmp_path = (char *)malloc(plen + 8u);
+    const char *write_path = tmp_path ? tmp_path : out_path;
+    if (tmp_path) {
+        memcpy(tmp_path, out_path, plen);
+        memcpy(tmp_path + plen, ".tmp", 5u);
     }
+    FILE *fp = fopen(write_path, "wb");
+    if (!fp) {
+        free(tmp_path);
+        return;
+    }
+    fprintf(fp, "{\"fn_id\":%u,\"state_id\":%u,\"epoch\":%u,\"parent_sha256\":", fn_id, state_id, epoch);
+    prpl_json_write_escaped_fp(fp, parent_sha);
+    if (prog_rel && prog_rel[0]) {
+        fputs(",\"program_path\":", fp);
+        prpl_json_write_escaped_fp(fp, prog_rel);
+    }
+    fputs(",\"resume_fn\":", fp);
+    prpl_json_write_escaped_fp(fp, fn_name);
+    fprintf(fp, ",\"region_pages\":%s,\"state_json\":%s,\"checksum\":%u}\n", sjson, sjson, crc);
     fclose(fp);
+    if (tmp_path) {
+        (void)rename(tmp_path, out_path);
+        free(tmp_path);
+    }
 #else
     (void)fn_name; (void)state_val;
 #endif

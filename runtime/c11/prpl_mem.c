@@ -2,20 +2,15 @@
  * flat-memory Ring<T>, and MVCC Board<T> (snapshot isolation, single-flight
  * get_or_make, and deterministic highest-round-wins cap commits).
  */
+#include "prpl_os.h"
 #include "prpl_rt.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-#if !defined(CBMC) && defined(__unix__)
-#include <pthread.h>
-static pthread_mutex_t g_board_mu = PTHREAD_MUTEX_INITIALIZER;
-#define BOARD_LOCK() pthread_mutex_lock(&g_board_mu)
-#define BOARD_UNLOCK() pthread_mutex_unlock(&g_board_mu)
-#else
-#define BOARD_LOCK() ((void)0)
-#define BOARD_UNLOCK() ((void)0)
-#endif
+static prpl_os_mutex_t g_board_mu = PRPL_OS_MUTEX_INIT;
+#define BOARD_LOCK() prpl_os_mutex_lock(&g_board_mu)
+#define BOARD_UNLOCK() prpl_os_mutex_unlock(&g_board_mu)
 
 bool prpl_mem_limit_charge(prpl_mem_limit_t *lim, uint64_t bytes) {
     if (!lim || bytes > lim->limit_bytes || lim->used_bytes > (lim->limit_bytes - bytes)) {

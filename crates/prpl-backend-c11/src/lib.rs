@@ -130,6 +130,13 @@ fn emit_c11_internal(
         emit_block_with_defers(&mut out, &t.body, 1, &Ty::Int);
     } else {
         emit_block_with_defers(&mut out, &module.main_stmts, 1, &Ty::Int);
+        if module
+            .functions
+            .iter()
+            .any(|f| f.name == "main" && f.params.is_empty())
+        {
+            out.push_str("    (void)prpl_fn_main();\n");
+        }
     }
     out.push_str("    return 0;\n}\n");
     Ok(out)
