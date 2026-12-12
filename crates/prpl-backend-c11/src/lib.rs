@@ -996,6 +996,20 @@ pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String 
     }
 }
 
+fn is_text_pir_expr(e: &PirExpr) -> bool {
+    matches!(
+        e,
+        PirExpr::Text(_)
+            | PirExpr::Var(_, Ty::Text)
+            | PirExpr::Call {
+                ret_ty: Ty::Text,
+                ..
+            }
+            | PirExpr::Field { ty: Ty::Text, .. }
+            | PirExpr::FieldExpr { ty: Ty::Text, .. }
+    )
+}
+
 fn emit_binary_expr(
     op: BinOp,
     left: &PirExpr,
@@ -1005,6 +1019,10 @@ fn emit_binary_expr(
 ) -> String {
     let l = emit_expr_with_prefix(left, var_prefix);
     let r = emit_expr_with_prefix(right, var_prefix);
+    if matches!(op, BinOp::Eq | BinOp::Ne) && (is_text_pir_expr(left) || is_text_pir_expr(right)) {
+        let cmp = if op == BinOp::Eq { "==" } else { "!=" };
+        return format!("(strcmp({l}, {r}) {cmp} 0)");
+    }
     if *ty == Ty::Int {
         return match op {
             BinOp::Add => format!("prpl_add_i64({l}, {r}, 0)"),

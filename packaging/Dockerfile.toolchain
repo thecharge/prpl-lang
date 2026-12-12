@@ -1,13 +1,25 @@
-# Minimal rootless MIT OCI PRPL v1.0 toolchain image (`Task 12.5`)
+# Minimal rootless MIT OCI PRPL v1.0 toolchain image (`Tasks 12.5 & 17.7`)
+# Includes native C11 compiler (`gcc` + `libc6-dev`) in the runtime stage so
+# `prpl run` and `prpl build` work natively out-of-the-box with zero Rust/Python/Z3.
 FROM rust:1.93-slim AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      cmake ninja-build make g++ python3 pkg-config ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+ENV CMAKE_GENERATOR=Ninja
 WORKDIR /src
 COPY . .
-RUN cargo build --release -p prpl-cli
+RUN cargo build --release --locked -p prpl-cli
 
-FROM ubuntu:24.04
-RUN useradd -u 10001 -r -s /usr/sbin/nologin prpl
+FROM debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gcc libc6-dev ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -u 10001 -r -s /usr/sbin/nologin prpl
 COPY --from=builder /src/target/release/prpl /usr/local/bin/prpl
 COPY man/prpl.1 /usr/local/share/man/man1/prpl.1
-LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.title="PRPL Toolchain" \
+      org.opencontainers.image.version="1.0.0" \
+      org.opencontainers.image.source="https://github.com/thecharge/prpl-lang" \
+      org.opencontainers.image.licenses="MIT"
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/prpl"]

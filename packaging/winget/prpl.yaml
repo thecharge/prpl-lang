@@ -1,12 +1,17 @@
 PackageIdentifier: PRPL.Toolchain
 PackageVersion: 1.0.0
+PackageLocale: en-US
 PackageName: PRPL Toolchain
+PackageUrl: https://github.com/thecharge/prpl-lang
 Publisher: PRPL Maintainers
+PublisherUrl: https://github.com/thecharge/prpl-lang
 License: MIT
+LicenseUrl: https://github.com/thecharge/prpl-lang/blob/main/LICENSE
 ShortDescription: Compiled zero-GC systems language toolchain
 Installers:
   - Architecture: x64
     InstallerType: zip
-    InstallerUrl: https://github.com/prpl-lang/prpl/releases/download/v1.0.0/prpl-v1.0.0-windows-x86_64.zip
+    InstallerUrl: https://github.com/thecharge/prpl-lang/releases/download/v1.0.0/prpl-v1.0.0-windows-x86_64.zip
+    InstallerSha256: REPLACE_WITH_WINDOWS_X86_64_SHA256
 ManifestType: singleton
 ManifestVersion: 1.6.0

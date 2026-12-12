@@ -1,7 +1,12 @@
 Package: prpl
 Version: 1.0.0
+Section: devel
+Priority: optional
 Architecture: amd64
+Depends: libc6 (>= 2.38), gcc | clang
 Maintainer: PRPL Maintainers <maintainers@prpl-lang.org>
+Homepage: https://github.com/thecharge/prpl-lang
 License: MIT
 Description: PRPL compiled zero-GC systems language toolchain
- Standalone static MIT toolchain binary with zero runtime dependencies.
+ Standalone MIT-licensed PRPL compiler, verifier (vendored Z3),
+ test runner, LSP server, and runtime toolchain.

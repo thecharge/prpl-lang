@@ -93,20 +93,16 @@ fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_def
     }
     out.push_str("    for (;;) {\n#ifdef __wasm__\n    if (g_prpl_in_fault) break;\n#endif\n    switch (f->hdr.state) {\n");
 
-    let mut next_state = 1u32;
-    let mut defer_idx = 0usize;
     let mut states_buf = String::new();
-    emit_gen_stmts(
+    let mut ctx = GenCtx {
         em,
-        &mut states_buf,
+        out: &mut states_buf,
         fname,
-        &func.body,
-        0,
-        None,
-        &mut next_state,
-        &mut defer_idx,
+        next_state: 1,
+        defer_idx: 0,
         has_defers,
-    );
+    };
+    ctx.emit_stmts(&func.body, 0, None);
     out.push_str(&states_buf);
 
     let pop = if has_defers {
@@ -140,203 +136,156 @@ fn emit_ctor_fn(out: &mut String, func: &PirFn) {
     let _ = writeln!(out, "    return pv_stream_new(f, prpl_step_{fname});\n}}\n");
 }
 
-#[allow(clippy::too_many_arguments)]
-fn emit_gen_stmts(
-    em: &mut ValEmitter<'_>,
-    out: &mut String,
-    fname: &str,
-    stmts: &[PirStmt],
-    entry_state: u32,
-    after_state: Option<u32>,
-    next_state: &mut u32,
-    defer_idx: &mut usize,
+struct GenCtx<'a, 'b> {
+    em: &'a mut ValEmitter<'b>,
+    out: &'a mut String,
+    fname: &'a str,
+    next_state: u32,
+    defer_idx: usize,
     has_defers: bool,
-) {
-    let _ = writeln!(out, "        case {entry_state}: {{");
-    let pad = "            ";
-    let pop = if has_defers {
-        "            g_prpl_unwind = _guf.prev;\n"
-    } else {
-        ""
-    };
-    for stmt in stmts {
-        match stmt {
-            PirStmt::Defer(_) => {
-                let bit = *defer_idx;
-                *defer_idx += 1;
-                let _ = writeln!(out, "{pad}f->hdr.defer_mask |= (1ULL << {bit}U);");
+}
+
+impl GenCtx<'_, '_> {
+    fn alloc_state(&mut self) -> u32 {
+        let s = self.next_state;
+        self.next_state += 1;
+        s
+    }
+
+    fn emit_stmts(&mut self, stmts: &[PirStmt], entry_state: u32, after_state: Option<u32>) {
+        let _ = writeln!(self.out, "        case {entry_state}: {{");
+        let pad = "            ";
+        let pop = if self.has_defers {
+            "            g_prpl_unwind = _guf.prev;\n"
+        } else {
+            ""
+        };
+        for stmt in stmts {
+            match stmt {
+                PirStmt::Defer(_) => {
+                    let bit = self.defer_idx;
+                    self.defer_idx += 1;
+                    let _ = writeln!(self.out, "{pad}f->hdr.defer_mask |= (1ULL << {bit}U);");
+                }
+                PirStmt::Yield(yexpr) => {
+                    let yv = self.em.emit_expr(self.out, yexpr, pad);
+                    let resume = self.alloc_state();
+                    let _ = writeln!(
+                        self.out,
+                        "{pad}if (yield_out) *yield_out = {yv};\n{pad}f->hdr.yielded = 1;\n{pad}f->hdr.state = {resume};\n{pop}{pad}return true;\n        }}"
+                    );
+                    let _ = writeln!(self.out, "        case {resume}: {{");
+                }
+                PirStmt::While { cond, body } => self.emit_while(cond, body),
+                PirStmt::Forever { body } => self.emit_forever(body),
+                PirStmt::ForRange {
+                    var,
+                    start,
+                    end,
+                    body,
+                } => self.emit_for_range(var, start, end, body),
+                PirStmt::If {
+                    cond,
+                    then_body,
+                    else_body,
+                } => self.emit_if(cond, then_body, else_body),
+                PirStmt::Let { name, value, .. } => {
+                    let rv = self.em.emit_expr(self.out, value, pad);
+                    let _ = writeln!(self.out, "{pad}f->prpl_v_{name} = pv_clone({rv});");
+                }
+                other => self.em.emit_stmt(self.out, other, 3, true),
             }
-            PirStmt::Yield(yexpr) => {
-                let yv = em.emit_expr(out, yexpr, pad);
-                let resume = *next_state;
-                *next_state += 1;
-                let _ = writeln!(
-                    out,
-                    "{pad}if (yield_out) *yield_out = {yv};\n{pad}f->hdr.yielded = 1;\n{pad}f->hdr.state = {resume};\n{pop}{pad}return true;\n        }}"
-                );
-                let _ = writeln!(out, "        case {resume}: {{");
-            }
-            PirStmt::While { cond, body } => {
-                emit_gen_while(
-                    em, out, fname, cond, body, next_state, defer_idx, has_defers,
-                );
-            }
-            PirStmt::Forever { body } => {
-                emit_gen_forever(em, out, fname, body, next_state, defer_idx, has_defers);
-            }
-            PirStmt::ForRange {
-                var,
-                start,
-                end,
-                body,
-            } => {
-                emit_gen_for_range(
-                    em, out, fname, var, start, end, body, next_state, defer_idx, has_defers,
-                );
-            }
-            PirStmt::Let { name, value, .. } => {
-                let rv = em.emit_expr(out, value, pad);
-                let _ = writeln!(out, "{pad}f->prpl_v_{name} = pv_clone({rv});");
-            }
-            other => em.emit_stmt(out, other, 3, true),
+        }
+        if let Some(target) = after_state {
+            let _ = writeln!(
+                self.out,
+                "{pad}f->hdr.state = {target};\n{pad}continue;\n        }}"
+            );
+        } else {
+            let fname = self.fname;
+            let _ = writeln!(
+                self.out,
+                "{pop}{pad}prpl_unwind_{fname}(f);\n{pad}f->hdr.done = 1;\n{pad}f->hdr.state = 0xFFFFu;\n{pad}return false;\n        }}"
+            );
         }
     }
-    if let Some(target) = after_state {
+
+    fn emit_if(&mut self, cond: &PirExpr, then_body: &[PirStmt], else_body: &[PirStmt]) {
+        let pad = "            ";
+        let cv = self.em.emit_expr(self.out, cond, pad);
+        let then_st = self.alloc_state();
+        let else_st = self.alloc_state();
+        let join_st = self.alloc_state();
+        let false_target = if else_body.is_empty() {
+            join_st
+        } else {
+            else_st
+        };
         let _ = writeln!(
-            out,
-            "{pad}f->hdr.state = {target};\n{pad}continue;\n        }}"
+            self.out,
+            "{pad}f->hdr.state = pv_truthy({cv}) ? {then_st}u : {false_target}u;\n{pad}continue;\n        }}"
         );
-    } else {
-        let _ = writeln!(
-            out,
-            "{pop}{pad}prpl_unwind_{fname}(f);\n{pad}f->hdr.done = 1;\n{pad}f->hdr.state = 0xFFFFu;\n{pad}return false;\n        }}"
-        );
+        self.emit_stmts(then_body, then_st, Some(join_st));
+        if !else_body.is_empty() {
+            self.emit_stmts(else_body, else_st, Some(join_st));
+        }
+        let _ = writeln!(self.out, "        case {join_st}: {{");
     }
-}
 
-#[allow(clippy::too_many_arguments)]
-fn emit_gen_while(
-    em: &mut ValEmitter<'_>,
-    out: &mut String,
-    fname: &str,
-    cond: &PirExpr,
-    body: &[PirStmt],
-    next_state: &mut u32,
-    defer_idx: &mut usize,
-    has_defers: bool,
-) {
-    let pad = "            ";
-    let head_st = *next_state;
-    *next_state += 1;
-    let exit_st = *next_state;
-    *next_state += 1;
-    let _ = writeln!(
-        out,
-        "{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
-    );
-    let _ = writeln!(out, "        case {head_st}: {{");
-    let cv = em.emit_expr(out, cond, pad);
-    let body_st = *next_state;
-    *next_state += 1;
-    let _ = writeln!(
-        out,
-        "{pad}if (!pv_truthy({cv})) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
-    );
-    emit_gen_stmts(
-        em,
-        out,
-        fname,
-        body,
-        body_st,
-        Some(head_st),
-        next_state,
-        defer_idx,
-        has_defers,
-    );
-    let _ = writeln!(out, "        case {exit_st}: {{");
-}
+    fn emit_while(&mut self, cond: &PirExpr, body: &[PirStmt]) {
+        let pad = "            ";
+        let head_st = self.alloc_state();
+        let exit_st = self.alloc_state();
+        let _ = writeln!(
+            self.out,
+            "{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
+        );
+        let _ = writeln!(self.out, "        case {head_st}: {{");
+        let cv = self.em.emit_expr(self.out, cond, pad);
+        let body_st = self.alloc_state();
+        let _ = writeln!(
+            self.out,
+            "{pad}if (!pv_truthy({cv})) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
+        );
+        self.emit_stmts(body, body_st, Some(head_st));
+        let _ = writeln!(self.out, "        case {exit_st}: {{");
+    }
 
-#[allow(clippy::too_many_arguments)]
-fn emit_gen_forever(
-    em: &mut ValEmitter<'_>,
-    out: &mut String,
-    fname: &str,
-    body: &[PirStmt],
-    next_state: &mut u32,
-    defer_idx: &mut usize,
-    has_defers: bool,
-) {
-    let pad = "            ";
-    let body_st = *next_state;
-    *next_state += 1;
-    let _ = writeln!(
-        out,
-        "{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
-    );
-    emit_gen_stmts(
-        em,
-        out,
-        fname,
-        body,
-        body_st,
-        Some(body_st),
-        next_state,
-        defer_idx,
-        has_defers,
-    );
-    let exit_st = *next_state;
-    *next_state += 1;
-    let _ = writeln!(out, "        case {exit_st}: {{");
-}
+    fn emit_forever(&mut self, body: &[PirStmt]) {
+        let pad = "            ";
+        let body_st = self.alloc_state();
+        let _ = writeln!(
+            self.out,
+            "{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
+        );
+        self.emit_stmts(body, body_st, Some(body_st));
+        let exit_st = self.alloc_state();
+        let _ = writeln!(self.out, "        case {exit_st}: {{");
+    }
 
-#[allow(clippy::too_many_arguments)]
-fn emit_gen_for_range(
-    em: &mut ValEmitter<'_>,
-    out: &mut String,
-    fname: &str,
-    var: &str,
-    start: &PirExpr,
-    end: &PirExpr,
-    body: &[PirStmt],
-    next_state: &mut u32,
-    defer_idx: &mut usize,
-    has_defers: bool,
-) {
-    let pad = "            ";
-    let sv = em.emit_expr(out, start, pad);
-    let ev = em.emit_expr(out, end, pad);
-    let head_st = *next_state;
-    *next_state += 1;
-    let body_st = *next_state;
-    *next_state += 1;
-    let step_st = *next_state;
-    *next_state += 1;
-    let exit_st = *next_state;
-    *next_state += 1;
-    let _ = writeln!(
-        out,
-        "{pad}f->_loop_cur = ({sv}).as.i;\n{pad}f->_loop_end = ({ev}).as.i;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
-    );
-    let _ = writeln!(
-        out,
-        "        case {head_st}: {{\n{pad}if (f->_loop_cur >= f->_loop_end) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->prpl_v_{var} = pv_int(f->_loop_cur);\n{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
-    );
-    emit_gen_stmts(
-        em,
-        out,
-        fname,
-        body,
-        body_st,
-        Some(step_st),
-        next_state,
-        defer_idx,
-        has_defers,
-    );
-    let _ = writeln!(
-        out,
-        "        case {step_st}: {{\n{pad}f->_loop_cur += 1;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
-    );
-    let _ = writeln!(out, "        case {exit_st}: {{");
+    fn emit_for_range(&mut self, var: &str, start: &PirExpr, end: &PirExpr, body: &[PirStmt]) {
+        let pad = "            ";
+        let sv = self.em.emit_expr(self.out, start, pad);
+        let ev = self.em.emit_expr(self.out, end, pad);
+        let head_st = self.alloc_state();
+        let body_st = self.alloc_state();
+        let step_st = self.alloc_state();
+        let exit_st = self.alloc_state();
+        let _ = writeln!(
+            self.out,
+            "{pad}f->_loop_cur = ({sv}).as.i;\n{pad}f->_loop_end = ({ev}).as.i;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
+        );
+        let _ = writeln!(
+            self.out,
+            "        case {head_st}: {{\n{pad}if (f->_loop_cur >= f->_loop_end) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->prpl_v_{var} = pv_int(f->_loop_cur);\n{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
+        );
+        self.emit_stmts(body, body_st, Some(step_st));
+        let _ = writeln!(
+            self.out,
+            "        case {step_st}: {{\n{pad}f->_loop_cur += 1;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
+        );
+        let _ = writeln!(self.out, "        case {exit_st}: {{");
+    }
 }
 
 fn collect_gen_vars<'a>(

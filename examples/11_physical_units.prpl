@@ -1,0 +1,7 @@
+// 11: Compile-Time Physical Unit Algebra (`float<m>`, `float<s>`, `float<m/s>`)
+
+let distance: float<m> = 100.0<m>
+let elapsed: float<s> = 10.0<s>
+let speed: float<m/s> = distance / elapsed
+
+print("speed={speed}")

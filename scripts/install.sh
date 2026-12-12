@@ -1,19 +1,120 @@
 #!/usr/bin/env bash
-# Verified clean-host PRPL installer (`Task 12.5`): requires zero Rust, Python, or system Z3.
+# Verified clean-host PRPL installer (`Tasks 12.5 & 17.7`):
+# supports BOTH local verified archives AND remote GitHub releases, portable sha256sum/shasum,
+# and dynamic version extraction with zero Rust, Python, or system Z3 required.
 set -euo pipefail
 
-ARCHIVE="${1:-}"
-CHECKSUMS="${2:-}"
+REPO="${PRPL_REPO:-thecharge/prpl-lang}"
+VERSION="${PRPL_VERSION:-v1.0.0}"
 PREFIX="${PRPL_INSTALL_PREFIX:-$HOME/.local}"
+ARCHIVE=""
+CHECKSUMS=""
+TMP_DL=""
 
-if [[ -z "$ARCHIVE" || -z "$CHECKSUMS" ]]; then
-  echo "Usage: install.sh <prpl-archive.tar.gz> <SHA256SUMS.txt>" >&2
+cleanup() {
+  if [[ -n "$TMP_DL" && -d "$TMP_DL" ]]; then
+    rm -rf "$TMP_DL"
+  fi
+}
+trap cleanup EXIT
+
+verify_sha256() {
+  local dir="$1"
+  local file="$2"
+  local sums="$3"
+  local expected actual
+  expected="$(awk -v f="$file" '$2 == f || $2 == ("*" f) { print $1; exit }' "$sums")"
+  if [[ -z "$expected" ]]; then
+    echo "ERROR: checksum entry for $file not found in $sums" >&2
+    exit 1
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    actual="$(cd "$dir" && sha256sum "$file" | awk '{print $1}')"
+  elif command -v shasum >/dev/null 2>&1; then
+    actual="$(cd "$dir" && shasum -a 256 "$file" | awk '{print $1}')"
+  else
+    echo "ERROR: neither sha256sum nor shasum found" >&2
+    exit 1
+  fi
+  if [[ "$actual" != "$expected" ]]; then
+    echo "ERROR: SHA-256 mismatch for $file (expected $expected, got $actual)" >&2
+    exit 1
+  fi
+}
+
+detect_target() {
+  local os arch
+  os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  arch="$(uname -m)"
+  case "$os" in
+    linux) os="linux" ;;
+    darwin) os="macos" ;;
+    *) echo "ERROR: unsupported OS '$os'" >&2; exit 1 ;;
+  esac
+  case "$arch" in
+    x86_64|amd64) arch="x86_64" ;;
+    aarch64|arm64) arch="aarch64" ;;
+    riscv64) arch="riscv64" ;;
+    *) echo "ERROR: unsupported architecture '$arch'" >&2; exit 1 ;;
+  esac
+  echo "${os}-${arch}"
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --version) VERSION="$2"; shift 2 ;;
+    --prefix) PREFIX="$2"; shift 2 ;;
+    --help|-h)
+      echo "Usage: install.sh [--version v1.0.0] [--prefix DIR] [<prpl-archive.tar.gz> <SHA256SUMS.txt>]"
+      exit 0
+      ;;
+    *)
+      if [[ -z "$ARCHIVE" ]]; then
+        ARCHIVE="$1"
+      elif [[ -z "$CHECKSUMS" ]]; then
+        CHECKSUMS="$1"
+      else
+        echo "ERROR: unexpected argument '$1'" >&2
+        exit 2
+      fi
+      shift
+      ;;
+  esac
+done
+
+if [[ -z "$ARCHIVE" ]]; then
+  TARGET="$(detect_target)"
+  TMP_DL="$(mktemp -d /tmp/prpl_install_XXXXXX)"
+  BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
+  ARCHIVE_NAME="prpl-${VERSION}-${TARGET}.tar.gz"
+  ARCHIVE="$TMP_DL/$ARCHIVE_NAME"
+  CHECKSUMS="$TMP_DL/SHA256SUMS.txt"
+  echo "Downloading PRPL ${VERSION} (${TARGET}) from ${BASE_URL}..."
+  curl -fsSL "${BASE_URL}/${ARCHIVE_NAME}" -o "$ARCHIVE"
+  curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$CHECKSUMS"
+elif [[ -z "$CHECKSUMS" ]]; then
+  echo "ERROR: local archive install requires <SHA256SUMS.txt> as second argument" >&2
   exit 2
 fi
 
-(cd "$(dirname "$ARCHIVE")" && sha256sum -c "$(basename "$CHECKSUMS")" >/dev/null)
+verify_sha256 "$(dirname "$ARCHIVE")" "$(basename "$ARCHIVE")" "$CHECKSUMS"
+
+STAGE="$(mktemp -d /tmp/prpl_extract_XXXXXX)"
+trap 'rm -rf "$STAGE"; cleanup' EXIT
+tar -xzf "$ARCHIVE" -C "$STAGE"
+
+TOP_DIR="$(find "$STAGE" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+if [[ -z "$TOP_DIR" || ! -f "$TOP_DIR/prpl" ]]; then
+  echo "ERROR: archive does not contain expected prpl binary" >&2
+  exit 1
+fi
+
 mkdir -p "$PREFIX/bin" "$PREFIX/share/man/man1"
-tar -xzf "$ARCHIVE" -C "$PREFIX/bin" --strip-components=1 prpl-v1.0.0/prpl
-tar -xzf "$ARCHIVE" -C "$PREFIX/share/man/man1" --strip-components=2 prpl-v1.0.0/man/prpl.1
-chmod +x "$PREFIX/bin/prpl"
+cp "$TOP_DIR/prpl" "$PREFIX/bin/prpl"
+chmod 0755 "$PREFIX/bin/prpl"
+if [[ -f "$TOP_DIR/man/prpl.1" ]]; then
+  cp "$TOP_DIR/man/prpl.1" "$PREFIX/share/man/man1/prpl.1"
+fi
+
 echo "Installed verified PRPL binary to $PREFIX/bin/prpl"
+"$PREFIX/bin/prpl" --version
