@@ -2,9 +2,11 @@
 import {
   WasmLspClient,
   initPrplWasm,
+  runInWorker,
   runPrplTool,
   runPrplVm,
   runPrplWasmJit,
+  stopPrplWorker,
 } from "./wasm-bridge.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -194,13 +196,29 @@ function registerMonacoLspProviders(monaco) {
   });
 
   monaco.languages.registerCodeActionProvider("prpl", {
-    provideCodeActions(model) {
+    provideCodeActions(model, range, context) {
       if (!state.lsp) return { actions: [], dispose() {} };
+      const lspRange = range
+        ? {
+            start: { line: range.startLineNumber - 1, character: range.startColumn - 1 },
+            end: { line: range.endLineNumber - 1, character: range.endColumn - 1 },
+          }
+        : { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+      const ctxDiags = (context && Array.isArray(context.markers) ? context.markers : []).map(
+        (m) => ({
+          range: {
+            start: { line: m.startLineNumber - 1, character: m.startColumn - 1 },
+            end: { line: m.endLineNumber - 1, character: m.endColumn - 1 },
+          },
+          code: m.code,
+          message: m.message,
+        }),
+      );
       const actions =
         state.lsp.request("textDocument/codeAction", {
           textDocument: { uri: model.uri.toString() },
-          range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
-          context: { diagnostics: [] },
+          range: lspRange,
+          context: { diagnostics: ctxDiags },
         }) || [];
       return {
         actions: actions.map((a) => {
@@ -406,7 +424,12 @@ function loadProject(projId) {
   state.files = { ...proj.files };
   state.generatedFiles.clear();
   state.openTabs = [];
-  for (const model of state.models.values()) model.dispose();
+  for (const [uriStr, model] of state.models.entries()) {
+    if (state.lsp && uriStr.endsWith(".prpl")) {
+      state.lsp.didClose(uriStr);
+    }
+    model.dispose();
+  }
   state.models.clear();
   state.diagnostics.clear();
   $("#level").value = String(proj.default_level || 2);
@@ -433,6 +456,8 @@ async function runCommand(cmd, extra = {}) {
   const trace = $("#trace").checked;
 
   document.body.classList.add("busy");
+  const stopBtn = $("#stop-btn");
+  if (stopBtn) stopBtn.hidden = false;
   try {
     if (engine === "native" && state.nativeApi) {
       const t0 = performance.now();
@@ -541,7 +566,10 @@ async function runCommand(cmd, extra = {}) {
 
     if (cmd === "run") {
       if (engine === "jit") {
-        const res = await runPrplWasmJit(source, { fileName: state.activeFile, level });
+        const res = await runInWorker("jit", {
+          source,
+          options: { fileName: state.activeFile, level, files: state.files },
+        });
         $("#wat-view").textContent =
           res.wat || res.stderr || "No WAT generated (check compilation error in Output).";
         const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
@@ -549,13 +577,16 @@ async function runCommand(cmd, extra = {}) {
         appendOutput(hdr, body || "(no output)", res.exit_code === 0 ? "ok" : "err");
         showPanel("output");
       } else {
-        const res = runPrplVm(source, {
-          fileName: state.activeFile,
-          level,
-          files: state.files,
-          args,
-          failStage,
-          trace,
+        const res = await runInWorker("vm", {
+          source,
+          options: {
+            fileName: state.activeFile,
+            level,
+            files: state.files,
+            args,
+            failStage,
+            trace,
+          },
         });
         if (res.written_files) {
           for (const [fname, content] of Object.entries(res.written_files)) {
@@ -574,12 +605,16 @@ async function runCommand(cmd, extra = {}) {
       return;
     }
 
-    const res = runPrplTool(cmd, source, {
-      fileName: state.activeFile,
-      level,
-      files: state.files,
-      tier,
-      coverage: Boolean(extra.coverage),
+    const res = await runInWorker("tool", {
+      cmd,
+      source,
+      options: {
+        fileName: state.activeFile,
+        level,
+        files: state.files,
+        tier,
+        coverage: Boolean(extra.coverage),
+      },
     });
 
     if (cmd === "fix" && res.count > 0 && res.patched !== undefined) {
@@ -604,6 +639,7 @@ async function runCommand(cmd, extra = {}) {
     showPanel("output");
   } finally {
     document.body.classList.remove("busy");
+    if (stopBtn) stopBtn.hidden = true;
   }
 }
 
@@ -746,10 +782,14 @@ async function boot() {
       openFile(clean);
     };
 
-    $$("#toolbar button").forEach((btn) => {
+    $$("#toolbar button[data-cmd]").forEach((btn) => {
       btn.onclick = () =>
         runCommand(btn.dataset.cmd, { coverage: btn.dataset.coverage === "1" });
     });
+    const stopBtn = $("#stop-btn");
+    if (stopBtn) {
+      stopBtn.onclick = () => stopPrplWorker("Execution stopped by user.");
+    }
     $$("#bottom .ptabs button").forEach((btn) => {
       btn.onclick = () => showPanel(btn.dataset.panel);
     });
