@@ -236,6 +236,7 @@ impl<'a> ValEmitter<'a> {
         self.local_vars = vec![BTreeSet::new()];
         self.mut_ref_vars.clear();
         self.active_defers.clear();
+        main_buf.push_str("    int _main_rc = 0;\n");
         if let Some(idx) = test_index {
             // Initialize module-level `let` bindings visible to test blocks (e.g. `let cases = [...]`, package globals)
             let top_lets: Vec<PirStmt> = self
@@ -256,12 +257,12 @@ impl<'a> ValEmitter<'a> {
             self.emit_block(&mut main_buf, &self.module.main_stmts, 1, false);
             if self.fn_names.contains("main") {
                 main_buf.push_str(
-                    "    prpl_val_t _cli_args = pv_list_new();\n    for (int _ai = 1; _ai < _c_argc; ++_ai) pv_list_push_mut(_cli_args.as.list, pv_text(_c_argv[_ai]));\n    prpl_val_t _margv[1] = { _cli_args };\n    (void)prpl_fn_main(NULL, 1, _margv);\n",
+                    "    prpl_val_t _cli_args = pv_list_new();\n    for (int _ai = 1; _ai < _c_argc; ++_ai) pv_list_push_mut(_cli_args.as.list, pv_text(_c_argv[_ai]));\n    prpl_val_t _margv[1] = { _cli_args };\n    prpl_val_t _mret = prpl_fn_main(NULL, 1, _margv);\n    if (_mret.tag == PV_INT) _main_rc = (int)_mret.as.i;\n",
                 );
             }
         }
         main_buf.push_str(
-            "    prpl_otel_span_exit(&_root_span);\n    prpl_otel_rt_flush();\n    return 0;\n}\n",
+            "    prpl_otel_span_exit(&_root_span);\n    prpl_otel_rt_flush();\n    return _main_rc;\n}\n",
         );
 
         if !self.errors.is_empty() {

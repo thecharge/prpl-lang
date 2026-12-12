@@ -488,6 +488,21 @@ const FS_MEMBERS: &[StdMemberSpec] = &[
         "Recursively list non-binary files honoring .gitignore and globs.",
     ),
     std_m(
+        "walk_opts",
+        "fs.walk_opts(root: text, opts: record): text[]",
+        "Recursively walk files with globs, file types, nested .gitignore/.ignore, follow-symlinks, max_depth, and text mode.",
+    ),
+    std_m(
+        "is_stdin_pipe",
+        "fs.is_stdin_pipe(): bool",
+        "Return true when standard input is a pipe or redirected file.",
+    ),
+    std_m(
+        "is_stdout_tty",
+        "fs.is_stdout_tty(): bool",
+        "Return true when standard output is an interactive terminal.",
+    ),
+    std_m(
         "safe_path",
         "fs.safe_path(base: text, rel: text): text or IoError",
         "Validate a relative path stays inside base (traversal sanitizer).",
@@ -514,6 +529,11 @@ const REGEX_MEMBERS: &[StdMemberSpec] = &[
         "search_file",
         "regex.search_file(pattern: text, path: text, opts: record): record",
         "Zero-copy streaming SIMD/NFA file search with bounded memory.",
+    ),
+    std_m(
+        "search_files",
+        "regex.search_files(pattern: text, paths: text[], opts: record): record",
+        "Parallel multi-threaded SIMD/NFA search across multiple files in deterministic order.",
     ),
 ];
 

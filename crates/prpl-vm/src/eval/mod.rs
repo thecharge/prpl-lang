@@ -287,6 +287,7 @@ pub fn run_program_with_globals(
         }
     }
 
+    let mut exit_code: i32 = 0;
     if let Some(mains) = vm.functions.get("main").cloned()
         && let Some(main_fn) = mains.first()
     {
@@ -303,6 +304,9 @@ pub fn run_program_with_globals(
         match vm.invoke_fn(main_fn, &main_args, main_fn.line) {
             Err(Control::Exit(msg)) => return (vm.exit_outcome(msg), BTreeMap::new()),
             Err(Control::Fault(f)) => return (vm.fault_outcome(f), BTreeMap::new()),
+            Ok(Value::Int(code)) => {
+                exit_code = i32::try_from(code).unwrap_or(1);
+            }
             Ok(_) | Err(_) => {}
         }
     }
@@ -315,7 +319,7 @@ pub fn run_program_with_globals(
     let outcome = VmOutcome {
         stdout: vm.stdout,
         stderr: vm.stderr,
-        exit_code: 0,
+        exit_code,
         exit_message: None,
         fault: None,
         probe: vm.probe,

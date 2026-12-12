@@ -550,10 +550,28 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "lock_sha256",
         ],
     ),
-    ("fs", &["exists", "is_dir", "is_file", "file_size", "walk"]),
+    (
+        "fs",
+        &[
+            "exists",
+            "is_dir",
+            "is_file",
+            "file_size",
+            "walk",
+            "walk_opts",
+            "is_stdin_pipe",
+            "is_stdout_tty",
+        ],
+    ),
     (
         "regex",
-        &["is_match", "is_match_i", "find_all", "search_file"],
+        &[
+            "is_match",
+            "is_match_i",
+            "find_all",
+            "search_file",
+            "search_files",
+        ],
     ),
 ];
 

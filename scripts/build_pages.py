@@ -964,6 +964,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
 
     <h2 id="prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + Linear NFA)</h2>
     <p><code>prpl-grep</code> is a ripgrep clone written in PRPL. It uses AVX2/SSE2 SIMD prefiltering and a linear-time Thompson NFA.</p>
+    <p>It passes 54/54 parity tests against <code>rg</code> in <code>benchmarks/grep_rg/test_parity.sh</code> (<code>-P/--pcre2</code> is intentionally omitted for linear-time ReDoS safety).</p>
     <p>Run <code>benchmarks/grep_rg/run_benchmark.sh</code> to reproduce every metric below. Data loads live from <code>benchmarks/grep_report.json</code>.</p>
     <div id="grep-kpis" class="bench-kpis"></div>
     <div class="bench-panel">

@@ -54,6 +54,24 @@ impl Vm<'_> {
                     self.walk_files(&path_str, &glob, hidden, no_ignore),
                 ))
             }
+            "walk_opts" => {
+                let mut glob = String::new();
+                let mut hidden = false;
+                let mut no_ignore = false;
+                if let Some(Value::Record(m)) = args.get(1) {
+                    if let Some(Value::List(gs)) = m.get("globs")
+                        && let Some(first) = gs.first()
+                    {
+                        glob = show_value(first);
+                    }
+                    hidden = matches!(m.get("hidden"), Some(Value::Bool(true)));
+                    no_ignore = matches!(m.get("no_ignore"), Some(Value::Bool(true)));
+                }
+                Some(Value::List(
+                    self.walk_files(&path_str, &glob, hidden, no_ignore),
+                ))
+            }
+            "is_stdin_pipe" | "is_stdout_tty" => Some(Value::Bool(false)),
             _ => None,
         }
     }
@@ -128,6 +146,56 @@ impl Vm<'_> {
                 let opts = args.get(2);
                 Some(self.eval_regex_search_file(&pat, &path_str, opts))
             }
+            "search_files" => {
+                let paths = match args.get(1) {
+                    Some(Value::List(xs)) => xs.iter().map(show_value).collect::<Vec<_>>(),
+                    _ => Vec::new(),
+                };
+                let opts = args.get(2);
+                let sopts = SearchOpts::from_value(opts);
+                let show_fn = matches!(
+                    opts,
+                    Some(Value::Record(r)) if matches!(r.get("show_filename"), Some(Value::Bool(true)))
+                );
+                let mut total_m = 0i64;
+                let mut total_b = 0i64;
+                let mut files_m = 0i64;
+                for p in &paths {
+                    if let Value::Record(r) = self.eval_regex_search_file(&pat, p, opts) {
+                        let m = match r.get("matches") {
+                            Some(Value::Int(n)) => *n,
+                            _ => 0,
+                        };
+                        let b = match r.get("bytes") {
+                            Some(Value::Int(n)) => *n,
+                            _ => 0,
+                        };
+                        total_m += m;
+                        total_b += b;
+                        if m > 0 {
+                            files_m += 1;
+                            if sopts.has(FLAG_FILES) {
+                                self.stdout.push_str(p);
+                                self.stdout.push('\n');
+                            } else if sopts.has(FLAG_COUNT) {
+                                use std::fmt::Write as _;
+                                if show_fn {
+                                    let _ = writeln!(self.stdout, "{p}:{m}");
+                                } else {
+                                    let _ = writeln!(self.stdout, "{m}");
+                                }
+                            }
+                        }
+                    }
+                }
+                let mut rec = IndexMap::new();
+                rec.insert("matches".to_owned(), Value::Int(total_m));
+                rec.insert("match_spans".to_owned(), Value::Int(total_m));
+                rec.insert("files_matched".to_owned(), Value::Int(files_m));
+                rec.insert("bytes".to_owned(), Value::Int(total_b));
+                rec.insert("error".to_owned(), Value::Bool(false));
+                Some(Value::Record(rec))
+            }
             _ => None,
         }
     }
@@ -187,10 +255,12 @@ impl Vm<'_> {
         }
         let mut rec = IndexMap::new();
         rec.insert("matches".to_owned(), Value::Int(match_count));
+        rec.insert("match_spans".to_owned(), Value::Int(match_count));
         rec.insert(
             "bytes".to_owned(),
             Value::Int(i64::try_from(content.len()).unwrap_or(i64::MAX)),
         );
+        rec.insert("error".to_owned(), Value::Bool(false));
         rec.insert("lines".to_owned(), Value::List(lines_out));
         Value::Record(rec)
     }

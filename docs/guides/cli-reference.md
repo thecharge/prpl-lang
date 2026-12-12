@@ -72,6 +72,19 @@ prpl build --target wasm32-wasip1 examples/16_wasm_target.prpl -o ./app.wasm
 prpl build --container examples/18_rootless_container/main.prpl -o ./oci_out
 ```
 
+## VS Code Language Server Setup
+
+Link the included zero-dependency extension into VS Code.
+It launches `prpl lsp` over standard input and output.
+
+```bash
+ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.1"
+```
+
+Reload VS Code and open any `.prpl` source file.
+The extension finds `target/release/prpl`, `target/debug/prpl`, or `prpl` on `PATH`.
+Set `"prpl.serverPath"` in VS Code settings to pin a custom binary path.
+
 ## Exit Codes
 
 | Code | Meaning |

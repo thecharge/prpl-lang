@@ -1,0 +1,67 @@
+{
+  "name": "prpl-lang",
+  "displayName": "PRPL Language Support",
+  "description": "Syntax highlighting and live Rust Language Server (prpl lsp) for PRPL by Radoslav Sandov (https://sndv.xyz).",
+  "version": "1.0.0-alpha.1",
+  "publisher": "radoslav-sandov",
+  "license": "MIT",
+  "homepage": "https://sndv.xyz",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thecharge/prpl-lang"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters"
+  ],
+  "activationEvents": [
+    "onLanguage:prpl"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "prpl",
+        "aliases": [
+          "PRPL",
+          "prpl"
+        ],
+        "extensions": [
+          ".prpl"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "prpl",
+        "scopeName": "source.prpl",
+        "path": "./syntaxes/prpl.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "PRPL",
+      "properties": {
+        "prpl.serverPath": {
+          "type": "string",
+          "default": "prpl",
+          "description": "Path to the prpl executable (e.g. /home/user/.local/bin/prpl or /path/to/prpl-lang/target/release/prpl)."
+        },
+        "prpl.level": {
+          "type": "integer",
+          "enum": [
+            1,
+            2,
+            3
+          ],
+          "default": 2,
+          "description": "PRPL progressive verification level (1 = beginner, 2 = typed production, 3 = strict systems/embedded/distributed)."
+        }
+      }
+    }
+  }
+}

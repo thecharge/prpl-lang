@@ -445,7 +445,10 @@ static bool pv_file_lines_step(void *raw_frame, prpl_val_t *out) {
     while (len > 0 && (f->node->buf1[len - 1] == '\n' || f->node->buf1[len - 1] == '\r')) {
         f->node->buf1[--len] = '\0';
     }
-    *out = pv_text(f->node->buf1);
+    char *cp = (char *)prpl_rt_alloc(len + 1u);
+    memcpy(cp, f->node->buf1, len);
+    cp[len] = '\0';
+    *out = pv_text(cp);
     return true;
 }
 
@@ -514,7 +517,10 @@ static bool pv_file_chunks_step(void *raw_frame, prpl_val_t *out) {
         }
     }
     cbuf[emit_len] = '\0';
-    *out = pv_text(cbuf);
+    char *cp = (char *)prpl_rt_alloc(emit_len + 1u);
+    memcpy(cp, cbuf, emit_len);
+    cp[emit_len] = '\0';
+    *out = pv_text(cp);
     return true;
 }
 

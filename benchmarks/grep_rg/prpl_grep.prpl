@@ -1,6 +1,8 @@
-// prpl-grep (rungrep): 1:1 ripgrep clone in PRPL
-// Streaming SIMD literal prefilter + linear-time Thompson NFA (zero ReDoS backtracking)
-// Bounded <= 14 MB memory via mem.limit + OpenTelemetry @span + distributed @stage("grep").
+// prpl-grep: full-featured ripgrep-compatible CLI written in PRPL
+// Supports stdin, multi-pattern -e/-f, -F -i -S -s -w -x -v -U, -A -B -C context,
+// -o -r --column -b --vimgrep --json --color --stats, -c --count-matches -l --files-without-match -q,
+// -g (with !neg), -t/-T types, nested .gitignore/.ignore/.rgignore, -L, --max-depth, -a, -j pthreads,
+// mem.limit(14<MB>), @span OpenTelemetry tracing, and distributed @stage("grep") RPC.
 use "std/fs"
 use "std/mem"
 use "std/meta"
@@ -9,182 +11,488 @@ use "std/regex"
 type GrepOpts = {
     fixed: bool,
     ignore_case: bool,
+    smart_case: bool,
+    case_sensitive: bool,
     invert: bool,
+    word_regexp: bool,
+    line_regexp: bool,
+    multiline: bool,
     line_numbers: bool,
+    no_line_numbers: bool,
+    with_filename: bool,
+    no_filename: bool,
+    column: bool,
+    byte_offset: bool,
+    vimgrep: bool,
+    only_matching: bool,
+    has_replace: bool,
+    replace_str: text,
     count_only: bool,
+    count_matches: bool,
     files_only: bool,
+    files_without: bool,
+    list_files: bool,
+    type_list: bool,
+    quiet: bool,
+    json_output: bool,
+    color_mode: text,
+    stats: bool,
     hidden: bool,
     no_ignore: bool,
-    glob: text,
+    follow: bool,
+    text_binary: bool,
+    max_depth: int,
     max_count: int,
-    pattern: text,
-    target: text,
+    after_ctx: int,
+    before_ctx: int,
+    threads: int,
+    patterns: list<text>,
+    globs: list<text>,
+    types: list<text>,
+    types_not: list<text>,
+    paths: list<text>,
     help: bool,
     version: bool,
+    err_msg: text,
 }
 
 fn default_opts(): GrepOpts {
     return {
-        fixed: false,
-        ignore_case: false,
-        invert: false,
-        line_numbers: false,
-        count_only: false,
-        files_only: false,
-        hidden: false,
-        no_ignore: false,
-        glob: "",
-        max_count: 0,
-        pattern: "",
-        target: ".",
-        help: false,
-        version: false,
+        fixed: false, ignore_case: false, smart_case: false, case_sensitive: false,
+        invert: false, word_regexp: false, line_regexp: false, multiline: false,
+        line_numbers: false, no_line_numbers: false, with_filename: false, no_filename: false,
+        column: false, byte_offset: false, vimgrep: false, only_matching: false,
+        has_replace: false, replace_str: "", count_only: false, count_matches: false,
+        files_only: false, files_without: false, list_files: false, type_list: false,
+        quiet: false, json_output: false, color_mode: "auto", stats: false,
+        hidden: false, no_ignore: false, follow: false, text_binary: false,
+        max_depth: 0, max_count: 0, after_ctx: 0, before_ctx: 0, threads: 1,
+        patterns: [], globs: [], types: [], types_not: [], paths: [],
+        help: false, version: false, err_msg: "",
     }
 }
 
 fn print_help() {
-    print("Usage: prpl-grep [OPTIONS] PATTERN [PATH]")
-    print("  -F, --fixed-strings       Interpret pattern as a literal string")
+    print("Usage: prpl-grep [OPTIONS] PATTERN [PATH ...]")
+    print("  -F, --fixed-strings       Literal substring search (AVX2/SSE2 SIMD)")
     print("  -i, --ignore-case         Case-insensitive search")
-    print("  -n, --line-number         Show 1-based line numbers")
-    print("  -c, --count               Show count of matching lines per file")
+    print("  -S, --smart-case          Case-insensitive if pattern is all lowercase")
+    print("  -s, --case-sensitive      Force case-sensitive search")
+    print("  -w, --word-regexp         Match whole words only")
+    print("  -x, --line-regexp         Match whole lines only")
     print("  -v, --invert-match        Select non-matching lines")
-    print("  -l, --files-with-matches  Print only paths with matches")
-    print("  -g GLOB                   Filter file names by glob")
-    print("  -m NUM                    Limit matches per file")
-    print("  --hidden                  Search hidden files and directories")
-    print("  --no-ignore               Do not respect .gitignore files")
+    print("  -e, --regexp PATTERN      Add search pattern (repeatable)")
+    print("  -f, --file FILE           Read search patterns from FILE")
+    print("  -U, --multiline           Enable multiline matching across newlines")
+    print("  -A, -B, -C NUM            After, before, or surrounding context lines")
+    print("  -o, --only-matching       Print only matched substrings")
+    print("  -r, --replace TEXT        Replace matches with TEXT ($0 expands match)")
+    print("  -n, -N                    Show / hide 1-based line numbers")
+    print("  -H, -I                    Show / hide file paths")
+    print("  --column, -b, --vimgrep   Show column, byte offset, or vimgrep format")
+    print("  -c, --count-matches       Count matching lines or total match spans")
+    print("  -l, --files-without-match Print matching or non-matching file paths")
+    print("  -q, --quiet               Quiet exit status only (0=match, 1=none, 2=err)")
+    print("  --json, --color MODE      ripgrep-compatible JSON stream or ANSI color")
+    print("  -g GLOB, -t TYPE, -T TYPE Glob (supports !neg) and file-type filters")
+    print("  -., --hidden, --no-ignore Include hidden or gitignored files")
+    print("  -L, --max-depth N, -a     Follow symlinks, limit depth, search binary")
+    print("  -j NUM, -m NUM, --files   Parallel pthreads, max matches, or list files")
+    print("  --type-list, --stats      List built-in file types or print run stats")
+    print("Note: PCRE2 (-P) lookaround/backreferences are intentionally omitted (linear NFA).")
 }
 
-fn apply_flag_a(o: GrepOpts, a: text): GrepOpts {
-    if a == "-V" || a == "--version" {
-        return { ...o, version: true }
-    }
-    if a == "-h" || a == "--help" {
-        return { ...o, help: true }
-    }
-    if a == "-F" || a == "--fixed-strings" {
-        return { ...o, fixed: true }
-    }
-    if a == "-i" || a == "--ignore-case" {
-        return { ...o, ignore_case: true }
+fn print_type_list() {
+    print("c: *.c, *.h")
+    print("cpp: *.cpp, *.cc, *.cxx, *.hpp, *.hh, *.h")
+    print("css: *.css")
+    print("go: *.go")
+    print("html: *.html, *.htm")
+    print("java: *.java")
+    print("js: *.js, *.mjs, *.cjs, *.jsx")
+    print("json: *.json, *.jsonl, *.ndjson")
+    print("make: Makefile, *.mk")
+    print("md: *.md, *.markdown")
+    print("prpl: *.prpl")
+    print("py: *.py, *.pyi")
+    print("rust: *.rs")
+    print("sh: *.sh, *.bash, *.zsh")
+    print("sql: *.sql")
+    print("toml: *.toml")
+    print("ts: *.ts, *.mts, *.tsx")
+    print("txt: *.txt")
+    print("xml: *.xml")
+    print("yaml: *.yaml, *.yml")
+}
+
+fn apply_bool_1(o: GrepOpts, f: text): GrepOpts {
+    if f == "-V" || f == "--version" { return { ...o, version: true } }
+    if f == "-h" || f == "--help" { return { ...o, help: true } }
+    if f == "-F" || f == "--fixed-strings" { return { ...o, fixed: true } }
+    if f == "-i" || f == "--ignore-case" { return { ...o, ignore_case: true, case_sensitive: false } }
+    return o
+}
+
+fn apply_bool_2(o: GrepOpts, f: text): GrepOpts {
+    if f == "-S" || f == "--smart-case" { return { ...o, smart_case: true } }
+    if f == "-s" || f == "--case-sensitive" { return { ...o, case_sensitive: true, ignore_case: false, smart_case: false } }
+    if f == "-w" || f == "--word-regexp" { return { ...o, word_regexp: true } }
+    if f == "-x" || f == "--line-regexp" { return { ...o, line_regexp: true } }
+    return o
+}
+
+fn apply_bool_3(o: GrepOpts, f: text): GrepOpts {
+    if f == "-v" || f == "--invert-match" { return { ...o, invert: true } }
+    if f == "-U" || f == "--multiline" { return { ...o, multiline: true } }
+    if f == "-n" || f == "--line-number" { return { ...o, line_numbers: true, no_line_numbers: false } }
+    if f == "-N" || f == "--no-line-number" { return { ...o, no_line_numbers: true, line_numbers: false } }
+    return o
+}
+
+fn apply_bool_4(o: GrepOpts, f: text): GrepOpts {
+    if f == "-H" || f == "--with-filename" { return { ...o, with_filename: true, no_filename: false } }
+    if f == "-I" || f == "--no-filename" { return { ...o, no_filename: true, with_filename: false } }
+    if f == "-c" || f == "--count" { return { ...o, count_only: true } }
+    if f == "--count-matches" { return { ...o, count_matches: true } }
+    return o
+}
+
+fn apply_bool_5(o: GrepOpts, f: text): GrepOpts {
+    if f == "-l" || f == "--files-with-matches" { return { ...o, files_only: true } }
+    if f == "--files-without-match" { return { ...o, files_without: true } }
+    if f == "-o" || f == "--only-matching" { return { ...o, only_matching: true } }
+    if f == "-q" || f == "--quiet" { return { ...o, quiet: true } }
+    return o
+}
+
+fn apply_bool_6(o: GrepOpts, f: text): GrepOpts {
+    if f == "--column" { return { ...o, column: true } }
+    if f == "-b" || f == "--byte-offset" { return { ...o, byte_offset: true } }
+    if f == "--vimgrep" { return { ...o, vimgrep: true } }
+    if f == "--json" { return { ...o, json_output: true } }
+    return o
+}
+
+fn apply_bool_7(o: GrepOpts, f: text): GrepOpts {
+    if f == "-." || f == "--hidden" { return { ...o, hidden: true } }
+    if f == "--no-ignore" { return { ...o, no_ignore: true } }
+    if f == "-L" || f == "--follow" { return { ...o, follow: true } }
+    if f == "-a" || f == "--text" { return { ...o, text_binary: true } }
+    return o
+}
+
+fn apply_bool_8(o: GrepOpts, f: text): GrepOpts {
+    if f == "--files" { return { ...o, list_files: true } }
+    if f == "--type-list" { return { ...o, type_list: true } }
+    if f == "--stats" { return { ...o, stats: true } }
+    if f == "-P" || f == "--pcre2" {
+        return { ...o, err_msg: "prpl-grep: -P/--pcre2 is intentionally unsupported (uses ReDoS-safe linear Thompson NFA)" }
     }
     return o
 }
 
-fn apply_flag_b(o: GrepOpts, a: text): GrepOpts {
-    if a == "-n" || a == "--line-number" {
-        return { ...o, line_numbers: true }
-    }
-    if a == "-c" || a == "--count" {
-        return { ...o, count_only: true }
-    }
-    if a == "-v" || a == "--invert-match" {
-        return { ...o, invert: true }
-    }
-    if a == "-l" || a == "--files-with-matches" {
-        return { ...o, files_only: true }
-    }
-    return o
+fn apply_bool_all(o: GrepOpts, f: text): GrepOpts {
+    let o1 = apply_bool_2(apply_bool_1(o, f), f)
+    let o2 = apply_bool_4(apply_bool_3(o1, f), f)
+    let o3 = apply_bool_6(apply_bool_5(o2, f), f)
+    return apply_bool_8(apply_bool_7(o3, f), f)
 }
 
-fn apply_flag_c(o: GrepOpts, a: text): GrepOpts {
-    if a == "--hidden" {
-        return { ...o, hidden: true }
-    }
-    if a == "--no-ignore" {
-        return { ...o, no_ignore: true }
-    }
-    return o
-}
-
-fn is_flag(a: text): bool {
+fn is_bool_flag(f: text): bool {
     let flags = [
-        "-V", "--version", "-h", "--help", "-F", "--fixed-strings",
-        "-i", "--ignore-case", "-n", "--line-number", "-c", "--count",
-        "-v", "--invert-match", "-l", "--files-with-matches", "--hidden", "--no-ignore",
+        "-V", "--version", "-h", "--help", "-F", "--fixed-strings", "-i", "--ignore-case",
+        "-S", "--smart-case", "-s", "--case-sensitive", "-w", "--word-regexp", "-x", "--line-regexp",
+        "-v", "--invert-match", "-U", "--multiline", "-n", "--line-number", "-N", "--no-line-number",
+        "-H", "--with-filename", "-I", "--no-filename", "-c", "--count", "--count-matches",
+        "-l", "--files-with-matches", "--files-without-match", "-o", "--only-matching", "-q", "--quiet",
+        "--column", "-b", "--byte-offset", "--vimgrep", "--json", "-.", "--hidden", "--no-ignore",
+        "-L", "--follow", "-a", "--text", "--files", "--type-list", "--stats", "-P", "--pcre2",
     ]
-    return flags.contains(a)
+    return flags.contains(f)
 }
 
-@allow_mutation("iterate CLI argument vector")
-fn parse_args(args: list<text>): GrepOpts {
+fn is_val_flag(f: text): bool {
+    let flags = [
+        "-e", "--regexp", "-f", "--file", "-g", "--glob", "-t", "--type", "-T", "--type-not",
+        "-r", "--replace", "-A", "--after-context", "-B", "--before-context", "-C", "--context",
+        "-m", "--max-count", "-j", "--threads", "--max-depth", "--color",
+    ]
+    return flags.contains(f)
+}
+
+fn append_nonempty(dst: list<text>, src: list<text>, i: int): list<text> {
+    if i >= src.len { return dst }
+    let line = src[i]
+    if line != "" {
+        return append_nonempty(dst.push(line), src, i + 1)
+    }
+    return append_nonempty(dst, src, i + 1)
+}
+
+fn load_patterns_file(o: GrepOpts, fpath: text): GrepOpts {
+    if !fs.exists(fpath) {
+        return { ...o, err_msg: "prpl-grep: cannot read pattern file: {fpath}" }
+    }
+    let lines = collect(read_lines(fpath))
+    return { ...o, patterns: append_nonempty(o.patterns, lines, 0) }
+}
+
+fn apply_val_1(o: GrepOpts, f: text, v: text): GrepOpts {
+    if f == "-e" || f == "--regexp" { return { ...o, patterns: o.patterns.push(v) } }
+    if f == "-f" || f == "--file" { return load_patterns_file(o, v) }
+    if f == "-g" || f == "--glob" { return { ...o, globs: o.globs.push(v) } }
+    if f == "-t" || f == "--type" { return { ...o, types: o.types.push(v) } }
+    return o
+}
+
+fn apply_val_2(o: GrepOpts, f: text, v: text): GrepOpts {
+    if f == "-T" || f == "--type-not" { return { ...o, types_not: o.types_not.push(v) } }
+    if f == "-r" || f == "--replace" { return { ...o, has_replace: true, replace_str: v } }
+    if f == "--color" { return { ...o, color_mode: v } }
+    if f == "-m" || f == "--max-count" { return { ...o, max_count: int(v) } }
+    return o
+}
+
+fn apply_val_3(o: GrepOpts, f: text, v: text): GrepOpts {
+    if f == "-A" || f == "--after-context" { return { ...o, after_ctx: int(v) } }
+    if f == "-B" || f == "--before-context" { return { ...o, before_ctx: int(v) } }
+    if f == "-C" || f == "--context" { return { ...o, after_ctx: int(v), before_ctx: int(v) } }
+    if f == "-j" || f == "--threads" { return { ...o, threads: int(v) } }
+    if f == "--max-depth" { return { ...o, max_depth: int(v) } }
+    return o
+}
+
+fn apply_val_all(o: GrepOpts, f: text, v: text): GrepOpts {
+    return apply_val_3(apply_val_2(apply_val_1(o, f, v), f, v), f, v)
+}
+
+fn expand_short_cluster(a: text, j: int, acc: list<text>): list<text> {
+    if j >= a.len { return acc }
+    let flag = "-{a.slice(j, j + 1)}"
+    let next = acc.push(flag)
+    if is_val_flag(flag) && j + 1 < a.len {
+        return next.push(a.slice(j + 1, a.len))
+    }
+    return expand_short_cluster(a, j + 1, next)
+}
+
+fn expand_one_arg(a: text, acc: list<text>): list<text> {
+    if a.starts_with("--") && a.contains("=") {
+        let parts = a.split("=")
+        return acc.push(parts[0]).push(a.slice(parts[0].len + 1, a.len))
+    }
+    if a.starts_with("-") && !a.starts_with("--") && a.len > 2 {
+        return expand_short_cluster(a, 1, acc)
+    }
+    return acc.push(a)
+}
+
+@allow_mutation("expand combined short flags and --key=value arguments")
+fn expand_cli_args(raw: list<text>): list<text> {
+    let mut out: list<text> = []
+    let mut stop_flags = false
+    for a in raw {
+        if stop_flags {
+            out = out.push(a)
+        } else if a == "--" {
+            stop_flags = true
+            out = out.push(a)
+        } else {
+            out = expand_one_arg(a, out)
+        }
+    }
+    return out
+}
+
+fn finalize_positionals(o: GrepOpts, pos: list<text>): GrepOpts {
+    if o.patterns.len == 0 && !o.list_files && pos.len > 0 {
+        let tail = append_nonempty(o.paths, pos, 1)
+        return { ...o, patterns: o.patterns.push(pos[0]), paths: tail }
+    }
+    return { ...o, paths: append_nonempty(o.paths, pos, 0) }
+}
+
+@allow_mutation("parse expanded CLI flags")
+fn parse_args(raw: list<text>): GrepOpts {
+    let args = expand_cli_args(raw)
     let mut o = default_opts()
     let mut pos: list<text> = []
+    let mut after_sep = false
     let mut i = 0
     for i < args.len {
         let a = args[i]
-        if is_flag(a) {
-            o = apply_flag_c(apply_flag_b(apply_flag_a(o, a), a), a)
-        } else if a == "-g" && i + 1 < args.len {
+        if after_sep {
+            pos = pos.push(a)
+        } else if a == "--" {
+            after_sep = true
+        } else if is_bool_flag(a) {
+            o = apply_bool_all(o, a)
+        } else if is_val_flag(a) && i + 1 < args.len {
             i = i + 1
-            o = { ...o, glob: args[i] }
-        } else if a == "-m" && i + 1 < args.len {
-            i = i + 1
-            o = { ...o, max_count: args[i].to_int() or 0 }
+            o = apply_val_all(o, a, args[i])
         } else {
             pos = pos.push(a)
         }
         i = i + 1
     }
-    if pos.len >= 1 {
-        o = { ...o, pattern: pos[0] }
+    return finalize_positionals(o, pos)
+}
+
+fn has_uppercase(pats: list<text>): bool {
+    for p in pats {
+        if p != p.lower() {
+            return true
+        }
     }
-    if pos.len >= 2 {
-        o = { ...o, target: pos[1] }
+    return false
+}
+
+fn effective_icase(o: GrepOpts): bool {
+    if o.case_sensitive { return false }
+    if o.ignore_case { return true }
+    if o.smart_case { return !has_uppercase(o.patterns) }
+    return false
+}
+
+fn effective_color(o: GrepOpts): bool {
+    if o.color_mode == "always" { return true }
+    if o.color_mode == "never" { return false }
+    return fs.is_stdout_tty()
+}
+
+@allow_mutation("collect files from all target paths")
+fn collect_files(o: GrepOpts): list<text> {
+    let mut targets = o.paths
+    if targets.len == 0 {
+        if fs.is_stdin_pipe() {
+            return ["-"]
+        }
+        targets = ["."]
     }
-    return o
+    let wopts = {
+        globs: o.globs,
+        types: o.types,
+        types_not: o.types_not,
+        hidden: o.hidden,
+        no_ignore: o.no_ignore,
+        follow: o.follow,
+        text_binary: o.text_binary || o.list_files,
+        max_depth: o.max_depth,
+    }
+    let mut files: list<text> = []
+    for t in targets {
+        let walked = fs.walk_opts(t, wopts)
+        for wf in walked {
+            files = files.push(wf)
+        }
+    }
+    return files
+}
+
+fn build_search_record(o: GrepOpts, show_fn: bool, prefix: text): record {
+    let show_lno = o.line_numbers || (o.vimgrep && !o.no_line_numbers)
+    let print_direct = !o.count_only && !o.count_matches && !o.files_only && !o.files_without && !o.quiet
+    return {
+        fixed: o.fixed,
+        ignore_case: effective_icase(o),
+        invert: o.invert,
+        word_regexp: o.word_regexp,
+        line_regexp: o.line_regexp,
+        multiline: o.multiline,
+        line_numbers: show_lno,
+        column: o.column,
+        byte_offset: o.byte_offset,
+        vimgrep: o.vimgrep,
+        only_matching: o.only_matching,
+        has_replace: o.has_replace,
+        replace: o.replace_str,
+        count_only: o.count_only,
+        count_matches: o.count_matches,
+        files_only: o.files_only,
+        files_without: o.files_without,
+        quiet: o.quiet,
+        json_output: o.json_output,
+        color: effective_color(o),
+        print_direct: print_direct,
+        max_count: o.max_count,
+        after_context: o.after_ctx,
+        before_context: o.before_ctx,
+        threads: o.threads,
+        patterns: o.patterns,
+        show_filename: show_fn,
+        prefix: prefix,
+    }
+}
+
+fn pick_prefix(show_filename: bool, path: text): text {
+    if show_filename { return path }
+    return ""
 }
 
 @span("grep_file")
 @stage("grep")
-@allow_mutation("format per-file match options")
 fn search_one_file(o: GrepOpts, path: text, show_filename: bool): int {
-    let mut prefix = ""
-    if show_filename {
-        prefix = path
-    }
-    let opts = {
-        fixed: o.fixed,
-        ignore_case: o.ignore_case,
-        invert: o.invert,
-        line_numbers: o.line_numbers,
-        count_only: o.count_only,
-        files_only: o.files_only,
-        max_count: o.max_count,
-        print_direct: !o.count_only && !o.files_only,
-        prefix: prefix,
-    }
-    let r = regex.search_file(o.pattern, path, opts)
+    let sopts = build_search_record(o, show_filename, pick_prefix(show_filename, path))
+    let r = regex.search_file(o.patterns[0], path, sopts)
     let m: int = r.matches
     return m
 }
 
-@span("grep_walk")
-@allow_mutation("aggregate match counts across walked files")
-fn search_all_files(o: GrepOpts): int {
-    let files = fs.walk(o.target, o.glob, o.hidden, o.no_ignore)
-    let multi = files.len > 1
-    let mut total = 0
-    for f in files {
-        let m = search_one_file(o, f, multi)
-        if m > 0 && o.files_only {
-            print(f)
-        } else if m > 0 && o.count_only {
-            if multi {
-                print("{f}:{m}")
-            } else {
-                print("{m}")
-            }
-        }
-        total = total + m
+fn report_stage_file(o: GrepOpts, f: text, m: int, show_fn: bool) {
+    if m <= 0 { return }
+    if o.files_only { print(f) }
+    if o.count_only {
+        if show_fn { print("{f}:{m}") } else { print("{m}") }
     }
-    return total
+}
+
+fn run_stage_loop(o: GrepOpts, files: list<text>, show_fn: bool, i: int, acc: int): int {
+    if i >= files.len {
+        if acc > 0 { return 0 }
+        return 1
+    }
+    let f = files[i]
+    let m = search_one_file(o, f, show_fn)
+    report_stage_file(o, f, m, show_fn)
+    return run_stage_loop(o, files, show_fn, i + 1, acc + m)
+}
+
+fn finish_search_rc(o: GrepOpts, files_len: int, res: record): int {
+    if o.stats {
+        print("\n{res.matches} matched lines, {res.match_spans} matches, {res.files_matched} files, {res.bytes} bytes")
+    }
+    if res.error { return 2 }
+    if o.files_without {
+        if res.files_matched < files_len { return 0 }
+        return 1
+    }
+    if res.matches > 0 { return 0 }
+    return 1
+}
+
+@span("grep_walk")
+fn execute_search(o: GrepOpts): int {
+    let files = collect_files(o)
+    if o.list_files {
+        for f in files { print(f) }
+        return 0
+    }
+    let show_fn = (o.with_filename || o.vimgrep || files.len > 1) && !o.no_filename
+    if (env("PRPL_STAGE_GREP_ADDR") or "") != "" {
+        return run_stage_loop(o, files, show_fn, 0, 0)
+    }
+    let sopts = build_search_record(o, show_fn, "")
+    let res = regex.search_files(o.patterns[0], files, sopts)
+    return finish_search_rc(o, files.len, res)
 }
 
 @span("grep_search")
 fn run_grep(args: list<text>): int {
     let o = parse_args(args)
+    if o.err_msg != "" {
+        print(o.err_msg)
+        return 2
+    }
     if o.version {
         print("prpl-grep {meta.version()} ({meta.about()})")
         return 0
@@ -193,16 +501,19 @@ fn run_grep(args: list<text>): int {
         print_help()
         return 0
     }
-    if o.pattern == "" {
+    if o.type_list {
+        print_type_list()
+        return 0
+    }
+    if o.patterns.len == 0 && !o.list_files {
         print("prpl-grep: missing PATTERN (try --help)")
-        return 1
+        return 2
     }
-    mem.limit(14<MB>) {
-        let _ = search_all_files(o)
+    return mem.limit(14<MB>) {
+        return execute_search(o)
     }
-    return 0
 }
 
-fn main(args: list<text>) {
-    let _ = run_grep(args)
+fn main(args: list<text>): int {
+    return run_grep(args)
 }
