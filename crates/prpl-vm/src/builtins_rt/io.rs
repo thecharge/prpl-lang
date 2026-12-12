@@ -65,6 +65,22 @@ impl Vm<'_> {
         line: usize,
     ) -> Result<Value, Control> {
         let rel = show_value(args.first().unwrap_or(&Value::Void));
+        if rel == "-" {
+            if self.cfg.forbid_io {
+                let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
+                return Err(Control::Fault(VmFault::new(
+                    "F007",
+                    line,
+                    format!(
+                        "E043: the unit test \"{tname}\" uses stdin. Mark it @integration or @e2e."
+                    ),
+                )));
+            }
+            return Ok(Value::Stream(Box::new(StreamOp::FileLines {
+                path: Some(PathBuf::from("-")),
+                virtual_content: None,
+            })));
+        }
         match self.resolve_read_target(&rel, line)? {
             ReadTarget::Path(p) => Ok(Value::Stream(Box::new(StreamOp::FileLines {
                 path: Some(p),

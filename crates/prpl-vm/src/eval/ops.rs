@@ -120,6 +120,10 @@ pub(super) fn apply_binary(
         (BinOp::Gt, Value::Float(a), Value::Float(b)) => Ok(Value::Bool(a > b)),
         (BinOp::Ge, Value::Float(a), Value::Float(b)) => Ok(Value::Bool(a >= b)),
         (BinOp::Add, Value::Text(a), Value::Text(b)) => Ok(Value::Text(format!("{a}{b}"))),
+        (BinOp::Lt, Value::Text(a), Value::Text(b)) => Ok(Value::Bool(a < b)),
+        (BinOp::Le, Value::Text(a), Value::Text(b)) => Ok(Value::Bool(a <= b)),
+        (BinOp::Gt, Value::Text(a), Value::Text(b)) => Ok(Value::Bool(a > b)),
+        (BinOp::Ge, Value::Text(a), Value::Text(b)) => Ok(Value::Bool(a >= b)),
         (BinOp::Add, Value::List(a), Value::List(b)) => {
             let mut out = a.clone();
             out.extend(b.clone());

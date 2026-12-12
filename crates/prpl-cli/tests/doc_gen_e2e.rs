@@ -142,19 +142,22 @@ fn e2e_verifies_editor_configs_and_generates_editors_guide() {
     assert!(root.join("editors/vscode-prpl/extension.js").is_file());
     assert!(root.join("editors/neovim/prpl.lua").is_file());
     assert!(root.join("editors/vim/prpl.vim").is_file());
+    let vs_pkg = fs::read_to_string(root.join("editors/vscode-prpl/package.json"))
+        .expect("read vscode package.json");
+    assert!(vs_pkg.contains("\"debuggers\"") && vs_pkg.contains("\"type\": \"prpl\""));
 
     let md = "\
-# Editor and Language Server Setup (VS Code, Neovim, Vim)
+# Editor, LSP, and DAP Debugger Setup (VS Code, Neovim, Vim)
 
 `doc_gen_e2e` verifies this guide against the editor packages in `editors/`.
-PRPL ships one built-in stdio Language Server Protocol binary (`prpl lsp`).
+PRPL ships one built-in stdio Language Server (`prpl lsp`) and one Debug Adapter (`prpl dap`).
 
 ## Workspace and Multi-File Discovery
 
 `prpl lsp` walks upward from any open `.prpl` file to find `pkg.toml` or `prpl.lock`.
 All sibling `.prpl` modules and workspace packages index together for hover, definitions, and rename.
 
-## Visual Studio Code
+## Visual Studio Code (LSP + DAP Debugging)
 
 Link the zero-dependency extension folder into VS Code and reload the window.
 
@@ -167,6 +170,17 @@ Pin a custom binary path in `.vscode/settings.json` if needed:
 ```json
 {
   \"prpl.serverPath\": \"/path/to/prpl\"
+}
+```
+
+Press `F5` on any `.prpl` file to launch `prpl dap` with breakpoints, variables, and watch expressions.
+
+```json
+{
+  \"type\": \"prpl\",
+  \"request\": \"launch\",
+  \"name\": \"Debug current PRPL file\",
+  \"program\": \"${file}\"
 }
 ```
 
@@ -192,6 +206,7 @@ source /path/to/prpl-lang/editors/vim/prpl.vim
 - Diagnostics (`E001`–`E054`, `W001`–`W010` offline spell checking).
 - Keyword, built-in, `std/*`, and workspace symbol completions.
 - Hover docs, go-to-definition, document symbols, code actions, formatting, and rename.
+- Stdio DAP debugger (`prpl dap`): breakpoints, stepping, stack frames, variables, and `evaluate`.
 ";
     write_or_verify_doc("docs/guides/editors-and-lsp.md", md);
 }
@@ -301,5 +316,185 @@ fn e2e_verifies_recursive_fmt_and_spell_denylist() {
     assert!(
         !spell_json.contains("kubernetsx"),
         "allow-list word must pass: {spell_json}"
+    );
+}
+
+#[test]
+fn e2e_verifies_c11_vm_parity_enum_wildcard_board_and_record_closures() {
+    let ws = TempWorkspace::new("c11_vm_parity");
+    ws.write_manifest(&ManifestBuilder::new("c11_vm_parity", "1.0.0").level(2));
+    let src = r#"use "std/board"
+
+enum Pair {
+    Both(int, int)
+}
+
+fn make_doubler(): record {
+    return {
+        label: "x2",
+        apply: (n: int) => n * 2,
+    }
+}
+
+fn main() {
+    let p = Pair.Both(11, 99)
+    let mut got = 0
+    if p is Pair.Both(_, second) {
+        got = second
+    }
+    assert(got == 99, "enum wildcard slot must not shift second field")
+
+    let b: Board<int> = board.open()
+    board.put(b, "alpha", 10)
+    board.put(b, "beta", 20)
+    assert(board.len(b) == 2, "board.len")
+    assert(board.keys(b).len == 2, "board.keys")
+    assert(board.delete(b, "alpha"), "board.delete existing")
+    assert(!board.delete(b, "missing"), "board.delete missing")
+    assert(board.len(b) == 1, "board.len after delete")
+
+    let d = make_doubler()
+    let doubled = d.apply(21)
+    assert(doubled == 42, "record-field closure call")
+    print("parity_ok={got},{board.len(b)},{doubled}")
+}
+"#;
+    let file = ws.write_prpl("main.prpl", src);
+    let vm = Command::new(prpl_bin())
+        .args(["run", "--vm", file.to_str().unwrap()])
+        .output()
+        .expect("vm parity");
+    assert!(
+        vm.status.success(),
+        "VM failed: {}",
+        String::from_utf8_lossy(&vm.stderr)
+    );
+    let c11 = Command::new(prpl_bin())
+        .args(["run", file.to_str().unwrap()])
+        .output()
+        .expect("c11 parity");
+    assert!(
+        c11.status.success(),
+        "C11 failed: {}",
+        String::from_utf8_lossy(&c11.stderr)
+    );
+    assert_eq!(vm.stdout, c11.stdout, "VM and C11 stdout must match");
+    assert_eq!(
+        String::from_utf8_lossy(&c11.stdout).trim(),
+        "parity_ok=99,1,42"
+    );
+}
+
+#[test]
+fn e2e_verifies_live_http_server() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::process::Stdio;
+    use std::time::Duration;
+
+    let root = repo_root();
+    let srv_prpl = root.join("examples/http_api_service/main.prpl");
+    let srv_bin = std::env::temp_dir().join(format!("prpl_http_e2e_{}", std::process::id()));
+    let bld = Command::new(prpl_bin())
+        .args([
+            "build",
+            srv_prpl.to_str().unwrap(),
+            "-o",
+            srv_bin.to_str().unwrap(),
+        ])
+        .output()
+        .expect("build http_api_service");
+    assert!(
+        bld.status.success(),
+        "build http_api_service failed: {}",
+        String::from_utf8_lossy(&bld.stderr)
+    );
+
+    let probe = TcpListener::bind("127.0.0.1:0").expect("bind ephemeral");
+    let port = probe.local_addr().expect("local addr").port();
+    drop(probe);
+    let addr = format!("127.0.0.1:{port}");
+
+    let mut child = Command::new(&srv_bin)
+        .args([&addr, "3"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn http server");
+
+    let send_http = |raw: &str| -> String {
+        for _ in 0..50 {
+            if let Ok(mut s) = TcpStream::connect(&addr) {
+                let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+                s.write_all(raw.as_bytes()).expect("write http");
+                let mut resp = String::new();
+                s.read_to_string(&mut resp).expect("read http");
+                return resp;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("could not connect to PRPL HTTP server at {addr}");
+    };
+
+    let r1 = send_http("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(
+        r1.contains("HTTP/1.1 200 OK") && r1.contains("prpl-http-api"),
+        "r1={r1}"
+    );
+
+    let body = "hello-prpl";
+    let r2 = send_http(&format!(
+        "POST /echo?v=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    ));
+    assert!(
+        r2.contains("HTTP/1.1 200 OK") && r2.contains("hello-prpl") && r2.contains("v=1"),
+        "r2={r2}"
+    );
+
+    let r3 = send_http("GET /missing HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    assert!(
+        r3.contains("HTTP/1.1 404 Not Found") && r3.contains("not_found"),
+        "r3={r3}"
+    );
+
+    let status = child.wait().expect("wait http server");
+    let _ = fs::remove_file(&srv_bin);
+    assert!(status.success(), "http server did not exit cleanly");
+}
+
+#[test]
+fn e2e_verifies_prpl_dap_stdio() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut dap = Command::new(prpl_bin())
+        .arg("dap")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn prpl dap");
+    let init =
+        r#"{"seq":1,"type":"request","command":"initialize","arguments":{"adapterID":"prpl"}}"#;
+    let disc = r#"{"seq":2,"type":"request","command":"disconnect"}"#;
+    let framed = format!(
+        "Content-Length: {}\r\n\r\n{}Content-Length: {}\r\n\r\n{}",
+        init.len(),
+        init,
+        disc.len(),
+        disc
+    );
+    dap.stdin
+        .as_mut()
+        .expect("dap stdin")
+        .write_all(framed.as_bytes())
+        .expect("write dap");
+    let dap_out = dap.wait_with_output().expect("wait dap");
+    assert!(dap_out.status.success(), "prpl dap failed");
+    let dap_str = String::from_utf8_lossy(&dap_out.stdout);
+    assert!(
+        dap_str.contains("\"supportsConfigurationDoneRequest\":true")
+            && dap_str.contains("\"event\":\"initialized\""),
+        "unexpected DAP stdout: {dap_str}"
     );
 }

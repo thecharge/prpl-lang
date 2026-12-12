@@ -1510,10 +1510,16 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
         <p><strong>Distributed run</strong> (<code>prpl_distributed_2c_14m</code>): 2 containers over TCP <code>@stage</code>, 1.28 MB/node, 196.2 MB/s.</p>
       </div>
       <div class="callout callout-accent">
-        <span class="eyebrow">03 · Public 5–10 GiB Dataset</span>
-        <h3>Reproduce on Real GH Archive</h3>
-        <p>Run <code>benchmarks/jq_1gb/download_public_dataset.sh</code> to fetch real public GitHub event streams.</p>
-        <p>Pass <code>24</code> hours for 5–8 GiB uncompressed NDJSON, or <code>48</code> hours for 10+ GiB.</p>
+        <span class="eyebrow">03 · Verified 5.72 GiB Public GH Archive</span>
+        <h3>Real 6.14 GB GitHub Event Stream</h3>
+        <p>Tested on 9 hours of public <a href="https://www.gharchive.org/">GH Archive</a> NDJSON (<code>5.72 GiB</code>).</p>
+        <p>Query <code>select(.type == "PushEvent") | .repo.name</code> matched <strong>1,162,138 / 1,162,138</strong> rows identically.</p>
+        <ul>
+          <li><strong><code>prpl-jq</code> (local):</strong> 43.41 s, 134.9 MB/s, 2.08 MB peak RSS.</li>
+          <li><strong><code>jq 1.7</code> (host):</strong> 51.97 s, 112.7 MB/s, 3.84 MB peak RSS.</li>
+          <li><strong><code>prpl-jq</code> (2-node TCP, 1 GiB slice):</strong> 7.50 s, 136.5 MB/s, 1.84 MB RSS.</li>
+        </ul>
+        <p>Reproduce with <code>benchmarks/jq_1gb/download_public_dataset.sh</code> (<a href="benchmarks/gharchive_report.json">raw JSON</a>).</p>
       </div>
       <div class="callout callout-win">
         <span class="eyebrow">04 · Where PRPL Wins</span>
@@ -1722,6 +1728,10 @@ def build_site(out_dir: Path) -> None:
     if grep_report_src.is_file():
         (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
         shutil.copy2(grep_report_src, out_dir / "benchmarks" / "grep_report.json")
+    gh_report_src = ROOT / "benchmarks" / "jq_1gb" / "results" / "gharchive_report.json"
+    if gh_report_src.is_file():
+        (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(gh_report_src, out_dir / "benchmarks" / "gharchive_report.json")
     bench_body, bench_toc = build_benchmarks_html()
     (out_dir / "benchmarks.html").write_text(
         page_shell(

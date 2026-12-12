@@ -127,6 +127,10 @@ impl Vm<'_> {
         });
         let term = if let Some(raw) = virtual_content {
             self.feed_virtual_lines(raw)
+        } else if path == Some(Path::new("-")) {
+            let stdin = std::io::stdin();
+            let lock = stdin.lock();
+            self.feed_reader_lines(BufReader::with_capacity(65_536, lock))
         } else if let Some(p) = path
             && let Ok(file) = std::fs::File::open(p)
         {

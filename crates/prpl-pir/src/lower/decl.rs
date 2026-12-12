@@ -384,6 +384,7 @@ fn extract_fn_decorators(
                     | "gpu"
                     | "allow_mutation"
                     | "allow_unsafe"
+                    | "mutate_skip"
                     | "ignore_metric"
                     | "doc"
                     | "pack"

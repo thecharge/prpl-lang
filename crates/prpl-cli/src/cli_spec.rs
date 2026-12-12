@@ -73,6 +73,12 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
         group: CommandGroup::Develop,
     },
     CliCommandSpec {
+        name: "dap",
+        usage: "prpl dap",
+        summary: "Start stdio Debug Adapter Protocol (DAP) debugger",
+        group: CommandGroup::Develop,
+    },
+    CliCommandSpec {
         name: "learn",
         usage: "prpl learn [topic]",
         summary: "Interactive PRPL quick lessons with verified snippets",

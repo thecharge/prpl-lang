@@ -144,6 +144,36 @@ async function activate(context) {
   const serverPath = resolveServerPath(cfg.get("serverPath", "prpl"));
   const level = cfg.get("level", 2);
 
+  context.subscriptions.push(
+    vscode.debug.registerDebugAdapterDescriptorFactory("prpl", {
+      createDebugAdapterDescriptor() {
+        const latestCfg = vscode.workspace.getConfiguration("prpl");
+        const bin = resolveServerPath(latestCfg.get("serverPath", "prpl"));
+        return new vscode.DebugAdapterExecutable(bin, ["dap"]);
+      },
+    }),
+    vscode.debug.registerDebugConfigurationProvider("prpl", {
+      resolveDebugConfiguration(_folder, config) {
+        if (!config.type && !config.request && !config.name) {
+          const editor = vscode.window.activeTextEditor;
+          if (editor && editor.document.languageId === "prpl") {
+            config.type = "prpl";
+            config.name = "Debug PRPL File";
+            config.request = "launch";
+            config.program = "${file}";
+            config.args = [];
+          }
+        }
+        if (!config.program) {
+          return vscode.window
+            .showInformationMessage("Cannot find a PRPL program to debug.")
+            .then(() => undefined);
+        }
+        return config;
+      },
+    })
+  );
+
   conn = new PrplLspConnection(serverPath, level, output, (method, params) => {
     if (method === "textDocument/publishDiagnostics" && params?.uri) {
       const uri = vscode.Uri.parse(params.uri);

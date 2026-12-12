@@ -204,7 +204,9 @@ fn collect_code_files(
                         .and_then(|n| n.to_str())
                         .unwrap_or("")
                         .to_owned();
-                    out.push((base, f_src, parsed.program, false));
+                    let is_entry =
+                        Path::new(file).file_name().and_then(|n| n.to_str()) == Some(base.as_str());
+                    out.push((base, f_src, parsed.program, is_entry));
                 }
             }
         }

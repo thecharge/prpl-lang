@@ -2,7 +2,235 @@ static prpl_vrec_t *g_prpl_http_mocks = NULL;
 static prpl_vrec_t *g_prpl_http_downs = NULL;
 static int g_prpl_snap_seq = 0;
 
+static const char *prpl_http_status_reason(int64_t code) {
+    switch (code) {
+        case 200: return "OK";
+        case 201: return "Created";
+        case 204: return "No Content";
+        case 400: return "Bad Request";
+        case 401: return "Unauthorized";
+        case 403: return "Forbidden";
+        case 404: return "Not Found";
+        case 405: return "Method Not Allowed";
+        case 500: return "Internal Server Error";
+        default: return "OK";
+    }
+}
+
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+static bool prpl_http_send_all(int fd, const char *buf, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t n = send(fd, buf + sent, len - sent, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (n == 0) return false;
+        sent += (size_t)n;
+    }
+    return true;
+}
+
+static prpl_val_t pv_std_http_serve(const char *addr, prpl_val_t handler, int64_t max_requests) {
+    if (handler.tag != PV_FN || !handler.as.cl.fn) {
+        return pv_err("HttpError", "http.serve requires a handler function");
+    }
+    const char *colon = strrchr(addr, ':');
+    if (!colon || colon == addr || !colon[1]) {
+        return pv_err("HttpError", "http.serve address must be host:port");
+    }
+    char host[256];
+    size_t hlen = (size_t)(colon - addr);
+    if (hlen >= sizeof(host)) return pv_err("HttpError", "host too long");
+    memcpy(host, addr, hlen);
+    host[hlen] = '\0';
+
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
+    struct addrinfo *res = NULL;
+    if (getaddrinfo(host, colon + 1, &hints, &res) != 0 || !res) {
+        return pv_err("HttpError", "failed to resolve bind address");
+    }
+    int srv = -1;
+    for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
+        int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (s < 0) continue;
+        int one = 1;
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        if (bind(s, ai->ai_addr, ai->ai_addrlen) == 0 && listen(s, 64) == 0) {
+            srv = s;
+            break;
+        }
+        close(s);
+    }
+    freeaddrinfo(res);
+    if (srv < 0) return pv_err("HttpError", "failed to bind/listen on address");
+
+    int64_t served = 0;
+    while (max_requests <= 0 || served < max_requests) {
+        int cfd = accept(srv, NULL, NULL);
+        if (cfd < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        struct timeval tv; tv.tv_sec = 5; tv.tv_usec = 0;
+        setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+        size_t cap = 8192u, len = 0u;
+        char *buf = (char *)malloc(cap);
+        if (!buf) { close(cfd); break; }
+        size_t hdr_end = 0u;
+        size_t content_len = 0u;
+        bool got_hdr = false;
+        while (len < 1048576u) {
+            if (len + 1024u >= cap) {
+                size_t ncap = cap * 2u;
+                if (ncap > 1048576u + 16384u) ncap = 1048576u + 16384u;
+                char *nb = (char *)realloc(buf, ncap);
+                if (!nb) break;
+                buf = nb; cap = ncap;
+            }
+            ssize_t n = recv(cfd, buf + len, cap - len - 1u, 0);
+            if (n <= 0) break;
+            len += (size_t)n;
+            buf[len] = '\0';
+            if (!got_hdr) {
+                char *sep = strstr(buf, "\r\n\r\n");
+                if (sep) {
+                    got_hdr = true;
+                    hdr_end = (size_t)(sep - buf) + 4u;
+                    const char *cl = buf;
+                    while (cl < sep) {
+                        const char *eol = strstr(cl, "\r\n");
+                        if (!eol || eol > sep) eol = sep;
+                        if ((size_t)(eol - cl) >= 15u &&
+                            strncasecmp(cl, "content-length:", 15u) == 0) {
+                            const char *v = cl + 15u;
+                            while (v < eol && (*v == ' ' || *v == '\t')) v++;
+                            long parsed = strtol(v, NULL, 10);
+                            if (parsed > 0 && parsed <= 1048576L) content_len = (size_t)parsed;
+                        }
+                        cl = (eol < sep) ? (eol + 2u) : sep;
+                    }
+                }
+            }
+            if (got_hdr && len >= hdr_end + content_len) break;
+        }
+        if (!got_hdr) {
+            free(buf);
+            close(cfd);
+            continue;
+        }
+
+        char method[32] = "GET";
+        char target[2048] = "/";
+        const char *fl_end = strstr(buf, "\r\n");
+        if (fl_end) {
+            const char *sp1 = memchr(buf, ' ', (size_t)(fl_end - buf));
+            if (sp1) {
+                size_t mlen = (size_t)(sp1 - buf);
+                if (mlen >= sizeof(method)) mlen = sizeof(method) - 1u;
+                memcpy(method, buf, mlen); method[mlen] = '\0';
+                const char *tstart = sp1 + 1u;
+                const char *sp2 = memchr(tstart, ' ', (size_t)(fl_end - tstart));
+                size_t tlen = sp2 ? (size_t)(sp2 - tstart) : (size_t)(fl_end - tstart);
+                if (tlen >= sizeof(target)) tlen = sizeof(target) - 1u;
+                memcpy(target, tstart, tlen); target[tlen] = '\0';
+            }
+        }
+        char *qmark = strchr(target, '?');
+        const char *path_str = target;
+        const char *query_str = "";
+        if (qmark) { *qmark = '\0'; query_str = qmark + 1; }
+
+        prpl_val_t hdrs = pv_rec_new();
+        if (fl_end) {
+            const char *cur = fl_end + 2u;
+            const char *hend = buf + hdr_end - 4u;
+            while (cur < hend) {
+                const char *eol = strstr(cur, "\r\n");
+                if (!eol || eol > hend) eol = hend;
+                const char *col = memchr(cur, ':', (size_t)(eol - cur));
+                if (col && col > cur) {
+                    size_t klen = (size_t)(col - cur);
+                    char *kbuf = (char *)prpl_rt_alloc(klen + 1u);
+                    for (size_t i = 0; i < klen; ++i) {
+                        char ch = cur[i];
+                        kbuf[i] = (ch >= 'A' && ch <= 'Z') ? (char)(ch + 32) : ch;
+                    }
+                    kbuf[klen] = '\0';
+                    const char *vs = col + 1u;
+                    while (vs < eol && (*vs == ' ' || *vs == '\t')) vs++;
+                    size_t vlen = (size_t)(eol - vs);
+                    char *vbuf = (char *)prpl_rt_alloc(vlen + 1u);
+                    memcpy(vbuf, vs, vlen); vbuf[vlen] = '\0';
+                    pv_rec_set_mut(hdrs.as.rec, kbuf, pv_text(vbuf));
+                }
+                cur = (eol < hend) ? (eol + 2u) : hend;
+            }
+        }
+
+        size_t blen = (len > hdr_end) ? (len - hdr_end) : 0u;
+        if (content_len > 0u && blen > content_len) blen = content_len;
+        char *bstr = (char *)prpl_rt_alloc(blen + 1u);
+        if (blen > 0u) memcpy(bstr, buf + hdr_end, blen);
+        bstr[blen] = '\0';
+        free(buf);
+
+        prpl_val_t req = pv_rec_new();
+        pv_rec_set_mut(req.as.rec, "method", pv_text(prpl_rt_strdup(method)));
+        pv_rec_set_mut(req.as.rec, "path", pv_text(prpl_rt_strdup(path_str)));
+        pv_rec_set_mut(req.as.rec, "query", pv_text(prpl_rt_strdup(query_str)));
+        pv_rec_set_mut(req.as.rec, "body", pv_text(bstr));
+        pv_rec_set_mut(req.as.rec, "headers", hdrs);
+
+        prpl_val_t resp = pv_call_val(handler, 1, &req);
+        int64_t status = 200;
+        const char *ctype = "application/json";
+        const char *rbody = "";
+        if (resp.tag == PV_REC && resp.as.rec) {
+            prpl_val_t sv = pv_rec_get_field(resp, "status");
+            if (sv.tag == PV_INT) status = sv.as.i;
+            prpl_val_t cv = pv_rec_get_field(resp, "content_type");
+            if (cv.tag == PV_TEXT && cv.as.s && cv.as.s[0]) ctype = cv.as.s;
+            prpl_val_t bv = pv_rec_get_field(resp, "body");
+            if (bv.tag != PV_NULL) rbody = pv_to_str(bv);
+        } else {
+            ctype = "text/plain; charset=utf-8";
+            rbody = pv_to_str(resp);
+        }
+        size_t rblen = strlen(rbody);
+        char head[512];
+        int hwritten = snprintf(
+            head, sizeof(head),
+            "HTTP/1.1 %" PRId64 " %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
+            status, prpl_http_status_reason(status), ctype, rblen);
+        if (hwritten > 0 && (size_t)hwritten < sizeof(head)) {
+            prpl_http_send_all(cfd, head, (size_t)hwritten);
+            if (rblen > 0u) prpl_http_send_all(cfd, rbody, rblen);
+        }
+        close(cfd);
+        served++;
+    }
+    close(srv);
+    return pv_int(served);
+}
+#endif
+
 static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *argv) {
+    if (strcmp(method, "serve") == 0 && argc >= 2) {
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+        int64_t max_req = (argc >= 3 && argv[2].tag == PV_INT) ? argv[2].as.i : 0;
+        return pv_std_http_serve(pv_to_str(argv[0]), argv[1], max_req);
+#else
+        return pv_err("HttpError", "http.serve is unavailable on this target");
+#endif
+    }
     if (strcmp(method, "get") == 0 && argc >= 1) {
         const char *url = pv_to_str(argv[0]);
         if (g_prpl_http_downs) {

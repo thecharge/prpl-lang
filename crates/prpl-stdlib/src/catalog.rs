@@ -433,6 +433,11 @@ const HTTP_MEMBERS: &[StdMemberSpec] = &[
         "http.request(opts: record): Response or HttpError",
         "Send a custom HTTP request.",
     ),
+    std_m(
+        "serve",
+        "http.serve(addr: text, handler: fn(req: record): record, max_requests?: int): int or HttpError",
+        "Start a synchronous POSIX HTTP/1.1 server on addr and dispatch each request to handler.",
+    ),
     std_m("HttpError", "HttpError", "HTTP request error type."),
     std_m("Response", "Response", "HTTP response record type."),
 ];

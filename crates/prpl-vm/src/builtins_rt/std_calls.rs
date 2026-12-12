@@ -204,6 +204,34 @@ impl Vm<'_> {
                 }
                 Ok(Some(Value::Null))
             }
+            ("board", "len") => {
+                let n = match args.first() {
+                    Some(Value::BoardHandle(id)) => self.boards.get(*id).map_or(0, MvccBoard::len),
+                    _ => 0,
+                };
+                Ok(Some(Value::Int(i64::try_from(n).unwrap_or(0))))
+            }
+            ("board", "keys") => {
+                let keys = match args.first() {
+                    Some(Value::BoardHandle(id)) => {
+                        self.boards.get(*id).map_or_else(Vec::new, |b| {
+                            b.keys().into_iter().map(Value::Text).collect()
+                        })
+                    }
+                    _ => Vec::new(),
+                };
+                Ok(Some(Value::List(keys)))
+            }
+            ("board", "delete") => {
+                let removed = match (args.first(), args.get(1)) {
+                    (Some(Value::BoardHandle(id)), Some(k)) => self
+                        .boards
+                        .get_mut(*id)
+                        .is_some_and(|b| b.delete(&show_value(k))),
+                    _ => false,
+                };
+                Ok(Some(Value::Bool(removed)))
+            }
             _ => Ok(None),
         }
     }
@@ -217,6 +245,7 @@ impl Vm<'_> {
     ) -> Result<Option<Value>, Control> {
         match (module, func) {
             ("http", "get") => self.eval_http_get(args, line).map(Some),
+            ("http", "serve") => self.eval_http_serve(args, line).map(Some),
             ("testing", "mock") => {
                 let url = show_value(args.first().unwrap_or(&Value::Void));
                 let body = show_value(args.get(1).unwrap_or(&Value::Void));
@@ -317,6 +346,81 @@ impl Vm<'_> {
         rec.insert("body".to_owned(), Value::Text("ok".to_owned()));
         rec.insert("url".to_owned(), Value::Text(url));
         Ok(Value::Record(rec))
+    }
+
+    fn eval_http_serve(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
+        if self.cfg.forbid_io {
+            let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
+            return Err(Control::Fault(VmFault::new(
+                "F007",
+                line,
+                format!(
+                    "E043: the unit test \"{tname}\" opens a network server (http.serve). Mark it @integration or @e2e."
+                ),
+            )));
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = args;
+            return Ok(Value::Err {
+                kind: "HttpError".to_owned(),
+                message: "http.serve is unavailable in browser WASM".to_owned(),
+                fields: BTreeMap::new(),
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use std::io::Write;
+            use std::net::TcpListener;
+
+            let addr = show_value(args.first().unwrap_or(&Value::Void));
+            let Some(handler) = args.get(1).cloned() else {
+                return Ok(Value::Err {
+                    kind: "HttpError".to_owned(),
+                    message: "http.serve requires (addr, handler)".to_owned(),
+                    fields: BTreeMap::new(),
+                });
+            };
+            let max_requests = args.get(2).map_or(0_i64, |v| as_i64(Some(v)));
+            let listener = match TcpListener::bind(&addr) {
+                Ok(l) => l,
+                Err(e) => {
+                    return Ok(Value::Err {
+                        kind: "HttpError".to_owned(),
+                        message: format!("bind {addr} failed: {e}"),
+                        fields: BTreeMap::new(),
+                    });
+                }
+            };
+            let mut served: i64 = 0;
+            while max_requests <= 0 || served < max_requests {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(s) => s,
+                    Err(e) => {
+                        return Ok(Value::Err {
+                            kind: "HttpError".to_owned(),
+                            message: format!("accept failed: {e}"),
+                            fields: BTreeMap::new(),
+                        });
+                    }
+                };
+                let Some(req) = parse_http_request(&stream) else {
+                    continue;
+                };
+                let resp = self.invoke_value(handler.clone(), vec![req], line)?;
+                let (status, content_type, resp_body) = extract_http_response(resp);
+                let reason = http_status_reason(status);
+                let head = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    resp_body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(resp_body.as_bytes());
+                let _ = stream.flush();
+                served += 1;
+            }
+            Ok(Value::Int(served))
+        }
     }
 
     fn eval_testing_tempdir(&mut self, line: usize) -> Result<Value, Control> {
@@ -723,5 +827,88 @@ fn json_val_to_vm(jv: serde_json::Value) -> Value {
             }
             Value::Record(rec)
         }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn parse_http_request(stream: &std::net::TcpStream) -> Option<Value> {
+    use std::io::{BufRead, BufReader, Read};
+    let mut reader = BufReader::new(stream.try_clone().ok()?);
+    let mut req_line = String::new();
+    if reader.read_line(&mut req_line).unwrap_or(0) == 0 {
+        return None;
+    }
+    let mut parts = req_line.split_whitespace();
+    let method = parts.next().unwrap_or("GET").to_owned();
+    let target = parts.next().unwrap_or("/").to_owned();
+    let (path, query) = match target.split_once('?') {
+        Some((p, q)) => (p.to_owned(), q.to_owned()),
+        None => (target, String::new()),
+    };
+    let mut headers = IndexMap::new();
+    let mut content_len: usize = 0;
+    loop {
+        let mut hline = String::new();
+        if reader.read_line(&mut hline).unwrap_or(0) == 0 {
+            break;
+        }
+        let trimmed = hline.trim_end_matches(['\r', '\n']);
+        if trimmed.is_empty() {
+            break;
+        }
+        if let Some((k, v)) = trimmed.split_once(':') {
+            let lk = k.trim().to_ascii_lowercase();
+            let val = v.trim().to_owned();
+            if lk == "content-length" {
+                content_len = val.parse::<usize>().unwrap_or(0).min(1_048_576);
+            }
+            headers.insert(lk, Value::Text(val));
+        }
+    }
+    let mut body_bytes = vec![0u8; content_len];
+    if content_len > 0 {
+        let _ = reader.read_exact(&mut body_bytes);
+    }
+    let body = String::from_utf8_lossy(&body_bytes).into_owned();
+    let mut req = IndexMap::new();
+    req.insert("method".to_owned(), Value::Text(method));
+    req.insert("path".to_owned(), Value::Text(path));
+    req.insert("query".to_owned(), Value::Text(query));
+    req.insert("body".to_owned(), Value::Text(body));
+    req.insert("headers".to_owned(), Value::Record(headers));
+    Some(Value::Record(req))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn extract_http_response(resp: Value) -> (i64, String, String) {
+    match resp {
+        Value::Record(m) => {
+            let st = m.get("status").map_or(200, |v| as_i64(Some(v)));
+            let ct = m
+                .get("content_type")
+                .map_or_else(|| "application/json".to_owned(), show_value);
+            let bd = m.get("body").map_or_else(String::new, show_value);
+            (st, ct, bd)
+        }
+        other => (
+            200,
+            "text/plain; charset=utf-8".to_owned(),
+            show_value(&other),
+        ),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn http_status_reason(code: i64) -> &'static str {
+    match code {
+        201 => "Created",
+        204 => "No Content",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        500 => "Internal Server Error",
+        _ => "OK",
     }
 }

@@ -71,7 +71,28 @@ impl Vm<'_> {
                     self.walk_files(&path_str, &glob, hidden, no_ignore),
                 ))
             }
-            "is_stdin_pipe" | "is_stdout_tty" => Some(Value::Bool(false)),
+            "is_stdin_pipe" => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    use std::io::IsTerminal;
+                    Some(Value::Bool(!std::io::stdin().is_terminal()))
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    Some(Value::Bool(false))
+                }
+            }
+            "is_stdout_tty" => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    use std::io::IsTerminal;
+                    Some(Value::Bool(std::io::stdout().is_terminal()))
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    Some(Value::Bool(false))
+                }
+            }
             _ => None,
         }
     }

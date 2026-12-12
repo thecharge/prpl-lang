@@ -1,7 +1,10 @@
 //! Multi-file folder package & `use` dependency AST bundler (`Task 6.9`):
-//! flattens sibling `.prpl` files and transitive `[dependencies]` (path, workspace,
-//! `$PRPL_REGISTRY` MVS) into a single self-contained [`Program`] ready for PIR/C11 compilation.
+//! flattens sibling `.prpl` files and transitive `[dependencies]` (`path`, `workspace`,
+//! `git`, `[registries]`, and `$PRPL_REGISTRY` MVS) into a single self-contained [`Program`]
+//! ready for PIR/C11 compilation.
 
+use crate::fetch::{FetchOptions, fetch_dependency_with_options};
+use crate::manifest::{AuthEnvConfig, DetailedDep, load_manifest};
 use prpl_syntax::ast::{
     Block, ElseBranch, Expr, ForKind, IndexItem, Item, LambdaBody, OrAction, Pattern, Program,
     RecordFieldInit, Stmt, StrPart,
@@ -18,15 +21,29 @@ struct DepTarget {
     path: Option<PathBuf>,
     workspace: bool,
     version_req: Option<String>,
+    detailed: DetailedDep,
+}
+
+#[derive(Debug, Clone, Default)]
+struct PkgFetchConfig {
+    registries: BTreeMap<String, String>,
+    mirrors: BTreeMap<String, String>,
+    auth: BTreeMap<String, AuthEnvConfig>,
 }
 
 struct BundleCtx {
     mvs: BTreeMap<(String, u64), Version>,
     dir_prefix: BTreeMap<PathBuf, String>,
     dir_exports: BTreeMap<PathBuf, (BTreeSet<String>, BTreeSet<String>)>,
+    hydrated_deps: BTreeMap<(PathBuf, String), Option<PathBuf>>,
     emitted_items: Vec<Item>,
     next_id: usize,
     registry_dir: Option<PathBuf>,
+    cache_dir: PathBuf,
+    offline: bool,
+    root_registries: BTreeMap<String, String>,
+    root_mirrors: BTreeMap<String, String>,
+    root_auth: BTreeMap<String, AuthEnvConfig>,
 }
 
 /// Bundle sibling `.prpl` files and transitive `use` dependencies into one self-contained [`Program`].
@@ -45,13 +62,20 @@ pub fn bundle_package_program_with_registry(
     entry_file: Option<&Path>,
     registry_dir: Option<&Path>,
 ) -> Program {
+    let root_fetch_cfg = load_pkg_fetch_config(entry_dir);
     let mut ctx = BundleCtx {
         mvs: BTreeMap::new(),
         dir_prefix: BTreeMap::new(),
         dir_exports: BTreeMap::new(),
+        hydrated_deps: BTreeMap::new(),
         emitted_items: Vec::new(),
         next_id: 0,
         registry_dir: registry_dir.map(Path::to_path_buf),
+        cache_dir: resolve_cache_dir(entry_dir),
+        offline: is_offline_env(),
+        root_registries: root_fetch_cfg.registries.clone(),
+        root_mirrors: root_fetch_cfg.mirrors.clone(),
+        root_auth: root_fetch_cfg.auth.clone(),
     };
     let has_manifest = entry_dir.join("pkg.toml").is_file();
     if has_manifest {
@@ -67,14 +91,9 @@ pub fn bundle_package_program_with_registry(
             && !path.starts_with("std/")
         {
             let alias = path.rsplit('/').next().unwrap_or(path).to_owned();
-            if let Some(dir) = resolve_import_dir(
-                path,
-                entry_dir,
-                pkg_name.as_deref(),
-                &deps,
-                &ctx.mvs,
-                ctx.registry_dir.as_deref(),
-            ) {
+            if let Some(dir) =
+                ctx.resolve_import_dir(path, entry_dir, pkg_name.as_deref(), &deps, &root_fetch_cfg)
+            {
                 let (pfx, fns, globs) = ctx.load_module_dir(&dir);
                 alias_map.insert(alias, (pfx, fns, globs));
             }
@@ -129,6 +148,7 @@ impl BundleCtx {
 
         let pkg_name = read_pkg_name(dir);
         let deps = parse_pkg_deps(dir);
+        let fetch_cfg = load_pkg_fetch_config(dir);
         let mut raw_items = Vec::new();
         let mut uses = Vec::new();
         for f in collect_pkg_prpl_files(dir, false) {
@@ -151,14 +171,9 @@ impl BundleCtx {
         let mut child_aliases = BTreeMap::new();
         for u in uses {
             let alias = u.rsplit('/').next().unwrap_or(&u).to_owned();
-            if let Some(tdir) = resolve_import_dir(
-                &u,
-                dir,
-                pkg_name.as_deref(),
-                &deps,
-                &self.mvs,
-                self.registry_dir.as_deref(),
-            ) {
+            if let Some(tdir) =
+                self.resolve_import_dir(&u, dir, pkg_name.as_deref(), &deps, &fetch_cfg)
+            {
                 let loaded = self.load_module_dir(&tdir);
                 child_aliases.insert(alias, loaded);
             }
@@ -441,6 +456,38 @@ fn read_pkg_name(dir: &Path) -> Option<String> {
         .map(ToOwned::to_owned)
 }
 
+fn str_field(table: &toml::map::Map<String, toml::Value>, key: &str) -> Option<String> {
+    table
+        .get(key)
+        .and_then(toml::Value::as_str)
+        .map(ToOwned::to_owned)
+}
+
+fn load_pkg_fetch_config(dir: &Path) -> PkgFetchConfig {
+    let Ok(manifest) = load_manifest(dir) else {
+        return PkgFetchConfig::default();
+    };
+    PkgFetchConfig {
+        registries: manifest.registries,
+        mirrors: manifest.mirrors,
+        auth: manifest.auth,
+    }
+}
+
+fn resolve_cache_dir(base_dir: &Path) -> PathBuf {
+    std::env::var("PRPL_CACHE_DIR")
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| base_dir.join(".prpl-cache"), PathBuf::from)
+}
+
+fn is_offline_env() -> bool {
+    std::env::var("PRPL_OFFLINE")
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
 fn parse_pkg_deps(dir: &Path) -> BTreeMap<String, DepTarget> {
     let mut out = BTreeMap::new();
     let Ok(raw) = fs::read_to_string(dir.join("pkg.toml")) else {
@@ -458,22 +505,33 @@ fn parse_pkg_deps(dir: &Path) -> BTreeMap<String, DepTarget> {
             path: None,
             workspace: false,
             version_req: None,
+            detailed: DetailedDep::default(),
         };
         if let Some(s) = spec.as_str() {
             target.version_req = Some(s.to_owned());
+            target.detailed.version = Some(s.to_owned());
         } else if let Some(t) = spec.as_table() {
             if let Some(p) = t.get("package").and_then(toml::Value::as_str) {
                 p.clone_into(&mut target.pkg_name);
             }
             if let Some(p) = t.get("path").and_then(toml::Value::as_str) {
                 target.path = Some(dir.join(p));
+                target.detailed.path = Some(p.to_owned());
             }
             if let Some(w) = t.get("workspace").and_then(toml::Value::as_bool) {
                 target.workspace = w;
             }
             if let Some(v) = t.get("version").and_then(toml::Value::as_str) {
                 target.version_req = Some(v.to_owned());
+                target.detailed.version = Some(v.to_owned());
             }
+            target.detailed.registry = str_field(t, "registry");
+            target.detailed.git = str_field(t, "git");
+            target.detailed.branch = str_field(t, "branch");
+            target.detailed.tag = str_field(t, "tag");
+            target.detailed.rev = str_field(t, "rev");
+            target.detailed.release = str_field(t, "release");
+            target.detailed.subdir = str_field(t, "subdir");
         }
         out.insert(alias.clone(), target);
     }
@@ -514,76 +572,160 @@ fn parse_loose_semver(s: &str) -> Option<Version> {
     }
 }
 
-fn resolve_import_dir(
-    use_path: &str,
-    cur_dir: &Path,
-    cur_pkg_name: Option<&str>,
-    deps: &BTreeMap<String, DepTarget>,
-    mvs: &BTreeMap<(String, u64), Version>,
-    reg_override: Option<&Path>,
-) -> Option<PathBuf> {
-    if let Some((first, rest)) = use_path.split_once('/') {
-        if cur_pkg_name == Some(first) {
-            let sub = cur_dir.join(rest);
-            if sub.is_dir() {
-                return Some(sub);
+impl BundleCtx {
+    fn resolve_import_dir(
+        &mut self,
+        use_path: &str,
+        cur_dir: &Path,
+        cur_pkg_name: Option<&str>,
+        deps: &BTreeMap<String, DepTarget>,
+        fetch_cfg: &PkgFetchConfig,
+    ) -> Option<PathBuf> {
+        if let Some((first, rest)) = use_path.split_once('/') {
+            if cur_pkg_name == Some(first) {
+                let sub = cur_dir.join(rest);
+                if sub.is_dir() {
+                    return Some(sub);
+                }
+            }
+            if let Some(dep) = deps.get(first)
+                && let Some(base) = self.resolve_dep_dir(first, dep, cur_dir, fetch_cfg)
+            {
+                let sub = base.join(rest);
+                if sub.is_dir() {
+                    return Some(sub);
+                }
             }
         }
-        if let Some(dep) = deps.get(first)
-            && let Some(base) = resolve_dep_dir(dep, cur_dir, mvs, reg_override)
+        if let Some(dep) = deps.get(use_path) {
+            return self.resolve_dep_dir(use_path, dep, cur_dir, fetch_cfg);
+        }
+        let local = cur_dir.join(use_path);
+        local.is_dir().then_some(local)
+    }
+
+    fn resolve_dep_dir(
+        &mut self,
+        alias: &str,
+        dep: &DepTarget,
+        cur_dir: &Path,
+        fetch_cfg: &PkgFetchConfig,
+    ) -> Option<PathBuf> {
+        if let Some(p) = &dep.path {
+            return Some(p.clone());
+        }
+        if dep.workspace {
+            return find_workspace_member(cur_dir, &dep.pkg_name);
+        }
+        let registries = self.effective_registries(fetch_cfg);
+        if should_fetch_dep(dep, &registries) {
+            let cache_key = (cur_dir.to_path_buf(), alias.to_owned());
+            if let Some(cached) = self.hydrated_deps.get(&cache_key) {
+                if cached.is_some() {
+                    return cached.clone();
+                }
+            } else {
+                let hydrated = self.hydrate_remote_dep(dep, cur_dir, &registries, fetch_cfg);
+                self.hydrated_deps.insert(cache_key, hydrated.clone());
+                if hydrated.is_some() {
+                    return hydrated;
+                }
+            }
+        }
+        self.resolve_legacy_registry_dir(dep)
+    }
+
+    fn effective_registries(&self, fetch_cfg: &PkgFetchConfig) -> BTreeMap<String, String> {
+        let mut regs = self.root_registries.clone();
+        regs.extend(fetch_cfg.registries.clone());
+        regs
+    }
+
+    fn hydrate_remote_dep(
+        &self,
+        dep: &DepTarget,
+        cur_dir: &Path,
+        registries: &BTreeMap<String, String>,
+        fetch_cfg: &PkgFetchConfig,
+    ) -> Option<PathBuf> {
+        let mut spec = dep.detailed.clone();
+        if spec.git.is_none()
+            && let Some(vreq) = &spec.version
+            && !vreq.contains('/')
+            && !vreq.contains('\\')
+            && !vreq.contains("..")
+            && let Some(min_ver) = parse_loose_semver(vreq)
         {
-            let sub = base.join(rest);
-            if sub.is_dir() {
-                return Some(sub);
+            let chosen = self
+                .mvs
+                .get(&(dep.pkg_name.clone(), min_ver.major))
+                .cloned()
+                .unwrap_or(min_ver);
+            spec.version = Some(chosen.to_string());
+        }
+        let mut mirrors = self.root_mirrors.clone();
+        mirrors.extend(fetch_cfg.mirrors.clone());
+        let mut auth = self.root_auth.clone();
+        auth.extend(fetch_cfg.auth.clone());
+        let opts = FetchOptions {
+            offline: self.offline,
+            mirrors,
+            auth,
+        };
+        fetch_dependency_with_options(
+            &dep.pkg_name,
+            &spec,
+            cur_dir,
+            registries,
+            &self.cache_dir,
+            &opts,
+        )
+        .ok()
+        .map(|fetched| fetched.root_dir)
+    }
+
+    fn resolve_legacy_registry_dir(&self, dep: &DepTarget) -> Option<PathBuf> {
+        let reg_root = self
+            .registry_dir
+            .clone()
+            .or_else(|| std::env::var("PRPL_REGISTRY").ok().map(PathBuf::from));
+        if let Some(vreq) = &dep.version_req
+            && let Some(min_ver) = parse_loose_semver(vreq)
+            && let Some(reg_root) = reg_root
+        {
+            let chosen = self
+                .mvs
+                .get(&(dep.pkg_name.clone(), min_ver.major))
+                .cloned()
+                .unwrap_or(min_ver);
+            let pkg_reg = reg_root.join(&dep.pkg_name);
+            if let Ok(entries) = fs::read_dir(&pkg_reg) {
+                let mut candidates: Vec<(Version, PathBuf)> = entries
+                    .flatten()
+                    .filter_map(|e| {
+                        let v = Version::parse(&e.file_name().to_string_lossy()).ok()?;
+                        (v.major == chosen.major && v >= chosen).then_some((v, e.path()))
+                    })
+                    .collect();
+                candidates.sort_by(|a, b| a.0.cmp(&b.0));
+                if let Some((_, dir)) = candidates.first() {
+                    return Some(dir.clone());
+                }
             }
         }
+        None
     }
-    if let Some(dep) = deps.get(use_path) {
-        return resolve_dep_dir(dep, cur_dir, mvs, reg_override);
-    }
-    let local = cur_dir.join(use_path);
-    local.is_dir().then_some(local)
 }
 
-fn resolve_dep_dir(
-    dep: &DepTarget,
-    cur_dir: &Path,
-    mvs: &BTreeMap<(String, u64), Version>,
-    reg_override: Option<&Path>,
-) -> Option<PathBuf> {
-    if let Some(p) = &dep.path {
-        return Some(p.clone());
+fn should_fetch_dep(dep: &DepTarget, registries: &BTreeMap<String, String>) -> bool {
+    if dep.detailed.git.is_some() {
+        return true;
     }
-    if dep.workspace {
-        return find_workspace_member(cur_dir, &dep.pkg_name);
+    if dep.detailed.version.is_some() {
+        let reg_name = dep.detailed.registry.as_deref().unwrap_or("default");
+        return registries.contains_key(reg_name);
     }
-    let reg_root = reg_override
-        .map(Path::to_path_buf)
-        .or_else(|| std::env::var("PRPL_REGISTRY").ok().map(PathBuf::from));
-    if let Some(vreq) = &dep.version_req
-        && let Some(min_ver) = parse_loose_semver(vreq)
-        && let Some(reg_root) = reg_root
-    {
-        let chosen = mvs
-            .get(&(dep.pkg_name.clone(), min_ver.major))
-            .cloned()
-            .unwrap_or(min_ver);
-        let pkg_reg = reg_root.join(&dep.pkg_name);
-        if let Ok(entries) = fs::read_dir(&pkg_reg) {
-            let mut candidates: Vec<(Version, PathBuf)> = entries
-                .flatten()
-                .filter_map(|e| {
-                    let v = Version::parse(&e.file_name().to_string_lossy()).ok()?;
-                    (v.major == chosen.major && v >= chosen).then_some((v, e.path()))
-                })
-                .collect();
-            candidates.sort_by(|a, b| a.0.cmp(&b.0));
-            if let Some((_, dir)) = candidates.first() {
-                return Some(dir.clone());
-            }
-        }
-    }
-    None
+    false
 }
 
 fn find_workspace_member(start_dir: &Path, target_name: &str) -> Option<PathBuf> {

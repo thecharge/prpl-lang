@@ -230,6 +230,8 @@ fn split_decls_and_tests(program: &Program) -> (Vec<Item>, Vec<TestDecl>) {
         match item {
             Item::TestDecl(t) => tests.push(t.clone()),
             Item::FnDecl(f) if f.name == "main" => {}
+            Item::Export { item: inner, .. } if matches!(inner.as_ref(), Item::FnDecl(f) if f.name == "main") =>
+                {}
             other => decls.push(other.clone()),
         }
     }

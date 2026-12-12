@@ -326,6 +326,39 @@ impl<T: Clone> MvccBoard<T> {
         self.snapshots.insert(self.version, next);
         self.version
     }
+
+    /// Delete `key` from the board as a new MVCC version, returning whether it existed.
+    pub fn delete(&mut self, key: &str) -> bool {
+        let mut next = self
+            .snapshots
+            .get(&self.version)
+            .cloned()
+            .unwrap_or_default();
+        let existed = next.remove(key).is_some();
+        if existed {
+            self.version += 1;
+            self.snapshots.insert(self.version, next);
+        }
+        existed
+    }
+
+    /// Return all keys currently present at the latest snapshot version.
+    pub fn keys(&self) -> Vec<String> {
+        self.snapshots
+            .get(&self.version)
+            .map(|m| m.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Return the number of entries at the latest snapshot version.
+    pub fn len(&self) -> usize {
+        self.snapshots.get(&self.version).map_or(0, BTreeMap::len)
+    }
+
+    /// True when the latest snapshot has zero entries.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 /// Return the byte multiplier for a PRPL memory-size unit (`B`, `KB`, `MB`, `GB`, `TB`,

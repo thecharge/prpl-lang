@@ -617,6 +617,10 @@ static prpl_val_t pv_method(prpl_val_t recv, const char *method, int argc, const
             pv_rec_spread_mut(out.as.rec, argv[0]);
             return out;
         }
+        prpl_val_t fn_field = pv_rec_get_field(recv, method);
+        if (fn_field.tag == PV_FN && fn_field.as.cl.fn) {
+            return pv_call_val(fn_field, argc, argv);
+        }
     }
     return pv_null();
 }

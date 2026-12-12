@@ -186,7 +186,10 @@ impl LowerCtx<'_> {
             IsTarget::Named { path, bindings } => {
                 let mut names = Vec::new();
                 for pat in bindings {
-                    collect_pattern_names(pat, &mut names);
+                    match pat {
+                        Pattern::Ident(n) => names.push(n.clone()),
+                        other => collect_pattern_names(other, &mut names),
+                    }
                 }
                 PirIsTarget::Named {
                     path: path.clone(),

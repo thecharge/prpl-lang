@@ -513,7 +513,19 @@ pub(super) fn is_known_c11_builtin(name: &str) -> bool {
 
 const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ("queue", &["ring", "push", "pop", "items", "len"]),
-    ("board", &["open", "put", "get", "get_or_make"]),
+    (
+        "board",
+        &[
+            "open",
+            "put",
+            "set",
+            "get",
+            "get_or_make",
+            "len",
+            "keys",
+            "delete",
+        ],
+    ),
     (
         "bits",
         &[
@@ -529,7 +541,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "wrap_mul",
         ],
     ),
-    ("http", &["get"]),
+    ("http", &["get", "serve"]),
     ("db", &["query", "query_with"]),
     (
         "testing",

@@ -51,6 +51,7 @@ fn main() -> ExitCode {
         "profile" => commands_pkg_ops::cmd_profile(&args[1..]),
         "completions" => commands_pkg_ops::cmd_completions(&args[1..]),
         "lsp" => commands_dev::cmd_lsp(),
+        "dap" => commands_dev::cmd_dap(),
         "repl" => commands_dev::cmd_repl(),
         "resume" => commands_dev::cmd_resume(&args[1..]),
         "sig" => commands_dev::cmd_sig(&args[1..]),

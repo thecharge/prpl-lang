@@ -197,7 +197,7 @@ def main() -> None:
         },
         {
             "id": "prpl_jq",
-            "name": "prpl-jq (Query-Capable 20/20 jq Clone)",
+            "name": "prpl-jq (Query-Capable 40/40 jq Clone)",
             "default_file": "main.prpl",
             "default_level": 3,
             "files": {
@@ -208,6 +208,16 @@ def main() -> None:
                     "{\"service\":\"payments\",\"level\":\"error\",\"latency_ms\":810,\"meta\":{\"region\":\"eu\"},\"tags\":[1,2,3,4]}\n"
                     "{\"service\":\"ledger\",\"level\":\"info\",\"latency_ms\":18,\"meta\":{\"region\":\"us\"},\"tags\":[7]}\n"
                 ),
+            },
+        },
+        {
+            "id": "http_api_service",
+            "name": "HTTP/1.1 JSON API Service (std/http + std/log)",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": {
+                "pkg.toml": read_opt(ex_dir / "http_api_service" / "pkg.toml"),
+                "main.prpl": read_opt(ex_dir / "http_api_service" / "main.prpl"),
             },
         },
         {

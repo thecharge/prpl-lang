@@ -5,11 +5,15 @@
 
 use prpl_pkg::{
     Capabilities, FetchOptions, FetchedDep, FetchedSource, LOCKFILE_VERSION, LockedPackage,
-    LockedRoot, LockedSource, Lockfile, MemoryContract, diff_lockfiles, fetch_dependency,
-    fetch_dependency_with_options, hash_tree_sha256, load_manifest, verify_frozen_lockfile,
+    LockedRoot, LockedSource, Lockfile, MemoryContract, bundle_package_program, diff_lockfiles,
+    fetch_dependency, fetch_dependency_with_options, hash_tree_sha256, load_manifest,
+    verify_frozen_lockfile,
 };
+use prpl_syntax::ast::{Expr, Item, Stmt};
+use prpl_syntax::parse;
 use prpl_test_support::{GitRepoFixture, ManifestBuilder, ProgramFixture, TempWorkspace};
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -233,4 +237,156 @@ fn verify_upstream_upgrade(
         )]
     );
     assert!(verify_frozen_lockfile(&lock_v2, &lock_v2, &updated_trees, "prpl.lock").is_empty());
+}
+
+#[test]
+fn bundle_auto_hydrates_git_dependency_and_exports_functions() {
+    let vecmath_repo = GitRepoFixture::init_package(
+        "vecmath",
+        "1.0.0",
+        "v1.0.0",
+        "export fn dot2(a: int, b: int): int { return a * b }\n",
+    );
+
+    let app_ws = TempWorkspace::new("bundle_git_hydration_e2e");
+    app_ws.write_manifest(&ManifestBuilder::new("app", "1.0.0").dep_git(
+        "vecmath",
+        &vecmath_repo.file_url(),
+        "tag",
+        "v1.0.0",
+    ));
+    let main_src = "use \"vecmath\"\n\nfn main(): int {\n    return vecmath.dot2(6, 7)\n}\n";
+    let entry_path = app_ws.write_prpl("main.prpl", main_src);
+
+    let cache_dir = app_ws.path().join(".prpl-cache");
+    assert!(
+        !cache_dir.exists(),
+        "cache directory must not be pre-populated before bundling"
+    );
+
+    let parsed = parse(main_src, "main.prpl");
+    assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
+
+    let bundled = bundle_package_program(&parsed.program, app_ws.path(), Some(&entry_path));
+
+    // Verify `.prpl-cache` was auto-populated with the hydrated git checkout.
+    assert!(
+        cache_dir.is_dir(),
+        "expected bundle_package_program to auto-create .prpl-cache"
+    );
+    let has_git_checkout = fs::read_dir(&cache_dir)
+        .expect("read .prpl-cache")
+        .flatten()
+        .any(|entry| {
+            let name = entry.file_name().to_string_lossy().to_string();
+            name.starts_with("git_vecmath_") && entry.path().join("main.prpl").is_file()
+        });
+    assert!(
+        has_git_checkout,
+        "expected hydrated git_vecmath_* checkout inside {}",
+        cache_dir.display()
+    );
+
+    // Verify `vecmath`'s exported `dot2` function is emitted into the bundled Program.
+    let dot2_fn = bundled
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::FnDecl(fd) if fd.name.ends_with("dot2") => Some(fd),
+            _ => None,
+        })
+        .expect("expected bundled Program to contain hydrated dot2 FnDecl");
+    assert_eq!(dot2_fn.params.len(), 2);
+
+    // Verify `main` now calls the rewritten bundled `dot2` identifier directly.
+    let main_fn = bundled
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::FnDecl(fd) if fd.name == "main" => Some(fd),
+            _ => None,
+        })
+        .expect("expected bundled Program to contain main FnDecl");
+    let rewritten_callee = main_fn.body.stmts.iter().find_map(|stmt| match stmt {
+        Stmt::Return {
+            value: Some(Expr::Call { callee, args, .. }),
+            ..
+        } if args.len() == 2 => match callee.as_ref() {
+            Expr::Ident { name, .. } => Some(name.clone()),
+            _ => None,
+        },
+        _ => None,
+    });
+    assert_eq!(
+        rewritten_callee.as_deref(),
+        Some(dot2_fn.name.as_str()),
+        "expected vecmath.dot2(6, 7) to be rewritten to call {}",
+        dot2_fn.name
+    );
+}
+
+#[test]
+fn bundle_auto_hydrates_registry_dep_and_degrades_cleanly_on_missing_git() {
+    // 1. Registry dependency declared via `[registries]` (and rewritten via `[mirrors]`).
+    let reg_ws = TempWorkspace::new("bundle_registry_root");
+    let pkg_root = reg_ws.path().join("scaler/1.2.0");
+    fs::create_dir_all(&pkg_root).expect("create local registry package dir");
+    fs::write(
+        pkg_root.join("pkg.toml"),
+        ManifestBuilder::new("scaler", "1.2.0").build_toml(),
+    )
+    .expect("write registry pkg.toml");
+    fs::write(
+        pkg_root.join("main.prpl"),
+        "export fn scale(x: int): int { return x * 10 }\n",
+    )
+    .expect("write registry main.prpl");
+
+    let app_ws = TempWorkspace::new("bundle_registry_app");
+    let manifest_toml = ManifestBuilder::new("app", "1.0.0")
+        .raw_section("[dependencies]\nscaler = { version = \"1.2.0\", registry = \"corp\" }")
+        .raw_section("[registries]\ncorp = \"https://registry.invalid/prpl\"")
+        .raw_section(&format!(
+            "[mirrors]\n\"https://registry.invalid/prpl\" = \"{}\"",
+            reg_ws.path().display()
+        ))
+        .build_toml();
+    app_ws.write_file("pkg.toml", &manifest_toml);
+    let src = "use \"scaler\"\n\nfn main(): int {\n    return scaler.scale(4)\n}\n";
+    let entry_path = app_ws.write_prpl("main.prpl", src);
+
+    let parsed = parse(src, "main.prpl");
+    assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
+    let bundled = bundle_package_program(&parsed.program, app_ws.path(), Some(&entry_path));
+    assert!(
+        bundled
+            .items
+            .iter()
+            .any(|it| matches!(it, Item::FnDecl(fd) if fd.name.ends_with("scale"))),
+        "expected mirrored [registries] dependency function `scale` in bundled Program"
+    );
+
+    // 2. Unreachable git repository degrades cleanly without panicking.
+    let broken_ws = TempWorkspace::new("bundle_unreachable_git");
+    broken_ws.write_manifest(&ManifestBuilder::new("broken", "1.0.0").dep_git(
+        "ghost",
+        "file:///nonexistent/prpl_missing_git_repo",
+        "tag",
+        "v1.0.0",
+    ));
+    let broken_src = "use \"ghost\"\n\nfn main(): int {\n    return 0\n}\n";
+    let broken_entry = broken_ws.write_prpl("main.prpl", broken_src);
+    let broken_parsed = parse(broken_src, "main.prpl");
+    let broken_bundled = bundle_package_program(
+        &broken_parsed.program,
+        broken_ws.path(),
+        Some(&broken_entry),
+    );
+    assert!(
+        broken_bundled
+            .items
+            .iter()
+            .any(|it| matches!(it, Item::FnDecl(fd) if fd.name == "main")),
+        "expected graceful degradation preserving main FnDecl on unreachable git dep"
+    );
 }

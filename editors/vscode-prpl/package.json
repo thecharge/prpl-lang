@@ -15,11 +15,14 @@
   },
   "categories": [
     "Programming Languages",
+    "Debuggers",
     "Linters",
     "Formatters"
   ],
   "activationEvents": [
-    "onLanguage:prpl"
+    "onLanguage:prpl",
+    "onDebugInitialConfigurations",
+    "onDebugResolve:prpl"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -62,6 +65,59 @@
           "description": "PRPL progressive verification level (1 = beginner, 2 = typed production, 3 = strict systems/embedded/distributed)."
         }
       }
-    }
+    },
+    "debuggers": [
+      {
+        "type": "prpl",
+        "label": "PRPL Debug",
+        "languages": [
+          "prpl"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to the .prpl program to debug.",
+                "default": "${file}"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Optional command-line arguments passed to the PRPL program.",
+                "default": []
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "prpl",
+            "request": "launch",
+            "name": "Debug PRPL File",
+            "program": "${file}",
+            "args": []
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "PRPL: Launch current file",
+            "description": "Debug the active PRPL file using `prpl dap`",
+            "body": {
+              "type": "prpl",
+              "request": "launch",
+              "name": "Debug PRPL File",
+              "program": "^\"\\${file}\"",
+              "args": []
+            }
+          }
+        ]
+      }
+    ]
   }
 }

@@ -512,19 +512,24 @@ static bool pv_file_lines_step(void *raw_frame, prpl_val_t *out) {
 static prpl_val_t pv_builtin_read_lines(int argc, const prpl_val_t *argv) {
     if (argc < 1) return pv_err("IoError", "missing file path");
     const char *path = pv_to_str(argv[0]);
-    FILE *fp = fopen(path, "rb");
+    bool is_stdin = (strcmp(path, "-") == 0);
+    FILE *fp = is_stdin ? stdin : fopen(path, "rb");
     if (!fp) return pv_err("IoError", "cannot read file");
     prpl_fs_node_t *node = (prpl_fs_node_t *)calloc(1, sizeof(prpl_fs_node_t));
-    if (!node) { fclose(fp); return pv_err("IoError", "out of memory"); }
+    if (!node) { if (!is_stdin) fclose(fp); return pv_err("IoError", "out of memory"); }
     size_t lcap = 65536u;
     node->buf1 = (char *)malloc(lcap);
-    node->buf2 = (char *)malloc(65536u);
-    if (!node->buf1 || !node->buf2) {
-        free(node->buf1); free(node->buf2); free(node); fclose(fp);
+    node->buf2 = is_stdin ? NULL : (char *)malloc(65536u);
+    if (!node->buf1 || (!is_stdin && !node->buf2)) {
+        free(node->buf1); free(node->buf2); free(node);
+        if (!is_stdin) fclose(fp);
         return pv_err("IoError", "out of memory");
     }
-    setvbuf(fp, node->buf2, _IOFBF, 65536u);
+    if (!is_stdin && node->buf2) {
+        setvbuf(fp, node->buf2, _IOFBF, 65536u);
+    }
     node->fp = fp;
+    node->is_stdin = is_stdin;
     node->next = g_prpl_fs_nodes;
     g_prpl_fs_nodes = node;
     prpl_file_lines_frame_t *fr = (prpl_file_lines_frame_t *)prpl_rt_alloc(sizeof(prpl_file_lines_frame_t));

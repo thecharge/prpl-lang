@@ -3,7 +3,7 @@
 
 use crate::commands_core::{find_flag_value, find_positional, print_diags};
 use prpl_backend_cranelift::ReplSession;
-use prpl_lsp::run_stdio_server;
+use prpl_lsp::{run_dap_stdio_server, run_stdio_server};
 use prpl_pkg::{
     ApiSurface, BumpKind, Manifest, PackageMeta, ValidationContext, branch_matches,
     diff_api_surface, extract_api_surface, hash_tree_sha256, load_manifest, load_package,
@@ -21,6 +21,16 @@ pub(crate) fn cmd_lsp() -> u8 {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("LSP error: {e}");
+            4
+        }
+    }
+}
+
+pub(crate) fn cmd_dap() -> u8 {
+    match run_dap_stdio_server() {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("DAP error: {e}");
             4
         }
     }

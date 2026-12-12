@@ -382,9 +382,26 @@ pub mod json {
     pub fn parse_json(input: &str) -> Result<serde_json::Value, String> {
         serde_json::from_str(input).map_err(|e| e.to_string())
     }
+    fn sort_value(value: &serde_json::Value) -> serde_json::Value {
+        match value {
+            serde_json::Value::Array(items) => {
+                serde_json::Value::Array(items.iter().map(sort_value).collect())
+            }
+            serde_json::Value::Object(map) => {
+                let mut pairs: Vec<(&String, &serde_json::Value)> = map.iter().collect();
+                pairs.sort_by_key(|(a, _)| *a);
+                let mut out = serde_json::Map::with_capacity(pairs.len());
+                for (k, v) in pairs {
+                    out.insert(k.clone(), sort_value(v));
+                }
+                serde_json::Value::Object(out)
+            }
+            other => other.clone(),
+        }
+    }
     /// Format `serde_json::Value` canonically (keys sorted deterministically).
     pub fn format_json(value: &serde_json::Value) -> String {
-        serde_json::to_string(value).unwrap_or_else(|_| "null".to_owned())
+        serde_json::to_string(&sort_value(value)).unwrap_or_else(|_| "null".to_owned())
     }
 }
 

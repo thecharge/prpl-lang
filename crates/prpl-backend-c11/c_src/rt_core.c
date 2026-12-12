@@ -164,6 +164,7 @@ static void prpl_rt_free_page(prpl_tree_pg_t *pg) {
 #if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
 typedef struct prpl_fs_node {
     FILE *fp;
+    bool is_stdin;
     char *buf1;
     char *buf2;
     struct prpl_fs_node *next;
@@ -173,7 +174,10 @@ static prpl_fs_node_t *g_prpl_fs_nodes = NULL;
 
 static void prpl_fs_node_close(prpl_fs_node_t *node) {
     if (!node) return;
-    if (node->fp) { fclose(node->fp); node->fp = NULL; }
+    if (node->fp) {
+        if (!node->is_stdin) fclose(node->fp);
+        node->fp = NULL;
+    }
     if (node->buf1) { free(node->buf1); node->buf1 = NULL; }
     if (node->buf2) { free(node->buf2); node->buf2 = NULL; }
 }

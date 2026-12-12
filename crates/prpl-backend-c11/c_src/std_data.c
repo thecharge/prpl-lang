@@ -413,6 +413,29 @@ static prpl_val_t pv_std_board(const char *method, int argc, const prpl_val_t *a
         pv_rec_set_mut(b->table, k, made);
         return made;
     }
+    if (strcmp(method, "len") == 0) {
+        return pv_int(b->table->len);
+    }
+    if (strcmp(method, "keys") == 0) {
+        prpl_val_t out = pv_list_new();
+        for (int64_t i = 0; i < b->table->len; ++i) {
+            pv_list_push_mut(out.as.list, pv_text(b->table->entries[i].key));
+        }
+        return out;
+    }
+    if (strcmp(method, "delete") == 0 && argc >= 2) {
+        const char *k = pv_to_str(argv[1]);
+        for (int64_t i = 0; i < b->table->len; ++i) {
+            if (strcmp(b->table->entries[i].key, k) == 0) {
+                for (int64_t j = i; j + 1 < b->table->len; ++j) {
+                    b->table->entries[j] = b->table->entries[j + 1];
+                }
+                b->table->len--;
+                return pv_bool(true);
+            }
+        }
+        return pv_bool(false);
+    }
     return pv_null();
 }
 
