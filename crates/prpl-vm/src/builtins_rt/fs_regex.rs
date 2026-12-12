@@ -295,9 +295,15 @@ fn walk_dir_rec(
         if ignores.iter().any(|ig| simple_glob_match(ig, name)) {
             continue;
         }
-        if path.is_dir() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
+        if ft.is_dir() {
             walk_dir_rec(root, &path, root_label, glob, include_hidden, ignores, out);
-        } else if path.is_file() {
+        } else if ft.is_file() {
             if !glob.is_empty() && !simple_glob_match(glob, name) {
                 continue;
             }

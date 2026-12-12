@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import base64
 import html
+import json
 import re
 import shutil
 import sys
@@ -752,9 +753,10 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
     overview = [
         ("Overview", "index.html"),
         ("Quick Start & Install", "README.html"),
-        ("1 GB Benchmark & OTel", "benchmarks.html"),
+        ("Benchmarks & OTel", "benchmarks.html"),
         ("Syntax Reference", "PRPL-Syntax.html"),
-        ("20 Runnable Examples", "examples/README.html"),
+        ("Language Comparison", "guides/language-comparison.html"),
+        ("Runnable Examples", "examples/README.html"),
     ]
 
     lang_items: list[tuple[str, str]] = [("Language Book Index", "language/index.html")]
@@ -876,6 +878,9 @@ def page_shell(
         scripts.append(f'<script src="{prefix}{s}" defer></script>')
     script_block = "\n  ".join(scripts)
 
+    ver_m = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M)
+    prpl_ver = ver_m.group(1) if ver_m else "1.0.0-alpha.1"
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -888,12 +893,13 @@ def page_shell(
 </head>
 <body data-prefix="{prefix}">
   <header class="top">
-    <a class="brand-link" href="{prefix}index.html">PRPL v1.0 DOCS</a>
+    <a class="brand-link" href="{prefix}index.html">PRPL v{html.escape(prpl_ver)}</a>
     <nav>
       <a href="{prefix}README.html">Quick Start</a>
       <a href="{prefix}language/index.html">Language Book</a>
       <a href="{prefix}guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="{prefix}benchmarks.html">1 GB Benchmarks</a>
+      <a href="{prefix}benchmarks.html">Benchmarks</a>
+      <a href="{prefix}guides/language-comparison.html">Comparison</a>
       <a href="{prefix}internals/index.html">Internals</a>
       <a class="cta" href="{prefix}ide/index.html">Launch Browser IDE ↗</a>
     </nav>
@@ -906,6 +912,7 @@ def page_shell(
       {crumbs}
 {body_html}
       {pager_html}
+      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v{html.escape(prpl_ver)} by Radoslav Sandov · MIT License</footer>
     </main>
     {toc_html}
   </div>
@@ -917,13 +924,13 @@ def page_shell(
 
 def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     body = """\
-    <h1>1.00 GiB Streaming JSON Benchmark &amp; OTel Trace Explorer</h1>
-    <p>Every metric, memory watermark, and OpenTelemetry span below loads live from the real captured artifact <code>benchmarks/benchmark_report.json</code> produced by running <code>benchmarks/jq_1gb/run_benchmark.py</code> under strict Docker <code>--memory=14m --memory-swap=14m</code> cgroups.</p>
-    <p id="bench-status" class="otel-meta-header">Loading real benchmark_report.json…</p>
+    <h1>1.00 GiB Streaming JSON &amp; prpl-grep Benchmarks</h1>
+    <p>Every metric below loads live from <code>benchmarks/benchmark_report.json</code>. We ran <code>benchmarks/jq_1gb/run_benchmark.py</code> inside strict Docker 14 MB memory limits.</p>
+    <p id="bench-status" class="otel-meta-header">Loading benchmark_report.json…</p>
     <div id="bench-kpis" class="bench-kpis"></div>
 
     <h2 id="head-to-head">1. Head-to-Head Peak RSS &amp; Throughput (14 MB Cap)</h2>
-    <p>DOM-slurping <code>jq -s</code> is killed by the Linux OOM killer (exit 137) in 350 ms under a 14 MB cap. Compiled PRPL streams the full 1.00 GiB file at 366+ MB/s while staying at 1.28 MB peak RSS.</p>
+    <p>Linux kills <code>jq -s</code> with OOM (exit 137) in 350 ms under a 14 MB cap. Compiled PRPL streams 1.00 GiB at 366+ MB/s and 1.28 MB RSS.</p>
     <div class="bench-panel">
       <h3>Peak Resident Memory (RSS) vs. 14.0 MB Hard Cap</h3>
       <div id="chart-rss"></div>
@@ -934,7 +941,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     </div>
 
     <h2 id="watermark-timeline">2. Scrubbable Memory Watermark Timeline (0 → 1,024 MB)</h2>
-    <p>Drag the scrubber or press Play to step across all 33 real captured memory checkpoints from 0 MB to 1,024 MB. Scoped O(1) arena resets keep resident memory flat well below 14 MB.</p>
+    <p>Drag the slider or click Play to inspect all 33 real memory checkpoints. Scoped arena resets keep resident memory flat below 14 MB.</p>
     <div class="bench-panel">
       <div id="chart-timeline"></div>
       <div class="timeline-controls">
@@ -945,7 +952,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     </div>
 
     <h2 id="distributed-otel">3. 2-Container @stage Topology &amp; OpenTelemetry Span Waterfall</h2>
-    <p>In distributed mode, Container 1 streams 256 KiB chunks with W3C <code>traceparent</code> headers over TCP to Container 2 (both capped at 14 MB). Click any span below to inspect its exact captured OTLP attributes.</p>
+    <p>Container 1 streams 256 KiB chunks with W3C <code>traceparent</code> headers over TCP to Container 2. Click any span below to inspect its captured OTLP fields.</p>
     <div class="bench-panel">
       <div id="otel-meta-header" class="otel-meta-header"></div>
       <div id="chart-topology"></div>
@@ -1004,37 +1011,39 @@ def build_site(out_dir: Path) -> None:
     # 1. Plain-English Home page
     home_body = """\
     <section class="hero">
-      <h1>PRPL v1.0 — Readable Like Python. Fast Like C. Zero Garbage Collection.</h1>
-      <p>PRPL is a compiled programming language that checks types, physical units, memory limits, and security taint before your program ever runs. No hidden GC pauses, one standalone binary, and every code snippet in this portal executes in CI.</p>
+      <h1>PRPL v1.0.0-alpha.1 — Readable Like Python. Fast Like C. Zero GC.</h1>
+      <p>Radoslav Sandov created PRPL under the MIT license. The compiler checks types, physical units, memory caps, and secrets before execution.</p>
+      <p>Compiled user binaries ship as static zero-dependency musl executables. Every code snippet on this portal passes automated tests.</p>
       <div class="hero-actions">
         <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
         <a class="btn-secondary" href="language/01-hello-and-install.html">Read the Language Book</a>
-        <a class="btn-secondary" href="benchmarks.html">Explore 1 GB / 14 MB Benchmark</a>
+        <a class="btn-secondary" href="benchmarks.html">Explore Benchmarks &amp; OTel</a>
+        <a class="btn-secondary" href="guides/language-comparison.html">Honest Language Comparison</a>
       </div>
     </section>
     <div class="mermaid-wrap"><div class="mermaid">flowchart LR
-      Src["PRPL Source (.prpl)"] --> Check["prpl check / fmt / lsp"]
+      Src["PRPL Source (.prpl)"] --> Check["prpl check / fmt / spell / lsp"]
       Check --> VM["prpl run --vm (Tier-0 VM)"]
-      Check --> Native["prpl build (ISO C11 / WASM / GPU / Embedded)"]
+      Check --> Native["prpl build (C11 / Cross-OS / GPU / MCU)"]
       Check --> Prove["prpl prove (Vendored Z3 SMT)"]
       Check --> Wasm["Browser WASM-JIT IDE"]
     </div></div>
     <div class="cards">
       <a class="card" href="ide/index.html">
         <h3>Browser WASM-JIT IDE</h3>
-        <p>Zero-install Monaco editor with live Rust WASM LSP, Tier-0 VM, WebAssembly.compile JIT, Prove button, and live OTel Spans.</p>
+        <p>Zero-install Monaco editor with live Rust WASM LSP, Tier-0 VM, WebAssembly JIT, Prove, and OTel Spans.</p>
       </a>
       <a class="card" href="benchmarks.html">
-        <h3>1 GB / 14 MB Benchmark &amp; OTel</h3>
-        <p>Live SVG charts, scrubbable memory timeline, and clickable 2-container Jaeger-style OTel waterfall driven by real captured data.</p>
+        <h3>1 GB jq &amp; prpl-grep Benchmarks</h3>
+        <p>Live SVG charts, scrubbable memory timeline, and clickable distributed OTel waterfalls from real captured runs.</p>
       </a>
       <a class="card" href="language/01-hello-and-install.html">
         <h3>11-Chapter Language Book</h3>
-        <p>Step-by-step guide from Hello World to raw strings, unified slices, schemas, mem.limit(14&lt;MB&gt;), streams, units, and formal proofs.</p>
+        <p>Step-by-step guide covering syntax, slices, schemas, 14 MB memory caps, streams, physical units, and Z3 proofs.</p>
       </a>
-      <a class="card" href="guides/cli-reference.html">
-        <h3>Capability &amp; CLI Guides</h3>
-        <p>Complete reference for all 24 CLI commands, cluster.toml memory backends, OpenTelemetry, @stage checkpoints, packaging, and glossary.</p>
+      <a class="card" href="guides/targets-and-os.html">
+        <h3>Cross-OS, GPU &amp; Embedded MCUs</h3>
+        <p>Compile for Linux, macOS, Windows, BSD, SPIR-V/PTX/WGSL GPUs, and RP2040, STM32, ESP32, and WCH chips.</p>
       </a>
     </div>"""
     (out_dir / "index.html").write_text(
@@ -1116,9 +1125,32 @@ def build_site(out_dir: Path) -> None:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ex_file, dst)
 
-    # 5. Copy canonical docs/kb.json
+    # 5. Copy canonical docs/kb.json, LICENSE, llms.txt, and emit complete site-wide search index
+    if (ROOT / "LICENSE").is_file():
+        shutil.copy2(ROOT / "LICENSE", out_dir / "LICENSE")
+    if (ROOT / "docs" / "llms.txt").is_file():
+        shutil.copy2(ROOT / "docs" / "llms.txt", out_dir / "llms.txt")
     (out_dir / "docs").mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "docs" / "kb.json", out_dir / "docs" / "kb.json")
+    search_index = []
+    tag_re = re.compile(r"<[^>]+>")
+    for html_page in sorted(out_dir.rglob("*.html")):
+        if "ide" in html_page.parts or "vendor" in html_page.parts:
+            continue
+        rel_href = html_page.relative_to(out_dir).as_posix()
+        raw_html = html_page.read_text(encoding="utf-8")
+        tm = re.search(r"<title>([^<]+)</title>", raw_html)
+        ptitle = html.unescape(tm.group(1)).replace(" — PRPL Docs", "") if tm else rel_href
+        main_m = re.search(r"<main[^>]*>(.*?)</main>", raw_html, re.S)
+        body_part = main_m.group(1) if main_m else raw_html
+        body_part = re.sub(r'<div class="breadcrumbs">.*?</div>', "", body_part, flags=re.S)
+        body_part = re.sub(r"<footer[^>]*>.*?</footer>", "", body_part, flags=re.S)
+        snippet = tag_re.sub(" ", body_part)
+        snippet = re.sub(r"\s+", " ", html.unescape(snippet)).strip()[:24000]
+        search_index.append({"title": ptitle, "href": rel_href, "text": snippet})
+    (out_dir / "assets" / "search_index.json").write_text(
+        json.dumps(search_index, indent=2) + "\n", encoding="utf-8"
+    )
 
     # 6. Copy client-side Real Rust-WASM + Monaco Web IDE (including prpl-worker.js!)
     ide_dst = out_dir / "ide"

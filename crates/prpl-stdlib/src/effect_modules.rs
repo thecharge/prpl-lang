@@ -110,10 +110,10 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
     },
     StdModuleSpec {
         path: "std/regex",
-        effectful: false,
-        capability: None,
+        effectful: true,
+        capability: Some("fs:read"),
         targets: TargetSupport::HOSTED,
-        taint: TaintRole::Neutral,
+        taint: TaintRole::Source,
     },
     // 10 Effectful / Runtime modules (Task 5.3)
     StdModuleSpec {

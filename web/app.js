@@ -104,9 +104,15 @@ function renderOtelSpans(spans) {
   meta.textContent = `trace_id=${traceId} | ${list.length} span(s) | total ${(totalSpanNs / 1e6).toFixed(3)} ms`;
   box.appendChild(meta);
 
-  for (const s of list) {
+  const inspector = document.createElement("pre");
+  inspector.className = "otel-inspector";
+  const showDetail = (sp) => {
+    inspector.textContent = JSON.stringify(sp, null, 2);
+  };
+
+  list.forEach((s, idx) => {
     const row = document.createElement("div");
-    row.className = "otel-row";
+    row.className = idx === 0 ? "otel-row selected" : "otel-row";
 
     const nameEl = document.createElement("span");
     nameEl.textContent = String(s.name || "span");
@@ -131,8 +137,15 @@ function renderOtelSpans(spans) {
     rssEl.textContent = `${Number(s.rss_bytes || 0)} B`;
     row.appendChild(rssEl);
 
+    row.onclick = () => {
+      box.querySelectorAll(".otel-row.selected").forEach((el) => el.classList.remove("selected"));
+      row.classList.add("selected");
+      showDetail(s);
+    };
     box.appendChild(row);
-  }
+  });
+  showDetail(list[0]);
+  box.appendChild(inspector);
 }
 
 function isTestSnippet(snippet) {
@@ -472,7 +485,25 @@ function renderTabs() {
   for (const name of state.openTabs) {
     const div = document.createElement("div");
     div.className = name === state.activeFile ? "tab on" : "tab";
-    div.textContent = name;
+    const lbl = document.createElement("span");
+    lbl.textContent = name;
+    div.appendChild(lbl);
+    if (state.openTabs.length > 1) {
+      const closeBtn = document.createElement("span");
+      closeBtn.className = "tab-close";
+      closeBtn.textContent = "×";
+      closeBtn.title = `Close ${name}`;
+      closeBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        state.openTabs = state.openTabs.filter((t) => t !== name);
+        if (state.activeFile === name) {
+          openFile(state.openTabs[state.openTabs.length - 1]);
+        } else {
+          renderTabs();
+        }
+      };
+      div.appendChild(closeBtn);
+    }
     div.onclick = () => openFile(name);
     bar.appendChild(div);
   }
@@ -536,6 +567,13 @@ function loadProject(projId) {
   state.diagnostics.clear();
   $("#level").value = String(proj.default_level || 2);
   if (state.lsp) state.lsp.setLevel(proj.default_level || 2);
+  if (!state.nativeApi && proj.default_engine === "wasm_jit") {
+    $("#engine").value = "jit";
+    setPill("#wasm-status", "WASM-JIT Active", "jit");
+  } else if (!state.nativeApi) {
+    $("#engine").value = "vm";
+    setPill("#wasm-status", "Rust WASM Ready", "on");
+  }
   for (const name of Object.keys(state.files)) {
     if (name.endsWith(".prpl")) ensureModel(name);
   }
@@ -587,7 +625,12 @@ async function runCommand(cmd, extra = {}) {
           }
           renderFileTree();
         }
-        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        const cleanStderr = String(res.stderr || "")
+          .split("\n")
+          .filter((ln) => !(ln.trim().startsWith('{"trace_id":') && ln.trim().endsWith("}")))
+          .join("\n")
+          .trim();
+        const body = [res.stdout, cleanStderr].filter(Boolean).join("\n");
         const hdr = `$ prpl run --vm --level ${level} ${state.activeFile}  [native Docker | ${elapsedMs} ms | exit ${res.exit_code}]`;
         appendOutput(hdr, body || "(no output)", res.exit_code === 0 ? "" : "err");
         showPanel("output");
@@ -595,7 +638,12 @@ async function runCommand(cmd, extra = {}) {
       }
       if (cmd === "check") {
         const res = await postNativeApi("/api/check", basePayload);
-        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        const cleanStderr = String(res.stderr || "")
+          .split("\n")
+          .filter((ln) => !(ln.trim().startsWith('{"trace_id":') && ln.trim().endsWith("}")))
+          .join("\n")
+          .trim();
+        const body = [res.stdout, cleanStderr].filter(Boolean).join("\n");
         appendOutput(
           `$ prpl check --json ${state.activeFile}  [native Docker | exit ${res.exit_code}]`,
           body || "(no output)",
@@ -625,7 +673,12 @@ async function runCommand(cmd, extra = {}) {
           const model = state.models.get(fileUri(state.activeFile));
           if (model) model.setValue(res.patched);
         }
-        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        const cleanStderr = String(res.stderr || "")
+          .split("\n")
+          .filter((ln) => !(ln.trim().startsWith('{"trace_id":') && ln.trim().endsWith("}")))
+          .join("\n")
+          .trim();
+        const body = [res.stdout, cleanStderr].filter(Boolean).join("\n");
         appendOutput(
           `$ prpl fix ${state.activeFile}  [native Docker | exit ${res.exit_code}]`,
           body || "(no fixes needed)",
@@ -641,7 +694,12 @@ async function runCommand(cmd, extra = {}) {
           coverage: Boolean(extra.coverage),
         });
         const label = extra.coverage ? "test --coverage" : "test";
-        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        const cleanStderr = String(res.stderr || "")
+          .split("\n")
+          .filter((ln) => !(ln.trim().startsWith('{"trace_id":') && ln.trim().endsWith("}")))
+          .join("\n")
+          .trim();
+        const body = [res.stdout, cleanStderr].filter(Boolean).join("\n");
         appendOutput(
           `$ prpl ${label} ${state.activeFile}  [native Docker | exit ${res.exit_code}]`,
           body || "(no output)",
@@ -674,7 +732,12 @@ async function runCommand(cmd, extra = {}) {
         });
         $("#wat-view").textContent =
           res.wat || res.stderr || "No WAT generated (check compilation error in Output).";
-        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        const cleanStderr = String(res.stderr || "")
+          .split("\n")
+          .filter((ln) => !(ln.trim().startsWith('{"trace_id":') && ln.trim().endsWith("}")))
+          .join("\n")
+          .trim();
+        const body = [res.stdout, cleanStderr].filter(Boolean).join("\n");
         const hdr = `$ prpl run --backend wasm-lite ${state.activeFile}  [${res.wasmSize} bytes .wasm | compile ${res.compileMs} ms | exec ${res.elapsedMs} ms | exit ${res.exit_code}]`;
         appendOutput(hdr, body || "(no output)", res.exit_code === 0 ? "ok" : "err");
         showPanel("output");
@@ -699,7 +762,12 @@ async function runCommand(cmd, extra = {}) {
           }
           renderFileTree();
         }
-        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        const cleanStderr = String(res.stderr || "")
+          .split("\n")
+          .filter((ln) => !(ln.trim().startsWith('{"trace_id":') && ln.trim().endsWith("}")))
+          .join("\n")
+          .trim();
+        const body = [res.stdout, cleanStderr].filter(Boolean).join("\n");
         const hdr = `$ prpl run --vm --level ${level} ${state.activeFile}  [${res.steps} steps | ${res.peak_bytes} B peak | ${res.elapsedMs} ms | exit ${res.exit_code}]`;
         renderOtelSpans(res.otel_spans || []);
         appendOutput(hdr, body || "(no output)", res.exit_code === 0 ? "" : "err");
@@ -889,6 +957,36 @@ async function boot() {
         state.editor.layout();
       };
     }
+    const shareBtn = $("#share-btn");
+    if (shareBtn) {
+      shareBtn.onclick = async () => {
+        const src = state.files[state.activeFile] || "";
+        const bytes = new TextEncoder().encode(src);
+        let bin = "";
+        bytes.forEach((b) => { bin += String.fromCharCode(b); });
+        const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        const url = `${window.location.origin}${window.location.pathname}#code=${b64}`;
+        window.history.replaceState(null, "", `#code=${b64}`);
+        try {
+          await navigator.clipboard.writeText(url);
+          appendOutput("$ share", `Copied shareable URL (${url.length} chars) to clipboard.`, "ok");
+        } catch (_) {
+          appendOutput("$ share", `Updated address bar hash: ${url}`, "ok");
+        }
+      };
+    }
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        const mt = $("#more-tools");
+        if (mt && mt.open) mt.open = false;
+      }
+    });
+    document.addEventListener("click", (ev) => {
+      const mt = $("#more-tools");
+      if (mt && mt.open && !mt.contains(ev.target)) {
+        mt.open = false;
+      }
+    });
 
     const projSelect = $("#project");
     for (const p of state.projects) {
@@ -944,7 +1042,6 @@ async function boot() {
     loadProject(state.projects[0].id);
     applyUrlHash();
     window.addEventListener("hashchange", applyUrlHash);
-    await renderDocTab("book");
 
     // Expose hook ONLY on loopback / explicit E2E sessions (not production GitHub Pages)
     const host = window.location.hostname;
@@ -959,6 +1056,7 @@ async function boot() {
         sanitizeDomTree,
       };
     }
+    await renderDocTab("book");
   } catch (err) {
     setPill("#wasm-status", "WASM Error", "off");
     appendOutput("Initialization failed", String(err), "err");

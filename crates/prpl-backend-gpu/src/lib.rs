@@ -8,14 +8,14 @@
 //! - Flat-array `f32` elementwise binary kernels (`y[i] = y[i] (+|-|*) x[i]`)
 //!
 //! Unsupported `@gpu` bodies return explicit compile-time errors (zero silent fallbacks).
-//! Host-side `gpu.run` in `prpl-vm` and C11 executes a deterministic CPU fallback with
-//! host-visible staging buffers when no Vulkan/PTX hardware dispatch is attached.
+//! In v1.0.0-alpha.1, host-side `gpu.run` executes a deterministic CPU loop while
+//! `prpl build --backend gpu` emits validated AOT SPIR-V, PTX, and WGSL shaders.
 
 pub mod ptx;
 pub mod spirv;
 pub mod wgsl;
 
-pub use ptx::emit_ptx;
+pub use ptx::{emit_ptx, emit_ptx_entry};
 pub use spirv::{emit_spirv_bytes, emit_spirv_words, validate_spirv_words};
 pub use wgsl::emit_wgsl;
 
@@ -44,12 +44,12 @@ impl BackendAdapter for GpuBackend {
     fn emit(&self, module: &PirModule) -> Result<String, String> {
         pir_verify(module)?;
         let kernels = extract_gpu_kernels(module)?;
-        let mut combined = String::new();
+        let mut combined = String::from(".version 8.0\n.target sm_80\n.address_size 64\n\n");
         for (idx, kernel) in kernels.iter().enumerate() {
             if idx > 0 {
                 combined.push('\n');
             }
-            combined.push_str(&emit_ptx(kernel)?);
+            emit_ptx_entry(&mut combined, kernel)?;
         }
         Ok(combined)
     }

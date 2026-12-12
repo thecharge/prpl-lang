@@ -277,9 +277,13 @@ impl ClifLowerer<'_, '_> {
             self.builder.ins().jump(merge_blk, &[]);
         }
 
+        if then_ret && else_ret {
+            self.builder.seal_block(merge_blk);
+            return Ok(true);
+        }
         self.builder.switch_to_block(merge_blk);
         self.builder.seal_block(merge_blk);
-        Ok(then_ret && else_ret)
+        Ok(false)
     }
 
     fn lower_for_range(

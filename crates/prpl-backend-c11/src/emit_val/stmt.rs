@@ -439,25 +439,17 @@ impl ValEmitter<'_> {
         let snap = self.fresh("rsnap");
         let amark = self.fresh("amark");
         let _ = writeln!(out, "{pad}int64_t {hi} = ({ev}).as.i;");
+        if release_temp {
+            let _ = writeln!(
+                out,
+                "{pad}int64_t {snap} = g_prpl_mem ? g_prpl_mem->used : 0;"
+            );
+            let _ = writeln!(out, "{pad}prpl_arena_mark_t {amark} = prpl_arena_save();");
+        }
         let _ = writeln!(
             out,
             "{pad}for (int64_t {iv} = ({sv}).as.i; {iv} < {hi}; ++{iv}) {{"
         );
-        if release_temp {
-            let _ = writeln!(
-                out,
-                "{pad}    int64_t {snap} = g_prpl_mem ? g_prpl_mem->used : 0;"
-            );
-            let _ = writeln!(
-                out,
-                "{pad}    prpl_arena_mark_t {amark} = prpl_arena_save();"
-            );
-        }
-        let _ = writeln!(out, "{pad}    prpl_val_t prpl_v_{var} = pv_int({iv});");
-        let _ = writeln!(out, "{pad}    (void)prpl_v_{var};");
-        self.push_scope_var(var);
-        self.emit_block(out, body, indent + 1, in_fn);
-        self.local_vars.pop();
         if release_temp {
             let _ = writeln!(out, "{pad}    prpl_arena_rewind({amark});");
             let _ = writeln!(
@@ -465,7 +457,19 @@ impl ValEmitter<'_> {
                 "{pad}    if (g_prpl_mem && g_prpl_mem->used > {snap}) pv_mem_release(g_prpl_mem->used - {snap});"
             );
         }
+        let _ = writeln!(out, "{pad}    prpl_val_t prpl_v_{var} = pv_int({iv});");
+        let _ = writeln!(out, "{pad}    (void)prpl_v_{var};");
+        self.push_scope_var(var);
+        self.emit_block(out, body, indent + 1, in_fn);
+        self.local_vars.pop();
         let _ = writeln!(out, "{pad}}}");
+        if release_temp {
+            let _ = writeln!(out, "{pad}prpl_arena_rewind({amark});");
+            let _ = writeln!(
+                out,
+                "{pad}if (g_prpl_mem && g_prpl_mem->used > {snap}) pv_mem_release(g_prpl_mem->used - {snap});"
+            );
+        }
     }
 
     fn emit_cap_for(
@@ -548,6 +552,50 @@ impl ValEmitter<'_> {
         let _ = writeln!(out, "{pad}}}");
     }
 
+    fn emit_for_each_list(
+        &mut self,
+        out: &mut String,
+        ctx: BlockCtx<'_>,
+        col: &str,
+        pat_names: &[String],
+        body: &[PirStmt],
+        release_temp: bool,
+    ) {
+        let BlockCtx { pad, indent, in_fn } = ctx;
+        let iv = self.fresh("i");
+        let lmark = self.fresh("lmark");
+        if release_temp {
+            let _ = writeln!(
+                out,
+                "{pad}    prpl_arena_mark_t {lmark} = prpl_arena_save();"
+            );
+        }
+        let _ = writeln!(
+            out,
+            "{pad}    for (int64_t {iv} = 0; {iv} < {col}.as.list->len; ++{iv}) {{"
+        );
+        if release_temp {
+            let _ = writeln!(out, "{pad}        prpl_arena_rewind({lmark});");
+        }
+        self.local_vars.push(BTreeSet::new());
+        if let Some(first) = pat_names.first() {
+            let _ = writeln!(
+                out,
+                "{pad}        prpl_val_t prpl_v_{first} = {col}.as.list->items[{iv}];"
+            );
+            let _ = writeln!(out, "{pad}        (void)prpl_v_{first};");
+            if let Some(s) = self.local_vars.last_mut() {
+                s.insert(first.clone());
+            }
+        }
+        self.emit_block(out, body, indent + 2, in_fn);
+        self.local_vars.pop();
+        let _ = writeln!(out, "{pad}    }}");
+        if release_temp {
+            let _ = writeln!(out, "{pad}    prpl_arena_rewind({lmark});");
+        }
+    }
+
     fn emit_for_each(
         &mut self,
         out: &mut String,
@@ -559,36 +607,10 @@ impl ValEmitter<'_> {
         let BlockCtx { pad, indent, in_fn } = ctx;
         let it_v = self.emit_expr(out, iter, pad);
         let col = self.fresh("col");
-        let iv = self.fresh("i");
         let release_temp = !body_retains_loop_alloc(self.module, body);
-        let lmark = self.fresh("lmark");
         let _ = writeln!(out, "{pad}prpl_val_t {col} = {it_v};");
-        let _ = writeln!(
-            out,
-            "{pad}if ({col}.tag == PV_LIST && {col}.as.list) for (int64_t {iv} = 0; {iv} < {col}.as.list->len; ++{iv}) {{"
-        );
-        if release_temp {
-            let _ = writeln!(
-                out,
-                "{pad}    prpl_arena_mark_t {lmark} = prpl_arena_save();"
-            );
-        }
-        self.local_vars.push(BTreeSet::new());
-        if let Some(first) = pat_names.first() {
-            let _ = writeln!(
-                out,
-                "{pad}    prpl_val_t prpl_v_{first} = {col}.as.list->items[{iv}];"
-            );
-            let _ = writeln!(out, "{pad}    (void)prpl_v_{first};");
-            if let Some(s) = self.local_vars.last_mut() {
-                s.insert(first.clone());
-            }
-        }
-        self.emit_block(out, body, indent + 1, in_fn);
-        self.local_vars.pop();
-        if release_temp {
-            let _ = writeln!(out, "{pad}    prpl_arena_rewind({lmark});");
-        }
+        let _ = writeln!(out, "{pad}if ({col}.tag == PV_LIST && {col}.as.list) {{");
+        self.emit_for_each_list(out, ctx, &col, pat_names, body, release_temp);
         let _ = writeln!(
             out,
             "{pad}}} else if ({col}.tag == PV_STREAM && {col}.as.stream) {{"

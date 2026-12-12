@@ -13,16 +13,17 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=========================================="
-echo " PRPL v1.0 Local Release & Pages Gate"
+echo " PRPL v1.0.0-alpha.1 Release & Pages Gate"
 echo "=========================================="
 
 echo "[1/12] Deep Assurance Gate (clean, fmt, clippy, deny, nextest, hooks, traceability, SMT, Alive2, Quint, Vale)"
 "$ROOT/scripts/verify_deep.sh"
 
-echo "[2/12] E2E Documentation & Books Drift Gate + Vale ASD-STE100"
+echo "[2/12] E2E Documentation & Books Drift Gate + Automated Doc Standards (STE/Mermaid/Links)"
 cargo build -q -p prpl-cli
 "$ROOT/target/debug/prpl" doc --readme --check "$ROOT/docs/readme_doc_test.prpl"
 "$ROOT/target/debug/prpl" doc --check "$ROOT/docs/books_doc_test.prpl"
+python3 "$ROOT/scripts/check_docs_standards.py"
 python3 "$ROOT/scripts/check_prose.py" \
     README.md docs/PRPL-Syntax.md docs/guides/*.md docs/language/*.md docs/internals/*.md \
     docs/studies/USABILITY_STUDY_PROTOCOL.md examples/README.md
@@ -51,6 +52,17 @@ print(
     f"Verified 1.00 GiB benchmark artifact: PRPL local {runs['prpl_local_14m']['peak_rss_mb']} MB RSS "
     f"({runs['prpl_local_14m']['throughput_mb_s']} MB/s), 2-container {runs['prpl_distributed_2c_14m']['peak_rss_mb']} MB/node, "
     f"trace_id={d['otel_trace']['unified_trace_id']}."
+)
+gp = pathlib.Path("benchmarks/grep_rg/grep_report.json")
+assert gp.is_file(), "missing grep_report.json"
+gd = json.loads(gp.read_text(encoding="utf-8"))
+assert gd["binary_size_bytes"]["prpl_vs_rg_ratio"] >= 10.0, "prpl-grep must be >=10x smaller than ripgrep"
+assert all(w["parity_ok"] is True for w in gd["workloads"]), "prpl-grep workload parity failed"
+assert gd["distributed"]["parity_ok"] is True, "prpl-grep distributed parity failed"
+assert len(gd["otel_spans"]) >= 3 and gd["distributed"]["spans_count"] >= 20
+print(
+    f"Verified prpl-grep vs ripgrep artifact: {gd['binary_size_bytes']['prpl_grep']} B "
+    f"({gd['binary_size_bytes']['prpl_vs_rg_ratio']}x smaller), distributed spans={gd['distributed']['spans_count']}."
 )
 PY
 
@@ -90,5 +102,5 @@ echo "[12/12] Final Workspace Cleanliness Check"
 "$ROOT/scripts/clean.sh" --verify
 
 echo "=========================================="
-echo " ALL 12 PRPL v1.0 RELEASE GATES PASSED!"
+echo " ALL 12 PRPL v1.0.0-alpha.1 GATES PASSED!"
 echo "=========================================="

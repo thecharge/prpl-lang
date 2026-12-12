@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO="${PRPL_REPO:-thecharge/prpl-lang}"
-VERSION="${PRPL_VERSION:-v1.0.0}"
+VERSION="${PRPL_VERSION:-v1.0.0-alpha.1}"
 PREFIX="${PRPL_INSTALL_PREFIX:-$HOME/.local}"
 ARCHIVE=""
 CHECKSUMS=""
@@ -62,10 +62,12 @@ detect_target() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --version) VERSION="$2"; shift 2 ;;
-    --prefix) PREFIX="$2"; shift 2 ;;
+    --version) [[ $# -ge 2 ]] || { echo "ERROR: --version requires a value" >&2; exit 2; }; VERSION="$2"; shift 2 ;;
+    --prefix) [[ $# -ge 2 ]] || { echo "ERROR: --prefix requires a value" >&2; exit 2; }; PREFIX="$2"; shift 2 ;;
+    --archive) [[ $# -ge 2 ]] || { echo "ERROR: --archive requires a value" >&2; exit 2; }; ARCHIVE="$2"; shift 2 ;;
+    --checksums) [[ $# -ge 2 ]] || { echo "ERROR: --checksums requires a value" >&2; exit 2; }; CHECKSUMS="$2"; shift 2 ;;
     --help|-h)
-      echo "Usage: install.sh [--version v1.0.0] [--prefix DIR] [<prpl-archive.tar.gz> <SHA256SUMS.txt>]"
+      echo "Usage: install.sh [--version v1.0.0-alpha.1] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
       exit 0
       ;;
     *)
@@ -82,9 +84,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "$ARCHIVE" && -z "$CHECKSUMS" ]]; then
+  SIBLING_SUMS="$(dirname "$ARCHIVE")/SHA256SUMS.txt"
+  if [[ -f "$SIBLING_SUMS" ]]; then
+    CHECKSUMS="$SIBLING_SUMS"
+  fi
+fi
+
 if [[ -z "$ARCHIVE" ]]; then
+  command -v curl >/dev/null 2>&1 || { echo "ERROR: curl is required for remote downloads" >&2; exit 1; }
   TARGET="$(detect_target)"
-  TMP_DL="$(mktemp -d /tmp/prpl_install_XXXXXX)"
+  TMP_DL="$(mktemp -d "${TMPDIR:-/tmp}/prpl_install_XXXXXX")"
   BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
   ARCHIVE_NAME="prpl-${VERSION}-${TARGET}.tar.gz"
   ARCHIVE="$TMP_DL/$ARCHIVE_NAME"
@@ -99,7 +109,7 @@ fi
 
 verify_sha256 "$(dirname "$ARCHIVE")" "$(basename "$ARCHIVE")" "$CHECKSUMS"
 
-STAGE="$(mktemp -d /tmp/prpl_extract_XXXXXX)"
+STAGE="$(mktemp -d "${TMPDIR:-/tmp}/prpl_extract_XXXXXX")"
 trap 'rm -rf "$STAGE"; cleanup' EXIT
 tar -xzf "$ARCHIVE" -C "$STAGE"
 
@@ -117,4 +127,8 @@ if [[ -f "$TOP_DIR/man/prpl.1" ]]; then
 fi
 
 echo "Installed verified PRPL binary to $PREFIX/bin/prpl"
+case ":$PATH:" in
+  *":$PREFIX/bin:"*) ;;
+  *) echo "Note: add $PREFIX/bin to your PATH to invoke 'prpl' directly." ;;
+esac
 "$PREFIX/bin/prpl" --version

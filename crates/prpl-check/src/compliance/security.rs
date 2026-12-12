@@ -514,7 +514,14 @@ fn check_secret_binding(
 pub(super) fn is_taint_source(name: &str) -> bool {
     matches!(
         name,
-        "http.get" | "http.post" | "read" | "read_line" | "read_lines" | "read_chunks" | "env"
+        "http.get"
+            | "http.post"
+            | "read"
+            | "read_line"
+            | "read_lines"
+            | "read_chunks"
+            | "regex.search_file"
+            | "env"
     )
 }
 
@@ -536,7 +543,7 @@ fn taint_sink_mask(name: &str) -> u8 {
     match name {
         "db.query" => TAINT_SQL,
         "os.exec" | "testing.run" => TAINT_SHELL,
-        "write" | "fs.write" | "write_csv" | "open" | "create" => TAINT_FS,
+        "write" | "fs.write" | "write_csv" | "open" | "create" | "regex.search_file" => TAINT_FS,
         "html.raw" => TAINT_HTML,
         _ => 0,
     }

@@ -463,6 +463,11 @@ fn render_readme(entries: &[&DocEntry]) -> String {
         );
     }
 
+    append_readme_guides_and_about(&mut out);
+    out
+}
+
+fn append_readme_guides_and_about(out: &mut String) {
     out.push_str("## Documentation and Capability Guides\n\n");
     out.push_str("- Language Book: [docs/language/index.md](docs/language/index.md).\n");
     out.push_str(
@@ -472,19 +477,36 @@ fn render_readme(entries: &[&DocEntry]) -> String {
     out.push_str(
         "- Full CLI Reference: [docs/guides/cli-reference.md](docs/guides/cli-reference.md).\n",
     );
+    out.push_str(
+        "- Building From Source: [docs/guides/building-from-source.md](docs/guides/building-from-source.md).\n",
+    );
+    out.push_str(
+        "- Packages, Private Repos & Secrets: [docs/guides/packages-and-deps.md](docs/guides/packages-and-deps.md).\n",
+    );
+    out.push_str(
+        "- Built-Ins & Standard Library: [docs/guides/stdlib-reference.md](docs/guides/stdlib-reference.md).\n",
+    );
+    out.push_str(
+        "- Decorators, Quality, Spell & Profiling: [docs/guides/decorators-and-quality.md](docs/guides/decorators-and-quality.md).\n",
+    );
+    out.push_str(
+        "- Cross-OS, SIMD, GPU & Embedded MCUs: [docs/guides/targets-and-os.md](docs/guides/targets-and-os.md).\n",
+    );
+    out.push_str(
+        "- Honest Language Comparison: [docs/guides/language-comparison.md](docs/guides/language-comparison.md).\n",
+    );
     out.push_str("- Memory Backends and `cluster.toml`: [docs/guides/memory-and-cluster.md](docs/guides/memory-and-cluster.md).\n");
     out.push_str("- OpenTelemetry Observability: [docs/guides/observability-otel.md](docs/guides/observability-otel.md).\n");
     out.push_str("- Distributed `@stage` and Checkpoints: [docs/guides/distributed-stages.md](docs/guides/distributed-stages.md).\n");
     out.push_str("- Packaging and Clean-Host Install: [docs/guides/packaging-install.md](docs/guides/packaging-install.md).\n");
     out.push_str("- Plain-English Glossary: [docs/guides/glossary.md](docs/guides/glossary.md).\n");
-    out.push_str("- 20 Verified Examples: [examples/README.md](examples/README.md).\n");
+    out.push_str("- Runnable Examples: [examples/README.md](examples/README.md).\n");
     out.push_str("- Coding Guidelines: [docs/guidelines/CODING_GUIDELINES.md](docs/guidelines/CODING_GUIDELINES.md).\n");
     out.push_str("- STRIDE Threat Model: [docs/guidelines/THREAT_MODEL.md](docs/guidelines/THREAT_MODEL.md).\n");
     out.push_str("- Local Setup and Workflow: [docs/dev/LOCAL_SETUP.md](docs/dev/LOCAL_SETUP.md) and [docs/dev/WORKFLOW.md](docs/dev/WORKFLOW.md).\n\n");
     out.push_str("## About and License\n\n");
     out.push_str("Radoslav Sandov created PRPL (`1.0.0-alpha.1`).\n");
     out.push_str("Source code and binaries ship under the [MIT License](LICENSE).\n");
-    out
 }
 
 fn render_books_kb_and_man(entries: &[DocEntry], files: &mut BTreeMap<PathBuf, String>) {

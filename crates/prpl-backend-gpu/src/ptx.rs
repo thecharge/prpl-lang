@@ -3,21 +3,26 @@
 use crate::{GpuBinOp, GpuKernelKind, GpuKernelSpec};
 use std::fmt::Write as _;
 
-/// Emit a PTX 8.0 compute kernel with `.reqntid`, multi-block global thread index
-/// (`%ctaid.x * %ntid.x + %tid.x`), and `gid < n` bounds check.
+/// Emit a standalone PTX 8.0 module containing a single compute kernel.
 pub fn emit_ptx(kernel: &GpuKernelSpec) -> Result<String, String> {
+    let mut out = String::from(".version 8.0\n.target sm_80\n.address_size 64\n\n");
+    emit_ptx_entry(&mut out, kernel)?;
+    Ok(out)
+}
+
+/// Emit a single PTX `.visible .entry` kernel definition without a module header.
+pub fn emit_ptx_entry(out: &mut String, kernel: &GpuKernelSpec) -> Result<(), String> {
     if kernel.name.is_empty() || kernel.local_size_x == 0 {
         return Err("invalid GPU kernel specification".to_owned());
     }
-    let mut out = String::from(".version 8.0\n.target sm_80\n.address_size 64\n\n");
     match &kernel.kind {
         GpuKernelKind::AffineI64 { scale, bias } => {
-            emit_affine_i64_ptx(&mut out, kernel, *scale, *bias);
+            emit_affine_i64_ptx(out, kernel, *scale, *bias);
         }
-        GpuKernelKind::SaxpyF32 => emit_saxpy_f32_ptx(&mut out, kernel),
-        GpuKernelKind::BinaryArrayF32 { op } => emit_bin_f32_ptx(&mut out, kernel, *op),
+        GpuKernelKind::SaxpyF32 => emit_saxpy_f32_ptx(out, kernel),
+        GpuKernelKind::BinaryArrayF32 { op } => emit_bin_f32_ptx(out, kernel, *op),
     }
-    Ok(out)
+    Ok(())
 }
 
 fn emit_gid_preamble(out: &mut String) {

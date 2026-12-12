@@ -237,6 +237,7 @@ static PRPL_TLS int g_prpl_otel_depth = 0;
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 static uint64_t g_prpl_otel_trace_hi = 0u;
 static uint64_t g_prpl_otel_trace_lo = 0u;
+static uint64_t g_prpl_otel_node_salt = 0u;
 static uint64_t g_prpl_otel_root_parent = 0u;
 static uint64_t g_prpl_otel_span_seq = 1u;
 static int64_t g_prpl_otel_rss_peak = 0;
@@ -347,6 +348,7 @@ static void prpl_otel_rt_init(void) {
 #endif
     g_prpl_otel_trace_hi = prpl_otel_mix64(seed);
     g_prpl_otel_trace_lo = prpl_otel_mix64(seed ^ UINT64_C(0x9e3779b97f4a7c15));
+    g_prpl_otel_node_salt = prpl_otel_mix64(seed ^ UINT64_C(0x243f6a8885a308d3));
     g_prpl_otel_root_parent = 0u;
     const char *tp = getenv("TRACEPARENT");
     if (!tp || !tp[0]) tp = getenv("PRPL_TRACEPARENT");
@@ -379,7 +381,7 @@ static prpl_otel_span_t prpl_otel_span_enter(const char *name) {
     sp.active = true;
     sp.name = name ? name : "span";
     sp.parent_span_id = (g_prpl_otel_depth > 0) ? g_prpl_otel_stack[g_prpl_otel_depth - 1] : g_prpl_otel_root_parent;
-    sp.span_id = prpl_otel_mix64(g_prpl_otel_trace_lo ^ (g_prpl_otel_span_seq++ * UINT64_C(0x517cc1b727220a95)));
+    sp.span_id = prpl_otel_mix64(g_prpl_otel_node_salt ^ g_prpl_otel_trace_lo ^ (g_prpl_otel_span_seq++ * UINT64_C(0x517cc1b727220a95)));
     sp.start_mono_ns = (uint64_t)pv_monotonic_now_ns();
     sp.start_unix_ns = prpl_otel_wall_unix_ns();
     if (g_prpl_otel_depth < 64) {

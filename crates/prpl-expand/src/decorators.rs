@@ -395,6 +395,9 @@ fn is_forbidden_decorator_io(name: &str) -> bool {
         || name.starts_with("fs.")
         || name.starts_with("os.")
         || name.starts_with("gpu.")
+        || name == "regex.search_file"
+        || name == "open"
+        || name == "create"
 }
 
 fn extract_int_arg(args: &[Expr]) -> Option<i64> {

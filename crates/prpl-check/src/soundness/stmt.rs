@@ -22,6 +22,7 @@ impl<'a> SoundnessCtx<'a> {
             used_std: BTreeSet::new(),
             current_ret: None,
             handled_err_variants: BTreeMap::new(),
+            active_instantiations: BTreeSet::new(),
             diags: Vec::new(),
         };
         ctx.collect_imports_and_enums(program);

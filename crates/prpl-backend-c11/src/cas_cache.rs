@@ -1,8 +1,8 @@
-//! Unison-style content-addressed compilation cache (`.prpl-cache/cas/`).
+//! Unison-style content-addressed compilation cache (`$XDG_CACHE_HOME/prpl/cas/`).
 //!
-//! Computes a deterministic SHA-256 digest over `(PRPL_VERSION, target, opt_level,
-//! sanitize, tsan, emitted C11 source)`. Identical semantic programs hit the cache
-//! in ~1–2 ms without invoking `zig cc` (even across comment/format edits or moves).
+//! Computes a deterministic SHA-256 digest over `(PRPL_VERSION, host_arch, compiler,
+//! target, opt_level, sanitize, tsan, emitted C11 source)`. Identical semantic programs
+//! hit the cache in ~1–2 ms without invoking `zig cc`.
 //! Set `PRPL_NO_CACHE=1` to bypass for cold-compile measurements.
 
 use crate::cross::BuildOptions;
@@ -10,12 +10,21 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Compute the deterministic content-addressed SHA-256 cache key.
 pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
     let mut h = Sha256::new();
-    h.update(b"prpl-cas-v1:");
+    h.update(b"prpl-cas-v2:");
     h.update(env!("CARGO_PKG_VERSION").as_bytes());
+    h.update(b":");
+    h.update(std::env::consts::OS.as_bytes());
+    h.update(b"-");
+    h.update(std::env::consts::ARCH.as_bytes());
+    h.update(b":");
+    h.update(std::env::var("CC").unwrap_or_default().as_bytes());
     h.update(b":");
     h.update(opts.target.zig_triple().as_bytes());
     h.update(b":");
@@ -44,7 +53,31 @@ fn cache_dir() -> Option<PathBuf> {
     {
         return Some(PathBuf::from(custom).join("cas"));
     }
-    Some(std::env::temp_dir().join("prpl_cas_cache"))
+    if let Ok(xdg) = std::env::var("XDG_CACHE_HOME")
+        && !xdg.is_empty()
+    {
+        return Some(PathBuf::from(xdg).join("prpl").join("cas"));
+    }
+    if let Ok(home) = std::env::var("HOME")
+        && !home.is_empty()
+    {
+        return Some(PathBuf::from(home).join(".cache").join("prpl").join("cas"));
+    }
+    None
+}
+
+fn ensure_private_dir(dir: &Path) -> bool {
+    if fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).is_err() {
+            return false;
+        }
+    }
+    true
 }
 
 /// Attempt to materialize a previously compiled binary from the content-addressed cache.
@@ -67,20 +100,23 @@ pub fn try_restore_cached_binary(hash: &str, out_bin: &Path) -> bool {
     true
 }
 
-/// Store a freshly compiled binary atomically into the content-addressed cache.
+/// Store a freshly compiled binary atomically into the user-private content-addressed cache.
 pub fn store_cached_binary(hash: &str, built_bin: &Path) {
     let Some(dir) = cache_dir() else {
         return;
     };
-    if fs::create_dir_all(&dir).is_err() {
+    if !ensure_private_dir(&dir) {
         return;
     }
     let final_path = dir.join(format!("{hash}.bin"));
     if final_path.is_file() {
         return;
     }
-    let tmp_path = dir.join(format!("{hash}.{}.tmp", std::process::id()));
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_path = dir.join(format!("{hash}.{}.{seq}.tmp", std::process::id()));
     if fs::copy(built_bin, &tmp_path).is_ok() {
         let _ = fs::rename(&tmp_path, &final_path);
+    } else {
+        let _ = fs::remove_file(&tmp_path);
     }
 }

@@ -29,7 +29,9 @@ pub enum EmbeddedArch {
     ArmCortexM4,
     /// ARM Cortex-M7 (STM32H7, Teensy 4).
     ArmCortexM7,
-    /// RISC-V 32-bit IMC (Espressif ESP32-C3, WCH CH32V003/CH32V203).
+    /// RISC-V 32-bit EC (WCH CH32V003 — 16 GPRs, no M extension, 2 KB SRAM).
+    Riscv32Ec,
+    /// RISC-V 32-bit IMC (Espressif ESP32-C3, WCH CH32V203).
     Riscv32Imc,
     /// RISC-V 32-bit IMAC (Espressif ESP32-C6, WCH CH32V307).
     Riscv32Imac,
@@ -44,9 +46,8 @@ impl EmbeddedArch {
             }
             "stm32" | "stm32f4" | "cortex-m4" | "arm" | "thumbv7em" => Some(Self::ArmCortexM4),
             "stm32h7" | "cortex-m7" => Some(Self::ArmCortexM7),
-            "esp32c3" | "esp32-c3" | "ch32v003" | "ch32v203" | "wch" | "riscv32imc" => {
-                Some(Self::Riscv32Imc)
-            }
+            "ch32v003" | "riscv32ec" => Some(Self::Riscv32Ec),
+            "esp32c3" | "esp32-c3" | "ch32v203" | "wch" | "riscv32imc" => Some(Self::Riscv32Imc),
             "esp32c6" | "esp32-c6" | "ch32v307" | "riscv32" | "riscv32imac" => {
                 Some(Self::Riscv32Imac)
             }
@@ -57,6 +58,7 @@ impl EmbeddedArch {
     /// Recommended default static `fixed_slab` RAM size for this MCU family.
     pub const fn default_slab_bytes(self) -> usize {
         match self {
+            Self::Riscv32Ec => 1024,
             Self::ArmCortexM0Plus | Self::Riscv32Imc => 16 * 1024,
             Self::ArmCortexM4 | Self::Riscv32Imac => 32 * 1024,
             Self::ArmCortexM7 => 64 * 1024,
@@ -69,7 +71,7 @@ impl EmbeddedArch {
             Self::ArmCortexM0Plus | Self::ArmCortexM4 | Self::ArmCortexM7 => {
                 "thumb-freestanding-eabi"
             }
-            Self::Riscv32Imc | Self::Riscv32Imac => "riscv32-freestanding-none",
+            Self::Riscv32Ec | Self::Riscv32Imc | Self::Riscv32Imac => "riscv32-freestanding-none",
         }
     }
 
@@ -78,8 +80,16 @@ impl EmbeddedArch {
             Self::ArmCortexM0Plus => "-mcpu=cortex_m0plus",
             Self::ArmCortexM4 => "-mcpu=cortex_m4",
             Self::ArmCortexM7 => "-mcpu=cortex_m7",
+            Self::Riscv32Ec => "-mcpu=generic_rv32+e+c",
             Self::Riscv32Imc => "-mcpu=generic_rv32+m+c",
             Self::Riscv32Imac => "-mcpu=generic_rv32+m+a+c",
+        }
+    }
+
+    const fn extra_abi_flag(self) -> Option<&'static str> {
+        match self {
+            Self::Riscv32Ec => Some("-mabi=ilp32e"),
+            _ => None,
         }
     }
 }
@@ -851,22 +861,28 @@ pub fn compile_embedded_object(
     let c_path = out_obj.with_extension("embedded.c");
     fs::write(&c_path, &c_src).map_err(|e| format!("write embedded c: {e}"))?;
 
-    let out = Command::new("zig")
-        .args([
-            "cc",
-            "-target",
-            arch.zig_target(),
-            arch.cpu_flag(),
-            "-std=c11",
-            "-Wall",
-            "-Wextra",
-            "-Wno-unused-function",
-            "-Werror",
-            "-ffreestanding",
-            "-fno-builtin",
-            "-Os",
-            "-c",
-        ])
+    let mut cmd = Command::new("zig");
+    cmd.args([
+        "cc",
+        "-target",
+        arch.zig_target(),
+        arch.cpu_flag(),
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Wno-unused-function",
+        "-Werror",
+        "-ffreestanding",
+        "-fno-builtin",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-Os",
+        "-c",
+    ]);
+    if let Some(abi) = arch.extra_abi_flag() {
+        cmd.arg(abi);
+    }
+    let out = cmd
         .arg(&c_path)
         .arg("-o")
         .arg(out_obj)

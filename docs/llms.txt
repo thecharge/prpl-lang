@@ -1,34 +1,33 @@
-# PRPL v1.0 Quick Reference for LLMs and Developers
+# PRPL v1.0.0-alpha.1 Quick Reference for LLMs and Developers
 
-> Strictly typed, zero-GC compiled systems language (MIT). Reads like Python, compiles via C11/LLVM/WASM-JIT.
+> PRPL by Radoslav Sandov (MIT). Strictly typed, zero-GC compiled systems language.
 
 ## Core Syntax Rules
-- No semicolons (`;`). One statement per line.
-- No `const` keyword: `let x = 1` is immutable; `let mut x = 1` is mutable.
-- Function return syntax uses colon: `fn add(a: int, b: int): int { return a + b }`.
-- Integer division uses `div(a, b)`; `/` is floating-point division only.
-- Strings:
-  - `"hello {name}"`: interpolated single-line string with `\` escapes.
-  - `"""..."""`: interpolated multiline string with `\` escapes.
-  - `` `C:\raw\{literal}` ``: PURE raw string (zero `{expr}` interpolation, zero `\` escapes, multiline allowed).
-- `text` is iterable & streamable: `for ch in s`, `s.chars()`, `s.lines()`, `s.chunks(n)`, `s |> filter(...) |> collect()`.
-- Ranges & slices use `..` (half-open) and `..=` (inclusive): `for i in 0..5`, `arr[1..=3]`, `arr[-2..]`. Never `arr[1...2]`.
-- `...` is strictly spread/rest/variadic: `let [head, ...mid, last] = xs`, `let { items: [_, ...tail] } = obj`.
-- Level 1 supports `type`, `enum`, `if x is Variant(v)`, and explicit error handling with `or`.
-- Memory limits accept PRPL unit literals & trailing blocks: `use "std/mem"`, `mem.limit(14<MB>) { ... } or fallback`.
-- Pruned canonical Day-1 properties (no method twins): `.len`, `.byte_len`, `.is_empty`, `.first`, `.last`, `.abs`, `.floor`, `.ceil`, `.round`, `.keys`, `.values`.
-- Canonical methods: `.map()`, `.filter()`, `.reduce()`, `.find()`, `.some()`, `.every()`, `.flatten()`, `.contains()`, `.slice()`, `.take()`, `.drop()`, `.chunk()`, `.reverse()`, `.sort()`, `.unique()`, `.join()`, `.sum()`, `.min()`, `.max()`, `.enumerate()`, `.zip()`, `text(x)`, `is_ok(r)`, `is_err(r)`.
+- Write one statement per line without semicolons (`;`).
+- Use `let x = 1` for immutable values and `let mut x = 1` for mutable values.
+- Declare return types with a colon: `fn add(a: int, b: int): int { return a + b }`.
+- Use `div(a, b)` for integer division; `/` always returns a `float`.
+- Use `"hello {name}"` for single-line interpolation and `"""..."""` for multiline interpolation.
+- Use backticks `` `C:\raw\{literal}` `` for pure raw strings with zero interpolation and zero escapes.
+- Iterate or stream `text` directly: `for ch in s`, `s.chars()`, `s.lines()`, `s.chunks(n)`.
+- Use `..` (half-open) and `..=` (inclusive) for ranges and slices: `arr[1..=3]`, `arr[-2..]`.
+- Use `...` only for spread, rest, and variadic patterns: `let [head, ...tail] = xs`.
+- Use `type`, `enum`, `if x is Variant(v)`, and explicit `or` error handling at every level.
+- Bound memory with PRPL units: `use "std/mem"` and `mem.limit(14<MB>) { ... } or fallback`.
+- Read canonical properties without parentheses: `.len`, `.byte_len`, `.is_empty`, `.first`, `.last`, `.abs`, `.keys`.
+- Call canonical methods: `.map()`, `.filter()`, `.reduce()`, `.contains()`, `.slice()`, `.join()`, `.sum()`.
 
 ## Essential CLI Commands
-- `prpl init <dir>` — scaffold a new PRPL package
-- `prpl run [--vm] [--otel] [--level 1|2|3] <file.prpl>` — run native or on Tier-0 VM
-- `prpl build [--target native|wasm32-wasip1|cortex-m4] [--container] <file.prpl> -o <out>` — compile standalone artifact
-- `prpl check [--json] <file.prpl>` — static type, unit, memory, capability, and compliance checks
-- `prpl fmt [--check] <file.prpl>` — format in-place to canonical style
-- `prpl test [--tier unit|integration|e2e] [--coverage] <file.prpl>` — run tests
-- `prpl prove <file.prpl>` — formally verify `prove` blocks via vendored Z3 SMT solver
-- `prpl sec <file.prpl>` — audit taint, secrets (`E035`), weak crypto (`E036`), and escape hatches
-- `prpl doc [--check] <doc_test.prpl>` — generate verified docs from passing tests
-- `prpl learn [basics|types|errors|memory|proofs]` — interactive guided lessons
-- `prpl repl` — interactive Cranelift JIT REPL
-- `prpl lsp` — JSON-RPC Language Server with embedded documentation
+- `prpl init <dir>` — scaffold a new PRPL package.
+- `prpl run [--vm] [--otel <mode>] [--level 1|2|3] <file.prpl>` — run natively or on the Tier-0 VM.
+- `prpl build [--target T] [--mcu M] [--backend B] <file.prpl> -o <out>` — compile standalone artifacts.
+- `prpl check [--json] <file.prpl>` — run static type, unit, memory, capability, and compliance checks.
+- `prpl fmt [--check] <file.prpl>` — format source files to canonical style.
+- `prpl spell [--check|--fix] <path>` — run offline spell check with custom dictionaries and exclusions.
+- `prpl audit [--strict|--sbom|--licenses]` — verify lockfiles, licenses, secrets, and transitive SBOM.
+- `prpl test [--tier unit|integration|e2e] [--coverage] <file.prpl>` — run test suites.
+- `prpl prove <file.prpl>` — verify `prove` blocks with the vendored Z3 SMT solver.
+- `prpl sec <file.prpl>` — audit taint flows, secrets (`E035`), weak crypto, and escape hatches.
+- `prpl profile [--native] [--flamegraph <out>] <file.prpl>` — measure wall time, peak RSS, and allocations.
+- `prpl about` — print version, author (`PRPL by Radoslav Sandov`), and MIT license.
+- `prpl repl` / `prpl lsp` — start the Cranelift JIT REPL or JSON-RPC Language Server.

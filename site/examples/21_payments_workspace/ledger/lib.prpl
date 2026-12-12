@@ -1,0 +1,7 @@
+use "money"
+
+/// Compute net settled amount after fee deduction.
+export fn net_settlement(gross_minor: int, fee_bps: int): int {
+    let fee = money.fee_minor_units(gross_minor, fee_bps)
+    return gross_minor - fee
+}

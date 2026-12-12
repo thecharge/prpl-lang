@@ -1,0 +1,47 @@
+// Pattern 1: Factory / Smart Constructor using typed enum variants + T or E.
+enum Shape {
+    Circle(int),
+    Rect(int, int),
+}
+
+enum ShapeError {
+    NonPositive(int),
+}
+
+fn make_circle(radius: int): Shape or ShapeError {
+    if radius <= 0 {
+        return ShapeError.NonPositive(radius)
+    }
+    return Shape.Circle(radius)
+}
+
+fn make_rect(width: int, height: int): Shape or ShapeError {
+    if width <= 0 {
+        return ShapeError.NonPositive(width)
+    }
+    if height <= 0 {
+        return ShapeError.NonPositive(height)
+    }
+    return Shape.Rect(width, height)
+}
+
+fn area(s: Shape): int {
+    if s is Shape.Circle(r) {
+        return 3 * r * r
+    }
+    if s is Shape.Rect(w, h) {
+        return w * h
+    }
+    return 0
+}
+
+fn main() {
+    let c = make_circle(4) or Shape.Circle(1)
+    let r = make_rect(5, 6) or Shape.Rect(1, 1)
+    let bad = make_circle(-2)
+    let mut rejected = 0
+    if bad is ShapeError.NonPositive(v) {
+        rejected = v
+    }
+    print("circle_area={area(c)} rect_area={area(r)} rejected={rejected}")
+}

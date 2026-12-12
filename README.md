@@ -111,12 +111,18 @@ Verified native test: `native csv validation matches oracle` (fingerprint `5bee5
 - Compiler Internals Book: [docs/internals/index.md](docs/internals/index.md).
 - Syntax Reference: [docs/PRPL-Syntax.md](docs/PRPL-Syntax.md).
 - Full CLI Reference: [docs/guides/cli-reference.md](docs/guides/cli-reference.md).
+- Building From Source: [docs/guides/building-from-source.md](docs/guides/building-from-source.md).
+- Packages, Private Repos & Secrets: [docs/guides/packages-and-deps.md](docs/guides/packages-and-deps.md).
+- Built-Ins & Standard Library: [docs/guides/stdlib-reference.md](docs/guides/stdlib-reference.md).
+- Decorators, Quality, Spell & Profiling: [docs/guides/decorators-and-quality.md](docs/guides/decorators-and-quality.md).
+- Cross-OS, SIMD, GPU & Embedded MCUs: [docs/guides/targets-and-os.md](docs/guides/targets-and-os.md).
+- Honest Language Comparison: [docs/guides/language-comparison.md](docs/guides/language-comparison.md).
 - Memory Backends and `cluster.toml`: [docs/guides/memory-and-cluster.md](docs/guides/memory-and-cluster.md).
 - OpenTelemetry Observability: [docs/guides/observability-otel.md](docs/guides/observability-otel.md).
 - Distributed `@stage` and Checkpoints: [docs/guides/distributed-stages.md](docs/guides/distributed-stages.md).
 - Packaging and Clean-Host Install: [docs/guides/packaging-install.md](docs/guides/packaging-install.md).
 - Plain-English Glossary: [docs/guides/glossary.md](docs/guides/glossary.md).
-- 20 Verified Examples: [examples/README.md](examples/README.md).
+- Runnable Examples: [examples/README.md](examples/README.md).
 - Coding Guidelines: [docs/guidelines/CODING_GUIDELINES.md](docs/guidelines/CODING_GUIDELINES.md).
 - STRIDE Threat Model: [docs/guidelines/THREAT_MODEL.md](docs/guidelines/THREAT_MODEL.md).
 - Local Setup and Workflow: [docs/dev/LOCAL_SETUP.md](docs/dev/LOCAL_SETUP.md) and [docs/dev/WORKFLOW.md](docs/dev/WORKFLOW.md).

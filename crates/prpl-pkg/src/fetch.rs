@@ -23,13 +23,17 @@ pub struct FetchOptions {
     pub auth: BTreeMap<String, AuthEnvConfig>,
 }
 
-/// Return `true` if `url` contains embedded `userinfo@` credentials in an HTTP(S)/FTP URL.
+/// Return `true` if `url` contains embedded `userinfo@` credentials in a URL.
 pub fn has_embedded_url_credentials(url: &str) -> bool {
-    let lower = url.to_ascii_lowercase();
+    let trimmed = url.trim_matches(|c: char| matches!(c, '\'' | '"' | '<' | '>' | '(' | ')' | ','));
+    let lower = trimmed.to_ascii_lowercase();
     let Some(rest) = lower
         .strip_prefix("https://")
         .or_else(|| lower.strip_prefix("http://"))
         .or_else(|| lower.strip_prefix("ftp://"))
+        .or_else(|| lower.strip_prefix("ftps://"))
+        .or_else(|| lower.strip_prefix("git+https://"))
+        .or_else(|| lower.strip_prefix("ssh://"))
     else {
         return false;
     };
@@ -39,13 +43,21 @@ pub fn has_embedded_url_credentials(url: &str) -> bool {
 
 /// Strip any embedded `userinfo@` credentials from `url` before writing `prpl.lock` or logs.
 pub fn sanitize_url_for_storage(url: &str) -> String {
-    for scheme in ["https://", "http://", "ftp://"] {
-        if url.len() >= scheme.len() && url[..scheme.len()].eq_ignore_ascii_case(scheme) {
-            let rest = &url[scheme.len()..];
-            let end_auth = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    for scheme in [
+        "git+https://",
+        "https://",
+        "http://",
+        "ftps://",
+        "ftp://",
+        "ssh://",
+    ] {
+        if let Some(pos) = url.to_ascii_lowercase().find(scheme) {
+            let prefix = &url[..pos];
+            let rest = &url[pos + scheme.len()..];
+            let end_auth = rest.find(['/', '?', '#', '\'', '"']).unwrap_or(rest.len());
             let authority = &rest[..end_auth];
             if let Some((_, host)) = authority.rsplit_once('@') {
-                return format!("{scheme}{host}{}", &rest[end_auth..]);
+                return format!("{prefix}{scheme}{host}{}", &rest[end_auth..]);
             }
         }
     }
@@ -54,6 +66,10 @@ pub fn sanitize_url_for_storage(url: &str) -> String {
 
 /// Scrub credential-bearing URLs and known secret env values from diagnostic text.
 pub fn scrub_credentials(input: &str) -> String {
+    scrub_credentials_with_opts(input, None)
+}
+
+fn scrub_credentials_with_opts(input: &str, opts: Option<&FetchOptions>) -> String {
     let mut out = String::with_capacity(input.len());
     for tok in input.split_inclusive(char::is_whitespace) {
         let trimmed = tok.trim_end();
@@ -65,8 +81,20 @@ pub fn scrub_credentials(input: &str) -> String {
         }
         out.push_str(trailing);
     }
-    for key in ["PRPL_GIT_TOKEN", "PRPL_REGISTRY_TOKEN", "GITHUB_TOKEN"] {
-        if let Ok(secret) = std::env::var(key)
+    let mut keys: Vec<String> = vec![
+        "PRPL_GIT_TOKEN".to_owned(),
+        "PRPL_REGISTRY_TOKEN".to_owned(),
+        "GITHUB_TOKEN".to_owned(),
+    ];
+    if let Some(o) = opts {
+        for a in o.auth.values() {
+            if let Some(k) = &a.token_env {
+                keys.push(k.clone());
+            }
+        }
+    }
+    for key in keys {
+        if let Ok(secret) = std::env::var(&key)
             && secret.len() >= 6
             && out.contains(&secret)
         {
@@ -175,9 +203,15 @@ fn collect_files_recursive(root: &Path, cur: &Path, acc: &mut Vec<String>) {
         if name == ".git" || name == "target" {
             continue;
         }
-        if path.is_dir() {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
+        if ft.is_dir() {
             collect_files_recursive(root, &path, acc);
-        } else if path.is_file()
+        } else if ft.is_file()
             && let Ok(rel) = path.strip_prefix(root)
         {
             acc.push(rel.to_string_lossy().replace('\\', "/"));
@@ -253,7 +287,7 @@ fn fetch_registry_dep(
     opts: &FetchOptions,
 ) -> crate::PkgResult<FetchedDep> {
     validate_safe_dep_name(name)?;
-    validate_safe_git_arg(ver, "version")?;
+    validate_safe_semver(ver)?;
     let reg_name = spec.registry.as_deref().unwrap_or("default");
     let raw_reg = registries.get(reg_name).ok_or_else(|| {
         Box::new(Diagnostic::error(
@@ -329,15 +363,61 @@ fn fetch_https_registry_dep(
     })
 }
 
-fn build_curl_config(url: &str, reg_name: &str, opts: &FetchOptions) -> String {
+fn validate_safe_semver(ver: &str) -> crate::PkgResult<()> {
+    if ver.contains('/')
+        || ver.contains('\\')
+        || ver.contains("..")
+        || ver.contains('"')
+        || Version::parse(ver).is_err()
+    {
+        return Err(Box::new(Diagnostic::error(
+            "E050",
+            "pkg.toml",
+            1,
+            format!("invalid registry version '{ver}'"),
+            "Registry versions must be valid SemVer strings without path separators or quotes.",
+            "Use a valid SemVer version such as \"1.2.3\".",
+        )));
+    }
+    Ok(())
+}
+
+fn escape_curl_value(raw: &str) -> crate::PkgResult<String> {
+    if raw.bytes().any(|b| b == b'\n' || b == b'\r' || b == 0) {
+        return Err(Box::new(Diagnostic::error(
+            "E035",
+            "pkg.toml",
+            1,
+            "control characters forbidden in curl auth/URL configuration",
+            "Newlines and NUL bytes cannot appear in registry URLs or auth tokens.",
+            "Remove control characters from the registry URL and auth environment variables.",
+        )));
+    }
+    Ok(raw.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn build_curl_config(url: &str, reg_name: &str, opts: &FetchOptions) -> crate::PkgResult<String> {
     use std::fmt::Write as _;
     let auth_cfg = opts.auth.get(reg_name).or_else(|| opts.auth.get("default"));
-    let mut cfg = format!("url = \"{url}\"\n");
+    let safe_url = escape_curl_value(url)?;
+    let mut cfg = format!("url = \"{safe_url}\"\n");
     if let Some(tok) = resolve_secret_env(
         auth_cfg.and_then(|a| a.token_env.as_deref()),
         "PRPL_REGISTRY_TOKEN",
     ) {
-        let _ = writeln!(cfg, "header = \"Authorization: Bearer {tok}\"");
+        let is_local = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
+        if url.starts_with("http://") && !is_local {
+            return Err(Box::new(Diagnostic::error(
+                "E035",
+                "pkg.toml",
+                1,
+                format!("refusing to send Bearer token over plaintext HTTP to '{reg_name}'"),
+                "Private registry authentication requires HTTPS transport.",
+                "Change the registry URL to https:// before sending credentials.",
+            )));
+        }
+        let safe_tok = escape_curl_value(&tok)?;
+        let _ = writeln!(cfg, "header = \"Authorization: Bearer {safe_tok}\"");
     }
     for (flag, env_opt, fallback) in [
         (
@@ -357,10 +437,11 @@ fn build_curl_config(url: &str, reg_name: &str, opts: &FetchOptions) -> String {
         ),
     ] {
         if let Some(val) = resolve_secret_env(env_opt, fallback) {
-            let _ = writeln!(cfg, "{flag} = \"{val}\"");
+            let safe_val = escape_curl_value(&val)?;
+            let _ = writeln!(cfg, "{flag} = \"{safe_val}\"");
         }
     }
-    cfg
+    Ok(cfg)
 }
 
 fn download_https_registry_tarball(
@@ -371,7 +452,9 @@ fn download_https_registry_tarball(
     pkg_dir: &Path,
     opts: &FetchOptions,
 ) -> crate::PkgResult<()> {
-    let _ = fs::remove_dir_all(pkg_dir);
+    if pkg_dir.exists() {
+        let _ = fs::remove_dir_all(pkg_dir);
+    }
     fs::create_dir_all(pkg_dir).map_err(|_| {
         Box::new(Diagnostic::error(
             "E033",
@@ -387,7 +470,12 @@ fn download_https_registry_tarball(
         "{}/{name}/{ver}/artifact.tar.gz",
         reg_url.trim_end_matches('/')
     );
-    let cfg_stdin = build_curl_config(&url, reg_name, opts);
+    let cfg_stdin = build_curl_config(&url, reg_name, opts)?;
+    let proto_arg = if url.starts_with("https://") {
+        "=https"
+    } else {
+        "=https,http"
+    };
     let mut child = Command::new("curl")
         .args([
             "--silent",
@@ -395,7 +483,7 @@ fn download_https_registry_tarball(
             "--fail",
             "--location",
             "--proto",
-            "=https,http",
+            proto_arg,
             "--output",
             archive_path.to_str().unwrap_or(""),
             "--config",
@@ -429,7 +517,7 @@ fn download_https_registry_tarball(
         ))
     })?;
     if !out.status.success() {
-        let stderr = scrub_credentials(&String::from_utf8_lossy(&out.stderr));
+        let stderr = scrub_credentials_with_opts(&String::from_utf8_lossy(&out.stderr), Some(opts));
         return Err(Box::new(Diagnostic::error(
             "E033",
             "pkg.toml",
@@ -448,6 +536,52 @@ fn extract_registry_tarball(
     archive_path: &Path,
     pkg_dir: &Path,
 ) -> crate::PkgResult<()> {
+    // Reject Tar Slip (leading '/', '..' path segments, or symlinks/hardlinks) before extraction.
+    let listing = Command::new("tar")
+        .args(["-tvzf", archive_path.to_str().unwrap_or("")])
+        .output();
+    let Ok(list_out) = listing else {
+        return Err(Box::new(Diagnostic::error(
+            "E033",
+            "pkg.toml",
+            1,
+            format!("cannot inspect registry archive for '{name}@{ver}'"),
+            "tar failed while validating registry archive entries.",
+            "Verify tar is installed and the archive is valid.",
+        )));
+    };
+    if !list_out.status.success() {
+        return Err(Box::new(Diagnostic::error(
+            "E033",
+            "pkg.toml",
+            1,
+            format!("corrupt registry archive for '{name}@{ver}'"),
+            "Downloaded artifact.tar.gz could not be listed safely.",
+            "Re-publish the package archive or verify registry integrity.",
+        )));
+    }
+    for line in String::from_utf8_lossy(&list_out.stdout).lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let kind = trimmed.as_bytes()[0];
+        let entry_path = trimmed.split_whitespace().last().unwrap_or("");
+        if kind == b'l'
+            || kind == b'h'
+            || entry_path.starts_with('/')
+            || entry_path.split('/').any(|seg| seg == "..")
+        {
+            return Err(Box::new(Diagnostic::error(
+                "E035",
+                "pkg.toml",
+                1,
+                format!("unsafe archive entry rejected for '{name}@{ver}': {entry_path}"),
+                "Registry tarballs must not contain symlinks, hardlinks, absolute paths, or '..'.",
+                "Inspect the package archive for path traversal before installing.",
+            )));
+        }
+    }
     let untar = Command::new("tar")
         .args([
             "-xzf",
@@ -740,7 +874,7 @@ fn run_git(
 
     let auth_cfg = opts.auth.get(dep_name).or_else(|| opts.auth.get("git"));
     let askpass_guard = prepare_git_askpass(auth_cfg);
-    if let Some((ref script_path, ref token_env_name)) = askpass_guard {
+    if let Some((_, ref script_path, ref token_env_name)) = askpass_guard {
         cmd.env("GIT_ASKPASS", script_path)
             .env("PRPL_ACTIVE_GIT_TOKEN_ENV", token_env_name);
     }
@@ -765,11 +899,10 @@ fn run_git(
             "Install git or use a local path dependency.",
         ))
     })?;
-    if let Some((script_path, _)) = askpass_guard {
-        let _ = fs::remove_file(script_path);
-    }
+    drop(askpass_guard);
     if !out.status.success() {
-        let stderr = scrub_credentials(String::from_utf8_lossy(&out.stderr).trim());
+        let stderr =
+            scrub_credentials_with_opts(String::from_utf8_lossy(&out.stderr).trim(), Some(opts));
         let subcmd = args
             .iter()
             .find(|a| !a.starts_with('-') && !a.contains('='))
@@ -787,25 +920,41 @@ fn run_git(
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
-fn prepare_git_askpass(auth_cfg: Option<&AuthEnvConfig>) -> Option<(PathBuf, String)> {
+fn is_safe_env_var_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.bytes().enumerate().all(|(i, b)| {
+            if i == 0 {
+                b.is_ascii_uppercase() || b == b'_'
+            } else {
+                b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_'
+            }
+        })
+}
+
+fn prepare_git_askpass(
+    auth_cfg: Option<&AuthEnvConfig>,
+) -> Option<(tempfile::TempDir, PathBuf, String)> {
     let env_name = auth_cfg
         .and_then(|a| a.token_env.as_deref())
         .unwrap_or("PRPL_GIT_TOKEN");
-    std::env::var(env_name).ok().filter(|v| !v.is_empty())?;
-    let pid = std::process::id();
-    let script_path = std::env::temp_dir().join(format!("prpl_askpass_{pid}.sh"));
-    let script = format!(
-        "#!/bin/sh\ncase \"$1\" in\n  *Username*|*username*) printf '%s\\n' \"x-access-token\" ;;\n  *) eval \"printf '%s\\\\n' \\\"\\${env_name}\\\"\" ;;\nesac\n"
-    );
-    if fs::write(&script_path, script).is_err() {
+    if !is_safe_env_var_name(env_name) {
         return None;
     }
+    std::env::var(env_name).ok().filter(|v| !v.is_empty())?;
+    let dir = tempfile::Builder::new()
+        .prefix("prpl_askpass_")
+        .tempdir()
+        .ok()?;
+    let script_path = dir.path().join("askpass.sh");
+    let script = "#!/bin/sh\ncase \"$1\" in\n  *Username*|*username*) printf '%s\\n' \"x-access-token\" ;;\n  *) printenv \"$PRPL_ACTIVE_GIT_TOKEN_ENV\" ;;\nesac\n";
+    fs::write(&script_path, script).ok()?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
+        let _ = fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700));
         let _ = fs::set_permissions(&script_path, fs::Permissions::from_mode(0o700));
     }
-    Some((script_path, env_name.to_owned()))
+    Some((dir, script_path, env_name.to_owned()))
 }
 
 fn hex_lower(bytes: &[u8]) -> String {

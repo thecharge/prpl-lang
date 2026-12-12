@@ -107,7 +107,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let out_path = find_flag_value(args, "-o").map(PathBuf::from);
     let Some(file) = find_positional(args) else {
         eprintln!(
-            "Usage: prpl build <file.prpl> [-o <out>] [--frozen|--offline|--emit-c|--backend c11|llvm|gpu [--simd avx512|neon|sve|auto|--gpu-format spirv|ptx]|--target wasm32-wasip1|wasm32-unknown-unknown|--profile embedded|--container [--allow-net]]"
+            "Usage: prpl build <file.prpl> [-o <out>] [--frozen|--offline|--emit-c|--backend c11|llvm|gpu [--simd avx512|avx2|neon|sve|auto|--gpu-format spirv|ptx|wgsl]|--target <triple>|--mcu <preset>|--profile embedded|--container [--allow-net]]"
         );
         return 3;
     };
@@ -147,7 +147,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     {
         return code;
     }
-    if profile == Some("embedded") {
+    if profile == Some("embedded") || find_flag_value(args, "--mcu").is_some() {
         if let Err(code) = check_embedded_cli_gate(&prog, path) {
             return code;
         }

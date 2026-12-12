@@ -1,0 +1,19 @@
+/// Score transfer risk on a bounded 0 to 100 scale.
+export fn risk_score(amount_minor: int, cross_border: bool): int {
+    let mut score = 5
+    if amount_minor > 100000 {
+        score = score + 35
+    }
+    if cross_border {
+        score = score + 25
+    }
+    if score > 100 {
+        return 100
+    }
+    return score
+}
+
+/// Approve transfers whose score stays under the policy threshold.
+export fn is_approved(score: int, max_score: int): bool {
+    return score <= max_score
+}

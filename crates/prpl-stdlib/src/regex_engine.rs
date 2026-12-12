@@ -314,7 +314,7 @@ impl Parser<'_> {
             let sp = self.push(Inst::Split(usize::MAX, usize::MAX));
             Frag {
                 start: sp,
-                outs: vec![(sp, false)],
+                outs: vec![(sp, false), (sp, true)],
             }
         }))
     }
@@ -435,7 +435,7 @@ impl Parser<'_> {
             let sp = self.push(Inst::Split(usize::MAX, usize::MAX));
             Frag {
                 start: sp,
-                outs: vec![(sp, false)],
+                outs: vec![(sp, false), (sp, true)],
             }
         }))
     }

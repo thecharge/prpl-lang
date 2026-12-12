@@ -1,4 +1,4 @@
-# Minimal rootless MIT OCI PRPL v1.0 toolchain image (`Tasks 12.5 & 17.7`)
+# Minimal rootless MIT OCI PRPL v1.0.0-alpha.1 toolchain image (`Tasks 12.5 & 17.7`)
 # Includes native C11 compiler (`gcc` + `libc6-dev`) in the runtime stage so
 # `prpl run` and `prpl build` work natively out-of-the-box with zero Rust/Python/Z3.
 FROM rust:1.93-slim AS builder
@@ -12,7 +12,7 @@ RUN cargo build --release --locked -p prpl-cli
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      gcc libc6-dev ca-certificates \
+      gcc libc6-dev libstdc++6 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -u 10001 -r -s /usr/sbin/nologin prpl
 COPY --from=builder /src/target/release/prpl /usr/local/bin/prpl

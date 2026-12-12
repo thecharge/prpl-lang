@@ -3,10 +3,9 @@ Version: 1.0.0-alpha.1
 Section: devel
 Priority: optional
 Architecture: amd64
-Depends: libc6 (>= 2.38), gcc | clang
+Depends: libc6 (>= 2.38), libstdc++6, gcc | clang
 Maintainer: Radoslav Sandov <radoslav@prpl-lang.org>
 Homepage: https://github.com/thecharge/prpl-lang
-License: MIT
 Description: PRPL by Radoslav Sandov — compiled zero-GC systems language toolchain
- Standalone MIT-licensed PRPL compiler, verifier (vendored Z3),
+ MIT-licensed PRPL compiler, verifier (vendored Z3),
  test runner, LSP server, and runtime toolchain.

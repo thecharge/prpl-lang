@@ -23,11 +23,11 @@ print("counted={n}")
 Run any PRPL program with `--otel` to export OpenTelemetry spans.
 
 ```bash
-# Write OTLP JSON trace output to a file
-prpl run --otel ./trace.json examples/15_otel_observability.prpl
+# Write OTLP JSONL trace output to a file
+prpl run --otel file --otel-out ./trace.jsonl examples/15_otel_observability.prpl
 
-# Or export through the standard OTLP environment variable
-OTEL_EXPORTER_OTLP_ENDPOINT=file://./trace.json prpl run examples/15_otel_observability.prpl
+# Or export through PRPL OpenTelemetry environment variables
+PRPL_OTEL_MODE=stream prpl run examples/15_otel_observability.prpl
 ```
 
 ## Distributed `traceparent` Propagation

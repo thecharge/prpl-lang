@@ -152,5 +152,6 @@ pub(super) struct SoundnessCtx<'a> {
     pub(super) used_std: BTreeSet<String>,
     pub(super) current_ret: Option<SoundTy>,
     pub(super) handled_err_variants: BTreeMap<String, BTreeSet<String>>,
+    pub(super) active_instantiations: BTreeSet<String>,
     pub(super) diags: Vec<Diagnostic>,
 }

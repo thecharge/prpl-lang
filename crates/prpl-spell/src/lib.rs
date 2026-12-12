@@ -51,12 +51,22 @@ pub struct SpellConfig {
     #[serde(default)]
     pub ignore: Vec<String>,
     /// Relative path prefixes or glob patterns excluded from spell checking.
-    #[serde(default)]
+    #[serde(default = "default_exclude_paths")]
     pub exclude_paths: Vec<String>,
 }
 
 const fn default_true() -> bool {
     true
+}
+
+fn default_exclude_paths() -> Vec<String> {
+    vec![
+        "target/".to_owned(),
+        "dist/".to_owned(),
+        "node_modules/".to_owned(),
+        ".git/".to_owned(),
+        "vendor/".to_owned(),
+    ]
 }
 
 impl Default for SpellConfig {
@@ -67,13 +77,7 @@ impl Default for SpellConfig {
             extra_words: Vec::new(),
             dictionary_file: None,
             ignore: Vec::new(),
-            exclude_paths: vec![
-                "target/".to_owned(),
-                "dist/".to_owned(),
-                "node_modules/".to_owned(),
-                ".git/".to_owned(),
-                "vendor/".to_owned(),
-            ],
+            exclude_paths: default_exclude_paths(),
         }
     }
 }
@@ -302,9 +306,9 @@ impl SpellChecker {
                 i += 1;
                 continue;
             }
-            if slice[i..].starts_with("http://")
-                || slice[i..].starts_with("https://")
-                || slice[i..].starts_with("file://")
+            if bytes[i..].starts_with(b"http://")
+                || bytes[i..].starts_with(b"https://")
+                || bytes[i..].starts_with(b"file://")
             {
                 while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b')' {
                     i += 1;

@@ -302,7 +302,17 @@ impl SoundnessCtx<'_> {
         subst: &BTreeMap<String, SoundTy>,
         allow_any: bool,
     ) {
-        if decl.tparams.is_empty() || subst.is_empty() {
+        if decl.tparams.is_empty() || subst.is_empty() || self.active_instantiations.len() >= 16 {
+            return;
+        }
+        if subst
+            .iter()
+            .all(|(k, v)| matches!(v, SoundTy::Generic(g) if g == k))
+        {
+            return;
+        }
+        let key = format!("{}::{subst:?}", decl.name);
+        if !self.active_instantiations.insert(key.clone()) {
             return;
         }
         let mut inst_env = BTreeMap::new();
@@ -314,6 +324,7 @@ impl SoundnessCtx<'_> {
         let prev_ret = self.current_ret.replace(substitute_sound_ty(ret, subst));
         self.check_block(&decl.body, &mut inst_env, EvalScope::new(allow_any));
         self.current_ret = prev_ret;
+        self.active_instantiations.remove(&key);
     }
 
     fn emit_mem_budget_err(&mut self, code: &str, line: usize, msg: String, why: &str, fix: &str) {

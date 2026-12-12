@@ -131,7 +131,11 @@ static void prpl_walk_dir_rec(const char *cur, const char *glob, bool hidden,
             }
         }
         struct stat st;
-        if (stat(child, &st) == 0) {
+        if (lstat(child, &st) == 0) {
+            if (S_ISLNK(st.st_mode)) {
+                free(child);
+                continue;
+            }
             if (S_ISDIR(st.st_mode)) {
                 prpl_walk_dir_rec(child, glob, hidden, ig, out);
             } else if (S_ISREG(st.st_mode)) {
@@ -484,11 +488,17 @@ static prpl_rx_frag_t prpl_rx_parse_alt(prpl_rx_parser_t *ps) {
 static void prpl_rx_extract_prefilter(prpl_rx_prog_t *prog, const char *pat, size_t plen, bool icase) {
     int paren = 0;
     bool in_cls = false;
+    bool cls_first = false;
     for (size_t i = 0; i < plen; ++i) {
         char c = pat[i];
         if (c == '\\' && i + 1u < plen) { i++; continue; }
-        if (in_cls) { if (c == ']') in_cls = false; continue; }
-        if (c == '[') { in_cls = true; continue; }
+        if (in_cls) {
+            if (cls_first && c == '^') { continue; }
+            if (!cls_first && c == ']') { in_cls = false; }
+            cls_first = false;
+            continue;
+        }
+        if (c == '[') { in_cls = true; cls_first = true; continue; }
         if (c == '(') { paren++; continue; }
         if (c == ')' && paren > 0) { paren--; continue; }
         if (c == '|' && paren == 0) return; /* top-level alternation: no single mandatory literal */
@@ -499,17 +509,30 @@ static void prpl_rx_extract_prefilter(prpl_rx_prog_t *prog, const char *pat, siz
     size_t blen = 0u;
     paren = 0;
     in_cls = false;
+    cls_first = false;
     for (size_t i = 0; i < plen; ++i) {
         char c = pat[i];
         if (in_cls) {
-            if (c == '\\' && i + 1u < plen) i++;
-            else if (c == ']') in_cls = false;
+            if (c == '\\' && i + 1u < plen) { i++; cls_first = false; }
+            else if (cls_first && c == '^') { /* keep cls_first true for leading ']' after '^' */ }
+            else if (!cls_first && c == ']') { in_cls = false; }
+            else { cls_first = false; }
             clen = 0u;
             continue;
         }
-        if (c == '[') { in_cls = true; clen = 0u; continue; }
-        if (c == '(') { paren++; clen = 0u; continue; }
-        if (c == ')') { if (paren > 0) paren--; clen = 0u; continue; }
+        if (c == '[') {
+            if (clen > blen) { memcpy(best, cur, clen); blen = clen; }
+            in_cls = true; cls_first = true; clen = 0u; continue;
+        }
+        if (c == '(') {
+            if (clen > blen) { memcpy(best, cur, clen); blen = clen; }
+            paren++; clen = 0u; continue;
+        }
+        if (c == ')') {
+            if (clen > blen) { memcpy(best, cur, clen); blen = clen; }
+            if (paren > 0) paren--;
+            clen = 0u; continue;
+        }
         if (paren > 0) { if (c == '\\' && i + 1u < plen) i++; continue; }
         if (c == '*' || c == '?') {
             if (clen > 0u) clen--;
@@ -531,20 +554,28 @@ static void prpl_rx_extract_prefilter(prpl_rx_prog_t *prog, const char *pat, siz
         }
         uint8_t lit_b = (uint8_t)c;
         if (c == '\\') {
-            if (i + 1u >= plen) { clen = 0u; break; }
+            if (i + 1u >= plen) {
+                if (clen > blen) { memcpy(best, cur, clen); blen = clen; }
+                clen = 0u; break;
+            }
             char nx = pat[++i];
-            if (nx == 'd' || nx == 'D' || nx == 'w' || nx == 'W' || nx == 's' || nx == 'S' || nx == 'b' || nx == 'B') {
+            if (nx == 'd' || nx == 'D' || nx == 'w' || nx == 'W' || nx == 's' || nx == 'S' || nx == 'b' || nx == 'B' || nx == 'n') {
                 if (clen > blen) { memcpy(best, cur, clen); blen = clen; }
                 clen = 0u;
                 continue;
             }
-            lit_b = (nx == 't') ? (uint8_t)'\t' : (nx == 'n') ? (uint8_t)'\n' : (uint8_t)nx;
+            lit_b = (nx == 't') ? (uint8_t)'\t' : (nx == 'r') ? (uint8_t)'\r' : (uint8_t)nx;
+        }
+        if (lit_b == '\n') {
+            if (clen > blen) { memcpy(best, cur, clen); blen = clen; }
+            clen = 0u;
+            continue;
         }
         if (clen < sizeof(cur)) {
             cur[clen++] = icase ? prpl_ascii_low(lit_b) : lit_b;
         }
-        if (clen > blen) { memcpy(best, cur, clen); blen = clen; }
     }
+    if (clen > blen) { memcpy(best, cur, clen); blen = clen; }
     if (blen > 0u && blen <= sizeof(prog->lit)) {
         memcpy(prog->lit, best, blen);
         prog->lit_len = blen;
@@ -676,22 +707,32 @@ static void prpl_rx_add_state(const prpl_rx_prog_t *p, prpl_rx_vm_t *vm,
                               const uint8_t *buf, size_t len, size_t pos) {
     int stack[PRPL_RX_MAX_STATES];
     int sp = 0;
+    if (pc < 0 || pc >= p->count || vm->seen[pc] == vm->gen) return;
+    vm->seen[pc] = vm->gen;
     stack[sp++] = pc;
     while (sp > 0) {
         int s = stack[--sp];
-        if (s < 0 || s >= p->count || vm->seen[s] == vm->gen) continue;
-        vm->seen[s] = vm->gen;
         const prpl_rx_inst_t *in = &p->insts[s];
         if (in->op == RX_SPLIT) {
-            if (in->out2 >= 0 && sp < (int)PRPL_RX_MAX_STATES) stack[sp++] = in->out2;
-            if (in->out1 >= 0 && sp < (int)PRPL_RX_MAX_STATES) stack[sp++] = in->out1;
+            if (in->out2 >= 0 && in->out2 < p->count && vm->seen[in->out2] != vm->gen && sp < (int)PRPL_RX_MAX_STATES) {
+                vm->seen[in->out2] = vm->gen;
+                stack[sp++] = in->out2;
+            }
+            if (in->out1 >= 0 && in->out1 < p->count && vm->seen[in->out1] != vm->gen && sp < (int)PRPL_RX_MAX_STATES) {
+                vm->seen[in->out1] = vm->gen;
+                stack[sp++] = in->out1;
+            }
         } else if (in->op == RX_BOL) {
-            if (pos == 0u || buf[pos - 1u] == '\n') {
-                if (in->out1 >= 0 && sp < (int)PRPL_RX_MAX_STATES) stack[sp++] = in->out1;
+            if ((pos == 0u || buf[pos - 1u] == '\n') && in->out1 >= 0 && in->out1 < p->count &&
+                vm->seen[in->out1] != vm->gen && sp < (int)PRPL_RX_MAX_STATES) {
+                vm->seen[in->out1] = vm->gen;
+                stack[sp++] = in->out1;
             }
         } else if (in->op == RX_EOL) {
-            if (pos == len || buf[pos] == '\n') {
-                if (in->out1 >= 0 && sp < (int)PRPL_RX_MAX_STATES) stack[sp++] = in->out1;
+            if ((pos == len || buf[pos] == '\n') && in->out1 >= 0 && in->out1 < p->count &&
+                vm->seen[in->out1] != vm->gen && sp < (int)PRPL_RX_MAX_STATES) {
+                vm->seen[in->out1] = vm->gen;
+                stack[sp++] = in->out1;
             }
         } else {
             list[(*llen)++] = s;
@@ -776,6 +817,7 @@ static void prpl_rx_emit_match_line(bool print_direct, prpl_val_t *lines_out,
     else if (prefix[0]) hlen = snprintf(hdr, sizeof(hdr), "%s:", prefix);
     else if (show_lno) hlen = snprintf(hdr, sizeof(hdr), "%" PRIu64 ":", lno);
     if (hlen < 0) hlen = 0;
+    if (hlen >= (int)sizeof(hdr)) hlen = (int)sizeof(hdr) - 1;
     char *s = (char *)prpl_rt_alloc((size_t)hlen + llen + 1u);
     if (hlen > 0) memcpy(s, hdr, (size_t)hlen);
     if (llen > 0u) memcpy(s + hlen, line, llen);
@@ -982,8 +1024,55 @@ static prpl_val_t pv_std_regex(const char *method, int argc, const prpl_val_t *a
                     pv_list_push_mut(out.as.list, pv_text(s));
                     pos = (size_t)(hit - hb) + prog->lit_len;
                 }
-            } else if (prpl_rx_match_line(prog, vm, (const uint8_t *)hay, strlen(hay))) {
-                pv_list_push_mut(out.as.list, pv_text(prpl_rt_strdup(hay)));
+            } else {
+                const uint8_t *hb = (const uint8_t *)hay;
+                size_t hl = strlen(hay);
+                size_t pos = 0u;
+                while (pos <= hl) {
+                    bool found = false;
+                    size_t best_end = pos;
+                    int *cur = vm->list_a;
+                    int *nxt = vm->list_b;
+                    int clen = 0;
+                    vm->gen++;
+                    if (vm->gen == 0u) { memset(vm->seen, 0, sizeof(vm->seen)); vm->gen = 1u; }
+                    prpl_rx_add_state(prog, vm, cur, &clen, prog->start, hb, hl, pos);
+                    for (size_t cur_pos = pos; cur_pos <= hl; ++cur_pos) {
+                        for (int i = 0; i < clen; ++i) {
+                            if (prog->insts[cur[i]].op == RX_MATCH) { found = true; best_end = cur_pos; }
+                        }
+                        if (cur_pos == hl || clen == 0) break;
+                        uint8_t b = hb[cur_pos];
+                        int nlen = 0;
+                        vm->gen++;
+                        if (vm->gen == 0u) { memset(vm->seen, 0, sizeof(vm->seen)); vm->gen = 1u; }
+                        for (int i = 0; i < clen; ++i) {
+                            const prpl_rx_inst_t *in = &prog->insts[cur[i]];
+                            bool step = false;
+                            if (in->op == RX_BYTE) step = (b == in->ch);
+                            else if (in->op == RX_ANY) step = (b != '\n');
+                            else if (in->op == RX_CLASS) {
+                                bool h = prpl_rx_bit_get(in->bits, b);
+                                step = in->negated ? !h : h;
+                            }
+                            if (step && in->out1 >= 0) {
+                                prpl_rx_add_state(prog, vm, nxt, &nlen, in->out1, hb, hl, cur_pos + 1u);
+                            }
+                        }
+                        int *tmp = cur; cur = nxt; nxt = tmp;
+                        clen = nlen;
+                    }
+                    if (found) {
+                        size_t mlen = best_end - pos;
+                        char *s = (char *)prpl_rt_alloc(mlen + 1u);
+                        if (mlen > 0u) memcpy(s, hb + pos, mlen);
+                        s[mlen] = '\0';
+                        pv_list_push_mut(out.as.list, pv_text(s));
+                        pos = (best_end > pos) ? best_end : (pos + 1u);
+                    } else {
+                        pos++;
+                    }
+                }
             }
         }
         free(prog);

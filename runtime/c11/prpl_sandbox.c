@@ -1,7 +1,7 @@
 /* Unified OS-native process sandbox for Linux, macOS, OpenBSD, FreeBSD, and Windows.
- * - Linux:   Landlock + seccomp-BPF (prpl_sandbox_linux.c)
- * - macOS:   Seatbelt sandbox profile
- * - OpenBSD: pledge(2) + unveil(2)
+ * - Linux:   NO_NEW_PRIVS + RLIMIT_AS (paired with Landlock/seccomp-BPF in prpl_sandbox_linux.c)
+ * - macOS:   Seatbelt sandbox profile (with network & write restrictions)
+ * - OpenBSD: unveil(2) + pledge(2)
  * - FreeBSD: Capsicum cap_enter(2)
  * - Windows: Restricted Job Object with process & memory caps
  */
@@ -9,10 +9,18 @@
 
 #if defined(__linux__) && !defined(PRPL_EMBEDDED_NO_STD)
 #include <sys/prctl.h>
+#include <sys/resource.h>
 const char *prpl_os_sandbox_backend_name(void) { return "linux-landlock-seccomp"; }
 
 int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
-    (void)cfg;
+    if (cfg && cfg->mem_limit_bytes > 0) {
+        struct rlimit rl;
+        rl.rlim_cur = (rlim_t)cfg->mem_limit_bytes;
+        rl.rlim_max = (rlim_t)cfg->mem_limit_bytes;
+        if (setrlimit(RLIMIT_AS, &rl) != 0) {
+            return -1;
+        }
+    }
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
         return -1;
     }
@@ -24,6 +32,10 @@ int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
 const char *prpl_os_sandbox_backend_name(void) { return "openbsd-pledge-unveil"; }
 
 int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
+    const char *perm = (cfg && cfg->allow_fs_write) ? "rwc" : "r";
+    if (unveil(".", perm) != 0 || unveil(NULL, NULL) != 0) {
+        return -1;
+    }
     const char *promises = "stdio rpath";
     if (cfg && cfg->allow_net && cfg->allow_fs_write) {
         promises = "stdio rpath wpath cpath inet dns";
@@ -40,7 +52,9 @@ int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
 const char *prpl_os_sandbox_backend_name(void) { return "freebsd-capsicum"; }
 
 int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
-    (void)cfg;
+    if (cfg && (cfg->allow_net || cfg->allow_fs_write)) {
+        return -1; /* Capsicum requires pre-opened descriptors before cap_enter() */
+    }
     return cap_enter();
 }
 
@@ -50,14 +64,21 @@ const char *prpl_os_sandbox_backend_name(void) { return "macos-seatbelt"; }
 
 int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
     char *errbuf = NULL;
-    const char *profile = "(version 1)(allow default)(deny network*)";
-    if (cfg && cfg->allow_net) {
+    const char *profile = "(version 1)(allow default)(deny network*)(deny file-write*)";
+    if (cfg && cfg->allow_net && cfg->allow_fs_write) {
         profile = "(version 1)(allow default)";
+    } else if (cfg && cfg->allow_net) {
+        profile = "(version 1)(allow default)(deny file-write*)";
+    } else if (cfg && cfg->allow_fs_write) {
+        profile = "(version 1)(allow default)(deny network*)";
     }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
     int rc = sandbox_init(profile, 0, &errbuf);
     if (errbuf) {
         sandbox_free_error(errbuf);
     }
+#pragma clang diagnostic pop
     return rc;
 }
 

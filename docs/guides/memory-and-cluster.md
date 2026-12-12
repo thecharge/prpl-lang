@@ -45,14 +45,12 @@ The compiler validates `cluster.toml` against every package's `[memory]` contrac
 
 ```toml
 [memory]
-default_backend = "tree"
-max_rss = "14MB"
-spill_dir = "/tmp/prpl-spill"
+backend = "tree"
+budget = "14MB"
+spill = "allow"
 
-[packages.crypto_vault]
-backend = "slab"
-spill_policy = "forbid"
-isolation = "isolated_arena"
+[memory.packages]
+crypto_vault = { backend = "slab", spill = "forbid", isolation = "isolated_arena" }
 ```
 
 See [examples/06_memory_backends/cluster.toml](../../examples/06_memory_backends/cluster.toml) for a runnable multi-backend example.

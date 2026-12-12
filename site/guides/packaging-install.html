@@ -10,12 +10,13 @@
 </head>
 <body data-prefix="../">
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL v1.0 DOCS</a>
+    <a class="brand-link" href="../index.html">PRPL v1.0.0-alpha.1</a>
     <nav>
       <a href="../README.html">Quick Start</a>
       <a href="../language/index.html">Language Book</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">1 GB Benchmarks</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
       <a href="../internals/index.html">Internals</a>
       <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
     </nav>
@@ -28,9 +29,10 @@
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
 <li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
 <li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
-<li><a href="../examples/README.html">20 Runnable Examples</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
@@ -52,12 +54,18 @@
 <div class="nav-group">
 <div class="nav-group-title">Capability Guides</div>
 <ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html" class="active">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -68,33 +76,44 @@
 <li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
 <li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
     </aside>
     <main class="content">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Packaging and Clean-Host Install Guide</strong></div>
 <h1 id="packaging-and-clean-host-install-guide">Packaging and Clean-Host Install Guide</h1>
-<p>PRPL ships as a single standalone native binary under the MIT license.</p>
-<p>Users need zero Rust, zero Python, and zero system Z3 libraries to install or run PRPL.</p>
+<p>PRPL <code>v1.0.0-alpha.1</code> by Radoslav Sandov ships under the MIT license.</p>
+<p>Users need zero Rust, zero Python, and zero external Z3 libraries to install or run PRPL.</p>
+<p>Native <code>prpl build</code> compiles static musl user binaries with <code>zig cc</code> or <code>gcc</code>.</p>
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+  Archive[&quot;Release Tarball + SHA256SUMS.txt&quot;] --&gt; Verify[&quot;install.sh (SHA-256 Check)&quot;]
+  Verify --&gt; Bin[&quot;~/.local/bin/prpl + man(1)&quot;]
+  Bin --&gt; Run[&quot;prpl run --vm / prpl build&quot;]</div></div>
 <h2 id="clean-host-installation-options">Clean-Host Installation Options</h2>
 <h3 id="universal-shell-installer-linux-macos">Universal Shell Installer (Linux &amp; macOS)</h3>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Install from a downloaded archive or release URL with SHA-256 verification</span>
-<span class="tok-kw">./scripts/install.sh</span> <span class="tok-op">--archive</span> ./dist/prpl-1.0.0-linux-x86_64.tar.gz</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Install from a downloaded archive with automatic sibling SHA256SUMS.txt verification</span>
+<span class="tok-kw">./scripts/install.sh</span> <span class="tok-op">--archive</span> ./dist/prpl-v1.0.0-alpha.1-linux-x86_64.tar.gz</code></pre></div>
+<h3 id="standalone-static-cli-tools-prpl-jq-prpl-grep">Standalone Static CLI Tools (<code>prpl-jq</code> &amp; <code>prpl-grep</code>)</h3>
+<p>The release ships prebuilt 100% static zero-dependency Linux musl binaries for both benchmark tools.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">tar <span class="tok-op">-xzf</span> dist/prpl-jq-v1.0.0-alpha.1-linux-x86_64.tar.gz
+tar <span class="tok-op">-xzf</span> dist/prpl-grep-v1.0.0-alpha.1-linux-x86_64.tar.gz</code></pre></div>
 <h3 id="rootless-oci-toolchain-container">Rootless OCI Toolchain Container</h3>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">docker</span> build <span class="tok-op">-f</span> packaging/Dockerfile.toolchain <span class="tok-op">-t</span> prpl-toolchain:1.0.0 .
-<span class="tok-kw">docker</span> run <span class="tok-op">--rm</span> prpl-toolchain:1.0.0 <span class="tok-op">--version</span></code></pre></div>
-<p>The toolchain container runs as non-root user <code>10001:10001</code> and includes <code>gcc</code> so <code>prpl build</code> produces native binaries out of the box.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">docker</span> build <span class="tok-op">-f</span> packaging/Dockerfile.toolchain <span class="tok-op">-t</span> prpl-toolchain:1.0.0-alpha.1 .
+<span class="tok-kw">docker</span> run <span class="tok-op">--rm</span> prpl-toolchain:1.0.0-alpha.1 <span class="tok-op">--version</span></code></pre></div>
+<p>The toolchain container runs as non-root user <code>10001:10001</code>. It includes <code>gcc</code> for native builds out of the box.</p>
 <h3 id="package-manager-manifests">Package Manager Manifests</h3>
-<table><thead><tr><th>Platform</th><th>Manifest Path</th></tr></thead><tbody><tr><td>Homebrew (macOS &amp; Linux)</td><td><code>packaging/homebrew/prpl.rb</code></td></tr><tr><td>Debian / Ubuntu APT</td><td><code>packaging/apt/control</code></td></tr><tr><td>Windows WinGet</td><td><code>packaging/winget/prpl.yaml</code></td></tr><tr><td>OCI Toolchain Container</td><td><code>packaging/Dockerfile.toolchain</code></td></tr></tbody></table>
+<table><thead><tr><th>Platform</th><th>Manifest Path</th><th>Status</th></tr></thead><tbody><tr><td>Linux x86_64 Tarball + <code>install.sh</code></td><td><code>dist/prpl-v1.0.0-alpha.1-linux-x86_64.tar.gz</code></td><td>Shipped</td></tr><tr><td>Browser WASM Bundle</td><td><code>dist/prpl-v1.0.0-alpha.1-wasm-bundle.tar.gz</code></td><td>Shipped</td></tr><tr><td>OCI Toolchain Container</td><td><code>packaging/Dockerfile.toolchain</code></td><td>Shipped</td></tr><tr><td>Debian / Ubuntu APT</td><td><code>packaging/apt/control</code></td><td>Package spec</td></tr><tr><td>Homebrew (macOS &amp; Linux)</td><td><code>packaging/homebrew/prpl.rb</code></td><td>Multi-OS CI template</td></tr><tr><td>Windows WinGet</td><td><code>packaging/winget/prpl.yaml</code></td><td>Multi-OS CI template</td></tr></tbody></table>
 <h2 id="reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</h2>
-<p>Run the release packaging pipeline locally to reproduce bit-for-bit identical release binaries:</p>
+<p>Run the release packager locally to build and verify all release bundles.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">./scripts/package_release.sh</span> <span class="tok-op">--verify</span></code></pre></div>
-<p>The script compiles stripped <code>--release</code> binaries in two independent directories and verifies identical SHA-256 digests.</p>
-<p>It emits a CycloneDX 1.5 SBOM including vendored Z3 and writes SLSA v1.0 provenance.</p>
-<p>Finally, it verifies native <code>prpl run</code> and <code>prpl build</code> inside a clean Docker host.</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/observability-otel.html"><span class="dir">← Previous</span><span class="title">OpenTelemetry Observability Guide</span></a><a class="next" href="../internals/index.html"><span class="dir">Next →</span><span class="title">Internals Index</span></a></nav>
+<p>The script verifies identical SHA-256 digests across two clean builds.</p>
+<p>It emits a CycloneDX 1.5 SBOM, multi-subject SLSA v1.0 provenance, and <code>SHA256SUMS.txt</code>.</p>
+<p>See <a href="building-from-source.html">Building From Source</a> for compiler prerequisites.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packages-and-deps.html"><span class="dir">← Previous</span><span class="title">Packages, Private Repos &amp; Secrets Hygiene</span></a><a class="next" href="../guides/stdlib-reference.html"><span class="dir">Next →</span><span class="title">Built-Ins &amp; Standard Library Reference</span></a></nav>
+      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v1.0.0-alpha.1 by Radoslav Sandov · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#clean-host-installation-options">Clean-Host Installation Options</a></li><li class="lvl3"><a href="#universal-shell-installer-linux-macos">Universal Shell Installer (Linux &amp; macOS)</a></li><li class="lvl3"><a href="#rootless-oci-toolchain-container">Rootless OCI Toolchain Container</a></li><li class="lvl3"><a href="#package-manager-manifests">Package Manager Manifests</a></li><li class="lvl2"><a href="#reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#clean-host-installation-options">Clean-Host Installation Options</a></li><li class="lvl3"><a href="#universal-shell-installer-linux-macos">Universal Shell Installer (Linux &amp; macOS)</a></li><li class="lvl3"><a href="#standalone-static-cli-tools-prpl-jq-prpl-grep">Standalone Static CLI Tools (prpl-jq &amp; prpl-grep)</a></li><li class="lvl3"><a href="#rootless-oci-toolchain-container">Rootless OCI Toolchain Container</a></li><li class="lvl3"><a href="#package-manager-manifests">Package Manager Manifests</a></li><li class="lvl2"><a href="#reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</a></li></ul></aside>
   </div>
+  <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
 </body>
 </html>

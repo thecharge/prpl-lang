@@ -10,12 +10,13 @@
 </head>
 <body data-prefix="">
   <header class="top">
-    <a class="brand-link" href="index.html">PRPL v1.0 DOCS</a>
+    <a class="brand-link" href="index.html">PRPL v1.0.0-alpha.1</a>
     <nav>
       <a href="README.html">Quick Start</a>
       <a href="language/index.html">Language Book</a>
       <a href="guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="benchmarks.html">1 GB Benchmarks</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="guides/language-comparison.html">Comparison</a>
       <a href="internals/index.html">Internals</a>
       <a class="cta" href="ide/index.html">Launch Browser IDE ↗</a>
     </nav>
@@ -28,9 +29,10 @@
 <ul class="nav-list">
 <li><a href="index.html">Overview</a></li>
 <li><a href="README.html" class="active">Quick Start &amp; Install</a></li>
-<li><a href="benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="benchmarks.html">Benchmarks &amp; OTel</a></li>
 <li><a href="PRPL-Syntax.html">Syntax Reference</a></li>
-<li><a href="examples/README.html">20 Runnable Examples</a></li>
+<li><a href="guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="examples/README.html">Runnable Examples</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
@@ -52,12 +54,18 @@
 <div class="nav-group">
 <div class="nav-group-title">Capability Guides</div>
 <ul class="nav-list">
+<li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
 <li><a href="guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -68,17 +76,23 @@
 <li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
 <li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
     </aside>
     <main class="content">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Getting Started</span> / <strong>Quick Start &amp; Install</strong></div>
-<h1 id="prpl-language">PRPL Language</h1>
-<blockquote>Intuition follows form. Form follows function.</blockquote>
+<h1 id="prpl-language-1-0-0-alpha-1">PRPL Language (<code>1.0.0-alpha.1</code>)</h1>
+<blockquote><strong>PRPL by Radoslav Sandov</strong> — Intuition follows form. Form follows function.</blockquote>
 <h2 id="what-is-prpl">What Is PRPL?</h2>
 <p>PRPL is a compiled programming language that reads like Python and runs like C.</p>
 <p>It has no garbage collector, no hidden pauses, and strict compile-time safety.</p>
 <p>You can build CLI tools, streaming data pipelines, web apps, and embedded firmware.</p>
 <p>Every example below comes from a passing end-to-end test.</p>
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+    SRC[&quot;PRPL Source&quot;] --&gt; CHK[&quot;Type + Safety + Spell Checks&quot;]
+    CHK --&gt; PIR[&quot;PIR + Unison CAS Cache&quot;]
+    PIR --&gt; NAT[&quot;Native C11 / LLVM / SIMD&quot;]
+    PIR --&gt; WASM[&quot;WASM + Browser IDE&quot;]
+    PIR --&gt; SMT[&quot;Z3 Formal Proofs&quot;]</div></div>
 <h2 id="try-prpl-now">Try PRPL Now</h2>
 <ul>
 <li><strong>Browser IDE (zero install)</strong>: Open the <a href="https://thecharge.github.io/prpl-lang/ide/">PRPL Browser IDE</a> or run <code>./scripts/dev_pages.sh</code>.</li>
@@ -149,20 +163,31 @@ Chen from Taipei is an adult
 <li>Compiler Internals Book: <a href="internals/index.html">docs/internals/index.md</a>.</li>
 <li>Syntax Reference: <a href="PRPL-Syntax.html">docs/PRPL-Syntax.md</a>.</li>
 <li>Full CLI Reference: <a href="guides/cli-reference.html">docs/guides/cli-reference.md</a>.</li>
+<li>Building From Source: <a href="guides/building-from-source.html">docs/guides/building-from-source.md</a>.</li>
+<li>Packages, Private Repos &amp; Secrets: <a href="guides/packages-and-deps.html">docs/guides/packages-and-deps.md</a>.</li>
+<li>Built-Ins &amp; Standard Library: <a href="guides/stdlib-reference.html">docs/guides/stdlib-reference.md</a>.</li>
+<li>Decorators, Quality, Spell &amp; Profiling: <a href="guides/decorators-and-quality.html">docs/guides/decorators-and-quality.md</a>.</li>
+<li>Cross-OS, SIMD, GPU &amp; Embedded MCUs: <a href="guides/targets-and-os.html">docs/guides/targets-and-os.md</a>.</li>
+<li>Honest Language Comparison: <a href="guides/language-comparison.html">docs/guides/language-comparison.md</a>.</li>
 <li>Memory Backends and <code>cluster.toml</code>: <a href="guides/memory-and-cluster.html">docs/guides/memory-and-cluster.md</a>.</li>
 <li>OpenTelemetry Observability: <a href="guides/observability-otel.html">docs/guides/observability-otel.md</a>.</li>
 <li>Distributed <code>@stage</code> and Checkpoints: <a href="guides/distributed-stages.html">docs/guides/distributed-stages.md</a>.</li>
 <li>Packaging and Clean-Host Install: <a href="guides/packaging-install.html">docs/guides/packaging-install.md</a>.</li>
 <li>Plain-English Glossary: <a href="guides/glossary.html">docs/guides/glossary.md</a>.</li>
-<li>20 Verified Examples: <a href="examples/README.html">examples/README.md</a>.</li>
+<li>Runnable Examples: <a href="examples/README.html">examples/README.md</a>.</li>
 <li>Coding Guidelines: <a href="guidelines/CODING_GUIDELINES.html">docs/guidelines/CODING_GUIDELINES.md</a>.</li>
 <li>STRIDE Threat Model: <a href="guidelines/THREAT_MODEL.html">docs/guidelines/THREAT_MODEL.md</a>.</li>
 <li>Local Setup and Workflow: <a href="dev/LOCAL_SETUP.html">docs/dev/LOCAL_SETUP.md</a> and <a href="dev/WORKFLOW.html">docs/dev/WORKFLOW.md</a>.</li>
 </ul>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="index.html"><span class="dir">← Previous</span><span class="title">Overview</span></a><a class="next" href="benchmarks.html"><span class="dir">Next →</span><span class="title">1 GB Benchmark &amp; OTel</span></a></nav>
+<h2 id="about-and-license">About and License</h2>
+<p>Radoslav Sandov created PRPL (<code>1.0.0-alpha.1</code>).</p>
+<p>Source code and binaries ship under the <a href="LICENSE">MIT License</a>.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="index.html"><span class="dir">← Previous</span><span class="title">Overview</span></a><a class="next" href="benchmarks.html"><span class="dir">Next →</span><span class="title">Benchmarks &amp; OTel</span></a></nav>
+      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v1.0.0-alpha.1 by Radoslav Sandov · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#what-is-prpl">What Is PRPL?</a></li><li class="lvl2"><a href="#try-prpl-now">Try PRPL Now</a></li><li class="lvl2"><a href="#install-and-hello-world">Install and Hello World</a></li><li class="lvl2"><a href="#verified-native-math-and-functions">Verified Native Math and Functions</a></li><li class="lvl2"><a href="#verified-csv-validation-at-native-speed">Verified CSV Validation at Native Speed</a></li><li class="lvl2"><a href="#documentation-and-capability-guides">Documentation and Capability Guides</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#what-is-prpl">What Is PRPL?</a></li><li class="lvl2"><a href="#try-prpl-now">Try PRPL Now</a></li><li class="lvl2"><a href="#install-and-hello-world">Install and Hello World</a></li><li class="lvl2"><a href="#verified-native-math-and-functions">Verified Native Math and Functions</a></li><li class="lvl2"><a href="#verified-csv-validation-at-native-speed">Verified CSV Validation at Native Speed</a></li><li class="lvl2"><a href="#documentation-and-capability-guides">Documentation and Capability Guides</a></li><li class="lvl2"><a href="#about-and-license">About and License</a></li></ul></aside>
   </div>
+  <script src="assets/mermaid.min.js" defer></script>
   <script src="assets/site.js" defer></script>
 </body>
 </html>

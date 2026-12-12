@@ -4,20 +4,18 @@ use crate::{GpuBinOp, GpuKernelKind, GpuKernelSpec};
 
 /// Emit a portable WebGPU WGSL `@compute` shader for `spec`.
 pub fn emit_wgsl(spec: &GpuKernelSpec) -> Result<String, String> {
-    let wg = spec.local_size_x.max(1);
+    if spec.name.is_empty() || spec.local_size_x == 0 {
+        return Err("invalid GPU kernel specification".to_owned());
+    }
+    let wg = spec.local_size_x;
     let name = &spec.name;
     let body = match &spec.kind {
-        GpuKernelKind::AffineI64 { scale, bias } => format!(
-            "@group(0) @binding(0) var<storage, read> src: array<i32>;\n\
-             @group(0) @binding(1) var<storage, read_write> dst: array<i32>;\n\n\
-             @compute @workgroup_size({wg})\n\
-             fn {name}(@builtin(global_invocation_id) gid: vec3<u32>) {{\n\
-                 let i = gid.x;\n\
-                 if (i < arrayLength(&dst)) {{\n\
-                     dst[i] = src[i] * {scale} + {bias};\n\
-                 }}\n\
-             }}\n"
-        ),
+        GpuKernelKind::AffineI64 { .. } => {
+            return Err(
+                "WGSL 1.0 does not support 64-bit integer storage buffers for AffineI64; use --gpu-format spirv or ptx"
+                    .to_owned(),
+            );
+        }
         GpuKernelKind::SaxpyF32 => format!(
             "struct Uniforms {{ a: f32 }}\n\
              @group(0) @binding(0) var<uniform> u: Uniforms;\n\
@@ -26,7 +24,7 @@ pub fn emit_wgsl(spec: &GpuKernelSpec) -> Result<String, String> {
              @compute @workgroup_size({wg})\n\
              fn {name}(@builtin(global_invocation_id) gid: vec3<u32>) {{\n\
                  let i = gid.x;\n\
-                 if (i < arrayLength(&y)) {{\n\
+                 if (i < min(arrayLength(&x), arrayLength(&y))) {{\n\
                      y[i] = u.a * x[i] + y[i];\n\
                  }}\n\
              }}\n"
@@ -43,7 +41,7 @@ pub fn emit_wgsl(spec: &GpuKernelSpec) -> Result<String, String> {
                  @compute @workgroup_size({wg})\n\
                  fn {name}(@builtin(global_invocation_id) gid: vec3<u32>) {{\n\
                      let i = gid.x;\n\
-                     if (i < arrayLength(&y)) {{\n\
+                     if (i < min(arrayLength(&x), arrayLength(&y))) {{\n\
                          y[i] = y[i] {sym} x[i];\n\
                      }}\n\
                  }}\n"
