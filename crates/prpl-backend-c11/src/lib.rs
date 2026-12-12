@@ -11,7 +11,10 @@ pub mod emit_val;
 pub mod emit_val_ext;
 pub mod statemachine;
 
-pub use container::{ContainerBundleReport, build_rootless_container_bundle};
+pub use container::{
+    ContainerBundleReport, build_rootless_container_bundle,
+    build_rootless_container_bundle_with_caps, linux_sandbox_constructor_c,
+};
 pub use cross::{BuildOptions, CrossTarget, build_compiler_args, compile_c11_with_options};
 pub use embedded::{EmbeddedArch, EmbeddedBuildReport, compile_embedded_object, emit_embedded_c11};
 pub use statemachine::{STATE_MACHINE_RUNTIME, emit_may_wait_fn};
@@ -67,8 +70,15 @@ fn emit_c11_internal(
     enable_schemata: bool,
 ) -> Result<String, String> {
     pir_verify(module)?;
-    if !enable_schemata && emit_val::needs_value_emitter(module, test_index) {
+    let needs_val = emit_val::needs_value_emitter(module, test_index);
+    if !enable_schemata && needs_val {
         return emit_val::emit_sync_val_module(module, test_index);
+    }
+    if enable_schemata && needs_val {
+        return Err(
+            "emit_c11_with_schemata does not support value-runtime expressions; lower via value backend"
+                .into(),
+        );
     }
     let mut out = String::with_capacity(4096);
     out.push_str(C11_PREAMBLE);
@@ -112,9 +122,9 @@ fn emit_c11_internal(
             .tests
             .get(idx)
             .ok_or_else(|| format!("test index {idx} out of range"))?;
-        emit_block_with_defers(&mut out, &t.body, 1);
+        emit_block_with_defers(&mut out, &t.body, 1, &Ty::Int);
     } else {
-        emit_block_with_defers(&mut out, &module.main_stmts, 1);
+        emit_block_with_defers(&mut out, &module.main_stmts, 1, &Ty::Int);
     }
     out.push_str("    return 0;\n}\n");
     Ok(out)
@@ -185,6 +195,22 @@ static void prpl_fault(const char *code, const char *msg, int line) {
     }
     fprintf(stderr, "%s: %s (line %d)\n", code, msg, line);
     exit(2);
+}
+
+static int64_t prpl_neg_i64(int64_t a, int line) {
+    if (a == INT64_MIN) {
+        prpl_fault("F002", "whole-number overflow", line);
+        return 0;
+    }
+    return -a;
+}
+
+static int64_t prpl_abs_i64(int64_t a, int line) {
+    if (a == INT64_MIN) {
+        prpl_fault("F002", "whole-number overflow", line);
+        return 0;
+    }
+    return a < 0 ? -a : a;
 }
 
 static int64_t prpl_add_i64(int64_t a, int64_t b, int line) {
@@ -460,7 +486,7 @@ fn emit_fn_decl(out: &mut String, func: &PirFn) {
             .join(", ")
     };
     let _ = writeln!(out, "static {ret} prpl_fn_{}({params}) {{", func.name);
-    emit_block_with_defers(out, &func.body, 1);
+    emit_block_with_defers(out, &func.body, 1, &func.ret);
     out.push_str("}\n\n");
 }
 
@@ -543,19 +569,37 @@ fn emit_expr_schemata(expr: &PirExpr, mutant_id: &mut u32) -> String {
     emit_expr(expr)
 }
 
-fn emit_block_with_defers(out: &mut String, stmts: &[PirStmt], indent: usize) {
-    let mut defers: Vec<&PirExpr> = Vec::new();
+fn emit_block_with_defers(out: &mut String, stmts: &[PirStmt], indent: usize, ret_ty: &Ty) {
+    emit_block_with_outer_defers(out, stmts, indent, ret_ty, &[]);
+}
+
+fn emit_block_with_outer_defers(
+    out: &mut String,
+    stmts: &[PirStmt],
+    indent: usize,
+    ret_ty: &Ty,
+    outer_defers: &[&PirExpr],
+) {
+    let mut defers: Vec<&PirExpr> = outer_defers.to_vec();
+    let mut local_defers: Vec<&PirExpr> = Vec::new();
     let pad = "    ".repeat(indent);
     for stmt in stmts {
         match stmt {
-            PirStmt::Defer(e) => defers.push(e),
+            PirStmt::Defer(e) => {
+                defers.push(e);
+                local_defers.push(e);
+            }
             PirStmt::Return(val) => {
                 if let Some(e) = val {
                     if defers.is_empty() {
                         let _ = writeln!(out, "{pad}return {};", emit_expr(e));
                     } else {
-                        let _ =
-                            writeln!(out, "{pad}int64_t _prpl_ret = (int64_t)({});", emit_expr(e));
+                        let _ = writeln!(
+                            out,
+                            "{pad}{} _prpl_ret = ({});",
+                            c_type(ret_ty),
+                            emit_expr(e)
+                        );
                         emit_defer_calls(out, &pad, &defers);
                         let _ = writeln!(out, "{pad}return _prpl_ret;");
                     }
@@ -564,11 +608,18 @@ fn emit_block_with_defers(out: &mut String, stmts: &[PirStmt], indent: usize) {
                     let _ = writeln!(out, "{pad}return;");
                 }
             }
+            PirStmt::If {
+                cond,
+                then_body,
+                else_body,
+            } => emit_if_with_defers(
+                out, &pad, cond, then_body, else_body, indent, ret_ty, &defers,
+            ),
             other => emit_stmt(out, other, indent),
         }
     }
     if !stmts.iter().any(|s| matches!(s, PirStmt::Return(_))) {
-        emit_defer_calls(out, &pad, &defers);
+        emit_defer_calls(out, &pad, &local_defers);
     }
 }
 
@@ -629,12 +680,12 @@ fn emit_stmt(out: &mut String, stmt: &PirStmt, indent: usize) {
         } => emit_for_record_list(out, &pad, var, record_name, list_var, body, indent),
         PirStmt::While { cond, body } => {
             let _ = writeln!(out, "{pad}while ((bool)({})) {{", emit_expr(cond));
-            emit_block_with_defers(out, body, indent + 1);
+            emit_block_with_defers(out, body, indent + 1, &Ty::Int);
             let _ = writeln!(out, "{pad}}}");
         }
         PirStmt::Forever { body } => {
             let _ = writeln!(out, "{pad}for (;;) {{");
-            emit_block_with_defers(out, body, indent + 1);
+            emit_block_with_defers(out, body, indent + 1, &Ty::Int);
             let _ = writeln!(out, "{pad}}}");
         }
         PirStmt::Skip => {
@@ -645,7 +696,7 @@ fn emit_stmt(out: &mut String, stmt: &PirStmt, indent: usize) {
         }
         PirStmt::MemLimit { body, .. } => {
             let _ = writeln!(out, "{pad}{{");
-            emit_block_with_defers(out, body, indent + 1);
+            emit_block_with_defers(out, body, indent + 1, &Ty::Int);
             let _ = writeln!(out, "{pad}}}");
         }
         PirStmt::Defer(_) | PirStmt::Yield(_) => {}
@@ -677,7 +728,11 @@ fn emit_control_stmt(out: &mut String, pad: &str, stmt: &PirStmt) {
         }
         PirStmt::Exit(msg) => {
             if let Some(m) = msg {
-                let _ = writeln!(out, "{pad}fprintf(stderr, \"{}\\n\");", escape_c_str(m));
+                let _ = writeln!(
+                    out,
+                    "{pad}fprintf(stderr, \"%s\\n\", \"{}\");",
+                    escape_c_str(m)
+                );
                 let _ = writeln!(out, "{pad}exit(1);");
             } else {
                 let _ = writeln!(out, "{pad}exit(0);");
@@ -706,7 +761,7 @@ fn emit_load_csv(
     );
     let _ = writeln!(
         out,
-        "{pad}    fprintf(stderr, \"{}\\n\");",
+        "{pad}    fprintf(stderr, \"%s\\n\", \"{}\");",
         escape_c_str(exit_msg)
     );
     let _ = writeln!(out, "{pad}    exit(1);");
@@ -738,8 +793,33 @@ fn emit_assign(out: &mut String, pad: &str, name: &str, op: AssignOp, value: &Pi
             );
         }
         AssignOp::Div => {
-            let _ = writeln!(out, "{pad}prpl_v_{name} /= {rhs};");
+            let _ = writeln!(
+                out,
+                "{pad}prpl_v_{name} = prpl_div_i64(prpl_v_{name}, {rhs}, 0);"
+            );
         }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_if_with_defers(
+    out: &mut String,
+    pad: &str,
+    cond: &PirExpr,
+    then_body: &[PirStmt],
+    else_body: &[PirStmt],
+    indent: usize,
+    ret_ty: &Ty,
+    outer_defers: &[&PirExpr],
+) {
+    let _ = writeln!(out, "{pad}if ((bool)({})) {{", emit_expr(cond));
+    emit_block_with_outer_defers(out, then_body, indent + 1, ret_ty, outer_defers);
+    if else_body.is_empty() {
+        let _ = writeln!(out, "{pad}}}");
+    } else {
+        let _ = writeln!(out, "{pad}}} else {{");
+        emit_block_with_outer_defers(out, else_body, indent + 1, ret_ty, outer_defers);
+        let _ = writeln!(out, "{pad}}}");
     }
 }
 
@@ -751,19 +831,7 @@ fn emit_if(
     else_body: &[PirStmt],
     indent: usize,
 ) {
-    let _ = writeln!(out, "{pad}if ((bool)({})) {{", emit_expr(cond));
-    for s in then_body {
-        emit_stmt(out, s, indent + 1);
-    }
-    if else_body.is_empty() {
-        let _ = writeln!(out, "{pad}}}");
-    } else {
-        let _ = writeln!(out, "{pad}}} else {{");
-        for s in else_body {
-            emit_stmt(out, s, indent + 1);
-        }
-        let _ = writeln!(out, "{pad}}}");
-    }
+    emit_if_with_defers(out, pad, cond, then_body, else_body, indent, &Ty::Int, &[]);
 }
 
 fn emit_for_range(
@@ -857,7 +925,20 @@ pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String 
         PirExpr::Field { base, field, .. } => format!("{var_prefix}{base}.{field}"),
         PirExpr::ListLen(list_var) => format!("{var_prefix}{list_var}.len"),
         PirExpr::Unary { op, expr } => match op {
-            UnaryOp::Neg => format!("(-({}))", emit_expr_with_prefix(expr, var_prefix)),
+            UnaryOp::Neg => {
+                let inner = emit_expr_with_prefix(expr, var_prefix);
+                if matches!(
+                    &**expr,
+                    PirExpr::Float(_)
+                        | PirExpr::Quantity { .. }
+                        | PirExpr::Var(_, Ty::Float)
+                        | PirExpr::Binary { ty: Ty::Float, .. }
+                ) {
+                    format!("(-({inner}))")
+                } else {
+                    format!("prpl_neg_i64(({inner}), 0)")
+                }
+            }
             UnaryOp::Not => format!("(!({}))", emit_expr_with_prefix(expr, var_prefix)),
         },
         PirExpr::Binary {
@@ -910,9 +991,17 @@ fn emit_binary_expr(
             BinOp::Add => format!("prpl_add_i64({l}, {r}, 0)"),
             BinOp::Sub => format!("prpl_sub_i64({l}, {r}, 0)"),
             BinOp::Mul => format!("prpl_mul_i64({l}, {r}, 0)"),
+            BinOp::Div => format!("prpl_div_i64({l}, {r}, 0)"),
             BinOp::Rem => format!("prpl_rem_i64({l}, {r}, 0)"),
             BinOp::Pow => format!("prpl_pow_i64({l}, {r}, 0)"),
-            _ => format!("(({l}) + ({r}))"),
+            BinOp::Eq => format!("(({l}) == ({r}))"),
+            BinOp::Ne => format!("(({l}) != ({r}))"),
+            BinOp::Lt => format!("(({l}) < ({r}))"),
+            BinOp::Le => format!("(({l}) <= ({r}))"),
+            BinOp::Gt => format!("(({l}) > ({r}))"),
+            BinOp::Ge => format!("(({l}) >= ({r}))"),
+            BinOp::And => format!("(({l}) && ({r}))"),
+            BinOp::Or => format!("(({l}) || ({r}))"),
         };
     }
     if op == BinOp::Pow {
@@ -943,6 +1032,12 @@ fn emit_call_expr(callee: &str, args: &[PirExpr], var_prefix: &str) -> String {
             "prpl_div_i64({}, {}, 0)",
             emit_expr_with_prefix(&args[0], var_prefix),
             emit_expr_with_prefix(&args[1], var_prefix)
+        );
+    }
+    if callee == "abs" && args.len() == 1 {
+        return format!(
+            "prpl_abs_i64({}, 0)",
+            emit_expr_with_prefix(&args[0], var_prefix)
         );
     }
     if callee == "print"

@@ -44,7 +44,13 @@ bool prpl_cap_parallel_map(size_t rounds, size_t workers, prpl_sched_mode_t mode
     if (rounds == 0u) {
         return true;
     }
+    if (!fn || !ordered_out) {
+        return false;
+    }
     size_t n_workers = workers == 0u ? 1u : workers;
+    if (n_workers > 256u) {
+        n_workers = 256u;
+    }
     if (n_workers > rounds) {
         n_workers = rounds;
     }

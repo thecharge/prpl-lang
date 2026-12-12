@@ -161,6 +161,7 @@ pub(crate) struct ValEmitter<'a> {
     mut_ref_vars: BTreeSet<String>,
     pub(crate) frame_prefix: Option<String>,
     yield_target: Option<String>,
+    active_defers: Vec<(String, Vec<PirExpr>)>,
 }
 
 impl<'a> ValEmitter<'a> {
@@ -191,6 +192,7 @@ impl<'a> ValEmitter<'a> {
             mut_ref_vars: BTreeSet::new(),
             frame_prefix: None,
             yield_target: None,
+            active_defers: Vec::new(),
         }
     }
 
@@ -259,6 +261,7 @@ impl<'a> ValEmitter<'a> {
         );
         self.local_vars = vec![BTreeSet::new()];
         self.mut_ref_vars.clear();
+        self.active_defers.clear();
         if let Some(idx) = test_index {
             // Initialize module-level `let` bindings visible to test blocks (e.g. `let cases = [...]`, package globals)
             let top_lets: Vec<PirStmt> = self
@@ -340,6 +343,7 @@ impl<'a> ValEmitter<'a> {
         let _ = writeln!(out, "{sig} {{");
         let saved_locals = std::mem::take(&mut self.local_vars);
         let saved_muts = std::mem::take(&mut self.mut_ref_vars);
+        let saved_defers = std::mem::take(&mut self.active_defers);
         self.local_vars = vec![BTreeSet::new()];
 
         let uses_mut_sig = f.mut_params.iter().any(|m| *m);
@@ -390,9 +394,37 @@ impl<'a> ValEmitter<'a> {
 
         self.local_vars = saved_locals;
         self.mut_ref_vars = saved_muts;
+        self.active_defers = saved_defers;
 
         if needs_wrapper {
             emit_fn_wrapper(out, f, is_ov, &cid);
+        }
+    }
+
+    fn emit_return_with_defers(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        opt: Option<&PirExpr>,
+        in_fn: bool,
+    ) {
+        let rv = opt.map(|e| self.emit_expr(out, e, pad));
+        let rtmp = self.fresh("rv");
+        if in_fn {
+            let ret_expr = rv.unwrap_or_else(|| "pv_null()".to_owned());
+            let _ = writeln!(out, "{pad}prpl_val_t {rtmp} = {ret_expr};");
+        }
+        let frames: Vec<(String, Vec<PirExpr>)> =
+            self.active_defers.iter().rev().cloned().collect();
+        for (duf, dexprs) in &frames {
+            let refs: Vec<&PirExpr> = dexprs.iter().collect();
+            let _ = writeln!(out, "{pad}g_prpl_unwind = {duf}.prev;");
+            self.emit_defer_mask_unwind(out, pad, duf, &refs);
+        }
+        if in_fn {
+            let _ = writeln!(out, "{pad}return {rtmp};");
+        } else {
+            let _ = writeln!(out, "{pad}return 0;");
         }
     }
 
@@ -410,13 +442,7 @@ impl<'a> ValEmitter<'a> {
             for stmt in stmts {
                 match stmt {
                     PirStmt::Return(opt) => {
-                        let rv = opt.as_ref().map(|e| self.emit_expr(out, e, &pad));
-                        if in_fn {
-                            let ret_expr = rv.unwrap_or_else(|| "pv_null()".to_owned());
-                            let _ = writeln!(out, "{pad}return {ret_expr};");
-                        } else {
-                            let _ = writeln!(out, "{pad}return 0;");
-                        }
+                        self.emit_return_with_defers(out, &pad, opt.as_ref(), in_fn);
                     }
                     other => self.emit_stmt(out, other, indent, in_fn),
                 }
@@ -440,6 +466,8 @@ impl<'a> ValEmitter<'a> {
         let _ = writeln!(out, "{pad}g_prpl_unwind = &{uf};");
         let _ = writeln!(out, "{pad}if (setjmp({uf}.jb) == 0) {{");
         let ip = format!("{pad}    ");
+        let owned_defers: Vec<PirExpr> = defers.iter().map(|e| (*e).clone()).collect();
+        self.active_defers.push((uf.clone(), owned_defers));
         let mut defer_bit = 0usize;
         for stmt in stmts {
             match stmt {
@@ -448,19 +476,7 @@ impl<'a> ValEmitter<'a> {
                     defer_bit += 1;
                 }
                 PirStmt::Return(opt) => {
-                    let rv = opt.as_ref().map(|e| self.emit_expr(out, e, &ip));
-                    let rtmp = self.fresh("rv");
-                    if in_fn {
-                        let ret_expr = rv.unwrap_or_else(|| "pv_null()".to_owned());
-                        let _ = writeln!(out, "{ip}prpl_val_t {rtmp} = {ret_expr};");
-                    }
-                    let _ = writeln!(out, "{ip}g_prpl_unwind = {uf}.prev;");
-                    self.emit_defer_mask_unwind(out, &ip, &uf, &defers);
-                    if in_fn {
-                        let _ = writeln!(out, "{ip}return {rtmp};");
-                    } else {
-                        let _ = writeln!(out, "{ip}return 0;");
-                    }
+                    self.emit_return_with_defers(out, &ip, opt.as_ref(), in_fn);
                 }
                 other => self.emit_stmt(out, other, indent + 1, in_fn),
             }
@@ -469,6 +485,7 @@ impl<'a> ValEmitter<'a> {
                 "#if defined(__wasm__) || defined(PRPL_EMBEDDED_NO_STD)\n{ip}if (g_prpl_in_fault) goto {ulbl};\n#endif"
             );
         }
+        self.active_defers.pop();
         let _ = writeln!(out, "{pad}}}");
         let _ = writeln!(
             out,
@@ -594,7 +611,11 @@ impl<'a> ValEmitter<'a> {
             }
             PirStmt::Exit(msg) => {
                 if let Some(m) = msg {
-                    let _ = writeln!(out, "{pad}fprintf(stderr, \"{}\\n\");", escape_c_str(m));
+                    let _ = writeln!(
+                        out,
+                        "{pad}fprintf(stderr, \"%s\\n\", \"{}\");",
+                        escape_c_str(m)
+                    );
                     let _ = writeln!(out, "{pad}exit(1);");
                 } else {
                     let _ = writeln!(out, "{pad}exit(0);");
@@ -636,7 +657,7 @@ impl<'a> ValEmitter<'a> {
         );
         let _ = writeln!(
             out,
-            "{pad}if (prpl_v_{var_name}.tag == PV_ERR) {{ fprintf(stderr, \"{}\\n\"); exit(1); }}",
+            "{pad}if (prpl_v_{var_name}.tag == PV_ERR) {{ fprintf(stderr, \"%s\\n\", \"{}\"); exit(1); }}",
             escape_c_str(exit_msg)
         );
     }
@@ -750,8 +771,9 @@ impl<'a> ValEmitter<'a> {
         let ev = self.emit_expr(out, end, pad);
         let hi = self.fresh("end");
         let iv = self.fresh("idx");
-        let release_temp = !body_retains_loop_alloc(body);
+        let release_temp = !body_retains_loop_alloc(self.module, body);
         let snap = self.fresh("rsnap");
+        let amark = self.fresh("amark");
         let _ = writeln!(out, "{pad}int64_t {hi} = ({ev}).as.i;");
         let _ = writeln!(
             out,
@@ -762,6 +784,10 @@ impl<'a> ValEmitter<'a> {
                 out,
                 "{pad}    int64_t {snap} = g_prpl_mem ? g_prpl_mem->used : 0;"
             );
+            let _ = writeln!(
+                out,
+                "{pad}    prpl_arena_mark_t {amark} = prpl_arena_save();"
+            );
         }
         let _ = writeln!(out, "{pad}    prpl_val_t prpl_v_{var} = pv_int({iv});");
         let _ = writeln!(out, "{pad}    (void)prpl_v_{var};");
@@ -769,6 +795,7 @@ impl<'a> ValEmitter<'a> {
         self.emit_block(out, body, indent + 1, in_fn);
         self.local_vars.pop();
         if release_temp {
+            let _ = writeln!(out, "{pad}    prpl_arena_rewind({amark});");
             let _ = writeln!(
                 out,
                 "{pad}    if (g_prpl_mem && g_prpl_mem->used > {snap}) pv_mem_release(g_prpl_mem->used - {snap});"
@@ -874,11 +901,19 @@ impl<'a> ValEmitter<'a> {
         let it_v = self.emit_expr(out, iter, pad);
         let col = self.fresh("col");
         let iv = self.fresh("i");
+        let release_temp = !body_retains_loop_alloc(self.module, body);
+        let lmark = self.fresh("lmark");
         let _ = writeln!(out, "{pad}prpl_val_t {col} = {it_v};");
         let _ = writeln!(
             out,
             "{pad}if ({col}.tag == PV_LIST && {col}.as.list) for (int64_t {iv} = 0; {iv} < {col}.as.list->len; ++{iv}) {{"
         );
+        if release_temp {
+            let _ = writeln!(
+                out,
+                "{pad}    prpl_arena_mark_t {lmark} = prpl_arena_save();"
+            );
+        }
         self.local_vars.push(BTreeSet::new());
         if let Some(first) = pat_names.first() {
             let _ = writeln!(
@@ -892,12 +927,16 @@ impl<'a> ValEmitter<'a> {
         }
         self.emit_block(out, body, indent + 1, in_fn);
         self.local_vars.pop();
+        if release_temp {
+            let _ = writeln!(out, "{pad}    prpl_arena_rewind({lmark});");
+        }
         let _ = writeln!(
             out,
             "{pad}}} else if ({col}.tag == PV_STREAM && {col}.as.stream) {{"
         );
         let sit = self.fresh("sit");
         let snap = self.fresh("msnap");
+        let smark = self.fresh("smark");
         let _ = writeln!(out, "{pad}    prpl_val_t {sit};");
         let _ = writeln!(
             out,
@@ -907,6 +946,12 @@ impl<'a> ValEmitter<'a> {
             out,
             "{pad}    while (pv_stream_next({col}.as.stream, &{sit})) {{"
         );
+        if release_temp {
+            let _ = writeln!(
+                out,
+                "{pad}        prpl_arena_mark_t {smark} = prpl_arena_save();"
+            );
+        }
         self.local_vars.push(BTreeSet::new());
         if let Some(first) = pat_names.first() {
             let _ = writeln!(out, "{pad}        prpl_val_t prpl_v_{first} = {sit};");
@@ -917,6 +962,9 @@ impl<'a> ValEmitter<'a> {
         }
         self.emit_block(out, body, indent + 2, in_fn);
         self.local_vars.pop();
+        if release_temp {
+            let _ = writeln!(out, "{pad}        prpl_arena_rewind({smark});");
+        }
         let _ = writeln!(
             out,
             "{pad}        if (g_prpl_mem && g_prpl_mem->used > {snap}) pv_mem_release(g_prpl_mem->used - {snap});"
@@ -1795,6 +1843,7 @@ impl<'a> ValEmitter<'a> {
 
         let saved_locals = std::mem::take(&mut self.local_vars);
         let saved_muts = std::mem::take(&mut self.mut_ref_vars);
+        let saved_defers = std::mem::take(&mut self.active_defers);
         self.local_vars = vec![BTreeSet::new()];
 
         let param_set: BTreeSet<String> = params.iter().map(|(n, _)| n.clone()).collect();
@@ -1822,6 +1871,7 @@ impl<'a> ValEmitter<'a> {
 
         self.local_vars = saved_locals;
         self.mut_ref_vars = saved_muts;
+        self.active_defers = saved_defers;
         self.hoisted_lambdas.push_str(&lam_buf);
 
         format!("pv_fn({lname}, {env_var})")
@@ -1858,17 +1908,165 @@ impl<'a> ValEmitter<'a> {
     }
 }
 
-fn body_retains_loop_alloc(stmts: &[PirStmt]) -> bool {
-    stmts.iter().any(|s| match s {
-        PirStmt::Yield(_) => true,
-        PirStmt::Assign { value, .. } => {
-            matches!(value, PirExpr::List { .. } | PirExpr::RecordLit { .. })
+fn expr_is_pure_scalar(e: &PirExpr) -> bool {
+    match e {
+        PirExpr::Int(_)
+        | PirExpr::Float(_)
+        | PirExpr::Bool(_)
+        | PirExpr::Null
+        | PirExpr::ListLen(_) => true,
+        PirExpr::Var(_, ty)
+        | PirExpr::Field { ty, .. }
+        | PirExpr::FieldExpr { ty, .. }
+        | PirExpr::Call { ret_ty: ty, .. }
+        | PirExpr::MethodCall { ret_ty: ty, .. } => matches!(ty, Ty::Int | Ty::Float | Ty::Bool),
+        PirExpr::Unary { expr, .. } => expr_is_pure_scalar(expr),
+        PirExpr::Binary {
+            left, right, ty, ..
+        } => {
+            matches!(ty, Ty::Int | Ty::Float | Ty::Bool)
+                && expr_is_pure_scalar(left)
+                && expr_is_pure_scalar(right)
         }
+        _ => false,
+    }
+}
+
+fn expr_may_mutate_outer(module: &PirModule, e: &PirExpr) -> bool {
+    match e {
+        PirExpr::Call { callee, args, .. } => {
+            let fn_mutates = module
+                .functions
+                .iter()
+                .any(|f| f.name == *callee && f.mut_params.iter().any(|m| *m))
+                || module.externs.iter().any(|ex| ex.name == *callee);
+            fn_mutates || args.iter().any(|a| expr_may_mutate_outer(module, a))
+        }
+        PirExpr::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } => {
+            matches!(
+                method.as_str(),
+                "push" | "put" | "set" | "mock" | "mock_down" | "pop" | "run"
+            ) || expr_may_mutate_outer(module, receiver)
+                || args.iter().any(|a| expr_may_mutate_outer(module, a))
+        }
+        PirExpr::IndirectCall { .. } | PirExpr::Lambda { .. } => true,
+        PirExpr::Unary { expr, .. }
+        | PirExpr::As { expr, .. }
+        | PirExpr::CheckRange { expr, .. }
+        | PirExpr::Is { expr, .. }
+        | PirExpr::Spread(expr) => expr_may_mutate_outer(module, expr),
+        PirExpr::Binary { left, right, .. }
+        | PirExpr::Index {
+            base: left,
+            index: right,
+            ..
+        }
+        | PirExpr::Range {
+            start: left,
+            end: right,
+            ..
+        } => expr_may_mutate_outer(module, left) || expr_may_mutate_outer(module, right),
+        PirExpr::OrElse { left, fallback, .. } => {
+            expr_may_mutate_outer(module, left) || expr_may_mutate_outer(module, fallback)
+        }
+        PirExpr::List { items, .. } => items
+            .iter()
+            .any(|(_, it)| expr_may_mutate_outer(module, it)),
+        PirExpr::RecordLit { fields, .. } => fields.iter().any(|f| match f {
+            PirRecordField::Spread(ex) | PirRecordField::Field { value: ex, .. } => {
+                expr_may_mutate_outer(module, ex)
+            }
+        }),
+        PirExpr::Format(parts) => parts.iter().any(|p| match p {
+            PirPrintPart::Expr(ex, _) => expr_may_mutate_outer(module, ex),
+            PirPrintPart::Lit(_) => false,
+        }),
+        PirExpr::FieldExpr { base, .. } => expr_may_mutate_outer(module, base),
+        PirExpr::Slice { base, items, .. } => {
+            expr_may_mutate_outer(module, base)
+                || items.iter().any(|it| match it {
+                    PirIndexItem::Single(ex) => expr_may_mutate_outer(module, ex),
+                    PirIndexItem::Slice { start, end } => {
+                        start
+                            .as_deref()
+                            .is_some_and(|s| expr_may_mutate_outer(module, s))
+                            || end
+                                .as_deref()
+                                .is_some_and(|e| expr_may_mutate_outer(module, e))
+                    }
+                })
+        }
+        PirExpr::ForExpr(stmt) => stmt_may_mutate_outer(module, stmt),
+        _ => false,
+    }
+}
+
+fn stmt_may_mutate_outer(module: &PirModule, s: &PirStmt) -> bool {
+    match s {
+        PirStmt::Assign { .. } | PirStmt::AssignTarget { .. } | PirStmt::Defer(_) => true,
+        PirStmt::Let { value, .. }
+        | PirStmt::LetPattern { value, .. }
+        | PirStmt::Expr(value)
+        | PirStmt::Yield(value) => expr_may_mutate_outer(module, value),
+        PirStmt::Return(Some(v)) => expr_may_mutate_outer(module, v),
         PirStmt::If {
+            cond,
             then_body,
             else_body,
-            ..
-        } => body_retains_loop_alloc(then_body) || body_retains_loop_alloc(else_body),
+        } => {
+            expr_may_mutate_outer(module, cond)
+                || then_body.iter().any(|st| stmt_may_mutate_outer(module, st))
+                || else_body.iter().any(|st| stmt_may_mutate_outer(module, st))
+        }
+        PirStmt::ForRange { body, .. }
+        | PirStmt::ForEach { body, .. }
+        | PirStmt::ForRecordList { body, .. }
+        | PirStmt::While { body, .. }
+        | PirStmt::Forever { body }
+        | PirStmt::CapFor { body, .. }
+        | PirStmt::MemLimit { body, .. } => body.iter().any(|st| stmt_may_mutate_outer(module, st)),
+        _ => false,
+    }
+}
+
+fn body_retains_loop_alloc(module: &PirModule, stmts: &[PirStmt]) -> bool {
+    stmts.iter().any(|s| match s {
+        PirStmt::Yield(_)
+        | PirStmt::Return(_)
+        | PirStmt::AssignTarget { .. }
+        | PirStmt::Defer(_) => true,
+        PirStmt::Assign { op, value, .. } => {
+            let scalar_arith = matches!(
+                op,
+                AssignOp::Add | AssignOp::Sub | AssignOp::Mul | AssignOp::Div
+            ) && expr_is_pure_scalar(value);
+            let scalar_set = *op == AssignOp::Set && expr_is_pure_scalar(value);
+            !(scalar_arith || scalar_set) || expr_may_mutate_outer(module, value)
+        }
+        PirStmt::Let { value, .. } | PirStmt::LetPattern { value, .. } | PirStmt::Expr(value) => {
+            expr_may_mutate_outer(module, value)
+        }
+        PirStmt::If {
+            cond,
+            then_body,
+            else_body,
+        } => {
+            expr_may_mutate_outer(module, cond)
+                || body_retains_loop_alloc(module, then_body)
+                || body_retains_loop_alloc(module, else_body)
+        }
+        PirStmt::ForRange { body, .. }
+        | PirStmt::ForEach { body, .. }
+        | PirStmt::ForRecordList { body, .. }
+        | PirStmt::While { body, .. }
+        | PirStmt::Forever { body }
+        | PirStmt::CapFor { body, .. }
+        | PirStmt::MemLimit { body, .. } => body_retains_loop_alloc(module, body),
         _ => false,
     })
 }

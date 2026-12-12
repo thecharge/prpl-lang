@@ -80,6 +80,15 @@ impl Default for BuildOptions {
     }
 }
 
+fn safe_compiler_path(path: &Path) -> String {
+    let s = path.display().to_string();
+    if s.starts_with('-') {
+        format!("./{s}")
+    } else {
+        s
+    }
+}
+
 /// Compile emitted ISO C11 source to a binary using MIT `zig cc` with [`BuildOptions`].
 pub fn compile_c11_with_options(
     c_source: &str,
@@ -88,7 +97,11 @@ pub fn compile_c11_with_options(
 ) -> Result<(), String> {
     let parent = out_bin.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent).map_err(|e| format!("create output dir: {e}"))?;
-    let c_path = out_bin.with_extension("prpl.c");
+    let c_dir = tempfile::Builder::new()
+        .prefix("prpl_c11_")
+        .tempdir()
+        .map_err(|e| format!("create private temp dir: {e}"))?;
+    let c_path = c_dir.path().join("unit.prpl.c");
     std::fs::write(&c_path, c_source).map_err(|e| format!("write C11 source: {e}"))?;
 
     let (program, args) = build_compiler_args(&c_path, out_bin, opts)?;
@@ -99,7 +112,6 @@ pub fn compile_c11_with_options(
         cmd.env("SOURCE_DATE_EPOCH", "0");
     }
     let status = cmd.output().map_err(|e| format!("spawn {program}: {e}"))?;
-    let _ = std::fs::remove_file(&c_path);
 
     if !status.status.success() {
         let stderr = String::from_utf8_lossy(&status.stderr);
@@ -130,8 +142,18 @@ pub fn build_compiler_args(
             return Err("cross-compilation requires 'zig' on PATH".into());
         }
         ("gcc", Vec::new())
+    } else if has_tool("clang", &["--version"]) {
+        if opts.target != CrossTarget::HostNative {
+            return Err("cross-compilation requires 'zig' on PATH".into());
+        }
+        ("clang", Vec::new())
+    } else if has_tool("cc", &["--version"]) {
+        if opts.target != CrossTarget::HostNative {
+            return Err("cross-compilation requires 'zig' on PATH".into());
+        }
+        ("cc", Vec::new())
     } else {
-        return Err("neither 'zig' nor 'gcc' found on PATH".into());
+        return Err("neither 'zig', 'gcc', 'clang', nor 'cc' found on PATH".into());
     };
 
     let opt_flag = format!("-O{}", opts.opt_level.min(3));
@@ -170,9 +192,9 @@ pub fn build_compiler_args(
     }
 
     args.extend([
-        c_path.display().to_string(),
+        safe_compiler_path(c_path),
         "-o".into(),
-        out_bin.display().to_string(),
+        safe_compiler_path(out_bin),
         "-lm".into(),
     ]);
     Ok((program, args))

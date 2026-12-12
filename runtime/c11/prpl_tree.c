@@ -4,8 +4,39 @@
  */
 #include "prpl_rt.h"
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__linux__) && !defined(CBMC)
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#endif
+
+static void prpl_tree_harden_page(prpl_tree_page_t *p, bool forbid_spill) {
+#if defined(__linux__) && !defined(CBMC)
+    if (forbid_spill && p) {
+        (void)prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+#ifdef MADV_DONTDUMP
+        (void)madvise(p, sizeof(*p), MADV_DONTDUMP);
+#endif
+        (void)mlock(p, sizeof(*p));
+    }
+#else
+    (void)p;
+    (void)forbid_spill;
+#endif
+}
+
+static void prpl_tree_unharden_page(prpl_tree_page_t *p, bool forbid_spill) {
+#if defined(__linux__) && !defined(CBMC)
+    if (forbid_spill && p) {
+        (void)munlock(p, sizeof(*p));
+    }
+#else
+    (void)p;
+    (void)forbid_spill;
+#endif
+}
 
 static prpl_tree_page_t *alloc_page(void) {
     prpl_tree_page_t *p = (prpl_tree_page_t *)malloc(sizeof(prpl_tree_page_t));
@@ -42,6 +73,10 @@ void *prpl_tree_alloc(prpl_tree_region_t *reg, size_t size) {
         prpl_tree_page_t *p = alloc_page();
         if (!p) {
             return NULL;
+        }
+        const prpl_owner_entry_t *owner = prpl_owner_get(reg->owner_pkg_id);
+        if (owner && owner->spill_policy == PRPL_SPILL_FORBID) {
+            prpl_tree_harden_page(p, true);
         }
         p->next = reg->head;
         reg->head = p;
@@ -102,6 +137,7 @@ void prpl_tree_free(prpl_tree_region_t *reg) {
         if (wipe && p->used > 0u) {
             prpl_volatile_zero(p->data, p->used);
         }
+        prpl_tree_unharden_page(p, wipe);
         free(p);
         p = next;
     }
@@ -128,10 +164,15 @@ bool prpl_pool_init(prpl_pool_t *pool, size_t slot_size, size_t capacity) {
     if (!pool || slot_size == 0u || capacity == 0u) {
         return false;
     }
-    if (capacity > (SIZE_MAX / slot_size)) {
+    const size_t align = _Alignof(max_align_t) > 16u ? _Alignof(max_align_t) : 16u;
+    if (slot_size > SIZE_MAX - align) {
         return false;
     }
-    pool->buf = (uint8_t *)calloc(capacity, slot_size);
+    size_t aligned_slot = (slot_size + (align - 1u)) & ~(align - 1u);
+    if (capacity > (SIZE_MAX / aligned_slot)) {
+        return false;
+    }
+    pool->buf = (uint8_t *)calloc(capacity, aligned_slot);
     pool->used = (uint8_t *)calloc(capacity, 1u);
     pool->pinned = (uint8_t *)calloc(capacity, 1u);
     if (!pool->buf || !pool->used || !pool->pinned) {
@@ -145,7 +186,7 @@ bool prpl_pool_init(prpl_pool_t *pool, size_t slot_size, size_t capacity) {
         pool->capacity = 0;
         return false;
     }
-    pool->slot_size = slot_size;
+    pool->slot_size = aligned_slot;
     pool->capacity = capacity;
     return true;
 }

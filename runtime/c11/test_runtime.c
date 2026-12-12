@@ -467,7 +467,8 @@ static void test_mutation_edge_cases(void) {
         assert(prpl_owner_register(PRPL_BACKEND_TREE, PRPL_SPILL_ALLOW, PRPL_ISOLATION_SHARED) ==
                i);
     }
-    assert(prpl_owner_register(PRPL_BACKEND_TREE, PRPL_SPILL_ALLOW, PRPL_ISOLATION_SHARED) == 0u);
+    assert(prpl_owner_register(PRPL_BACKEND_TREE, PRPL_SPILL_ALLOW, PRPL_ISOLATION_SHARED) ==
+           UINT16_MAX);
     assert(prpl_owner_get(PRPL_MAX_OWNERS - 1u) != NULL);
     assert(prpl_owner_get(PRPL_MAX_OWNERS) == NULL);
     assert(prpl_total_cmp_f64(2.5, 2.5) == 0);
@@ -501,7 +502,8 @@ static void test_mutation_edge_cases(void) {
     void *s0 = prpl_pool_acquire(&p2);
     void *s1 = prpl_pool_acquire(&p2);
     void *s2 = prpl_pool_acquire(&p2);
-    assert(s0 && s1 && s2 && s1 == (void *)((uint8_t *)s0 + 24u));
+    assert(s0 && s1 && s2 && p2.slot_size >= 24u && (p2.slot_size % 16u) == 0u &&
+           s1 == (void *)((uint8_t *)s0 + p2.slot_size));
     assert(prpl_pool_release(&p2, s1));
     assert(!prpl_pool_release(&p2, s1));
     assert(prpl_pool_acquire(&p2) == s1);

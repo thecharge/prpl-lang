@@ -17,8 +17,25 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#if defined(__x86_64__)
+#define PRPL_SANDBOX_AUDIT_ARCH AUDIT_ARCH_X86_64
+#elif defined(__aarch64__)
+#define PRPL_SANDBOX_AUDIT_ARCH AUDIT_ARCH_AARCH64
+#elif defined(__riscv) && (__riscv_xlen == 64)
+#define PRPL_SANDBOX_AUDIT_ARCH AUDIT_ARCH_RISCV64
+#elif defined(__arm__)
+#define PRPL_SANDBOX_AUDIT_ARCH AUDIT_ARCH_ARM
+#endif
+
 static int apply_landlock_ro(void) {
 #if defined(__NR_landlock_create_ruleset) && defined(__NR_landlock_restrict_self)
+    int abi = (int)syscall(__NR_landlock_create_ruleset, NULL, 0u, LANDLOCK_CREATE_RULESET_VERSION);
+    if (abi < 0) {
+        if (errno == ENOSYS || errno == EOPNOTSUPP) {
+            return 1; /* Kernel without Landlock; caller falls back to seccomp */
+        }
+        return -1;
+    }
     struct landlock_ruleset_attr attr;
     memset(&attr, 0, sizeof(attr));
     attr.handled_access_fs = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
@@ -26,6 +43,16 @@ static int apply_landlock_ro(void) {
                              LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_REG |
                              LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO |
                              LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM;
+#ifdef LANDLOCK_ACCESS_FS_REFER
+    if (abi >= 2) {
+        attr.handled_access_fs |= LANDLOCK_ACCESS_FS_REFER;
+    }
+#endif
+#ifdef LANDLOCK_ACCESS_FS_TRUNCATE
+    if (abi >= 3) {
+        attr.handled_access_fs |= LANDLOCK_ACCESS_FS_TRUNCATE;
+    }
+#endif
     int ruleset_fd = (int)syscall(__NR_landlock_create_ruleset, &attr, sizeof(attr), 0u);
     if (ruleset_fd < 0) {
         if (errno == ENOSYS || errno == EOPNOTSUPP) {
@@ -56,14 +83,35 @@ int prpl_sandbox_apply_linux(prpl_sandbox_caps_t caps) {
         }
     }
 
-    struct sock_filter prog[24];
+    struct sock_filter prog[48];
     size_t n = 0;
+#ifdef PRPL_SANDBOX_AUDIT_ARCH
+    /* Mandatory AUDIT_ARCH check prevents 32-bit int 0x80 / x32 syscall bypasses. */
+    prog[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
+                                             (uint32_t)offsetof(struct seccomp_data, arch));
+    prog[n++] =
+        (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PRPL_SANDBOX_AUDIT_ARCH, 1, 0);
+    prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS);
+#endif
     /* Load syscall number */
     prog[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
                                              (uint32_t)offsetof(struct seccomp_data, nr));
 #ifdef __NR_socket
     if (!caps.allow_net) {
         prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_socket, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
+    }
+#endif
+#ifdef __NR_socketpair
+    if (!caps.allow_net) {
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_socketpair, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
+    }
+#endif
+#ifdef __NR_io_uring_setup
+    if (!caps.allow_net || !caps.allow_fs_write) {
+        prog[n++] =
+            (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_io_uring_setup, 0, 1);
         prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
     }
 #endif
@@ -86,6 +134,34 @@ int prpl_sandbox_apply_linux(prpl_sandbox_caps_t caps) {
 #endif
 #ifdef __NR_mkdirat
         prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_mkdirat, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
+#endif
+#ifdef __NR_renameat
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_renameat, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
+#endif
+#ifdef __NR_renameat2
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_renameat2, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
+#endif
+#ifdef __NR_truncate
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_truncate, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
+#endif
+#ifdef __NR_ftruncate
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_ftruncate, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
+#endif
+#ifdef __NR_linkat
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_linkat, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
+#endif
+#ifdef __NR_symlinkat
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_symlinkat, 0, 1);
+        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
+#endif
+#ifdef __NR_mknodat
+        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_mknodat, 0, 1);
         prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
 #endif
     }

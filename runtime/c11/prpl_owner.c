@@ -8,6 +8,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if !defined(CBMC) && defined(__unix__)
+#include <pthread.h>
+static pthread_mutex_t g_owner_mu = PTHREAD_MUTEX_INITIALIZER;
+#define OWNER_LOCK() pthread_mutex_lock(&g_owner_mu)
+#define OWNER_UNLOCK() pthread_mutex_unlock(&g_owner_mu)
+#else
+#define OWNER_LOCK() ((void)0)
+#define OWNER_UNLOCK() ((void)0)
+#endif
+
 static prpl_owner_entry_t g_owners[PRPL_MAX_OWNERS];
 static uint16_t g_owner_count = 0;
 
@@ -39,14 +49,18 @@ uint8_t prpl_owner_hash7(uint16_t pkg_id) {
 }
 
 void prpl_owner_table_reset(void) {
+    OWNER_LOCK();
     memset(g_owners, 0, sizeof(g_owners));
     g_owner_count = 0;
+    OWNER_UNLOCK();
 }
 
 uint16_t prpl_owner_register(prpl_backend_kind_t backend, prpl_spill_policy_t spill_policy,
                              prpl_isolation_mode_t isolation_mode) {
+    OWNER_LOCK();
     if (g_owner_count >= PRPL_MAX_OWNERS) {
-        return 0;
+        OWNER_UNLOCK();
+        return UINT16_MAX;
     }
     uint16_t id = g_owner_count++;
     g_owners[id].pkg_id = id;
@@ -54,17 +68,19 @@ uint16_t prpl_owner_register(prpl_backend_kind_t backend, prpl_spill_policy_t sp
     g_owners[id].spill_policy = spill_policy;
     g_owners[id].isolation_mode = isolation_mode;
     g_owners[id].allocated_bytes = 0;
+    OWNER_UNLOCK();
     return id;
 }
 
 const prpl_owner_entry_t *prpl_owner_get(uint16_t pkg_id) {
-    if (pkg_id >= g_owner_count) {
-        return NULL;
-    }
-    return &g_owners[pkg_id];
+    OWNER_LOCK();
+    const prpl_owner_entry_t *res = (pkg_id < g_owner_count) ? &g_owners[pkg_id] : NULL;
+    OWNER_UNLOCK();
+    return res;
 }
 
 void prpl_owner_add_bytes(uint16_t pkg_id, uint64_t bytes) {
+    OWNER_LOCK();
     if (pkg_id < g_owner_count) {
         if (UINT64_MAX - g_owners[pkg_id].allocated_bytes < bytes) {
             g_owners[pkg_id].allocated_bytes = UINT64_MAX;
@@ -72,6 +88,7 @@ void prpl_owner_add_bytes(uint16_t pkg_id, uint64_t bytes) {
             g_owners[pkg_id].allocated_bytes += bytes;
         }
     }
+    OWNER_UNLOCK();
 }
 
 static uint64_t f64_to_bits(double x) {

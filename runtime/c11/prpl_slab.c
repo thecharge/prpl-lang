@@ -105,10 +105,16 @@ bool prpl_slab_init(prpl_slab_t *slab, size_t ram_budget_bytes, const char *spil
     slab->ram_budget_bytes = ram_budget_bytes;
     slab->spill_fd = -1;
     if (spill_path) {
-        slab->spill_fd = open(spill_path, O_RDWR | O_CREAT | O_TRUNC, 0600);
+        int flags = O_RDWR | O_CREAT | O_TRUNC;
+#ifdef O_NOFOLLOW
+        flags |= O_NOFOLLOW;
+#endif
+        slab->spill_fd = open(spill_path, flags, 0600);
         if (slab->spill_fd < 0) {
             return false;
         }
+        strncpy(slab->spill_path, spill_path, sizeof(slab->spill_path) - 1u);
+        slab->spill_path[sizeof(slab->spill_path) - 1u] = '\0';
     }
     return true;
 }
@@ -135,6 +141,20 @@ static bool clock_evict_one_region(prpl_slab_t *slab) {
             continue;
         }
         uint32_t rid = slab->region_id[idx];
+        /* Never spill a region if ANY live slot in the region belongs to a forbid owner. */
+        bool region_forbids = false;
+        for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
+            if (slab->region_id[i] == rid && (slab->ctrl[i] & 0xC0u) == PRPL_SLOT_LIVE) {
+                const prpl_owner_entry_t *slot_owner = prpl_owner_get(slab->owner_pkg[i]);
+                if (slot_owner && slot_owner->spill_policy == PRPL_SPILL_FORBID) {
+                    region_forbids = true;
+                    break;
+                }
+            }
+        }
+        if (region_forbids) {
+            continue;
+        }
         uint64_t t0 = monotonic_ns();
         for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
             if (slab->region_id[i] == rid && (slab->ctrl[i] & 0xC0u) == PRPL_SLOT_LIVE) {
@@ -356,8 +376,19 @@ void prpl_slab_destroy(prpl_slab_t *slab) {
     if (!slab) {
         return;
     }
+    for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
+        if ((slab->ctrl[i] & 0xC0u) != PRPL_SLOT_EMPTY) {
+            prpl_volatile_zero(slab->data[i], PRPL_SLAB_SLOT_BYTES);
+            slab->ctrl[i] = PRPL_SLOT_EMPTY;
+        }
+    }
     if (slab->spill_fd >= 0) {
+        (void)ftruncate(slab->spill_fd, 0);
         close(slab->spill_fd);
         slab->spill_fd = -1;
+    }
+    if (slab->spill_path[0] != '\0') {
+        (void)unlink(slab->spill_path);
+        slab->spill_path[0] = '\0';
     }
 }

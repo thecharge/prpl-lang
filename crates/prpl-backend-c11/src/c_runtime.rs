@@ -18,81 +18,185 @@ typedef int jmp_buf[1];
 #include <stddef.h>
 #include <stdarg.h>
 
-#ifdef PRPL_MEM_BACKEND_TREE
+#if defined(__linux__) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#include <sys/prctl.h>
+#endif
+
+static void prpl_volatile_zero_rt(void *p, size_t n) {
+    volatile uint8_t *vp = (volatile uint8_t *)p;
+    for (size_t i = 0; i < n; ++i) {
+        vp[i] = 0u;
+    }
+}
+
+#ifdef PRPL_EMBEDDED_NO_STD
+typedef struct {
+    void *page;
+    size_t used;
+} prpl_arena_mark_t;
+
+static uint64_t g_prpl_arena_resets = 0;
+
+static prpl_arena_mark_t prpl_arena_save(void) {
+    prpl_arena_mark_t m = { NULL, 0u };
+    return m;
+}
+
+static void prpl_arena_rewind(prpl_arena_mark_t mark) {
+    (void)mark;
+    g_prpl_arena_resets++;
+}
+
+static void prpl_rt_cleanup(void) {}
+
+static void *prpl_rt_alloc(size_t n) {
+    size_t need = n > 0 ? n : 1u;
+    void *p = calloc(1, need);
+    if (!p) {
+        prpl_fault("F008", "out of memory", 0);
+        return NULL;
+    }
+    return p;
+}
+#else
 #define PRPL_TREE_PAGE_BYTES 65536u
 typedef struct prpl_tree_pg {
     struct prpl_tree_pg *next;
     size_t cap;
     size_t used;
-    uint8_t data[1];
+    _Alignas(16) uint8_t data[1];
 } prpl_tree_pg_t;
 
-static prpl_tree_pg_t *g_prpl_tree_head = NULL;
-static bool g_prpl_cleanup_registered = false;
+typedef struct {
+    prpl_tree_pg_t *page;
+    size_t used;
+} prpl_arena_mark_t;
+
+static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_head = NULL;
+static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_cache = NULL;
+static PRPL_TLS size_t g_prpl_tree_cache_len = 0;
+static PRPL_TLS bool g_prpl_cleanup_registered = false;
+static PRPL_TLS bool g_prpl_spill_forbid = false;
+static PRPL_TLS bool g_prpl_spill_init = false;
+static PRPL_TLS uint64_t g_prpl_arena_resets = 0;
+
+static void prpl_rt_init_spill_policy(void) {
+    if (g_prpl_spill_init) return;
+    g_prpl_spill_init = true;
+#ifdef PRPL_SPILL_FORBID
+    g_prpl_spill_forbid = true;
+#else
+    const char *sp = getenv("PRPL_SPILL_POLICY");
+    if (sp && strcmp(sp, "forbid") == 0) {
+        g_prpl_spill_forbid = true;
+    }
+#endif
+#if defined(__linux__) && !defined(__wasm__)
+    if (g_prpl_spill_forbid) {
+        (void)prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+    }
+#endif
+}
+
+static void prpl_rt_free_page(prpl_tree_pg_t *pg) {
+    if (!pg) return;
+    if (g_prpl_spill_forbid && pg->used > 0u) {
+        prpl_volatile_zero_rt(pg->data, pg->used);
+    }
+    free(pg);
+}
 
 static void prpl_rt_cleanup(void) {
     prpl_tree_pg_t *cur = g_prpl_tree_head;
     g_prpl_tree_head = NULL;
     while (cur) {
         prpl_tree_pg_t *next = cur->next;
-        free(cur);
+        prpl_rt_free_page(cur);
+        cur = next;
+    }
+    cur = g_prpl_tree_cache;
+    g_prpl_tree_cache = NULL;
+    g_prpl_tree_cache_len = 0;
+    while (cur) {
+        prpl_tree_pg_t *next = cur->next;
+        prpl_rt_free_page(cur);
         cur = next;
     }
 }
 
+static prpl_arena_mark_t prpl_arena_save(void) {
+    prpl_arena_mark_t m;
+    m.page = g_prpl_tree_head;
+    m.used = g_prpl_tree_head ? g_prpl_tree_head->used : 0u;
+    return m;
+}
+
+static void prpl_arena_rewind(prpl_arena_mark_t mark) {
+    while (g_prpl_tree_head && g_prpl_tree_head != mark.page) {
+        prpl_tree_pg_t *pg = g_prpl_tree_head;
+        g_prpl_tree_head = pg->next;
+        if (g_prpl_spill_forbid && pg->used > 0u) {
+            prpl_volatile_zero_rt(pg->data, pg->used);
+        }
+        if (pg->cap == PRPL_TREE_PAGE_BYTES && g_prpl_tree_cache_len < 2u) {
+            pg->used = 0u;
+            pg->next = g_prpl_tree_cache;
+            g_prpl_tree_cache = pg;
+            g_prpl_tree_cache_len++;
+        } else {
+            free(pg);
+        }
+    }
+    if (g_prpl_tree_head && g_prpl_tree_head == mark.page && g_prpl_tree_head->used > mark.used) {
+        if (g_prpl_spill_forbid) {
+            prpl_volatile_zero_rt(g_prpl_tree_head->data + mark.used,
+                                  g_prpl_tree_head->used - mark.used);
+        }
+        g_prpl_tree_head->used = mark.used;
+    }
+    g_prpl_arena_resets++;
+}
+
 static void *prpl_rt_alloc(size_t n) {
+    prpl_rt_init_spill_policy();
     if (!g_prpl_cleanup_registered) {
         g_prpl_cleanup_registered = true;
         atexit(prpl_rt_cleanup);
     }
-    size_t need = (n > 0 ? n : 1);
-    need = (need + 7u) & ~(size_t)7u;
-    if (!g_prpl_tree_head || g_prpl_tree_head->used + need > g_prpl_tree_head->cap) {
-        size_t cap = need > PRPL_TREE_PAGE_BYTES ? need : PRPL_TREE_PAGE_BYTES;
-        prpl_tree_pg_t *pg = (prpl_tree_pg_t *)calloc(1, sizeof(prpl_tree_pg_t) + cap);
-        if (!pg) prpl_fault("F008", "out of memory", 0);
-        pg->cap = cap;
-        pg->used = 0;
+    size_t raw = n > 0 ? n : 1u;
+    if (raw > SIZE_MAX - 16u) {
+        prpl_fault("F008", "allocation size overflow", 0);
+        return NULL;
+    }
+    size_t need = (raw + 15u) & ~(size_t)15u;
+    if (!g_prpl_tree_head || need > g_prpl_tree_head->cap - g_prpl_tree_head->used) {
+        prpl_tree_pg_t *pg = NULL;
+        if (need <= PRPL_TREE_PAGE_BYTES && g_prpl_tree_cache) {
+            pg = g_prpl_tree_cache;
+            g_prpl_tree_cache = pg->next;
+            g_prpl_tree_cache_len--;
+            pg->used = 0u;
+        } else {
+            size_t cap = need > PRPL_TREE_PAGE_BYTES ? need : PRPL_TREE_PAGE_BYTES;
+            if (cap > SIZE_MAX - sizeof(prpl_tree_pg_t)) {
+                prpl_fault("F008", "out of memory", 0);
+                return NULL;
+            }
+            pg = (prpl_tree_pg_t *)malloc(sizeof(prpl_tree_pg_t) + cap);
+            if (!pg) {
+                prpl_fault("F008", "out of memory", 0);
+                return NULL;
+            }
+            pg->cap = cap;
+            pg->used = 0u;
+        }
         pg->next = g_prpl_tree_head;
         g_prpl_tree_head = pg;
     }
     void *ptr = g_prpl_tree_head->data + g_prpl_tree_head->used;
     g_prpl_tree_head->used += need;
+    memset(ptr, 0, need);
     return ptr;
-}
-#else
-typedef struct prpl_alloc_node {
-    void *ptr;
-    struct prpl_alloc_node *next;
-} prpl_alloc_node_t;
-
-static prpl_alloc_node_t *g_prpl_allocs = NULL;
-static bool g_prpl_cleanup_registered = false;
-
-static void prpl_rt_cleanup(void) {
-    prpl_alloc_node_t *cur = g_prpl_allocs;
-    g_prpl_allocs = NULL;
-    while (cur) {
-        prpl_alloc_node_t *next = cur->next;
-        free(cur->ptr);
-        free(cur);
-        cur = next;
-    }
-}
-
-static void *prpl_rt_alloc(size_t n) {
-    if (!g_prpl_cleanup_registered) {
-        g_prpl_cleanup_registered = true;
-        atexit(prpl_rt_cleanup);
-    }
-    void *p = calloc(1, n > 0 ? n : 1);
-    if (!p) prpl_fault("F008", "out of memory", 0);
-    prpl_alloc_node_t *node = (prpl_alloc_node_t *)malloc(sizeof(prpl_alloc_node_t));
-    if (!node) { free(p); prpl_fault("F008", "out of memory", 0); }
-    node->ptr = p;
-    node->next = g_prpl_allocs;
-    g_prpl_allocs = node;
-    return p;
 }
 #endif
 
@@ -314,6 +418,10 @@ static prpl_val_t pv_err(const char *kind, const char *msg) {
 static prpl_vlist_t *pv_list_alloc(int64_t cap) {
     prpl_vlist_t *l = (prpl_vlist_t *)prpl_rt_alloc(sizeof(prpl_vlist_t));
     if (cap > 0) {
+        if ((uint64_t)cap > (uint64_t)(SIZE_MAX / sizeof(prpl_val_t))) {
+            prpl_fault("F008", "list capacity overflow", 0);
+            return l;
+        }
         l->items = (prpl_val_t *)prpl_rt_alloc((size_t)cap * sizeof(prpl_val_t));
         l->cap = cap;
     }
@@ -326,7 +434,12 @@ static prpl_val_t pv_list_new(void) {
 
 static void pv_list_push_mut(prpl_vlist_t *l, prpl_val_t item) {
     if (l->len >= l->cap) {
+        if (l->cap > INT64_MAX / 2) { prpl_fault("F008", "list capacity overflow", 0); return; }
         int64_t ncap = l->cap == 0 ? 4 : l->cap * 2;
+        if ((uint64_t)ncap > (uint64_t)(SIZE_MAX / sizeof(prpl_val_t))) {
+            prpl_fault("F008", "list capacity overflow", 0);
+            return;
+        }
         prpl_val_t *ni = (prpl_val_t *)prpl_rt_alloc((size_t)ncap * sizeof(prpl_val_t));
         if (l->len > 0) memcpy(ni, l->items, (size_t)l->len * sizeof(prpl_val_t));
         l->items = ni;
@@ -344,6 +457,10 @@ static void pv_list_spread_mut(prpl_vlist_t *l, prpl_val_t src) {
 static prpl_vrec_t *pv_rec_alloc(int64_t cap) {
     prpl_vrec_t *r = (prpl_vrec_t *)prpl_rt_alloc(sizeof(prpl_vrec_t));
     if (cap > 0) {
+        if ((uint64_t)cap > (uint64_t)(SIZE_MAX / sizeof(prpl_kv_t))) {
+            prpl_fault("F008", "record capacity overflow", 0);
+            return r;
+        }
         r->entries = (prpl_kv_t *)prpl_rt_alloc((size_t)cap * sizeof(prpl_kv_t));
         r->cap = cap;
     }
@@ -362,7 +479,12 @@ static void pv_rec_set_mut(prpl_vrec_t *r, const char *key, prpl_val_t val) {
         }
     }
     if (r->len >= r->cap) {
+        if (r->cap > INT64_MAX / 2) { prpl_fault("F008", "record capacity overflow", 0); return; }
         int64_t ncap = r->cap == 0 ? 4 : r->cap * 2;
+        if ((uint64_t)ncap > (uint64_t)(SIZE_MAX / sizeof(prpl_kv_t))) {
+            prpl_fault("F008", "record capacity overflow", 0);
+            return;
+        }
         prpl_kv_t *ne = (prpl_kv_t *)prpl_rt_alloc((size_t)ncap * sizeof(prpl_kv_t));
         if (r->len > 0) memcpy(ne, r->entries, (size_t)r->len * sizeof(prpl_kv_t));
         r->entries = ne;
@@ -435,9 +557,17 @@ typedef struct {
 } prpl_sbuf_t;
 
 static void sb_append_n(prpl_sbuf_t *sb, const char *s, size_t n) {
-    if (sb->len + n + 1 > sb->cap) {
-        size_t ncap = sb->cap == 0 ? 64 : sb->cap * 2;
-        while (ncap < sb->len + n + 1) ncap *= 2;
+    if (n > SIZE_MAX - sb->len - 1u) {
+        prpl_fault("F008", "string buffer overflow", 0);
+        return;
+    }
+    size_t req = sb->len + n + 1u;
+    if (req > sb->cap) {
+        size_t ncap = sb->cap == 0 ? 64u : sb->cap;
+        while (ncap < req) {
+            if (ncap > SIZE_MAX / 2u) { ncap = req; break; }
+            ncap *= 2u;
+        }
         char *nd = (char *)prpl_rt_alloc(ncap);
         if (sb->len > 0) memcpy(nd, sb->data, sb->len);
         sb->data = nd;
@@ -928,7 +1058,10 @@ static prpl_val_t pv_attr(prpl_val_t v, const char *field) {
         }
     }
     if (v.tag == PV_INT) {
-        if (strcmp(field, "abs") == 0) return pv_int(v.as.i < 0 ? -v.as.i : v.as.i);
+        if (strcmp(field, "abs") == 0) {
+            if (v.as.i == INT64_MIN) { prpl_fault("F002", "whole-number overflow", 0); return pv_int(0); }
+            return pv_int(v.as.i < 0 ? -v.as.i : v.as.i);
+        }
         if (strcmp(field, "is_even") == 0) return pv_bool((v.as.i % 2) == 0);
         if (strcmp(field, "is_odd") == 0) return pv_bool((v.as.i % 2) != 0);
         if (strcmp(field, "sign") == 0) return pv_int(v.as.i > 0 ? 1 : (v.as.i < 0 ? -1 : 0));
@@ -1015,8 +1148,29 @@ static prpl_val_t pv_builtin_matmul(int argc, const prpl_val_t *argv) {
     prpl_vlist_t *a = argv[0].as.list, *b = argv[1].as.list;
     if (!a || !b || a->len == 0 || b->len == 0) return pv_list_new();
     int64_t rows = a->len;
-    int64_t inner = (a->items[0].tag == PV_LIST && a->items[0].as.list) ? a->items[0].as.list->len : 0;
-    int64_t cols = (b->items[0].tag == PV_LIST && b->items[0].as.list) ? b->items[0].as.list->len : 0;
+    if (a->items[0].tag != PV_LIST || !a->items[0].as.list ||
+        b->items[0].tag != PV_LIST || !b->items[0].as.list) {
+        prpl_fault("F003", "matmul expects 2D matrices", 0);
+        return pv_list_new();
+    }
+    int64_t inner = a->items[0].as.list->len;
+    int64_t cols = b->items[0].as.list->len;
+    if (b->len < inner) {
+        prpl_fault("F003", "matmul inner dimension mismatch", 0);
+        return pv_list_new();
+    }
+    for (int64_t i = 0; i < rows; ++i) {
+        if (a->items[i].tag != PV_LIST || !a->items[i].as.list || a->items[i].as.list->len < inner) {
+            prpl_fault("F003", "matmul jagged left matrix", 0);
+            return pv_list_new();
+        }
+    }
+    for (int64_t k = 0; k < inner; ++k) {
+        if (b->items[k].tag != PV_LIST || !b->items[k].as.list || b->items[k].as.list->len < cols) {
+            prpl_fault("F003", "matmul jagged right matrix", 0);
+            return pv_list_new();
+        }
+    }
     prpl_val_t out = pv_list_new();
     for (int64_t i = 0; i < rows; ++i) {
         prpl_val_t row = pv_list_new();
@@ -1214,7 +1368,10 @@ static prpl_val_t pv_builtin(const char *name, int argc, const prpl_val_t *argv,
     }
     if (strcmp(name, "text") == 0 && argc >= 1) return pv_text(pv_to_str(argv[0]));
     if (strcmp(name, "abs") == 0 && argc >= 1) {
-        if (argv[0].tag == PV_INT) return pv_int(argv[0].as.i < 0 ? -argv[0].as.i : argv[0].as.i);
+        if (argv[0].tag == PV_INT) {
+            if (argv[0].as.i == INT64_MIN) { prpl_fault("F002", "whole-number overflow", line); return pv_int(0); }
+            return pv_int(argv[0].as.i < 0 ? -argv[0].as.i : argv[0].as.i);
+        }
         if (argv[0].tag == PV_FLOAT) return pv_float(fabs(argv[0].as.f));
     }
     if (strcmp(name, "sqrt") == 0 && argc >= 1) {

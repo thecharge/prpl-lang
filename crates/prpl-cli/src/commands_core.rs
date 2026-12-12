@@ -3,8 +3,8 @@
 
 use prpl_backend::BackendAdapter;
 use prpl_backend_c11::{
-    C11Backend, EmbeddedArch, build_rootless_container_bundle, compile_c11_to_binary,
-    compile_embedded_object,
+    C11Backend, EmbeddedArch, build_rootless_container_bundle_with_caps, compile_c11_to_binary,
+    compile_embedded_object, linux_sandbox_constructor_c,
 };
 use prpl_backend_llvm::{
     LlvmOptConfig, SimdIsa, WasiCapabilities, WasmTarget, compile_native_o3_simd,
@@ -401,6 +401,68 @@ pub(crate) fn cmd_shake(args: &[String]) -> u8 {
     0
 }
 
+fn apply_manifest_c11_hardening(
+    mut c_src: String,
+    work_dir: &Path,
+    args: &[String],
+    include_sandbox: bool,
+) -> String {
+    if let Ok(m) = load_manifest(work_dir) {
+        if m.memory.spill_policy == "forbid" {
+            c_src = format!("#define PRPL_SPILL_FORBID 1\n{c_src}");
+        }
+        if include_sandbox
+            && (args.iter().any(|a| a == "--sandbox") || work_dir.join("pkg.toml").exists())
+        {
+            let allow_net = args.iter().any(|a| a == "--allow-net")
+                || m.capabilities.net
+                || m.capabilities.stage;
+            let allow_fs_write =
+                args.iter().any(|a| a == "--allow-fs-write") || m.capabilities.fs == "write";
+            c_src.push_str(&linux_sandbox_constructor_c(
+                allow_net,
+                allow_fs_write,
+                m.capabilities.exec,
+            ));
+        }
+    }
+    c_src
+}
+
+fn build_container_target(
+    pir: &PirModule,
+    path: &Path,
+    work_dir: &Path,
+    args: &[String],
+    out_path: Option<PathBuf>,
+) -> u8 {
+    let dir = out_path.unwrap_or_else(|| path.with_extension("oci"));
+    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("app");
+    let manifest_opt = load_manifest(work_dir).ok();
+    let allow_net = args.iter().any(|a| a == "--allow-net")
+        || manifest_opt
+            .as_ref()
+            .is_some_and(|m| m.capabilities.net || m.capabilities.stage);
+    let allow_fs_write = args.iter().any(|a| a == "--allow-fs-write")
+        || manifest_opt
+            .as_ref()
+            .is_some_and(|m| m.capabilities.fs == "write");
+    match build_rootless_container_bundle_with_caps(pir, name, &dir, allow_net, allow_fs_write) {
+        Ok(rep) => {
+            println!(
+                "Built rootless MIT OCI bundle in {} (sha256={})",
+                rep.bundle_dir.display(),
+                &rep.binary_sha256[..12]
+            );
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            3
+        }
+    }
+}
+
 pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let emit_c = args.iter().any(|a| a == "--emit-c");
     let container = args.iter().any(|a| a == "--container");
@@ -409,11 +471,15 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let out_path = find_flag_value(args, "-o").map(PathBuf::from);
     let Some(file) = find_positional(args) else {
         eprintln!(
-            "Usage: prpl build <file.prpl> [-o <out>] [--emit-c|--backend llvm [--simd avx512|neon|sve|auto]|--target wasm32-wasip2|wasm32-unknown-unknown|--profile embedded|--container]"
+            "Usage: prpl build <file.prpl> [-o <out>] [--emit-c|--backend llvm [--simd avx512|neon|sve|auto]|--target wasm32-wasip2|wasm32-unknown-unknown|--profile embedded|--container [--allow-net]]"
         );
         return 3;
     };
     let path = Path::new(file);
+    let work_dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
     let pir = match parse_and_check(path) {
         Ok((_, _, pir)) => pir,
         Err(diags) => {
@@ -431,25 +497,10 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         return build_embedded_profile(&pir, path, args, emit_c, out_path);
     }
     if container {
-        let dir = out_path.unwrap_or_else(|| path.with_extension("oci"));
-        let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("app");
-        return match build_rootless_container_bundle(&pir, name, &dir) {
-            Ok(rep) => {
-                println!(
-                    "Built rootless MIT OCI bundle in {} (sha256={})",
-                    rep.bundle_dir.display(),
-                    &rep.binary_sha256[..12]
-                );
-                0
-            }
-            Err(e) => {
-                eprintln!("{e}");
-                3
-            }
-        };
+        return build_container_target(&pir, path, work_dir, args, out_path);
     }
     let c_src = match C11Backend.emit(&pir) {
-        Ok(c) => c,
+        Ok(c) => apply_manifest_c11_hardening(c, work_dir, args, true),
         Err(e) => {
             eprintln!("Backend error: {e}");
             return 3;
@@ -646,13 +697,17 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
     let checked = check_program(&bundled, file);
     let pir = lower_program(&bundled, &checked);
     let c_src = match C11Backend.emit(&pir) {
-        Ok(c) => c,
+        Ok(c) => apply_manifest_c11_hardening(c, work_dir, args, false),
         Err(e) => {
             eprintln!("Backend error: {e}");
             return 3;
         }
     };
-    let tmp_bin = temp_bin_path("run");
+    let Ok(tmp_dir) = tempfile::Builder::new().prefix("prpl_run_").tempdir() else {
+        eprintln!("Cannot create temp run dir");
+        return 2;
+    };
+    let tmp_bin = tmp_dir.path().join("prog");
     if let Err(e) = compile_c11_to_binary(&c_src, &tmp_bin) {
         eprintln!("{e}");
         return 3;
@@ -674,7 +729,7 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
         cmd.env("PRPL_MEM_BUDGET", budget.to_string());
     }
     let status = cmd.status();
-    let _ = std::fs::remove_file(&tmp_bin);
+    drop(tmp_dir);
     match status {
         Ok(s) => u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
         Err(e) => {

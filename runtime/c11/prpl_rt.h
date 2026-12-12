@@ -93,7 +93,7 @@ typedef struct prpl_tree_page_t {
     struct prpl_tree_page_t *next;
     size_t used;
     size_t cap;
-    uint8_t data[PRPL_TREE_PAGE_SIZE];
+    _Alignas(16) uint8_t data[PRPL_TREE_PAGE_SIZE];
 } prpl_tree_page_t;
 
 typedef struct prpl_tree_region_t {
@@ -159,6 +159,7 @@ typedef struct prpl_slab_t {
     size_t live_ram_bytes;
     size_t clock_hand;
     int spill_fd;
+    char spill_path[256];
     uint64_t spill_events;
     uint64_t reload_events;
     uint64_t compact_moves;

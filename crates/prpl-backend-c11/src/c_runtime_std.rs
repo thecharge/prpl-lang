@@ -192,6 +192,10 @@ static prpl_val_t pv_std_queue(const char *method, int argc, const prpl_val_t *a
     if (strcmp(method, "ring") == 0 && argc >= 1) {
         int64_t cap = argv[0].tag == PV_INT ? argv[0].as.i : 0;
         if (cap <= 0) prpl_fault("F006", "ring size must be at least 1", line);
+        if ((uint64_t)cap > (uint64_t)(SIZE_MAX / sizeof(prpl_val_t))) {
+            prpl_fault("F008", "ring capacity overflow", line);
+            return pv_null();
+        }
         prpl_vring_t *r = (prpl_vring_t *)prpl_rt_alloc(sizeof(prpl_vring_t));
         r->slots = (prpl_val_t *)prpl_rt_alloc((size_t)cap * sizeof(prpl_val_t));
         r->cap = cap; r->head = 0; r->len = 0;
