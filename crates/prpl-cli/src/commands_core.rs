@@ -472,13 +472,25 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
     if use_vm {
         return run_on_vm(path, work_dir, level, args);
     }
-    let pir = match parse_and_check(path) {
-        Ok((_, _, pir)) => pir,
+    let (_, prog) = match read_and_parse(path) {
+        Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, false);
             return 3;
         }
     };
+    let bundled = prpl_pkg::bundle_package_program(&prog, work_dir, Some(path));
+    let diags = run_all_static_checks(path, &bundled, level);
+    let errors: Vec<Diagnostic> = diags
+        .into_iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    if !errors.is_empty() {
+        print_diags(&errors, false);
+        return 3;
+    }
+    let checked = check_program(&bundled, file);
+    let pir = lower_program(&bundled, &checked);
     let c_src = match C11Backend.emit(&pir) {
         Ok(c) => c,
         Err(e) => {
@@ -491,7 +503,23 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
         eprintln!("{e}");
         return 3;
     }
-    let status = Command::new(&tmp_bin).current_dir(work_dir).status();
+    let mut dummy = Vec::new();
+    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
+    let mut cmd = Command::new(&tmp_bin);
+    cmd.current_dir(work_dir);
+    forward_trailing_run_args(&mut cmd, args, file);
+    if let Some(st) = find_flag_value(args, "--fail-stage") {
+        cmd.env("PRPL_FAIL_STAGE", st);
+    }
+    if let Some(budget) = cluster
+        .memory
+        .budget
+        .as_deref()
+        .and_then(parse_budget_bytes)
+    {
+        cmd.env("PRPL_MEM_BUDGET", budget.to_string());
+    }
+    let status = cmd.status();
     let _ = std::fs::remove_file(&tmp_bin);
     match status {
         Ok(s) => u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
@@ -499,6 +527,25 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
             eprintln!("Run failed: {e}");
             2
         }
+    }
+}
+
+fn forward_trailing_run_args(cmd: &mut Command, args: &[String], file: &str) {
+    let Some(pos) = args.iter().position(|a| a == file) else {
+        return;
+    };
+    let mut i = pos + 1;
+    while i < args.len() {
+        if matches!(args[i].as_str(), "--level" | "--fail-stage") {
+            i += 2;
+            continue;
+        }
+        if matches!(args[i].as_str(), "--vm" | "--trace") {
+            i += 1;
+            continue;
+        }
+        cmd.arg(&args[i]);
+        i += 1;
     }
 }
 

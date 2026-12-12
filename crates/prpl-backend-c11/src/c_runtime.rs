@@ -62,7 +62,10 @@ typedef enum {
     PV_ENUM,
     PV_ERR,
     PV_FN,
-    PV_STREAM
+    PV_STREAM,
+    PV_QTY,
+    PV_RING,
+    PV_BOARD
 } prpl_tag_t;
 
 typedef struct prpl_val prpl_val_t;
@@ -71,6 +74,9 @@ typedef struct prpl_vrec prpl_vrec_t;
 typedef struct prpl_venum prpl_venum_t;
 typedef struct prpl_verr prpl_verr_t;
 typedef struct prpl_vstream prpl_vstream_t;
+typedef struct prpl_vring prpl_vring_t;
+typedef struct prpl_vboard prpl_vboard_t;
+typedef struct { double val; int8_t m; int8_t s; int8_t kg; int8_t a; } prpl_qty_t;
 typedef prpl_val_t (*prpl_closure_fn_t)(prpl_vrec_t *env, int argc, const prpl_val_t *argv);
 typedef bool (*prpl_step_val_fn_t)(void *frame, prpl_val_t *out);
 
@@ -91,6 +97,8 @@ typedef struct prpl_mem_budget {
 
 static _Thread_local prpl_unwind_frame_t *g_prpl_unwind = NULL;
 static _Thread_local prpl_mem_budget_t *g_prpl_mem = NULL;
+static _Thread_local int64_t g_prpl_global_budget = -1;
+static _Thread_local int64_t g_prpl_live_bytes = 0;
 static _Thread_local bool g_prpl_in_fault = false;
 static _Thread_local const char *g_prpl_fault_code = NULL;
 static _Thread_local char g_prpl_fault_msg[256];
@@ -117,8 +125,22 @@ static void prpl_rethrow_fault(void) {
     exit(2);
 }
 
+static void pv_init_global_budget(void) {
+    const char *env = getenv("PRPL_MEM_BUDGET");
+    if (env && env[0]) {
+        g_prpl_global_budget = strtoll(env, NULL, 10);
+    }
+}
+
 static void pv_mem_account(int64_t bytes) {
-    if (bytes <= 0 || !g_prpl_mem) return;
+    if (bytes <= 0) return;
+    if (!g_prpl_mem) {
+        if (g_prpl_global_budget >= 0 && g_prpl_live_bytes + bytes > g_prpl_global_budget) {
+            prpl_fault("F008", "memory budget exceeded outside mem.limit", 0);
+        }
+        g_prpl_live_bytes += bytes;
+        return;
+    }
     for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
         if (b->used + bytes > b->limit) {
             if (!b->tripped) {
@@ -136,10 +158,12 @@ static void pv_mem_account(int64_t bytes) {
     for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
         b->used += bytes;
     }
+    g_prpl_live_bytes += bytes;
 }
 
 static void pv_mem_release(int64_t bytes) {
-    if (bytes <= 0 || !g_prpl_mem) return;
+    if (bytes <= 0) return;
+    g_prpl_live_bytes = (g_prpl_live_bytes > bytes) ? (g_prpl_live_bytes - bytes) : 0;
     for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
         b->used = (b->used > bytes) ? (b->used - bytes) : 0;
     }
@@ -157,6 +181,9 @@ struct prpl_val {
         prpl_venum_t *en;
         prpl_verr_t *err;
         prpl_vstream_t *stream;
+        prpl_qty_t qty;
+        prpl_vring_t *ring;
+        prpl_vboard_t *board;
         struct {
             prpl_closure_fn_t fn;
             prpl_vrec_t *env;
@@ -190,6 +217,7 @@ struct prpl_venum {
 struct prpl_verr {
     const char *kind;
     const char *msg;
+    const char *path;
     prpl_vrec_t *fields;
 };
 
@@ -198,15 +226,25 @@ static prpl_val_t pv_int(int64_t x) { prpl_val_t v; memset(&v, 0, sizeof(v)); v.
 static prpl_val_t pv_float(double x) { prpl_val_t v; memset(&v, 0, sizeof(v)); v.tag = PV_FLOAT; v.as.f = x; return v; }
 static prpl_val_t pv_bool(bool x) { prpl_val_t v; memset(&v, 0, sizeof(v)); v.tag = PV_BOOL; v.as.b = x; return v; }
 static prpl_val_t pv_text(const char *s) { prpl_val_t v; memset(&v, 0, sizeof(v)); v.tag = PV_TEXT; v.as.s = s ? s : ""; return v; }
+static prpl_val_t pv_qty(double x, int8_t m, int8_t s, int8_t kg, int8_t a) {
+    prpl_val_t v; memset(&v, 0, sizeof(v));
+    if (m == 0 && s == 0 && kg == 0 && a == 0) { v.tag = PV_FLOAT; v.as.f = x; return v; }
+    v.tag = PV_QTY; v.as.qty.val = x; v.as.qty.m = m; v.as.qty.s = s; v.as.qty.kg = kg; v.as.qty.a = a;
+    return v;
+}
 static prpl_val_t pv_fn(prpl_closure_fn_t fn, prpl_vrec_t *env) {
     prpl_val_t v; memset(&v, 0, sizeof(v)); v.tag = PV_FN; v.as.cl.fn = fn; v.as.cl.env = env; return v;
 }
-static prpl_val_t pv_err(const char *kind, const char *msg) {
+static prpl_val_t pv_err_path(const char *kind, const char *msg, const char *path) {
     prpl_verr_t *e = (prpl_verr_t *)prpl_rt_alloc(sizeof(prpl_verr_t));
     e->kind = kind ? kind : "Error";
     e->msg = msg ? prpl_rt_strdup(msg) : "";
+    e->path = path ? prpl_rt_strdup(path) : "";
     e->fields = NULL;
     prpl_val_t v; memset(&v, 0, sizeof(v)); v.tag = PV_ERR; v.as.err = e; return v;
+}
+static prpl_val_t pv_err(const char *kind, const char *msg) {
+    return pv_err_path(kind, msg, "");
 }
 
 static prpl_vlist_t *pv_list_alloc(int64_t cap) {
@@ -373,6 +411,30 @@ static void pv_fmt_into(prpl_sbuf_t *sb, prpl_val_t v, bool quoted) {
         case PV_NULL: sb_append(sb, "null"); break;
         case PV_INT: snprintf(tmp, sizeof(tmp), "%" PRId64, v.as.i); sb_append(sb, tmp); break;
         case PV_FLOAT: pv_fmt_float(sb, v.as.f); break;
+        case PV_QTY: {
+            pv_fmt_float(sb, v.as.qty.val);
+            sb_append(sb, " ");
+            const char *names[4] = { "m", "s", "kg", "A" };
+            int8_t exps[4] = { v.as.qty.m, v.as.qty.s, v.as.qty.kg, v.as.qty.a };
+            bool first_p = true;
+            for (int k = 0; k < 4; ++k) {
+                if (exps[k] > 0) {
+                    if (!first_p) sb_append(sb, "*");
+                    first_p = false;
+                    sb_append(sb, names[k]);
+                    if (exps[k] > 1) { snprintf(tmp, sizeof(tmp), "^%d", (int)exps[k]); sb_append(sb, tmp); }
+                }
+            }
+            if (first_p) sb_append(sb, "1");
+            for (int k = 0; k < 4; ++k) {
+                if (exps[k] < 0) {
+                    sb_append(sb, "/");
+                    sb_append(sb, names[k]);
+                    if (exps[k] < -1) { snprintf(tmp, sizeof(tmp), "^%d", (int)(-exps[k])); sb_append(sb, tmp); }
+                }
+            }
+            break;
+        }
         case PV_BOOL: sb_append(sb, v.as.b ? "true" : "false"); break;
         case PV_TEXT:
             if (quoted) { sb_append(sb, "\""); sb_append(sb, v.as.s); sb_append(sb, "\""); }
@@ -421,6 +483,12 @@ static void pv_fmt_into(prpl_sbuf_t *sb, prpl_val_t v, bool quoted) {
             break;
         case PV_STREAM:
             sb_append(sb, "<stream>");
+            break;
+        case PV_RING:
+            sb_append(sb, "<ring>");
+            break;
+        case PV_BOARD:
+            sb_append(sb, "<board>");
             break;
     }
 }
@@ -524,6 +592,15 @@ static prpl_val_t pv_sub(prpl_val_t a, prpl_val_t b, int line) {
 static prpl_val_t pv_mul(prpl_val_t a, prpl_val_t b, int line) {
     if (a.tag == PV_INT && b.tag == PV_INT) return pv_int(prpl_mul_i64(a.as.i, b.as.i, line));
     if (a.tag == PV_FLOAT && b.tag == PV_FLOAT) return pv_float(a.as.f * b.as.f);
+    if (a.tag == PV_QTY || b.tag == PV_QTY) {
+        double av = a.tag == PV_QTY ? a.as.qty.val : (a.tag == PV_FLOAT ? a.as.f : (double)a.as.i);
+        double bv = b.tag == PV_QTY ? b.as.qty.val : (b.tag == PV_FLOAT ? b.as.f : (double)b.as.i);
+        int8_t am = a.tag == PV_QTY ? a.as.qty.m : 0, bm = b.tag == PV_QTY ? b.as.qty.m : 0;
+        int8_t as = a.tag == PV_QTY ? a.as.qty.s : 0, bs = b.tag == PV_QTY ? b.as.qty.s : 0;
+        int8_t ak = a.tag == PV_QTY ? a.as.qty.kg : 0, bk = b.tag == PV_QTY ? b.as.qty.kg : 0;
+        int8_t aa = a.tag == PV_QTY ? a.as.qty.a : 0, ba = b.tag == PV_QTY ? b.as.qty.a : 0;
+        return pv_qty(av * bv, (int8_t)(am + bm), (int8_t)(as + bs), (int8_t)(ak + bk), (int8_t)(aa + ba));
+    }
     if (a.tag == PV_LIST || b.tag == PV_LIST) return pv_broadcast_op(a, b, 2, line);
     return pv_int(0);
 }
@@ -532,6 +609,16 @@ static prpl_val_t pv_div(prpl_val_t a, prpl_val_t b, int line) {
     if (a.tag == PV_FLOAT && b.tag == PV_FLOAT) {
         if (b.as.f == 0.0) prpl_fault("F004", "division by zero", line);
         return pv_float(a.as.f / b.as.f);
+    }
+    if (a.tag == PV_QTY || b.tag == PV_QTY) {
+        double av = a.tag == PV_QTY ? a.as.qty.val : (a.tag == PV_FLOAT ? a.as.f : (double)a.as.i);
+        double bv = b.tag == PV_QTY ? b.as.qty.val : (b.tag == PV_FLOAT ? b.as.f : (double)b.as.i);
+        if (bv == 0.0) prpl_fault("F004", "division by zero", line);
+        int8_t am = a.tag == PV_QTY ? a.as.qty.m : 0, bm = b.tag == PV_QTY ? b.as.qty.m : 0;
+        int8_t as = a.tag == PV_QTY ? a.as.qty.s : 0, bs = b.tag == PV_QTY ? b.as.qty.s : 0;
+        int8_t ak = a.tag == PV_QTY ? a.as.qty.kg : 0, bk = b.tag == PV_QTY ? b.as.qty.kg : 0;
+        int8_t aa = a.tag == PV_QTY ? a.as.qty.a : 0, ba = b.tag == PV_QTY ? b.as.qty.a : 0;
+        return pv_qty(av / bv, (int8_t)(am - bm), (int8_t)(as - bs), (int8_t)(ak - bk), (int8_t)(aa - ba));
     }
     if (a.tag == PV_INT && b.tag == PV_INT) return pv_int(prpl_div_i64(a.as.i, b.as.i, line));
     if (a.tag == PV_LIST || b.tag == PV_LIST) return pv_broadcast_op(a, b, 3, line);
@@ -573,6 +660,7 @@ static prpl_val_t pv_broadcast_op(prpl_val_t a, prpl_val_t b, int op, int line) 
     }
     if (a.tag == PV_LIST && b.tag == PV_LIST && a.as.list && b.as.list) {
         int64_t la = a.as.list->len, lb = b.as.list->len;
+        if (la != lb && la != 1 && lb != 1) prpl_fault("F009", "shape mismatch", line);
         int64_t n = la > lb ? la : lb;
         prpl_val_t out = pv_list_new();
         for (int64_t i = 0; i < n; ++i) {
@@ -593,6 +681,10 @@ static prpl_val_t pv_rem(prpl_val_t a, prpl_val_t b, int line) {
 
 static prpl_val_t pv_pow(prpl_val_t a, prpl_val_t b, int line) {
     if (a.tag == PV_INT && b.tag == PV_INT) return pv_int(prpl_pow_i64(a.as.i, b.as.i, line));
+    if (a.tag == PV_QTY) {
+        int64_t e = b.tag == PV_INT ? b.as.i : (int64_t)b.as.f;
+        return pv_qty(pow(a.as.qty.val, (double)e), (int8_t)(a.as.qty.m * e), (int8_t)(a.as.qty.s * e), (int8_t)(a.as.qty.kg * e), (int8_t)(a.as.qty.a * e));
+    }
     double base = a.tag == PV_FLOAT ? a.as.f : (double)a.as.i;
     double exp = b.tag == PV_FLOAT ? b.as.f : (double)b.as.i;
     return pv_float(pow(base, exp));
@@ -753,6 +845,20 @@ static prpl_val_t pv_attr(prpl_val_t v, const char *field) {
         if (strcmp(field, "len") == 0) return pv_int((int64_t)prpl_utf8_len(v.as.s));
         if (strcmp(field, "byte_len") == 0) return pv_int((int64_t)strlen(v.as.s));
         if (strcmp(field, "is_empty") == 0) return pv_bool(v.as.s[0] == '\0');
+        if (strcmp(field, "lines") == 0) {
+            prpl_val_t out = pv_list_new();
+            const char *p = v.as.s;
+            for (;;) {
+                const char *nl = strchr(p, '\n');
+                if (!nl) { pv_list_push_mut(out.as.list, pv_text(prpl_rt_strdup(p))); break; }
+                size_t n = (size_t)(nl - p);
+                char *seg = (char *)prpl_rt_alloc(n + 1);
+                memcpy(seg, p, n); seg[n] = '\0';
+                pv_list_push_mut(out.as.list, pv_text(seg));
+                p = nl + 1;
+            }
+            return out;
+        }
     }
     if (v.tag == PV_INT) {
         if (strcmp(field, "abs") == 0) return pv_int(v.as.i < 0 ? -v.as.i : v.as.i);
@@ -766,7 +872,10 @@ static prpl_val_t pv_attr(prpl_val_t v, const char *field) {
         if (strcmp(field, "ceil") == 0) return pv_int((int64_t)ceil(v.as.f));
         if (strcmp(field, "round") == 0) return pv_int((int64_t)llround(v.as.f));
     }
-    if (v.tag == PV_ERR && v.as.err && strcmp(field, "message") == 0) return pv_text(v.as.err->msg);
+    if (v.tag == PV_ERR && v.as.err) {
+        if (strcmp(field, "message") == 0) return pv_text(v.as.err->msg);
+        if (strcmp(field, "path") == 0) return pv_text(v.as.err->path ? v.as.err->path : "");
+    }
     if (v.tag == PV_ENUM && v.as.en && strcmp(field, "message") == 0 && strcmp(v.as.en->enum_name, "MemoryError") == 0 && v.as.en->fields && v.as.en->fields->len >= 2) {
         char buf[160];
         snprintf(buf, sizeof(buf), "memory is full: %" PRId64 " more bytes were needed, and the limit is %" PRId64,
@@ -1106,10 +1215,19 @@ static prpl_val_t pv_builtin(const char *name, int argc, const prpl_val_t *argv,
     if (strcmp(name, "crc32") == 0) return pv_builtin_crc32(argc, argv);
     if (strcmp(name, "matmul") == 0) return pv_builtin_matmul(argc, argv);
     if (strcmp(name, "read") == 0) return pv_builtin_read(argc, argv);
+    if (strcmp(name, "write") == 0 && argc >= 2) {
+        FILE *fp = fopen(pv_to_str(argv[0]), "wb");
+        if (!fp) return pv_err("IoError", "cannot write file");
+        const char *s = pv_to_str(argv[1]);
+        fwrite(s, 1, strlen(s), fp);
+        fclose(fp);
+        return pv_bool(true);
+    }
     if (strcmp(name, "env") == 0 && argc >= 1) {
         const char *ev = getenv(pv_to_str(argv[0]));
         return ev ? pv_text(prpl_rt_strdup(ev)) : pv_null();
     }
+    if (strcmp(name, "any") == 0) return pv_int(0);
     return pv_null();
 }
 

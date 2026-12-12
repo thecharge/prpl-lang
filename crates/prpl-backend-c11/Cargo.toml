@@ -14,6 +14,7 @@ prpl-syntax.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+prpl-pkg.workspace = true
 prpl-vm.workspace = true
 sha2.workspace = true
 tempfile.workspace = true

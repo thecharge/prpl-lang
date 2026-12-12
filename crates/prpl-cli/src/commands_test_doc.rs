@@ -2,7 +2,7 @@
 //! `test`, `mutate`, and `doc`.
 
 use crate::commands_core::{
-    find_flag_value, find_positional, parse_and_check, print_diags, read_and_parse, temp_bin_path,
+    find_flag_value, find_positional, print_diags, read_and_parse, temp_bin_path,
 };
 use prpl_backend_c11::{compile_c11_to_binary, emit_c11};
 use prpl_backend_smt::prove_program;
@@ -143,8 +143,8 @@ fn run_vm_test_cmd(
 }
 
 fn run_native_test_cmd(path: &Path) -> u8 {
-    let pir = match parse_and_check(path) {
-        Ok((_, _, pir)) => pir,
+    let (_, prog) = match read_and_parse(path) {
+        Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, false);
             return 3;
@@ -154,10 +154,18 @@ fn run_native_test_cmd(path: &Path) -> u8 {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    let bundled = prpl_pkg::bundle_package_program(&prog, work_dir, Some(path));
+    let checked = prpl_check::check_program(&bundled, &path.display().to_string());
+    let pir = prpl_pir::lower_program(&bundled, &checked);
     let mut passed = 0usize;
     let mut failed = 0usize;
     for (idx, t) in pir.tests.iter().enumerate() {
-        match run_native_test(&pir, idx, work_dir) {
+        if has_duplicate_table_cases(&bundled, idx) {
+            eprintln!("FAIL {}\n     E042: duplicate table test case name", t.name);
+            failed += 1;
+            continue;
+        }
+        match run_native_test(&pir, idx, path, work_dir) {
             Ok(_) => {
                 println!("PASS {}", t.name);
                 passed += 1;
@@ -333,14 +341,54 @@ pub(crate) fn cmd_doc(args: &[String]) -> u8 {
     0
 }
 
-fn run_native_test(pir: &PirModule, idx: usize, work_dir: &Path) -> Result<String, String> {
+fn has_duplicate_table_cases(prog: &prpl_syntax::ast::Program, test_idx: usize) -> bool {
+    let td = prog
+        .items
+        .iter()
+        .filter_map(|it| match it {
+            prpl_syntax::ast::Item::TestDecl(t) => Some(t),
+            prpl_syntax::ast::Item::Export { item, .. } => match item.as_ref() {
+                prpl_syntax::ast::Item::TestDecl(t) => Some(t),
+                _ => None,
+            },
+            _ => None,
+        })
+        .nth(test_idx);
+    let Some(td) = td else { return false };
+    let Some((_, prpl_syntax::ast::Expr::List { items, .. })) = &td.for_each else {
+        return false;
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    for (_, expr) in items {
+        let key = format!("{expr:?}");
+        if !seen.insert(key) {
+            return true;
+        }
+    }
+    false
+}
+
+fn run_native_test(
+    pir: &PirModule,
+    idx: usize,
+    source_path: &Path,
+    work_dir: &Path,
+) -> Result<String, String> {
     let c_src = emit_c11(pir, Some(idx))?;
     let tmp_bin = temp_bin_path(&format!("test_{idx}"));
     compile_c11_to_binary(&c_src, &tmp_bin)?;
-    let out = Command::new(&tmp_bin)
-        .current_dir(work_dir)
-        .output()
-        .map_err(|e| format!("exec failed: {e}"))?;
+    let mut cmd = Command::new(&tmp_bin);
+    cmd.current_dir(work_dir);
+    if let Some(fname) = source_path.file_name().and_then(|n| n.to_str()) {
+        cmd.env("PRPL_SNAP_FILE", format!("__snapshots__/{fname}.snap"));
+    }
+    if let Some(t) = pir.tests.get(idx) {
+        cmd.env("PRPL_TEST_NAME", &t.name);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        cmd.env("PRPL_BIN", exe);
+    }
+    let out = cmd.output().map_err(|e| format!("exec failed: {e}"))?;
     let _ = std::fs::remove_file(&tmp_bin);
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();

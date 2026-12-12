@@ -385,6 +385,10 @@ pub fn lower_to_ssa(module: &PirModule) -> SsaModule {
             ret: Ty::Void,
             wait_kind: WaitKind::Sync,
             is_generator: false,
+            is_isolated: false,
+            stage_name: None,
+            decorators: Vec::new(),
+            is_decorator: false,
             body: module.main_stmts.clone(),
         };
         functions.push(lower_fn_to_ssa(&main_fn));
@@ -1072,6 +1076,7 @@ impl SsaBuilder {
                 expr,
                 target_ty,
                 target_name,
+                ..
             } => {
                 let v = self.lower_expr(expr);
                 let taint = self.arena.get(v).map_or(TaintTag::Clean, |sv| sv.taint);
@@ -1106,6 +1111,10 @@ impl SsaBuilder {
                 let pnames = params.iter().map(|(n, _)| n.clone()).collect();
                 self.emit_clean(ret_ty.clone(), SsaInst::MakeClosure { params: pnames })
             }
+            PirExpr::Quantity { value, .. } => {
+                self.emit_clean(Ty::Float, SsaInst::ConstFloat(*value))
+            }
+            PirExpr::CheckRange { expr, .. } => self.lower_expr(expr),
             PirExpr::Spread(inner) => self.lower_expr(inner),
             PirExpr::ForExpr(stmt) => {
                 self.lower_stmt(stmt);

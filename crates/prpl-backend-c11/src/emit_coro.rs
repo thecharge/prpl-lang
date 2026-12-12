@@ -181,6 +181,9 @@ fn emit_gen_stmts(
                     em, out, fname, cond, body, next_state, defer_idx, has_defers,
                 );
             }
+            PirStmt::Forever { body } => {
+                emit_gen_forever(em, out, fname, body, next_state, defer_idx, has_defers);
+            }
             PirStmt::ForRange {
                 var,
                 start,
@@ -250,6 +253,39 @@ fn emit_gen_while(
         defer_idx,
         has_defers,
     );
+    let _ = writeln!(out, "        case {exit_st}: {{");
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_gen_forever(
+    em: &mut ValEmitter<'_>,
+    out: &mut String,
+    fname: &str,
+    body: &[PirStmt],
+    next_state: &mut u32,
+    defer_idx: &mut usize,
+    has_defers: bool,
+) {
+    let pad = "            ";
+    let body_st = *next_state;
+    *next_state += 1;
+    let _ = writeln!(
+        out,
+        "{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
+    );
+    emit_gen_stmts(
+        em,
+        out,
+        fname,
+        body,
+        body_st,
+        Some(body_st),
+        next_state,
+        defer_idx,
+        has_defers,
+    );
+    let exit_st = *next_state;
+    *next_state += 1;
     let _ = writeln!(out, "        case {exit_st}: {{");
 }
 

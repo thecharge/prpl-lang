@@ -413,6 +413,7 @@ dependencies = [
  "prpl-backend",
  "prpl-check",
  "prpl-pir",
+ "prpl-pkg",
  "prpl-syntax",
  "prpl-vm",
  "sha2",

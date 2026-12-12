@@ -70,6 +70,32 @@ pub struct PirProve {
     pub body: Vec<PirStmt>,
 }
 
+/// Runtime validation metadata for declared `type` aliases, limits, and `check(...)` predicates.
+#[derive(Debug, Clone)]
+pub struct PirTypeCheck {
+    /// Base type (`"int"`, `"float"`, `"text"`, `"bool"`, `"record"`, or named alias).
+    pub base: String,
+    /// Generic value parameter names (e.g. `["currency"]` in `Money<currency: text>`).
+    pub type_params: Vec<String>,
+    /// Optional numeric/length bounds `(lo, hi, custom_message)`.
+    pub limits: Option<(Option<f64>, Option<f64>, Option<String>)>,
+    /// Record field validation rules (when `base == "record"`).
+    pub fields: Vec<PirFieldCheck>,
+    /// Optional `check(param => cond, "message")` predicate.
+    pub check: Option<(String, Box<PirExpr>, String)>,
+}
+
+/// One record field's validation schema for `as T` runtime checks.
+#[derive(Debug, Clone)]
+pub struct PirFieldCheck {
+    /// Field name.
+    pub name: String,
+    /// Field base type (`"int"`, `"float"`, `"text"`, `"bool"`, or named type).
+    pub base: String,
+    /// Optional `(lo, hi, custom_message)` limit bounds.
+    pub limits: Option<(Option<f64>, Option<f64>, Option<String>)>,
+}
+
 /// A lowered, verified PIR module ready for any backend adapter.
 #[derive(Debug, Clone)]
 pub struct PirModule {
@@ -77,6 +103,8 @@ pub struct PirModule {
     pub records: BTreeMap<String, RecordSchema>,
     /// Exact C11 scalar types for record fields (`(record, field) -> "uint8_t" | "uint32_t" | ...`).
     pub record_field_c_types: BTreeMap<(String, String), String>,
+    /// Runtime validation schemas for `type` declarations (`as T`, `check`, limits).
+    pub type_checks: BTreeMap<String, PirTypeCheck>,
     /// Declared enums mapped to their ordered variant names.
     pub enums: BTreeMap<String, Vec<String>>,
     /// Records marked `@pack` (forbidding field reordering / padding).
@@ -101,6 +129,7 @@ pub struct PirModule {
 
 /// Lowered function in PIR.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct PirFn {
     /// Function name.
     pub name: String,
@@ -118,6 +147,14 @@ pub struct PirFn {
     pub wait_kind: WaitKind,
     /// True for generator functions (`: yield T`).
     pub is_generator: bool,
+    /// True when marked `@isolate` (converts faults into `Fault` error values).
+    pub is_isolated: bool,
+    /// Optional `@stage("name")` cluster stage tag.
+    pub stage_name: Option<String>,
+    /// User-defined decorator names applied to this function (outer to inner).
+    pub decorators: Vec<String>,
+    /// True when marked `@decorator`.
+    pub is_decorator: bool,
     /// Function body statements.
     pub body: Vec<PirStmt>,
 }
@@ -530,6 +567,28 @@ pub enum PirExpr {
         target_ty: Ty,
         /// Human-readable target type name.
         target_name: String,
+        /// Generic value arguments (e.g. `["EUR"]` in `as Money<"EUR">`).
+        type_args: Vec<String>,
+        /// Optional inline limit bounds when casting to `int(lo, hi)` / `text(lo, hi)`.
+        limits: Option<(Option<f64>, Option<f64>, Option<String>)>,
+    },
+    /// Physical unit literal (`9.81<m/s^2>`).
+    Quantity {
+        /// Numeric magnitude.
+        value: f64,
+        /// Unit expression string (e.g. `"m/s^2"`).
+        unit: String,
+    },
+    /// Runtime range narrowing check (`let x: int(lo, hi) = expr`, traps `F005`).
+    CheckRange {
+        /// Inner expression.
+        expr: Box<PirExpr>,
+        /// Optional inclusive lower bound.
+        lo: Option<f64>,
+        /// Optional inclusive upper bound.
+        hi: Option<f64>,
+        /// 1-based source line.
+        line: usize,
     },
     /// Pattern/type check `expr is Target`.
     Is {
@@ -700,6 +759,7 @@ fn verify_expr(expr: &PirExpr, records: &BTreeMap<String, RecordSchema>) -> Resu
         | PirExpr::FieldExpr { base: inner, .. }
         | PirExpr::As { expr: inner, .. }
         | PirExpr::Is { expr: inner, .. }
+        | PirExpr::CheckRange { expr: inner, .. }
         | PirExpr::Spread(inner) => verify_expr(inner, records),
         PirExpr::Call { args, .. } => args.iter().try_for_each(|a| verify_expr(a, records)),
         PirExpr::MethodCall { receiver, args, .. } => {
@@ -728,6 +788,7 @@ fn verify_expr(expr: &PirExpr, records: &BTreeMap<String, RecordSchema>) -> Resu
         PirExpr::ForExpr(stmt) => verify_stmt(stmt, records),
         PirExpr::Int(_)
         | PirExpr::Float(_)
+        | PirExpr::Quantity { .. }
         | PirExpr::Bool(_)
         | PirExpr::Null
         | PirExpr::Text(_)

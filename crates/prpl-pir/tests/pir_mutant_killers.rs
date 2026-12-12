@@ -338,3 +338,254 @@ fn m(xs: int[]): int {
     assert!(validate_csv_streaming_zero_alloc(&vplan, "i,f,b,t\n5,1.0,true,abcde\n").is_err());
     assert!(validate_csv_streaming_zero_alloc(&vplan, "i,f,b\n5,1.0,true\n").is_err());
 }
+
+#[test]
+fn scalar_c_types_type_checks_limits_and_type_args() {
+    let src = r#"
+type AllWidths = {
+    a: u8
+    b: i8
+    c: u16
+    d: i16
+    e: u32
+    f: i32
+    g: u64
+    h: i64
+    i: usize
+    j: isize
+    k: f32
+    l: f64
+    m: bool
+    n: text
+    o: int(0, 10)
+}
+type Even = int check(n => n % 2 == 0, "even")
+type Pct = float(0.0, 100.0, "pct range")
+type Money<currency: text> = {
+    cents: int(0, _)
+    currency: text
+} check(m => m.currency == currency, "bad cur")
+let x = "4" as Even or 0
+let y = "{}" as Money<"EUR"> or 0
+let z = "5" as int(1, 9) or 0
+let p: float(0.5, 9.5) = 2.0
+"#;
+    let parsed = parse(src, "w.prpl");
+    let checked = check_program(&parsed.program, "w.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+
+    let expected = [
+        ("a", "uint8_t"),
+        ("b", "int8_t"),
+        ("c", "uint16_t"),
+        ("d", "int16_t"),
+        ("e", "uint32_t"),
+        ("f", "int32_t"),
+        ("g", "uint64_t"),
+        ("h", "int64_t"),
+        ("i", "size_t"),
+        ("j", "intptr_t"),
+        ("k", "float"),
+        ("l", "double"),
+        ("m", "bool"),
+        ("n", "const char *"),
+        ("o", "int64_t"),
+    ];
+    for (fname, cty) in expected {
+        assert_eq!(
+            pir.record_field_c_types
+                .get(&("AllWidths".to_owned(), fname.to_owned()))
+                .map(String::as_str),
+            Some(cty),
+            "field {fname}"
+        );
+    }
+    assert_type_check_lowering(&pir);
+}
+
+fn assert_type_check_lowering(pir: &prpl_pir::PirModule) {
+    let even = &pir.type_checks["Even"];
+    assert_eq!(even.base, "int");
+    assert_eq!(even.check.as_ref().unwrap().2, "even");
+    let pct = &pir.type_checks["Pct"];
+    assert_eq!(
+        pct.limits,
+        Some((Some(0.0), Some(100.0), Some("pct range".to_owned())))
+    );
+    let money = &pir.type_checks["Money"];
+    assert_eq!(money.base, "record");
+    assert_eq!(money.type_params, vec!["currency".to_owned()]);
+    assert_eq!(money.fields[0].limits, Some((Some(0.0), None, None)));
+
+    assert!(matches!(
+        &pir.main_stmts[1],
+        PirStmt::Let {
+            value: PirExpr::OrElse { left, .. },
+            ..
+        } if matches!(left.as_ref(), PirExpr::As { target_name, type_args, .. } if target_name == "Money" && type_args == &["EUR"])
+    ));
+    assert!(matches!(
+        &pir.main_stmts[2],
+        PirStmt::Let {
+            value: PirExpr::OrElse { left, .. },
+            ..
+        } if matches!(left.as_ref(), PirExpr::As { limits: Some((Some(lo), Some(hi), None)), .. } if (*lo - 1.0).abs() < 1e-9 && (*hi - 9.0).abs() < 1e-9)
+    ));
+    assert!(matches!(
+        &pir.main_stmts[3],
+        PirStmt::Let {
+            value: PirExpr::CheckRange { lo: Some(lo), hi: Some(hi), .. },
+            ..
+        } if (*lo - 0.5).abs() < 1e-9 && (*hi - 9.5).abs() < 1e-9
+    ));
+}
+
+#[test]
+fn decorators_wait_kind_patterns_and_verify_negative_edges() {
+    use prpl_check::WaitKind;
+    let src = r#"
+use "std/http"
+@decorator
+fn wrap(f: fn(): int): fn(): int { return f }
+@isolate
+@stage("train")
+@wrap
+@idempotent
+fn staged(): int { return 1 }
+fn waits_sleep(): int { sleep(1); return 1 }
+fn waits_http(): int { let _ = http.get("u"); return 1 }
+fn waits_or(): int { return (sleep(1) or 0) + 1 }
+fn waits_unary(): bool { return !(sleep(1) is null) }
+fn waits_as(): int { return (sleep(1) as int) or 0 }
+fn pure_sync(): int { return 1 + 2 }
+let [a, _, ..._] = [1, 2, 3]
+let { k, ..._ } = { k: 1, m: 2 }
+print(a, k)
+"#;
+    let parsed = parse(src, "d.prpl");
+    let checked = check_program(&parsed.program, "d.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+
+    let wrap = pir.functions.iter().find(|f| f.name == "wrap").unwrap();
+    assert!(wrap.is_decorator && !wrap.is_isolated && wrap.stage_name.is_none());
+    let staged = pir.functions.iter().find(|f| f.name == "staged").unwrap();
+    assert!(staged.is_isolated && !staged.is_decorator);
+    assert_eq!(staged.stage_name.as_deref(), Some("train"));
+    assert_eq!(staged.decorators, vec!["wrap".to_owned()]);
+
+    for name in [
+        "waits_sleep",
+        "waits_http",
+        "waits_or",
+        "waits_unary",
+        "waits_as",
+    ] {
+        let f = pir.functions.iter().find(|f| f.name == name).unwrap();
+        assert_eq!(f.wait_kind, WaitKind::MayWait, "{name}");
+    }
+    let sync = pir
+        .functions
+        .iter()
+        .find(|f| f.name == "pure_sync")
+        .unwrap();
+    assert_eq!(sync.wait_kind, WaitKind::Sync);
+
+    assert!(matches!(&pir.main_stmts[0], PirStmt::LetPattern { names, .. } if names == &["a"]));
+    assert!(matches!(&pir.main_stmts[1], PirStmt::LetPattern { names, .. } if names == &["k"]));
+    assert!(matches!(&pir.main_stmts[2], PirStmt::Print(parts) if parts.len() == 3));
+
+    // Negative pir_verify checks for Print, Slice, OrElse, and unknown record field
+    let bad_field = PirExpr::Field {
+        base: "x".to_owned(),
+        field: "f".to_owned(),
+        record_name: "MissingRec".to_owned(),
+        ty: Ty::Int,
+    };
+    let mut bad1 = pir.clone();
+    bad1.main_stmts = vec![PirStmt::Print(vec![prpl_pir::PirPrintPart::Expr(
+        bad_field.clone(),
+        Ty::Int,
+    )])];
+    assert!(pir_verify(&bad1).is_err());
+
+    let mut bad2 = pir.clone();
+    bad2.main_stmts = vec![PirStmt::Expr(PirExpr::Slice {
+        base: Box::new(PirExpr::Int(0)),
+        items: vec![prpl_pir::PirIndexItem::Slice {
+            start: Some(Box::new(bad_field.clone())),
+            end: None,
+        }],
+        ty: Ty::Unknown,
+    })];
+    assert!(pir_verify(&bad2).is_err());
+
+    let mut bad3 = pir.clone();
+    bad3.main_stmts = vec![PirStmt::Expr(PirExpr::OrElse {
+        left: Box::new(PirExpr::Int(0)),
+        fallback: Box::new(PirExpr::Int(0)),
+        action: prpl_pir::PirOrAction::Return(Some(Box::new(bad_field))),
+        ty: Ty::Int,
+    })];
+    assert!(pir_verify(&bad3).is_err());
+}
+
+#[test]
+fn ssa_packed_and_unpacked_layouts_and_effect_statements() {
+    let src = r"
+@pack
+type Packed = {
+    a: bool
+    b: int
+}
+type Padded = {
+    a: bool
+    b: int
+    c: bool
+    d: bool
+}
+let [x, y] = [1, 2]
+for item in [1, 2] {
+    print(item)
+}
+let mut total = x + y
+total += 1
+print(total)
+";
+    let parsed = parse(src, "l.prpl");
+    let checked = check_program(&parsed.program, "l.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let ssa = lower_to_ssa(&pir);
+    assert!(verify_ssa_module(&ssa).is_ok());
+
+    let packed = &ssa.layouts["Packed"];
+    assert_eq!(packed.size, 9);
+    assert_eq!(packed.align, 1);
+    assert_eq!(packed.fields[0], ("a".to_owned(), 0, 1));
+    assert_eq!(packed.fields[1], ("b".to_owned(), 1, 8));
+
+    let padded = &ssa.layouts["Padded"];
+    assert_eq!(padded.size, 16);
+    assert_eq!(padded.align, 8);
+    assert_eq!(padded.fields[0], ("b".to_owned(), 0, 8));
+    assert_eq!(padded.fields[1], ("a".to_owned(), 8, 1));
+    assert_eq!(padded.fields[2], ("c".to_owned(), 9, 1));
+    assert_eq!(padded.fields[3], ("d".to_owned(), 10, 1));
+
+    let main_fn = ssa.functions.iter().find(|f| f.name == "__main").unwrap();
+    assert!(
+        main_fn
+            .arena
+            .values
+            .iter()
+            .any(|v| matches!(v.inst, SsaInst::Binary { .. }))
+    );
+    assert_eq!(
+        main_fn
+            .arena
+            .values
+            .iter()
+            .filter(|v| matches!(v.inst, SsaInst::Print(_)))
+            .count(),
+        2
+    );
+}

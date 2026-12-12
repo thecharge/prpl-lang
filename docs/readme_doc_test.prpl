@@ -24,6 +24,7 @@ type Person = {
 /// ## Verified CSV Validation at Native Speed
 /// Types validate outside data in one pass with limits and defaults.
 @doc("00-readme/02-csv-validation")
+@integration
 test "native csv validation matches oracle" {
     let people = read("../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/data/people.csv") as Person[] or exit "Cannot read people.csv"
     let mut adults = 0

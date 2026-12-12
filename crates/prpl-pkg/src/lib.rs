@@ -3,6 +3,7 @@
 //! MVS resolution, workspaces, git/registry/path fetchers, `prpl.lock` v1,
 //! audited `[[freeze]]`, and compiler-verified auto-versioning (`prpl version`).
 
+pub mod bundle;
 pub mod contracts;
 pub mod fetch;
 pub mod graph_check;
@@ -16,6 +17,7 @@ pub mod versioning;
 /// Standard package-manager result returning a boxed normative [`prpl_diag::Diagnostic`].
 pub type PkgResult<T> = Result<T, Box<prpl_diag::Diagnostic>>;
 
+pub use bundle::{bundle_package_program, bundle_package_program_with_registry};
 pub use contracts::{
     AppMemoryConfig, check_capability_attenuation, check_memory_compatibility,
     validate_memory_contract,

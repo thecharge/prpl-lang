@@ -944,6 +944,26 @@ impl<'a> SoundnessCtx<'a> {
                     };
                     let t = match t {
                         SoundTy::Int(_, _) => SoundTy::Int(None, None),
+                        SoundTy::Record {
+                            name,
+                            fields,
+                            nominal,
+                        } => SoundTy::Record {
+                            name,
+                            fields: fields
+                                .into_iter()
+                                .map(|(k, v)| {
+                                    (
+                                        k,
+                                        match v {
+                                            SoundTy::Int(_, _) => SoundTy::Int(None, None),
+                                            other => other,
+                                        },
+                                    )
+                                })
+                                .collect(),
+                            nominal,
+                        },
                         other => other,
                     };
                     if elem_ty == SoundTy::Unknown {

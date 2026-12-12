@@ -22,6 +22,8 @@ use std::path::PathBuf;
 pub struct VmConfig {
     /// Base directory used to resolve relative `read("...")` paths.
     pub base_dir: PathBuf,
+    /// Optional explicit registry root (overrides `PRPL_REGISTRY` env var).
+    pub registry_dir: Option<PathBuf>,
     /// Maximum VM evaluation steps before faulting with `F006`.
     pub max_steps: u64,
     /// Optional global memory budget in bytes (`F008` outside `mem.limit`).
@@ -68,6 +70,7 @@ impl Default for VmConfig {
     fn default() -> Self {
         Self {
             base_dir: PathBuf::from("."),
+            registry_dir: None,
             max_steps: 1_000_000,
             global_mem_budget: None,
             env_vars: BTreeMap::new(),

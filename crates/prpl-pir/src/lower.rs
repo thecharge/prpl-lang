@@ -3,15 +3,15 @@
 //! pipelines, destructuring, and `std/*` calls (`Task 6.2`).
 
 use crate::{
-    PirBuildMeta, PirExpr, PirExternFn, PirFn, PirIndexItem, PirIsTarget, PirListPatItem,
-    PirModule, PirOrAction, PirPattern, PirPrintPart, PirProve, PirRecPatField, PirRecordField,
-    PirStmt, PirTest,
+    PirBuildMeta, PirExpr, PirExternFn, PirFieldCheck, PirFn, PirIndexItem, PirIsTarget,
+    PirListPatItem, PirModule, PirOrAction, PirPattern, PirPrintPart, PirProve, PirRecPatField,
+    PirRecordField, PirStmt, PirTest, PirTypeCheck,
 };
 use prpl_check::{CheckResult, Ty, WaitKind};
 use prpl_syntax::ast::{
     BinOp, Block, CapSpec, ElseBranch, Expr, ExternDecl, FnDecl, ForKind, IndexItem, IsTarget,
-    Item, LambdaBody, ListPatItem, OrAction, Pattern, Program, ProveDecl, RecPatField,
-    RecordFieldInit, Stmt, StrPart, TypeExpr, UnaryOp,
+    Item, LambdaBody, LimitBound, ListPatItem, OrAction, Pattern, Program, ProveDecl, RecPatField,
+    RecordFieldInit, Stmt, StrPart, TypeArg, TypeExpr, UnaryOp,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,6 +32,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
     let mut packed_records = BTreeSet::new();
     let mut record_aligns = BTreeMap::new();
     let mut record_field_c_types = BTreeMap::new();
+    let mut type_checks = BTreeMap::new();
 
     for item in &program.items {
         let inner = match item {
@@ -43,12 +44,17 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
                 let effective = path.rsplit('/').next().unwrap_or(path).to_owned();
                 imports.push((path.clone(), effective));
             }
-            Item::TypeDecl(td) => collect_type_meta(
-                td,
-                &mut packed_records,
-                &mut record_aligns,
-                &mut record_field_c_types,
-            ),
+            Item::TypeDecl(td) => {
+                collect_type_meta(
+                    td,
+                    &mut packed_records,
+                    &mut record_aligns,
+                    &mut record_field_c_types,
+                );
+                if let Some(tc) = ctx.lower_type_check(td) {
+                    type_checks.insert(td.name.clone(), tc);
+                }
+            }
             Item::EnumDecl(ed) => {
                 let variants = ed.variants.iter().map(|v| v.name.clone()).collect();
                 enums.insert(ed.name.clone(), variants);
@@ -65,6 +71,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
     PirModule {
         records: checked.records.clone(),
         record_field_c_types,
+        type_checks,
         enums,
         packed_records,
         record_aligns,
@@ -256,10 +263,14 @@ impl LowerCtx<'_> {
         let mut mut_params = Vec::new();
         let has_rest_param = fd.params.last().is_some_and(|p| p.is_rest);
         for (idx, p) in fd.params.iter().enumerate() {
-            let ty = sig
-                .and_then(|s| s.params.get(idx))
-                .cloned()
-                .unwrap_or_else(|| type_expr_to_ty(&p.ty));
+            let explicit_ty = type_expr_to_ty(&p.ty);
+            let ty = if explicit_ty == Ty::Unknown {
+                sig.and_then(|s| s.params.get(idx))
+                    .cloned()
+                    .unwrap_or(Ty::Unknown)
+            } else {
+                explicit_ty
+            };
             if let Pattern::Ident(name) = &p.pat {
                 self.vars.insert(name.clone(), ty.clone());
                 params.push((name.clone(), ty));
@@ -283,6 +294,8 @@ impl LowerCtx<'_> {
             |s| s.ret.clone(),
         );
         let is_generator = fd.ret.as_ref().is_some_and(|r| r.is_yield);
+        let (is_isolated, is_decorator, stage_name, decorators) =
+            extract_fn_decorators(&fd.decorators);
         let body = self.lower_block(&fd.body);
         let wait_kind = if is_generator || body_may_wait(&body) {
             WaitKind::MayWait
@@ -299,7 +312,65 @@ impl LowerCtx<'_> {
             ret,
             wait_kind,
             is_generator,
+            is_isolated,
+            stage_name,
+            decorators,
+            is_decorator,
             body,
+        }
+    }
+
+    fn lower_type_check(&mut self, td: &prpl_syntax::ast::TypeDecl) -> Option<PirTypeCheck> {
+        let type_params: Vec<String> = td.tparams.iter().map(|tp| tp.name.clone()).collect();
+        let mut check = None;
+        let mut inner = &td.ty;
+        if let TypeExpr::Check {
+            base,
+            param,
+            cond,
+            message,
+        } = inner
+        {
+            let saved = self.vars.clone();
+            self.vars.insert(param.clone(), Ty::Unknown);
+            for tp in &type_params {
+                self.vars.insert(tp.clone(), Ty::Text);
+            }
+            let (cond_pir, _) = self.lower_expr(cond);
+            self.vars = saved;
+            check = Some((param.clone(), Box::new(cond_pir), message.clone()));
+            inner = base;
+        }
+        let limits = extract_type_limits(inner);
+        let core = match inner {
+            TypeExpr::Limits { base, .. } => base.as_ref(),
+            other => other,
+        };
+        let mut fields = Vec::new();
+        let base = if let TypeExpr::Record(rfields) = core {
+            for f in rfields {
+                let flim = extract_type_limits(&f.ty);
+                let fbase = type_expr_name(&f.ty);
+                fields.push(PirFieldCheck {
+                    name: f.name.clone(),
+                    base: fbase,
+                    limits: flim,
+                });
+            }
+            "record".to_owned()
+        } else {
+            type_expr_name(core)
+        };
+        if check.is_some() || limits.is_some() || fields.iter().any(|f| f.limits.is_some()) {
+            Some(PirTypeCheck {
+                base,
+                type_params,
+                limits,
+                fields,
+                check,
+            })
+        } else {
+            None
         }
     }
 
@@ -312,20 +383,32 @@ impl LowerCtx<'_> {
             }
         });
         let saved = self.vars.clone();
+        let mut for_each_wrap = None;
         if let Some((pat, iter_expr)) = &td.for_each {
-            let (_, iter_ty) = self.lower_expr(iter_expr);
+            let (iter_pir, iter_ty) = self.lower_expr(iter_expr);
             let elem_ty = match iter_ty {
                 Ty::List(e) => *e,
                 _ => Ty::Unknown,
             };
             let mut names = Vec::new();
             collect_pattern_names(pat, &mut names);
-            for n in names {
-                self.vars.insert(n, elem_ty.clone());
+            for n in &names {
+                self.vars.insert(n.clone(), elem_ty.clone());
             }
+            for_each_wrap = Some((names, iter_pir));
         }
-        let body = self.lower_block(&td.body);
+        let raw_body = self.lower_block(&td.body);
         self.vars = saved;
+        let body = if let Some((pat_names, iter)) = for_each_wrap {
+            vec![PirStmt::ForEach {
+                pat_names,
+                iter,
+                cap: None,
+                body: raw_body,
+            }]
+        } else {
+            raw_body
+        };
         PirTest {
             name: td.name.clone(),
             doc_path,
@@ -406,7 +489,15 @@ impl LowerCtx<'_> {
             if let Some(csv) = self.try_lower_csv_load(name, value) {
                 return csv;
             }
-            let (expr, inferred) = self.lower_expr(value);
+            let (mut expr, inferred) = self.lower_expr(value);
+            if let Some(TypeExpr::Limits { lo, hi, .. }) = ann {
+                expr = PirExpr::CheckRange {
+                    expr: Box::new(expr),
+                    lo: lo.as_ref().and_then(limit_bound_f64),
+                    hi: hi.as_ref().and_then(limit_bound_f64),
+                    line: 0,
+                };
+            }
             let ty = ann.map_or(inferred, type_expr_to_ty);
             self.vars.insert(name.clone(), ty.clone());
             return PirStmt::Let {
@@ -716,7 +807,19 @@ impl LowerCtx<'_> {
     fn lower_expr(&mut self, expr: &Expr) -> (PirExpr, Ty) {
         match expr {
             Expr::Int { value, .. } => (PirExpr::Int(*value), Ty::Int),
-            Expr::Float { value, .. } => (PirExpr::Float(*value), Ty::Float),
+            Expr::Float { value, unit, .. } => {
+                if let Some(u) = unit {
+                    (
+                        PirExpr::Quantity {
+                            value: *value,
+                            unit: u.clone(),
+                        },
+                        Ty::Float,
+                    )
+                } else {
+                    (PirExpr::Float(*value), Ty::Float)
+                }
+            }
             Expr::Bool { value, .. } => (PirExpr::Bool(*value), Ty::Bool),
             Expr::Null { .. } => (PirExpr::Null, Ty::Unknown),
             Expr::Str { parts, .. } => self.lower_str(parts),
@@ -754,18 +857,7 @@ impl LowerCtx<'_> {
                     Ty::List(Box::new(Ty::Int)),
                 )
             }
-            Expr::As { expr, ty, .. } => {
-                let (inner, _) = self.lower_expr(expr);
-                let target_ty = type_expr_to_ty(ty);
-                (
-                    PirExpr::As {
-                        expr: Box::new(inner),
-                        target_ty: target_ty.clone(),
-                        target_name: type_expr_name(ty),
-                    },
-                    target_ty,
-                )
-            }
+            Expr::As { expr, ty, .. } => self.lower_as_expr(expr, ty),
             Expr::Is { expr, target, .. } => self.lower_is(expr, target),
             Expr::Or { left, action, .. } => self.lower_or(left, action),
             Expr::Pipe { left, right, .. } => self.lower_pipe(left, right),
@@ -781,6 +873,21 @@ impl LowerCtx<'_> {
                 )
             }
         }
+    }
+
+    fn lower_as_expr(&mut self, expr: &Expr, ty: &TypeExpr) -> (PirExpr, Ty) {
+        let (inner, _) = self.lower_expr(expr);
+        let target_ty = type_expr_to_ty(ty);
+        (
+            PirExpr::As {
+                expr: Box::new(inner),
+                target_ty: target_ty.clone(),
+                target_name: type_expr_name(ty),
+                type_args: extract_type_args(ty),
+                limits: extract_type_limits(ty),
+            },
+            target_ty,
+        )
     }
 
     fn lower_str(&mut self, parts: &[StrPart]) -> (PirExpr, Ty) {
@@ -1182,6 +1289,39 @@ fn expr_may_wait(expr: &PirExpr) -> bool {
     }
 }
 
+fn extract_fn_decorators(
+    decs: &[prpl_syntax::ast::Decorator],
+) -> (bool, bool, Option<String>, Vec<String>) {
+    let is_isolated = decs.iter().any(|d| d.name == "isolate");
+    let is_decorator = decs.iter().any(|d| d.name == "decorator");
+    let stage_name = decs.iter().find_map(|d| {
+        if d.name == "stage" {
+            d.args.first().and_then(extract_plain_str)
+        } else {
+            None
+        }
+    });
+    let user_decs = decs
+        .iter()
+        .filter(|d| {
+            !matches!(
+                d.name.as_str(),
+                "decorator"
+                    | "isolate"
+                    | "idempotent"
+                    | "stage"
+                    | "gpu"
+                    | "allow_mutation"
+                    | "doc"
+                    | "pack"
+                    | "align"
+            )
+        })
+        .map(|d| d.name.clone())
+        .collect();
+    (is_isolated, is_decorator, stage_name, user_decs)
+}
+
 fn extract_plain_str(expr: &Expr) -> Option<String> {
     if let Expr::Str { parts, .. } = expr {
         let mut s = String::new();
@@ -1193,5 +1333,45 @@ fn extract_plain_str(expr: &Expr) -> Option<String> {
         Some(s)
     } else {
         None
+    }
+}
+
+fn limit_bound_f64(b: &LimitBound) -> Option<f64> {
+    match b {
+        #[allow(clippy::cast_precision_loss)]
+        LimitBound::Int(n) => Some(*n as f64),
+        LimitBound::Float(f) => Some(*f),
+        LimitBound::Ident(_) => None,
+    }
+}
+
+fn extract_type_limits(ty: &TypeExpr) -> Option<(Option<f64>, Option<f64>, Option<String>)> {
+    if let TypeExpr::Limits {
+        lo, hi, message, ..
+    } = ty
+    {
+        Some((
+            lo.as_ref().and_then(limit_bound_f64),
+            hi.as_ref().and_then(limit_bound_f64),
+            message.clone(),
+        ))
+    } else {
+        None
+    }
+}
+
+fn extract_type_args(ty: &TypeExpr) -> Vec<String> {
+    match ty {
+        TypeExpr::Named { args, .. } => args
+            .iter()
+            .filter_map(|a| match a {
+                TypeArg::Text(s) | TypeArg::Unit(s) => Some(s.clone()),
+                TypeArg::Int(n) => Some(n.to_string()),
+                TypeArg::Float(f) => Some(f.to_string()),
+                TypeArg::Type(_) => None,
+            })
+            .collect(),
+        TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } => extract_type_args(base),
+        _ => Vec::new(),
     }
 }

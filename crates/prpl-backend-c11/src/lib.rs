@@ -2,11 +2,13 @@
 //! and MIT `zig cc` cross-compilation driver (`Tasks 6.6–6.8`).
 
 pub mod c_runtime;
+pub mod c_runtime_std;
 pub mod container;
 pub mod cross;
 pub mod embedded;
 pub mod emit_coro;
 pub mod emit_val;
+pub mod emit_val_ext;
 pub mod statemachine;
 
 pub use container::{ContainerBundleReport, build_rootless_container_bundle};
@@ -274,9 +276,7 @@ pub(crate) fn c_type(ty: &Ty) -> String {
 }
 
 fn emit_record_struct(out: &mut String, schema: &RecordSchema, packed: bool, align: Option<usize>) {
-    let prefix = if let Some(al) = align {
-        format!("typedef struct _Alignas({al}) prpl_rec_{} {{", schema.name)
-    } else if packed {
+    let prefix = if packed {
         format!(
             "typedef struct __attribute__((packed)) prpl_rec_{} {{",
             schema.name
@@ -285,8 +285,14 @@ fn emit_record_struct(out: &mut String, schema: &RecordSchema, packed: bool, ali
         format!("typedef struct prpl_rec_{} {{", schema.name)
     };
     let _ = writeln!(out, "{prefix}");
-    for f in &schema.fields {
-        let _ = writeln!(out, "    {} {};", c_type(&f.ty), f.name);
+    for (idx, f) in schema.fields.iter().enumerate() {
+        if idx == 0
+            && let Some(al) = align
+        {
+            let _ = writeln!(out, "    _Alignas({al}) {} {};", c_type(&f.ty), f.name);
+        } else {
+            let _ = writeln!(out, "    {} {};", c_type(&f.ty), f.name);
+        }
     }
     let _ = writeln!(out, "}} prpl_rec_{};\n", schema.name);
 
@@ -862,7 +868,10 @@ pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String 
         PirExpr::FieldExpr { base, field, .. } => {
             format!("({}).{field}", emit_expr_with_prefix(base, var_prefix))
         }
-        PirExpr::As { expr, .. } => emit_expr_with_prefix(expr, var_prefix),
+        PirExpr::Quantity { value, .. } => format!("{value:?}"),
+        PirExpr::As { expr, .. } | PirExpr::CheckRange { expr, .. } => {
+            emit_expr_with_prefix(expr, var_prefix)
+        }
         PirExpr::Is { expr, .. } => format!("(({}) != 0)", emit_expr_with_prefix(expr, var_prefix)),
         PirExpr::MethodCall { method, args, .. } => emit_call_expr(method, args, var_prefix),
         PirExpr::Null

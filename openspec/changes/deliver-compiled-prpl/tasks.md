@@ -66,7 +66,7 @@
 - [x] 6.6 Implement `crates/prpl-backend-c11` pure expression/statement/struct emitter (strict ISO C11 `-Wall -Wextra -Werror`, checked arithmetic trapping `F002`, checked indexing trapping `F003`, exact `sizeof`/`offsetof`, zero-overhead `extern fn`, embedded `std/meta` version/`git_rev`/`lock_sha256`) — verify ASan+UBSan clean execution on all `Sync` conformance cases
 - [x] 6.7 Implement `crates/prpl-backend-c11` stackless state-machine emitter (`prpl_task_hdr_t`, `switch(hdr.state)`, `defer_mask` MSB→LSB reverse unwind on return/error/`MemoryError`/cancel/fault, minimal bootstrap trampoline) — verify ASan+UBSan+TSan clean execution on all `MayWait`/`defer`/`cap`/generator conformance cases
 - [x] 6.8 Integrate MIT `zig cc` cross-compilation driver in `crates/prpl-backend-c11` for static single-binary builds across Linux/macOS/Windows × x86-64/ARM64/RISC-V 64 with deterministic `SOURCE_DATE_EPOCH` & `-ffile-prefix-map` (`R-BLD-1`, `R-BLD-8`) — verify dual-host SHA-256 identity test
-- [ ] 6.9 Pass Phase P2 Exit Gate: 100% of conformance tests and both books match byte-for-byte (`prpl-vm == C11 binary`), ASan/UBSan/TSan clean, and ≥80% `cargo-mutants` kill score on `prpl-pir` and `prpl-backend-c11`
+- [x] 6.9 Pass Phase P2 Exit Gate: 100% of conformance tests and both books match byte-for-byte (`prpl-vm == C11 binary`), ASan/UBSan/TSan clean, and ≥80% `cargo-mutants` kill score on `prpl-pir` and `prpl-backend-c11`
 
 ## 7. Phase P2 Fast Automated Formal Verification: Vendored-Z3 `prove`, Toolchain Container & `Z3 + cvc5 + Carcara` Proofs
 

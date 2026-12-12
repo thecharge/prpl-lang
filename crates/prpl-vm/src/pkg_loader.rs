@@ -169,7 +169,14 @@ impl Vm<'_> {
         mvs: &BTreeMap<(String, u64), Version>,
     ) -> Option<(String, LoadedModule)> {
         let alias = use_path.rsplit('/').next().unwrap_or(use_path).to_owned();
-        let target_dir = resolve_import_dir(use_path, cur_dir, cur_pkg_name, deps, mvs)?;
+        let target_dir = resolve_import_dir(
+            use_path,
+            cur_dir,
+            cur_pkg_name,
+            deps,
+            mvs,
+            self.cfg.registry_dir.as_deref(),
+        )?;
         let loaded = self.load_module_dir(&target_dir, mvs);
         Some((alias, loaded))
     }
@@ -373,6 +380,7 @@ fn resolve_import_dir(
     cur_pkg_name: Option<&str>,
     deps: &BTreeMap<String, DepTarget>,
     mvs: &BTreeMap<(String, u64), Version>,
+    reg_override: Option<&Path>,
 ) -> Option<PathBuf> {
     if let Some((first, rest)) = use_path.split_once('/') {
         if cur_pkg_name == Some(first) {
@@ -382,7 +390,7 @@ fn resolve_import_dir(
             }
         }
         if let Some(dep) = deps.get(first)
-            && let Some(base) = resolve_dep_dir(dep, cur_dir, mvs)
+            && let Some(base) = resolve_dep_dir(dep, cur_dir, mvs, reg_override)
         {
             let sub = base.join(rest);
             if sub.is_dir() {
@@ -391,7 +399,7 @@ fn resolve_import_dir(
         }
     }
     if let Some(dep) = deps.get(use_path) {
-        return resolve_dep_dir(dep, cur_dir, mvs);
+        return resolve_dep_dir(dep, cur_dir, mvs, reg_override);
     }
     let local = cur_dir.join(use_path);
     local.is_dir().then_some(local)
@@ -401,6 +409,7 @@ fn resolve_dep_dir(
     dep: &DepTarget,
     cur_dir: &Path,
     mvs: &BTreeMap<(String, u64), Version>,
+    reg_override: Option<&Path>,
 ) -> Option<PathBuf> {
     if let Some(p) = &dep.path {
         return Some(p.clone());
@@ -408,15 +417,18 @@ fn resolve_dep_dir(
     if dep.workspace {
         return find_workspace_member(cur_dir, &dep.pkg_name);
     }
+    let reg_root = reg_override
+        .map(Path::to_path_buf)
+        .or_else(|| std::env::var("PRPL_REGISTRY").ok().map(PathBuf::from));
     if let Some(vreq) = &dep.version_req
         && let Some(min_ver) = parse_loose_semver(vreq)
-        && let Ok(reg_root) = std::env::var("PRPL_REGISTRY")
+        && let Some(reg_root) = reg_root
     {
         let chosen = mvs
             .get(&(dep.pkg_name.clone(), min_ver.major))
             .cloned()
             .unwrap_or(min_ver);
-        let pkg_reg = Path::new(&reg_root).join(&dep.pkg_name);
+        let pkg_reg = reg_root.join(&dep.pkg_name);
         if let Ok(entries) = fs::read_dir(&pkg_reg) {
             let mut candidates: Vec<(Version, PathBuf)> = entries
                 .flatten()
