@@ -9,7 +9,8 @@
 //!   and QEMU-runnable ARM / RISC-V targets (`arm-linux-musleabihf`, `riscv64-linux-musl`)
 
 use crate::emit_c11;
-use prpl_pir::{PirModule, pir_verify};
+use prpl_pir::{PirExpr, PirModule, PirStmt, pir_verify};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -70,9 +71,15 @@ const EMBEDDED_NO_STD_RUNTIME: &str = r#"
 #define PRIu64 "llu"
 #endif
 
+#ifndef PRPL_EMBEDDED_RING_LEN
 #define PRPL_EMBEDDED_RING_LEN 32u
+#endif
+#ifndef PRPL_EMB_OUT_CAP
 #define PRPL_EMB_OUT_CAP 4096u
+#endif
+#ifndef PRPL_EMB_ERR_CAP
 #define PRPL_EMB_ERR_CAP 1024u
+#endif
 
 typedef struct { int kind; } FILE;
 static FILE g_prpl_emb_stdout_f = { 1 };
@@ -86,7 +93,7 @@ typedef struct {
     uint32_t slab_used;
 } prpl_ring_event_t;
 
-static uint8_t prpl_fixed_slab[PRPL_EMBEDDED_SLAB_BYTES];
+static _Alignas(8) uint8_t prpl_fixed_slab[PRPL_EMBEDDED_SLAB_BYTES];
 static size_t prpl_slab_offset = 0u;
 static prpl_ring_event_t prpl_telemetry_ring[PRPL_EMBEDDED_RING_LEN];
 static uint32_t prpl_ring_head = 0u;
@@ -97,6 +104,7 @@ static char g_prpl_emb_err[PRPL_EMB_ERR_CAP];
 static uint32_t g_prpl_emb_err_len = 0u;
 static int32_t g_prpl_emb_exit = 0;
 static bool g_prpl_emb_exited = false;
+static void (*g_prpl_emb_trap_hook)(int32_t code) = NULL;
 
 static void *prpl_emb_memset(void *dst, int c, size_t n) {
     uint8_t *p = (uint8_t *)dst;
@@ -140,22 +148,40 @@ void prpl_telemetry_emit(uint32_t span_id) {
     prpl_ring_head += 1u;
 }
 uint32_t prpl_telemetry_count(void) { return prpl_ring_head; }
+bool prpl_telemetry_read(uint32_t idx, prpl_ring_event_t *out) {
+    if (!out || idx >= prpl_ring_head) return false;
+    uint32_t oldest = prpl_ring_head > PRPL_EMBEDDED_RING_LEN ? (prpl_ring_head - PRPL_EMBEDDED_RING_LEN) : 0u;
+    if (idx < oldest) return false;
+    *out = prpl_telemetry_ring[idx & (PRPL_EMBEDDED_RING_LEN - 1u)];
+    return true;
+}
 size_t prpl_slab_used_bytes(void) { return prpl_slab_offset; }
 size_t prpl_slab_cap_bytes(void) { return (size_t)PRPL_EMBEDDED_SLAB_BYTES; }
+void prpl_emb_set_trap_hook(void (*hook)(int32_t code)) { g_prpl_emb_trap_hook = hook; }
 
 void *prpl_fixed_slab_alloc(size_t n) {
-    size_t aligned = ((n == 0u ? 1u : n) + 7u) & ~((size_t)7u);
-    if (prpl_slab_offset + aligned + 8u > PRPL_EMBEDDED_SLAB_BYTES) return NULL;
-    size_t *hdr = (size_t *)(void *)(prpl_fixed_slab + prpl_slab_offset);
-    *hdr = aligned;
+    size_t req = (n == 0u) ? 1u : n;
+    if (req > (size_t)PRPL_EMBEDDED_SLAB_BYTES || req > SIZE_MAX - 16u) return NULL;
+    size_t aligned = (req + 7u) & ~((size_t)7u);
+    if (aligned > (size_t)PRPL_EMBEDDED_SLAB_BYTES - 8u) return NULL;
+    if (prpl_slab_offset > (size_t)PRPL_EMBEDDED_SLAB_BYTES - aligned - 8u) return NULL;
+    uint64_t *hdr = (uint64_t *)(void *)(prpl_fixed_slab + prpl_slab_offset);
+    *hdr = (uint64_t)aligned;
     void *p = (void *)(prpl_fixed_slab + prpl_slab_offset + 8u);
     prpl_slab_offset += aligned + 8u;
     return p;
 }
-void prpl_fixed_slab_reset(void) { prpl_slab_offset = 0u; }
+void prpl_fixed_slab_reset(void) {
+#ifdef PRPL_SPILL_FORBID
+    volatile uint8_t *vp = (volatile uint8_t *)prpl_fixed_slab;
+    for (size_t i = 0u; i < prpl_slab_offset; ++i) vp[i] = 0u;
+#endif
+    prpl_slab_offset = 0u;
+}
 
 static void *prpl_emb_malloc(size_t n) { return prpl_fixed_slab_alloc(n); }
 static void *prpl_emb_calloc(size_t cnt, size_t sz) {
+    if (cnt != 0u && sz > SIZE_MAX / cnt) return NULL;
     size_t total = cnt * sz;
     void *p = prpl_fixed_slab_alloc(total);
     if (p) prpl_emb_memset(p, 0, total);
@@ -163,7 +189,8 @@ static void *prpl_emb_calloc(size_t cnt, size_t sz) {
 }
 static void *prpl_emb_realloc(void *ptr, size_t n) {
     if (!ptr) return prpl_fixed_slab_alloc(n);
-    size_t old_sz = *(((size_t *)ptr) - 1);
+    uint64_t old_sz_u64 = *(((uint64_t *)ptr) - 1);
+    size_t old_sz = (size_t)old_sz_u64;
     if (n <= old_sz) return ptr;
     void *np = prpl_fixed_slab_alloc(n);
     if (!np) return NULL;
@@ -173,11 +200,15 @@ static void *prpl_emb_realloc(void *ptr, size_t n) {
 static void prpl_emb_free(void *ptr) { (void)ptr; }
 static int prpl_emb_atexit(void (*fn)(void)) { (void)fn; return 0; }
 static char *prpl_emb_getenv(const char *name) { (void)name; return NULL; }
-static void prpl_emb_exit(int code) {
+_Noreturn static void prpl_emb_exit(int code) {
     if (!g_prpl_emb_exited) {
         g_prpl_emb_exit = (int32_t)code;
         g_prpl_emb_exited = true;
     }
+    if (g_prpl_emb_trap_hook) {
+        g_prpl_emb_trap_hook((int32_t)code);
+    }
+    __builtin_trap();
 }
 #define malloc prpl_emb_malloc
 #define calloc prpl_emb_calloc
@@ -231,7 +262,7 @@ static long prpl_emb_strtol(const char *s, char **endp, int base) {
     return (long)prpl_emb_strtoll(s, endp, base);
 }
 static double prpl_emb_strtod(const char *s, char **endp) {
-    while (*s == ' ' || *s == '\t') ++s;
+    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') ++s;
     bool neg = false;
     if (*s == '-') { neg = true; ++s; } else if (*s == '+') { ++s; }
     double val = 0.0;
@@ -241,21 +272,43 @@ static double prpl_emb_strtod(const char *s, char **endp) {
         double scale = 1.0;
         while (*s >= '0' && *s <= '9') { scale *= 10.0; val += (double)(*s - '0') / scale; ++s; }
     }
+    if (*s == 'e' || *s == 'E') {
+        ++s;
+        bool eneg = false;
+        if (*s == '-') { eneg = true; ++s; } else if (*s == '+') { ++s; }
+        int exp = 0;
+        while (*s >= '0' && *s <= '9') {
+            if (exp < 400) exp = exp * 10 + (*s - '0');
+            ++s;
+        }
+        double factor = 1.0, base10 = 10.0;
+        int e = exp;
+        while (e > 0) {
+            if (e & 1) factor *= base10;
+            base10 *= base10;
+            e >>= 1;
+        }
+        val = eneg ? (val / factor) : (val * factor);
+    }
     if (endp) *endp = (char *)s;
     return neg ? -val : val;
 }
+static void prpl_emb_swap_bytes(uint8_t *a, uint8_t *b, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        uint8_t t = a[i];
+        a[i] = b[i];
+        b[i] = t;
+    }
+}
 static void prpl_emb_qsort(void *base, size_t nmemb, size_t size, int (*cmp)(const void *, const void *)) {
     uint8_t *arr = (uint8_t *)base;
-    uint8_t tmp[64];
-    if (size > sizeof(tmp)) return;
+    if (size == 0u || nmemb < 2u) return;
     for (size_t i = 1; i < nmemb; ++i) {
-        prpl_emb_memcpy(tmp, arr + i * size, size);
         size_t j = i;
-        while (j > 0 && cmp(arr + (j - 1) * size, tmp) > 0) {
-            prpl_emb_memcpy(arr + j * size, arr + (j - 1) * size, size);
+        while (j > 0 && cmp(arr + (j - 1u) * size, arr + j * size) > 0) {
+            prpl_emb_swap_bytes(arr + (j - 1u) * size, arr + j * size, size);
             --j;
         }
-        prpl_emb_memcpy(arr + j * size, tmp, size);
     }
 }
 #define strlen prpl_emb_strlen
@@ -272,36 +325,77 @@ static double prpl_emb_fabs(double x) { return x < 0.0 ? -x : x; }
 static int prpl_emb_isnan(double x) { return x != x; }
 static int prpl_emb_isinf(double x) { return !prpl_emb_isnan(x) && prpl_emb_isnan(x - x); }
 static double prpl_emb_floor(double x) {
+    if (prpl_emb_isnan(x) || prpl_emb_isinf(x) || prpl_emb_fabs(x) >= 4503599627370496.0) return x;
     int64_t t = (int64_t)x;
     return (double)t > x ? (double)(t - 1) : (double)t;
 }
 static double prpl_emb_ceil(double x) {
+    if (prpl_emb_isnan(x) || prpl_emb_isinf(x) || prpl_emb_fabs(x) >= 4503599627370496.0) return x;
     int64_t t = (int64_t)x;
     return (double)t < x ? (double)(t + 1) : (double)t;
 }
 static double prpl_emb_round(double x) { return x >= 0.0 ? prpl_emb_floor(x + 0.5) : prpl_emb_ceil(x - 0.5); }
 static long long prpl_emb_llround(double x) { return (long long)prpl_emb_round(x); }
-static double prpl_emb_fmod(double a, double b) { return a - (double)(int64_t)(a / b) * b; }
+static double prpl_emb_fmod(double a, double b) {
+    if (b == 0.0 || prpl_emb_isnan(a) || prpl_emb_isnan(b)) return 0.0 / 0.0;
+    double q = a / b;
+    double trunc_q = (q >= 0.0) ? prpl_emb_floor(q) : prpl_emb_ceil(q);
+    return a - trunc_q * b;
+}
 static double prpl_emb_sqrt(double x) {
     if (x <= 0.0) return x == 0.0 ? 0.0 : 0.0 / 0.0;
     double g = x >= 1.0 ? x : 1.0;
     for (int i = 0; i < 48; ++i) g = 0.5 * (g + x / g);
     return g;
 }
+static double prpl_emb_exp(double x) {
+    if (x > 709.0) return 1.0 / 0.0;
+    if (x < -709.0) return 0.0;
+    int k = (int)prpl_emb_floor(x / 0.6931471805599453 + 0.5);
+    double r = x - (double)k * 0.6931471805599453;
+    double term = 1.0, sum = 1.0;
+    for (int i = 1; i < 20; ++i) { term *= r / (double)i; sum += term; }
+    double scale = 1.0;
+    if (k > 0) { for (int i = 0; i < k; ++i) scale *= 2.0; }
+    else if (k < 0) { for (int i = 0; i < -k; ++i) scale *= 0.5; }
+    return sum * scale;
+}
+static double prpl_emb_ln(double x) {
+    if (x <= 0.0) return 0.0 / 0.0;
+    int k = 0;
+    while (x >= 2.0) { x *= 0.5; ++k; }
+    while (x < 1.0) { x *= 2.0; --k; }
+    double y = (x - 1.0) / (x + 1.0);
+    double y2 = y * y, term = y, sum = y;
+    for (int i = 3; i <= 25; i += 2) { term *= y2; sum += term / (double)i; }
+    return 2.0 * sum + (double)k * 0.6931471805599453;
+}
 static double prpl_emb_pow(double a, double b) {
-    int64_t e = (int64_t)b;
-    double acc = 1.0, base = a;
-    uint64_t ue = e < 0 ? (uint64_t)(-e) : (uint64_t)e;
-    while (ue > 0u) {
-        if (ue & 1u) acc *= base;
-        base *= base;
-        ue >>= 1u;
+    if (b == 0.0) return 1.0;
+    double fb = prpl_emb_floor(b);
+    if (b == fb && prpl_emb_fabs(b) < 1e9) {
+        int64_t e = (int64_t)b;
+        double acc = 1.0, base = a;
+        uint64_t ue = e < 0 ? (uint64_t)(-e) : (uint64_t)e;
+        while (ue > 0u) {
+            if (ue & 1u) acc *= base;
+            base *= base;
+            ue >>= 1u;
+        }
+        return e < 0 ? 1.0 / acc : acc;
     }
-    return e < 0 ? 1.0 / acc : acc;
+    if (a == 0.0) return b > 0.0 ? 0.0 : 1.0 / 0.0;
+    if (a < 0.0) return 0.0 / 0.0;
+    return prpl_emb_exp(b * prpl_emb_ln(a));
 }
 static double prpl_emb_sin(double x) {
+    const double two_pi = 6.28318530717958647692;
+    const double pi = 3.14159265358979323846;
+    x = prpl_emb_fmod(x, two_pi);
+    if (x > pi) x -= two_pi;
+    if (x < -pi) x += two_pi;
     double term = x, sum = x, x2 = x * x;
-    for (int i = 1; i < 12; ++i) {
+    for (int i = 1; i < 14; ++i) {
         term *= -x2 / (double)((2 * i) * (2 * i + 1));
         sum += term;
     }
@@ -370,16 +464,21 @@ static int prpl_emb_vsnprintf(char *buf, size_t cap, const char *fmt, va_list ap
             else { prec = 0; while (*p >= '0' && *p <= '9') { prec = prec * 10 + (*p - '0'); ++p; } }
         }
         int longs = 0;
-        while (*p == 'l' || *p == 'z') { longs += (*p == 'l' ? 1 : 2); ++p; }
+        bool is_size = false;
+        while (*p == 'l' || *p == 'z') {
+            if (*p == 'z') is_size = true;
+            else longs += 1;
+            ++p;
+        }
         if (*p == '%') { prpl_efmt_ch(buf, cap, &pos, '%'); }
         else if (*p == 'c') { prpl_efmt_ch(buf, cap, &pos, (char)va_arg(ap, int)); }
         else if (*p == 's') { prpl_efmt_str(buf, cap, &pos, va_arg(ap, const char *), prec); }
         else if (*p == 'd' || *p == 'i') {
-            int64_t v = (longs >= 2) ? va_arg(ap, long long) : (longs == 1 ? (int64_t)va_arg(ap, long) : (int64_t)va_arg(ap, int));
+            int64_t v = is_size ? (int64_t)va_arg(ap, ptrdiff_t) : (longs >= 2 ? va_arg(ap, long long) : (longs == 1 ? (int64_t)va_arg(ap, long) : (int64_t)va_arg(ap, int)));
             if (v < 0) { prpl_efmt_ch(buf, cap, &pos, '-'); prpl_efmt_u64(buf, cap, &pos, (uint64_t)(-(v + 1)) + 1u, 10u, false); }
             else { prpl_efmt_u64(buf, cap, &pos, (uint64_t)v, 10u, false); }
         } else if (*p == 'u' || *p == 'x' || *p == 'X') {
-            uint64_t v = (longs >= 2) ? va_arg(ap, unsigned long long) : (longs == 1 ? (uint64_t)va_arg(ap, unsigned long) : (uint64_t)va_arg(ap, unsigned int));
+            uint64_t v = is_size ? (uint64_t)va_arg(ap, size_t) : (longs >= 2 ? va_arg(ap, unsigned long long) : (longs == 1 ? (uint64_t)va_arg(ap, unsigned long) : (uint64_t)va_arg(ap, unsigned int)));
             prpl_efmt_u64(buf, cap, &pos, v, (*p == 'u' ? 10u : 16u), (*p == 'X'));
         } else if (*p == 'f' || *p == 'g' || *p == 'G') {
             prpl_efmt_f64(buf, cap, &pos, va_arg(ap, double), prec, *p != 'f');
@@ -440,6 +539,10 @@ uint32_t prpl_emb_stderr_len(void) { return g_prpl_emb_err_len; }
 
 int32_t prpl_embedded_run(void) {
     prpl_fixed_slab_reset();
+#ifdef PRPL_VAL_RUNTIME_DEFINED
+    prpl_val_rt_reset_all();
+#endif
+    g_prpl_fault_hook = NULL;
     prpl_ring_head = 0u;
     g_prpl_emb_out_len = 0u;
     g_prpl_emb_out[0] = '\0';
@@ -450,14 +553,203 @@ int32_t prpl_embedded_run(void) {
     prpl_telemetry_emit(1u);
     int rc = prpl_emb_user_main();
     prpl_telemetry_emit(2u);
+#ifdef PRPL_SPILL_FORBID
+    prpl_fixed_slab_reset();
+#endif
     return g_prpl_emb_exited ? g_prpl_emb_exit : (int32_t)rc;
 }
 ";
+
+/// Public C11 ABI header emitted alongside every `--profile embedded` object (`Task 15.1`).
+pub const EMBEDDED_C_HEADER: &str = r"/* PRPL Embedded no_std C11 ABI Header */
+#ifndef PRPL_EMBEDDED_H
+#define PRPL_EMBEDDED_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    uint32_t span_id;
+    uint32_t seq;
+    uint32_t slab_used;
+} prpl_ring_event_t;
+
+int32_t prpl_embedded_run(void);
+void prpl_emb_set_trap_hook(void (*hook)(int32_t code));
+const char *prpl_emb_stdout_ptr(void);
+uint32_t prpl_emb_stdout_len(void);
+const char *prpl_emb_stderr_ptr(void);
+uint32_t prpl_emb_stderr_len(void);
+uint32_t prpl_telemetry_count(void);
+bool prpl_telemetry_read(uint32_t idx, prpl_ring_event_t *out);
+size_t prpl_slab_used_bytes(void);
+size_t prpl_slab_cap_bytes(void);
+void prpl_fixed_slab_reset(void);
+
+#endif /* PRPL_EMBEDDED_H */
+";
+
+/// Statically verify a PIR module satisfies the `TargetProfile::Embedded` subset (`Task 15.2`):
+/// forbids OS I/O builtins (`read`, `write`, `write_csv`, `env`, `sleep`), hosted `std/*` modules
+/// (`http`, `db`, `fs`, `os`, `board`, `gpu`, `testing`), parallel `cap` loops, and `@stage`.
+pub fn check_embedded_subset(module: &PirModule) -> Result<(), Vec<String>> {
+    let mut errs = Vec::new();
+    for f in &module.functions {
+        if f.stage_name.is_some() {
+            errs.push(format!(
+                "embedded target forbids distributed @stage on function '{}'",
+                f.name
+            ));
+        }
+        check_embedded_stmts(&f.body, &mut errs);
+    }
+    check_embedded_stmts(&module.main_stmts, &mut errs);
+    if errs.is_empty() { Ok(()) } else { Err(errs) }
+}
+
+fn check_embedded_stmts(stmts: &[PirStmt], errs: &mut Vec<String>) {
+    for s in stmts {
+        match s {
+            PirStmt::CapFor {
+                start, end, body, ..
+            } => {
+                errs.push("embedded target forbids parallel 'cap' loops (no threads)".to_owned());
+                check_embedded_expr(start, errs);
+                check_embedded_expr(end, errs);
+                check_embedded_stmts(body, errs);
+            }
+            PirStmt::ForRange {
+                start, end, body, ..
+            } => {
+                check_embedded_expr(start, errs);
+                check_embedded_expr(end, errs);
+                check_embedded_stmts(body, errs);
+            }
+            PirStmt::ForEach {
+                cap, iter, body, ..
+            } => {
+                if cap.is_some() {
+                    errs.push(
+                        "embedded target forbids parallel 'cap' loops (no threads)".to_owned(),
+                    );
+                }
+                check_embedded_expr(iter, errs);
+                check_embedded_stmts(body, errs);
+            }
+            PirStmt::While { cond, body } => {
+                check_embedded_expr(cond, errs);
+                check_embedded_stmts(body, errs);
+            }
+            PirStmt::Forever { body }
+            | PirStmt::ForRecordList { body, .. }
+            | PirStmt::MemLimit { body, .. } => check_embedded_stmts(body, errs),
+            PirStmt::LoadCsv { .. } => {
+                errs.push("embedded target forbids filesystem CSV loading".to_owned());
+            }
+            PirStmt::AssignTarget { target, value, .. } => {
+                check_embedded_expr(target, errs);
+                check_embedded_expr(value, errs);
+            }
+            PirStmt::Let { value, .. }
+            | PirStmt::LetPattern { value, .. }
+            | PirStmt::Assign { value, .. }
+            | PirStmt::Expr(value)
+            | PirStmt::Yield(value)
+            | PirStmt::Defer(value)
+            | PirStmt::Return(Some(value))
+            | PirStmt::Assert { cond: value, .. } => check_embedded_expr(value, errs),
+            PirStmt::If {
+                cond,
+                then_body,
+                else_body,
+                ..
+            } => {
+                check_embedded_expr(cond, errs);
+                check_embedded_stmts(then_body, errs);
+                check_embedded_stmts(else_body, errs);
+            }
+            PirStmt::Print(parts) => {
+                for p in parts {
+                    if let prpl_pir::PirPrintPart::Expr(e, _) = p {
+                        check_embedded_expr(e, errs);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn check_embedded_expr(expr: &PirExpr, errs: &mut Vec<String>) {
+    match expr {
+        PirExpr::Call { callee, args, .. } => {
+            if matches!(
+                callee.as_str(),
+                "read" | "write" | "write_csv" | "env" | "sleep"
+            ) {
+                errs.push(format!("embedded target forbids OS builtin '{callee}'"));
+            }
+            for a in args {
+                check_embedded_expr(a, errs);
+            }
+        }
+        PirExpr::MethodCall {
+            receiver,
+            method,
+            args,
+            ..
+        } => {
+            if let PirExpr::Var(m, _) = receiver.as_ref()
+                && matches!(
+                    m.as_str(),
+                    "http" | "db" | "fs" | "os" | "board" | "gpu" | "testing"
+                )
+            {
+                errs.push(format!(
+                    "embedded target forbids hosted module '{m}.{method}'"
+                ));
+            }
+            check_embedded_expr(receiver, errs);
+            for a in args {
+                check_embedded_expr(a, errs);
+            }
+        }
+        PirExpr::Binary { left, right, .. }
+        | PirExpr::Index {
+            base: left,
+            index: right,
+            ..
+        } => {
+            check_embedded_expr(left, errs);
+            check_embedded_expr(right, errs);
+        }
+        PirExpr::Unary { expr: inner, .. }
+        | PirExpr::As { expr: inner, .. }
+        | PirExpr::Is { expr: inner, .. }
+        | PirExpr::CheckRange { expr: inner, .. }
+        | PirExpr::Spread(inner) => check_embedded_expr(inner, errs),
+        PirExpr::OrElse { left, fallback, .. } => {
+            check_embedded_expr(left, errs);
+            check_embedded_expr(fallback, errs);
+        }
+        PirExpr::List { items, .. } => {
+            for (_, it) in items {
+                check_embedded_expr(it, errs);
+            }
+        }
+        PirExpr::Lambda { body, .. } => check_embedded_stmts(body, errs),
+        PirExpr::ForExpr(st) => check_embedded_stmts(&[st.as_ref().clone()], errs),
+        _ => {}
+    }
+}
 
 /// Emit pure freestanding `no_std` C11 compiling the actual PRPL module against
 /// `fixed_slab` static memory and static ring-buffer telemetry (`R-BLD-3`).
 pub fn emit_embedded_c11(module: &PirModule, slab_bytes: usize) -> Result<String, String> {
     pir_verify(module)?;
+    if let Err(errs) = check_embedded_subset(module) {
+        return Err(errs.join("; "));
+    }
     let cap = slab_bytes.max(1024);
     let raw_c = emit_c11(module, None)?;
     let end_marker = "#endif /* PRPL_HOSTED_INCLUDES_END */";
@@ -539,12 +831,14 @@ pub fn compile_embedded_object(
     let obj_bytes = fs::metadata(out_obj)
         .map_err(|e| format!("stat obj: {e}"))?
         .len();
-    let (undefined_symbols, forbidden_symbols) = audit_zero_syscalls(out_obj)?;
+    let allowed_externs: BTreeSet<&str> = module.externs.iter().map(|e| e.name.as_str()).collect();
+    let (undefined_symbols, forbidden_symbols) = audit_zero_syscalls(out_obj, &allowed_externs)?;
     if !forbidden_symbols.is_empty() {
         return Err(format!(
             "embedded binary references forbidden OS/libc symbols: {forbidden_symbols:?}"
         ));
     }
+    let _ = fs::write(out_obj.with_extension("h"), EMBEDDED_C_HEADER);
     Ok(EmbeddedBuildReport {
         target: arch.zig_target(),
         object_bytes: usize::try_from(obj_bytes).unwrap_or(0),
@@ -554,18 +848,33 @@ pub fn compile_embedded_object(
     })
 }
 
-fn is_allowed_compiler_intrinsic(sym: &str) -> bool {
-    sym.starts_with("__aeabi_")
-        || sym.starts_with("__")
+fn is_allowed_compiler_intrinsic(sym: &str, allowed_externs: &BTreeSet<&str>) -> bool {
+    const PREFIXES: &[&str] = &[
+        "__aeabi_", "__div", "__udiv", "__mod", "__umod", "__mul", "__add", "__sub", "__fix",
+        "__float", "__cmp", "__eq", "__ne", "__lt", "__le", "__gt", "__ge", "__unord", "__ashl",
+        "__ashr", "__lshr", "__extend", "__trunc",
+    ];
+    allowed_externs.contains(sym)
+        || PREFIXES.iter().any(|p| sym.starts_with(p))
         || matches!(sym, "memcpy" | "memset" | "memmove")
 }
 
-fn audit_zero_syscalls(obj_path: &Path) -> Result<(Vec<String>, Vec<String>), String> {
+fn audit_zero_syscalls(
+    obj_path: &Path,
+    allowed_externs: &BTreeSet<&str>,
+) -> Result<(Vec<String>, Vec<String>), String> {
     let out = Command::new("nm")
         .args(["-u"])
         .arg(obj_path)
         .output()
         .map_err(|e| format!("run nm -u: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "nm -u failed with status {:?}: {}",
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
     let text = String::from_utf8_lossy(&out.stdout);
     let mut undef = Vec::new();
     let mut forbidden = Vec::new();
@@ -575,7 +884,7 @@ fn audit_zero_syscalls(obj_path: &Path) -> Result<(Vec<String>, Vec<String>), St
             continue;
         }
         undef.push(sym.to_owned());
-        if !is_allowed_compiler_intrinsic(sym) {
+        if !is_allowed_compiler_intrinsic(sym, allowed_externs) {
             forbidden.push(sym.to_owned());
         }
     }

@@ -16,7 +16,10 @@ pub use container::{
     build_rootless_container_bundle_with_caps, linux_sandbox_constructor_c,
 };
 pub use cross::{BuildOptions, CrossTarget, build_compiler_args, compile_c11_with_options};
-pub use embedded::{EmbeddedArch, EmbeddedBuildReport, compile_embedded_object, emit_embedded_c11};
+pub use embedded::{
+    EMBEDDED_C_HEADER, EmbeddedArch, EmbeddedBuildReport, check_embedded_subset,
+    compile_embedded_object, emit_embedded_c11,
+};
 pub use statemachine::{STATE_MACHINE_RUNTIME, emit_may_wait_fn};
 
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};

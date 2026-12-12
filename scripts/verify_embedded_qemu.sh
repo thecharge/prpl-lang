@@ -27,7 +27,8 @@ fn fib(n: int): int {
     return fib(n - 1) + fib(n - 2)
 }
 
-let readings = [10, 20, 30, 40]
+let mut readings = [10, 20, 30]
+readings = readings.push(40)
 let mut total = 0
 for r in readings {
     total += r
@@ -38,48 +39,79 @@ assert(f10 == 55, "fib(10) is 55")
 print("mcu_total={total} fib10={f10}")
 PRPL
 
-# 1. Build bare-metal ARM Cortex-M4 and RISC-V 32 IMAC objects via CLI (runs nm -u audit inside prpl)
+# 1. Build bare-metal ARM Cortex-M4 and RISC-V 32 IMAC objects via CLI (runs nm -u audit + emits .h)
 "$PRPL_BIN" build --profile embedded --arch cortex-m4 --slab-bytes 16384 "$TMP_DIR/mcu_sensor.prpl" -o "$TMP_DIR/mcu_arm_cm4.o"
 "$PRPL_BIN" build --profile embedded --arch riscv32 --slab-bytes 16384 "$TMP_DIR/mcu_sensor.prpl" -o "$TMP_DIR/mcu_rv32.o"
+test -f "$TMP_DIR/mcu_arm_cm4.h"
+test -f "$TMP_DIR/mcu_rv32.h"
+
+# Verify negative subset rejection (std/http + read + cap must fail closed)
+cat > "$TMP_DIR/bad_embedded.prpl" <<'PRPL'
+use "std/http"
+let r = http.get("https://example.invalid") or exit "net"
+PRPL
+if "$PRPL_BIN" build --profile embedded --arch cortex-m4 "$TMP_DIR/bad_embedded.prpl" -o "$TMP_DIR/bad.o" 2>/dev/null; then
+  echo "FAIL: --profile embedded unexpectedly allowed std/http!" >&2
+  exit 1
+fi
+
+# Verify genuine -nostdlib bare-metal link on Cortex-M4 & RV32 (with minimal _start)
+cat > "$TMP_DIR/bare_start.c" <<'C'
+#include <stdint.h>
+extern int32_t prpl_embedded_run(void);
+void _start(void) {
+    volatile int32_t rc = prpl_embedded_run();
+    (void)rc;
+    for (;;) {}
+}
+C
+zig cc -target thumb-freestanding-eabi -mcpu=cortex_m4 -nostdlib -ffreestanding -Os -Wl,--entry=_start "$TMP_DIR/bare_start.c" "$TMP_DIR/mcu_arm_cm4.o" -o "$TMP_DIR/mcu_arm_cm4.elf"
+zig cc -target riscv32-freestanding-none -mcpu=generic_rv32+m+a+c -nostdlib -ffreestanding -Os -Wl,--entry=_start "$TMP_DIR/bare_start.c" "$TMP_DIR/mcu_rv32.o" -o "$TMP_DIR/mcu_rv32.elf"
 
 # Verify ELF machine headers and zero forbidden undefined symbols independently
-readelf -h "$TMP_DIR/mcu_arm_cm4.o" | grep -q "Machine:.*ARM"
-readelf -h "$TMP_DIR/mcu_rv32.o" | grep -q "Machine:.*RISC-V"
+readelf -h "$TMP_DIR/mcu_arm_cm4.elf" | grep -q "Machine:.*ARM"
+readelf -h "$TMP_DIR/mcu_rv32.elf" | grep -q "Machine:.*RISC-V"
 for obj in "$TMP_DIR/mcu_arm_cm4.o" "$TMP_DIR/mcu_rv32.o"; do
-  if nm -u "$obj" | grep -Eq '\b(malloc|calloc|realloc|free|open|read|write|socket|pthread_create|syscall|printf|fprintf|exit|abort)\b'; then
+  if nm -u "$obj" | grep -Eq '\b(malloc|calloc|realloc|free|open|read|write|socket|pthread_create|syscall|printf|fprintf|exit|abort|__errno_location)\b'; then
     echo "FAIL: forbidden OS/libc symbol found in $obj" >&2
     nm -u "$obj" >&2
     exit 1
   fi
 done
-echo "PASS [1/3]: ARM Cortex-M4 & RISC-V 32 no_std objects verified (ELF headers + 0 OS syscalls via nm -u)."
+echo "PASS [1/3]: Bare-metal ARM Cortex-M4 & RISC-V 32 -nostdlib ELF link + 0 OS syscalls + negative subset verified."
 
 # 2. Run the embedded PRPL program inside QEMU ARM & QEMU RISC-V using the exact emitted no_std object
 cargo test -q -p prpl-backend-c11 --test embedded_and_container
 
 cat > "$TMP_DIR/qemu_harness.c" <<'C'
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+typedef struct { uint32_t span_id; uint32_t seq; uint32_t slab_used; } prpl_ring_event_t;
 extern int32_t prpl_embedded_run(void);
 extern const char *prpl_emb_stdout_ptr(void);
 extern uint32_t prpl_emb_stdout_len(void);
 extern uint32_t prpl_telemetry_count(void);
+extern bool prpl_telemetry_read(uint32_t idx, prpl_ring_event_t *out);
 extern size_t prpl_slab_used_bytes(void);
 extern size_t prpl_slab_cap_bytes(void);
 
 int main(void) {
-    int32_t rc = prpl_embedded_run();
-    if (rc != 0) {
-        fprintf(stderr, "prpl_embedded_run failed with rc=%d\n", rc);
-        return 1;
-    }
-    uint32_t tcnt = prpl_telemetry_count();
-    size_t used = prpl_slab_used_bytes();
-    size_t cap = prpl_slab_cap_bytes();
-    if (tcnt < 2u || used > cap) {
-        fprintf(stderr, "telemetry/slab invariant failed: tcnt=%u used=%zu cap=%zu\n", tcnt, used, cap);
-        return 2;
+    for (int iter = 0; iter < 2; ++iter) {
+        int32_t rc = prpl_embedded_run();
+        if (rc != 0) {
+            fprintf(stderr, "prpl_embedded_run iter %d failed with rc=%d\n", iter, rc);
+            return 1;
+        }
+        prpl_ring_event_t ev;
+        uint32_t tcnt = prpl_telemetry_count();
+        size_t used = prpl_slab_used_bytes();
+        size_t cap = prpl_slab_cap_bytes();
+        if (tcnt < 2u || !prpl_telemetry_read(0u, &ev) || ev.span_id != 1u || used > cap) {
+            fprintf(stderr, "telemetry/slab invariant failed: tcnt=%u used=%zu cap=%zu\n", tcnt, used, cap);
+            return 2;
+        }
     }
     fwrite(prpl_emb_stdout_ptr(), 1, prpl_emb_stdout_len(), stdout);
     return 0;

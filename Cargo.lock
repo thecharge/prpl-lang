@@ -1222,6 +1222,7 @@ dependencies = [
  "prpl-opt",
  "prpl-pir",
  "prpl-pkg",
+ "prpl-stdlib",
  "prpl-syntax",
  "prpl-test",
  "prpl-vm",

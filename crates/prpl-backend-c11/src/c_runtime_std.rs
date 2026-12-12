@@ -629,4 +629,20 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
     }
     return pv_null();
 }
+
+static void prpl_val_rt_reset_all(void) {
+    g_prpl_unwind = NULL;
+    g_prpl_mem = NULL;
+    g_prpl_in_fault = false;
+    g_prpl_arena_resets = 0u;
+    g_prpl_http_mocks = NULL;
+    g_prpl_http_downs = NULL;
+    g_prpl_snap_seq = 0;
+#ifndef PRPL_EMBEDDED_NO_STD
+    g_prpl_tree_head = NULL;
+    g_prpl_tree_cache = NULL;
+    g_prpl_tree_cache_len = 0u;
+    g_prpl_cleanup_registered = false;
+#endif
+}
 "#;

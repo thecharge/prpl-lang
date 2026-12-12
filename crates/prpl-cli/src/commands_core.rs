@@ -693,8 +693,8 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let level = resolve_effective_level(args, work_dir);
-    let pir = match parse_and_check_with_level(path, level) {
-        Ok((_, _, pir)) => pir,
+    let (_, prog, pir) = match parse_and_check_with_level(path, level) {
+        Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, false);
             return 3;
@@ -707,6 +707,9 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         return build_llvm_tier2(&pir, path, args, out_path);
     }
     if profile == Some("embedded") {
+        if let Err(code) = check_embedded_cli_gate(&prog, path) {
+            return code;
+        }
         return build_embedded_profile(&pir, path, args, emit_c, out_path);
     }
     if container {
@@ -779,6 +782,54 @@ fn build_llvm_tier2(
             3
         }
     }
+}
+
+fn check_embedded_cli_gate(prog: &prpl_syntax::ast::Program, path: &Path) -> Result<(), u8> {
+    let file_str = path.display().to_string();
+    let mut diags = Vec::new();
+    for item in &prog.items {
+        if let prpl_syntax::ast::Item::Use {
+            path: mod_path,
+            line,
+        } = item
+            && mod_path.starts_with("std/")
+            && let Err(d) = prpl_stdlib::check_module_target_support(
+                mod_path,
+                prpl_stdlib::TargetProfile::Embedded,
+                &file_str,
+                *line,
+            )
+        {
+            diags.push(*d);
+        }
+    }
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    if dir.join("pkg.toml").is_file()
+        && let Ok(manifest) = load_manifest(dir)
+        && !manifest.memory.supported.is_empty()
+        && !manifest.memory.supported.iter().any(|b| b == "fixed_slab")
+    {
+        let pkg_name = manifest
+            .package
+            .as_ref()
+            .map_or("package", |p| p.name.as_str());
+        diags.push(Diagnostic::error(
+            "E049",
+            &file_str,
+            1,
+            format!("package '{pkg_name}' does not support fixed_slab for --profile embedded"),
+            "Embedded profile requires fixed_slab in [memory].supported.",
+            "Add \"fixed_slab\" to memory.supported in pkg.toml.",
+        ));
+    }
+    if !diags.is_empty() {
+        print_diags(&diags, false);
+        return Err(3);
+    }
+    Ok(())
 }
 
 fn build_embedded_profile(

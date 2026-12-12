@@ -22,6 +22,7 @@ prpl-expand.workspace = true
 prpl-lsp.workspace = true
 prpl-pir.workspace = true
 prpl-pkg.workspace = true
+prpl-stdlib.workspace = true
 prpl-syntax.workspace = true
 prpl-test.workspace = true
 prpl-vm.workspace = true

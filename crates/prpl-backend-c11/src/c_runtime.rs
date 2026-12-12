@@ -6,6 +6,7 @@
 /// Self-contained strict ISO C11 runtime header for full PRPL values and built-ins.
 pub const PRPL_VAL_RUNTIME_PART1: &str = r#"
 /* ===== PRPL Pure-MIT ISO C11 Value Runtime (ASan/LSan/UBSan/TSan Clean) ===== */
+#define PRPL_VAL_RUNTIME_DEFINED 1
 #if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 #include <setjmp.h>
 #define PRPL_TLS _Thread_local
