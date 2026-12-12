@@ -614,10 +614,17 @@ fn collect_expr_idents(expr: &Expr, out: &mut BTreeSet<String>) {
             collect_expr_idents(left, out);
             collect_expr_idents(right, out);
         }
-        Expr::Unary { expr: e, .. }
-        | Expr::Or { left: e, .. }
-        | Expr::As { expr: e, .. }
-        | Expr::Field { value: e, .. } => collect_expr_idents(e, out),
+        Expr::Unary { expr: e, .. } | Expr::Or { left: e, .. } | Expr::Field { value: e, .. } => {
+            collect_expr_idents(e, out);
+        }
+        Expr::As { expr: e, ty, .. } => {
+            collect_expr_idents(e, out);
+            if let prpl_syntax::ast::TypeExpr::Named { path, .. } = ty
+                && let Some(name) = path.last()
+            {
+                out.insert(name.clone());
+            }
+        }
         Expr::List { items, .. } => {
             for (_, it) in items {
                 collect_expr_idents(it, out);

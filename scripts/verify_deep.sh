@@ -84,6 +84,11 @@ if [[ -x "$ROOT/scripts/verify_python_interop.sh" ]]; then
     "$ROOT/scripts/verify_python_interop.sh"
 fi
 
+echo "== Deep Gate: cargo-fuzz targets & prpl-smith differential fuzz smoke =="
+if [[ -x "$ROOT/scripts/verify_fuzz_smoke.sh" ]]; then
+    "$ROOT/scripts/verify_fuzz_smoke.sh"
+fi
+
 echo "== Deep Gate: prose checks =="
 python3 "$ROOT/scripts/check_prose.py" \
     SECURITY.md CONTRIBUTING.md GOVERNANCE.md CODE_OF_CONDUCT.md \

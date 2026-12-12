@@ -171,6 +171,12 @@ fn needs_space(prev2: Option<&Token>, prev: &Token, cur: &Token, in_angle: bool)
     if matches!(cur.kind, K::Comment | K::DocComment) {
         return true;
     }
+    // Never glue adjacent dot tokens (`..` + `...` -> `.....` re-lexes differently).
+    if matches!(prev.kind, K::Dot | K::DotDot | K::DotDotDot)
+        && matches!(cur.kind, K::Dot | K::DotDot | K::DotDotDot)
+    {
+        return true;
+    }
     if matches!(
         prev.kind,
         K::At | K::Dot | K::DotDot | K::DotDotDot | K::Bang

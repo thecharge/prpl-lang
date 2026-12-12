@@ -23,6 +23,7 @@ coverage.xml
 lcov.info
 /fuzz/artifacts/
 /fuzz/corpus/
+/fuzz/target/
 
 # Temporary, scratch, and editor junk
 *.tmp

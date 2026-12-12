@@ -659,6 +659,16 @@ impl<'a> Vm<'a> {
             self.assign_var(name, Value::List(xs));
             return Control::Next;
         }
+        if let Expr::Field {
+            value: base, field, ..
+        } = target
+            && let Expr::Ident { name, .. } = base.as_ref()
+            && let Some(Value::Record(mut map)) = self.lookup(name)
+        {
+            map.insert(field.clone(), rhs);
+            self.assign_var(name, Value::Record(map));
+            return Control::Next;
+        }
         let Expr::Ident { name, .. } = target else {
             return Control::Next;
         };
@@ -1511,7 +1521,7 @@ impl<'a> Vm<'a> {
                         .iter()
                         .all(|f| f.optional || f.default.is_some() || map.contains_key(&f.name));
                 }
-                true
+                false
             }
             (Value::List(_), TypeExpr::List(_)) => true,
             _ => false,

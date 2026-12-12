@@ -8,9 +8,13 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
+[workspace]
+
 [dependencies]
 libfuzzer-sys = "0.4"
 prpl-check = { path = "../crates/prpl-check" }
+prpl-pir = { path = "../crates/prpl-pir" }
+prpl-pkg = { path = "../crates/prpl-pkg" }
 prpl-syntax = { path = "../crates/prpl-syntax" }
 prpl-vm = { path = "../crates/prpl-vm" }
 

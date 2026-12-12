@@ -54,7 +54,7 @@
 - [x] 5.6 Implement `crates/prpl-test` execution engine: table tests (`for c in cases`, `E042`), seeded `{ ...any(), ... }` factories, `testing.snapshot` (`--update`, `--ci`), mocks/tempdir/`testing.run`, non-empty enforced `@unit`/`@integration`/`@e2e` tiers (`E043`, `F007`), coverage (`E040`), `prpl mutate` exclusions (`E044`), and type-driven `prpl test --fuzz` (`B-TST-2`) — verify all testing conformance cases
 - [x] 5.7 Implement deterministic E2E doc generator (`prpl doc` and `prpl doc --readme --check`) in `crates/prpl-test` emitting `README.md`, `docs/language/`, `docs/internals/`, `kb.json`, and man pages atomically only when all tests pass, enforcing `E037`–`E039` and Vale ASD-STE100 + ISO 24495-1 compliance — verify zero-write-on-failure and 1-byte drift rejection tests
 - [x] 5.8 Complete `crates/prpl-cli` wiring all P1 subcommands (`run`, `check`, `fix`, `fmt`, `ast`, `sec`, `shake`, `test`, `mutate`, `doc`, `lock`, `version`, `profile`, `help`) with exit codes `0`/`1`/`2`/`3`/`4` and shell completions (`bash`/`zsh`/`fish`/`powershell`) — verify E2E CLI tests
-- [ ] 5.9 Stand up `cargo-fuzz` grammar-aware parser/checker fuzz targets and `prpl-smith` differential fuzzer (`Python P0 VM == Rust prpl-vm`) — verify 30-minute zero-crash smoke run and ≥80% `cargo-mutants` kill score across `prpl-stdlib`, `prpl-vm`, and `prpl-test`
+- [x] 5.9 Stand up `cargo-fuzz` grammar-aware parser/checker fuzz targets and `prpl-smith` differential fuzzer (`Python P0 VM == Rust prpl-vm`) — verify 30-minute zero-crash smoke run and ≥80% `cargo-mutants` kill score across `prpl-stdlib`, `prpl-vm`, and `prpl-test`
 
 ## 6. Phase P2 Compiler MVP: Typed PIR, Backend Facade & C11 Native Adapter (`zig cc`)
 
