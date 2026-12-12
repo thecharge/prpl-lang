@@ -24,7 +24,20 @@ const state = {
   models: new Map(),
   diagnostics: new Map(),
   changeTimer: null,
+  nativeApi: false,
 };
+
+async function postNativeApi(endpoint, payload) {
+  const resp = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!resp.ok) {
+    throw new Error(`Native API ${endpoint} failed with HTTP ${resp.status}`);
+  }
+  return resp.json();
+}
 
 function fileUri(name) {
   return `file:///workspace/${name}`;
@@ -421,6 +434,111 @@ async function runCommand(cmd, extra = {}) {
 
   document.body.classList.add("busy");
   try {
+    if (engine === "native" && state.nativeApi) {
+      const t0 = performance.now();
+      const basePayload = {
+        source,
+        file_name: state.activeFile,
+        files: state.files,
+        level,
+      };
+      if (cmd === "run") {
+        const res = await postNativeApi("/api/run", {
+          ...basePayload,
+          vm: true,
+          args,
+          fail_stage: failStage,
+          trace,
+        });
+        const elapsedMs = Math.round(performance.now() - t0);
+        if (res.written_files) {
+          for (const [fname, content] of Object.entries(res.written_files)) {
+            state.files[fname] = content;
+            state.generatedFiles.add(fname);
+            const existing = state.models.get(fileUri(fname));
+            if (existing) existing.setValue(content);
+          }
+          renderFileTree();
+        }
+        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        const hdr = `$ prpl run --vm --level ${level} ${state.activeFile}  [native Docker | ${elapsedMs} ms | exit ${res.exit_code}]`;
+        appendOutput(hdr, body || "(no output)", res.exit_code === 0 ? "" : "err");
+        showPanel("output");
+        return;
+      }
+      if (cmd === "check") {
+        const res = await postNativeApi("/api/check", basePayload);
+        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        appendOutput(
+          `$ prpl check --json ${state.activeFile}  [native Docker | exit ${res.exit_code}]`,
+          body || "(no output)",
+          res.exit_code === 0 ? "" : "err",
+        );
+        showPanel("output");
+        return;
+      }
+      if (cmd === "fmt") {
+        const res = await postNativeApi("/api/fmt", basePayload);
+        if (res.formatted !== undefined && !res.canonical) {
+          const model = state.models.get(fileUri(state.activeFile));
+          if (model) model.setValue(res.formatted);
+        }
+        const body = res.canonical ? "Already canonical." : "Formatted to canonical PRPL.";
+        appendOutput(
+          `$ prpl fmt ${state.activeFile}  [native Docker | exit ${res.exit_code}]`,
+          res.stderr ? `${body}\n${res.stderr}` : body,
+          res.exit_code === 0 ? "" : "err",
+        );
+        showPanel("output");
+        return;
+      }
+      if (cmd === "fix") {
+        const res = await postNativeApi("/api/fix", basePayload);
+        if (res.changed && res.patched !== undefined) {
+          const model = state.models.get(fileUri(state.activeFile));
+          if (model) model.setValue(res.patched);
+        }
+        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        appendOutput(
+          `$ prpl fix ${state.activeFile}  [native Docker | exit ${res.exit_code}]`,
+          body || "(no fixes needed)",
+          res.exit_code === 0 ? "" : "err",
+        );
+        showPanel("output");
+        return;
+      }
+      if (cmd === "test") {
+        const res = await postNativeApi("/api/test", {
+          ...basePayload,
+          tier,
+          coverage: Boolean(extra.coverage),
+        });
+        const label = extra.coverage ? "test --coverage" : "test";
+        const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+        appendOutput(
+          `$ prpl ${label} ${state.activeFile}  [native Docker | exit ${res.exit_code}]`,
+          body || "(no output)",
+          res.exit_code === 0 ? "" : "err",
+        );
+        showPanel("output");
+        return;
+      }
+      const res = await postNativeApi("/api/tool", { ...basePayload, tool: cmd });
+      const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
+      if (cmd === "ast") {
+        $("#ast").textContent = body;
+        showPanel("ast");
+        return;
+      }
+      appendOutput(
+        `$ prpl ${cmd} ${state.activeFile}  [native Docker | exit ${res.exit_code}]`,
+        body || "(no output)",
+        res.exit_code === 0 ? "" : "err",
+      );
+      showPanel("output");
+      return;
+    }
+
     if (cmd === "run") {
       if (engine === "jit") {
         const res = await runPrplWasmJit(source, { fileName: state.activeFile, level });
@@ -540,21 +658,35 @@ function escapeHtml(s) {
 
 async function boot() {
   try {
-    const [monaco, projectsResp, docsResp] = await Promise.all([
+    const [monaco, projectsResp, docsResp, runtimeCfg] = await Promise.all([
       loadMonaco(),
       fetch("./projects.json").then((r) => r.json()),
       fetch("./docs_data.json").then((r) => r.json()),
+      fetch("./runtime-config.json")
+        .then((r) => (r.ok ? r.json() : { nativeApi: false }))
+        .catch(() => ({ nativeApi: false })),
       initPrplWasm(),
     ]);
     state.monaco = monaco;
     state.projects = projectsResp;
     state.docs = docsResp;
+    state.nativeApi = Boolean(runtimeCfg && runtimeCfg.nativeApi);
 
     window.registerPrpl(monaco);
     registerMonacoLspProviders(monaco);
 
     state.lsp = new WasmLspClient(docsResp.kb_json, 2, handleLspNotification);
-    setPill("#wasm-status", "Rust WASM Ready", "on");
+    if (state.nativeApi) {
+      const engSelect = $("#engine");
+      const opt = document.createElement("option");
+      opt.value = "native";
+      opt.textContent = "Native prpl (Docker)";
+      engSelect.insertBefore(opt, engSelect.firstChild);
+      engSelect.value = "native";
+      setPill("#wasm-status", "Native prpl Ready", "on");
+    } else {
+      setPill("#wasm-status", "Rust WASM Ready", "on");
+    }
     setPill("#lsp-status", "LSP Ready", "on");
 
     state.editor = monaco.editor.create($("#editor"), {
@@ -591,8 +723,14 @@ async function boot() {
     projSelect.onchange = () => loadProject(projSelect.value);
 
     $("#engine").onchange = () => {
-      const isJit = $("#engine").value === "jit";
-      setPill("#wasm-status", isJit ? "WASM-JIT Active" : "Rust WASM Ready", isJit ? "jit" : "on");
+      const mode = $("#engine").value;
+      if (mode === "native") {
+        setPill("#wasm-status", "Native prpl Ready", "on");
+      } else if (mode === "jit") {
+        setPill("#wasm-status", "WASM-JIT Active", "jit");
+      } else {
+        setPill("#wasm-status", "Rust WASM Ready", "on");
+      }
     };
     $("#level").onchange = () => {
       if (state.lsp) state.lsp.setLevel(Number($("#level").value));
@@ -626,7 +764,7 @@ async function boot() {
     await renderDocTab("book");
 
     // Expose hook for automated Playwright E2E verification
-    window.__PRPL_IDE__ = { state, runCommand, runPrplTool, loadProject, openFile };
+    window.__PRPL_IDE__ = { state, runCommand, runPrplTool, loadProject, openFile, postNativeApi };
   } catch (err) {
     setPill("#wasm-status", "WASM Error", "off");
     appendOutput("Initialization failed", String(err), "err");
