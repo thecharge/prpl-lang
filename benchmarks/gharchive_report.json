@@ -1,0 +1,33 @@
+{
+  "dataset_source": "GH Archive (https://data.gharchive.org/2025-01-15-{0..8}.json.gz, CC-BY-4.0 public GitHub events)",
+  "dataset_bytes": 6142177084,
+  "dataset_gib": 5.72,
+  "query": "select(.type == \"PushEvent\") | .repo.name",
+  "exact_match_parity": true,
+  "otel_note": "prpl-jq enforces Landlock capabilities.fs = \"read\" (read-only FS); OTel spans stream to stderr via PRPL_OTEL_MODE=stream.",
+  "jq": {
+    "rc": 0,
+    "matches": 1162138,
+    "wall_s": 51.97,
+    "mb_per_s": 112.7,
+    "peak_rss_kb": 3932,
+    "peak_rss_mb": 3.84
+  },
+  "prpl_jq_local": {
+    "rc": 0,
+    "matches": 1162138,
+    "wall_s": 43.407,
+    "mb_per_s": 134.9,
+    "peak_rss_kb": 2132,
+    "peak_rss_mb": 2.08
+  },
+  "prpl_jq_distributed_2node": {
+    "rc": 0,
+    "matches": 215672,
+    "wall_s": 7.501,
+    "mb_per_s": 136.5,
+    "peak_rss_kb": 1880,
+    "peak_rss_mb": 1.84,
+    "dataset_mb": 1024.0
+  }
+}

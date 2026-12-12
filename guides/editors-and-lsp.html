@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Editor and Language Server Setup (VS Code, Neovim, Vim) — PRPL Docs</title>
+  <title>Editor, LSP, and DAP Debugger Setup (VS Code, Neovim, Vim) — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/editors-and-lsp.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -84,19 +84,26 @@
 <div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
     </aside>
     <main class="content">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Editor and Language Server Setup (VS Code, Neovim, Vim)</strong></div>
-<h1 id="editor-and-language-server-setup-vs-code-neovim-vim">Editor and Language Server Setup (VS Code, Neovim, Vim)</h1>
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Editor, LSP, and DAP Debugger Setup (VS Code, Neovim, Vim)</strong></div>
+<h1 id="editor-lsp-and-dap-debugger-setup-vs-code-neovim-vim">Editor, LSP, and DAP Debugger Setup (VS Code, Neovim, Vim)</h1>
 <p><code>doc_gen_e2e</code> verifies this guide against the editor packages in <code>editors/</code>.</p>
-<p>PRPL ships one built-in stdio Language Server Protocol binary (<code>prpl lsp</code>).</p>
+<p>PRPL ships one built-in stdio Language Server (<code>prpl lsp</code>) and one Debug Adapter (<code>prpl dap</code>).</p>
 <h2 id="workspace-and-multi-file-discovery">Workspace and Multi-File Discovery</h2>
 <p><code>prpl lsp</code> walks upward from any open <code>.prpl</code> file to find <code>pkg.toml</code> or <code>prpl.lock</code>.</p>
 <p>All sibling <code>.prpl</code> modules and workspace packages index together for hover, definitions, and rename.</p>
-<h2 id="visual-studio-code">Visual Studio Code</h2>
+<h2 id="visual-studio-code-lsp-dap-debugging">Visual Studio Code (LSP + DAP Debugging)</h2>
 <p>Link the zero-dependency extension folder into VS Code and reload the window.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.1&quot;</code></pre></div>
 <p>Pin a custom binary path in <code>.vscode/settings.json</code> if needed:</p>
 <div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{
   &quot;prpl.serverPath&quot;: &quot;/path/to/prpl&quot;
+}</code></pre></div>
+<p>Press <code>F5</code> on any <code>.prpl</code> file to launch <code>prpl dap</code> with breakpoints, variables, and watch expressions.</p>
+<div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{
+  &quot;type&quot;: &quot;prpl&quot;,
+  &quot;request&quot;: &quot;launch&quot;,
+  &quot;name&quot;: &quot;Debug current PRPL file&quot;,
+  &quot;program&quot;: &quot;${file}&quot;
 }</code></pre></div>
 <h2 id="neovim-0-11-native-lsp-and-fallback">Neovim (0.11+ Native LSP and Fallback)</h2>
 <p>Copy or load <code>editors/neovim/prpl.lua</code> from your Neovim configuration.</p>
@@ -110,11 +117,12 @@ dofile(&quot;/path/to/prpl-lang/editors/neovim/prpl.lua&quot;)</code></pre></div
 <li>Diagnostics (<code>E001</code>–<code>E054</code>, <code>W001</code>–<code>W010</code> offline spell checking).</li>
 <li>Keyword, built-in, <code>std/*</code>, and workspace symbol completions.</li>
 <li>Hover docs, go-to-definition, document symbols, code actions, formatting, and rename.</li>
+<li>Stdio DAP debugger (<code>prpl dap</code>): breakpoints, stepping, stack frames, variables, and <code>evaluate</code>.</li>
 </ul>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/distributed-stages.html"><span class="dir">← Previous</span><span class="title">Distributed @stage and Checkpoints Guide</span></a><a class="next" href="../guides/glossary.html"><span class="dir">Next →</span><span class="title">Plain-English Glossary</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#workspace-and-multi-file-discovery">Workspace and Multi-File Discovery</a></li><li class="lvl2"><a href="#visual-studio-code">Visual Studio Code</a></li><li class="lvl2"><a href="#neovim-0-11-native-lsp-and-fallback">Neovim (0.11+ Native LSP and Fallback)</a></li><li class="lvl2"><a href="#vim-9-vim-lsp">Vim 9 (vim-lsp)</a></li><li class="lvl2"><a href="#verified-capabilities">Verified Capabilities</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#workspace-and-multi-file-discovery">Workspace and Multi-File Discovery</a></li><li class="lvl2"><a href="#visual-studio-code-lsp-dap-debugging">Visual Studio Code (LSP + DAP Debugging)</a></li><li class="lvl2"><a href="#neovim-0-11-native-lsp-and-fallback">Neovim (0.11+ Native LSP and Fallback)</a></li><li class="lvl2"><a href="#vim-9-vim-lsp">Vim 9 (vim-lsp)</a></li><li class="lvl2"><a href="#verified-capabilities">Verified Capabilities</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>
