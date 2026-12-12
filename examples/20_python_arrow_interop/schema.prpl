@@ -1,0 +1,12 @@
+// 20: PRPL Schema validated from Python / Arrow / Parquet via `crates/prpl-interop`
+
+type Reading = {
+    sensor: text(1, 32),
+    temp_c: float,
+    ok: bool,
+}
+
+let sample = `{"sensor":"rack-a1","temp_c":24.5,"ok":true}`
+let r = sample as Reading or exit "invalid reading"
+assert(r.sensor == "rack-a1" && r.ok, "schema validates cleanly")
+print("interop_schema_ok={r.sensor}")

@@ -1,0 +1,18 @@
+// 07: Flat-Memory Ring<T> (`std/queue`) and MVCC Snapshot Board<T> (`std/board`)
+
+use "std/queue"
+use "std/board"
+
+let mut ring: Ring<int> = queue.ring(3)
+queue.push(ring, 10)
+queue.push(ring, 20)
+queue.push(ring, 30)
+queue.push(ring, 40)
+let items = queue.items(ring)
+assert(items == [20, 30, 40], "ring overwrites oldest with flat memory")
+
+let mut b: Board<int> = board.open()
+board.put(b, "hits", 7)
+let got = board.get(b, "hits") or 0
+assert(got == 7, "board stores and retrieves MVCC entries")
+print("ring={items} board_hits={got}")

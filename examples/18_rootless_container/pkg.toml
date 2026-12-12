@@ -1,0 +1,7 @@
+[package]
+name = "rootless_container_demo"
+version = "1.0.0"
+level = 1
+license = "MIT"
+owner = "prpl-maintainers"
+description = "Rootless FROM scratch OCI container demo."

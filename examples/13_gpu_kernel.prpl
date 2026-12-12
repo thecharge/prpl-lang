@@ -1,0 +1,17 @@
+// 13: Pure `@gpu` Compute Kernel (SPIR-V & PTX codegen + Lavapipe / CPU parity)
+// Build SPIR-V: prpl build --backend gpu --gpu-format spirv examples/13_gpu_kernel.prpl -o saxpy.spv
+// Build PTX:    prpl build --backend gpu --gpu-format ptx examples/13_gpu_kernel.prpl -o saxpy.ptx
+
+use "std/gpu"
+
+@gpu
+@allow_mutation("in-place SAXPY output buffer update on GPU")
+fn saxpy(i: int, a: float, x: float[], mut y: float[]) {
+    y[i] = a * x[i] + y[i]
+}
+
+let x = [1.0, 2.0, 3.0, 4.0]
+@allow_mutation("host staging output vector for GPU SAXPY")
+let mut y = [10.0, 20.0, 30.0, 40.0]
+gpu.run(saxpy, 4, 2.0, x, y)
+print("gpu_saxpy={y}")

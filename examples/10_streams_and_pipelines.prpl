@@ -1,0 +1,18 @@
+// 10: Lazy `yield` Generators and `|>` Stream Pipelines
+
+fn evens(limit: int): yield int {
+    for i in 0..limit {
+        if i % 2 == 0 {
+            yield i
+        }
+    }
+}
+
+let top3 = evens(20)
+    |> filter(x => x > 4)
+    |> map(x => x * 10)
+    |> take(3)
+    |> collect()
+
+assert(top3 == [60, 80, 100], "lazy generator pipeline produces exact top 3")
+print("stream_top3={top3}")

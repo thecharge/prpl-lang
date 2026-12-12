@@ -64,9 +64,13 @@ function showPanel(name) {
   $$("#bottom .panel").forEach((p) => p.classList.toggle("on", p.id === `panel-${name}`));
 }
 
+function clearNode(el) {
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
 function appendOutput(header, body, cls = "") {
   const out = $("#output");
-  out.innerHTML = "";
+  clearNode(out);
   const hdr = document.createElement("div");
   hdr.className = "cmd";
   hdr.textContent = header;
@@ -75,6 +79,91 @@ function appendOutput(header, body, cls = "") {
   pre.className = cls;
   pre.textContent = body;
   out.appendChild(pre);
+}
+
+function renderOtelSpans(spans) {
+  const box = $("#otel-view");
+  const badge = $("#otel-count");
+  const list = Array.isArray(spans) ? spans : [];
+  if (badge) badge.textContent = String(list.length);
+  if (!box) return;
+  clearNode(box);
+  if (!list.length) {
+    box.textContent = "No OpenTelemetry spans captured for this run.";
+    return;
+  }
+  const traceId = list[0].trace_id || "local";
+  const minStart = Math.min(...list.map((s) => Number(s.start_time_unix_nano || 0)));
+  const maxEnd = Math.max(
+    ...list.map((s) => Number(s.end_time_unix_nano || s.start_time_unix_nano || 0)),
+  );
+  const totalSpanNs = Math.max(1, maxEnd - minStart);
+
+  const meta = document.createElement("div");
+  meta.className = "otel-meta";
+  meta.textContent = `trace_id=${traceId} | ${list.length} span(s) | total ${(totalSpanNs / 1e6).toFixed(3)} ms`;
+  box.appendChild(meta);
+
+  for (const s of list) {
+    const row = document.createElement("div");
+    row.className = "otel-row";
+
+    const nameEl = document.createElement("span");
+    nameEl.textContent = String(s.name || "span");
+    row.appendChild(nameEl);
+
+    const track = document.createElement("div");
+    track.className = "otel-bar-track";
+    const fill = document.createElement("div");
+    fill.className = "otel-bar-fill";
+    const startPct = ((Number(s.start_time_unix_nano || minStart) - minStart) / totalSpanNs) * 100;
+    const widthPct = Math.max(2, (Number(s.duration_ns || 0) / totalSpanNs) * 100);
+    fill.style.left = `${Math.min(98, Math.max(0, startPct)).toFixed(2)}%`;
+    fill.style.width = `${Math.min(100 - startPct, widthPct).toFixed(2)}%`;
+    track.appendChild(fill);
+    row.appendChild(track);
+
+    const durEl = document.createElement("span");
+    durEl.textContent = `${(Number(s.duration_ns || 0) / 1e3).toFixed(1)} us`;
+    row.appendChild(durEl);
+
+    const rssEl = document.createElement("span");
+    rssEl.textContent = `${Number(s.rss_bytes || 0)} B`;
+    row.appendChild(rssEl);
+
+    box.appendChild(row);
+  }
+}
+
+function isTestSnippet(snippet) {
+  return /(?:^|\n)\s*test\s+"/.test(snippet);
+}
+
+function sanitizeDomTree(root) {
+  const blockedTags = new Set(["SCRIPT", "IFRAME", "OBJECT", "EMBED", "FORM", "STYLE", "LINK", "META"]);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  const toRemove = [];
+  let node = walker.nextNode();
+  while (node) {
+    if (blockedTags.has(node.tagName)) {
+      toRemove.push(node);
+    } else {
+      for (const attr of Array.from(node.attributes)) {
+        const lname = attr.name.toLowerCase();
+        const val = attr.value.trim().toLowerCase();
+        if (lname.startsWith("on")) {
+          node.removeAttribute(attr.name);
+        } else if (
+          (lname === "href" || lname === "src" || lname === "xlink:href") &&
+          (val.startsWith("javascript:") || val.startsWith("data:") || val.startsWith("vbscript:"))
+        ) {
+          node.removeAttribute(attr.name);
+        }
+      }
+    }
+    node = walker.nextNode();
+  }
+  for (const el of toRemove) el.remove();
 }
 
 function loadMonaco() {
@@ -304,7 +393,7 @@ function handleLspNotification(method, params) {
 
 function renderProblems() {
   const ul = $("#problems");
-  ul.innerHTML = "";
+  clearNode(ul);
   const uri = state.activeFile ? fileUri(state.activeFile) : null;
   const diags = (uri && state.diagnostics.get(uri)) || [];
   $("#problem-count").textContent = String(diags.length);
@@ -319,7 +408,12 @@ function renderProblems() {
     const li = document.createElement("li");
     const line = (d.range?.start?.line ?? 0) + 1;
     li.className = d.severity === 2 ? "warn" : "err";
-    li.innerHTML = `<b>${d.code || "ERR"}</b><span>line ${line}: ${escapeHtml(d.message)}</span>`;
+    const codeEl = document.createElement("b");
+    codeEl.textContent = String(d.code || "ERR");
+    const msgEl = document.createElement("span");
+    msgEl.textContent = `line ${line}: ${String(d.message || "")}`;
+    li.appendChild(codeEl);
+    li.appendChild(msgEl);
     li.onclick = () => {
       state.editor.revealLineInCenter(line);
       state.editor.setPosition({ lineNumber: line, column: 1 });
@@ -331,7 +425,7 @@ function renderProblems() {
 
 function renderOutline() {
   const ul = $("#outline");
-  ul.innerHTML = "";
+  clearNode(ul);
   if (!state.activeFile || !state.activeFile.endsWith(".prpl") || !state.lsp) return;
   const syms =
     state.lsp.request("textDocument/documentSymbol", {
@@ -341,7 +435,10 @@ function renderOutline() {
     const li = document.createElement("li");
     const line = ((s.location ? s.location.range : s.range)?.start?.line ?? 0) + 1;
     const tag = { 5: "type", 10: "enum", 12: "fn", 13: "let" }[s.kind] || "sym";
-    li.innerHTML = `<i>${tag}</i>${escapeHtml(s.name)}`;
+    const tagEl = document.createElement("i");
+    tagEl.textContent = tag;
+    li.appendChild(tagEl);
+    li.appendChild(document.createTextNode(String(s.name || "")));
     li.onclick = () => {
       state.editor.revealLineInCenter(line);
       state.editor.setPosition({ lineNumber: line, column: 1 });
@@ -353,12 +450,17 @@ function renderOutline() {
 
 function renderFileTree() {
   const ul = $("#files");
-  ul.innerHTML = "";
+  clearNode(ul);
   for (const name of Object.keys(state.files).sort()) {
     const li = document.createElement("li");
     li.className = name === state.activeFile ? "file on" : "file";
-    const badge = state.generatedFiles.has(name) ? '<span class="badge">out</span>' : "";
-    li.innerHTML = `${escapeHtml(name)}${badge}`;
+    li.appendChild(document.createTextNode(name));
+    if (state.generatedFiles.has(name)) {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = "out";
+      li.appendChild(badge);
+    }
     li.onclick = () => openFile(name);
     ul.appendChild(li);
   }
@@ -366,7 +468,7 @@ function renderFileTree() {
 
 function renderTabs() {
   const bar = $("#tabs");
-  bar.innerHTML = "";
+  clearNode(bar);
   for (const name of state.openTabs) {
     const div = document.createElement("div");
     div.className = name === state.activeFile ? "tab on" : "tab";
@@ -599,6 +701,7 @@ async function runCommand(cmd, extra = {}) {
         }
         const body = [res.stdout, res.stderr].filter(Boolean).join("\n");
         const hdr = `$ prpl run --vm --level ${level} ${state.activeFile}  [${res.steps} steps | ${res.peak_bytes} B peak | ${res.elapsedMs} ms | exit ${res.exit_code}]`;
+        renderOtelSpans(res.otel_spans || []);
         appendOutput(hdr, body || "(no output)", res.exit_code === 0 ? "" : "err");
         showPanel("output");
       }
@@ -646,12 +749,26 @@ async function runCommand(cmd, extra = {}) {
 async function renderDocTab(tab) {
   $$("#docs .ptabs button").forEach((b) => b.classList.toggle("on", b.dataset.doc === tab));
   const view = $("#doc-view");
+  clearNode(view);
   const raw = state.docs[tab] || "";
   if (tab === "llms") {
-    view.innerHTML = `<pre><code>${escapeHtml(raw)}</code></pre>`;
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    code.textContent = raw;
+    pre.appendChild(code);
+    view.appendChild(pre);
     return;
   }
-  view.innerHTML = window.marked ? window.marked.parse(raw) : `<pre>${escapeHtml(raw)}</pre>`;
+  if (window.marked) {
+    const parsedHtml = window.marked.parse(raw);
+    const doc = new DOMParser().parseFromString(parsedHtml, "text/html");
+    sanitizeDomTree(doc.body);
+    while (doc.body.firstChild) view.appendChild(doc.body.firstChild);
+  } else {
+    const pre = document.createElement("pre");
+    pre.textContent = raw;
+    view.appendChild(pre);
+  }
   // Add 1-click "Try in Editor" button to every PRPL code fence
   view.querySelectorAll("pre > code.language-prpl").forEach((codeEl) => {
     const pre = codeEl.parentElement;
@@ -664,11 +781,11 @@ async function renderDocTab(tab) {
       const existing = state.models.get(fileUri("scratch.prpl"));
       if (existing) existing.setValue(snippet);
       openFile("scratch.prpl");
-      runCommand("run");
+      runCommand(isTestSnippet(snippet) ? "test" : "run");
     };
     pre.appendChild(btn);
   });
-  // Render mermaid diagrams
+  // Render mermaid diagrams with strict security level
   if (window.mermaid) {
     const blocks = view.querySelectorAll("pre > code.language-mermaid");
     for (const codeEl of blocks) {
@@ -685,11 +802,35 @@ async function renderDocTab(tab) {
   }
 }
 
-function escapeHtml(s) {
-  return String(s)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+function applyUrlHash() {
+  const hash = (window.location.hash || "").replace(/^#/, "");
+  if (!hash) return false;
+  const params = new URLSearchParams(hash);
+  const exampleId = params.get("example") || params.get("project");
+  if (exampleId && state.projects.some((p) => p.id === exampleId)) {
+    $("#project").value = exampleId;
+    loadProject(exampleId);
+    runCommand("run");
+    return true;
+  }
+  const encoded = params.get("code");
+  if (encoded) {
+    try {
+      const normalized = encoded.replaceAll("-", "+").replaceAll("_", "/");
+      const bin = atob(normalized);
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      const snippet = new TextDecoder().decode(bytes);
+      state.files["scratch.prpl"] = snippet;
+      const existing = state.models.get(fileUri("scratch.prpl"));
+      if (existing) existing.setValue(snippet);
+      openFile("scratch.prpl");
+      runCommand(isTestSnippet(snippet) ? "test" : "run");
+      return true;
+    } catch (_) {
+      // ignore malformed code hash
+    }
+  }
+  return false;
 }
 
 async function boot() {
@@ -798,13 +939,26 @@ async function boot() {
     });
 
     if (window.mermaid) {
-      window.mermaid.initialize({ startOnLoad: false, theme: "dark" });
+      window.mermaid.initialize({ startOnLoad: false, theme: "dark", securityLevel: "strict" });
     }
     loadProject(state.projects[0].id);
+    applyUrlHash();
+    window.addEventListener("hashchange", applyUrlHash);
     await renderDocTab("book");
 
-    // Expose hook for automated Playwright E2E verification
-    window.__PRPL_IDE__ = { state, runCommand, runPrplTool, loadProject, openFile, postNativeApi };
+    // Expose hook ONLY on loopback / explicit E2E sessions (not production GitHub Pages)
+    const host = window.location.hostname;
+    if (host === "localhost" || host === "127.0.0.1" || window.location.search.includes("e2e=1")) {
+      window.__PRPL_IDE__ = {
+        state,
+        runCommand,
+        runPrplTool,
+        loadProject,
+        openFile,
+        postNativeApi,
+        sanitizeDomTree,
+      };
+    }
   } catch (err) {
     setPill("#wasm-status", "WASM Error", "off");
     appendOutput("Initialization failed", String(err), "err");

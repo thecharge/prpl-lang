@@ -1,0 +1,1486 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-12-12T15:34:01.248783+00:00",
+  "host": {
+    "platform": "Linux-6.17.0-1033-oem-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "jq_version": "jq-1.7",
+    "prpl_container_image_bytes": 1537296,
+    "memory_cap_bytes": 14680064,
+    "memory_cap_mb": 14.0
+  },
+  "dataset": {
+    "bytes": 1073741839,
+    "size_mb": 1024.0,
+    "lines": 3890369,
+    "expected_matches": 77807,
+    "expected_latency_sum": 34235025,
+    "parity_verified": true
+  },
+  "runs": [
+    {
+      "id": "jq_dom_14m",
+      "label": "jq -s (DOM Slurp, 14 MB cap)",
+      "engine": "jq",
+      "mode": "dom_slurp_14m_cap",
+      "status": "oom_killed",
+      "exit_code": 137,
+      "oom_killed": true,
+      "wall_ms": 350,
+      "peak_rss_mb": 14.0,
+      "throughput_mb_s": 0.0,
+      "note": "Kernel cgroup OOM-killed (SIGKILL / exit 137) under --memory=14m --memory-swap=14m"
+    },
+    {
+      "id": "jq_ndjson",
+      "label": "jq (NDJSON Line-by-Line)",
+      "engine": "jq",
+      "mode": "ndjson_host",
+      "status": "ok",
+      "exit_code": 0,
+      "oom_killed": false,
+      "wall_ms": 10362,
+      "peak_rss_bytes": 3710976,
+      "peak_rss_mb": 3.54,
+      "throughput_mb_s": 98.82,
+      "matches": 77807,
+      "latency_sum": 34235025
+    },
+    {
+      "id": "jq_stream",
+      "label": "jq --stream (64 MiB measured)",
+      "engine": "jq",
+      "mode": "stream_sampled_64mb",
+      "status": "ok",
+      "exit_code": 0,
+      "oom_killed": false,
+      "sample_bytes": 67108846,
+      "sample_wall_ms": 6771,
+      "wall_ms": 108359,
+      "peak_rss_bytes": 3710976,
+      "peak_rss_mb": 3.54,
+      "throughput_mb_s": 9.45,
+      "note": "Measured on 64 MiB prefix; full 1 GiB wall_ms scaled from measured MB/s rate"
+    },
+    {
+      "id": "prpl_local_14m",
+      "label": "PRPL Local (14 MB Docker cap)",
+      "engine": "prpl",
+      "mode": "local_14m_scratch",
+      "status": "ok",
+      "exit_code": 0,
+      "oom_killed": false,
+      "container_wall_ms": 3127,
+      "wall_ms": 2795,
+      "peak_rss_bytes": 1343488,
+      "peak_rss_mb": 1.28,
+      "throughput_mb_s": 366.37,
+      "matches": 77807,
+      "latency_sum": 34235025,
+      "otel_span_count": 4102,
+      "watermarks": [
+        {
+          "mb_processed": 31,
+          "rss_bytes": 872448,
+          "matches_so_far": 2429
+        },
+        {
+          "mb_processed": 63,
+          "rss_bytes": 917504,
+          "matches_so_far": 4859
+        },
+        {
+          "mb_processed": 95,
+          "rss_bytes": 970752,
+          "matches_so_far": 7288
+        },
+        {
+          "mb_processed": 127,
+          "rss_bytes": 1015808,
+          "matches_so_far": 9718
+        },
+        {
+          "mb_processed": 159,
+          "rss_bytes": 1069056,
+          "matches_so_far": 12147
+        },
+        {
+          "mb_processed": 191,
+          "rss_bytes": 1114112,
+          "matches_so_far": 14577
+        },
+        {
+          "mb_processed": 223,
+          "rss_bytes": 1171456,
+          "matches_so_far": 17006
+        },
+        {
+          "mb_processed": 255,
+          "rss_bytes": 1216512,
+          "matches_so_far": 19436
+        },
+        {
+          "mb_processed": 287,
+          "rss_bytes": 1269760,
+          "matches_so_far": 21865
+        },
+        {
+          "mb_processed": 319,
+          "rss_bytes": 1314816,
+          "matches_so_far": 24294
+        },
+        {
+          "mb_processed": 351,
+          "rss_bytes": 1343488,
+          "matches_so_far": 26724
+        },
+        {
+          "mb_processed": 383,
+          "rss_bytes": 1339392,
+          "matches_so_far": 29153
+        },
+        {
+          "mb_processed": 415,
+          "rss_bytes": 1343488,
+          "matches_so_far": 31583
+        },
+        {
+          "mb_processed": 447,
+          "rss_bytes": 1339392,
+          "matches_so_far": 34012
+        },
+        {
+          "mb_processed": 479,
+          "rss_bytes": 1343488,
+          "matches_so_far": 36442
+        },
+        {
+          "mb_processed": 511,
+          "rss_bytes": 1339392,
+          "matches_so_far": 38871
+        },
+        {
+          "mb_processed": 543,
+          "rss_bytes": 1343488,
+          "matches_so_far": 41300
+        },
+        {
+          "mb_processed": 575,
+          "rss_bytes": 1339392,
+          "matches_so_far": 43730
+        },
+        {
+          "mb_processed": 607,
+          "rss_bytes": 1343488,
+          "matches_so_far": 46159
+        },
+        {
+          "mb_processed": 639,
+          "rss_bytes": 1339392,
+          "matches_so_far": 48589
+        },
+        {
+          "mb_processed": 671,
+          "rss_bytes": 1343488,
+          "matches_so_far": 51018
+        },
+        {
+          "mb_processed": 703,
+          "rss_bytes": 1339392,
+          "matches_so_far": 53448
+        },
+        {
+          "mb_processed": 735,
+          "rss_bytes": 1343488,
+          "matches_so_far": 55877
+        },
+        {
+          "mb_processed": 767,
+          "rss_bytes": 1339392,
+          "matches_so_far": 58307
+        },
+        {
+          "mb_processed": 799,
+          "rss_bytes": 1343488,
+          "matches_so_far": 60736
+        },
+        {
+          "mb_processed": 831,
+          "rss_bytes": 1339392,
+          "matches_so_far": 63165
+        },
+        {
+          "mb_processed": 863,
+          "rss_bytes": 1343488,
+          "matches_so_far": 65595
+        },
+        {
+          "mb_processed": 895,
+          "rss_bytes": 1339392,
+          "matches_so_far": 68024
+        },
+        {
+          "mb_processed": 927,
+          "rss_bytes": 1343488,
+          "matches_so_far": 70454
+        },
+        {
+          "mb_processed": 959,
+          "rss_bytes": 1339392,
+          "matches_so_far": 72883
+        },
+        {
+          "mb_processed": 991,
+          "rss_bytes": 1343488,
+          "matches_so_far": 75313
+        },
+        {
+          "mb_processed": 1023,
+          "rss_bytes": 1339392,
+          "matches_so_far": 77742
+        },
+        {
+          "mb_processed": 1024,
+          "rss_bytes": 876544,
+          "matches_so_far": 77807
+        }
+      ]
+    },
+    {
+      "id": "prpl_distributed_2c_14m",
+      "label": "PRPL 2-Container @stage TCP (14 MB/node)",
+      "engine": "prpl",
+      "mode": "distributed_2_containers_14m_scratch",
+      "status": "ok",
+      "exit_code": 0,
+      "oom_killed": false,
+      "container_wall_ms": 5833,
+      "wall_ms": 5219,
+      "coord_peak_rss_bytes": 1007616,
+      "coord_peak_rss_mb": 0.96,
+      "worker_peak_rss_bytes": 1339392,
+      "worker_peak_rss_mb": 1.28,
+      "peak_rss_bytes": 1339392,
+      "peak_rss_mb": 1.28,
+      "throughput_mb_s": 196.21,
+      "matches": 77807,
+      "latency_sum": 34235025,
+      "otel_coord_span_count": 4102,
+      "otel_worker_span_count": 4100,
+      "watermarks": [
+        {
+          "mb_processed": 31,
+          "rss_bytes": 536576,
+          "matches_so_far": 2429
+        },
+        {
+          "mb_processed": 63,
+          "rss_bytes": 585728,
+          "matches_so_far": 4859
+        },
+        {
+          "mb_processed": 95,
+          "rss_bytes": 634880,
+          "matches_so_far": 7288
+        },
+        {
+          "mb_processed": 127,
+          "rss_bytes": 688128,
+          "matches_so_far": 9718
+        },
+        {
+          "mb_processed": 159,
+          "rss_bytes": 737280,
+          "matches_so_far": 12147
+        },
+        {
+          "mb_processed": 191,
+          "rss_bytes": 786432,
+          "matches_so_far": 14577
+        },
+        {
+          "mb_processed": 223,
+          "rss_bytes": 839680,
+          "matches_so_far": 17006
+        },
+        {
+          "mb_processed": 255,
+          "rss_bytes": 888832,
+          "matches_so_far": 19436
+        },
+        {
+          "mb_processed": 287,
+          "rss_bytes": 937984,
+          "matches_so_far": 21865
+        },
+        {
+          "mb_processed": 319,
+          "rss_bytes": 991232,
+          "matches_so_far": 24294
+        },
+        {
+          "mb_processed": 351,
+          "rss_bytes": 1007616,
+          "matches_so_far": 26724
+        },
+        {
+          "mb_processed": 383,
+          "rss_bytes": 1007616,
+          "matches_so_far": 29153
+        },
+        {
+          "mb_processed": 415,
+          "rss_bytes": 1007616,
+          "matches_so_far": 31583
+        },
+        {
+          "mb_processed": 447,
+          "rss_bytes": 1007616,
+          "matches_so_far": 34012
+        },
+        {
+          "mb_processed": 479,
+          "rss_bytes": 1007616,
+          "matches_so_far": 36442
+        },
+        {
+          "mb_processed": 511,
+          "rss_bytes": 1007616,
+          "matches_so_far": 38871
+        },
+        {
+          "mb_processed": 543,
+          "rss_bytes": 1007616,
+          "matches_so_far": 41300
+        },
+        {
+          "mb_processed": 575,
+          "rss_bytes": 1007616,
+          "matches_so_far": 43730
+        },
+        {
+          "mb_processed": 607,
+          "rss_bytes": 1007616,
+          "matches_so_far": 46159
+        },
+        {
+          "mb_processed": 639,
+          "rss_bytes": 1007616,
+          "matches_so_far": 48589
+        },
+        {
+          "mb_processed": 671,
+          "rss_bytes": 1007616,
+          "matches_so_far": 51018
+        },
+        {
+          "mb_processed": 703,
+          "rss_bytes": 1007616,
+          "matches_so_far": 53448
+        },
+        {
+          "mb_processed": 735,
+          "rss_bytes": 1007616,
+          "matches_so_far": 55877
+        },
+        {
+          "mb_processed": 767,
+          "rss_bytes": 1007616,
+          "matches_so_far": 58307
+        },
+        {
+          "mb_processed": 799,
+          "rss_bytes": 1007616,
+          "matches_so_far": 60736
+        },
+        {
+          "mb_processed": 831,
+          "rss_bytes": 1007616,
+          "matches_so_far": 63165
+        },
+        {
+          "mb_processed": 863,
+          "rss_bytes": 1007616,
+          "matches_so_far": 65595
+        },
+        {
+          "mb_processed": 895,
+          "rss_bytes": 1007616,
+          "matches_so_far": 68024
+        },
+        {
+          "mb_processed": 927,
+          "rss_bytes": 1007616,
+          "matches_so_far": 70454
+        },
+        {
+          "mb_processed": 959,
+          "rss_bytes": 1007616,
+          "matches_so_far": 72883
+        },
+        {
+          "mb_processed": 991,
+          "rss_bytes": 1007616,
+          "matches_so_far": 75313
+        },
+        {
+          "mb_processed": 1023,
+          "rss_bytes": 1007616,
+          "matches_so_far": 77742
+        },
+        {
+          "mb_processed": 1024,
+          "rss_bytes": 733184,
+          "matches_so_far": 77807
+        }
+      ]
+    }
+  ],
+  "otel_trace": {
+    "unified_trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+    "coord_node": "prpl-coord-1",
+    "worker_node": "prpl-worker-2",
+    "transport": "tcp",
+    "chunk_bytes": 262144,
+    "total_coord_spans": 4102,
+    "total_worker_spans": 4100,
+    "sampled_waterfall": [
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "e3ad4b06bc615fd8",
+        "parent_span_id": "2798a3366ae3a347",
+        "name": "jq_pipeline",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089617922633293,
+        "end_time_unix_nano": 1797089623142557887,
+        "duration_ns": 5219924594,
+        "attributes": {
+          "bytes_in": 0,
+          "matches": 0,
+          "rss_bytes": 733184,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 4102
+        }
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "2798a3366ae3a347",
+        "parent_span_id": "0000000000000000",
+        "name": "program",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089617922625628,
+        "end_time_unix_nano": 1797089623142573186,
+        "duration_ns": 5219947568,
+        "attributes": {
+          "bytes_in": 0,
+          "matches": 0,
+          "rss_bytes": 733184,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 4102
+        }
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "635196aee7f6f286",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089617923139617,
+        "end_time_unix_nano": 1797089617925215060,
+        "duration_ns": 2075433,
+        "attributes": {
+          "bytes_in": 261920,
+          "matches": 19,
+          "rss_bytes": 487424,
+          "rss_peak_bytes": 487424,
+          "arena_resets": 1
+        },
+        "chunk_index": 0,
+        "chunk_offset_mb": 0.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "2798a3366ae3a347",
+        "parent_span_id": "635196aee7f6f286",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089617924273176,
+        "end_time_unix_nano": 1797089617925142963,
+        "duration_ns": 869887,
+        "attributes": {
+          "bytes_in": 261920,
+          "matches": 19,
+          "rss_bytes": 806912,
+          "rss_peak_bytes": 806912,
+          "arena_resets": 950
+        },
+        "chunk_index": 0,
+        "chunk_offset_mb": 0.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "347e1b8642fe1456",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089618137901325,
+        "end_time_unix_nano": 1797089618139155644,
+        "duration_ns": 1254339,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 552960,
+          "rss_peak_bytes": 552960,
+          "arena_resets": 171
+        },
+        "chunk_index": 170,
+        "chunk_offset_mb": 42.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "cd5ec3b75d2de2dc",
+        "parent_span_id": "347e1b8642fe1456",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089618138476941,
+        "end_time_unix_nano": 1797089618139105558,
+        "duration_ns": 628647,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 876544,
+          "rss_peak_bytes": 880640,
+          "arena_resets": 162450
+        },
+        "chunk_index": 170,
+        "chunk_offset_mb": 42.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "73be4f90f9713d70",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089618351268055,
+        "end_time_unix_nano": 1797089618352427753,
+        "duration_ns": 1159708,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 618496,
+          "rss_peak_bytes": 618496,
+          "arena_resets": 341
+        },
+        "chunk_index": 340,
+        "chunk_offset_mb": 85.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "a48fb24fb8b99fcf",
+        "parent_span_id": "73be4f90f9713d70",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089618351797763,
+        "end_time_unix_nano": 1797089618352391635,
+        "duration_ns": 593902,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 950272,
+          "rss_peak_bytes": 950272,
+          "arena_resets": 323950
+        },
+        "chunk_index": 340,
+        "chunk_offset_mb": 85.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "0a9a7588e23c299c",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089618561092127,
+        "end_time_unix_nano": 1797089618562247468,
+        "duration_ns": 1155341,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 688128,
+          "rss_peak_bytes": 688128,
+          "arena_resets": 511
+        },
+        "chunk_index": 510,
+        "chunk_offset_mb": 127.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "6b701c424dc2dbc9",
+        "parent_span_id": "0a9a7588e23c299c",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089618561617357,
+        "end_time_unix_nano": 1797089618562215717,
+        "duration_ns": 598390,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 1015808,
+          "rss_peak_bytes": 1015808,
+          "arena_resets": 485450
+        },
+        "chunk_index": 510,
+        "chunk_offset_mb": 127.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "baf113f9c9a40872",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089618769715783,
+        "end_time_unix_nano": 1797089618770968198,
+        "duration_ns": 1252395,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 753664,
+          "rss_peak_bytes": 753664,
+          "arena_resets": 681
+        },
+        "chunk_index": 680,
+        "chunk_offset_mb": 170.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "eae898ff1b469fe7",
+        "parent_span_id": "baf113f9c9a40872",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089618770280509,
+        "end_time_unix_nano": 1797089618770916891,
+        "duration_ns": 636402,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 1081344,
+          "rss_peak_bytes": 1085440,
+          "arena_resets": 646950
+        },
+        "chunk_index": 680,
+        "chunk_offset_mb": 170.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "c4d2044954e1b18e",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619012560126,
+        "end_time_unix_nano": 1797089619014068259,
+        "duration_ns": 1508122,
+        "attributes": {
+          "bytes_in": 261923,
+          "matches": 19,
+          "rss_bytes": 819200,
+          "rss_peak_bytes": 819200,
+          "arena_resets": 851
+        },
+        "chunk_index": 850,
+        "chunk_offset_mb": 212.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "95956d5b56cff2b2",
+        "parent_span_id": "c4d2044954e1b18e",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619013247936,
+        "end_time_unix_nano": 1797089619014006932,
+        "duration_ns": 759006,
+        "attributes": {
+          "bytes_in": 261923,
+          "matches": 19,
+          "rss_bytes": 1150976,
+          "rss_peak_bytes": 1150976,
+          "arena_resets": 808450
+        },
+        "chunk_index": 850,
+        "chunk_offset_mb": 212.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "d4424f00ca1ca685",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619250444248,
+        "end_time_unix_nano": 1797089619251597144,
+        "duration_ns": 1152916,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 888832,
+          "rss_peak_bytes": 888832,
+          "arena_resets": 1021
+        },
+        "chunk_index": 1020,
+        "chunk_offset_mb": 255.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "3771ae7670494a02",
+        "parent_span_id": "d4424f00ca1ca685",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619250959049,
+        "end_time_unix_nano": 1797089619251566927,
+        "duration_ns": 607908,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 1220608,
+          "rss_peak_bytes": 1220608,
+          "arena_resets": 969950
+        },
+        "chunk_index": 1020,
+        "chunk_offset_mb": 255.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "7a70f4919567d630",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619465325971,
+        "end_time_unix_nano": 1797089619466480049,
+        "duration_ns": 1154068,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 954368,
+          "rss_peak_bytes": 954368,
+          "arena_resets": 1191
+        },
+        "chunk_index": 1190,
+        "chunk_offset_mb": 297.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "3549d9233f72fd69",
+        "parent_span_id": "7a70f4919567d630",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619465846592,
+        "end_time_unix_nano": 1797089619466436937,
+        "duration_ns": 590375,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 1286144,
+          "rss_peak_bytes": 1290240,
+          "arena_resets": 1131450
+        },
+        "chunk_index": 1190,
+        "chunk_offset_mb": 297.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "1a3e06a7047bd7c3",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619674031780,
+        "end_time_unix_nano": 1797089619675164207,
+        "duration_ns": 1132427,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 1361
+        },
+        "chunk_index": 1360,
+        "chunk_offset_mb": 340.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "68c30444f972c442",
+        "parent_span_id": "1a3e06a7047bd7c3",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619674545378,
+        "end_time_unix_nano": 1797089619675130293,
+        "duration_ns": 584934,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 1292950
+        },
+        "chunk_index": 1360,
+        "chunk_offset_mb": 340.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "0ad14d2e03fd1cae",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619886898425,
+        "end_time_unix_nano": 1797089619888151110,
+        "duration_ns": 1252675,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 1531
+        },
+        "chunk_index": 1530,
+        "chunk_offset_mb": 382.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "9a3d158b9d7bf44a",
+        "parent_span_id": "0ad14d2e03fd1cae",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089619887491164,
+        "end_time_unix_nano": 1797089619888105534,
+        "duration_ns": 614411,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 1454450
+        },
+        "chunk_index": 1530,
+        "chunk_offset_mb": 382.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "c6107db8843742ce",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620101952444,
+        "end_time_unix_nano": 1797089620103505562,
+        "duration_ns": 1553138,
+        "attributes": {
+          "bytes_in": 261920,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 1701
+        },
+        "chunk_index": 1700,
+        "chunk_offset_mb": 425.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "5570e08421391102",
+        "parent_span_id": "c6107db8843742ce",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620102805909,
+        "end_time_unix_nano": 1797089620103463712,
+        "duration_ns": 657833,
+        "attributes": {
+          "bytes_in": 261920,
+          "matches": 19,
+          "rss_bytes": 1331200,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 1615950
+        },
+        "chunk_index": 1700,
+        "chunk_offset_mb": 425.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "b4d7c1072bc63a71",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620320679567,
+        "end_time_unix_nano": 1797089620321857119,
+        "duration_ns": 1177563,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 1871
+        },
+        "chunk_index": 1870,
+        "chunk_offset_mb": 467.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "4ffbdc83c0eca190",
+        "parent_span_id": "b4d7c1072bc63a71",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620321209085,
+        "end_time_unix_nano": 1797089620321816131,
+        "duration_ns": 607086,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 1777450
+        },
+        "chunk_index": 1870,
+        "chunk_offset_mb": 467.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "b5469d0446a15c44",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620528435424,
+        "end_time_unix_nano": 1797089620529567971,
+        "duration_ns": 1132567,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 2041
+        },
+        "chunk_index": 2040,
+        "chunk_offset_mb": 510.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "b803bb457b85c571",
+        "parent_span_id": "b5469d0446a15c44",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620528953380,
+        "end_time_unix_nano": 1797089620529538084,
+        "duration_ns": 584724,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 1938950
+        },
+        "chunk_index": 2040,
+        "chunk_offset_mb": 510.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "076a3177618be8c5",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620732909962,
+        "end_time_unix_nano": 1797089620734033552,
+        "duration_ns": 1123590,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 2211
+        },
+        "chunk_index": 2210,
+        "chunk_offset_mb": 552.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "8390edf8391364ad",
+        "parent_span_id": "076a3177618be8c5",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620733424913,
+        "end_time_unix_nano": 1797089620733999998,
+        "duration_ns": 575106,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 1331200,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 2100450
+        },
+        "chunk_index": 2210,
+        "chunk_offset_mb": 552.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "10883262ed34c21f",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620951264375,
+        "end_time_unix_nano": 1797089620952644323,
+        "duration_ns": 1379928,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 2381
+        },
+        "chunk_index": 2380,
+        "chunk_offset_mb": 595.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "235dbd32cc6f2506",
+        "parent_span_id": "10883262ed34c21f",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089620951824973,
+        "end_time_unix_nano": 1797089620952588016,
+        "duration_ns": 763064,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 2261950
+        },
+        "chunk_index": 2380,
+        "chunk_offset_mb": 595.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "8c40ca431fc0704e",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089621164088673,
+        "end_time_unix_nano": 1797089621165255556,
+        "duration_ns": 1166883,
+        "attributes": {
+          "bytes_in": 261923,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 2551
+        },
+        "chunk_index": 2550,
+        "chunk_offset_mb": 637.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "58e2eb9e58f12f02",
+        "parent_span_id": "8c40ca431fc0704e",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089621164616328,
+        "end_time_unix_nano": 1797089621165217523,
+        "duration_ns": 601225,
+        "attributes": {
+          "bytes_in": 261923,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 2423450
+        },
+        "chunk_index": 2550,
+        "chunk_offset_mb": 637.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "f46bcdf651f967ce",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089621374227466,
+        "end_time_unix_nano": 1797089621375396693,
+        "duration_ns": 1169167,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 2721
+        },
+        "chunk_index": 2720,
+        "chunk_offset_mb": 680.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "8c3b5e08fe2c9503",
+        "parent_span_id": "f46bcdf651f967ce",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089621374755502,
+        "end_time_unix_nano": 1797089621375352358,
+        "duration_ns": 596896,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 1331200,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 2584950
+        },
+        "chunk_index": 2720,
+        "chunk_offset_mb": 680.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "3ace2a1ab6f9bedd",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089621583541378,
+        "end_time_unix_nano": 1797089621584666621,
+        "duration_ns": 1125243,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 2891
+        },
+        "chunk_index": 2890,
+        "chunk_offset_mb": 722.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "6b588dea0d597a3f",
+        "parent_span_id": "3ace2a1ab6f9bedd",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089621584063763,
+        "end_time_unix_nano": 1797089621584635812,
+        "duration_ns": 572059,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 2746450
+        },
+        "chunk_index": 2890,
+        "chunk_offset_mb": 722.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "2b01a96975251e6d",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089621800873972,
+        "end_time_unix_nano": 1797089621802060081,
+        "duration_ns": 1186109,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 3061
+        },
+        "chunk_index": 3060,
+        "chunk_offset_mb": 765.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "ff6dc8ed89987c13",
+        "parent_span_id": "2b01a96975251e6d",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089621801425492,
+        "end_time_unix_nano": 1797089621802024723,
+        "duration_ns": 599241,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 2907950
+        },
+        "chunk_index": 3060,
+        "chunk_offset_mb": 765.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "7395ab30531a134d",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622023573898,
+        "end_time_unix_nano": 1797089622024729829,
+        "duration_ns": 1155931,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 3231
+        },
+        "chunk_index": 3230,
+        "chunk_offset_mb": 807.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "e068c788ea471433",
+        "parent_span_id": "7395ab30531a134d",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622024102735,
+        "end_time_unix_nano": 1797089622024698319,
+        "duration_ns": 595614,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 3069450
+        },
+        "chunk_index": 3230,
+        "chunk_offset_mb": 807.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "3bd0e8c455c02a6e",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622230527211,
+        "end_time_unix_nano": 1797089622231766732,
+        "duration_ns": 1239500,
+        "attributes": {
+          "bytes_in": 261920,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 3401
+        },
+        "chunk_index": 3400,
+        "chunk_offset_mb": 850.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "3c115c08c8c2c89f",
+        "parent_span_id": "3bd0e8c455c02a6e",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622231089732,
+        "end_time_unix_nano": 1797089622231710705,
+        "duration_ns": 620993,
+        "attributes": {
+          "bytes_in": 261920,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 3230950
+        },
+        "chunk_index": 3400,
+        "chunk_offset_mb": 850.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "8c306f92669a7c78",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622447378585,
+        "end_time_unix_nano": 1797089622448545527,
+        "duration_ns": 1166882,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 3571
+        },
+        "chunk_index": 3570,
+        "chunk_offset_mb": 892.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "555aa8f5758be7c9",
+        "parent_span_id": "8c306f92669a7c78",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622447893436,
+        "end_time_unix_nano": 1797089622448489731,
+        "duration_ns": 596326,
+        "attributes": {
+          "bytes_in": 261924,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 3392450
+        },
+        "chunk_index": 3570,
+        "chunk_offset_mb": 892.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "25c467dab3002b78",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622677785386,
+        "end_time_unix_nano": 1797089622678935727,
+        "duration_ns": 1150331,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 3741
+        },
+        "chunk_index": 3740,
+        "chunk_offset_mb": 935.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "44b826be90b3208e",
+        "parent_span_id": "25c467dab3002b78",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622678321067,
+        "end_time_unix_nano": 1797089622678898777,
+        "duration_ns": 577740,
+        "attributes": {
+          "bytes_in": 261918,
+          "matches": 19,
+          "rss_bytes": 1339392,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 3553950
+        },
+        "chunk_index": 3740,
+        "chunk_offset_mb": 935.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "40a879c965263028",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622889222138,
+        "end_time_unix_nano": 1797089622890377940,
+        "duration_ns": 1155741,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 3911
+        },
+        "chunk_index": 3910,
+        "chunk_offset_mb": 977.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "3ff49ec498791422",
+        "parent_span_id": "40a879c965263028",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089622889749593,
+        "end_time_unix_nano": 1797089622890347722,
+        "duration_ns": 598149,
+        "attributes": {
+          "bytes_in": 261921,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 3715450
+        },
+        "chunk_index": 3910,
+        "chunk_offset_mb": 977.5
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "b0763e20ff3b2385",
+        "parent_span_id": "e3ad4b06bc615fd8",
+        "name": "stage.scan.rpc",
+        "node_id": "prpl-coord-1",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089623117414320,
+        "end_time_unix_nano": 1797089623118574730,
+        "duration_ns": 1160420,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 1007616,
+          "rss_peak_bytes": 1007616,
+          "arena_resets": 4081
+        },
+        "chunk_index": 4080,
+        "chunk_offset_mb": 1020.0
+      },
+      {
+        "trace_id": "c838c8e3c0b6d701ddd3a167f02beec8",
+        "span_id": "30250b6486eb6af6",
+        "parent_span_id": "b0763e20ff3b2385",
+        "name": "stage.scan.exec",
+        "node_id": "prpl-worker-2",
+        "transport": "tcp",
+        "start_time_unix_nano": 1797089623117936424,
+        "end_time_unix_nano": 1797089623118539372,
+        "duration_ns": 602978,
+        "attributes": {
+          "bytes_in": 261922,
+          "matches": 19,
+          "rss_bytes": 1335296,
+          "rss_peak_bytes": 1339392,
+          "arena_resets": 3876950
+        },
+        "chunk_index": 4080,
+        "chunk_offset_mb": 1020.0
+      }
+    ]
+  }
+}

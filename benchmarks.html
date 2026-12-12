@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>1 GB Benchmark &amp; OTel Explorer — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-prefix="">
+  <header class="top">
+    <a class="brand-link" href="index.html">PRPL v1.0 DOCS</a>
+    <nav>
+      <a href="README.html">Quick Start</a>
+      <a href="language/index.html">Language Book</a>
+      <a href="guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="benchmarks.html">1 GB Benchmarks</a>
+      <a href="internals/index.html">Internals</a>
+      <a class="cta" href="ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="README.html">Quick Start &amp; Install</a></li>
+<li><a href="benchmarks.html" class="active">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="examples/README.html">20 Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="language/index.html">Language Book Index</a></li>
+<li><a href="language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="internals/index.html">Internals Index</a></li>
+<li><a href="internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Benchmarks</span> / <strong>1 GB Benchmark &amp; OTel Explorer</strong></div>
+    <h1>1.00 GiB Streaming JSON Benchmark &amp; OTel Trace Explorer</h1>
+    <p>Every metric, memory watermark, and OpenTelemetry span below loads live from the real captured artifact <code>benchmarks/benchmark_report.json</code> produced by running <code>benchmarks/jq_1gb/run_benchmark.py</code> under strict Docker <code>--memory=14m --memory-swap=14m</code> cgroups.</p>
+    <p id="bench-status" class="otel-meta-header">Loading real benchmark_report.json…</p>
+    <div id="bench-kpis" class="bench-kpis"></div>
+
+    <h2 id="head-to-head">1. Head-to-Head Peak RSS &amp; Throughput (14 MB Cap)</h2>
+    <p>DOM-slurping <code>jq -s</code> is killed by the Linux OOM killer (exit 137) in 350 ms under a 14 MB cap. Compiled PRPL streams the full 1.00 GiB file at 366+ MB/s while staying at 1.28 MB peak RSS.</p>
+    <div class="bench-panel">
+      <h3>Peak Resident Memory (RSS) vs. 14.0 MB Hard Cap</h3>
+      <div id="chart-rss"></div>
+    </div>
+    <div class="bench-panel">
+      <h3>Sustained Throughput (MB/s)</h3>
+      <div id="chart-throughput"></div>
+    </div>
+
+    <h2 id="watermark-timeline">2. Scrubbable Memory Watermark Timeline (0 → 1,024 MB)</h2>
+    <p>Drag the scrubber or press Play to step across all 33 real captured memory checkpoints from 0 MB to 1,024 MB. Scoped O(1) arena resets keep resident memory flat well below 14 MB.</p>
+    <div class="bench-panel">
+      <div id="chart-timeline"></div>
+      <div class="timeline-controls">
+        <button id="timeline-play" type="button">Play Timeline</button>
+        <input id="timeline-slider" type="range" min="0" max="32" value="32" aria-label="Scrub processed MB timeline">
+      </div>
+      <div id="timeline-hud" class="timeline-hud"></div>
+    </div>
+
+    <h2 id="distributed-otel">3. 2-Container @stage Topology &amp; OpenTelemetry Span Waterfall</h2>
+    <p>In distributed mode, Container 1 streams 256 KiB chunks with W3C <code>traceparent</code> headers over TCP to Container 2 (both capped at 14 MB). Click any span below to inspect its exact captured OTLP attributes.</p>
+    <div class="bench-panel">
+      <div id="otel-meta-header" class="otel-meta-header"></div>
+      <div id="chart-topology"></div>
+      <h3>Captured Distributed Span Waterfall (Unified trace_id)</h3>
+      <div id="otel-waterfall" class="wf-list"></div>
+      <div id="otel-detail" class="otel-detail"></div>
+    </div>
+    <p><a class="btn-primary" href="ide/index.html#example=jq_streaming">Run Streaming jq + OTel in Browser IDE →</a></p>
+    
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="README.html"><span class="dir">← Previous</span><span class="title">Quick Start &amp; Install</span></a><a class="next" href="PRPL-Syntax.html"><span class="dir">Next →</span><span class="title">Syntax Reference</span></a></nav>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#head-to-head">1. Head-to-Head Peak RSS &amp; Throughput</a></li><li class="lvl2"><a href="#watermark-timeline">2. Scrubbable Memory Watermark Timeline</a></li><li class="lvl2"><a href="#distributed-otel">3. 2-Container @stage Topology &amp; OTel Waterfall</a></li></ul></aside>
+  </div>
+  <script src="assets/site.js" defer></script>
+  <script src="assets/benchmarks.js" defer></script>
+</body>
+</html>

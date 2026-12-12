@@ -1,0 +1,5 @@
+[memory]
+backend = "slab"
+spill = "none"
+budget = "64MB"
+max_pause_ms = 5

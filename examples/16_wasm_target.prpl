@@ -1,0 +1,17 @@
+// 16: WebAssembly Target (`wasm32-wasip1` / `wasm32-unknown-unknown`)
+// Build: prpl build --target wasm32-wasip1 examples/16_wasm_target.prpl -o demo.wasm
+
+fn fib(n: int): int {
+    let mut a = 0
+    let mut b = 1
+    for _ in 0..n {
+        let next = a + b
+        a = b
+        b = next
+    }
+    return a
+}
+
+let f10 = fib(10)
+assert(f10 == 55, "fib(10) == 55")
+print("wasm_fib10={f10}")

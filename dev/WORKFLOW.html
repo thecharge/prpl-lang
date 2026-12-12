@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Local Development Workflow — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL v1.0 DOCS</a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">1 GB Benchmarks</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../examples/README.html">20 Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Local Development</span> / <strong>Local Development Workflow</strong></div>
+<h1 id="local-development-workflow">Local Development Workflow</h1>
+<p>PRPL uses trunk-based local development with strict automated git hooks.</p>
+<p>Every commit and push must leave the workspace clean.</p>
+<h2 id="1-daily-loop">1. Daily Loop</h2>
+<ol>
+<li>Pick one atomic task from the active OpenSpec change.</li>
+<li>Write unit, integration, and E2E tests alongside your code.</li>
+<li>Format Rust with <code>cargo fmt</code> and C11 with <code>clang-format</code>.</li>
+<li>Commit with a Conventional Commit message (<code>feat:</code>, <code>fix:</code>, <code>docs:</code>, <code>test:</code>, <code>chore:</code>).</li>
+<li>Push only after all local hooks pass cleanly.</li>
+</ol>
+<h2 id="2-what-each-hook-checks">2. What Each Hook Checks</h2>
+<ol>
+<li><code>commit-msg</code> checks Conventional Commit syntax and keeps subjects to 20 words or fewer.</li>
+<li><code>pre-commit</code> runs in under 30 seconds on staged files: format, clippy, Gitleaks, Vale, GBNF, licenses, and zero-junk checks.</li>
+<li><code>pre-push</code> runs unit, integration, and E2E suites, diff mutation checks, <code>README.md</code> drift checks, and auto-cleans temp caches.</li>
+</ol>
+<h2 id="3-deep-assurance-and-releases">3. Deep Assurance and Releases</h2>
+<ol>
+<li>Run <code>./scripts/verify_deep.sh</code> before finishing a milestone to run full mutation, fuzzing, and formal proofs.</li>
+<li>Run <code>./scripts/verify_release.sh</code> before cutting a release tag or publishing GitHub Pages.</li>
+<li>Run <code>./scripts/clean.sh --verify</code> to confirm zero temporary scripts or cache files remain.</li>
+</ol>
+<h2 id="4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</h2>
+<p>GitHub Actions stays disabled under issue-only governance.</p>
+<p>Publish the verified static portal from your local machine instead:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Preview locally first</span>
+<span class="tok-kw">./scripts/dev_pages.sh</span> <span class="tok-op">--port</span> 8081
+
+<span class="tok-com"># Dry-run the GitHub Pages bundle check</span>
+<span class="tok-kw">./scripts/publish_pages.sh</span> <span class="tok-op">--dry-run</span>
+
+<span class="tok-com"># Publish verified site/ (with .nojekyll) to the gh-pages branch</span>
+<span class="tok-kw">./scripts/publish_pages.sh</span></code></pre></div>
+      
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-daily-loop">1. Daily Loop</a></li><li class="lvl2"><a href="#2-what-each-hook-checks">2. What Each Hook Checks</a></li><li class="lvl2"><a href="#3-deep-assurance-and-releases">3. Deep Assurance and Releases</a></li><li class="lvl2"><a href="#4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

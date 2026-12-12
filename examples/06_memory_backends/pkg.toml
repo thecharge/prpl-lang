@@ -1,0 +1,14 @@
+[package]
+name = "memory_backends_demo"
+version = "1.0.0"
+level = 2
+license = "MIT"
+owner = "prpl-maintainers"
+description = "Demonstrates PRPL memory backend contracts and cluster.toml."
+
+[memory]
+preferred = "tree"
+supported = ["tree", "slab"]
+zero_storage_safe = true
+spill_policy = "forbid"
+isolation = "isolated_arena"

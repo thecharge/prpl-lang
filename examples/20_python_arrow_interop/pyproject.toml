@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "prpl-interop-demo"
+version = "1.0.0"
+description = "PRPL PyO3 and Arrow/Parquet zero-copy schema validation example"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.maturin]
+manifest-path = "../../crates/prpl-interop/Cargo.toml"
+features = ["python"]

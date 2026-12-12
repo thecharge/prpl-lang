@@ -1,0 +1,20 @@
+// 12: Formal Verification (`prove` blocks discharged by statically linked vendored Z3)
+// Run: prpl prove examples/12_prove_smt.prpl
+
+fn clamp_unit(x: int): int {
+    if x < 0 {
+        return 0
+    }
+    if x > 100 {
+        return 100
+    }
+    return x
+}
+
+prove "clamp_unit stays within [0, 100] for every 64-bit integer" {
+    let x: int = any()
+    let y = clamp_unit(x)
+    assert(y >= 0 && y <= 100, "clamped result is in bounds")
+}
+
+print("clamp_unit(150)={clamp_unit(150)} clamp_unit(-5)={clamp_unit(-5)}")
