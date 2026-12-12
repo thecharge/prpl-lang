@@ -1445,6 +1445,7 @@ def page_shell(
     ver_m = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M)
     prpl_ver = ver_m.group(1) if ver_m else "1.0.0-alpha.1"
 
+    canonical_url = f"https://prpl.sndv.xyz/{current_rel}"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1452,6 +1453,7 @@ def page_shell(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="{CSP_META}">
   <title>{html.escape(title)} — PRPL Docs</title>
+  <link rel="canonical" href="{html.escape(canonical_url, quote=True)}">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{prefix}assets/site.css">
 </head>
@@ -1833,6 +1835,40 @@ def build_site(out_dir: Path) -> None:
         src_d = ROOT / "web" / dname
         if src_d.is_dir():
             shutil.copytree(src_d, ide_dst / dname, dirs_exist_ok=True)
+
+    # 7. Custom domain & static-host config for https://prpl.sndv.xyz
+    #    (supports both Cloudflare Pages via _headers and GitHub Pages via CNAME)
+    (out_dir / "CNAME").write_text("prpl.sndv.xyz\n", encoding="utf-8")
+    (out_dir / "_headers").write_text(
+        "/*\n"
+        "  X-Content-Type-Options: nosniff\n"
+        "  X-Frame-Options: DENY\n"
+        "  Referrer-Policy: strict-origin-when-cross-origin\n"
+        "  Permissions-Policy: camera=(), microphone=(), geolocation=()\n"
+        "/ide/pkg/*.wasm\n"
+        "  Content-Type: application/wasm\n"
+        "  Cache-Control: public, max-age=31536000, immutable\n"
+        "/assets/*\n"
+        "  Cache-Control: public, max-age=3600\n",
+        encoding="utf-8",
+    )
+    (out_dir / "robots.txt").write_text(
+        "User-agent: *\nAllow: /\nSitemap: https://prpl.sndv.xyz/sitemap.xml\n",
+        encoding="utf-8",
+    )
+    sitemap_urls = []
+    for html_page in sorted(out_dir.rglob("*.html")):
+        if "vendor" in html_page.parts:
+            continue
+        rel_p = html_page.relative_to(out_dir).as_posix()
+        sitemap_urls.append(f"  <url><loc>https://prpl.sndv.xyz/{rel_p}</loc></url>")
+    (out_dir / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(sitemap_urls)
+        + "\n</urlset>\n",
+        encoding="utf-8",
+    )
 
 
 def check_links(site_dir: Path) -> list[str]:
