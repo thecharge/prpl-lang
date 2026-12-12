@@ -406,6 +406,7 @@ impl<'a> ValEmitter<'a> {
             })
             .collect();
         if defers.is_empty() {
+            let ulbl = self.fresh("wu");
             for stmt in stmts {
                 match stmt {
                     PirStmt::Return(opt) => {
@@ -419,11 +420,17 @@ impl<'a> ValEmitter<'a> {
                     }
                     other => self.emit_stmt(out, other, indent, in_fn),
                 }
+                let _ = writeln!(
+                    out,
+                    "#ifdef __wasm__\n{pad}if (g_prpl_in_fault) goto {ulbl};\n#endif"
+                );
             }
+            let _ = writeln!(out, "#ifdef __wasm__\n{ulbl}: (void)0;\n#endif");
             return;
         }
 
         let uf = self.fresh("uf");
+        let ulbl = self.fresh("wu");
         let _ = writeln!(out, "{pad}prpl_unwind_frame_t {uf};");
         let _ = writeln!(out, "{pad}memset(&{uf}, 0, sizeof({uf}));");
         let _ = writeln!(out, "{pad}{uf}.prev = g_prpl_unwind;");
@@ -454,8 +461,13 @@ impl<'a> ValEmitter<'a> {
                 }
                 other => self.emit_stmt(out, other, indent + 1, in_fn),
             }
+            let _ = writeln!(
+                out,
+                "#ifdef __wasm__\n{ip}if (g_prpl_in_fault) goto {ulbl};\n#endif"
+            );
         }
         let _ = writeln!(out, "{pad}}}");
+        let _ = writeln!(out, "#ifdef __wasm__\n{ulbl}: (void)0;\n#endif");
         let _ = writeln!(out, "{pad}g_prpl_unwind = {uf}.prev;");
         self.emit_defer_mask_unwind(out, &pad, &uf, &defers);
         let _ = writeln!(out, "{pad}if (g_prpl_in_fault) prpl_rethrow_fault();");
@@ -468,7 +480,10 @@ impl<'a> ValEmitter<'a> {
         uf: &str,
         defers: &[&PirExpr],
     ) {
+        let saved = self.fresh("df");
         let bitv = self.fresh("db");
+        let _ = writeln!(out, "{pad}bool {saved} = g_prpl_in_fault;");
+        let _ = writeln!(out, "{pad}g_prpl_in_fault = false;");
         let _ = writeln!(out, "{pad}for (int {bitv} = 63; {bitv} >= 0; --{bitv}) {{");
         let _ = writeln!(
             out,
@@ -487,7 +502,7 @@ impl<'a> ValEmitter<'a> {
         }
         let _ = writeln!(
             out,
-            "{pad}            default: break;\n{pad}        }}\n{pad}    }}\n{pad}}}"
+            "{pad}            default: break;\n{pad}        }}\n{pad}    }}\n{pad}}}\n{pad}g_prpl_in_fault = {saved};"
         );
     }
 
@@ -831,7 +846,10 @@ impl<'a> ValEmitter<'a> {
             out,
             "{pad}        g_prpl_in_fault = true; g_prpl_fault_code = {wcode}; memcpy(g_prpl_fault_msg, {wmsg}, sizeof(g_prpl_fault_msg)); g_prpl_fault_line = {wline};"
         );
-        let _ = writeln!(out, "{pad}        prpl_rethrow_fault();");
+        let _ = writeln!(
+            out,
+            "{pad}        prpl_rethrow_fault();\n{pad}        break;"
+        );
         let _ = writeln!(out, "{pad}    }}");
         let _ = writeln!(out, "{pad}}}");
     }
@@ -1859,7 +1877,7 @@ fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &str) {
         );
         let _ = writeln!(
             out,
-            "        _res = prpl_fn_raw_{cid}(_env, _argc, _argv);\n    }} else {{\n        g_prpl_in_fault = false;\n        _res = pv_err(\"Fault\", g_prpl_fault_msg);\n    }}\n    g_prpl_unwind = _iso.prev;\n    return _res;\n}}\n"
+            "        _res = prpl_fn_raw_{cid}(_env, _argc, _argv);\n    }}\n    if (g_prpl_in_fault) {{\n        g_prpl_in_fault = false;\n        _res = pv_err(\"Fault\", g_prpl_fault_msg);\n    }}\n    g_prpl_unwind = _iso.prev;\n    return _res;\n}}\n"
         );
     } else {
         let _ = writeln!(out, "    prpl_val_t _w = pv_fn(prpl_fn_raw_{cid}, NULL);");
@@ -1913,7 +1931,10 @@ fn emit_val_csv_loader(out: &mut String, schema: &RecordSchema) {
         "static prpl_val_t pv_load_csv_{name}(const char *path) {{"
     );
     out.push_str(
-        "    FILE *fp = fopen(path, \"r\");\n\
+        "#ifdef PRPL_WASM_NO_FS\n\
+         \x20   (void)path; return pv_err(\"ValidationError\", \"filesystem capability disabled\");\n\
+         #else\n\
+         \x20   FILE *fp = fopen(path, \"r\");\n\
          \x20   if (!fp) return pv_err(\"ValidationError\", \"cannot open csv\");\n\
          \x20   char buf[4096];\n\
          \x20   if (!fgets(buf, (int)sizeof(buf), fp)) { fclose(fp); return pv_err(\"ValidationError\", \"empty csv\"); }\n\
@@ -1944,7 +1965,7 @@ fn emit_val_csv_loader(out: &mut String, schema: &RecordSchema) {
     for (idx, f) in schema.fields.iter().enumerate() {
         emit_csv_field_assign(out, idx, f);
     }
-    out.push_str("        pv_list_push_mut(rows.as.list, rec);\n    }\n    fclose(fp);\n    return rows;\n}\n\n");
+    out.push_str("        pv_list_push_mut(rows.as.list, rec);\n    }\n    fclose(fp);\n    return rows;\n#endif\n}\n\n");
 }
 
 fn emit_csv_field_assign(out: &mut String, idx: usize, f: &prpl_check::FieldInfo) {

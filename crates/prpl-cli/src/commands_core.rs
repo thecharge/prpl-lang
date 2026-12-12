@@ -6,6 +6,7 @@ use prpl_backend_c11::{
     C11Backend, EmbeddedArch, build_rootless_container_bundle, compile_c11_to_binary,
     compile_embedded_object,
 };
+use prpl_backend_llvm::{WasiCapabilities, WasmTarget, compile_wasm_via_llvm};
 use prpl_check::{
     ClusterConfig, ast_metadata_to_json, check_compliance_and_security,
     check_compliance_and_security_at_level, check_level_gates, check_memory_boundaries,
@@ -49,7 +50,7 @@ pub(crate) fn parse_and_check(
     let file = path.display().to_string();
     let (src, prog) = read_and_parse(path)?;
     let checked = check_program(&prog, &file);
-    if !checked.diags.is_empty() {
+    if checked.diags.iter().any(|d| d.severity == Severity::Error) {
         return Err(checked.diags);
     }
     let pir = lower_program(&prog, &checked);
@@ -83,6 +84,7 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--registry"
                 | "--branch"
                 | "--profile"
+                | "--target"
                 | "--fail-stage"
                 | "--tier"
                 | "--min"
@@ -387,10 +389,11 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let emit_c = args.iter().any(|a| a == "--emit-c");
     let container = args.iter().any(|a| a == "--container");
     let profile = find_flag_value(args, "--profile");
+    let target = find_flag_value(args, "--target");
     let out_path = find_flag_value(args, "-o").map(PathBuf::from);
     let Some(file) = find_positional(args) else {
         eprintln!(
-            "Usage: prpl build <file.prpl> [-o <out>] [--emit-c|--profile embedded|--container]"
+            "Usage: prpl build <file.prpl> [-o <out>] [--emit-c|--target wasm32-wasip2|wasm32-unknown-unknown|--profile embedded|--container]"
         );
         return 3;
     };
@@ -402,6 +405,9 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
             return 3;
         }
     };
+    if let Some(triple) = target {
+        return build_wasm_target(&pir, path, triple, args, out_path);
+    }
     if profile == Some("embedded") {
         let obj = out_path.unwrap_or_else(|| path.with_extension("o"));
         return match compile_embedded_object(&pir, EmbeddedArch::ArmCortexM4, 4096, &obj) {
@@ -455,6 +461,50 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         return 3;
     }
     0
+}
+
+fn build_wasm_target(
+    pir: &prpl_pir::PirModule,
+    path: &Path,
+    triple: &str,
+    args: &[String],
+    out_path: Option<PathBuf>,
+) -> u8 {
+    let wasm_target = match triple {
+        "wasm32-wasip2" | "wasm32-wasi" => WasmTarget::WasiP2,
+        "wasm32-unknown-unknown" => WasmTarget::BrowserUnknown,
+        other => {
+            eprintln!(
+                "Unsupported --target `{other}`. Use wasm32-wasip2 or wasm32-unknown-unknown."
+            );
+            return 3;
+        }
+    };
+    let mut caps = WasiCapabilities::default();
+    if args.iter().any(|a| a == "--allow-fs") {
+        caps = caps.allow_fs();
+    }
+    if args.iter().any(|a| a == "--allow-net") {
+        caps = caps.allow_net();
+    }
+    let out_wasm = out_path.unwrap_or_else(|| path.with_extension("wasm"));
+    match compile_wasm_via_llvm(pir, wasm_target, caps, &out_wasm) {
+        Ok(rep) => {
+            println!(
+                "Built {} ({} bytes, memory={}, imports={}, sha256={})",
+                out_wasm.display(),
+                rep.wasm_bytes,
+                rep.memory_backend,
+                rep.imports.len(),
+                &rep.sha256[..12]
+            );
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            3
+        }
+    }
 }
 
 pub(crate) fn cmd_run(args: &[String]) -> u8 {

@@ -59,6 +59,11 @@ if [[ -x "$ROOT/scripts/verify_runtime_c11.sh" ]]; then
     "$ROOT/scripts/verify_runtime_c11.sh"
 fi
 
+echo "== Deep Gate: LLVM WebAssembly targets (wasmtime + Chromium Playwright) =="
+if [[ -x "$ROOT/scripts/verify_wasm_targets.sh" ]]; then
+    "$ROOT/scripts/verify_wasm_targets.sh"
+fi
+
 echo "== Deep Gate: prose checks =="
 python3 "$ROOT/scripts/check_prose.py" \
     SECURITY.md CONTRIBUTING.md GOVERNANCE.md CODE_OF_CONDUCT.md \

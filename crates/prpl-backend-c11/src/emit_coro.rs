@@ -91,7 +91,7 @@ fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_def
         let _ = writeln!(out, "        prpl_unwind_{fname}(f);");
         out.push_str("        f->hdr.done = 1;\n        prpl_rethrow_fault();\n        return false;\n    }\n");
     }
-    out.push_str("    for (;;) {\n    switch (f->hdr.state) {\n");
+    out.push_str("    for (;;) {\n#ifdef __wasm__\n    if (g_prpl_in_fault) break;\n#endif\n    switch (f->hdr.state) {\n");
 
     let mut next_state = 1u32;
     let mut defer_idx = 0usize;
@@ -116,7 +116,7 @@ fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_def
     };
     let _ = writeln!(
         out,
-        "        default:\n{pop}            prpl_unwind_{fname}(f);\n            f->hdr.done = 1;\n            return false;\n    }}\n    }}\n}}\n"
+        "        default:\n{pop}            prpl_unwind_{fname}(f);\n            f->hdr.done = 1;\n            return false;\n    }}\n    }}\n{pop}    prpl_unwind_{fname}(f);\n    f->hdr.done = 1;\n    if (g_prpl_in_fault) prpl_rethrow_fault();\n    return false;\n}}\n"
     );
 }
 

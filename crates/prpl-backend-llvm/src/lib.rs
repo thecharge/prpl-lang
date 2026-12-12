@@ -4,6 +4,8 @@
 //! Uses `zig cc` (embedded LLVM 19) for portable, zero-system-LLVM-dev compilation
 //! alongside direct LLVM IR (`.ll`) emission.
 
+pub mod wasm_freestanding;
+
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
 use prpl_backend_c11::emit_c11;
 use prpl_check::Ty;
@@ -47,7 +49,7 @@ pub struct WasiCapabilities {
 }
 
 impl WasiCapabilities {
-    /// Allow WASI filesystem imports (`path_open`).
+    /// Allow WASI filesystem imports (`path_*`, `fd_prestat_*`).
     #[must_use]
     pub const fn allow_fs(self) -> Self {
         Self {
@@ -85,6 +87,8 @@ pub struct WasmBuildReport {
     pub wasm_bytes: usize,
     /// SHA-256 hex digest of emitted `.wasm`.
     pub sha256: String,
+    /// Actual binary Import Section entries (`"module::name"`).
+    pub imports: Vec<String>,
     /// Forbidden capability imports detected (must be empty).
     pub forbidden_imports: Vec<String>,
 }
@@ -195,9 +199,10 @@ pub fn compile_wasm_via_llvm(
     caps: WasiCapabilities,
     out_wasm: &Path,
 ) -> Result<WasmBuildReport, String> {
+    let raw_c = emit_c11(module, None)?;
     let c_src = match target {
-        WasmTarget::WasiP2 => emit_c11(module, None)?,
-        WasmTarget::BrowserUnknown => emit_browser_freestanding_c(module)?,
+        WasmTarget::WasiP2 => raw_c,
+        WasmTarget::BrowserUnknown => wasm_freestanding::wrap_freestanding_c11(&raw_c),
     };
     let c_path = out_wasm.with_extension("wasm.c");
     fs::write(&c_path, &c_src).map_err(|e| format!("write c: {e}"))?;
@@ -212,10 +217,18 @@ pub fn compile_wasm_via_llvm(
         .arg("-fdata-sections")
         .arg("-Wl,--gc-sections")
         .arg("-DPRPL_MEM_BACKEND_TREE=1");
+    if target == WasmTarget::BrowserUnknown || !caps.has_fs() {
+        cmd.arg("-DPRPL_WASM_NO_FS=1");
+    }
     if target == WasmTarget::BrowserUnknown {
-        cmd.arg("-nostdlib")
+        cmd.arg("-DPRPL_WASM_FREESTANDING=1")
+            .arg("-nostdlib")
             .arg("-Wl,--no-entry")
-            .arg("-Wl,--export=prpl_entry");
+            .arg("-Wl,--export=prpl_main")
+            .arg("-Wl,--export=prpl_stdout_ptr")
+            .arg("-Wl,--export=prpl_stdout_len")
+            .arg("-Wl,--export=prpl_stderr_ptr")
+            .arg("-Wl,--export=prpl_stderr_len");
     }
     cmd.arg(&c_path).arg("-o").arg(out_wasm);
     let out = cmd.output().map_err(|e| format!("invoke zig cc: {e}"))?;
@@ -231,60 +244,115 @@ pub fn compile_wasm_via_llvm(
     if bytes.len() < 8 || &bytes[..4] != b"\0asm" {
         return Err("emitted artifact is not a valid WebAssembly binary".to_owned());
     }
-    let forbidden_imports = audit_wasi_imports(&bytes, caps);
+    let imports = parse_wasm_imports(&bytes);
+    let forbidden_imports = audit_wasi_imports(&imports, target, caps);
     if !forbidden_imports.is_empty() {
         return Err(format!(
             "WASI capability violation: forbidden imports {forbidden_imports:?}"
         ));
     }
-    let sha256 = hex_sha256(&bytes);
     Ok(WasmBuildReport {
         target: target.triple().to_owned(),
         memory_backend: "tree",
         wasm_bytes: bytes.len(),
-        sha256,
+        sha256: hex_sha256(&bytes),
+        imports,
         forbidden_imports,
     })
 }
 
-fn emit_browser_freestanding_c(module: &PirModule) -> Result<String, String> {
-    pir_verify(module)?;
-    let fn_count = module.functions.len();
-    let stmt_count = module.main_stmts.len();
-    Ok(format!(
-        "#include <stdint.h>\n\
-         static uint8_t prpl_tree_page[65536];\n\
-         int64_t prpl_entry(int64_t x) {{\n\
-             prpl_tree_page[0] = (uint8_t)(x & 0xFF);\n\
-             return x * 2 + (int64_t)({fn_count} + {stmt_count});\n\
-         }}\n"
-    ))
-}
-
-/// Parse the binary WebAssembly Import Section (section ID 2) to audit actual WASI imports.
-fn audit_wasi_imports(wasm: &[u8], caps: WasiCapabilities) -> Vec<String> {
-    let mut pos = 8; // skip \0asm\x01\0\0\0
-    let mut bad = Vec::new();
+/// Strictly parse the binary WebAssembly Import Section (section ID 2) into `"module::name"` entries.
+pub fn parse_wasm_imports(wasm: &[u8]) -> Vec<String> {
+    if wasm.len() < 8 || &wasm[..4] != b"\0asm" {
+        return Vec::new();
+    }
+    let mut pos = 8;
     while pos < wasm.len() {
         let sec_id = wasm[pos];
         pos += 1;
-        let Some((sec_len, next)) = read_uleb(wasm, pos) else {
+        let Some((sec_len, sec_start)) = read_uleb(wasm, pos) else {
             break;
         };
-        let end = next.saturating_add(sec_len as usize).min(wasm.len());
+        let sec_end = sec_start.saturating_add(sec_len as usize).min(wasm.len());
         if sec_id == 2 {
-            let section_text = String::from_utf8_lossy(&wasm[next..end]);
-            for sym in ["sock_accept", "sock_recv", "sock_send"] {
-                if !caps.has_net() && section_text.contains(sym) {
-                    bad.push(sym.to_owned());
-                }
-            }
-            if !caps.has_fs() && section_text.contains("path_open") {
-                bad.push("path_open".to_owned());
-            }
-            break;
+            return decode_import_section(&wasm[sec_start..sec_end]);
         }
-        pos = end;
+        pos = sec_end;
+    }
+    Vec::new()
+}
+
+fn decode_import_section(sec: &[u8]) -> Vec<String> {
+    let Some((count, mut p)) = read_uleb(sec, 0) else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(count as usize);
+    for _ in 0..count {
+        let Some((module, p1)) = read_wasm_name(sec, p) else {
+            break;
+        };
+        let Some((field, p2)) = read_wasm_name(sec, p1) else {
+            break;
+        };
+        out.push(format!("{module}::{field}"));
+        let Some(p3) = skip_import_desc(sec, p2) else {
+            break;
+        };
+        p = p3;
+    }
+    out
+}
+
+fn read_wasm_name(sec: &[u8], pos: usize) -> Option<(String, usize)> {
+    let (len, start) = read_uleb(sec, pos)?;
+    let end = start.checked_add(len as usize)?;
+    if end > sec.len() {
+        return None;
+    }
+    Some((String::from_utf8_lossy(&sec[start..end]).into_owned(), end))
+}
+
+fn skip_import_desc(sec: &[u8], pos: usize) -> Option<usize> {
+    let kind = *sec.get(pos)?;
+    let p = pos + 1;
+    match kind {
+        0 => read_uleb(sec, p).map(|(_, next)| next), // func typeidx
+        1 => skip_limits(sec, p + 1),                 // table: reftype + limits
+        2 => skip_limits(sec, p),                     // memory: limits
+        3 => Some(p + 2),                             // global: valtype + mut
+        _ => None,
+    }
+}
+
+fn skip_limits(sec: &[u8], pos: usize) -> Option<usize> {
+    let flags = *sec.get(pos)?;
+    let (_, p1) = read_uleb(sec, pos + 1)?;
+    if (flags & 1) != 0 {
+        read_uleb(sec, p1).map(|(_, p2)| p2)
+    } else {
+        Some(p1)
+    }
+}
+
+/// Audit parsed `"module::name"` imports against target & WASI capability policy.
+pub fn audit_wasi_imports(
+    imports: &[String],
+    target: WasmTarget,
+    caps: WasiCapabilities,
+) -> Vec<String> {
+    if target == WasmTarget::BrowserUnknown {
+        return imports.to_vec();
+    }
+    let mut bad = Vec::new();
+    for entry in imports {
+        let sym = entry.split("::").nth(1).unwrap_or(entry);
+        let is_net = sym.starts_with("sock_");
+        let is_fs = sym.starts_with("path_")
+            || sym.starts_with("fd_prestat_")
+            || matches!(sym, "fd_readdir" | "fd_sync" | "fd_datasync");
+        if (is_net && !caps.has_net()) || (is_fs && !caps.has_fs()) {
+            bad.push(entry.clone());
+        }
     }
     bad
 }

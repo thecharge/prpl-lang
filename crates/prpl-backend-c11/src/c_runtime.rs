@@ -6,10 +6,61 @@
 /// Self-contained strict ISO C11 runtime header for full PRPL values and built-ins.
 pub const PRPL_VAL_RUNTIME_PART1: &str = r#"
 /* ===== PRPL Pure-MIT ISO C11 Value Runtime (ASan/LSan/UBSan/TSan Clean) ===== */
+#if !defined(__wasm__)
 #include <setjmp.h>
+#define PRPL_TLS _Thread_local
+#else
+typedef int jmp_buf[1];
+#define setjmp(jb) ((void)(jb), 0)
+#define longjmp(jb, v) ((void)(jb), (void)(v))
+#define PRPL_TLS
+#endif
 #include <stddef.h>
 #include <stdarg.h>
 
+#ifdef PRPL_MEM_BACKEND_TREE
+#define PRPL_TREE_PAGE_BYTES 65536u
+typedef struct prpl_tree_pg {
+    struct prpl_tree_pg *next;
+    size_t cap;
+    size_t used;
+    uint8_t data[1];
+} prpl_tree_pg_t;
+
+static prpl_tree_pg_t *g_prpl_tree_head = NULL;
+static bool g_prpl_cleanup_registered = false;
+
+static void prpl_rt_cleanup(void) {
+    prpl_tree_pg_t *cur = g_prpl_tree_head;
+    g_prpl_tree_head = NULL;
+    while (cur) {
+        prpl_tree_pg_t *next = cur->next;
+        free(cur);
+        cur = next;
+    }
+}
+
+static void *prpl_rt_alloc(size_t n) {
+    if (!g_prpl_cleanup_registered) {
+        g_prpl_cleanup_registered = true;
+        atexit(prpl_rt_cleanup);
+    }
+    size_t need = (n > 0 ? n : 1);
+    need = (need + 7u) & ~(size_t)7u;
+    if (!g_prpl_tree_head || g_prpl_tree_head->used + need > g_prpl_tree_head->cap) {
+        size_t cap = need > PRPL_TREE_PAGE_BYTES ? need : PRPL_TREE_PAGE_BYTES;
+        prpl_tree_pg_t *pg = (prpl_tree_pg_t *)calloc(1, sizeof(prpl_tree_pg_t) + cap);
+        if (!pg) prpl_fault("F008", "out of memory", 0);
+        pg->cap = cap;
+        pg->used = 0;
+        pg->next = g_prpl_tree_head;
+        g_prpl_tree_head = pg;
+    }
+    void *ptr = g_prpl_tree_head->data + g_prpl_tree_head->used;
+    g_prpl_tree_head->used += need;
+    return ptr;
+}
+#else
 typedef struct prpl_alloc_node {
     void *ptr;
     struct prpl_alloc_node *next;
@@ -43,6 +94,7 @@ static void *prpl_rt_alloc(size_t n) {
     g_prpl_allocs = node;
     return p;
 }
+#endif
 
 static char *prpl_rt_strdup(const char *s) {
     size_t n = strlen(s);
@@ -95,14 +147,14 @@ typedef struct prpl_mem_budget {
     struct prpl_mem_budget *prev;
 } prpl_mem_budget_t;
 
-static _Thread_local prpl_unwind_frame_t *g_prpl_unwind = NULL;
-static _Thread_local prpl_mem_budget_t *g_prpl_mem = NULL;
-static _Thread_local int64_t g_prpl_global_budget = -1;
-static _Thread_local int64_t g_prpl_live_bytes = 0;
-static _Thread_local bool g_prpl_in_fault = false;
-static _Thread_local const char *g_prpl_fault_code = NULL;
-static _Thread_local char g_prpl_fault_msg[256];
-static _Thread_local int g_prpl_fault_line = 0;
+static PRPL_TLS prpl_unwind_frame_t *g_prpl_unwind = NULL;
+static PRPL_TLS prpl_mem_budget_t *g_prpl_mem = NULL;
+static PRPL_TLS int64_t g_prpl_global_budget = -1;
+static PRPL_TLS int64_t g_prpl_live_bytes = 0;
+static PRPL_TLS bool g_prpl_in_fault = false;
+static PRPL_TLS const char *g_prpl_fault_code = NULL;
+static PRPL_TLS char g_prpl_fault_msg[256];
+static PRPL_TLS int g_prpl_fault_line = 0;
 
 static void prpl_unwind_raise(const char *code, const char *msg, int line) {
     if (g_prpl_unwind) {
@@ -110,7 +162,11 @@ static void prpl_unwind_raise(const char *code, const char *msg, int line) {
         g_prpl_fault_code = code;
         snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "%s", msg ? msg : "");
         g_prpl_fault_line = line;
+#if !defined(__wasm__)
         longjmp(g_prpl_unwind->jb, 1);
+#else
+        return;
+#endif
     }
     fprintf(stderr, "%s: %s (line %d)\n", code, msg ? msg : "", line);
     exit(2);
@@ -119,7 +175,11 @@ static void prpl_unwind_raise(const char *code, const char *msg, int line) {
 static void prpl_rethrow_fault(void) {
     if (!g_prpl_in_fault) return;
     if (g_prpl_unwind) {
+#if !defined(__wasm__)
         longjmp(g_prpl_unwind->jb, 1);
+#else
+        return;
+#endif
     }
     fprintf(stderr, "%s: %s (line %d)\n", g_prpl_fault_code ? g_prpl_fault_code : "F001", g_prpl_fault_msg, g_prpl_fault_line);
     exit(2);
@@ -151,8 +211,12 @@ static void pv_mem_account(int64_t bytes) {
             g_prpl_fault_code = "MEM_FULL";
             snprintf(g_prpl_fault_msg, sizeof(g_prpl_fault_msg), "memory is full");
             g_prpl_fault_line = 0;
+#if !defined(__wasm__)
             if (g_prpl_unwind) longjmp(g_prpl_unwind->jb, 2);
             longjmp(b->jb, 2);
+#else
+            return;
+#endif
         }
     }
     for (prpl_mem_budget_t *b = g_prpl_mem; b != NULL; b = b->prev) {
@@ -507,6 +571,9 @@ static prpl_val_t pv_concat_parts(int n, const prpl_val_t *parts) {
 }
 
 static void pv_print_parts(int n, const prpl_val_t *parts) {
+#ifdef __wasm__
+    if (g_prpl_in_fault) return;
+#endif
     prpl_sbuf_t sb = { NULL, 0, 0 };
     for (int i = 0; i < n; ++i) pv_fmt_into(&sb, parts[i], false);
     printf("%s\n", sb.data ? sb.data : "");
@@ -971,6 +1038,10 @@ static prpl_val_t pv_builtin_matmul(int argc, const prpl_val_t *argv) {
 
 static prpl_val_t pv_builtin_read(int argc, const prpl_val_t *argv) {
     if (argc < 1) return pv_err("IoError", "missing file path");
+#ifdef PRPL_WASM_NO_FS
+    (void)argv;
+    return pv_err("IoError", "filesystem capability disabled in WASI");
+#else
     const char *path = pv_to_str(argv[0]);
     FILE *fp = fopen(path, "rb");
     if (!fp) return pv_err("IoError", "cannot read file");
@@ -983,6 +1054,7 @@ static prpl_val_t pv_builtin_read(int argc, const prpl_val_t *argv) {
     buf[got] = '\0';
     fclose(fp);
     return pv_text(buf);
+#endif
 }
 
 typedef enum {
@@ -1216,12 +1288,16 @@ static prpl_val_t pv_builtin(const char *name, int argc, const prpl_val_t *argv,
     if (strcmp(name, "matmul") == 0) return pv_builtin_matmul(argc, argv);
     if (strcmp(name, "read") == 0) return pv_builtin_read(argc, argv);
     if (strcmp(name, "write") == 0 && argc >= 2) {
+#ifdef PRPL_WASM_NO_FS
+        return pv_err("IoError", "filesystem capability disabled in WASI");
+#else
         FILE *fp = fopen(pv_to_str(argv[0]), "wb");
         if (!fp) return pv_err("IoError", "cannot write file");
         const char *s = pv_to_str(argv[1]);
         fwrite(s, 1, strlen(s), fp);
         fclose(fp);
         return pv_bool(true);
+#endif
     }
     if (strcmp(name, "env") == 0 && argc >= 1) {
         const char *ev = getenv(pv_to_str(argv[0]));

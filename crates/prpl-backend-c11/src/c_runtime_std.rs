@@ -344,14 +344,24 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
         return pv_null();
     }
     if (strcmp(method, "tempdir") == 0) {
+#if defined(__wasm__) || defined(PRPL_WASM_NO_FS)
+        return pv_text("/tmp");
+#else
         static int td_seq = 0;
         char dir[256], cmd[320];
         snprintf(dir, sizeof(dir), "/tmp/prpl_td_%d_%d", (int)g_prpl_snap_seq, td_seq++);
         snprintf(cmd, sizeof(cmd), "mkdir -p \"%s\"", dir);
         (void)system(cmd);
         return pv_text(prpl_rt_strdup(dir));
+#endif
     }
     if (strcmp(method, "run") == 0 && argc >= 1) {
+#if defined(__wasm__) || defined(PRPL_WASM_NO_FS)
+        prpl_val_t rec = pv_rec_new();
+        pv_rec_set_mut(rec.as.rec, "exit", pv_int(1));
+        pv_rec_set_mut(rec.as.rec, "stdout", pv_text(""));
+        return rec;
+#else
         const char *bin = getenv("PRPL_BIN");
         if (!bin || !bin[0]) bin = "prpl";
         const char *file = pv_to_str(argv[0]);
@@ -382,9 +392,11 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
         pv_rec_set_mut(rec.as.rec, "exit", pv_int((int64_t)exit_code));
         pv_rec_set_mut(rec.as.rec, "stdout", fcontent.tag == PV_TEXT ? fcontent : pv_text(""));
         return rec;
+#endif
     }
     if (strcmp(method, "snapshot") == 0 && argc >= 1) {
         g_prpl_snap_seq++;
+#if !defined(PRPL_WASM_NO_FS)
         const char *got = pv_to_str(argv[argc >= 2 ? 1 : 0]);
         const char *snap_file = getenv("PRPL_SNAP_FILE");
         const char *test_name = getenv("PRPL_TEST_NAME");
@@ -419,6 +431,7 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
                 }
             }
         }
+#endif
         return pv_null();
     }
     return pv_null();

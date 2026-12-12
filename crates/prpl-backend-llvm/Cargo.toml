@@ -14,6 +14,7 @@ prpl-pir = { workspace = true }
 sha2 = "0.10"
 
 [dev-dependencies]
+prpl-pkg = { workspace = true }
 prpl-syntax = { workspace = true }
 prpl-vm = { workspace = true }
 tempfile = "3"

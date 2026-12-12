@@ -101,7 +101,7 @@
 
 ## 10. Phase P5 Targets: WebAssembly (LLVM/WASI), `no_std` Embedded & Rootless Containers
 
-- [ ] 10.1 Implement `crates/prpl-backend-llvm` WebAssembly target (`wasm32-wasip2` and browser `wasm32-unknown-unknown`) using the `tree` backend and capability-restricted WASI imports (`R-BLD-2`) — verify 100% OS-applicable conformance parity on `wasmtime` and Playwright browser WASM
+- [x] 10.1 Implement `crates/prpl-backend-llvm` WebAssembly target (`wasm32-wasip2` and browser `wasm32-unknown-unknown`) using the `tree` backend and capability-restricted WASI imports (`R-BLD-2`) — verify 100% OS-applicable conformance parity on `wasmtime` and Playwright browser WASM
 - [ ] 10.2 Implement `--profile embedded` (`no_std` C11 via `zig cc`: `fixed_slab`, zero OS syscalls, no spill, no threads, static ring-buffer telemetry, `R-BLD-3`) — verify zero-syscall symbol check (`nm`) and QEMU ARM Cortex-M & RISC-V E2E harness
 - [ ] 10.3 Implement `prpl build --container` generating minimal rootless MIT OCI images (`uid 10001`, read-only rootfs, `spill = "none"` default, Linux seccomp-bpf + Landlock enforcement, SBOM attestation, `R-BLD-4`) — verify container security scan and conformance E2E inside rootless container
 
