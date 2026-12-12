@@ -79,6 +79,11 @@ if [[ -x "$ROOT/scripts/verify_tier2_simd.sh" ]]; then
     "$ROOT/scripts/verify_tier2_simd.sh"
 fi
 
+echo "== Deep Gate: PyO3 native Python bindings & Apache Arrow/Parquet E2E =="
+if [[ -x "$ROOT/scripts/verify_python_interop.sh" ]]; then
+    "$ROOT/scripts/verify_python_interop.sh"
+fi
+
 echo "== Deep Gate: prose checks =="
 python3 "$ROOT/scripts/check_prose.py" \
     SECURITY.md CONTRIBUTING.md GOVERNANCE.md CODE_OF_CONDUCT.md \

@@ -1,17 +1,24 @@
-//! E2E tests for `prpl-interop`: zero-copy Arrow schema validation & Python bridge (`Task 11.6`).
+//! E2E tests for `prpl-interop`: zero-copy Apache Arrow & Parquet schema validation
+//! and Python interop (`Task 11.6`, `S-TYP-25`, `R-TOOL-13`).
 
 use prpl_check::check_program;
-use prpl_interop::{ArrowColumn, ArrowRecordBatch, validate_arrow_batch_as_record};
+use prpl_interop::{
+    ArrowColumn, ArrowRecordBatch, to_apache_record_batch, validate_apache_record_batch,
+    validate_arrow_batch_as_record, validate_parquet_file_as_record, write_arrow_batch_to_parquet,
+};
 use prpl_syntax::parse;
 use std::collections::BTreeMap;
 use std::process::Command;
+use tempfile::tempdir;
 
 #[test]
-fn arrow_batch_validation_enforces_prpl_as_bounds_and_defaults() {
+fn arrow_and_parquet_zero_copy_validation_enforces_prpl_as_bounds_and_defaults() {
     let src = r#"
 type Person = {
     name: text(1, 50)
     age: int(0, 150)
+    score: float
+    active: bool
     city: text = "unknown"
 }
 let x = 1
@@ -23,21 +30,47 @@ let x = 1
     let mut cols = BTreeMap::new();
     cols.insert(
         "name".to_owned(),
-        ArrowColumn::Utf8(vec!["Ada".to_owned(), "Bo".to_owned()]),
+        ArrowColumn::Utf8(vec!["Ada".to_owned(), "Bo".to_owned(), "Lin".to_owned()]),
     );
-    cols.insert("age".to_owned(), ArrowColumn::Int64(vec![36, 12]));
+    cols.insert("age".to_owned(), ArrowColumn::Int64(vec![36, 12, 44]));
+    cols.insert(
+        "score".to_owned(),
+        ArrowColumn::Float64(vec![98.5, 81.0, 92.25]),
+    );
+    cols.insert(
+        "active".to_owned(),
+        ArrowColumn::Bool(vec![true, false, true]),
+    );
     let batch = ArrowRecordBatch { columns: cols };
 
+    // 1. Validate columnar descriptor
     let rep = validate_arrow_batch_as_record(schema, &batch).expect("valid arrow batch");
-    assert_eq!(rep.rows_validated, 2);
+    assert_eq!(rep.rows_validated, 3);
     assert_eq!(rep.defaulted_fields, vec!["city".to_owned()]);
 
-    // Out-of-range age rejected cleanly
+    // 2. Validate official zero-copy Apache Arrow RecordBatch
+    let apache_rb = to_apache_record_batch(&batch).expect("to apache rb");
+    let rb_rep = validate_apache_record_batch(schema, &apache_rb).expect("valid apache rb");
+    assert_eq!(rb_rep.rows_validated, 3);
+    assert_eq!(rb_rep.defaulted_fields, vec!["city".to_owned()]);
+
+    // 3. Round-trip to a real binary Apache Parquet file and validate zero-copy
+    let dir = tempdir().expect("tmp");
+    let pq_path = dir.path().join("people.parquet");
+    let written = write_arrow_batch_to_parquet(&batch, &pq_path).expect("write parquet");
+    assert_eq!(written, 3);
+    let pq_rep = validate_parquet_file_as_record(schema, &pq_path).expect("validate parquet");
+    assert_eq!(pq_rep.rows_validated, 3);
+    assert_eq!(pq_rep.defaulted_fields, vec!["city".to_owned()]);
+
+    // 4. Out-of-range Parquet value rejected with exact row/bound error
     let mut bad_cols = batch.columns.clone();
-    bad_cols.insert("age".to_owned(), ArrowColumn::Int64(vec![36, 999]));
-    let err = validate_arrow_batch_as_record(schema, &ArrowRecordBatch { columns: bad_cols })
-        .expect_err("age 999 must fail");
-    assert!(err.contains("999"));
+    bad_cols.insert("age".to_owned(), ArrowColumn::Int64(vec![36, 999, 44]));
+    let bad_pq = dir.path().join("bad_people.parquet");
+    write_arrow_batch_to_parquet(&ArrowRecordBatch { columns: bad_cols }, &bad_pq)
+        .expect("write bad parquet");
+    let err = validate_parquet_file_as_record(schema, &bad_pq).expect_err("age 999 must fail");
+    assert!(err.contains("999") && err.contains("row 1"), "{err}");
 }
 
 #[test]

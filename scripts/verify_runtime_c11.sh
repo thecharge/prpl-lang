@@ -31,15 +31,23 @@ if command -v docker >/dev/null 2>&1 && docker image inspect prpl-ci-toolchain:l
         set -euo pipefail
         CS="/workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_tree.c /workspace/runtime/c11/prpl_slab.c /workspace/runtime/c11/prpl_mem.c /workspace/runtime/c11/prpl_sched.c /workspace/runtime/c11/prpl_sandbox_linux.c /workspace/runtime/c11/prpl_otel.c /workspace/runtime/c11/test_runtime.c"
         clang-16 -std=c11 -O1 -g -fPIE -pie -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -Wall -Wextra -Werror -I /workspace/runtime/c11 $CS -lm -lpthread -o /tmp/test_rt_msan
-        for _try in 1 2 3 4 5; do
-            if /tmp/test_rt_msan 2>/tmp/msan.err; then
+        for _try in 1 2 3 4 5 6 7 8 9 10; do
+            set +e
+            /tmp/test_rt_msan 2>/tmp/msan.err
+            rc=$?
+            set -e
+            if [ "$rc" -eq 0 ]; then
                 cat /tmp/msan.err >&2
                 exit 0
             fi
-            if ! grep -q "out of application range" /tmp/msan.err; then
-                cat /tmp/msan.err >&2
-                exit 1
+            # Linux 6.6+ high-entropy ASLR occasionally collides with clang-16 MSan shadow mapping
+            # (either reporting "out of application range" or crashing at startup with empty stderr).
+            # Any real MSan diagnostic writes "MemorySanitizer:" to stderr and exits immediately.
+            if grep -q "out of application range" /tmp/msan.err || { [ "$rc" -eq 139 ] && [ ! -s /tmp/msan.err ]; }; then
+                continue
             fi
+            cat /tmp/msan.err >&2
+            exit "$rc"
         done
         cat /tmp/msan.err >&2
         exit 1

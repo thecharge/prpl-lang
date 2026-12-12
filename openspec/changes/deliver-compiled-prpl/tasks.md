@@ -112,7 +112,7 @@
 - [x] 11.3 Implement LLVM Tier-2 `-O3` + LTO + PGO + AVX-512/NEON/SVE SIMD vectorization (`R-BLD-5`) for array math and pure `cap` loops — verify bit-identical output vs. `prpl-vm` and `criterion` speedup budgets
 - [x] 11.4 Implement `crates/prpl-backend-cranelift` Tier-1 JIT with hot-function tier-up from `prpl-vm` and interactive `prpl repl` (`R-BLD-7`) — verify 100% conformance parity (`VM == Cranelift JIT`) and REPL E2E tests
 - [x] 11.5 Implement `crates/prpl-backend-gpu` lowering `@gpu fn` kernels to SPIR-V (`rspirv` + `spirv-val`) and PTX (LLVM NVPTX + `ptxas`) with pinned host-device buffers (`S-L3-5`, `S-L3-6`) — verify software Vulkan (Lavapipe) CI E2E matches `prpl-vm` numerically
-- [ ] 11.6 Implement `crates/prpl-interop` providing Python bindings (`pyo3`) and zero-copy Arrow/Parquet schema validation for `as` (`S-TYP-25`, `R-TOOL-13`) — verify Python notebook/pytest E2E reading and validating PRPL outputs
+- [x] 11.6 Implement `crates/prpl-interop` providing Python bindings (`pyo3`) and zero-copy Arrow/Parquet schema validation for `as` (`S-TYP-25`, `R-TOOL-13`) — verify Python notebook/pytest E2E reading and validating PRPL outputs
 
 ## 12. Phase P7 Distributed Cluster Runtime, Quint Verification & v1.0 Release
 
