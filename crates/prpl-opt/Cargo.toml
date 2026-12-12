@@ -15,6 +15,7 @@ prpl-syntax = { workspace = true }
 prpl-backend-c11 = { workspace = true }
 prpl-vm = { workspace = true }
 tempfile = "3"
+z3.workspace = true
 
 [lints]
 workspace = true

@@ -605,6 +605,7 @@ dependencies = [
  "prpl-syntax",
  "prpl-vm",
  "tempfile",
+ "z3",
 ]
 
 [[package]]

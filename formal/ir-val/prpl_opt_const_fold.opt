@@ -1,0 +1,58 @@
+; Alive2 v19.0 Translation Validation: prpl-opt constant folding, algebraic
+; identities, and dead-branch pruning preserving F002 signed overflow traps.
+
+Name: prpl_add_zero_value_and_f002
+  %ov = sadd_overflow i64 %x, 0
+  %val = extractvalue {i64, i1} %ov, 0
+  %trap = extractvalue {i64, i1} %ov, 1
+  %res = select i1 %trap, i64 -2, i64 %val
+=>
+  %res = %x
+
+Name: prpl_sub_zero_value_and_f002
+  %ov = ssub_overflow i64 %x, 0
+  %val = extractvalue {i64, i1} %ov, 0
+  %trap = extractvalue {i64, i1} %ov, 1
+  %res = select i1 %trap, i64 -2, i64 %val
+=>
+  %res = %x
+
+Name: prpl_mul_one_value_and_f002
+  %ov = smul_overflow i64 %x, 1
+  %val = extractvalue {i64, i1} %ov, 0
+  %trap = extractvalue {i64, i1} %ov, 1
+  %res = select i1 %trap, i64 -2, i64 %val
+=>
+  %res = %x
+
+Name: prpl_const_add_inbounds_folds_safely
+  %ov = sadd_overflow i64 20, 22
+  %val = extractvalue {i64, i1} %ov, 0
+  %trap = extractvalue {i64, i1} %ov, 1
+  %res = select i1 %trap, i64 -2, i64 %val
+=>
+  %res = 42
+
+Name: prpl_const_add_overflow_retains_f002
+  %ov = sadd_overflow i64 9223372036854775807, 1
+  %val = extractvalue {i64, i1} %ov, 0
+  %trap = extractvalue {i64, i1} %ov, 1
+  %res = select i1 %trap, i64 -2, i64 %val
+=>
+  %res = -2
+
+Name: prpl_dead_branch_true
+  %r = select i1 true, i64 %a, i64 %b
+=>
+  %r = %a
+
+Name: prpl_dead_branch_false
+  %r = select i1 false, i64 %a, i64 %b
+=>
+  %r = %b
+
+Name: prpl_double_not_bool
+  %n1 = xor i1 %b, true
+  %n2 = xor i1 %n1, true
+=>
+  %n2 = %b

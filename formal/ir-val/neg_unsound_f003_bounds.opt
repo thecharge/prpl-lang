@@ -1,0 +1,14 @@
+; Negative Alive2 v19.0 Witness: MUST FAIL verification!
+; Off-by-one precondition (%i <= %len instead of %i < %len) must NOT elide F003.
+
+Name: neg_unsound_drop_f003_off_by_one
+  %ok1 = icmp sge i64 %i, 0
+  %ok2 = icmp sle i64 %i, %len
+  %ok = and i1 %ok1, %ok2
+  assume(%ok)
+  %neg = icmp slt i64 %i, 0
+  %oob = icmp sge i64 %i, %len
+  %f003 = or i1 %neg, %oob
+  %res = select i1 %f003, i64 -3, i64 %elem
+=>
+  %res = %elem

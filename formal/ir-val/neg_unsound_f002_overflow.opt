@@ -1,0 +1,10 @@
+; Negative Alive2 v19.0 Witness: MUST FAIL verification!
+; Unsoundly replacing checked signed add (F002) with unchecked wrapping add.
+
+Name: neg_unsound_drop_f002_overflow
+  %ov = sadd_overflow i64 %a, %b
+  %val = extractvalue {i64, i1} %ov, 0
+  %trap = extractvalue {i64, i1} %ov, 1
+  %res = select i1 %trap, i64 -2, i64 %val
+=>
+  %res = add i64 %a, %b
