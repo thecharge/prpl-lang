@@ -66,7 +66,7 @@ fn print_help() {
          \n\
          Commands:\n\
          \x20 prpl run [--vm] <file.prpl>                Run natively (C11) or on Tier-0 VM\n\
-         \x20 prpl build <file.prpl> [-o <out>]          Build a standalone native binary\n\
+         \x20 prpl build <file.prpl> [-o <out>]          Build native, LLVM SIMD, WASM, embedded, or OCI\n\
          \x20 prpl check [--json] [--level N] <file>     Run static checks without executing code\n\
          \x20 prpl fix <file.prpl>                       Apply automated diagnostic patches\n\
          \x20 prpl fmt [--check] <file.prpl>             Format PRPL to canonical prpl.gbnf form\n\
@@ -84,6 +84,8 @@ fn print_help() {
          \x20 prpl learn [topic]                         Interactive PRPL quick lessons\n\
          \x20 prpl publish [--registry dir] [--branch b] Verify and publish package release\n\
          \x20 prpl lsp                                   Start stdio JSON-RPC Language Server\n\
+         \x20 prpl repl                                  Start interactive Tier-1 Cranelift JIT REPL\n\
+         \x20 prpl resume <checkpoint.json>              Resume a serialized PRPL checkpoint\n\
          \x20 prpl completions <bash|zsh|fish|powershell>\n\
          \x20 prpl help [--man]                          Show help or roff man(1) page"
     );
@@ -110,8 +112,8 @@ fn print_man_page() {
          .B check | fix | fmt | ast | sec | shake | test | prove | mutate | doc\n\
          Verify, format, prove, test, and document PRPL code.\n\
          .TP\n\
-         .B sig | learn | publish | lsp | lock | version | profile | completions\n\
-         Inspect package APIs, learn PRPL, publish packages, and run the LSP.\n\
+         .B sig | learn | publish | lsp | repl | resume | lock | version | profile | completions\n\
+         Inspect package APIs, learn PRPL, publish packages, run the LSP/REPL, and resume checkpoints.\n\
          .SH EXIT STATUS\n\
          0 success, 1 check/test failure, 2 runtime fault, 3 compile/usage error, 4 internal error."
     );

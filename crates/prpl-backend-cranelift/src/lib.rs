@@ -14,7 +14,7 @@ pub use clif_compiler::{
 };
 
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
-use prpl_check::check_program;
+use prpl_check::{check_program, check_soundness_passes};
 use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, lower_program, pir_verify};
 use prpl_syntax::ast::{AssignOp, BinOp, Program, UnaryOp};
 use prpl_syntax::parse;
@@ -450,7 +450,9 @@ impl ReplSession {
     fn eval_complete_snippet(&mut self, snippet: &str) -> Result<Option<String>, String> {
         let is_decl = snippet.starts_with("let ")
             || snippet.starts_with("fn ")
-            || snippet.starts_with("type ");
+            || snippet.starts_with("type ")
+            || snippet.starts_with("enum ")
+            || snippet.starts_with("use ");
         let probe = if is_decl || snippet.starts_with("print(") || snippet.starts_with("assert(") {
             format!("{}\n{snippet}\n", self.history.join("\n"))
         } else {
@@ -461,12 +463,13 @@ impl ReplSession {
             return Err(parsed.diags[0].to_string());
         }
         let checked = check_program(&parsed.program, "<repl>");
-        if checked
-            .diags
+        let mut all_diags = checked.diags.clone();
+        all_diags.extend(check_soundness_passes(&parsed.program, "<repl>"));
+        if let Some(err) = all_diags
             .iter()
-            .any(|d| d.severity == prpl_diag::Severity::Error)
+            .find(|d| d.severity == prpl_diag::Severity::Error)
         {
-            return Err(checked.diags[0].to_string());
+            return Err(err.to_string());
         }
         let pir = lower_program(&parsed.program, &checked);
         let jit =

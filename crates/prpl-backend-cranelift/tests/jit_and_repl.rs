@@ -249,6 +249,22 @@ fn interactive_repl_supports_multiline_tier_up_and_cli_pipe() {
             .contains("cleared")
     );
 
+    // Soundness checks (`E005`) and `use` declarations must work inside REPL.
+    let bad_err = repl
+        .eval_line("let bad: int = \"not_an_int\"")
+        .expect_err("REPL must enforce soundness E005 on let mismatch");
+    assert!(bad_err.contains("E005"), "expected E005, got {bad_err}");
+    assert_eq!(
+        repl.eval_line("use \"std/text\"")
+            .expect("use decl in repl"),
+        Some(String::new())
+    );
+    assert_eq!(
+        repl.eval_line("text.upper(\"prpl\")")
+            .expect("call std/text"),
+        Some("PRPL".to_owned())
+    );
+
     // Real `prpl repl` CLI E2E over stdin/stdout pipe
     let prpl_bin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/prpl");
     if prpl_bin.exists() {

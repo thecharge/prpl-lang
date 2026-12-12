@@ -52,12 +52,19 @@ pub(crate) fn parse_and_check(
 ) -> Result<(String, Program, PirModule), Vec<Diagnostic>> {
     let file = path.display().to_string();
     let (src, prog) = read_and_parse(path)?;
-    let checked = check_program(&prog, &file);
-    if checked.diags.iter().any(|d| d.severity == Severity::Error) {
-        return Err(checked.diags);
+    let work_dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let bundled = prpl_pkg::bundle_package_program(&prog, work_dir, Some(path));
+    let checked = check_program(&bundled, &file);
+    let mut diags = checked.diags.clone();
+    diags.extend(check_soundness_passes(&bundled, &file));
+    if diags.iter().any(|d| d.severity == Severity::Error) {
+        return Err(diags);
     }
-    let pir = lower_program(&prog, &checked);
-    Ok((src, prog, pir))
+    let pir = lower_program(&bundled, &checked);
+    Ok((src, bundled, pir))
 }
 
 pub(crate) fn print_diags(diags: &[Diagnostic], json: bool) {
@@ -402,7 +409,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let out_path = find_flag_value(args, "-o").map(PathBuf::from);
     let Some(file) = find_positional(args) else {
         eprintln!(
-            "Usage: prpl build <file.prpl> [-o <out>] [--emit-c|--target wasm32-wasip2|wasm32-unknown-unknown|--profile embedded|--container]"
+            "Usage: prpl build <file.prpl> [-o <out>] [--emit-c|--backend llvm [--simd avx512|neon|sve|auto]|--target wasm32-wasip2|wasm32-unknown-unknown|--profile embedded|--container]"
         );
         return 3;
     };
@@ -449,7 +456,14 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         }
     };
     if emit_c {
-        print!("{c_src}");
+        if let Some(out) = out_path {
+            if let Err(e) = std::fs::write(&out, &c_src) {
+                eprintln!("Cannot write {}: {e}", out.display());
+                return 3;
+            }
+        } else {
+            print!("{c_src}");
+        }
         return 0;
     }
     let bin = out_path.unwrap_or_else(|| path.with_extension(""));

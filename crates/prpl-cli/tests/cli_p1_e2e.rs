@@ -166,3 +166,64 @@ fn cli_p1_test_mutate_fuzz_version_lock_and_completions() {
         assert!(!comp.stdout.is_empty());
     }
 }
+
+#[test]
+fn cli_build_enforces_soundness_bundles_local_modules_and_help_lists_repl() {
+    let dir = tempfile::tempdir().unwrap();
+
+    // 1. `prpl build` must reject soundness E005 type mismatch
+    let bad_file = dir.path().join("bad_type.prpl");
+    fs::write(&bad_file, "let x: int = \"not_an_int\"\nprint(x)\n").unwrap();
+    let bad_out = Command::new(prpl_bin())
+        .args(["build", "--emit-c", bad_file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(bad_out.status.code(), Some(3));
+    assert!(
+        String::from_utf8_lossy(&bad_out.stderr).contains("E005"),
+        "stderr={}",
+        String::from_utf8_lossy(&bad_out.stderr)
+    );
+
+    // 2. `prpl build` must bundle local package modules referenced via `use ./helper`
+    fs::write(
+        dir.path().join("helper.prpl"),
+        "export fn add_ten(n: int): int {\n    return n + 10\n}\n",
+    )
+    .unwrap();
+    let main_file = dir.path().join("main.prpl");
+    fs::write(&main_file, "use \"./helper\"\nprint(helper.add_ten(32))\n").unwrap();
+    let c_out = dir.path().join("main.c");
+    let ok_out = Command::new(prpl_bin())
+        .args([
+            "build",
+            "--emit-c",
+            main_file.to_str().unwrap(),
+            "-o",
+            c_out.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        ok_out.status.code(),
+        Some(0),
+        "stderr={}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+    let emitted = fs::read_to_string(&c_out).unwrap();
+    assert!(emitted.contains("add_ten"), "emitted C missing bundled fn");
+
+    // 3. `prpl --help` and `prpl help --man` must list `repl` and `resume`
+    let help = Command::new(prpl_bin()).arg("--help").output().unwrap();
+    let help_s = String::from_utf8_lossy(&help.stdout);
+    assert!(help_s.contains("prpl repl"));
+    assert!(help_s.contains("prpl resume"));
+
+    let man = Command::new(prpl_bin())
+        .args(["help", "--man"])
+        .output()
+        .unwrap();
+    let man_s = String::from_utf8_lossy(&man.stdout);
+    assert!(man_s.contains("repl"));
+    assert!(man_s.contains("resume"));
+}

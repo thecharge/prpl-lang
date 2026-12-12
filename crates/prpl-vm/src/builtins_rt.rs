@@ -779,20 +779,8 @@ fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Option<Value>
         ("html", "escape") => Some(Value::Text(html::escape(&show_value(
             args.first().unwrap_or(&Value::Void),
         )))),
-        ("text", "trim") => Some(Value::Text(text::trim(&show_value(
-            args.first().unwrap_or(&Value::Void),
-        )))),
-        ("text", "split") => {
-            let s = show_value(args.first().unwrap_or(&Value::Void));
-            let d = show_value(args.get(1).unwrap_or(&Value::Void));
-            Some(Value::List(
-                text::split(&s, &d).into_iter().map(Value::Text).collect(),
-            ))
-        }
-        ("stats", "median") => {
-            let fs = extract_floats(args.first());
-            Some(stats::median(&fs).map_or(Value::Null, Value::Float))
-        }
+        ("text", f) => eval_std_text_call(f, args),
+        ("stats", f) => eval_std_stats_call(f, args),
         ("json", "parse") => {
             let raw = show_value(args.first().unwrap_or(&Value::Void));
             if json::parse_json(&raw).is_ok() {
@@ -808,6 +796,49 @@ fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Option<Value>
             format: "csv".to_owned(),
             raw: show_value(args.first().unwrap_or(&Value::Void)),
         }),
+        _ => None,
+    }
+}
+
+fn eval_std_text_call(func: &str, args: &[Value]) -> Option<Value> {
+    let first = show_value(args.first().unwrap_or(&Value::Void));
+    match func {
+        "trim" => Some(Value::Text(text::trim(&first))),
+        "upper" => Some(Value::Text(first.to_uppercase())),
+        "lower" => Some(Value::Text(first.to_lowercase())),
+        "replace" => {
+            let from = show_value(args.get(1).unwrap_or(&Value::Void));
+            let to = show_value(args.get(2).unwrap_or(&Value::Void));
+            Some(Value::Text(text::replace(&first, &from, &to)))
+        }
+        "join" => {
+            let items: Vec<String> = match args.first() {
+                Some(Value::List(xs)) => xs.iter().map(show_value).collect(),
+                _ => Vec::new(),
+            };
+            let sep = show_value(args.get(1).unwrap_or(&Value::Void));
+            Some(Value::Text(text::join(&items, &sep)))
+        }
+        "split" => {
+            let d = show_value(args.get(1).unwrap_or(&Value::Void));
+            Some(Value::List(
+                text::split(&first, &d)
+                    .into_iter()
+                    .map(Value::Text)
+                    .collect(),
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn eval_std_stats_call(func: &str, args: &[Value]) -> Option<Value> {
+    let fs = extract_floats(args.first());
+    match func {
+        "mean" => Some(stats::mean(&fs).map_or(Value::Null, Value::Float)),
+        "median" => Some(stats::median(&fs).map_or(Value::Null, Value::Float)),
+        "variance" => Some(stats::variance(&fs).map_or(Value::Null, Value::Float)),
+        "stddev" => Some(stats::stddev(&fs).map_or(Value::Null, Value::Float)),
         _ => None,
     }
 }
