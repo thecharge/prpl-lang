@@ -11,9 +11,11 @@ prpl-backend = { workspace = true }
 prpl-check = { workspace = true }
 prpl-pir = { workspace = true }
 prpl-syntax = { workspace = true }
+rspirv = "0.12"
 
 [dev-dependencies]
 prpl-vm = { workspace = true }
+tempfile = "3"
 
 [lints]
 workspace = true

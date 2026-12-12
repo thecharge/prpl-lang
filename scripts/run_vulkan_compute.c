@@ -1,0 +1,284 @@
+/* Real Vulkan 1.1+ Compute Shader Runner for Mesa Lavapipe (`Task 11.5`, `S-L3-5`).
+ * Loads a SPIR-V `.spv` compute shader emitted by `prpl-backend-gpu` (`rspirv`),
+ * binds pinned host-visible StorageBuffers (binding 0 = input i64[], binding 1 = output i64[]),
+ * dispatches on Mesa Lavapipe (`llvmpipe`), and prints exact int64 results to stdout.
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <vulkan/vulkan.h>
+
+#define VK_CHECK(call)                                                                             \
+    do {                                                                                           \
+        VkResult _r = (call);                                                                      \
+        if (_r != VK_SUCCESS) {                                                                    \
+            fprintf(stderr, "Vulkan error %d at %s:%d\n", (int)_r, __FILE__, __LINE__);            \
+            return 1;                                                                              \
+        }                                                                                          \
+    } while (0)
+
+static uint32_t find_mem_type(VkPhysicalDevice phys, uint32_t type_bits,
+                              VkMemoryPropertyFlags props) {
+    VkPhysicalDeviceMemoryProperties mp;
+    vkGetPhysicalDeviceMemoryProperties(phys, &mp);
+    for (uint32_t i = 0; i < mp.memoryTypeCount; ++i) {
+        if ((type_bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & props) == props) {
+            return i;
+        }
+    }
+    return UINT32_MAX;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 4) {
+        fprintf(stderr, "Usage: %s <shader.spv> <entry_name> <count>\n", argv[0]);
+        return 2;
+    }
+    const char *spv_path = argv[1];
+    const char *entry = argv[2];
+    uint32_t count = (uint32_t)strtoul(argv[3], NULL, 10);
+    if (count == 0 || count > 4096)
+        return 2;
+
+    FILE *fp = fopen(spv_path, "rb");
+    if (!fp) {
+        fprintf(stderr, "Cannot open %s\n", spv_path);
+        return 2;
+    }
+    fseek(fp, 0, SEEK_END);
+    long spv_sz = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    uint8_t *spv_code = (uint8_t *)malloc((size_t)spv_sz);
+    if (!spv_code || fread(spv_code, 1, (size_t)spv_sz, fp) != (size_t)spv_sz) {
+        fclose(fp);
+        free(spv_code);
+        return 2;
+    }
+    fclose(fp);
+
+    VkApplicationInfo app = {
+        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+        .pApplicationName = "prpl-lavapipe-verify",
+        .apiVersion = VK_API_VERSION_1_1,
+    };
+    VkInstanceCreateInfo ici = {
+        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+        .pApplicationInfo = &app,
+    };
+    VkInstance inst = VK_NULL_HANDLE;
+    VK_CHECK(vkCreateInstance(&ici, NULL, &inst));
+
+    uint32_t pdev_cnt = 0;
+    VK_CHECK(vkEnumeratePhysicalDevices(inst, &pdev_cnt, NULL));
+    if (pdev_cnt == 0) {
+        fprintf(stderr, "No Vulkan physical devices\n");
+        return 1;
+    }
+    VkPhysicalDevice *pdevs = (VkPhysicalDevice *)calloc(pdev_cnt, sizeof(VkPhysicalDevice));
+    VK_CHECK(vkEnumeratePhysicalDevices(inst, &pdev_cnt, pdevs));
+    VkPhysicalDevice phys = pdevs[0];
+    free(pdevs);
+
+    VkPhysicalDeviceProperties props;
+    vkGetPhysicalDeviceProperties(phys, &props);
+    fprintf(stderr, "Vulkan device: %s\n", props.deviceName);
+
+    uint32_t qf_cnt = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(phys, &qf_cnt, NULL);
+    VkQueueFamilyProperties *qfs = (VkQueueFamilyProperties *)calloc(qf_cnt, sizeof(*qfs));
+    vkGetPhysicalDeviceQueueFamilyProperties(phys, &qf_cnt, qfs);
+    uint32_t compute_qf = UINT32_MAX;
+    for (uint32_t i = 0; i < qf_cnt; ++i) {
+        if (qfs[i].queueFlags & VK_QUEUE_COMPUTE_BIT) {
+            compute_qf = i;
+            break;
+        }
+    }
+    free(qfs);
+    if (compute_qf == UINT32_MAX)
+        return 1;
+
+    float prio = 1.0f;
+    VkDeviceQueueCreateInfo qci = {
+        .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+        .queueFamilyIndex = compute_qf,
+        .queueCount = 1,
+        .pQueuePriorities = &prio,
+    };
+    VkPhysicalDeviceFeatures feats;
+    memset(&feats, 0, sizeof(feats));
+    feats.shaderInt64 = VK_TRUE;
+    VkDeviceCreateInfo dci = {
+        .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+        .queueCreateInfoCount = 1,
+        .pQueueCreateInfos = &qci,
+        .pEnabledFeatures = &feats,
+    };
+    VkDevice dev = VK_NULL_HANDLE;
+    VK_CHECK(vkCreateDevice(phys, &dci, NULL, &dev));
+    VkQueue queue = VK_NULL_HANDLE;
+    vkGetDeviceQueue(dev, compute_qf, 0, &queue);
+
+    VkDeviceSize buf_bytes = (VkDeviceSize)count * sizeof(int64_t);
+    VkBuffer bufs[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
+    VkDeviceMemory mems[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
+    for (int i = 0; i < 2; ++i) {
+        VkBufferCreateInfo bci = {
+            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+            .size = buf_bytes,
+            .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+            .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+        };
+        VK_CHECK(vkCreateBuffer(dev, &bci, NULL, &bufs[i]));
+        VkMemoryRequirements mr;
+        vkGetBufferMemoryRequirements(dev, bufs[i], &mr);
+        uint32_t mt = find_mem_type(phys, mr.memoryTypeBits,
+                                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        if (mt == UINT32_MAX)
+            return 1;
+        VkMemoryAllocateInfo mai = {
+            .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+            .allocationSize = mr.size,
+            .memoryTypeIndex = mt,
+        };
+        VK_CHECK(vkAllocateMemory(dev, &mai, NULL, &mems[i]));
+        VK_CHECK(vkBindBufferMemory(dev, bufs[i], mems[i], 0));
+    }
+
+    int64_t *in_ptr = NULL;
+    VK_CHECK(vkMapMemory(dev, mems[0], 0, buf_bytes, 0, (void **)&in_ptr));
+    for (uint32_t i = 0; i < count; ++i)
+        in_ptr[i] = (int64_t)(i + 1);
+    vkUnmapMemory(dev, mems[0]);
+
+    VkDescriptorSetLayoutBinding bindings[2] = {
+        {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL},
+        {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL},
+    };
+    VkDescriptorSetLayoutCreateInfo dslci = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+        .bindingCount = 2,
+        .pBindings = bindings,
+    };
+    VkDescriptorSetLayout dsl = VK_NULL_HANDLE;
+    VK_CHECK(vkCreateDescriptorSetLayout(dev, &dslci, NULL, &dsl));
+
+    VkPipelineLayoutCreateInfo plci = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = 1,
+        .pSetLayouts = &dsl,
+    };
+    VkPipelineLayout pipe_layout = VK_NULL_HANDLE;
+    VK_CHECK(vkCreatePipelineLayout(dev, &plci, NULL, &pipe_layout));
+
+    VkShaderModuleCreateInfo smci = {
+        .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
+        .codeSize = (size_t)spv_sz,
+        .pCode = (const uint32_t *)spv_code,
+    };
+    VkShaderModule shader = VK_NULL_HANDLE;
+    VK_CHECK(vkCreateShaderModule(dev, &smci, NULL, &shader));
+    free(spv_code);
+
+    VkComputePipelineCreateInfo cpci = {
+        .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+        .stage =
+            {
+                .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                .stage = VK_SHADER_STAGE_COMPUTE_BIT,
+                .module = shader,
+                .pName = entry,
+            },
+        .layout = pipe_layout,
+    };
+    VkPipeline pipe = VK_NULL_HANDLE;
+    VK_CHECK(vkCreateComputePipelines(dev, VK_NULL_HANDLE, 1, &cpci, NULL, &pipe));
+
+    VkDescriptorPoolSize dps = {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2};
+    VkDescriptorPoolCreateInfo dpci = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+        .maxSets = 1,
+        .poolSizeCount = 1,
+        .pPoolSizes = &dps,
+    };
+    VkDescriptorPool dpool = VK_NULL_HANDLE;
+    VK_CHECK(vkCreateDescriptorPool(dev, &dpci, NULL, &dpool));
+    VkDescriptorSetAllocateInfo dsai = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = dpool,
+        .descriptorSetCount = 1,
+        .pSetLayouts = &dsl,
+    };
+    VkDescriptorSet dset = VK_NULL_HANDLE;
+    VK_CHECK(vkAllocateDescriptorSets(dev, &dsai, &dset));
+
+    VkDescriptorBufferInfo dbi[2] = {{bufs[0], 0, buf_bytes}, {bufs[1], 0, buf_bytes}};
+    VkWriteDescriptorSet wds[2] = {
+        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+         .dstSet = dset,
+         .dstBinding = 0,
+         .descriptorCount = 1,
+         .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+         .pBufferInfo = &dbi[0]},
+        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+         .dstSet = dset,
+         .dstBinding = 1,
+         .descriptorCount = 1,
+         .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+         .pBufferInfo = &dbi[1]},
+    };
+    vkUpdateDescriptorSets(dev, 2, wds, 0, NULL);
+
+    VkCommandPoolCreateInfo cmdpci = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .queueFamilyIndex = compute_qf,
+    };
+    VkCommandPool cmdpool = VK_NULL_HANDLE;
+    VK_CHECK(vkCreateCommandPool(dev, &cmdpci, NULL, &cmdpool));
+    VkCommandBufferAllocateInfo cbai = {
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+        .commandPool = cmdpool,
+        .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+        .commandBufferCount = 1,
+    };
+    VkCommandBuffer cmd = VK_NULL_HANDLE;
+    VK_CHECK(vkAllocateCommandBuffers(dev, &cbai, &cmd));
+
+    VkCommandBufferBeginInfo cbbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    VK_CHECK(vkBeginCommandBuffer(cmd, &cbbi));
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe_layout, 0, 1, &dset, 0, NULL);
+    vkCmdDispatch(cmd, count, 1, 1);
+    VK_CHECK(vkEndCommandBuffer(cmd));
+
+    VkSubmitInfo si = {
+        .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .commandBufferCount = 1,
+        .pCommandBuffers = &cmd,
+    };
+    VK_CHECK(vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE));
+    VK_CHECK(vkQueueWaitIdle(queue));
+
+    int64_t *out_ptr = NULL;
+    VK_CHECK(vkMapMemory(dev, mems[1], 0, buf_bytes, 0, (void **)&out_ptr));
+    for (uint32_t i = 0; i < count; ++i) {
+        printf("%lld\n", (long long)out_ptr[i]);
+    }
+    vkUnmapMemory(dev, mems[1]);
+
+    vkDestroyCommandPool(dev, cmdpool, NULL);
+    vkDestroyDescriptorPool(dev, dpool, NULL);
+    vkDestroyPipeline(dev, pipe, NULL);
+    vkDestroyShaderModule(dev, shader, NULL);
+    vkDestroyPipelineLayout(dev, pipe_layout, NULL);
+    vkDestroyDescriptorSetLayout(dev, dsl, NULL);
+    for (int i = 0; i < 2; ++i) {
+        vkDestroyBuffer(dev, bufs[i], NULL);
+        vkFreeMemory(dev, mems[i], NULL);
+    }
+    vkDestroyDevice(dev, NULL);
+    vkDestroyInstance(inst, NULL);
+    return 0;
+}

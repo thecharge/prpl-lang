@@ -54,7 +54,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
     PATH="/opt/zig:/usr/local/bin:/usr/bin:/bin" \
-    VK_ICD_FILENAMES="/usr/share/vulkan/icd.d/lvp_icd.x86_64.json" \
+    VK_ICD_FILENAMES="/usr/share/vulkan/icd.d/lvp_icd.json" \
     PRPL_TOOLCHAIN_PINNED="zig=${ZIG_VERSION} z3=${Z3_VERSION} cvc5=${CVC5_VERSION} carcara=${CARCARA_REV} wasmtime=${WASMTIME_VERSION} mull=${MULL_VERSION} quint=${QUINT_VERSION}"
 
 # Base OS packages + sanitizers + CBMC + QEMU + Lavapipe + Mull (zero leftover apt caches)
@@ -102,8 +102,8 @@ COPY --from=carcara-builder /out/bin/carcara /usr/local/bin/carcara
 COPY --from=alive2-builder /out/bin/alive /usr/local/bin/alive
 COPY --from=alive2-builder /out/lib/ /usr/local/lib/
 
-# Install Clang-16 sanitizer runtimes (ASan/UBSan/TSan/MSan), refresh ldconfig, create UID 10001
-RUN apt-get update && apt-get install -y --no-install-recommends libclang-rt-16-dev \
+# Install Clang-16 sanitizer runtimes + SPIR-V validator + Vulkan dev headers, refresh ldconfig, create UID 10001
+RUN apt-get update && apt-get install -y --no-install-recommends libclang-rt-16-dev spirv-tools libvulkan-dev \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
     && /usr/sbin/ldconfig && /usr/sbin/useradd -m -u 10001 -s /bin/bash prpl
 USER 10001
