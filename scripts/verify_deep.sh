@@ -74,6 +74,11 @@ if [[ -x "$ROOT/scripts/verify_container_oci.sh" ]]; then
     "$ROOT/scripts/verify_container_oci.sh"
 fi
 
+echo "== Deep Gate: LLVM Tier-2 -O3 + LTO + PGO + SIMD (NEON QEMU + Criterion) =="
+if [[ -x "$ROOT/scripts/verify_tier2_simd.sh" ]]; then
+    "$ROOT/scripts/verify_tier2_simd.sh"
+fi
+
 echo "== Deep Gate: prose checks =="
 python3 "$ROOT/scripts/check_prose.py" \
     SECURITY.md CONTRIBUTING.md GOVERNANCE.md CODE_OF_CONDUCT.md \

@@ -93,6 +93,40 @@ pub struct WasmBuildReport {
     pub forbidden_imports: Vec<String>,
 }
 
+/// Target SIMD instruction-set profile for Tier-2 LLVM vectorization (`R-BLD-5`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SimdIsa {
+    /// Host architecture default vectorization.
+    #[default]
+    Auto,
+    /// x86-64 AVX-512 (`-target x86_64-linux-musl -mcpu=x86_64_v4 -mprefer-vector-width=512`).
+    Avx512,
+    /// ARM64 NEON (`-target aarch64-linux-musl`).
+    ArmNeon,
+    /// ARM64 SVE (`-target aarch64-linux-musl -mcpu=neoverse_v1`).
+    ArmSve,
+}
+
+impl SimdIsa {
+    fn compiler_flags(self) -> Vec<String> {
+        match self {
+            Self::Auto => Vec::new(),
+            Self::Avx512 => vec![
+                "-target".to_owned(),
+                "x86_64-linux-musl".to_owned(),
+                "-mcpu=x86_64_v4".to_owned(),
+                "-mprefer-vector-width=512".to_owned(),
+            ],
+            Self::ArmNeon => vec!["-target".to_owned(), "aarch64-linux-musl".to_owned()],
+            Self::ArmSve => vec![
+                "-target".to_owned(),
+                "aarch64-linux-musl".to_owned(),
+                "-mcpu=neoverse_v1".to_owned(),
+            ],
+        }
+    }
+}
+
 /// Configuration for Tier-2 LLVM `-O3` + LTO + PGO + SIMD builds (`Task 11.3`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LlvmOptConfig {
@@ -100,10 +134,14 @@ pub struct LlvmOptConfig {
     pub opt_level_3: bool,
     /// Enable link-time optimization (`-flto`).
     pub lto: bool,
-    /// Optional PGO profile data path (`-fprofile-use=<path>`).
+    /// Optional PGO instrumentation output path (`-fprofile-instr-generate=<path>`).
+    pub pgo_generate: Option<String>,
+    /// Optional PGO profile data path (`-fprofile-instr-use=<path>`).
     pub pgo_profile: Option<String>,
     /// Enable SIMD auto-vectorization (`-fvectorize -fslp-vectorize`).
     pub simd_vectorize: bool,
+    /// Target SIMD instruction set (`Auto`, `Avx512`, `ArmNeon`, `ArmSve`).
+    pub simd_isa: SimdIsa,
 }
 
 impl Default for LlvmOptConfig {
@@ -111,8 +149,10 @@ impl Default for LlvmOptConfig {
         Self {
             opt_level_3: true,
             lto: true,
+            pgo_generate: None,
             pgo_profile: None,
             simd_vectorize: true,
+            simd_isa: SimdIsa::Auto,
         }
     }
 }
@@ -372,22 +412,24 @@ fn read_uleb(bytes: &[u8], mut pos: usize) -> Option<(u32, usize)> {
     None
 }
 
-/// Compile a verified [`PirModule`] with Tier-2 LLVM `-O3` + LTO + PGO + SIMD (`Task 11.3`).
+/// Compile a verified [`PirModule`] with PIR optimization + Tier-2 LLVM
+/// `-O3` + LTO + PGO + AVX-512/NEON/SVE SIMD (`Task 11.3`, `R-BLD-5`).
 pub fn compile_native_o3_simd(
     module: &PirModule,
     out_bin: &Path,
     opts: &LlvmOptConfig,
 ) -> Result<NativeOptReport, String> {
-    let c_src = emit_c11(module, None)?;
+    let (opt_pir, _) = prpl_opt::optimize_pir(module)?;
+    let c_src = emit_c11(&opt_pir, None)?;
     let c_path = out_bin.with_extension("opt.c");
     fs::write(&c_path, &c_src).map_err(|e| format!("write opt c: {e}"))?;
 
     let mut flags = vec!["-std=c11".to_owned()];
-    if opts.opt_level_3 {
-        flags.push("-O3".to_owned());
-    } else {
-        flags.push("-O2".to_owned());
+    flags.extend(opts.simd_isa.compiler_flags());
+    if opts.simd_isa != SimdIsa::Auto {
+        flags.push("-static".to_owned());
     }
+    flags.push(if opts.opt_level_3 { "-O3" } else { "-O2" }.to_owned());
     if opts.lto {
         flags.push("-flto".to_owned());
     }
@@ -395,8 +437,11 @@ pub fn compile_native_o3_simd(
         flags.push("-fvectorize".to_owned());
         flags.push("-fslp-vectorize".to_owned());
     }
+    if let Some(pgo_gen) = &opts.pgo_generate {
+        flags.push(format!("-fprofile-instr-generate={pgo_gen}"));
+    }
     if let Some(pgo) = &opts.pgo_profile {
-        flags.push(format!("-fprofile-use={pgo}"));
+        flags.push(format!("-fprofile-instr-use={pgo}"));
     }
 
     let out = Command::new("zig")
@@ -405,6 +450,7 @@ pub fn compile_native_o3_simd(
         .arg(&c_path)
         .arg("-o")
         .arg(out_bin)
+        .arg("-lm")
         .output()
         .map_err(|e| format!("invoke zig cc -O3: {e}"))?;
     let _ = fs::remove_file(&c_path);
@@ -421,6 +467,47 @@ pub fn compile_native_o3_simd(
         sha256: hex_sha256(&bytes),
         flags,
     })
+}
+
+/// Emit vectorized assembly for a pure array-math C kernel targeting `isa`
+/// to verify AVX-512 / ARM NEON / ARM SVE instruction emission (`Task 11.3`).
+pub fn emit_simd_kernel_asm(isa: SimdIsa, tmp_dir: &Path) -> Result<String, String> {
+    let c_path = tmp_dir.join("prpl_simd_kernel.c");
+    let s_path = tmp_dir.join("prpl_simd_kernel.s");
+    fs::write(
+        &c_path,
+        "void prpl_vec_fma(int n, const double *restrict a, const double *restrict b, double *restrict out) {\n\
+         \x20   for (int i = 0; i < n; ++i) { out[i] = a[i] * 2.5 + b[i]; }\n\
+         }\n",
+    )
+    .map_err(|e| format!("write simd kernel: {e}"))?;
+
+    let mut flags = vec![
+        "-std=c11".to_owned(),
+        "-O3".to_owned(),
+        "-fvectorize".to_owned(),
+        "-fslp-vectorize".to_owned(),
+        "-S".to_owned(),
+    ];
+    flags.extend(isa.compiler_flags());
+    let out = Command::new("zig")
+        .arg("cc")
+        .args(&flags)
+        .arg(&c_path)
+        .arg("-o")
+        .arg(&s_path)
+        .output()
+        .map_err(|e| format!("emit simd asm: {e}"))?;
+    let _ = fs::remove_file(&c_path);
+    if !out.status.success() {
+        return Err(format!(
+            "SIMD asm emission failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    let asm = fs::read_to_string(&s_path).map_err(|e| format!("read asm: {e}"))?;
+    let _ = fs::remove_file(&s_path);
+    Ok(asm)
 }
 
 fn hex_sha256(bytes: &[u8]) -> String {

@@ -5,8 +5,8 @@
 
 use prpl_backend::BackendAdapter;
 use prpl_backend_llvm::{
-    LlvmBackend, LlvmOptConfig, WasiCapabilities, WasmTarget, audit_wasi_imports,
-    compile_native_o3_simd, compile_wasm_via_llvm, emit_llvm_ir,
+    LlvmBackend, LlvmOptConfig, SimdIsa, WasiCapabilities, WasmTarget, audit_wasi_imports,
+    compile_native_o3_simd, compile_wasm_via_llvm, emit_llvm_ir, emit_simd_kernel_asm,
 };
 use prpl_check::check_program;
 use prpl_pir::lower_program;
@@ -386,8 +386,8 @@ fn task_10_1_all_os_applicable_conformance_cases_match_vm_on_wasi_and_browser_wa
 fn llvm_tier2_o3_lto_simd_matches_vm_bit_for_bit() {
     let src = r#"
 let mut acc = 0
-for i in 1..1001 {
-    acc += i * 3
+for i in 1..20001 {
+    acc += i * 3 + 1
 }
 print("simd_acc={acc}")
 "#;
@@ -403,9 +403,50 @@ print("simd_acc={acc}")
     assert!(rep.flags.iter().any(|f| f == "-flto"));
     assert!(rep.flags.iter().any(|f| f == "-fvectorize"));
 
-    let run = Command::new(&bin_path).output().expect("exec tier2 bin");
-    assert!(run.status.success());
+    let t_vm = std::time::Instant::now();
     let vm_out = run_program(&parsed.program, &VmConfig::default());
+    let vm_us = t_vm.elapsed().as_micros().max(1);
+
+    let t_bin = std::time::Instant::now();
+    let run = Command::new(&bin_path).output().expect("exec tier2 bin");
+    let bin_us = t_bin.elapsed().as_micros().max(1);
+    assert!(run.status.success());
     assert_eq!(String::from_utf8_lossy(&run.stdout), vm_out.stdout);
-    assert_eq!(vm_out.stdout, "simd_acc=1501500\n");
+    assert_eq!(vm_out.stdout, "simd_acc=600050000\n");
+    assert!(
+        vm_us > bin_us,
+        "expected Tier-2 -O3 native binary ({bin_us} us) to beat Tier-0 VM ({vm_us} us)"
+    );
+
+    // Pure cap float reduction (`con_sum_determinism.prpl`) bit-identical under -O3 + LTO + SIMD
+    let cap_src = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/con_sum_determinism.prpl",
+    ))
+    .expect("read con_sum_determinism");
+    let cap_parsed = parse(&cap_src, "con_sum_determinism.prpl");
+    let cap_chk = check_program(&cap_parsed.program, "con_sum_determinism.prpl");
+    let cap_pir = lower_program(&cap_parsed.program, &cap_chk);
+    let cap_bin = dir.path().join("cap_simd_bin");
+    compile_native_o3_simd(&cap_pir, &cap_bin, &LlvmOptConfig::default()).expect("compile cap");
+    let cap_run = Command::new(&cap_bin).output().expect("exec cap");
+    let cap_vm = run_program(&cap_parsed.program, &VmConfig::default());
+    assert!(cap_run.status.success());
+    assert_eq!(String::from_utf8_lossy(&cap_run.stdout), cap_vm.stdout);
+
+    // Verify real AVX-512, ARM NEON, and ARM SVE vector instructions in emitted assembly
+    let avx_asm = emit_simd_kernel_asm(SimdIsa::Avx512, dir.path()).expect("avx512 asm");
+    assert!(
+        avx_asm.contains("zmm") || avx_asm.contains("vfmadd"),
+        "expected AVX-512 vector instructions"
+    );
+    let neon_asm = emit_simd_kernel_asm(SimdIsa::ArmNeon, dir.path()).expect("neon asm");
+    assert!(
+        neon_asm.contains(".2d") && neon_asm.contains("fmla"),
+        "expected ARM64 NEON vector instructions"
+    );
+    let sve_asm = emit_simd_kernel_asm(SimdIsa::ArmSve, dir.path()).expect("sve asm");
+    assert!(
+        sve_asm.contains("z0.d") && sve_asm.contains("ld1d"),
+        "expected ARM64 SVE vector instructions"
+    );
 }

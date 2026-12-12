@@ -6,7 +6,10 @@ use prpl_backend_c11::{
     C11Backend, EmbeddedArch, build_rootless_container_bundle, compile_c11_to_binary,
     compile_embedded_object,
 };
-use prpl_backend_llvm::{WasiCapabilities, WasmTarget, compile_wasm_via_llvm};
+use prpl_backend_llvm::{
+    LlvmOptConfig, SimdIsa, WasiCapabilities, WasmTarget, compile_native_o3_simd,
+    compile_wasm_via_llvm,
+};
 use prpl_check::{
     ClusterConfig, ast_metadata_to_json, check_compliance_and_security,
     check_compliance_and_security_at_level, check_level_gates, check_memory_boundaries,
@@ -86,6 +89,10 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--profile"
                 | "--arch"
                 | "--slab-bytes"
+                | "--backend"
+                | "--simd"
+                | "--pgo-use"
+                | "--pgo-generate"
                 | "--target"
                 | "--fail-stage"
                 | "--tier"
@@ -410,6 +417,9 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     if let Some(triple) = target {
         return build_wasm_target(&pir, path, triple, args, out_path);
     }
+    if find_flag_value(args, "--backend") == Some("llvm") {
+        return build_llvm_tier2(&pir, path, args, out_path);
+    }
     if profile == Some("embedded") {
         return build_embedded_profile(&pir, path, args, emit_c, out_path);
     }
@@ -448,6 +458,49 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         return 3;
     }
     0
+}
+
+fn build_llvm_tier2(
+    pir: &prpl_pir::PirModule,
+    path: &Path,
+    args: &[String],
+    out_path: Option<PathBuf>,
+) -> u8 {
+    let simd_isa = match find_flag_value(args, "--simd").unwrap_or("auto") {
+        "auto" => SimdIsa::Auto,
+        "avx512" => SimdIsa::Avx512,
+        "neon" => SimdIsa::ArmNeon,
+        "sve" => SimdIsa::ArmSve,
+        other => {
+            eprintln!("Unsupported --simd `{other}`. Use auto, avx512, neon, or sve.");
+            return 3;
+        }
+    };
+    let opts = LlvmOptConfig {
+        opt_level_3: true,
+        lto: !args.iter().any(|a| a == "--no-lto"),
+        pgo_generate: find_flag_value(args, "--pgo-generate").map(ToOwned::to_owned),
+        pgo_profile: find_flag_value(args, "--pgo-use").map(ToOwned::to_owned),
+        simd_vectorize: true,
+        simd_isa,
+    };
+    let bin = out_path.unwrap_or_else(|| path.with_extension(""));
+    match compile_native_o3_simd(pir, &bin, &opts) {
+        Ok(rep) => {
+            println!(
+                "Built Tier-2 LLVM binary {} ({} bytes, sha256={}, flags={})",
+                bin.display(),
+                rep.binary_bytes,
+                &rep.sha256[..12],
+                rep.flags.join(" ")
+            );
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            3
+        }
+    }
 }
 
 fn build_embedded_profile(
