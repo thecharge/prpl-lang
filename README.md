@@ -129,5 +129,5 @@ Verified native test: `native csv validation matches oracle` (fingerprint `5bee5
 
 ## About and License
 
-Radoslav Sandov created PRPL (`1.0.0-alpha.1`).
+Radoslav Sandov created PRPL (`1.0.0-alpha.1`) at [sndv.xyz](https://sndv.xyz).
 Source code and binaries ship under the [MIT License](LICENSE).

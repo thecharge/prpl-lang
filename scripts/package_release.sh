@@ -203,7 +203,7 @@ EOF
 cat > "$OUT_DIR/RELEASE_NOTES_v${VERSION}.md" <<EOF
 # PRPL v${VERSION} — Alpha Release Notes
 
-Radoslav Sandov created PRPL under the MIT license.
+Radoslav Sandov created PRPL (https://sndv.xyz) under the MIT license.
 PRPL reads like Python, compiles to native C11 and WASM, and runs with zero garbage collection.
 
 ## Release Artifacts

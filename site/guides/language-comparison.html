@@ -105,14 +105,14 @@
 <p>PRPL <code>v1.0.0-alpha.1</code> is an early alpha release. Review these real limits before production adoption.</p>
 <ul>
 <li><strong>Compiler runtime deps</strong>: User binaries are 100% static musl. <code>prpl</code> itself links <code>libstdc++</code> for Z3 and calls <code>zig cc</code> or <code>gcc</code>.</li>
-<li><strong>Public package index</strong>: Private Git, HTTPS registries, and workspaces work today. We plan a public <code>pkg.prpl.dev</code> index for beta.</li>
+<li><strong>Public package registry</strong>: Private Git, HTTPS registries, and workspaces work today. A public package registry is still in progress.</li>
 <li><strong>MCU vendor linking</strong>: <code>--mcu</code> outputs verified freestanding ARM and RISC-V <code>.o</code> files. Link them with vendor startup code (<code>pico-sdk</code>, <code>STM32Cube</code>, <code>ESP-IDF</code>).</li>
 <li><strong>GPU host dispatch</strong>: <code>--backend gpu</code> emits validated SPIR-V, PTX, and WGSL kernels. Vulkan, CUDA, and WebGPU host wrappers arrive in beta.</li>
 <li><strong>Step-through debugger</strong>: Full LSP hover, completion, diagnostics, and spell fixes ship today. DWARF and DAP step debugging arrive in beta.</li>
 <li><strong>Regex backreferences</strong>: <code>std/regex</code> uses a linear-time Thompson NFA. It omits PCRE backreferences (<code>\1</code>) and lookaround to prevent ReDoS.</li>
 </ul>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../PRPL-Syntax.html"><span class="dir">← Previous</span><span class="title">Syntax Reference</span></a><a class="next" href="../examples/README.html"><span class="dir">Next →</span><span class="title">Runnable Examples</span></a></nav>
-      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v1.0.0-alpha.1 by Radoslav Sandov · MIT License</footer>
+      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#end-to-end-capability-matrix">End-to-End Capability Matrix</a></li><li class="lvl2"><a href="#measured-benchmark-highlights-host-hardware">Measured Benchmark Highlights (Host Hardware)</a></li><li class="lvl2"><a href="#where-prpl-wins-today">Where PRPL Wins Today</a></li><li class="lvl2"><a href="#honest-alpha-gaps-what-still-needs-work">Honest Alpha Gaps (What Still Needs Work)</a></li></ul></aside>
   </div>

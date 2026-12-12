@@ -505,7 +505,9 @@ fn append_readme_guides_and_about(out: &mut String) {
     out.push_str("- STRIDE Threat Model: [docs/guidelines/THREAT_MODEL.md](docs/guidelines/THREAT_MODEL.md).\n");
     out.push_str("- Local Setup and Workflow: [docs/dev/LOCAL_SETUP.md](docs/dev/LOCAL_SETUP.md) and [docs/dev/WORKFLOW.md](docs/dev/WORKFLOW.md).\n\n");
     out.push_str("## About and License\n\n");
-    out.push_str("Radoslav Sandov created PRPL (`1.0.0-alpha.1`).\n");
+    out.push_str(
+        "Radoslav Sandov created PRPL (`1.0.0-alpha.1`) at [sndv.xyz](https://sndv.xyz).\n",
+    );
     out.push_str("Source code and binaries ship under the [MIT License](LICENSE).\n");
 }
 

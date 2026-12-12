@@ -200,7 +200,7 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
 pub fn render_help() -> String {
     let ver = env!("CARGO_PKG_VERSION");
     let mut out = format!(
-        "prpl {ver} — PRPL by Radoslav Sandov (MIT License)\n\
+        "prpl {ver} — PRPL by Radoslav Sandov (https://sndv.xyz, MIT License)\n\
          Compiled zero-GC systems language\n"
     );
     for (label, group) in [
@@ -246,7 +246,7 @@ pub fn render_man_page() -> String {
         ".SH EXIT STATUS\n\
          0 success, 1 check/test failure, 2 runtime fault, 3 compile/usage error, 4 internal error.\n\
          .SH AUTHOR\n\
-         PRPL by Radoslav Sandov.\n\
+         PRPL by Radoslav Sandov (https://sndv.xyz).\n\
          .SH COPYRIGHT\n\
          Copyright (c) 2026 Radoslav Sandov. Licensed under the MIT License.\n",
     );

@@ -1,7 +1,7 @@
 # Homebrew formula for PRPL v1.0.0-alpha.1 by Radoslav Sandov (MIT)
 class Prpl < Formula
   desc "PRPL by Radoslav Sandov — compiled zero-GC systems language toolchain"
-  homepage "https://github.com/thecharge/prpl-lang"
+  homepage "https://sndv.xyz"
   version "1.0.0-alpha.1"
   license "MIT"
 

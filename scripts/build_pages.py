@@ -912,7 +912,7 @@ def page_shell(
       {crumbs}
 {body_html}
       {pager_html}
-      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v{html.escape(prpl_ver)} by Radoslav Sandov · MIT License</footer>
+      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v{html.escape(prpl_ver)} by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
     </main>
     {toc_html}
   </div>

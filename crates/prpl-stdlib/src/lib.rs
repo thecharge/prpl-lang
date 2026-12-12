@@ -23,6 +23,6 @@ pub use effect_modules::{
 };
 pub use pure_modules::{
     Buf, BuildMeta, ByteBuf, OnceCell, OrderedMap, OrderedSet, PRPL_ABOUT, PRPL_AUTHOR,
-    PRPL_LICENSE, PRPL_VERSION, RingBuf, bits, csv, html, json, kv_row, stats, text,
+    PRPL_LICENSE, PRPL_VERSION, PRPL_WEBSITE, RingBuf, bits, csv, html, json, kv_row, stats, text,
 };
 pub use regex_engine::{Regex, contains_bytes};

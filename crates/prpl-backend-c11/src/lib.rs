@@ -161,7 +161,7 @@ pub(crate) fn emit_build_meta(out: &mut String, meta: &PirBuildMeta) {
     );
     let _ = writeln!(
         out,
-        "const char *const PRPL_META_ABOUT = \"PRPL by Radoslav Sandov — compiled zero-GC systems language\";"
+        "const char *const PRPL_META_ABOUT = \"PRPL by Radoslav Sandov (https://sndv.xyz) — compiled zero-GC systems language\";"
     );
     let _ = writeln!(out, "const char *const PRPL_META_LICENSE = \"MIT\";");
     let _ = writeln!(

@@ -30,6 +30,7 @@ version = "1.0.0-alpha.1"
 authors = ["Radoslav Sandov"]
 edition = "2024"
 license = "MIT"
+homepage = "https://sndv.xyz"
 repository = "https://github.com/thecharge/prpl-lang"
 rust-version = "1.88"
 

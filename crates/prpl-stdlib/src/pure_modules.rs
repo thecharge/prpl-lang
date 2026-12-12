@@ -536,8 +536,11 @@ impl<T> RingBuf<T> {
 pub const PRPL_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Canonical PRPL author attribution (`std/meta`).
 pub const PRPL_AUTHOR: &str = "Radoslav Sandov";
+/// Canonical PRPL website URL (`std/meta`).
+pub const PRPL_WEBSITE: &str = "https://sndv.xyz";
 /// Canonical PRPL about banner (`std/meta`).
-pub const PRPL_ABOUT: &str = "PRPL by Radoslav Sandov — compiled zero-GC systems language";
+pub const PRPL_ABOUT: &str =
+    "PRPL by Radoslav Sandov (https://sndv.xyz) — compiled zero-GC systems language";
 /// Canonical PRPL SPDX license (`std/meta`).
 pub const PRPL_LICENSE: &str = "MIT";
 

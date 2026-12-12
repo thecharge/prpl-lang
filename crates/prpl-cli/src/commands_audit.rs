@@ -18,6 +18,7 @@ pub(crate) fn cmd_about() -> u8 {
     println!("PRPL {}", prpl_stdlib::PRPL_VERSION);
     println!("{}", prpl_stdlib::PRPL_ABOUT);
     println!("Author: {}", prpl_stdlib::PRPL_AUTHOR);
+    println!("Website: {}", prpl_stdlib::PRPL_WEBSITE);
     println!("License: {}", prpl_stdlib::PRPL_LICENSE);
     println!("Repository: https://github.com/thecharge/prpl-lang");
     0

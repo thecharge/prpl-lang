@@ -2,9 +2,9 @@ PackageIdentifier: PRPL.Toolchain
 PackageVersion: 1.0.0-alpha.1
 PackageLocale: en-US
 PackageName: PRPL Toolchain
-PackageUrl: https://github.com/thecharge/prpl-lang
+PackageUrl: https://sndv.xyz
 Publisher: Radoslav Sandov
-PublisherUrl: https://github.com/thecharge/prpl-lang
+PublisherUrl: https://sndv.xyz
 License: MIT
 LicenseUrl: https://github.com/thecharge/prpl-lang/blob/main/LICENSE
 ShortDescription: PRPL by Radoslav Sandov — compiled zero-GC systems language toolchain

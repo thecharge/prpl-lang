@@ -39,11 +39,14 @@ tls_ca_env = "CORP_CA_BUNDLE"
 ssh_key_env = "CORP_SSH_KEY_PATH"
 
 [mirrors]
-"https://pkg.prpl.dev" = "https://mirror.corp.internal/prpl"
+"https://git.corp.internal/prpl" = "https://mirror.corp.internal/prpl"
 
 [licenses]
 allow = ["MIT", "Apache-2.0", "BSD-3-Clause"]
 ```
+
+Private Git repositories, self-hosted HTTPS registries, and local workspaces work today.
+A public package registry is still in progress.
 
 ## Safe Private Repository Auth & Zero-Secrets Rule
 

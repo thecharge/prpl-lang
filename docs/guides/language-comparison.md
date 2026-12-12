@@ -42,7 +42,7 @@ flowchart LR
 PRPL `v1.0.0-alpha.1` is an early alpha release. Review these real limits before production adoption.
 
 - **Compiler runtime deps**: User binaries are 100% static musl. `prpl` itself links `libstdc++` for Z3 and calls `zig cc` or `gcc`.
-- **Public package index**: Private Git, HTTPS registries, and workspaces work today. We plan a public `pkg.prpl.dev` index for beta.
+- **Public package registry**: Private Git, HTTPS registries, and workspaces work today. A public package registry is still in progress.
 - **MCU vendor linking**: `--mcu` outputs verified freestanding ARM and RISC-V `.o` files. Link them with vendor startup code (`pico-sdk`, `STM32Cube`, `ESP-IDF`).
 - **GPU host dispatch**: `--backend gpu` emits validated SPIR-V, PTX, and WGSL kernels. Vulkan, CUDA, and WebGPU host wrappers arrive in beta.
 - **Step-through debugger**: Full LSP hover, completion, diagnostics, and spell fixes ship today. DWARF and DAP step debugging arrive in beta.
