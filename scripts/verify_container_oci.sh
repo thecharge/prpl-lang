@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Task 10.3 verification gate:
+# 1. Builds real rootless MIT OCI images via `prpl build --container` + `docker build`
+# 2. Runs container security scan (FROM scratch, 1 layer, uid 10001, read-only rootfs,
+#    spill=none, Landlock+seccomp-bpf, CycloneDX SBOM SHA-256 attestation)
+# 3. Executes PRPL conformance cases inside live hardened rootless containers with 100% VM parity
+# 4. Runs negative sandbox E2E proving unauthorized filesystem writes are blocked inside container
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+PRPL_BIN="$ROOT_DIR/target/debug/prpl"
+if [[ ! -x "$PRPL_BIN" ]]; then
+  cargo build -q -p prpl-cli
+fi
+
+TMP_DIR="$(mktemp -d /tmp/prpl_oci_gate.XXXXXX)"
+IMAGES=()
+cleanup() {
+  for img in "${IMAGES[@]}"; do
+    docker rmi -f "$img" >/dev/null 2>&1 || true
+  done
+  rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+
+CASES=(
+  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/fn_basics.prpl"
+  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/fn_generic.prpl"
+  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/ctl_for_forms.prpl"
+  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/ctl_defer.prpl"
+  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/mem_limit.prpl"
+  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/con_sum_determinism.prpl"
+  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/queue_ring.prpl"
+  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/ctl_is.prpl"
+)
+
+PASSED=0
+for idx in "${!CASES[@]}"; do
+  rel="${CASES[$idx]}"
+  src="$ROOT_DIR/$rel"
+  name="$(basename "$rel" .prpl)"
+  bundle="$TMP_DIR/oci_${idx}_${name}"
+  img="prpl-oci-verify-$$-${idx}:test"
+  IMAGES+=("$img")
+
+  "$PRPL_BIN" build --container "$src" -o "$bundle" >/dev/null
+  docker build --load -q -t "$img" "$bundle" >/dev/null
+
+  # Security scan on the built OCI image + SBOM attestation (on first image and every image)
+  python3 - "$img" "$bundle" "$name" <<'PY'
+import hashlib, json, subprocess, sys
+from pathlib import Path
+
+img, bundle, name = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
+inspect = json.loads(subprocess.check_output(["docker", "image", "inspect", img], text=True))[0]
+cfg = inspect["Config"]
+assert cfg.get("User") == "10001:10001", f"expected uid 10001:10001, got {cfg.get('User')}"
+labels = cfg.get("Labels") or {}
+assert labels.get("org.opencontainers.image.licenses") == "MIT", labels
+assert labels.get("prpl.memory.spill") == "none", labels
+assert labels.get("prpl.security.sandbox") == "seccomp-bpf+landlock", labels
+layers = inspect.get("RootFS", {}).get("Layers", [])
+assert len(layers) == 1, f"expected minimal 1-layer FROM scratch image, got {len(layers)}"
+assert inspect.get("Size", 0) < 4 * 1024 * 1024, f"OCI image too large: {inspect.get('Size')}"
+
+sbom = json.loads((bundle / "sbom.cdx.json").read_text(encoding="utf-8"))
+assert sbom["bomFormat"] == "CycloneDX"
+bin_sha = hashlib.sha256((bundle / name).read_bytes()).hexdigest()
+assert sbom["metadata"]["component"]["hashes"][0]["content"] == bin_sha
+oci_cfg = json.loads((bundle / "oci-config.json").read_text(encoding="utf-8"))
+assert oci_cfg["process"]["user"] == {"uid": 10001, "gid": 10001}
+assert oci_cfg["root"]["readonly"] is True
+assert oci_cfg["process"]["noNewPrivileges"] is True
+assert oci_cfg["process"]["capabilities"]["effective"] == []
+PY
+
+  # Extract level from test header
+  level="2"
+  lvl_line="$(grep -m1 '^// level:' "$src" || true)"
+  if [[ -n "$lvl_line" ]]; then
+    level="${lvl_line#*:}"
+    level="${level// /}"
+  fi
+
+  set +e
+  vm_out="$("$PRPL_BIN" run --vm --level "$level" "$src" 2>/dev/null)"
+  vm_rc=$?
+  ct_out="$(docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges --user 10001:10001 --network=none "$img" 2>/dev/null)"
+  ct_rc=$?
+  set -e
+
+  if [[ ( "$vm_rc" -eq 0 && "$ct_rc" -ne 0 ) || ( "$vm_rc" -ne 0 && "$ct_rc" -eq 0 ) ]]; then
+    echo "FAIL: exit code mismatch on $rel (vm=$vm_rc container=$ct_rc)" >&2
+    exit 1
+  fi
+  if [[ "$ct_out" != "$vm_out" ]]; then
+    echo "FAIL: stdout mismatch inside rootless container on $rel" >&2
+    echo "  container: $ct_out" >&2
+    echo "  vm:        $vm_out" >&2
+    exit 1
+  fi
+  PASSED=$((PASSED + 1))
+done
+echo "PASS [1/2]: Container security scan + ${PASSED}/${#CASES[@]} conformance cases passed inside hardened FROM scratch OCI containers."
+
+# Negative sandbox test: attempt unauthorized file write inside container (even with /tmp writable tmpfs, Landlock blocks write!)
+cat > "$TMP_DIR/deny_write.prpl" <<'PRPL'
+let ok = write("/tmp/should_be_blocked.txt", "pwn") or false
+if ok {
+    print("UNEXPECTED_WRITE")
+} else {
+    print("BLOCKED_BY_SANDBOX")
+}
+PRPL
+neg_bundle="$TMP_DIR/oci_neg"
+neg_img="prpl-oci-verify-$$-neg:test"
+IMAGES+=("$neg_img")
+"$PRPL_BIN" build --container "$TMP_DIR/deny_write.prpl" -o "$neg_bundle" >/dev/null
+docker build --load -q -t "$neg_img" "$neg_bundle" >/dev/null
+neg_out="$(docker run --rm --read-only --tmpfs /tmp:rw --cap-drop=ALL --security-opt=no-new-privileges --user 10001:10001 --network=none "$neg_img")"
+if [[ "$neg_out" != "BLOCKED_BY_SANDBOX" ]]; then
+  echo "FAIL: Landlock sandbox did not block file write into writable /tmp! got: '$neg_out'" >&2
+  exit 1
+fi
+echo "PASS [2/2]: Negative security E2E confirmed embedded Landlock LSM blocked file write even on writable /tmp."
+echo "Task 10.3 rootless MIT OCI container gate passed."

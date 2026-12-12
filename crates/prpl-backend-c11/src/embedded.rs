@@ -460,7 +460,14 @@ pub fn emit_embedded_c11(module: &PirModule, slab_bytes: usize) -> Result<String
     pir_verify(module)?;
     let cap = slab_bytes.max(1024);
     let raw_c = emit_c11(module, None)?;
-    let renamed = raw_c
+    let stripped = if let Some(start) = raw_c.find("#if !defined(PRPL_WASM_FREESTANDING)")
+        && let Some(end_rel) = raw_c[start..].find("#endif")
+    {
+        format!("{}{}", &raw_c[..start], &raw_c[start + end_rel + 6..])
+    } else {
+        raw_c
+    };
+    let renamed = stripped
         .replace(
             "int main(int _c_argc, char **_c_argv) {",
             "static int prpl_emb_user_main(void) {\n    int _c_argc = 1; char *_c_argv_buf[2] = {\"prpl\", NULL}; char **_c_argv = _c_argv_buf;",

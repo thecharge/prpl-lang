@@ -30,8 +30,19 @@ if command -v docker >/dev/null 2>&1 && docker image inspect prpl-ci-toolchain:l
     docker run --rm -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 -v "$ROOT:/workspace:ro" prpl-ci-toolchain:local bash -c '
         set -euo pipefail
         CS="/workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_tree.c /workspace/runtime/c11/prpl_slab.c /workspace/runtime/c11/prpl_mem.c /workspace/runtime/c11/prpl_sched.c /workspace/runtime/c11/prpl_sandbox_linux.c /workspace/runtime/c11/prpl_otel.c /workspace/runtime/c11/test_runtime.c"
-        clang-16 -std=c11 -O1 -g -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -Wall -Wextra -Werror -I /workspace/runtime/c11 $CS -lm -lpthread -o /tmp/test_rt_msan
-        /tmp/test_rt_msan
+        clang-16 -std=c11 -O1 -g -fPIE -pie -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -Wall -Wextra -Werror -I /workspace/runtime/c11 $CS -lm -lpthread -o /tmp/test_rt_msan
+        for _try in 1 2 3 4 5; do
+            if /tmp/test_rt_msan 2>/tmp/msan.err; then
+                cat /tmp/msan.err >&2
+                exit 0
+            fi
+            if ! grep -q "out of application range" /tmp/msan.err; then
+                cat /tmp/msan.err >&2
+                exit 1
+            fi
+        done
+        cat /tmp/msan.err >&2
+        exit 1
     '
 
     echo "== P3 Gate [5/7]: ARM64 NEON cross-parity (qemu-aarch64) =="
