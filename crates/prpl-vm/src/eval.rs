@@ -42,6 +42,10 @@ pub struct VmConfig {
     pub sched_cores: usize,
     /// Emit NDJSON `OTel` function/program spans to `stderr` (`[telemetry] mode = "stream"`).
     pub telemetry_stream: bool,
+    /// OpenTelemetry export mode: `"off"`, `"file"`, or `"stream"`.
+    pub otel_mode: String,
+    /// Optional `OTel` JSONL output path when `otel_mode == "file"`.
+    pub otel_out: Option<PathBuf>,
     /// Optional CLI arguments passed to `fn main(args: text[])`.
     pub cli_args: Vec<String>,
     /// True when executing inside `prpl test`.
@@ -82,6 +86,8 @@ impl Default for VmConfig {
             sched_mode: "work_stealing".to_owned(),
             sched_cores: 2,
             telemetry_stream: false,
+            otel_mode: "off".to_owned(),
+            otel_out: None,
             cli_args: Vec::new(),
             test_mode: false,
             test_name: None,
@@ -95,6 +101,44 @@ impl Default for VmConfig {
             virtual_files: BTreeMap::new(),
             sandbox_fs: false,
         }
+    }
+}
+
+/// One captured OpenTelemetry span emitted by `prpl-vm` (`Task 16.3`).
+#[derive(Debug, Clone)]
+pub struct VmOtelSpan {
+    /// 128-bit W3C trace ID (32 lowercase hex chars).
+    pub trace_id: String,
+    /// 64-bit span ID (16 lowercase hex chars).
+    pub span_id: String,
+    /// 64-bit parent span ID (16 lowercase hex chars, or zeros for root).
+    pub parent_span_id: String,
+    /// Span display name (`@span("name")`, function name, or `"program"`).
+    pub name: String,
+    /// Wall-clock start timestamp in UNIX nanoseconds.
+    pub start_time_unix_nano: u64,
+    /// Wall-clock end timestamp in UNIX nanoseconds.
+    pub end_time_unix_nano: u64,
+    /// Monotonic duration in nanoseconds.
+    pub duration_ns: u64,
+    /// Peak VM live bytes at span exit.
+    pub rss_bytes: u64,
+}
+
+impl VmOtelSpan {
+    /// Format as an OTLP-compatible JSONL span line.
+    pub fn to_jsonl_line(&self) -> String {
+        format!(
+            "{{\"trace_id\":\"{}\",\"span_id\":\"{}\",\"parent_span_id\":\"{}\",\"name\":\"{}\",\"node_id\":\"vm\",\"transport\":\"local\",\"start_time_unix_nano\":{},\"end_time_unix_nano\":{},\"duration_ns\":{},\"attributes\":{{\"rss_bytes\":{}}}}}\n",
+            self.trace_id,
+            self.span_id,
+            self.parent_span_id,
+            self.name.replace('"', "\\\""),
+            self.start_time_unix_nano,
+            self.end_time_unix_nano,
+            self.duration_ns,
+            self.rss_bytes
+        )
     }
 }
 
@@ -117,12 +161,16 @@ pub struct VmOutcome {
     pub peak_bytes: u64,
     /// Per-function call count and total bytes allocated.
     pub fn_stats: BTreeMap<String, (usize, u64)>,
+    /// Per-function measured wall time in nanoseconds.
+    pub fn_timings_ns: BTreeMap<String, u64>,
     /// Per-imported-package bytes allocated.
     pub pkg_bytes: BTreeMap<String, u64>,
     /// Package `@memory("...")` hints discovered on imported modules.
     pub pkg_mem_hints: BTreeMap<String, String>,
     /// Number of telemetry spans executed (`program` + user functions).
     pub span_count: usize,
+    /// Captured OpenTelemetry spans (populated when `otel_mode != "off"` or `telemetry_stream`).
+    pub otel_spans: Vec<VmOtelSpan>,
     /// Executed statement lines inside `FnDecl` bodies `(file_basename, line)`.
     pub covered_lines: BTreeSet<(String, usize)>,
     /// Pending snapshot writes `(key -> value)` recorded during this test run.
@@ -175,9 +223,14 @@ pub(crate) struct Vm<'a> {
     pub(crate) live_bytes: u64,
     pub(crate) peak_bytes: u64,
     pub(crate) fn_stats: BTreeMap<String, (usize, u64)>,
+    pub(crate) fn_timings_ns: BTreeMap<String, u64>,
     pub(crate) pkg_bytes: BTreeMap<String, u64>,
     pub(crate) pkg_mem_hints: BTreeMap<String, String>,
     pub(crate) span_count: usize,
+    pub(crate) otel_trace_id: String,
+    pub(crate) otel_span_seq: u64,
+    pub(crate) otel_stack: Vec<String>,
+    pub(crate) otel_spans: Vec<VmOtelSpan>,
     pub(crate) rng_state: u64,
     pub(crate) http_mocks: BTreeMap<String, HttpMockEntry>,
     pub(crate) snap_count: usize,
@@ -208,6 +261,9 @@ pub fn run_program_with_globals(
     cfg: &VmConfig,
 ) -> (VmOutcome, BTreeMap<String, Value>) {
     let mut vm = Vm::new(cfg);
+    let root_span_id = vm.enter_vm_span("program");
+    let prog_start_mono = vm_mono_ns();
+    let prog_start_unix = vm_unix_ns();
     vm.register_decls(program);
     let base_dir = cfg.base_dir.clone();
     vm.load_package_context(program, &base_dir);
@@ -251,10 +307,8 @@ pub fn run_program_with_globals(
 
     vm.cleanup_temp_dirs();
     vm.span_count += 1;
-    if cfg.telemetry_stream {
-        vm.stderr
-            .push_str("{\"name\": \"program\", \"kind\": \"span\"}\n");
-    }
+    vm.exit_vm_span("program", &root_span_id, prog_start_mono, prog_start_unix);
+    vm.flush_otel_outputs();
     let globals = vm.scopes.first().cloned().unwrap_or_default();
     let outcome = VmOutcome {
         stdout: vm.stdout,
@@ -265,9 +319,11 @@ pub fn run_program_with_globals(
         probe: vm.probe,
         peak_bytes: vm.peak_bytes,
         fn_stats: vm.fn_stats,
+        fn_timings_ns: vm.fn_timings_ns,
         pkg_bytes: vm.pkg_bytes,
         pkg_mem_hints: vm.pkg_mem_hints,
         span_count: vm.span_count,
+        otel_spans: vm.otel_spans,
         covered_lines: vm.covered_lines,
         snapshot_writes: vm.snapshot_writes,
         written_files: vm.written_files,
@@ -304,9 +360,14 @@ impl<'a> Vm<'a> {
             live_bytes: 0,
             peak_bytes: 0,
             fn_stats: BTreeMap::new(),
+            fn_timings_ns: BTreeMap::new(),
             pkg_bytes: BTreeMap::new(),
             pkg_mem_hints: BTreeMap::new(),
             span_count: 0,
+            otel_trace_id: vm_make_trace_id(cfg),
+            otel_span_seq: 1,
+            otel_stack: Vec::new(),
+            otel_spans: Vec::new(),
             rng_state: cfg.seed.max(1) ^ 0x9E37_79B9_7F4A_7C15,
             http_mocks: BTreeMap::new(),
             snap_count: 0,
@@ -337,9 +398,11 @@ impl<'a> Vm<'a> {
             probe: self.probe.clone(),
             peak_bytes: self.peak_bytes,
             fn_stats: self.fn_stats.clone(),
+            fn_timings_ns: self.fn_timings_ns.clone(),
             pkg_bytes: self.pkg_bytes.clone(),
             pkg_mem_hints: self.pkg_mem_hints.clone(),
             span_count: self.span_count,
+            otel_spans: self.otel_spans.clone(),
             covered_lines: self.covered_lines.clone(),
             snapshot_writes: self.snapshot_writes.clone(),
             written_files: self.written_files.clone(),
@@ -357,12 +420,74 @@ impl<'a> Vm<'a> {
             probe: self.probe.clone(),
             peak_bytes: self.peak_bytes,
             fn_stats: self.fn_stats.clone(),
+            fn_timings_ns: self.fn_timings_ns.clone(),
             pkg_bytes: self.pkg_bytes.clone(),
             pkg_mem_hints: self.pkg_mem_hints.clone(),
             span_count: self.span_count,
+            otel_spans: self.otel_spans.clone(),
             covered_lines: self.covered_lines.clone(),
             snapshot_writes: self.snapshot_writes.clone(),
             written_files: self.written_files.clone(),
+        }
+    }
+
+    fn otel_enabled(&self) -> bool {
+        self.cfg.telemetry_stream || self.cfg.otel_mode != "off"
+    }
+
+    fn enter_vm_span(&mut self, _name: &str) -> String {
+        if !self.otel_enabled() {
+            return String::new();
+        }
+        let id = format!(
+            "{:016x}",
+            self.otel_span_seq.wrapping_mul(0x517c_c1b7_2722_0a95)
+        );
+        self.otel_span_seq += 1;
+        self.otel_stack.push(id.clone());
+        id
+    }
+
+    fn exit_vm_span(&mut self, name: &str, span_id: &str, start_mono: u64, start_unix: u64) {
+        if !self.otel_enabled() || span_id.is_empty() {
+            return;
+        }
+        let _ = self.otel_stack.pop();
+        let parent_span_id = self
+            .otel_stack
+            .last()
+            .cloned()
+            .unwrap_or_else(|| "0000000000000000".to_owned());
+        let end_mono = vm_mono_ns();
+        let end_unix = vm_unix_ns();
+        let sp = VmOtelSpan {
+            trace_id: self.otel_trace_id.clone(),
+            span_id: span_id.to_owned(),
+            parent_span_id,
+            name: name.to_owned(),
+            start_time_unix_nano: start_unix,
+            end_time_unix_nano: end_unix,
+            duration_ns: end_mono.saturating_sub(start_mono),
+            rss_bytes: self.peak_bytes,
+        };
+        if self.cfg.telemetry_stream || self.cfg.otel_mode == "stream" {
+            self.stderr.push_str(&sp.to_jsonl_line());
+        }
+        self.otel_spans.push(sp);
+    }
+
+    fn flush_otel_outputs(&self) {
+        if self.cfg.otel_mode == "file" && !self.otel_spans.is_empty() {
+            let path = self
+                .cfg
+                .otel_out
+                .clone()
+                .unwrap_or_else(|| PathBuf::from("spans.jsonl"));
+            let mut body = String::new();
+            for sp in &self.otel_spans {
+                body.push_str(&sp.to_jsonl_line());
+            }
+            let _ = std::fs::write(path, body);
         }
     }
 
@@ -2047,7 +2172,21 @@ impl<'a> Vm<'a> {
             self.bind_pattern(&param.pat, val);
         }
         self.in_fn_depth += 1;
+        let start_mono = vm_mono_ns();
+        let start_unix = vm_unix_ns();
+        let custom_span = fn_custom_span_name(fd);
+        let span_label = custom_span.as_deref().unwrap_or(fd.name.as_str());
+        let span_id = if custom_span.is_some() || self.otel_enabled() {
+            self.enter_vm_span(span_label)
+        } else {
+            String::new()
+        };
         let ctrl = self.exec_block(&fd.body);
+        let elapsed = vm_mono_ns().saturating_sub(start_mono);
+        *self.fn_timings_ns.entry(fd.name.clone()).or_insert(0) += elapsed;
+        if !span_id.is_empty() {
+            self.exit_vm_span(span_label, &span_id, start_mono, start_unix);
+        }
         self.in_fn_depth = self.in_fn_depth.saturating_sub(1);
         self.scopes.pop();
         if !is_gen {
@@ -2759,4 +2898,78 @@ fn is_any_call(expr: &Expr) -> bool {
         Expr::Call { callee, .. }
             if matches!(callee.as_ref(), Expr::Ident { name, .. } if name == "any")
     )
+}
+
+fn fn_custom_span_name(fd: &FnDecl) -> Option<String> {
+    fd.decorators.iter().find_map(|d| {
+        if d.name != "span" {
+            return None;
+        }
+        let sname = d
+            .args
+            .first()
+            .and_then(|e| {
+                if let Expr::Str { parts, .. } = e {
+                    let s: String = parts
+                        .iter()
+                        .filter_map(|p| match p {
+                            StrPart::Literal(t) => Some(t.as_str()),
+                            StrPart::Interp(_) => None,
+                        })
+                        .collect();
+                    Some(s)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_else(|| fd.name.clone());
+        Some(sname)
+    })
+}
+
+fn vm_mono_ns() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::sync::OnceLock;
+        use std::time::Instant;
+        static START: OnceLock<Instant> = OnceLock::new();
+        u64::try_from(START.get_or_init(Instant::now).elapsed().as_nanos()).unwrap_or(u64::MAX)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        0
+    }
+}
+
+fn vm_unix_ns() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()
+            .and_then(|d| u64::try_from(d.as_nanos()).ok())
+            .unwrap_or(0)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        0
+    }
+}
+
+fn vm_make_trace_id(cfg: &VmConfig) -> String {
+    let tp = cfg
+        .env_vars
+        .get("TRACEPARENT")
+        .cloned()
+        .or_else(|| std::env::var("TRACEPARENT").ok());
+    if let Some(hdr) = tp {
+        let parts: Vec<&str> = hdr.split('-').collect();
+        if parts.len() == 4 && parts[1].len() == 32 {
+            return parts[1].to_ascii_lowercase();
+        }
+    }
+    let hi = vm_unix_ns() ^ 0x9e37_79b9_7f4a_7c15;
+    let lo = cfg.seed.wrapping_mul(0x517c_c1b7_2722_0a95) ^ vm_mono_ns();
+    format!("{hi:016x}{lo:016x}")
 }

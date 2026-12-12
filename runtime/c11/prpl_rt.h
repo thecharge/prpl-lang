@@ -325,6 +325,31 @@ size_t prpl_otel_encode_otlp_batch(const prpl_otel_span_rec_t *recs, size_t coun
                                    size_t out_cap);
 size_t prpl_otel_flush_file(prpl_otel_ring_t *ring, const char *path);
 
+/* Rich W3C trace-context + OTLP JSON span record (Task 16.3). */
+typedef struct prpl_otel_rich_span_t {
+    uint64_t trace_hi;
+    uint64_t trace_lo;
+    uint64_t span_id;
+    uint64_t parent_span_id;
+    uint64_t start_mono_ns;
+    uint64_t end_mono_ns;
+    uint64_t start_unix_ns;
+    uint64_t end_unix_ns;
+    int64_t bytes_in;
+    int64_t matches;
+    int64_t rss_bytes;
+    int64_t rss_peak_bytes;
+    uint64_t arena_resets;
+    const char *name;
+    const char *node_id;
+    const char *transport;
+} prpl_otel_rich_span_t;
+
+/* Encode one rich span as a single OTLP-compatible JSON line (512 KiB streaming flush safe). */
+size_t prpl_otel_encode_otlp_json_line(const prpl_otel_rich_span_t *sp, char *out, size_t out_cap);
+bool prpl_otel_flush_otlp_json_file(const prpl_otel_rich_span_t *spans, size_t count,
+                                    const char *path, bool append);
+
 #ifdef __cplusplus
 }
 #endif

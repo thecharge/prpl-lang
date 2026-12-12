@@ -388,6 +388,7 @@ pub fn lower_to_ssa(module: &PirModule) -> SsaModule {
             is_isolated: false,
             is_gpu: false,
             stage_name: None,
+            span_name: None,
             decorators: Vec::new(),
             is_decorator: false,
             body: module.main_stmts.clone(),

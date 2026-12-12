@@ -12,7 +12,7 @@ pub mod sim;
 mod validate;
 pub mod value;
 
-pub use eval::{VmConfig, VmOutcome, run_program, run_program_with_globals};
+pub use eval::{VmConfig, VmOtelSpan, VmOutcome, run_program, run_program_with_globals};
 pub use indexmap::IndexMap;
 pub use sim::{
     ClusterSimulator, NodeError, RegionMeta, RegionStatus, SimulatedAllocator, SlabSlot,

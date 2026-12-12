@@ -29,6 +29,7 @@ pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> boo
             || f.mut_params.iter().any(|m| *m)
             || f.is_isolated
             || f.stage_name.is_some()
+            || f.span_name.is_some()
             || !f.decorators.is_empty()
             || f.name.contains('$')
             || has_defer_and_assert(&f.body)
@@ -217,7 +218,7 @@ impl<'a> ValEmitter<'a> {
         // Emit main()
         let mut main_buf = String::new();
         main_buf.push_str(
-            "int main(int _c_argc, char **_c_argv) {\n    (void)_c_argc; (void)_c_argv;\n    g_prpl_fault_hook = prpl_unwind_raise;\n    pv_init_global_budget();\n",
+            "int main(int _c_argc, char **_c_argv) {\n    (void)_c_argc; (void)_c_argv;\n    g_prpl_fault_hook = prpl_unwind_raise;\n    pv_init_global_budget();\n    prpl_otel_rt_init();\n    prpl_otel_span_t _root_span = prpl_otel_span_enter(\"program\");\n",
         );
         self.local_vars = vec![BTreeSet::new()];
         self.mut_ref_vars.clear();
@@ -246,7 +247,9 @@ impl<'a> ValEmitter<'a> {
                 );
             }
         }
-        main_buf.push_str("    return 0;\n}\n");
+        main_buf.push_str(
+            "    prpl_otel_span_exit(&_root_span);\n    prpl_otel_rt_flush();\n    return 0;\n}\n",
+        );
 
         if !self.errors.is_empty() {
             return Err(self.errors.join("; "));
@@ -287,12 +290,9 @@ impl<'a> ValEmitter<'a> {
             let is_ov = self.overloaded_bases.contains(base);
             let sig = fn_c_signature(f, is_ov);
             let _ = writeln!(head, "{sig};");
-            if !f.decorators.is_empty() || f.is_isolated {
+            if fn_needs_wrapper(f) {
                 let cid = c_fn_ident(&f.name);
-                let _ = writeln!(
-                    head,
-                    "static prpl_val_t prpl_fn_raw_{cid}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
-                );
+                let _ = writeln!(head, "{};", fn_raw_c_signature(f, &cid));
             }
         }
         head.push('\n');
@@ -336,11 +336,9 @@ impl<'a> ValEmitter<'a> {
         let base = f.name.split('$').next().unwrap_or(&f.name);
         let is_ov = self.overloaded_bases.contains(base);
         let cid = c_fn_ident(&f.name);
-        let needs_wrapper = !f.decorators.is_empty() || f.is_isolated;
+        let needs_wrapper = fn_needs_wrapper(f);
         let sig = if needs_wrapper {
-            format!(
-                "static prpl_val_t prpl_fn_raw_{cid}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
-            )
+            fn_raw_c_signature(f, &cid)
         } else {
             fn_c_signature(f, is_ov)
         };
@@ -2146,25 +2144,103 @@ fn body_retains_loop_alloc(module: &PirModule, stmts: &[PirStmt]) -> bool {
     })
 }
 
+fn fn_needs_wrapper(f: &PirFn) -> bool {
+    !f.decorators.is_empty() || f.is_isolated || f.span_name.is_some()
+}
+
+fn fn_raw_c_signature(f: &PirFn, cid: &str) -> String {
+    if f.mut_params.iter().any(|m| *m) {
+        let params = f
+            .params
+            .iter()
+            .zip(f.mut_params.iter())
+            .map(|((n, _), is_m)| {
+                if *is_m {
+                    format!("prpl_val_t *prpl_p_{n}")
+                } else {
+                    format!("prpl_val_t prpl_v_{n}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("static prpl_val_t prpl_fn_raw_{cid}({params})")
+    } else {
+        format!(
+            "static prpl_val_t prpl_fn_raw_{cid}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv)"
+        )
+    }
+}
+
 fn emit_fn_wrapper(out: &mut String, f: &PirFn, is_ov: bool, cid: &str) {
     let pub_sig = fn_c_signature(f, is_ov);
     let _ = writeln!(out, "{pub_sig} {{");
-    out.push_str("    (void)_env;\n");
+    let has_mut = f.mut_params.iter().any(|m| *m);
+    if !has_mut {
+        out.push_str("    (void)_env;\n");
+    }
+    if let Some(sname) = &f.span_name {
+        let _ = writeln!(
+            out,
+            "    prpl_otel_span_t _osp = prpl_otel_span_enter(\"{}\");",
+            escape_c_str(sname)
+        );
+    }
+    if has_mut {
+        let pass: Vec<String> = f
+            .params
+            .iter()
+            .zip(f.mut_params.iter())
+            .map(|((n, _), is_m)| {
+                if *is_m {
+                    format!("prpl_p_{n}")
+                } else {
+                    format!("prpl_v_{n}")
+                }
+            })
+            .collect();
+        let _ = writeln!(
+            out,
+            "    prpl_val_t _res = prpl_fn_raw_{cid}({});",
+            pass.join(", ")
+        );
+        if f.span_name.is_some() {
+            out.push_str("    prpl_otel_span_exit(&_osp);\n");
+        }
+        out.push_str("    return _res;\n}\n\n");
+        return;
+    }
     if f.is_isolated {
         out.push_str(
             "    prpl_val_t _res = pv_null();\n    prpl_unwind_frame_t _iso;\n    memset(&_iso, 0, sizeof(_iso));\n    _iso.prev = g_prpl_unwind;\n    g_prpl_unwind = &_iso;\n    if (setjmp(_iso.jb) == 0) {\n",
         );
         let _ = writeln!(
             out,
-            "        _res = prpl_fn_raw_{cid}(_env, _argc, _argv);\n    }}\n    if (g_prpl_in_fault) {{\n        g_prpl_in_fault = false;\n        _res = pv_err(\"Fault\", g_prpl_fault_msg);\n    }}\n    g_prpl_unwind = _iso.prev;\n    return _res;\n}}\n"
+            "        _res = prpl_fn_raw_{cid}(_env, _argc, _argv);\n    }}\n    if (g_prpl_in_fault) {{\n        g_prpl_in_fault = false;\n        _res = pv_err(\"Fault\", g_prpl_fault_msg);\n    }}\n    g_prpl_unwind = _iso.prev;"
         );
-    } else {
+        if f.span_name.is_some() {
+            out.push_str("    prpl_otel_span_exit(&_osp);\n");
+        }
+        out.push_str("    return _res;\n}\n\n");
+    } else if !f.decorators.is_empty() {
         let _ = writeln!(out, "    prpl_val_t _w = pv_fn(prpl_fn_raw_{cid}, NULL);");
         for dec in f.decorators.iter().rev() {
             let dcid = c_fn_ident(dec);
             let _ = writeln!(out, "    _w = prpl_fn_{dcid}(NULL, 1, &_w);");
         }
-        out.push_str("    return pv_call_val(_w, _argc, _argv);\n}\n\n");
+        out.push_str("    prpl_val_t _res = pv_call_val(_w, _argc, _argv);\n");
+        if f.span_name.is_some() {
+            out.push_str("    prpl_otel_span_exit(&_osp);\n");
+        }
+        out.push_str("    return _res;\n}\n\n");
+    } else {
+        let _ = writeln!(
+            out,
+            "    prpl_val_t _res = prpl_fn_raw_{cid}(_env, _argc, _argv);"
+        );
+        if f.span_name.is_some() {
+            out.push_str("    prpl_otel_span_exit(&_osp);\n");
+        }
+        out.push_str("    return _res;\n}\n\n");
     }
 }
 

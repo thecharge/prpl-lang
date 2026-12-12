@@ -811,11 +811,193 @@ static prpl_val_t pv_std_mem(const char *method, int argc, const prpl_val_t *arg
     return pv_null();
 }
 
+/* ===== End-to-End OpenTelemetry Runtime (0 ns when mode=off, W3C traceparent, 512 KiB flush) ===== */
+#define PRPL_OTEL_RT_OFF 0
+#define PRPL_OTEL_RT_FILE 1
+#define PRPL_OTEL_RT_STREAM 2
+#define PRPL_OTEL_FLUSH_BUF_BYTES 524288u
+
+typedef struct {
+    const char *name;
+    uint64_t span_id;
+    uint64_t parent_span_id;
+    uint64_t start_mono_ns;
+    uint64_t start_unix_ns;
+    int64_t bytes_in;
+    int64_t matches;
+    bool active;
+} prpl_otel_span_t;
+
+static int g_prpl_otel_mode = PRPL_OTEL_RT_OFF;
+static uint64_t g_prpl_otel_trace_hi = 0u;
+static uint64_t g_prpl_otel_trace_lo = 0u;
+static uint64_t g_prpl_otel_root_parent = 0u;
+static uint64_t g_prpl_otel_span_seq = 1u;
+static int64_t g_prpl_otel_rss_peak = 0;
+static const char *g_prpl_otel_out_path = "spans.jsonl";
+static const char *g_prpl_otel_node_id = "local";
+static const char *g_prpl_otel_transport = "local";
+static PRPL_TLS uint64_t g_prpl_otel_stack[64];
+static PRPL_TLS int g_prpl_otel_depth = 0;
+static char *g_prpl_otel_buf = NULL;
+static size_t g_prpl_otel_buf_len = 0u;
+static bool g_prpl_otel_file_opened = false;
+
+static uint64_t prpl_otel_wall_unix_ns(void) {
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(_WIN32)
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+        return (uint64_t)ts.tv_sec * UINT64_C(1000000000) + (uint64_t)ts.tv_nsec;
+    }
+#endif
+    return 0u;
+}
+
+static uint64_t prpl_otel_mix64(uint64_t x) {
+    x ^= x >> 30u;
+    x *= UINT64_C(0xbf58476d1ce4e5b9);
+    x ^= x >> 27u;
+    x *= UINT64_C(0x94d049bb133111eb);
+    x ^= x >> 31u;
+    return x ? x : UINT64_C(1);
+}
+
+static void prpl_otel_parse_traceparent_env(const char *tp) {
+    if (!tp || strlen(tp) != 55u) return;
+    unsigned ver = 0u, flags = 0u;
+    unsigned long long hi = 0ULL, lo = 0ULL, pid = 0ULL;
+    if (sscanf(tp, "%2x-%16llx%16llx-%16llx-%2x", &ver, &hi, &lo, &pid, &flags) == 5 && ver == 0u) {
+        g_prpl_otel_trace_hi = (uint64_t)hi;
+        g_prpl_otel_trace_lo = (uint64_t)lo;
+        g_prpl_otel_root_parent = (uint64_t)pid;
+    }
+}
+
+static void prpl_otel_rt_flush(void) {
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    if (g_prpl_otel_mode == PRPL_OTEL_RT_OFF || !g_prpl_otel_buf || g_prpl_otel_buf_len == 0u) return;
+    if (g_prpl_otel_mode == PRPL_OTEL_RT_STREAM) {
+        (void)fwrite(g_prpl_otel_buf, 1u, g_prpl_otel_buf_len, stderr);
+        fflush(stderr);
+    } else if (g_prpl_otel_mode == PRPL_OTEL_RT_FILE) {
+        const char *fmode = g_prpl_otel_file_opened ? "ab" : "ab";
+        FILE *fp = fopen(g_prpl_otel_out_path, fmode);
+        if (fp) {
+            (void)fwrite(g_prpl_otel_buf, 1u, g_prpl_otel_buf_len, fp);
+            fclose(fp);
+            g_prpl_otel_file_opened = true;
+        }
+    }
+    g_prpl_otel_buf_len = 0u;
+#endif
+}
+
+static void prpl_otel_rt_shutdown(void) {
+    prpl_otel_rt_flush();
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    if (g_prpl_otel_buf) {
+        free(g_prpl_otel_buf);
+        g_prpl_otel_buf = NULL;
+    }
+#endif
+}
+
+static void prpl_otel_rt_init(void) {
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+    const char *mode = getenv("PRPL_OTEL_MODE");
+    if (!mode || strcmp(mode, "off") == 0 || mode[0] == '\0') {
+        g_prpl_otel_mode = PRPL_OTEL_RT_OFF;
+        return;
+    }
+    if (strcmp(mode, "stream") == 0) g_prpl_otel_mode = PRPL_OTEL_RT_STREAM;
+    else if (strcmp(mode, "file") == 0) g_prpl_otel_mode = PRPL_OTEL_RT_FILE;
+    else { g_prpl_otel_mode = PRPL_OTEL_RT_OFF; return; }
+    const char *outp = getenv("PRPL_OTEL_OUT");
+    if (outp && outp[0]) g_prpl_otel_out_path = outp;
+    const char *nid = getenv("PRPL_NODE_ID");
+    if (nid && nid[0]) g_prpl_otel_node_id = nid;
+    const char *tr = getenv("PRPL_TRANSPORT");
+    if (tr && tr[0]) g_prpl_otel_transport = tr;
+    uint64_t seed = prpl_otel_wall_unix_ns() ^ ((uint64_t)(uintptr_t)&g_prpl_otel_mode << 12u);
+#ifndef _WIN32
+    seed ^= (uint64_t)getpid();
+#endif
+    g_prpl_otel_trace_hi = prpl_otel_mix64(seed);
+    g_prpl_otel_trace_lo = prpl_otel_mix64(seed ^ UINT64_C(0x9e3779b97f4a7c15));
+    g_prpl_otel_root_parent = 0u;
+    const char *tp = getenv("TRACEPARENT");
+    if (!tp || !tp[0]) tp = getenv("PRPL_TRACEPARENT");
+    prpl_otel_parse_traceparent_env(tp);
+    g_prpl_otel_buf = (char *)malloc(PRPL_OTEL_FLUSH_BUF_BYTES);
+    g_prpl_otel_buf_len = 0u;
+    atexit(prpl_otel_rt_shutdown);
+#endif
+}
+
+static void prpl_otel_format_active_traceparent(char *out, size_t cap) {
+    if (!out || cap < 56u) return;
+    uint64_t cur_sp = (g_prpl_otel_depth > 0) ? g_prpl_otel_stack[g_prpl_otel_depth - 1] : g_prpl_otel_root_parent;
+    if (cur_sp == 0u) cur_sp = prpl_otel_mix64(g_prpl_otel_trace_lo ^ 1u);
+    snprintf(out, cap, "00-%016" PRIx64 "%016" PRIx64 "-%016" PRIx64 "-01",
+             g_prpl_otel_trace_hi, g_prpl_otel_trace_lo, cur_sp);
+}
+
+static prpl_otel_span_t prpl_otel_span_enter(const char *name) {
+    prpl_otel_span_t sp;
+    memset(&sp, 0, sizeof(sp));
+    if (__builtin_expect(g_prpl_otel_mode == PRPL_OTEL_RT_OFF, 1)) {
+        return sp;
+    }
+    sp.active = true;
+    sp.name = name ? name : "span";
+    sp.parent_span_id = (g_prpl_otel_depth > 0) ? g_prpl_otel_stack[g_prpl_otel_depth - 1] : g_prpl_otel_root_parent;
+    sp.span_id = prpl_otel_mix64(g_prpl_otel_trace_lo ^ (g_prpl_otel_span_seq++ * UINT64_C(0x517cc1b727220a95)));
+    sp.start_mono_ns = (uint64_t)pv_monotonic_now_ns();
+    sp.start_unix_ns = prpl_otel_wall_unix_ns();
+    if (g_prpl_otel_depth < 64) {
+        g_prpl_otel_stack[g_prpl_otel_depth++] = sp.span_id;
+    }
+    return sp;
+}
+
+static void prpl_otel_span_exit(prpl_otel_span_t *sp) {
+    if (__builtin_expect(!sp || !sp->active || g_prpl_otel_mode == PRPL_OTEL_RT_OFF, 1)) {
+        return;
+    }
+    sp->active = false;
+    if (g_prpl_otel_depth > 0) g_prpl_otel_depth--;
+    uint64_t end_mono = (uint64_t)pv_monotonic_now_ns();
+    uint64_t end_unix = prpl_otel_wall_unix_ns();
+    uint64_t dur_ns = (end_mono >= sp->start_mono_ns) ? (end_mono - sp->start_mono_ns) : 0u;
+    int64_t rss = pv_process_rss_bytes();
+    if (rss > g_prpl_otel_rss_peak) g_prpl_otel_rss_peak = rss;
+    char line[1024];
+    int n = snprintf(
+        line, sizeof(line),
+        "{\"trace_id\":\"%016" PRIx64 "%016" PRIx64 "\",\"span_id\":\"%016" PRIx64
+        "\",\"parent_span_id\":\"%016" PRIx64 "\",\"name\":\"%s\",\"node_id\":\"%s\","
+        "\"transport\":\"%s\",\"start_time_unix_nano\":%" PRIu64 ",\"end_time_unix_nano\":%" PRIu64
+        ",\"duration_ns\":%" PRIu64 ",\"attributes\":{\"bytes_in\":%" PRId64 ",\"matches\":%" PRId64
+        ",\"rss_bytes\":%" PRId64 ",\"rss_peak_bytes\":%" PRId64 ",\"arena_resets\":%" PRIu64
+        "}}\n",
+        g_prpl_otel_trace_hi, g_prpl_otel_trace_lo, sp->span_id, sp->parent_span_id, sp->name,
+        g_prpl_otel_node_id, g_prpl_otel_transport, sp->start_unix_ns, end_unix, dur_ns,
+        sp->bytes_in, sp->matches, rss, g_prpl_otel_rss_peak, g_prpl_arena_resets);
+    if (n > 0 && (size_t)n < sizeof(line) && g_prpl_otel_buf) {
+        if (g_prpl_otel_buf_len + (size_t)n > PRPL_OTEL_FLUSH_BUF_BYTES) {
+            prpl_otel_rt_flush();
+        }
+        memcpy(g_prpl_otel_buf + g_prpl_otel_buf_len, line, (size_t)n);
+        g_prpl_otel_buf_len += (size_t)n;
+    }
+}
+
 static void prpl_val_rt_reset_all(void) {
     g_prpl_unwind = NULL;
     g_prpl_mem = NULL;
     g_prpl_in_fault = false;
     g_prpl_arena_resets = 0u;
+    g_prpl_otel_depth = 0;
     g_prpl_http_mocks = NULL;
     g_prpl_http_downs = NULL;
     g_prpl_snap_seq = 0;

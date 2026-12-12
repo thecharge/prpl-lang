@@ -80,7 +80,7 @@ fn check_decorators(decs: &[Decorator], level: u8, file: &str, diags: &mut Vec<D
             "pack" | "align" | "pin" | "gpu" | "stage" | "allow_unsafe" | "checkpoint" => {
                 require_level(level, 3, &format!("@{}", d.name), d.line, file, diags);
             }
-            "idempotent" | "span" | "allow_mutation" | "ignore_metric" => {
+            "idempotent" | "allow_mutation" | "ignore_metric" => {
                 require_level(level, 2, &format!("@{}", d.name), d.line, file, diags);
             }
             _ => {}

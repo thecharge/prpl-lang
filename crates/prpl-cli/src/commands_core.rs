@@ -694,7 +694,13 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let level = resolve_effective_level(args, work_dir);
-    let (_, prog, pir) = match parse_and_check_with_level(path, level) {
+    let mut dummy = Vec::new();
+    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
+    let (otel_mode, otel_out) = resolve_otel_settings(args, &cluster, work_dir);
+    let mut tracer = prpl_pir::PassTracer::default();
+    let (_, prog, pir) = match tracer.trace("parse_check_lower", || {
+        parse_and_check_with_level(path, level)
+    }) {
         Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, false);
@@ -725,7 +731,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     if container {
         return build_container_target(&pir, path, work_dir, args, out_path);
     }
-    let c_src = match C11Backend.emit(&pir) {
+    let c_src = match tracer.trace("emit_c11", || C11Backend.emit(&pir)) {
         Ok(c) => apply_manifest_c11_hardening(c, work_dir, args, true),
         Err(e) => {
             eprintln!("Backend error: {e}");
@@ -741,13 +747,15 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         } else {
             print!("{c_src}");
         }
+        flush_build_otel_spans(&tracer, &otel_mode, otel_out.as_deref());
         return 0;
     }
     let bin = out_path.unwrap_or_else(|| path.with_extension(""));
-    if let Err(e) = compile_c11_to_binary(&c_src, &bin) {
+    if let Err(e) = tracer.trace("compile_native", || compile_c11_to_binary(&c_src, &bin)) {
         eprintln!("{e}");
         return 3;
     }
+    flush_build_otel_spans(&tracer, &otel_mode, otel_out.as_deref());
     0
 }
 
@@ -1096,17 +1104,7 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
     let mut cmd = Command::new(&tmp_bin);
     cmd.current_dir(work_dir);
     forward_trailing_run_args(&mut cmd, args, file);
-    if let Some(st) = find_flag_value(args, "--fail-stage") {
-        cmd.env("PRPL_FAIL_STAGE", st);
-    }
-    if let Some(budget) = cluster
-        .memory
-        .budget
-        .as_deref()
-        .and_then(parse_budget_bytes)
-    {
-        cmd.env("PRPL_MEM_BUDGET", budget.to_string());
-    }
+    configure_run_child_env(&mut cmd, args, &cluster, work_dir);
     let status = cmd.status();
     drop(tmp_dir);
     match status {
@@ -1118,13 +1116,42 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
     }
 }
 
+fn configure_run_child_env(
+    cmd: &mut Command,
+    args: &[String],
+    cluster: &prpl_check::ClusterConfig,
+    work_dir: &Path,
+) {
+    if let Some(st) = find_flag_value(args, "--fail-stage") {
+        cmd.env("PRPL_FAIL_STAGE", st);
+    }
+    let (otel_mode, otel_out) = resolve_otel_settings(args, cluster, work_dir);
+    if otel_mode != "off" {
+        cmd.env("PRPL_OTEL_MODE", &otel_mode);
+        if let Some(outp) = &otel_out {
+            cmd.env("PRPL_OTEL_OUT", outp);
+        }
+    }
+    if let Some(budget) = cluster
+        .memory
+        .budget
+        .as_deref()
+        .and_then(parse_budget_bytes)
+    {
+        cmd.env("PRPL_MEM_BUDGET", budget.to_string());
+    }
+}
+
 fn forward_trailing_run_args(cmd: &mut Command, args: &[String], file: &str) {
     let Some(pos) = args.iter().position(|a| a == file) else {
         return;
     };
     let mut i = pos + 1;
     while i < args.len() {
-        if matches!(args[i].as_str(), "--level" | "--fail-stage") {
+        if matches!(
+            args[i].as_str(),
+            "--level" | "--fail-stage" | "--otel" | "--otel-out"
+        ) {
             i += 2;
             continue;
         }
@@ -1169,7 +1196,8 @@ fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
     let trace_sched = args.iter().any(|a| a == "--trace");
     let sched_mode = cluster.scheduler.mode.clone();
     let sched_cores = cluster.scheduler.cores.unwrap_or(2);
-    let telemetry_stream = cluster.otel.mode == "stream";
+    let (otel_mode, otel_out) = resolve_otel_settings(args, &cluster, work_dir);
+    let telemetry_stream = otel_mode == "stream";
     let sandbox_fs = args.iter().any(|a| a == "--sandbox")
         || std::env::var("PRPL_VM_SANDBOX").as_deref() == Ok("1");
     let out = run_program(
@@ -1182,6 +1210,8 @@ fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
             sched_mode,
             sched_cores,
             telemetry_stream,
+            otel_mode,
+            otel_out,
             sandbox_fs,
             ..VmConfig::default()
         },
@@ -1196,6 +1226,61 @@ fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
         eprintln!("{msg}");
     }
     u8::try_from(out.exit_code).unwrap_or(1)
+}
+
+pub(crate) fn resolve_otel_settings(
+    args: &[String],
+    cluster: &prpl_check::ClusterConfig,
+    work_dir: &Path,
+) -> (String, Option<PathBuf>) {
+    let mode = find_flag_value(args, "--otel")
+        .map(ToOwned::to_owned)
+        .or_else(|| {
+            std::env::var("PRPL_OTEL_MODE")
+                .ok()
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or_else(|| cluster.otel.mode.clone());
+    let out_raw = find_flag_value(args, "--otel-out")
+        .map(ToOwned::to_owned)
+        .or_else(|| {
+            std::env::var("PRPL_OTEL_OUT")
+                .ok()
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| cluster.otel.file.clone())
+        .or_else(|| cluster.otel.endpoint.clone());
+    let out_path = out_raw.map(|p| {
+        let pb = PathBuf::from(&p);
+        if pb.is_absolute() {
+            pb
+        } else {
+            work_dir.join(pb)
+        }
+    });
+    (mode, out_path)
+}
+
+fn flush_build_otel_spans(tracer: &prpl_pir::PassTracer, mode: &str, out_path: Option<&Path>) {
+    if mode == "off" || tracer.spans().is_empty() {
+        return;
+    }
+    let mut buf = String::new();
+    for (idx, sp) in tracer.spans().iter().enumerate() {
+        let dur_ns = sp.duration_us.saturating_mul(1000);
+        let line = format!(
+            "{{\"trace_id\":\"00000000000000000000000000000001\",\"span_id\":\"{:016x}\",\"parent_span_id\":\"0000000000000000\",\"name\":\"build.{}\",\"node_id\":\"compiler\",\"transport\":\"local\",\"duration_ns\":{dur_ns}}}\n",
+            idx + 1,
+            sp.name.replace('"', "\\\"")
+        );
+        buf.push_str(&line);
+    }
+    if mode == "stream" {
+        eprint!("{buf}");
+    } else if mode == "file" {
+        let dest = out_path.unwrap_or_else(|| Path::new("spans.jsonl"));
+        let _ = std::fs::write(dest, buf);
+    }
 }
 
 pub(crate) fn temp_bin_path(tag: &str) -> PathBuf {

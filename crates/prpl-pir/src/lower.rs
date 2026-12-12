@@ -312,8 +312,8 @@ impl LowerCtx<'_> {
         let is_generator = fd.ret.as_ref().is_some_and(|r| r.is_yield);
         let mut combined_decs = outer_decs.to_vec();
         combined_decs.extend(fd.decorators.iter().cloned());
-        let (is_isolated, is_gpu, is_decorator, stage_name, decorators) =
-            extract_fn_decorators(&combined_decs);
+        let (is_isolated, is_gpu, is_decorator, stage_name, span_name, decorators) =
+            extract_fn_decorators(&combined_decs, &fd.name);
         let body = self.lower_block(&fd.body);
         let wait_kind = if is_generator || body_may_wait(&body) {
             WaitKind::MayWait
@@ -333,6 +333,7 @@ impl LowerCtx<'_> {
             is_isolated,
             is_gpu,
             stage_name,
+            span_name,
             decorators,
             is_decorator,
             body,
@@ -1315,13 +1316,33 @@ fn expr_may_wait(expr: &PirExpr) -> bool {
 
 fn extract_fn_decorators(
     decs: &[prpl_syntax::ast::Decorator],
-) -> (bool, bool, bool, Option<String>, Vec<String>) {
+    fn_name: &str,
+) -> (
+    bool,
+    bool,
+    bool,
+    Option<String>,
+    Option<String>,
+    Vec<String>,
+) {
     let is_isolated = decs.iter().any(|d| d.name == "isolate");
     let is_gpu = decs.iter().any(|d| d.name == "gpu");
     let is_decorator = decs.iter().any(|d| d.name == "decorator");
     let stage_name = decs.iter().find_map(|d| {
         if d.name == "stage" {
             d.args.first().and_then(extract_plain_str)
+        } else {
+            None
+        }
+    });
+    let span_name = decs.iter().find_map(|d| {
+        if d.name == "span" {
+            Some(
+                d.args
+                    .first()
+                    .and_then(extract_plain_str)
+                    .unwrap_or_else(|| fn_name.to_owned()),
+            )
         } else {
             None
         }
@@ -1335,8 +1356,12 @@ fn extract_fn_decorators(
                     | "isolate"
                     | "idempotent"
                     | "stage"
+                    | "span"
+                    | "checkpoint"
                     | "gpu"
                     | "allow_mutation"
+                    | "allow_unsafe"
+                    | "ignore_metric"
                     | "doc"
                     | "pack"
                     | "align"
@@ -1344,7 +1369,14 @@ fn extract_fn_decorators(
         })
         .map(|d| d.name.clone())
         .collect();
-    (is_isolated, is_gpu, is_decorator, stage_name, user_decs)
+    (
+        is_isolated,
+        is_gpu,
+        is_decorator,
+        stage_name,
+        span_name,
+        user_decs,
+    )
 }
 
 fn extract_plain_str(expr: &Expr) -> Option<String> {

@@ -6,6 +6,8 @@
 #include "prpl_rt.h"
 
 #include <fcntl.h>
+#include <inttypes.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -131,4 +133,56 @@ size_t prpl_otel_flush_file(prpl_otel_ring_t *ring, const char *path) {
     ssize_t written = write(fd, frame, bytes);
     close(fd);
     return (written == (ssize_t)bytes) ? n : 0u;
+}
+
+size_t prpl_otel_encode_otlp_json_line(const prpl_otel_rich_span_t *sp, char *out, size_t out_cap) {
+    if (!sp || !out || out_cap < 128u) {
+        return 0u;
+    }
+    uint64_t dur_ns =
+        (sp->end_mono_ns >= sp->start_mono_ns) ? (sp->end_mono_ns - sp->start_mono_ns) : 0u;
+    const char *name = sp->name ? sp->name : "span";
+    const char *node = sp->node_id ? sp->node_id : "local";
+    const char *tr = sp->transport ? sp->transport : "local";
+    int n = snprintf(out, out_cap,
+                     "{\"trace_id\":\"%016" PRIx64 "%016" PRIx64 "\",\"span_id\":\"%016" PRIx64
+                     "\",\"parent_span_id\":\"%016" PRIx64 "\",\"name\":\"%s\",\"node_id\":\"%s\","
+                     "\"transport\":\"%s\",\"start_time_unix_nano\":%" PRIu64
+                     ",\"end_time_unix_nano\":%" PRIu64 ",\"duration_ns\":%" PRIu64
+                     ",\"attributes\":{\"bytes_in\":%" PRId64 ",\"matches\":%" PRId64
+                     ",\"rss_bytes\":%" PRId64 ",\"rss_peak_bytes\":%" PRId64
+                     ",\"arena_resets\":%" PRIu64 "}}\n",
+                     sp->trace_hi, sp->trace_lo, sp->span_id, sp->parent_span_id, name, node, tr,
+                     sp->start_unix_ns, sp->end_unix_ns, dur_ns, sp->bytes_in, sp->matches,
+                     sp->rss_bytes, sp->rss_peak_bytes, sp->arena_resets);
+    if (n <= 0 || (size_t)n >= out_cap) {
+        return 0u;
+    }
+    return (size_t)n;
+}
+
+bool prpl_otel_flush_otlp_json_file(const prpl_otel_rich_span_t *spans, size_t count,
+                                    const char *path, bool append) {
+    if (!spans || count == 0u || !path) {
+        return false;
+    }
+    int flags = O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC);
+    int fd = open(path, flags, 0600);
+    if (fd < 0) {
+        return false;
+    }
+    char line[1024];
+    bool ok = true;
+    for (size_t i = 0; i < count; ++i) {
+        size_t len = prpl_otel_encode_otlp_json_line(&spans[i], line, sizeof(line));
+        if (len > 0u) {
+            ssize_t w = write(fd, line, len);
+            if (w != (ssize_t)len) {
+                ok = false;
+                break;
+            }
+        }
+    }
+    close(fd);
+    return ok;
 }

@@ -155,6 +155,8 @@ pub struct PirFn {
     pub is_gpu: bool,
     /// Optional `@stage("name")` cluster stage tag.
     pub stage_name: Option<String>,
+    /// Optional `@span("name")` OpenTelemetry span tag.
+    pub span_name: Option<String>,
     /// User-defined decorator names applied to this function (outer to inner).
     pub decorators: Vec<String>,
     /// True when marked `@decorator`.

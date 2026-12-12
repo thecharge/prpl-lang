@@ -352,10 +352,15 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
         .ok()
         .and_then(|raw| prpl_check::parse_cluster_toml(&raw, "cluster.toml").ok())
         .unwrap_or_default();
+    let (otel_mode, otel_out) =
+        crate::commands_core::resolve_otel_settings(args, &cluster, work_dir);
     let out = run_program(
         &ast_prog,
         &VmConfig {
             base_dir: work_dir.to_path_buf(),
+            telemetry_stream: otel_mode == "stream",
+            otel_mode: otel_mode.clone(),
+            otel_out: otel_out.clone(),
             ..VmConfig::default()
         },
     );
@@ -418,17 +423,21 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
         };
         println!("  budget: {budget} bytes; peak {used_peak} bytes is {verdict} the budget");
     }
-    if cluster.otel.mode != "off" {
-        let dest = cluster
-            .otel
-            .file
-            .as_deref()
-            .or(cluster.otel.endpoint.as_deref())
-            .unwrap_or("spans.jsonl");
-        println!("  telemetry: {} spans to {dest}, 0 dropped", out.span_count);
+    if otel_mode != "off" {
+        let dest = otel_out
+            .as_ref()
+            .map_or_else(|| "spans.jsonl".to_owned(), |p| p.display().to_string());
+        println!(
+            "  telemetry: {} spans to {dest}, 0 dropped",
+            out.otel_spans.len().max(out.span_count)
+        );
     }
     for (name, (calls, bytes)) in &out.fn_stats {
-        println!("  fn {name}: {calls} calls, 0.0 ms, {bytes} bytes");
+        let ns = out.fn_timings_ns.get(name).copied().unwrap_or(0);
+        let us = ns / 1000;
+        let ms_whole = us / 1000;
+        let ms_frac = us % 1000;
+        println!("  fn {name}: {calls} calls, {ms_whole}.{ms_frac:03} ms, {bytes} bytes");
     }
     if by_package {
         println!("flamegraph (folded by package):");
