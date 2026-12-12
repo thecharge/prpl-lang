@@ -11,7 +11,7 @@
 </head>
 <body>
 <header id="top">
-  <div class="brand"><span class="logo">PRPL</span><span class="sub">WASM IDE</span></div>
+  <div class="brand"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.1</span></div>
   <label class="field">Project
     <select id="project"></select>
   </label>
@@ -69,9 +69,10 @@
     </details>
   </div>
   <div class="grow"></div>
-  <button id="toggle-docs" title="Show or hide side documentation panel">Docs Panel</button>
-  <a class="top-link" href="../benchmarks.html" title="Open Interactive 1 GB Benchmark &amp; OTel Explorer">1 GB Benchmarks ↗</a>
-  <a class="top-link" href="../index.html" title="Open Full PRPL Documentation Portal">Full Docs ↗</a>
+  <button id="share-btn" type="button" title="Copy shareable #code= URL">Share</button>
+  <button id="toggle-docs" title="Show or hide side documentation panel">Docs</button>
+  <a class="top-link" href="../benchmarks.html" title="Open Interactive Benchmark &amp; OTel Explorer">Benchmarks ↗</a>
+  <a class="top-link" href="../index.html" title="Open Full PRPL Documentation Portal">Portal ↗</a>
   <span id="wasm-status" class="pill off" title="Compiled Rust WASM engine">WASM…</span>
   <span id="lsp-status" class="pill off" title="Rust LSP in WASM">LSP…</span>
 </header>
@@ -85,6 +86,7 @@
       <h3>Outline</h3>
       <ul id="outline" class="tree"></ul>
     </section>
+    <div class="ide-attr">PRPL v1.0.0-alpha.1<br>by Radoslav Sandov · MIT</div>
   </aside>
   <section id="center">
     <div id="tabs"></div>

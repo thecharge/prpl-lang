@@ -1,0 +1,12 @@
+[package]
+name = "payments_risk"
+version = "1.0.0"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Deterministic risk scoring rules for payment settlement."
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"

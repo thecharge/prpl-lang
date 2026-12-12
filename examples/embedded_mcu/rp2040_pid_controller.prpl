@@ -1,0 +1,35 @@
+// Bare-metal Raspberry Pi RP2040 (ARM Cortex-M0+) fixed-point PID motor controller.
+// Zero heap, zero OS syscalls, 16 KB static fixed_slab.
+fn clamp_i64(val: int, lo: int, hi: int): int {
+    if val < lo {
+        return lo
+    }
+    if val > hi {
+        return hi
+    }
+    return val
+}
+
+fn pid_step(target: int, measured: int, integral: int, prev_err: int): int {
+    let err = target - measured
+    let p_term = err * 4
+    let i_term = div(integral + err, 8)
+    let d_term = (err - prev_err) * 2
+    return clamp_i64(p_term + i_term + d_term, -1000, 1000)
+}
+
+fn main() {
+    let mut measured = 0
+    let mut integral = 0
+    let mut prev_err = 0
+    let mut last_pwm = 0
+    for step in 0..8 {
+        let pwm = pid_step(500, measured, integral, prev_err)
+        let err = 500 - measured
+        integral = integral + err
+        prev_err = err
+        measured = measured + div(pwm, 10)
+        last_pwm = pwm
+    }
+    print("rp2040_measured={measured} last_pwm={last_pwm}")
+}

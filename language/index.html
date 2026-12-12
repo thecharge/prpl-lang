@@ -10,12 +10,13 @@
 </head>
 <body data-prefix="../">
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL v1.0 DOCS</a>
+    <a class="brand-link" href="../index.html">PRPL v1.0.0-alpha.1</a>
     <nav>
       <a href="../README.html">Quick Start</a>
       <a href="../language/index.html">Language Book</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">1 GB Benchmarks</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
       <a href="../internals/index.html">Internals</a>
       <a class="cta" href="../ide/index.html">Launch Browser IDE ↗</a>
     </nav>
@@ -28,9 +29,10 @@
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
 <li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../benchmarks.html">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
 <li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
-<li><a href="../examples/README.html">20 Runnable Examples</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
@@ -52,12 +54,18 @@
 <div class="nav-group">
 <div class="nav-group-title">Capability Guides</div>
 <ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -68,7 +76,7 @@
 <li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
 <li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
     </aside>
     <main class="content">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>PRPL Language Guide</strong></div>
@@ -109,7 +117,8 @@
 <li><a href="10-physical-units.html">Physical Unit Algebra</a>.</li>
 <li><a href="11-proofs-and-targets.html">Formal Invariants and Verified Clamping</a>.</li>
 </ul>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../examples/README.html"><span class="dir">← Previous</span><span class="title">20 Runnable Examples</span></a><a class="next" href="../language/01-hello-and-install.html"><span class="dir">Next →</span><span class="title">Chapter 1: Hello World, Install, and First Program</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../examples/README.html"><span class="dir">← Previous</span><span class="title">Runnable Examples</span></a><a class="next" href="../language/01-hello-and-install.html"><span class="dir">Next →</span><span class="title">Chapter 1: Hello World, Install, and First Program</span></a></nav>
+      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v1.0.0-alpha.1 by Radoslav Sandov · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#chapters">Chapters</a></li></ul></aside>
   </div>

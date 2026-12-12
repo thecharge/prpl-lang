@@ -1,0 +1,14 @@
+use "std/meta"
+use "money"
+use "risk"
+use "ledger"
+
+/// Run one end-to-end audited settlement cycle.
+fn main() {
+    let gross = money.to_minor_units(1250, 50)
+    let score = risk.risk_score(gross, true)
+    let approved = risk.is_approved(score, 75)
+    let net = ledger.net_settlement(gross, 25)
+    print("engine={meta.author()} version={meta.version()} license={meta.license()}")
+    print("gross={gross} score={score} approved={approved} net={net}")
+}

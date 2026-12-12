@@ -1,0 +1,35 @@
+// Pattern 3: Command Pattern & Deterministic Event-Sourced Replay.
+enum CounterCmd {
+    Add(int),
+    Sub(int),
+    Reset,
+}
+
+fn apply_cmd(state: int, cmd: CounterCmd): int {
+    if cmd is CounterCmd.Add(n) {
+        return state + n
+    }
+    if cmd is CounterCmd.Sub(n) {
+        return state - n
+    }
+    return 0
+}
+
+fn replay(cmds: list<CounterCmd>): int {
+    let mut value = 0
+    for c in cmds {
+        value = apply_cmd(value, c)
+    }
+    return value
+}
+
+fn main() {
+    let log = [
+        CounterCmd.Add(50),
+        CounterCmd.Sub(12),
+        CounterCmd.Add(4),
+    ]
+    let full = replay(log)
+    let undone = replay(log[0..2])
+    print("full={full} undone={undone}")
+}

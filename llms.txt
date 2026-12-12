@@ -1,0 +1,33 @@
+# PRPL v1.0.0-alpha.1 Quick Reference for LLMs and Developers
+
+> PRPL by Radoslav Sandov (MIT). Strictly typed, zero-GC compiled systems language.
+
+## Core Syntax Rules
+- Write one statement per line without semicolons (`;`).
+- Use `let x = 1` for immutable values and `let mut x = 1` for mutable values.
+- Declare return types with a colon: `fn add(a: int, b: int): int { return a + b }`.
+- Use `div(a, b)` for integer division; `/` always returns a `float`.
+- Use `"hello {name}"` for single-line interpolation and `"""..."""` for multiline interpolation.
+- Use backticks `` `C:\raw\{literal}` `` for pure raw strings with zero interpolation and zero escapes.
+- Iterate or stream `text` directly: `for ch in s`, `s.chars()`, `s.lines()`, `s.chunks(n)`.
+- Use `..` (half-open) and `..=` (inclusive) for ranges and slices: `arr[1..=3]`, `arr[-2..]`.
+- Use `...` only for spread, rest, and variadic patterns: `let [head, ...tail] = xs`.
+- Use `type`, `enum`, `if x is Variant(v)`, and explicit `or` error handling at every level.
+- Bound memory with PRPL units: `use "std/mem"` and `mem.limit(14<MB>) { ... } or fallback`.
+- Read canonical properties without parentheses: `.len`, `.byte_len`, `.is_empty`, `.first`, `.last`, `.abs`, `.keys`.
+- Call canonical methods: `.map()`, `.filter()`, `.reduce()`, `.contains()`, `.slice()`, `.join()`, `.sum()`.
+
+## Essential CLI Commands
+- `prpl init <dir>` — scaffold a new PRPL package.
+- `prpl run [--vm] [--otel <mode>] [--level 1|2|3] <file.prpl>` — run natively or on the Tier-0 VM.
+- `prpl build [--target T] [--mcu M] [--backend B] <file.prpl> -o <out>` — compile standalone artifacts.
+- `prpl check [--json] <file.prpl>` — run static type, unit, memory, capability, and compliance checks.
+- `prpl fmt [--check] <file.prpl>` — format source files to canonical style.
+- `prpl spell [--check|--fix] <path>` — run offline spell check with custom dictionaries and exclusions.
+- `prpl audit [--strict|--sbom|--licenses]` — verify lockfiles, licenses, secrets, and transitive SBOM.
+- `prpl test [--tier unit|integration|e2e] [--coverage] <file.prpl>` — run test suites.
+- `prpl prove <file.prpl>` — verify `prove` blocks with the vendored Z3 SMT solver.
+- `prpl sec <file.prpl>` — audit taint flows, secrets (`E035`), weak crypto, and escape hatches.
+- `prpl profile [--native] [--flamegraph <out>] <file.prpl>` — measure wall time, peak RSS, and allocations.
+- `prpl about` — print version, author (`PRPL by Radoslav Sandov`), and MIT license.
+- `prpl repl` / `prpl lsp` — start the Cranelift JIT REPL or JSON-RPC Language Server.

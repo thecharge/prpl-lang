@@ -1,0 +1,28 @@
+[workspace]
+members = ["money", "ledger", "risk", "app"]
+
+[licenses]
+allow = ["MIT", "Apache-2.0"]
+deny = ["GPL-3.0-only"]
+allow_unlicensed = false
+
+[compliance]
+max_fn_lines = 60
+max_complexity = 12
+max_nesting = 4
+secrets = "error"
+weak_crypto = "error"
+
+[auth.internal_git]
+token_env = "PRPL_GIT_TOKEN"
+ssh_key_env = "PRPL_SSH_KEY"
+
+[auth.corp_registry]
+token_env = "PRPL_REGISTRY_TOKEN"
+tls_ca_env = "PRPL_TLS_CA"
+
+[spell]
+enabled = true
+dictionary_file = "prpl.dict"
+extra_words = ["iban", "sepa", "ledgerx"]
+exclude_paths = ["target/", "dist/"]

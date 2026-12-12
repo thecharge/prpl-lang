@@ -1,0 +1,13 @@
+// Bare-metal Espressif ESP32-C3 (RISC-V32 IMC) deterministic sensor packet encoder.
+// Zero heap, zero OS syscalls, 16 KB static fixed_slab.
+fn checksum16(a: int, b: int, c: int): int {
+    return (a * 31 + b * 17 + c * 13) % 65535
+}
+
+fn main() {
+    let temp_c10 = 245
+    let humid_p10 = 610
+    let mv = 3312
+    let crc = checksum16(temp_c10, humid_p10, mv)
+    print("esp32c3_temp={temp_c10} mv={mv} crc={crc}")
+}

@@ -1,0 +1,19 @@
+// Pattern 2: Strategy Pattern with pure first-class functions (zero inheritance boilerplate).
+fn apply_pricing(base_cents: int, strategy: fn(int): int): int {
+    return strategy(base_cents)
+}
+
+fn standard_price(cents: int): int {
+    return cents
+}
+
+fn discount_10(cents: int): int {
+    return cents - div(cents, 10)
+}
+
+fn main() {
+    let std_total = apply_pricing(1000, standard_price)
+    let disc_total = apply_pricing(1000, discount_10)
+    let vip_total = apply_pricing(1000, (c) => c - div(c, 4))
+    print("standard={std_total} discount={disc_total} vip={vip_total}")
+}

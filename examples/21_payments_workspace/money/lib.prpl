@@ -1,0 +1,12 @@
+/// Convert whole units and cents into exact minor units.
+export fn to_minor_units(whole: int, cents: int): int {
+    return whole * 100 + cents
+}
+
+/// Apply basis-point fee using deterministic integer rounding.
+export fn fee_minor_units(amount: int, bps: int): int {
+    if amount <= 0 || bps <= 0 {
+        return 0
+    }
+    return div(amount * bps + 5000, 10000)
+}

@@ -1,0 +1,17 @@
+[package]
+name = "payments_app"
+version = "1.0.0"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Production multi-package payments settlement engine example."
+
+[dependencies]
+money = { path = "../money" }
+risk = { path = "../risk" }
+ledger = { path = "../ledger" }
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"

@@ -10,12 +10,13 @@
 </head>
 <body data-prefix="">
   <header class="top">
-    <a class="brand-link" href="index.html">PRPL v1.0 DOCS</a>
+    <a class="brand-link" href="index.html">PRPL v1.0.0-alpha.1</a>
     <nav>
       <a href="README.html">Quick Start</a>
       <a href="language/index.html">Language Book</a>
       <a href="guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="benchmarks.html">1 GB Benchmarks</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="guides/language-comparison.html">Comparison</a>
       <a href="internals/index.html">Internals</a>
       <a class="cta" href="ide/index.html">Launch Browser IDE ↗</a>
     </nav>
@@ -28,9 +29,10 @@
 <ul class="nav-list">
 <li><a href="index.html">Overview</a></li>
 <li><a href="README.html">Quick Start &amp; Install</a></li>
-<li><a href="benchmarks.html" class="active">1 GB Benchmark &amp; OTel</a></li>
+<li><a href="benchmarks.html" class="active">Benchmarks &amp; OTel</a></li>
 <li><a href="PRPL-Syntax.html">Syntax Reference</a></li>
-<li><a href="examples/README.html">20 Runnable Examples</a></li>
+<li><a href="guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="examples/README.html">Runnable Examples</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
@@ -52,12 +54,18 @@
 <div class="nav-group">
 <div class="nav-group-title">Capability Guides</div>
 <ul class="nav-list">
+<li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
 <li><a href="guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -68,17 +76,17 @@
 <li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
 <li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
     </aside>
     <main class="content">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Benchmarks</span> / <strong>1 GB Benchmark &amp; OTel Explorer</strong></div>
-    <h1>1.00 GiB Streaming JSON Benchmark &amp; OTel Trace Explorer</h1>
-    <p>Every metric, memory watermark, and OpenTelemetry span below loads live from the real captured artifact <code>benchmarks/benchmark_report.json</code> produced by running <code>benchmarks/jq_1gb/run_benchmark.py</code> under strict Docker <code>--memory=14m --memory-swap=14m</code> cgroups.</p>
-    <p id="bench-status" class="otel-meta-header">Loading real benchmark_report.json…</p>
+    <h1>1.00 GiB Streaming JSON &amp; prpl-grep Benchmarks</h1>
+    <p>Every metric below loads live from <code>benchmarks/benchmark_report.json</code>. We ran <code>benchmarks/jq_1gb/run_benchmark.py</code> inside strict Docker 14 MB memory limits.</p>
+    <p id="bench-status" class="otel-meta-header">Loading benchmark_report.json…</p>
     <div id="bench-kpis" class="bench-kpis"></div>
 
     <h2 id="head-to-head">1. Head-to-Head Peak RSS &amp; Throughput (14 MB Cap)</h2>
-    <p>DOM-slurping <code>jq -s</code> is killed by the Linux OOM killer (exit 137) in 350 ms under a 14 MB cap. Compiled PRPL streams the full 1.00 GiB file at 366+ MB/s while staying at 1.28 MB peak RSS.</p>
+    <p>Linux kills <code>jq -s</code> with OOM (exit 137) in 350 ms under a 14 MB cap. Compiled PRPL streams 1.00 GiB at 366+ MB/s and 1.28 MB RSS.</p>
     <div class="bench-panel">
       <h3>Peak Resident Memory (RSS) vs. 14.0 MB Hard Cap</h3>
       <div id="chart-rss"></div>
@@ -89,7 +97,7 @@
     </div>
 
     <h2 id="watermark-timeline">2. Scrubbable Memory Watermark Timeline (0 → 1,024 MB)</h2>
-    <p>Drag the scrubber or press Play to step across all 33 real captured memory checkpoints from 0 MB to 1,024 MB. Scoped O(1) arena resets keep resident memory flat well below 14 MB.</p>
+    <p>Drag the slider or click Play to inspect all 33 real memory checkpoints. Scoped arena resets keep resident memory flat below 14 MB.</p>
     <div class="bench-panel">
       <div id="chart-timeline"></div>
       <div class="timeline-controls">
@@ -100,7 +108,7 @@
     </div>
 
     <h2 id="distributed-otel">3. 2-Container @stage Topology &amp; OpenTelemetry Span Waterfall</h2>
-    <p>In distributed mode, Container 1 streams 256 KiB chunks with W3C <code>traceparent</code> headers over TCP to Container 2 (both capped at 14 MB). Click any span below to inspect its exact captured OTLP attributes.</p>
+    <p>Container 1 streams 256 KiB chunks with W3C <code>traceparent</code> headers over TCP to Container 2. Click any span below to inspect its captured OTLP fields.</p>
     <div class="bench-panel">
       <div id="otel-meta-header" class="otel-meta-header"></div>
       <div id="chart-topology"></div>
@@ -109,10 +117,31 @@
       <div id="otel-detail" class="otel-detail"></div>
     </div>
     <p><a class="btn-primary" href="ide/index.html#example=jq_streaming">Run Streaming jq + OTel in Browser IDE →</a></p>
+
+    <h2 id="prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + Linear NFA)</h2>
+    <p><code>prpl-grep</code> is a ripgrep clone written in PRPL. It uses AVX2/SSE2 SIMD prefiltering and a linear-time Thompson NFA.</p>
+    <p>Run <code>benchmarks/grep_rg/run_benchmark.sh</code> to reproduce every metric below. Data loads live from <code>benchmarks/grep_report.json</code>.</p>
+    <div id="grep-kpis" class="bench-kpis"></div>
+    <div class="bench-panel">
+      <h3>Throughput &amp; Peak RSS: prpl-grep vs. ripgrep vs. GNU grep (128 MB)</h3>
+      <div id="chart-grep-speed"></div>
+    </div>
+    <div class="bench-panel">
+      <h3>Static Binary Size Comparison</h3>
+      <div id="chart-grep-size"></div>
+    </div>
+    <div class="bench-panel">
+      <h3>Distributed @stage("grep") OpenTelemetry Span Waterfall</h3>
+      <div id="grep-otel-meta" class="otel-meta-header"></div>
+      <div id="grep-otel-waterfall" class="wf-list"></div>
+      <div id="grep-otel-detail" class="otel-detail"></div>
+    </div>
+    <p><a class="btn-primary" href="ide/index.html#example=prpl_grep">Run prpl-grep Live in Browser IDE →</a></p>
     
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="README.html"><span class="dir">← Previous</span><span class="title">Quick Start &amp; Install</span></a><a class="next" href="PRPL-Syntax.html"><span class="dir">Next →</span><span class="title">Syntax Reference</span></a></nav>
+      <footer class="site-footer" style="margin-top:32px;padding-top:14px;border-top:1px solid var(--border);color:var(--muted);font-size:0.82rem;">PRPL v1.0.0-alpha.1 by Radoslav Sandov · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#head-to-head">1. Head-to-Head Peak RSS &amp; Throughput</a></li><li class="lvl2"><a href="#watermark-timeline">2. Scrubbable Memory Watermark Timeline</a></li><li class="lvl2"><a href="#distributed-otel">3. 2-Container @stage Topology &amp; OTel Waterfall</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#head-to-head">1. Head-to-Head Peak RSS &amp; Throughput</a></li><li class="lvl2"><a href="#watermark-timeline">2. Scrubbable Memory Watermark Timeline</a></li><li class="lvl2"><a href="#distributed-otel">3. 2-Container @stage Topology &amp; OTel Waterfall</a></li><li class="lvl2"><a href="#prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
   <script src="assets/benchmarks.js" defer></script>
