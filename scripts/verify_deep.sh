@@ -32,7 +32,16 @@ echo "== Deep Gate: baseline grammar & traceability =="
 
 echo "== Deep Gate: SMT-LIB2 / Alethe formal proof suite =="
 if [[ -f "$ROOT/formal/smt-alethe/verify.py" ]]; then
-    python3 "$ROOT/formal/smt-alethe/verify.py"
+    if command -v z3 >/dev/null 2>&1 && command -v cvc5 >/dev/null 2>&1 && command -v carcara >/dev/null 2>&1; then
+        python3 "$ROOT/formal/smt-alethe/verify.py" --require-solvers --max-seconds 5.0
+    elif command -v docker >/dev/null 2>&1 && docker image inspect prpl-ci-toolchain:local >/dev/null 2>&1; then
+        docker run --rm -v "$ROOT:/workspace:ro" prpl-ci-toolchain:local \
+            python3 /workspace/formal/smt-alethe/verify.py --require-solvers --max-seconds 5.0
+    else
+        echo "ERROR: z3/cvc5/carcara not found on PATH and prpl-ci-toolchain:local image not built." >&2
+        echo "Build it with: docker build --load -f docker/ci-toolchain.Dockerfile -t prpl-ci-toolchain:local ." >&2
+        exit 1
+    fi
 fi
 
 echo "== Deep Gate: Alive2 / Z3 IR translation validation =="

@@ -103,6 +103,8 @@ pub struct PirModule {
     pub records: BTreeMap<String, RecordSchema>,
     /// Exact C11 scalar types for record fields (`(record, field) -> "uint8_t" | "uint32_t" | ...`).
     pub record_field_c_types: BTreeMap<(String, String), String>,
+    /// Fixed-length array record fields (`(record, field) -> (elem_type_name, fixed_len)`).
+    pub record_field_arrays: BTreeMap<(String, String), (String, usize)>,
     /// Runtime validation schemas for `type` declarations (`as T`, `check`, limits).
     pub type_checks: BTreeMap<String, PirTypeCheck>,
     /// Declared enums mapped to their ordered variant names.

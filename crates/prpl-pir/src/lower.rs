@@ -32,6 +32,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
     let mut packed_records = BTreeSet::new();
     let mut record_aligns = BTreeMap::new();
     let mut record_field_c_types = BTreeMap::new();
+    let mut record_field_arrays = BTreeMap::new();
     let mut type_checks = BTreeMap::new();
 
     for item in &program.items {
@@ -50,6 +51,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
                     &mut packed_records,
                     &mut record_aligns,
                     &mut record_field_c_types,
+                    &mut record_field_arrays,
                 );
                 if let Some(tc) = ctx.lower_type_check(td) {
                     type_checks.insert(td.name.clone(), tc);
@@ -71,6 +73,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
     PirModule {
         records: checked.records.clone(),
         record_field_c_types,
+        record_field_arrays,
         type_checks,
         enums,
         packed_records,
@@ -90,6 +93,7 @@ fn collect_type_meta(
     packed_records: &mut BTreeSet<String>,
     record_aligns: &mut BTreeMap<String, usize>,
     record_field_c_types: &mut BTreeMap<(String, String), String>,
+    record_field_arrays: &mut BTreeMap<(String, String), (String, usize)>,
 ) {
     for dec in &td.decorators {
         if dec.name == "pack" {
@@ -105,6 +109,16 @@ fn collect_type_meta(
         for f in fields {
             if let Some(cty) = type_expr_c_scalar(&f.ty) {
                 record_field_c_types.insert((td.name.clone(), f.name.clone()), cty.to_owned());
+            } else if let TypeExpr::Array { elem, dims } = &f.ty
+                && let Some(prpl_syntax::ast::ArrayDim::Fixed(len)) = dims.first()
+            {
+                let elem_name = match elem.as_ref() {
+                    TypeExpr::Named { path, .. } => {
+                        path.last().cloned().unwrap_or_else(|| "int".to_owned())
+                    }
+                    _ => "int".to_owned(),
+                };
+                record_field_arrays.insert((td.name.clone(), f.name.clone()), (elem_name, *len));
             }
         }
     }
