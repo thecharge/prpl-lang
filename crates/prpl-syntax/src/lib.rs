@@ -421,7 +421,14 @@ fn id<T, N: int>(mut a: T, ...rest: int[]): T {
         assert!(matches!(
             &f.body.stmts[0],
             Stmt::Let { value: Expr::Index { indices, .. }, .. }
-                if matches!(indices.as_slice(), [IndexItem::Slice { start: Some(_), end: Some(_) }])
+                if matches!(
+                    indices.as_slice(),
+                    [IndexItem::Slice {
+                        start: Some(_),
+                        end: Some(_),
+                        inclusive: false
+                    }]
+                )
         ));
         assert!(matches!(
             &f.body.stmts[1],
@@ -510,6 +517,58 @@ fn id<T, N: int>(mut a: T, ...rest: int[]): T {
             let out = parse(&src, &path.display().to_string());
             assert_eq!(out.cst.text().to_string(), src);
         }
+    }
+
+    #[test]
+    fn task_17_1_and_17_2_syntax_and_formatter_typography() {
+        // Pure raw backtick strings: zero escapes, zero interpolation
+        let raw_src = "let r = `C:\\tmp\\{x}\\n\"ok\"`\n";
+        let raw_out = parse(raw_src, "raw.prpl");
+        assert!(raw_out.diags.is_empty(), "diags: {:?}", raw_out.diags);
+        assert!(matches!(
+            &raw_out.program.items[0],
+            ast::Item::Stmt(ast::Stmt::Let {
+                value: ast::Expr::Str { parts, .. },
+                ..
+            }) if matches!(parts.as_slice(), [ast::StrPart::Literal(s)] if s == "C:\\tmp\\{x}\\n\"ok\"")
+        ));
+
+        // Retired `arr[1...2]` slice rejected with helpful diagnostic
+        let bad_slice = parse("let s = arr[1...2]\n", "bad_slice.prpl");
+        assert!(
+            bad_slice
+                .diags
+                .iter()
+                .any(|d| d.code == "E001" && d.message.contains("..=")),
+            "expected E001 for retired ... slice: {:?}",
+            bad_slice.diags
+        );
+
+        // Unified `..` and `..=` slices and ranges + trailing-block `mem.limit`
+        let ok_src = r"let a = arr[1..3]
+let b = arr[1..=3]
+let c = arr[..=2]
+let d = arr[1..]
+let r = mem.limit(14<MB>) {
+    return 1..=5
+}
+";
+        let ok_out = parse(ok_src, "ok.prpl");
+        assert!(ok_out.diags.is_empty(), "diags: {:?}", ok_out.diags);
+
+        // Input-independent `Page<T>`, `9.81<m/s^2>`, slice `:`, `..=`, single-arg lambda,
+        // continuation lines (`.method()`, `or`), and top-level blank lines.
+        let messy = "fn a(): Page <T> {\nlet g = 9.81 <m / s ^ 2>\nlet s = xs[1 : 3]\nlet t = xs[1 ..= 2]\nlet ys = xs.map((x) => x * 2)\n.filter((x) => x > 1)\nlet z = load()\nor return\nreturn ys\n}\nfn b(): int {\nreturn 1\n}\n";
+        let fmt1 = format_source(messy);
+        assert!(fmt1.contains("fn a(): Page<T> {"), "got:\n{fmt1}");
+        assert!(fmt1.contains("let g = 9.81<m/s^2>"), "got:\n{fmt1}");
+        assert!(fmt1.contains("let s = xs[1:3]"), "got:\n{fmt1}");
+        assert!(fmt1.contains("let t = xs[1..=2]"), "got:\n{fmt1}");
+        assert!(fmt1.contains("let ys = xs.map(x => x * 2)"), "got:\n{fmt1}");
+        assert!(fmt1.contains("        .filter(x => x > 1)"), "got:\n{fmt1}");
+        assert!(fmt1.contains("        or return"), "got:\n{fmt1}");
+        assert!(fmt1.contains("}\n\nfn b(): int {"), "got:\n{fmt1}");
+        assert_eq!(format_source(&fmt1), fmt1, "formatter must be idempotent");
     }
 
     proptest! {

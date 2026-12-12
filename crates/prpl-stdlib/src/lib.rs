@@ -13,7 +13,7 @@ pub use builtins::{
 };
 pub use effect_modules::{
     MemBoundary, MvccBoard, ProbeCounter, STD_MODULES, StdModuleSpec, check_module_target_support,
-    lookup_std_module, safe_path,
+    lookup_std_module, parse_mem_size_str, parse_mem_unit_multiplier, safe_path,
 };
 pub use pure_modules::{
     Buf, BuildMeta, ByteBuf, OnceCell, OrderedMap, OrderedSet, RingBuf, bits, csv, html, json,

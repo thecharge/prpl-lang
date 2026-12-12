@@ -163,7 +163,7 @@ fn levels_memory_and_soundness_cover_remaining_expression_and_stmt_branches() {
     let src = r#"type Box<T> = { val: T }
 @idempotent
 @span("work")
-fn l2_forms(xs: int[]) {
+export fn l2_forms(xs: int[]) {
     let f = (x: int) => {
         if x > 0 {
             print("{x}")

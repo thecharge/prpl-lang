@@ -1029,7 +1029,7 @@ impl SsaBuilder {
                     .collect();
                 self.emit_clean(ty.clone(), SsaInst::MakeRecord(pairs))
             }
-            PirExpr::Range { start, end } => {
+            PirExpr::Range { start, end, .. } => {
                 let s = self.lower_expr(start);
                 let e = self.lower_expr(end);
                 self.emit_clean(
@@ -1194,7 +1194,7 @@ impl SsaBuilder {
         for item in items {
             match item {
                 PirIndexItem::Single(e) => operands.push(self.lower_expr(e)),
-                PirIndexItem::Slice { start, end } => {
+                PirIndexItem::Slice { start, end, .. } => {
                     if let Some(s) = start {
                         operands.push(self.lower_expr(s));
                     }

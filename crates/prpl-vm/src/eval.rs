@@ -2,7 +2,9 @@
 //! lexical scopes, `defer` LIFO unwind, `or`, `is`, `for`/`cap`, generators,
 //! `as` validation, `Ring<T>`, `Board<T>`, `mem.limit`, `std/probe`, and `F001`–`F009`.
 
-use crate::methods::{eval_value_attr, resolve_signed_index, resolve_slice_bound};
+use crate::methods::{
+    eval_value_attr, resolve_signed_index, resolve_slice_bound, resolve_slice_end,
+};
 use crate::pkg_loader::LoadedModule;
 use crate::value::{StreamOp, Value, VmFault, show_value, size_deep_value, size_of_value};
 use indexmap::IndexMap;
@@ -882,7 +884,15 @@ impl<'a> Vm<'a> {
 
     pub(crate) fn eval_expr(&mut self, expr: &Expr) -> Result<Value, Control> {
         match expr {
-            Expr::Int { value, .. } => Ok(Value::Int(*value)),
+            Expr::Int { value, unit, .. } => {
+                if let Some(u) = unit.as_deref()
+                    && let Some(mult) = prpl_stdlib::parse_mem_unit_multiplier(u)
+                    && let Ok(m_i64) = i64::try_from(mult)
+                {
+                    return Ok(Value::Int(value.saturating_mul(m_i64)));
+                }
+                Ok(Value::Int(*value))
+            }
             Expr::Float { value, unit, .. } => Ok(make_float_value(*value, unit.as_deref())),
             Expr::Bool { value, .. } => Ok(Value::Bool(*value)),
             Expr::Null { .. } => Ok(Value::Null),
@@ -897,7 +907,12 @@ impl<'a> Vm<'a> {
                 right,
                 line,
             } => self.eval_binary(*op, left, right, *line),
-            Expr::Range { start, end, .. } => self.eval_range(start, end),
+            Expr::Range {
+                start,
+                end,
+                inclusive,
+                ..
+            } => self.eval_range(start, end, *inclusive),
             Expr::Field { value, field, .. } => self.eval_field(value, field),
             Expr::Index {
                 value,
@@ -982,14 +997,19 @@ impl<'a> Vm<'a> {
         }
     }
 
-    fn eval_range(&mut self, start: &Expr, end: &Expr) -> Result<Value, Control> {
+    fn eval_range(&mut self, start: &Expr, end: &Expr, inclusive: bool) -> Result<Value, Control> {
         let Value::Int(lo) = self.eval_expr(start)? else {
             return Ok(Value::List(Vec::new()));
         };
         let Value::Int(hi) = self.eval_expr(end)? else {
             return Ok(Value::List(Vec::new()));
         };
-        Ok(Value::List((lo..hi).map(Value::Int).collect()))
+        let items: Vec<Value> = if inclusive {
+            (lo..=hi).map(Value::Int).collect()
+        } else {
+            (lo..hi).map(Value::Int).collect()
+        };
+        Ok(Value::List(items))
     }
 
     fn eval_field(&mut self, value: &Expr, field: &str) -> Result<Value, Control> {
@@ -1153,6 +1173,30 @@ impl<'a> Vm<'a> {
         self.eval_index_axes(base, indices, line)
     }
 
+    fn eval_slice_bounds(
+        &mut self,
+        start: Option<&Expr>,
+        end: Option<&Expr>,
+        len: usize,
+        inclusive: bool,
+    ) -> Result<(usize, usize), Control> {
+        let lo = match start {
+            Some(e) => match self.eval_expr(e)? {
+                Value::Int(i) => resolve_slice_bound(i, len),
+                _ => 0,
+            },
+            None => 0,
+        };
+        let hi = match end {
+            Some(e) => match self.eval_expr(e)? {
+                Value::Int(i) => resolve_slice_end(i, len, inclusive),
+                _ => len,
+            },
+            None => len,
+        };
+        Ok((lo, hi.max(lo)))
+    }
+
     fn eval_index_axes(
         &mut self,
         base: Value,
@@ -1191,22 +1235,17 @@ impl<'a> Vm<'a> {
                 })?;
                 Ok(Value::Text(chars[u].to_string()))
             }
-            (Value::List(xs), IndexItem::Slice { start, end }) => {
-                let lo = match start {
-                    Some(e) => match self.eval_expr(e)? {
-                        Value::Int(i) => resolve_slice_bound(i, xs.len()),
-                        _ => 0,
-                    },
-                    None => 0,
-                };
-                let hi = match end {
-                    Some(e) => match self.eval_expr(e)? {
-                        Value::Int(i) => resolve_slice_bound(i, xs.len()),
-                        _ => xs.len(),
-                    },
-                    None => xs.len(),
-                };
-                let slice = xs[lo..hi.max(lo)].to_vec();
+            (
+                Value::List(xs),
+                IndexItem::Slice {
+                    start,
+                    end,
+                    inclusive,
+                },
+            ) => {
+                let (lo, hi) =
+                    self.eval_slice_bounds(start.as_ref(), end.as_ref(), xs.len(), *inclusive)?;
+                let slice = xs[lo..hi].to_vec();
                 if rest.is_empty() {
                     Ok(Value::List(slice))
                 } else {
@@ -1217,23 +1256,18 @@ impl<'a> Vm<'a> {
                     Ok(Value::List(out))
                 }
             }
-            (Value::Text(s), IndexItem::Slice { start, end }) => {
+            (
+                Value::Text(s),
+                IndexItem::Slice {
+                    start,
+                    end,
+                    inclusive,
+                },
+            ) => {
                 let len = unicode_scalar_len(&s);
-                let lo = match start {
-                    Some(e) => match self.eval_expr(e)? {
-                        Value::Int(i) => resolve_slice_bound(i, len),
-                        _ => 0,
-                    },
-                    None => 0,
-                };
-                let hi = match end {
-                    Some(e) => match self.eval_expr(e)? {
-                        Value::Int(i) => resolve_slice_bound(i, len),
-                        _ => len,
-                    },
-                    None => len,
-                };
-                Ok(Value::Text(text::slice_chars(&s, lo, hi.max(lo))))
+                let (lo, hi) =
+                    self.eval_slice_bounds(start.as_ref(), end.as_ref(), len, *inclusive)?;
+                Ok(Value::Text(text::slice_chars(&s, lo, hi)))
             }
             _ => Ok(Value::Null),
         }
@@ -1277,6 +1311,7 @@ impl<'a> Vm<'a> {
                 }
                 let seq = match raw_iter {
                     Value::List(xs) => xs,
+                    Value::Text(s) => s.chars().map(|c| Value::Text(c.to_string())).collect(),
                     _ => Vec::new(),
                 };
                 let prev_yield = self.yield_buf.replace(Vec::new());
@@ -1405,7 +1440,7 @@ impl<'a> Vm<'a> {
             .unwrap_or(Value::Int(65_536));
         let limit_bytes = match limit_val {
             Value::Int(n) => u64::try_from(n).unwrap_or(65_536),
-            Value::Text(s) => parse_mem_bytes(&s).unwrap_or(65_536),
+            Value::Text(s) => prpl_stdlib::parse_mem_size_str(&s).unwrap_or(65_536),
             _ => 65_536,
         };
         let eff_limit = self
@@ -2842,20 +2877,6 @@ fn type_prim_size_align(name: &str) -> (i64, i64) {
         "u32" | "i32" | "f32" => (4, 4),
         _ => (8, 8),
     }
-}
-
-fn parse_mem_bytes(raw: &str) -> Option<u64> {
-    let s = raw.trim();
-    let (n, mult) = if let Some(x) = s.strip_suffix("MB") {
-        (x, 1024 * 1024)
-    } else if let Some(x) = s.strip_suffix("KB") {
-        (x, 1024)
-    } else if let Some(x) = s.strip_suffix('B') {
-        (x, 1)
-    } else {
-        (s, 1)
-    };
-    n.trim().parse::<u64>().ok()?.checked_mul(mult)
 }
 
 pub(crate) fn as_i64(v: Option<&Value>) -> i64 {

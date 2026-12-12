@@ -514,6 +514,7 @@ print(a, k)
         items: vec![prpl_pir::PirIndexItem::Slice {
             start: Some(Box::new(bad_field.clone())),
             end: None,
+            inclusive: false,
         }],
         ty: Ty::Unknown,
     })];

@@ -49,12 +49,12 @@ PRPL_TOKEN_RE = re.compile(
     r'(?P<doc>///[^\n]*)'
     r'|(?P<comment>//[^\n]*)'
     r'|(?P<mlstr>"""[\s\S]*?""")'
-    r'|(?P<tpl>`(?:\\.|[^`\\])*`)'
+    r'|(?P<tpl>`[^`]*`)'
     r'|(?P<str>"(?:\\.|[^"\\\n])*")'
     r'|(?P<dec>@[A-Za-z_][A-Za-z0-9_]*)'
     r'|(?P<num>\b(?:0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)\b)'
     r'|(?P<ident>\b[A-Za-z_][A-Za-z0-9_]*\b)'
-    r'|(?P<op>\|>|=>|\.\.\.|\.\.|[=!<>]=|&&|\|\||[+\-*/%^=<>!?])'
+    r'|(?P<op>\|>|=>|\.\.\.|\.\.=|\.\.|[=!<>]=|&&|\|\||[+\-*/%^=<>!?])'
 )
 
 SITE_CSS = """\
@@ -384,7 +384,9 @@ def highlight_prpl(code: str) -> str:
             parts.append(f'<span class="tok-doc">{html.escape(tok)}</span>')
         elif kind == "comment":
             parts.append(f'<span class="tok-com">{html.escape(tok)}</span>')
-        elif kind in ("str", "tpl", "mlstr"):
+        elif kind == "tpl":
+            parts.append(f'<span class="tok-str">{html.escape(tok)}</span>')
+        elif kind in ("str", "mlstr"):
             parts.append(highlight_prpl_string(tok))
         elif kind == "dec":
             parts.append(f'<span class="tok-dec">{html.escape(tok)}</span>')

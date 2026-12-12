@@ -500,12 +500,15 @@ pub enum Expr {
         /// 1-based line.
         line: usize,
     },
-    /// Half-open integer range `a..b`.
+    /// Integer range `a..b` (half-open) or `a..=b` (inclusive).
     Range {
         /// Inclusive start.
         start: Box<Expr>,
-        /// Exclusive end.
+        /// End bound (exclusive when `inclusive == false`, inclusive when `inclusive == true`).
         end: Box<Expr>,
+        /// True for `a..=b`, false for `a..b`.
+        #[serde(default)]
+        inclusive: bool,
         /// 1-based line.
         line: usize,
     },
@@ -611,12 +614,15 @@ pub enum RecordFieldInit {
 pub enum IndexItem {
     /// Single index `i`.
     Single(Expr),
-    /// Slice `lo:hi`.
+    /// Slice `lo..hi`, `lo..=hi`, or `lo:hi`.
     Slice {
         /// Optional start.
         start: Option<Expr>,
         /// Optional end.
         end: Option<Expr>,
+        /// True for `lo..=hi` or `..=hi`.
+        #[serde(default)]
+        inclusive: bool,
     },
 }
 

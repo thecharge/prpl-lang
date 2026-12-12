@@ -1408,7 +1408,7 @@ fn eval_compound_expr_security(
                     prpl_syntax::ast::IndexItem::Single(e) => {
                         mask |= eval_expr_security(e, tainted, sec);
                     }
-                    prpl_syntax::ast::IndexItem::Slice { start, end } => {
+                    prpl_syntax::ast::IndexItem::Slice { start, end, .. } => {
                         if let Some(s) = start {
                             mask |= eval_expr_security(s, tainted, sec);
                         }

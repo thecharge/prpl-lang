@@ -189,35 +189,20 @@ impl<'a> Lexer<'a> {
 
     fn scan_backtick_string(&mut self, start_line: usize) -> SyntaxKind {
         self.advance_byte();
-        let mut brace_depth = 0usize;
         while self.pos < self.bytes.len() {
-            match self.bytes[self.pos] {
-                b'\\' => {
-                    self.advance_byte();
-                    self.advance_char();
-                }
-                b'{' => {
-                    brace_depth += 1;
-                    self.advance_byte();
-                }
-                b'}' if brace_depth > 0 => {
-                    brace_depth -= 1;
-                    self.advance_byte();
-                }
-                b'`' if brace_depth == 0 => {
-                    self.advance_byte();
-                    return SyntaxKind::StringLit;
-                }
-                _ => self.advance_char(),
+            if self.bytes[self.pos] == b'`' {
+                self.advance_byte();
+                return SyntaxKind::RawStringLit;
             }
+            self.advance_char();
         }
         self.diags.push(Diagnostic::error(
             "E001",
             self.file,
             start_line,
-            "unterminated template literal",
+            "unterminated raw text literal",
             "Reached end of file before closing backtick.",
-            "Add a closing backtick ` to end the template literal.",
+            "Add a closing backtick ` to end the raw text literal.",
         ));
         SyntaxKind::Error
     }
@@ -317,6 +302,7 @@ impl<'a> Lexer<'a> {
         let b2 = self.peek_at(2);
         let (kind, len) = match (b0, b1, b2) {
             (b'.', Some(b'.'), Some(b'.')) => (SyntaxKind::DotDotDot, 3),
+            (b'.', Some(b'.'), Some(b'=')) => (SyntaxKind::DotDotEq, 3),
             (b'.', Some(b'.'), _) => (SyntaxKind::DotDot, 2),
             (b'=', Some(b'='), _) => (SyntaxKind::EqEq, 2),
             (b'=', Some(b'>'), _) => (SyntaxKind::FatArrow, 2),

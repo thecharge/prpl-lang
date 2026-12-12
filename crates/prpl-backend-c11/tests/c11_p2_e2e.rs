@@ -452,17 +452,36 @@ fn task_6_6_sync_conformance_suite_matches_vm_byte_for_byte_under_asan_ubsan() {
             "{name} stdout mismatch"
         );
     }
+}
 
-    // Also verify Tasks 13.1-13.3 ergonomics (backtick templates, nested destructuring, slicing, Day-1 methods) under ASan+UBSan!
+#[test]
+fn task_17_1_ergonomics_c11_vm_parity_under_asan_ubsan() {
+    // Verify Tasks 13.1-13.3 + 17.1 ergonomics (pure raw backticks, interpolated """,
+    // nested destructuring, unified .. / ..= slicing, iterable/streamable text, Level 1 enum,
+    // unit-typed mem.limit trailing block, Day-1 methods) under ASan+UBSan!
     let ergo = r#"
+use "std/mem"
+enum Color { Red, Blue }
+let c = Color.Red
 let arr = [10, 20, 30, 40, 50]
 let obj = { k: "ok", sub: { inner: 42 }, nums: [1, 2, 3, 4] }
 let { k, sub: { inner: renamed }, nums: [_, ...tail] } = obj
 let [head, ...mid, last] = arr
-let card = `k="{k}" id={renamed}
-tail={tail} slice={arr[1...2]} last={arr[-1]}`
+let raw = `C:\tmp\{not_interp}`
+let card = """k="{k}" id={renamed}
+tail={tail} slice={arr[1..=2]} last={arr[-1]}"""
+print(raw)
 print(card)
-print(arr.map((x) => x * 2).filter((x) => x >= 60), head, mid, last)
+print(arr.map(x => x * 2).filter(x => x >= 60), head, mid, last)
+let mut chars_out = ""
+for ch in "PRPL" {
+    chars_out = "{chars_out}{ch}-"
+}
+print(chars_out, "a b c" |> filter(ch => ch != " ") |> map(ch => ch.upper()) |> take(2), "abcdef".chunks(2))
+let lim_res = mem.limit(1<MB>) {
+    return 1..=4
+}
+print(lim_res, c is Color.Red)
 "#;
     compile_and_run_parity(ergo, true);
 }

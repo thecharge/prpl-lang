@@ -314,6 +314,43 @@ impl<T: Clone> MvccBoard<T> {
     }
 }
 
+/// Return the byte multiplier for a PRPL memory-size unit (`B`, `KB`, `MB`, `GB`, `TB`,
+/// `KiB`, `MiB`, `GiB`, `TiB`). Returns `None` for non-memory units (e.g. `m`, `s`).
+pub fn parse_mem_unit_multiplier(unit: &str) -> Option<u64> {
+    match unit.trim() {
+        "B" => Some(1),
+        "KB" | "KiB" => Some(1_024),
+        "MB" | "MiB" => Some(1_024 * 1_024),
+        "GB" | "GiB" => Some(1_024 * 1_024 * 1_024),
+        "TB" | "TiB" => Some(1_024 * 1_024 * 1_024 * 1_024),
+        _ => None,
+    }
+}
+
+/// Parse a PRPL memory budget string such as `"64MB"`, `"512KB"`, `"1GB"`, or `"200B"`.
+/// Returns `None` for empty, zero, negative, or unrecognized units.
+pub fn parse_mem_size_str(raw: &str) -> Option<u64> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let split_idx = s
+        .find(|c: char| !c.is_ascii_digit() && c != '_')
+        .unwrap_or(s.len());
+    let num_str = s[..split_idx].trim().replace('_', "");
+    let unit_str = s[split_idx..].trim();
+    let num = num_str.parse::<u64>().ok()?;
+    if num == 0 {
+        return None;
+    }
+    let mult = if unit_str.is_empty() {
+        1
+    } else {
+        parse_mem_unit_multiplier(unit_str)?
+    };
+    num.checked_mul(mult)
+}
+
 /// `std/mem`: zero-storage memory boundary tracker (`S-MEM-17..21`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemBoundary {

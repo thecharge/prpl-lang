@@ -772,6 +772,11 @@ impl Vm<'_> {
             ))),
             "first" => match args.first() {
                 Some(Value::List(xs)) => Ok(Some(xs.first().cloned().unwrap_or(Value::Null))),
+                Some(Value::Text(s)) => Ok(Some(
+                    s.chars()
+                        .next()
+                        .map_or(Value::Null, |c| Value::Text(c.to_string())),
+                )),
                 _ => Ok(Some(Value::Null)),
             },
             "take" => {
@@ -786,11 +791,20 @@ impl Vm<'_> {
                     Some(Value::List(xs)) => {
                         Ok(Some(Value::List(xs.into_iter().take(n).collect())))
                     }
+                    Some(Value::Text(s)) => Ok(Some(Value::List(
+                        s.chars()
+                            .take(n)
+                            .map(|c| Value::Text(c.to_string()))
+                            .collect(),
+                    ))),
                     _ => Ok(Some(Value::List(Vec::new()))),
                 }
             }
             "collect" => match args.first().cloned() {
                 Some(Value::Stream(op)) => Ok(Some(Value::List(self.materialize_stream(*op)?))),
+                Some(Value::Text(s)) => Ok(Some(Value::List(
+                    s.chars().map(|c| Value::Text(c.to_string())).collect(),
+                ))),
                 Some(other) => Ok(Some(other)),
                 None => Ok(Some(Value::List(Vec::new()))),
             },
@@ -827,6 +841,17 @@ impl Vm<'_> {
                 }
                 Ok(Value::List(out))
             }
+            Some(Value::Text(s)) => {
+                let mut out = Vec::new();
+                for ch in s.chars() {
+                    out.push(self.invoke_value(
+                        func.clone(),
+                        vec![Value::Text(ch.to_string())],
+                        line,
+                    )?);
+                }
+                Ok(Value::List(out))
+            }
             _ => Ok(Value::List(Vec::new())),
         }
     }
@@ -845,6 +870,17 @@ impl Vm<'_> {
                     if self.invoke_value(func.clone(), vec![x.clone()], line)? == Value::Bool(true)
                     {
                         out.push(x);
+                    }
+                }
+                Ok(Value::List(out))
+            }
+            Some(Value::Text(s)) => {
+                let mut out = Vec::new();
+                for ch in s.chars() {
+                    let v = Value::Text(ch.to_string());
+                    if self.invoke_value(func.clone(), vec![v.clone()], line)? == Value::Bool(true)
+                    {
+                        out.push(v);
                     }
                 }
                 Ok(Value::List(out))

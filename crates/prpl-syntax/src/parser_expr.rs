@@ -337,12 +337,19 @@ impl Parser<'_> {
 
     fn parse_range(&mut self) -> Expr {
         let left = self.parse_cast();
-        if self.at(SyntaxKind::DotDot) {
+        if (self.at(SyntaxKind::DotDot) || self.at(SyntaxKind::DotDotEq))
+            && !matches!(
+                self.peek_kind(1),
+                SyntaxKind::RBracket | SyntaxKind::Comma | SyntaxKind::Eof
+            )
+        {
+            let inclusive = self.cur().kind == SyntaxKind::DotDotEq;
             let line = self.bump().line;
             let right = self.parse_cast();
             return Expr::Range {
                 start: Box::new(left),
                 end: Box::new(right),
+                inclusive,
                 line,
             };
         }
@@ -478,6 +485,23 @@ impl Parser<'_> {
             self.skip_newlines();
         }
         self.expect(SyntaxKind::RParen, "')'");
+        let is_mem_limit = matches!(
+            &callee,
+            Expr::Field { value, field, .. }
+                if field == "limit"
+                    && matches!(value.as_ref(), Expr::Ident { name, .. } if name == "mem")
+        );
+        if is_mem_limit && args.len() == 1 && self.at(SyntaxKind::LBrace) {
+            let block = self.parse_block();
+            args.push((
+                false,
+                Expr::Lambda {
+                    params: Vec::new(),
+                    body: LambdaBody::Block(block),
+                    line,
+                },
+            ));
+        }
         Expr::Call {
             callee: Box::new(callee),
             args,
@@ -489,65 +513,7 @@ impl Parser<'_> {
         let line = self.bump().line;
         let mut indices = Vec::new();
         while !self.at(SyntaxKind::RBracket) && !self.at(SyntaxKind::Eof) {
-            let item = if self.eat(SyntaxKind::Colon) {
-                let end = if matches!(self.cur().kind, SyntaxKind::Comma | SyntaxKind::RBracket) {
-                    None
-                } else {
-                    Some(self.parse_expr())
-                };
-                IndexItem::Slice { start: None, end }
-            } else {
-                let first = self.parse_expr();
-                if self.eat(SyntaxKind::Colon) {
-                    let end = if matches!(self.cur().kind, SyntaxKind::Comma | SyntaxKind::RBracket)
-                    {
-                        None
-                    } else {
-                        Some(self.parse_expr())
-                    };
-                    IndexItem::Slice {
-                        start: Some(first),
-                        end,
-                    }
-                } else if self.eat(SyntaxKind::DotDotDot) {
-                    let end = if matches!(self.cur().kind, SyntaxKind::Comma | SyntaxKind::RBracket)
-                    {
-                        None
-                    } else {
-                        let raw_end = self.parse_expr();
-                        if matches!(
-                            &raw_end,
-                            Expr::Unary { op: UnaryOp::Neg, expr, .. }
-                                if matches!(expr.as_ref(), Expr::Int { value: 1, .. })
-                        ) {
-                            None
-                        } else {
-                            Some(Expr::Binary {
-                                op: BinOp::Add,
-                                left: Box::new(raw_end),
-                                right: Box::new(Expr::Int {
-                                    value: 1,
-                                    unit: None,
-                                    line,
-                                }),
-                                line,
-                            })
-                        }
-                    };
-                    IndexItem::Slice {
-                        start: Some(first),
-                        end,
-                    }
-                } else if let Expr::Range { start, end, .. } = first {
-                    IndexItem::Slice {
-                        start: Some(*start),
-                        end: Some(*end),
-                    }
-                } else {
-                    IndexItem::Single(first)
-                }
-            };
-            indices.push(item);
+            indices.push(self.parse_index_item());
             if !self.eat(SyntaxKind::Comma) {
                 break;
             }
@@ -557,6 +523,71 @@ impl Parser<'_> {
             value: Box::new(value),
             indices,
             line,
+        }
+    }
+
+    fn parse_opt_slice_end(&mut self) -> Option<Expr> {
+        if matches!(self.cur().kind, SyntaxKind::Comma | SyntaxKind::RBracket) {
+            None
+        } else {
+            Some(self.parse_expr())
+        }
+    }
+
+    fn parse_index_item(&mut self) -> IndexItem {
+        if self.eat(SyntaxKind::Colon) || self.eat(SyntaxKind::DotDot) {
+            return IndexItem::Slice {
+                start: None,
+                end: self.parse_opt_slice_end(),
+                inclusive: false,
+            };
+        }
+        if self.eat(SyntaxKind::DotDotEq) {
+            return IndexItem::Slice {
+                start: None,
+                end: self.parse_opt_slice_end(),
+                inclusive: true,
+            };
+        }
+        let first = self.parse_expr();
+        if self.eat(SyntaxKind::Colon) || self.eat(SyntaxKind::DotDot) {
+            IndexItem::Slice {
+                start: Some(first),
+                end: self.parse_opt_slice_end(),
+                inclusive: false,
+            }
+        } else if self.eat(SyntaxKind::DotDotEq) {
+            IndexItem::Slice {
+                start: Some(first),
+                end: self.parse_opt_slice_end(),
+                inclusive: true,
+            }
+        } else if self.at(SyntaxKind::DotDotDot) {
+            self.error_here(
+                "use '..' or '..=' for slices instead of '...'",
+                "PRPL reserves '...' strictly for spread, rest, and variadic arguments.",
+                "Write arr[a..b] for half-open slices or arr[a..=b] for inclusive slices.",
+            );
+            self.bump();
+            IndexItem::Slice {
+                start: Some(first),
+                end: self.parse_opt_slice_end(),
+                inclusive: true,
+            }
+        } else if let Expr::Range {
+            start,
+            end,
+            inclusive,
+            ..
+        } = first
+        {
+            IndexItem::Slice {
+                start: Some(*start),
+                end: Some(*end),
+                inclusive,
+            }
+        } else {
+            IndexItem::Single(first)
         }
     }
 
@@ -577,7 +608,7 @@ impl Parser<'_> {
                 self.bump();
                 Expr::Null { line }
             }
-            SyntaxKind::StringLit => self.parse_string_expr(),
+            SyntaxKind::StringLit | SyntaxKind::RawStringLit => self.parse_string_expr(),
             SyntaxKind::Ident => Expr::Ident {
                 name: self.bump().text,
                 line,
@@ -695,6 +726,18 @@ impl Parser<'_> {
     fn parse_string_expr(&mut self) -> Expr {
         let tok = self.bump();
         let line = tok.line;
+        if tok.kind == SyntaxKind::RawStringLit {
+            let inner = tok
+                .text
+                .strip_prefix('`')
+                .and_then(|s| s.strip_suffix('`'))
+                .unwrap_or(&tok.text);
+            return Expr::Str {
+                parts: vec![StrPart::Literal(inner.to_owned())],
+                multiline: inner.contains('\n'),
+                line,
+            };
+        }
         let (inner, multiline) = if tok.text.starts_with("\"\"\"") {
             let s = tok
                 .text
@@ -702,13 +745,6 @@ impl Parser<'_> {
                 .and_then(|s| s.strip_suffix("\"\"\""))
                 .unwrap_or(&tok.text);
             (s, true)
-        } else if tok.text.starts_with('`') {
-            let s = tok
-                .text
-                .strip_prefix('`')
-                .and_then(|s| s.strip_suffix('`'))
-                .unwrap_or(&tok.text);
-            (s, s.contains('\n'))
         } else {
             let s = tok
                 .text

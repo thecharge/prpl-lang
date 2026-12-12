@@ -240,6 +240,7 @@ fn wrap_in_retry_loop(mut body: Block, attempts: i64, line: usize) -> Block {
                         unit: None,
                         line,
                     }),
+                    inclusive: false,
                     line,
                 }),
                 cap: None,

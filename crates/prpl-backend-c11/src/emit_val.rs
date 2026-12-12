@@ -20,7 +20,10 @@ use std::fmt::Write as _;
 /// Return true when a `Sync` module uses rich value features that benefit from
 /// the full `prpl_val_t` strict ISO C11 emitter (`Task 6.6`).
 pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> bool {
-    if !module.enums.is_empty() || !module.externs.is_empty() || !module.type_checks.is_empty() {
+    let has_constrained_type_check = module.type_checks.values().any(|tc| {
+        tc.limits.is_some() || tc.check.is_some() || tc.fields.iter().any(|f| f.limits.is_some())
+    });
+    if !module.enums.is_empty() || !module.externs.is_empty() || has_constrained_type_check {
         return true;
     }
     for f in &module.functions {
@@ -980,7 +983,69 @@ impl<'a> ValEmitter<'a> {
         if release_temp {
             let _ = writeln!(out, "{pad}    prpl_arena_rewind({smark});");
         }
+        self.emit_for_each_text(out, &col, pat_names, body, indent, in_fn);
         let _ = writeln!(out, "{pad}}}");
+    }
+
+    fn emit_for_each_text(
+        &mut self,
+        out: &mut String,
+        col: &str,
+        pat_names: &[String],
+        body: &[PirStmt],
+        indent: usize,
+        in_fn: bool,
+    ) {
+        let pad = "    ".repeat(indent);
+        let release_temp = !body_retains_loop_alloc(self.module, body);
+        let _ = writeln!(
+            out,
+            "{pad}}} else if ({col}.tag == PV_TEXT && {col}.as.s) {{"
+        );
+        let tp = self.fresh("tp");
+        let tmark = self.fresh("tmark");
+        let _ = writeln!(
+            out,
+            "{pad}    const unsigned char *{tp} = (const unsigned char *){col}.as.s;"
+        );
+        if release_temp {
+            let _ = writeln!(
+                out,
+                "{pad}    prpl_arena_mark_t {tmark} = prpl_arena_save();"
+            );
+        }
+        let _ = writeln!(out, "{pad}    while (*{tp}) {{");
+        if release_temp {
+            let _ = writeln!(out, "{pad}        prpl_arena_rewind({tmark});");
+        }
+        let clen = self.fresh("clen");
+        let cbuf = self.fresh("cbuf");
+        let _ = writeln!(out, "{pad}        size_t {clen} = 1;");
+        let _ = writeln!(
+            out,
+            "{pad}        if ((*{tp} & 0xE0u) == 0xC0u && {tp}[1]) {clen} = 2; else if ((*{tp} & 0xF0u) == 0xE0u && {tp}[1] && {tp}[2]) {clen} = 3; else if ((*{tp} & 0xF8u) == 0xF0u && {tp}[1] && {tp}[2] && {tp}[3]) {clen} = 4;"
+        );
+        let _ = writeln!(
+            out,
+            "{pad}        char *{cbuf} = (char *)prpl_rt_alloc({clen} + 1); memcpy({cbuf}, {tp}, {clen}); {cbuf}[{clen}] = '\\0'; {tp} += {clen};"
+        );
+        self.local_vars.push(BTreeSet::new());
+        if let Some(first) = pat_names.first() {
+            let _ = writeln!(
+                out,
+                "{pad}        prpl_val_t prpl_v_{first} = pv_text({cbuf});"
+            );
+            let _ = writeln!(out, "{pad}        (void)prpl_v_{first};");
+            if let Some(s) = self.local_vars.last_mut() {
+                s.insert(first.clone());
+            }
+        }
+        self.emit_block(out, body, indent + 2, in_fn);
+        self.local_vars.pop();
+        let _ = writeln!(out, "{pad}    }}");
+        if release_temp {
+            let _ = writeln!(out, "{pad}    prpl_arena_rewind({tmark});");
+        }
     }
 
     fn emit_let(&mut self, out: &mut String, pad: &str, name: &str, ty: &Ty, value: &PirExpr) {
@@ -1334,17 +1399,31 @@ impl<'a> ValEmitter<'a> {
         }
     }
 
+    fn emit_range_expr(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        start: &PirExpr,
+        end: &PirExpr,
+        inclusive: bool,
+    ) -> String {
+        let sv = self.emit_expr(out, start, pad);
+        let ev = self.emit_expr(out, end, pad);
+        let arr = self.fresh("rg");
+        let _ = writeln!(out, "{pad}prpl_val_t {arr}[2] = {{ {sv}, {ev} }};");
+        let bname = if inclusive { "range_inc" } else { "range" };
+        format!("pv_builtin(\"{bname}\", 2, {arr}, 0)")
+    }
+
     fn emit_complex_expr(&mut self, out: &mut String, expr: &PirExpr, pad: &str) -> String {
         match expr {
             PirExpr::List { items, .. } => self.emit_list_lit(out, pad, items),
             PirExpr::RecordLit { fields, .. } => self.emit_record_lit(out, pad, fields),
-            PirExpr::Range { start, end } => {
-                let sv = self.emit_expr(out, start, pad);
-                let ev = self.emit_expr(out, end, pad);
-                let arr = self.fresh("rg");
-                let _ = writeln!(out, "{pad}prpl_val_t {arr}[2] = {{ {sv}, {ev} }};");
-                format!("pv_builtin(\"range\", 2, {arr}, 0)")
-            }
+            PirExpr::Range {
+                start,
+                end,
+                inclusive,
+            } => self.emit_range_expr(out, pad, start, end, *inclusive),
             PirExpr::Index { base, index, .. } => {
                 let bv = self.emit_expr(out, base, pad);
                 let iv = self.emit_expr(out, index, pad);
@@ -1493,7 +1572,11 @@ impl<'a> ValEmitter<'a> {
                 let _ = writeln!(out, "{pad}prpl_val_t {elem} = pv_index({cur}, {iv}, 0);");
                 self.emit_axes_rec(out, pad, &elem, rest)
             }
-            PirIndexItem::Slice { start, end } => {
+            PirIndexItem::Slice {
+                start,
+                end,
+                inclusive,
+            } => {
                 let (hlo, lov) = match start {
                     Some(e) => ("true", self.emit_expr(out, e, pad)),
                     None => ("false", "pv_int(0)".to_owned()),
@@ -1502,10 +1585,11 @@ impl<'a> ValEmitter<'a> {
                     Some(e) => ("true", self.emit_expr(out, e, pad)),
                     None => ("false", "pv_int(0)".to_owned()),
                 };
+                let inc_s = if *inclusive { "true" } else { "false" };
                 let sl = self.fresh("sl");
                 let _ = writeln!(
                     out,
-                    "{pad}prpl_val_t {sl} = pv_slice({cur}, {hlo}, {lov}, {hhi}, {hiv});"
+                    "{pad}prpl_val_t {sl} = pv_slice_ex({cur}, {hlo}, {lov}, {hhi}, {hiv}, {inc_s});"
                 );
                 if rest.is_empty() {
                     return sl;
@@ -1738,10 +1822,7 @@ impl<'a> ValEmitter<'a> {
         let _ = writeln!(out, "{pad}prpl_val_t {mres} = pv_null();");
         let _ = writeln!(out, "{pad}prpl_mem_budget_t {mb};");
         let _ = writeln!(out, "{pad}memset(&{mb}, 0, sizeof({mb}));");
-        let _ = writeln!(
-            out,
-            "{pad}{mb}.limit = ({lv}.tag == PV_INT) ? {lv}.as.i : 65536;"
-        );
+        let _ = writeln!(out, "{pad}{mb}.limit = pv_parse_mem_bytes({lv});");
         let _ = writeln!(
             out,
             "{pad}if (g_prpl_global_budget >= 0 && {mb}.limit > g_prpl_global_budget) {mb}.limit = g_prpl_global_budget;"
@@ -2067,7 +2148,7 @@ fn expr_may_mutate_outer(module: &PirModule, e: &PirExpr) -> bool {
             expr_may_mutate_outer(module, base)
                 || items.iter().any(|it| match it {
                     PirIndexItem::Single(ex) => expr_may_mutate_outer(module, ex),
-                    PirIndexItem::Slice { start, end } => {
+                    PirIndexItem::Slice { start, end, .. } => {
                         start
                             .as_deref()
                             .is_some_and(|s| expr_may_mutate_outer(module, s))

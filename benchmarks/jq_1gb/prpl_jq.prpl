@@ -92,7 +92,7 @@ fn resolve_path(args: text[]): text {
 
 fn main(args: text[]) {
     let path = resolve_path(args)
-    let _ = mem.limit("14MB", () => {
+    let _ = mem.limit(14<MB>) {
         run_pipeline(path)
-    })
+    }
 }

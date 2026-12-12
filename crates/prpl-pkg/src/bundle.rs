@@ -385,7 +385,7 @@ fn rewrite_compound_expr(
             for it in indices {
                 match it {
                     IndexItem::Single(e) => rewrite_expr(e, pfx, mod_fns, mod_globs, aliases),
-                    IndexItem::Slice { start, end } => {
+                    IndexItem::Slice { start, end, .. } => {
                         if let Some(s) = start {
                             rewrite_expr(s, pfx, mod_fns, mod_globs, aliases);
                         }

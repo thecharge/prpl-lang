@@ -1199,6 +1199,7 @@ version = "0.1.0"
 dependencies = [
  "prpl-diag",
  "prpl-pkg",
+ "prpl-stdlib",
  "prpl-syntax",
  "rstest",
  "serde",
@@ -1303,6 +1304,7 @@ version = "0.1.0"
 dependencies = [
  "insta",
  "prpl-check",
+ "prpl-stdlib",
  "prpl-syntax",
  "serde",
  "serde_json",

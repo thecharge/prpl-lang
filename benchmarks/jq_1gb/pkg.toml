@@ -1,6 +1,7 @@
 [package]
 name = "prpl_jq_1gb"
 version = "1.0.0"
+level = 3
 
 [capabilities]
 fs = "write"

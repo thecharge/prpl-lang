@@ -631,7 +631,7 @@ impl<'a> Checker<'a> {
                         IndexItem::Single(e) => {
                             let _ = self.check_expr(e);
                         }
-                        IndexItem::Slice { start, end } => {
+                        IndexItem::Slice { start, end, .. } => {
                             if let Some(s) = start {
                                 let _ = self.check_expr(s);
                             }
@@ -742,6 +742,7 @@ impl<'a> Checker<'a> {
                 let iter_ty = self.check_expr(iter);
                 let elem_ty = match iter_ty {
                     Ty::List(inner) => *inner,
+                    Ty::Text => Ty::Text,
                     _ => Ty::Unknown,
                 };
                 self.bind_pattern(pat, elem_ty, false, body.line);
@@ -1127,7 +1128,7 @@ fn infer_value_method_ty(base_ty: &Ty, method: &str) -> Ty {
         "is_empty" | "contains" | "includes" | "starts_with" | "ends_with" | "some" | "any"
         | "every" | "all" | "has" => Ty::Bool,
         "upper" | "lower" | "trim" | "replace" | "join" | "repeat" | "to_text" => Ty::Text,
-        "split" | "chars" | "lines" | "keys" => Ty::List(Box::new(Ty::Text)),
+        "split" | "chars" | "lines" | "chunks" | "keys" => Ty::List(Box::new(Ty::Text)),
         "slice" | "take" | "drop" | "reverse" | "sort" | "unique" | "filter" | "push"
         | "concat" | "abs" | "min" | "max" | "clamp" => base_ty.clone(),
         "first" | "last" | "get" | "find" => match base_ty {

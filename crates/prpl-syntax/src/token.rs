@@ -39,8 +39,10 @@ pub enum SyntaxKind {
     IntLit,
     /// Floating-point literal (`3.14`, `6.02e23`).
     FloatLit,
-    /// Double-quoted or triple-quoted text literal (raw token text).
+    /// Double-quoted or triple-quoted interpolated text literal (raw token text).
     StringLit,
+    /// Backtick pure raw text literal (zero escapes, zero interpolation).
+    RawStringLit,
 
     // Reserved keywords (27)
     /// `as`
@@ -119,6 +121,8 @@ pub enum SyntaxKind {
     Dot,
     /// `..`
     DotDot,
+    /// `..=`
+    DotDotEq,
     /// `...`
     DotDotDot,
     /// `?`

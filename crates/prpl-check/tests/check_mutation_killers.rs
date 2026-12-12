@@ -207,11 +207,11 @@ fn compliance_isolates_gpu_idempotent_and_taint_propagation_paths() {
         vec!["E022"]
     );
     assert_eq!(
-        run("@gpu\nfn g(mut x: int) { x = print(\"a\") }\n"),
+        run("@gpu\nfn g(mut x: int) { x = print(x) }\n"),
         vec!["E022"]
     );
     assert_eq!(
-        run("@gpu\nfn g(a: int): int { return a + print(\"x\") }\n"),
+        run("@gpu\nfn g(a: int): int { return a + print(a) }\n"),
         vec!["E022"]
     );
 

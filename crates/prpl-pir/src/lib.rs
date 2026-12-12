@@ -230,12 +230,14 @@ pub enum PirRecordField {
 pub enum PirIndexItem {
     /// Single index `i`.
     Single(PirExpr),
-    /// Slice `lo:hi`.
+    /// Slice `lo..hi`, `lo..=hi`, or `lo:hi`.
     Slice {
         /// Optional start index.
         start: Option<Box<PirExpr>>,
         /// Optional end index.
         end: Option<Box<PirExpr>>,
+        /// True for inclusive `..=` slices.
+        inclusive: bool,
     },
 }
 
@@ -473,12 +475,14 @@ pub enum PirExpr {
         /// Result type.
         ty: Ty,
     },
-    /// Half-open integer range `start..end`.
+    /// Integer range `start..end` (half-open) or `start..=end` (inclusive).
     Range {
         /// Inclusive start.
         start: Box<PirExpr>,
-        /// Exclusive end.
+        /// End bound.
         end: Box<PirExpr>,
+        /// True for `start..=end`.
+        inclusive: bool,
     },
     /// Field access on a known record variable.
     Field {
@@ -749,7 +753,7 @@ fn verify_expr(expr: &PirExpr, records: &BTreeMap<String, RecordSchema>) -> Resu
                 verify_expr(e, records)
             }
         }),
-        PirExpr::Range { start, end }
+        PirExpr::Range { start, end, .. }
         | PirExpr::Binary {
             left: start,
             right: end,
@@ -813,7 +817,7 @@ fn verify_slice_items(
     for item in items {
         match item {
             PirIndexItem::Single(e) => verify_expr(e, records)?,
-            PirIndexItem::Slice { start, end } => {
+            PirIndexItem::Slice { start, end, .. } => {
                 if let Some(s) = start {
                     verify_expr(s, records)?;
                 }

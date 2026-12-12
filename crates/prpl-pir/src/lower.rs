@@ -171,6 +171,16 @@ fn lower_extern(ex: &ExternDecl) -> PirExternFn {
     }
 }
 
+fn scale_int_unit(value: i64, unit: Option<&str>) -> i64 {
+    if let Some(u) = unit
+        && let Some(mult) = prpl_stdlib::parse_mem_unit_multiplier(u)
+        && let Ok(m_i64) = i64::try_from(mult)
+    {
+        return value.saturating_mul(m_i64);
+    }
+    value
+}
+
 fn type_expr_to_ty(ty: &TypeExpr) -> Ty {
     match ty {
         TypeExpr::Named { path, .. } => match path.last().map(String::as_str) {
@@ -701,7 +711,21 @@ impl LowerCtx<'_> {
 
     fn lower_mem_limit(&mut self, args: &[(bool, Expr)]) -> PirStmt {
         let limit_bytes = match args.first() {
-            Some((_, Expr::Int { value, .. })) => u64::try_from(*value).unwrap_or(65_536),
+            Some((_, Expr::Int { value, unit, .. })) => {
+                let base = u64::try_from(*value).unwrap_or(65_536);
+                let mult = unit
+                    .as_deref()
+                    .and_then(prpl_stdlib::parse_mem_unit_multiplier)
+                    .unwrap_or(1);
+                base.saturating_mul(mult)
+            }
+            Some((_, Expr::Str { parts, .. })) => {
+                if let [StrPart::Literal(s)] = parts.as_slice() {
+                    prpl_stdlib::parse_mem_size_str(s).unwrap_or(65_536)
+                } else {
+                    65_536
+                }
+            }
             _ => 65_536,
         };
         let body = match args.get(1) {
@@ -738,6 +762,48 @@ impl LowerCtx<'_> {
         }
     }
 
+    fn lower_for_range(
+        &mut self,
+        var: &str,
+        start: &Expr,
+        end: &Expr,
+        inclusive: bool,
+        cap_opt: Option<usize>,
+        body: &Block,
+    ) -> PirStmt {
+        let (s, _) = self.lower_expr(start);
+        let (raw_e, _) = self.lower_expr(end);
+        let e = if inclusive {
+            PirExpr::Binary {
+                op: BinOp::Add,
+                left: Box::new(raw_e),
+                right: Box::new(PirExpr::Int(1)),
+                ty: Ty::Int,
+            }
+        } else {
+            raw_e
+        };
+        let saved = self.vars.clone();
+        self.vars.insert(var.to_owned(), Ty::Int);
+        let b = self.lower_block(body);
+        self.vars = saved;
+        if let Some(cap_n) = cap_opt {
+            return PirStmt::CapFor {
+                var: var.to_owned(),
+                start: s,
+                end: e,
+                cap: cap_n,
+                body: b,
+            };
+        }
+        PirStmt::ForRange {
+            var: var.to_owned(),
+            start: s,
+            end: e,
+            body: b,
+        }
+    }
+
     fn lower_for_each(
         &mut self,
         pat: &Pattern,
@@ -750,28 +816,14 @@ impl LowerCtx<'_> {
             CapSpec::Auto => 0,
         });
         if let Pattern::Ident(var) = pat {
-            if let Expr::Range { start, end, .. } = iter {
-                let (s, _) = self.lower_expr(start);
-                let (e, _) = self.lower_expr(end);
-                let saved = self.vars.clone();
-                self.vars.insert(var.clone(), Ty::Int);
-                let b = self.lower_block(body);
-                self.vars = saved;
-                if let Some(cap_n) = cap_opt {
-                    return PirStmt::CapFor {
-                        var: var.clone(),
-                        start: s,
-                        end: e,
-                        cap: cap_n,
-                        body: b,
-                    };
-                }
-                return PirStmt::ForRange {
-                    var: var.clone(),
-                    start: s,
-                    end: e,
-                    body: b,
-                };
+            if let Expr::Range {
+                start,
+                end,
+                inclusive,
+                ..
+            } = iter
+            {
+                return self.lower_for_range(var, start, end, *inclusive, cap_opt, body);
             }
             if cap_opt.is_none()
                 && let Expr::Ident { name: list_var, .. } = iter
@@ -794,6 +846,7 @@ impl LowerCtx<'_> {
         let (iter_e, iter_ty) = self.lower_expr(iter);
         let elem_ty = match iter_ty {
             Ty::List(elem) => *elem,
+            Ty::Text => Ty::Text,
             _ => Ty::Unknown,
         };
         let mut pat_names = Vec::new();
@@ -831,7 +884,10 @@ impl LowerCtx<'_> {
 
     fn lower_expr(&mut self, expr: &Expr) -> (PirExpr, Ty) {
         match expr {
-            Expr::Int { value, .. } => (PirExpr::Int(*value), Ty::Int),
+            Expr::Int { value, unit, .. } => (
+                PirExpr::Int(scale_int_unit(*value, unit.as_deref())),
+                Ty::Int,
+            ),
             Expr::Float { value, unit, .. } => {
                 if let Some(u) = unit {
                     (
@@ -871,13 +927,19 @@ impl LowerCtx<'_> {
             Expr::Binary {
                 op, left, right, ..
             } => self.lower_binary(*op, left, right),
-            Expr::Range { start, end, .. } => {
+            Expr::Range {
+                start,
+                end,
+                inclusive,
+                ..
+            } => {
                 let (s, _) = self.lower_expr(start);
                 let (e, _) = self.lower_expr(end);
                 (
                     PirExpr::Range {
                         start: Box::new(s),
                         end: Box::new(e),
+                        inclusive: *inclusive,
                     },
                     Ty::List(Box::new(Ty::Int)),
                 )
@@ -1104,9 +1166,14 @@ impl LowerCtx<'_> {
             .iter()
             .map(|item| match item {
                 IndexItem::Single(e) => PirIndexItem::Single(self.lower_expr(e).0),
-                IndexItem::Slice { start, end } => PirIndexItem::Slice {
+                IndexItem::Slice {
+                    start,
+                    end,
+                    inclusive,
+                } => PirIndexItem::Slice {
                     start: start.as_ref().map(|e| Box::new(self.lower_expr(e).0)),
                     end: end.as_ref().map(|e| Box::new(self.lower_expr(e).0)),
+                    inclusive: *inclusive,
                 },
             })
             .collect();

@@ -27,6 +27,22 @@ pub(crate) fn resolve_slice_bound(idx: i64, len: usize) -> usize {
     }
 }
 
+/// Resolve a signed slice upper bound for half-open (`..`/`:`) or inclusive (`..=`) slices.
+pub(crate) fn resolve_slice_end(idx: i64, len: usize, inclusive: bool) -> usize {
+    let len_i64 = i64::try_from(len).unwrap_or(i64::MAX);
+    let raw = if idx >= 0 {
+        idx
+    } else {
+        len_i64.saturating_add(idx)
+    };
+    let excl = if inclusive {
+        raw.saturating_add(1)
+    } else {
+        raw
+    };
+    usize::try_from(excl.clamp(0, len_i64)).unwrap_or(0)
+}
+
 /// Evaluate a Day-1 property/attribute on a runtime value (`xs.len`, `s.upper`, `x.abs`, etc.).
 pub(crate) fn eval_value_attr(val: &Value, field: &str) -> Option<Value> {
     match val {
@@ -429,6 +445,19 @@ fn eval_text_method(s: &str, method: &str, args: &[Value]) -> Option<Value> {
         "lines" => Some(Value::List(
             s.lines().map(|l| Value::Text(l.to_owned())).collect(),
         )),
+        "chunks" => {
+            let n = match args.first() {
+                Some(Value::Int(i)) if *i > 0 => usize::try_from(*i).unwrap_or(1),
+                _ => 1,
+            };
+            let chars: Vec<char> = s.chars().collect();
+            Some(Value::List(
+                chars
+                    .chunks(n)
+                    .map(|c| Value::Text(c.iter().collect()))
+                    .collect(),
+            ))
+        }
         "repeat" => {
             let n = match args.first() {
                 Some(Value::Int(i)) if *i > 0 => usize::try_from(*i).unwrap_or(0).min(100_000),

@@ -262,9 +262,10 @@ pub(crate) fn cmd_fix(args: &[String]) -> u8 {
 }
 
 pub(crate) fn cmd_fmt(args: &[String]) -> u8 {
-    let write_back = args.iter().any(|a| a == "--write" || a == "-w");
+    let check_only = args.iter().any(|a| a == "--check" || a == "-c");
+    let to_stdout = args.iter().any(|a| a == "--stdout");
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl fmt [--write|--check] <file.prpl>");
+        eprintln!("Usage: prpl fmt [--check|--stdout|--write] <file.prpl>");
         return 3;
     };
     let path = Path::new(file);
@@ -272,21 +273,24 @@ pub(crate) fn cmd_fmt(args: &[String]) -> u8 {
         eprintln!("Cannot read {file}");
         return 3;
     };
-    if write_back {
-        let formatted = format_source(&src);
-        if let Err(e) = std::fs::write(path, formatted) {
-            eprintln!("Cannot write {file}: {e}");
-            return 3;
+    if check_only {
+        if is_canonical(&src) {
+            println!("canonical");
+            return 0;
         }
+        println!("not canonical: {file}\nFix: run prpl fmt {file}.");
+        return 1;
+    }
+    let formatted = format_source(&src);
+    if to_stdout {
+        print!("{formatted}");
         return 0;
     }
-    if is_canonical(&src) {
-        println!("canonical");
-        0
-    } else {
-        println!("not canonical: {file}\nFix: run prpl fmt --write {file}.");
-        1
+    if let Err(e) = std::fs::write(path, formatted) {
+        eprintln!("Cannot write {file}: {e}");
+        return 3;
     }
+    0
 }
 
 pub(crate) fn cmd_ast(args: &[String]) -> u8 {

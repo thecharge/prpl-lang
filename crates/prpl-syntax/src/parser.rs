@@ -972,7 +972,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_one_type_arg(&mut self) -> TypeArg {
-        if self.at(SyntaxKind::StringLit) {
+        if self.at(SyntaxKind::StringLit) || self.at(SyntaxKind::RawStringLit) {
             return TypeArg::Text(self.expect_plain_string("type argument"));
         }
         let neg = self.at(SyntaxKind::Minus);
@@ -1011,7 +1011,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(crate) fn expect_plain_string(&mut self, what: &str) -> String {
-        if !self.at(SyntaxKind::StringLit) {
+        if !self.at(SyntaxKind::StringLit) && !self.at(SyntaxKind::RawStringLit) {
             self.error_here(
                 &format!("expected {what}"),
                 &format!("Found '{}' instead of text.", self.cur().text),
@@ -1019,8 +1019,16 @@ impl<'a> Parser<'a> {
             );
             return String::new();
         }
-        let raw = self.bump().text;
-        unquote_plain(&raw)
+        let tok = self.bump();
+        if tok.kind == SyntaxKind::RawStringLit {
+            return tok
+                .text
+                .strip_prefix('`')
+                .and_then(|s| s.strip_suffix('`'))
+                .unwrap_or(&tok.text)
+                .to_owned();
+        }
+        unquote_plain(&tok.text)
     }
 }
 

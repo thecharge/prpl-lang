@@ -1207,9 +1207,14 @@ impl<'a> SoundnessCtx<'a> {
                 let mut inner_env = env.clone();
                 let mut outer_set = cap_outer.cloned().unwrap_or_default();
                 let next_cap = if let ForKind::Each { pat, iter, cap } = kind {
-                    let _ = self.infer_expr(iter, env, allow_any, cap_outer);
+                    let iter_ty = self.infer_expr(iter, env, allow_any, cap_outer);
                     if let Pattern::Ident(name) = pat {
-                        inner_env.insert(name.clone(), SoundTy::Unknown);
+                        let elem_ty = match iter_ty {
+                            SoundTy::List(inner) => *inner,
+                            SoundTy::Text => SoundTy::Text,
+                            _ => SoundTy::Unknown,
+                        };
+                        inner_env.insert(name.clone(), elem_ty);
                     }
                     if cap.is_some() {
                         outer_set.extend(env.keys().cloned());
@@ -1445,6 +1450,9 @@ impl<'a> SoundnessCtx<'a> {
                         );
                     }
                     ("mem", "limit") => {
+                        if let Some((_, budget_expr)) = args.first() {
+                            self.validate_mem_limit_budget(budget_expr, line);
+                        }
                         return SoundTy::Result(
                             Box::new(SoundTy::Unknown),
                             "MemoryError".to_owned(),
@@ -1597,6 +1605,87 @@ impl<'a> SoundnessCtx<'a> {
             }
         }
         SoundTy::Unknown
+    }
+
+    fn emit_mem_budget_err(&mut self, code: &str, line: usize, msg: String, why: &str, fix: &str) {
+        self.diags
+            .push(Diagnostic::error(code, self.file, line, msg, why, fix));
+    }
+
+    fn validate_mem_limit_budget(&mut self, expr: &Expr, line: usize) {
+        match expr {
+            Expr::Int { value, unit, .. } if *value <= 0 => self.emit_mem_budget_err(
+                "E045",
+                line,
+                "mem.limit budget must be greater than zero".to_owned(),
+                "A zero or negative memory budget cannot run any allocation.",
+                "Pass a positive unit literal such as 14<MB> or 64<KB>.",
+            ),
+            Expr::Int { unit: Some(u), .. }
+                if prpl_stdlib::parse_mem_unit_multiplier(u).is_none() =>
+            {
+                self.emit_mem_budget_err(
+                    "E012",
+                    line,
+                    format!("invalid memory unit '<{u}>' in mem.limit"),
+                    "mem.limit requires a byte unit (B, KB, MB, GB, TB, KiB, MiB, GiB, TiB).",
+                    "Use a byte unit literal such as 14<MB> or 512<KB>.",
+                );
+            }
+            Expr::Float { value, .. } if *value <= 0.0 => self.emit_mem_budget_err(
+                "E045",
+                line,
+                "mem.limit budget must be greater than zero".to_owned(),
+                "A zero or negative memory budget cannot run any allocation.",
+                "Pass a positive unit literal such as 14<MB> or 64<KB>.",
+            ),
+            Expr::Float { unit, .. }
+                if unit
+                    .as_deref()
+                    .is_none_or(|u| prpl_stdlib::parse_mem_unit_multiplier(u).is_none()) =>
+            {
+                self.emit_mem_budget_err(
+                    "E012",
+                    line,
+                    "invalid memory unit in mem.limit".to_owned(),
+                    "mem.limit requires an integer or byte unit (B, KB, MB, GB, TB).",
+                    "Use a byte unit literal such as 14<MB> or 64<KB>.",
+                );
+            }
+            Expr::Unary {
+                op: prpl_syntax::ast::UnaryOp::Neg,
+                ..
+            } => self.emit_mem_budget_err(
+                "E045",
+                line,
+                "mem.limit budget cannot be negative".to_owned(),
+                "Memory limits must be positive byte sizes.",
+                "Pass a positive unit literal such as 14<MB>.",
+            ),
+            Expr::Str { parts, .. } => {
+                if let [prpl_syntax::ast::StrPart::Literal(raw)] = parts.as_slice()
+                    && prpl_stdlib::parse_mem_size_str(raw).is_none()
+                {
+                    self.emit_mem_budget_err(
+                        "E045",
+                        line,
+                        format!("invalid mem.limit budget '{raw}'"),
+                        "Memory budget strings must be a positive number with B, KB, MB, GB, or TB.",
+                        "Use a unit literal like 14<MB> or a valid size like \"64MB\".",
+                    );
+                }
+            }
+            Expr::Bool { .. } | Expr::Null { .. } | Expr::List { .. } | Expr::Record { .. } => {
+                self.emit_mem_budget_err(
+                    "E005",
+                    line,
+                    "mem.limit budget must be a byte size".to_owned(),
+                    "mem.limit expects a byte unit literal (14<MB>), int, or size string.",
+                    "Pass a byte budget such as 14<MB>.",
+                );
+            }
+            _ => {}
+        }
     }
 
     fn check_enum_exhaustiveness(&mut self, block: &Block, env: &BTreeMap<String, SoundTy>) {

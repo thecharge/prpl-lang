@@ -99,6 +99,42 @@ fn e2e_check_json_fix_and_fmt() {
         .expect("fmt");
     assert!(fmt_check.status.success());
 
+    // Task 17.2: `prpl fmt <file>` defaults to write-in-place, `--check` fails on messy file, `--stdout` previews.
+    let messy_file = dir.path().join("messy.prpl");
+    std::fs::write(
+        &messy_file,
+        "let x=1+2\nlet ys = [1, 2].map((a) => a * 2)\n",
+    )
+    .unwrap();
+    let bad_chk = Command::new(prpl_bin())
+        .args(["fmt", "--check"])
+        .arg(&messy_file)
+        .output()
+        .expect("fmt --check");
+    assert_eq!(bad_chk.status.code(), Some(1));
+
+    let preview = Command::new(prpl_bin())
+        .args(["fmt", "--stdout"])
+        .arg(&messy_file)
+        .output()
+        .expect("fmt --stdout");
+    assert!(preview.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&preview.stdout),
+        "let x = 1 + 2\nlet ys = [1, 2].map(a => a * 2)\n"
+    );
+
+    let write_default = Command::new(prpl_bin())
+        .arg("fmt")
+        .arg(&messy_file)
+        .output()
+        .expect("fmt default write");
+    assert!(write_default.status.success());
+    assert_eq!(
+        std::fs::read_to_string(&messy_file).unwrap(),
+        "let x = 1 + 2\nlet ys = [1, 2].map(a => a * 2)\n"
+    );
+
     let run = Command::new(prpl_bin())
         .arg("run")
         .arg(&file)

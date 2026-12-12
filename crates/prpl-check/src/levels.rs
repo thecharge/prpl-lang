@@ -37,7 +37,6 @@ fn check_item(item: &Item, level: u8, file: &str, diags: &mut Vec<Diagnostic>) {
             }
         }
         Item::EnumDecl(ed) => {
-            require_level(level, 2, "enum", ed.line, file, diags);
             check_decorators(&ed.decorators, level, file, diags);
         }
         Item::FnDecl(fd) => {
