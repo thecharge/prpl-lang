@@ -1,18 +1,25 @@
-//! GPU compute kernel backend (`Task 11.5`, `S-L3-5`, `S-L3-6`):
-//! lowers `@gpu fn` kernels to executable binary SPIR-V 1.3/1.5 compute shaders
-//! via `rspirv` (`spirv-val` + Mesa Lavapipe Vulkan validated) and PTX 8.0 kernels
-//! with pinned host-device buffers.
+//! GPU compute kernel backend (`Task 11.5`, `Task 15.8`, `S-L3-5`, `S-L3-6`):
+//! lowers verified `@gpu fn` kernels to executable binary SPIR-V 1.3 compute shaders
+//! (`rspirv`, `spirv-val` + Mesa Lavapipe Vulkan validated) and PTX 8.0 compute kernels.
+//!
+//! Supported v1.0 GPU codegen subset:
+//! - Elementwise affine `i64` kernels (`y[i] = x[i] * scale + bias`)
+//! - Canonical flat-array `f32` SAXPY (`y[i] = a * x[i] + y[i]`)
+//! - Flat-array `f32` elementwise binary kernels (`y[i] = y[i] (+|-|*) x[i]`)
+//!
+//! Unsupported `@gpu` bodies return explicit compile-time errors (zero silent fallbacks).
+//! Host-side `gpu.run` in `prpl-vm` and C11 executes a deterministic CPU fallback with
+//! host-visible staging buffers when no Vulkan/PTX hardware dispatch is attached.
+
+pub mod ptx;
+pub mod spirv;
+
+pub use ptx::emit_ptx;
+pub use spirv::{emit_spirv_bytes, emit_spirv_words, validate_spirv_words};
 
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
-use prpl_pir::{PirExpr, PirModule, PirStmt, pir_verify};
-use prpl_syntax::ast::BinOp;
-use rspirv::binary::Assemble;
-use rspirv::dr::{Builder, Operand};
-use rspirv::spirv::{
-    AddressingModel, BuiltIn, Capability, Decoration, ExecutionMode, ExecutionModel,
-    FunctionControl, MemoryModel, StorageClass,
-};
-use std::fmt::Write as _;
+use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt, pir_verify};
+use prpl_syntax::ast::{AssignOp, BinOp};
 
 /// Binary SPIR-V magic number (`0x0723_0203`).
 pub const SPIRV_MAGIC: u32 = 0x0723_0203;
@@ -34,49 +41,212 @@ impl BackendAdapter for GpuBackend {
 
     fn emit(&self, module: &PirModule) -> Result<String, String> {
         pir_verify(module)?;
-        let kernels = extract_gpu_kernels(module);
-        let kernel = kernels.into_iter().next().unwrap_or_else(|| GpuKernelSpec {
-            name: module
-                .functions
-                .first()
-                .map_or_else(|| "prpl_kernel".to_owned(), |f| f.name.clone()),
-            scale: 2,
-            bias: 1,
-            local_size_x: 64,
-        });
-        emit_ptx(&kernel)
+        let kernels = extract_gpu_kernels(module)?;
+        let mut combined = String::new();
+        for (idx, kernel) in kernels.iter().enumerate() {
+            if idx > 0 {
+                combined.push('\n');
+            }
+            combined.push_str(&emit_ptx(kernel)?);
+        }
+        Ok(combined)
     }
 }
 
-/// Elementwise affine GPU compute kernel specification (`y[i] = x[i] * scale + bias`).
+/// Supported elementwise binary operator for flat-array `f32` kernels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GpuBinOp {
+    /// `y[i] + x[i]`
+    Add,
+    /// `y[i] - x[i]`
+    Sub,
+    /// `y[i] * x[i]`
+    Mul,
+}
+
+/// Verified v1.0 GPU compute kernel computation pattern.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GpuKernelKind {
+    /// Elementwise affine integer kernel (`out[i] = in[i] * scale + bias`).
+    AffineI64 {
+        /// Multiplicative factor.
+        scale: i64,
+        /// Additive bias.
+        bias: i64,
+    },
+    /// Canonical `f32` SAXPY kernel (`y[i] = a * x[i] + y[i]`).
+    SaxpyF32,
+    /// Flat-array elementwise `f32` binary update (`y[i] = y[i] <op> x[i]`).
+    BinaryArrayF32 {
+        /// Elementwise operator.
+        op: GpuBinOp,
+    },
+}
+
+/// Verified GPU compute kernel specification lowered from a `@gpu fn`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GpuKernelSpec {
     /// Entry-point kernel name.
     pub name: String,
-    /// Multiplicative factor.
-    pub scale: i64,
-    /// Additive bias.
-    pub bias: i64,
-    /// Compute workgroup X dimension (`LocalSize`).
+    /// Verified kernel computation kind.
+    pub kind: GpuKernelKind,
+    /// Compute workgroup X dimension (`LocalSize` / `.reqntid`).
     pub local_size_x: u32,
 }
 
-/// Extract affine elementwise `@gpu fn` kernels from a verified [`PirModule`].
-pub fn extract_gpu_kernels(module: &PirModule) -> Vec<GpuKernelSpec> {
-    let mut out = Vec::new();
-    for f in &module.functions {
-        if let Some(PirStmt::Return(Some(expr))) = f.body.first()
-            && let Some((scale, bias)) = match_affine(expr)
-        {
-            out.push(GpuKernelSpec {
-                name: f.name.clone(),
-                scale,
-                bias,
-                local_size_x: 64,
-            });
+impl GpuKernelSpec {
+    /// Construct an affine `i64` kernel specification.
+    pub fn affine_i64(name: impl Into<String>, scale: i64, bias: i64, local_size_x: u32) -> Self {
+        Self {
+            name: name.into(),
+            kind: GpuKernelKind::AffineI64 { scale, bias },
+            local_size_x,
         }
     }
-    out
+
+    /// Construct a canonical `f32` SAXPY kernel specification.
+    pub fn saxpy_f32(name: impl Into<String>, local_size_x: u32) -> Self {
+        Self {
+            name: name.into(),
+            kind: GpuKernelKind::SaxpyF32,
+            local_size_x,
+        }
+    }
+}
+
+/// Extract and validate all `@gpu fn` kernels from a verified [`PirModule`].
+///
+/// Returns `Err` if no `@gpu` kernels exist or if any `@gpu` kernel body falls outside
+/// the verified v1.0 SPIR-V/PTX kernel subset (zero silent fallbacks).
+pub fn extract_gpu_kernels(module: &PirModule) -> Result<Vec<GpuKernelSpec>, String> {
+    let gpu_fns: Vec<&PirFn> = module.functions.iter().filter(|f| f.is_gpu).collect();
+    if gpu_fns.is_empty() {
+        return Err("no @gpu kernel functions found in module".to_owned());
+    }
+    let mut out = Vec::with_capacity(gpu_fns.len());
+    for f in gpu_fns {
+        let kind = match_gpu_fn_kind(f).ok_or_else(|| {
+            format!(
+                "unsupported @gpu kernel '{}': v1.0 GPU codegen supports elementwise affine i64, f32 saxpy, and flat-array f32 binary kernels",
+                f.name
+            )
+        })?;
+        out.push(GpuKernelSpec {
+            name: f.name.clone(),
+            kind,
+            local_size_x: 64,
+        });
+    }
+    Ok(out)
+}
+
+fn match_gpu_fn_kind(f: &PirFn) -> Option<GpuKernelKind> {
+    if f.body.len() != 1 {
+        return None;
+    }
+    match &f.body[0] {
+        PirStmt::Return(Some(expr)) => {
+            match_affine(expr).map(|(scale, bias)| GpuKernelKind::AffineI64 { scale, bias })
+        }
+        PirStmt::AssignTarget { target, op, value } => {
+            if let Some((y_name, idx_name)) = match_var_index(target) {
+                if match_saxpy_assign(&y_name, &idx_name, *op, value) {
+                    return Some(GpuKernelKind::SaxpyF32);
+                }
+                if let Some(bin_op) = match_binary_array_assign(&y_name, &idx_name, *op, value) {
+                    return Some(GpuKernelKind::BinaryArrayF32 { op: bin_op });
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn match_var_index(expr: &PirExpr) -> Option<(String, String)> {
+    if let PirExpr::Index { base, index, .. } = expr
+        && let (PirExpr::Var(b, _), PirExpr::Var(i, _)) = (base.as_ref(), index.as_ref())
+    {
+        return Some((b.clone(), i.clone()));
+    }
+    None
+}
+
+fn match_scalar_times_index(expr: &PirExpr, idx_name: &str, y_name: &str) -> bool {
+    if let PirExpr::Binary {
+        op: BinOp::Mul,
+        left,
+        right,
+        ..
+    } = expr
+    {
+        let left_is_x = match_var_index(left).is_some_and(|(b, i)| i == idx_name && b != y_name);
+        let right_is_x = match_var_index(right).is_some_and(|(b, i)| i == idx_name && b != y_name);
+        let left_is_scalar = matches!(left.as_ref(), PirExpr::Var(_, _) | PirExpr::Float(_));
+        let right_is_scalar = matches!(right.as_ref(), PirExpr::Var(_, _) | PirExpr::Float(_));
+        return (left_is_scalar && right_is_x) || (right_is_scalar && left_is_x);
+    }
+    false
+}
+
+fn match_saxpy_assign(y_name: &str, idx_name: &str, op: AssignOp, value: &PirExpr) -> bool {
+    if op == AssignOp::Add {
+        return match_scalar_times_index(value, idx_name, y_name);
+    }
+    if op != AssignOp::Set {
+        return false;
+    }
+    if let PirExpr::Binary {
+        op: BinOp::Add,
+        left,
+        right,
+        ..
+    } = value
+    {
+        let left_is_y = match_var_index(left).is_some_and(|(b, i)| b == y_name && i == idx_name);
+        let right_is_y = match_var_index(right).is_some_and(|(b, i)| b == y_name && i == idx_name);
+        if (left_is_y && match_scalar_times_index(right, idx_name, y_name))
+            || (right_is_y && match_scalar_times_index(left, idx_name, y_name))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn match_binary_array_assign(
+    y_name: &str,
+    idx_name: &str,
+    op: AssignOp,
+    value: &PirExpr,
+) -> Option<GpuBinOp> {
+    let is_x = |e: &PirExpr| match_var_index(e).is_some_and(|(b, i)| i == idx_name && b != y_name);
+    let is_y = |e: &PirExpr| match_var_index(e).is_some_and(|(b, i)| i == idx_name && b == y_name);
+    match op {
+        AssignOp::Add if is_x(value) => Some(GpuBinOp::Add),
+        AssignOp::Sub if is_x(value) => Some(GpuBinOp::Sub),
+        AssignOp::Mul if is_x(value) => Some(GpuBinOp::Mul),
+        AssignOp::Set => {
+            if let PirExpr::Binary {
+                op: bop,
+                left,
+                right,
+                ..
+            } = value
+                && is_y(left)
+                && is_x(right)
+            {
+                return match bop {
+                    BinOp::Add => Some(GpuBinOp::Add),
+                    BinOp::Sub => Some(GpuBinOp::Sub),
+                    BinOp::Mul => Some(GpuBinOp::Mul),
+                    _ => None,
+                };
+            }
+            None
+        }
+        _ => None,
+    }
 }
 
 fn match_affine(expr: &PirExpr) -> Option<(i64, i64)> {
@@ -95,6 +265,20 @@ fn match_affine(expr: &PirExpr) -> Option<(i64, i64)> {
             }
             if let (PirExpr::Var(_, _), PirExpr::Int(bias)) = (left.as_ref(), right.as_ref()) {
                 return Some((1, *bias));
+            }
+            None
+        }
+        PirExpr::Binary {
+            op: BinOp::Sub,
+            left,
+            right,
+            ..
+        } => {
+            if let (Some(scale), PirExpr::Int(bias)) = (match_scale(left), right.as_ref()) {
+                return bias.checked_neg().map(|nb| (scale, nb));
+            }
+            if let (PirExpr::Var(_, _), PirExpr::Int(bias)) = (left.as_ref(), right.as_ref()) {
+                return bias.checked_neg().map(|nb| (1, nb));
             }
             None
         }
@@ -120,233 +304,62 @@ fn match_scale(expr: &PirExpr) -> Option<i64> {
     None
 }
 
-/// Pinned host-device transfer buffer (`S-L3-6`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PinnedHostDeviceBuffer<T> {
+/// Host-visible staging buffer used by the deterministic software fallback and
+/// Vulkan Lavapipe parity harness (ordinary heap-allocated staging buffer, not OS-pinned DMA).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HostStagingBuffer<T> {
     data: Vec<T>,
-    pinned: bool,
 }
 
-impl<T> PinnedHostDeviceBuffer<T> {
-    /// Allocate a pinned host-device buffer from a slice.
-    pub fn from_vec(data: Vec<T>) -> Self {
-        Self { data, pinned: true }
-    }
-
-    /// True when the buffer is pinned for zero-copy DMA transfers.
-    pub const fn is_pinned(&self) -> bool {
-        self.pinned
+impl<T> HostStagingBuffer<T> {
+    /// Create a host staging buffer from a `Vec<T>`.
+    pub const fn from_vec(data: Vec<T>) -> Self {
+        Self { data }
     }
 
     /// Borrow underlying buffer elements.
     pub fn as_slice(&self) -> &[T] {
         &self.data
     }
-}
 
-struct SpirvBindings {
-    void: u32,
-    fn_ty: u32,
-    u32_ty: u32,
-    i64_ty: u32,
-    ptr_in_u32: u32,
-    ptr_ssbo_i64: u32,
-    gid_var: u32,
-    in_buf: u32,
-    out_buf: u32,
-}
-
-fn declare_spirv_bindings(b: &mut Builder) -> SpirvBindings {
-    let void = b.type_void();
-    let fn_ty = b.type_function(void, vec![]);
-    let u32_ty = b.type_int(32, 0);
-    let i64_ty = b.type_int(64, 1);
-    let v3u32_ty = b.type_vector(u32_ty, 3);
-    let ptr_in_v3u32 = b.type_pointer(None, StorageClass::Input, v3u32_ty);
-    let ptr_in_u32 = b.type_pointer(None, StorageClass::Input, u32_ty);
-
-    let rt_arr = b.type_runtime_array(i64_ty);
-    b.decorate(rt_arr, Decoration::ArrayStride, [Operand::LiteralBit32(8)]);
-    let buf_struct = b.type_struct(vec![rt_arr]);
-    b.decorate(buf_struct, Decoration::Block, []);
-    b.member_decorate(
-        buf_struct,
-        0,
-        Decoration::Offset,
-        [Operand::LiteralBit32(0)],
-    );
-
-    let ptr_ssbo_struct = b.type_pointer(None, StorageClass::StorageBuffer, buf_struct);
-    let ptr_ssbo_i64 = b.type_pointer(None, StorageClass::StorageBuffer, i64_ty);
-
-    let gid_var = b.variable(ptr_in_v3u32, None, StorageClass::Input, None);
-    b.decorate(
-        gid_var,
-        Decoration::BuiltIn,
-        [Operand::BuiltIn(BuiltIn::GlobalInvocationId)],
-    );
-
-    let in_buf = b.variable(ptr_ssbo_struct, None, StorageClass::StorageBuffer, None);
-    b.decorate(
-        in_buf,
-        Decoration::DescriptorSet,
-        [Operand::LiteralBit32(0)],
-    );
-    b.decorate(in_buf, Decoration::Binding, [Operand::LiteralBit32(0)]);
-
-    let out_buf = b.variable(ptr_ssbo_struct, None, StorageClass::StorageBuffer, None);
-    b.decorate(
-        out_buf,
-        Decoration::DescriptorSet,
-        [Operand::LiteralBit32(0)],
-    );
-    b.decorate(out_buf, Decoration::Binding, [Operand::LiteralBit32(1)]);
-
-    SpirvBindings {
-        void,
-        fn_ty,
-        u32_ty,
-        i64_ty,
-        ptr_in_u32,
-        ptr_ssbo_i64,
-        gid_var,
-        in_buf,
-        out_buf,
+    /// Mutably borrow underlying buffer elements.
+    pub fn as_mut_slice(&mut self) -> &mut [T] {
+        &mut self.data
     }
 }
 
-/// Emit an executable binary SPIR-V 1.3 compute shader via `rspirv` computing
-/// `out_buf[gid.x] = in_buf[gid.x] * scale + bias` over Vulkan `StorageBuffers`
-/// (`DescriptorSet 0`, `Binding 0` = input `i64[]`, `Binding 1` = output `i64[]`).
-pub fn emit_spirv_words(kernel: &GpuKernelSpec) -> Result<Vec<u32>, String> {
-    if kernel.name.is_empty() || kernel.local_size_x == 0 {
-        return Err("invalid GPU kernel specification".to_owned());
-    }
-    let mut b = Builder::new();
-    b.set_version(1, 3);
-    b.capability(Capability::Shader);
-    b.capability(Capability::Int64);
-    b.memory_model(AddressingModel::Logical, MemoryModel::GLSL450);
-
-    let s = declare_spirv_bindings(&mut b);
-    let c0_u32 = b.constant_bit32(s.u32_ty, 0);
-    let c_scale = b.constant_bit64(s.i64_ty, kernel.scale.cast_unsigned());
-    let c_bias = b.constant_bit64(s.i64_ty, kernel.bias.cast_unsigned());
-
-    let func = b
-        .begin_function(s.void, None, FunctionControl::NONE, s.fn_ty)
-        .map_err(|e| format!("rspirv begin_function: {e}"))?;
-    b.begin_block(None)
-        .map_err(|e| format!("rspirv begin_block: {e}"))?;
-
-    let gid_x_ptr = b
-        .access_chain(s.ptr_in_u32, None, s.gid_var, [c0_u32])
-        .map_err(|e| format!("rspirv gid access: {e}"))?;
-    let gid_x = b
-        .load(s.u32_ty, None, gid_x_ptr, None, [])
-        .map_err(|e| format!("rspirv gid load: {e}"))?;
-    let in_elem_ptr = b
-        .access_chain(s.ptr_ssbo_i64, None, s.in_buf, [c0_u32, gid_x])
-        .map_err(|e| format!("rspirv in access: {e}"))?;
-    let val = b
-        .load(s.i64_ty, None, in_elem_ptr, None, [])
-        .map_err(|e| format!("rspirv in load: {e}"))?;
-    let scaled = b
-        .i_mul(s.i64_ty, None, val, c_scale)
-        .map_err(|e| format!("rspirv imul: {e}"))?;
-    let res = b
-        .i_add(s.i64_ty, None, scaled, c_bias)
-        .map_err(|e| format!("rspirv iadd: {e}"))?;
-    let out_elem_ptr = b
-        .access_chain(s.ptr_ssbo_i64, None, s.out_buf, [c0_u32, gid_x])
-        .map_err(|e| format!("rspirv out access: {e}"))?;
-    b.store(out_elem_ptr, res, None, [])
-        .map_err(|e| format!("rspirv store: {e}"))?;
-    b.ret().map_err(|e| format!("rspirv ret: {e}"))?;
-    b.end_function()
-        .map_err(|e| format!("rspirv end_function: {e}"))?;
-
-    b.entry_point(ExecutionModel::GLCompute, func, &kernel.name, [s.gid_var]);
-    b.execution_mode(func, ExecutionMode::LocalSize, [kernel.local_size_x, 1, 1]);
-
-    let words = b.module().assemble();
-    validate_spirv_words(&words)?;
-    Ok(words)
-}
-
-/// Encode a compiled SPIR-V shader into little-endian `.spv` bytes for `spirv-val` / Vulkan.
-pub fn emit_spirv_bytes(kernel: &GpuKernelSpec) -> Result<Vec<u8>, String> {
-    let words = emit_spirv_words(kernel)?;
-    let mut bytes = Vec::with_capacity(words.len() * 4);
-    for w in words {
-        bytes.extend_from_slice(&w.to_le_bytes());
-    }
-    Ok(bytes)
-}
-
-/// Structural SPIR-V binary validator checking header magic, version, bound, and word framing.
-pub fn validate_spirv_words(words: &[u32]) -> Result<(), String> {
-    if words.len() < 5 || words[0] != SPIRV_MAGIC {
-        return Err("invalid SPIR-V magic header".to_owned());
-    }
-    let mut pos = 5;
-    while pos < words.len() {
-        let word_count = (words[pos] >> 16) as usize;
-        if word_count == 0 || pos + word_count > words.len() {
-            return Err(format!("malformed SPIR-V instruction at word {pos}"));
-        }
-        pos += word_count;
-    }
-    Ok(())
-}
-
-/// Emit a PTX 8.0 compute kernel targeting NVIDIA `sm_80` (`S-L3-5`).
-pub fn emit_ptx(kernel: &GpuKernelSpec) -> Result<String, String> {
-    if kernel.name.is_empty() {
-        return Err("empty GPU kernel name".to_owned());
-    }
-    let mut out = String::new();
-    out.push_str(".version 8.0\n.target sm_80\n.address_size 64\n\n");
-    let _ = writeln!(
-        out,
-        ".visible .entry {}(.param .u64 in_ptr, .param .u64 out_ptr, .param .u32 n) {{",
-        kernel.name
-    );
-    out.push_str("    .reg .u32 %tid, %n;\n");
-    out.push_str("    .reg .s64 %val, %res;\n");
-    out.push_str("    .reg .u64 %in, %out, %off;\n");
-    out.push_str("    .reg .pred %p;\n");
-    out.push_str("    mov.u32 %tid, %tid.x;\n");
-    out.push_str("    ld.param.u32 %n, [n];\n");
-    out.push_str("    setp.ge.u32 %p, %tid, %n;\n");
-    out.push_str("    @%p bra DONE;\n");
-    out.push_str("    ld.param.u64 %in, [in_ptr];\n");
-    out.push_str("    ld.param.u64 %out, [out_ptr];\n");
-    out.push_str("    mul.wide.u32 %off, %tid, 8;\n");
-    out.push_str("    add.u64 %in, %in, %off;\n");
-    out.push_str("    add.u64 %out, %out, %off;\n");
-    out.push_str("    ld.global.s64 %val, [%in];\n");
-    let _ = writeln!(out, "    mul.lo.s64 %res, %val, {};", kernel.scale);
-    let _ = writeln!(out, "    add.s64 %res, %res, {};", kernel.bias);
-    out.push_str("    st.global.s64 [%out], %res;\n");
-    out.push_str("DONE:\n    ret;\n}\n");
-    Ok(out)
-}
-
-/// Deterministic software compute runner matching SPIR-V/PTX kernel semantics (`Lavapipe`/CPU parity).
-pub fn execute_kernel_software(
+/// Deterministic CPU fallback runner matching `AffineI64` SPIR-V/PTX kernel semantics.
+pub fn execute_affine_software(
     kernel: &GpuKernelSpec,
-    input: &PinnedHostDeviceBuffer<i64>,
-) -> Result<PinnedHostDeviceBuffer<i64>, String> {
+    input: &HostStagingBuffer<i64>,
+) -> Result<HostStagingBuffer<i64>, String> {
+    let GpuKernelKind::AffineI64 { scale, bias } = kernel.kind else {
+        return Err(format!("kernel '{}' is not AffineI64", kernel.name));
+    };
     let mut out = Vec::with_capacity(input.as_slice().len());
     for &x in input.as_slice() {
         let scaled = x
-            .checked_mul(kernel.scale)
+            .checked_mul(scale)
             .ok_or_else(|| "F002: kernel overflow".to_owned())?;
         let res = scaled
-            .checked_add(kernel.bias)
+            .checked_add(bias)
             .ok_or_else(|| "F002: kernel overflow".to_owned())?;
         out.push(res);
     }
-    Ok(PinnedHostDeviceBuffer::from_vec(out))
+    Ok(HostStagingBuffer::from_vec(out))
+}
+
+/// Deterministic CPU fallback runner matching `SaxpyF32` SPIR-V/PTX kernel semantics.
+pub fn execute_saxpy_f32_software(
+    a: f32,
+    x: &HostStagingBuffer<f32>,
+    y: &mut HostStagingBuffer<f32>,
+) -> Result<(), String> {
+    if x.as_slice().len() != y.as_slice().len() {
+        return Err("saxpy buffer length mismatch".to_owned());
+    }
+    for (xv, yv) in x.as_slice().iter().zip(y.as_mut_slice().iter_mut()) {
+        *yv += a * *xv;
+    }
+    Ok(())
 }

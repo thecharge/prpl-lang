@@ -199,6 +199,14 @@ pub(crate) struct HttpMockEntry {
 
 /// Execute a parsed PRPL [`Program`] on the Rust Tier-0 VM.
 pub fn run_program(program: &Program, cfg: &VmConfig) -> VmOutcome {
+    run_program_with_globals(program, cfg).0
+}
+
+/// Execute a parsed PRPL [`Program`] and return both its [`VmOutcome`] and top-level bindings.
+pub fn run_program_with_globals(
+    program: &Program,
+    cfg: &VmConfig,
+) -> (VmOutcome, BTreeMap<String, Value>) {
     let mut vm = Vm::new(cfg);
     vm.register_decls(program);
     let base_dir = cfg.base_dir.clone();
@@ -217,7 +225,7 @@ pub fn run_program(program: &Program, cfg: &VmConfig) -> VmOutcome {
             _ => Control::Next,
         };
         if let Some(outcome) = vm.finish_if_terminated(ctrl) {
-            return outcome;
+            return (outcome, BTreeMap::new());
         }
     }
 
@@ -235,8 +243,8 @@ pub fn run_program(program: &Program, cfg: &VmConfig) -> VmOutcome {
             )]
         };
         match vm.invoke_fn(main_fn, &main_args, main_fn.line) {
-            Err(Control::Exit(msg)) => return vm.exit_outcome(msg),
-            Err(Control::Fault(f)) => return vm.fault_outcome(f),
+            Err(Control::Exit(msg)) => return (vm.exit_outcome(msg), BTreeMap::new()),
+            Err(Control::Fault(f)) => return (vm.fault_outcome(f), BTreeMap::new()),
             Ok(_) | Err(_) => {}
         }
     }
@@ -247,7 +255,8 @@ pub fn run_program(program: &Program, cfg: &VmConfig) -> VmOutcome {
         vm.stderr
             .push_str("{\"name\": \"program\", \"kind\": \"span\"}\n");
     }
-    VmOutcome {
+    let globals = vm.scopes.first().cloned().unwrap_or_default();
+    let outcome = VmOutcome {
         stdout: vm.stdout,
         stderr: vm.stderr,
         exit_code: 0,
@@ -262,7 +271,8 @@ pub fn run_program(program: &Program, cfg: &VmConfig) -> VmOutcome {
         covered_lines: vm.covered_lines,
         snapshot_writes: vm.snapshot_writes,
         written_files: vm.written_files,
-    }
+    };
+    (outcome, globals)
 }
 
 impl<'a> Vm<'a> {
@@ -366,16 +376,24 @@ impl<'a> Vm<'a> {
 
     pub(crate) fn register_decls(&mut self, program: &Program) {
         for item in &program.items {
-            let inner = match item {
-                Item::Export { item, .. } => item.as_ref(),
-                other => other,
+            let (outer_decs, inner) = match item {
+                Item::Export {
+                    decorators, item, ..
+                } => (decorators.as_slice(), item.as_ref()),
+                other => (&[][..], other),
             };
             match inner {
                 Item::FnDecl(fd) => {
+                    let mut decl = fd.clone();
+                    if !outer_decs.is_empty() {
+                        let mut merged = outer_decs.to_vec();
+                        merged.extend(decl.decorators);
+                        decl.decorators = merged;
+                    }
                     self.functions
                         .entry(fd.name.clone())
                         .or_default()
-                        .push(fd.clone());
+                        .push(decl);
                 }
                 Item::TypeDecl(td) => {
                     self.records.insert(td.name.clone(), td.clone());
@@ -1296,19 +1314,48 @@ impl<'a> Vm<'a> {
             },
         )) = args.first()
         else {
-            return Ok(Value::Void);
+            return Err(Control::Fault(VmFault::new(
+                "E022",
+                line,
+                "gpu.run expects a @gpu kernel function name",
+            )));
         };
-        let Some(overloads) = self.functions.get(kernel_name).cloned() else {
-            return Ok(Value::Void);
+        let Some(fd) = self
+            .functions
+            .get(kernel_name)
+            .and_then(|v| v.first())
+            .cloned()
+        else {
+            return Err(Control::Fault(VmFault::new(
+                "E022",
+                line,
+                format!("gpu.run unknown kernel '{kernel_name}'"),
+            )));
         };
-        let Some(fd) = overloads.first().cloned() else {
-            return Ok(Value::Void);
+        if !fd.decorators.iter().any(|d| d.name == "gpu") {
+            return Err(Control::Fault(VmFault::new(
+                "E022",
+                line,
+                format!("gpu.run needs a function marked @gpu (got '{kernel_name}')"),
+            )));
+        }
+        let Some((_, count_expr)) = args.get(1) else {
+            return Err(Control::Fault(VmFault::new(
+                "F002",
+                line,
+                "gpu.run requires a count argument",
+            )));
         };
-        let n = as_i64(
-            args.get(1)
-                .and_then(|(_, e)| self.eval_expr(e).ok())
-                .as_ref(),
-        );
+        let n = match self.eval_expr(count_expr)? {
+            Value::Int(k) if k >= 0 => k,
+            _ => {
+                return Err(Control::Fault(VmFault::new(
+                    "F002",
+                    line,
+                    "gpu.run count must be a non-negative int",
+                )));
+            }
+        };
         let mut extra_vals = Vec::new();
         let mut extra_idents = Vec::new();
         for (_, expr) in args.iter().skip(2) {

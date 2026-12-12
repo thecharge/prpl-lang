@@ -1,7 +1,12 @@
-/* Real Vulkan 1.1+ Compute Shader Runner for Mesa Lavapipe (`Task 11.5`, `S-L3-5`).
+/* Real Vulkan 1.1+ Compute Shader Runner for Mesa Lavapipe (`Task 11.5`, `Task 15.8`, `S-L3-5`).
  * Loads a SPIR-V `.spv` compute shader emitted by `prpl-backend-gpu` (`rspirv`),
- * binds pinned host-visible StorageBuffers (binding 0 = input i64[], binding 1 = output i64[]),
- * dispatches on Mesa Lavapipe (`llvmpipe`), and prints exact int64 results to stdout.
+ * binds host-visible StorageBuffers (binding 0 & binding 1) and PushConstants ({ n: u32, a: f32 }),
+ * dispatches on Mesa Lavapipe (`llvmpipe`) with a proper compute->host `vkCmdPipelineBarrier`,
+ * and prints exact results to stdout.
+ *
+ * Modes:
+ *   <shader.spv> <entry> <count>                     -> i64 affine (in[i] = i+1)
+ *   <shader.spv> <entry> <count> saxpy_f32 <a>       -> f32 saxpy  (x[i] = i+1, y[i] = 1.0)
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -18,6 +23,11 @@
         }                                                                                          \
     } while (0)
 
+typedef struct {
+    uint32_t count;
+    float a;
+} PushParams;
+
 static uint32_t find_mem_type(VkPhysicalDevice phys, uint32_t type_bits,
                               VkMemoryPropertyFlags props) {
     VkPhysicalDeviceMemoryProperties mp;
@@ -32,7 +42,7 @@ static uint32_t find_mem_type(VkPhysicalDevice phys, uint32_t type_bits,
 
 int main(int argc, char **argv) {
     if (argc < 4) {
-        fprintf(stderr, "Usage: %s <shader.spv> <entry_name> <count>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <shader.spv> <entry_name> <count> [saxpy_f32 <a>]\n", argv[0]);
         return 2;
     }
     const char *spv_path = argv[1];
@@ -40,6 +50,9 @@ int main(int argc, char **argv) {
     uint32_t count = (uint32_t)strtoul(argv[3], NULL, 10);
     if (count == 0 || count > 4096)
         return 2;
+    int saxpy_mode = (argc >= 6 && strcmp(argv[4], "saxpy_f32") == 0);
+    float saxpy_a = saxpy_mode ? strtof(argv[5], NULL) : 0.0f;
+    uint32_t local_size = 64;
 
     FILE *fp = fopen(spv_path, "rb");
     if (!fp) {
@@ -108,7 +121,8 @@ int main(int argc, char **argv) {
     };
     VkPhysicalDeviceFeatures feats;
     memset(&feats, 0, sizeof(feats));
-    feats.shaderInt64 = VK_TRUE;
+    if (!saxpy_mode)
+        feats.shaderInt64 = VK_TRUE;
     VkDeviceCreateInfo dci = {
         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
         .queueCreateInfoCount = 1,
@@ -120,7 +134,8 @@ int main(int argc, char **argv) {
     VkQueue queue = VK_NULL_HANDLE;
     vkGetDeviceQueue(dev, compute_qf, 0, &queue);
 
-    VkDeviceSize buf_bytes = (VkDeviceSize)count * sizeof(int64_t);
+    size_t elem_sz = saxpy_mode ? sizeof(float) : sizeof(int64_t);
+    VkDeviceSize buf_bytes = (VkDeviceSize)count * elem_sz;
     VkBuffer bufs[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
     VkDeviceMemory mems[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
     for (int i = 0; i < 2; ++i) {
@@ -147,11 +162,24 @@ int main(int argc, char **argv) {
         VK_CHECK(vkBindBufferMemory(dev, bufs[i], mems[i], 0));
     }
 
-    int64_t *in_ptr = NULL;
-    VK_CHECK(vkMapMemory(dev, mems[0], 0, buf_bytes, 0, (void **)&in_ptr));
-    for (uint32_t i = 0; i < count; ++i)
-        in_ptr[i] = (int64_t)(i + 1);
-    vkUnmapMemory(dev, mems[0]);
+    if (saxpy_mode) {
+        float *x_ptr = NULL;
+        float *y_ptr = NULL;
+        VK_CHECK(vkMapMemory(dev, mems[0], 0, buf_bytes, 0, (void **)&x_ptr));
+        VK_CHECK(vkMapMemory(dev, mems[1], 0, buf_bytes, 0, (void **)&y_ptr));
+        for (uint32_t i = 0; i < count; ++i) {
+            x_ptr[i] = (float)(i + 1);
+            y_ptr[i] = 1.0f;
+        }
+        vkUnmapMemory(dev, mems[0]);
+        vkUnmapMemory(dev, mems[1]);
+    } else {
+        int64_t *in_ptr = NULL;
+        VK_CHECK(vkMapMemory(dev, mems[0], 0, buf_bytes, 0, (void **)&in_ptr));
+        for (uint32_t i = 0; i < count; ++i)
+            in_ptr[i] = (int64_t)(i + 1);
+        vkUnmapMemory(dev, mems[0]);
+    }
 
     VkDescriptorSetLayoutBinding bindings[2] = {
         {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL},
@@ -165,10 +193,17 @@ int main(int argc, char **argv) {
     VkDescriptorSetLayout dsl = VK_NULL_HANDLE;
     VK_CHECK(vkCreateDescriptorSetLayout(dev, &dslci, NULL, &dsl));
 
+    VkPushConstantRange pcr = {
+        .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT,
+        .offset = 0,
+        .size = sizeof(PushParams),
+    };
     VkPipelineLayoutCreateInfo plci = {
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = 1,
         .pSetLayouts = &dsl,
+        .pushConstantRangeCount = 1,
+        .pPushConstantRanges = &pcr,
     };
     VkPipelineLayout pipe_layout = VK_NULL_HANDLE;
     VK_CHECK(vkCreatePipelineLayout(dev, &plci, NULL, &pipe_layout));
@@ -246,11 +281,24 @@ int main(int argc, char **argv) {
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     VK_CHECK(vkAllocateCommandBuffers(dev, &cbai, &cmd));
 
+    PushParams pc = {.count = count, .a = saxpy_a};
+    uint32_t groups_x = (count + local_size - 1) / local_size;
+
     VkCommandBufferBeginInfo cbbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     VK_CHECK(vkBeginCommandBuffer(cmd, &cbbi));
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe_layout, 0, 1, &dset, 0, NULL);
-    vkCmdDispatch(cmd, count, 1, 1);
+    vkCmdPushConstants(cmd, pipe_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+    vkCmdDispatch(cmd, groups_x, 1, 1);
+
+    /* Explicit compute-write -> host-read memory barrier (Vulkan synchronization guarantee). */
+    VkMemoryBarrier barrier = {
+        .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+        .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+        .dstAccessMask = VK_ACCESS_HOST_READ_BIT,
+    };
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0,
+                         1, &barrier, 0, NULL, 0, NULL);
     VK_CHECK(vkEndCommandBuffer(cmd));
 
     VkSubmitInfo si = {
@@ -261,12 +309,21 @@ int main(int argc, char **argv) {
     VK_CHECK(vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE));
     VK_CHECK(vkQueueWaitIdle(queue));
 
-    int64_t *out_ptr = NULL;
-    VK_CHECK(vkMapMemory(dev, mems[1], 0, buf_bytes, 0, (void **)&out_ptr));
-    for (uint32_t i = 0; i < count; ++i) {
-        printf("%lld\n", (long long)out_ptr[i]);
+    if (saxpy_mode) {
+        float *out_ptr = NULL;
+        VK_CHECK(vkMapMemory(dev, mems[1], 0, buf_bytes, 0, (void **)&out_ptr));
+        for (uint32_t i = 0; i < count; ++i) {
+            printf("%.1f\n", (double)out_ptr[i]);
+        }
+        vkUnmapMemory(dev, mems[1]);
+    } else {
+        int64_t *out_ptr = NULL;
+        VK_CHECK(vkMapMemory(dev, mems[1], 0, buf_bytes, 0, (void **)&out_ptr));
+        for (uint32_t i = 0; i < count; ++i) {
+            printf("%lld\n", (long long)out_ptr[i]);
+        }
+        vkUnmapMemory(dev, mems[1]);
     }
-    vkUnmapMemory(dev, mems[1]);
 
     vkDestroyCommandPool(dev, cmdpool, NULL);
     vkDestroyDescriptorPool(dev, dpool, NULL);

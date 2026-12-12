@@ -192,7 +192,8 @@ pub(crate) fn emit_overload_dispatchers(em: &ValEmitter<'_>, out: &mut String) {
     }
 }
 
-/// Emit `gpu.run(kernel, count, ...args)` executing `kernel(i, ...args)` for `i in 0..count` with `mut` buffer writeback.
+/// Emit `gpu.run(kernel, count, ...args)` executing `kernel(i, ...args)` on the deterministic
+/// CPU fallback for `i in 0..count` with `mut` buffer writeback and checked `count`.
 pub(crate) fn emit_gpu_run(
     em: &mut ValEmitter<'_>,
     out: &mut String,
@@ -200,9 +201,17 @@ pub(crate) fn emit_gpu_run(
     args: &[PirExpr],
 ) -> String {
     let Some(PirExpr::Var(kname, _)) = args.first() else {
+        let _ = writeln!(
+            out,
+            "{pad}prpl_fault(\"E022\", \"gpu.run expects a @gpu kernel function\", 0);"
+        );
         return "pv_null()".to_owned();
     };
     let Some(count_expr) = args.get(1) else {
+        let _ = writeln!(
+            out,
+            "{pad}prpl_fault(\"F002\", \"gpu.run requires a count argument\", 0);"
+        );
         return "pv_null()".to_owned();
     };
     let kcid = c_fn_ident(kname);
@@ -212,8 +221,15 @@ pub(crate) fn emit_gpu_run(
     let mut rendered = Vec::new();
     for (idx, arg) in args[2..].iter().enumerate() {
         let is_m = muts.get(idx + 1).copied().unwrap_or(false);
-        if is_m && let PirExpr::Var(vname, _) = arg {
-            rendered.push(format!("&({})", em.var_ref(vname)));
+        if is_m {
+            if let PirExpr::Var(vname, _) = arg {
+                rendered.push(format!("&({})", em.var_ref(vname)));
+            } else {
+                let av = em.emit_expr(out, arg, pad);
+                let tmp = em.fresh("ga");
+                let _ = writeln!(out, "{pad}prpl_val_t {tmp} = {av};");
+                rendered.push(format!("&{tmp}"));
+            }
         } else {
             let av = em.emit_expr(out, arg, pad);
             let tmp = em.fresh("ga");
@@ -221,14 +237,24 @@ pub(crate) fn emit_gpu_run(
             rendered.push(tmp);
         }
     }
+    let nv = em.fresh("gnv");
     let gi = em.fresh("gi");
     let gn = em.fresh("gn");
-    let _ = writeln!(out, "{pad}int64_t {gn} = ({nval}).as.i;");
+    let _ = writeln!(out, "{pad}prpl_val_t {nv} = {nval};");
+    let _ = writeln!(
+        out,
+        "{pad}if ({nv}.tag != PV_INT || {nv}.as.i < 0) {{ prpl_fault(\"F002\", \"gpu.run count must be a non-negative int\", 0); }}"
+    );
+    let _ = writeln!(out, "{pad}int64_t {gn} = {nv}.as.i;");
     let _ = writeln!(out, "{pad}for (int64_t {gi} = 0; {gi} < {gn}; ++{gi}) {{");
     if uses_mut {
         let mut call_args = vec![format!("pv_int({gi})")];
         call_args.extend(rendered);
-        let _ = writeln!(out, "{pad}    prpl_fn_{kcid}({});", call_args.join(", "));
+        let _ = writeln!(
+            out,
+            "{pad}    (void)prpl_fn_{kcid}({});",
+            call_args.join(", ")
+        );
     } else {
         let arr = em.fresh("gargv");
         let mut call_args = vec![format!("pv_int({gi})")];
@@ -239,7 +265,7 @@ pub(crate) fn emit_gpu_run(
             "{pad}    prpl_val_t {arr}[{n}] = {{ {} }};",
             call_args.join(", ")
         );
-        let _ = writeln!(out, "{pad}    prpl_fn_{kcid}(NULL, {n}, {arr});");
+        let _ = writeln!(out, "{pad}    (void)prpl_fn_{kcid}(NULL, {n}, {arr});");
     }
     let _ = writeln!(out, "{pad}}}");
     "pv_null()".to_owned()

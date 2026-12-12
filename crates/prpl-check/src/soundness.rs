@@ -1858,10 +1858,17 @@ fn std_module_has_member(module: &str, member: &str) -> bool {
             member,
             "and" | "or" | "xor" | "not" | "shl" | "shr" | "add_carry" | "sub_borrow"
         ),
-        "gpu" => matches!(member, "run" | "map"),
+        "gpu" => matches!(member, "run"),
         "testing" => matches!(
             member,
-            "run" | "mock" | "mock_down" | "tempdir" | "snapshot" | "snap" | "check_snapshot" | "assert_eq"
+            "run"
+                | "mock"
+                | "mock_down"
+                | "tempdir"
+                | "snapshot"
+                | "snap"
+                | "check_snapshot"
+                | "assert_eq"
         ),
         "math" => matches!(
             member,

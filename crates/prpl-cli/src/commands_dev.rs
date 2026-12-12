@@ -27,16 +27,40 @@ pub(crate) fn cmd_lsp() -> u8 {
 }
 
 pub(crate) fn cmd_repl() -> u8 {
-    use std::io::{self, BufRead, Write};
+    use std::io::{self, BufRead, IsTerminal, Write};
     let mut session = ReplSession::default();
     let stdin = io::stdin();
     let mut stdout = io::stdout();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
-        if matches!(line.trim(), ":quit" | ":exit") {
+    let interactive = stdin.is_terminal();
+    if interactive {
+        let _ = writeln!(
+            stdout,
+            "PRPL {} REPL — Cranelift CLIF/AOT tier-up (type :help for commands, :quit to exit)",
+            env!("CARGO_PKG_VERSION")
+        );
+    }
+    let mut locked = stdin.lock();
+    let mut line = String::new();
+    loop {
+        if interactive {
+            let prompt = if session.is_multiline() {
+                "...   "
+            } else {
+                "prpl> "
+            };
+            let _ = write!(stdout, "{prompt}");
+            let _ = stdout.flush();
+        }
+        line.clear();
+        match locked.read_line(&mut line) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+        let trimmed_eol = line.trim_end_matches(['\r', '\n']);
+        if !session.is_multiline() && matches!(trimmed_eol.trim(), ":quit" | ":exit") {
             break;
         }
-        match session.eval_line(&line) {
+        match session.eval_line(trimmed_eol) {
             Ok(Some(out)) if !out.is_empty() => {
                 let _ = writeln!(stdout, "{out}");
             }

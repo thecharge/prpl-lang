@@ -14,6 +14,7 @@ prpl-syntax = { workspace = true }
 rspirv = "0.12"
 
 [dev-dependencies]
+prpl-pkg = { workspace = true }
 prpl-vm = { workspace = true }
 tempfile = "3"
 

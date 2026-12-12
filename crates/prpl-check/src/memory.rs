@@ -265,7 +265,7 @@ fn block_directly_waits(block: &Block) -> bool {
 }
 
 fn is_direct_wait_builtin(name: &str) -> bool {
-    matches!(name, "sleep")
+    matches!(name, "sleep" | "gpu.run")
         || name.starts_with("http.")
         || name.starts_with("db.")
         || name.starts_with("board.")

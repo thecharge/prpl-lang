@@ -386,6 +386,7 @@ pub fn lower_to_ssa(module: &PirModule) -> SsaModule {
             wait_kind: WaitKind::Sync,
             is_generator: false,
             is_isolated: false,
+            is_gpu: false,
             stage_name: None,
             decorators: Vec::new(),
             is_decorator: false,

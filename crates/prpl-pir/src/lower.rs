@@ -36,9 +36,11 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
     let mut type_checks = BTreeMap::new();
 
     for item in &program.items {
-        let inner = match item {
-            Item::Export { item, .. } => item.as_ref(),
-            other => other,
+        let (outer_decs, inner) = match item {
+            Item::Export {
+                decorators, item, ..
+            } => (decorators.as_slice(), item.as_ref()),
+            other => (&[][..], other),
         };
         match inner {
             Item::Use { path, .. } => {
@@ -62,7 +64,7 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
                 enums.insert(ed.name.clone(), variants);
             }
             Item::ExternDecl(ex) => externs.push(lower_extern(ex)),
-            Item::FnDecl(fd) => functions.push(ctx.lower_fn(fd)),
+            Item::FnDecl(fd) => functions.push(ctx.lower_fn(fd, outer_decs)),
             Item::TestDecl(td) => tests.push(ctx.lower_test(td)),
             Item::ProveDecl(pd) => proves.push(ctx.lower_prove(pd)),
             Item::Stmt(stmt) => main_stmts.push(ctx.lower_stmt(stmt)),
@@ -269,7 +271,7 @@ impl LowerCtx<'_> {
         name
     }
 
-    fn lower_fn(&mut self, fd: &FnDecl) -> PirFn {
+    fn lower_fn(&mut self, fd: &FnDecl, outer_decs: &[prpl_syntax::ast::Decorator]) -> PirFn {
         let saved = self.vars.clone();
         let sig = self.checked.functions.get(&fd.name);
         let mut params = Vec::new();
@@ -308,8 +310,10 @@ impl LowerCtx<'_> {
             |s| s.ret.clone(),
         );
         let is_generator = fd.ret.as_ref().is_some_and(|r| r.is_yield);
-        let (is_isolated, is_decorator, stage_name, decorators) =
-            extract_fn_decorators(&fd.decorators);
+        let mut combined_decs = outer_decs.to_vec();
+        combined_decs.extend(fd.decorators.iter().cloned());
+        let (is_isolated, is_gpu, is_decorator, stage_name, decorators) =
+            extract_fn_decorators(&combined_decs);
         let body = self.lower_block(&fd.body);
         let wait_kind = if is_generator || body_may_wait(&body) {
             WaitKind::MayWait
@@ -327,6 +331,7 @@ impl LowerCtx<'_> {
             wait_kind,
             is_generator,
             is_isolated,
+            is_gpu,
             stage_name,
             decorators,
             is_decorator,
@@ -1289,7 +1294,7 @@ fn expr_may_wait(expr: &PirExpr) -> bool {
         PirExpr::MethodCall { receiver, args, .. } => {
             let is_async_mod = matches!(
                 receiver.as_ref(),
-                PirExpr::Var(name, _) if matches!(name.as_str(), "http" | "db" | "fs" | "board")
+                PirExpr::Var(name, _) if matches!(name.as_str(), "http" | "db" | "fs" | "board" | "gpu")
             );
             is_async_mod || expr_may_wait(receiver) || args.iter().any(expr_may_wait)
         }
@@ -1305,8 +1310,9 @@ fn expr_may_wait(expr: &PirExpr) -> bool {
 
 fn extract_fn_decorators(
     decs: &[prpl_syntax::ast::Decorator],
-) -> (bool, bool, Option<String>, Vec<String>) {
+) -> (bool, bool, bool, Option<String>, Vec<String>) {
     let is_isolated = decs.iter().any(|d| d.name == "isolate");
+    let is_gpu = decs.iter().any(|d| d.name == "gpu");
     let is_decorator = decs.iter().any(|d| d.name == "decorator");
     let stage_name = decs.iter().find_map(|d| {
         if d.name == "stage" {
@@ -1333,7 +1339,7 @@ fn extract_fn_decorators(
         })
         .map(|d| d.name.clone())
         .collect();
-    (is_isolated, is_decorator, stage_name, user_decs)
+    (is_isolated, is_gpu, is_decorator, stage_name, user_decs)
 }
 
 fn extract_plain_str(expr: &Expr) -> Option<String> {

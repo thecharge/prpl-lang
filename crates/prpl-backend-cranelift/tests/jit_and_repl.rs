@@ -288,3 +288,66 @@ fn interactive_repl_supports_multiline_tier_up_and_cli_pipe() {
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "21");
     }
 }
+
+#[test]
+fn repl_ignores_brackets_in_strings_and_comments_and_never_replays_side_effects() {
+    let mut repl = ReplSession::default();
+    // Braces/brackets inside strings and comments must NOT enter multiline mode
+    assert_eq!(
+        repl.eval_line("let s = \"\\{\" // {")
+            .expect("brace in str/comment"),
+        Some(String::new())
+    );
+    assert!(!repl.is_multiline());
+    assert_eq!(repl.eval_line("s").expect("read s"), Some("{".to_owned()));
+    assert_eq!(
+        repl.eval_line("let s2 = \"[(\" // [ ( {")
+            .expect("brackets in str/comment"),
+        Some(String::new())
+    );
+    assert!(!repl.is_multiline());
+    assert_eq!(
+        repl.eval_line("s2").expect("read s2"),
+        Some("[(".to_owned())
+    );
+
+    // Multi-line list/paren expressions enter multiline mode properly
+    assert_eq!(repl.eval_line("let xs = [").expect("open ["), None);
+    assert!(repl.is_multiline());
+    assert_eq!(repl.eval_line("  10, 20,").expect("mid ["), None);
+    assert!(repl.is_multiline());
+    assert_eq!(
+        repl.eval_line("  30]").expect("close ]"),
+        Some(String::new())
+    );
+    assert!(!repl.is_multiline());
+    assert_eq!(
+        repl.eval_line("xs[1]").expect("index xs"),
+        Some("20".to_owned())
+    );
+
+    // Side effects in `let` initializers must execute ONCE and NEVER replay on later lines
+    assert_eq!(repl.eval_line("fn init_once(): int {").expect("fn1"), None);
+    assert_eq!(repl.eval_line("    print(\"BOOT\")").expect("fn2"), None);
+    assert_eq!(repl.eval_line("    return 41").expect("fn3"), None);
+    assert_eq!(repl.eval_line("}").expect("fn4"), Some(String::new()));
+
+    // Prints "BOOT" once on initialization
+    assert_eq!(
+        repl.eval_line("let v = init_once()").expect("let v"),
+        Some("BOOT".to_owned())
+    );
+    // Subsequent evaluation must NOT print "BOOT" again!
+    assert_eq!(repl.eval_line("v + 1").expect("v+1"), Some("42".to_owned()));
+
+    // Mutable top-level bindings persist mutations cleanly across lines
+    assert_eq!(
+        repl.eval_line("let mut n = 10").expect("let mut n"),
+        Some(String::new())
+    );
+    assert_eq!(
+        repl.eval_line("n += 5").expect("n += 5"),
+        Some(String::new())
+    );
+    assert_eq!(repl.eval_line("n").expect("read n"), Some("15".to_owned()));
+}

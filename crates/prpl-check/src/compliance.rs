@@ -4,10 +4,11 @@
 use prpl_diag::Diagnostic;
 use prpl_pkg::ComplianceConfig;
 use prpl_syntax::ast::{
-    Block, Decorator, ElseBranch, Expr, FnDecl, ForKind, Item, Pattern, Program, Stmt, StrPart,
+    Block, Decorator, ElseBranch, Expr, FnDecl, ForKind, IndexItem, Item, LambdaBody, OrAction,
+    Pattern, Program, RecordFieldInit, Stmt, StrPart,
 };
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Structured metadata emitted for `prpl ast --json` (`S-TOOL-3`).
 #[derive(Debug, Clone, Serialize)]
@@ -115,6 +116,7 @@ pub fn check_compliance_and_security_at_level(
         inspect_item(
             item,
             false,
+            &[],
             &eff,
             level,
             file,
@@ -124,6 +126,9 @@ pub fn check_compliance_and_security_at_level(
             &mut diags,
         );
     }
+
+    // Program-wide exhaustive @gpu purity & gpu.run target validation (E022, S-L3-5, S-L3-6).
+    check_program_gpu_rules(program, file, &mut diags);
 
     if hatches.len() > eff.max_escape_hatches {
         diags.push(Diagnostic::error(
@@ -272,6 +277,7 @@ pub fn ast_metadata_to_json(meta: &AstMetadata) -> String {
 fn inspect_item(
     item: &Item,
     exported: bool,
+    outer_decs: &[Decorator],
     cfg: &ComplianceConfig,
     level: u8,
     file: &str,
@@ -288,7 +294,7 @@ fn inspect_item(
         } => {
             collect_escape_hatches(decorators, file, hatches, diags);
             inspect_item(
-                inner, true, cfg, level, file, fn_metas, types, hatches, diags,
+                inner, true, decorators, cfg, level, file, fn_metas, types, hatches, diags,
             );
         }
         Item::TypeDecl(td) => {
@@ -301,7 +307,9 @@ fn inspect_item(
         }
         Item::ExternDecl(ex) => {
             collect_escape_hatches(&ex.decorators, file, hatches, diags);
-            if !ex.decorators.iter().any(|d| d.name == "allow_unsafe") {
+            let has_allow = outer_decs.iter().any(|d| d.name == "allow_unsafe")
+                || ex.decorators.iter().any(|d| d.name == "allow_unsafe");
+            if !has_allow {
                 diags.push(Diagnostic::error(
                     "E015",
                     file,
@@ -314,7 +322,8 @@ fn inspect_item(
         }
         Item::FnDecl(fd) => {
             collect_escape_hatches(&fd.decorators, file, hatches, diags);
-            let meta = check_fn_metrics_and_decorators(fd, exported, cfg, level, file, diags);
+            let meta =
+                check_fn_metrics_and_decorators(fd, exported, outer_decs, cfg, level, file, diags);
             fn_metas.push(meta);
         }
         Item::Stmt(Stmt::Let {
@@ -374,6 +383,7 @@ fn collect_escape_hatches(
 fn check_fn_metrics_and_decorators(
     fd: &FnDecl,
     exported: bool,
+    outer_decs: &[Decorator],
     cfg: &ComplianceConfig,
     level: u8,
     file: &str,
@@ -382,7 +392,8 @@ fn check_fn_metrics_and_decorators(
     let lines = fd.end_line.saturating_sub(fd.line) + 1;
     let complexity = 1 + count_complexity(&fd.body);
     let max_nesting = measure_nesting(&fd.body, 0);
-    let dec_names: Vec<String> = fd.decorators.iter().map(|d| d.name.clone()).collect();
+    let mut dec_names: Vec<String> = outer_decs.iter().map(|d| d.name.clone()).collect();
+    dec_names.extend(fd.decorators.iter().map(|d| d.name.clone()));
     let ignores_metric = dec_names.iter().any(|n| n == "ignore_metric");
 
     if !ignores_metric {
@@ -454,10 +465,8 @@ fn check_fn_metrics_and_decorators(
         ));
     }
 
-    // @gpu purity check (E022, S-L3-5).
-    if dec_names.iter().any(|n| n == "gpu") {
-        check_gpu_purity(fd, file, diags);
-    }
+    // Note: @gpu purity is checked program-wide in `check_program_gpu_rules`
+    // so transitive helper calls, mutual recursion, and extern fn calls are verified.
 
     let mut mutations = Vec::new();
     let mut sources = Vec::new();
@@ -628,20 +637,89 @@ fn collect_expr_ast_meta(
     }
 }
 
-fn check_gpu_purity(fd: &FnDecl, file: &str, diags: &mut Vec<Diagnostic>) {
-    check_gpu_block(&fd.body, &fd.name, file, diags);
+struct GpuCheckCtx<'a> {
+    fn_map: BTreeMap<String, &'a FnDecl>,
+    gpu_fns: BTreeSet<String>,
+    extern_fns: BTreeSet<String>,
+    file: &'a str,
 }
 
-fn check_gpu_block(block: &Block, fn_name: &str, file: &str, diags: &mut Vec<Diagnostic>) {
+fn check_program_gpu_rules(program: &Program, file: &str, diags: &mut Vec<Diagnostic>) {
+    let mut fn_map: BTreeMap<String, &FnDecl> = BTreeMap::new();
+    let mut gpu_fns: BTreeSet<String> = BTreeSet::new();
+    let mut extern_fns: BTreeSet<String> = BTreeSet::new();
+    let mut gpu_fn_decls: Vec<&FnDecl> = Vec::new();
+
+    for item in &program.items {
+        let (outer_decs, inner) = match item {
+            Item::Export {
+                decorators, item, ..
+            } => (decorators.as_slice(), item.as_ref()),
+            other => (&[][..], other),
+        };
+        match inner {
+            Item::FnDecl(fd) => {
+                fn_map.insert(fd.name.clone(), fd);
+                let is_gpu = outer_decs.iter().any(|d| d.name == "gpu")
+                    || fd.decorators.iter().any(|d| d.name == "gpu");
+                if is_gpu {
+                    gpu_fns.insert(fd.name.clone());
+                    gpu_fn_decls.push(fd);
+                }
+            }
+            Item::ExternDecl(ex) => {
+                extern_fns.insert(ex.name.clone());
+            }
+            _ => {}
+        }
+    }
+
+    let ctx = GpuCheckCtx {
+        fn_map,
+        gpu_fns,
+        extern_fns,
+        file,
+    };
+
+    for fd in gpu_fn_decls {
+        let mut stack = vec![fd.name.clone()];
+        let mut verified = BTreeSet::new();
+        check_gpu_block(&fd.body, &fd.name, &ctx, &mut stack, &mut verified, diags);
+    }
+
+    // Verify gpu.run(kernel, ...) targets are declared @gpu (S-L3-6).
+    for item in &program.items {
+        match unwrap_export(item) {
+            Item::FnDecl(fd) => check_gpu_run_calls_in_block(&fd.body, &ctx, diags),
+            Item::TestDecl(td) => check_gpu_run_calls_in_block(&td.body, &ctx, diags),
+            Item::Stmt(s) => check_gpu_run_calls_in_stmt(s, &ctx, diags),
+            _ => {}
+        }
+    }
+}
+
+fn check_gpu_block(
+    block: &Block,
+    root_fn: &str,
+    ctx: &GpuCheckCtx<'_>,
+    stack: &mut Vec<String>,
+    verified: &mut BTreeSet<String>,
+    diags: &mut Vec<Diagnostic>,
+) {
     for stmt in &block.stmts {
         match stmt {
-            Stmt::Yield { line, .. } => diags.push(e022(file, *line, fn_name, "yield")),
+            Stmt::Yield { line, .. } => diags.push(e022(ctx.file, *line, root_fn, "yield")),
+            Stmt::Defer { line, .. } => diags.push(e022(ctx.file, *line, root_fn, "defer")),
+            Stmt::Exit { line, .. } => diags.push(e022(ctx.file, *line, root_fn, "exit")),
+            Stmt::Skip { .. } | Stmt::Stop { .. } | Stmt::Return { value: None, .. } => {}
             Stmt::Let { value, .. }
             | Stmt::Expr { expr: value, .. }
-            | Stmt::Defer { expr: value, .. } => check_gpu_expr(value, fn_name, file, diags),
+            | Stmt::Return {
+                value: Some(value), ..
+            } => check_gpu_expr(value, root_fn, ctx, stack, verified, diags),
             Stmt::Assign { target, value, .. } => {
-                check_gpu_expr(target, fn_name, file, diags);
-                check_gpu_expr(value, fn_name, file, diags);
+                check_gpu_expr(target, root_fn, ctx, stack, verified, diags);
+                check_gpu_expr(value, root_fn, ctx, stack, verified, diags);
             }
             Stmt::If {
                 cond,
@@ -649,63 +727,351 @@ fn check_gpu_block(block: &Block, fn_name: &str, file: &str, diags: &mut Vec<Dia
                 else_branch,
                 ..
             } => {
-                check_gpu_expr(cond, fn_name, file, diags);
-                check_gpu_block(then_block, fn_name, file, diags);
+                check_gpu_expr(cond, root_fn, ctx, stack, verified, diags);
+                check_gpu_block(then_block, root_fn, ctx, stack, verified, diags);
                 if let Some(eb) = else_branch {
                     match eb {
-                        ElseBranch::Block(b) => check_gpu_block(b, fn_name, file, diags),
+                        ElseBranch::Block(b) => {
+                            check_gpu_block(b, root_fn, ctx, stack, verified, diags);
+                        }
                         ElseBranch::ElseIf(inner) => {
                             let tmp = Block {
                                 stmts: vec![(**inner).clone()],
                                 line: block.line,
                                 end_line: block.end_line,
                             };
-                            check_gpu_block(&tmp, fn_name, file, diags);
+                            check_gpu_block(&tmp, root_fn, ctx, stack, verified, diags);
                         }
                     }
                 }
             }
-            Stmt::Return { value: Some(v), .. }
-            | Stmt::Exit {
-                message: Some(v), ..
-            } => {
-                check_gpu_expr(v, fn_name, file, diags);
-            }
-            _ => {}
         }
     }
 }
 
-fn check_gpu_expr(expr: &Expr, fn_name: &str, file: &str, diags: &mut Vec<Diagnostic>) {
+fn check_gpu_expr(
+    expr: &Expr,
+    root_fn: &str,
+    ctx: &GpuCheckCtx<'_>,
+    stack: &mut Vec<String>,
+    verified: &mut BTreeSet<String>,
+    diags: &mut Vec<Diagnostic>,
+) {
     match expr {
-        Expr::List { line, .. } => diags.push(e022(file, *line, fn_name, "heap list allocation")),
-        Expr::Call { callee, args, line } => {
-            if let Some(call_name) = callee_dotted_name(callee) {
-                if call_name == fn_name {
-                    diags.push(e022(file, *line, fn_name, "recursion"));
-                } else if is_io_or_wait_call(&call_name) {
-                    diags.push(e022(
-                        file,
-                        *line,
-                        fn_name,
-                        &format!("IO or wait '{call_name}'"),
-                    ));
+        Expr::Int { .. }
+        | Expr::Float { .. }
+        | Expr::Bool { .. }
+        | Expr::Null { .. }
+        | Expr::Ident { .. } => {}
+        Expr::Str { line, .. } => {
+            diags.push(e022(ctx.file, *line, root_fn, "heap string allocation"));
+        }
+        Expr::List { line, .. } => {
+            diags.push(e022(ctx.file, *line, root_fn, "heap list allocation"));
+        }
+        Expr::Lambda { line, .. } => {
+            diags.push(e022(ctx.file, *line, root_fn, "closure allocation"));
+        }
+        Expr::Record { fields, line } => {
+            for f in fields {
+                match f {
+                    RecordFieldInit::Spread(_) => {
+                        diags.push(e022(ctx.file, *line, root_fn, "record spread"));
+                    }
+                    RecordFieldInit::Field { value, .. } => {
+                        check_gpu_expr(value, root_fn, ctx, stack, verified, diags);
+                    }
                 }
             }
-            for (_, a) in args {
-                check_gpu_expr(a, fn_name, file, diags);
+        }
+        Expr::Unary { expr: inner, .. }
+        | Expr::As { expr: inner, .. }
+        | Expr::Is { expr: inner, .. }
+        | Expr::Field { value: inner, .. } => {
+            check_gpu_expr(inner, root_fn, ctx, stack, verified, diags);
+        }
+        Expr::Binary { left, right, .. }
+        | Expr::Range {
+            start: left,
+            end: right,
+            ..
+        }
+        | Expr::Pipe { left, right, .. } => {
+            check_gpu_expr(left, root_fn, ctx, stack, verified, diags);
+            check_gpu_expr(right, root_fn, ctx, stack, verified, diags);
+        }
+        Expr::Or { left, action, line } => {
+            check_gpu_or(left, action, *line, root_fn, ctx, stack, verified, diags);
+        }
+        Expr::Index {
+            value,
+            indices,
+            line,
+        } => {
+            check_gpu_expr(value, root_fn, ctx, stack, verified, diags);
+            for item in indices {
+                match item {
+                    IndexItem::Single(idx) => {
+                        check_gpu_expr(idx, root_fn, ctx, stack, verified, diags);
+                    }
+                    IndexItem::Slice { .. } => {
+                        diags.push(e022(ctx.file, *line, root_fn, "slice allocation"));
+                    }
+                }
             }
         }
         Expr::For { kind, body, line } => {
-            if let ForKind::Each { cap: Some(_), .. } = kind {
-                diags.push(e022(file, *line, fn_name, "cap loop"));
+            check_gpu_for(kind, body, *line, root_fn, ctx, stack, verified, diags);
+        }
+        Expr::Call { callee, args, line } => {
+            check_gpu_call(callee, args, *line, root_fn, ctx, stack, verified, diags);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_gpu_or(
+    left: &Expr,
+    action: &OrAction,
+    line: usize,
+    root_fn: &str,
+    ctx: &GpuCheckCtx<'_>,
+    stack: &mut Vec<String>,
+    verified: &mut BTreeSet<String>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    check_gpu_expr(left, root_fn, ctx, stack, verified, diags);
+    match action {
+        OrAction::Default(e) | OrAction::Return(Some(e)) => {
+            check_gpu_expr(e, root_fn, ctx, stack, verified, diags);
+        }
+        OrAction::Exit(_) => diags.push(e022(ctx.file, line, root_fn, "exit")),
+        OrAction::Return(None) | OrAction::Skip | OrAction::Stop => {}
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_gpu_for(
+    kind: &ForKind,
+    body: &Block,
+    line: usize,
+    root_fn: &str,
+    ctx: &GpuCheckCtx<'_>,
+    stack: &mut Vec<String>,
+    verified: &mut BTreeSet<String>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    match kind {
+        ForKind::Each { iter, cap, .. } => {
+            if cap.is_some() {
+                diags.push(e022(ctx.file, line, root_fn, "cap loop"));
             }
-            check_gpu_block(body, fn_name, file, diags);
+            check_gpu_expr(iter, root_fn, ctx, stack, verified, diags);
         }
+        ForKind::While(cond) => check_gpu_expr(cond, root_fn, ctx, stack, verified, diags),
+        ForKind::Forever => {}
+    }
+    check_gpu_block(body, root_fn, ctx, stack, verified, diags);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_gpu_call(
+    callee: &Expr,
+    args: &[(bool, Expr)],
+    line: usize,
+    root_fn: &str,
+    ctx: &GpuCheckCtx<'_>,
+    stack: &mut Vec<String>,
+    verified: &mut BTreeSet<String>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for (is_spread, a) in args {
+        if *is_spread {
+            diags.push(e022(ctx.file, line, root_fn, "variadic spread"));
+        }
+        check_gpu_expr(a, root_fn, ctx, stack, verified, diags);
+    }
+    let Some(call_name) = callee_dotted_name(callee) else {
+        diags.push(e022(ctx.file, line, root_fn, "indirect call"));
+        return;
+    };
+    if ctx.extern_fns.contains(&call_name) {
+        diags.push(e022(
+            ctx.file,
+            line,
+            root_fn,
+            &format!("extern fn '{call_name}'"),
+        ));
+        return;
+    }
+    if is_gpu_forbidden_call(&call_name) {
+        diags.push(e022(
+            ctx.file,
+            line,
+            root_fn,
+            &format!("IO, wait, or heap call '{call_name}'"),
+        ));
+        return;
+    }
+    if let Some(target_fd) = ctx.fn_map.get(&call_name) {
+        if stack.iter().any(|s| s == &call_name) {
+            diags.push(e022(ctx.file, line, root_fn, "recursion"));
+            return;
+        }
+        if verified.insert(call_name.clone()) {
+            stack.push(call_name);
+            check_gpu_block(&target_fd.body, root_fn, ctx, stack, verified, diags);
+            stack.pop();
+        }
+    } else if !is_gpu_allowed_builtin(&call_name) {
+        // Check receiver expression for method calls on non-stdlib values.
+        if let Expr::Field { value, field, .. } = callee {
+            check_gpu_expr(value, root_fn, ctx, stack, verified, diags);
+            if !matches!(field.as_str(), "abs" | "floor" | "ceil" | "round" | "sqrt") {
+                diags.push(e022(
+                    ctx.file,
+                    line,
+                    root_fn,
+                    &format!("unsupported method '.{field}'"),
+                ));
+            }
+        }
+    }
+}
+
+fn is_gpu_forbidden_call(name: &str) -> bool {
+    is_io_or_wait_call(name)
+        || matches!(
+            name,
+            "env"
+                | "read_line"
+                | "read_lines"
+                | "read_chunks"
+                | "write_csv"
+                | "str"
+                | "text"
+                | "format"
+                | "range"
+                | "len"
+                | "byte_len"
+                | "assert"
+                | "print"
+        )
+        || [
+            "gpu.", "board.", "testing.", "mem.", "pool.", "queue.", "json.", "csv.", "html.",
+            "text.", "stats.", "map.", "set.", "buf.", "meta.", "once.", "probe.", "time.",
+        ]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
+fn is_gpu_allowed_builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "abs"
+            | "min"
+            | "max"
+            | "sqrt"
+            | "sin"
+            | "cos"
+            | "tan"
+            | "exp"
+            | "log"
+            | "pow"
+            | "floor"
+            | "ceil"
+            | "round"
+            | "clamp"
+            | "int"
+            | "float"
+            | "bool"
+    ) || name.starts_with("math.")
+        || name.starts_with("bits.")
+}
+
+fn check_gpu_run_calls_in_block(block: &Block, ctx: &GpuCheckCtx<'_>, diags: &mut Vec<Diagnostic>) {
+    for stmt in &block.stmts {
+        check_gpu_run_calls_in_stmt(stmt, ctx, diags);
+    }
+}
+
+fn check_gpu_run_calls_in_stmt(stmt: &Stmt, ctx: &GpuCheckCtx<'_>, diags: &mut Vec<Diagnostic>) {
+    match stmt {
+        Stmt::Let { value, .. }
+        | Stmt::Expr { expr: value, .. }
+        | Stmt::Yield { value, .. }
+        | Stmt::Defer { expr: value, .. }
+        | Stmt::Return {
+            value: Some(value), ..
+        }
+        | Stmt::Exit {
+            message: Some(value),
+            ..
+        } => check_gpu_run_calls_in_expr(value, ctx, diags),
+        Stmt::Assign { target, value, .. } => {
+            check_gpu_run_calls_in_expr(target, ctx, diags);
+            check_gpu_run_calls_in_expr(value, ctx, diags);
+        }
+        Stmt::If {
+            cond,
+            then_block,
+            else_branch,
+            ..
+        } => {
+            check_gpu_run_calls_in_expr(cond, ctx, diags);
+            check_gpu_run_calls_in_block(then_block, ctx, diags);
+            if let Some(eb) = else_branch {
+                match eb {
+                    ElseBranch::Block(b) => check_gpu_run_calls_in_block(b, ctx, diags),
+                    ElseBranch::ElseIf(inner) => check_gpu_run_calls_in_stmt(inner, ctx, diags),
+                }
+            }
+        }
+        Stmt::Return { value: None, .. }
+        | Stmt::Exit { message: None, .. }
+        | Stmt::Skip { .. }
+        | Stmt::Stop { .. } => {}
+    }
+}
+
+fn check_gpu_run_calls_in_expr(expr: &Expr, ctx: &GpuCheckCtx<'_>, diags: &mut Vec<Diagnostic>) {
+    match expr {
+        Expr::Call { callee, args, line } => {
+            if callee_dotted_name(callee).as_deref() == Some("gpu.run")
+                && let Some((_, Expr::Ident { name, .. })) = args.first()
+                && ctx.fn_map.contains_key(name)
+                && !ctx.gpu_fns.contains(name)
+            {
+                diags.push(Diagnostic::error(
+                    "E022",
+                    ctx.file,
+                    *line,
+                    format!("gpu.run needs a function marked @gpu (got '{name}')"),
+                    "Only pure @gpu functions can run on the GPU.",
+                    format!("Add @gpu above fn {name}."),
+                ));
+            }
+            for (_, a) in args {
+                check_gpu_run_calls_in_expr(a, ctx, diags);
+            }
+        }
+        Expr::For { body, .. } => check_gpu_run_calls_in_block(body, ctx, diags),
         Expr::Binary { left, right, .. } | Expr::Pipe { left, right, .. } => {
-            check_gpu_expr(left, fn_name, file, diags);
-            check_gpu_expr(right, fn_name, file, diags);
+            check_gpu_run_calls_in_expr(left, ctx, diags);
+            check_gpu_run_calls_in_expr(right, ctx, diags);
         }
+        Expr::Or { left, action, .. } => {
+            check_gpu_run_calls_in_expr(left, ctx, diags);
+            if let OrAction::Default(e) | OrAction::Return(Some(e)) | OrAction::Exit(Some(e)) =
+                action
+            {
+                check_gpu_run_calls_in_expr(e, ctx, diags);
+            }
+        }
+        Expr::Lambda { body, .. } => match body {
+            LambdaBody::Expr(e) => check_gpu_run_calls_in_expr(e, ctx, diags),
+            LambdaBody::Block(b) => check_gpu_run_calls_in_block(b, ctx, diags),
+        },
         _ => {}
     }
 }

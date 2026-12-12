@@ -227,3 +227,85 @@ fn cli_build_enforces_soundness_bundles_local_modules_and_help_lists_repl() {
     assert!(man_s.contains("repl"));
     assert!(man_s.contains("resume"));
 }
+
+#[test]
+fn cli_build_gpu_backend_and_reject_unknown_backend() {
+    let dir = tempfile::tempdir().unwrap();
+    let saxpy_file = dir.path().join("saxpy.prpl");
+    fs::write(
+        &saxpy_file,
+        "use \"std/gpu\"\n@gpu\n@allow_mutation(\"writes output buffer\")\nfn saxpy(i: u32, a: f32, x: f32[], mut y: f32[]) {\n    y[i] = a * x[i] + y[i]\n}\n",
+    )
+    .unwrap();
+
+    // 1. Emit SPIR-V binary via `prpl build --backend gpu`
+    let spv_out = dir.path().join("saxpy.spv");
+    let spv_res = Command::new(prpl_bin())
+        .args([
+            "build",
+            "--level",
+            "3",
+            "--backend",
+            "gpu",
+            saxpy_file.to_str().unwrap(),
+            "-o",
+            spv_out.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        spv_res.status.code(),
+        Some(0),
+        "stderr={}",
+        String::from_utf8_lossy(&spv_res.stderr)
+    );
+    let spv_bytes = fs::read(&spv_out).unwrap();
+    assert!(spv_bytes.len() >= 20);
+    assert_eq!(&spv_bytes[0..4], &0x0723_0203_u32.to_le_bytes());
+
+    // 2. Emit PTX via `prpl build --backend gpu --gpu-format ptx`
+    let ptx_out = dir.path().join("saxpy.ptx");
+    let ptx_res = Command::new(prpl_bin())
+        .args([
+            "build",
+            "--level",
+            "3",
+            "--backend",
+            "gpu",
+            "--gpu-format",
+            "ptx",
+            saxpy_file.to_str().unwrap(),
+            "-o",
+            ptx_out.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        ptx_res.status.code(),
+        Some(0),
+        "stderr={}",
+        String::from_utf8_lossy(&ptx_res.stderr)
+    );
+    let ptx_text = fs::read_to_string(&ptx_out).unwrap();
+    assert!(ptx_text.contains(".reqntid 64, 1, 1"));
+    assert!(ptx_text.contains("mad.lo.u32 %gid, %ctaid, %ntid, %tid;"));
+
+    // 3. Reject unknown `--backend` values cleanly (exit 3)
+    let bad_res = Command::new(prpl_bin())
+        .args([
+            "build",
+            "--level",
+            "3",
+            "--backend",
+            "bogus_backend",
+            saxpy_file.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(bad_res.status.code(), Some(3));
+    assert!(
+        String::from_utf8_lossy(&bad_res.stderr).contains("Unsupported --backend"),
+        "stderr={}",
+        String::from_utf8_lossy(&bad_res.stderr)
+    );
+}

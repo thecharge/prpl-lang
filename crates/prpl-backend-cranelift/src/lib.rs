@@ -1,24 +1,26 @@
-//! Tier-1 Cranelift JIT engine with hot-function tier-up from `prpl-vm` and interactive
-//! `prpl repl` (`Task 11.4`, `R-BLD-7`).
+//! Cranelift CLIF/AOT object emitter (`cranelift-object`), hot-function tier-up tracker,
+//! and stateful interactive `prpl repl` (`Task 11.4`, `Task 15.9`, `R-BLD-7`).
 //!
 //! Uses real `cranelift-codegen` + `cranelift-frontend` + `cranelift-object` to lower hot
-//! PIR functions to verified Cranelift CLIF SSA IR and native host x86-64/ARM64 machine
-//! code with zero `unsafe` code (`#![forbid(unsafe_code)]`), preserving 100% conformance
-//! parity (`VM == Cranelift JIT`) and checked `F001`/`F002`/`F004` faults.
+//! PIR functions to verified Cranelift CLIF SSA IR and native host x86-64/ARM64 ELF/Mach-O/COFF
+//! object code under `#![forbid(unsafe_code)]`. Because `#![forbid(unsafe_code)]` forbids
+//! casting raw JIT memory to function pointers in-process, runtime evaluation executes via
+//! `prpl-vm` (preserving 100% conformance parity and `F001`–`F009` faults) while hot functions
+//! are compiled to verified CLIF IR and native machine-code object artifacts.
 
 pub mod clif_compiler;
+pub mod repl;
 
 pub use clif_compiler::{
     CompiledCraneliftArtifact, compile_module_with_cranelift, compile_single_fn_with_cranelift,
     is_cranelift_eligible,
 };
+pub use repl::ReplSession;
 
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
-use prpl_check::{check_program, check_soundness_passes};
-use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, lower_program, pir_verify};
+use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, pir_verify};
 use prpl_syntax::ast::{AssignOp, BinOp, Program, UnaryOp};
-use prpl_syntax::parse;
-use prpl_vm::{VmConfig, run_program};
+use prpl_vm::{Value, VmConfig, run_program_with_globals};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -99,6 +101,16 @@ impl TierUpJitEngine {
         self.native_records.get(name).map(|r| r.clif_ir.as_str())
     }
 
+    /// Total native Cranelift object bytes recorded across tiered-up functions.
+    pub fn total_native_bytes(&self) -> usize {
+        self.native_records.values().map(|r| r.object_bytes).sum()
+    }
+
+    /// Names of functions tiered up to native Cranelift object code.
+    pub fn tiered_fn_names(&self) -> Vec<&String> {
+        self.native_records.keys().collect()
+    }
+
     /// Execute any full PRPL program (`Level 1–3`) with automatic Cranelift tier-up
     /// of hot functions and 100% conformance parity against `prpl-vm`.
     pub fn run_program_with_tier_up(
@@ -107,8 +119,19 @@ impl TierUpJitEngine {
         module: &PirModule,
         vm_cfg: &VmConfig,
     ) -> Result<JitRunResult, String> {
+        self.run_program_with_globals(program, module, vm_cfg)
+            .map(|(res, _)| res)
+    }
+
+    /// Execute a PRPL program with Cranelift hot-function tier-up and return top-level globals.
+    pub fn run_program_with_globals(
+        &mut self,
+        program: &Program,
+        module: &PirModule,
+        vm_cfg: &VmConfig,
+    ) -> Result<(JitRunResult, BTreeMap<String, Value>), String> {
         pir_verify(module)?;
-        let vm = run_program(program, vm_cfg);
+        let (vm, globals) = run_program_with_globals(program, vm_cfg);
         for (fname, &(count, _)) in &vm.fn_stats {
             let entry = self.call_counts.entry(fname.clone()).or_insert(0);
             *entry += count;
@@ -131,13 +154,16 @@ impl TierUpJitEngine {
         let native_code_bytes = self.native_records.values().map(|r| r.object_bytes).sum();
         let total_calls = self.call_counts.values().sum();
         let tiered_up_fns = self.native_records.keys().cloned().collect();
-        Ok(JitRunResult {
-            stdout: vm.stdout,
-            exit_code: vm.exit_code,
-            tiered_up_fns,
-            native_code_bytes,
-            total_calls,
-        })
+        Ok((
+            JitRunResult {
+                stdout: vm.stdout,
+                exit_code: vm.exit_code,
+                tiered_up_fns,
+                native_code_bytes,
+                total_calls,
+            },
+            globals,
+        ))
     }
 
     /// Execute a verified [`PirModule`] directly with automatic Cranelift hot-function tier-up.
@@ -359,130 +385,6 @@ fn eval_bin(op: BinOp, l: i64, r: i64) -> Result<i64, String> {
             let exp = u32::try_from(r).map_err(|_| "F002: negative exponent".to_owned())?;
             l.checked_pow(exp)
                 .ok_or_else(|| "F002: overflow".to_owned())
-        }
-    }
-}
-
-enum MetaResult {
-    NotMeta,
-    Handled(Option<String>),
-}
-
-/// Interactive `prpl repl` session supporting multi-line blocks and Cranelift tier-up (`R-BLD-7`).
-#[derive(Debug, Default)]
-pub struct ReplSession {
-    history: Vec<String>,
-    pending_block: String,
-    brace_depth: i32,
-    engine: TierUpJitEngine,
-}
-
-impl ReplSession {
-    /// Evaluate one interactive line or REPL meta-command (`:help`, `:stats`, `:clif`, `:reset`, `:quit`).
-    pub fn eval_line(&mut self, raw: &str) -> Result<Option<String>, String> {
-        let line = raw.trim();
-        if self.brace_depth == 0 && line.is_empty() {
-            return Ok(None);
-        }
-        if self.brace_depth == 0
-            && let MetaResult::Handled(out) = self.handle_meta(line)
-        {
-            return Ok(out);
-        }
-
-        if !self.pending_block.is_empty() {
-            self.pending_block.push('\n');
-        }
-        self.pending_block.push_str(raw);
-        for ch in raw.chars() {
-            if ch == '{' {
-                self.brace_depth += 1;
-            } else if ch == '}' {
-                self.brace_depth -= 1;
-            }
-        }
-        if self.brace_depth > 0 {
-            return Ok(None);
-        }
-        self.brace_depth = 0;
-        let snippet = std::mem::take(&mut self.pending_block);
-        self.eval_complete_snippet(snippet.trim())
-    }
-
-    fn handle_meta(&mut self, line: &str) -> MetaResult {
-        match line {
-            ":quit" | ":exit" => MetaResult::Handled(None),
-            ":reset" => {
-                self.history.clear();
-                self.pending_block.clear();
-                self.brace_depth = 0;
-                self.engine = TierUpJitEngine::default();
-                MetaResult::Handled(Some("REPL state cleared.".to_owned()))
-            }
-            ":help" => MetaResult::Handled(Some(
-                "PRPL REPL commands: :help, :stats, :clif <fn>, :reset, :quit".to_owned(),
-            )),
-            ":stats" => {
-                let bytes: usize = self
-                    .engine
-                    .native_records
-                    .values()
-                    .map(|r| r.object_bytes)
-                    .sum();
-                MetaResult::Handled(Some(format!(
-                    "history={} tiered_fns={:?} native_bytes={bytes}",
-                    self.history.len(),
-                    self.engine.native_records.keys().collect::<Vec<_>>()
-                )))
-            }
-            _ if line.starts_with(":clif ") => {
-                let target = line.trim_start_matches(":clif ").trim();
-                let out = self.engine.clif_ir_for(target).map_or_else(
-                    || format!("function '{target}' not tiered up yet"),
-                    str::to_owned,
-                );
-                MetaResult::Handled(Some(out))
-            }
-            _ => MetaResult::NotMeta,
-        }
-    }
-
-    fn eval_complete_snippet(&mut self, snippet: &str) -> Result<Option<String>, String> {
-        let is_decl = snippet.starts_with("let ")
-            || snippet.starts_with("fn ")
-            || snippet.starts_with("type ")
-            || snippet.starts_with("enum ")
-            || snippet.starts_with("use ");
-        let probe = if is_decl || snippet.starts_with("print(") || snippet.starts_with("assert(") {
-            format!("{}\n{snippet}\n", self.history.join("\n"))
-        } else {
-            format!("{}\nprint({snippet})\n", self.history.join("\n"))
-        };
-        let parsed = parse(&probe, "<repl>");
-        if !parsed.diags.is_empty() {
-            return Err(parsed.diags[0].to_string());
-        }
-        let checked = check_program(&parsed.program, "<repl>");
-        let mut all_diags = checked.diags.clone();
-        all_diags.extend(check_soundness_passes(&parsed.program, "<repl>"));
-        if let Some(err) = all_diags
-            .iter()
-            .find(|d| d.severity == prpl_diag::Severity::Error)
-        {
-            return Err(err.to_string());
-        }
-        let pir = lower_program(&parsed.program, &checked);
-        let jit =
-            self.engine
-                .run_program_with_tier_up(&parsed.program, &pir, &VmConfig::default())?;
-        if jit.exit_code != 0 {
-            return Err(format!("runtime fault (exit {})", jit.exit_code));
-        }
-        if is_decl {
-            self.history.push(snippet.to_owned());
-            Ok(Some(String::new()))
-        } else {
-            Ok(Some(jit.stdout.trim_end().to_owned()))
         }
     }
 }

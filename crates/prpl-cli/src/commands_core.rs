@@ -114,6 +114,7 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--arch"
                 | "--slab-bytes"
                 | "--backend"
+                | "--gpu-format"
                 | "--simd"
                 | "--pgo-use"
                 | "--pgo-generate"
@@ -683,7 +684,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let out_path = find_flag_value(args, "-o").map(PathBuf::from);
     let Some(file) = find_positional(args) else {
         eprintln!(
-            "Usage: prpl build <file.prpl> [-o <out>] [--emit-c|--backend llvm [--simd avx512|neon|sve|auto]|--target wasm32-wasip2|wasm32-unknown-unknown|--profile embedded|--container [--allow-net]]"
+            "Usage: prpl build <file.prpl> [-o <out>] [--emit-c|--backend c11|llvm|gpu [--simd avx512|neon|sve|auto|--gpu-format spirv|ptx]|--target wasm32-wasip1|wasm32-unknown-unknown|--profile embedded|--container [--allow-net]]"
         );
         return 3;
     };
@@ -706,8 +707,14 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         }
         return build_wasm_target(&pir, path, triple, args, out_path);
     }
-    if find_flag_value(args, "--backend") == Some("llvm") {
-        return build_llvm_tier2(&pir, path, args, out_path);
+    match find_flag_value(args, "--backend") {
+        None | Some("c11") => {}
+        Some("llvm") => return build_llvm_tier2(&pir, path, args, out_path),
+        Some("gpu") => return build_gpu_target(&pir, path, args, out_path),
+        Some(other) => {
+            eprintln!("Unsupported --backend `{other}`. Use c11, llvm, or gpu.");
+            return 3;
+        }
     }
     if profile == Some("embedded") {
         if let Err(code) = check_embedded_cli_gate(&prog, path) {
@@ -742,6 +749,84 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         return 3;
     }
     0
+}
+
+fn build_gpu_target(
+    pir: &prpl_pir::PirModule,
+    path: &Path,
+    args: &[String],
+    out_path: Option<PathBuf>,
+) -> u8 {
+    let fmt = find_flag_value(args, "--gpu-format").unwrap_or_else(|| {
+        if out_path
+            .as_ref()
+            .and_then(|p| p.extension())
+            .and_then(|e| e.to_str())
+            == Some("ptx")
+        {
+            "ptx"
+        } else {
+            "spirv"
+        }
+    });
+    let kernels = match prpl_backend_gpu::extract_gpu_kernels(pir) {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("GPU backend error: {e}");
+            return 3;
+        }
+    };
+    let kernel = &kernels[0];
+    match fmt {
+        "spirv" => {
+            let bytes = match prpl_backend_gpu::emit_spirv_bytes(kernel) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("GPU SPIR-V error: {e}");
+                    return 3;
+                }
+            };
+            let out = out_path.unwrap_or_else(|| path.with_extension("spv"));
+            if let Err(e) = std::fs::write(&out, &bytes) {
+                eprintln!("Cannot write {}: {e}", out.display());
+                return 3;
+            }
+            println!(
+                "Built GPU SPIR-V shader {} (entry={}, {} bytes, local_size_x={})",
+                out.display(),
+                kernel.name,
+                bytes.len(),
+                kernel.local_size_x
+            );
+            0
+        }
+        "ptx" => {
+            let ptx = match prpl_backend_gpu::emit_ptx(kernel) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("GPU PTX error: {e}");
+                    return 3;
+                }
+            };
+            let out = out_path.unwrap_or_else(|| path.with_extension("ptx"));
+            if let Err(e) = std::fs::write(&out, &ptx) {
+                eprintln!("Cannot write {}: {e}", out.display());
+                return 3;
+            }
+            println!(
+                "Built GPU PTX 8.0 kernel {} (entry={}, {} bytes, reqntid={})",
+                out.display(),
+                kernel.name,
+                ptx.len(),
+                kernel.local_size_x
+            );
+            0
+        }
+        other => {
+            eprintln!("Unsupported --gpu-format `{other}`. Use spirv or ptx.");
+            3
+        }
+    }
 }
 
 fn build_llvm_tier2(
