@@ -56,3 +56,24 @@ The compiler SHALL produce bit-for-bit identical output artifacts (identical SHA
 #### Scenario: Dual-environment build produces identical SHA-256
 - **WHEN** the same package and `prpl.lock` are built in two different directories and timestamps
 - **THEN** both builds produce binaries with the exact same SHA-256 digest
+
+
+### Requirement: Zero silent miscompilation and hardened Embedded, WASM, GPU, and Cranelift target contracts
+Every compiler backend SHALL fail explicitly on unsupported constructs rather than silently emitting wrong code, dropping statements, or fabricating placeholder kernels:
+- **C11 fast-path & runtime soundness:** `BinOp::Div`, `AssignOp::Div`, `UnaryOp::Neg`, and `abs` SHALL use checked `F002`/`F004` helpers (never emitting `+` for `/` or signed overflow UB); `fprintf` SHALL never pass PRPL messages as C format strings; `matmul` SHALL bounds-check every row; `testing.run`/`tempdir` SHALL use `execvp`/`mkdtemp` (zero `system()` shell injection); C11 SHALL achieve full parity with `prpl-vm` across core type methods and pure `std/*` modules.
+- **32-bit-safe Embedded `no_std` (`--profile embedded`):** Embedded runtimes SHALL use 8-byte `uint64_t` realloc headers, `_Alignas(8)` slab storage, 32-bit-safe `%zu` formatting, `_Noreturn` fault/exit traps (zero UB fall-through), full runtime global reset across repeated `prpl_embedded_run()` calls, static `TargetProfile::Embedded` rejection of hosted/OS modules (`E015`), strict compiler-rt symbol allowlisting permitting declared HAL `extern fn`s, and real bare-metal Cortex-M4/RV32 link + QEMU verification.
+- **Hardened WASM & Browser Runtime:** `wasm_freestanding.rs` SHALL fix 32-bit `realloc`/`%zu`/`exit()`/re-run reset/16 MiB BSS bloat; WASI targets SHALL either emit genuine WASI Preview 2 Components via `wasm-tools` or be named `wasm32-wasip1` honestly with Component Model upgrade path documented; `prpl-backend-wasm-lite` SHALL reject unsupported PIR constructs with explicit `Err(...)` instead of dropping/zeroing, enforce `F002` overflow traps, short-circuit `and`/`or`, size linear memory dynamically, and inject a loop/call fuel global; Browser IDE execution SHALL run inside a Web Worker with a Stop button and timeout (preventing main-thread freezes), fix `testing.tempdir()` on `wasm32`, support multi-file `files_json` across all tools, implement `LspServer` `didClose`, and optimize `.wasm` bundle size.
+- **Honest v1.0 GPU Adapter (`prpl-backend-gpu`):** PIR SHALL preserve `PirFn.is_gpu`; `prpl-backend-gpu` SHALL delete the silent `2*x+1` fallback, enforce SPIR-V `gid.x < n` bounds checks (`PushConstant`), PTX `%ctaid.x * %ntid.x + %tid.x` + `.reqntid`, `validate_spirv_words` header/bound validation, and `vkCmdPipelineBarrier` in Vulkan test harnesses; `prpl build --backend gpu` SHALL emit validated `.spv`/`.ptx` for verified kernels (including `saxpy`) and error cleanly on unsupported ops, with transparent, bug-free CPU fallback in `prpl run` (live Vulkan/CUDA host dispatch scoped explicitly to v1.1).
+- **Honest Cranelift & REPL Scope:** Under `#![forbid(unsafe_code)]`, `prpl-backend-cranelift` SHALL be scoped honestly as AOT object emission + stateful interactive `prpl repl` (with prompt, banner, and incremental env state that never replays prior side effects).
+
+#### Scenario: 32-bit embedded and freestanding WASM survive realloc growth, faults, and repeated runs
+- **WHEN** a PRPL program grows lists/strings via `realloc`, triggers `F002`/`F004`/`F008` faults, and executes multiple `prpl_embedded_run()` / `prpl_main()` invocations on 32-bit targets
+- **THEN** zero bytes are lost on `realloc`, faults trap cleanly without UB fall-through, and subsequent runs start with clean, uncorrupted state
+
+#### Scenario: Infinite loop in Browser WASM-JIT cannot freeze the browser tab
+- **WHEN** a user runs `for true { }` in the Browser IDE under WASM-JIT or Tier-0 VM
+- **THEN** execution runs in a Web Worker, traps cleanly on fuel exhaustion (`F006`) or Stop-button termination, and keeps the browser UI responsive
+
+#### Scenario: Canonical saxpy @gpu fn emits bounds-checked SPIR-V and multi-CTA PTX via CLI
+- **WHEN** a developer runs `prpl build --backend gpu` on a `@gpu fn saxpy` program
+- **THEN** `prpl` verifies exhaustive `E022` purity and `capabilities.gpu`, emits valid bounds-checked SPIR-V and multi-CTA PTX, and rejects any unsupported `@gpu` body explicitly without fabricating a dummy kernel

@@ -89,3 +89,14 @@ The language repository SHALL operate with **GitHub Actions disabled**, **Pull R
 #### Scenario: Release promotion and GitHub Pages update require all local assurance gates green
 - **WHEN** a release tag is cut or the GitHub Pages site (`docs/` + WASM Web IDE) is published for any delivery phase (P1–P7)
 - **THEN** `scripts/verify_release.sh` verifies green hook/deep gates, reproducible dual-host SHA-256 binaries, signed SBOM/SLSA attestations, 100% conformance oracle parity, verified GitHub Pages Playwright E2E, and updated traceability and benchmark reports
+
+
+### Requirement: Enforced self-compliance gates, STRIDE security regression suite, and 1 GB ≤ 14 MB benchmark verification
+The verification pipeline SHALL enforce every coding guideline, security control, and performance claim with zero silent skips or no-op checks:
+- **Real self-compliance & code-quality gates:** Enable `clippy::cognitive_complexity` (`<= 15`) in workspace lints; restore `unsafe_code = "forbid"` in `crates/prpl-interop/Cargo.toml`; enable `all-features = true` in `deny.toml` and include `advisories` in `.githooks/pre-commit`; justify or remove all `#[allow(clippy::too_many_lines|too_many_arguments)]` suppressions; modularize all >1,000 LOC Rust God-files into focused submodules; fix `scripts/verify_baseline.sh` (`check_tiers`) to assert non-empty `unit`, `integration`, and `e2e` suites per subsystem rather than workspace-wide `found_any > 0`.
+- **Automated STRIDE security regression suite:** Add automated tests verifying rejection of (1) `prpl resume` `resume_fn` injection, unverified checksum, and epoch rollback; (2) `testing.run` shell metacharacters; (3) `fetch.rs` Git `--upload-pack` option injection & `..` traversal; (4) parser/JSON recursion DoS; (5) C11 `fprintf` format strings & `matmul`/allocator integer overflows; (6) `E016` taint laundering via lists/records/slices/lambdas/`for`-loops/`html.escape`; (7) Linux seccomp `AUDIT_ARCH` check; (8) IDE `server.py` CSRF/confined-FS & `proxy.py` `is_relative_to`; (9) `web/`/`site/` DOM XSS & CSP.
+- **Automated 1 GB ≤ 14 MB `jq`-alternative benchmark gate (`benchmarks/jq_1gb/run_benchmark.sh`):** Generate a deterministic 1.00 GiB NDJSON/JSON dataset, run `/usr/bin/jq` baselines alongside PRPL Local (`docker run --memory=14m --memory-swap=14m`) and PRPL 2-Container Distributed (`mem_limit: 14m` per container), assert bit-identical match output, assert unified `trace_id` OTel spans across containers, and export `benchmark_report.json` consumed by `site/benchmarks.html`.
+
+#### Scenario: Security regressions and 14 MB memory-cap breach fail verification automatically
+- **WHEN** `scripts/verify_release.sh` runs the security regression suite and 1 GB benchmark suite
+- **THEN** any injection bypass, taint laundering, >14 MB OOM kill, output mismatch vs `jq`, or broken OTel trace fails the gate with non-zero exit code

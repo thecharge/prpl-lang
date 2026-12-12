@@ -93,3 +93,28 @@ The frontend and PIR lowering SHALL resolve all language-level layout and dispat
 #### Scenario: Recursive enum lowers cleanly without infinite C struct size
 - **WHEN** a program declares `enum Expr { Lit(int), Add(Expr, Expr) }` and compiles via C11
 - **THEN** PIR automatically boxes recursive payload fields into region slot pointers and executes identically to `prpl-vm`
+
+
+### Requirement: Unified range/slice syntax, raw backtick strings, iterable/streamable text, Level 1 enums, and typed mem.limit blocks
+The frontend, checker, VM, PIR, formatter, and LSP SHALL implement the locked pre-v1.0 syntax and ergonomics vocabulary:
+- **Unified range and slice operators (`..` / `..=`):** Both `for` ranges (`for i in 1..=5`) and list/text slices (`arr[0..3]`, `arr[1..=2]`, `arr[-2..]`, `arr[..3]`) SHALL use `..` (half-open) and `..=` (inclusive). The `...` token SHALL be reserved strictly for spread (`[...xs]`), rest patterns (`[head, ...tail]`), and variadic parameters (`...args`), retiring the non-uniform `arr[1...2]` slice form.
+- **Pure raw backtick strings & iterable/streamable `text`:** Backtick literals (`` `...` ``) SHALL be pure raw strings with zero `{expr}` interpolation and zero backslash escape processing (only `"..."` and `"""..."""` interpolate `{expr}` and process escapes). Values of type `text` SHALL be natively iterable (`for ch in s { ... }`) and streamable (`s |> filter(...) |> map(...)`, `s.chars()`, `s.lines()`, `s.chunks(n)`).
+- **Level 1 `enum` support:** `enum` declarations and `if x is Variant(...)` narrowing SHALL be enabled starting at Level 1 so `enum`, `if ... is`, and `or` form a single cohesive Day-1 error and data model.
+- **Typed unit `mem.limit` with trailing-block syntax:** `mem.limit` SHALL accept typed PRPL memory-unit literals (`64<MB>`, `14<MB>`, `1_000_000<B>`) as well as integer byte counts, SHALL statically reject unparseable or non-byte limits instead of falling back silently, and SHALL support both trailing-block syntax (`mem.limit(14<MB>) { ... }`) and closure syntax (`mem.limit(14<MB>, () => ...)`).
+- **Bounded parser & hardened static security gates:** The lexer and recursive-descent parser SHALL enforce hard input-size, token-count, and nesting-depth bounds (`E001`) with linear-time lookahead. `prpl build` SHALL execute the exact same full static check pipeline as `prpl check` and `prpl run` (level gates, taint `E016` across all expressions/containers/loops/helper returns with sink-specific sanitizers, secrets `E035`, weak crypto `E036`, exhaustive `@gpu` purity `E022` including `@gpu export fn`, memory boundaries `E046`/`E049`, and package graph `E015`/`E033`/`E052`).
+
+#### Scenario: Raw backtick string preserves literal braces and backslashes while text iterates and streams
+- **WHEN** a program writes ``let raw = `{"key": "\n{not_interp}"}` `` and iterates `for ch in raw` or pipelines `raw |> take(5)`
+- **THEN** `raw` retains literal `{`, `}`, and `\n` bytes verbatim and iterates/streams its Unicode scalar characters identically in VM and C11
+
+#### Scenario: mem.limit trailing block with unit literal enforces 14 MB cap
+- **WHEN** a program wraps work in `let out = mem.limit(14<MB>) { scan(path) } or exit "OOM"`
+- **THEN** the parser, checker, VM, PIR, and C11 backend accept the unit literal and trailing block, enforcing the exact 14 MiB boundary
+
+#### Scenario: Unified ranges and Level 1 enums compile without E030
+- **WHEN** a Level 1 script declares `enum Status { Ok, Fail }` and uses `for i in 1..=5` and `arr[1..=3]`
+- **THEN** `prpl check`, `prpl fmt`, `prpl run`, and `prpl build` accept all three constructs cleanly with zero errors
+
+#### Scenario: Taint laundering and impure @gpu export fn rejected by prpl build
+- **WHEN** a program launders tainted input through a list/record/slice/`for`-loop/`html.escape` into `db.query`, or annotates `@gpu export fn bad()` with heap/IO/recursion
+- **THEN** both `prpl check` and `prpl build` fail statically with `E016` or `E022`

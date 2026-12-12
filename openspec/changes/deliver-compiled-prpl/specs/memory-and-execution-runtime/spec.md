@@ -93,3 +93,27 @@ Functions decorated with `@stage("name")` SHALL deploy to topology-configured no
 #### Scenario: Node loss produces typed NodeError without crashing cluster
 - **WHEN** a three-node cluster loses a worker node mid-stage call
 - **THEN** callers receive a typed `NodeError` and checkpointed tasks resume cleanly on surviving nodes with identical final output
+
+
+### Requirement: Linked C11 runtime with O(1) scoped arena reclamation, streaming I/O, and zero-DOM JSON projection
+Compiled binaries produced by `prpl build` and `prpl run` SHALL link and execute the verified C11 runtime (eliminating the leaking `g_prpl_allocs` linked list):
+- **O(1) scoped scratch arena reclamation:** Loop and stream iterations SHALL save and rewind 64 KiB `_Alignas(16)` arena pages (`prpl_arena_save` / `prpl_arena_rewind`) in O(1) time while promoting surviving values cleanly, keeping resident memory flat across unbounded streams.
+- **Streaming file & JSON primitives:** The runtime and VM SHALL provide streaming `read_lines(path)` and `read_chunks(path, chunk_bytes)` returning lazy streams backed by fixed reusable buffers, single-pass zero-DOM schema projection (`line as RecordType`) that skips unreferenced JSON keys without DOM allocation, `mem.rss_bytes()`, and monotonic/realtime `now_ns()`/`now_ms()`.
+- **Enforced per-package memory & OS sandbox policies:** `cluster.toml` `[memory]` (`tree`/`slab`/`fixed_slab`), `spill_policy = "forbid"` (per-slot check + volatile zero-wipe + `mlock`/`MADV_DONTDUMP`/`PR_SET_DUMPABLE=0`), `isolated_arena`, multithreaded `cap` scheduling, and Linux Landlock + seccomp-bpf (with mandatory `AUDIT_ARCH` verification, fail-closed init, and capability-driven `--allow-net` for `@stage` containers) SHALL be enforced in compiled binaries.
+
+#### Scenario: 1 GB NDJSON scan completes under 14 MB kernel-enforced RSS cap
+- **WHEN** a compiled PRPL binary streams a 1.00 GiB NDJSON file using `read_lines` / `read_chunks` and `line as LogEvent` inside `docker run --memory=14m --memory-swap=14m`
+- **THEN** the binary completes with exit code 0, peak RSS ≤ 14 MB, zero OOM kills, and output bit-identical to `/usr/bin/jq`
+
+#### Scenario: Seccomp filter rejects 32-bit compatibility syscall bypass
+- **WHEN** a compiled Linux binary with `[capabilities] net = false` executes under seccomp-bpf and attempts an unauthorized syscall via alternate ABI architecture or `io_uring_setup`/`socketpair`
+- **THEN** the BPF filter verifies `AUDIT_ARCH` first and terminates/rejects the syscall without failing open
+
+### Requirement: End-to-end native OpenTelemetry instrumentation and real multi-container streaming `@stage`
+Compiled PRPL binaries and CLI tools SHALL provide real, end-to-end observability and distributed stage execution:
+- **End-to-end OTel (`@span`, `--otel`, `cluster.toml` `[otel]`):** `@span("name")` SHALL lower cleanly in PIR, C11, and VM; `prpl run`, `prpl build`, and `prpl profile` SHALL honor `--otel [off|file|stream]`, `--otel-out <path>`, `cluster.toml` `[telemetry]`/`[otel]`, and W3C `TRACEPARENT`, emitting OTLP JSON spans containing 128-bit `trace_id`, 64-bit `span_id`/`parent_span_id`, real monotonic/wall-clock timestamps, `node_id`, `transport`, `bytes_in`, `matches`, `rss_bytes`, `rss_peak_bytes`, and `arena_resets` via incremental ring flushing (never truncating or blowing RAM).
+- **Real native multi-container `@stage` streaming:** `prpl_cluster.c` and native `@stage` codegen SHALL resolve real `host:port` endpoints via `getaddrinfo`, stream 256 KiB line-aligned chunks over persistent authenticated TCP connections carrying W3C `traceparent`, support `--serve-stage <name> --listen <host:port>` worker mode in the compiled PRPL binary itself (no Python wrapper), validate `fstat` sizes before `mmap` in SHM transport, and authenticate `@checkpoint` / `prpl resume` payloads over all fields without source-string code injection.
+
+#### Scenario: Two-container distributed 1 GB scan stays under 14 MB per container with unified OTel trace
+- **WHEN** a compiled PRPL coordinator streams a 1.00 GiB NDJSON file across two rootless `FROM scratch` PRPL worker containers each capped at `mem_limit: 14m` / `memswap_limit: 14m`
+- **THEN** both containers complete with peak RSS ≤ 14 MB, final output is bit-identical to local PRPL and `/usr/bin/jq`, and captured OTLP JSON traces share a single unified `trace_id` with parent→child spans across container boundaries
