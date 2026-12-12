@@ -388,6 +388,14 @@ fn extract_fn_decorators(
                     | "doc"
                     | "pack"
                     | "align"
+                    | "memory"
+                    | "pin"
+                    | "bound"
+                    | "unit"
+                    | "integration"
+                    | "e2e"
+                    | "retry"
+                    | "trace"
             )
         })
         .map(|d| d.name.clone())

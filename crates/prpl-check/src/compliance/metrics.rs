@@ -170,6 +170,21 @@ impl InspectCtx<'_> {
         complexity: usize,
         max_nesting: usize,
     ) {
+        if fd.params.len() > self.cfg.max_params {
+            self.diags.push(Diagnostic::error(
+                "E017",
+                self.file,
+                fd.line,
+                format!(
+                    "function '{}' has {} parameters (max {})",
+                    fd.name,
+                    fd.params.len(),
+                    self.cfg.max_params
+                ),
+                "Functions with too many parameters are hard to call safely.",
+                "Group related parameters into a typed record.",
+            ));
+        }
         if lines > self.cfg.max_fn_lines {
             self.diags.push(Diagnostic::error(
                 "E017",

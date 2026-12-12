@@ -1,0 +1,18 @@
+// Pattern 5: Sandboxed Custom @decorator + @idempotent + @retry + @span.
+@decorator
+fn double_result(f: fn(int): int): fn(int): int {
+    return (x) => f(x) * 2
+}
+
+@double_result
+@idempotent
+@retry(2)
+@span("compute_metric")
+fn compute_metric(x: int): int {
+    return x + 15
+}
+
+fn main() {
+    let result = compute_metric(6)
+    print("decorated_result={result}")
+}

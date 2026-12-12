@@ -162,6 +162,12 @@ fn effective_compliance(cfg: &ComplianceConfig, level: u8) -> ComplianceConfig {
             if out.max_nesting == def.max_nesting {
                 out.max_nesting = usize::MAX;
             }
+            if out.max_file_lines == def.max_file_lines {
+                out.max_file_lines = usize::MAX;
+            }
+            if out.max_params == def.max_params {
+                out.max_params = usize::MAX;
+            }
             if out.max_escape_hatches == def.max_escape_hatches {
                 out.max_escape_hatches = usize::MAX;
             }
@@ -186,6 +192,52 @@ fn effective_compliance(cfg: &ComplianceConfig, level: u8) -> ComplianceConfig {
         _ => {}
     }
     out
+}
+
+/// Enforce source-level compliance gates: `max_file_lines` (`E017`) and
+/// canonical formatting (`compliance.format = "error" | "warn"`).
+pub fn check_source_compliance(
+    src: &str,
+    cfg: &ComplianceConfig,
+    level: u8,
+    file: &str,
+) -> Vec<Diagnostic> {
+    let eff = effective_compliance(cfg, level);
+    let mut diags = Vec::new();
+    let line_count = src.lines().count();
+    if line_count > eff.max_file_lines {
+        diags.push(Diagnostic::error(
+            "E017",
+            file,
+            eff.max_file_lines.saturating_add(1),
+            format!("file has {line_count} lines (max {})", eff.max_file_lines),
+            "Keep source files focused and under the line limit.",
+            "Split this file into smaller modules.",
+        ));
+    }
+    if matches!(eff.format.as_str(), "error" | "warn") && !prpl_syntax::is_canonical(src) {
+        let diag = if eff.format == "error" {
+            Diagnostic::error(
+                "E017",
+                file,
+                1,
+                "source file is not canonically formatted",
+                "Project [compliance] sets format = \"error\".",
+                "Run `prpl fmt` to format this file.",
+            )
+        } else {
+            Diagnostic::warning(
+                "W001",
+                file,
+                1,
+                "source file is not canonically formatted",
+                "Project [compliance] sets format = \"warn\".",
+                "Run `prpl fmt` to format this file.",
+            )
+        };
+        diags.push(diag);
+    }
+    diags
 }
 
 /// Serialize [`AstMetadata`] as canonical pretty JSON (`prpl ast --json`, `S-TOOL-3`).

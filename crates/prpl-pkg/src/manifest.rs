@@ -390,6 +390,12 @@ pub struct ComplianceConfig {
     /// Weak cryptography gate (`"error"` only).
     #[serde(default = "default_gate_error")]
     pub weak_crypto: String,
+    /// Maximum lines per source file (default 1000).
+    #[serde(default = "default_max_file_lines")]
+    pub max_file_lines: usize,
+    /// Maximum parameters per function (default 7).
+    #[serde(default = "default_max_params")]
+    pub max_params: usize,
     /// Maximum escape-hatch decorators per package.
     #[serde(default = "default_max_escape_hatches")]
     pub max_escape_hatches: usize,
@@ -405,6 +411,8 @@ impl Default for ComplianceConfig {
             taint: default_gate_error(),
             secrets: default_gate_error(),
             weak_crypto: default_gate_error(),
+            max_file_lines: default_max_file_lines(),
+            max_params: default_max_params(),
             max_escape_hatches: default_max_escape_hatches(),
         }
     }
@@ -421,6 +429,12 @@ const fn default_max_complexity() -> usize {
 }
 const fn default_max_nesting() -> usize {
     4
+}
+const fn default_max_file_lines() -> usize {
+    1_000
+}
+const fn default_max_params() -> usize {
+    7
 }
 const fn default_max_escape_hatches() -> usize {
     5

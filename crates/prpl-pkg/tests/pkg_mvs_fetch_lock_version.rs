@@ -150,6 +150,7 @@ allow_unlicensed = true
             secrets: "error".to_owned(),
             weak_crypto: "error".to_owned(),
             max_escape_hatches: 1,
+            ..ComplianceConfig::default()
         }
     );
     assert_eq!(

@@ -356,6 +356,7 @@ fn check_manifest_policies(
     collect_dep_policy_subjects(
         deps,
         root_name,
+        &manifest.capabilities,
         app_mem.as_ref(),
         file,
         &mut seen,
@@ -402,9 +403,11 @@ fn load_cluster_memory_config(entry_dir: &Path) -> Option<crate::AppMemoryConfig
     Some(cfg)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_dep_policy_subjects(
     deps: &BTreeMap<String, Option<PathBuf>>,
     parent_name: &str,
+    parent_caps: &crate::Capabilities,
     app_mem: Option<&crate::AppMemoryConfig>,
     file: &str,
     seen: &mut BTreeSet<PathBuf>,
@@ -426,6 +429,12 @@ fn collect_dep_policy_subjects(
             .package
             .as_ref()
             .map_or(alias.as_str(), |p| p.name.as_str());
+        diags.extend(crate::check_capability_attenuation(
+            dep_name,
+            &dep_manifest.capabilities,
+            parent_caps,
+            file,
+        ));
         if let Some(app_cfg) = app_mem {
             diags.extend(crate::check_memory_compatibility(
                 dep_name,
@@ -457,7 +466,16 @@ fn collect_dep_policy_subjects(
             .ok()
             .and_then(|raw| toml::from_str::<toml::Value>(&raw).ok());
         let sub_deps = parse_dep_paths(dep_dir, sub_val.as_ref());
-        collect_dep_policy_subjects(&sub_deps, dep_name, app_mem, file, seen, subjects, diags);
+        collect_dep_policy_subjects(
+            &sub_deps,
+            dep_name,
+            &dep_manifest.capabilities,
+            app_mem,
+            file,
+            seen,
+            subjects,
+            diags,
+        );
     }
 }
 

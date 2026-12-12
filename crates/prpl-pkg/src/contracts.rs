@@ -141,6 +141,15 @@ pub fn check_memory_compatibility(
         ));
     }
 
+    if contract.spill_policy == "forbid" && app.spill == "disk" {
+        diags.push(e049(
+            file,
+            format!("package '{pkg_name}' forbids disk spill"),
+            "Package memory contract sets spill_policy = \"forbid\", which cannot be overridden by spill = \"disk\".",
+            "Set memory.spill = \"none\" in cluster.toml or isolate this package in a non-spilling stage.",
+        ));
+    }
+
     if app.spill == "none"
         && !contract.zero_storage_safe
         && !app.mem_limit_wrapped.iter().any(|p| p == pkg_name)

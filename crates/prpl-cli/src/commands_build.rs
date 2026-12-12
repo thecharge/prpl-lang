@@ -139,14 +139,10 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         }
         return build_wasm_target(&pir, path, triple, args, out_path);
     }
-    match find_flag_value(args, "--backend") {
-        None | Some("c11") => {}
-        Some("llvm") => return build_llvm_tier2(&pir, path, args, out_path),
-        Some("gpu") => return build_gpu_target(&pir, path, args, out_path),
-        Some(other) => {
-            eprintln!("Unsupported --backend `{other}`. Use c11, llvm, or gpu.");
-            return 3;
-        }
+    if let Some(code) =
+        dispatch_non_c11_backend(&prog, &pir, path, work_dir, args, out_path.clone())
+    {
+        return code;
     }
     if profile == Some("embedded") {
         if let Err(code) = check_embedded_cli_gate(&prog, path) {
@@ -168,6 +164,54 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         &otel_mode,
         otel_out.as_deref(),
     )
+}
+
+fn dispatch_non_c11_backend(
+    prog: &prpl_syntax::Program,
+    pir: &prpl_pir::PirModule,
+    path: &Path,
+    work_dir: &Path,
+    args: &[String],
+    out_path: Option<PathBuf>,
+) -> Option<u8> {
+    let build_backend = prpl_pkg::load_manifest(work_dir)
+        .ok()
+        .and_then(|m| m.build.backend);
+    let selection = prpl_backend::BackendSelection {
+        cli_backend: find_flag_value(args, "--backend").map(str::to_owned),
+        stage_backend: None,
+        build_backend,
+    };
+    match selection.resolve() {
+        "c11" => {
+            if let Err(e) = prpl_backend::validate_adapter_capabilities(
+                &C11Backend,
+                prpl_backend::TargetCapabilities::default(),
+            ) {
+                eprintln!("Backend capability check failed: {e}");
+                return Some(3);
+            }
+            None
+        }
+        "llvm" => Some(build_llvm_tier2(pir, path, args, out_path)),
+        "gpu" => Some(build_gpu_target(pir, path, args, out_path)),
+        "wasm-lite" => {
+            if let Err(code) = check_wasm_cli_gate(prog, path) {
+                return Some(code);
+            }
+            Some(build_wasm_target(
+                pir,
+                path,
+                "wasm32-wasip1",
+                args,
+                out_path,
+            ))
+        }
+        other => {
+            eprintln!("Unsupported --backend `{other}`. Use c11, llvm, gpu, or wasm-lite.");
+            Some(3)
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

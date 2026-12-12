@@ -372,6 +372,8 @@ pub fn merge_non_loosening_compliance(
         taint: stricter_gate(&ws.taint, &member.taint),
         secrets: "error".to_owned(),
         weak_crypto: "error".to_owned(),
+        max_file_lines: ws.max_file_lines.min(member.max_file_lines),
+        max_params: ws.max_params.min(member.max_params),
         max_escape_hatches: ws.max_escape_hatches.min(member.max_escape_hatches),
     }
 }

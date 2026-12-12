@@ -30,7 +30,19 @@ impl Vm<'_> {
             Expr::Float { value, unit, .. } => Ok(make_float_value(*value, unit.as_deref())),
             Expr::Bool { value, .. } => Ok(Value::Bool(*value)),
             Expr::Null { .. } => Ok(Value::Null),
-            Expr::Ident { name, .. } => Ok(self.lookup(name).unwrap_or(Value::Null)),
+            Expr::Ident { name, .. } => {
+                if let Some(v) = self.lookup(name) {
+                    Ok(v)
+                } else if let Some(fd) = self.functions.get(name).and_then(|fs| fs.first()) {
+                    Ok(Value::Closure {
+                        params: fd.params.iter().map(|p| p.pat.clone()).collect(),
+                        body: LambdaBody::Block(fd.body.clone()),
+                        env: BTreeMap::new(),
+                    })
+                } else {
+                    Ok(Value::Null)
+                }
+            }
             Expr::Str { parts, line, .. } => self.eval_str(parts, *line),
             Expr::List { items, line } => self.eval_list(items, *line),
             Expr::Record { fields, line } => self.eval_record(fields, *line),

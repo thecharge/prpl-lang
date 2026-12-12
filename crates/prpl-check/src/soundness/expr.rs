@@ -287,6 +287,17 @@ impl SoundnessCtx<'_> {
             }
             return left_ty;
         }
+        if let Expr::Call {
+            callee,
+            args,
+            line: cline,
+        } = right
+        {
+            let mut piped = Vec::with_capacity(args.len() + 1);
+            piped.push((false, left.clone()));
+            piped.extend(args.iter().cloned());
+            return self.infer_call(callee, &piped, *cline, env, scope);
+        }
         self.infer_expr(right, env, scope)
     }
 

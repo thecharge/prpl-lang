@@ -1,0 +1,34 @@
+// Pattern 4: Immutable Record Builder (spread) + Lazy Stream Pipeline.
+type ServerCfg = {
+    host: text,
+    port: int,
+    retries: int,
+}
+
+fn default_config(): ServerCfg {
+    return { host: "localhost", port: 8080, retries: 3 }
+}
+
+fn with_port(cfg: ServerCfg, p: int): ServerCfg {
+    return { ...cfg, port: p }
+}
+
+fn with_retries(cfg: ServerCfg, n: int): ServerCfg {
+    return { ...cfg, retries: n }
+}
+
+fn numbers(limit: int): yield int {
+    for i in 1..limit {
+        yield i
+    }
+}
+
+fn main() {
+    let cfg = default_config() |> with_port(9090) |> with_retries(5)
+    let evens = numbers(11) |> filter((x) => x % 2 == 0) |> map((x) => x * 10)
+    let mut total = 0
+    for n in evens {
+        total = total + n
+    }
+    print("host={cfg.host} port={cfg.port} retries={cfg.retries} sum={total}")
+}

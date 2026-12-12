@@ -494,26 +494,145 @@ fn print_profile_extras(out: &prpl_vm::VmOutcome, by_package: bool, show_slots: 
     }
 }
 
+fn read_current_rss_bytes() -> u64 {
+    #[cfg(target_os = "linux")]
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("VmHWM:")
+                && let Some(kb) = rest
+                    .split_whitespace()
+                    .next()
+                    .and_then(|v| v.parse::<u64>().ok())
+            {
+                return kb * 1024;
+            }
+        }
+    }
+    0
+}
+
+fn build_folded_flamegraph(out: &prpl_vm::VmOutcome) -> String {
+    use std::fmt::Write as _;
+    let mut folded = String::new();
+    for (pkg, bytes) in &out.pkg_bytes {
+        let _ = writeln!(folded, "{pkg};alloc {bytes}");
+    }
+    for (name, (calls, bytes)) in &out.fn_stats {
+        let us = out.fn_timings_ns.get(name).copied().unwrap_or(0) / 1000;
+        let weight = us
+            .max(*bytes)
+            .max(u64::try_from(*calls).unwrap_or(u64::MAX));
+        let _ = writeln!(folded, "main;{name} {weight}");
+    }
+    folded
+}
+
+fn run_native_profile(path: &Path, args: &[String], work_dir: &Path) -> u8 {
+    let json_mode = args.iter().any(|a| a == "--json");
+    let quiet = args.iter().any(|a| a == "--quiet");
+    let tmp = match tempfile::tempdir() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("Cannot create profile tempdir: {e}");
+            return 4;
+        }
+    };
+    let bin = tmp.path().join("prpl_prof_bin");
+    let spans_path = tmp.path().join("spans.jsonl");
+    let mut build_args = vec![
+        path.display().to_string(),
+        "-o".to_owned(),
+        bin.display().to_string(),
+    ];
+    if let Some(lvl) = find_flag_value(args, "--level") {
+        build_args.push("--level".to_owned());
+        build_args.push(lvl.to_owned());
+    }
+    let bcode = crate::commands_core::cmd_build(&build_args);
+    if bcode != 0 {
+        return bcode;
+    }
+    let t0 = std::time::Instant::now();
+    let run = Command::new(&bin)
+        .current_dir(work_dir)
+        .env("PRPL_OTEL_MODE", "file")
+        .env("PRPL_OTEL_OUT", &spans_path)
+        .output();
+    let wall_us = u64::try_from(t0.elapsed().as_micros()).unwrap_or(u64::MAX);
+    let Ok(out) = run else {
+        eprintln!("Failed to execute native profile binary");
+        return 4;
+    };
+    if !quiet && !out.stdout.is_empty() {
+        print!("{}", String::from_utf8_lossy(&out.stdout));
+    }
+    let mut peak_rss = 0u64;
+    let mut arena_resets = 0u64;
+    let mut span_count = 0usize;
+    if let Ok(raw) = std::fs::read_to_string(&spans_path) {
+        for line in raw.lines().filter(|l| !l.trim().is_empty()) {
+            span_count += 1;
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(line) {
+                if let Some(r) = v.get("rss_peak_bytes").and_then(serde_json::Value::as_u64) {
+                    peak_rss = peak_rss.max(r);
+                }
+                if let Some(a) = v.get("arena_resets").and_then(serde_json::Value::as_u64) {
+                    arena_resets = arena_resets.max(a);
+                }
+            }
+        }
+    }
+    if json_mode {
+        let payload = serde_json::json!({
+            "mode": "native",
+            "wall_us": wall_us,
+            "os_rss_peak_bytes": peak_rss,
+            "arena_resets": arena_resets,
+            "otel_spans": span_count,
+            "exit_code": out.status.code().unwrap_or(1),
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_owned())
+        );
+    } else {
+        println!("profile (native):");
+        println!("  wall time: {}.{:03} ms", wall_us / 1000, wall_us % 1000);
+        println!(
+            "  os rss peak: {peak_rss} bytes, arena resets: {arena_resets}, spans: {span_count}"
+        );
+    }
+    u8::try_from(out.status.code().unwrap_or(1)).unwrap_or(1)
+}
+
 pub(crate) fn cmd_profile(args: &[String]) -> u8 {
     let show_slots = args.iter().any(|a| a == "--slots");
     let by_package = args.iter().any(|a| a == "--by-package");
     let quiet = args.iter().any(|a| a == "--quiet");
+    let json_mode = args.iter().any(|a| a == "--json");
+    let native_mode = args.iter().any(|a| a == "--native");
+    let flamegraph_out = find_flag_value(args, "--flamegraph");
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl profile [--slots] [--by-package] [--quiet] <file.prpl>");
+        eprintln!(
+            "Usage: prpl profile [--native] [--slots] [--by-package] [--flamegraph out.folded] [--json] [--quiet] <file.prpl>"
+        );
         return 3;
     };
     let path = Path::new(file);
-    let (_, ast_prog) = match read_and_parse(path) {
-        Ok(ok) => ok,
-        Err(diags) => {
-            print_diags(&diags, false);
-            return 3;
-        }
-    };
     let work_dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    if native_mode {
+        return run_native_profile(path, args, work_dir);
+    }
+    let (_, ast_prog) = match read_and_parse(path) {
+        Ok(ok) => ok,
+        Err(diags) => {
+            print_diags(&diags, json_mode);
+            return 3;
+        }
+    };
     let cluster_path = work_dir.join("cluster.toml");
     let has_cluster = cluster_path.is_file();
     let cluster = std::fs::read_to_string(&cluster_path)
@@ -522,6 +641,7 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
         .unwrap_or_default();
     let (otel_mode, otel_out) =
         crate::commands_core::resolve_otel_settings(args, &cluster, work_dir);
+    let t0 = std::time::Instant::now();
     let out = run_program(
         &ast_prog,
         &VmConfig {
@@ -532,13 +652,51 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
             ..VmConfig::default()
         },
     );
-    if !quiet && !out.stdout.is_empty() {
+    let wall_us = u64::try_from(t0.elapsed().as_micros()).unwrap_or(u64::MAX);
+    let os_rss = read_current_rss_bytes();
+    if !quiet && !json_mode && !out.stdout.is_empty() {
         print!("{}", out.stdout);
     }
+    if let Some(fg_path) = flamegraph_out {
+        let folded = build_folded_flamegraph(&out);
+        if let Err(e) = std::fs::write(fg_path, folded) {
+            eprintln!("Failed to write flamegraph {fg_path}: {e}");
+            return 4;
+        }
+    }
+    if json_mode {
+        emit_vm_profile_json(&out, wall_us, os_rss);
+        return 0;
+    }
     emit_profile_mem_warnings(&out, &cluster);
+    println!(
+        "  wall time: {}.{:03} ms, os rss peak: {os_rss} bytes",
+        wall_us / 1000,
+        wall_us % 1000
+    );
     print_profile_report(&out, &cluster, has_cluster, &otel_mode, otel_out.as_deref());
     print_profile_extras(&out, by_package, show_slots);
     0
+}
+
+fn emit_vm_profile_json(out: &prpl_vm::VmOutcome, wall_us: u64, os_rss: u64) {
+    let payload = serde_json::json!({
+        "mode": "vm",
+        "wall_us": wall_us,
+        "os_rss_peak_bytes": os_rss,
+        "vm_peak_bytes": out.peak_bytes.max(out.probe.bytes),
+        "steps": out.probe.steps,
+        "functions": out.fn_stats.iter().map(|(n, (c, b))| serde_json::json!({
+            "name": n,
+            "calls": c,
+            "alloc_bytes": b,
+            "inclusive_ns": out.fn_timings_ns.get(n).copied().unwrap_or(0),
+        })).collect::<Vec<_>>(),
+    });
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_owned())
+    );
 }
 
 pub(crate) fn cmd_completions(args: &[String]) -> u8 {

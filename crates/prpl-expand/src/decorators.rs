@@ -3,6 +3,7 @@
 
 use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{Block, Decorator, Expr, FnDecl, ForKind, Item, Pattern, Program, Stmt};
+use prpl_syntax::{AstVisitor, walk_block, walk_expr, walk_stmt};
 
 /// Resource limits enforced on compile-time decorator evaluation (`S-DEC-5`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,13 +54,17 @@ pub fn expand_decorators(
     let mut out_items = Vec::with_capacity(program.items.len());
     for item in &program.items {
         let expanded = match item {
-            Item::FnDecl(fd) => Item::FnDecl(state.expand_fn(fd, &[])),
+            Item::FnDecl(fd) => {
+                state.validate_decorator_sandbox(fd, &[]);
+                Item::FnDecl(state.expand_fn(fd, &[]))
+            }
             Item::Export {
                 decorators,
                 item: inner,
                 line,
             } => {
                 if let Item::FnDecl(fd) = inner.as_ref() {
+                    state.validate_decorator_sandbox(fd, decorators);
                     let next_fn = state.expand_fn(fd, decorators);
                     Item::Export {
                         decorators: Vec::new(),
@@ -93,6 +98,49 @@ struct ExpandState<'a> {
 }
 
 impl ExpandState<'_> {
+    fn validate_decorator_sandbox(&mut self, fd: &FnDecl, outer_decs: &[Decorator]) {
+        let is_decorator = outer_decs
+            .iter()
+            .chain(&fd.decorators)
+            .any(|d| d.name == "decorator");
+        if !is_decorator {
+            return;
+        }
+        for dec in outer_decs.iter().chain(&fd.decorators) {
+            if matches!(
+                dec.name.as_str(),
+                "allow_unsafe" | "allow_mutation" | "ignore_metric"
+            ) {
+                self.diags.push(Diagnostic::error(
+                    "E019",
+                    self.file,
+                    dec.line,
+                    format!("@decorator '{}' cannot use @{}", fd.name, dec.name),
+                    "Compile-time decorators cannot override security or quality invariants.",
+                    "Remove this escape-hatch decorator from the @decorator definition.",
+                ));
+            }
+        }
+        for p in &fd.params {
+            if p.is_mut {
+                self.diags.push(Diagnostic::error(
+                    "E018",
+                    self.file,
+                    fd.line,
+                    format!("@decorator '{}' cannot take mutable parameter", fd.name),
+                    "Compile-time decorators run in a pure, capability-free sandbox.",
+                    "Remove 'mut' from the decorator parameter.",
+                ));
+            }
+        }
+        let mut checker = DecoratorSandboxChecker {
+            file: self.file,
+            fn_name: &fd.name,
+            diags: &mut self.diags,
+        };
+        walk_block(&mut checker, &fd.body);
+    }
+
     fn expand_fn(&mut self, fd: &FnDecl, outer_decs: &[Decorator]) -> FnDecl {
         let mut out = fd.clone();
         let all_decs: Vec<Decorator> = outer_decs.iter().chain(&fd.decorators).cloned().collect();
@@ -218,6 +266,15 @@ fn make_trace_stmt(fn_name: &str, line: usize) -> Stmt {
 
 fn wrap_in_retry_loop(mut body: Block, attempts: i64, line: usize) -> Block {
     let end_line = body.end_line;
+    let ends_with_return = body
+        .stmts
+        .last()
+        .is_some_and(|s| matches!(s, Stmt::Return { .. }));
+    let final_attempt = if ends_with_return {
+        Some(body.stmts.clone())
+    } else {
+        None
+    };
     let terminates = body
         .stmts
         .last()
@@ -225,6 +282,11 @@ fn wrap_in_retry_loop(mut body: Block, attempts: i64, line: usize) -> Block {
     if !terminates {
         body.stmts.push(Stmt::Stop { line: end_line });
     }
+    let loop_iters = if ends_with_return {
+        (attempts - 1).max(0)
+    } else {
+        attempts
+    };
     let loop_stmt = Stmt::Expr {
         expr: Expr::For {
             kind: ForKind::Each {
@@ -236,7 +298,7 @@ fn wrap_in_retry_loop(mut body: Block, attempts: i64, line: usize) -> Block {
                         line,
                     }),
                     end: Box::new(Expr::Int {
-                        value: attempts,
+                        value: loop_iters,
                         unit: None,
                         line,
                     }),
@@ -250,16 +312,119 @@ fn wrap_in_retry_loop(mut body: Block, attempts: i64, line: usize) -> Block {
         },
         line,
     };
+    let mut stmts = vec![loop_stmt];
+    if let Some(tail) = final_attempt {
+        stmts.extend(tail);
+    }
     Block {
-        stmts: vec![loop_stmt],
+        stmts,
         line,
         end_line,
     }
+}
+
+struct DecoratorSandboxChecker<'a> {
+    file: &'a str,
+    fn_name: &'a str,
+    diags: &'a mut Vec<Diagnostic>,
+}
+
+impl AstVisitor for DecoratorSandboxChecker<'_> {
+    fn visit_stmt(&mut self, stmt: &Stmt) {
+        if let Stmt::Let {
+            is_mut: true, line, ..
+        } = stmt
+        {
+            self.diags.push(Diagnostic::error(
+                "E018",
+                self.file,
+                *line,
+                format!(
+                    "@decorator '{}' cannot declare mutable variable",
+                    self.fn_name
+                ),
+                "Compile-time decorators execute in a pure, capability-free sandbox.",
+                "Use immutable bindings inside @decorator bodies.",
+            ));
+        }
+        walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &Expr) {
+        if let Expr::Call { callee, line, .. } = expr
+            && let Some(name) = decorator_callee_name(callee)
+            && is_forbidden_decorator_io(&name)
+        {
+            self.diags.push(Diagnostic::error(
+                "E015",
+                self.file,
+                *line,
+                format!("@decorator '{}' cannot call '{name}'", self.fn_name),
+                "Compile-time decorators run in a capability-free sandbox with zero I/O.",
+                "Move I/O into the wrapped function or keep the decorator pure.",
+            ));
+        }
+        walk_expr(self, expr);
+    }
+}
+
+fn decorator_callee_name(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Ident { name, .. } => Some(name.clone()),
+        Expr::Field { value, field, .. } => {
+            decorator_callee_name(value).map(|p| format!("{p}.{field}"))
+        }
+        _ => None,
+    }
+}
+
+fn is_forbidden_decorator_io(name: &str) -> bool {
+    matches!(
+        name,
+        "read"
+            | "write"
+            | "read_line"
+            | "read_lines"
+            | "read_chunks"
+            | "write_csv"
+            | "env"
+            | "sleep"
+            | "spawn"
+    ) || name.starts_with("http.")
+        || name.starts_with("db.")
+        || name.starts_with("fs.")
+        || name.starts_with("os.")
+        || name.starts_with("gpu.")
 }
 
 fn extract_int_arg(args: &[Expr]) -> Option<i64> {
     match args.first() {
         Some(Expr::Int { value, .. }) => Some(*value),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod sandbox_tests {
+    use super::*;
+
+    #[test]
+    fn decorator_sandbox_rejects_io_mutation_and_security_hatches() {
+        let src = r#"
+@decorator
+@allow_unsafe("bad")
+fn evil_dec(mut f: fn(int): int): fn(int): int {
+    let mut c = 0
+    let _ = env("SECRET")
+    return f
+}
+"#;
+        let parsed = prpl_syntax::parse(src, "dec.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let res = expand_decorators(&parsed.program, DecoratorBudget::default(), "dec.prpl");
+        let codes: Vec<&str> = res.diags.iter().map(|d| d.code.as_str()).collect();
+        assert!(codes.contains(&"E019"), "expected E019, got {codes:?}");
+        assert!(codes.contains(&"E018"), "expected E018, got {codes:?}");
+        assert!(codes.contains(&"E015"), "expected E015, got {codes:?}");
     }
 }

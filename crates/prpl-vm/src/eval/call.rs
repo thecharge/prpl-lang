@@ -235,18 +235,18 @@ impl Vm<'_> {
                 })
             })
             .collect();
-        if !user_decs.is_empty() && args.is_empty() {
+        if !user_decs.is_empty() {
             let mut inner_fd = fd.clone();
             inner_fd.decorators.clear();
             let mut wrapped = Value::Closure {
-                params: Vec::new(),
+                params: inner_fd.params.iter().map(|p| p.pat.clone()).collect(),
                 body: LambdaBody::Block(inner_fd.body.clone()),
                 env: BTreeMap::new(),
             };
             for dec_fn in user_decs {
                 wrapped = self.run_fn_body(&dec_fn, &[wrapped])?;
             }
-            return self.invoke_value(wrapped, Vec::new(), line);
+            return self.invoke_value(wrapped, args.to_vec(), line);
         }
         if fd.ret.as_ref().is_some_and(|r| r.is_yield) {
             return Ok(Value::Stream(Box::new(StreamOp::Gen {
@@ -255,7 +255,13 @@ impl Vm<'_> {
                 line,
             })));
         }
-        self.run_fn_body(fd, args)
+        let bytes_before = self.probe.bytes;
+        let result = self.run_fn_body(fd, args);
+        let delta = self.probe.bytes.saturating_sub(bytes_before);
+        if let Some(stat) = self.fn_stats.get_mut(&fd.name) {
+            stat.1 = stat.1.saturating_add(delta);
+        }
+        result
     }
 
     fn check_failed_stage(&self, fd: &FnDecl) -> Option<Value> {

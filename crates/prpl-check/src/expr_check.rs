@@ -37,10 +37,18 @@ impl Checker<'_> {
             Expr::Or { left, action, line } => self.check_or(left, action, *line),
             Expr::List { items, .. } => self.check_list(items),
             Expr::Record { fields, .. } => self.check_record(fields),
-            Expr::Pipe { left, right, .. } => {
-                let _ = self.check_expr(left);
-                self.check_expr(right)
-            }
+            Expr::Pipe { left, right, .. } => match right.as_ref() {
+                Expr::Call { callee, args, .. } => {
+                    let mut piped = Vec::with_capacity(args.len() + 1);
+                    piped.push((false, (**left).clone()));
+                    piped.extend(args.iter().cloned());
+                    self.check_call(callee, &piped)
+                }
+                other => {
+                    let piped = vec![(false, (**left).clone())];
+                    self.check_call(other, &piped)
+                }
+            },
             Expr::Index { value, indices, .. } => self.check_index(value, indices),
             Expr::Lambda { params, body, line } => self.check_lambda(params, body, *line),
             Expr::Call { callee, args, .. } => self.check_call(callee, args),
