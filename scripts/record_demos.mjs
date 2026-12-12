@@ -159,6 +159,29 @@ async function main() {
       await page.click('button[data-panel="otel"]');
       await page.waitForTimeout(900);
     });
+
+    // 5. All 23 GoF Patterns, prpl-jq Tests, and Cluster/OTel Topology + Pino std/log
+    await recordScenario(browser, "05_patterns_cluster_jq", async (page, poster) => {
+      await page.goto(`${baseUrl}/guides/design-patterns.html`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(800);
+      await page.goto(`${baseUrl}/ide/index.html`, { waitUntil: "networkidle" });
+      await page.waitForSelector("#wasm-status.pill.on", { timeout: 25000 });
+      await page.selectOption("#project", "patterns_creational");
+      await page.waitForTimeout(500);
+      await page.click('button[data-cmd="test"]');
+      await page.waitForTimeout(900);
+      await page.selectOption("#project", "prpl_jq");
+      await page.waitForTimeout(500);
+      await page.click('button[data-cmd="test"]');
+      await page.waitForTimeout(900);
+      await page.selectOption("#project", "cluster_pipeline");
+      await page.waitForTimeout(500);
+      await page.click('button[data-cmd="run"]');
+      await page.waitForTimeout(900);
+      await page.click('button[data-panel="otel"]');
+      await page.waitForTimeout(1000);
+      await page.screenshot({ path: poster });
+    });
   } finally {
     await browser.close();
     server.close();
