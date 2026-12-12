@@ -3,6 +3,7 @@
 
 pub mod c_runtime;
 pub mod c_runtime_std;
+pub mod cas_cache;
 pub mod container;
 pub mod cross;
 pub mod embedded;

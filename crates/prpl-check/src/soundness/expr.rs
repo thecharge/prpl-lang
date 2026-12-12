@@ -90,7 +90,11 @@ impl SoundnessCtx<'_> {
                     ));
                     return SoundTy::Unknown;
                 }
-                inner
+                if let SoundTy::Int(lo, hi) = inner {
+                    SoundTy::Int(hi.map(i64::saturating_neg), lo.map(i64::saturating_neg))
+                } else {
+                    inner
+                }
             }
         }
     }
@@ -406,6 +410,9 @@ impl SoundnessCtx<'_> {
         if let (SoundTy::Array(e1, s1), SoundTy::Array(_, s2)) = (&lt, &rt) {
             return self.infer_array_broadcast_binary(e1, s1, s2, line);
         }
+        if let (SoundTy::Int(l1, h1), SoundTy::Int(l2, h2)) = (&lt, &rt) {
+            return infer_int_interval_binary(op, (*l1, *h1), (*l2, *h2));
+        }
         if is_bool_binop(op) {
             return SoundTy::Bool;
         }
@@ -585,6 +592,42 @@ fn resolve_indexed_type(base_ty: SoundTy, indices: &[IndexItem], has_slice: bool
             }
         }
         _ => SoundTy::Unknown,
+    }
+}
+
+fn infer_int_interval_binary(
+    op: BinOp,
+    (l1, h1): (Option<i64>, Option<i64>),
+    (l2, h2): (Option<i64>, Option<i64>),
+) -> SoundTy {
+    if is_bool_binop(op) {
+        return SoundTy::Bool;
+    }
+    match op {
+        BinOp::Add => SoundTy::Int(
+            l1.zip(l2).map(|(a, b)| a.saturating_add(b)),
+            h1.zip(h2).map(|(a, b)| a.saturating_add(b)),
+        ),
+        BinOp::Sub => SoundTy::Int(
+            l1.zip(h2).map(|(a, b)| a.saturating_sub(b)),
+            h1.zip(l2).map(|(a, b)| a.saturating_sub(b)),
+        ),
+        BinOp::Mul => {
+            if let (Some(a), Some(b), Some(c), Some(d)) = (l1, h1, l2, h2) {
+                let corners = [
+                    a.saturating_mul(c),
+                    a.saturating_mul(d),
+                    b.saturating_mul(c),
+                    b.saturating_mul(d),
+                ];
+                let lo = corners.into_iter().min();
+                let hi = corners.into_iter().max();
+                SoundTy::Int(lo, hi)
+            } else {
+                SoundTy::Int(None, None)
+            }
+        }
+        _ => SoundTy::Int(None, None),
     }
 }
 

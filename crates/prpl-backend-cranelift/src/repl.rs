@@ -187,8 +187,32 @@ impl ReplSession {
                 MetaResult::Handled(Some("REPL state cleared.".to_owned()))
             }
             ":help" => MetaResult::Handled(Some(
-                "PRPL REPL commands: :help, :stats, :clif <fn>, :reset, :quit".to_owned(),
+                "PRPL REPL commands: :help, :env, :type <expr>, :ast <expr>, :load <file>, :stats, :clif <fn>, :reset, :quit".to_owned(),
             )),
+            ":env" => {
+                let mut lines = Vec::new();
+                for d in &self.decls {
+                    if let Some(first) = d.lines().next() {
+                        lines.push(first.to_owned());
+                    }
+                }
+                for b in &self.bindings {
+                    lines.push(b.source.clone());
+                }
+                let msg = if lines.is_empty() {
+                    "(empty REPL environment)".to_owned()
+                } else {
+                    lines.join("\n")
+                };
+                MetaResult::Handled(Some(msg))
+            }
+            _ if line.starts_with(":ast ") => {
+                let expr = line.trim_start_matches(":ast ").trim();
+                let p = parse(expr, "<repl>");
+                MetaResult::Handled(Some(format!("{:#?}", p.program.items)))
+            }
+            _ if line.starts_with(":type ") => self.handle_type_meta(line),
+            _ if line.starts_with(":load ") => self.handle_load_meta(line),
             ":stats" => {
                 let bytes: usize = self.engine.total_native_bytes();
                 let history = self.decls.len() + self.bindings.len();
@@ -209,9 +233,65 @@ impl ReplSession {
         }
     }
 
+    fn handle_type_meta(&self, line: &str) -> MetaResult {
+        let expr = line.trim_start_matches(":type ").trim();
+        let probe = format!("{}let __prpl_t = {expr}\n", self.build_prefix());
+        let p = parse(&probe, "<repl>");
+        if !p.diags.is_empty() {
+            return MetaResult::Handled(Some(p.diags[0].to_string()));
+        }
+        let checked = check_program(&p.program, "<repl>");
+        let pir = lower_program(&p.program, &checked);
+        let ty = pir
+            .main_stmts
+            .iter()
+            .rev()
+            .find_map(|s| match s {
+                prpl_pir::PirStmt::Let { name, ty, .. } if name == "__prpl_t" => {
+                    Some(format!("{ty:?}"))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| "unknown".to_owned());
+        MetaResult::Handled(Some(ty))
+    }
+
+    fn handle_load_meta(&mut self, line: &str) -> MetaResult {
+        let path = line.trim_start_matches(":load ").trim();
+        let out = match std::fs::read_to_string(path) {
+            Ok(src) => match self.eval_complete_snippet(src.trim()) {
+                Ok(Some(s)) => format!("Loaded {path}\n{s}").trim().to_owned(),
+                Ok(None) => format!("Loaded {path}"),
+                Err(e) => e,
+            },
+            Err(e) => format!("Cannot read {path}: {e}"),
+        };
+        MetaResult::Handled(Some(out))
+    }
+
+    fn replace_or_push_decl(&mut self, name: Option<&str>, snippet: &str) {
+        if let Some(n) = name {
+            self.decls.retain(|d| {
+                let p = parse(d, "<repl>");
+                p.program.items.first().and_then(repl_decl_name).as_deref() != Some(n)
+            });
+        }
+        self.decls.push(snippet.to_owned());
+    }
+
     fn build_prefix(&self) -> String {
+        self.build_prefix_excluding(None)
+    }
+
+    fn build_prefix_excluding(&self, skip_decl_name: Option<&str>) -> String {
         let mut s = String::new();
         for d in &self.decls {
+            if let Some(skip) = skip_decl_name {
+                let p = parse(d, "<repl>");
+                if p.program.items.first().and_then(repl_decl_name).as_deref() == Some(skip) {
+                    continue;
+                }
+            }
             s.push_str(d);
             s.push('\n');
         }
@@ -230,6 +310,11 @@ impl ReplSession {
                 &parsed_one.program.items[0],
                 Item::FnDecl(_) | Item::TypeDecl(_) | Item::EnumDecl(_) | Item::Use { .. }
             );
+        let replaced_decl_name = if is_pure_decl {
+            repl_decl_name(&parsed_one.program.items[0])
+        } else {
+            None
+        };
         let let_info = if parsed_one.diags.is_empty()
             && parsed_one.program.items.len() == 1
             && let Item::Stmt(Stmt::Let { is_mut, pat, .. }) = &parsed_one.program.items[0]
@@ -242,10 +327,17 @@ impl ReplSession {
             && parsed_one.program.items.len() == 1
             && matches!(
                 &parsed_one.program.items[0],
-                Item::Stmt(Stmt::Assign { .. } | Stmt::If { .. })
+                Item::Stmt(
+                    Stmt::Assign { .. }
+                        | Stmt::If { .. }
+                        | Stmt::Expr {
+                            expr: prpl_syntax::ast::Expr::For { .. },
+                            ..
+                        }
+                )
             );
 
-        let prefix = self.build_prefix();
+        let prefix = self.build_prefix_excluding(replaced_decl_name.as_deref());
         let probe = if is_pure_decl {
             format!("{prefix}{snippet}\n")
         } else if let_info.is_some()
@@ -282,7 +374,7 @@ impl ReplSession {
         let fresh_stdout = slice_after_sentinel(&jit.stdout);
 
         if is_pure_decl {
-            self.decls.push(snippet.to_owned());
+            self.replace_or_push_decl(replaced_decl_name.as_deref(), snippet);
             return Ok(Some(String::new()));
         }
         if let Some((is_mut, pat)) = let_info {
@@ -341,6 +433,15 @@ impl ReplSession {
                 b.source = format!("let mut {name} = {lit}");
             }
         }
+    }
+}
+
+fn repl_decl_name(item: &Item) -> Option<String> {
+    match item {
+        Item::FnDecl(fd) => Some(fd.name.clone()),
+        Item::TypeDecl(td) => Some(td.name.clone()),
+        Item::EnumDecl(ed) => Some(ed.name.clone()),
+        _ => None,
     }
 }
 

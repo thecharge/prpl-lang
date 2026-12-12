@@ -123,7 +123,15 @@ pub fn compile_single_fn_with_cranelift(
 
 /// Returns whether a PIR function uses pure integer/control-flow forms lowerable to Cranelift SSA.
 pub fn is_cranelift_eligible(f: &PirFn) -> bool {
-    !f.is_generator && f.body.iter().all(stmt_eligible)
+    let types_ok = f
+        .params
+        .iter()
+        .all(|(_, ty)| matches!(ty, prpl_check::Ty::Int | prpl_check::Ty::Bool))
+        && matches!(
+            f.ret,
+            prpl_check::Ty::Int | prpl_check::Ty::Bool | prpl_check::Ty::Void
+        );
+    !f.is_generator && types_ok && f.body.iter().all(stmt_eligible)
 }
 
 fn stmt_eligible(s: &PirStmt) -> bool {
@@ -385,7 +393,7 @@ impl ClifLowerer<'_, '_> {
             BinOp::Sub => self.emit_checked_sub(l, r),
             BinOp::Mul => self.emit_checked_mul(l, r),
             BinOp::Div => self.emit_checked_div(l, r),
-            BinOp::Rem => self.builder.ins().srem(l, r),
+            BinOp::Rem => self.emit_checked_rem(l, r),
             BinOp::Eq => self.emit_cmp(IntCC::Equal, l, r),
             BinOp::Ne => self.emit_cmp(IntCC::NotEqual, l, r),
             BinOp::Lt => self.emit_cmp(IntCC::SignedLessThan, l, r),
@@ -433,13 +441,28 @@ impl ClifLowerer<'_, '_> {
         prod
     }
 
-    fn emit_checked_div(&mut self, l: Value, r: Value) -> Value {
+    fn emit_div_guards(&mut self, l: Value, r: Value) {
         let z = self.builder.ins().iconst(types::I64, 0);
         let dz = self.builder.ins().icmp(IntCC::Equal, r, z);
         self.builder
             .ins()
             .trapnz(dz, TrapCode::INTEGER_DIVISION_BY_ZERO);
+        let min_i = self.builder.ins().iconst(types::I64, i64::MIN);
+        let neg1 = self.builder.ins().iconst(types::I64, -1);
+        let is_min = self.builder.ins().icmp(IntCC::Equal, l, min_i);
+        let is_neg1 = self.builder.ins().icmp(IntCC::Equal, r, neg1);
+        let ov = self.builder.ins().band(is_min, is_neg1);
+        self.builder.ins().trapnz(ov, TrapCode::INTEGER_OVERFLOW);
+    }
+
+    fn emit_checked_div(&mut self, l: Value, r: Value) -> Value {
+        self.emit_div_guards(l, r);
         self.builder.ins().sdiv(l, r)
+    }
+
+    fn emit_checked_rem(&mut self, l: Value, r: Value) -> Value {
+        self.emit_div_guards(l, r);
+        self.builder.ins().srem(l, r)
     }
 }
 

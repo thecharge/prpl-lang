@@ -214,10 +214,30 @@ fn collect_expr_refs(expr: &Expr, out: &mut BTreeSet<String>) {
                 collect_expr_refs(a, out);
             }
         }
-        Expr::Field { value, .. }
-        | Expr::Unary { expr: value, .. }
-        | Expr::Or { left: value, .. } => {
+        Expr::Field { value, .. } | Expr::Unary { expr: value, .. } => {
             collect_expr_refs(value, out);
+        }
+        Expr::Or { left, action, .. } => {
+            collect_expr_refs(left, out);
+            match action {
+                prpl_syntax::ast::OrAction::Default(e)
+                | prpl_syntax::ast::OrAction::Return(Some(e))
+                | prpl_syntax::ast::OrAction::Exit(Some(e)) => collect_expr_refs(e, out),
+                _ => {}
+            }
+        }
+        Expr::Is { expr, target, .. } => {
+            collect_expr_refs(expr, out);
+            if let prpl_syntax::ast::IsTarget::Named { path, .. } = target
+                && let Some(first) = path.first()
+            {
+                out.insert(first.clone());
+            }
+        }
+        Expr::Record { fields, .. } => collect_record_refs(fields, out),
+        Expr::Index { value, indices, .. } => {
+            collect_expr_refs(value, out);
+            collect_index_refs(indices, out);
         }
         Expr::As { expr, ty, .. } => {
             collect_expr_refs(expr, out);
@@ -251,6 +271,31 @@ fn collect_expr_refs(expr: &Expr, out: &mut BTreeSet<String>) {
             }
         }
         _ => {}
+    }
+}
+
+fn collect_record_refs(fields: &[prpl_syntax::ast::RecordFieldInit], out: &mut BTreeSet<String>) {
+    for f in fields {
+        match f {
+            prpl_syntax::ast::RecordFieldInit::Field { value, .. }
+            | prpl_syntax::ast::RecordFieldInit::Spread(value) => collect_expr_refs(value, out),
+        }
+    }
+}
+
+fn collect_index_refs(indices: &[prpl_syntax::ast::IndexItem], out: &mut BTreeSet<String>) {
+    for idx in indices {
+        match idx {
+            prpl_syntax::ast::IndexItem::Single(e) => collect_expr_refs(e, out),
+            prpl_syntax::ast::IndexItem::Slice { start, end, .. } => {
+                if let Some(s) = start {
+                    collect_expr_refs(s, out);
+                }
+                if let Some(e) = end {
+                    collect_expr_refs(e, out);
+                }
+            }
+        }
     }
 }
 

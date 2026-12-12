@@ -345,31 +345,81 @@ impl ValEmitter<'_> {
                 ..
             } => self.emit_for_each(out, bctx, pat_names, iter, body),
             PirStmt::While { cond, body } => {
-                let _ = writeln!(out, "{pad}for (;;) {{");
-                let cpad = format!("{pad}    ");
-                let cv = self.emit_expr(out, cond, &cpad);
-                let _ = writeln!(out, "{cpad}if (!pv_truthy({cv})) break;");
-                self.local_vars.push(BTreeSet::new());
-                self.emit_block(out, body, indent + 1, in_fn);
-                self.local_vars.pop();
-                let _ = writeln!(out, "{pad}}}");
+                self.emit_while_or_forever(out, &pad, Some(cond), body, indent, in_fn);
             }
             PirStmt::Forever { body } => {
-                let _ = writeln!(out, "{pad}for (;;) {{");
-                self.local_vars.push(BTreeSet::new());
-                self.emit_block(out, body, indent + 1, in_fn);
-                self.local_vars.pop();
-                let _ = writeln!(out, "{pad}}}");
+                self.emit_while_or_forever(out, &pad, None, body, indent, in_fn);
             }
-            PirStmt::MemLimit { body, .. } => {
-                let _ = writeln!(out, "{pad}{{");
-                self.local_vars.push(BTreeSet::new());
-                self.emit_block(out, body, indent + 1, in_fn);
-                self.local_vars.pop();
-                let _ = writeln!(out, "{pad}}}");
+            PirStmt::MemLimit { limit_bytes, body } => {
+                self.emit_mem_limit_stmt(out, &pad, *limit_bytes, body, indent, in_fn);
             }
             _ => {}
         }
+    }
+
+    fn emit_while_or_forever(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        cond: Option<&PirExpr>,
+        body: &[PirStmt],
+        indent: usize,
+        in_fn: bool,
+    ) {
+        let release_temp = !body_retains_loop_alloc(self.module, body);
+        let mark = self.fresh("lmark");
+        if release_temp {
+            let _ = writeln!(out, "{pad}prpl_arena_mark_t {mark} = prpl_arena_save();");
+        }
+        let _ = writeln!(out, "{pad}for (;;) {{");
+        let cpad = format!("{pad}    ");
+        if release_temp {
+            let _ = writeln!(out, "{cpad}prpl_arena_rewind({mark});");
+        }
+        if let Some(c) = cond {
+            let cv = self.emit_expr(out, c, &cpad);
+            let _ = writeln!(out, "{cpad}if (!pv_truthy({cv})) break;");
+        }
+        self.local_vars.push(BTreeSet::new());
+        self.emit_block(out, body, indent + 1, in_fn);
+        self.local_vars.pop();
+        let _ = writeln!(out, "{pad}}}");
+        if release_temp {
+            let _ = writeln!(out, "{pad}prpl_arena_rewind({mark});");
+        }
+    }
+
+    fn emit_mem_limit_stmt(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        limit_bytes: u64,
+        body: &[PirStmt],
+        indent: usize,
+        in_fn: bool,
+    ) {
+        let mb = self.fresh("mb");
+        let mmark = self.fresh("mmark");
+        let _ = writeln!(out, "{pad}{{");
+        let _ = writeln!(out, "{pad}    prpl_mem_budget_t {mb};");
+        let _ = writeln!(out, "{pad}    memset(&{mb}, 0, sizeof({mb}));");
+        let _ = writeln!(out, "{pad}    {mb}.limit = (int64_t){limit_bytes}LL;");
+        let _ = writeln!(
+            out,
+            "{pad}    if (g_prpl_global_budget >= 0 && {mb}.limit > g_prpl_global_budget) {mb}.limit = g_prpl_global_budget;"
+        );
+        let _ = writeln!(out, "{pad}    {mb}.prev = g_prpl_mem;");
+        let _ = writeln!(out, "{pad}    g_prpl_mem = &{mb};");
+        let _ = writeln!(
+            out,
+            "{pad}    prpl_arena_mark_t {mmark} = prpl_arena_save();"
+        );
+        self.local_vars.push(BTreeSet::new());
+        self.emit_block(out, body, indent + 1, in_fn);
+        self.local_vars.pop();
+        let _ = writeln!(out, "{pad}    prpl_arena_rewind({mmark});");
+        let _ = writeln!(out, "{pad}    g_prpl_mem = {mb}.prev;");
+        let _ = writeln!(out, "{pad}}}");
     }
 
     fn emit_for_range(

@@ -134,6 +134,10 @@ pub fn compile_c11_with_options(
 ) -> Result<(), String> {
     let parent = out_bin.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(parent).map_err(|e| format!("create output dir: {e}"))?;
+    let cas_key = crate::cas_cache::content_hash(c_source, opts);
+    if crate::cas_cache::try_restore_cached_binary(&cas_key, out_bin) {
+        return Ok(());
+    }
     let c_dir = tempfile::Builder::new()
         .prefix("prpl_c11_")
         .tempdir()
@@ -154,6 +158,7 @@ pub fn compile_c11_with_options(
         let stderr = String::from_utf8_lossy(&status.stderr);
         return Err(format!("C11 compile failed:\n{stderr}"));
     }
+    crate::cas_cache::store_cached_binary(&cas_key, out_bin);
     Ok(())
 }
 
@@ -170,7 +175,13 @@ pub fn build_compiler_args(
         if !any_san {
             zig_args.extend(["-target".into(), opts.target.zig_triple().into()]);
             if opts.target.is_linux_musl() {
-                zig_args.push("-static".into());
+                zig_args.extend([
+                    "-static".into(),
+                    "-ffunction-sections".into(),
+                    "-fdata-sections".into(),
+                    "-Wl,--gc-sections".into(),
+                    "-Wl,-s".into(),
+                ]);
             }
         }
         ("zig", zig_args)
