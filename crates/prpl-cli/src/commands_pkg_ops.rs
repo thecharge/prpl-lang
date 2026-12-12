@@ -3,9 +3,10 @@
 
 use crate::commands_core::{find_flag_value, find_positional, print_diags, read_and_parse};
 use prpl_pkg::{
-    ApiSurface, BumpKind, LOCKFILE_VERSION, LockedPackage, LockedRoot, LockedSource, Lockfile,
-    Manifest, VersionRequest, compute_version_plan, diff_api_surface, diff_lockfiles,
-    extract_api_surface, hash_tree_sha256, load_manifest, load_package, verify_frozen_lockfile,
+    ApiSurface, BumpKind, FetchOptions, LOCKFILE_VERSION, LockedPackage, LockedRoot, LockedSource,
+    Lockfile, Manifest, VersionRequest, compute_version_plan, diff_api_surface, diff_lockfiles,
+    extract_api_surface, fetch_dependency_with_options, load_manifest, load_package,
+    load_workspace, verify_frozen_lockfile,
 };
 use prpl_vm::{SimulatedAllocator, VmConfig, run_program};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +16,7 @@ use std::process::Command;
 pub(crate) fn cmd_lock(args: &[String]) -> u8 {
     let frozen = args.iter().any(|a| a == "--frozen" || a == "--check");
     let upgrade = args.iter().any(|a| a == "--upgrade");
+    let offline = args.iter().any(|a| a == "--offline");
     let dir = Path::new(find_positional(args).unwrap_or("."));
     let lock_path = dir.join("prpl.lock");
 
@@ -26,7 +28,7 @@ pub(crate) fn cmd_lock(args: &[String]) -> u8 {
         }
     };
 
-    let (expected_lock, cached_paths) = match resolve_local_lockfile(dir, &manifest) {
+    let (expected_lock, cached_paths) = match resolve_local_lockfile(dir, &manifest, offline) {
         Ok(ok) => ok,
         Err(d) => {
             print_diags(&[*d], false);
@@ -100,28 +102,72 @@ pub(crate) fn cmd_lock(args: &[String]) -> u8 {
 fn resolve_local_lockfile(
     dir: &Path,
     manifest: &Manifest,
+    offline: bool,
 ) -> prpl_pkg::PkgResult<(Lockfile, BTreeMap<String, PathBuf>)> {
     let mut roots = Vec::new();
-    if let Some(pkg) = &manifest.package {
-        let (loaded, _) = load_package(dir, &pkg.name, false);
-        let surface = extract_api_surface(&loaded, manifest);
-        roots.push(LockedRoot {
-            name: pkg.name.clone(),
-            version: pkg.version.clone(),
-            api_sha256: surface.api_sha256(),
-        });
-    }
-
     let mut locked_pkgs: BTreeMap<String, LockedPackage> = BTreeMap::new();
     let mut cached_paths: BTreeMap<String, PathBuf> = BTreeMap::new();
     let mut visited = BTreeSet::new();
-    collect_locked_deps(
-        dir,
-        manifest,
-        &mut visited,
-        &mut locked_pkgs,
-        &mut cached_paths,
-    )?;
+    let cache_dir = dir.join(".prpl-cache").join("deps");
+    let opts = FetchOptions {
+        offline,
+        mirrors: manifest.mirrors.clone(),
+        auth: manifest.auth.clone(),
+    };
+
+    if manifest.workspace.is_some() {
+        let ws = load_workspace(dir).map_err(|mut ds| {
+            Box::new(ds.pop().unwrap_or_else(|| {
+                prpl_diag::Diagnostic::error(
+                    "E050",
+                    "pkg.toml",
+                    1,
+                    "failed to load workspace",
+                    "Workspace members could not be loaded.",
+                    "Check [workspace] members in pkg.toml.",
+                )
+            }))
+        })?;
+        for member in ws.members.values() {
+            if let Some(pkg) = &member.manifest.package {
+                let (loaded, _) = load_package(&member.dir, &pkg.name, false);
+                let surface = extract_api_surface(&loaded, &member.manifest);
+                roots.push(LockedRoot {
+                    name: pkg.name.clone(),
+                    version: pkg.version.clone(),
+                    api_sha256: surface.api_sha256(),
+                });
+            }
+            collect_locked_deps(
+                &member.dir,
+                &member.manifest,
+                &cache_dir,
+                &opts,
+                &mut visited,
+                &mut locked_pkgs,
+                &mut cached_paths,
+            )?;
+        }
+    } else {
+        if let Some(pkg) = &manifest.package {
+            let (loaded, _) = load_package(dir, &pkg.name, false);
+            let surface = extract_api_surface(&loaded, manifest);
+            roots.push(LockedRoot {
+                name: pkg.name.clone(),
+                version: pkg.version.clone(),
+                api_sha256: surface.api_sha256(),
+            });
+        }
+        collect_locked_deps(
+            dir,
+            manifest,
+            &cache_dir,
+            &opts,
+            &mut visited,
+            &mut locked_pkgs,
+            &mut cached_paths,
+        )?;
+    }
 
     let lock = Lockfile {
         lockfile_version: LOCKFILE_VERSION,
@@ -136,25 +182,32 @@ fn resolve_local_lockfile(
     Ok((lock, cached_paths))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_locked_deps(
     base_dir: &Path,
     manifest: &Manifest,
+    cache_dir: &Path,
+    opts: &FetchOptions,
     visited: &mut BTreeSet<PathBuf>,
     locked_pkgs: &mut BTreeMap<String, LockedPackage>,
     cached_paths: &mut BTreeMap<String, PathBuf>,
 ) -> prpl_pkg::PkgResult<()> {
     for (alias, dep) in &manifest.dependencies {
         let detailed = dep.detailed();
-        let Some(rel_path) = detailed.path.as_deref() else {
-            continue;
-        };
-        let dep_dir = base_dir.join(rel_path);
+        let fetched = fetch_dependency_with_options(
+            alias,
+            &detailed,
+            base_dir,
+            &manifest.registries,
+            cache_dir,
+            opts,
+        )?;
+        let dep_dir = fetched.root_dir;
         let canon = std::fs::canonicalize(&dep_dir).unwrap_or_else(|_| dep_dir.clone());
         if !visited.insert(canon) {
             continue;
         }
         let dep_manifest = load_manifest(&dep_dir)?;
-        let tree_sha = hash_tree_sha256(&dep_dir)?;
         let (name, version, owner, license) = dep_manifest.package.as_ref().map_or_else(
             || (alias.clone(), "0.0.0".to_owned(), None, None),
             |p| {
@@ -183,12 +236,9 @@ fn collect_locked_deps(
                 license,
                 frozen: freeze_reason.is_some(),
                 freeze_reason,
-                source: LockedSource {
-                    path: Some(rel_path.to_owned()),
-                    ..LockedSource::default()
-                },
-                tree_sha256: tree_sha.clone(),
-                artifact_sha256: tree_sha,
+                source: LockedSource::from(&fetched.source),
+                tree_sha256: fetched.tree_sha256,
+                artifact_sha256: fetched.artifact_sha256,
                 provenance: None,
                 capabilities: dep_manifest.capabilities.clone(),
                 memory_contract: dep_manifest.memory.clone(),
@@ -196,7 +246,15 @@ fn collect_locked_deps(
             },
         );
         cached_paths.insert(identity, dep_dir.clone());
-        collect_locked_deps(&dep_dir, &dep_manifest, visited, locked_pkgs, cached_paths)?;
+        collect_locked_deps(
+            &dep_dir,
+            &dep_manifest,
+            cache_dir,
+            opts,
+            visited,
+            locked_pkgs,
+            cached_paths,
+        )?;
     }
     Ok(())
 }

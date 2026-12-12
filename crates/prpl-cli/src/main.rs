@@ -9,6 +9,7 @@
 
 mod checkpoint;
 mod cli_spec;
+mod commands_audit;
 mod commands_build;
 mod commands_core;
 mod commands_dev;
@@ -55,6 +56,9 @@ fn main() -> ExitCode {
         "sig" => commands_dev::cmd_sig(&args[1..]),
         "learn" => commands_dev::cmd_learn(&args[1..]),
         "publish" => commands_dev::cmd_publish(&args[1..]),
+        "audit" => commands_audit::cmd_audit(&args[1..]),
+        "spell" => commands_audit::cmd_spell(&args[1..]),
+        "about" => commands_audit::cmd_about(),
         other => {
             eprintln!("Unknown command: {other}");
             print!("{}", cli_spec::render_help());

@@ -117,6 +117,9 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--serve-stage"
                 | "--listen"
                 | "--baseline"
+                | "--dict"
+                | "--exclude"
+                | "--flamegraph"
         ) {
             skip_next = true;
             continue;
@@ -440,7 +443,7 @@ fn scan_file_security(
                 for dec in &fd.decorators {
                     if matches!(
                         dec.name.as_str(),
-                        "unsafe_mem" | "allow_taint" | "allow_secret"
+                        "allow_mutation" | "allow_unsafe" | "ignore_metric"
                     ) {
                         hatches.push(format!(
                             "{file_label}:{}: @{} on fn {}",

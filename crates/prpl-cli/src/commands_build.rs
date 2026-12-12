@@ -83,6 +83,22 @@ fn build_container_target(
     }
 }
 
+fn verify_frozen_build_lock(args: &[String], work_dir: &Path) -> Result<(), u8> {
+    let frozen = args.iter().any(|a| a == "--frozen");
+    let offline = args.iter().any(|a| a == "--offline");
+    if frozen && work_dir.join("pkg.toml").exists() {
+        let mut lock_args = vec!["--frozen".to_owned(), work_dir.display().to_string()];
+        if offline {
+            lock_args.push("--offline".to_owned());
+        }
+        let code = crate::commands_pkg_ops::cmd_lock(&lock_args);
+        if code != 0 {
+            return Err(code);
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let emit_c = args.iter().any(|a| a == "--emit-c");
     let container = args.iter().any(|a| a == "--container");
@@ -91,7 +107,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let out_path = find_flag_value(args, "-o").map(PathBuf::from);
     let Some(file) = find_positional(args) else {
         eprintln!(
-            "Usage: prpl build <file.prpl> [-o <out>] [--emit-c|--backend c11|llvm|gpu [--simd avx512|neon|sve|auto|--gpu-format spirv|ptx]|--target wasm32-wasip1|wasm32-unknown-unknown|--profile embedded|--container [--allow-net]]"
+            "Usage: prpl build <file.prpl> [-o <out>] [--frozen|--offline|--emit-c|--backend c11|llvm|gpu [--simd avx512|neon|sve|auto|--gpu-format spirv|ptx]|--target wasm32-wasip1|wasm32-unknown-unknown|--profile embedded|--container [--allow-net]]"
         );
         return 3;
     };
@@ -100,6 +116,9 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    if let Err(code) = verify_frozen_build_lock(args, work_dir) {
+        return code;
+    }
     let level = resolve_effective_level(args, work_dir);
     let mut dummy = Vec::new();
     let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
@@ -138,7 +157,32 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     if container {
         return build_container_target(&pir, path, work_dir, args, out_path);
     }
-    let c_src = match tracer.trace("emit_c11", || C11Backend.emit(&pir)) {
+    finish_c11_build(
+        &pir,
+        path,
+        work_dir,
+        args,
+        emit_c,
+        out_path,
+        &mut tracer,
+        &otel_mode,
+        otel_out.as_deref(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finish_c11_build(
+    pir: &prpl_pir::PirModule,
+    path: &Path,
+    work_dir: &Path,
+    args: &[String],
+    emit_c: bool,
+    out_path: Option<PathBuf>,
+    tracer: &mut prpl_pir::PassTracer,
+    otel_mode: &str,
+    otel_out: Option<&Path>,
+) -> u8 {
+    let c_src = match tracer.trace("emit_c11", || C11Backend.emit(pir)) {
         Ok(c) => apply_manifest_c11_hardening(c, work_dir, args, true),
         Err(e) => {
             eprintln!("Backend error: {e}");
@@ -154,7 +198,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         } else {
             print!("{c_src}");
         }
-        flush_build_otel_spans(&tracer, &otel_mode, otel_out.as_deref());
+        flush_build_otel_spans(tracer, otel_mode, otel_out);
         return 0;
     }
     let bin = out_path.unwrap_or_else(|| path.with_extension(""));
@@ -162,7 +206,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         eprintln!("{e}");
         return 3;
     }
-    flush_build_otel_spans(&tracer, &otel_mode, otel_out.as_deref());
+    flush_build_otel_spans(tracer, otel_mode, otel_out);
     0
 }
 

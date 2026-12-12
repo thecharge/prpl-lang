@@ -1,6 +1,6 @@
-# PRPL Language
+# PRPL Language (`1.0.0-alpha.1`)
 
-> Intuition follows form. Form follows function.
+> **PRPL by Radoslav Sandov** — Intuition follows form. Form follows function.
 
 ## What Is PRPL?
 
@@ -8,6 +8,15 @@ PRPL is a compiled programming language that reads like Python and runs like C.
 It has no garbage collector, no hidden pauses, and strict compile-time safety.
 You can build CLI tools, streaming data pipelines, web apps, and embedded firmware.
 Every example below comes from a passing end-to-end test.
+
+```mermaid
+flowchart LR
+    SRC["PRPL Source"] --> CHK["Type + Safety + Spell Checks"]
+    CHK --> PIR["PIR + Unison CAS Cache"]
+    PIR --> NAT["Native C11 / LLVM / SIMD"]
+    PIR --> WASM["WASM + Browser IDE"]
+    PIR --> SMT["Z3 Formal Proofs"]
+```
 
 ## Try PRPL Now
 
@@ -111,3 +120,8 @@ Verified native test: `native csv validation matches oracle` (fingerprint `5bee5
 - Coding Guidelines: [docs/guidelines/CODING_GUIDELINES.md](docs/guidelines/CODING_GUIDELINES.md).
 - STRIDE Threat Model: [docs/guidelines/THREAT_MODEL.md](docs/guidelines/THREAT_MODEL.md).
 - Local Setup and Workflow: [docs/dev/LOCAL_SETUP.md](docs/dev/LOCAL_SETUP.md) and [docs/dev/WORKFLOW.md](docs/dev/WORKFLOW.md).
+
+## About and License
+
+Radoslav Sandov created PRPL (`1.0.0-alpha.1`).
+Source code and binaries ship under the [MIT License](LICENSE).

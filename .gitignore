@@ -4,6 +4,17 @@
 *.profraw
 *.profdata
 
+# PRPL compiler, package, GPU, WASM, and OCI artifacts
+/.prpl-cache/
+/.prpl-tmp/
+/dist/
+*.spv
+*.ptx
+*.oci/
+spans.jsonl
+*.folded
+*.checkpoint.json
+
 # C / C11 build outputs
 *.o
 *.a
@@ -12,7 +23,23 @@
 *.dll
 *.exe
 *.out
+*.wasm
+!/web/pkg/*.wasm
+!/site/ide/pkg/*.wasm
 /runtime/c11/build/
+
+# Secrets, environment files, and private keys (NEVER commit)
+**/.env
+**/.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa
+id_ed25519
+*.secret
 
 # Mutation, coverage, and fuzz transient outputs
 /mutants.out/
@@ -25,7 +52,12 @@ lcov.info
 /fuzz/corpus/
 /fuzz/target/
 
-# Temporary, scratch, and editor junk
+# Benchmark raw data & temporary scratch
+/benchmarks/**/data/
+/benchmarks/**/*.ndjson
+/benchmarks/**/*.bin
+
+# Temporary, scratch, IDE, and OS junk
 *.tmp
 *.temp
 *.bak
@@ -34,6 +66,10 @@ lcov.info
 *~
 .DS_Store
 Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.iml
 __pycache__/
 *.pyc
 .pytest_cache/
@@ -41,9 +77,7 @@ __pycache__/
 .venv/
 node_modules/
 
-# Local preview outputs and user port overrides
-/.env
-/.prpl-tmp/
+# Local preview outputs
 /site/.preview/
 
 # Keep local agent config untouched

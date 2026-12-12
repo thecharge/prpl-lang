@@ -40,7 +40,7 @@ pub struct PirBuildMeta {
 impl Default for PirBuildMeta {
     fn default() -> Self {
         Self {
-            version: "0.1.0".to_owned(),
+            version: env!("CARGO_PKG_VERSION").to_owned(),
             git_rev: "dev".to_owned(),
             lock_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
                 .to_owned(),

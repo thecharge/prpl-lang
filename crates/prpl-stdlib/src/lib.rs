@@ -21,6 +21,6 @@ pub use effect_modules::{
     lookup_std_module, parse_mem_size_str, parse_mem_unit_multiplier, safe_path,
 };
 pub use pure_modules::{
-    Buf, BuildMeta, ByteBuf, OnceCell, OrderedMap, OrderedSet, RingBuf, bits, csv, html, json,
-    kv_row, stats, text,
+    Buf, BuildMeta, ByteBuf, OnceCell, OrderedMap, OrderedSet, PRPL_ABOUT, PRPL_AUTHOR,
+    PRPL_LICENSE, PRPL_VERSION, RingBuf, bits, csv, html, json, kv_row, stats, text,
 };

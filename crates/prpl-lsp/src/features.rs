@@ -90,6 +90,10 @@ pub fn analyze_document_at_level(
         );
         diags.extend(mem.diags);
     }
+    let spell = prpl_spell::SpellChecker::new(prpl_spell::SpellConfig::default());
+    for issue in spell.check_prpl(uri, text) {
+        diags.push(issue.to_diagnostic());
+    }
     let lsp_diags = diags
         .iter()
         .map(|d| {
@@ -265,8 +269,17 @@ pub fn build_document_symbols(uri: &str, text: &str) -> Vec<Value> {
         .collect()
 }
 
-/// Build quick-fix `CodeAction` items directly from diagnostic patches.
+/// Build quick-fix `CodeAction` items directly from diagnostic patches and spelling issues.
 pub fn build_code_actions(uri: &str, diags: &[Diagnostic]) -> Vec<Value> {
+    build_code_actions_with_source(uri, diags, None)
+}
+
+/// Build quick-fix `CodeAction` items from diagnostic patches plus exact-range spelling quick-fixes.
+pub fn build_code_actions_with_source(
+    uri: &str,
+    diags: &[Diagnostic],
+    source: Option<&str>,
+) -> Vec<Value> {
     let mut actions = Vec::new();
     for d in diags {
         if d.patch.is_empty() {
@@ -291,6 +304,31 @@ pub fn build_code_actions(uri: &str, diags: &[Diagnostic]) -> Vec<Value> {
             "kind": "quickfix",
             "edit": { "changes": { uri: edits } }
         }));
+    }
+    if let Some(src) = source {
+        let spell = prpl_spell::SpellChecker::new(prpl_spell::SpellConfig::default());
+        for issue in spell.check_prpl(uri, src) {
+            if let Some(suggestion) = issue.suggestions.first() {
+                let l0 = issue.line.saturating_sub(1);
+                let c0 = issue.column.saturating_sub(1);
+                let c1 = c0 + issue.word.len();
+                actions.push(json!({
+                    "title": format!("PRPL Spell (W010): Replace '{}' with '{}'", issue.word, suggestion),
+                    "kind": "quickfix",
+                    "edit": {
+                        "changes": {
+                            uri: [{
+                                "range": {
+                                    "start": { "line": l0, "character": c0 },
+                                    "end": { "line": l0, "character": c1 }
+                                },
+                                "newText": suggestion
+                            }]
+                        }
+                    }
+                }));
+            }
+        }
     }
     actions
 }

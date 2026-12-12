@@ -200,6 +200,18 @@ static prpl_val_t pv_std_mem(const char *method, int argc, const prpl_val_t *arg
     return pv_null();
 }
 
+static prpl_val_t pv_std_meta(const char *method, int argc, const prpl_val_t *argv) {
+    (void)argc;
+    (void)argv;
+    if (strcmp(method, "version") == 0) return pv_text(PRPL_META_VERSION);
+    if (strcmp(method, "author") == 0) return pv_text(PRPL_META_AUTHOR);
+    if (strcmp(method, "about") == 0) return pv_text(PRPL_META_ABOUT);
+    if (strcmp(method, "license") == 0) return pv_text(PRPL_META_LICENSE);
+    if (strcmp(method, "git_rev") == 0) return pv_text(PRPL_META_GIT_REV);
+    if (strcmp(method, "lock_sha256") == 0) return pv_text(PRPL_META_LOCK_SHA256);
+    return pv_null();
+}
+
 /* ===== End-to-End OpenTelemetry Runtime (0 ns when mode=off, W3C traceparent, 512 KiB flush) ===== */
 #define PRPL_OTEL_RT_OFF 0
 #define PRPL_OTEL_RT_FILE 1

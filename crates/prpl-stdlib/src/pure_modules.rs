@@ -532,6 +532,15 @@ impl<T> RingBuf<T> {
     }
 }
 
+/// Canonical PRPL toolchain version string (`std/meta`).
+pub const PRPL_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Canonical PRPL author attribution (`std/meta`).
+pub const PRPL_AUTHOR: &str = "Radoslav Sandov";
+/// Canonical PRPL about banner (`std/meta`).
+pub const PRPL_ABOUT: &str = "PRPL by Radoslav Sandov — compiled zero-GC systems language";
+/// Canonical PRPL SPDX license (`std/meta`).
+pub const PRPL_LICENSE: &str = "MIT";
+
 /// `std/meta`: embedded build metadata (`version`, `git_rev`, `lock_sha256`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildMeta {

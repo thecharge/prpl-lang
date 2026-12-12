@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 prpl-diag.workspace = true
+prpl-spell.workspace = true
 prpl-stdlib.workspace = true
 prpl-syntax.workspace = true
 semver.workspace = true

@@ -68,7 +68,7 @@ impl From<&FetchedSource> for LockedSource {
                 ..Self::default()
             },
             FetchedSource::Registry { registry, .. } => Self {
-                registry: Some(registry.clone()),
+                registry: Some(crate::fetch::sanitize_url_for_storage(registry)),
                 ..Self::default()
             },
             FetchedSource::Git {
@@ -77,7 +77,7 @@ impl From<&FetchedSource> for LockedSource {
                 subdir,
                 ..
             } => Self {
-                git: Some(git.clone()),
+                git: Some(crate::fetch::sanitize_url_for_storage(git)),
                 commit: Some(commit.clone()),
                 subdir: subdir.clone(),
                 ..Self::default()

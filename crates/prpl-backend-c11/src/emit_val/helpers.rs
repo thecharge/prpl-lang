@@ -538,6 +538,10 @@ pub(super) fn is_known_std_method(module: &str, method: &str) -> bool {
         "json" => matches!(method, "parse" | "format"),
         "csv" => matches!(method, "parse"),
         "mem" => matches!(method, "rss_bytes" | "used" | "peak"),
+        "meta" => matches!(
+            method,
+            "version" | "author" | "about" | "license" | "git_rev" | "lock_sha256"
+        ),
         _ => false,
     }
 }

@@ -10,6 +10,7 @@ rust-version.workspace = true
 prpl-check.workspace = true
 prpl-diag.workspace = true
 prpl-pkg.workspace = true
+prpl-spell.workspace = true
 prpl-stdlib.workspace = true
 prpl-syntax.workspace = true
 serde.workspace = true

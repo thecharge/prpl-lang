@@ -16,9 +16,11 @@ TRANSIENT_PATTERNS=(
     "mutants.out"
     "mutants.out.old"
     ".prpl-tmp"
+    ".prpl-cache"
     ".coverage"
     "coverage.xml"
     "lcov.info"
+    "spans.jsonl"
 )
 
 if [[ "$MODE" == "verify" ]]; then

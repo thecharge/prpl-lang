@@ -364,7 +364,8 @@ fn check_manifest_policies(
     );
 
     if !subjects.is_empty()
-        && (!manifest.licenses.allow.is_empty()
+        && (!manifest.licenses.allow_unlicensed
+            || !manifest.licenses.allow.is_empty()
             || !manifest.licenses.deny.is_empty()
             || !manifest.licenses.exceptions.is_empty())
     {

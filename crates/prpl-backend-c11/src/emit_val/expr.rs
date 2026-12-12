@@ -456,6 +456,7 @@ impl ValEmitter<'_> {
                     | "json"
                     | "csv"
                     | "mem"
+                    | "meta"
             ) {
                 if !is_known_std_method(mname, method) {
                     self.errors
@@ -476,6 +477,7 @@ impl ValEmitter<'_> {
                     "json" => format!("pv_std_json(\"{em}\", {an}, {av})"),
                     "csv" => format!("pv_std_csv(\"{em}\", {an}, {av})"),
                     "mem" => format!("pv_std_mem(\"{em}\", {an}, {av})"),
+                    "meta" => format!("pv_std_meta(\"{em}\", {an}, {av})"),
                     _ => format!("pv_std_testing(\"{em}\", {an}, {av})"),
                 };
             }

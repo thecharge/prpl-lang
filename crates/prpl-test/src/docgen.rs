@@ -407,8 +407,10 @@ pub fn doc_fingerprint(recipe: &str, stdout: &str) -> String {
 
 fn render_readme(entries: &[&DocEntry]) -> String {
     let mut out = String::new();
-    out.push_str("# PRPL Language\n\n");
-    out.push_str("> Intuition follows form. Form follows function.\n\n");
+    out.push_str("# PRPL Language (`1.0.0-alpha.1`)\n\n");
+    out.push_str(
+        "> **PRPL by Radoslav Sandov** — Intuition follows form. Form follows function.\n\n",
+    );
     out.push_str("## What Is PRPL?\n\n");
     out.push_str(
         "PRPL is a compiled programming language that reads like Python and runs like C.\n",
@@ -420,6 +422,13 @@ fn render_readme(entries: &[&DocEntry]) -> String {
         "You can build CLI tools, streaming data pipelines, web apps, and embedded firmware.\n",
     );
     out.push_str("Every example below comes from a passing end-to-end test.\n\n");
+    out.push_str("```mermaid\nflowchart LR\n");
+    out.push_str("    SRC[\"PRPL Source\"] --> CHK[\"Type + Safety + Spell Checks\"]\n");
+    out.push_str("    CHK --> PIR[\"PIR + Unison CAS Cache\"]\n");
+    out.push_str("    PIR --> NAT[\"Native C11 / LLVM / SIMD\"]\n");
+    out.push_str("    PIR --> WASM[\"WASM + Browser IDE\"]\n");
+    out.push_str("    PIR --> SMT[\"Z3 Formal Proofs\"]\n");
+    out.push_str("```\n\n");
     out.push_str("## Try PRPL Now\n\n");
     out.push_str("- **Browser IDE (zero install)**: Open the [PRPL Browser IDE](https://thecharge.github.io/prpl-lang/ide/) or run `./scripts/dev_pages.sh`.\n");
     out.push_str("- **Interactive 1 GB Benchmark & OTel Explorer**: View [live 14 MB streaming results](https://thecharge.github.io/prpl-lang/benchmarks.html).\n");
@@ -471,7 +480,10 @@ fn render_readme(entries: &[&DocEntry]) -> String {
     out.push_str("- 20 Verified Examples: [examples/README.md](examples/README.md).\n");
     out.push_str("- Coding Guidelines: [docs/guidelines/CODING_GUIDELINES.md](docs/guidelines/CODING_GUIDELINES.md).\n");
     out.push_str("- STRIDE Threat Model: [docs/guidelines/THREAT_MODEL.md](docs/guidelines/THREAT_MODEL.md).\n");
-    out.push_str("- Local Setup and Workflow: [docs/dev/LOCAL_SETUP.md](docs/dev/LOCAL_SETUP.md) and [docs/dev/WORKFLOW.md](docs/dev/WORKFLOW.md).\n");
+    out.push_str("- Local Setup and Workflow: [docs/dev/LOCAL_SETUP.md](docs/dev/LOCAL_SETUP.md) and [docs/dev/WORKFLOW.md](docs/dev/WORKFLOW.md).\n\n");
+    out.push_str("## About and License\n\n");
+    out.push_str("Radoslav Sandov created PRPL (`1.0.0-alpha.1`).\n");
+    out.push_str("Source code and binaries ship under the [MIT License](LICENSE).\n");
     out
 }
 

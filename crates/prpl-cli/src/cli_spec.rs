@@ -148,8 +148,26 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "lock",
-        usage: "prpl lock [--check|--frozen|--upgrade]",
+        usage: "prpl lock [--check|--frozen|--upgrade|--offline]",
         summary: "Resolve, verify, or upgrade prpl.lock",
+        group: CommandGroup::Package,
+    },
+    CliCommandSpec {
+        name: "audit",
+        usage: "prpl audit [--json|--sbom|--licenses|--strict]",
+        summary: "Review packages, licenses, SBOM, escape hatches, and security",
+        group: CommandGroup::Verify,
+    },
+    CliCommandSpec {
+        name: "spell",
+        usage: "prpl spell [--check|--fix|--json] [path]",
+        summary: "Built-in offline spell check for code, docs, and Markdown",
+        group: CommandGroup::Verify,
+    },
+    CliCommandSpec {
+        name: "about",
+        usage: "prpl about",
+        summary: "Show PRPL version, author attribution, and license",
         group: CommandGroup::Package,
     },
     CliCommandSpec {
@@ -181,7 +199,10 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
 /// Render grouped workflow help text.
 pub fn render_help() -> String {
     let ver = env!("CARGO_PKG_VERSION");
-    let mut out = format!("prpl {ver} — compiled zero-GC systems language\n");
+    let mut out = format!(
+        "prpl {ver} — PRPL by Radoslav Sandov (MIT License)\n\
+         Compiled zero-GC systems language\n"
+    );
     for (label, group) in [
         ("Develop", CommandGroup::Develop),
         ("Verify", CommandGroup::Verify),
@@ -223,7 +244,11 @@ pub fn render_man_page() -> String {
     }
     out.push_str(
         ".SH EXIT STATUS\n\
-         0 success, 1 check/test failure, 2 runtime fault, 3 compile/usage error, 4 internal error.\n",
+         0 success, 1 check/test failure, 2 runtime fault, 3 compile/usage error, 4 internal error.\n\
+         .SH AUTHOR\n\
+         PRPL by Radoslav Sandov.\n\
+         .SH COPYRIGHT\n\
+         Copyright (c) 2026 Radoslav Sandov. Licensed under the MIT License.\n",
     );
     out
 }

@@ -543,3 +543,107 @@ fn auto_versioning_updates_manifest_ste_changelog_and_creates_git_tag() {
     let tags = git_cmd(repo.path(), &["tag", "--list"]);
     assert!(tags.lines().any(|t| t == "v1.3.0"));
 }
+
+#[test]
+fn private_repo_rejects_embedded_credentials_and_invalid_auth() {
+    use prpl_pkg::{
+        ValidationContext, has_embedded_url_credentials, sanitize_url_for_storage,
+        validate_manifest,
+    };
+    let bad_url = r#"
+[package]
+name = "app"
+version = "1.0.0"
+
+[dependencies]
+priv = { git = "https://user:ghp_secret123@git.example.com/org/priv.git" }
+"#;
+    assert_eq!(
+        parse_manifest(bad_url, "pkg.toml").unwrap_err().code,
+        "E035"
+    );
+
+    let bad_auth = "[package]\nname = \"app\"\nversion = \"1.0.0\"\n[auth.corp]\ntoken_env = \"ghp_rawSecret\"\n";
+    assert_eq!(
+        parse_manifest(bad_auth, "pkg.toml").unwrap_err().code,
+        "E035"
+    );
+
+    let bad_sec = parse_manifest(
+        "[package]\nname = \"app\"\nversion = \"1.0.0\"\n[compliance]\nsecrets = \"off\"\nweak_crypto = \"warn\"\n",
+        "pkg.toml",
+    )
+    .unwrap();
+    let vdiags = validate_manifest(&bad_sec, "pkg.toml", &ValidationContext::default());
+    assert!(vdiags.iter().filter(|d| d.code == "E050").count() >= 2);
+    assert!(has_embedded_url_credentials(
+        "https://alice:tok@git.internal/repo.git"
+    ));
+    assert_eq!(
+        sanitize_url_for_storage("https://alice:tok@git.internal/repo.git"),
+        "https://git.internal/repo.git"
+    );
+}
+
+#[test]
+fn private_repo_supports_mirrors_and_offline_cache() {
+    use prpl_pkg::{FetchOptions, fetch_dependency_with_options};
+    let repo = tempdir().unwrap();
+    git_cmd(repo.path(), &["init", "-q"]);
+    git_cmd(repo.path(), &["config", "user.email", "ci@prpl.dev"]);
+    git_cmd(repo.path(), &["config", "user.name", "PRPL CI"]);
+    fs::write(
+        repo.path().join("pkg.toml"),
+        "[package]\nname = \"privlib\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.path().join("lib.prpl"),
+        "export fn answer(): int { return 42 }\n",
+    )
+    .unwrap();
+    git_cmd(repo.path(), &["add", "."]);
+    git_cmd(repo.path(), &["commit", "-q", "-m", "init"]);
+
+    let cache = tempdir().unwrap();
+    let mut mirrors = BTreeMap::new();
+    mirrors.insert(
+        "https://git.corp.internal/org/privlib.git".to_owned(),
+        repo.path().display().to_string(),
+    );
+    let spec = DetailedDep {
+        git: Some("https://git.corp.internal/org/privlib.git".to_owned()),
+        ..DetailedDep::default()
+    };
+    let online_opts = FetchOptions {
+        offline: false,
+        mirrors: mirrors.clone(),
+        auth: BTreeMap::new(),
+    };
+    let fetched = fetch_dependency_with_options(
+        "privlib",
+        &spec,
+        cache.path(),
+        &BTreeMap::new(),
+        cache.path(),
+        &online_opts,
+    )
+    .unwrap();
+    assert!(matches!(fetched.source, FetchedSource::Git { .. }));
+
+    let offline_opts = FetchOptions {
+        offline: true,
+        mirrors,
+        auth: BTreeMap::new(),
+    };
+    let cached = fetch_dependency_with_options(
+        "privlib",
+        &spec,
+        cache.path(),
+        &BTreeMap::new(),
+        cache.path(),
+        &offline_opts,
+    )
+    .unwrap();
+    assert_eq!(cached.tree_sha256, fetched.tree_sha256);
+}

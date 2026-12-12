@@ -2,7 +2,7 @@
 
 use crate::complete::build_completions_at;
 use crate::features::{
-    KbHoverDoc, analyze_document_at_level, build_code_actions, build_cross_file_rename,
+    KbHoverDoc, analyze_document_at_level, build_code_actions_with_source, build_cross_file_rename,
     build_document_symbols, build_format_edits, build_hover, find_definition, parse_kb_json,
     word_at_position,
 };
@@ -116,10 +116,11 @@ impl LspServer {
             }
             "textDocument/codeAction" => {
                 let uri = doc_uri(&params);
+                let src = self.docs.get(&uri).map(String::as_str);
                 let acts = self
                     .diags
                     .get(&uri)
-                    .map_or_else(Vec::new, |ds| build_code_actions(&uri, ds));
+                    .map_or_else(Vec::new, |ds| build_code_actions_with_source(&uri, ds, src));
                 vec![ok_response(id, Value::Array(acts))]
             }
             "textDocument/rename" => vec![ok_response(id, self.on_rename(&params))],

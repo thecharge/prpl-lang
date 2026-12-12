@@ -530,6 +530,35 @@ const PROBE_MEMBERS: &[StdMemberSpec] = &[
     ),
 ];
 
+const META_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "version",
+        "meta.version(): text",
+        "Current PRPL version string.",
+    ),
+    std_m("author", "meta.author(): text", "Language author name."),
+    std_m(
+        "about",
+        "meta.about(): text",
+        "Language attribution and summary.",
+    ),
+    std_m(
+        "license",
+        "meta.license(): text",
+        "SPDX license identifier.",
+    ),
+    std_m(
+        "git_rev",
+        "meta.git_rev(): text",
+        "Build git revision identifier.",
+    ),
+    std_m(
+        "lock_sha256",
+        "meta.lock_sha256(): text",
+        "Embedded prpl.lock SHA-256 digest.",
+    ),
+];
+
 /// Return the canonical members of a `std/*` module by short name (e.g. `"mem"`, `"board"`, `"queue"`).
 pub fn std_module_members(short_name: &str) -> &'static [StdMemberSpec] {
     match short_name {
@@ -549,6 +578,7 @@ pub fn std_module_members(short_name: &str) -> &'static [StdMemberSpec] {
         "gpu" => GPU_MEMBERS,
         "testing" => TESTING_MEMBERS,
         "probe" => PROBE_MEMBERS,
+        "meta" => META_MEMBERS,
         _ => &[],
     }
 }

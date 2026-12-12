@@ -5,7 +5,7 @@ use crate::commands_core::{find_flag_value, find_positional, print_diags};
 use prpl_backend_cranelift::ReplSession;
 use prpl_lsp::run_stdio_server;
 use prpl_pkg::{
-    ApiSurface, BumpKind, LicenseSubject, Manifest, PackageMeta, ValidationContext, branch_matches,
+    ApiSurface, BumpKind, Manifest, PackageMeta, ValidationContext, branch_matches,
     diff_api_surface, extract_api_surface, hash_tree_sha256, load_manifest, load_package,
     render_cyclonedx_sbom, validate_manifest,
 };
@@ -193,7 +193,37 @@ pub(crate) fn cmd_init(args: &[String]) -> u8 {
     );
     let main_prpl = "fn greet(name: text): text {\n    return \"Hello, {name}!\"\n}\n\nprint(greet(\"PRPL\"))\n";
     let test_prpl = "fn greet(name: text): text {\n    return \"Hello, {name}!\"\n}\n\n@unit\ntest \"greet returns greeting\" {\n    assert(greet(\"PRPL\") == \"Hello, PRPL!\", \"greets caller\")\n}\n";
-    let gitignore = "target/\n*.out\nspans.jsonl\n";
+    let gitignore = "\
+# Build and runtime artifacts
+target/
+.prpl-cache/
+dist/
+*.out
+*.o
+*.a
+*.wasm
+*.spv
+*.ptx
+spans.jsonl
+*.folded
+*.checkpoint.json
+
+# Secrets and private keys (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.secret
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+";
     for (rel, body) in [
         ("pkg.toml", pkg_toml.as_str()),
         ("main.prpl", main_prpl),
@@ -272,7 +302,14 @@ pub(crate) fn cmd_publish(args: &[String]) -> u8 {
     if let Err(code) = check_registry_semver(&reg_pkg_dir, &pkg.version, &surface) {
         return code;
     }
-    write_published_artifacts(dir, pkg, &reg_pkg_dir, &surface, require_signature)
+    write_published_artifacts(
+        dir,
+        &manifest,
+        pkg,
+        &reg_pkg_dir,
+        &surface,
+        require_signature,
+    )
 }
 
 fn is_safe_pkg_name(name: &str) -> bool {
@@ -438,6 +475,7 @@ fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
 
 fn write_published_artifacts(
     dir: &Path,
+    manifest: &Manifest,
     pkg: &PackageMeta,
     reg_pkg_dir: &Path,
     surface: &ApiSurface,
@@ -455,20 +493,21 @@ fn write_published_artifacts(
             return 3;
         }
     };
-    let sbom = render_cyclonedx_sbom(
-        &pkg.name,
-        &pkg.version,
-        &[LicenseSubject {
-            identity: format!("{}@{}", pkg.name, pkg.version),
-            version: pkg.version.clone(),
-            license: pkg.license.clone(),
-            owner: pkg.owner.clone(),
-            authors: pkg.authors.clone(),
-            chain: vec![pkg.name.clone()],
-            freeze_reason: None,
-        }],
-        &[],
-    );
+    let subjects = crate::commands_audit::collect_transitive_license_subjects(dir, manifest);
+    let sbom = render_cyclonedx_sbom(&pkg.name, &pkg.version, &subjects, &[]);
+    let archive_path = release_dir.join("artifact.tar.gz");
+    let _ = std::process::Command::new("tar")
+        .args([
+            "--exclude=.git",
+            "--exclude=target",
+            "--exclude=.prpl-cache",
+            "-czf",
+            archive_path.to_str().unwrap_or(""),
+            "-C",
+            dir.to_str().unwrap_or("."),
+            ".",
+        ])
+        .output();
     let surface_json = serde_json::to_string_pretty(surface).unwrap_or_else(|_| "{}".to_owned());
     let api_sha = surface.api_sha256();
     let sbom_sha = sha256_hex(sbom.as_bytes());

@@ -36,8 +36,46 @@ pub struct Manifest {
     /// Named private/public registry endpoints under `[registries]`.
     #[serde(default)]
     pub registries: BTreeMap<String, String>,
+    /// Optional air-gapped or enterprise URL mirror rewrites under `[mirrors]`.
+    #[serde(default)]
+    pub mirrors: BTreeMap<String, String>,
+    /// Safe environment-variable authentication bindings under `[auth.<name>]`
+    /// (stores env var NAMES only — raw tokens are rejected with `E035`).
+    #[serde(default)]
+    pub auth: BTreeMap<String, AuthEnvConfig>,
+    /// Optional `[build]` default backend and compilation settings.
+    #[serde(default)]
+    pub build: BuildConfig,
+    /// Optional `[spell]` built-in spell checker dictionary and exclusion settings.
+    #[serde(default)]
+    pub spell: prpl_spell::SpellConfig,
     /// Optional `[workspace]` monorepo configuration.
     pub workspace: Option<WorkspaceConfig>,
+}
+
+/// Safe environment-variable authentication configuration (`[auth.<name>]`).
+///
+/// Only environment variable NAMES (`[A-Z_][A-Z0-9_]*`) are allowed here.
+/// Actual secrets must stay in process environment variables or OS keychains.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthEnvConfig {
+    /// Environment variable holding a Git/registry Bearer or HTTPS token (e.g. `"PRPL_GIT_TOKEN"`).
+    pub token_env: Option<String>,
+    /// Environment variable holding the path to a private SSH key file (e.g. `"PRPL_SSH_KEY"`).
+    pub ssh_key_env: Option<String>,
+    /// Environment variable holding an optional client mTLS certificate path.
+    pub tls_cert_env: Option<String>,
+    /// Environment variable holding an optional client mTLS private key path.
+    pub tls_key_env: Option<String>,
+    /// Environment variable holding an optional custom CA bundle path.
+    pub tls_ca_env: Option<String>,
+}
+
+/// Optional `[build]` manifest section for default backend selection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildConfig {
+    /// Default backend adapter (`"c11"`, `"llvm"`, `"cranelift"`, `"gpu"`, or `"wasm-lite"`).
+    pub backend: Option<String>,
 }
 
 /// `[package]` metadata section.
@@ -503,7 +541,7 @@ pub fn parse_manifest(toml_src: &str, file: &str) -> crate::PkgResult<Manifest> 
 }
 
 fn reject_option_injection_urls(manifest: &Manifest, file: &str) -> crate::PkgResult<()> {
-    let check = |field: &str, val: &str| -> crate::PkgResult<()> {
+    let check_url = |field: &str, val: &str| -> crate::PkgResult<()> {
         if val.trim_start().starts_with('-') {
             return Err(Box::new(e050(
                 file,
@@ -512,18 +550,32 @@ fn reject_option_injection_urls(manifest: &Manifest, file: &str) -> crate::PkgRe
                 "Use an explicit https://, ssh://, or safe relative path.",
             )));
         }
+        if crate::fetch::has_embedded_url_credentials(val) {
+            return Err(Box::new(Diagnostic::error(
+                "E035",
+                file,
+                1,
+                format!("embedded credentials forbidden in {field}"),
+                "URLs in pkg.toml must never embed usernames, passwords, or tokens.",
+                "Remove user:token@ from the URL and configure [auth] token_env or PRPL_GIT_TOKEN.",
+            )));
+        }
         Ok(())
     };
     if let Some(pkg) = &manifest.package {
         if let Some(url) = &pkg.repository {
-            check("package.repository", url)?;
+            check_url("package.repository", url)?;
         }
         if let Some(url) = &pkg.homepage {
-            check("package.homepage", url)?;
+            check_url("package.homepage", url)?;
         }
     }
     for (name, url) in &manifest.registries {
-        check(&format!("registries.{name}"), url)?;
+        check_url(&format!("registries.{name}"), url)?;
+    }
+    for (from_url, to_url) in &manifest.mirrors {
+        check_url("mirrors.key", from_url)?;
+        check_url(&format!("mirrors.{from_url}"), to_url)?;
     }
     for (name, dep) in &manifest.dependencies {
         let d = dep.detailed();
@@ -534,11 +586,42 @@ fn reject_option_injection_urls(manifest: &Manifest, file: &str) -> crate::PkgRe
             ("rev", &d.rev),
         ] {
             if let Some(v) = opt {
-                check(&format!("dependencies.{name}.{sub}"), v)?;
+                check_url(&format!("dependencies.{name}.{sub}"), v)?;
+            }
+        }
+    }
+    for (name, auth) in &manifest.auth {
+        for (sub, opt) in [
+            ("token_env", &auth.token_env),
+            ("ssh_key_env", &auth.ssh_key_env),
+            ("tls_cert_env", &auth.tls_cert_env),
+            ("tls_key_env", &auth.tls_key_env),
+            ("tls_ca_env", &auth.tls_ca_env),
+        ] {
+            if let Some(var_name) = opt
+                && !is_valid_env_var_name(var_name)
+            {
+                return Err(Box::new(Diagnostic::error(
+                    "E035",
+                    file,
+                    1,
+                    format!("invalid env var name in auth.{name}.{sub}"),
+                    "Auth fields must hold an uppercase environment variable NAME, never a raw secret.",
+                    "Set this field to a variable name like \"PRPL_GIT_TOKEN\".",
+                )));
             }
         }
     }
     Ok(())
+}
+
+fn is_valid_env_var_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_uppercase() || first == '_')
+        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
 }
 
 /// Load and parse `pkg.toml` from `dir`.
@@ -581,7 +664,34 @@ pub fn validate_manifest(
     validate_description_and_license(pkg, file, ctx, &mut diags);
     validate_authors_and_provenance(pkg, file, ctx, &mut diags);
     validate_release_policy(&manifest.release, file, ctx, &mut diags);
+    validate_compliance_policy(&manifest.compliance, file, &mut diags);
     diags
+}
+
+fn validate_compliance_policy(
+    compliance: &ComplianceConfig,
+    file: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    if compliance.secrets != "error" {
+        diags.push(e050(
+            file,
+            format!("compliance.secrets cannot be '{}'", compliance.secrets),
+            "Hardcoded secret detection (E035) is a non-overridable security invariant.",
+            "Set compliance.secrets = \"error\" or remove the override.",
+        ));
+    }
+    if compliance.weak_crypto != "error" {
+        diags.push(e050(
+            file,
+            format!(
+                "compliance.weak_crypto cannot be '{}'",
+                compliance.weak_crypto
+            ),
+            "Weak cryptography detection (E036) is a non-overridable security invariant.",
+            "Set compliance.weak_crypto = \"error\" or remove the override.",
+        ));
+    }
 }
 
 fn validate_identity_and_version(pkg: &PackageMeta, file: &str, diags: &mut Vec<Diagnostic>) {

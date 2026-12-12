@@ -212,6 +212,14 @@ impl Vm<'_> {
                 i64::try_from(self.peak_bytes).unwrap_or(i64::MAX),
             ))),
             ("mem", "rss_bytes") => Ok(Some(Value::Int(read_process_rss_bytes(self.peak_bytes)))),
+            ("meta", "version") => Ok(Some(Value::Text(prpl_stdlib::PRPL_VERSION.to_owned()))),
+            ("meta", "author") => Ok(Some(Value::Text(prpl_stdlib::PRPL_AUTHOR.to_owned()))),
+            ("meta", "about") => Ok(Some(Value::Text(prpl_stdlib::PRPL_ABOUT.to_owned()))),
+            ("meta", "license") => Ok(Some(Value::Text(prpl_stdlib::PRPL_LICENSE.to_owned()))),
+            ("meta", "git_rev") => Ok(Some(Value::Text("dev".to_owned()))),
+            ("meta", "lock_sha256") => Ok(Some(Value::Text(
+                "0000000000000000000000000000000000000000000000000000000000000000".to_owned(),
+            ))),
             _ => Ok(None),
         }
     }
