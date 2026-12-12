@@ -26,7 +26,65 @@ impl Vm<'_> {
         if let Some(v) = self.eval_std_board_call(module, func, args, line)? {
             return Ok(Some(v));
         }
+        if let Some(v) = self.eval_std_log_call(module, func, args) {
+            return Ok(Some(v));
+        }
         self.eval_std_io_testing_call(module, func, args, line)
+    }
+
+    fn eval_std_log_call(&mut self, module: &str, func: &str, args: &[Value]) -> Option<Value> {
+        if module != "log" {
+            return None;
+        }
+        if func == "set_level" {
+            let lvl = args.first().map_or_else(String::new, show_value);
+            self.log_level = crate::eval::parse_log_level(&lvl);
+            return Some(Value::Void);
+        }
+        if func == "child" {
+            let out = match args.first() {
+                Some(Value::Record(r)) => Value::Record(r.clone()),
+                _ => Value::Record(IndexMap::new()),
+            };
+            return Some(out);
+        }
+        let level_num: u8 = match func {
+            "debug" => 20,
+            "info" => 30,
+            "warn" => 40,
+            "error" => 50,
+            _ => return None,
+        };
+        if level_num < self.log_level {
+            return Some(Value::Text(String::new()));
+        }
+        let msg = args.first().map_or_else(String::new, show_value);
+        let mut obj = serde_json::Map::new();
+        obj.insert("level".to_owned(), serde_json::json!(level_num));
+        obj.insert(
+            "time".to_owned(),
+            serde_json::json!(super::monotonic_now_ns() / 1_000_000),
+        );
+        obj.insert("msg".to_owned(), serde_json::json!(msg));
+        if !self.otel_trace_id.is_empty() {
+            obj.insert("trace_id".to_owned(), serde_json::json!(self.otel_trace_id));
+        }
+        if let Some(span_id) = self.otel_stack.last() {
+            obj.insert("span_id".to_owned(), serde_json::json!(span_id));
+        }
+        if let Some(Value::Record(fields)) = args.get(1) {
+            for (k, v) in fields {
+                if prpl_constants::is_secret_log_key(k) {
+                    obj.insert(k.clone(), serde_json::json!("[REDACTED]"));
+                } else {
+                    obj.insert(k.clone(), vm_val_to_log_json(v));
+                }
+            }
+        }
+        let line = serde_json::Value::Object(obj).to_string();
+        self.stdout.push_str(&line);
+        self.stdout.push('\n');
+        Some(Value::Text(line))
     }
 
     fn eval_std_queue_call(
@@ -511,6 +569,17 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
                 Some(validation_err("", "invalid JSON"))
             }
         }
+        ("json", "decode") => {
+            let raw = show_value(args.first().unwrap_or(&Value::Void));
+            match json::parse_json(&raw) {
+                Ok(jv) => Some(json_val_to_vm(jv)),
+                Err(_) => Some(validation_err("", "invalid JSON")),
+            }
+        }
+        ("json", "format") => {
+            let val = args.first().unwrap_or(&Value::Null);
+            Some(Value::Text(vm_val_to_raw_json(val).to_string()))
+        }
         ("csv", "parse") => Some(Value::Data {
             format: "csv".to_owned(),
             raw: show_value(args.first().unwrap_or(&Value::Void)),
@@ -590,4 +659,69 @@ fn parse_p0_snapshots(raw: &str) -> BTreeMap<String, String> {
         entries.insert(k, lines.join("\n"));
     }
     entries
+}
+
+fn vm_val_to_log_json(v: &Value) -> serde_json::Value {
+    match v {
+        Value::Int(i) => serde_json::json!(i),
+        Value::Float(f) => serde_json::json!(f),
+        Value::Bool(b) => serde_json::json!(b),
+        Value::Null | Value::Void => serde_json::Value::Null,
+        Value::Text(s) => serde_json::json!(s),
+        Value::List(xs) => serde_json::Value::Array(xs.iter().map(vm_val_to_log_json).collect()),
+        Value::Record(m) => {
+            let mut obj = serde_json::Map::new();
+            for (k, val) in m {
+                if prpl_constants::is_secret_log_key(k) {
+                    obj.insert(k.clone(), serde_json::json!("[REDACTED]"));
+                } else {
+                    obj.insert(k.clone(), vm_val_to_log_json(val));
+                }
+            }
+            serde_json::Value::Object(obj)
+        }
+        other => serde_json::json!(show_value(other)),
+    }
+}
+
+fn vm_val_to_raw_json(v: &Value) -> serde_json::Value {
+    match v {
+        Value::Int(i) => serde_json::json!(i),
+        Value::Float(f) => serde_json::json!(f),
+        Value::Bool(b) => serde_json::json!(b),
+        Value::Null | Value::Void => serde_json::Value::Null,
+        Value::Text(s) => serde_json::json!(s),
+        Value::List(xs) => serde_json::Value::Array(xs.iter().map(vm_val_to_raw_json).collect()),
+        Value::Record(m) => {
+            let mut obj = serde_json::Map::new();
+            for (k, val) in m {
+                obj.insert(k.clone(), vm_val_to_raw_json(val));
+            }
+            serde_json::Value::Object(obj)
+        }
+        other => serde_json::json!(show_value(other)),
+    }
+}
+
+fn json_val_to_vm(jv: serde_json::Value) -> Value {
+    match jv {
+        serde_json::Value::Null => Value::Null,
+        serde_json::Value::Bool(b) => Value::Bool(b),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else {
+                Value::Float(n.as_f64().unwrap_or(0.0))
+            }
+        }
+        serde_json::Value::String(s) => Value::Text(s),
+        serde_json::Value::Array(xs) => Value::List(xs.into_iter().map(json_val_to_vm).collect()),
+        serde_json::Value::Object(map) => {
+            let mut rec = IndexMap::new();
+            for (k, v) in map {
+                rec.insert(k, json_val_to_vm(v));
+            }
+            Value::Record(rec)
+        }
+    }
 }

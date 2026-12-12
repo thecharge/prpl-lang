@@ -18,6 +18,8 @@ prpl-backend-gpu.workspace = true
 prpl-backend-llvm.workspace = true
 prpl-backend-smt.workspace = true
 prpl-check.workspace = true
+prpl-config.workspace = true
+prpl-constants.workspace = true
 prpl-diag.workspace = true
 prpl-expand.workspace = true
 prpl-lsp.workspace = true
@@ -36,6 +38,7 @@ tempfile.workspace = true
 
 [dev-dependencies]
 prpl-opt.workspace = true
+prpl-test-support.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,100 @@
+// GoF Pattern 03: Builder (Creational)
+// Constructs validated HTTP request specs step by step using immutable record spread and `|>`.
+
+type RequestDraft = {
+    method: text,
+    host: text,
+    port: int,
+    path: text,
+    timeout_ms: int,
+    retries: int,
+}
+
+enum BuildError {
+    EmptyHost,
+    InvalidPort(int),
+    InvalidTimeout(int),
+}
+
+fn request_builder(host: text): RequestDraft {
+    return {
+        method: "GET",
+        host: host,
+        port: 443,
+        path: "/",
+        timeout_ms: 5000,
+        retries: 1,
+    }
+}
+
+fn with_method(d: RequestDraft, method: text): RequestDraft {
+    return { ...d, method: method }
+}
+
+fn with_port(d: RequestDraft, port: int): RequestDraft {
+    return { ...d, port: port }
+}
+
+fn with_path(d: RequestDraft, path: text): RequestDraft {
+    return { ...d, path: path }
+}
+
+fn with_timeout(d: RequestDraft, ms: int): RequestDraft {
+    return { ...d, timeout_ms: ms }
+}
+
+fn with_retries(d: RequestDraft, n: int): RequestDraft {
+    return { ...d, retries: n }
+}
+
+fn build_request(d: RequestDraft): RequestDraft or BuildError {
+    if d.host.trim().is_empty {
+        return BuildError.EmptyHost
+    }
+    if d.port < 1 || d.port > 65535 {
+        return BuildError.InvalidPort(d.port)
+    }
+    if d.timeout_ms < 50 || d.timeout_ms > 60000 {
+        return BuildError.InvalidTimeout(d.timeout_ms)
+    }
+    return d
+}
+
+fn build_summary(d: RequestDraft): text {
+    let res = build_request(d)
+    if res is BuildError.EmptyHost {
+        return "error: empty host"
+    }
+    if res is BuildError.InvalidPort(p) {
+        return "error: invalid port {p}"
+    }
+    if res is BuildError.InvalidTimeout(t) {
+        return "error: invalid timeout {t}"
+    }
+    return "{res.method} https://{res.host}:{res.port}{res.path} timeout={res.timeout_ms}ms retries={res.retries}"
+}
+
+fn main() {
+    let draft = request_builder("api.example.com")
+        |> with_method("POST")
+        |> with_port(8443)
+        |> with_path("/v1/orders")
+        |> with_timeout(2500)
+        |> with_retries(3)
+    print("builder: {build_summary(draft)}")
+}
+
+test "fluent builder pipeline constructs customized request immutably" {
+    let base = request_builder("svc.internal")
+    let custom = base |> with_method("PUT") |> with_port(9000) |> with_path("/health")
+    let summary = build_summary(custom)
+    assert(base.port == 443 && base.method == "GET", "base draft stays unchanged")
+    assert(summary.contains("PUT https://svc.internal:9000/health"), "built custom fields")
+}
+
+test "builder rejects out-of-range ports and empty hosts" {
+    let bad_port = request_builder("svc.internal") |> with_port(70000) |> build_request()
+    let bad_host = request_builder("   ") |> build_request()
+    assert(bad_port is BuildError.InvalidPort(_), "port above 65535 fails")
+    assert(bad_host is BuildError.EmptyHost, "blank host fails")
+}

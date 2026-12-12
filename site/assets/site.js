@@ -1,20 +1,41 @@
 // External strict-CSP script for PRPL Docs Portal:
-// - Mermaid diagram rendering with securityLevel: "strict"
-// - Client-side kb.json search (zero innerHTML, pure DOM nodes)
+// - Mermaid diagram rendering with securityLevel: "strict" and sndv.xyz dark theme
+// - Client-side search backed by assets/search_index.json (zero innerHTML, pure DOM nodes)
 (function () {
   "use strict";
 
-  // 1. Strict-mode Mermaid initialization
+  // 1. Strict-mode Mermaid initialization with sndv.xyz dark palette
   if (window.mermaid && document.querySelector(".mermaid")) {
     window.mermaid.initialize({
       startOnLoad: false,
       theme: "dark",
       securityLevel: "strict",
+      themeVariables: {
+        darkMode: true,
+        background: "#242424",
+        primaryColor: "#333333",
+        primaryTextColor: "#f3f5f6",
+        primaryBorderColor: "#f8bb5c",
+        secondaryColor: "#303337",
+        secondaryTextColor: "#f3f5f6",
+        secondaryBorderColor: "#97c4cf",
+        tertiaryColor: "#3d3d3d",
+        tertiaryTextColor: "#f3f5f6",
+        tertiaryBorderColor: "#8caeaf",
+        lineColor: "#b9babb",
+        textColor: "#f3f5f6",
+        mainBkg: "#333333",
+        nodeBorder: "#666666",
+        clusterBkg: "#2b2b2b",
+        clusterBorder: "#666666",
+        edgeLabelBackground: "#242424",
+        fontFamily: '"Inter Variable", "Inter", system-ui, sans-serif',
+      },
     });
     try {
       window.mermaid.run({ nodes: document.querySelectorAll(".mermaid") });
     } catch (_) {
-      // keep raw diagram source visible if a diagram fails to parse
+      // Keep raw diagram source visible if a diagram fails to parse
     }
   }
 
@@ -98,6 +119,23 @@
       resultsBox.appendChild(a);
     }
     resultsBox.hidden = false;
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if (
+      ev.key === "/" &&
+      document.activeElement !== input &&
+      !ev.ctrlKey &&
+      !ev.metaKey &&
+      !ev.altKey &&
+      !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")
+    ) {
+      ev.preventDefault();
+      input.focus();
+    } else if (ev.key === "Escape" && !resultsBox.hidden) {
+      clearResults();
+      input.blur();
+    }
   });
 
   document.addEventListener("click", (ev) => {

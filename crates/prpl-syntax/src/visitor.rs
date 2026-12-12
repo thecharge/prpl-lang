@@ -187,12 +187,17 @@ fn walk_index_items<V: AstVisitor + ?Sized>(v: &mut V, indices: &[IndexItem]) {
     for idx in indices {
         match idx {
             IndexItem::Single(e) => v.visit_expr(e),
-            IndexItem::Slice { start, end, .. } => {
+            IndexItem::Slice {
+                start, end, step, ..
+            } => {
                 if let Some(s) = start {
                     v.visit_expr(s);
                 }
                 if let Some(e) = end {
                     v.visit_expr(e);
+                }
+                if let Some(st) = step {
+                    v.visit_expr(st);
                 }
             }
         }

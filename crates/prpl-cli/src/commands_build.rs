@@ -674,30 +674,75 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
             return 3;
         }
     };
-    let Ok(tmp_dir) = tempfile::Builder::new().prefix("prpl_run_").tempdir() else {
-        eprintln!("Cannot create temp run dir");
-        return 2;
+    let (bin_path, _tmp_guard) = match compile_or_reuse_run_cas(&c_src) {
+        Ok(ok) => ok,
+        Err(e) => {
+            eprintln!("{e}");
+            return 3;
+        }
     };
-    let tmp_bin = tmp_dir.path().join("prog");
-    if let Err(e) = compile_c11_to_binary(&c_src, &tmp_bin) {
-        eprintln!("{e}");
-        return 3;
-    }
     let mut dummy = Vec::new();
     let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
-    let mut cmd = Command::new(&tmp_bin);
+    let mut cmd = Command::new(&bin_path);
     cmd.current_dir(work_dir);
     forward_trailing_run_args(&mut cmd, args, file);
     configure_run_child_env(&mut cmd, args, &cluster, work_dir);
-    let status = cmd.status();
-    drop(tmp_dir);
-    match status {
+    if args.iter().any(|a| a == "--trace" || a == "--debug") {
+        cmd.env("PRPL_OTEL_MODE", "stream");
+        cmd.env("PRPL_LOG_LEVEL", "debug");
+    }
+    match cmd.status() {
         Ok(s) => u8::try_from(s.code().unwrap_or(1)).unwrap_or(1),
         Err(e) => {
             eprintln!("Run failed: {e}");
             2
         }
     }
+}
+
+fn compile_or_reuse_run_cas(
+    c_src: &str,
+) -> Result<(std::path::PathBuf, Option<tempfile::TempDir>), String> {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(env!("CARGO_PKG_VERSION").as_bytes());
+    hasher.update(b"\0");
+    hasher.update(c_src.as_bytes());
+    let key = format!("{:x}", hasher.finalize());
+
+    let cache_base = std::env::var_os("PRPL_CACHE_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("XDG_CACHE_HOME").map(|p| std::path::PathBuf::from(p).join("prpl"))
+        })
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache/prpl"))
+        });
+
+    if let Some(base) = cache_base {
+        let run_dir = base.join("run-cas");
+        if std::fs::create_dir_all(&run_dir).is_ok() {
+            let cached_bin = run_dir.join(format!("run_{}", &key[..24]));
+            if cached_bin.is_file() {
+                return Ok((cached_bin, None));
+            }
+            let tmp_bin = run_dir.join(format!("tmp_{}_{}", std::process::id(), &key[..16]));
+            compile_c11_to_binary(c_src, &tmp_bin)?;
+            let _ = std::fs::rename(&tmp_bin, &cached_bin);
+            if cached_bin.is_file() {
+                return Ok((cached_bin, None));
+            }
+            return Ok((tmp_bin, None));
+        }
+    }
+
+    let tmp_dir = tempfile::Builder::new()
+        .prefix("prpl_run_")
+        .tempdir()
+        .map_err(|e| format!("Cannot create temp run dir: {e}"))?;
+    let tmp_bin = tmp_dir.path().join("prog");
+    compile_c11_to_binary(c_src, &tmp_bin)?;
+    Ok((tmp_bin, Some(tmp_dir)))
 }
 
 fn configure_run_child_env(

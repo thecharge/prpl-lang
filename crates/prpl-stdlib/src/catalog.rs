@@ -258,7 +258,12 @@ const JSON_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "parse",
         "json.parse(s: text): Data or ValidationError",
-        "Parse JSON text into a PRPL value.",
+        "Validate JSON text as opaque Data for schema conversion with 'as T'.",
+    ),
+    std_m(
+        "decode",
+        "json.decode(s: text): any or ValidationError",
+        "Decode dynamic JSON text into PRPL records, lists, numbers, booleans, text, or null.",
     ),
     std_m(
         "format",
@@ -622,6 +627,39 @@ const META_MEMBERS: &[StdMemberSpec] = &[
     ),
 ];
 
+const LOG_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "debug",
+        "log.debug(msg: text, fields?: record): text",
+        "Emit a Pino-style level-20 structured JSON debug log line.",
+    ),
+    std_m(
+        "info",
+        "log.info(msg: text, fields?: record): text",
+        "Emit a Pino-style level-30 structured JSON info log line.",
+    ),
+    std_m(
+        "warn",
+        "log.warn(msg: text, fields?: record): text",
+        "Emit a Pino-style level-40 structured JSON warning log line.",
+    ),
+    std_m(
+        "error",
+        "log.error(msg: text, fields?: record): text",
+        "Emit a Pino-style level-50 structured JSON error log line.",
+    ),
+    std_m(
+        "child",
+        "log.child(bindings: record): record",
+        "Create a child logger bindings record merged into future log entries.",
+    ),
+    std_m(
+        "set_level",
+        "log.set_level(level: text): void",
+        "Set minimum active log level (debug, info, warn, error, silent).",
+    ),
+];
+
 /// Return the canonical members of a `std/*` module by short name (e.g. `"mem"`, `"board"`, `"queue"`).
 pub fn std_module_members(short_name: &str) -> &'static [StdMemberSpec] {
     match short_name {
@@ -643,6 +681,7 @@ pub fn std_module_members(short_name: &str) -> &'static [StdMemberSpec] {
         "testing" => TESTING_MEMBERS,
         "probe" => PROBE_MEMBERS,
         "meta" => META_MEMBERS,
+        "log" => LOG_MEMBERS,
         _ => &[],
     }
 }

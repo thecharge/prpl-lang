@@ -1,0 +1,7 @@
+[package]
+name = "pattern_13_chain_of_responsibility"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Chain of Responsibility pattern routing expense approvals across tiered handlers."

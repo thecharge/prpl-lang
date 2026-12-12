@@ -1,9 +1,46 @@
-// Interactive 1.00 GiB Benchmark & OpenTelemetry Trace Explorer (`Task 18.4`).
-// Driven exclusively by real captured JSON at `./benchmarks/benchmark_report.json` (zero mocked numbers).
+// Interactive 1.00 GiB Benchmark & OpenTelemetry Trace Explorer.
+// Driven exclusively by real captured JSON at `./benchmarks/benchmark_report.json` and `./benchmarks/grep_report.json`.
+// Styled strictly with the sndv.xyz dark-only brand system.
 (function () {
   "use strict";
 
   const SVG_NS = "http://www.w3.org/2000/svg";
+
+  // sndv.xyz brand tokens & canonical chart series order:
+  // accent, ink, sage, clay, violet, red, blue
+  const T = {
+    paper: "#242424",
+    bg: "#2b2b2b",
+    surface: "#333333",
+    panel: "#303337",
+    raised: "#3d3d3d",
+    line: "#666666",
+    ink: "#f3f5f6",
+    muted: "#d3d6d5",
+    dim: "#b9babb",
+    accent: "#f8bb5c",
+    accentFg: "#2b2b2b",
+    blue: "#97c4cf",
+    sage: "#8caeaf",
+    clay: "#cf8e72",
+    violet: "#a79bc8",
+    red: "#ee8f7d",
+    accentTint: "#3e392e",
+    redTint: "#46332f",
+  };
+
+  const SERIES = [
+    T.accent, // 0: focus / primary PRPL local
+    T.ink,    // 1: baseline / reference
+    T.sage,   // 2: growth / distributed PRPL
+    T.clay,   // 3: secondary baseline
+    T.violet, // 4: auxiliary
+    T.red,    // 5: failure / OOM
+    T.blue,   // 6: signal / trace
+  ];
+
+  const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+  const SANS = '"Inter Variable", "Inter", system-ui, sans-serif';
 
   function svgEl(tag, attrs = {}, text = null) {
     const el = document.createElementNS(SVG_NS, tag);
@@ -22,6 +59,31 @@
     return `${(Number(bytes) / (1024 * 1024)).toFixed(2)} MB`;
   }
 
+  function runColor(run) {
+    if (run.oom_killed) return SERIES[5]; // red (failure)
+    if (run.id === "prpl_local_14m") return SERIES[0]; // accent (focus)
+    if (run.id === "prpl_distributed_2c_14m") return SERIES[2]; // sage (growth)
+    if (run.id === "jq_ndjson") return SERIES[1]; // ink
+    if (run.id === "jq_stream") return SERIES[3]; // clay
+    return run.engine === "prpl" ? SERIES[0] : SERIES[4];
+  }
+
+  function makeKpiCard(labelText, valueText, subText, tone) {
+    const box = document.createElement("div");
+    box.className = tone ? `kpi-card kpi-${tone}` : "kpi-card";
+    const lbl = document.createElement("div");
+    lbl.className = "kpi-label";
+    lbl.textContent = labelText;
+    const val = document.createElement("div");
+    val.className = "kpi-value";
+    val.textContent = valueText;
+    const sub = document.createElement("div");
+    sub.className = "kpi-sub";
+    sub.textContent = subText;
+    box.append(lbl, val, sub);
+    return box;
+  }
+
   function renderKpis(report) {
     const grid = document.getElementById("bench-kpis");
     if (!grid) return;
@@ -34,43 +96,33 @@
 
     const cards = [
       {
-        label: "Dataset Size (Verified Parity)",
+        label: "Dataset Size (Exact Parity)",
         value: `${report.dataset.size_mb.toFixed(0)} MiB`,
-        sub: `${report.dataset.lines.toLocaleString()} NDJSON lines | ${report.dataset.matches ?? report.dataset.expected_matches} matches`,
+        sub: `${report.dataset.lines.toLocaleString()} NDJSON lines | ${(report.dataset.matches ?? report.dataset.expected_matches).toLocaleString()} matches`,
+        tone: "signal",
       },
       {
-        label: "PRPL Local (14 MB Cap)",
+        label: "Local: PRPL (14 MB Cap)",
         value: `${local.peak_rss_mb.toFixed(2)} MB RSS`,
         sub: `${local.throughput_mb_s.toFixed(1)} MB/s (${(local.throughput_mb_s / jqNdjson.throughput_mb_s).toFixed(1)}x vs jq NDJSON)`,
+        tone: "focus",
       },
       {
-        label: "PRPL 2-Container @stage TCP",
+        label: "Distributed: 2-Node @stage TCP",
         value: `${dist.peak_rss_mb.toFixed(2)} MB max/node`,
         sub: `Coord ${dist.coord_peak_rss_mb.toFixed(2)} MB | Worker ${dist.worker_peak_rss_mb.toFixed(2)} MB | ${dist.throughput_mb_s.toFixed(1)} MB/s`,
+        tone: "growth",
       },
       {
         label: "jq -s DOM Slurp (14 MB Cap)",
         value: jqDom.oom_killed ? "OOM-KILLED (137)" : `${jqDom.peak_rss_mb} MB`,
         sub: `SIGKILL in ${jqDom.wall_ms} ms under --memory=14m`,
+        tone: "failure",
       },
     ];
 
     for (const c of cards) {
-      const box = document.createElement("div");
-      box.className = "kpi-card";
-      const lbl = document.createElement("div");
-      lbl.className = "kpi-label";
-      lbl.textContent = c.label;
-      const val = document.createElement("div");
-      val.className = "kpi-value";
-      val.textContent = c.value;
-      const sub = document.createElement("div");
-      sub.className = "kpi-sub";
-      sub.textContent = c.sub;
-      box.appendChild(lbl);
-      box.appendChild(val);
-      box.appendChild(sub);
-      grid.appendChild(box);
+      grid.appendChild(makeKpiCard(c.label, c.value, c.sub, c.tone));
     }
   }
 
@@ -81,29 +133,139 @@
       clear(rssHost);
       const runs = report.runs;
       const w = 780;
-      const rowH = 44;
-      const padL = 260;
-      const padR = 95;
-      const padT = 26;
-      const h = padT + runs.length * rowH + 34;
+      const rowH = 46;
+      const padL = 268;
+      const padR = 116;
+      const padT = 30;
+      const h = padT + runs.length * rowH + 28;
       const maxMb = 16.0;
       const chartW = w - padL - padR;
 
-      const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "bench-svg", role: "img", "aria-label": "Peak RSS comparison chart" });
-      // 14 MB limit threshold line
+      const svg = svgEl("svg", {
+        viewBox: `0 0 ${w} ${h}`,
+        class: "bench-svg",
+        role: "img",
+        "aria-label": "Peak RSS comparison chart",
+      });
+
+      // Subtle vertical reference ticks
+      for (const tick of [0, 4, 8, 12, 16]) {
+        const tx = padL + (tick / maxMb) * chartW;
+        svg.appendChild(
+          svgEl("line", {
+            x1: tx,
+            y1: padT - 6,
+            x2: tx,
+            y2: h - 22,
+            stroke: T.line,
+            "stroke-opacity": 0.35,
+            "stroke-width": 1,
+          }),
+        );
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: tx,
+              y: h - 7,
+              fill: T.dim,
+              "font-size": 10.5,
+              "font-family": MONO,
+              "text-anchor": "middle",
+            },
+            `${tick} MB`,
+          ),
+        );
+      }
+
+      // 14 MB limit threshold line (role: failure)
       const limitX = padL + (14.0 / maxMb) * chartW;
-      svg.appendChild(svgEl("line", { x1: limitX, y1: padT - 12, x2: limitX, y2: h - 22, stroke: "#ff6b81", "stroke-width": 2, "stroke-dasharray": "6 4" }));
-      svg.appendChild(svgEl("text", { x: limitX - 4, y: 14, fill: "#ff6b81", "font-size": 11, "text-anchor": "end", "font-weight": 700 }, "14.0 MB Hard Cap"));
+      svg.appendChild(
+        svgEl("line", {
+          x1: limitX,
+          y1: padT - 12,
+          x2: limitX,
+          y2: h - 22,
+          stroke: T.red,
+          "stroke-width": 1.8,
+          "stroke-dasharray": "5 4",
+        }),
+      );
+      svg.appendChild(
+        svgEl(
+          "text",
+          {
+            x: limitX - 6,
+            y: 14,
+            fill: T.red,
+            "font-size": 11,
+            "font-family": MONO,
+            "text-anchor": "end",
+            "font-weight": 700,
+          },
+          "14.0 MB Hard Cap",
+        ),
+      );
 
       runs.forEach((r, i) => {
         const y = padT + i * rowH;
-        svg.appendChild(svgEl("text", { x: padL - 10, y: y + 20, fill: "#e6e9f2", "font-size": 12, "text-anchor": "end" }, r.label));
+        // Track background
+        svg.appendChild(
+          svgEl("rect", {
+            x: padL,
+            y: y + 7,
+            width: chartW,
+            height: 22,
+            rx: 2,
+            fill: T.paper,
+            stroke: T.line,
+            "stroke-opacity": 0.35,
+            "stroke-width": 1,
+          }),
+        );
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: padL - 12,
+              y: y + 22,
+              fill: T.ink,
+              "font-size": 12,
+              "font-family": SANS,
+              "text-anchor": "end",
+            },
+            r.label,
+          ),
+        );
         const val = Number(r.peak_rss_mb || 0);
         const bw = Math.max(4, (Math.min(maxMb, val) / maxMb) * chartW);
-        const fill = r.oom_killed ? "#ff6b81" : r.engine === "prpl" ? "#38d9a9" : "#82aaff";
-        svg.appendChild(svgEl("rect", { x: padL, y: y + 6, width: bw, height: 22, rx: 4, fill }));
+        const fill = runColor(r);
+        svg.appendChild(
+          svgEl("rect", {
+            x: padL,
+            y: y + 7,
+            width: bw,
+            height: 22,
+            rx: 2,
+            fill,
+            class: `bench-bar bar-d${Math.min(i, 8)}`,
+          }),
+        );
         const lbl = r.oom_killed ? "OOM (exit 137)" : `${val.toFixed(2)} MB`;
-        svg.appendChild(svgEl("text", { x: padL + bw + 8, y: y + 21, fill: r.oom_killed ? "#ff6b81" : "#e6e9f2", "font-size": 12, "font-weight": 600 }, lbl));
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: padL + bw + 8,
+              y: y + 22,
+              fill: r.oom_killed ? T.red : T.ink,
+              "font-size": 11.5,
+              "font-family": MONO,
+              "font-weight": 600,
+            },
+            lbl,
+          ),
+        );
       });
       rssHost.appendChild(svg);
     }
@@ -114,24 +276,109 @@
       clear(tpHost);
       const runs = report.runs;
       const w = 780;
-      const rowH = 44;
-      const padL = 260;
-      const padR = 110;
+      const rowH = 46;
+      const padL = 268;
+      const padR = 116;
       const padT = 20;
-      const h = padT + runs.length * rowH + 24;
+      const h = padT + runs.length * rowH + 28;
       const maxTp = Math.max(...runs.map((r) => Number(r.throughput_mb_s || 0)), 400);
       const chartW = w - padL - padR;
 
-      const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "bench-svg", role: "img", "aria-label": "Throughput MB/s comparison chart" });
+      const svg = svgEl("svg", {
+        viewBox: `0 0 ${w} ${h}`,
+        class: "bench-svg",
+        role: "img",
+        "aria-label": "Throughput MB/s comparison chart",
+      });
+
+      const step = Math.ceil(maxTp / 4 / 50) * 50;
+      for (let tick = 0; tick <= maxTp; tick += step) {
+        const tx = padL + (tick / maxTp) * chartW;
+        svg.appendChild(
+          svgEl("line", {
+            x1: tx,
+            y1: padT,
+            x2: tx,
+            y2: h - 22,
+            stroke: T.line,
+            "stroke-opacity": 0.35,
+            "stroke-width": 1,
+          }),
+        );
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: tx,
+              y: h - 7,
+              fill: T.dim,
+              "font-size": 10.5,
+              "font-family": MONO,
+              "text-anchor": "middle",
+            },
+            `${tick}`,
+          ),
+        );
+      }
+
       runs.forEach((r, i) => {
         const y = padT + i * rowH;
-        svg.appendChild(svgEl("text", { x: padL - 10, y: y + 20, fill: "#e6e9f2", "font-size": 12, "text-anchor": "end" }, r.label));
+        svg.appendChild(
+          svgEl("rect", {
+            x: padL,
+            y: y + 7,
+            width: chartW,
+            height: 22,
+            rx: 2,
+            fill: T.paper,
+            stroke: T.line,
+            "stroke-opacity": 0.35,
+            "stroke-width": 1,
+          }),
+        );
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: padL - 12,
+              y: y + 22,
+              fill: T.ink,
+              "font-size": 12,
+              "font-family": SANS,
+              "text-anchor": "end",
+            },
+            r.label,
+          ),
+        );
         const tp = Number(r.throughput_mb_s || 0);
         const bw = Math.max(4, (tp / maxTp) * chartW);
-        const fill = r.oom_killed ? "#ff6b81" : r.engine === "prpl" ? "#c792ea" : "#82aaff";
-        svg.appendChild(svgEl("rect", { x: padL, y: y + 6, width: bw, height: 22, rx: 4, fill }));
+        const fill = runColor(r);
+        svg.appendChild(
+          svgEl("rect", {
+            x: padL,
+            y: y + 7,
+            width: bw,
+            height: 22,
+            rx: 2,
+            fill,
+            class: `bench-bar bar-d${Math.min(i, 8)}`,
+          }),
+        );
         const lbl = r.oom_killed ? "0 MB/s (OOM)" : `${tp.toFixed(1)} MB/s`;
-        svg.appendChild(svgEl("text", { x: padL + bw + 8, y: y + 21, fill: "#e6e9f2", "font-size": 12, "font-weight": 600 }, lbl));
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: padL + bw + 8,
+              y: y + 22,
+              fill: r.oom_killed ? T.red : T.ink,
+              "font-size": 11.5,
+              "font-family": MONO,
+              "font-weight": 600,
+            },
+            lbl,
+          ),
+        );
       });
       tpHost.appendChild(svg);
     }
@@ -155,10 +402,10 @@
     slider.value = String(count - 1);
 
     const w = 780;
-    const h = 230;
-    const padL = 58;
+    const h = 248;
+    const padL = 62;
     const padR = 24;
-    const padT = 22;
+    const padT = 30;
     const padB = 34;
     const cw = w - padL - padR;
     const ch = h - padT - padB;
@@ -169,17 +416,86 @@
     const yOf = (rssMb) => padT + ch - (rssMb / maxRss) * ch;
 
     clear(host);
-    const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "bench-svg", role: "img", "aria-label": "Memory watermark timeline from 0 to 1024 MB" });
+    const svg = svgEl("svg", {
+      viewBox: `0 0 ${w} ${h}`,
+      class: "bench-svg",
+      role: "img",
+      "aria-label": "Memory watermark timeline from 0 to 1024 MB",
+    });
+
+    // Dark canvas frame
+    svg.appendChild(
+      svgEl("rect", {
+        x: padL,
+        y: padT,
+        width: cw,
+        height: ch,
+        fill: T.paper,
+        stroke: T.line,
+        "stroke-opacity": 0.5,
+      }),
+    );
+
+    // Legend
+    svg.appendChild(svgEl("rect", { x: padL, y: 10, width: 14, height: 3, fill: SERIES[0] }));
+    svg.appendChild(
+      svgEl("text", { x: padL + 20, y: 15, fill: T.ink, "font-size": 11, "font-family": MONO }, "Local PRPL (1-node)"),
+    );
+    svg.appendChild(svgEl("rect", { x: padL + 184, y: 10, width: 14, height: 3, fill: SERIES[2] }));
+    svg.appendChild(
+      svgEl("text", { x: padL + 204, y: 15, fill: T.ink, "font-size": 11, "font-family": MONO }, "Distributed PRPL (2-node @stage)"),
+    );
+    svg.appendChild(svgEl("rect", { x: padL + 450, y: 10, width: 14, height: 3, fill: T.red }));
+    svg.appendChild(
+      svgEl("text", { x: padL + 470, y: 15, fill: T.red, "font-size": 11, "font-family": MONO }, "14.0 MB Cap"),
+    );
 
     // Grid & axes
     for (const tick of [0, 4, 8, 12, 14]) {
       const y = yOf(tick);
-      svg.appendChild(svgEl("line", { x1: padL, y1: y, x2: w - padR, y2: y, stroke: tick === 14 ? "#ff6b81" : "#2a2f45", "stroke-dasharray": tick === 14 ? "6 4" : "2 4" }));
-      svg.appendChild(svgEl("text", { x: padL - 8, y: y + 4, fill: tick === 14 ? "#ff6b81" : "#9aa3bd", "font-size": 11, "text-anchor": "end" }, `${tick} MB`));
+      svg.appendChild(
+        svgEl("line", {
+          x1: padL,
+          y1: y,
+          x2: w - padR,
+          y2: y,
+          stroke: tick === 14 ? T.red : T.line,
+          "stroke-opacity": tick === 14 ? 0.95 : 0.4,
+          "stroke-width": tick === 14 ? 1.6 : 1,
+          "stroke-dasharray": tick === 14 ? "6 4" : "2 4",
+        }),
+      );
+      svg.appendChild(
+        svgEl(
+          "text",
+          {
+            x: padL - 8,
+            y: y + 4,
+            fill: tick === 14 ? T.red : T.dim,
+            "font-size": 10.5,
+            "font-family": MONO,
+            "text-anchor": "end",
+          },
+          `${tick} MB`,
+        ),
+      );
     }
     for (const mbTick of [0, 256, 512, 768, 1024]) {
       const x = xOf(mbTick);
-      svg.appendChild(svgEl("text", { x, y: h - 10, fill: "#9aa3bd", "font-size": 11, "text-anchor": "middle" }, `${mbTick} MB`));
+      svg.appendChild(
+        svgEl(
+          "text",
+          {
+            x,
+            y: h - 10,
+            fill: T.dim,
+            "font-size": 10.5,
+            "font-family": MONO,
+            "text-anchor": "middle",
+          },
+          `${mbTick} MB`,
+        ),
+      );
     }
 
     const toPoints = (pts) =>
@@ -191,18 +507,31 @@
         .join(" ");
 
     if (ptsLocal.length) {
-      svg.appendChild(svgEl("polyline", { points: toPoints(ptsLocal), fill: "none", stroke: "#38d9a9", "stroke-width": 2.6 }));
+      svg.appendChild(
+        svgEl("polyline", {
+          points: toPoints(ptsLocal),
+          fill: "none",
+          stroke: SERIES[0],
+          "stroke-width": 2.4,
+        }),
+      );
     }
     if (ptsDist.length) {
-      svg.appendChild(svgEl("polyline", { points: toPoints(ptsDist), fill: "none", stroke: "#c792ea", "stroke-width": 2.4, "stroke-dasharray": "5 3" }));
+      svg.appendChild(
+        svgEl("polyline", {
+          points: toPoints(ptsDist),
+          fill: "none",
+          stroke: SERIES[2],
+          "stroke-width": 2.2,
+          "stroke-dasharray": "5 3",
+        }),
+      );
     }
 
-    const cursorLine = svgEl("line", { x1: padL, y1: padT, x2: padL, y2: padT + ch, stroke: "#ffcb6b", "stroke-width": 1.8 });
-    const dotLocal = svgEl("circle", { cx: padL, cy: yOf(1), r: 5, fill: "#38d9a9" });
-    const dotDist = svgEl("circle", { cx: padL, cy: yOf(1), r: 5, fill: "#c792ea" });
-    svg.appendChild(cursorLine);
-    svg.appendChild(dotLocal);
-    svg.appendChild(dotDist);
+    const cursorLine = svgEl("line", { x1: padL, y1: padT, x2: padL, y2: padT + ch, stroke: T.blue, "stroke-width": 1.6 });
+    const dotLocal = svgEl("circle", { cx: padL, cy: yOf(1), r: 5, fill: SERIES[0], stroke: T.bg, "stroke-width": 1.5 });
+    const dotDist = svgEl("circle", { cx: padL, cy: yOf(1), r: 5, fill: SERIES[2], stroke: T.bg, "stroke-width": 1.5 });
+    svg.append(cursorLine, dotLocal, dotDist);
     host.appendChild(svg);
 
     function updateScrub(idx) {
@@ -220,7 +549,7 @@
       dotDist.setAttribute("cx", cx.toFixed(1));
       dotDist.setAttribute("cy", yOf(distMb).toFixed(1));
       hud.textContent =
-        `Processed: ${mb} / 1,024 MB | PRPL Local RSS: ${localMb.toFixed(2)} MB | PRPL 2-Container RSS: ${distMb.toFixed(2)} MB | Matches: ${Number(pl.matches_so_far || 0).toLocaleString()} | Headroom below 14 MB cap: ${(14.0 - Math.max(localMb, distMb)).toFixed(2)} MB`;
+        `Processed: ${mb} / 1,024 MB | Local RSS: ${localMb.toFixed(2)} MB | 2-Node RSS: ${distMb.toFixed(2)} MB | Matches: ${Number(pl.matches_so_far || 0).toLocaleString()} | Headroom: ${(14.0 - Math.max(localMb, distMb)).toFixed(2)} MB`;
     }
 
     slider.addEventListener("input", () => updateScrub(slider.value));
@@ -266,37 +595,98 @@
 
     if (metaHost) {
       metaHost.textContent =
-        `Unified W3C trace_id: ${trace.unified_trace_id} | Transport: ${trace.transport.toUpperCase()} | Chunk size: ${(trace.chunk_bytes / 1024).toFixed(0)} KiB | Total captured spans: ${(trace.total_coord_spans + trace.total_worker_spans).toLocaleString()} (${trace.total_coord_spans} coord + ${trace.total_worker_spans} worker)`;
+        `Unified W3C trace_id: ${trace.unified_trace_id} | Transport: ${trace.transport.toUpperCase()} | Chunk: ${(trace.chunk_bytes / 1024).toFixed(0)} KiB | Spans: ${(trace.total_coord_spans + trace.total_worker_spans).toLocaleString()} (${trace.total_coord_spans} coord + ${trace.total_worker_spans} worker)`;
     }
 
-    // Animated 2-Container Execution Topology SVG
+    // Animated 2-Container @stage Execution Topology SVG
     if (topoHost) {
       clear(topoHost);
-      const svg = svgEl("svg", { viewBox: "0 0 780 150", class: "bench-svg", role: "img", "aria-label": "2-container PRPL execution topology" });
-      // Coordinator box
-      svg.appendChild(svgEl("rect", { x: 24, y: 24, width: 250, height: 102, rx: 10, fill: "#1c2030", stroke: "#c792ea", "stroke-width": 2 }));
-      svg.appendChild(svgEl("text", { x: 40, y: 50, fill: "#e4c8ff", "font-size": 14, "font-weight": 700 }, `Container 1: ${trace.coord_node}`));
-      svg.appendChild(svgEl("text", { x: 40, y: 74, fill: "#9aa3bd", "font-size": 12 }, "Streams 256 KiB chunks + merges"));
-      svg.appendChild(svgEl("text", { x: 40, y: 96, fill: "#38d9a9", "font-size": 12, "font-weight": 600 }, `Peak RSS: ${dist.coord_peak_rss_mb.toFixed(2)} MB / 14 MB cap`));
-      svg.appendChild(svgEl("text", { x: 40, y: 114, fill: "#89ddff", "font-size": 11 }, `${trace.total_coord_spans} OTel spans`));
+      const svg = svgEl("svg", {
+        viewBox: "0 0 780 162",
+        class: "bench-svg",
+        role: "img",
+        "aria-label": "2-container PRPL execution topology",
+      });
 
-      // Link arrows
-      svg.appendChild(svgEl("line", { x1: 274, y1: 62, x2: 506, y2: 62, stroke: "#89ddff", "stroke-width": 2.2 }));
-      svg.appendChild(svgEl("line", { x1: 506, y1: 92, x2: 274, y2: 92, stroke: "#38d9a9", "stroke-width": 2.2 }));
-      svg.appendChild(svgEl("text", { x: 390, y: 52, fill: "#89ddff", "font-size": 11, "text-anchor": "middle" }, "W3C traceparent + 256 KiB chunk →"));
-      svg.appendChild(svgEl("text", { x: 390, y: 110, fill: "#38d9a9", "font-size": 11, "text-anchor": "middle" }, "← partial counts + OTLP spans"));
+      // Dark architectural canvas frame
+      svg.appendChild(
+        svgEl("rect", { x: 2, y: 2, width: 776, height: 158, rx: 4, fill: T.paper, stroke: T.line, "stroke-opacity": 0.45 }),
+      );
 
-      const pkt = svgEl("circle", { cx: 290, cy: 62, r: 5, fill: "#ffcb6b" });
-      const anim = svgEl("animate", { attributeName: "cx", values: "284;496;284", dur: "2.4s", repeatCount: "indefinite" });
-      pkt.appendChild(anim);
-      svg.appendChild(pkt);
+      // Coordinator box (role: focus -> accent)
+      svg.appendChild(
+        svgEl("rect", { x: 24, y: 24, width: 248, height: 112, rx: 4, fill: T.panel, stroke: T.accent, "stroke-width": 1.6 }),
+      );
+      svg.appendChild(svgEl("rect", { x: 24, y: 24, width: 248, height: 4, fill: T.accent }));
+      svg.appendChild(
+        svgEl("text", { x: 40, y: 50, fill: T.accent, "font-size": 11, "font-family": MONO, "font-weight": 700 }, "NODE 1 · COORDINATOR"),
+      );
+      svg.appendChild(
+        svgEl("text", { x: 40, y: 70, fill: T.ink, "font-size": 13.5, "font-family": SANS, "font-weight": 700 }, trace.coord_node),
+      );
+      svg.appendChild(
+        svgEl("text", { x: 40, y: 90, fill: T.muted, "font-size": 11.5, "font-family": SANS }, "Streams 256 KiB chunks + merges"),
+      );
+      svg.appendChild(
+        svgEl("text", { x: 40, y: 110, fill: T.sage, "font-size": 11.5, "font-family": MONO, "font-weight": 600 }, `Peak RSS: ${dist.coord_peak_rss_mb.toFixed(2)} MB / 14 MB`),
+      );
+      svg.appendChild(
+        svgEl("text", { x: 40, y: 126, fill: T.blue, "font-size": 11, "font-family": MONO }, `${trace.total_coord_spans} OTel spans`),
+      );
 
-      // Worker box
-      svg.appendChild(svgEl("rect", { x: 506, y: 24, width: 250, height: 102, rx: 10, fill: "#1c2030", stroke: "#38d9a9", "stroke-width": 2 }));
-      svg.appendChild(svgEl("text", { x: 522, y: 50, fill: "#38d9a9", "font-size": 14, "font-weight": 700 }, `Container 2: ${trace.worker_node}`));
-      svg.appendChild(svgEl("text", { x: 522, y: 74, fill: "#9aa3bd", "font-size": 12 }, "@stage(\"scan\") zero-GC arena worker"));
-      svg.appendChild(svgEl("text", { x: 522, y: 96, fill: "#38d9a9", "font-size": 12, "font-weight": 600 }, `Peak RSS: ${dist.worker_peak_rss_mb.toFixed(2)} MB / 14 MB cap`));
-      svg.appendChild(svgEl("text", { x: 522, y: 114, fill: "#89ddff", "font-size": 11 }, `${trace.total_worker_spans} OTel spans`));
+      // TCP Link tracks (outbound + return)
+      svg.appendChild(
+        svgEl("line", { x1: 272, y1: 64, x2: 508, y2: 64, stroke: T.accent, "stroke-width": 1.8, "stroke-dasharray": "6 4", class: "topo-flow-fwd" }),
+      );
+      svg.appendChild(
+        svgEl("line", { x1: 508, y1: 102, x2: 272, y2: 102, stroke: T.sage, "stroke-width": 1.8, "stroke-dasharray": "6 4", class: "topo-flow-rev" }),
+      );
+      // Arrowheads
+      svg.appendChild(svgEl("polygon", { points: "508,64 498,59 498,69", fill: T.accent }));
+      svg.appendChild(svgEl("polygon", { points: "272,102 282,97 282,107", fill: T.sage }));
+
+      svg.appendChild(
+        svgEl("text", { x: 390, y: 51, fill: T.accent, "font-size": 10.5, "font-family": MONO, "text-anchor": "middle" }, "W3C traceparent + 256 KiB chunk →"),
+      );
+      svg.appendChild(
+        svgEl("text", { x: 390, y: 121, fill: T.sage, "font-size": 10.5, "font-family": MONO, "text-anchor": "middle" }, "← partial counts + OTLP spans"),
+      );
+
+      // Animated outbound chunk packet + pulse halo (Coordinator -> Worker)
+      const pulseHalo = svgEl("circle", { cx: 282, cy: 64, r: 9, fill: T.accent, "fill-opacity": 0.25, class: "topo-packet" });
+      pulseHalo.appendChild(svgEl("animate", { attributeName: "cx", values: "282;498", dur: "1.8s", repeatCount: "indefinite" }));
+      pulseHalo.appendChild(svgEl("animate", { attributeName: "r", values: "6;11;6", dur: "1.8s", repeatCount: "indefinite" }));
+      svg.appendChild(pulseHalo);
+
+      const pktOut = svgEl("circle", { cx: 282, cy: 64, r: 4.5, fill: T.accent, class: "topo-packet" });
+      pktOut.appendChild(svgEl("animate", { attributeName: "cx", values: "282;498", dur: "1.8s", repeatCount: "indefinite" }));
+      svg.appendChild(pktOut);
+
+      // Animated return OTLP span packet (Worker -> Coordinator)
+      const pktBack = svgEl("circle", { cx: 498, cy: 102, r: 4.5, fill: T.sage, class: "topo-packet" });
+      pktBack.appendChild(svgEl("animate", { attributeName: "cx", values: "498;282", dur: "1.8s", begin: "0.9s", repeatCount: "indefinite" }));
+      svg.appendChild(pktBack);
+
+      // Worker box (role: growth -> sage)
+      svg.appendChild(
+        svgEl("rect", { x: 508, y: 24, width: 248, height: 112, rx: 4, fill: T.panel, stroke: T.sage, "stroke-width": 1.6 }),
+      );
+      svg.appendChild(svgEl("rect", { x: 508, y: 24, width: 248, height: 4, fill: T.sage }));
+      svg.appendChild(
+        svgEl("text", { x: 524, y: 50, fill: T.sage, "font-size": 11, "font-family": MONO, "font-weight": 700 }, "NODE 2 · @STAGE WORKER"),
+      );
+      svg.appendChild(
+        svgEl("text", { x: 524, y: 70, fill: T.ink, "font-size": 13.5, "font-family": SANS, "font-weight": 700 }, trace.worker_node),
+      );
+      svg.appendChild(
+        svgEl("text", { x: 524, y: 90, fill: T.muted, "font-size": 11.5, "font-family": SANS }, '@stage("scan") zero-GC arena worker'),
+      );
+      svg.appendChild(
+        svgEl("text", { x: 524, y: 110, fill: T.sage, "font-size": 11.5, "font-family": MONO, "font-weight": 600 }, `Peak RSS: ${dist.worker_peak_rss_mb.toFixed(2)} MB / 14 MB`),
+      );
+      svg.appendChild(
+        svgEl("text", { x: 524, y: 126, fill: T.blue, "font-size": 11, "font-family": MONO }, `${trace.total_worker_spans} OTel spans`),
+      );
 
       topoHost.appendChild(svg);
     }
@@ -317,8 +707,7 @@
       h4.textContent = `Span Inspector: ${span.name} (${span.node_id})`;
       const pre = document.createElement("pre");
       pre.textContent = JSON.stringify(span, null, 2);
-      detailHost.appendChild(h4);
-      detailHost.appendChild(pre);
+      detailHost.append(h4, pre);
     }
 
     spans.forEach((s, idx) => {
@@ -354,11 +743,7 @@
       rss.className = "wf-rss";
       rss.textContent = fmtMb((s.attributes && s.attributes.rss_peak_bytes) || 0);
 
-      btn.appendChild(badge);
-      btn.appendChild(label);
-      btn.appendChild(track);
-      btn.appendChild(dur);
-      btn.appendChild(rss);
+      btn.append(badge, label, track, dur, rss);
 
       btn.addEventListener("click", () => {
         wfHost.querySelectorAll(".wf-row.selected").forEach((el) => el.classList.remove("selected"));
@@ -383,6 +768,7 @@
     clear(kpiHost);
     const w1 = grep.workloads.find((w) => w.id === "W1");
     const w2 = grep.workloads.find((w) => w.id === "W2");
+    const w3 = grep.workloads.find((w) => w.id === "W3");
     const w5 = grep.workloads.find((w) => w.id === "W5");
     const sz = grep.binary_size_bytes;
     const ct = grep.compile_time_ms;
@@ -393,54 +779,117 @@
         label: "Static Binary Size",
         value: `${(sz.prpl_grep / 1024).toFixed(1)} KiB`,
         sub: `${sz.prpl_vs_rg_ratio}x smaller than ripgrep (${(sz.ripgrep / (1024 * 1024)).toFixed(2)} MB)`,
+        tone: "focus",
       },
       {
         label: "Compile Speed (Cold / CAS)",
         value: `${ct.prpl_cold_ms} ms / ${ct.prpl_warm_cas_ms} ms`,
         sub: `${(ct.rg_reference_rust_release_ms / Math.max(1, ct.prpl_cold_ms)).toFixed(1)}x faster cold than Rust release build`,
+        tone: "signal",
       },
       {
         label: "W1 & W2 SIMD Throughput",
         value: `${w1.prpl_mb_s.toFixed(0)} MB/s`,
         sub: `Peak RSS ${w1.prpl_rss_mb} MB vs ripgrep ${w1.rg_rss_mb} MB (${(w1.rg_rss_mb / Math.max(0.01, w1.prpl_rss_mb)).toFixed(0)}x less RAM)`,
+        tone: "growth",
       },
       {
         label: "W5 ReDoS (a+)+b Safety",
         value: `${w5.prpl_ms} ms`,
         sub: `Linear Thompson NFA vs Python re ${w5.python_re_ms.toFixed(0)} ms (${(w5.python_re_ms / Math.max(0.01, w5.prpl_ms)).toFixed(0)}x faster)`,
+        tone: "focus",
       },
     ];
     for (const c of cards) {
-      const box = document.createElement("div");
-      box.className = "kpi-card";
-      box.innerHTML = `<div class="kpi-label"></div><div class="kpi-value"></div><div class="kpi-sub"></div>`;
-      box.children[0].textContent = c.label;
-      box.children[1].textContent = c.value;
-      box.children[2].textContent = c.sub;
-      kpiHost.appendChild(box);
+      kpiHost.appendChild(makeKpiCard(c.label, c.value, c.sub, c.tone));
     }
 
     if (chartHost) {
       clear(chartHost);
+      // Series order: accent (prpl-grep), ink (ripgrep), clay (GNU grep)
       const rows = [
-        { label: "W1 Literal: prpl-grep", val: w1.prpl_mb_s, sub: `${w1.prpl_mb_s.toFixed(0)} MB/s (${w1.prpl_rss_mb} MB RSS)`, fill: "#38d9a9" },
-        { label: "W1 Literal: ripgrep 14.1", val: w1.rg_mb_s, sub: `${w1.rg_mb_s.toFixed(0)} MB/s (${w1.rg_rss_mb} MB RSS)`, fill: "#82aaff" },
-        { label: "W1 Literal: GNU grep", val: w1.grep_mb_s, sub: `${w1.grep_mb_s.toFixed(0)} MB/s (${w1.grep_rss_mb} MB RSS)`, fill: "#697098" },
-        { label: "W2 -i Fold: prpl-grep", val: w2.prpl_mb_s, sub: `${w2.prpl_mb_s.toFixed(0)} MB/s (${w2.prpl_rss_mb} MB RSS)`, fill: "#38d9a9" },
-        { label: "W2 -i Fold: ripgrep 14.1", val: w2.rg_mb_s, sub: `${w2.rg_mb_s.toFixed(0)} MB/s (${w2.rg_rss_mb} MB RSS)`, fill: "#82aaff" },
-        { label: "W2 -i Fold: GNU grep", val: w2.grep_mb_s, sub: `${w2.grep_mb_s.toFixed(0)} MB/s (${w2.grep_rss_mb} MB RSS)`, fill: "#697098" },
+        { label: "W1 Literal: prpl-grep", val: w1.prpl_mb_s, sub: `${w1.prpl_mb_s.toFixed(0)} MB/s (${w1.prpl_rss_mb} MB RSS)`, fill: SERIES[0] },
+        { label: "W1 Literal: ripgrep 14.1", val: w1.rg_mb_s, sub: `${w1.rg_mb_s.toFixed(0)} MB/s (${w1.rg_rss_mb} MB RSS)`, fill: SERIES[1] },
+        { label: "W1 Literal: GNU grep", val: w1.grep_mb_s, sub: `${w1.grep_mb_s.toFixed(0)} MB/s (${w1.grep_rss_mb} MB RSS)`, fill: SERIES[3] },
+        { label: "W2 -i Fold: prpl-grep", val: w2.prpl_mb_s, sub: `${w2.prpl_mb_s.toFixed(0)} MB/s (${w2.prpl_rss_mb} MB RSS)`, fill: SERIES[0] },
+        { label: "W2 -i Fold: ripgrep 14.1", val: w2.rg_mb_s, sub: `${w2.rg_mb_s.toFixed(0)} MB/s (${w2.rg_rss_mb} MB RSS)`, fill: SERIES[1] },
+        { label: "W2 -i Fold: GNU grep", val: w2.grep_mb_s, sub: `${w2.grep_mb_s.toFixed(0)} MB/s (${w2.grep_rss_mb} MB RSS)`, fill: SERIES[3] },
       ];
-      const w = 780, rowH = 38, padL = 220, padR = 200, padT = 18;
+      if (w3) {
+        rows.push(
+          { label: "W3 Regex Alt: prpl-grep", val: w3.prpl_mb_s, sub: `${w3.prpl_mb_s.toFixed(0)} MB/s (${w3.prpl_rss_mb} MB RSS)`, fill: SERIES[0] },
+          { label: "W3 Regex Alt: ripgrep 14.1", val: w3.rg_mb_s, sub: `${w3.rg_mb_s.toFixed(0)} MB/s (${w3.rg_rss_mb} MB RSS · rg wins)`, fill: SERIES[1] },
+          { label: "W3 Regex Alt: GNU grep", val: w3.grep_mb_s, sub: `${w3.grep_mb_s.toFixed(0)} MB/s (${w3.grep_rss_mb} MB RSS)`, fill: SERIES[3] },
+        );
+      }
+      const w = 780;
+      const rowH = 36;
+      const padL = 216;
+      const padR = 230;
+      const padT = 16;
       const h = padT + rows.length * rowH + 16;
       const maxVal = Math.max(...rows.map((r) => r.val), 1000);
       const chartW = w - padL - padR;
-      const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "bench-svg", role: "img", "aria-label": "prpl-grep vs ripgrep throughput chart" });
+      const svg = svgEl("svg", {
+        viewBox: `0 0 ${w} ${h}`,
+        class: "bench-svg",
+        role: "img",
+        "aria-label": "prpl-grep vs ripgrep throughput chart",
+      });
       rows.forEach((r, i) => {
         const y = padT + i * rowH;
-        svg.appendChild(svgEl("text", { x: padL - 10, y: y + 18, fill: "#e6e9f2", "font-size": 12, "text-anchor": "end" }, r.label));
+        svg.appendChild(
+          svgEl("rect", {
+            x: padL,
+            y: y + 4,
+            width: chartW,
+            height: 20,
+            rx: 2,
+            fill: T.paper,
+            stroke: T.line,
+            "stroke-opacity": 0.3,
+          }),
+        );
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: padL - 10,
+              y: y + 18,
+              fill: T.ink,
+              "font-size": 11.5,
+              "font-family": SANS,
+              "text-anchor": "end",
+            },
+            r.label,
+          ),
+        );
         const bw = Math.max(4, (r.val / maxVal) * chartW);
-        svg.appendChild(svgEl("rect", { x: padL, y: y + 4, width: bw, height: 20, rx: 4, fill: r.fill }));
-        svg.appendChild(svgEl("text", { x: padL + bw + 8, y: y + 18, fill: "#e6e9f2", "font-size": 11.5, "font-weight": 600 }, r.sub));
+        svg.appendChild(
+          svgEl("rect", {
+            x: padL,
+            y: y + 4,
+            width: bw,
+            height: 20,
+            rx: 2,
+            fill: r.fill,
+            class: `bench-bar bar-d${Math.min(i, 8)}`,
+          }),
+        );
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: padL + bw + 8,
+              y: y + 18,
+              fill: T.ink,
+              "font-size": 11,
+              "font-family": MONO,
+              "font-weight": 600,
+            },
+            r.sub,
+          ),
+        );
       });
       chartHost.appendChild(svg);
     }
@@ -448,27 +897,84 @@
     if (sizeHost) {
       clear(sizeHost);
       const rows = [
-        { label: "prpl-grep (static musl)", kb: sz.prpl_grep / 1024, fill: "#38d9a9" },
-        { label: "GNU grep 3.11", kb: sz.gnu_grep / 1024, fill: "#c792ea" },
-        { label: "ripgrep 14.1.0", kb: sz.ripgrep / 1024, fill: "#82aaff" },
+        { label: "prpl-grep (static musl)", kb: sz.prpl_grep / 1024, fill: SERIES[0] },
+        { label: "GNU grep 3.11", kb: sz.gnu_grep / 1024, fill: SERIES[2] },
+        { label: "ripgrep 14.1.0", kb: sz.ripgrep / 1024, fill: SERIES[1] },
       ];
-      const w = 780, rowH = 40, padL = 220, padR = 140, padT = 16;
+      const w = 780;
+      const rowH = 42;
+      const padL = 220;
+      const padR = 140;
+      const padT = 16;
       const h = padT + rows.length * rowH + 16;
       const maxKb = Math.max(...rows.map((r) => r.kb), 100);
       const chartW = w - padL - padR;
-      const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, class: "bench-svg", role: "img", "aria-label": "Binary size comparison chart" });
+      const svg = svgEl("svg", {
+        viewBox: `0 0 ${w} ${h}`,
+        class: "bench-svg",
+        role: "img",
+        "aria-label": "Binary size comparison chart",
+      });
       rows.forEach((r, i) => {
         const y = padT + i * rowH;
-        svg.appendChild(svgEl("text", { x: padL - 10, y: y + 19, fill: "#e6e9f2", "font-size": 12, "text-anchor": "end" }, r.label));
+        svg.appendChild(
+          svgEl("rect", {
+            x: padL,
+            y: y + 5,
+            width: chartW,
+            height: 22,
+            rx: 2,
+            fill: T.paper,
+            stroke: T.line,
+            "stroke-opacity": 0.3,
+          }),
+        );
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: padL - 10,
+              y: y + 20,
+              fill: T.ink,
+              "font-size": 12,
+              "font-family": SANS,
+              "text-anchor": "end",
+            },
+            r.label,
+          ),
+        );
         const bw = Math.max(6, (r.kb / maxKb) * chartW);
-        svg.appendChild(svgEl("rect", { x: padL, y: y + 5, width: bw, height: 20, rx: 4, fill: r.fill }));
+        svg.appendChild(
+          svgEl("rect", {
+            x: padL,
+            y: y + 5,
+            width: bw,
+            height: 22,
+            rx: 2,
+            fill: r.fill,
+            class: `bench-bar bar-d${Math.min(i, 8)}`,
+          }),
+        );
         const lbl = r.kb >= 1024 ? `${(r.kb / 1024).toFixed(2)} MB` : `${r.kb.toFixed(1)} KiB`;
-        svg.appendChild(svgEl("text", { x: padL + bw + 8, y: y + 19, fill: "#e6e9f2", "font-size": 12, "font-weight": 600 }, lbl));
+        svg.appendChild(
+          svgEl(
+            "text",
+            {
+              x: padL + bw + 8,
+              y: y + 20,
+              fill: T.ink,
+              "font-size": 11.5,
+              "font-family": MONO,
+              "font-weight": 600,
+            },
+            lbl,
+          ),
+        );
       });
       sizeHost.appendChild(svg);
     }
 
-    const spans = (dist.otel_spans && dist.otel_spans.length) ? dist.otel_spans : (grep.otel_spans || []);
+    const spans = dist.otel_spans && dist.otel_spans.length ? dist.otel_spans : grep.otel_spans || [];
     if (metaHost && spans.length) {
       metaHost.textContent =
         `Distributed @stage("grep") TCP | Unified trace_id: ${spans[0].trace_id} | Parity: ${dist.parity_ok ? "EXACT" : "CHECK"} | Elapsed: ${dist.elapsed_ms || 0} ms | Spans: ${dist.spans_count || spans.length}`;
@@ -484,8 +990,7 @@
         h4.textContent = `prpl-grep Span: ${sp.name} (${sp.node_id})`;
         const pre = document.createElement("pre");
         pre.textContent = JSON.stringify(sp, null, 2);
-        detailHost.appendChild(h4);
-        detailHost.appendChild(pre);
+        detailHost.append(h4, pre);
       }
       spans.forEach((s, idx) => {
         const btn = document.createElement("button");

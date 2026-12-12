@@ -186,6 +186,13 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         targets: TargetSupport::ALL,
         taint: TaintRole::Neutral,
     },
+    StdModuleSpec {
+        path: "std/log",
+        effectful: true,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
 ];
 
 /// Look up a `std/*` module specification by path.

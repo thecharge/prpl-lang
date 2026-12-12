@@ -1,0 +1,7 @@
+[package]
+name = "pattern_23_visitor"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Visitor pattern applying independent word-count and HTML visitors over document nodes."

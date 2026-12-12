@@ -1,0 +1,60 @@
+// GoF Pattern 21: Strategy (Behavioral)
+// Injects interchangeable shipping rate policies as pure first-class functions.
+
+type Parcel = {
+    weight_kg: int,
+    distance_km: int,
+    fragile: bool,
+}
+
+fn fragile_fee(p: Parcel): int {
+    if p.fragile {
+        return 600
+    }
+    return 0
+}
+
+fn standard_rate(p: Parcel): int {
+    return 400 + p.weight_kg * 50 + p.distance_km * 3 + fragile_fee(p)
+}
+
+fn express_rate(p: Parcel): int {
+    return 1200 + p.weight_kg * 90 + p.distance_km * 8 + fragile_fee(p)
+}
+
+fn bulk_freight_rate(p: Parcel): int {
+    let base = p.weight_kg * 25 + p.distance_km * 2
+    if p.weight_kg >= 50 {
+        return base - div(base, 5) + fragile_fee(p)
+    }
+    return base + fragile_fee(p)
+}
+
+fn quote_shipping(p: Parcel, strategy: fn(Parcel): int): int {
+    if p.weight_kg <= 0 || p.distance_km <= 0 {
+        return 0
+    }
+    return strategy(p)
+}
+
+fn main() {
+    let box: Parcel = { weight_kg: 12, distance_km: 300, fragile: true }
+    let std_q = quote_shipping(box, standard_rate)
+    let exp_q = quote_shipping(box, express_rate)
+    let promo_q = quote_shipping(box, (p) => p.distance_km * 2)
+    print("strategy: standard={std_q}c express={exp_q}c promo={promo_q}c")
+}
+
+test "swapping rate strategies computes distinct quotes for identical parcel" {
+    let p: Parcel = { weight_kg: 10, distance_km: 100, fragile: false }
+    assert(quote_shipping(p, standard_rate) == 1200, "standard formula")
+    assert(quote_shipping(p, express_rate) == 2900, "express formula")
+    assert(quote_shipping(p, (x) => x.weight_kg * 10) == 100, "inline lambda strategy")
+}
+
+test "strategy handles bulk discount threshold and zero-weight edge cases" {
+    let heavy: Parcel = { weight_kg: 60, distance_km: 100, fragile: true }
+    let zero: Parcel = { weight_kg: 0, distance_km: 100, fragile: false }
+    assert(quote_shipping(heavy, bulk_freight_rate) == 1960, "20% bulk discount plus fragile fee")
+    assert(quote_shipping(zero, standard_rate) == 0, "zero weight parcel returns 0")
+}

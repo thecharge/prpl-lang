@@ -541,6 +541,7 @@ fn assert_pattern_and_negative_verify_edges(pir: &PirModule) {
         items: vec![prpl_pir::PirIndexItem::Slice {
             start: Some(Box::new(bad_field.clone())),
             end: None,
+            step: None,
             inclusive: false,
         }],
         ty: Ty::Unknown,

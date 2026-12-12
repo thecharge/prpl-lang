@@ -1,0 +1,54 @@
+// GoF Pattern 09: Decorator (Structural)
+// Layers behavior using both compile-time PRPL `@decorator` macros and composable wrapper functions.
+
+@decorator
+fn add_tax_10(f: fn(int): int): fn(int): int {
+    return (x) => {
+        let base = f(x)
+        return base + div(base, 10)
+    }
+}
+
+@decorator
+fn add_handling_fee(f: fn(int): int): fn(int): int {
+    return (x) => f(x) + 250
+}
+
+@add_handling_fee
+@add_tax_10
+fn checkout_total(subtotal_cents: int): int {
+    return subtotal_cents
+}
+
+fn with_prefix(prefix: text, inner: fn(text): text): fn(text): text {
+    return (msg) => "{prefix}{inner(msg)}"
+}
+
+fn with_upper(inner: fn(text): text): fn(text): text {
+    return (msg) => inner(msg).upper()
+}
+
+fn base_format(msg: text): text {
+    return msg.trim()
+}
+
+fn format_alert(msg: text): text {
+    let decorated = with_prefix("[ALERT] ", with_upper(base_format))
+    return decorated(msg)
+}
+
+fn main() {
+    let total = checkout_total(2000)
+    let banner = format_alert("  disk near capacity  ")
+    print("decorator: checkout={total}c banner={banner}")
+}
+
+test "compile-time decorators stack tax and handling fee in order" {
+    assert(checkout_total(2000) == 2450, "2000 + 10% tax + 250 fee = 2450")
+    assert(checkout_total(0) == 250, "zero subtotal still gets flat fee")
+}
+
+test "runtime function decorators compose trimming, uppercasing, and prefixing" {
+    assert(format_alert("  ok  ") == "[ALERT] OK", "layered text decorators")
+    assert(format_alert("   ") == "[ALERT] ", "blank input handled cleanly")
+}

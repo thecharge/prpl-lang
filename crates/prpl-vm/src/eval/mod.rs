@@ -243,6 +243,7 @@ pub(crate) struct Vm<'a> {
     pub(crate) covered_lines: BTreeSet<(String, usize)>,
     pub(crate) virtual_fs: BTreeMap<String, String>,
     pub(crate) written_files: BTreeMap<String, String>,
+    pub(crate) log_level: u8,
 }
 
 #[derive(Debug, Clone)]
@@ -384,6 +385,13 @@ impl<'a> Vm<'a> {
             covered_lines: BTreeSet::new(),
             virtual_fs: cfg.virtual_files.clone(),
             written_files: BTreeMap::new(),
+            log_level: parse_log_level(
+                cfg.env_vars
+                    .get("PRPL_LOG_LEVEL")
+                    .map(String::as_str)
+                    .or(std::option_env!("PRPL_LOG_LEVEL"))
+                    .unwrap_or("info"),
+            ),
         }
     }
 
@@ -655,6 +663,16 @@ pub(super) fn vm_unix_ns() -> u64 {
     #[cfg(target_arch = "wasm32")]
     {
         0
+    }
+}
+
+pub(crate) fn parse_log_level(raw: &str) -> u8 {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "debug" | "20" => 20,
+        "warn" | "warning" | "40" => 40,
+        "error" | "50" => 50,
+        "silent" | "off" | "100" => 100,
+        _ => 30,
     }
 }
 

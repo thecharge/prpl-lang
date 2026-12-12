@@ -16,9 +16,10 @@ pub struct DecoratorBudget {
 
 impl Default for DecoratorBudget {
     fn default() -> Self {
+        let cfg = prpl_config::DecoratorBudgetConfig::default();
         Self {
-            max_steps: 10_000,
-            max_nodes: 4_096,
+            max_steps: cfg.max_steps,
+            max_nodes: cfg.max_nodes,
         }
     }
 }

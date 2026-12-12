@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/prpl-constants",
+    "crates/prpl-config",
+    "crates/prpl-test-support",
     "crates/prpl-diag",
     "crates/prpl-syntax",
     "crates/prpl-pkg",
@@ -35,6 +38,9 @@ repository = "https://github.com/thecharge/prpl-lang"
 rust-version = "1.88"
 
 [workspace.dependencies]
+prpl-constants = { path = "crates/prpl-constants", version = "1.0.0-alpha.1" }
+prpl-config = { path = "crates/prpl-config", version = "1.0.0-alpha.1" }
+prpl-test-support = { path = "crates/prpl-test-support", version = "1.0.0-alpha.1" }
 prpl-diag = { path = "crates/prpl-diag", version = "1.0.0-alpha.1" }
 prpl-syntax = { path = "crates/prpl-syntax", version = "1.0.0-alpha.1" }
 prpl-pkg = { path = "crates/prpl-pkg", version = "1.0.0-alpha.1" }

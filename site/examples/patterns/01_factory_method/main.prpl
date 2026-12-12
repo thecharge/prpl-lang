@@ -1,0 +1,102 @@
+// GoF Pattern 01: Factory Method (Creational)
+// Delegates transport construction to typed creator functions returning `Transport or TransportError`.
+
+enum Transport {
+    Truck(int),
+    Ship(int),
+    Drone(int),
+}
+
+enum TransportError {
+    InvalidCapacity(int),
+    UnknownMode(text),
+}
+
+type DeliveryPlan = {
+    mode: text,
+    capacity_kg: int,
+    cost_cents: int,
+}
+
+fn make_truck(capacity_kg: int): Transport or TransportError {
+    if capacity_kg <= 0 || capacity_kg > 20000 {
+        return TransportError.InvalidCapacity(capacity_kg)
+    }
+    return Transport.Truck(capacity_kg)
+}
+
+fn make_ship(capacity_kg: int): Transport or TransportError {
+    if capacity_kg <= 0 || capacity_kg > 500000 {
+        return TransportError.InvalidCapacity(capacity_kg)
+    }
+    return Transport.Ship(capacity_kg)
+}
+
+fn make_drone(capacity_kg: int): Transport or TransportError {
+    if capacity_kg <= 0 || capacity_kg > 25 {
+        return TransportError.InvalidCapacity(capacity_kg)
+    }
+    return Transport.Drone(capacity_kg)
+}
+
+fn create_by_mode(mode: text, capacity_kg: int): Transport or TransportError {
+    if mode == "truck" {
+        return make_truck(capacity_kg)
+    }
+    if mode == "ship" {
+        return make_ship(capacity_kg)
+    }
+    if mode == "drone" {
+        return make_drone(capacity_kg)
+    }
+    return TransportError.UnknownMode(mode)
+}
+
+fn describe_plan(t: Transport, distance_km: int): DeliveryPlan {
+    if t is Transport.Truck(load) {
+        return { mode: "truck", capacity_kg: load, cost_cents: distance_km * 120 }
+    }
+    if t is Transport.Ship(load) {
+        return { mode: "ship", capacity_kg: load, cost_cents: distance_km * 45 }
+    }
+    if t is Transport.Drone(load) {
+        return { mode: "drone", capacity_kg: load, cost_cents: distance_km * 310 }
+    }
+    return { mode: "none", capacity_kg: 0, cost_cents: 0 }
+}
+
+fn dispatch(mode: text, load_kg: int, km: int): DeliveryPlan or TransportError {
+    let vehicle = create_by_mode(mode, load_kg)
+    if vehicle is TransportError {
+        return vehicle
+    }
+    return describe_plan(vehicle, km)
+}
+
+fn dispatch_cost(mode: text, load_kg: int, km: int): int {
+    let plan = dispatch(mode, load_kg, km)
+    if plan is TransportError {
+        return -1
+    }
+    return plan.cost_cents
+}
+
+fn main() {
+    let road = dispatch_cost("truck", 4000, 150)
+    let sea = dispatch_cost("ship", 80000, 150)
+    let air = dispatch_cost("drone", 10, 20)
+    print("factory_method: road={road}c sea={sea}c air={air}c")
+}
+
+test "factory creators produce mode-specific delivery plans" {
+    assert(dispatch_cost("truck", 2000, 100) == 12000, "truck rate")
+    assert(dispatch_cost("ship", 50000, 100) == 4500, "ship rate")
+    assert(dispatch_cost("drone", 10, 20) == 6200, "drone rate")
+}
+
+test "factory rejects invalid capacity and unknown modes" {
+    let heavy_drone = dispatch("drone", 500, 10)
+    let unknown = dispatch("rocket", 100, 10)
+    assert(heavy_drone is TransportError.InvalidCapacity(_), "drone over capacity fails")
+    assert(unknown is TransportError.UnknownMode(_), "unknown mode fails")
+}

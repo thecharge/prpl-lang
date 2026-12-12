@@ -43,6 +43,11 @@ pub(crate) fn cmd_spell(args: &[String]) -> u8 {
     if let Some(d) = dict_override {
         cfg.dictionary_file = Some(d.to_owned());
     }
+    if let Some(depth_str) = find_flag_value(args, "--max-depth")
+        && let Ok(depth_val) = depth_str.parse::<usize>()
+    {
+        cfg.max_depth = depth_val;
+    }
     let mut i = 0usize;
     while i < args.len() {
         if args[i] == "--exclude"
@@ -54,11 +59,12 @@ pub(crate) fn cmd_spell(args: &[String]) -> u8 {
         }
         i += 1;
     }
+    let max_depth = cfg.max_depth;
     cfg.load_dictionary_file(base_dir);
     let checker = SpellChecker::new(cfg);
 
     let mut files = Vec::new();
-    collect_spell_files(target, &mut files);
+    collect_spell_files(target, 0, max_depth, &mut files);
     files.sort();
 
     let mut all_issues: Vec<SpellIssue> = Vec::new();
@@ -131,9 +137,12 @@ fn emit_spell_report(
     1
 }
 
-fn collect_spell_files(target: &Path, acc: &mut Vec<PathBuf>) {
+fn collect_spell_files(target: &Path, depth: usize, max_depth: usize, acc: &mut Vec<PathBuf>) {
     if target.is_file() {
         acc.push(target.to_path_buf());
+        return;
+    }
+    if !target.is_dir() || (max_depth > 0 && depth >= max_depth) {
         return;
     }
     let Ok(entries) = fs::read_dir(target) else {
@@ -142,17 +151,14 @@ fn collect_spell_files(target: &Path, acc: &mut Vec<PathBuf>) {
     for entry in entries.flatten() {
         let path = entry.path();
         let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-        if matches!(
-            name,
-            ".git" | "target" | "node_modules" | "dist" | ".prpl-cache" | "prototype" | "vendor"
-        ) {
+        if prpl_constants::is_skipped_dir(name) {
             continue;
         }
         if path.is_dir() {
-            collect_spell_files(&path, acc);
+            collect_spell_files(&path, depth + 1, max_depth, acc);
         } else if matches!(
             path.extension().and_then(|e| e.to_str()),
-            Some("prpl" | "md")
+            Some(prpl_constants::PRPL_FILE_EXT | prpl_constants::MARKDOWN_FILE_EXT)
         ) {
             acc.push(path);
         }
@@ -320,22 +326,35 @@ fn audit_package_dir(
             );
         }
     }
-    for dep in manifest.dependencies.values() {
+    for (dep_name, dep) in &manifest.dependencies {
         let detailed = dep.detailed();
-        if let Some(rel) = detailed.path.as_deref() {
-            let dep_dir = dir.join(rel);
-            if let Ok(dep_manifest) = load_manifest(&dep_dir) {
-                audit_package_dir(
-                    &dep_dir,
-                    &dep_manifest,
-                    inherited_spell,
-                    seen_dirs,
-                    subjects,
-                    findings,
-                    hatches,
-                    spell_issues,
-                );
+        let dep_dir = if let Some(rel) = detailed.path.as_deref() {
+            Some(dir.join(rel))
+        } else {
+            let cache_root = dir.join(prpl_constants::CACHE_DIR_NAME);
+            let git_dir = cache_root.join("git").join(dep_name);
+            let reg_dir = cache_root.join("registry").join(dep_name);
+            if git_dir.is_dir() {
+                Some(git_dir)
+            } else if reg_dir.is_dir() {
+                Some(reg_dir)
+            } else {
+                None
             }
+        };
+        if let Some(dep_dir) = dep_dir
+            && let Ok(dep_manifest) = load_manifest(&dep_dir)
+        {
+            audit_package_dir(
+                &dep_dir,
+                &dep_manifest,
+                inherited_spell,
+                seen_dirs,
+                subjects,
+                findings,
+                hatches,
+                spell_issues,
+            );
         }
     }
 }
@@ -484,4 +503,56 @@ fn collect_subjects_rec(
             }
         }
     }
+}
+
+pub(crate) fn cmd_config(args: &[String]) -> u8 {
+    let manifest = prpl_config::CompilerConfigManifest::default();
+    if args.iter().any(|a| a == "--json") {
+        println!("{}", manifest.to_json_pretty());
+        return 0;
+    }
+    if args.iter().any(|a| a == "--markdown" || a == "--md") {
+        print!("{}", manifest.to_markdown());
+        return 0;
+    }
+    println!("{}", manifest.to_json_pretty());
+    0
+}
+
+pub(crate) fn cmd_diag(args: &[String]) -> u8 {
+    if args.iter().any(|a| a == "--markdown" || a == "--md") {
+        print!("{}", prpl_diag::render_catalog_markdown());
+        return 0;
+    }
+    if args.iter().any(|a| a == "--json") {
+        let rows: Vec<serde_json::Value> = prpl_diag::CATALOG
+            .iter()
+            .map(|e| {
+                serde_json::json!({
+                    "code": e.code,
+                    "severity": format!("{:?}", e.severity).to_lowercase(),
+                    "rule": e.rule,
+                    "summary": e.summary,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&rows).unwrap_or_else(|_| "[]".to_owned())
+        );
+        return 0;
+    }
+    if let Some(code) = find_positional(args) {
+        if let Some(entry) = prpl_diag::lookup_code(code) {
+            println!(
+                "{} ({:?}, {}): {}",
+                entry.code, entry.severity, entry.rule, entry.summary
+            );
+            return 0;
+        }
+        eprintln!("Unknown diagnostic code: {code}");
+        return 3;
+    }
+    print!("{}", prpl_diag::render_catalog_markdown());
+    0
 }

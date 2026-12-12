@@ -104,12 +104,17 @@ impl Checker<'_> {
                 IndexItem::Single(e) => {
                     let _ = self.check_expr(e);
                 }
-                IndexItem::Slice { start, end, .. } => {
+                IndexItem::Slice {
+                    start, end, step, ..
+                } => {
                     if let Some(s) = start {
                         let _ = self.check_expr(s);
                     }
                     if let Some(e) = end {
                         let _ = self.check_expr(e);
+                    }
+                    if let Some(st) = step {
+                        let _ = self.check_expr(st);
                     }
                 }
             }

@@ -340,7 +340,7 @@ impl Parser<'_> {
         if (self.at(SyntaxKind::DotDot) || self.at(SyntaxKind::DotDotEq))
             && !matches!(
                 self.peek_kind(1),
-                SyntaxKind::RBracket | SyntaxKind::Comma | SyntaxKind::Eof
+                SyntaxKind::RBracket | SyntaxKind::Comma | SyntaxKind::Colon | SyntaxKind::Eof
             )
         {
             let inclusive = self.cur().kind == SyntaxKind::DotDotEq;
@@ -526,69 +526,91 @@ impl Parser<'_> {
         }
     }
 
-    fn parse_opt_slice_end(&mut self) -> Option<Expr> {
+    fn parse_opt_slice_end(&mut self) -> Option<Box<Expr>> {
+        if matches!(
+            self.cur().kind,
+            SyntaxKind::Comma | SyntaxKind::RBracket | SyntaxKind::Colon
+        ) {
+            None
+        } else {
+            Some(Box::new(self.parse_expr()))
+        }
+    }
+
+    fn parse_opt_slice_step(&mut self) -> Option<Box<Expr>> {
+        if !self.eat(SyntaxKind::Colon) {
+            return None;
+        }
         if matches!(self.cur().kind, SyntaxKind::Comma | SyntaxKind::RBracket) {
             None
         } else {
-            Some(self.parse_expr())
+            Some(Box::new(self.parse_expr()))
+        }
+    }
+
+    fn make_slice(&mut self, start: Option<Expr>, inclusive: bool) -> IndexItem {
+        let end = self.parse_opt_slice_end();
+        let step = self.parse_opt_slice_step();
+        IndexItem::Slice {
+            start: start.map(Box::new),
+            end,
+            step,
+            inclusive,
         }
     }
 
     fn parse_index_item(&mut self) -> IndexItem {
         if self.eat(SyntaxKind::Colon) || self.eat(SyntaxKind::DotDot) {
-            return IndexItem::Slice {
-                start: None,
-                end: self.parse_opt_slice_end(),
-                inclusive: false,
-            };
+            return self.make_slice(None, false);
         }
         if self.eat(SyntaxKind::DotDotEq) {
-            return IndexItem::Slice {
-                start: None,
-                end: self.parse_opt_slice_end(),
-                inclusive: true,
-            };
+            return self.make_slice(None, true);
         }
         let first = self.parse_expr();
-        if self.eat(SyntaxKind::Colon) || self.eat(SyntaxKind::DotDot) {
-            IndexItem::Slice {
-                start: Some(first),
-                end: self.parse_opt_slice_end(),
-                inclusive: false,
-            }
-        } else if self.eat(SyntaxKind::DotDotEq) {
-            IndexItem::Slice {
-                start: Some(first),
-                end: self.parse_opt_slice_end(),
-                inclusive: true,
-            }
-        } else if self.at(SyntaxKind::DotDotDot) {
-            self.error_here(
-                "use '..' or '..=' for slices instead of '...'",
-                "PRPL reserves '...' strictly for spread, rest, and variadic arguments.",
-                "Write arr[a..b] for half-open slices or arr[a..=b] for inclusive slices.",
-            );
-            self.bump();
-            IndexItem::Slice {
-                start: Some(first),
-                end: self.parse_opt_slice_end(),
-                inclusive: true,
-            }
-        } else if let Expr::Range {
+        if let Expr::Range {
             start,
             end,
             inclusive,
             ..
         } = first
         {
-            IndexItem::Slice {
-                start: Some(*start),
-                end: Some(*end),
+            let step = self.parse_opt_slice_step();
+            return IndexItem::Slice {
+                start: Some(start),
+                end: Some(end),
+                step,
                 inclusive,
-            }
-        } else {
-            IndexItem::Single(first)
+            };
         }
+        if self.eat(SyntaxKind::Colon) || self.eat(SyntaxKind::DotDot) {
+            return self.make_slice(Some(first), false);
+        }
+        if self.eat(SyntaxKind::DotDotEq) {
+            return self.make_slice(Some(first), true);
+        }
+        if self.at(SyntaxKind::DotDotDot) {
+            self.error_here(
+                "use '..' or '..=' for slices instead of '...'",
+                "PRPL reserves '...' strictly for spread, rest, and variadic arguments.",
+                "Write arr[a..b] for half-open slices or arr[a..=b] for inclusive slices.",
+            );
+            self.bump();
+            return self.make_slice(Some(first), true);
+        }
+        if self.at(SyntaxKind::Comma)
+            && matches!(self.peek_kind(1), SyntaxKind::Comma | SyntaxKind::Eq)
+        {
+            self.error_here(
+                "use '..' or '..=' for slices instead of ',,'",
+                "Commas separate multi-axis indices, not slice bounds.",
+                "Write arr[-1..=2] or arr[-1..=2:-1] for reverse slices.",
+            );
+            self.bump();
+            let _ = self.eat(SyntaxKind::Comma);
+            let inclusive = self.eat(SyntaxKind::Eq);
+            return self.make_slice(Some(first), inclusive);
+        }
+        IndexItem::Single(first)
     }
 
     fn parse_primary(&mut self) -> Expr {

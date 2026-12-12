@@ -3,12 +3,9 @@
 use super::ops::{apply_binary, make_float_value};
 use super::pattern::match_is_target;
 use super::{Control, Vm};
-use crate::methods::{
-    eval_value_attr, resolve_signed_index, resolve_slice_bound, resolve_slice_end,
-};
+use crate::methods::{eval_value_attr, resolve_signed_index};
 use crate::value::{Value, VmFault, show_value, size_of_value};
 use indexmap::IndexMap;
-use prpl_stdlib::{text, unicode_scalar_len};
 use prpl_syntax::ast::{
     BinOp, Expr, IndexItem, LambdaBody, OrAction, Pattern, RecordFieldInit, StrPart, TypeExpr,
     UnaryOp,
@@ -315,28 +312,44 @@ impl Vm<'_> {
         self.eval_index_axes(base, indices, line)
     }
 
-    fn eval_slice_bounds(
+    fn eval_opt_int(&mut self, expr: Option<&Expr>) -> Result<Option<i64>, Control> {
+        let Some(e) = expr else {
+            return Ok(None);
+        };
+        Ok(match self.eval_expr(e)? {
+            Value::Int(i) => Some(i),
+            _ => None,
+        })
+    }
+
+    fn eval_slice_indices(
         &mut self,
         start: Option<&Expr>,
         end: Option<&Expr>,
+        step_expr: Option<&Expr>,
         len: usize,
         inclusive: bool,
-    ) -> Result<(usize, usize), Control> {
-        let lo = match start {
-            Some(e) => match self.eval_expr(e)? {
-                Value::Int(i) => resolve_slice_bound(i, len),
-                _ => 0,
-            },
-            None => 0,
-        };
-        let hi = match end {
-            Some(e) => match self.eval_expr(e)? {
-                Value::Int(i) => resolve_slice_end(i, len, inclusive),
-                _ => len,
-            },
-            None => len,
-        };
-        Ok((lo, hi.max(lo)))
+        line: usize,
+    ) -> Result<Vec<usize>, Control> {
+        let len_i = i64::try_from(len).unwrap_or(i64::MAX);
+        let norm = |i: i64| if i < 0 { len_i + i } else { i };
+        let s_opt = self.eval_opt_int(start)?.map(norm);
+        let e_opt = self.eval_opt_int(end)?.map(norm);
+        let explicit_step = self.eval_opt_int(step_expr)?;
+        if explicit_step == Some(0) {
+            return Err(Control::Fault(VmFault::new(
+                "F003",
+                line,
+                "slice step cannot be zero",
+            )));
+        }
+        Ok(collect_slice_indices(
+            s_opt,
+            e_opt,
+            explicit_step,
+            len_i,
+            inclusive,
+        ))
     }
 
     fn eval_index_axes(
@@ -390,37 +403,63 @@ impl Vm<'_> {
                 IndexItem::Slice {
                     start,
                     end,
+                    step,
                     inclusive,
                 },
-            ) => {
-                let (lo, hi) =
-                    self.eval_slice_bounds(start.as_ref(), end.as_ref(), xs.len(), *inclusive)?;
-                let slice = xs[lo..hi].to_vec();
-                if rest.is_empty() {
-                    Ok(Value::List(slice))
-                } else {
-                    let mut out = Vec::with_capacity(slice.len());
-                    for item in slice {
-                        out.push(self.eval_index_axes(item, rest, line)?);
-                    }
-                    Ok(Value::List(out))
-                }
-            }
+            ) => self.eval_list_slice(
+                &xs,
+                start.as_deref(),
+                end.as_deref(),
+                step.as_deref(),
+                *inclusive,
+                rest,
+                line,
+            ),
             (
                 Value::Text(s),
                 IndexItem::Slice {
                     start,
                     end,
+                    step,
                     inclusive,
                 },
             ) => {
-                let len = unicode_scalar_len(&s);
-                let (lo, hi) =
-                    self.eval_slice_bounds(start.as_ref(), end.as_ref(), len, *inclusive)?;
-                Ok(Value::Text(text::slice_chars(&s, lo, hi)))
+                let chars: Vec<char> = s.chars().collect();
+                let idxs = self.eval_slice_indices(
+                    start.as_deref(),
+                    end.as_deref(),
+                    step.as_deref(),
+                    chars.len(),
+                    *inclusive,
+                    line,
+                )?;
+                Ok(Value::Text(idxs.into_iter().map(|i| chars[i]).collect()))
             }
             _ => Ok(Value::Null),
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn eval_list_slice(
+        &mut self,
+        xs: &[Value],
+        start: Option<&Expr>,
+        end: Option<&Expr>,
+        step: Option<&Expr>,
+        inclusive: bool,
+        rest: &[IndexItem],
+        line: usize,
+    ) -> Result<Value, Control> {
+        let idxs = self.eval_slice_indices(start, end, step, xs.len(), inclusive, line)?;
+        let slice: Vec<Value> = idxs.into_iter().map(|i| xs[i].clone()).collect();
+        if rest.is_empty() {
+            return Ok(Value::List(slice));
+        }
+        let mut out = Vec::with_capacity(slice.len());
+        for item in slice {
+            out.push(self.eval_index_axes(item, rest, line)?);
+        }
+        Ok(Value::List(out))
     }
 
     fn eval_or(&mut self, left: &Expr, action: &OrAction) -> Result<Value, Control> {
@@ -450,4 +489,49 @@ impl Vm<'_> {
             OrAction::Stop => Err(Control::Stop),
         }
     }
+}
+
+fn collect_slice_indices(
+    s_opt: Option<i64>,
+    e_opt: Option<i64>,
+    explicit_step: Option<i64>,
+    len_i: i64,
+    inclusive: bool,
+) -> Vec<usize> {
+    if len_i <= 0 {
+        return Vec::new();
+    }
+    let step = match explicit_step {
+        Some(k) => k,
+        None if matches!((s_opt, e_opt), (Some(s), Some(e)) if s > e) => -1,
+        None => 1,
+    };
+    let mut out = Vec::new();
+    if step > 0 {
+        let lo = s_opt.unwrap_or(0).clamp(0, len_i);
+        let hi = e_opt.map_or(len_i, |e| {
+            let raw = if inclusive { e.saturating_add(1) } else { e };
+            raw.clamp(0, len_i)
+        });
+        let mut cur = lo;
+        while cur < hi {
+            if let Ok(u) = usize::try_from(cur) {
+                out.push(u);
+            }
+            cur = cur.saturating_add(step);
+        }
+        return out;
+    }
+    let lo = s_opt.unwrap_or(len_i - 1).clamp(-1, len_i - 1);
+    let stop_excl = e_opt.map_or(-1, |e| if inclusive { e.saturating_sub(1) } else { e });
+    let mut cur = lo;
+    while cur > stop_excl && cur >= 0 {
+        if cur < len_i
+            && let Ok(u) = usize::try_from(cur)
+        {
+            out.push(u);
+        }
+        cur = cur.saturating_add(step);
+    }
+    out
 }

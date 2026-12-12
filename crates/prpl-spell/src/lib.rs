@@ -41,15 +41,21 @@ pub struct SpellConfig {
     /// Which syntax regions to inspect.
     #[serde(flatten)]
     pub scope: SpellScope,
-    /// Additional accepted domain words (case-insensitive).
+    /// Additional accepted domain words (allow-list, case-insensitive).
     #[serde(default)]
     pub extra_words: Vec<String>,
+    /// Explicitly denied words flagged even if present in the built-in dictionary (deny-list).
+    #[serde(default)]
+    pub forbidden_words: Vec<String>,
     /// Optional path to a newline-delimited project dictionary word list file.
     #[serde(default)]
     pub dictionary_file: Option<String>,
     /// Words explicitly ignored in this project (case-insensitive).
     #[serde(default)]
     pub ignore: Vec<String>,
+    /// Maximum directory recursion depth (0 = unlimited).
+    #[serde(default = "default_max_depth")]
+    pub max_depth: usize,
     /// Relative path prefixes or glob patterns excluded from spell checking.
     #[serde(default = "default_exclude_paths")]
     pub exclude_paths: Vec<String>,
@@ -59,24 +65,28 @@ const fn default_true() -> bool {
     true
 }
 
+fn default_max_depth() -> usize {
+    prpl_config::SpellDefaultsConfig::default().max_depth
+}
+
 fn default_exclude_paths() -> Vec<String> {
-    vec![
-        "target/".to_owned(),
-        "dist/".to_owned(),
-        "node_modules/".to_owned(),
-        ".git/".to_owned(),
-        "vendor/".to_owned(),
-    ]
+    prpl_constants::DEFAULT_SKIP_DIRS
+        .iter()
+        .map(|d| format!("{d}/"))
+        .collect()
 }
 
 impl Default for SpellConfig {
     fn default() -> Self {
+        let d = prpl_config::SpellDefaultsConfig::default();
         Self {
-            enabled: true,
+            enabled: d.enabled,
             scope: SpellScope::default(),
-            extra_words: Vec::new(),
+            extra_words: d.extra_words,
+            forbidden_words: d.forbidden_words,
             dictionary_file: None,
             ignore: Vec::new(),
+            max_depth: d.max_depth,
             exclude_paths: default_exclude_paths(),
         }
     }
@@ -165,6 +175,7 @@ impl SpellIssue {
 /// Offline dictionary and checker instance.
 pub struct SpellChecker {
     words: BTreeSet<String>,
+    forbidden: BTreeSet<String>,
     known_typos: BTreeMap<String, String>,
     cfg: SpellConfig,
 }
@@ -186,6 +197,14 @@ impl SpellChecker {
                 words.insert(low);
             }
         }
+        let mut forbidden = BTreeSet::new();
+        for w in &cfg.forbidden_words {
+            let low = w.trim().to_ascii_lowercase();
+            if !low.is_empty() {
+                words.remove(&low);
+                forbidden.insert(low);
+            }
+        }
         let known_typos = dict::COMMON_TYPOS
             .iter()
             .filter(|(bad, _)| !words.contains(*bad))
@@ -193,6 +212,7 @@ impl SpellChecker {
             .collect();
         Self {
             words,
+            forbidden,
             known_typos,
             cfg,
         }
@@ -373,6 +393,9 @@ impl SpellChecker {
             return None;
         }
         let low = word.to_ascii_lowercase();
+        if self.forbidden.contains(&low) {
+            return Some(Vec::new());
+        }
         if self.is_known_word(&low) {
             return None;
         }

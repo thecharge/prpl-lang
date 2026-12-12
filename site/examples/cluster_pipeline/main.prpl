@@ -1,0 +1,106 @@
+// Real PRPL Cluster & Multithreading Package
+// Demonstrates same-node bounded parallelism (cap 4), MVCC Board, Ring buffer,
+// multi-node @stage("map_shard") TCP RPC, Pino-style std/log, and @span OTel tracing.
+use "std/board"
+use "std/log"
+use "std/mem"
+use "std/queue"
+
+type Shard = {
+    id: int,
+    node: text,
+    values: list<int>,
+}
+
+type ShardSummary = {
+    shard_id: int,
+    count: int,
+    total: int,
+    max_val: int,
+}
+
+@span("map_shard")
+@stage("map_shard")
+@allow_mutation("aggregate shard metrics inside bounded stage worker")
+fn process_shard(s: Shard): ShardSummary {
+    let mut total = 0
+    let mut best = 0
+    for v in s.values {
+        total += v
+        if v > best {
+            best = v
+        }
+    }
+    let _ = log.info("shard processed", {
+        shard: s.id,
+        node: s.node,
+        total: total,
+        api_key: env("PRPL_DEMO_KEY") or "runtime-token-example",
+    })
+    return {
+        shard_id: s.id,
+        count: s.values.len,
+        total: total,
+        max_val: best,
+    }
+}
+
+@span("cluster_reduce")
+@allow_mutation("collect ring window and MVCC board totals across workers")
+fn run_cluster(shards: list<Shard>): int {
+    let mut window: Ring<int> = queue.ring(4)
+    let mut totals: Board<int> = board.open()
+    let mut grand_total = 0
+
+    // Same-node bounded parallel loop (max 4 concurrent workers)
+    for s in shards cap 4 {
+        let _ = process_shard(s)
+    }
+
+    // Reduce stage outputs into Ring + MVCC Board
+    for s in shards {
+        let summary = process_shard(s)
+        queue.push(window, summary.total)
+        board.put(totals, "shard_{summary.shard_id}", summary.total)
+        grand_total += summary.total
+    }
+
+    let _ = log.info("cluster pipeline complete", {
+        shards: shards.len,
+        ring_len: queue.len(window),
+        grand_total: grand_total,
+    })
+    return grand_total
+}
+
+fn sample_shards(): list<Shard> {
+    return [
+        { id: 1, node: "worker-a", values: [10, 25, 40, 15] },
+        { id: 2, node: "worker-b", values: [30, 50, 20, 60] },
+        { id: 3, node: "worker-a", values: [5, 15, 35, 45] },
+        { id: 4, node: "worker-b", values: [100, 20, 30, 50] },
+    ]
+}
+
+test "cluster processes all 4 shards deterministically" {
+    let total = run_cluster(sample_shards())
+    assert(total == 550, "sum across 4 shards is 550")
+}
+
+test "pino logger redacts secret fields and preserves trace context" {
+    let line = log.info("auth check", { user: "ada", token: "secret-123" })
+    assert(line.contains("[REDACTED]"), "secret token must be redacted")
+    assert(!line.contains("secret-123"), "raw secret must never appear in logs")
+    assert(line.contains("\"level\":30"), "info uses Pino level 30")
+}
+
+fn run_bounded(): int {
+    return mem.limit(14<MB>) {
+        return run_cluster(sample_shards())
+    }
+}
+
+fn main() {
+    let total = run_bounded()
+    print("cluster_total={total}")
+}

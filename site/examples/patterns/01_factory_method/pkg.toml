@@ -1,0 +1,7 @@
+[package]
+name = "pattern_01_factory_method"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Factory Method pattern using tagged enums and smart creator functions."

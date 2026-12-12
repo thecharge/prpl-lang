@@ -1,0 +1,85 @@
+// GoF Pattern 10: Facade (Structural)
+// Hides inventory, billing, and shipping subsystems behind one clean `place_order` facade.
+
+type OrderRequest = {
+    sku: text,
+    qty: int,
+    unit_cents: int,
+    budget_cents: int,
+    stock_avail: int,
+}
+
+type OrderReceipt = {
+    sku: text,
+    charged_cents: int,
+    tracking: text,
+}
+
+enum OrderError {
+    OutOfStock(int),
+    InsufficientFunds(int),
+    InvalidQuantity(int),
+}
+
+fn check_inventory(qty: int, avail: int): int or OrderError {
+    if qty <= 0 {
+        return OrderError.InvalidQuantity(qty)
+    }
+    if qty > avail {
+        return OrderError.OutOfStock(avail)
+    }
+    return avail - qty
+}
+
+fn charge_billing(qty: int, unit_cents: int, budget_cents: int): int or OrderError {
+    let shipping = 500
+    let total = qty * unit_cents + shipping
+    if total > budget_cents {
+        return OrderError.InsufficientFunds(total)
+    }
+    return total
+}
+
+fn allocate_shipment(sku: text, qty: int): text {
+    return "TRK-{sku}-{qty}"
+}
+
+fn place_order(req: OrderRequest): OrderReceipt or OrderError {
+    let _ = check_inventory(req.qty, req.stock_avail) or return
+    let charged = charge_billing(req.qty, req.unit_cents, req.budget_cents) or return
+    let tracking = allocate_shipment(req.sku, req.qty)
+    return { sku: req.sku, charged_cents: charged, tracking: tracking }
+}
+
+fn format_outcome(req: OrderRequest): text {
+    let res = place_order(req)
+    if res is OrderError.OutOfStock(avail) {
+        return "rejected: out of stock (avail={avail})"
+    }
+    if res is OrderError.InsufficientFunds(need) {
+        return "rejected: need {need}c"
+    }
+    if res is OrderError.InvalidQuantity(q) {
+        return "rejected: invalid qty {q}"
+    }
+    return "ok: {res.tracking} charged={res.charged_cents}c"
+}
+
+fn main() {
+    let ok_req: OrderRequest = { sku: "KB9", qty: 2, unit_cents: 4500, budget_cents: 12000, stock_avail: 5 }
+    let low_req: OrderRequest = { sku: "KB9", qty: 8, unit_cents: 4500, budget_cents: 50000, stock_avail: 5 }
+    print("facade: {format_outcome(ok_req)} | {format_outcome(low_req)}")
+}
+
+test "facade coordinates inventory, billing, and shipping into one receipt" {
+    let req: OrderRequest = { sku: "M1", qty: 3, unit_cents: 1000, budget_cents: 5000, stock_avail: 10 }
+    let summary = format_outcome(req)
+    assert(summary == "ok: TRK-M1-3 charged=3500c", "subsystems produce expected receipt")
+}
+
+test "facade short-circuits with typed errors on stock or budget failures" {
+    let no_stock = place_order({ sku: "M1", qty: 12, unit_cents: 100, budget_cents: 9999, stock_avail: 4 })
+    let no_funds = place_order({ sku: "M1", qty: 2, unit_cents: 3000, budget_cents: 2000, stock_avail: 10 })
+    assert(no_stock is OrderError.OutOfStock(_), "out-of-stock rejected")
+    assert(no_funds is OrderError.InsufficientFunds(_), "over-budget rejected")
+}

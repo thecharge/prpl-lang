@@ -489,6 +489,7 @@ fn demo(xs: int[]): int {
                     [IndexItem::Slice {
                         start: Some(_),
                         end: Some(_),
+                        step: None,
                         inclusive: false
                     }]
                 )

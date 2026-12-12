@@ -100,13 +100,14 @@ fi
 echo "==> Building static musl prpl-jq and prpl-grep tools..."
 TOOLS_STAGE="$OUT_DIR/tools_stage"
 mkdir -p "$TOOLS_STAGE/prpl-jq-v${VERSION}" "$TOOLS_STAGE/prpl-grep-v${VERSION}"
-"$BIN1" build --level 3 "$ROOT/benchmarks/jq_1gb/prpl_jq.prpl" -o "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" >/dev/null
+"$BIN1" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" >/dev/null
 "$BIN1" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" >/dev/null
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-jq-v${VERSION}/LICENSE"
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-grep-v${VERSION}/LICENSE"
 chmod 0755 "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep"
 
 # Smoke-test both compiled static tools
+"$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" -V | grep -q "prpl-jq ${VERSION}"
 "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" -V | grep -q "prpl-grep ${VERSION}"
 GREP_HITS="$("$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" -c -F "fn" "$ROOT/benchmarks/grep_rg/prpl_grep.prpl")"
 test "$GREP_HITS" -ge 10

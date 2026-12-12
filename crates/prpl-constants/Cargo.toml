@@ -1,0 +1,13 @@
+[package]
+name = "prpl-constants"
+description = "Central normative constants, keywords, file names, exit codes, and project metadata for PRPL."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

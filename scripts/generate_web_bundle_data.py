@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Bundle canonical PRPL examples, multi-file projects, and E2E documentation for the Browser IDE.
+"""Bundle canonical PRPL examples, all 23 GoF design patterns, prpl-grep, prpl-jq,
+cluster_pipeline, multi-file workspace, and E2E docs for the Browser IDE.
 
-Sources exclusively from canonical `examples/` and `docs/` (zero `prototype/` dependencies).
+Sources exclusively from real packages in `examples/` and E2E-generated `docs/`.
 """
 
 from __future__ import annotations
@@ -17,15 +18,49 @@ def read_opt(p: Path) -> str:
     return p.read_text(encoding="utf-8") if p.is_file() else ""
 
 
+def collect_pattern_group(pat_root: Path, prefixes: list[str]) -> dict[str, str]:
+    files: dict[str, str] = {}
+    for d in sorted(pat_root.iterdir()):
+        if not d.is_dir():
+            continue
+        if any(d.name.startswith(pref) for pref in prefixes):
+            for fname in ("main.prpl", "pkg.toml"):
+                fp = d / fname
+                if fp.is_file():
+                    files[f"{d.name}/{fname}"] = fp.read_text(encoding="utf-8")
+    return files
+
+
+def collect_dir_files(base: Path) -> dict[str, str]:
+    files: dict[str, str] = {}
+    if not base.is_dir():
+        return files
+    for fp in sorted(base.rglob("*")):
+        if fp.is_file() and fp.suffix in {".prpl", ".toml", ".md", ".csv", ".ndjson", ".log"}:
+            rel = fp.relative_to(base).as_posix()
+            files[rel] = fp.read_text(encoding="utf-8")
+    return files
+
+
 def main() -> None:
     ex_dir = ROOT / "examples"
+    pat_dir = ex_dir / "patterns"
     docs_dir = ROOT / "docs"
     people_csv = read_opt(docs_dir / "data" / "people.csv")
+
+    creational_files = collect_pattern_group(pat_dir, ["01_", "02_", "03_", "04_", "05_"])
+    structural_files = collect_pattern_group(
+        pat_dir, ["06_", "07_", "08_", "09_", "10_", "11_", "12_"]
+    )
+    behavioral_files = collect_pattern_group(
+        pat_dir,
+        ["13_", "14_", "15_", "16_", "17_", "18_", "19_", "20_", "21_", "22_", "23_"],
+    )
 
     projects = [
         {
             "id": "examples",
-            "name": "PRPL Examples (L1–L3)",
+            "name": "Core Language & Custom Types (L1–L3)",
             "default_file": "00_hello.prpl",
             "default_level": 2,
             "files": {
@@ -35,10 +70,11 @@ def main() -> None:
                     "    return \"Hello, {name}!\"\n"
                     "}\n"
                     "\n"
-                    "let scores = [10, 20, 30, 40]\n"
+                    "let scores = [10, 20, 30, 40, 50]\n"
                     "let top = scores[1..=3]\n"
+                    "let rev = scores[-1..=2]\n"
                     "print(greet(\"PRPL\"))\n"
-                    "print(\"top scores = {top}, sum = {top.sum()}\")\n"
+                    "print(\"top = {top}, reverse = {rev}, sum = {top.sum()}\")\n"
                 ),
                 "01_adults.prpl": (
                     "// One-pass CSV validation with typed schema limits & defaults\n"
@@ -61,6 +97,7 @@ def main() -> None:
                 "data/people.csv": people_csv,
                 "02_types_strings_slices.prpl": read_opt(ex_dir / "02_types_strings_slices.prpl"),
                 "03_errors_enum_is.prpl": read_opt(ex_dir / "03_errors_enum_is.prpl"),
+                "04_validation_as.prpl": read_opt(ex_dir / "04_validation_as.prpl"),
                 "05_mem_limit.prpl": read_opt(ex_dir / "05_mem_limit.prpl"),
                 "07_ring_and_board.prpl": read_opt(ex_dir / "07_ring_and_board.prpl"),
                 "08_cap_concurrency.prpl": read_opt(ex_dir / "08_cap_concurrency.prpl"),
@@ -68,11 +105,114 @@ def main() -> None:
                 "10_streams_and_pipelines.prpl": read_opt(ex_dir / "10_streams_and_pipelines.prpl"),
                 "11_physical_units.prpl": read_opt(ex_dir / "11_physical_units.prpl"),
                 "12_prove_smt.prpl": read_opt(ex_dir / "12_prove_smt.prpl"),
+                "14_distributed_stage_checkpoint.prpl": read_opt(
+                    ex_dir / "14_distributed_stage_checkpoint.prpl"
+                ),
+                "15_otel_observability.prpl": read_opt(ex_dir / "15_otel_observability.prpl"),
+            },
+        },
+        {
+            "id": "patterns_creational",
+            "name": "GoF Patterns: Creational (5/23)",
+            "default_file": "01_factory_method/main.prpl",
+            "default_level": 2,
+            "files": creational_files,
+        },
+        {
+            "id": "patterns_structural",
+            "name": "GoF Patterns: Structural (7/23)",
+            "default_file": "06_adapter/main.prpl",
+            "default_level": 2,
+            "files": structural_files,
+        },
+        {
+            "id": "patterns_behavioral",
+            "name": "GoF Patterns: Behavioral (11/23)",
+            "default_file": "13_chain_of_responsibility/main.prpl",
+            "default_level": 2,
+            "files": behavioral_files,
+        },
+        {
+            "id": "cluster_pipeline",
+            "name": "Cluster, cap Multithreading, Pino std/log & OTel",
+            "default_file": "main.prpl",
+            "default_level": 3,
+            "files": collect_dir_files(ex_dir / "cluster_pipeline"),
+        },
+        {
+            "id": "prpl_grep",
+            "name": "prpl-grep (Full 54/54 ripgrep Clone)",
+            "default_file": "prpl_grep_demo.prpl",
+            "default_level": 3,
+            "files": {
+                "prpl_grep_demo.prpl": (
+                    "// Interactive prpl-grep demo + full CLI source in main.prpl (click Test!)\n"
+                    "use \"std/fs\"\n"
+                    "use \"std/mem\"\n"
+                    "use \"std/meta\"\n"
+                    "use \"std/regex\"\n"
+                    "\n"
+                    "@span(\"grep_virtual_tree\")\n"
+                    "fn search_logs(pattern: text): int {\n"
+                    "    let files = fs.walk(\"logs\", \"*.log\", false, false)\n"
+                    "    let mut total = 0\n"
+                    "    for f in files {\n"
+                    "        let res = regex.search_file(pattern, f, {\n"
+                    "            fixed: false,\n"
+                    "            ignore_case: false,\n"
+                    "            invert: false,\n"
+                    "            line_numbers: true,\n"
+                    "            count_only: false,\n"
+                    "            files_only: false,\n"
+                    "            max_count: 0,\n"
+                    "            print_direct: true,\n"
+                    "            prefix: f,\n"
+                    "        })\n"
+                    "        total += res.matches\n"
+                    "    }\n"
+                    "    return total\n"
+                    "}\n"
+                    "\n"
+                    "print(\"prpl-grep {meta.version()} ({meta.about()})\")\n"
+                    "let hits = mem.limit(14<MB>) {\n"
+                    "    return search_logs(\"(ERROR|WARN).*timeout=[0-9]+\")\n"
+                    "} or 0\n"
+                    "assert(hits == 3, \"three timeout alerts matched\")\n"
+                    "let redos_safe = regex.is_match(\"(a+)+b\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaac\")\n"
+                    "assert(!redos_safe, \"Thompson NFA rejects ReDoS input in linear time\")\n"
+                    "print(\"matched_lines={hits} redos_blocked=true\")\n"
+                ),
+                "pkg.toml": read_opt(ex_dir / "prpl_grep" / "pkg.toml"),
+                "main.prpl": read_opt(ex_dir / "prpl_grep" / "main.prpl"),
+                "logs/payments.log": (
+                    "2026-12-12T10:00:00Z INFO service=payments status=200\n"
+                    "2026-12-12T10:00:01Z ERROR service=payments timeout=950ms code=GATEWAY_TIMEOUT\n"
+                    "2026-12-12T10:00:02Z WARN service=payments retry=2 timeout=420ms\n"
+                ),
+                "logs/checkout.log": (
+                    "2026-12-12T10:01:00Z INFO service=checkout order=ok\n"
+                    "2026-12-12T10:01:05Z ERROR service=checkout timeout=1200ms code=DB_LOCK\n"
+                ),
+            },
+        },
+        {
+            "id": "prpl_jq",
+            "name": "prpl-jq (Query-Capable 20/20 jq Clone)",
+            "default_file": "main.prpl",
+            "default_level": 3,
+            "files": {
+                "pkg.toml": read_opt(ex_dir / "prpl_jq" / "pkg.toml"),
+                "main.prpl": read_opt(ex_dir / "prpl_jq" / "main.prpl"),
+                "sample.ndjson": (
+                    "{\"service\":\"checkout\",\"level\":\"error\",\"latency_ms\":420,\"meta\":{\"region\":\"eu\"},\"tags\":[10,20,30]}\n"
+                    "{\"service\":\"payments\",\"level\":\"error\",\"latency_ms\":810,\"meta\":{\"region\":\"eu\"},\"tags\":[1,2,3,4]}\n"
+                    "{\"service\":\"ledger\",\"level\":\"info\",\"latency_ms\":18,\"meta\":{\"region\":\"us\"},\"tags\":[7]}\n"
+                ),
             },
         },
         {
             "id": "jq_streaming",
-            "name": "1 GB Streaming jq + OTel Spans",
+            "name": "14 MB Streaming NDJSON + OTel Spans",
             "default_file": "streaming_jq.prpl",
             "default_level": 2,
             "files": {
@@ -113,89 +253,11 @@ def main() -> None:
             },
         },
         {
-            "id": "prpl_grep",
-            "name": "prpl-grep (ripgrep Clone + Regex NFA)",
-            "default_file": "prpl_grep_demo.prpl",
+            "id": "payments_workspace",
+            "name": "Multi-File Workspace (21_payments_workspace)",
+            "default_file": "pkg.toml",
             "default_level": 2,
-            "files": {
-                "prpl_grep_demo.prpl": (
-                    "// Interactive prpl-grep demo: linear-time Thompson NFA + std/fs + mem.limit(14<MB>)\n"
-                    "use \"std/fs\"\n"
-                    "use \"std/mem\"\n"
-                    "use \"std/meta\"\n"
-                    "use \"std/regex\"\n"
-                    "\n"
-                    "@span(\"grep_virtual_tree\")\n"
-                    "fn search_logs(pattern: text): int {\n"
-                    "    let files = fs.walk(\"logs\", \"*.log\", false, false)\n"
-                    "    let mut total = 0\n"
-                    "    for f in files {\n"
-                    "        let res = regex.search_file(pattern, f, {\n"
-                    "            fixed: false,\n"
-                    "            ignore_case: false,\n"
-                    "            invert: false,\n"
-                    "            line_numbers: true,\n"
-                    "            count_only: false,\n"
-                    "            files_only: false,\n"
-                    "            max_count: 0,\n"
-                    "            print_direct: true,\n"
-                    "            prefix: f,\n"
-                    "        })\n"
-                    "        total += res.matches\n"
-                    "    }\n"
-                    "    return total\n"
-                    "}\n"
-                    "\n"
-                    "print(\"prpl-grep {meta.version()} ({meta.about()})\")\n"
-                    "let hits = mem.limit(14<MB>) {\n"
-                    "    return search_logs(\"(ERROR|WARN).*timeout=[0-9]+\")\n"
-                    "} or 0\n"
-                    "assert(hits == 3, \"three timeout alerts matched\")\n"
-                    "let redos_safe = regex.is_match(\"(a+)+b\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaac\")\n"
-                    "assert(!redos_safe, \"Thompson NFA rejects ReDoS input in linear time\")\n"
-                    "print(\"matched_lines={hits} redos_blocked=true\")\n"
-                ),
-                "logs/payments.log": (
-                    "2026-12-12T10:00:00Z INFO service=payments status=200\n"
-                    "2026-12-12T10:00:01Z ERROR service=payments timeout=950ms code=GATEWAY_TIMEOUT\n"
-                    "2026-12-12T10:00:02Z WARN service=payments retry=2 timeout=420ms\n"
-                ),
-                "logs/checkout.log": (
-                    "2026-12-12T10:01:00Z INFO service=checkout order=ok\n"
-                    "2026-12-12T10:01:05Z ERROR service=checkout timeout=1200ms code=DB_LOCK\n"
-                ),
-            },
-        },
-        {
-            "id": "wasm_jit",
-            "name": "Browser WASM-JIT Demo",
-            "default_file": "fib_jit.prpl",
-            "default_level": 1,
-            "default_engine": "wasm_jit",
-            "files": {
-                "fib_jit.prpl": (
-                    "// Compiles via Rust prpl-pir -> prpl-backend-wasm-lite -> live WebAssembly.compile!\n"
-                    "fn fib(n: int): int {\n"
-                    "    if n <= 1 {\n"
-                    "        return n\n"
-                    "    }\n"
-                    "    return fib(n - 1) + fib(n - 2)\n"
-                    "}\n"
-                    "\n"
-                    "fn sum_squares(limit: int): int {\n"
-                    "    let mut acc = 0\n"
-                    "    let mut i = 1\n"
-                    "    for i <= limit {\n"
-                    "        acc += i * i\n"
-                    "        i += 1\n"
-                    "    }\n"
-                    "    return acc\n"
-                    "}\n"
-                    "\n"
-                    "print(\"fib(20) = \", fib(20))\n"
-                    "print(\"sum_squares(100) = \", sum_squares(100))\n"
-                ),
-            },
+            "files": collect_dir_files(ex_dir / "21_payments_workspace"),
         },
         {
             "id": "shop",
@@ -238,9 +300,39 @@ def main() -> None:
                 ),
             },
         },
+        {
+            "id": "wasm_jit",
+            "name": "Browser WASM-JIT Demo",
+            "default_file": "fib_jit.prpl",
+            "default_level": 1,
+            "default_engine": "wasm_jit",
+            "files": {
+                "fib_jit.prpl": (
+                    "// Compiles via Rust prpl-pir -> prpl-backend-wasm-lite -> live WebAssembly.compile!\n"
+                    "fn fib(n: int): int {\n"
+                    "    if n <= 1 {\n"
+                    "        return n\n"
+                    "    }\n"
+                    "    return fib(n - 1) + fib(n - 2)\n"
+                    "}\n"
+                    "\n"
+                    "fn sum_squares(limit: int): int {\n"
+                    "    let mut acc = 0\n"
+                    "    let mut i = 1\n"
+                    "    for i <= limit {\n"
+                    "        acc += i * i\n"
+                    "        i += 1\n"
+                    "    }\n"
+                    "    return acc\n"
+                    "}\n"
+                    "\n"
+                    "print(\"fib(20) = \", fib(20))\n"
+                    "print(\"sum_squares(100) = \", sum_squares(100))\n"
+                ),
+            },
+        },
     ]
 
-    # Combine canonical Language Book, Syntax, Internals, llms.txt, and kb.json (zero prototype/ refs)
     internals_parts = []
     internals_dir = docs_dir / "internals"
     if internals_dir.is_dir():

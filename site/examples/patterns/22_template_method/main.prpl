@@ -1,0 +1,68 @@
+// GoF Pattern 22: Template Method (Behavioral)
+// Defines an invariant export algorithm skeleton whose customizable hooks are passed as functions.
+
+type ExportResult = {
+    count: int,
+    output: text,
+}
+
+fn export_template(
+    raw: text,
+    transform: fn(text): text,
+    render: fn(text[]): text,
+): ExportResult {
+    let cleaned = raw.trim()
+    if cleaned.is_empty {
+        return { count: 0, output: render([]) }
+    }
+    let parts = cleaned.split(",")
+    let mut normalized: text[] = []
+    for item in parts {
+        let token = item.trim()
+        if !token.is_empty {
+            normalized = normalized.push(transform(token))
+        }
+    }
+    return { count: normalized.len, output: render(normalized) }
+}
+
+fn upper_hook(s: text): text {
+    return s.upper()
+}
+
+fn lower_hook(s: text): text {
+    return s.lower()
+}
+
+fn csv_render(items: text[]): text {
+    return "items=" + items.join(";")
+}
+
+fn markdown_render(items: text[]): text {
+    if items.is_empty {
+        return "(empty)"
+    }
+    return "- " + items.join(" | ")
+}
+
+fn main() {
+    let raw = "  alpha, Beta , gamma  "
+    let csv_out = export_template(raw, upper_hook, csv_render)
+    let md_out = export_template(raw, lower_hook, markdown_render)
+    print("template_method: csv=[{csv_out.output}] md=[{md_out.output}] count={csv_out.count}")
+}
+
+test "template skeleton runs identical parsing with distinct transform and render hooks" {
+    let raw = " One , Two , Three "
+    let c = export_template(raw, upper_hook, csv_render)
+    let m = export_template(raw, lower_hook, markdown_render)
+    assert(c.count == 3 && c.output == "items=ONE;TWO;THREE", "csv exporter hooks")
+    assert(m.count == 3 && m.output == "- one | two | three", "markdown exporter hooks")
+}
+
+test "template method handles blank input without invoking transform on empty tokens" {
+    let empty_csv = export_template("   ", upper_hook, csv_render)
+    let empty_md = export_template("", lower_hook, markdown_render)
+    assert(empty_csv.count == 0 && empty_csv.output == "items=", "blank csv output")
+    assert(empty_md.count == 0 && empty_md.output == "(empty)", "blank markdown output")
+}

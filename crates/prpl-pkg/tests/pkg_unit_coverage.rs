@@ -14,28 +14,26 @@ use prpl_pkg::{
     verify_frozen_lockfile,
 };
 use prpl_syntax::parse;
+use prpl_test_support::{ManifestBuilder, TempWorkspace};
 use semver::Version;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
-use tempfile::tempdir;
 
 #[test]
 fn loader_covers_extern_destructuring_and_missing_dir() {
     let missing = load_package(Path::new("/nonexistent/prpl_missing_dir"), "x", false);
     assert!(missing.1.iter().any(|d| d.code == "E001"));
 
-    let dir = tempdir().unwrap();
-    fs::write(
-        dir.path().join("all.prpl"),
+    let ws = TempWorkspace::new("loader_extern");
+    ws.write_prpl(
+        "all.prpl",
         r"extern fn c_add(x: int): int
 let [a, ...rest] = [1, 2, 3]
 let { k, ...more } = { k: 1, z: 2 }
 let _ = 0
 ",
-    )
-    .unwrap();
-    let (pkg, diags) = load_package(dir.path(), "all", false);
+    );
+    let (pkg, diags) = load_package(ws.path(), "all", false);
     assert!(diags.is_empty(), "diags: {diags:?}");
     for sym in ["c_add", "a", "rest", "k", "more"] {
         assert!(pkg.symbols.contains_key(sym), "missing {sym}");
@@ -179,7 +177,7 @@ fn manifest_licenses_and_fetch_error_paths_emit_normative_codes() {
     assert_eq!(merged.allow, vec!["MIT".to_owned()]);
 
     // Fetch error paths: nonexistent path, unknown registry, missing source.
-    let tmp = tempdir().unwrap();
+    let ws = TempWorkspace::new("fetch_errors");
     assert_eq!(
         hash_tree_sha256(Path::new("/nonexistent/tree"))
             .unwrap_err()
@@ -193,9 +191,9 @@ fn manifest_licenses_and_fetch_error_paths_emit_normative_codes() {
                 version: Some("1.0.0".to_owned()),
                 ..DetailedDep::default()
             },
-            tmp.path(),
+            ws.path(),
             &BTreeMap::new(),
-            tmp.path(),
+            ws.path(),
         )
         .unwrap_err()
         .code,
@@ -205,9 +203,9 @@ fn manifest_licenses_and_fetch_error_paths_emit_normative_codes() {
         fetch_dependency(
             "x",
             &DetailedDep::default(),
-            tmp.path(),
+            ws.path(),
             &BTreeMap::new(),
-            tmp.path()
+            ws.path()
         )
         .unwrap_err()
         .code,
@@ -325,13 +323,9 @@ fn lockfile_diff_frozen_and_upgrade_edges() {
 
 #[test]
 fn workspace_compliance_and_freeze_conflict_edges() {
-    let tmp = tempdir().unwrap();
-    fs::write(
-        tmp.path().join("pkg.toml"),
-        "[package]\nname = \"x\"\nversion = \"1.0.0\"\n",
-    )
-    .unwrap();
-    assert!(load_workspace(tmp.path()).is_err());
+    let ws = TempWorkspace::new("ws_non_workspace");
+    ws.write_manifest(&ManifestBuilder::new("x", "1.0.0"));
+    assert!(load_workspace(ws.path()).is_err());
 
     let strict = merge_non_loosening_compliance(
         &prpl_pkg::ComplianceConfig {
@@ -366,7 +360,7 @@ fn workspace_compliance_and_freeze_conflict_edges() {
             issue: None,
         },
     ];
-    let m = parse_manifest("[package]\nname = \"a\"\nversion = \"1.0.0\"\n", "pkg.toml").unwrap();
+    let m = parse_manifest(&ManifestBuilder::new("a", "1.0.0").build_toml(), "pkg.toml").unwrap();
     let _ = collect_freezes(&m, &rules, "pkg.toml", &mut freeze_diags);
     assert!(freeze_diags.iter().filter(|d| d.code == "E053").count() >= 2);
 
@@ -383,26 +377,35 @@ fn workspace_compliance_and_freeze_conflict_edges() {
 }
 
 fn surface_from(src: &str, toml: &str) -> ApiSurface {
-    let dir = tempdir().unwrap();
-    fs::write(dir.path().join("lib.prpl"), src).unwrap();
+    let ws = TempWorkspace::new("api_surface");
+    ws.write_prpl("lib.prpl", src);
     let m = parse_manifest(toml, "pkg.toml").unwrap();
-    let (pkg, diags) = load_package(dir.path(), "demo", false);
+    let (pkg, diags) = load_package(ws.path(), "demo", false);
     assert!(diags.is_empty(), "diags: {diags:?}");
     extract_api_surface(&pkg, &m)
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn versioning_diff_covers_types_enums_errors_limits_memory_commits_and_pre1() {
-    let base_toml = "[package]\nname = \"d\"\nversion = \"0.2.3\"\n[memory]\nsupported = [\"tree\", \"slab\"]\nzero_storage_safe = true\nspill_policy = \"forbid\"\n";
+    let base_toml = ManifestBuilder::new("d", "0.2.3")
+        .raw_section(
+            "[memory]\nsupported = [\"tree\", \"slab\"]\nzero_storage_safe = true\nspill_policy = \"forbid\"",
+        )
+        .build_toml();
     let base_src = r"export type Pt = { x: int }
 export enum Color { Red, Blue(int) }
 export let ver: int = 1
 export fn work(n: int(10, 50)): int or ErrA | ErrB { return n }
 ";
-    let s1 = surface_from(base_src, base_toml);
+    let s1 = surface_from(base_src, &base_toml);
 
     // Additive changes: widened limit (0, 100), narrowed error union (ErrA), optional param, added type/const/backend.
-    let add_toml = "[package]\nname = \"d\"\nversion = \"0.2.3\"\n[memory]\nsupported = [\"tree\", \"slab\", \"fixed_slab\"]\nzero_storage_safe = true\nspill_policy = \"forbid\"\n";
+    let add_toml = ManifestBuilder::new("d", "0.2.3")
+        .raw_section(
+            "[memory]\nsupported = [\"tree\", \"slab\", \"fixed_slab\"]\nzero_storage_safe = true\nspill_policy = \"forbid\"",
+        )
+        .build_toml();
     let add_src = r"export type Pt = { x: int }
 export type Extra = text
 export enum Color { Red, Blue(int) }
@@ -410,16 +413,20 @@ export let ver: int = 1
 export let bonus: int = 2
 export fn work(n: int(0, 100), flag: bool = false): int or ErrA { return n }
 ";
-    let s_add = surface_from(add_src, add_toml);
+    let s_add = surface_from(add_src, &add_toml);
     let d_add = diff_api_surface(&s1, &s_add);
     assert_eq!(d_add.required_bump, BumpKind::Minor);
     assert!(d_add.additive_reasons.len() >= 5);
 
     // Breaking changes: removed type/enum/const, widened error union, dropped backend, weakened zero_storage_safe & spill_policy.
-    let brk_toml = "[package]\nname = \"d\"\nversion = \"0.2.3\"\n[capabilities]\nfs = \"write\"\n[memory]\nsupported = [\"tree\"]\nzero_storage_safe = false\nspill_policy = \"allow\"\n";
+    let brk_toml = ManifestBuilder::new("d", "0.2.3")
+        .raw_section(
+            "[capabilities]\nfs = \"write\"\n[memory]\nsupported = [\"tree\"]\nzero_storage_safe = false\nspill_policy = \"allow\"",
+        )
+        .build_toml();
     let brk_src =
         "export fn work(n: int(10, 50), req: int): text or ErrA | ErrB | ErrC { return \"x\" }\n";
-    let s_brk = surface_from(brk_src, brk_toml);
+    let s_brk = surface_from(brk_src, &brk_toml);
     let d_brk = diff_api_surface(&s1, &s_brk);
     assert_eq!(d_brk.required_bump, BumpKind::Major);
     assert!(d_brk.breaking_reasons.len() >= 6);
@@ -536,10 +543,10 @@ fn manifest_isolated_publish_checks() {
 
 #[test]
 fn versioning_isolated_limits_errors_layouts_and_overloads() {
-    let toml = "[package]\nname = \"v\"\nversion = \"1.0.0\"\n";
+    let toml = ManifestBuilder::new("v", "1.0.0").build_toml();
     let base = surface_from(
         "@pack\nexport type Rec = { a: int }\nexport fn f(x: int(10, 50)): int or ErrA | ErrB { return x }\n",
-        toml,
+        &toml,
     );
     assert_eq!(
         base.functions["f"][0].params[0].int_limits,
@@ -551,7 +558,7 @@ fn versioning_isolated_limits_errors_layouts_and_overloads() {
     // Isolated lower-bound narrowing -> Major.
     let lo_narrow = surface_from(
         "@pack\nexport type Rec = { a: int }\nexport fn f(x: int(20, 50)): int or ErrA | ErrB { return x }\n",
-        toml,
+        &toml,
     );
     assert_eq!(
         diff_api_surface(&base, &lo_narrow).required_bump,
@@ -561,7 +568,7 @@ fn versioning_isolated_limits_errors_layouts_and_overloads() {
     // Isolated upper-bound narrowing -> Major.
     let hi_narrow = surface_from(
         "@pack\nexport type Rec = { a: int }\nexport fn f(x: int(10, 40)): int or ErrA | ErrB { return x }\n",
-        toml,
+        &toml,
     );
     assert_eq!(
         diff_api_surface(&base, &hi_narrow).required_bump,
@@ -571,7 +578,7 @@ fn versioning_isolated_limits_errors_layouts_and_overloads() {
     // Isolated limit widening -> Minor.
     let widened = surface_from(
         "@pack\nexport type Rec = { a: int }\nexport fn f(x: int(0, 100)): int or ErrA | ErrB { return x }\n",
-        toml,
+        &toml,
     );
     assert_eq!(
         diff_api_surface(&base, &widened).required_bump,
@@ -581,7 +588,7 @@ fn versioning_isolated_limits_errors_layouts_and_overloads() {
     // Isolated error-union narrowing -> Minor; widening -> Major.
     let err_narrow = surface_from(
         "@pack\nexport type Rec = { a: int }\nexport fn f(x: int(10, 50)): int or ErrA { return x }\n",
-        toml,
+        &toml,
     );
     assert_eq!(
         diff_api_surface(&base, &err_narrow).required_bump,
@@ -595,7 +602,7 @@ fn versioning_isolated_limits_errors_layouts_and_overloads() {
     // Isolated @pack removal -> Major; overload addition -> Minor, removal -> Major.
     let no_pack = surface_from(
         "export type Rec = { a: int }\nexport fn f(x: int(10, 50)): int or ErrA | ErrB { return x }\n",
-        toml,
+        &toml,
     );
     assert_eq!(
         diff_api_surface(&base, &no_pack).required_bump,
@@ -604,7 +611,7 @@ fn versioning_isolated_limits_errors_layouts_and_overloads() {
 
     let extra_ov = surface_from(
         "@pack\nexport type Rec = { a: int }\nexport fn f(x: int(10, 50)): int or ErrA | ErrB { return x }\nexport fn f(s: text): text { return s }\n",
-        toml,
+        &toml,
     );
     assert_eq!(
         diff_api_surface(&base, &extra_ov).required_bump,
@@ -642,13 +649,9 @@ fn contracts_loader_and_lockfile_exact_field_assertions() {
         1
     );
 
-    let dir = tempdir().unwrap();
-    fs::write(
-        dir.path().join("mod.prpl"),
-        "use \"std/math\"\nexport enum Kind { A, B }\n",
-    )
-    .unwrap();
-    let (pkg, diags) = load_package(dir.path(), "m", false);
+    let ws = TempWorkspace::new("loader_mod");
+    ws.write_prpl("mod.prpl", "use \"std/math\"\nexport enum Kind { A, B }\n");
+    let (pkg, diags) = load_package(ws.path(), "m", false);
     assert!(diags.is_empty());
     assert!(pkg.symbols.contains_key("Kind"));
     assert_eq!(pkg.imports[0].short_name, "math");

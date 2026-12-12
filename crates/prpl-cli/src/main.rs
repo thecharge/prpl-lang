@@ -58,6 +58,8 @@ fn main() -> ExitCode {
         "publish" => commands_dev::cmd_publish(&args[1..]),
         "audit" => commands_audit::cmd_audit(&args[1..]),
         "spell" => commands_audit::cmd_spell(&args[1..]),
+        "config" => commands_audit::cmd_config(&args[1..]),
+        "diag" => commands_audit::cmd_diag(&args[1..]),
         "about" => commands_audit::cmd_about(),
         other => {
             eprintln!("Unknown command: {other}");

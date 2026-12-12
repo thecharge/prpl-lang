@@ -1,0 +1,7 @@
+[package]
+name = "pattern_15_interpreter"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Interpreter pattern evaluating arithmetic AST expressions over a Board environment."

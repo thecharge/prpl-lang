@@ -1201,6 +1201,8 @@ dependencies = [
  "prpl-backend-llvm",
  "prpl-backend-smt",
  "prpl-check",
+ "prpl-config",
+ "prpl-constants",
  "prpl-diag",
  "prpl-expand",
  "prpl-lsp",
@@ -1211,12 +1213,26 @@ dependencies = [
  "prpl-stdlib",
  "prpl-syntax",
  "prpl-test",
+ "prpl-test-support",
  "prpl-vm",
  "semver",
  "serde_json",
  "sha2",
  "tempfile",
 ]
+
+[[package]]
+name = "prpl-config"
+version = "1.0.0-alpha.1"
+dependencies = [
+ "prpl-constants",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "prpl-constants"
+version = "1.0.0-alpha.1"
 
 [[package]]
 name = "prpl-diag"
@@ -1232,6 +1248,7 @@ dependencies = [
 name = "prpl-expand"
 version = "1.0.0-alpha.1"
 dependencies = [
+ "prpl-config",
  "prpl-diag",
  "prpl-syntax",
  "rstest",
@@ -1260,6 +1277,7 @@ name = "prpl-lsp"
 version = "1.0.0-alpha.1"
 dependencies = [
  "prpl-check",
+ "prpl-constants",
  "prpl-diag",
  "prpl-pkg",
  "prpl-spell",
@@ -1302,6 +1320,7 @@ dependencies = [
  "prpl-spell",
  "prpl-stdlib",
  "prpl-syntax",
+ "prpl-test-support",
  "rstest",
  "semver",
  "serde",
@@ -1316,6 +1335,8 @@ dependencies = [
 name = "prpl-spell"
 version = "1.0.0-alpha.1"
 dependencies = [
+ "prpl-config",
+ "prpl-constants",
  "prpl-diag",
  "prpl-syntax",
  "serde",
@@ -1358,11 +1379,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "prpl-test-support"
+version = "1.0.0-alpha.1"
+dependencies = [
+ "prpl-constants",
+ "tempfile",
+]
+
+[[package]]
 name = "prpl-vm"
 version = "1.0.0-alpha.1"
 dependencies = [
  "indexmap",
  "prpl-check",
+ "prpl-constants",
  "prpl-diag",
  "prpl-stdlib",
  "prpl-syntax",

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Editor and Language Server Setup (VS Code, Neovim, Vim) — PRPL Docs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.1</span></a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html" class="active">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Editor and Language Server Setup (VS Code, Neovim, Vim)</strong></div>
+<h1 id="editor-and-language-server-setup-vs-code-neovim-vim">Editor and Language Server Setup (VS Code, Neovim, Vim)</h1>
+<p><code>doc_gen_e2e</code> verifies this guide against the editor packages in <code>editors/</code>.</p>
+<p>PRPL ships one built-in stdio Language Server Protocol binary (<code>prpl lsp</code>).</p>
+<h2 id="workspace-and-multi-file-discovery">Workspace and Multi-File Discovery</h2>
+<p><code>prpl lsp</code> walks upward from any open <code>.prpl</code> file to find <code>pkg.toml</code> or <code>prpl.lock</code>.</p>
+<p>All sibling <code>.prpl</code> modules and workspace packages index together for hover, definitions, and rename.</p>
+<h2 id="visual-studio-code">Visual Studio Code</h2>
+<p>Link the zero-dependency extension folder into VS Code and reload the window.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.1&quot;</code></pre></div>
+<p>Pin a custom binary path in <code>.vscode/settings.json</code> if needed:</p>
+<div class="code-block"><div class="code-bar"><span>json</span></div><pre><code class="lang-json">{
+  &quot;prpl.serverPath&quot;: &quot;/path/to/prpl&quot;
+}</code></pre></div>
+<h2 id="neovim-0-11-native-lsp-and-fallback">Neovim (0.11+ Native LSP and Fallback)</h2>
+<p>Copy or load <code>editors/neovim/prpl.lua</code> from your Neovim configuration.</p>
+<div class="code-block"><div class="code-bar"><span>lua</span></div><pre><code class="lang-lua">-- ~/.config/nvim/init.lua
+dofile(&quot;/path/to/prpl-lang/editors/neovim/prpl.lua&quot;)</code></pre></div>
+<h2 id="vim-9-vim-lsp">Vim 9 (<code>vim-lsp</code>)</h2>
+<p>Source <code>editors/vim/prpl.vim</code> from <code>~/.vimrc</code> to enable filetype detection and <code>prpl lsp</code>.</p>
+<div class="code-block"><div class="code-bar"><span>vim</span></div><pre><code class="lang-vim">source /path/to/prpl-lang/editors/vim/prpl.vim</code></pre></div>
+<h2 id="verified-capabilities">Verified Capabilities</h2>
+<ul>
+<li>Diagnostics (<code>E001</code>–<code>E054</code>, <code>W001</code>–<code>W010</code> offline spell checking).</li>
+<li>Keyword, built-in, <code>std/*</code>, and workspace symbol completions.</li>
+<li>Hover docs, go-to-definition, document symbols, code actions, formatting, and rename.</li>
+</ul>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/distributed-stages.html"><span class="dir">← Previous</span><span class="title">Distributed @stage and Checkpoints Guide</span></a><a class="next" href="../guides/glossary.html"><span class="dir">Next →</span><span class="title">Plain-English Glossary</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#workspace-and-multi-file-discovery">Workspace and Multi-File Discovery</a></li><li class="lvl2"><a href="#visual-studio-code">Visual Studio Code</a></li><li class="lvl2"><a href="#neovim-0-11-native-lsp-and-fallback">Neovim (0.11+ Native LSP and Fallback)</a></li><li class="lvl2"><a href="#vim-9-vim-lsp">Vim 9 (vim-lsp)</a></li><li class="lvl2"><a href="#verified-capabilities">Verified Capabilities</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

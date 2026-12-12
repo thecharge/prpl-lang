@@ -614,12 +614,15 @@ pub enum RecordFieldInit {
 pub enum IndexItem {
     /// Single index `i`.
     Single(Expr),
-    /// Slice `lo..hi`, `lo..=hi`, or `lo:hi`.
+    /// Slice `lo..hi`, `lo..=hi`, `lo:hi`, or stepped `lo..hi:step` / `lo:hi:step`.
     Slice {
         /// Optional start.
-        start: Option<Expr>,
+        start: Option<Box<Expr>>,
         /// Optional end.
-        end: Option<Expr>,
+        end: Option<Box<Expr>>,
+        /// Optional step stride (positive or negative; defaults to `+1`, or `-1` when `start > end`).
+        #[serde(default)]
+        step: Option<Box<Expr>>,
         /// True for `lo..=hi` or `..=hi`.
         #[serde(default)]
         inclusive: bool,

@@ -90,13 +90,18 @@ fn expr_may_mutate_outer(module: &PirModule, e: &PirExpr) -> bool {
             expr_may_mutate_outer(module, base)
                 || items.iter().any(|it| match it {
                     PirIndexItem::Single(ex) => expr_may_mutate_outer(module, ex),
-                    PirIndexItem::Slice { start, end, .. } => {
+                    PirIndexItem::Slice {
+                        start, end, step, ..
+                    } => {
                         start
                             .as_deref()
                             .is_some_and(|s| expr_may_mutate_outer(module, s))
                             || end
                                 .as_deref()
                                 .is_some_and(|e| expr_may_mutate_outer(module, e))
+                            || step
+                                .as_deref()
+                                .is_some_and(|st| expr_may_mutate_outer(module, st))
                     }
                 })
         }
@@ -536,7 +541,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
         &["trim", "upper", "lower", "replace", "join", "split"],
     ),
     ("stats", &["mean", "median", "variance", "stddev"]),
-    ("json", &["parse", "format"]),
+    ("json", &["parse", "decode", "format"]),
     ("csv", &["parse"]),
     ("mem", &["rss_bytes", "used", "peak"]),
     (
@@ -572,6 +577,10 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "search_file",
             "search_files",
         ],
+    ),
+    (
+        "log",
+        &["debug", "info", "warn", "error", "child", "set_level"],
     ),
 ];
 

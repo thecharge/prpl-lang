@@ -1,0 +1,73 @@
+// GoF Pattern 17: Mediator (Behavioral)
+// Coordinates chat room peers through a central mediator backed by `Board<text>` and `Ring<int>`.
+
+use "std/board"
+use "std/queue"
+
+fn register_peer(mut status: Board<text>, name: text) {
+    board.put(status, name, "active")
+}
+
+fn mute_peer(mut status: Board<text>, name: text) {
+    board.put(status, name, "muted")
+}
+
+fn deliver_broadcast(
+    status: Board<text>,
+    mut audit_seq: Ring<int>,
+    peers: text[],
+    sender: text,
+    msg: text,
+): text[] {
+    let sender_state = board.get(status, sender) or "unknown"
+    if sender_state != "active" {
+        return []
+    }
+    let mut delivered: text[] = []
+    let mut seq = 1
+    for peer in peers {
+        let p_state = board.get(status, peer) or "unknown"
+        if peer != sender && p_state == "active" {
+            delivered = delivered.push("{sender}->{peer}: {msg}")
+            queue.push(audit_seq, seq)
+        }
+        seq = seq + 1
+    }
+    return delivered
+}
+
+fn main() {
+    let mut status: Board<text> = board.open()
+    let mut audit_seq: Ring<int> = queue.ring(4)
+    let peers = ["alice", "bob", "cara"]
+    for p in peers {
+        register_peer(status, p)
+    }
+    mute_peer(status, "cara")
+    let sent = deliver_broadcast(status, audit_seq, peers, "alice", "deploy ready")
+    print("mediator: delivered={sent} audit_slots={queue.items(audit_seq)}")
+}
+
+test "mediator delivers messages only to active non-sender peers" {
+    let mut status: Board<text> = board.open()
+    let mut audit_seq: Ring<int> = queue.ring(5)
+    let peers = ["ada", "linus", "grace"]
+    for p in peers {
+        register_peer(status, p)
+    }
+    mute_peer(status, "linus")
+    let out = deliver_broadcast(status, audit_seq, peers, "ada", "hello")
+    assert(out == ["ada->grace: hello"], "skips sender and muted peer")
+    assert(queue.items(audit_seq) == [3], "records recipient slot in fixed-size ring")
+}
+
+test "mediator suppresses messages from muted or unregistered senders" {
+    let mut status: Board<text> = board.open()
+    let mut audit_seq: Ring<int> = queue.ring(5)
+    let peers = ["ada", "grace"]
+    register_peer(status, "grace")
+    mute_peer(status, "ada")
+    let out = deliver_broadcast(status, audit_seq, peers, "ada", "blocked")
+    assert(out == [], "muted sender cannot broadcast")
+    assert(queue.items(audit_seq) == [], "audit ring remains empty")
+}

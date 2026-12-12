@@ -10,12 +10,12 @@ use prpl_pkg::{
     diff_lockfiles, extract_api_surface, fetch_dependency, hash_tree_sha256, load_package,
     load_workspace, parse_manifest, resolve_mvs, upgrade_lockfile, verify_frozen_lockfile,
 };
+use prpl_test_support::{GitRepoFixture, ManifestBuilder, TempWorkspace};
 use semver::Version;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use tempfile::tempdir;
 
 fn make_release(
     name: &str,
@@ -96,9 +96,9 @@ fn mvs_diamond_and_side_by_side_majors_resolve_deterministically() {
 
 #[test]
 fn workspace_enforces_non_loosening_compliance_and_license_inheritance() {
-    let ws_dir = tempdir().unwrap();
-    fs::write(
-        ws_dir.path().join("pkg.toml"),
+    let ws_dir = TempWorkspace::new("ws_compliance");
+    ws_dir.write_file(
+        "pkg.toml",
         r#"
 [workspace]
 members = ["libs/core"]
@@ -115,28 +115,18 @@ max_escape_hatches = 1
 allow = ["MIT"]
 allow_unlicensed = false
 "#,
-    )
-    .unwrap();
-    let core_dir = ws_dir.path().join("libs/core");
-    fs::create_dir_all(&core_dir).unwrap();
-    fs::write(
-        core_dir.join("pkg.toml"),
-        r#"
-[package]
-name = "core"
-version = "1.0.0"
-
-[compliance]
+    );
+    let core_manifest = ManifestBuilder::new("core", "1.0.0").raw_section(
+        r#"[compliance]
 format = "off"
 max_fn_lines = 200
 max_escape_hatches = 99
 
 [licenses]
 allow = ["MIT", "GPL-3.0-only"]
-allow_unlicensed = true
-"#,
-    )
-    .unwrap();
+allow_unlicensed = true"#,
+    );
+    ws_dir.write_file("libs/core/pkg.toml", &core_manifest.build_toml());
     let ws = load_workspace(ws_dir.path()).expect("workspace loads");
     let core = &ws.members["core"];
     assert_eq!(
@@ -166,34 +156,26 @@ allow_unlicensed = true
 
 #[test]
 fn source_fetchers_support_path_and_mock_private_registry() {
-    let tmp = tempdir().unwrap();
-    let cache = tmp.path().join("cache");
+    let ws = TempWorkspace::new("fetch_path_reg");
+    let cache = ws.path().join("cache");
 
-    let local_pkg = tmp.path().join("local_lib");
-    fs::create_dir_all(&local_pkg).unwrap();
-    fs::write(
-        local_pkg.join("lib.prpl"),
-        "export fn one(): int { return 1 }\n",
-    )
-    .unwrap();
+    ws.write_prpl("local_lib/lib.prpl", "export fn one(): int { return 1 }\n");
     let fetched_path = fetch_dependency(
         "local_lib",
         &DetailedDep {
             path: Some("local_lib".to_owned()),
             ..DetailedDep::default()
         },
-        tmp.path(),
+        ws.path(),
         &BTreeMap::new(),
         &cache,
     )
     .expect("path fetch");
     assert_eq!(fetched_path.tree_sha256.len(), 64);
 
-    let reg_root = tmp.path().join("registry");
-    let reg_pkg = reg_root.join("csv/1.4.0");
-    fs::create_dir_all(&reg_pkg).unwrap();
-    fs::write(reg_pkg.join("csv.prpl"), "export let v = 1\n").unwrap();
-    fs::write(reg_pkg.join("artifact.tar.gz"), b"fake-tarball").unwrap();
+    let reg_root = ws.path().join("registry");
+    ws.write_prpl("registry/csv/1.4.0/csv.prpl", "export let v = 1\n");
+    ws.write_file("registry/csv/1.4.0/artifact.tar.gz", "fake-tarball");
     let mut regs = BTreeMap::new();
     regs.insert("corp".to_owned(), reg_root.display().to_string());
     let fetched_reg = fetch_dependency(
@@ -203,7 +185,7 @@ fn source_fetchers_support_path_and_mock_private_registry() {
             registry: Some("corp".to_owned()),
             ..DetailedDep::default()
         },
-        tmp.path(),
+        ws.path(),
         &regs,
         &cache,
     )
@@ -213,21 +195,20 @@ fn source_fetchers_support_path_and_mock_private_registry() {
 
 #[test]
 fn source_fetcher_supports_git_branch_release_and_monorepo_subdir() {
-    let tmp = tempdir().unwrap();
-    let cache = tmp.path().join("cache");
-    let mono = tmp.path().join("mono_origin");
-    fs::create_dir_all(mono.join("libs/geo")).unwrap();
+    let ws = TempWorkspace::new("fetch_git_mono");
+    let cache = ws.path().join("cache");
+    let mono = ws.path().join("mono_origin");
+    ws.write_prpl("mono_origin/libs/geo/geo.prpl", "export let earth = 6371\n");
     git_cmd(&mono, &["init", "-q", "-b", "main"]);
     git_cmd(&mono, &["config", "user.email", "test@prpl.dev"]);
     git_cmd(&mono, &["config", "user.name", "PRPL Test"]);
-    fs::write(mono.join("libs/geo/geo.prpl"), "export let earth = 6371\n").unwrap();
     git_cmd(&mono, &["add", "."]);
     git_cmd(&mono, &["commit", "-q", "-m", "feat: initial geo"]);
     let rev1 = git_cmd(&mono, &["rev-parse", "HEAD"]);
     git_cmd(&mono, &["tag", "v1.0.0"]);
 
     git_cmd(&mono, &["checkout", "-q", "-b", "release/2.x"]);
-    fs::write(mono.join("libs/geo/geo.prpl"), "export let earth = 6378\n").unwrap();
+    ws.write_prpl("mono_origin/libs/geo/geo.prpl", "export let earth = 6378\n");
     git_cmd(&mono, &["commit", "-q", "-am", "feat: v2 radius"]);
     let rev2 = git_cmd(&mono, &["rev-parse", "HEAD"]);
     git_cmd(&mono, &["tag", "v2.0.0-rc.1"]);
@@ -241,7 +222,7 @@ fn source_fetcher_supports_git_branch_release_and_monorepo_subdir() {
             subdir: Some("libs/geo".to_owned()),
             ..DetailedDep::default()
         },
-        tmp.path(),
+        ws.path(),
         &BTreeMap::new(),
         &cache,
     )
@@ -260,7 +241,7 @@ fn source_fetcher_supports_git_branch_release_and_monorepo_subdir() {
             subdir: Some("libs/geo".to_owned()),
             ..DetailedDep::default()
         },
-        tmp.path(),
+        ws.path(),
         &BTreeMap::new(),
         &cache,
     )
@@ -275,7 +256,7 @@ fn source_fetcher_supports_git_branch_release_and_monorepo_subdir() {
             subdir: Some("libs/geo".to_owned()),
             ..DetailedDep::default()
         },
-        tmp.path(),
+        ws.path(),
         &BTreeMap::new(),
         &cache,
     )
@@ -297,7 +278,9 @@ fn tls_index() -> PackageIndex {
 fn audited_freezes_enforce_e053_and_emit_w004_on_security_fixes() {
     let idx = tls_index();
     let bad = parse_manifest(
-        "[package]\nname = \"app\"\nversion = \"1.0.0\"\n[dependencies]\ntls = { version = \"1.4.2\", freeze = true }\n",
+        &ManifestBuilder::new("app", "1.0.0")
+            .raw_section("[dependencies]\ntls = { version = \"1.4.2\", freeze = true }")
+            .build_toml(),
         "pkg.toml",
     )
     .unwrap();
@@ -306,17 +289,15 @@ fn audited_freezes_enforce_e053_and_emit_w004_on_security_fixes() {
     assert!(fdiags.iter().any(|d| d.code == "E053"));
 
     let valid = parse_manifest(
-        r##"
-[package]
-name = "app"
-version = "1.0.0"
-
-[[freeze]]
+        &ManifestBuilder::new("app", "1.0.0")
+            .raw_section(
+                r##"[[freeze]]
 package = "tls@1"
 version = "1.4.2"
 reason = "FIPS-audited release; 1.4.3 pending review."
-issue = "#412"
-"##,
+issue = "#412""##,
+            )
+            .build_toml(),
         "pkg.toml",
     )
     .unwrap();
@@ -344,7 +325,11 @@ issue = "#412"
 fn lockfile_roundtrip_frozen_tamper_e033_and_upgrade_diff() {
     let idx = tls_index();
     let valid = parse_manifest(
-        "[package]\nname = \"app\"\nversion = \"1.0.0\"\n[[freeze]]\npackage = \"tls@1\"\nversion = \"1.4.2\"\nreason = \"Audited release.\"\n",
+        &ManifestBuilder::new("app", "1.0.0")
+            .raw_section(
+                "[[freeze]]\npackage = \"tls@1\"\nversion = \"1.4.2\"\nreason = \"Audited release.\"",
+            )
+            .build_toml(),
         "pkg.toml",
     )
     .unwrap();
@@ -354,10 +339,9 @@ fn lockfile_roundtrip_frozen_tamper_e033_and_upgrade_diff() {
     root.insert("net".to_owned(), Version::parse("1.0.0").unwrap());
     let res = resolve_mvs("app", &root, &idx, &freezes, "pkg.toml");
 
-    let tmp = tempdir().unwrap();
-    let tls_dir = tmp.path().join("tls");
-    fs::create_dir_all(&tls_dir).unwrap();
-    fs::write(tls_dir.join("tls.prpl"), "export let ok = true\n").unwrap();
+    let ws = TempWorkspace::new("lockfile_roundtrip");
+    ws.write_prpl("tls/tls.prpl", "export let ok = true\n");
+    let tls_dir = ws.path().join("tls");
     let tls_hash = hash_tree_sha256(&tls_dir).unwrap();
 
     let lock = Lockfile {
@@ -399,7 +383,7 @@ fn lockfile_roundtrip_frozen_tamper_e033_and_upgrade_diff() {
     cached.insert("tls@1".to_owned(), tls_dir.as_path());
     assert!(verify_frozen_lockfile(&lock, &lock, &cached, "prpl.lock").is_empty());
 
-    fs::write(tls_dir.join("tls.prpl"), "export let ok = false\n").unwrap();
+    ws.write_prpl("tls/tls.prpl", "export let ok = false\n");
     let tamper = verify_frozen_lockfile(&lock, &lock, &cached, "prpl.lock");
     assert!(
         tamper
@@ -416,27 +400,27 @@ fn lockfile_roundtrip_frozen_tamper_e033_and_upgrade_diff() {
 
 #[test]
 fn auto_versioning_blocks_under_bumps_with_e051_and_supports_prerelease() {
-    let d1 = tempdir().unwrap();
-    fs::write(
-        d1.path().join("lib.prpl"),
+    let d1 = TempWorkspace::new("autover_v1");
+    d1.write_prpl(
+        "lib.prpl",
         "export fn charge(amount: int(0, 1000)): int { return amount }\n",
-    )
-    .unwrap();
+    );
     let m1 = parse_manifest(
-        "[package]\nname = \"pay\"\nversion = \"1.2.0\"\n",
+        &ManifestBuilder::new("pay", "1.2.0").build_toml(),
         "pkg.toml",
     )
     .unwrap();
     let s1 = extract_api_surface(&load_package(d1.path(), "pay", false).0, &m1);
 
-    let d2 = tempdir().unwrap();
-    fs::write(
-        d2.path().join("lib.prpl"),
+    let d2 = TempWorkspace::new("autover_v2");
+    d2.write_prpl(
+        "lib.prpl",
         "export fn charge(amount: int(0, 500)): int { return amount }\n",
-    )
-    .unwrap();
+    );
     let m2 = parse_manifest(
-        "[package]\nname = \"pay\"\nversion = \"1.2.0\"\n[capabilities]\nnet = true\n",
+        &ManifestBuilder::new("pay", "1.2.0")
+            .raw_section("[capabilities]\nnet = true")
+            .build_toml(),
         "pkg.toml",
     )
     .unwrap();
@@ -481,33 +465,27 @@ fn auto_versioning_blocks_under_bumps_with_e051_and_supports_prerelease() {
 
 #[test]
 fn auto_versioning_updates_manifest_ste_changelog_and_creates_git_tag() {
-    let base = tempdir().unwrap();
-    fs::write(
-        base.path().join("lib.prpl"),
+    let base = TempWorkspace::new("autover_base");
+    base.write_prpl(
+        "lib.prpl",
         "export fn charge(amount: int(0, 1000)): int { return amount }\n",
-    )
-    .unwrap();
+    );
     let m1 = parse_manifest(
-        "[package]\nname = \"pay\"\nversion = \"1.2.0\"\n",
+        &ManifestBuilder::new("pay", "1.2.0").build_toml(),
         "pkg.toml",
     )
     .unwrap();
     let s1 = extract_api_surface(&load_package(base.path(), "pay", false).0, &m1);
 
-    let repo = tempdir().unwrap();
+    let repo = TempWorkspace::new("autover_repo");
     git_cmd(repo.path(), &["init", "-q", "-b", "main"]);
     git_cmd(repo.path(), &["config", "user.email", "test@prpl.dev"]);
     git_cmd(repo.path(), &["config", "user.name", "PRPL Test"]);
-    fs::write(
-        repo.path().join("pkg.toml"),
-        "[package]\nname = \"pay\"\nversion = \"1.2.0\"\n",
-    )
-    .unwrap();
-    fs::write(
-        repo.path().join("lib.prpl"),
+    repo.write_manifest(&ManifestBuilder::new("pay", "1.2.0"));
+    repo.write_prpl(
+        "lib.prpl",
         "export fn charge(amount: int(0, 1000)): int { return amount }\nexport fn refund(id: int): int { return id }\n",
-    )
-    .unwrap();
+    );
     git_cmd(repo.path(), &["add", "."]);
     git_cmd(
         repo.path(),
@@ -551,27 +529,28 @@ fn private_repo_rejects_embedded_credentials_and_invalid_auth() {
         ValidationContext, has_embedded_url_credentials, sanitize_url_for_storage,
         validate_manifest,
     };
-    let bad_url = r#"
-[package]
-name = "app"
-version = "1.0.0"
-
-[dependencies]
-priv = { git = "https://user:ghp_secret123@git.example.com/org/priv.git" }
-"#;
+    let bad_url = ManifestBuilder::new("app", "1.0.0")
+        .raw_section(
+            "[dependencies]\npriv = { git = \"https://user:ghp_secret123@git.example.com/org/priv.git\" }",
+        )
+        .build_toml();
     assert_eq!(
-        parse_manifest(bad_url, "pkg.toml").unwrap_err().code,
+        parse_manifest(&bad_url, "pkg.toml").unwrap_err().code,
         "E035"
     );
 
-    let bad_auth = "[package]\nname = \"app\"\nversion = \"1.0.0\"\n[auth.corp]\ntoken_env = \"ghp_rawSecret\"\n";
+    let bad_auth = ManifestBuilder::new("app", "1.0.0")
+        .raw_section("[auth.corp]\ntoken_env = \"ghp_rawSecret\"")
+        .build_toml();
     assert_eq!(
-        parse_manifest(bad_auth, "pkg.toml").unwrap_err().code,
+        parse_manifest(&bad_auth, "pkg.toml").unwrap_err().code,
         "E035"
     );
 
     let bad_sec = parse_manifest(
-        "[package]\nname = \"app\"\nversion = \"1.0.0\"\n[compliance]\nsecrets = \"off\"\nweak_crypto = \"warn\"\n",
+        &ManifestBuilder::new("app", "1.0.0")
+            .raw_section("[compliance]\nsecrets = \"off\"\nweak_crypto = \"warn\"")
+            .build_toml(),
         "pkg.toml",
     )
     .unwrap();
@@ -589,24 +568,14 @@ priv = { git = "https://user:ghp_secret123@git.example.com/org/priv.git" }
 #[test]
 fn private_repo_supports_mirrors_and_offline_cache() {
     use prpl_pkg::{FetchOptions, fetch_dependency_with_options};
-    let repo = tempdir().unwrap();
-    git_cmd(repo.path(), &["init", "-q"]);
-    git_cmd(repo.path(), &["config", "user.email", "ci@prpl.dev"]);
-    git_cmd(repo.path(), &["config", "user.name", "PRPL CI"]);
-    fs::write(
-        repo.path().join("pkg.toml"),
-        "[package]\nname = \"privlib\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\n",
-    )
-    .unwrap();
-    fs::write(
-        repo.path().join("lib.prpl"),
+    let repo = GitRepoFixture::init_package(
+        "privlib",
+        "1.0.0",
+        "v1.0.0",
         "export fn answer(): int { return 42 }\n",
-    )
-    .unwrap();
-    git_cmd(repo.path(), &["add", "."]);
-    git_cmd(repo.path(), &["commit", "-q", "-m", "init"]);
+    );
 
-    let cache = tempdir().unwrap();
+    let cache = TempWorkspace::new("offline_cache");
     let mut mirrors = BTreeMap::new();
     mirrors.insert(
         "https://git.corp.internal/org/privlib.git".to_owned(),

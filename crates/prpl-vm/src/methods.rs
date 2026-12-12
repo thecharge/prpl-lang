@@ -27,22 +27,6 @@ pub(crate) fn resolve_slice_bound(idx: i64, len: usize) -> usize {
     }
 }
 
-/// Resolve a signed slice upper bound for half-open (`..`/`:`) or inclusive (`..=`) slices.
-pub(crate) fn resolve_slice_end(idx: i64, len: usize, inclusive: bool) -> usize {
-    let len_i64 = i64::try_from(len).unwrap_or(i64::MAX);
-    let raw = if idx >= 0 {
-        idx
-    } else {
-        len_i64.saturating_add(idx)
-    };
-    let excl = if inclusive {
-        raw.saturating_add(1)
-    } else {
-        raw
-    };
-    usize::try_from(excl.clamp(0, len_i64)).unwrap_or(0)
-}
-
 /// Evaluate a Day-1 property/attribute on a runtime value (`xs.len`, `s.upper`, `x.abs`, etc.).
 pub(crate) fn eval_value_attr(val: &Value, field: &str) -> Option<Value> {
     match val {

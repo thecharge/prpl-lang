@@ -520,6 +520,12 @@ pub const CATALOG: &[CatalogEntry] = &[
         rule: "S-PKG-15",
     },
     CatalogEntry {
+        code: "W010",
+        severity: Severity::Warning,
+        summary: "Possible spelling error or forbidden term in source or docs.",
+        rule: "S-SPELL-1",
+    },
+    CatalogEntry {
         code: "F001",
         severity: Severity::Fault,
         summary: "Assertion condition evaluated to false.",
@@ -575,6 +581,52 @@ pub const CATALOG: &[CatalogEntry] = &[
     },
 ];
 
+/// Render the entire normative diagnostic catalog (`E001`–`E054`, `W001`–`W010`, `F001`–`F009`)
+/// as plain-English Markdown tables directly from [`CATALOG`].
+pub fn render_catalog_markdown() -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    let _ = writeln!(out, "# Normative PRPL Diagnostic Catalog\n");
+    let _ = writeln!(
+        out,
+        "This reference is generated directly from `prpl-diag::CATALOG` during E2E verification."
+    );
+    let _ = writeln!(
+        out,
+        "Every diagnostic reports the file, line, cause, and one plain-English fix.\n"
+    );
+
+    let sections = [
+        (
+            "Compile-Time Errors (`E001`–`E054`, Exit Code `3`)",
+            Severity::Error,
+        ),
+        (
+            "Warnings (`W001`–`W010`, Non-Blocking Unless Strict)",
+            Severity::Warning,
+        ),
+        (
+            "Runtime Faults (`F001`–`F009`, Exit Code `2`)",
+            Severity::Fault,
+        ),
+    ];
+
+    for (heading, sev) in sections {
+        let _ = writeln!(out, "## {heading}\n");
+        let _ = writeln!(out, "| Code | Rule | Meaning |");
+        let _ = writeln!(out, "| :--- | :--- | :--- |");
+        for entry in CATALOG.iter().filter(|e| e.severity == sev) {
+            let _ = writeln!(
+                out,
+                "| `{}` | `{}` | {} |",
+                entry.code, entry.rule, entry.summary
+            );
+        }
+        out.push('\n');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,7 +634,7 @@ mod tests {
 
     #[test]
     fn all_catalog_summaries_obey_ste_word_limit() {
-        assert_eq!(CATALOG.len(), 58);
+        assert_eq!(CATALOG.len(), 59);
         for entry in CATALOG {
             assert!(
                 check_ste_sentence(entry.summary).is_ok(),

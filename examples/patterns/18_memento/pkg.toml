@@ -1,0 +1,7 @@
+[package]
+name = "pattern_18_memento"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Memento pattern capturing and restoring immutable editor snapshots via a caretaker."

@@ -120,11 +120,8 @@ pub fn analyze_document_at_level(
 /// Build completion items from keywords, built-ins, `std/*` modules, and workspace symbols.
 pub fn build_completions(docs: &BTreeMap<String, String>) -> Vec<Value> {
     let mut items = Vec::new();
-    for kw in [
-        "use", "export", "type", "enum", "fn", "let", "mut", "if", "else", "is", "for", "in",
-        "cap", "return", "yield", "defer", "skip", "stop", "exit", "or", "as", "test", "prove",
-    ] {
-        items.push(json!({ "label": kw, "kind": 14 }));
+    for kw in prpl_constants::LSP_COMPLETION_KEYWORDS {
+        items.push(json!({ "label": kw, "kind": prpl_constants::LSP_KIND_KEYWORD }));
     }
     for b in BUILTINS {
         items.push(json!({

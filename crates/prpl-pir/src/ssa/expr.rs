@@ -310,12 +310,17 @@ impl SsaBuilder {
         for item in items {
             match item {
                 PirIndexItem::Single(e) => operands.push(self.lower_expr(e)),
-                PirIndexItem::Slice { start, end, .. } => {
+                PirIndexItem::Slice {
+                    start, end, step, ..
+                } => {
                     if let Some(s) = start {
                         operands.push(self.lower_expr(s));
                     }
                     if let Some(e) = end {
                         operands.push(self.lower_expr(e));
+                    }
+                    if let Some(st) = step {
+                        operands.push(self.lower_expr(st));
                     }
                 }
             }

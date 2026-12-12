@@ -8,31 +8,27 @@ use prpl_pkg::{
     load_package, merge_non_loosening_license_policy, parse_manifest, render_cyclonedx_sbom,
     render_third_party_licenses, validate_manifest,
 };
+use prpl_test_support::{ManifestBuilder, ProgramFixture, TempWorkspace};
 use std::collections::BTreeMap;
-use std::fs;
-use tempfile::tempdir;
 
 #[test]
 fn package_loader_merges_files_partitions_tests_and_enforces_visibility() {
-    let dir = tempdir().expect("tempdir");
-    fs::write(
-        dir.path().join("z_main.prpl"),
-        "use \"std/text\"\nexport fn greet(x: int): int { return x }\nfn helper(): int { return 1 }\n",
-    )
-    .unwrap();
-    fs::write(
-        dir.path().join("a_extra.prpl"),
+    let ws = TempWorkspace::new("pkg_loader");
+    ws.write_prpl(
+        "z_main.prpl",
+        &ProgramFixture::exported_module("std/text", "greet"),
+    );
+    ws.write_prpl(
+        "a_extra.prpl",
         "export fn greet(x: text): text { return x }\nexport type User = { name: text }\nexport enum Role { Admin, Guest }\nexport let answer = 42\n",
-    )
-    .unwrap();
-    fs::write(
-        dir.path().join("a_extra_test.prpl"),
+    );
+    ws.write_prpl(
+        "a_extra_test.prpl",
         "fn test_only(): int { return 9 }\ntest \"smoke\" { assert(true, \"ok\") }\n",
-    )
-    .unwrap();
+    );
 
     // Production load excludes *_test.prpl.
-    let (prod, diags) = load_package(dir.path(), "demo", false);
+    let (prod, diags) = load_package(ws.path(), "demo", false);
     assert!(diags.is_empty(), "diags: {diags:?}");
     assert_eq!(prod.files.len(), 2);
     assert_eq!(prod.test_files.len(), 1);
@@ -50,25 +46,23 @@ fn package_loader_merges_files_partitions_tests_and_enforces_visibility() {
     assert_eq!(unk_err.code, "E002");
 
     // Test load includes *_test.prpl.
-    let (with_tests, tdiags) = load_package(dir.path(), "demo", true);
+    let (with_tests, tdiags) = load_package(ws.path(), "demo", true);
     assert!(tdiags.is_empty());
     assert!(with_tests.symbols.contains_key("test_only"));
 }
 
 #[test]
 fn package_loader_detects_collisions_duplicates_and_import_cycles() {
-    let dir = tempdir().expect("tempdir");
-    fs::write(
-        dir.path().join("a.prpl"),
+    let ws = TempWorkspace::new("pkg_collisions");
+    ws.write_prpl(
+        "a.prpl",
         "use \"acme/math\"\nfn show(x: int): int { return x }\ntype T = int\n",
-    )
-    .unwrap();
-    fs::write(
-        dir.path().join("b.prpl"),
+    );
+    ws.write_prpl(
+        "b.prpl",
         "use \"other/math\"\nfn show(y: int): int { return y }\ntype T = text\n",
-    )
-    .unwrap();
-    let (_, diags) = load_package(dir.path(), "bad", false);
+    );
+    let (_, diags) = load_package(ws.path(), "bad", false);
     assert!(
         diags
             .iter()
@@ -94,17 +88,14 @@ fn package_loader_detects_collisions_duplicates_and_import_cycles() {
 
 #[test]
 fn manifest_validator_accepts_rich_metadata_and_rejects_invalid_fields() {
-    let dir = tempdir().expect("tempdir");
-    fs::write(dir.path().join("LICENSE"), "MIT").unwrap();
-    let valid_toml = r#"
-[package]
-name = "vault"
-version = "1.2.0"
-prpl = ">=1.0, <2.0"
-level = 3
-owner = "prpl-foundation"
-description = "Authenticated encryption with zero-spill memory."
-license = "MIT"
+    let ws = TempWorkspace::new("manifest_valid");
+    ws.write_file("LICENSE", "MIT");
+    let valid_manifest = ManifestBuilder::new("vault", "1.2.0")
+        .level(3)
+        .owner("prpl-foundation")
+        .description("Authenticated encryption with zero-spill memory.")
+        .raw_section(
+            r#"prpl = ">=1.0, <2.0"
 license_file = "LICENSE"
 deprecated = "Use vault@2 instead."
 
@@ -125,12 +116,12 @@ channels = ["stable", "rc", "beta", "alpha"]
 tag_format = "v{version}"
 auto_version = "compiler"
 changelog = "CHANGELOG.md"
-sign_tags = true
-"#;
-    fs::write(dir.path().join("pkg.toml"), valid_toml).unwrap();
-    let m = load_manifest(dir.path()).expect("valid manifest");
+sign_tags = true"#,
+        );
+    ws.write_manifest(&valid_manifest);
+    let m = load_manifest(ws.path()).expect("valid manifest");
     let ctx = ValidationContext {
-        pkg_dir: Some(dir.path()),
+        pkg_dir: Some(ws.path()),
         publish_mode: true,
         git_branch: Some("release/1.x"),
         release_channel: Some("stable"),
@@ -141,7 +132,7 @@ sign_tags = true
 
     // Unauthorized feature branch and dirty git tree fail with E050.
     let bad_ctx = ValidationContext {
-        pkg_dir: Some(dir.path()),
+        pkg_dir: Some(ws.path()),
         publish_mode: true,
         git_branch: Some("feat/wip"),
         release_channel: Some("stable"),
@@ -180,7 +171,7 @@ auto_version = "magic"
         &broken,
         "pkg.toml",
         &ValidationContext {
-            pkg_dir: Some(dir.path()),
+            pkg_dir: Some(ws.path()),
             publish_mode: true,
             git_branch: Some("main"),
             release_channel: Some("nightly"),

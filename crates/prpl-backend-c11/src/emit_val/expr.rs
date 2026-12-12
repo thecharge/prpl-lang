@@ -265,6 +265,7 @@ impl ValEmitter<'_> {
             PirIndexItem::Slice {
                 start,
                 end,
+                step,
                 inclusive,
             } => {
                 let (hlo, lov) = match start {
@@ -275,11 +276,15 @@ impl ValEmitter<'_> {
                     Some(e) => ("true", self.emit_expr(out, e, pad)),
                     None => ("false", "pv_int(0)".to_owned()),
                 };
+                let (hstep, stepv) = match step {
+                    Some(e) => ("true", self.emit_expr(out, e, pad)),
+                    None => ("false", "pv_int(1)".to_owned()),
+                };
                 let inc_s = if *inclusive { "true" } else { "false" };
                 let sl = self.fresh("sl");
                 let _ = writeln!(
                     out,
-                    "{pad}prpl_val_t {sl} = pv_slice_ex({cur}, {hlo}, {lov}, {hhi}, {hiv}, {inc_s});"
+                    "{pad}prpl_val_t {sl} = pv_slice_step({cur}, {hlo}, {lov}, {hhi}, {hiv}, {hstep}, {stepv}, {inc_s});"
                 );
                 if rest.is_empty() {
                     return sl;
@@ -459,6 +464,7 @@ impl ValEmitter<'_> {
                     | "meta"
                     | "fs"
                     | "regex"
+                    | "log"
             ) {
                 if !is_known_std_method(mname, method) {
                     self.errors
@@ -482,6 +488,7 @@ impl ValEmitter<'_> {
                     "meta" => format!("pv_std_meta(\"{em}\", {an}, {av})"),
                     "fs" => format!("pv_std_fs(\"{em}\", {an}, {av})"),
                     "regex" => format!("pv_std_regex(\"{em}\", {an}, {av})"),
+                    "log" => format!("pv_std_log(\"{em}\", {an}, {av})"),
                     _ => format!("pv_std_testing(\"{em}\", {an}, {av})"),
                 };
             }

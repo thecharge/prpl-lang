@@ -287,12 +287,17 @@ fn collect_index_refs(indices: &[prpl_syntax::ast::IndexItem], out: &mut BTreeSe
     for idx in indices {
         match idx {
             prpl_syntax::ast::IndexItem::Single(e) => collect_expr_refs(e, out),
-            prpl_syntax::ast::IndexItem::Slice { start, end, .. } => {
+            prpl_syntax::ast::IndexItem::Slice {
+                start, end, step, ..
+            } => {
                 if let Some(s) = start {
                     collect_expr_refs(s, out);
                 }
                 if let Some(e) = end {
                     collect_expr_refs(e, out);
+                }
+                if let Some(st) = step {
+                    collect_expr_refs(st, out);
                 }
             }
         }

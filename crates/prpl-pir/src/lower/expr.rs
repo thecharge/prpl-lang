@@ -301,10 +301,12 @@ impl LowerCtx<'_> {
                 IndexItem::Slice {
                     start,
                     end,
+                    step,
                     inclusive,
                 } => PirIndexItem::Slice {
                     start: start.as_ref().map(|e| Box::new(self.lower_expr(e).0)),
                     end: end.as_ref().map(|e| Box::new(self.lower_expr(e).0)),
+                    step: step.as_ref().map(|e| Box::new(self.lower_expr(e).0)),
                     inclusive: *inclusive,
                 },
             })

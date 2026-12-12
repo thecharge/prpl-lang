@@ -230,12 +230,14 @@ pub enum PirRecordField {
 pub enum PirIndexItem {
     /// Single index `i`.
     Single(PirExpr),
-    /// Slice `lo..hi`, `lo..=hi`, or `lo:hi`.
+    /// Slice `lo..hi`, `lo..=hi`, `lo:hi`, or stepped `lo..hi:step`.
     Slice {
         /// Optional start index.
         start: Option<Box<PirExpr>>,
         /// Optional end index.
         end: Option<Box<PirExpr>>,
+        /// Optional step stride.
+        step: Option<Box<PirExpr>>,
         /// True for inclusive `..=` slices.
         inclusive: bool,
     },
@@ -817,12 +819,17 @@ fn verify_slice_items(
     for item in items {
         match item {
             PirIndexItem::Single(e) => verify_expr(e, records)?,
-            PirIndexItem::Slice { start, end, .. } => {
+            PirIndexItem::Slice {
+                start, end, step, ..
+            } => {
                 if let Some(s) = start {
                     verify_expr(s, records)?;
                 }
                 if let Some(e) = end {
                     verify_expr(e, records)?;
+                }
+                if let Some(st) = step {
+                    verify_expr(st, records)?;
                 }
             }
         }

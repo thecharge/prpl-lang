@@ -256,33 +256,83 @@ pub(crate) fn cmd_fix(args: &[String]) -> u8 {
 pub(crate) fn cmd_fmt(args: &[String]) -> u8 {
     let check_only = args.iter().any(|a| a == "--check" || a == "-c");
     let to_stdout = args.iter().any(|a| a == "--stdout");
-    let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl fmt [--check|--stdout|--write] <file.prpl>");
+    let max_depth = find_flag_value(args, "--max-depth")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or_else(|| prpl_config::FmtConfig::default().max_depth);
+    let target = Path::new(find_positional(args).unwrap_or("."));
+    let mut files = Vec::new();
+    collect_prpl_files_depth(target, 0, max_depth, &mut files);
+    files.sort();
+    if files.is_empty() {
+        eprintln!("No .prpl files found at {}", target.display());
         return 3;
-    };
-    let path = Path::new(file);
-    let Ok(src) = std::fs::read_to_string(path) else {
-        eprintln!("Cannot read {file}");
-        return 3;
-    };
-    if check_only {
-        if is_canonical(&src) {
-            println!("canonical");
-            return 0;
+    }
+    let mut non_canonical = 0usize;
+    for path in &files {
+        let Ok(src) = std::fs::read_to_string(path) else {
+            eprintln!("Cannot read {}", path.display());
+            return 3;
+        };
+        if check_only {
+            if !is_canonical(&src) {
+                println!(
+                    "not canonical: {}\nFix: run prpl fmt {}.",
+                    path.display(),
+                    path.display()
+                );
+                non_canonical += 1;
+            }
+            continue;
         }
-        println!("not canonical: {file}\nFix: run prpl fmt {file}.");
-        return 1;
+        let formatted = format_source(&src);
+        if to_stdout {
+            print!("{formatted}");
+            continue;
+        }
+        if formatted != src
+            && let Err(e) = std::fs::write(path, formatted)
+        {
+            eprintln!("Cannot write {}: {e}", path.display());
+            return 3;
+        }
     }
-    let formatted = format_source(&src);
-    if to_stdout {
-        print!("{formatted}");
-        return 0;
-    }
-    if let Err(e) = std::fs::write(path, formatted) {
-        eprintln!("Cannot write {file}: {e}");
-        return 3;
+    if check_only {
+        if non_canonical > 0 {
+            return 1;
+        }
+        println!("canonical");
     }
     0
+}
+
+fn collect_prpl_files_depth(
+    target: &Path,
+    depth: usize,
+    max_depth: usize,
+    out: &mut Vec<std::path::PathBuf>,
+) {
+    if target.is_file() {
+        out.push(target.to_path_buf());
+        return;
+    }
+    if !target.is_dir() || (max_depth > 0 && depth >= max_depth) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(target) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if prpl_constants::is_skipped_dir(&name) {
+            continue;
+        }
+        if path.is_dir() {
+            collect_prpl_files_depth(&path, depth + 1, max_depth, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some(prpl_constants::PRPL_FILE_EXT) {
+            out.push(path);
+        }
+    }
 }
 
 pub(crate) fn cmd_ast(args: &[String]) -> u8 {

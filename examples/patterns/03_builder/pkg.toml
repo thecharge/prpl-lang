@@ -1,0 +1,7 @@
+[package]
+name = "pattern_03_builder"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Builder pattern using immutable record spread, pipelines, and final validation."
