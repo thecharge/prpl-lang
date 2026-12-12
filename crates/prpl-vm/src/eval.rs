@@ -64,6 +64,8 @@ pub struct VmConfig {
     pub mutated_files: BTreeMap<String, String>,
     /// Optional in-memory virtual filesystem (`filename -> content`) for browser WASM execution.
     pub virtual_files: BTreeMap<String, String>,
+    /// Confine `read`/`write`/`write_csv` to `base_dir` and block host `env()` access (`Task 14.10`).
+    pub sandbox_fs: bool,
 }
 
 impl Default for VmConfig {
@@ -91,6 +93,7 @@ impl Default for VmConfig {
             active_mutant: None,
             mutated_files: BTreeMap::new(),
             virtual_files: BTreeMap::new(),
+            sandbox_fs: false,
         }
     }
 }

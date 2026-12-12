@@ -68,6 +68,9 @@ pub fn check_package_graph(entry_path: &Path, entry_program: &Program) -> Vec<Di
     // 3. Check capabilities against std/* imports (E015)
     check_capabilities(entry_program, pkg_val.as_ref(), &file_str, &mut diags);
 
+    // 3b. Check [licenses] policy (E052) and [memory] contracts (E049)
+    check_manifest_policies(entry_dir, &deps, &file_str, &mut diags);
+
     // 4. Recursively walk imports: detect cycles (E013), entry-only statements (E034),
     //    and collect exported vs private symbols (E002).
     let mut module_exports: BTreeMap<String, ImportedExports> = BTreeMap::new();
@@ -171,6 +174,14 @@ fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
         return;
     };
     let Ok(val) = toml::from_str::<toml::Value>(&raw) else {
+        diags.push(Diagnostic::error(
+            "E033",
+            file,
+            1,
+            "invalid prpl.lock syntax",
+            "Could not parse prpl.lock as valid TOML.",
+            "Restore a valid prpl.lock or regenerate it with prpl lock.",
+        ));
         return;
     };
     let Some(pkgs) = val.get("package").and_then(toml::Value::as_array) else {
@@ -180,6 +191,34 @@ fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
         let Some(id) = entry.get("identity").and_then(toml::Value::as_str) else {
             continue;
         };
+        if let Some(expected_tree) = entry.get("tree_sha256").and_then(toml::Value::as_str) {
+            let rel = entry
+                .get("source")
+                .and_then(toml::Value::as_table)
+                .and_then(|t| t.get("path"))
+                .and_then(toml::Value::as_str)
+                .or_else(|| entry.get("source").and_then(toml::Value::as_str));
+            if let Some(src_path) = rel {
+                let dep_dir = entry_dir.join(src_path);
+                if dep_dir.is_dir() {
+                    match crate::fetch::hash_tree_sha256(&dep_dir) {
+                        Ok(actual) if actual != expected_tree => {
+                            diags.push(Diagnostic::error(
+                                "E033",
+                                file,
+                                1,
+                                format!("lockfile tree_sha256 mismatch for '{id}'"),
+                                format!("Expected tree_sha256 {expected_tree}, got {actual}."),
+                                "Restore the dependency source or update prpl.lock intentionally.",
+                            ));
+                        }
+                        Err(d) => diags.push(*d),
+                        _ => {}
+                    }
+                }
+            }
+            continue;
+        }
         let Some(expected_sha) = entry.get("sha256").and_then(toml::Value::as_str) else {
             continue;
         };
@@ -239,25 +278,187 @@ fn check_capabilities(
     let caps = pkg_val
         .and_then(|v| v.get("capabilities"))
         .and_then(toml::Value::as_table);
-    let has_cap = |k: &str| {
+    let has_bool_cap = |k: &str| {
         caps.and_then(|t| t.get(k))
             .and_then(toml::Value::as_bool)
             .unwrap_or(false)
     };
+    let has_fs_cap = |need_write: bool| -> bool {
+        match caps.and_then(|t| t.get("fs")) {
+            Some(toml::Value::String(s)) => {
+                if need_write {
+                    s == "write"
+                } else {
+                    s == "read" || s == "write"
+                }
+            }
+            Some(toml::Value::Boolean(b)) => *b,
+            _ => false,
+        }
+    };
     for item in &program.items {
-        if let Item::Use { path, line } = item
-            && path == "std/http"
-            && !has_cap("net")
-        {
+        let Item::Use { path, line } = item else {
+            continue;
+        };
+        let Some(spec) = prpl_stdlib::lookup_std_module(path) else {
+            continue;
+        };
+        let Some(cap) = spec.capability else {
+            continue;
+        };
+        let (granted, fix_hint) = match cap {
+            "fs:read" => (
+                has_fs_cap(false),
+                "Add fs = \"read\" (or \"write\") under [capabilities] in pkg.toml.".to_owned(),
+            ),
+            "fs:write" => (
+                has_fs_cap(true),
+                "Add fs = \"write\" under [capabilities] in pkg.toml.".to_owned(),
+            ),
+            other => (
+                has_bool_cap(other),
+                format!("Add {other} = true under [capabilities] in pkg.toml."),
+            ),
+        };
+        if !granted {
             diags.push(Diagnostic::error(
                 "E015",
                 file,
                 *line,
-                "capability 'net' is required for std/http",
-                "This package does not declare net = true in pkg.toml.",
-                "Add net = true under [capabilities] in pkg.toml.",
+                format!("capability '{cap}' is required for {path}"),
+                format!("This package does not declare {cap} in pkg.toml."),
+                fix_hint,
             ));
         }
+    }
+}
+
+fn check_manifest_policies(
+    entry_dir: &Path,
+    deps: &BTreeMap<String, Option<PathBuf>>,
+    file: &str,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let Ok(manifest) = crate::load_manifest(entry_dir) else {
+        return;
+    };
+    let root_name = manifest
+        .package
+        .as_ref()
+        .map_or("root", |p| p.name.as_str());
+    diags.extend(crate::validate_memory_contract(
+        &manifest.memory,
+        root_name,
+        file,
+    ));
+
+    let app_mem = load_cluster_memory_config(entry_dir);
+    let mut subjects = Vec::new();
+    let mut seen = BTreeSet::new();
+    collect_dep_policy_subjects(
+        deps,
+        root_name,
+        app_mem.as_ref(),
+        file,
+        &mut seen,
+        &mut subjects,
+        diags,
+    );
+
+    if !subjects.is_empty()
+        && (!manifest.licenses.allow.is_empty()
+            || !manifest.licenses.deny.is_empty()
+            || !manifest.licenses.exceptions.is_empty())
+    {
+        let (_, lic_diags) = crate::evaluate_license_policy(&manifest.licenses, &subjects, file);
+        diags.extend(lic_diags);
+    }
+}
+
+fn load_cluster_memory_config(entry_dir: &Path) -> Option<crate::AppMemoryConfig> {
+    let raw = fs::read_to_string(entry_dir.join("cluster.toml")).ok()?;
+    let val = toml::from_str::<toml::Value>(&raw).ok()?;
+    let mem = val.get("memory")?.as_table()?;
+    let mut cfg = crate::AppMemoryConfig::default();
+    if let Some(b) = mem.get("backend").and_then(toml::Value::as_str) {
+        b.clone_into(&mut cfg.backend);
+    }
+    if let Some(s) = mem.get("spill").and_then(toml::Value::as_str) {
+        s.clone_into(&mut cfg.spill);
+    }
+    if let Some(bits) = mem
+        .get("pointer_bits")
+        .and_then(toml::Value::as_integer)
+        .and_then(|v| u8::try_from(v).ok())
+    {
+        cfg.pointer_bits = bits;
+    }
+    if let Some(pkgs) = mem.get("packages").and_then(toml::Value::as_table) {
+        for (k, v) in pkgs {
+            if let Some(b) = v.as_str() {
+                cfg.package_overrides.insert(k.clone(), b.to_owned());
+            }
+        }
+    }
+    Some(cfg)
+}
+
+fn collect_dep_policy_subjects(
+    deps: &BTreeMap<String, Option<PathBuf>>,
+    parent_name: &str,
+    app_mem: Option<&crate::AppMemoryConfig>,
+    file: &str,
+    seen: &mut BTreeSet<PathBuf>,
+    subjects: &mut Vec<crate::LicenseSubject>,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for (alias, dep_path_opt) in deps {
+        let Some(dep_dir) = dep_path_opt.as_ref().filter(|p| p.is_dir()) else {
+            continue;
+        };
+        let canon = fs::canonicalize(dep_dir).unwrap_or_else(|_| dep_dir.clone());
+        if !seen.insert(canon) {
+            continue;
+        }
+        let Ok(dep_manifest) = crate::load_manifest(dep_dir) else {
+            continue;
+        };
+        let dep_name = dep_manifest
+            .package
+            .as_ref()
+            .map_or(alias.as_str(), |p| p.name.as_str());
+        if let Some(app_cfg) = app_mem {
+            diags.extend(crate::check_memory_compatibility(
+                dep_name,
+                &dep_manifest.memory,
+                app_cfg,
+                file,
+            ));
+        } else {
+            diags.extend(crate::validate_memory_contract(
+                &dep_manifest.memory,
+                dep_name,
+                file,
+            ));
+        }
+        if let Some(meta) = &dep_manifest.package {
+            let major = meta.version.split('.').next().unwrap_or("0");
+            let identity = format!("{}@{major}", meta.name);
+            subjects.push(crate::LicenseSubject {
+                identity: identity.clone(),
+                version: meta.version.clone(),
+                owner: meta.owner.clone(),
+                license: meta.license.clone(),
+                authors: meta.authors.clone(),
+                chain: vec![parent_name.to_owned(), identity],
+                freeze_reason: None,
+            });
+        }
+        let sub_val = fs::read_to_string(dep_dir.join("pkg.toml"))
+            .ok()
+            .and_then(|raw| toml::from_str::<toml::Value>(&raw).ok());
+        let sub_deps = parse_dep_paths(dep_dir, sub_val.as_ref());
+        collect_dep_policy_subjects(&sub_deps, dep_name, app_mem, file, seen, subjects, diags);
     }
 }
 

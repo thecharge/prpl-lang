@@ -190,3 +190,203 @@ fn task_14_6_and_14_7_parser_depth_cap_and_git_flag_injection_blocked() {
         .expect_err("dep name traversal must fail");
     assert_eq!(err2.code, "E033");
 }
+
+#[test]
+fn task_14_8_lock_tamper_licenseref_and_capability_checks() {
+    let dir = tempdir().expect("tempdir");
+    let dep_dir = dir.path().join("dep_lib");
+    fs::create_dir_all(&dep_dir).expect("mkdir dep_lib");
+    fs::write(dep_dir.join("LICENSE"), "Proprietary\n").expect("write dep LICENSE");
+    fs::write(
+        dep_dir.join("pkg.toml"),
+        "[package]\nname = \"dep_lib\"\nversion = \"1.0.0\"\nlicense = \"LicenseRef-Proprietary\"\nowner = \"acme\"\n",
+    )
+    .expect("write dep pkg.toml");
+    fs::write(
+        dep_dir.join("lib.prpl"),
+        "export fn helper(): int {\n    return 42\n}\n",
+    )
+    .expect("write dep lib.prpl");
+
+    fs::write(dir.path().join("LICENSE"), "MIT\n").expect("write root LICENSE");
+    fs::write(
+        dir.path().join("pkg.toml"),
+        "[package]\nname = \"app\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nowner = \"acme\"\n\n[dependencies]\ndep_lib = { path = \"dep_lib\" }\n\n[licenses]\ndeny = [\"GPL-3.0-only\"]\n",
+    )
+    .expect("write root pkg.toml");
+    let main_prpl = dir.path().join("main.prpl");
+    fs::write(&main_prpl, "use \"std/os\"\nprint(1)\n").expect("write main.prpl");
+
+    // 1. prpl lock generates real lockfile; --frozen verifies it; tampering dep triggers E033
+    let lock_gen = Command::new(prpl_bin())
+        .args(["lock"])
+        .arg(dir.path())
+        .output()
+        .expect("run prpl lock");
+    assert!(lock_gen.status.success());
+    let lock_ok = Command::new(prpl_bin())
+        .args(["lock", "--frozen"])
+        .arg(dir.path())
+        .output()
+        .expect("run prpl lock --frozen");
+    assert!(lock_ok.status.success());
+
+    fs::write(
+        dep_dir.join("lib.prpl"),
+        "export fn helper(): int {\n    return 99\n}\n",
+    )
+    .expect("tamper dep");
+    let lock_bad = Command::new(prpl_bin())
+        .args(["lock", "--frozen"])
+        .arg(dir.path())
+        .output()
+        .expect("run tampered lock --frozen");
+    assert_eq!(lock_bad.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&lock_bad.stderr).contains("E033"));
+
+    // 2. prpl check enforces E033 (tree_sha256), E015 (std/os -> exec), and E052 (LicenseRef-*)
+    let chk = Command::new(prpl_bin())
+        .args(["check", "--level", "2"])
+        .arg(&main_prpl)
+        .output()
+        .expect("run prpl check");
+    assert_eq!(chk.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&chk.stderr);
+    assert!(stderr.contains("E033"), "missing E033: {stderr}");
+    assert!(stderr.contains("E015"), "missing E015: {stderr}");
+    assert!(
+        stderr.contains("E052"),
+        "missing E052 for LicenseRef-*: {stderr}"
+    );
+}
+
+#[test]
+fn task_14_8_version_git_baseline_publish_dirty_and_sec_audit() {
+    let dir = tempdir().expect("tempdir");
+    let pkg = dir.path().join("mypkg");
+    let reg = dir.path().join("reg");
+    fs::create_dir_all(&pkg).expect("mkdir pkg");
+    fs::write(pkg.join("LICENSE"), "MIT\n").expect("write LICENSE");
+    fs::write(
+        pkg.join("pkg.toml"),
+        "[package]\nname = \"mypkg\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nlicense_file = \"LICENSE\"\nowner = \"acme\"\ndescription = \"Test package.\"\nauthors = [{ name = \"Ada\" }]\n\n[release]\nrelease_branches = [\"main\"]\n\n[[freeze]]\npackage = \"dep@1\"\nversion = \"1.0.0\"\nreason = \"Pinned for audit.\"\n",
+    )
+    .expect("write pkg.toml");
+    fs::write(
+        pkg.join("lib.prpl"),
+        "export fn old_api(): int {\n    return 1\n}\n",
+    )
+    .expect("write lib.prpl");
+
+    // Initialize git repo & tag v1.0.0
+    for args in [
+        &["init", "-b", "main"][..],
+        &["config", "user.email", "ci@prpl.test"][..],
+        &["config", "user.name", "CI"][..],
+        &["add", "."][..],
+        &["commit", "-m", "init"][..],
+        &["tag", "v1.0.0"][..],
+    ] {
+        assert!(
+            Command::new("git")
+                .current_dir(&pkg)
+                .args(args)
+                .status()
+                .expect("git")
+                .success()
+        );
+    }
+
+    // Break API -> dirty repo blocks publish, and prpl version detects Major bump against v1.0.0!
+    fs::write(
+        pkg.join("lib.prpl"),
+        "export fn new_api(): int {\n    return 2\n}\n",
+    )
+    .expect("break API");
+    let ver = Command::new(prpl_bin())
+        .args(["version", "--json"])
+        .arg(&pkg)
+        .output()
+        .expect("run prpl version");
+    assert!(ver.status.success());
+    let ver_json = String::from_utf8_lossy(&ver.stdout);
+    assert!(
+        ver_json.contains("\"Major\""),
+        "expected Major bump vs git tag: {ver_json}"
+    );
+
+    let dirty_pub = Command::new(prpl_bin())
+        .args([
+            "publish",
+            "--registry",
+            reg.to_str().unwrap(),
+            "--branch",
+            "main",
+        ])
+        .arg(&pkg)
+        .output()
+        .expect("run dirty publish");
+    assert!(
+        !dirty_pub.status.success(),
+        "dirty git tree must block publish"
+    );
+
+    // prpl sec --json reports freezes & capabilities
+    let sec = Command::new(prpl_bin())
+        .args(["sec", "--json"])
+        .arg(&pkg)
+        .output()
+        .expect("run prpl sec");
+    let sec_json = String::from_utf8_lossy(&sec.stdout);
+    assert!(
+        sec_json.contains("Pinned for audit."),
+        "missing freeze audit: {sec_json}"
+    );
+    assert!(
+        sec_json.contains("\"capabilities\""),
+        "missing capabilities audit: {sec_json}"
+    );
+}
+
+#[test]
+fn task_14_10_vm_sandbox_confines_fs_and_blocks_host_env() {
+    let dir = tempdir().expect("tempdir");
+    fs::write(dir.path().join("local.txt"), "inside-sandbox").expect("write local.txt");
+    let prog = dir.path().join("sandbox_test.prpl");
+    fs::write(
+        &prog,
+        r#"
+let ok = read("local.txt") or exit "ERR_LOCAL"
+let ok_txt = ok as text or "ERR_CAST"
+let esc = read("/etc/passwd")
+if esc is IoError {
+    print("BLOCKED_ABS")
+}
+let trav = read("../outside.txt")
+if trav is IoError {
+    print("BLOCKED_TRAV")
+}
+let secret = env("PRPL_TEST_SANDBOX_SECRET") or "BLOCKED_ENV"
+print(ok_txt)
+print(secret)
+"#,
+    )
+    .expect("write sandbox_test.prpl");
+    let out = Command::new(prpl_bin())
+        .args(["run", "--vm", "--sandbox"])
+        .arg(&prog)
+        .env("PRPL_TEST_SANDBOX_SECRET", "must-not-leak")
+        .output()
+        .expect("run sandboxed vm");
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("inside-sandbox"), "stdout={stdout}");
+    assert!(stdout.contains("BLOCKED_ABS"), "stdout={stdout}");
+    assert!(stdout.contains("BLOCKED_TRAV"), "stdout={stdout}");
+    assert!(stdout.contains("BLOCKED_ENV"), "stdout={stdout}");
+    assert!(!stdout.contains("must-not-leak"), "secret leaked: {stdout}");
+}

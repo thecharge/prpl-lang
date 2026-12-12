@@ -350,12 +350,15 @@ impl Vm<'_> {
             }
             "env" => {
                 let key = show_value(args.first().unwrap_or(&Value::Void));
-                let val = self
-                    .cfg
-                    .env_vars
-                    .get(&key)
-                    .cloned()
-                    .or_else(|| std::env::var(&key).ok());
+                let val = if self.cfg.sandbox_fs {
+                    self.cfg.env_vars.get(&key).cloned()
+                } else {
+                    self.cfg
+                        .env_vars
+                        .get(&key)
+                        .cloned()
+                        .or_else(|| std::env::var(&key).ok())
+                };
                 Ok(Some(val.map_or(Value::Null, Value::Text)))
             }
             "alloc_bytes" => Ok(Some(Value::Int(
@@ -397,7 +400,18 @@ impl Vm<'_> {
                 raw,
             });
         }
-        let full = if Path::new(&rel).is_absolute() {
+        let full = if self.cfg.sandbox_fs {
+            match resolve_sandbox_path(&self.cfg.base_dir, &rel) {
+                Ok(p) => p,
+                Err(msg) => {
+                    return Ok(Value::Err {
+                        kind: "IoError".to_owned(),
+                        message: msg,
+                        fields: BTreeMap::new(),
+                    });
+                }
+            }
+        } else if Path::new(&rel).is_absolute() {
             Path::new(&rel).to_path_buf()
         } else {
             self.cfg.base_dir.join(&rel)
@@ -441,7 +455,18 @@ impl Vm<'_> {
             self.written_files.insert(rel, content);
             return Ok(Value::Void);
         }
-        let full = if Path::new(&rel).is_absolute() {
+        let full = if self.cfg.sandbox_fs {
+            match resolve_sandbox_path(&self.cfg.base_dir, &rel) {
+                Ok(p) => p,
+                Err(msg) => {
+                    return Ok(Value::Err {
+                        kind: "IoError".to_owned(),
+                        message: msg,
+                        fields: BTreeMap::new(),
+                    });
+                }
+            }
+        } else if Path::new(&rel).is_absolute() {
             Path::new(&rel).to_path_buf()
         } else {
             self.cfg.base_dir.join(&rel)
@@ -711,7 +736,20 @@ impl Vm<'_> {
             _ => Vec::new(),
         };
         let rel = show_value(args.get(1).unwrap_or(&Value::Void));
-        let full = self.cfg.base_dir.join(&rel);
+        let full = if self.cfg.sandbox_fs {
+            match resolve_sandbox_path(&self.cfg.base_dir, &rel) {
+                Ok(p) => p,
+                Err(msg) => {
+                    return Ok(Value::Err {
+                        kind: "IoError".to_owned(),
+                        message: msg,
+                        fields: BTreeMap::new(),
+                    });
+                }
+            }
+        } else {
+            self.cfg.base_dir.join(&rel)
+        };
         let mut csv_out = String::new();
         if let Some(Value::Record(first)) = rows.first() {
             let headers: Vec<String> = first.keys().cloned().collect();
@@ -1023,4 +1061,44 @@ fn load_p0_snapshots(path: &Path) -> BTreeMap<String, String> {
         entries.insert(k, lines.join("\n"));
     }
     entries
+}
+
+fn resolve_sandbox_path(base_dir: &Path, rel: &str) -> Result<std::path::PathBuf, String> {
+    use std::path::Component;
+    let rel_path = Path::new(rel);
+    if rel.is_empty() || rel_path.is_absolute() {
+        return Err("path escapes sandbox".to_owned());
+    }
+    for comp in rel_path.components() {
+        if matches!(
+            comp,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        ) {
+            return Err("path escapes sandbox".to_owned());
+        }
+    }
+    let canon_base = fs::canonicalize(base_dir).map_err(|_| "sandbox root invalid".to_owned())?;
+    let candidate = canon_base.join(rel_path);
+    if let Ok(meta) = fs::symlink_metadata(&candidate)
+        && meta.file_type().is_symlink()
+    {
+        return Err("symlink access denied in sandbox".to_owned());
+    }
+    if candidate.exists() {
+        let canon = fs::canonicalize(&candidate).map_err(|_| "path escapes sandbox".to_owned())?;
+        if !canon.starts_with(&canon_base) {
+            return Err("path escapes sandbox".to_owned());
+        }
+        return Ok(canon);
+    }
+    if let Some(parent) = candidate.parent()
+        && parent.exists()
+    {
+        let canon_parent =
+            fs::canonicalize(parent).map_err(|_| "path escapes sandbox".to_owned())?;
+        if !canon_parent.starts_with(&canon_base) {
+            return Err("path escapes sandbox".to_owned());
+        }
+    }
+    Ok(candidate)
 }

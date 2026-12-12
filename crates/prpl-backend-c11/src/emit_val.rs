@@ -162,6 +162,7 @@ pub(crate) struct ValEmitter<'a> {
     pub(crate) frame_prefix: Option<String>,
     yield_target: Option<String>,
     active_defers: Vec<(String, Vec<PirExpr>)>,
+    pub(crate) errors: Vec<String>,
 }
 
 impl<'a> ValEmitter<'a> {
@@ -193,6 +194,7 @@ impl<'a> ValEmitter<'a> {
             frame_prefix: None,
             yield_target: None,
             active_defers: Vec::new(),
+            errors: Vec::new(),
         }
     }
 
@@ -203,49 +205,7 @@ impl<'a> ValEmitter<'a> {
     }
 
     fn emit_all(&mut self, test_index: Option<usize>) -> Result<String, String> {
-        let mut head = String::with_capacity(8192);
-        head.push_str(C11_PREAMBLE);
-        emit_build_meta(&mut head, &self.module.build_meta);
-        if self.module.functions.iter().any(|f| f.is_generator) {
-            head.push_str(STATE_MACHINE_RUNTIME);
-        }
-        head.push_str(PRPL_VAL_RUNTIME_PART1);
-        head.push_str(PRPL_VAL_RUNTIME_PART2);
-        head.push_str(PRPL_VAL_RUNTIME_PART3);
-        head.push_str(PRPL_VAL_RUNTIME_PART4);
-
-        // Emit foreign `extern fn` prototypes
-        for ex in &self.module.externs {
-            crate::emit_extern_proto(&mut head, ex);
-        }
-
-        // Emit exact C11 structs for every declared record (real sizeof/offsetof!)
-        for schema in self.module.records.values() {
-            self.emit_exact_struct(&mut head, schema);
-            emit_val_csv_loader(&mut head, schema);
-        }
-
-        // Forward-declare all user functions (plus overload dispatchers & raw decorator targets)
-        for base in &self.overloaded_bases {
-            let _ = writeln!(
-                head,
-                "static prpl_val_t prpl_fn_{base}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
-            );
-        }
-        for f in &self.module.functions {
-            let base = f.name.split('$').next().unwrap_or(&f.name);
-            let is_ov = self.overloaded_bases.contains(base);
-            let sig = fn_c_signature(f, is_ov);
-            let _ = writeln!(head, "{sig};");
-            if !f.decorators.is_empty() || f.is_isolated {
-                let cid = c_fn_ident(&f.name);
-                let _ = writeln!(
-                    head,
-                    "static prpl_val_t prpl_fn_raw_{cid}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
-                );
-            }
-        }
-        head.push('\n');
+        let head = self.emit_preamble_and_decls();
 
         // Emit user function definitions + overload dispatchers
         let mut fns_buf = String::new();
@@ -288,11 +248,55 @@ impl<'a> ValEmitter<'a> {
         }
         main_buf.push_str("    return 0;\n}\n");
 
+        if !self.errors.is_empty() {
+            return Err(self.errors.join("; "));
+        }
         let mut out = head;
         out.push_str(&self.hoisted_lambdas);
         out.push_str(&fns_buf);
         out.push_str(&main_buf);
         Ok(out)
+    }
+
+    fn emit_preamble_and_decls(&self) -> String {
+        let mut head = String::with_capacity(8192);
+        head.push_str(C11_PREAMBLE);
+        emit_build_meta(&mut head, &self.module.build_meta);
+        if self.module.functions.iter().any(|f| f.is_generator) {
+            head.push_str(STATE_MACHINE_RUNTIME);
+        }
+        head.push_str(PRPL_VAL_RUNTIME_PART1);
+        head.push_str(PRPL_VAL_RUNTIME_PART2);
+        head.push_str(PRPL_VAL_RUNTIME_PART3);
+        head.push_str(PRPL_VAL_RUNTIME_PART4);
+        for ex in &self.module.externs {
+            crate::emit_extern_proto(&mut head, ex);
+        }
+        for schema in self.module.records.values() {
+            self.emit_exact_struct(&mut head, schema);
+            emit_val_csv_loader(&mut head, schema);
+        }
+        for base in &self.overloaded_bases {
+            let _ = writeln!(
+                head,
+                "static prpl_val_t prpl_fn_{base}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
+            );
+        }
+        for f in &self.module.functions {
+            let base = f.name.split('$').next().unwrap_or(&f.name);
+            let is_ov = self.overloaded_bases.contains(base);
+            let sig = fn_c_signature(f, is_ov);
+            let _ = writeln!(head, "{sig};");
+            if !f.decorators.is_empty() || f.is_isolated {
+                let cid = c_fn_ident(&f.name);
+                let _ = writeln!(
+                    head,
+                    "static prpl_val_t prpl_fn_raw_{cid}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
+                );
+            }
+        }
+        head.push('\n');
+        head
     }
 
     fn emit_exact_struct(&self, out: &mut String, schema: &RecordSchema) {
@@ -1394,7 +1398,11 @@ impl<'a> ValEmitter<'a> {
             PirExpr::Lambda { params, body, .. } => self.emit_lambda(out, pad, params, body),
             PirExpr::Spread(inner) => self.emit_expr(out, inner, pad),
             PirExpr::ForExpr(stmt) => self.emit_for_expr(out, pad, stmt),
-            _ => "pv_null()".to_owned(),
+            other => {
+                self.errors
+                    .push(format!("unsupported C11 PIR expression: {other:?}"));
+                "pv_null()".to_owned()
+            }
         }
     }
 
@@ -1588,6 +1596,37 @@ impl<'a> ValEmitter<'a> {
             }
             return format!("prpl_fn_{callee}({})", rendered.join(", "));
         }
+        if !self.is_any_local(callee)
+            && !self.fn_names.contains(callee)
+            && !is_known_c11_builtin(callee)
+            && let Some(ex) = self
+                .module
+                .externs
+                .iter()
+                .find(|e| e.name == callee)
+                .cloned()
+        {
+            let mut ex_args = Vec::with_capacity(args.len());
+            for (arg, (_, ty)) in args.iter().zip(ex.params.iter()) {
+                let v = self.emit_expr(out, arg, pad);
+                ex_args.push(match ty {
+                    Ty::Float => {
+                        format!("(({v}).tag == PV_FLOAT ? ({v}).as.f : (double)({v}).as.i)")
+                    }
+                    Ty::Bool => format!("pv_truthy({v})"),
+                    Ty::Text => format!("pv_to_str({v})"),
+                    _ => format!("({v}).as.i"),
+                });
+            }
+            let call = format!("{}({})", ex.name, ex_args.join(", "));
+            return match ex.ret {
+                Ty::Float => format!("pv_float({call})"),
+                Ty::Bool => format!("pv_bool({call})"),
+                Ty::Text => format!("pv_text({call})"),
+                Ty::Void => format!("({call}, pv_null())"),
+                _ => format!("pv_int({call})"),
+            };
+        }
         let (an, av) = self.emit_arg_list(out, pad, args);
         if self.is_any_local(callee) {
             let vr = self.var_ref(callee);
@@ -1596,7 +1635,13 @@ impl<'a> ValEmitter<'a> {
         if self.fn_names.contains(callee) {
             return format!("prpl_fn_{callee}(NULL, {an}, {av})");
         }
-        format!("pv_builtin(\"{}\", {an}, {av}, 0)", escape_c_str(callee))
+        if is_known_c11_builtin(callee) {
+            return format!("pv_builtin(\"{}\", {an}, {av}, 0)", escape_c_str(callee));
+        }
+        self.errors.push(format!(
+            "unsupported native C11 call '{callee}' (no runtime implementation)"
+        ));
+        "pv_null()".to_owned()
     }
 
     fn emit_method_call(
@@ -1607,7 +1652,9 @@ impl<'a> ValEmitter<'a> {
         method: &str,
         args: &[PirExpr],
     ) -> String {
-        if let PirExpr::Var(mname, _) = receiver {
+        if let PirExpr::Var(mname, _) = receiver
+            && !self.is_any_local(mname)
+        {
             if mname == "mem" && method == "limit" && args.len() >= 2 {
                 return self.emit_mem_limit_call(out, pad, &args[0], &args[1]);
             }
@@ -1616,8 +1663,23 @@ impl<'a> ValEmitter<'a> {
             }
             if matches!(
                 mname.as_str(),
-                "queue" | "board" | "bits" | "http" | "db" | "testing"
+                "queue"
+                    | "board"
+                    | "bits"
+                    | "http"
+                    | "db"
+                    | "testing"
+                    | "html"
+                    | "text"
+                    | "stats"
+                    | "json"
+                    | "csv"
             ) {
+                if !is_known_std_method(mname, method) {
+                    self.errors
+                        .push(format!("unsupported native C11 call '{mname}.{method}'"));
+                    return "pv_null()".to_owned();
+                }
                 let (an, av) = self.emit_arg_list(out, pad, args);
                 let em = escape_c_str(method);
                 return match mname.as_str() {
@@ -1626,6 +1688,11 @@ impl<'a> ValEmitter<'a> {
                     "bits" => format!("pv_std_bits(\"{em}\", {an}, {av})"),
                     "http" => format!("pv_std_http(\"{em}\", {an}, {av})"),
                     "db" => format!("pv_std_db(\"{em}\", {an}, {av})"),
+                    "html" => format!("pv_std_html(\"{em}\", {an}, {av})"),
+                    "text" => format!("pv_std_text(\"{em}\", {an}, {av})"),
+                    "stats" => format!("pv_std_stats(\"{em}\", {an}, {av})"),
+                    "json" => format!("pv_std_json(\"{em}\", {an}, {av})"),
+                    "csv" => format!("pv_std_csv(\"{em}\", {an}, {av})"),
                     _ => format!("pv_std_testing(\"{em}\", {an}, {av})"),
                 };
             }
@@ -2209,5 +2276,72 @@ fn emit_csv_field_assign(out: &mut String, idx: usize, f: &prpl_check::FieldInfo
                 f.name
             );
         }
+    }
+}
+
+fn is_known_c11_builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "len"
+            | "byte_len"
+            | "div"
+            | "float"
+            | "int"
+            | "text"
+            | "abs"
+            | "sqrt"
+            | "floor"
+            | "round"
+            | "sum"
+            | "mean"
+            | "sort"
+            | "filter"
+            | "map"
+            | "take"
+            | "collect"
+            | "sleep"
+            | "first"
+            | "range"
+            | "crc32"
+            | "matmul"
+            | "read"
+            | "write"
+            | "env"
+            | "any"
+    )
+}
+
+fn is_known_std_method(module: &str, method: &str) -> bool {
+    match module {
+        "queue" => matches!(method, "ring" | "push" | "pop" | "items" | "len"),
+        "board" => matches!(method, "open" | "put" | "set" | "get" | "get_or_make"),
+        "bits" => matches!(
+            method,
+            "add_carry"
+                | "and"
+                | "or"
+                | "xor"
+                | "shl"
+                | "shr"
+                | "not"
+                | "wrap_add"
+                | "wrap_sub"
+                | "wrap_mul"
+        ),
+        "http" => matches!(method, "get"),
+        "db" => matches!(method, "query" | "query_with"),
+        "testing" => matches!(
+            method,
+            "mock" | "mock_down" | "tempdir" | "run" | "snapshot"
+        ),
+        "html" => matches!(method, "escape"),
+        "text" => matches!(
+            method,
+            "trim" | "upper" | "lower" | "replace" | "join" | "split"
+        ),
+        "stats" => matches!(method, "mean" | "median" | "variance" | "stddev"),
+        "json" => matches!(method, "parse" | "format"),
+        "csv" => matches!(method, "parse"),
+        _ => false,
     }
 }

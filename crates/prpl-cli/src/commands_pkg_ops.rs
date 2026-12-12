@@ -3,30 +3,54 @@
 
 use crate::commands_core::{find_flag_value, find_positional, print_diags, read_and_parse};
 use prpl_pkg::{
-    BumpKind, Lockfile, VersionRequest, compute_version_plan, diff_api_surface,
-    extract_api_surface, load_manifest, load_package, verify_frozen_lockfile,
+    ApiSurface, BumpKind, LOCKFILE_VERSION, LockedPackage, LockedRoot, LockedSource, Lockfile,
+    Manifest, VersionRequest, compute_version_plan, diff_api_surface, diff_lockfiles,
+    extract_api_surface, hash_tree_sha256, load_manifest, load_package, verify_frozen_lockfile,
 };
 use prpl_vm::{SimulatedAllocator, VmConfig, run_program};
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 pub(crate) fn cmd_lock(args: &[String]) -> u8 {
     let frozen = args.iter().any(|a| a == "--frozen" || a == "--check");
+    let upgrade = args.iter().any(|a| a == "--upgrade");
     let dir = Path::new(find_positional(args).unwrap_or("."));
     let lock_path = dir.join("prpl.lock");
-    let Ok(raw) = std::fs::read_to_string(&lock_path) else {
-        eprintln!("No prpl.lock found in {}", dir.display());
-        return 3;
-    };
-    let lock = match Lockfile::from_toml(&raw, &lock_path.display().to_string()) {
-        Ok(l) => l,
+
+    let manifest = match load_manifest(dir) {
+        Ok(m) => m,
         Err(d) => {
             print_diags(&[*d], false);
             return 3;
         }
     };
+
+    let (expected_lock, cached_paths) = match resolve_local_lockfile(dir, &manifest) {
+        Ok(ok) => ok,
+        Err(d) => {
+            print_diags(&[*d], false);
+            return 3;
+        }
+    };
+
     if frozen {
-        let diags = verify_frozen_lockfile(&lock, &lock, &BTreeMap::new(), "prpl.lock");
+        let Ok(raw) = std::fs::read_to_string(&lock_path) else {
+            eprintln!("E033: No prpl.lock found in {}", dir.display());
+            return 3;
+        };
+        let lock = match Lockfile::from_toml(&raw, &lock_path.display().to_string()) {
+            Ok(l) => l,
+            Err(d) => {
+                print_diags(&[*d], false);
+                return 3;
+            }
+        };
+        let cached_refs: BTreeMap<String, &Path> = cached_paths
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_path()))
+            .collect();
+        let diags = verify_frozen_lockfile(&lock, &expected_lock, &cached_refs, "prpl.lock");
         if !diags.is_empty() {
             print_diags(&diags, false);
             return 3;
@@ -35,20 +59,153 @@ pub(crate) fn cmd_lock(args: &[String]) -> u8 {
             "prpl.lock verified ({} locked package(s)).",
             lock.package.len()
         );
+        return 0;
+    }
+
+    let prev = std::fs::read_to_string(&lock_path)
+        .ok()
+        .and_then(|raw| Lockfile::from_toml(&raw, "prpl.lock").ok());
+    let toml_out = match expected_lock.to_canonical_toml() {
+        Ok(t) => t,
+        Err(d) => {
+            print_diags(&[*d], false);
+            return 3;
+        }
+    };
+    if let Err(e) = std::fs::write(&lock_path, &toml_out) {
+        eprintln!("Failed to write {}: {e}", lock_path.display());
+        return 4;
+    }
+    if let Some(old) = prev {
+        let diff = diff_lockfiles(&old, &expected_lock);
+        println!(
+            "Updated prpl.lock v{} ({} locked package(s): +{} added, -{} removed, {} upgraded{}).",
+            expected_lock.lockfile_version,
+            expected_lock.package.len(),
+            diff.added.len(),
+            diff.removed.len(),
+            diff.upgraded.len(),
+            if upgrade { ", upgrade mode" } else { "" }
+        );
     } else {
         println!(
-            "prpl.lock v{} ({} locked package(s)).",
-            lock.lockfile_version,
-            lock.package.len()
+            "Generated prpl.lock v{} ({} locked package(s)).",
+            expected_lock.lockfile_version,
+            expected_lock.package.len()
         );
     }
     0
+}
+
+fn resolve_local_lockfile(
+    dir: &Path,
+    manifest: &Manifest,
+) -> prpl_pkg::PkgResult<(Lockfile, BTreeMap<String, PathBuf>)> {
+    let mut roots = Vec::new();
+    if let Some(pkg) = &manifest.package {
+        let (loaded, _) = load_package(dir, &pkg.name, false);
+        let surface = extract_api_surface(&loaded, manifest);
+        roots.push(LockedRoot {
+            name: pkg.name.clone(),
+            version: pkg.version.clone(),
+            api_sha256: surface.api_sha256(),
+        });
+    }
+
+    let mut locked_pkgs: BTreeMap<String, LockedPackage> = BTreeMap::new();
+    let mut cached_paths: BTreeMap<String, PathBuf> = BTreeMap::new();
+    let mut visited = BTreeSet::new();
+    collect_locked_deps(
+        dir,
+        manifest,
+        &mut visited,
+        &mut locked_pkgs,
+        &mut cached_paths,
+    )?;
+
+    let lock = Lockfile {
+        lockfile_version: LOCKFILE_VERSION,
+        prpl_toolchain: manifest
+            .package
+            .as_ref()
+            .and_then(|p| p.prpl.clone())
+            .unwrap_or_else(|| format!(">={}", env!("CARGO_PKG_VERSION"))),
+        root: roots,
+        package: locked_pkgs.into_values().collect(),
+    };
+    Ok((lock, cached_paths))
+}
+
+fn collect_locked_deps(
+    base_dir: &Path,
+    manifest: &Manifest,
+    visited: &mut BTreeSet<PathBuf>,
+    locked_pkgs: &mut BTreeMap<String, LockedPackage>,
+    cached_paths: &mut BTreeMap<String, PathBuf>,
+) -> prpl_pkg::PkgResult<()> {
+    for (alias, dep) in &manifest.dependencies {
+        let detailed = dep.detailed();
+        let Some(rel_path) = detailed.path.as_deref() else {
+            continue;
+        };
+        let dep_dir = base_dir.join(rel_path);
+        let canon = std::fs::canonicalize(&dep_dir).unwrap_or_else(|_| dep_dir.clone());
+        if !visited.insert(canon) {
+            continue;
+        }
+        let dep_manifest = load_manifest(&dep_dir)?;
+        let tree_sha = hash_tree_sha256(&dep_dir)?;
+        let (name, version, owner, license) = dep_manifest.package.as_ref().map_or_else(
+            || (alias.clone(), "0.0.0".to_owned(), None, None),
+            |p| {
+                (
+                    p.name.clone(),
+                    p.version.clone(),
+                    p.owner.clone(),
+                    p.license.clone(),
+                )
+            },
+        );
+        let major = version.split('.').next().unwrap_or("0");
+        let identity = format!("{name}@{major}");
+        let freeze_reason = manifest
+            .freeze
+            .iter()
+            .find(|f| f.package == identity || f.package == name)
+            .map(|f| f.reason.clone());
+        let child_deps: Vec<String> = dep_manifest.dependencies.keys().cloned().collect();
+        locked_pkgs.insert(
+            identity.clone(),
+            LockedPackage {
+                identity: identity.clone(),
+                version,
+                owner,
+                license,
+                frozen: freeze_reason.is_some(),
+                freeze_reason,
+                source: LockedSource {
+                    path: Some(rel_path.to_owned()),
+                    ..LockedSource::default()
+                },
+                tree_sha256: tree_sha.clone(),
+                artifact_sha256: tree_sha,
+                provenance: None,
+                capabilities: dep_manifest.capabilities.clone(),
+                memory_contract: dep_manifest.memory.clone(),
+                deps: child_deps,
+            },
+        );
+        cached_paths.insert(identity, dep_dir.clone());
+        collect_locked_deps(&dep_dir, &dep_manifest, visited, locked_pkgs, cached_paths)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn cmd_version(args: &[String]) -> u8 {
     let json = args.iter().any(|a| a == "--json");
     let pre = find_flag_value(args, "--pre");
     let forced_bump = find_flag_value(args, "--set").and_then(parse_bump_kind);
+    let baseline_flag = find_flag_value(args, "--baseline");
     let dir = Path::new(find_positional(args).unwrap_or("."));
     let manifest = match load_manifest(dir) {
         Ok(m) => m,
@@ -63,7 +220,9 @@ pub(crate) fn cmd_version(args: &[String]) -> u8 {
     };
     let (loaded, _) = load_package(dir, &pkg_meta.name, false);
     let surface = extract_api_surface(&loaded, &manifest);
-    let diff = diff_api_surface(&surface, &surface);
+    let baseline_surface = load_baseline_api_surface(dir, &pkg_meta.name, baseline_flag)
+        .unwrap_or_else(|| surface.clone());
+    let diff = diff_api_surface(&baseline_surface, &surface);
     let req = VersionRequest {
         pkg_name: &pkg_meta.name,
         current: &pkg_meta.version,
@@ -94,6 +253,66 @@ pub(crate) fn cmd_version(args: &[String]) -> u8 {
         );
     }
     0
+}
+
+fn load_baseline_api_surface(
+    dir: &Path,
+    pkg_name: &str,
+    baseline_dir: Option<&str>,
+) -> Option<ApiSurface> {
+    if let Some(bdir) = baseline_dir {
+        let bp = Path::new(bdir);
+        let bmanifest = load_manifest(bp).ok()?;
+        let (bloaded, _) = load_package(bp, pkg_name, false);
+        return Some(extract_api_surface(&bloaded, &bmanifest));
+    }
+    let tag_out = Command::new("git")
+        .args([
+            "-C",
+            &dir.display().to_string(),
+            "describe",
+            "--tags",
+            "--abbrev=0",
+        ])
+        .output()
+        .ok()?;
+    if !tag_out.status.success() {
+        return None;
+    }
+    let tag = String::from_utf8_lossy(&tag_out.stdout).trim().to_owned();
+    if tag.is_empty() || tag.starts_with('-') {
+        return None;
+    }
+    let tmp = tempfile::tempdir().ok()?;
+    let archive_out = Command::new("git")
+        .args([
+            "-C",
+            &dir.display().to_string(),
+            "archive",
+            "--format=tar",
+            "--",
+            &tag,
+        ])
+        .output()
+        .ok()?;
+    if !archive_out.status.success() {
+        return None;
+    }
+    let mut untar = Command::new("tar")
+        .args(["-x", "-C", &tmp.path().display().to_string()])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .ok()?;
+    if let Some(mut stdin) = untar.stdin.take() {
+        use std::io::Write as _;
+        let _ = stdin.write_all(&archive_out.stdout);
+    }
+    if !untar.wait().ok()?.success() {
+        return None;
+    }
+    let bmanifest = load_manifest(tmp.path()).ok()?;
+    let (bloaded, _) = load_package(tmp.path(), pkg_name, false);
+    Some(extract_api_surface(&bloaded, &bmanifest))
 }
 
 fn parse_bump_kind(s: &str) -> Option<BumpKind> {

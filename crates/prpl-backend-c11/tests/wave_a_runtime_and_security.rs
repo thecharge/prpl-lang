@@ -234,3 +234,146 @@ fn task_14_3_hardened_linux_sandbox_audit_arch_and_container_validation() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "42");
 }
+
+const PARITY_PRPL: &str = r#"
+use "std/html"
+use "std/text"
+use "std/stats"
+use "std/json"
+use "std/csv"
+use "std/board"
+use "std/queue"
+
+let xs = [3, 1, 4, 1, 5]
+print(xs.len())
+print(xs.is_empty())
+print(xs.first())
+print(xs.last())
+print(xs.get(-1))
+print(xs.slice(1, 4))
+print(xs.drop(2))
+print(xs.chunk(2))
+print([[1, 2], [3]].flatten())
+print(xs.push(9))
+print(xs.concat([8, 7]))
+print(xs.min())
+print(xs.max())
+print(xs.find(x => x > 3))
+print(xs.some(x => x == 4))
+print(xs.every(x => x > 0))
+print([10, 20].zip([1, 2]))
+print(["a", "b"].enumerate())
+
+let s = "Hello, PRPL!"
+print(s.len())
+print(s.byte_len())
+print(s.is_empty())
+print(s.starts_with("Hel"))
+print(s.ends_with("!"))
+print(s.replace("PRPL", "World"))
+print(s.slice(0, 5))
+print("ab".split(""))
+print("ab".chars())
+print("a\nb\n".lines())
+print("ha".repeat(3))
+print("abc".reverse())
+
+print((-7).abs())
+print(3.min(5))
+print(3.max(5))
+print((-2.5).abs())
+print((2.7).floor())
+print((2.1).ceil())
+print((2.6).round())
+print((1.5).clamp(2.0, 3.0))
+print(true.to_int())
+print(false.to_text())
+
+let r = { a: 1, b: 2 }
+print(r.keys())
+print(r.values())
+print(r.entries())
+
+print(html.escape("<a href=\"x\">'&'</a>"))
+print(text.replace(text.trim("  hi prpl  "), "prpl", "c11"))
+print(text.join(["x", "y"], "-"))
+print(stats.mean([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]))
+print(stats.median([1.0, 9.0, 3.0, 5.0]))
+print(stats.variance([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]))
+print(stats.stddev([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0]))
+print(json.parse("[1, 2, 3]"))
+print(csv.parse("a,b\n1,2"))
+
+let b: Board<int> = board.open("demo")
+board.set(b, "x", 7)
+board.put(b, "y", 9)
+print(board.get(b, "x"))
+print(board.get(b, "y"))
+"#;
+
+#[test]
+fn task_14_9_differential_vm_vs_c11_methods_and_stdlib_parity() {
+    let parsed = parse(PARITY_PRPL, "parity.prpl");
+    assert!(parsed.diags.is_empty(), "parse: {:?}", parsed.diags);
+    let vm_out = prpl_vm::run_program(&parsed.program, &prpl_vm::VmConfig::default());
+    assert_eq!(vm_out.exit_code, 0, "vm failed: {:?}", vm_out.fault);
+
+    let checked = check_program(&parsed.program, "parity.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let c = emit_c11(&pir, None).expect("emit c11");
+    let dir = tempdir().expect("tempdir");
+    let bin = dir.path().join("parity_bin");
+    compile_c11_with_options(
+        &c,
+        &bin,
+        &BuildOptions {
+            sanitize: true,
+            deterministic: false,
+            ..BuildOptions::default()
+        },
+    )
+    .expect("compile parity_bin");
+    let out = Command::new(&bin).output().expect("run parity_bin");
+    assert!(
+        out.status.success(),
+        "C11 parity run failed: stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let c_stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        c_stdout, vm_out.stdout,
+        "VM vs C11 stdout mismatch!\n--- VM ---\n{}\n--- C11 ---\n{}",
+        vm_out.stdout, c_stdout
+    );
+}
+
+#[test]
+fn task_14_9_queue_ring_f005_and_unsupported_call_rejection() {
+    // 1. queue.ring(0) faults with F005 in BOTH VM and C11
+    let ring_src = "use \"std/queue\"\nlet n = 0\nlet r: Ring<int> = queue.ring(n)\n";
+    let parsed = parse(ring_src, "ring.prpl");
+    let vm_out = prpl_vm::run_program(&parsed.program, &prpl_vm::VmConfig::default());
+    assert_eq!(vm_out.fault.as_ref().map(|f| f.code), Some("F005"));
+
+    let checked = check_program(&parsed.program, "ring.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let c = emit_c11(&pir, None).expect("emit ring c11");
+    let dir = tempdir().expect("tempdir");
+    let bin = dir.path().join("ring_f005");
+    compile_c11_with_options(&c, &bin, &BuildOptions::default()).expect("compile ring_f005");
+    let out = Command::new(&bin).output().expect("run ring_f005");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("F005"),
+        "expected F005 in C11 stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    // 2. Unsupported native call fails at compile time instead of silently returning pv_null()
+    let bad_src = "use \"std/html\"\nprint(html.nonexistent_fn(\"x\"))\n";
+    let bad_parsed = parse(bad_src, "bad.prpl");
+    let bad_checked = check_program(&bad_parsed.program, "bad.prpl");
+    let bad_pir = lower_program(&bad_parsed.program, &bad_checked);
+    let err = emit_c11(&bad_pir, None).expect_err("unsupported std call must fail at compile time");
+    assert!(err.contains("unsupported native C11 call"), "err={err}");
+}

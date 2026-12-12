@@ -127,6 +127,7 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--otel-out"
                 | "--serve-stage"
                 | "--listen"
+                | "--baseline"
         ) {
             skip_next = true;
             continue;
@@ -316,40 +317,176 @@ pub(crate) fn cmd_ast(args: &[String]) -> u8 {
 
 pub(crate) fn cmd_sec(args: &[String]) -> u8 {
     let json = args.iter().any(|a| a == "--json");
-    let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl sec [--json] <file.prpl>");
+    let target_str = find_positional(args).unwrap_or(".");
+    let target_path = Path::new(target_str);
+    if !target_path.exists() {
+        eprintln!("Usage: prpl sec [--json] <file.prpl|dir>");
         return 3;
-    };
-    let (src, prog) = match read_and_parse(Path::new(file)) {
-        Ok(ok) => ok,
-        Err(diags) => {
-            print_diags(&diags, json);
-            return 3;
+    }
+    let (pkg_dir, prpl_files) = collect_sec_targets(target_path);
+    if prpl_files.is_empty() && !pkg_dir.join("pkg.toml").is_file() {
+        eprintln!("Usage: prpl sec [--json] <file.prpl|dir>");
+        return 3;
+    }
+
+    let mut findings: Vec<Diagnostic> = Vec::new();
+    let mut hatches: Vec<String> = Vec::new();
+    for file_path in &prpl_files {
+        let file_label = file_path.display().to_string();
+        let (src, prog) = match read_and_parse(file_path) {
+            Ok(ok) => ok,
+            Err(diags) => {
+                print_diags(&diags, json);
+                return 3;
+            }
+        };
+        scan_file_security(
+            &src,
+            &prog,
+            file_path,
+            &file_label,
+            &mut findings,
+            &mut hatches,
+        );
+    }
+
+    let audit = collect_manifest_audit(&pkg_dir, &mut findings);
+    if json {
+        let payload = serde_json::json!({
+            "findings": findings,
+            "hatches": hatches,
+            "freezes": audit.freezes,
+            "license_exceptions": audit.license_exceptions,
+            "capabilities": audit.capabilities,
+            "spill_policy": audit.spill_policy,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&payload).unwrap_or_default()
+        );
+    } else {
+        for d in &findings {
+            println!("{d}");
         }
-    };
-    let (_, mut findings) =
-        check_compliance_and_security(&prog, &ComplianceConfig::default(), file);
-    findings.retain(|d| matches!(d.code.as_str(), "E016" | "W016"));
+        if !hatches.is_empty() {
+            println!("escape hatches ({}): {}", hatches.len(), hatches.join(", "));
+        }
+        if !audit.freezes.is_empty() {
+            println!(
+                "freezes ({}): {}",
+                audit.freezes.len(),
+                audit.freezes.join("; ")
+            );
+        }
+        if !audit.license_exceptions.is_empty() {
+            println!(
+                "license exceptions ({}): {}",
+                audit.license_exceptions.len(),
+                audit.license_exceptions.join("; ")
+            );
+        }
+        if let Some(caps) = &audit.capabilities {
+            println!("capabilities: {caps}");
+        }
+        println!("{} security finding(s).", findings.len());
+    }
+    u8::from(findings.iter().any(|f| f.code.starts_with('E')))
+}
+
+#[derive(Default)]
+struct ManifestAuditSummary {
+    freezes: Vec<String>,
+    license_exceptions: Vec<String>,
+    capabilities: Option<String>,
+    spill_policy: Option<String>,
+}
+
+fn collect_sec_targets(target: &Path) -> (PathBuf, Vec<PathBuf>) {
+    if target.is_file() {
+        let dir = target
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf();
+        return (dir, vec![target.to_path_buf()]);
+    }
+    let mut files: Vec<PathBuf> = std::fs::read_dir(target)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("prpl"))
+        .collect();
+    files.sort();
+    (target.to_path_buf(), files)
+}
+
+fn scan_file_security(
+    src: &str,
+    prog: &prpl_syntax::ast::Program,
+    file_path: &Path,
+    file_label: &str,
+    findings: &mut Vec<Diagnostic>,
+    hatches: &mut Vec<String>,
+) {
+    let (_, mut sec_diags) =
+        check_compliance_and_security(prog, &ComplianceConfig::default(), file_label);
+    sec_diags.retain(|d| matches!(d.code.as_str(), "E016" | "W016" | "E035" | "E036"));
+    findings.extend(sec_diags);
+    for d in check_package_graph(file_path, prog) {
+        if matches!(d.code.as_str(), "E015" | "E033" | "E049" | "E052") {
+            findings.push(d);
+        }
+    }
+    for item in &prog.items {
+        match item {
+            prpl_syntax::ast::Item::ExternDecl(ef) => {
+                hatches.push(format!("{file_label}:{}: extern fn {}", ef.line, ef.name));
+            }
+            prpl_syntax::ast::Item::FnDecl(fd) => {
+                for dec in &fd.decorators {
+                    if matches!(
+                        dec.name.as_str(),
+                        "unsafe_mem" | "allow_taint" | "allow_secret"
+                    ) {
+                        hatches.push(format!(
+                            "{file_label}:{}: @{} on fn {}",
+                            dec.line, dec.name, fd.name
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
     for (idx, line_txt) in src.lines().enumerate() {
         let line_no = idx + 1;
         let trimmed = line_txt.trim();
         if trimmed.starts_with("//") {
             continue;
         }
-        if has_secret_pattern(line_txt) {
+        if has_secret_pattern(line_txt)
+            && !findings
+                .iter()
+                .any(|d| d.code == "E035" && d.line == line_no && d.file == file_label)
+        {
             findings.push(Diagnostic::error(
                 "E035",
-                file,
+                file_label,
                 line_no,
                 "a secret is in the code",
                 "Keys in code leak through version control.",
                 "Move it to an environment variable.",
             ));
         }
-        if has_weak_crypto_token(line_txt) {
+        if has_weak_crypto_token(line_txt)
+            && !findings
+                .iter()
+                .any(|d| d.code == "E036" && d.line == line_no && d.file == file_label)
+        {
             findings.push(Diagnostic::error(
                 "E036",
-                file,
+                file_label,
                 line_no,
                 "weak crypto is used",
                 "MD5, SHA-1, DES, RC4, and ECB are broken.",
@@ -357,17 +494,41 @@ pub(crate) fn cmd_sec(args: &[String]) -> u8 {
             ));
         }
     }
-    if json {
-        if let Ok(rendered) = to_json(&findings) {
-            println!("{rendered}");
-        }
-    } else {
-        for d in &findings {
-            println!("{d}");
-        }
-        println!("{} security finding(s).", findings.len());
+}
+
+fn collect_manifest_audit(pkg_dir: &Path, findings: &mut Vec<Diagnostic>) -> ManifestAuditSummary {
+    let mut summary = ManifestAuditSummary::default();
+    let Ok(manifest) = load_manifest(pkg_dir) else {
+        return summary;
+    };
+    let caps = &manifest.capabilities;
+    summary.capabilities = Some(format!(
+        "fs={} net={} exec={} env={} ffi={} gpu={} stage={}",
+        caps.fs, caps.net, caps.exec, caps.env, caps.ffi, caps.gpu, caps.stage
+    ));
+    summary.spill_policy = Some(manifest.memory.spill_policy.clone());
+    for frz in &manifest.freeze {
+        summary
+            .freezes
+            .push(format!("{}={} ({})", frz.package, frz.version, frz.reason));
     }
-    u8::from(findings.iter().any(|f| f.code.starts_with('E')))
+    for exc in &manifest.licenses.exceptions {
+        summary.license_exceptions.push(format!(
+            "{} [{}] ({})",
+            exc.package, exc.license, exc.reason
+        ));
+    }
+    let empty_prog = prpl_syntax::ast::Program { items: Vec::new() };
+    for d in check_package_graph(&pkg_dir.join("pkg.toml"), &empty_prog) {
+        if matches!(d.code.as_str(), "E033" | "E049" | "E052")
+            && !findings
+                .iter()
+                .any(|x| x.code == d.code && x.message == d.message)
+        {
+            findings.push(d);
+        }
+    }
+    summary
 }
 
 fn has_secret_pattern(line: &str) -> bool {
@@ -843,6 +1004,8 @@ fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
     let sched_mode = cluster.scheduler.mode.clone();
     let sched_cores = cluster.scheduler.cores.unwrap_or(2);
     let telemetry_stream = cluster.otel.mode == "stream";
+    let sandbox_fs = args.iter().any(|a| a == "--sandbox")
+        || std::env::var("PRPL_VM_SANDBOX").as_deref() == Ok("1");
     let out = run_program(
         &bundled,
         &VmConfig {
@@ -853,6 +1016,7 @@ fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
             sched_mode,
             sched_cores,
             telemetry_stream,
+            sandbox_fs,
             ..VmConfig::default()
         },
     );

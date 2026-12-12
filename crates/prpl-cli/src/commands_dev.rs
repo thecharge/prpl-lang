@@ -141,8 +141,13 @@ pub(crate) fn cmd_learn(args: &[String]) -> u8 {
 
 pub(crate) fn cmd_publish(args: &[String]) -> u8 {
     let registry_dir = find_flag_value(args, "--registry").unwrap_or("registry");
-    let branch = find_flag_value(args, "--branch").unwrap_or("main");
     let dir = Path::new(find_positional(args).unwrap_or("."));
+    let detected_branch = detect_git_branch(dir);
+    let branch = find_flag_value(args, "--branch")
+        .or(detected_branch.as_deref())
+        .unwrap_or("main");
+    let require_signature = args.iter().any(|a| a == "--require-signature");
+    let allow_dirty = args.iter().any(|a| a == "--allow-dirty");
 
     let manifest = match load_manifest(dir) {
         Ok(m) => m,
@@ -155,7 +160,11 @@ pub(crate) fn cmd_publish(args: &[String]) -> u8 {
         eprintln!("pkg.toml missing [package]");
         return 3;
     };
-    if let Err(code) = verify_publish_policy(&manifest, dir, branch) {
+    if !is_safe_pkg_name(&pkg.name) {
+        eprintln!("E050: invalid package name '{}'", pkg.name);
+        return 3;
+    }
+    if let Err(code) = verify_publish_policy(&manifest, dir, branch, allow_dirty) {
         return code;
     }
 
@@ -173,20 +182,80 @@ pub(crate) fn cmd_publish(args: &[String]) -> u8 {
     if let Err(code) = check_registry_semver(&reg_pkg_dir, &pkg.version, &surface) {
         return code;
     }
-    write_published_artifacts(dir, pkg, &reg_pkg_dir, &surface)
+    write_published_artifacts(dir, pkg, &reg_pkg_dir, &surface, require_signature)
 }
 
-fn verify_publish_policy(manifest: &Manifest, dir: &Path, branch: &str) -> Result<(), u8> {
+fn is_safe_pkg_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && !name.contains("..")
+        && !name.contains('/')
+        && !name.contains('\\')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn detect_git_branch(dir: &Path) -> Option<String> {
+    let out = std::process::Command::new("git")
+        .args([
+            "-C",
+            &dir.display().to_string(),
+            "rev-parse",
+            "--abbrev-ref",
+            "HEAD",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    (!s.is_empty()).then_some(s)
+}
+
+fn check_git_clean(dir: &Path) -> bool {
+    let in_repo = std::process::Command::new("git")
+        .args([
+            "-C",
+            &dir.display().to_string(),
+            "rev-parse",
+            "--is-inside-work-tree",
+        ])
+        .output()
+        .ok()
+        .is_some_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "true");
+    if !in_repo {
+        return true;
+    }
+    std::process::Command::new("git")
+        .args(["-C", &dir.display().to_string(), "status", "--porcelain"])
+        .output()
+        .ok()
+        .is_some_and(|o| o.status.success() && o.stdout.is_empty())
+}
+
+fn verify_publish_policy(
+    manifest: &Manifest,
+    dir: &Path,
+    branch: &str,
+    allow_dirty: bool,
+) -> Result<(), u8> {
+    let git_clean = check_git_clean(dir);
     let ctx = ValidationContext {
         pkg_dir: Some(dir),
         publish_mode: true,
         git_branch: Some(branch),
         release_channel: Some("stable"),
-        git_clean: Some(true),
+        git_clean: Some(git_clean),
     };
     let val_diags = validate_manifest(manifest, "pkg.toml", &ctx);
     if !val_diags.is_empty() {
         print_diags(&val_diags, false);
+        return Err(3);
+    }
+    if !git_clean && !allow_dirty {
+        eprintln!("E050: git working tree is dirty; commit changes before publishing");
         return Err(3);
     }
     if !manifest.release.release_branches.is_empty()
@@ -208,6 +277,7 @@ fn run_supported_backend_tests(
     loaded: &prpl_pkg::LoadedPackage,
 ) -> Result<(), u8> {
     for backend in &manifest.memory.supported {
+        let mem_budget = (backend == "fixed_slab").then_some(64 * 1024);
         for tf in &loaded.test_files {
             let path = dir.join(&tf.file);
             let Ok(source) = fs::read_to_string(&path) else {
@@ -219,6 +289,8 @@ fn run_supported_backend_tests(
                 &source,
                 &TestRunConfig {
                     base_dir: dir.to_path_buf(),
+                    memory_backend: Some(backend.clone()),
+                    global_mem_budget: mem_budget,
                     ..TestRunConfig::default()
                 },
             );
@@ -234,11 +306,52 @@ fn run_supported_backend_tests(
     Ok(())
 }
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(bytes);
+    let mut out = String::with_capacity(64);
+    for b in h.finalize() {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
+fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut k_block = [0u8; 64];
+    if key.len() > 64 {
+        let hashed = Sha256::digest(key);
+        k_block[..32].copy_from_slice(&hashed);
+    } else {
+        k_block[..key.len()].copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= k_block[i];
+        opad[i] ^= k_block[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(msg);
+    let inner_hash = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_hash);
+    let mut out = String::with_capacity(64);
+    for b in outer.finalize() {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
+
 fn write_published_artifacts(
     dir: &Path,
     pkg: &PackageMeta,
     reg_pkg_dir: &Path,
     surface: &ApiSurface,
+    require_signature: bool,
 ) -> u8 {
     let release_dir = reg_pkg_dir.join(&pkg.version);
     if let Err(e) = fs::create_dir_all(&release_dir) {
@@ -267,11 +380,36 @@ fn write_published_artifacts(
         &[],
     );
     let surface_json = serde_json::to_string_pretty(surface).unwrap_or_else(|_| "{}".to_owned());
+    let api_sha = surface.api_sha256();
+    let sbom_sha = sha256_hex(sbom.as_bytes());
+    let canonical_payload = format!(
+        "prpl-release-v1\nname={}\nversion={}\ntree_sha256={tree_sha}\napi_sha256={api_sha}\nsbom_sha256={sbom_sha}\n",
+        pkg.name, pkg.version
+    );
+    let payload_sha256 = sha256_hex(canonical_payload.as_bytes());
+    let signing_key = std::env::var("PRPL_SIGNING_KEY")
+        .ok()
+        .filter(|k| !k.is_empty());
+    if require_signature && signing_key.is_none() {
+        eprintln!("E050: --require-signature set but PRPL_SIGNING_KEY is not configured");
+        return 3;
+    }
+    let (algorithm, signature_hex) = match signing_key {
+        Some(key) => (
+            "hmac-sha256",
+            hmac_sha256_hex(key.as_bytes(), canonical_payload.as_bytes()),
+        ),
+        None => ("sha256-digest", payload_sha256.clone()),
+    };
     let sig_json = serde_json::json!({
         "name": pkg.name,
         "version": pkg.version,
         "tree_sha256": tree_sha,
-        "api_sha256": surface.api_sha256(),
+        "api_sha256": api_sha,
+        "sbom_sha256": sbom_sha,
+        "payload_sha256": payload_sha256,
+        "algorithm": algorithm,
+        "signature": signature_hex,
         "signed_by": pkg.owner.as_deref().unwrap_or("local-publisher"),
     });
     if fs::write(release_dir.join("surface.json"), surface_json).is_err()
@@ -286,7 +424,7 @@ fn write_published_artifacts(
         return 4;
     }
     println!(
-        "Published {}@{} to {} (tree_sha256={}, sbom=sbom.cdx.json)",
+        "Published {}@{} to {} (tree_sha256={}, alg={algorithm}, sbom=sbom.cdx.json)",
         pkg.name,
         pkg.version,
         release_dir.display(),

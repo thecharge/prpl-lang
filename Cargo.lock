@@ -1310,6 +1310,7 @@ name = "prpl-pkg"
 version = "0.1.0"
 dependencies = [
  "prpl-diag",
+ "prpl-stdlib",
  "prpl-syntax",
  "rstest",
  "semver",

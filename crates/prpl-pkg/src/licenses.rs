@@ -144,16 +144,7 @@ pub fn evaluate_license_policy(
             continue;
         };
 
-        let satisfied = expr.evaluate(|req| {
-            let id = req.license.id().map_or("", |l| l.name);
-            if deny_set.contains(id) {
-                return false;
-            }
-            if !allow_set.is_empty() && !allow_set.contains(id) {
-                return false;
-            }
-            true
-        });
+        let satisfied = evaluate_spdx_expr(&expr, &allow_set, &deny_set);
 
         if !satisfied {
             diags.push(Diagnostic::error(
@@ -171,6 +162,23 @@ pub fn evaluate_license_policy(
     }
 
     (applied, diags)
+}
+
+fn evaluate_spdx_expr(
+    expr: &spdx::Expression,
+    allow_set: &BTreeSet<&str>,
+    deny_set: &BTreeSet<&str>,
+) -> bool {
+    expr.evaluate(|req| {
+        if let Some(lic_id) = req.license.id() {
+            let id = lic_id.name;
+            !deny_set.contains(id) && (allow_set.is_empty() || allow_set.contains(id))
+        } else {
+            // Non-standard LicenseRef-* must be explicitly allowlisted (and not denied).
+            let custom = req.license.to_string();
+            !deny_set.contains(custom.as_str()) && allow_set.contains(custom.as_str())
+        }
+    })
 }
 
 /// Generate deterministic `THIRD_PARTY_LICENSES.txt` attribution text.

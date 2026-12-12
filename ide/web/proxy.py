@@ -37,6 +37,10 @@ class WebProxyHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+        )
 
     def _send_bytes(self, status: int, content_type: str, body: bytes) -> None:
         self.send_response(status)
@@ -49,16 +53,21 @@ class WebProxyHandler(BaseHTTPRequestHandler):
     def _proxy(self, method: str) -> None:
         body: bytes | None = None
         if method == "POST":
-            length = int(self.headers.get("Content-Length", "0"))
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_bytes(400, "application/json", b'{"error":"invalid content-length"}')
+                return
             if length < 0 or length > MAX_PROXY_BODY:
                 self._send_bytes(413, "application/json", b'{"error":"payload too large"}')
                 return
             body = self.rfile.read(length) if length > 0 else b""
         url = f"{API_UPSTREAM}{self.path}"
         headers = {}
-        ctype = self.headers.get("Content-Type")
-        if ctype:
-            headers["Content-Type"] = ctype
+        for hdr in ("Content-Type", "Origin", "Sec-Fetch-Site"):
+            val = self.headers.get(hdr)
+            if val:
+                headers[hdr] = val
         req = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
@@ -88,7 +97,7 @@ class WebProxyHandler(BaseHTTPRequestHandler):
         target = (SITE_ROOT / rel.lstrip("/")).resolve()
         if target.is_dir():
             target = (target / "index.html").resolve()
-        if not str(target).startswith(str(SITE_ROOT)) or not target.is_file():
+        if not target.is_relative_to(SITE_ROOT) or not target.is_file():
             self._send_bytes(404, "text/plain; charset=utf-8", b"Not Found")
             return
         ext = target.suffix.lower()

@@ -55,6 +55,10 @@ pub struct TestRunConfig {
     pub mutated_files: BTreeMap<String, String>,
     /// Optional VM step limit override.
     pub max_steps: Option<u64>,
+    /// Optional memory backend policy (`tree`, `slab`, `auto`, `fixed_slab`).
+    pub memory_backend: Option<String>,
+    /// Optional global memory budget in bytes (e.g. `fixed_slab` cap).
+    pub global_mem_budget: Option<u64>,
 }
 
 impl Default for TestRunConfig {
@@ -69,6 +73,8 @@ impl Default for TestRunConfig {
             source_file: None,
             mutated_files: BTreeMap::new(),
             max_steps: None,
+            memory_backend: None,
+            global_mem_budget: None,
         }
     }
 }
@@ -439,20 +445,7 @@ fn run_single_test(
     let mut last_stdout = String::new();
 
     for iter in 0..runs {
-        let vm_cfg = VmConfig {
-            base_dir: cfg.base_dir.clone(),
-            forbid_io: tier == TestTier::Unit,
-            test_mode: true,
-            test_name: Some(name.to_owned()),
-            test_tier: tier_str.to_owned(),
-            source_file: src_file.clone(),
-            snapshot_ci: cfg.snapshot_mode == SnapshotMode::Ci,
-            snapshot_update: cfg.snapshot_mode == SnapshotMode::Update,
-            seed: cfg.seed.wrapping_add(iter as u64),
-            mutated_files: cfg.mutated_files.clone(),
-            max_steps: cfg.max_steps.unwrap_or(1_000_000),
-            ..VmConfig::default()
-        };
+        let vm_cfg = build_test_vm_config(cfg, tier, tier_str, name, src_file.as_ref(), iter);
         let out: VmOutcome = run_program(&prog, &vm_cfg);
         all_cov.extend(out.covered_lines);
         all_snaps.extend(out.snapshot_writes);
@@ -496,6 +489,37 @@ fn run_single_test(
         all_cov,
         all_snaps,
     )
+}
+
+fn build_test_vm_config(
+    cfg: &TestRunConfig,
+    tier: TestTier,
+    tier_str: &str,
+    name: &str,
+    src_file: Option<&PathBuf>,
+    iter: usize,
+) -> VmConfig {
+    let mut env_vars = BTreeMap::new();
+    if let Some(backend) = &cfg.memory_backend {
+        env_vars.insert("PRPL_MEMORY_BACKEND".to_owned(), backend.clone());
+    }
+    VmConfig {
+        base_dir: cfg.base_dir.clone(),
+        forbid_io: tier == TestTier::Unit,
+        test_mode: true,
+        test_name: Some(name.to_owned()),
+        test_tier: tier_str.to_owned(),
+        source_file: src_file.cloned(),
+        snapshot_ci: cfg.snapshot_mode == SnapshotMode::Ci,
+        snapshot_update: cfg.snapshot_mode == SnapshotMode::Update,
+        seed: cfg.seed.wrapping_add(iter as u64),
+        mutated_files: cfg.mutated_files.clone(),
+        max_steps: cfg.max_steps.unwrap_or(1_000_000),
+        global_mem_budget: cfg.global_mem_budget,
+        env_vars,
+        sandbox_fs: std::env::var("PRPL_VM_SANDBOX").as_deref() == Ok("1"),
+        ..VmConfig::default()
+    }
 }
 
 fn block_uses_any(block: &Block) -> bool {
