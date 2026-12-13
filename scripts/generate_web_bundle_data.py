@@ -96,6 +96,7 @@ def main() -> None:
                 ),
                 "data/people.csv": people_csv,
                 "02_types_strings_slices.prpl": read_opt(ex_dir / "02_types_strings_slices.prpl"),
+                "02b_custom_types.prpl": read_opt(ex_dir / "02b_custom_types.prpl"),
                 "03_errors_enum_is.prpl": read_opt(ex_dir / "03_errors_enum_is.prpl"),
                 "04_validation_as.prpl": read_opt(ex_dir / "04_validation_as.prpl"),
                 "05_mem_limit.prpl": read_opt(ex_dir / "05_mem_limit.prpl"),
