@@ -32,6 +32,6 @@ body:
     id: env
     attributes:
       label: PRPL version and target
-      placeholder: "prpl 0.1.0, x86_64-unknown-linux-musl"
+      placeholder: "prpl 1.0.0-alpha.1, x86_64-unknown-linux-musl"
     validations:
       required: true

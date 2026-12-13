@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security Vulnerability Disclosure
-    url: https://github.com/prpl-lang/prpl/blob/main/SECURITY.md
+    url: https://github.com/thecharge/prpl-lang/blob/main/SECURITY.md
     about: Report security flaws privately using SECURITY.md instructions.
   - name: PRPL Language Documentation and WASM IDE
-    url: https://prpl-lang.github.io/prpl/
+    url: https://prpl.sndv.xyz/
     about: Read the E2E-generated book and test PRPL live in your browser.
