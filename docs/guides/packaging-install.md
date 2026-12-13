@@ -1,6 +1,6 @@
 # Packaging and Clean-Host Install Guide
 
-PRPL `v1.0.0-alpha.1` by Radoslav Sandov ships under the MIT license.
+PRPL `v1.0.0-alpha.1` ships under the MIT license.
 Users need zero Rust, zero Python, and zero external Z3 libraries to install or run PRPL.
 Native `prpl build` compiles static musl user binaries with `zig cc` or `gcc`.
 

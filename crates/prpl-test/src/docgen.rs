@@ -408,9 +408,7 @@ pub fn doc_fingerprint(recipe: &str, stdout: &str) -> String {
 fn render_readme(entries: &[&DocEntry]) -> String {
     let mut out = String::new();
     out.push_str("# PRPL Language (`1.0.0-alpha.1`)\n\n");
-    out.push_str(
-        "> **PRPL by Radoslav Sandov** — Intuition follows form. Form follows function.\n\n",
-    );
+    out.push_str("> **PRPL** — Intuition follows form. Form follows function.\n\n");
     out.push_str("## What Is PRPL?\n\n");
     out.push_str(
         "PRPL is a compiled programming language that reads like Python and runs like C.\n",
@@ -506,7 +504,7 @@ fn append_readme_guides_and_about(out: &mut String) {
     out.push_str("- Local Setup and Workflow: [docs/dev/LOCAL_SETUP.md](docs/dev/LOCAL_SETUP.md) and [docs/dev/WORKFLOW.md](docs/dev/WORKFLOW.md).\n\n");
     out.push_str("## About and License\n\n");
     out.push_str(
-        "Radoslav Sandov created PRPL (`1.0.0-alpha.1`) at [sndv.xyz](https://sndv.xyz).\n",
+        "PRPL (`1.0.0-alpha.1`), created by Radoslav Sandov ([sndv.xyz](https://sndv.xyz)), is licensed under the MIT License.\n",
     );
     out.push_str("Source code and binaries ship under the [MIT License](LICENSE).\n");
 }

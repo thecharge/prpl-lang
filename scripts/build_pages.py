@@ -1478,7 +1478,7 @@ def page_shell(
       {crumbs}
 {body_html}
       {pager_html}
-      <footer class="site-footer">PRPL v{html.escape(prpl_ver)} by Radoslav Sandov · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v{html.escape(prpl_ver)}" target="_blank" rel="noopener">Releases</a> · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v{html.escape(prpl_ver)} (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v{html.escape(prpl_ver)}" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     {toc_html}
   </div>
@@ -1628,9 +1628,9 @@ def build_site(out_dir: Path) -> None:
     home_body = """\
     <section class="home-intro">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v1.0.0-alpha.1 · MIT License · Radoslav Sandov</span>
+        <span class="eyebrow">PRPL v1.0.0-alpha.1 · MIT License</span>
         <h1>Readable Like Python. Fast Like C. Zero GC.</h1>
-        <p>Radoslav Sandov created PRPL under the MIT license. The compiler verifies types, physical units, memory caps, and secrets before execution.</p>
+        <p>PRPL is a compiled, zero-GC systems language. The compiler verifies types, physical units, memory caps, and secrets before execution.</p>
         <p>Compiled binaries ship as static zero-dependency musl executables. Every code snippet on this portal passes automated tests.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
