@@ -2,6 +2,8 @@
 //! Tasks 8.1–8.10) under strict ISO C11 (`-Wall -Wextra -Werror`) with
 //! ASan+UBSan and `TSan`, plus compiles the CBMC formal harness cleanly.
 
+mod common;
+use common::run_cmd_retry;
 use std::path::PathBuf;
 use std::process::Command;
 use tempfile::tempdir;
@@ -53,7 +55,7 @@ fn libprpl_rt_passes_strict_c11_asan_ubsan_and_cbmc_harness() {
         "ASan+UBSan compile failed:\n{}",
         String::from_utf8_lossy(&compile.stderr)
     );
-    let run = Command::new(&bin_asan).output().expect("run test_rt_asan");
+    let run = run_cmd_retry(&mut Command::new(&bin_asan));
     assert!(
         run.status.success(),
         "ASan+UBSan run failed:\nstdout: {}\nstderr: {}",
@@ -87,7 +89,7 @@ fn libprpl_rt_passes_strict_c11_asan_ubsan_and_cbmc_harness() {
         "CBMC harness compile failed:\n{}",
         String::from_utf8_lossy(&cbmc_compile.stderr)
     );
-    let cbmc_run = Command::new(&bin_cbmc).output().unwrap();
+    let cbmc_run = run_cmd_retry(&mut Command::new(&bin_cbmc));
     assert!(cbmc_run.status.success());
 }
 
@@ -120,7 +122,7 @@ fn libprpl_rt_passes_tsan_on_multi_worker_schedulers() {
         "TSan compile failed:\n{}",
         String::from_utf8_lossy(&compile.stderr)
     );
-    let run = Command::new(&bin_tsan).output().expect("run test_rt_tsan");
+    let run = run_cmd_retry(&mut Command::new(&bin_tsan));
     assert!(
         run.status.success(),
         "TSan run failed:\nstdout: {}\nstderr: {}",

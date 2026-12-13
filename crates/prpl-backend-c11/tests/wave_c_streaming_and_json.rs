@@ -5,6 +5,8 @@
 //! - Single-pass zero-DOM JSON schema projection (`line as RecordSchema`) parity against
 //!   `prpl-vm` and `/usr/bin/jq` under ASan/LSan/UBSan.
 
+mod common;
+use common::run_cmd_retry;
 use prpl_backend::BackendAdapter;
 use prpl_backend_c11::{C11Backend, compile_c11_to_binary};
 use prpl_check::check_program;
@@ -107,7 +109,7 @@ print(now_ms() >= 0)
     let bin = dir.path().join("stream100mb");
     compile_c11_to_binary(&c_src, &bin).expect("compile c11");
 
-    let out = Command::new(&bin).output().expect("run 100mb binary");
+    let out = run_cmd_retry(&mut Command::new(&bin));
     assert!(
         out.status.success(),
         "stderr={}",
@@ -156,7 +158,7 @@ fn compile_and_run_asan(dir: &Path, c_src: &str) -> String {
         "ASan compile failed:\n{}",
         String::from_utf8_lossy(&cc.stderr)
     );
-    let run = Command::new(&bin).output().expect("run asan");
+    let run = run_cmd_retry(&mut Command::new(&bin));
     assert!(
         run.status.success(),
         "ASan run failed:\n{}",

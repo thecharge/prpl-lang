@@ -1,5 +1,7 @@
 //! E2E tests for `--profile embedded` (`Task 10.2`) and `prpl build --container` (`Task 10.3`).
 
+mod common;
+use common::run_cmd_retry;
 use prpl_backend_c11::{EmbeddedArch, build_rootless_container_bundle, compile_embedded_object};
 use prpl_check::check_program;
 use prpl_pir::lower_program;
@@ -177,7 +179,7 @@ fn task_15_1_embedded_realloc_repeat_run_and_fault_trap() {
             "link failed: {}",
             String::from_utf8_lossy(&l_res.stderr)
         );
-        let run = Command::new(&bin).output().expect("exec harness");
+        let run = run_cmd_retry(&mut Command::new(&bin));
         assert!(
             run.status.success(),
             "exec {bin_name} failed rc={:?}",
@@ -220,9 +222,7 @@ print("container_sum={s}")
     assert!(sbom.contains(&rep.binary_sha256));
 
     // Static musl binary runs cleanly on Linux host with zero dynamic libraries
-    let run = Command::new(&rep.binary_path)
-        .output()
-        .expect("exec static bin");
+    let run = run_cmd_retry(&mut Command::new(&rep.binary_path));
     assert!(run.status.success());
     assert_eq!(String::from_utf8_lossy(&run.stdout), "container_sum=55\n");
 }

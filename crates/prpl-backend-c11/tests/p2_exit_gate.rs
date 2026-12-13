@@ -4,6 +4,8 @@
 //! compile via strict ISO C11 (`-Wall -Wextra -Werror`) under ASan+UBSan and `TSan`
 //! and match `prpl-vm` byte-for-byte.
 
+mod common;
+use common::run_cmd_retry;
 use prpl_backend_c11::{BuildOptions, compile_c11_with_options, emit_c11};
 use prpl_check::check_program;
 use prpl_pir::lower_program;
@@ -153,7 +155,7 @@ fn verify_single_conformance_case(
     if let Some(b) = budget {
         cmd.env("PRPL_MEM_BUDGET", b.to_string());
     }
-    let native = cmd.output().expect("run native ASan binary");
+    let native = run_cmd_retry(&mut cmd);
 
     let mut failed_stages = BTreeSet::new();
     if let Some(st) = fail_stage {
@@ -244,12 +246,12 @@ fn run_book_file_native_asan(path: &Path, work_dir: &Path, out_dir: &Path, opts:
         let bin = out_dir.join(format!("{label}_{idx}"));
         compile_c11_with_options(&c_src, &bin, opts)
             .unwrap_or_else(|e| panic!("{label} test[{idx}] '{}' compile: {e}", t.name));
-        let out = Command::new(&bin)
-            .current_dir(work_dir)
-            .env("PRPL_SNAP_FILE", format!("__snapshots__/{label}.snap"))
-            .env("PRPL_TEST_NAME", &t.name)
-            .output()
-            .expect("run native book test");
+        let out = run_cmd_retry(
+            Command::new(&bin)
+                .current_dir(work_dir)
+                .env("PRPL_SNAP_FILE", format!("__snapshots__/{label}.snap"))
+                .env("PRPL_TEST_NAME", &t.name),
+        );
         assert!(
             out.status.success(),
             "{label} test[{idx}] '{}' failed (exit={:?}, stderr={})",

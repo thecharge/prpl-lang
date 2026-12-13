@@ -5,6 +5,8 @@
 //! - Hardened Linux Landlock + seccomp-bpf (`AUDIT_ARCH`, `socketpair`, `io_uring_setup`,
 //!   fail-closed, `--allow-net` container mode, invalid `app_name` rejection, `PRPL_SPILL_FORBID`)
 
+mod common;
+use common::run_cmd_retry;
 use prpl_backend_c11::{
     BuildOptions, CrossTarget, build_rootless_container_bundle_with_caps, compile_c11_with_options,
     emit_c11, emit_c11_with_schemata, linux_sandbox_constructor_c,
@@ -14,6 +16,31 @@ use prpl_pir::{PirModule, lower_program};
 use prpl_syntax::parse;
 use std::process::Command;
 use tempfile::tempdir;
+
+#[cfg(target_os = "linux")]
+#[test]
+fn busy_native_image_starts_after_writer_closes_and_preserves_exit_code() {
+    let dir = tempdir().unwrap();
+    let image = dir.path().join("busy");
+    std::fs::copy("/bin/sh", &image).unwrap();
+    let mut writer = Some(
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&image)
+            .unwrap(),
+    );
+    let mut attempts = 0;
+    let output = common::retry_busy(
+        || {
+            attempts += 1;
+            Command::new(&image).args(["-c", "exit 7"]).output()
+        },
+        || drop(writer.take().expect("only one busy start")),
+    )
+    .unwrap();
+    assert_eq!(attempts, 2);
+    assert_eq!(output.status.code(), Some(7));
+}
 
 fn lower_src(src: &str) -> PirModule {
     let parsed = parse(src, "test.prpl");
@@ -55,10 +82,7 @@ print(total)
         opt_level: 1,
     };
     compile_c11_with_options(&c, &asan_bin, &asan_opts).expect("compile ASan binary");
-    let out = Command::new(&asan_bin)
-        .env("PRPL_SPILL_POLICY", "forbid")
-        .output()
-        .expect("run ASan binary");
+    let out = run_cmd_retry(Command::new(&asan_bin).env("PRPL_SPILL_POLICY", "forbid"));
     assert!(
         out.status.success(),
         "ASan run failed: stderr={}",
@@ -77,7 +101,7 @@ print(total)
         opt_level: 2,
     };
     compile_c11_with_options(&c, &rel_bin, &rel_opts).expect("compile native binary");
-    let out = Command::new(&rel_bin).output().expect("run native binary");
+    let out = run_cmd_retry(&mut Command::new(&rel_bin));
     assert!(out.status.success());
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "19999900000");
 }
@@ -109,7 +133,7 @@ print(calc(4))
         },
     )
     .expect("compile defer_test");
-    let out = Command::new(&bin).output().expect("run defer_test");
+    let out = run_cmd_retry(&mut Command::new(&bin));
     assert!(
         out.status.success(),
         "stderr={}",
@@ -129,7 +153,7 @@ exit "literal 100% %s %n %x"
     );
     let exit_bin = dir.path().join("fmt_exit");
     compile_c11_with_options(&c, &exit_bin, &BuildOptions::default()).expect("compile fmt_exit");
-    let out = Command::new(&exit_bin).output().expect("run fmt_exit");
+    let out = run_cmd_retry(&mut Command::new(&exit_bin));
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(
         String::from_utf8_lossy(&out.stderr).trim(),
@@ -154,7 +178,7 @@ fn task_14_2_c11_abs_min_matmul_bounds_and_schemata_rejection() {
         },
     )
     .expect("compile abs_min");
-    let out = Command::new(&abs_bin).output().expect("run abs_min");
+    let out = run_cmd_retry(&mut Command::new(&abs_bin));
     assert_eq!(out.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
@@ -180,7 +204,7 @@ fn task_14_2_c11_abs_min_matmul_bounds_and_schemata_rejection() {
         },
     )
     .expect("compile mm_jagged");
-    let out = Command::new(&mm_bin).output().expect("run mm_jagged");
+    let out = run_cmd_retry(&mut Command::new(&mm_bin));
     assert_eq!(out.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
@@ -224,9 +248,7 @@ fn task_14_3_hardened_linux_sandbox_audit_arch_and_container_validation() {
             .expect("build allow-net container bundle");
     let oci = std::fs::read_to_string(&rep.oci_config_path).expect("read oci-config");
     assert!(oci.contains("\"prpl.capabilities.net\": \"true\""));
-    let out = Command::new(&rep.binary_path)
-        .output()
-        .expect("run sandboxed static binary");
+    let out = run_cmd_retry(&mut Command::new(&rep.binary_path));
     assert!(
         out.status.success(),
         "sandboxed binary failed: stderr={}",
@@ -336,7 +358,7 @@ fn task_14_9_differential_vm_vs_c11_methods_and_stdlib_parity() {
         },
     )
     .expect("compile parity_bin");
-    let out = Command::new(&bin).output().expect("run parity_bin");
+    let out = run_cmd_retry(&mut Command::new(&bin));
     assert!(
         out.status.success(),
         "C11 parity run failed: stderr={}",
@@ -364,7 +386,7 @@ fn task_14_9_queue_ring_f005_and_unsupported_call_rejection() {
     let dir = tempdir().expect("tempdir");
     let bin = dir.path().join("ring_f005");
     compile_c11_with_options(&c, &bin, &BuildOptions::default()).expect("compile ring_f005");
-    let out = Command::new(&bin).output().expect("run ring_f005");
+    let out = run_cmd_retry(&mut Command::new(&bin));
     assert_eq!(out.status.code(), Some(2));
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("F005"),
