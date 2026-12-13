@@ -204,7 +204,7 @@ input:not([type="checkbox"]):hover {
   accent-color: var(--accent);
 }
 #project {
-  max-width: 126px;
+  max-width: 175px;
   font-size: 11.5px;
 }
 #engine {
@@ -368,6 +368,40 @@ input:not([type="checkbox"]):hover {
   border: 1px solid var(--sage);
   padding: 0 5px;
   border-radius: var(--radius-full);
+}
+.project-tree {
+  max-height: 220px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line-soft);
+}
+.project-tree li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  padding: 3.5px 10px;
+}
+.project-tree .proj-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.project-tree .proj-count {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--dim);
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-full);
+  padding: 0 5px;
+  line-height: 1.5;
+}
+.project-tree li.on .proj-count {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 #outline i {
   font-family: var(--font-mono);

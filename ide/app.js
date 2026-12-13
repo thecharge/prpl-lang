@@ -1049,10 +1049,40 @@ function openFile(name) {
   renderOutline();
 }
 
+function renderProjectList() {
+  const ul = $("#project-list");
+  if (!ul) return;
+  clearNode(ul);
+  for (const p of state.projects) {
+    const li = document.createElement("li");
+    const count = Object.keys(p.files || {}).length;
+    const isActive = state.currentProject && state.currentProject.id === p.id;
+    li.className = isActive ? "on" : "";
+    li.title = `${p.name} (${count} files)`;
+    const label = document.createElement("span");
+    label.className = "proj-name";
+    label.textContent = p.name;
+    const badge = document.createElement("span");
+    badge.className = "proj-count";
+    badge.textContent = String(count);
+    li.appendChild(label);
+    li.appendChild(badge);
+    li.onclick = () => {
+      const sel = $("#project");
+      if (sel) sel.value = p.id;
+      loadProject(p.id);
+    };
+    ul.appendChild(li);
+  }
+}
+
 function loadProject(projId) {
   const proj = state.projects.find((p) => p.id === projId) || state.projects[0];
   if (!proj) return;
   state.currentProject = proj;
+  const sel = $("#project");
+  if (sel && sel.value !== proj.id) sel.value = proj.id;
+  renderProjectList();
   state.files = { ...proj.files };
   state.generatedFiles.clear();
   state.openTabs = [];
@@ -1545,6 +1575,7 @@ async function boot() {
       projSelect.appendChild(opt);
     }
     projSelect.onchange = () => loadProject(projSelect.value);
+    renderProjectList();
 
     $("#engine").onchange = () => {
       const mode = $("#engine").value;
