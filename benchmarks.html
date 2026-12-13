@@ -150,12 +150,14 @@
     </div>
 
     <h2 id="watermark-timeline">2. Scrubbable Memory Watermark Timeline (0 → 1,024 MB)</h2>
-    <p>Drag the slider or click Play to inspect all 33 real memory checkpoints. Scoped arena resets keep resident memory flat below 14 MB.</p>
+    <p>Click Play or drag the slider to watch both PRPL curves and the <code>jq -s</code> OOM spike draw smoothly.</p>
+    <p>Use the Zoom button to inspect the 0–2.5 MB band where scoped arena resets hold RSS flat.</p>
     <div class="bench-panel">
       <div id="chart-timeline"></div>
       <div class="timeline-controls">
         <button id="timeline-play" type="button">Play Timeline</button>
-        <input id="timeline-slider" type="range" min="0" max="32" value="32" aria-label="Scrub processed MB timeline">
+        <button id="timeline-zoom" type="button">Zoom PRPL (0–2.5 MB)</button>
+        <input id="timeline-slider" type="range" min="0" max="32" step="0.05" value="32" aria-label="Scrub processed MB timeline">
       </div>
       <div id="timeline-hud" class="timeline-hud"></div>
     </div>
@@ -169,7 +171,23 @@
       <div id="otel-waterfall" class="wf-list"></div>
       <div id="otel-detail" class="otel-detail"></div>
     </div>
-    <p><a class="btn-primary" href="ide/index.html#example=jq_streaming">Run Streaming jq + OTel in Browser IDE →</a></p>
+    <div class="bench-panel">
+      <h3>Run Distributed @stage Locally: 2 Containers or Host ↔ Container</h3>
+      <p>Run the full 14 MB two-container Docker Compose cluster or link a container worker to your host machine.</p>
+      <pre><code># Option A: 2-container Docker cluster (--memory=14m per container)
+./benchmarks/jq_1gb/run_benchmark.sh
+docker compose -f benchmarks/jq_1gb/compose.yaml up
+
+# Option B: Host machine (Node 1) ↔ Container or remote TCP worker (Node 2)
+prpl build examples/cluster_pipeline/main.prpl -o /tmp/cluster_demo
+PRPL_STAGE_LISTEN=0.0.0.0:19401 PRPL_STAGE_ROLE=worker /tmp/cluster_demo &amp;
+PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream /tmp/cluster_demo</code></pre>
+      <p>Source files: <a href="https://github.com/thecharge/prpl-lang/blob/main/benchmarks/jq_1gb/compose.yaml" target="_blank" rel="noopener">compose.yaml</a> · <a href="https://github.com/thecharge/prpl-lang/blob/main/examples/cluster_pipeline/main.prpl" target="_blank" rel="noopener">examples/cluster_pipeline/main.prpl</a> · <a href="guides/distributed-stages.html">Distributed Stages Guide</a>.</p>
+    </div>
+    <div class="hero-actions">
+      <a class="btn-primary" href="ide/index.html#example=cluster_pipeline">Run Cluster &amp; cap Concurrency in Browser IDE →</a>
+      <a class="btn-secondary" href="ide/index.html#example=jq_streaming">Run Streaming jq + OTel in Browser IDE →</a>
+    </div>
 
     <h2 id="prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + Linear NFA)</h2>
     <p><code>prpl-grep</code> is a ripgrep clone written in PRPL. It uses AVX2/SSE2 SIMD prefiltering and a linear-time Thompson NFA.</p>
