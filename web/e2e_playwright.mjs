@@ -178,6 +178,16 @@ try {
   const hudAfter = await page.locator("#timeline-hud").textContent();
   assert.notEqual(hudAfter, benchCheck.hudBefore, "Timeline scrubber must update live HUD");
 
+  // Click Play Timeline and verify smooth rAF progression + Zoom 0-2.5 MB toggle
+  await page.click("#timeline-play");
+  await page.waitForTimeout(450);
+  const hudPlaying = await page.locator("#timeline-hud").textContent();
+  assert.notEqual(hudPlaying, hudAfter, "Play Timeline must progressively animate the timeline");
+  await page.click("#timeline-play"); // Pause
+  await page.click("#timeline-zoom");
+  const zoomText = await page.locator("#chart-timeline").textContent();
+  assert.ok(zoomText.includes("2.5 MB"), "Zoom toggle must switch Y-axis to 0–2.5 MB");
+
   // Click a worker span row in waterfall and verify detail inspector updates
   await page.locator("#otel-waterfall .wf-row", { hasText: "prpl-worker-2" }).first().click();
   const detailAfter = await page.locator("#otel-detail").textContent();
