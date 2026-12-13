@@ -1,0 +1,109 @@
+fanout,step,round,ms,exit,lock_sha256,roots,dependencies,components,outcome
+2,initial,0,9.3101,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,Generated prpl.lock v1 (3 locked package(s)).
+2,verify,0,11.6512,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,prpl.lock verified (3 locked package(s)).
+2,resolve,0,12.7811,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"Updated prpl.lock v1 (3 locked package(s): +0 added, -0 removed, 0 upgraded)."
+2,audit,0,16.5474,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"PRPL Package Audit: 4 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+2,sbom,0,15.7996,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,4,all names matched
+2,verify,1,14.6634,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,prpl.lock verified (3 locked package(s)).
+2,resolve,1,11.0182,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"Updated prpl.lock v1 (3 locked package(s): +0 added, -0 removed, 0 upgraded)."
+2,audit,1,13.959,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"PRPL Package Audit: 4 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+2,sbom,1,14.8528,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,4,all names matched
+2,verify,2,10.4392,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,prpl.lock verified (3 locked package(s)).
+2,resolve,2,11.4353,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"Updated prpl.lock v1 (3 locked package(s): +0 added, -0 removed, 0 upgraded)."
+2,audit,2,14.4214,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"PRPL Package Audit: 4 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+2,sbom,2,13.9328,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,4,all names matched
+2,verify,3,11.111,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,prpl.lock verified (3 locked package(s)).
+2,resolve,3,12.1063,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"Updated prpl.lock v1 (3 locked package(s): +0 added, -0 removed, 0 upgraded)."
+2,audit,3,16.3311,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"PRPL Package Audit: 4 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+2,sbom,3,14.2943,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,4,all names matched
+2,verify,4,9.307,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,prpl.lock verified (3 locked package(s)).
+2,resolve,4,12.1388,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"Updated prpl.lock v1 (3 locked package(s): +0 added, -0 removed, 0 upgraded)."
+2,audit,4,14.3163,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"PRPL Package Audit: 4 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+2,sbom,4,14.9403,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,4,all names matched
+2,verify,5,11.0419,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,prpl.lock verified (3 locked package(s)).
+2,resolve,5,11.2529,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"Updated prpl.lock v1 (3 locked package(s): +0 added, -0 removed, 0 upgraded)."
+2,audit,5,14.7668,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,"PRPL Package Audit: 4 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+2,sbom,5,15.2608,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,4,all names matched
+2,edited-leaf,0,12.234,3,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,prpl.lock: E033: tree_sha256 mismatch for 'shared@1' (line 1)
+2,recovery,0,11.0797,0,f4708693b81c9fc8afe45d676ec4e972ff72becdf68c687913e4c7ee69230204,4,3,,prpl.lock verified (3 locked package(s)).
+30,initial,0,20.8591,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,Generated prpl.lock v1 (31 locked package(s)).
+30,verify,0,20.6205,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,prpl.lock verified (31 locked package(s)).
+30,resolve,0,20.8084,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"Updated prpl.lock v1 (31 locked package(s): +0 added, -0 removed, 0 upgraded)."
+30,audit,0,40.0989,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"PRPL Package Audit: 32 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+30,sbom,0,41.7283,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,32,all names matched
+30,verify,1,19.5284,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,prpl.lock verified (31 locked package(s)).
+30,resolve,1,22.2268,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"Updated prpl.lock v1 (31 locked package(s): +0 added, -0 removed, 0 upgraded)."
+30,audit,1,36.3818,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"PRPL Package Audit: 32 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+30,sbom,1,36.9373,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,32,all names matched
+30,verify,2,18.4077,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,prpl.lock verified (31 locked package(s)).
+30,resolve,2,20.4279,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"Updated prpl.lock v1 (31 locked package(s): +0 added, -0 removed, 0 upgraded)."
+30,audit,2,34.2137,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"PRPL Package Audit: 32 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+30,sbom,2,37.0523,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,32,all names matched
+30,verify,3,18.1411,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,prpl.lock verified (31 locked package(s)).
+30,resolve,3,17.9613,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"Updated prpl.lock v1 (31 locked package(s): +0 added, -0 removed, 0 upgraded)."
+30,audit,3,35.506,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"PRPL Package Audit: 32 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+30,sbom,3,41.6202,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,32,all names matched
+30,verify,4,17.5096,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,prpl.lock verified (31 locked package(s)).
+30,resolve,4,19.378,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"Updated prpl.lock v1 (31 locked package(s): +0 added, -0 removed, 0 upgraded)."
+30,audit,4,35.9439,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"PRPL Package Audit: 32 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+30,sbom,4,37.3011,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,32,all names matched
+30,verify,5,19.8009,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,prpl.lock verified (31 locked package(s)).
+30,resolve,5,18.4375,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"Updated prpl.lock v1 (31 locked package(s): +0 added, -0 removed, 0 upgraded)."
+30,audit,5,36.93,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,"PRPL Package Audit: 32 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+30,sbom,5,35.8544,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,32,all names matched
+30,edited-leaf,0,19.4915,3,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,prpl.lock: E033: tree_sha256 mismatch for 'shared@1' (line 1)
+30,recovery,0,18.8118,0,006d5a75daf0daa95217ed3db42f26d3ab05885708e62f6edfacb841b46f3abc,32,31,,prpl.lock verified (31 locked package(s)).
+126,initial,0,48.6767,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,Generated prpl.lock v1 (127 locked package(s)).
+126,verify,0,49.0078,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,prpl.lock verified (127 locked package(s)).
+126,resolve,0,54.4376,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"Updated prpl.lock v1 (127 locked package(s): +0 added, -0 removed, 0 upgraded)."
+126,audit,0,117.6115,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"PRPL Package Audit: 128 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+126,sbom,0,124.5483,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,128,all names matched
+126,verify,1,48.2864,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,prpl.lock verified (127 locked package(s)).
+126,resolve,1,52.5467,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"Updated prpl.lock v1 (127 locked package(s): +0 added, -0 removed, 0 upgraded)."
+126,audit,1,123.4745,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"PRPL Package Audit: 128 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+126,sbom,1,123.1816,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,128,all names matched
+126,verify,2,48.7638,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,prpl.lock verified (127 locked package(s)).
+126,resolve,2,51.1783,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"Updated prpl.lock v1 (127 locked package(s): +0 added, -0 removed, 0 upgraded)."
+126,audit,2,133.3992,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"PRPL Package Audit: 128 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+126,sbom,2,122.5045,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,128,all names matched
+126,verify,3,48.9566,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,prpl.lock verified (127 locked package(s)).
+126,resolve,3,57.3992,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"Updated prpl.lock v1 (127 locked package(s): +0 added, -0 removed, 0 upgraded)."
+126,audit,3,114.9778,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"PRPL Package Audit: 128 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+126,sbom,3,116.9863,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,128,all names matched
+126,verify,4,52.7767,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,prpl.lock verified (127 locked package(s)).
+126,resolve,4,50.8218,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"Updated prpl.lock v1 (127 locked package(s): +0 added, -0 removed, 0 upgraded)."
+126,audit,4,117.023,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"PRPL Package Audit: 128 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+126,sbom,4,122.0532,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,128,all names matched
+126,verify,5,48.1759,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,prpl.lock verified (127 locked package(s)).
+126,resolve,5,51.3388,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"Updated prpl.lock v1 (127 locked package(s): +0 added, -0 removed, 0 upgraded)."
+126,audit,5,127.9767,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,"PRPL Package Audit: 128 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+126,sbom,5,133.3176,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,128,all names matched
+126,edited-leaf,0,47.7481,3,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,prpl.lock: E033: tree_sha256 mismatch for 'shared@1' (line 1)
+126,recovery,0,49.4404,0,0e4aa50d382ba7e59ce29f9f8ab13935a9ae3536859e199c4d44c3791a4a4ee4,128,127,,prpl.lock verified (127 locked package(s)).
+510,initial,0,179.9517,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,Generated prpl.lock v1 (511 locked package(s)).
+510,verify,0,173.2788,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,prpl.lock verified (511 locked package(s)).
+510,resolve,0,192.2383,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"Updated prpl.lock v1 (511 locked package(s): +0 added, -0 removed, 0 upgraded)."
+510,audit,0,518.3195,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"PRPL Package Audit: 512 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+510,sbom,0,504.9655,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,512,all names matched
+510,verify,1,176.1239,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,prpl.lock verified (511 locked package(s)).
+510,resolve,1,197.5563,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"Updated prpl.lock v1 (511 locked package(s): +0 added, -0 removed, 0 upgraded)."
+510,audit,1,490.2221,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"PRPL Package Audit: 512 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+510,sbom,1,513.5476,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,512,all names matched
+510,verify,2,181.8318,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,prpl.lock verified (511 locked package(s)).
+510,resolve,2,185.8137,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"Updated prpl.lock v1 (511 locked package(s): +0 added, -0 removed, 0 upgraded)."
+510,audit,2,493.8651,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"PRPL Package Audit: 512 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+510,sbom,2,485.5485,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,512,all names matched
+510,verify,3,171.3473,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,prpl.lock verified (511 locked package(s)).
+510,resolve,3,204.9278,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"Updated prpl.lock v1 (511 locked package(s): +0 added, -0 removed, 0 upgraded)."
+510,audit,3,433.9652,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"PRPL Package Audit: 512 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+510,sbom,3,442.1315,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,512,all names matched
+510,verify,4,158.6414,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,prpl.lock verified (511 locked package(s)).
+510,resolve,4,196.5668,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"Updated prpl.lock v1 (511 locked package(s): +0 added, -0 removed, 0 upgraded)."
+510,audit,4,508.6484,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"PRPL Package Audit: 512 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+510,sbom,4,503.6082,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,512,all names matched
+510,verify,5,145.4971,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,prpl.lock verified (511 locked package(s)).
+510,resolve,5,183.8113,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"Updated prpl.lock v1 (511 locked package(s): +0 added, -0 removed, 0 upgraded)."
+510,audit,5,447.6203,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,"PRPL Package Audit: 512 package(s), 0 finding(s), 0 escape hatch(es), 0 spell warning(s)."
+510,sbom,5,466.4518,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,512,all names matched
+510,edited-leaf,0,143.7616,3,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,prpl.lock: E033: tree_sha256 mismatch for 'shared@1' (line 1)
+510,recovery,0,144.462,0,4688469d942576bd98052f2a2863a9acceb4752f2fa05f25e1b42b57cafa8e81,512,511,,prpl.lock verified (511 locked package(s)).

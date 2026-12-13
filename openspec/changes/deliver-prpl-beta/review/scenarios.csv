@@ -1,0 +1,122 @@
+requirement,basis,case_family,source,title,kind,proposed_cases
+R01,change,B17,../specs/backend-facade-and-targets/spec.md#L6,Pure CLI binary keeps zero SQLite or TLS symbols,scenario,B17a
+R02,change,B13,../specs/backend-facade-and-targets/spec.md#L13,Emitted C11 with `-g` maps back to `.prpl` source file,scenario,B13b
+R03,change,B22,../specs/external-validation-studies/spec.md#L6,Automated 50-task benchmark produces verified JSON and Markdown report,scenario,B22a
+R04,change,B22,../specs/external-validation-studies/spec.md#L13,Published usability report records real learner metrics and actionable fixes,scenario,B22b
+R05,change,B18,../specs/hardware-hil-validation/spec.md#L6,Bare-metal firmware builds linked ELF/UF2/BIN with zero heap/OS symbols,scenario,B18a
+R05,change,B18,../specs/hardware-hil-validation/spec.md#L10,Physical board run reports deterministic PASS over serial/RTT,scenario,B18a
+R06,change,B19,../specs/hardware-hil-validation/spec.md#L17,Live GPU compute dispatch matches CPU reference output,scenario,B19a
+R07,change,B15,../specs/http-and-tls/spec.md#L6,Live outbound HTTP POST with headers and JSON body,scenario,B15b
+R07,change,B15,../specs/http-and-tls/spec.md#L10,TLS certificate verification on HTTPS requests,scenario,B15b
+R07,change,B15,../specs/http-and-tls/spec.md#L14,Unit-test isolation and taint preservation,scenario,B15b B03a
+R08,change,B15,../specs/http-and-tls/spec.md#L21,Live HTTPS loopback server serves encrypted request,scenario,B15a
+R09,change,B17,../specs/multi-platform-releases/spec.md#L12,Cross-target release matrix builds and verifies archive integrity,scenario,B17a B17b
+R10,change,B17,../specs/multi-platform-releases/spec.md#L19,Installer rejects tampered tarball before extraction,scenario,B17b B17c
+R11,change,B13,../specs/native-dap-and-registry/spec.md#L6,Native DAP breakpoint hits exact `.prpl` line in compiled C11 binary,scenario,B13b
+R12,change,B12,../specs/native-dap-and-registry/spec.md#L13,Resolving a package by name and SemVer from static `sndv.xyz` index,scenario,B12h
+R13,change,B03,../specs/package-and-toolchain-ecosystem/spec.md#L6,Missing `db` capability rejected statically on `db.open`,scenario,B03a B16a
+R14,change,B12,../specs/package-and-toolchain-ecosystem/spec.md#L13,Offline cache satisfies previously locked `sndv.xyz` registry dependency,scenario,B12h
+R15,change,B16,../specs/sql-database-drivers/spec.md#L6,Parameterized SQLite CRUD and transaction rollback parity,scenario,B16a
+R15,change,B16,../specs/sql-database-drivers/spec.md#L10,Compile-time SQL injection taint gate remains enforced,scenario,B16a B03a
+R16,change,B16,../specs/sql-database-drivers/spec.md#L17,Parameterized PostgreSQL query against local Postgres instance,scenario,B16b
+R17,existing,B12,../../../specs/alpha-production-readiness/spec.md#L8,Safe environment-variable authentication for private Git and registries,scenario,B12c
+R17,existing,B12,../../../specs/alpha-production-readiness/spec.md#L13,Credential leak rejection and hygiene,scenario,B12c B03c
+R18,existing,B12,../../../specs/alpha-production-readiness/spec.md#L20,Unified Package Reviewer (`prpl audit`) & Production Multi-Package Example,requirement only,B12b B12e
+R19,existing,B11,../../../specs/alpha-production-readiness/spec.md#L25,Built-In Zero-CI Spell Checker (`prpl spell` + LSP) with Word Lists and Exclusions,requirement only,B11d B11e B13a
+R20,existing,B17,../../../specs/alpha-production-readiness/spec.md#L32,"`1.0.0-alpha.1` Versioning, Attribution, and `std/meta`",requirement only,B17b B11a
+R21,existing,B03,../../../specs/alpha-production-readiness/spec.md#L37,"Modular Design Patterns, Sandboxed Custom `@decorator`, and Override Governance",requirement only,B03b B04b B11a
+R22,existing,B05,../../../specs/alpha-production-readiness/spec.md#L44,"Cross-OS Interop, SIMD Acceleration, and 5-Domain Compliance",requirement only,B05b B20a B03c
+R23,existing,B04,../../../specs/alpha-production-readiness/spec.md#L51,"Unison-Style Content-Addressed Incremental Compilation, JIT/REPL, Sound Refinements, and Zero Leaks",requirement only,B04a B11b
+R24,existing,B21,../../../specs/alpha-production-readiness/spec.md#L59,"`prpl-grep` (`rungrep`) 1:1 `ripgrep` Clone, Benchmarks, Complete Docs, Demos, and Alpha Release",requirement only,B21a
+R25,existing,B05,../../../specs/backend-facade-and-targets/spec.md#L8,Unsupported target capability rejected cleanly,scenario,B05a
+R26,existing,B05,../../../specs/backend-facade-and-targets/spec.md#L15,Backend output divergence blocks promotion,scenario,B05a
+R27,existing,B18,../../../specs/backend-facade-and-targets/spec.md#L22,Native static binary matches VM across targets,scenario,B05a B17a
+R27,existing,B18,../../../specs/backend-facade-and-targets/spec.md#L26,Embedded profile rejects unsupported runtime features,scenario,B18a B05a
+R28,existing,B05,../../../specs/backend-facade-and-targets/spec.md#L33,Proven optimization passes preserve semantics,scenario,B04b B05a
+R28,existing,B05,../../../specs/backend-facade-and-targets/spec.md#L37,WebAssembly build executes conformance suite under WASI,scenario,B05a B14c
+R29,existing,B19,../../../specs/backend-facade-and-targets/spec.md#L44,GPU kernel shares host struct layout and executes deterministically,scenario,B19a
+R30,existing,B10,../../../specs/backend-facade-and-targets/spec.md#L51,Overflow bug caught with concrete counterexample,scenario,B10e
+R31,existing,B17,../../../specs/backend-facade-and-targets/spec.md#L58,Dual-environment build produces identical SHA-256,scenario,B17a B17c
+R32,existing,B05,../../../specs/backend-facade-and-targets/spec.md#L71,"32-bit embedded and freestanding WASM survive realloc growth, faults, and repeated runs",scenario,B05a B18a
+R32,existing,B05,../../../specs/backend-facade-and-targets/spec.md#L75,Infinite loop in Browser WASM-JIT cannot freeze the browser tab,scenario,B14c
+R32,existing,B05,../../../specs/backend-facade-and-targets/spec.md#L79,Canonical saxpy @gpu fn emits bounds-checked SPIR-V and multi-CTA PTX via CLI,scenario,B19a
+R33,existing,B01,../../../specs/compiler-frontend-and-pir/spec.md#L8,Canonical source accepted without format warnings,scenario,B01a
+R33,existing,B01,../../../specs/compiler-frontend-and-pir/spec.md#L12,Non-canonical spacing accepted with format guidance,scenario,B01a
+R33,existing,B01,../../../specs/compiler-frontend-and-pir/spec.md#L16,Reserved keyword or semicolon rejected,scenario,B01a
+R34,existing,B02,../../../specs/compiler-frontend-and-pir/spec.md#L23,Higher-level feature used in lower-level program,scenario,B02a
+R35,existing,B02,../../../specs/compiler-frontend-and-pir/spec.md#L30,Type error detected on dead code path without execution,scenario,B02a
+R35,existing,B02,../../../specs/compiler-frontend-and-pir/spec.md#L34,Exhaustive enum and error narrowing via if-is,scenario,B02b B02c
+R35,existing,B02,../../../specs/compiler-frontend-and-pir/spec.md#L38,Compile-time physical unit erasure,scenario,B02b
+R36,existing,B03,../../../specs/compiler-frontend-and-pir/spec.md#L45,Tainted data reaches sink despite `as` validation,scenario,B03a
+R36,existing,B03,../../../specs/compiler-frontend-and-pir/spec.md#L49,Escape hatch budget and mandatory reasons,scenario,B03b
+R37,existing,B08,../../../specs/compiler-frontend-and-pir/spec.md#L56,Unbounded growth in zero-storage mode rejected statically,scenario,B08b
+R37,existing,B08,../../../specs/compiler-frontend-and-pir/spec.md#L60,GPU kernel purity check,scenario,B03b B19a
+R38,existing,B04,../../../specs/compiler-frontend-and-pir/spec.md#L67,Zero-closure user decorator expansion,scenario,B04b B03b
+R38,existing,B04,../../../specs/compiler-frontend-and-pir/spec.md#L71,Single-pass zero-extra-allocation validator lowering,scenario,B04b B07c
+R39,existing,B02,../../../specs/compiler-frontend-and-pir/spec.md#L83,Opaque Data and mutable variance violations rejected statically,scenario,B02c
+R39,existing,B02,../../../specs/compiler-frontend-and-pir/spec.md#L87,Order-independent overload dispatch rejects duplicate or ambiguous definitions,scenario,B02b
+R39,existing,B02,../../../specs/compiler-frontend-and-pir/spec.md#L91,Structurally equal records with different field order share identical C layout,scenario,B02b
+R39,existing,B02,../../../specs/compiler-frontend-and-pir/spec.md#L95,Recursive enum lowers cleanly without infinite C struct size,scenario,B02c
+R40,existing,B01,../../../specs/compiler-frontend-and-pir/spec.md#L108,Raw backtick string preserves literal braces and backslashes while text iterates and streams,scenario,B01a
+R40,existing,B01,../../../specs/compiler-frontend-and-pir/spec.md#L112,mem.limit trailing block with unit literal enforces 14 MB cap,scenario,B07a
+R40,existing,B01,../../../specs/compiler-frontend-and-pir/spec.md#L116,Unified ranges and Level 1 enums compile without E030,scenario,B01a B02b
+R40,existing,B01,../../../specs/compiler-frontend-and-pir/spec.md#L120,Taint laundering and impure @gpu export fn rejected by prpl build,scenario,B03a B19a
+R41,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L8,Scope exit frees all scope allocations in one step,scenario,B07c B07e
+R41,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L12,Cross-package value sharing without conversion,scenario,B07c
+R42,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L19,Program exceeding RAM budget succeeds under disk spill,scenario,B07b B07d
+R42,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L23,Pinned and running task memory never spills,scenario,B07d B07c
+R43,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L30,Isolated-arena package stays memory-partitioned and attributable,scenario,B07c B07a
+R43,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L34,No-spill package wipes sensitive pages on scope exit,scenario,B07c B07d
+R44,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L41,Exceeding mem.limit returns typed MemoryError and runs defers,scenario,B07e B07a
+R44,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L45,Ring queue memory stays flat across one million pushes,scenario,B07e
+R45,existing,B08,../../../specs/memory-and-execution-runtime/spec.md#L52,Output invariance across scheduler modes and core counts,scenario,B08a
+R45,existing,B08,../../../specs/memory-and-execution-runtime/spec.md#L56,Unhandled round error cancels unstarted rounds and unwinds defers,scenario,B08a B08b
+R46,existing,B05,../../../specs/memory-and-execution-runtime/spec.md#L63,Cross-OS float math produces bit-identical results,scenario,B05b
+R46,existing,B05,../../../specs/memory-and-execution-runtime/spec.md#L67,Deep Sync recursion inside mem.limit returns MemoryError instead of segfaulting,scenario,B05b B07a
+R47,existing,B17,../../../specs/memory-and-execution-runtime/spec.md#L74,Binary without net capability blocked by OS sandbox,scenario,B17d
+R48,existing,B09,../../../specs/memory-and-execution-runtime/spec.md#L84,Telemetry off incurs zero measurable overhead,scenario,B09c
+R48,existing,B09,../../../specs/memory-and-execution-runtime/spec.md#L88,Streaming telemetry stays lock-free and non-blocking under saturation,scenario,B09c
+R49,existing,B09,../../../specs/memory-and-execution-runtime/spec.md#L95,Node loss produces typed NodeError without crashing cluster,scenario,B09a B09b
+R50,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L106,1 GB NDJSON scan completes under 14 MB kernel-enforced RSS cap,scenario,B21b B07e
+R50,existing,B07,../../../specs/memory-and-execution-runtime/spec.md#L110,Seccomp filter rejects 32-bit compatibility syscall bypass,scenario,B17d
+R51,existing,B09,../../../specs/memory-and-execution-runtime/spec.md#L119,Two-container distributed 1 GB scan stays under 14 MB per container with unified OTel trace,scenario,B09a B09c B21b
+R52,existing,B11,../../../specs/package-and-toolchain-ecosystem/spec.md#L8,Machine-actionable diagnostics and automated fixes,scenario,B11c
+R52,existing,B11,../../../specs/package-and-toolchain-ecosystem/spec.md#L12,Deterministic exit codes across all commands,scenario,B11a
+R52,existing,B11,../../../specs/package-and-toolchain-ecosystem/spec.md#L16,Signed toolchain binary installs cleanly without host Python or Z3,scenario,B17b B17c
+R53,existing,B06,../../../specs/package-and-toolchain-ecosystem/spec.md#L23,Unsupported std module rejected statically on embedded target,scenario,B06b B05a
+R53,existing,B06,../../../specs/package-and-toolchain-ecosystem/spec.md#L27,Standard library parity across VM and compiled binaries,scenario,B06a B20b
+R54,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L34,Lockfile hash mismatch blocks build,scenario,B12a B12b B12h
+R54,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L38,Breaking public API change blocked on minor publish,scenario,B12f
+R55,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L51,Git branch and release dependencies pinned deterministically in prpl.lock,scenario,B12c
+R55,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L55,Stable release blocked from unauthorized feature branch or dirty git tree,scenario,B12g
+R56,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L62,Transitive copyleft or unlicensed dependency blocked statically,scenario,B12e
+R56,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L66,Audited exception permits specific dependency and exports attribution,scenario,B12e
+R57,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L77,Frozen CI build rejects stale or tampered lockfile without network access,scenario,B12b
+R57,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L81,Lock upgrade highlights new dependency capability or memory-contract shift,scenario,B12d B03a
+R58,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L92,Frozen transitive package stays pinned during upgrade and surfaces reason,scenario,B12d
+R58,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L96,Freeze without reason or conflicting MVS minimum rejected with E053,scenario,B12d
+R59,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L108,Sneaky breaking change forces MAJOR bump and blocks under-bump,scenario,B12f
+R59,existing,B12,../../../specs/package-and-toolchain-ecosystem/spec.md#L112,"Automated workspace release updates manifests, lockfile, changelog, tag, and binary metadata",scenario,B12f B12g
+R60,existing,B07,../../../specs/package-and-toolchain-ecosystem/spec.md#L126,Incompatible memory backend assignment rejected statically,scenario,B07a
+R60,existing,B07,../../../specs/package-and-toolchain-ecosystem/spec.md#L130,Secret-handling package forbids disk spill even under app-wide disk spill,scenario,B07a B07d
+R60,existing,B07,../../../specs/package-and-toolchain-ecosystem/spec.md#L134,Package tests verified across all declared memory backends before publish,scenario,B12g B10a
+R61,existing,B10,../../../specs/package-and-toolchain-ecosystem/spec.md#L141,Failing test prevents documentation and README generation,scenario,B14a
+R61,existing,B10,../../../specs/package-and-toolchain-ecosystem/spec.md#L145,End-to-end tests generate the PRPL language book and repository README deterministically,scenario,B14a
+R61,existing,B10,../../../specs/package-and-toolchain-ecosystem/spec.md#L149,End-to-end tests contribute to coverage and mutation killing,scenario,B10b B10c B10f
+R62,existing,B20,../../../specs/package-and-toolchain-ecosystem/spec.md#L162,Browser Web Demo compiles and JIT-executes PRPL client-side without a server,scenario,B14c
+R62,existing,B20,../../../specs/package-and-toolchain-ecosystem/spec.md#L166,Docker Web IDE runs compiled prpl binary inside hardened sandbox,scenario,B14c B17d
+R62,existing,B20,../../../specs/package-and-toolchain-ecosystem/spec.md#L170,Single-source grammars parse all documentation code blocks,scenario,B01b B14a
+R62,existing,B20,../../../specs/package-and-toolchain-ecosystem/spec.md#L174,Package signature fits small-model context budget,scenario,B11c
+R63,existing,B06,../../../specs/package-and-toolchain-ecosystem/spec.md#L185,Clean-host native build works out of the box with release package and examples,scenario,B06b B17a
+R64,existing,B14,../../../specs/package-and-toolchain-ecosystem/spec.md#L195,First-time learner clicks Try in Editor and explores live 1 GB benchmark traces,scenario,B14b B14c
+R65,existing,B23,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L8,Untracked unsafe block or pedantic lint violation fails PR gate,scenario,B23a B03c
+R66,existing,B10,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L19,Conformance traceability remains 100% complete,scenario,B01b B05a B10d
+R66,existing,B10,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L23,Empty test tier or stale README fails CI,scenario,B10a B14a
+R67,existing,B14,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L34,Prose exceeding 20 words or violating STE/ISO Plain Language rules fails CI,scenario,B14a B11d
+R67,existing,B14,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L38,Hand-edited README rejected by E2E drift gate,scenario,B14a
+R68,existing,B10,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L49,Surviving PR diff mutant blocks merge,scenario,B10c
+R69,existing,B10,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L60,Proof certificate failure or C11 runtime counterexample blocks release,scenario,B10e B07c
+R70,existing,B03,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L72,"Vulnerable dependency, sanitizer error, or secret blocks CI",scenario,B03c
+R71,existing,B23,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L87,Local git hooks block non-compliant commits and pushes and are self-tested,scenario,B23a
+R71,existing,B23,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L91,Release promotion and GitHub Pages update require all local assurance gates green,scenario,B23a B17c B14b
+R72,existing,B21,../../../specs/verification-testing-and-appsec-pipeline/spec.md#L102,Security regressions and 14 MB memory-cap breach fail verification automatically,scenario,B03c B21b B23a

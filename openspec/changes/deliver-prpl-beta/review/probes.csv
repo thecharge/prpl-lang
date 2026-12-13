@@ -1,0 +1,263 @@
+series,level,case,source,check,vm,native
+semantics,2,direct-0,"type Port = int(1, 65535)↵let a: int(1, 65535) = 0↵print(a)",0,2 F005: must be from 1 to 65535 (line 2),2 F005: value out of range (line 0)
+semantics,2,alias-0,"type Port = int(1, 65535)↵let a: Port = 0↵print(a)",0,0 0,0 0
+semantics,2,mutate-0,"type Port = int(1, 65535)↵let mut a: int(1, 65535) = 80↵a = 0↵print(a)",0,0 0,0 0
+semantics,2,param-0,"type Port = int(1, 65535)↵fn accept(a: Port): int {↵    return a↵}↵print(accept(0))",0,0 0,0 0
+semantics,2,return-0,"type Port = int(1, 65535)↵fn make(): Port {↵    return 0↵}↵print(make())",0,0 0,0 0
+semantics,2,record-0,"type Port = int(1, 65535)↵type Conn = { port: Port }↵let c: Conn = { port: 0 }↵print(c.port)",0,0 0,0 0
+semantics,2,as-direct-0,"type Port = int(1, 65535)↵type Conn = { port: int(1, 65535) }↵let c = `{""port"":0}` as Conn↵print(is_err(c))",0,0 true,0 true
+semantics,2,as-alias-0,"type Port = int(1, 65535)↵type Conn = { port: Port }↵let c = `{""port"":0}` as Conn↵print(is_err(c))",0,0 true,0 false
+semantics,2,direct-1,"type Port = int(1, 65535)↵let a: int(1, 65535) = 1↵print(a)",0,0 1,0 1
+semantics,2,alias-1,"type Port = int(1, 65535)↵let a: Port = 1↵print(a)",0,0 1,0 1
+semantics,2,mutate-1,"type Port = int(1, 65535)↵let mut a: int(1, 65535) = 80↵a = 1↵print(a)",0,0 1,0 1
+semantics,2,param-1,"type Port = int(1, 65535)↵fn accept(a: Port): int {↵    return a↵}↵print(accept(1))",0,0 1,0 1
+semantics,2,return-1,"type Port = int(1, 65535)↵fn make(): Port {↵    return 1↵}↵print(make())",0,0 1,0 1
+semantics,2,record-1,"type Port = int(1, 65535)↵type Conn = { port: Port }↵let c: Conn = { port: 1 }↵print(c.port)",0,0 1,0 1
+semantics,2,as-direct-1,"type Port = int(1, 65535)↵type Conn = { port: int(1, 65535) }↵let c = `{""port"":1}` as Conn↵print(is_err(c))",0,0 false,0 false
+semantics,2,as-alias-1,"type Port = int(1, 65535)↵type Conn = { port: Port }↵let c = `{""port"":1}` as Conn↵print(is_err(c))",0,0 false,0 false
+semantics,2,direct-65535,"type Port = int(1, 65535)↵let a: int(1, 65535) = 65535↵print(a)",0,0 65535,0 65535
+semantics,2,alias-65535,"type Port = int(1, 65535)↵let a: Port = 65535↵print(a)",0,0 65535,0 65535
+semantics,2,mutate-65535,"type Port = int(1, 65535)↵let mut a: int(1, 65535) = 80↵a = 65535↵print(a)",0,0 65535,0 65535
+semantics,2,param-65535,"type Port = int(1, 65535)↵fn accept(a: Port): int {↵    return a↵}↵print(accept(65535))",0,0 65535,0 65535
+semantics,2,return-65535,"type Port = int(1, 65535)↵fn make(): Port {↵    return 65535↵}↵print(make())",0,0 65535,0 65535
+semantics,2,record-65535,"type Port = int(1, 65535)↵type Conn = { port: Port }↵let c: Conn = { port: 65535 }↵print(c.port)",0,0 65535,0 65535
+semantics,2,as-direct-65535,"type Port = int(1, 65535)↵type Conn = { port: int(1, 65535) }↵let c = `{""port"":65535}` as Conn↵print(is_err(c))",0,0 false,0 false
+semantics,2,as-alias-65535,"type Port = int(1, 65535)↵type Conn = { port: Port }↵let c = `{""port"":65535}` as Conn↵print(is_err(c))",0,0 false,0 false
+semantics,2,direct-65536,"type Port = int(1, 65535)↵let a: int(1, 65535) = 65536↵print(a)",0,2 F005: must be from 1 to 65535 (line 2),2 F005: value out of range (line 0)
+semantics,2,alias-65536,"type Port = int(1, 65535)↵let a: Port = 65536↵print(a)",0,0 65536,0 65536
+semantics,2,mutate-65536,"type Port = int(1, 65535)↵let mut a: int(1, 65535) = 80↵a = 65536↵print(a)",0,0 65536,0 65536
+semantics,2,param-65536,"type Port = int(1, 65535)↵fn accept(a: Port): int {↵    return a↵}↵print(accept(65536))",0,0 65536,0 65536
+semantics,2,return-65536,"type Port = int(1, 65535)↵fn make(): Port {↵    return 65536↵}↵print(make())",0,0 65536,0 65536
+semantics,2,record-65536,"type Port = int(1, 65535)↵type Conn = { port: Port }↵let c: Conn = { port: 65536 }↵print(c.port)",0,0 65536,0 65536
+semantics,2,as-direct-65536,"type Port = int(1, 65535)↵type Conn = { port: int(1, 65535) }↵let c = `{""port"":65536}` as Conn↵print(is_err(c))",0,0 true,0 true
+semantics,2,as-alias-65536,"type Port = int(1, 65535)↵type Conn = { port: Port }↵let c = `{""port"":65536}` as Conn↵print(is_err(c))",0,0 true,0 false
+semantics,2,take-0,fn source(n: int): yield int {↵    for i in 0..n {↵        print(i)↵        yield i↵    }↵}↵let small = source(10) |> filter(x => x % 2 == 0) |> take(0) |> collect()↵print(small)↵,0,0 [],0 []
+semantics,2,take-1,fn source(n: int): yield int {↵    for i in 0..n {↵        print(i)↵        yield i↵    }↵}↵let small = source(10) |> filter(x => x % 2 == 0) |> take(1) |> collect()↵print(small)↵,0,0 0↵[0],0 0↵[0]
+semantics,2,take-3,fn source(n: int): yield int {↵    for i in 0..n {↵        print(i)↵        yield i↵    }↵}↵let small = source(10) |> filter(x => x % 2 == 0) |> take(3) |> collect()↵print(small)↵,0,"0 0↵1↵2↵3↵4↵[0, 2, 4]","0 0↵1↵2↵3↵4↵[0, 2, 4]"
+semantics,2,take-7,fn source(n: int): yield int {↵    for i in 0..n {↵        print(i)↵        yield i↵    }↵}↵let small = source(10) |> filter(x => x % 2 == 0) |> take(7) |> collect()↵print(small)↵,0,"0 0↵1↵2↵3↵4↵5↵6↵7↵8↵9↵[0, 2, 4, 6, 8]","0 0↵1↵2↵3↵4↵5↵6↵7↵8↵9↵[0, 2, 4, 6, 8]"
+semantics,2,value-0,"print(""ß"".upper())",0,0 SS,0 ß
+semantics,2,value-1,"print(""İ"".lower())",0,0 i̇,0 İ
+semantics,2,value-2,"print(""abc🙂def""[2..5])",0,0 c🙂d,0 c🙂d
+semantics,2,value-3,"print(""abc🙂def""[-3..])",0,0 def,0 def
+semantics,2,value-4,"print(""aé🙂"".chars())",0,"0 [""a"", ""é"", ""🙂""]","0 [""a"", ""é"", ""🙂""]"
+semantics,2,value-5,"print("" a "".trim())",0,0 a,0 a
+semantics,2,value-6,"print(""𝄞"".len)",0,0 1,0 1
+semantics,2,value-7,"print(""é"".len)",0,0 2,0 2
+semantics,2,value-8,"print(""é🙂β""[::-1])",0,0 β🙂é,0 β🙂é
+semantics,2,value-9,print(-7 % 3),0,0 -1,0 -1
+semantics,2,value-10,print(7 % -3),0,0 1,0 1
+semantics,2,value-11,"print(div(-7, 3))",0,0 -2,0 -2
+semantics,2,value-12,"print(div(7, -3))",0,0 -2,0 -2
+semantics,2,value-13,print(9007199254740993 == 9007199254740992),0,0 false,0 false
+semantics,2,value-14,print(9007199254740993 > 9007199254740992),0,0 true,0 true
+semantics,2,value-15,print(9007199254740993 - 9007199254740992),0,0 1,0 1
+semantics,2,value-16,"print(false && div(1, 0) > 0)",0,0 false,0 false
+semantics,2,value-17,"print(true || div(1, 0) > 0)",0,0 true,0 true
+semantics,2,value-18,"print([10,20,30][-1])",0,0 30,0 30
+semantics,2,value-19,"print([10,20,30][0..=2])",0,"0 [10, 20, 30]","0 [10, 20, 30]"
+semantics,2,value-20,"print([10,20,30][::-1])",0,"0 [30, 20, 10]","0 [30, 20, 10]"
+semantics,2,cast-normal,"type Row = { s: text }↵let r = `{""s"":""checkout""}` as Row or exit ""rejected""↵print(r.s)",0,0 checkout,0 checkout
+semantics,2,cast-escaped,"type Row = { s: text }↵let r = `{""s"":""check\u006fut""}` as Row or exit ""rejected""↵print(r.s)",0,0 checkout,0 checku006fut
+semantics,2,cast-surrogate,"type Row = { s: text }↵let r = `{""s"":""\ud83d\ude42""}` as Row or exit ""rejected""↵print(r.s)",0,0 🙂,0 ud83dude42
+semantics,2,cast-key,"type Row = { s: text }↵let r = `{""\u0073"":""checkout""}` as Row or exit ""rejected""↵print(r.s)",0,0 checkout,0 null
+semantics,2,cast-extra,"type Row = { s: text }↵let r = `{""s"":""checkout""}x` as Row or exit ""rejected""↵print(r.s)",0,1 rejected,0 checkout
+semantics,2,cast-unicode,"type Row = { s: text }↵let r = `{""s"":""é🙂""}` as Row or exit ""rejected""↵print(r.s)",0,0 é🙂,0 é🙂
+semantics,2,cast-fallback,"type Row = { s: text }↵let r = `{}` as Row or exit ""rejected""↵print(r.s)",0,1 rejected,0 null
+semantics,2,cast-duplicate,"type Row = { s: text }↵let r = `{""s"":""one"",""s"":""two""}` as Row or exit ""rejected""↵print(r.s)",0,0 two,0 two
+surface,3,list.len,"let v = [3, 1, 3, 2]↵print(v.len)",0,0 4,0 4
+surface,3,list.is_empty,"let v = [3, 1, 3, 2]↵print(v.is_empty)",0,0 false,0 false
+surface,3,list.first,"let v = [3, 1, 3, 2]↵print(v.first)",0,0 3,0 3
+surface,3,list.last,"let v = [3, 1, 3, 2]↵print(v.last)",0,0 2,0 2
+surface,3,list.get,"let v = [3, 1, 3, 2]↵print(v.get(1))",0,0 1,0 1
+surface,3,list.slice,"let v = [3, 1, 3, 2]↵print(v.slice(1, 3))",0,"0 [1, 3]","0 [1, 3]"
+surface,3,list.map,"let v = [3, 1, 3, 2]↵print(v.map(x => x + 1))",0,"0 [4, 2, 4, 3]","0 [4, 2, 4, 3]"
+surface,3,list.filter,"let v = [3, 1, 3, 2]↵print(v.filter(x => x > 2))",0,"0 [3, 3]","0 [3, 3]"
+surface,3,list.reduce,"let v = [3, 1, 3, 2]↵print(v.reduce(0, (a, x) => a + x))",0,0 9,0 9
+surface,3,list.find,"let v = [3, 1, 3, 2]↵print(v.find(x => x == 2))",0,0 2,0 2
+surface,3,list.some,"let v = [3, 1, 3, 2]↵print(v.some(x => x == 2))",0,0 true,0 true
+surface,3,list.every,"let v = [3, 1, 3, 2]↵print(v.every(x => x > 0))",0,0 true,0 true
+surface,3,list.contains,"let v = [3, 1, 3, 2]↵print(v.contains(2))",0,0 true,0 true
+surface,3,list.index_of,"let v = [3, 1, 3, 2]↵print(v.index_of(1))",0,0 1,0 1
+surface,3,list.take,"let v = [3, 1, 3, 2]↵print(v.take(2))",0,"0 [3, 1]","0 [3, 1]"
+surface,3,list.drop,"let v = [3, 1, 3, 2]↵print(v.drop(2))",0,"0 [3, 2]","0 [3, 2]"
+surface,3,list.chunk,"let v = [3, 1, 3, 2]↵print(v.chunk(2))",0,"0 [[3, 1], [3, 2]]","0 [[3, 1], [3, 2]]"
+surface,3,list.reverse,"let v = [3, 1, 3, 2]↵print(v.reverse())",0,"0 [2, 3, 1, 3]","0 [2, 3, 1, 3]"
+surface,3,list.sort,"let v = [3, 1, 3, 2]↵print(v.sort())",0,"0 [1, 2, 3, 3]","0 [1, 2, 3, 3]"
+surface,3,list.unique,"let v = [3, 1, 3, 2]↵print(v.unique())",0,"0 [3, 1, 2]","0 [3, 1, 2]"
+surface,3,list.flatten,"let v = [[1], [2, 3]]↵print(v.flatten())",0,"0 [1, 2, 3]","0 [1, 2, 3]"
+surface,3,list.push,"let v = [3, 1, 3, 2]↵print(v.push(4))",0,"0 [3, 1, 3, 2, 4]","0 [3, 1, 3, 2, 4]"
+surface,3,list.concat,"let v = [3, 1, 3, 2]↵print(v.concat([9]))",0,"0 [3, 1, 3, 2, 9]","0 [3, 1, 3, 2, 9]"
+surface,3,list.join,"let v = [""a"", ""b""]↵print(v.join(""-""))",0,0 a-b,0 a-b
+surface,3,list.sum,"let v = [3, 1, 3, 2]↵print(v.sum())",0,0 9,0 9
+surface,3,list.min,"let v = [3, 1, 3, 2]↵print(v.min())",0,0 1,0 1
+surface,3,list.max,"let v = [3, 1, 3, 2]↵print(v.max())",0,0 3,0 3
+surface,3,list.enumerate,"let v = [3, 1, 3, 2]↵print(v.enumerate())",0,"0 [{ index: 0, value: 3 }, { index: 1, value: 1 }, { index: 2, value: 3 }, { index: 3, value: 2 }]","0 [{ index: 0, value: 3 }, { index: 1, value: 1 }, { index: 2, value: 3 }, { index: 3, value: 2 }]"
+surface,3,list.zip,"let v = [3, 1, 3, 2]↵print(v.zip([5, 6, 7, 8]))",0,"0 [[3, 5], [1, 6], [3, 7], [2, 8]]","0 [[3, 5], [1, 6], [3, 7], [2, 8]]"
+surface,3,text.len,"let v = "" Abé! ""↵print(v.len)",0,0 6,0 6
+surface,3,text.byte_len,"let v = "" Abé! ""↵print(v.byte_len)",0,0 7,0 7
+surface,3,text.is_empty,"let v = "" Abé! ""↵print(v.is_empty)",0,0 false,0 false
+surface,3,text.chars,"let v = "" Abé! ""↵print(v.chars())",0,"0 ["" "", ""A"", ""b"", ""é"", ""!"", "" ""]","0 ["" "", ""A"", ""b"", ""é"", ""!"", "" ""]"
+surface,3,text.lines,"let v = "" Abé! ""↵print(v.lines())",0,"0 ["" Abé! ""]","0 ["" Abé! ""]"
+surface,3,text.chunks,"let v = "" Abé! ""↵print(v.chunks(2))",0,"0 ["" A"", ""bé"", ""! ""]","0 ["" A"", ""bé"", ""! ""]"
+surface,3,text.upper,"let v = "" Abé! ""↵print(v.upper())",0,0 ABÉ!,0 ABé!
+surface,3,text.lower,"let v = "" Abé! ""↵print(v.lower())",0,0 abé!,0 abé!
+surface,3,text.trim,"let v = "" Abé! ""↵print(v.trim())",0,0 Abé!,0 Abé!
+surface,3,text.split,"let v = "" Abé! ""↵print(v.split(""b""))",0,"0 ["" A"", ""é! ""]","0 ["" A"", ""é! ""]"
+surface,3,text.replace,"let v = "" Abé! ""↵print(v.replace(""b"", ""o""))",0,0 Aoé!,0 Aoé!
+surface,3,text.contains,"let v = "" Abé! ""↵print(v.contains(""b""))",0,0 true,0 true
+surface,3,text.starts_with,"let v = "" Abé! ""↵print(v.starts_with("" A""))",0,0 true,0 true
+surface,3,text.ends_with,"let v = "" Abé! ""↵print(v.ends_with(""! ""))",0,0 true,0 true
+surface,3,text.slice,"let v = "" Abé! ""↵print(v.slice(1, 4))",0,0 Abé,0 Abé
+surface,3,text.repeat,"let v = "" Abé! ""↵print(v.repeat(2))",0,0 Abé!  Abé!,0 Abé!  Abé!
+surface,3,text.reverse,"let v = "" Abé! ""↵print(v.reverse())",0,0 !ébA,0 !ébA
+surface,3,int.abs,let v = -7↵print(v.abs),0,0 7,0 7
+surface,3,int.is_even,let v = -7↵print(v.is_even),0,0 false,0 false
+surface,3,int.is_odd,let v = -7↵print(v.is_odd),0,0 true,0 true
+surface,3,int.sign,let v = -7↵print(v.sign),0,0 -1,0 -1
+surface,3,int.min,let v = -7↵print(v.min(3)),0,0 -7,0 -7
+surface,3,int.max,let v = -7↵print(v.max(3)),0,0 3,0 3
+surface,3,int.clamp,"let v = -7↵print(v.clamp(0, 5))",0,0 0,0 0
+surface,3,int.to_float,let v = -7↵print(v.to_float()),0,0 -7.0,0 -7.0
+surface,3,int.to_text,let v = -7↵print(v.to_text()),0,0 -7,0 -7
+surface,3,float.abs,let v = 6.25↵print(v.abs),0,0 6.25,0 6.25
+surface,3,float.floor,let v = 6.25↵print(v.floor),0,0 6,0 6
+surface,3,float.ceil,let v = 6.25↵print(v.ceil),0,0 7,0 7
+surface,3,float.round,let v = 6.25↵print(v.round),0,0 6,0 6
+surface,3,float.is_finite,let v = 6.25↵print(v.is_finite),0,0 true,0 true
+surface,3,float.is_nan,let v = 6.25↵print(v.is_nan),0,0 false,0 false
+surface,3,float.sqrt,let v = 6.25↵print(v.sqrt()),0,0 2.5,0 2.5
+surface,3,float.clamp,"let v = 6.25↵print(v.clamp(1.0, 5.0))",0,0 5.0,0 5.0
+surface,3,float.to_int,let v = 6.25↵print(v.to_int()),0,0 6,0 6
+surface,3,float.to_text,let v = 6.25↵print(v.to_text()),0,0 6.25,0 6.25
+surface,3,bool.to_int,let v = true↵print(v.to_int()),0,0 1,0 1
+surface,3,bool.to_text,let v = true↵print(v.to_text()),0,0 true,0 true
+surface,3,record.keys,"let v = { a: 2, b: 3 }↵print(v.keys)",0,"0 [""a"", ""b""]","0 [""a"", ""b""]"
+surface,3,record.values,"let v = { a: 2, b: 3 }↵print(v.values)",0,"0 [2, 3]","0 [2, 3]"
+surface,3,record.len,"let v = { a: 2, b: 3 }↵print(v.len)",0,0 2,0 2
+surface,3,record.entries,"let v = { a: 2, b: 3 }↵print(v.entries())",0,"0 [{ key: ""a"", value: 2 }, { key: ""b"", value: 3 }]","0 [{ key: ""a"", value: 2 }, { key: ""b"", value: 3 }]"
+surface,3,record.has,"let v = { a: 2, b: 3 }↵print(v.has(""a""))",0,0 true,0 true
+surface,3,record.get,"let v = { a: 2, b: 3 }↵print(v.get(""a"", 9))",0,0 2,0 2
+surface,3,record.merge,"let v = { a: 2, b: 3 }↵print(v.merge({ c: 4 }))",0,"0 { a: 2, b: 3, c: 4 }","0 { a: 2, b: 3, c: 4 }"
+surface,3,std/stats.mean,"use ""std/stats""↵let xs = [1.0, 2.0, 3.0, 4.0]↵print(stats.mean(xs))",0,0 2.5,0 2.5
+surface,3,std/stats.median,"use ""std/stats""↵let xs = [1.0, 2.0, 3.0, 4.0]↵print(stats.median(xs))",0,0 2.5,0 2.5
+surface,3,std/stats.variance,"use ""std/stats""↵let xs = [1.0, 2.0, 3.0, 4.0]↵print(stats.variance(xs))",0,0 1.25,0 1.25
+surface,3,std/stats.stddev,"use ""std/stats""↵let xs = [1.0, 2.0, 3.0, 4.0]↵print(stats.stddev(xs))",0,0 1.118033988749895,0 1.118033988749895
+surface,3,std/text.upper,"use ""std/text""↵print(text.upper(""Hi""))",0,0 HI,0 HI
+surface,3,std/text.lower,"use ""std/text""↵print(text.lower(""Hi""))",0,0 hi,0 hi
+surface,3,std/text.trim,"use ""std/text""↵print(text.trim("" A ""))",0,0 A,0 A
+surface,3,std/text.split,"use ""std/text""↵print(text.split(""a-b"", ""-""))",0,"0 [""a"", ""b""]","0 [""a"", ""b""]"
+surface,3,std/text.replace,"use ""std/text""↵print(text.replace(""a-b"", ""b"", ""c""))",0,0 a-c,0 a-c
+surface,3,std/text.contains,"use ""std/text""↵print(text.contains(""abc"", ""b""))",0,0 null,3 Backend error: unsupported native C11 call 'text.contains'
+surface,3,std/text.starts_with,"use ""std/text""↵print(text.starts_with(""abc"", ""ab""))",0,0 null,3 Backend error: unsupported native C11 call 'text.starts_with'
+surface,3,std/text.ends_with,"use ""std/text""↵print(text.ends_with(""abc"", ""bc""))",0,0 null,3 Backend error: unsupported native C11 call 'text.ends_with'
+surface,3,std/text.slice,"use ""std/text""↵print(text.slice(""aéz"", 1, 2))",0,0 null,3 Backend error: unsupported native C11 call 'text.slice'
+surface,3,std/text.join,"use ""std/text""↵print(text.join([""a"", ""b""], ""-""))",0,0 a-b,0 a-b
+surface,3,std/html.escape,"use ""std/html""↵print(html.escape(""<a&>""))",0,0 &lt;a&amp;&gt;,0 &lt;a&amp;&gt;
+surface,3,std/bits.and,"use ""std/bits""↵print(bits.and(5, 3))",0,0 1,0 1
+surface,3,std/bits.or,"use ""std/bits""↵print(bits.or(5, 3))",0,0 7,0 7
+surface,3,std/bits.xor,"use ""std/bits""↵print(bits.xor(5, 3))",0,0 6,0 6
+surface,3,std/bits.not,"use ""std/bits""↵print(bits.not(0))",0,0 null,0 -1
+surface,3,std/bits.shl,"use ""std/bits""↵print(bits.shl(5, 2))",0,0 null,0 20
+surface,3,std/bits.shr,"use ""std/bits""↵print(bits.shr(5, 2))",0,0 null,0 1
+surface,3,std/bits.rotl,"use ""std/bits""↵print(bits.rotl(8, 1))",0,0 null,3 Backend error: unsupported native C11 call 'bits.rotl'
+surface,3,std/bits.rotr,"use ""std/bits""↵print(bits.rotr(8, 1))",0,0 null,3 Backend error: unsupported native C11 call 'bits.rotr'
+surface,3,std/bits.popcount,"use ""std/bits""↵print(bits.popcount(15))",0,0 null,3 Backend error: unsupported native C11 call 'bits.popcount'
+surface,3,std/bits.clz,"use ""std/bits""↵print(bits.clz(1))",0,0 null,3 Backend error: unsupported native C11 call 'bits.clz'
+surface,3,std/bits.ctz,"use ""std/bits""↵print(bits.ctz(8))",0,0 null,3 Backend error: unsupported native C11 call 'bits.ctz'
+surface,3,std/bits.add_carry,"use ""std/bits""↵print(bits.add_carry(1, 2))",0,"0 { sum: 3, carry: 0 }",0 0
+surface,3,std/bits.sub_borrow,"use ""std/bits""↵print(bits.sub_borrow(5, 2))",0,0 null,3 Backend error: unsupported native C11 call 'bits.sub_borrow'
+surface,3,std/meta.version,"use ""std/meta""↵print(meta.version())",0,0 1.0.0-alpha.1,0 1.0.0-alpha.1
+surface,3,std/meta.author,"use ""std/meta""↵print(meta.author())",0,0 Radoslav Sandov,0 Radoslav Sandov
+surface,3,std/meta.about,"use ""std/meta""↵print(meta.about())",0,0 PRPL by Radoslav Sandov (https://sndv.xyz) — compiled zero-GC systems language,0 PRPL by Radoslav Sandov (https://sndv.xyz) — compiled zero-GC systems language
+surface,3,std/meta.license,"use ""std/meta""↵print(meta.license())",0,0 MIT,0 MIT
+surface,3,std/json.decode,"use ""std/json""↵print(json.decode(`{""a"":3}`))",0,0 { a: 3 },0 { a: 3 }
+surface,3,std/json.format,"use ""std/json""↵print(json.format({ a: 3 }))",0,"0 {""a"":3}","0 {""a"":3}"
+surface,3,std/json.parse,"use ""std/json""↵print(json.parse(`{""a"":3}`))",0,"0 {""a"":3}","0 {""a"":3}"
+surface,3,std/csv.parse,"use ""std/csv""↵print(csv.parse(""a,b\n1,2\n""))",0,"0 a,b↵1,2","0 a,b↵1,2"
+surface,3,std/csv.write,"use ""std/csv""↵print(csv.write([{ a: ""1"", b: ""2"" }]))",0,0 null,3 Backend error: unsupported native C11 call 'csv.write'
+surface,3,std/queue.len,"use ""std/queue""↵let mut r: Ring<int> = queue.ring(3)↵queue.push(r, 7)↵print(queue.len(r))","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before."
+surface,3,std/queue.items,"use ""std/queue""↵let mut r: Ring<int> = queue.ring(3)↵queue.push(r, 7)↵print(queue.items(r))","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before."
+surface,3,std/queue.pop,"use ""std/queue""↵let mut r: Ring<int> = queue.ring(3)↵queue.push(r, 7)↵print(queue.pop(r))","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before."
+surface,3,std/board.keys,"use ""std/board""↵let mut b: Board<int> = board.open()↵board.put(b, ""x"", 7)↵print(board.keys(b))","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before."
+surface,3,std/board.len,"use ""std/board""↵let mut b: Board<int> = board.open()↵board.put(b, ""x"", 7)↵print(board.len(b))","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before."
+surface,3,std/board.get,"use ""std/board""↵let mut b: Board<int> = board.open()↵board.put(b, ""x"", 7)↵print(board.get(b, ""x""))","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before."
+surface,3,std/board.delete,"use ""std/board""↵let mut b: Board<int> = board.open()↵board.put(b, ""x"", 7)↵print(board.delete(b, ""x""))","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before.","3 entry.prpl: E018: this value changes without a reason (line 2)↵The mutation gate is error at this level.↵Fix: Add @allow_mutation(""reason"") on the line before."
+surface,3,std/regex.is_match,"use ""std/regex""↵print(regex.is_match(""a+"", ""cat""))",0,0 true,0 true
+surface,3,std/regex.is_match_i,"use ""std/regex""↵print(regex.is_match_i(""A+"", ""cat""))",0,0 true,0 true
+surface,3,std/regex.find_all,"use ""std/regex""↵print(regex.find_all(""a+"", ""caatab""))",0,"0 [""aa"", ""a""]","0 [""aa"", ""a""]"
+surface,3,std/fs.exists,"use ""std/fs""↵print(fs.exists(""tiny""))",0,0 true,0 true
+surface,3,std/fs.is_file,"use ""std/fs""↵print(fs.is_file(""tiny""))",0,0 true,0 true
+surface,3,std/fs.is_dir,"use ""std/fs""↵print(fs.is_dir("".""))",0,0 true,0 true
+surface,3,std/fs.file_size,"use ""std/fs""↵print(fs.file_size(""tiny""))",0,0 3,0 3
+surface,3,builtin.abs,print(abs(-2)),0,0 2,0 2
+surface,3,builtin.sqrt,print(sqrt(9.0)),0,0 3.0,0 3.0
+surface,3,builtin.round,print(round(2.2)),0,0 2,3 C11 compile failed:↵<temp>/unit.prpl.c:139:34: error: call to undeclared function 'prpl_fn_round'; ISO C99 and later do not support implicit function declar
+surface,3,builtin.floor,print(floor(2.7)),0,0 2,3 C11 compile failed:↵<temp>/unit.prpl.c:139:34: error: call to undeclared function 'prpl_fn_floor'; ISO C99 and later do not support implicit function declar
+surface,3,builtin.min,"print(min(2, 3))",0,0 null,3 C11 compile failed:↵<temp>/unit.prpl.c:139:34: error: call to undeclared function 'prpl_fn_min'; ISO C99 and later do not support implicit function declarat
+surface,3,builtin.max,"print(max(2, 3))",0,0 null,3 C11 compile failed:↵<temp>/unit.prpl.c:139:34: error: call to undeclared function 'prpl_fn_max'; ISO C99 and later do not support implicit function declarat
+surface,3,builtin.div,"print(div(7, 2))",0,0 3,0 3
+surface,3,builtin.float,print(float(3)),0,0 3.0,0 3.0
+surface,3,builtin.int,print(int(3.2)),0,0 3,0 3
+surface,3,builtin.len,"print(len([1, 2]))",0,0 2,0 2
+surface,3,builtin.byte_len,"print(byte_len(""é""))",0,0 2,0 2
+surface,3,builtin.sum,"print(sum([1, 2]))",0,0 3,0 3
+surface,3,builtin.mean,"print(mean([1.0, 2.0]))",0,0 1.5,0 1.5
+surface,3,builtin.map,"print(map([1, 2], x => x + 1))",0,"0 [2, 3]","0 [2, 3]"
+surface,3,builtin.filter,"print(filter([1, 2], x => x > 1))",0,0 [2],0 [2]
+surface,3,builtin.take,"print(take([1, 2], 1))",0,0 [1],0 [1]
+surface,3,builtin.collect,"print(collect([1, 2]))",0,"0 [1, 2]","0 [1, 2]"
+surface,3,builtin.first,"print(first([1, 2]))",0,0 1,0 1
+surface,3,builtin.sort,"print(sort([2, 1]))",0,"0 [1, 2]","0 [1, 2]"
+surface,3,builtin.upper,"print(upper(""ab""))",0,0 AB,3 C11 compile failed:↵<temp>/unit.prpl.c:139:34: error: call to undeclared function 'prpl_fn_upper'; ISO C99 and later do not support implicit function declar
+surface,3,builtin.lower,"print(lower(""AB""))",0,0 ab,3 C11 compile failed:↵<temp>/unit.prpl.c:139:34: error: call to undeclared function 'prpl_fn_lower'; ISO C99 and later do not support implicit function declar
+surface,3,builtin.range,"print(range(1, 3))",0,0 null,"0 [1, 2]"
+surface,3,builtin.is_ok,print(is_ok(1)),0,0 true,0 true
+surface,3,builtin.is_err,print(is_err(1)),0,0 false,0 false
+surface,3,builtin.text,print(text(12)),0,0 12,0 12
+surface,3,builtin.matmul,"print(matmul([[1, 2]], [[3], [4]]))",0,0 [[11.0]],0 [[11.0]]
+more,2,std/queue.len,"use ""std/queue""↵let mut r: Ring<int> = queue.ring(3)↵queue.push(r, 7)↵print(queue.len(r))",0,0 1,0 1
+more,2,std/queue.items,"use ""std/queue""↵let mut r: Ring<int> = queue.ring(3)↵queue.push(r, 7)↵print(queue.items(r))",0,0 [7],0 [7]
+more,2,std/queue.pop,"use ""std/queue""↵let mut r: Ring<int> = queue.ring(3)↵queue.push(r, 7)↵print(queue.pop(r))",0,0 7,0 7
+more,2,std/board.keys,"use ""std/board""↵let mut b: Board<int> = board.open()↵board.put(b, ""x"", 7)↵print(board.keys(b))",0,"0 [""x""]","0 [""x""]"
+more,2,std/board.len,"use ""std/board""↵let mut b: Board<int> = board.open()↵board.put(b, ""x"", 7)↵print(board.len(b))",0,0 1,0 1
+more,2,std/board.get,"use ""std/board""↵let mut b: Board<int> = board.open()↵board.put(b, ""x"", 7)↵print(board.get(b, ""x""))",0,0 7,0 7
+more,2,std/board.delete,"use ""std/board""↵let mut b: Board<int> = board.open()↵board.put(b, ""x"", 7)↵print(board.delete(b, ""x""))",0,0 true,0 true
+more,2,csv-shape,"use ""std/csv""↵let rows = csv.parse(""a,b\n1,2\n"")↵print(len(rows))↵print(rows[0].a)",0,0 0↵null,0 8↵null
+more,2,csv-quoted,"use ""std/csv""↵let rows = csv.parse(`id,name↵1,""Doe, Jane""↵`)↵print(rows[0].name)",0,0 null,0 null
+more,2,int-bound,"let a: int(0, 9007199254740992) = 9007199254740993↵print(a)",0,2 F005: must be from 0 to 9007199254740992 (line 1),0 9007199254740993
+more,2,unit-add,let a = 1.0<s>↵let b = 1.0<m>↵print(a+b),3 entry.prpl: E012: physical units 's' and 'm' do not match (line 3)↵Only identical physical units can be added or compared.↵Fix: Convert both operands to the same physical,3 entry.prpl: E012: physical units 's' and 'm' do not match (line 3)↵Only identical physical units can be added or compared.↵Fix: Convert both operands to the same physical,3 entry.prpl: E012: physical units 's' and 'm' do not match (line 3)↵Only identical physical units can be added or compared.↵Fix: Convert both operands to the same physical
+more,2,unit-call,fn id(a: float<m>): float<m> {↵    return a↵}↵print(id(1.0<s>)),"3 entry.prpl: E012: unit mismatch in call to 'id': expected `m`, got `s` (line 4)↵Expected `float<m>`, got `float<s>` (check `Data` boundary or `mut` invariance).↵Fix: Pass","3 entry.prpl: E012: unit mismatch in call to 'id': expected `m`, got `s` (line 4)↵Expected `float<m>`, got `float<s>` (check `Data` boundary or `mut` invariance).↵Fix: Pass","3 entry.prpl: E012: unit mismatch in call to 'id': expected `m`, got `s` (line 4)↵Expected `float<m>`, got `float<s>` (check `Data` boundary or `mut` invariance).↵Fix: Pass"
+more,2,unit-compare,print(1.0<s> == 1.0<m>),3 entry.prpl: E012: physical units 's' and 'm' do not match (line 1)↵Only identical physical units can be added or compared.↵Fix: Convert both operands to the same physical,3 entry.prpl: E012: physical units 's' and 'm' do not match (line 1)↵Only identical physical units can be added or compared.↵Fix: Convert both operands to the same physical,3 entry.prpl: E012: physical units 's' and 'm' do not match (line 1)↵Only identical physical units can be added or compared.↵Fix: Convert both operands to the same physical
+more,2,unit-record,type Meter = { x: float<m> }↵let a: Meter = { x: 1.0<s> }↵print(a.x),"3 entry.prpl: E005: type mismatch in `let` binding: expected `Meter`, got `record` (line 2)↵Expected `Meter`, got `record` (strict type and `mut` invariance apply).↵Fix: Co","3 entry.prpl: E005: type mismatch in `let` binding: expected `Meter`, got `record` (line 2)↵Expected `Meter`, got `record` (strict type and `mut` invariance apply).↵Fix: Co","3 entry.prpl: E005: type mismatch in `let` binding: expected `Meter`, got `record` (line 2)↵Expected `Meter`, got `record` (strict type and `mut` invariance apply).↵Fix: Co"
+more,2,unit-return,fn get(): float<m> {↵    return 1.0<s>↵}↵print(get()),3 entry.prpl: E012: return unit 's' does not match declared 'm' (line 2)↵Both sides must have the same unit.↵Fix: Convert the value to the declared unit before returning.,3 entry.prpl: E012: return unit 's' does not match declared 'm' (line 2)↵Both sides must have the same unit.↵Fix: Convert the value to the declared unit before returning.,3 entry.prpl: E012: return unit 's' does not match declared 'm' (line 2)↵Both sides must have the same unit.↵Fix: Convert the value to the declared unit before returning.
+more,2,unit-rebind,let mut a: float<m> = 1.0<m>↵a = 1.0<s>↵print(a),0,0 1.0 s,0 1.0 s
+more,2,unit-valid,fn id(a: float<m>): float<m> {↵    return a↵}↵print(id(1.0<m>)),0,0 1.0 m,0 1.0 m
+more,2,unit-product,let a: float<m/s> = 12.0<m> / 4.0<s>↵print(a),0,0 3.0 m/s,0 3.0 m/s
+more,2,required,"type Person = { name: text }↵let a = `{}` as Person or exit ""rejected""↵print(a.name == ""null"")",0,1 rejected,0 true
+follow,2,type-write,"let mut x: int = 1↵x = ""x""↵print(x)",0,0 x,3 C11 compile failed:↵<temp>/unit.prpl.c:140:14: error: incompatible pointer to integer conversion assigning to 'int64_t' (aka 'long') from 'char[2]' [-Wint-c
+follow,2,type-write-ok,let mut x: int = 1↵x = 2↵print(x),0,0 2,0 2
+follow,2,wrong-return,"fn bad(): int {↵    let mut x: int = 1↵    x = ""no""↵    return x↵}↵print(bad())",0,0 no,3 C11 compile failed:↵<temp>/unit.prpl.c:140:14: error: incompatible pointer to integer conversion assigning to 'int64_t' (aka 'long') from 'char[3]' [-Wint-c
+follow,2,carry3,"use ""std/bits""↵print(bits.add_carry(1, 2, 0))",0,"0 { sum: 3, carry: 0 }","0 { sum: 3, carry: 0 }"
+follow,2,state-check,let mut a: float<m> = 1.0<m>↵a = 2.0<s>↵let b: float<m> = a↵print(b),0,0 2.0 s,0 2.0 s
+follow,2,metric-ok,type Meter = { x: float<m> }↵let a: Meter = { x: 1.0<m> }↵print(a.x),0,0 1.0 m,0 1.0 m
+follow,2,compound-unit,let mut a: float<m> = 1.0<m>↵a += 2.0<s>↵print(a),0,0 3.0 m,0 0
+follow,2,min-rich,"use ""std/queue""↵let r: Ring<int> = queue.ring(3)↵print(queue.len(r))↵print(min(2, 3))",0,0 0↵null,3 Backend error: unsupported native C11 call 'min' (no runtime implementation)
+follow,2,compound-valid,let mut a: float<m> = 1.0<m>↵a += 2.0<m>↵print(a),0,0 3.0 m,0 0
+follow,2,plain-min,"print(min(2, 3))",0,0 null,3 C11 compile failed:↵<temp>/unit.prpl.c:139:34: error: call to undeclared function 'prpl_fn_min'; ISO C99 and later do not support implicit function declarat
+controls,2,int+compact,let mut x: int = 6↵x += 2↵print(x),0,0 8,0 8
+controls,2,int+explicit,let mut x: int = 6↵x = x + 2↵print(x),0,0 8,0 8
+controls,2,int-compact,let mut x: int = 6↵x -= 2↵print(x),0,0 4,0 4
+controls,2,int-explicit,let mut x: int = 6↵x = x - 2↵print(x),0,0 4,0 4
+controls,2,float+compact,let mut x: float = 6.0↵x += 2.0↵print(x),0,0 8.0,0 8.0
+controls,2,float+explicit,let mut x: float = 6.0↵x = x + 2.0↵print(x),0,0 8.0,0 8.0
+controls,2,float-compact,let mut x: float = 6.0↵x -= 2.0↵print(x),0,0 4.0,0 4.0
+controls,2,float-explicit,let mut x: float = 6.0↵x = x - 2.0↵print(x),0,0 4.0,0 4.0
+controls,2,unit+compact,let mut x: float<m> = 6.0<m>↵x += 2.0<m>↵print(x),0,0 8.0 m,0 0
+controls,2,unit+explicit,let mut x: float<m> = 6.0<m>↵x = x + 2.0<m>↵print(x),0,0 8.0 m,0 0
+controls,2,unit-compact,let mut x: float<m> = 6.0<m>↵x -= 2.0<m>↵print(x),0,0 4.0 m,0 0
+controls,2,unit-explicit,let mut x: float<m> = 6.0<m>↵x = x - 2.0<m>↵print(x),0,0 4.0 m,0 0
+controls,2,sum,let out = 6.0<m> + 2.0<m>↵print(out),0,0 8.0 m,0 0
+controls,2,diff,let out = 6.0<m> - 2.0<m>↵print(out),0,0 4.0 m,0 0
+controls,2,mul,let out = 6.0<m> * 2.0<s>↵print(out),0,0 12.0 m*s,0 12.0 m*s
+controls,2,ratio,let out = 6.0<m> / 2.0<s>↵print(out),0,0 3.0 m/s,0 3.0 m/s
+controls,2,call,"fn plus(a: float<m>, b: float<m>): float<m> {↵    return a + b↵}↵print(plus(6.0<m>, 2.0<m>))",0,0 8.0 m,0 0

@@ -1,0 +1,50 @@
+case,directory,command,exit,ms,result
+quality,quality,spell --json .,1,12.304,documetation@1:6 teh@1:23 Calcluate@1:5 teh@1:15 performace@1:19 Recieve@2:4 inpt@2:17 calcluate@3:4 Inpt@3:24 Inpt@4:16 calcluate@6:7
+extras,extras,spell --json .,1,13.355,user@1:27 performace@1:32
+ignore,quality,spell --check .,1,10.347,W010 guide.md:1:6: 'documetation' (markdown) -> try: documentation / W010 guide.md:1:23: 'teh' (markdown) -> try: the / W010 main.prpl:1:5: 'Calcluate' (doc) -> try: calculate / W010 main.prpl:1:15: 'teh' (doc) -> try: the / W010 main.prpl:1:19: 'performace' (doc) -> try: performance / W010 main.prpl:2:4: 'Recieve' (comment) -> try: receive / W010 main.prpl:2:17: 'inpt' (comment) -> try: input / W010 main.prpl:3:4: 'calcluate' (identifier) -> try: calculate / W010 main.prpl:3:24: 'Inpt' (identifier) -> try: input / W010 main.prpl:4:16: 'Inpt' (identifier) -> try: input / W010 main.prpl:6:7: 'calcluate' (identifier) -> try: calculate / Spell check found 11 issue(s) across 2 file(s).
+fix,quality,spell --fix .,0,7.818,Spell fix complete: fixed 11 typo(s) across 2 file(s).
+hashes,,observation,,,fbf4f2d6c7e64ff3e1ae58745d0dc8feff5821ec5b44bf0cdaab76823f042616 533246b1f25d1dac971029f363069d40d5c85786b622a412f1134a7efbf059b0
+refix,quality,spell --fix .,0,8.164,Spell fix complete: fixed 0 typo(s) across 2 file(s).
+after,,observation,,,fbf4f2d6c7e64ff3e1ae58745d0dc8feff5821ec5b44bf0cdaab76823f042616 533246b1f25d1dac971029f363069d40d5c85786b622a412f1134a7efbf059b0
+clean,quality,spell --check .,0,7.993,Spell check passed: 0 issue(s) across 2 file(s).
+check,quality,run --vm main.prpl,0,7.904,7 / teh
+missing,quality,spell --check missing,0,7.953,Spell check passed: 0 issue(s) across 0 file(s).
+before,checks,run --vm collision.prpl,0,8.162,3
+rename,checks,spell --fix collision.prpl,0,8.027,Spell fix complete: fixed 2 typo(s) across 1 file(s).
+after-fix,checks,check collision.prpl,0,8.155,
+after-vm,checks,run --vm collision.prpl,0,9.791,4
+edited,,observation,,,let input = 1 / let input = 2 / print(input + input) /
+unit,checks,test --vm --tier unit tiers.prpl,0,7.295,"PASS math / 1 passed, 0 failed, in both memory backends / tiers: unit 1, integration 0, e2e 0"
+integration,checks,test --vm --tier integration tiers.prpl,0,7.462,"PASS file [integration] / 1 passed, 0 failed, in both memory backends / tiers: unit 0, integration 1, e2e 0"
+e2e,checks,test --vm --tier e2e tiers.prpl,0,7.962,"PASS snapshot [e2e] / 1 passed, 0 failed, in both memory backends / tiers: unit 0, integration 0, e2e 1"
+bad,checks,test --vm --tier bad tiers.prpl,0,7.838,"PASS math / PASS file [integration] / PASS snapshot [e2e] / 3 passed, 0 failed, in both memory backends / tiers: unit 1, integration 1, e2e 1"
+original,,observation,,,66f231d8cabbcc3d74a8033ce59652d9032ae4dc5b84b37f8dd6c85a36beb6a8
+drift,checks,test --vm tiers.prpl,1,7.381,"PASS math / PASS file [integration] / FAIL snapshot [e2e] /      F001: the snapshot ""snapshot / greeting"" changed. Run prpl test --update if the change is right. / -hello / +hello2 /  / 2 passed, 1 failed, in both memory backends / tiers: unit 1, integration 1, e2e 1"
+after-drift,,observation,,,66f231d8cabbcc3d74a8033ce59652d9032ae4dc5b84b37f8dd6c85a36beb6a8
+restored,checks,test --vm tiers.prpl,0,8.056,"PASS math / PASS file [integration] / PASS snapshot [e2e] / 3 passed, 0 failed, in both memory backends / tiers: unit 1, integration 1, e2e 1"
+absent,checks,test --vm --tier integration tiers.prpl,1,7.466,"FAIL file [integration] /      F001: file exists / 0 passed, 1 failed, in both memory backends / tiers: unit 0, integration 1, e2e 0"
+recover,checks,test --vm --tier integration tiers.prpl,0,7.748,"PASS file [integration] / 1 passed, 0 failed, in both memory backends / tiers: unit 0, integration 1, e2e 0"
+drift-fmt,checks,fmt --check one.prpl,1,7.524,not canonical: one.prpl / Fix: run prpl fmt one.prpl.
+drift-fmt-sha,,observation,,,7562f9b26305146a52dc92e39090439d7342496b4302bff350c642787304df03
+format,checks,fmt one.prpl,0,7.305,
+format-sha,,observation,,,6eb8f983cd9b4ea4fe7a847793e970e3ab4f6caacb4bb76cd3e258846af88754
+verify,checks,fmt --check one.prpl,0,7.638,canonical
+verify-sha,,observation,,,6eb8f983cd9b4ea4fe7a847793e970e3ab4f6caacb4bb76cd3e258846af88754
+repeat,checks,fmt one.prpl,0,7.238,
+repeat-sha,,observation,,,6eb8f983cd9b4ea4fe7a847793e970e3ab4f6caacb4bb76cd3e258846af88754
+run,checks,run --vm one.prpl,0,9.626,2
+run-sha,,observation,,,6eb8f983cd9b4ea4fe7a847793e970e3ab4f6caacb4bb76cd3e258846af88754
+editor,extras,lsp,0,10.647,"[[""possible spelling error 'calcluate' in comment"", ""possible spelling error 'recieve' in comment"", ""possible spelling error 'inpt' in comment"", ""possible spelling error 'performace' in comment""], []][""PRPL Spell (W010): Replace 'calcluate' with 'calculate'"", ""PRPL Spell (W010): Replace 'recieve' with 'receive'"", ""PRPL Spell (W010): Replace 'inpt' with 'input'"", ""PRPL Spell (W010): Replace 'performace' with 'performance'""]"
+debug,checks,dap,0,8.489,"[('initialize', True, ''), ('initialized', None, ''), ('launch', True, ''), ('setBreakpoints', True, ''), ('configurationDone', True, ''), ('stopped', None, ''), ('threads', True, ''), ('stackTrace', True, ''), ('scopes', True, ''), ('variables', True, ''), ('evaluate', True, '42'), ('evaluate', True, 'debug'), ('next', True, ''), ('stopped', None, ''), ('continue', True, ''), ('stopped', None, ''), ('continue', True, ''), ('output', None, 'sum=42\n'), ('exited', None, ''), ('terminated', None, ''), ('disconnect', True, '')]"
+immutable,checks,check --json fix.prpl,3,8.937,"[ /   { /     ""code"": ""E003"", /     ""severity"": ""error"", /     ""file"": ""fix.prpl"", /     ""line"": 2, /     ""message"": ""a cannot change"", /     ""why"": ""You made a with let. A let value stays the same."", /     ""fix"": ""on line 1, write let mut a"", /     ""patch"": [ /       { /         ""line"": 1, /         ""replace"": ""let a"", /         ""with"": ""let mut a"" /       } /     ] /   } / ]"
+repair,checks,fix fix.prpl,0,9.637,Applied 1 fix(es) to fix.prpl.
+recheck,checks,check fix.prpl,0,7.225,
+noop,checks,fix fix.prpl,0,6.943,No fixes needed.
+execute,checks,run --vm fix.prpl,0,7.992,2
+debug at first stop,,observation,,,"[2, {'alpha': '10', 'beta': '32', 'cfg': '{ mode: ""debug"", retries: 3 }', 'total': '42'}]"
+quality/guide.md,,observation,,,This documentation has the typo.↵Use `calcluate_fn` in code.↵↵```prpl↵// teh↵```↵
+quality/main.prpl,,observation,,,"/// Calculate the performance score.↵// Receive user input.↵fn calculate_total(userInput: int): int {↵    return userInput↵}↵print(calculate_total(7))↵print(""teh"")↵"
+extras/generated/tmp.prpl,,observation,,,// teh↵
+extras/main.prpl,,observation,,,// calcluate recieve inpt user performace↵// prpl-spell:ignore teh↵print(7)↵
+extras/pkg.toml,,observation,,,"[package]↵name = ""journey""↵version = ""0.1.0""↵level = 1↵license = ""MIT""↵owner = ""team@example.com""↵description = ""Starter PRPL application.""↵↵[[package.authors]]↵name = ""Review""↵[spell]↵dictionary_file = ""words.txt""↵extra_words = [""recieve""]↵ignore = [""inpt""]↵exclude_paths = [""generated/""]↵forbidden_words = [""user""]↵"
+extras/words.txt,,observation,,,calcluate↵

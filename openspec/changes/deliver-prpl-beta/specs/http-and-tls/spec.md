@@ -1,23 +1,23 @@
 ## ADDED Requirements
 
 ### Requirement: Real outbound HTTP/1.1 and HTTPS/TLS client in `std/http`
-The `std/http` module SHALL implement live outbound `http.get`, `http.post`, `http.put`, `http.delete`, and `http.request` over both plain TCP (`http://`) and TLS 1.2/1.3 (`https://`) with certificate verification, configurable timeouts, custom headers, and redirect limits across both `prpl-vm` and native C11 binaries.
+The `std/http` module SHALL replace synthetic `200 ok` stubs (`Gap 09`) with live outbound `http.get`, `http.post`, `http.put`, `http.delete`, and `http.request` over both plain TCP (`http://`) and TLS 1.2/1.3 (`https://`) with certificate verification, configurable timeouts, body size caps, custom headers, cancellation, and redirect limits across both `prpl-vm` and native C11 binaries. Exported types `HttpError` and `Response` SHALL compile cleanly in native C11 (`Gap 26`).
 
-#### Scenario: Live outbound HTTP POST with headers and JSON body
-- **WHEN** a PRPL program with `[capabilities] net = true` calls `http.post("http://127.0.0.1:<port>/echo", body)` or `http.request({ method: "POST", url: ..., headers: ..., body: ..., timeout_ms: 5000 })`
-- **THEN** both `prpl run --vm` and native C11 `prpl run` send a valid HTTP/1.1 request over TCP and return `{ status, headers, body, url }` matching byte-for-byte.
+#### Scenario: Live outbound HTTP POST reaches a recording loopback server (`B15b`)
+- **WHEN** a PRPL program with `[capabilities] net = true` calls `http.post("http://127.0.0.1:<port>/echo", body)` or `http.request({ method: "POST", url: ..., headers: ..., body: ..., timeout_ms: 5000, max_redirects: 5 })`
+- **THEN** the independent loopback recording server observes the actual request method, headers, and payload, and both `prpl run --vm` and native C11 `prpl run` return `{ status, headers, body, url }` matching byte-for-byte with zero synthetic fallback.
 
-#### Scenario: TLS certificate verification on HTTPS requests
-- **WHEN** a program calls `http.get("https://...")` against a server with an untrusted or mismatched TLS certificate
-- **THEN** the runtime MUST reject the handshake and return `HttpError` without leaking partial plaintext or bypassing verification by default.
+#### Scenario: TLS certificate verification, timeout, and redirect rejection (`B15b`)
+- **WHEN** a program calls `http.get("https://...")` against an untrusted/mismatched TLS certificate, an unreachable host, or a stalled endpoint past `timeout_ms`
+- **THEN** the runtime MUST reject the handshake or abort cleanly and return `HttpError` without leaking partial plaintext or fabricating a `200` response.
 
-#### Scenario: Unit-test isolation and taint preservation
+#### Scenario: Unit-test isolation and reconciled `E016` taint preservation (`Gap 09`, `B15b`)
 - **WHEN** a `@unit` test calls `http.get` or `http.post` without registering `testing.mock(url, ...)`
-- **THEN** the runner SHALL still fail with `E043` / `F007`, and response bodies returned by `std/http` SHALL remain taint-tracked as untrusted external `Data` (`E040`).
+- **THEN** the runner SHALL fail with `E043` / `F007` (preserving unit-test isolation), and response bodies returned by `std/http` SHALL remain taint-tracked as untrusted external `Data` enforced by diagnostic **`E016`** (never colliding with coverage code `E040`).
 
-### Requirement: Optional TLS termination in `http.serve`
-The `http.serve` API SHALL accept an optional TLS configuration `{ cert_pem, key_pem }` (or `http.serve_tls(addr, cert_path, key_path, handler, max_requests?)`) supporting HTTPS/1.1 serving in native C11 and VM builds while continuing to fail cleanly on `wasm32` and `no_std` embedded targets.
+### Requirement: Optional TLS termination and concurrency in `http.serve`
+The `http.serve` API SHALL expose one consistent TLS configuration contract: file-path form `http.serve_tls(addr, { cert_path, key_path, max_body_bytes?, timeout_ms? }, handler, max_requests?)` and explicit inline PEM form `{ cert_pem, key_pem }` (`Gap 09`), supporting HTTPS/1.1 persistent connections and concurrent clients (1 to 32 connections, bodies 0 to 1 MiB) in native C11 and VM builds while failing explicitly on `wasm32` and `no_std` embedded targets.
 
-#### Scenario: Live HTTPS loopback server serves encrypted request
-- **WHEN** a program starts `http.serve_tls("127.0.0.1:<port>", cert_pem, key_pem, handler, 1)` and a TLS client connects trusting the test CA
-- **THEN** the server completes a TLS 1.2/1.3 handshake, invokes `handler(req)`, and returns the encrypted HTTP/1.1 response with exit code `0`.
+#### Scenario: Live HTTPS loopback server handles concurrent clients and malformed traffic (`B15a`)
+- **WHEN** `http.serve_tls` runs on `127.0.0.1:<port>` with a test CA certificate and independent clients issue concurrent requests, canceled connections, and malformed HTTP traffic
+- **THEN** valid clients complete TLS 1.2/1.3 handshakes and receive exact expected responses, malformed or canceled connections never wedge subsequent requests, and zero sockets or memory leak under ASan/LSan.

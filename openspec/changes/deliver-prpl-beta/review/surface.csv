@@ -1,0 +1,296 @@
+category,key,declaration,source,family,probe_line,check,vm_native,second_pass
+decorator,@doc,level 1,crates/prpl-stdlib/src/catalog.rs#L70,B03,,,,
+decorator,@unit,level 1,crates/prpl-stdlib/src/catalog.rs#L75,B03,,,,
+decorator,@integration,level 1,crates/prpl-stdlib/src/catalog.rs#L80,B03,,,,
+decorator,@e2e,level 1,crates/prpl-stdlib/src/catalog.rs#L85,B03,,,,
+decorator,@span,level 1,crates/prpl-stdlib/src/catalog.rs#L90,B03,,,,
+decorator,@retry,level 1,crates/prpl-stdlib/src/catalog.rs#L95,B03,,,,
+decorator,@bound,level 2,crates/prpl-stdlib/src/catalog.rs#L100,B03,,,,
+decorator,@idempotent,level 2,crates/prpl-stdlib/src/catalog.rs#L105,B03,,,,
+decorator,@allow_mutation,level 2,crates/prpl-stdlib/src/catalog.rs#L110,B03,,,,
+decorator,@ignore_metric,level 2,crates/prpl-stdlib/src/catalog.rs#L115,B03,,,,
+decorator,@memory,level 2,crates/prpl-stdlib/src/catalog.rs#L120,B03,,,,
+decorator,@pack,level 3,crates/prpl-stdlib/src/catalog.rs#L125,B03,,,,
+decorator,@align,level 3,crates/prpl-stdlib/src/catalog.rs#L130,B03,,,,
+decorator,@pin,level 3,crates/prpl-stdlib/src/catalog.rs#L135,B03,,,,
+decorator,@gpu,level 3,crates/prpl-stdlib/src/catalog.rs#L140,B03,,,,
+decorator,@stage,level 3,crates/prpl-stdlib/src/catalog.rs#L145,B03,,,,
+decorator,@checkpoint,level 3,crates/prpl-stdlib/src/catalog.rs#L150,B03,,,,
+decorator,@allow_unsafe,level 3,crates/prpl-stdlib/src/catalog.rs#L155,B03,,,,
+import,std/bits,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L28,B06,,,,
+import,std/text,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L35,B06,,,,
+import,std/map,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L42,B06,,,,
+import,std/set,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L49,B06,,,,
+import,std/buf,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L56,B06,,,,
+import,std/csv,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L63,B06,,,,
+import,std/json,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L70,B06,,,,
+import,std/stats,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L77,B06,,,,
+import,std/html,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L84,B06,,,,
+import,std/queue,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L91,B06,,,,
+import,std/meta,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L98,B06,,,,
+import,std/once,effectful false,crates/prpl-stdlib/src/effect_modules.rs#L105,B06,,,,
+import,std/regex,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L112,B06,,,,
+import,std/http,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L120,B06,,,,
+import,std/db,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L127,B06,,,,
+import,std/fs,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L134,B06,,,,
+import,std/os,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L141,B06,,,,
+import,std/board,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L148,B06,,,,
+import,std/mem,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L155,B06,,,,
+import,std/pool,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L162,B06,,,,
+import,std/gpu,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L169,B06,,,,
+import,std/testing,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L176,B06,,,,
+import,std/probe,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L183,B06,,,,
+import,std/log,effectful true,crates/prpl-stdlib/src/effect_modules.rs#L190,B06,,,,
+builtin,builtin.print,fn(...args: any): void,crates/prpl-stdlib/src/builtins.rs#L97,B06,,,,supplement.csv#L38-L40
+builtin,builtin.read,fn(path: text): Data or IoError,crates/prpl-stdlib/src/builtins.rs#L105,B06,,,,supplement.csv#L41-L43
+builtin,builtin.read_line,fn(): text or IoError,crates/prpl-stdlib/src/builtins.rs#L113,B06,,,,supplement.csv#L47-L49
+builtin,builtin.read_lines,fn(path: text): stream<text> or IoError,crates/prpl-stdlib/src/builtins.rs#L121,B06,,,,supplement.csv#L50-L52
+builtin,builtin.read_chunks,"fn(path: text, chunk_bytes: int): stream<text> or IoError",crates/prpl-stdlib/src/builtins.rs#L129,B06,,,,supplement.csv#L44-L46
+builtin,builtin.write,"fn(path: text, content: text): void or IoError",crates/prpl-stdlib/src/builtins.rs#L137,B06,,,,supplement.csv#L59-L61
+builtin,builtin.write_csv,"fn(rows: T[], path: text): void or IoError",crates/prpl-stdlib/src/builtins.rs#L145,B06,,,,supplement.csv#L62-L64
+builtin,builtin.open,fn(path: text): File or IoError,crates/prpl-stdlib/src/builtins.rs#L153,B06,,,,supplement.csv#L35-L37
+builtin,builtin.create,fn(path: text): File or IoError,crates/prpl-stdlib/src/builtins.rs#L161,B06,,,,supplement.csv#L17-L19
+builtin,builtin.close,fn(file: File): void,crates/prpl-stdlib/src/builtins.rs#L169,B06,,,,supplement.csv#L14-L16
+builtin,builtin.abs,fn(x: int | float): int | float,crates/prpl-stdlib/src/builtins.rs#L177,B06,192,0,same,
+builtin,builtin.sqrt,fn(x: float): float,crates/prpl-stdlib/src/builtins.rs#L185,B06,193,0,same,
+builtin,builtin.round,fn(x: float): int,crates/prpl-stdlib/src/builtins.rs#L193,B06,194,0,different,
+builtin,builtin.floor,fn(x: float): int,crates/prpl-stdlib/src/builtins.rs#L201,B06,195,0,different,
+builtin,builtin.min,fn(xs: T[]): T?,crates/prpl-stdlib/src/builtins.rs#L209,B06,196,0,different,
+builtin,builtin.max,fn(xs: T[]): T?,crates/prpl-stdlib/src/builtins.rs#L217,B06,197,0,different,
+builtin,builtin.div,"fn(a: int, b: int): int",crates/prpl-stdlib/src/builtins.rs#L225,B06,198,0,same,
+builtin,builtin.float,fn(x: int | float): float,crates/prpl-stdlib/src/builtins.rs#L233,B06,199,0,same,
+builtin,builtin.int,fn(x: float | text | bool): int,crates/prpl-stdlib/src/builtins.rs#L241,B06,200,0,same,
+builtin,builtin.len,fn(x: text | T[]): int,crates/prpl-stdlib/src/builtins.rs#L249,B06,201,0,same,
+builtin,builtin.byte_len,fn(s: text): int,crates/prpl-stdlib/src/builtins.rs#L257,B06,202,0,same,
+builtin,builtin.sum,fn(xs: int[] | float[]): int | float,crates/prpl-stdlib/src/builtins.rs#L265,B06,203,0,same,
+builtin,builtin.mean,fn(xs: float[]): float,crates/prpl-stdlib/src/builtins.rs#L273,B06,204,0,same,
+builtin,builtin.map,"fn(xs: T[], f: fn(T): U): U[]",crates/prpl-stdlib/src/builtins.rs#L281,B06,205,0,same,
+builtin,builtin.filter,"fn(xs: T[], f: fn(T): bool): T[]",crates/prpl-stdlib/src/builtins.rs#L289,B06,206,0,same,
+builtin,builtin.take,"fn(xs: T[], n: int): T[]",crates/prpl-stdlib/src/builtins.rs#L297,B06,207,0,same,
+builtin,builtin.collect,fn(xs: yield T): T[],crates/prpl-stdlib/src/builtins.rs#L305,B06,208,0,same,
+builtin,builtin.first,fn(xs: T[]): T?,crates/prpl-stdlib/src/builtins.rs#L313,B06,209,0,same,
+builtin,builtin.sort,fn(xs: T[]): T[],crates/prpl-stdlib/src/builtins.rs#L321,B06,210,0,same,
+builtin,builtin.upper,fn(s: text): text,crates/prpl-stdlib/src/builtins.rs#L329,B06,211,0,different,
+builtin,builtin.lower,fn(s: text): text,crates/prpl-stdlib/src/builtins.rs#L337,B06,212,0,different,
+builtin,builtin.range,"fn(start: int, end: int): int[]",crates/prpl-stdlib/src/builtins.rs#L345,B06,213,0,different,
+builtin,builtin.is_ok,fn(r: T or E): bool,crates/prpl-stdlib/src/builtins.rs#L353,B06,214,0,same,
+builtin,builtin.is_err,fn(r: T or E): bool,crates/prpl-stdlib/src/builtins.rs#L361,B06,215,0,same,
+builtin,builtin.text,fn(v: T): text,crates/prpl-stdlib/src/builtins.rs#L369,B06,216,0,same,
+builtin,builtin.assert,"fn(cond: bool, msg?: text): void",crates/prpl-stdlib/src/builtins.rs#L377,B06,,,,supplement.csv#L8-L10
+builtin,builtin.any,fn(): T,crates/prpl-stdlib/src/builtins.rs#L385,B06,,,,supplement.csv#L5-L7
+builtin,builtin.assume,fn(cond: bool): void,crates/prpl-stdlib/src/builtins.rs#L393,B06,,,,supplement.csv#L11-L13
+builtin,builtin.env,fn(key: text): text?,crates/prpl-stdlib/src/builtins.rs#L401,B06,,,,supplement.csv#L20-L22
+builtin,builtin.now,fn(): int,crates/prpl-stdlib/src/builtins.rs#L409,B06,,,,supplement.csv#L23-L25
+builtin,builtin.now_ms,fn(): int,crates/prpl-stdlib/src/builtins.rs#L417,B06,,,,supplement.csv#L26-L28
+builtin,builtin.now_ns,fn(): int,crates/prpl-stdlib/src/builtins.rs#L425,B06,,,,supplement.csv#L29-L31
+builtin,builtin.sleep,fn(ms: int): void,crates/prpl-stdlib/src/builtins.rs#L433,B06,,,,supplement.csv#L56-L58
+builtin,builtin.sizeof,fn(T): int,crates/prpl-stdlib/src/builtins.rs#L441,B06,,,,supplement.csv#L53-L55
+builtin,builtin.offsetof,"fn(T, field): int",crates/prpl-stdlib/src/builtins.rs#L449,B06,,,,supplement.csv#L32-L34
+builtin,builtin.alloc_bytes,fn(): int,crates/prpl-stdlib/src/builtins.rs#L457,B06,,,,supplement.csv#L2-L4
+builtin,builtin.matmul,"fn(a: float[M, K], b: float[K, N]): float[M, N]",crates/prpl-stdlib/src/builtins.rs#L465,B06,217,0,same,
+command,init,prpl init [--force] [dir],crates/prpl-cli/src/cli_spec.rs#L34,B11,,,,
+command,run,prpl run [--vm] [--otel <mode>] <file.prpl>,crates/prpl-cli/src/cli_spec.rs#L40,B11,,,,
+command,build,prpl build <file.prpl> [-o <out>],crates/prpl-cli/src/cli_spec.rs#L46,B11,,,,
+command,fmt,prpl fmt [--check|--stdout] <file.prpl>,crates/prpl-cli/src/cli_spec.rs#L52,B11,,,,
+command,fix,prpl fix <file.prpl>,crates/prpl-cli/src/cli_spec.rs#L58,B11,,,,
+command,repl,prpl repl,crates/prpl-cli/src/cli_spec.rs#L64,B11,,,,
+command,lsp,prpl lsp,crates/prpl-cli/src/cli_spec.rs#L70,B11,,,,
+command,dap,prpl dap,crates/prpl-cli/src/cli_spec.rs#L76,B11,,,,
+command,learn,prpl learn [topic],crates/prpl-cli/src/cli_spec.rs#L82,B11,,,,
+command,resume,prpl resume <checkpoint.json>,crates/prpl-cli/src/cli_spec.rs#L88,B11,,,,
+command,check,prpl check [--json] [--level N] <file>,crates/prpl-cli/src/cli_spec.rs#L95,B11,,,,
+command,test,prpl test [--vm|--fuzz|--coverage|--update] <file>,crates/prpl-cli/src/cli_spec.rs#L101,B11,,,,
+command,prove,prpl prove <file.prpl>,crates/prpl-cli/src/cli_spec.rs#L107,B11,,,,
+command,mutate,prpl mutate <file.prpl>,crates/prpl-cli/src/cli_spec.rs#L113,B11,,,,
+command,sec,prpl sec <file.prpl>,crates/prpl-cli/src/cli_spec.rs#L119,B11,,,,
+command,profile,prpl profile [--slots] [--otel-out <path>] <file>,crates/prpl-cli/src/cli_spec.rs#L125,B11,,,,
+command,ast,prpl ast [--json] <file.prpl>,crates/prpl-cli/src/cli_spec.rs#L131,B11,,,,
+command,shake,prpl shake <file.prpl>,crates/prpl-cli/src/cli_spec.rs#L137,B11,,,,
+command,doc,prpl doc [--readme] [--check] [file],crates/prpl-cli/src/cli_spec.rs#L144,B11,,,,
+command,sig,prpl sig [dir],crates/prpl-cli/src/cli_spec.rs#L150,B11,,,,
+command,lock,prpl lock [--check|--frozen|--upgrade|--offline],crates/prpl-cli/src/cli_spec.rs#L156,B11,,,,
+command,audit,prpl audit [--json|--sbom|--licenses|--strict],crates/prpl-cli/src/cli_spec.rs#L162,B11,,,,
+command,spell,prpl spell [--check|--fix|--json] [path],crates/prpl-cli/src/cli_spec.rs#L168,B11,,,,
+command,about,prpl about,crates/prpl-cli/src/cli_spec.rs#L174,B11,,,,
+command,version,prpl version [--explain|--auto|--pre|--set|--json],crates/prpl-cli/src/cli_spec.rs#L180,B11,,,,
+command,publish,prpl publish [--registry dir] [--branch b],crates/prpl-cli/src/cli_spec.rs#L186,B11,,,,
+command,completions,prpl completions <bash|zsh|fish|powershell>,crates/prpl-cli/src/cli_spec.rs#L192,B11,,,,
+command,help,prpl help [--man],crates/prpl-cli/src/cli_spec.rs#L198,B11,,,,
+extra,config,commands_audit::cmd_config,crates/prpl-cli/src/main.rs#L62,B11,,,,
+extra,diag,commands_audit::cmd_diag,crates/prpl-cli/src/main.rs#L63,B11,,,,
+member,std/mem.limit,mem.limit(14<MB>) { ... },crates/prpl-stdlib/src/catalog.rs#L162,B06,,,,supplement.csv#L155-L157
+member,std/mem.used,mem.used(): int,crates/prpl-stdlib/src/catalog.rs#L167,B06,,,,supplement.csv#L164-L166
+member,std/mem.peak,mem.peak(): int,crates/prpl-stdlib/src/catalog.rs#L172,B06,,,,supplement.csv#L158-L160
+member,std/mem.rss_bytes,mem.rss_bytes(): int,crates/prpl-stdlib/src/catalog.rs#L177,B06,,,,supplement.csv#L161-L163
+member,std/mem.MemoryError,MemoryError,crates/prpl-stdlib/src/catalog.rs#L182,B06,,,,supplement.csv#L152-L154
+member,std/queue.ring,queue.ring(cap: int): Ring<T>,crates/prpl-stdlib/src/catalog.rs#L190,B06,,,,supplement.csv#L191-L193
+member,std/queue.push,"queue.push(mut r: Ring<T>, val: T): void",crates/prpl-stdlib/src/catalog.rs#L195,B06,,,,supplement.csv#L188-L190
+member,std/queue.pop,queue.pop(mut r: Ring<T>): T?,crates/prpl-stdlib/src/catalog.rs#L200,B06,220,0,same,
+member,std/queue.items,queue.items(r: Ring<T>): T[],crates/prpl-stdlib/src/catalog.rs#L205,B06,219,0,same,
+member,std/queue.len,queue.len(r: Ring<T>): int,crates/prpl-stdlib/src/catalog.rs#L210,B06,218,0,same,
+member,std/queue.Ring,Ring<T>,crates/prpl-stdlib/src/catalog.rs#L215,B06,,,,supplement.csv#L185-L187
+member,std/board.open,board.open(): Board<T>,crates/prpl-stdlib/src/catalog.rs#L219,B06,,,,supplement.csv#L71-L73
+member,std/board.get,"board.get(b: Board<T>, key: text): T?",crates/prpl-stdlib/src/catalog.rs#L224,B06,223,0,same,
+member,std/board.put,"board.put(mut b: Board<T>, key: text, val: T): void",crates/prpl-stdlib/src/catalog.rs#L229,B06,,,,supplement.csv#L74-L76
+member,std/board.get_or_make,"board.get_or_make(mut b: Board<T>, key: text, make: fn(): T): T",crates/prpl-stdlib/src/catalog.rs#L234,B06,,,,supplement.csv#L68-L70
+member,std/board.delete,"board.delete(mut b: Board<T>, key: text): bool",crates/prpl-stdlib/src/catalog.rs#L239,B06,224,0,same,
+member,std/board.keys,board.keys(b: Board<T>): text[],crates/prpl-stdlib/src/catalog.rs#L244,B06,221,0,same,
+member,std/board.len,board.len(b: Board<T>): int,crates/prpl-stdlib/src/catalog.rs#L249,B06,222,0,same,
+member,std/board.Board,Board<T>,crates/prpl-stdlib/src/catalog.rs#L254,B06,,,,supplement.csv#L65-L67
+member,std/json.parse,json.parse(s: text): Data or ValidationError,crates/prpl-stdlib/src/catalog.rs#L258,B06,175,0,same,
+member,std/json.decode,json.decode(s: text): any or ValidationError,crates/prpl-stdlib/src/catalog.rs#L263,B06,173,0,same,
+member,std/json.format,json.format(val: T): text,crates/prpl-stdlib/src/catalog.rs#L268,B06,174,0,same,
+member,std/csv.parse,csv.parse(s: text): record[],crates/prpl-stdlib/src/catalog.rs#L276,B06,176,0,same,
+member,std/csv.write,csv.write(rows: record[]): text,crates/prpl-stdlib/src/catalog.rs#L281,B06,177,0,different,
+member,std/text.upper,text.upper(s: text): text,crates/prpl-stdlib/src/catalog.rs#L289,B06,145,0,same,
+member,std/text.lower,text.lower(s: text): text,crates/prpl-stdlib/src/catalog.rs#L294,B06,146,0,same,
+member,std/text.trim,text.trim(s: text): text,crates/prpl-stdlib/src/catalog.rs#L299,B06,147,0,same,
+member,std/text.split,"text.split(s: text, sep: text): text[]",crates/prpl-stdlib/src/catalog.rs#L304,B06,148,0,same,
+member,std/text.replace,"text.replace(s: text, from: text, to: text): text",crates/prpl-stdlib/src/catalog.rs#L309,B06,149,0,same,
+member,std/text.contains,"text.contains(s: text, sub: text): bool",crates/prpl-stdlib/src/catalog.rs#L314,B06,150,0,different,
+member,std/text.starts_with,"text.starts_with(s: text, prefix: text): bool",crates/prpl-stdlib/src/catalog.rs#L319,B06,151,0,different,
+member,std/text.ends_with,"text.ends_with(s: text, suffix: text): bool",crates/prpl-stdlib/src/catalog.rs#L324,B06,152,0,different,
+member,std/text.slice,"text.slice(s: text, lo: int, hi: int): text",crates/prpl-stdlib/src/catalog.rs#L329,B06,153,0,different,
+member,std/text.join,"text.join(parts: text[], sep: text): text",crates/prpl-stdlib/src/catalog.rs#L334,B06,154,0,same,
+member,std/stats.mean,stats.mean(xs: float[]): float,crates/prpl-stdlib/src/catalog.rs#L342,B06,141,0,same,
+member,std/stats.median,stats.median(xs: float[]): float,crates/prpl-stdlib/src/catalog.rs#L347,B06,142,0,same,
+member,std/stats.variance,stats.variance(xs: float[]): float,crates/prpl-stdlib/src/catalog.rs#L352,B06,143,0,same,
+member,std/stats.stddev,stats.stddev(xs: float[]): float,crates/prpl-stdlib/src/catalog.rs#L357,B06,144,0,same,
+member,std/html.escape,html.escape(s: text): text,crates/prpl-stdlib/src/catalog.rs#L364,B06,155,0,same,
+member,std/bits.and,"bits.and(a: int, b: int): int",crates/prpl-stdlib/src/catalog.rs#L371,B06,156,0,same,
+member,std/bits.or,"bits.or(a: int, b: int): int",crates/prpl-stdlib/src/catalog.rs#L372,B06,157,0,same,
+member,std/bits.xor,"bits.xor(a: int, b: int): int",crates/prpl-stdlib/src/catalog.rs#L373,B06,158,0,same,
+member,std/bits.not,bits.not(a: int): int,crates/prpl-stdlib/src/catalog.rs#L374,B06,159,0,different,
+member,std/bits.shl,"bits.shl(a: int, n: int): int",crates/prpl-stdlib/src/catalog.rs#L375,B06,160,0,different,
+member,std/bits.shr,"bits.shr(a: int, n: int): int",crates/prpl-stdlib/src/catalog.rs#L380,B06,161,0,different,
+member,std/bits.rotl,"bits.rotl(a: int, n: int): int",crates/prpl-stdlib/src/catalog.rs#L385,B06,162,0,different,
+member,std/bits.rotr,"bits.rotr(a: int, n: int): int",crates/prpl-stdlib/src/catalog.rs#L390,B06,163,0,different,
+member,std/bits.popcount,bits.popcount(a: int): int,crates/prpl-stdlib/src/catalog.rs#L395,B06,164,0,different,
+member,std/bits.clz,bits.clz(a: int): int,crates/prpl-stdlib/src/catalog.rs#L396,B06,165,0,different,
+member,std/bits.ctz,bits.ctz(a: int): int,crates/prpl-stdlib/src/catalog.rs#L397,B06,166,0,different,
+member,std/bits.add_carry,"bits.add_carry(a: int, b: int): { value: int, carry: bool }",crates/prpl-stdlib/src/catalog.rs#L398,B06,167,0,different,
+member,std/bits.sub_borrow,"bits.sub_borrow(a: int, b: int): { value: int, borrow: bool }",crates/prpl-stdlib/src/catalog.rs#L403,B06,168,0,different,
+member,std/http.get,http.get(url: text): Response or HttpError,crates/prpl-stdlib/src/catalog.rs#L411,B06,,,,supplement.csv#L122-L124
+member,std/http.post,"http.post(url: text, body: text): Response or HttpError",crates/prpl-stdlib/src/catalog.rs#L416,B06,,,,supplement.csv#L125-L127
+member,std/http.put,"http.put(url: text, body: text): Response or HttpError",crates/prpl-stdlib/src/catalog.rs#L421,B06,,,,supplement.csv#L128-L130
+member,std/http.delete,http.delete(url: text): Response or HttpError,crates/prpl-stdlib/src/catalog.rs#L426,B06,,,,supplement.csv#L119-L121
+member,std/http.request,http.request(opts: record): Response or HttpError,crates/prpl-stdlib/src/catalog.rs#L431,B06,,,,supplement.csv#L131-L133
+member,std/http.serve,"http.serve(addr: text, handler: fn(req: record): record, max_requests?: int): int or HttpError",crates/prpl-stdlib/src/catalog.rs#L436,B06,,,,traffic.csv
+member,std/http.HttpError,HttpError,crates/prpl-stdlib/src/catalog.rs#L441,B06,,,,supplement.csv#L113-L115
+member,std/http.Response,Response,crates/prpl-stdlib/src/catalog.rs#L442,B06,,,,supplement.csv#L116-L118
+member,std/db.query,db.query(sql: text): record[] or DbError,crates/prpl-stdlib/src/catalog.rs#L446,B06,,,,supplement.csv#L83-L85
+member,std/db.query_with,"db.query_with(sql: text, params: any[]): record[] or DbError",crates/prpl-stdlib/src/catalog.rs#L451,B06,,,,supplement.csv#L86-L88
+member,std/db.exec,db.exec(sql: text): int or DbError,crates/prpl-stdlib/src/catalog.rs#L456,B06,,,,supplement.csv#L80-L82
+member,std/db.DbError,DbError,crates/prpl-stdlib/src/catalog.rs#L461,B06,,,,supplement.csv#L77-L79
+member,std/fs.read,fs.read(path: text): Data or IoError,crates/prpl-stdlib/src/catalog.rs#L465,B06,,,,supplement.csv#L95-L97
+member,std/fs.write,"fs.write(path: text, content: text): void or IoError",crates/prpl-stdlib/src/catalog.rs#L470,B06,,,,supplement.csv#L107-L109
+member,std/fs.exists,fs.exists(path: text): bool,crates/prpl-stdlib/src/catalog.rs#L475,B06,188,0,same,
+member,std/fs.is_dir,fs.is_dir(path: text): bool,crates/prpl-stdlib/src/catalog.rs#L480,B06,190,0,same,
+member,std/fs.is_file,fs.is_file(path: text): bool,crates/prpl-stdlib/src/catalog.rs#L485,B06,189,0,same,
+member,std/fs.file_size,fs.file_size(path: text): int,crates/prpl-stdlib/src/catalog.rs#L490,B06,191,0,same,
+member,std/fs.walk,"fs.walk(root: text, glob: text, include_hidden: bool, no_ignore: bool): text[]",crates/prpl-stdlib/src/catalog.rs#L495,B06,,,,supplement.csv#L101-L103
+member,std/fs.walk_opts,"fs.walk_opts(root: text, opts: record): text[]",crates/prpl-stdlib/src/catalog.rs#L500,B06,,,,supplement.csv#L104-L106
+member,std/fs.is_stdin_pipe,fs.is_stdin_pipe(): bool,crates/prpl-stdlib/src/catalog.rs#L505,B06,,,,supplement.csv#L89-L91
+member,std/fs.is_stdout_tty,fs.is_stdout_tty(): bool,crates/prpl-stdlib/src/catalog.rs#L510,B06,,,,supplement.csv#L92-L94
+member,std/fs.safe_path,"fs.safe_path(base: text, rel: text): text or IoError",crates/prpl-stdlib/src/catalog.rs#L515,B06,,,,supplement.csv#L98-L100
+member,std/regex.is_match,"regex.is_match(pattern: text, text: text): bool",crates/prpl-stdlib/src/catalog.rs#L523,B06,185,0,same,
+member,std/regex.is_match_i,"regex.is_match_i(pattern: text, text: text): bool",crates/prpl-stdlib/src/catalog.rs#L528,B06,186,0,same,
+member,std/regex.find_all,"regex.find_all(pattern: text, text: text): text[]",crates/prpl-stdlib/src/catalog.rs#L533,B06,187,0,same,
+member,std/regex.search_file,"regex.search_file(pattern: text, path: text, opts: record): record",crates/prpl-stdlib/src/catalog.rs#L538,B06,,,,supplement.csv#L194-L196
+member,std/regex.search_files,"regex.search_files(pattern: text, paths: text[], opts: record): record",crates/prpl-stdlib/src/catalog.rs#L543,B06,,,,supplement.csv#L197-L199
+member,std/os.env,os.env(key: text): text?,crates/prpl-stdlib/src/catalog.rs#L551,B06,,,,supplement.csv#L176-L178
+member,std/os.args,os.args(): text[],crates/prpl-stdlib/src/catalog.rs#L556,B06,,,,supplement.csv#L173-L175
+member,std/gpu.run,"gpu.run(kernel, count: int, ...args): void",crates/prpl-stdlib/src/catalog.rs#L559,B06,,,,supplement.csv#L110-L112
+member,std/testing.snapshot,"testing.snapshot(name: text, val: T): void",crates/prpl-stdlib/src/catalog.rs#L566,B06,,,,supplement.csv#L209-L211
+member,std/testing.tempdir,testing.tempdir(): text,crates/prpl-stdlib/src/catalog.rs#L571,B06,,,,supplement.csv#L212-L214
+member,std/testing.run,"testing.run(cmd: text, args?: text[]): { code: int, stdout: text, stderr: text }",crates/prpl-stdlib/src/catalog.rs#L576,B06,,,,supplement.csv#L206-L208
+member,std/testing.mock,"testing.mock(target: text, response: T): void",crates/prpl-stdlib/src/catalog.rs#L581,B06,,,,supplement.csv#L200-L202
+member,std/testing.mock_down,testing.mock_down(target: text): void,crates/prpl-stdlib/src/catalog.rs#L586,B06,,,,supplement.csv#L203-L205
+member,std/probe.steps,probe.steps(): int,crates/prpl-stdlib/src/catalog.rs#L594,B06,,,,supplement.csv#L182-L184
+member,std/probe.bytes,probe.bytes(): int,crates/prpl-stdlib/src/catalog.rs#L599,B06,,,,supplement.csv#L179-L181
+member,std/meta.version,meta.version(): text,crates/prpl-stdlib/src/catalog.rs#L607,B06,169,0,same,
+member,std/meta.author,meta.author(): text,crates/prpl-stdlib/src/catalog.rs#L612,B06,170,0,same,
+member,std/meta.about,meta.about(): text,crates/prpl-stdlib/src/catalog.rs#L613,B06,171,0,same,
+member,std/meta.license,meta.license(): text,crates/prpl-stdlib/src/catalog.rs#L618,B06,172,0,same,
+member,std/meta.git_rev,meta.git_rev(): text,crates/prpl-stdlib/src/catalog.rs#L623,B06,,,,supplement.csv#L167-L169
+member,std/meta.lock_sha256,meta.lock_sha256(): text,crates/prpl-stdlib/src/catalog.rs#L628,B06,,,,supplement.csv#L170-L172
+member,std/log.debug,"log.debug(msg: text, fields?: record): text",crates/prpl-stdlib/src/catalog.rs#L636,B06,,,,supplement.csv#L137-L139
+member,std/log.info,"log.info(msg: text, fields?: record): text",crates/prpl-stdlib/src/catalog.rs#L641,B06,,,,supplement.csv#L143-L145
+member,std/log.warn,"log.warn(msg: text, fields?: record): text",crates/prpl-stdlib/src/catalog.rs#L646,B06,,,,supplement.csv#L149-L151
+member,std/log.error,"log.error(msg: text, fields?: record): text",crates/prpl-stdlib/src/catalog.rs#L651,B06,,,,supplement.csv#L140-L142
+member,std/log.child,log.child(bindings: record): record,crates/prpl-stdlib/src/catalog.rs#L656,B06,,,,supplement.csv#L134-L136
+member,std/log.set_level,log.set_level(level: text): void,crates/prpl-stdlib/src/catalog.rs#L661,B06,,,,supplement.csv#L146-L148
+core,list.len,int,crates/prpl-stdlib/src/catalog.rs#L702,B06,67,0,same,
+core,list.is_empty,bool,crates/prpl-stdlib/src/catalog.rs#L703,B06,68,0,same,
+core,list.first,T?,crates/prpl-stdlib/src/catalog.rs#L704,B06,69,0,same,
+core,list.last,T?,crates/prpl-stdlib/src/catalog.rs#L705,B06,70,0,same,
+core,list.get,fn(index: int): T?,crates/prpl-stdlib/src/catalog.rs#L706,B06,71,0,same,
+core,list.slice,"fn(lo: int, hi?: int): T[]",crates/prpl-stdlib/src/catalog.rs#L707,B06,72,0,same,
+core,list.map,fn(f: fn(T): U): U[],crates/prpl-stdlib/src/catalog.rs#L708,B06,73,0,same,
+core,list.filter,fn(pred: fn(T): bool): T[],crates/prpl-stdlib/src/catalog.rs#L709,B06,74,0,same,
+core,list.reduce,"fn(init: U, f: fn(U, T): U): U",crates/prpl-stdlib/src/catalog.rs#L714,B06,75,0,same,
+core,list.find,fn(pred: fn(T): bool): T?,crates/prpl-stdlib/src/catalog.rs#L719,B06,76,0,same,
+core,list.some,fn(pred: fn(T): bool): bool,crates/prpl-stdlib/src/catalog.rs#L724,B06,77,0,same,
+core,list.every,fn(pred: fn(T): bool): bool,crates/prpl-stdlib/src/catalog.rs#L729,B06,78,0,same,
+core,list.contains,fn(item: T): bool,crates/prpl-stdlib/src/catalog.rs#L734,B06,79,0,same,
+core,list.index_of,fn(item: T): int,crates/prpl-stdlib/src/catalog.rs#L739,B06,80,0,same,
+core,list.take,fn(n: int): T[],crates/prpl-stdlib/src/catalog.rs#L740,B06,81,0,same,
+core,list.drop,fn(n: int): T[],crates/prpl-stdlib/src/catalog.rs#L741,B06,82,0,same,
+core,list.chunk,fn(size: int): T[][],crates/prpl-stdlib/src/catalog.rs#L742,B06,83,0,same,
+core,list.reverse,fn(): T[],crates/prpl-stdlib/src/catalog.rs#L747,B06,84,0,same,
+core,list.sort,fn(): T[],crates/prpl-stdlib/src/catalog.rs#L748,B06,85,0,same,
+core,list.unique,fn(): T[],crates/prpl-stdlib/src/catalog.rs#L749,B06,86,0,same,
+core,list.flatten,fn(): U[],crates/prpl-stdlib/src/catalog.rs#L750,B06,87,0,same,
+core,list.push,fn(item: T): T[],crates/prpl-stdlib/src/catalog.rs#L751,B06,88,0,same,
+core,list.concat,fn(other: T[]): T[],crates/prpl-stdlib/src/catalog.rs#L756,B06,89,0,same,
+core,list.join,fn(sep: text): text,crates/prpl-stdlib/src/catalog.rs#L757,B06,90,0,same,
+core,list.sum,fn(): int | float,crates/prpl-stdlib/src/catalog.rs#L758,B06,91,0,same,
+core,list.min,fn(): T?,crates/prpl-stdlib/src/catalog.rs#L759,B06,92,0,same,
+core,list.max,fn(): T?,crates/prpl-stdlib/src/catalog.rs#L760,B06,93,0,same,
+core,list.enumerate,"fn(): { index: int, value: T }[]",crates/prpl-stdlib/src/catalog.rs#L761,B06,94,0,same,
+core,list.zip,fn(other: U[]): any[],crates/prpl-stdlib/src/catalog.rs#L766,B06,95,0,same,
+core,text.len,int,crates/prpl-stdlib/src/catalog.rs#L774,B06,96,0,same,
+core,text.byte_len,int,crates/prpl-stdlib/src/catalog.rs#L775,B06,97,0,same,
+core,text.is_empty,bool,crates/prpl-stdlib/src/catalog.rs#L776,B06,98,0,same,
+core,text.chars,fn(): text[],crates/prpl-stdlib/src/catalog.rs#L777,B06,99,0,same,
+core,text.lines,fn(): text[],crates/prpl-stdlib/src/catalog.rs#L778,B06,100,0,same,
+core,text.chunks,fn(n: int): text[],crates/prpl-stdlib/src/catalog.rs#L779,B06,101,0,same,
+core,text.upper,fn(): text,crates/prpl-stdlib/src/catalog.rs#L784,B06,102,0,different,
+core,text.lower,fn(): text,crates/prpl-stdlib/src/catalog.rs#L785,B06,103,0,same,
+core,text.trim,fn(): text,crates/prpl-stdlib/src/catalog.rs#L786,B06,104,0,same,
+core,text.split,fn(sep: text): text[],crates/prpl-stdlib/src/catalog.rs#L787,B06,105,0,same,
+core,text.replace,"fn(from: text, to: text): text",crates/prpl-stdlib/src/catalog.rs#L788,B06,106,0,same,
+core,text.contains,fn(sub: text): bool,crates/prpl-stdlib/src/catalog.rs#L793,B06,107,0,same,
+core,text.starts_with,fn(prefix: text): bool,crates/prpl-stdlib/src/catalog.rs#L798,B06,108,0,same,
+core,text.ends_with,fn(suffix: text): bool,crates/prpl-stdlib/src/catalog.rs#L803,B06,109,0,same,
+core,text.slice,"fn(lo: int, hi?: int): text",crates/prpl-stdlib/src/catalog.rs#L808,B06,110,0,same,
+core,text.repeat,fn(n: int): text,crates/prpl-stdlib/src/catalog.rs#L813,B06,111,0,same,
+core,text.reverse,fn(): text,crates/prpl-stdlib/src/catalog.rs#L814,B06,112,0,same,
+core,int.abs,int,crates/prpl-stdlib/src/catalog.rs#L818,B06,113,0,same,
+core,int.is_even,bool,crates/prpl-stdlib/src/catalog.rs#L819,B06,114,0,same,
+core,int.is_odd,bool,crates/prpl-stdlib/src/catalog.rs#L820,B06,115,0,same,
+core,int.sign,int,crates/prpl-stdlib/src/catalog.rs#L821,B06,116,0,same,
+core,int.min,fn(other: int): int,crates/prpl-stdlib/src/catalog.rs#L822,B06,117,0,same,
+core,int.max,fn(other: int): int,crates/prpl-stdlib/src/catalog.rs#L823,B06,118,0,same,
+core,int.clamp,"fn(lo: int, hi: int): int",crates/prpl-stdlib/src/catalog.rs#L824,B06,119,0,same,
+core,int.to_float,fn(): float,crates/prpl-stdlib/src/catalog.rs#L825,B06,120,0,same,
+core,int.to_text,fn(): text,crates/prpl-stdlib/src/catalog.rs#L826,B06,121,0,same,
+core,float.abs,float,crates/prpl-stdlib/src/catalog.rs#L830,B06,122,0,same,
+core,float.floor,int,crates/prpl-stdlib/src/catalog.rs#L831,B06,123,0,same,
+core,float.ceil,int,crates/prpl-stdlib/src/catalog.rs#L832,B06,124,0,same,
+core,float.round,int,crates/prpl-stdlib/src/catalog.rs#L833,B06,125,0,same,
+core,float.is_finite,bool,crates/prpl-stdlib/src/catalog.rs#L834,B06,126,0,same,
+core,float.is_nan,bool,crates/prpl-stdlib/src/catalog.rs#L835,B06,127,0,same,
+core,float.sqrt,fn(): float,crates/prpl-stdlib/src/catalog.rs#L836,B06,128,0,same,
+core,float.clamp,"fn(lo: float, hi: float): float",crates/prpl-stdlib/src/catalog.rs#L837,B06,129,0,same,
+core,float.to_int,fn(): int,crates/prpl-stdlib/src/catalog.rs#L842,B06,130,0,same,
+core,float.to_text,fn(): text,crates/prpl-stdlib/src/catalog.rs#L843,B06,131,0,same,
+core,bool.to_int,fn(): int,crates/prpl-stdlib/src/catalog.rs#L847,B06,132,0,same,
+core,bool.to_text,fn(): text,crates/prpl-stdlib/src/catalog.rs#L848,B06,133,0,same,
+core,record.keys,text[],crates/prpl-stdlib/src/catalog.rs#L852,B06,134,0,same,
+core,record.values,any[],crates/prpl-stdlib/src/catalog.rs#L853,B06,135,0,same,
+core,record.len,int,crates/prpl-stdlib/src/catalog.rs#L854,B06,136,0,same,
+core,record.entries,"fn(): { key: text, value: any }[]",crates/prpl-stdlib/src/catalog.rs#L855,B06,137,0,same,
+core,record.has,fn(key: text): bool,crates/prpl-stdlib/src/catalog.rs#L860,B06,138,0,same,
+core,record.get,"fn(key: text, default?: any): any",crates/prpl-stdlib/src/catalog.rs#L861,B06,139,0,same,
+core,record.merge,fn(other: record): record,crates/prpl-stdlib/src/catalog.rs#L866,B06,140,0,same,
