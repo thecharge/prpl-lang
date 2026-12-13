@@ -1461,12 +1461,12 @@ def page_shell(
   <header class="top">
     <a class="brand-link" href="{prefix}index.html">PRPL <span class="brand-ver">v{html.escape(prpl_ver)}</span></a>
     <nav>
-      <a href="{prefix}README.html">Quick Start</a>
+      <a href="{prefix}docs.html">Documentation</a>
       <a href="{prefix}language/index.html">Language Book</a>
       <a href="{prefix}guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="{prefix}benchmarks.html">Benchmarks</a>
       <a href="{prefix}guides/language-comparison.html">Comparison</a>
-      <a href="{prefix}internals/index.html">Internals</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="{prefix}ide/index.html">Browser IDE ↗</a>
     </nav>
   </header>
@@ -1478,7 +1478,7 @@ def page_shell(
       {crumbs}
 {body_html}
       {pager_html}
-      <footer class="site-footer">PRPL v{html.escape(prpl_ver)} by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v{html.escape(prpl_ver)} by Radoslav Sandov · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v{html.escape(prpl_ver)}" target="_blank" rel="noopener">Releases</a> · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a> · MIT License</footer>
     </main>
     {toc_html}
   </div>
@@ -1634,9 +1634,9 @@ def build_site(out_dir: Path) -> None:
         <p>Compiled binaries ship as static zero-dependency musl executables. Every code snippet on this portal passes automated tests.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
-          <a class="btn-secondary" href="language/01-hello-and-install.html">Language Book</a>
+          <a class="btn-secondary" href="docs.html">Documentation</a>
           <a class="btn-secondary" href="benchmarks.html">Benchmarks &amp; OTel</a>
-          <a class="btn-secondary" href="guides/language-comparison.html">Comparison</a>
+          <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub Repo ↗</a>
         </div>
       </div>
       <div class="home-lead">
@@ -1716,6 +1716,104 @@ def build_site(out_dir: Path) -> None:
     </div>"""
     (out_dir / "index.html").write_text(
         page_shell("Home", home_body, "", "index.html", "", groups, flat, []),
+        encoding="utf-8",
+    )
+
+    # 1b. Dedicated Documentation Hub (`site/docs.html`)
+    docs_hub_body = """\
+    <span class="eyebrow">Official Documentation · E2E Verified · Simplified Technical English</span>
+    <h1>PRPL Documentation</h1>
+    <p>Every snippet and command in this documentation passes automated end-to-end tests.</p>
+    <p>Source code and release binaries live on <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a>.</p>
+
+    <h2 id="getting-started">1. Getting Started</h2>
+    <div class="cards">
+      <a class="card" href="README.html">
+        <span class="eyebrow">Install</span>
+        <h3>Quick Start &amp; Install</h3>
+        <p>Install the static binary, run your first program, and verify checksums.</p>
+      </a>
+      <a class="card" href="language/index.html">
+        <span class="eyebrow">Book</span>
+        <h3>11-Chapter Language Book</h3>
+        <p>Learn types, slicing, validation, 14 MB caps, streams, units, and Z3 proofs.</p>
+      </a>
+      <a class="card" href="PRPL-Syntax.html">
+        <span class="eyebrow">Grammar</span>
+        <h3>Complete Syntax Reference</h3>
+        <p>Normative language grammar, operators, keywords, patterns, and decorators.</p>
+      </a>
+      <a class="card" href="guides/building-from-source.html">
+        <span class="eyebrow">Build</span>
+        <h3>Build From Source</h3>
+        <p>Toolchain requirements, reproducible musl builds, and local verification gates.</p>
+      </a>
+    </div>
+
+    <h2 id="guides-and-reference">2. CLI, Standard Library &amp; Tooling</h2>
+    <div class="cards">
+      <a class="card" href="guides/cli-reference.html">
+        <span class="eyebrow">CLI</span>
+        <h3>CLI Command Reference</h3>
+        <p>Every subcommand: build, run, test, prove, mutate, sec, fmt, spell, lsp, and dap.</p>
+      </a>
+      <a class="card" href="guides/stdlib-reference.html">
+        <span class="eyebrow">Stdlib</span>
+        <h3>Standard Library Reference</h3>
+        <p>All 22 std/* modules including std/http, std/json, std/log, std/regex, and std/board.</p>
+      </a>
+      <a class="card" href="guides/editors-and-lsp.html">
+        <span class="eyebrow">Editors</span>
+        <h3>VS Code, Neovim, Vim, LSP &amp; DAP</h3>
+        <p>Configure syntax highlighting, language server completions, and F5 DAP debugging.</p>
+      </a>
+      <a class="card" href="guides/packages-and-deps.html">
+        <span class="eyebrow">Packages</span>
+        <h3>Packages, Git Hydration &amp; Releases</h3>
+        <p>Manage pkg.toml manifests, git dependencies, lockfiles, SBOMs, and private mirrors.</p>
+      </a>
+    </div>
+
+    <h2 id="architecture-and-specs">3. Architecture, Patterns &amp; Targets</h2>
+    <div class="cards">
+      <a class="card" href="guides/diagnostics.html">
+        <span class="eyebrow">E001–F009</span>
+        <h3>Diagnostics Catalog</h3>
+        <p>Auto-generated catalog of every error, lint, and runtime fault code.</p>
+      </a>
+      <a class="card" href="guides/config-manifest.html">
+        <span class="eyebrow">Config</span>
+        <h3>Compiler Config Manifest</h3>
+        <p>All compiler limits, spell checks, log levels, and runtime defaults.</p>
+      </a>
+      <a class="card" href="guides/design-patterns.html">
+        <span class="eyebrow">GoF</span>
+        <h3>All 23 Design Patterns</h3>
+        <p>Every classic Gang of Four pattern verified in native C11 and VM.</p>
+      </a>
+      <a class="card" href="guides/targets-and-os.html">
+        <span class="eyebrow">Targets</span>
+        <h3>Cross-OS, GPU, WASM &amp; MCUs</h3>
+        <p>Deploy on Linux, macOS, Windows, BSD, SPIR-V/PTX/WGSL, and bare-metal MCUs.</p>
+      </a>
+      <a class="card" href="guides/language-comparison.html">
+        <span class="eyebrow">Compare</span>
+        <h3>Language Comparison</h3>
+        <p>Side-by-side comparison against Rust, Go, Python, Zig, and C.</p>
+      </a>
+      <a class="card" href="internals/index.html">
+        <span class="eyebrow">Compiler</span>
+        <h3>Compiler Internals</h3>
+        <p>PIR lowering, arena rewind, Z3 refinement proofs, and backend architecture.</p>
+      </a>
+    </div>"""
+    docs_hub_toc = [
+        (2, "1. Getting Started", "getting-started"),
+        (2, "2. CLI, Standard Library & Tooling", "guides-and-reference"),
+        (2, "3. Architecture, Patterns & Targets", "architecture-and-specs"),
+    ]
+    (out_dir / "docs.html").write_text(
+        page_shell("Documentation", docs_hub_body, "", "docs.html", "Documentation", groups, flat, docs_hub_toc),
         encoding="utf-8",
     )
 
