@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPOSE_FILE = ROOT / "cluster" / "compose.yaml"
-PROJECT = "prpl_chaos"
+PROJECT = f"prpl_chaos_{os.getpid()}"
 NETWORK = f"{PROJECT}_prpl_cluster"
 
 
@@ -82,7 +82,7 @@ def run_chaos_suite() -> int:
     for directive in ("node-1:", "node-2:", "node-3:", "read_only: true", "internal: true", "cap_drop: [ALL]"):
         assert directive in compose_txt, f"missing cluster security directive: {directive}"
 
-    prpl_bin = ROOT / "target" / "debug" / "prpl"
+    prpl_bin = Path(os.environ.get("PRPL_BIN", ROOT / "target" / "debug" / "prpl"))
     if not prpl_bin.exists():
         subprocess.run(["cargo", "build", "-q", "-p", "prpl-cli"], cwd=ROOT, check=True)
     os.chmod(prpl_bin, 0o755)

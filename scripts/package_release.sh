@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package complete reproducible MIT v1.0.0-alpha.1 PRPL release bundle:
+# Package complete reproducible MIT v1.0.0-alpha.2 PRPL release bundle:
 #   - prpl-v<VER>-linux-x86_64.tar.gz (dual-build bit-for-bit verified + install.sh + man(1))
 #   - prpl-v<VER>-wasm-bundle.tar.gz (Browser WASM-JIT IDE + Rust WASM LSP)
 #   - prpl-jq-v<VER>-linux-x86_64.tar.gz (100% static musl 1 GB / 14 MB streaming JSON tool)
@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 VERSION="$(awk -F'"' '/^version = / { print $2; exit }' "$ROOT/Cargo.toml")"
-GIT_REV="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+GIT_REV="$(git rev-parse HEAD)"
 export SOURCE_DATE_EPOCH=1704067200
 export TZ=UTC
 
@@ -20,9 +20,14 @@ VERIFY_ONLY=0
 OUT_DIR=""
 if [[ "${1:-}" == "--verify" ]]; then
   VERIFY_ONLY=1
-  OUT_DIR="$(mktemp -d /tmp/prpl_pkg_verify_XXXXXX)"
+  if [[ -n "${2:-}" ]]; then
+    mkdir -p "$2"
+    OUT_DIR="$(cd "$2" && pwd)"
+  else
+    OUT_DIR="$(mktemp -d /tmp/prpl_pkg_verify_XXXXXX)"
+    trap 'rm -rf "$OUT_DIR"' EXIT
+  fi
   chmod 0755 "$OUT_DIR"
-  trap 'rm -rf "$OUT_DIR"' EXIT
 else
   OUT_DIR="${1:-$ROOT/dist}"
   mkdir -p "$OUT_DIR"
@@ -46,10 +51,10 @@ B1_TARGET="$ROOT/target/repro_release_1"
 build_clean_release "$B1_TARGET"
 BIN1="$B1_TARGET/release/prpl"
 mkdir -p "$ROOT/target/release"
-cp "$BIN1" "$ROOT/target/release/prpl"
+cp --remove-destination "$BIN1" "$ROOT/target/release/prpl"
 
-echo "==> Building stripped release binary prpl v${VERSION} (clean build #2)..."
-B2_TARGET="$OUT_DIR/repro_target_2"
+echo "==> Building stripped release binary prpl v${VERSION} (independent build #2)..."
+B2_TARGET="$ROOT/target/repro_release_2"
 build_clean_release "$B2_TARGET"
 BIN2="$B2_TARGET/release/prpl"
 
@@ -60,7 +65,7 @@ echo "    build #1: ${BIN_SIZE_MB} MB sha256=${BIN_SHA1}"
 echo "    build #2: ${BIN_SIZE_MB} MB sha256=${BIN_SHA2}"
 
 if [[ "$BIN_SHA1" != "$BIN_SHA2" ]]; then
-  echo "ERROR: two clean release builds produced different binary hashes ($BIN_SHA1 != $BIN_SHA2)" >&2
+  echo "ERROR: independent release builds produced different binary hashes ($BIN_SHA1 != $BIN_SHA2)" >&2
   exit 1
 fi
 
@@ -73,6 +78,9 @@ pack_cli_archive() {
   local stage="$stage_root/prpl-v${VERSION}"
   mkdir -p "$stage/man"
   cp "$bin_path" "$stage/prpl"
+  "$bin_path" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$stage/prpl-jq"
+  "$bin_path" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$stage/prpl-grep"
+  chmod 0755 "$stage/prpl-jq" "$stage/prpl-grep"
   chmod 0755 "$stage/prpl"
   cp "$OUT_DIR/prpl.1" "$stage/man/prpl.1"
   cp "$ROOT/LICENSE" "$stage/LICENSE"
@@ -90,11 +98,12 @@ pack_cli_archive "$BIN2" "$OUT_DIR/stage2" "$ARCHIVE2"
 
 SHA1="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
 SHA2="$(sha256sum "$ARCHIVE2" | awk '{print $1}')"
-rm -rf "$ARCHIVE2" "$B2_TARGET" "$OUT_DIR/stage1" "$OUT_DIR/stage2"
 if [[ "$SHA1" != "$SHA2" ]]; then
   echo "ERROR: release archive is not bit-for-bit reproducible ($SHA1 != $SHA2)" >&2
   exit 1
 fi
+
+rm -rf "$ARCHIVE2" "$OUT_DIR/stage1" "$OUT_DIR/stage2"
 
 # 2. Package static musl prpl-jq and prpl-grep tools
 echo "==> Building static musl prpl-jq and prpl-grep tools..."
@@ -124,11 +133,8 @@ rm -rf "$TOOLS_STAGE"
 echo "==> Packaging Browser WASM-JIT IDE bundle..."
 WASM_STAGE="$OUT_DIR/wasm_stage/prpl-wasm-v${VERSION}"
 mkdir -p "$WASM_STAGE"
-if [[ -d "$ROOT/site/ide" ]]; then
-  cp -a "$ROOT/site/ide/." "$WASM_STAGE/"
-else
-  cp -a "$ROOT/web/pkg" "$WASM_STAGE/pkg"
-fi
+test -s "$ROOT/site/ide/pkg/prpl_wasm_web_bg.wasm"
+cp -a "$ROOT/site/ide/." "$WASM_STAGE/"
 cp "$ROOT/LICENSE" "$WASM_STAGE/LICENSE"
 WASM_ARCHIVE="prpl-v${VERSION}-wasm-bundle.tar.gz"
 tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
@@ -138,7 +144,6 @@ rm -rf "$OUT_DIR/wasm_stage"
 cp "$ROOT/scripts/install.sh" "$OUT_DIR/install.sh"
 chmod 0755 "$OUT_DIR/install.sh"
 
-(cd "$OUT_DIR" && sha256sum "$ARCHIVE_NAME" "$WASM_ARCHIVE" "$JQ_ARCHIVE" "$GREP_ARCHIVE" install.sh > SHA256SUMS.txt)
 ARCHIVE_SHA="$SHA1"
 WASM_SHA="$(sha256sum "$OUT_DIR/$WASM_ARCHIVE" | awk '{print $1}')"
 JQ_SHA="$(sha256sum "$OUT_DIR/$JQ_ARCHIVE" | awk '{print $1}')"
@@ -204,28 +209,27 @@ EOF
 cat > "$OUT_DIR/RELEASE_NOTES_v${VERSION}.md" <<EOF
 # PRPL v${VERSION} — Alpha Release Notes
 
-PRPL v${VERSION} (created by Radoslav Sandov · https://sndv.xyz) ships under the MIT license.
-PRPL reads like Python, compiles to native C11 and WASM, and runs with zero garbage collection.
+Radoslav Sandov created PRPL (https://sndv.xyz) under the MIT license.
 
-## Release Artifacts
+## Changes
 
-| Artifact | Purpose |
-| --- | --- |
-| \`${ARCHIVE_NAME}\` | Linux x86_64 \`prpl\` CLI, \`man(1)\`, \`install.sh\`, and \`LICENSE\` |
-| \`${WASM_ARCHIVE}\` | Browser WASM-JIT IDE with Rust WASM LSP and Monaco editor |
-| \`${JQ_ARCHIVE}\` | Static musl \`prpl-jq\` (1.00 GiB NDJSON inside 14 MB RAM) |
-| \`${GREP_ARCHIVE}\` | Static musl \`prpl-grep\` (165 KiB SIMD + linear-time Thompson NFA) |
-| \`prpl-v${VERSION}.sbom.cdx.json\` | Full CycloneDX 1.5 SBOM including vendored Z3 |
-| \`prpl-v${VERSION}.slsa.intoto.jsonl\` | Multi-subject SLSA v1.0 provenance attestation |
-| \`SHA256SUMS.txt\` | Verified SHA-256 digests for all artifacts |
+- Package publication stages selected source files and rejects existing versions.
+- A missing required signing key stops publication before any archive appears.
+- The Linux x86_64 archive includes prpl, prpl-grep and prpl-jq.
+- The browser IDE refreshes its sanitizer and removes local build paths from WebAssembly.
+- Release verification checks every archive against the same source revision.
 
-## Highlights in v${VERSION}
+## Verification
 
-- **Zero-GC memory budgets**: Enforce \`mem.limit(14<MB>)\` with scoped arena resets and zero leaks.
-- **5-domain targets**: Cross-compile for Linux, macOS, Windows, FreeBSD, OpenBSD, SPIR-V/PTX/WGSL GPUs, WASM, and RP2040/STM32/ESP32/WCH MCUs.
-- **Built-in quality toolchain**: Run \`prpl check\`, \`fmt\`, \`test\`, \`mutate\`, \`prove\`, \`sec\`, \`spell\`, \`audit\`, and \`profile\`.
-- **Unison-style CAS cache**: Incremental builds complete in ~19 ms from content-addressed caches.
-- **Measured benchmarks**: \`prpl-jq\` streams 1.00 GiB at 1.28 MB RSS; \`prpl-grep\` scans 128 MB at 5.9 GB/s using 0.50 MB RSS.
+Download SHA256SUMS.txt and the listed assets. Run the following command in their directory.
+
+\`\`\`bash
+sha256sum --check SHA256SUMS.txt
+\`\`\`
+
+The release includes a CycloneDX SBOM and unsigned SLSA provenance.
+Checksums detect file changes. They cannot authenticate the publisher.
+This alpha targets experimentation with trusted programs.
 
 ## Quick Install
 
@@ -238,6 +242,8 @@ EOF
 
 rm -f "$OUT_DIR/prpl.1"
 (cd "$OUT_DIR" && sha256sum "$ARCHIVE_NAME" "$WASM_ARCHIVE" "$JQ_ARCHIVE" "$GREP_ARCHIVE" install.sh "prpl-v${VERSION}.sbom.cdx.json" "prpl-v${VERSION}.slsa.intoto.jsonl" "RELEASE_NOTES_v${VERSION}.md" > SHA256SUMS.txt)
+
+python3 "$ROOT/scripts/verify_release_assets.py" "$OUT_DIR" "$VERSION"
 
 if [[ "$VERIFY_ONLY" == "1" ]]; then
   python3 - "$OUT_DIR" "$VERSION" "$ARCHIVE_SHA" <<'PY'
@@ -282,6 +288,8 @@ PY
         PRPL_INSTALL_PREFIX=/tmp/prpl-clean /dist/install.sh --archive /dist/${ARCHIVE_NAME}
         /tmp/prpl-clean/bin/prpl --version | grep -qx \"prpl ${VERSION}\"
         /tmp/prpl-clean/bin/prpl about | grep -q \"Radoslav Sandov\"
+        /tmp/prpl-clean/bin/prpl-jq -V | grep -q \"prpl-jq ${VERSION}\"
+        /tmp/prpl-clean/bin/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
         tar -xzf /dist/${GREP_ARCHIVE} -C /tmp
         /tmp/prpl-grep-v${VERSION}/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
         cat > /tmp/hello.prpl <<'PRPL'
@@ -304,9 +312,15 @@ PRPL
           echo '    Clean-host Docker verified: VM + Native run + Native build + static prpl-grep (zero Rust/Python/Z3)'
         fi
       "
+  else
+    echo "Missing required ubuntu:24.04 clean host image" >&2
+    exit 1
   fi
   echo "Verified reproducible v${VERSION} release bundle (4 archives, CycloneDX 1.5 SBOM, 4-subject SLSA v1.0, offline clean-host Docker)."
 else
   echo "Packaged v${VERSION} release bundle in $OUT_DIR:"
   ls -lh "$OUT_DIR"
 fi
+
+# Retain the independent build until all packaging checks pass.
+rm -rf "$B2_TARGET"

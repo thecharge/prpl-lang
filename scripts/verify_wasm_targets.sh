@@ -7,7 +7,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-PRPL_BIN="$ROOT_DIR/target/debug/prpl"
+PRPL_BIN="${PRPL_BIN:-$ROOT_DIR/target/debug/prpl}"
 if [[ ! -x "$PRPL_BIN" ]]; then
   cargo build -q -p prpl-cli
 fi
@@ -17,8 +17,8 @@ chmod 0755 "$TMP_DIR"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 CASES=(
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/bas_arith.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/bas_strings.prpl"
+  "tests/wasm/bas_arith.prpl"
+  "tests/wasm/bas_strings.prpl"
   "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/ctl_defer.prpl"
   "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/con_cap_cancel.prpl"
   "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/con_sum_determinism.prpl"
@@ -27,8 +27,8 @@ CASES=(
   "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/mem_result_moves.prpl"
   "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/mem_yield_moves.prpl"
   "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/queue_ring.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/board_cap.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/fn_closures.prpl"
+  "tests/wasm/board_cap.prpl"
+  "tests/wasm/fn_closures.prpl"
 )
 
 python3 - "$ROOT_DIR" "$PRPL_BIN" "$TMP_DIR" "${CASES[@]}" <<'PY'
@@ -40,13 +40,17 @@ prpl_bin = sys.argv[2]
 tmp = Path(sys.argv[3])
 cases = sys.argv[4:]
 
+if len(cases) != 12 or len(set(cases)) != 12:
+    raise SystemExit("Expected 12 distinct WASM fixtures")
+for case in cases:
+    if not (root / case).is_file():
+        raise SystemExit(f"Missing WASM fixture: {case}")
+
 manifest = []
 wasi_passed = 0
 
 for idx, rel in enumerate(cases):
     src = root / rel
-    if not src.exists():
-        continue
     name = src.stem
     level = "2"
     for line in src.read_text(encoding="utf-8").splitlines():
@@ -59,6 +63,9 @@ for idx, rel in enumerate(cases):
         capture_output=True, text=True, check=False
     )
 
+    if rel.startswith("tests/wasm/"):
+        expected = [line.removeprefix("// expect: ") for line in src.read_text().splitlines() if line.startswith("// expect: ")]
+        assert expected and vm.returncode == 0 and vm.stdout.splitlines() == expected, (rel, vm)
     wasi_out = tmp / f"{idx}_{name}.wasi.wasm"
     subprocess.run(
         [prpl_bin, "build", "--level", level, str(src), "--target", "wasm32-wasip2", "-o", str(wasi_out)],

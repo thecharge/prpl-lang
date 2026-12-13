@@ -13,6 +13,7 @@ use prpl_test::{TestRunConfig, run_test_source};
 use semver::Version;
 use std::fmt::Write as _;
 use std::fs;
+use std::io;
 use std::path::Path;
 
 pub(crate) fn cmd_lsp() -> u8 {
@@ -298,28 +299,19 @@ pub(crate) fn cmd_publish(args: &[String]) -> u8 {
         return code;
     }
 
-    let (loaded, load_diags) = load_package(dir, &pkg.name, true);
-    if !load_diags.is_empty() {
-        print_diags(&load_diags, false);
-        return 3;
-    }
-    if let Err(code) = run_supported_backend_tests(dir, &manifest, &loaded) {
-        return code;
-    }
-
-    let surface = extract_api_surface(&loaded, &manifest);
-    let reg_pkg_dir = Path::new(registry_dir).join(&pkg.name);
-    if let Err(code) = check_registry_semver(&reg_pkg_dir, &pkg.version, &surface) {
-        return code;
-    }
-    write_published_artifacts(
+    match stage_publication(
         dir,
         &manifest,
         pkg,
-        &reg_pkg_dir,
-        &surface,
+        &Path::new(registry_dir).join(&pkg.name),
         require_signature,
-    )
+    ) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("E050: publish blocked: {e}");
+            3
+        }
+    }
 }
 
 fn is_safe_pkg_name(name: &str) -> bool {
@@ -483,57 +475,187 @@ fn hmac_sha256_hex(key: &[u8], msg: &[u8]) -> String {
     out
 }
 
-fn write_published_artifacts(
+// The loader accepts root-level sources. Never pass the working tree to tar.
+fn stage_sources(dir: &Path, pkg: &PackageMeta, dest: &Path) -> io::Result<Vec<String>> {
+    let mut names = std::collections::BTreeSet::new();
+    if let Some(include) = &pkg.include {
+        names.extend(include.iter().cloned());
+    } else {
+        for entry in fs::read_dir(dir)? {
+            let name = entry?
+                .file_name()
+                .into_string()
+                .map_err(|_| io::Error::other("non-UTF8 filename"))?;
+            if matches!(
+                Path::new(&name).extension().and_then(|s| s.to_str()),
+                Some("prpl")
+            ) || matches!(name.as_str(), "LICENSE" | "README.md" | "prpl.lock")
+            {
+                names.insert(name);
+            }
+        }
+    }
+    names.extend(pkg.license_file.iter().chain(&pkg.readme).cloned());
+    for name in &pkg.exclude {
+        names.remove(name);
+    }
+    names.insert("pkg.toml".into());
+    let in_worktree = std::process::Command::new("git")
+        .current_dir(dir)
+        .args(["rev-parse", "--show-toplevel"])
+        .env_remove("PRPL_SIGNING_KEY")
+        .output()?
+        .status
+        .success();
+    let mut files = Vec::new();
+    for name in names {
+        copy_publish_file(dir, dest, &name, in_worktree)?;
+        files.push(format!("./{name}"));
+    }
+    Ok(files)
+}
+
+fn copy_publish_file(dir: &Path, dest: &Path, name: &str, in_worktree: bool) -> io::Result<()> {
+    let path = dir.join(name);
+    let allowed = matches!(name, "pkg.toml" | "prpl.lock" | "LICENSE")
+        || matches!(
+            path.extension().and_then(|s| s.to_str()),
+            Some("prpl" | "md" | "txt" | "csv" | "json")
+        );
+    if !allowed
+        || name.starts_with(['.', '-'])
+        || name.contains(['/', '\\'])
+        || !path.symlink_metadata()?.is_file()
+    {
+        return Err(io::Error::other(format!("unsafe package file: {name}")));
+    }
+    if in_worktree {
+        let status = std::process::Command::new("git")
+            .current_dir(dir)
+            .args(["check-ignore", "--no-index", "-q", "--", name])
+            .env_remove("PRPL_SIGNING_KEY")
+            .output()?
+            .status;
+        match status.code() {
+            Some(1) => (),
+            Some(0) => return Err(io::Error::other(format!("ignored package file: {name}"))),
+            _ => return Err(io::Error::other("cannot check ignored files")),
+        }
+    }
+    let contents = fs::read_to_string(path)?;
+    if contents.contains('\0') {
+        return Err(io::Error::other("binary package file"));
+    }
+    fs::write(dest.join(name), contents)
+}
+
+fn stage_publication(
     dir: &Path,
     manifest: &Manifest,
     pkg: &PackageMeta,
     reg_pkg_dir: &Path,
-    surface: &ApiSurface,
     require_signature: bool,
-) -> u8 {
-    let release_dir = reg_pkg_dir.join(&pkg.version);
-    if let Err(e) = fs::create_dir_all(&release_dir) {
-        eprintln!("Failed to create registry dir: {e}");
-        return 4;
-    }
-    let tree_sha = match hash_tree_sha256(dir) {
-        Ok(h) => h,
-        Err(d) => {
-            print_diags(&[*d], false);
-            return 3;
-        }
-    };
-    let subjects = crate::commands_audit::collect_transitive_license_subjects(dir, manifest);
-    let sbom = render_cyclonedx_sbom(&pkg.name, &pkg.version, &subjects, &[]);
-    let archive_path = release_dir.join("artifact.tar.gz");
-    let _ = std::process::Command::new("tar")
-        .args([
-            "--exclude=.git",
-            "--exclude=target",
-            "--exclude=.prpl-cache",
-            "-czf",
-            archive_path.to_str().unwrap_or(""),
-            "-C",
-            dir.to_str().unwrap_or("."),
-            ".",
-        ])
-        .output();
-    let surface_json = serde_json::to_string_pretty(surface).unwrap_or_else(|_| "{}".to_owned());
-    let api_sha = surface.api_sha256();
-    let sbom_sha = sha256_hex(sbom.as_bytes());
-    let canonical_payload = format!(
-        "prpl-release-v1\nname={}\nversion={}\ntree_sha256={tree_sha}\napi_sha256={api_sha}\nsbom_sha256={sbom_sha}\n",
-        pkg.name, pkg.version
-    );
-    let payload_sha256 = sha256_hex(canonical_payload.as_bytes());
+) -> io::Result<()> {
     let signing_key = std::env::var("PRPL_SIGNING_KEY")
         .ok()
         .filter(|k| !k.is_empty());
     if require_signature && signing_key.is_none() {
-        eprintln!("E050: --require-signature set but PRPL_SIGNING_KEY is not configured");
-        return 3;
+        return Err(io::Error::other(
+            "--require-signature needs PRPL_SIGNING_KEY",
+        ));
     }
-    let (algorithm, signature_hex) = match signing_key {
+    Version::parse(&pkg.version).map_err(io::Error::other)?;
+    let final_dir = reg_pkg_dir.join(&pkg.version);
+    if final_dir.try_exists()? {
+        return Err(io::Error::other("version already published"));
+    }
+    let source = tempfile::tempdir()?;
+    let files = stage_sources(dir, pkg, source.path())?;
+    let loaded = verify_staged_package(source.path(), manifest, pkg)?;
+    let surface = extract_api_surface(&loaded, manifest);
+    check_registry_semver(reg_pkg_dir, &pkg.version, &surface)
+        .map_err(|_| io::Error::other("invalid version bump"))?;
+    fs::create_dir_all(reg_pkg_dir)?;
+    // A competing successful rename installs a nonempty directory, which rename cannot replace.
+    let pending = tempfile::tempdir_in(reg_pkg_dir)?;
+    write_published_artifacts(
+        dir,
+        manifest,
+        pkg,
+        pending.path(),
+        &surface,
+        (source.path(), &files),
+        signing_key,
+    )?;
+    fs::rename(pending.path(), &final_dir)?;
+    println!(
+        "Published {}@{} to {}",
+        pkg.name,
+        pkg.version,
+        final_dir.display()
+    );
+    Ok(())
+}
+
+fn verify_staged_package(
+    source: &Path,
+    manifest: &Manifest,
+    pkg: &PackageMeta,
+) -> io::Result<prpl_pkg::LoadedPackage> {
+    let before = hash_tree_sha256(source).map_err(|_| io::Error::other("tree hash failed"))?;
+    let (loaded, diagnostics) = load_package(source, &pkg.name, true);
+    if !diagnostics.is_empty() {
+        print_diags(&diagnostics, false);
+        return Err(io::Error::other("invalid staged sources"));
+    }
+    if loaded.files.is_empty() {
+        return Err(io::Error::other("no production sources selected"));
+    }
+    run_supported_backend_tests(source, manifest, &loaded)
+        .map_err(|_| io::Error::other("package tests failed"))?;
+    let after = hash_tree_sha256(source).map_err(|_| io::Error::other("tree hash failed"))?;
+    if before != after {
+        return Err(io::Error::other("package tests changed staged files"));
+    }
+    Ok(loaded)
+}
+
+fn write_published_artifacts(
+    dir: &Path,
+    manifest: &Manifest,
+    pkg: &PackageMeta,
+    release_dir: &Path,
+    surface: &ApiSurface,
+    (source, files): (&Path, &[String]),
+    signing_key: Option<String>,
+) -> io::Result<()> {
+    let tree_sha = hash_tree_sha256(source).map_err(|_| io::Error::other("tree hash failed"))?;
+    let subjects = crate::commands_audit::collect_transitive_license_subjects(dir, manifest);
+    let sbom = render_cyclonedx_sbom(&pkg.name, &pkg.version, &subjects, &[]);
+    let archive_path = release_dir.join("artifact.tar.gz");
+    let status = std::process::Command::new("tar")
+        .env_remove("TAR_OPTIONS")
+        .env_remove("PRPL_SIGNING_KEY")
+        .arg("-czf")
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(source)
+        .arg("--")
+        .args(files)
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other("archiving failed"));
+    }
+    let archive_sha = sha256_hex(&fs::read(&archive_path)?);
+    let surface_json = serde_json::to_string_pretty(surface)?;
+    let api_sha = surface.api_sha256();
+    let sbom_sha = sha256_hex(sbom.as_bytes());
+    let canonical_payload = format!(
+        "prpl-release-v2\narchive_sha256={archive_sha}\nname={}\nversion={}\ntree_sha256={tree_sha}\napi_sha256={api_sha}\nsbom_sha256={sbom_sha}\n",
+        pkg.name, pkg.version
+    );
+    let payload_sha256 = sha256_hex(canonical_payload.as_bytes());
+    let (algorithm, signature_hex) = match &signing_key {
         Some(key) => (
             "hmac-sha256",
             hmac_sha256_hex(key.as_bytes(), canonical_payload.as_bytes()),
@@ -543,6 +665,7 @@ fn write_published_artifacts(
     let sig_json = serde_json::json!({
         "name": pkg.name,
         "version": pkg.version,
+        "archive_sha256": archive_sha,
         "tree_sha256": tree_sha,
         "api_sha256": api_sha,
         "sbom_sha256": sbom_sha,
@@ -551,25 +674,30 @@ fn write_published_artifacts(
         "signature": signature_hex,
         "signed_by": pkg.owner.as_deref().unwrap_or("local-publisher"),
     });
-    if fs::write(release_dir.join("surface.json"), surface_json).is_err()
-        || fs::write(release_dir.join("sbom.cdx.json"), sbom).is_err()
-        || fs::write(
-            release_dir.join("signature.json"),
-            serde_json::to_string_pretty(&sig_json).unwrap_or_default(),
-        )
-        .is_err()
-    {
-        eprintln!("Failed to write published artifacts");
-        return 4;
+    fs::write(release_dir.join("surface.json"), &surface_json)?;
+    fs::write(release_dir.join("sbom.cdx.json"), &sbom)?;
+    let sig = release_dir.join("signature.json");
+    fs::write(&sig, serde_json::to_vec_pretty(&sig_json)?)?;
+    let stored: serde_json::Value = serde_json::from_slice(&fs::read(sig)?)?;
+    let expected = signing_key.map_or(payload_sha256, |key| {
+        hmac_sha256_hex(key.as_bytes(), canonical_payload.as_bytes())
+    });
+    if stored != sig_json {
+        return Err(io::Error::other("published metadata changed"));
     }
-    println!(
-        "Published {}@{} to {} (tree_sha256={}, alg={algorithm}, sbom=sbom.cdx.json)",
-        pkg.name,
-        pkg.version,
-        release_dir.display(),
-        &tree_sha[..12]
-    );
-    0
+    if stored["signature"] != expected {
+        return Err(io::Error::other("signature mismatch"));
+    }
+    if sha256_hex(&fs::read(archive_path)?) != archive_sha {
+        return Err(io::Error::other("archive digest mismatch"));
+    }
+    if fs::read_to_string(release_dir.join("surface.json"))? != surface_json {
+        return Err(io::Error::other("API surface mismatch"));
+    }
+    if fs::read_to_string(release_dir.join("sbom.cdx.json"))? != sbom {
+        return Err(io::Error::other("SBOM mismatch"));
+    }
+    Ok(())
 }
 
 fn check_registry_semver(

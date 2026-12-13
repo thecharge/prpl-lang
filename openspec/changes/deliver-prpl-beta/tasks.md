@@ -218,10 +218,13 @@
   - **Fix:** Include `[[package.authors]]` in generated `pkg.toml`, export `greet` from `main.prpl`, and import & test `greet` from `main_test.prpl` with zero duplicated definitions.
   - **Verify:** Outside the repo checkout, `prpl init hello && cd hello && prpl check && prpl test --coverage && prpl mutate && prpl publish` succeeds with `> 0` production coverage; breaking `greet` in `main.prpl` fails `main_test.prpl`.
 
-- [ ] 3.10 **Make `prpl publish` atomic, immutable, and manifest-filtered** (*Gap 33*; `B12g`, `B12h`)
+- [x] 3.10 **Make `prpl publish` atomic, immutable, and manifest-filtered** (*Gap 33*; `B12g`, `B12h`)
   - **Problem:** `journeys.csv#L15-L25`: failed `--require-signature` leaves `artifact.tar.gz` behind; re-publishing changed code under `0.1.0` silently overwrites the existing archive; tarballs leak stray local binary `./hello` and `./.gitignore`.
   - **Fix:** Build archives inside a temp directory using strict manifest allowlist/exclude rules (excluding compiled binaries and `.gitignore`), verify signatures **before** atomic rename into the registry path, and reject republishing modified content under an already-published version.
   - **Verify:** Failed `--require-signature` leaves zero `artifact.tar.gz` files; re-publishing modified `0.1.0` exits non-zero keeping original archive SHA-256 unchanged; valid tarball listing contains zero binaries or `.gitignore`; bumping to `0.1.1` succeeds.
+  - **Alpha.2 evidence** — Both Linux builds produced CLI SHA-256 `3eb3cffb9048783439f735f0b36cf73113a0f6f793f0399be0940cbcf523a4bc`.
+    `PRPL_BIN=target/repro_release_1/release/prpl python3 tests/security/test_publish.py` passed, including interrupted writes and concurrent publication.
+    The release gate repeats this check with the extracted executable. This task covers the local file registry only.
 
 - [ ] 3.11 **Make `prpl spell --fix` collision-safe across lexical and module scopes** (*Gap 34*; `B11e`)
   - **Problem:** `quality.csv#L12-L16`: `prpl spell --fix` renames `let inpt = 2` to `let input = 2` next to `let input = 1`, still passing `prpl check` and silently changing program output from `3` to `4`.

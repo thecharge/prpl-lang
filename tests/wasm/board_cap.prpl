@@ -1,0 +1,8 @@
+// level: 2
+use "std/board"
+let b: Board<int> = board.open("last")
+for i in 0..5 cap 3 {
+    board.put(b, "winner", i)
+}
+print(board.get(b, "winner"))
+// expect: 4

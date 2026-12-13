@@ -1,0 +1,6 @@
+// level: 2
+let offset = 2
+let values = [10, 20, 30]
+let total = values |> map(x => x + offset) |> sum()
+print(total)
+// expect: 66

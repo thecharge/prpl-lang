@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO="${PRPL_REPO:-thecharge/prpl-lang}"
-VERSION="${PRPL_VERSION:-v1.0.0-alpha.1}"
+VERSION="${PRPL_VERSION:-v1.0.0-alpha.2}"
 PREFIX="${PRPL_INSTALL_PREFIX:-$HOME/.local}"
 ARCHIVE=""
 CHECKSUMS=""
@@ -67,7 +67,7 @@ while [[ $# -gt 0 ]]; do
     --archive) [[ $# -ge 2 ]] || { echo "ERROR: --archive requires a value" >&2; exit 2; }; ARCHIVE="$2"; shift 2 ;;
     --checksums) [[ $# -ge 2 ]] || { echo "ERROR: --checksums requires a value" >&2; exit 2; }; CHECKSUMS="$2"; shift 2 ;;
     --help|-h)
-      echo "Usage: install.sh [--version v1.0.0-alpha.1] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
+      echo "Usage: install.sh [--version v1.0.0-alpha.2] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
       exit 0
       ;;
     *)
@@ -122,6 +122,11 @@ fi
 mkdir -p "$PREFIX/bin" "$PREFIX/share/man/man1"
 cp "$TOP_DIR/prpl" "$PREFIX/bin/prpl"
 chmod 0755 "$PREFIX/bin/prpl"
+for tool in prpl-grep prpl-jq; do
+  if [[ -f "$TOP_DIR/$tool" ]]; then
+    install -m 0755 "$TOP_DIR/$tool" "$PREFIX/bin/$tool"
+  fi
+done
 if [[ -f "$TOP_DIR/man/prpl.1" ]]; then
   cp "$TOP_DIR/man/prpl.1" "$PREFIX/share/man/man1/prpl.1"
 fi

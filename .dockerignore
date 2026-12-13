@@ -11,3 +11,27 @@ web/node_modules/
 *.profdata
 .prpl-tmp/
 site/.preview/
+
+# Local credentials and agent state never belong in the builder.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.secret
+**/id_rsa*
+**/id_ed25519*
+**/.ssh
+**/.aws
+**/.netrc
+**/.npmrc
+**/.git-credentials
+**/.agent
+**/.agents
+**/.claude
+**/.codex
+**/credentials.toml
+**/node_modules
+dist/

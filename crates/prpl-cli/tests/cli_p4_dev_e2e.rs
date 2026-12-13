@@ -304,3 +304,157 @@ fn task_17_4_prpl_init_and_diagnostic_prose() {
         "got: {oob_err}"
     );
 }
+
+fn publish_command(pkg: &std::path::Path, registry: &std::path::Path) -> Command {
+    let mut cmd = Command::new(prpl_bin());
+    cmd.arg("publish")
+        .arg(pkg)
+        .arg("--registry")
+        .arg(registry)
+        .args(["--branch", "main"])
+        .env_remove("PRPL_SIGNING_KEY");
+    cmd
+}
+
+#[test]
+fn cli_publish_filters_files_and_installs_only_complete_versions() {
+    use sha2::{Digest, Sha256};
+    let tmp = tempdir().unwrap();
+    let pkg = tmp.path().join("demo_pkg");
+    let reg = tmp.path().join("registry");
+    let manifest = create_demo_package(&pkg).replace("1.0.0", "0.1.0");
+    fs::write(pkg.join("pkg.toml"), &manifest).unwrap();
+    for file in [
+        "hello",
+        ".gitignore",
+        ".env",
+        "private.key",
+        "notes.txt",
+        "LICENSE",
+    ] {
+        fs::write(pkg.join(file), "fixture").unwrap();
+    }
+    let mut publish = publish_command(&pkg, &reg);
+    publish.arg("--require-signature");
+    assert!(!publish.output().unwrap().status.success());
+    assert!(!reg.exists());
+    publish.env("PRPL_SIGNING_KEY", "local-test-only");
+    let output = publish.output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let version = reg.join("demo_pkg/0.1.0");
+    let archive = version.join("artifact.tar.gz");
+    let original = fs::read(&archive).unwrap();
+    let signature: serde_json::Value =
+        serde_json::from_slice(&fs::read(version.join("signature.json")).unwrap()).unwrap();
+    assert_eq!(signature["algorithm"], "hmac-sha256");
+    assert_eq!(
+        signature["archive_sha256"],
+        format!("{:x}", Sha256::digest(&original))
+    );
+    let files = archive_files(&archive);
+    assert_eq!(
+        files,
+        ["./LICENSE", "./lib.prpl", "./lib_test.prpl", "./pkg.toml"]
+    );
+    let src = pkg.join("lib.prpl");
+    fs::write(
+        &src,
+        fs::read_to_string(&src).unwrap().replace("* 2", "* 3"),
+    )
+    .unwrap();
+    assert!(!publish.output().unwrap().status.success());
+    assert_eq!(fs::read(archive).unwrap(), original);
+    let next = manifest.replace("0.1.0", "0.1.1").replace(
+        "[memory]",
+        "include = [\"lib.prpl\", \"notes.txt\", \"LICENSE\"]\nexclude = [\"LICENSE\"]\n[memory]",
+    );
+    fs::write(pkg.join("pkg.toml"), next).unwrap();
+    assert!(publish.output().unwrap().status.success());
+    let selected = archive_files(&reg.join("demo_pkg/0.1.1/artifact.tar.gz"));
+    assert_eq!(selected, ["./lib.prpl", "./notes.txt", "./pkg.toml"]);
+}
+
+fn archive_files(archive: &std::path::Path) -> Vec<String> {
+    let listing = Command::new("tar")
+        .arg("-tzf")
+        .arg(archive)
+        .output()
+        .unwrap();
+    assert!(listing.status.success());
+    let mut files: Vec<_> = String::from_utf8(listing.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn cli_publish_rejects_unsafe_selections_and_archiver_failure() {
+    let tmp = tempdir().unwrap();
+    let pkg = tmp.path().join("demo_pkg");
+    let reg = tmp.path().join("registry");
+    let manifest = create_demo_package(&pkg);
+    fs::write(tmp.path().join("outside.txt"), "fixture").unwrap();
+    fs::write(pkg.join("binary.txt"), [0, 1, 2]).unwrap();
+    fs::write(pkg.join("secret.key"), "fixture").unwrap();
+    fs::write(pkg.join(".hidden.md"), "fixture").unwrap();
+    fs::create_dir(pkg.join("nested")).unwrap();
+    fs::write(pkg.join("nested/extra.txt"), "fixture").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("../outside.txt", pkg.join("link.txt")).unwrap();
+    for file in [
+        "binary.txt",
+        "secret.key",
+        ".hidden.md",
+        "nested/extra.txt",
+        "../outside.txt",
+        "link.txt",
+    ] {
+        let selection = format!("include = [\"lib.prpl\", \"{file}\"]\n[memory]");
+        fs::write(
+            pkg.join("pkg.toml"),
+            manifest.replace("[memory]", &selection),
+        )
+        .unwrap();
+        let out = publish_command(&pkg, &reg).output().unwrap();
+        assert!(!out.status.success(), "{file}");
+        assert!(!reg.join("demo_pkg/1.0.0").exists());
+    }
+    fs::write(pkg.join("pkg.toml"), manifest).unwrap();
+    let out = publish_command(&pkg, &reg)
+        .env("PATH", tmp.path())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(!reg.join("demo_pkg/1.0.0").exists());
+    assert!(
+        Command::new("git")
+            .args(["init", "-q"])
+            .arg(&pkg)
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::write(pkg.join(".gitignore"), "lib.prpl\n").unwrap();
+    let ignored = publish_command(&pkg, &reg)
+        .arg("--allow-dirty")
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&ignored.stderr).contains("ignored package file"));
+    fs::write(pkg.join(".gitignore"), "private.key\n").unwrap();
+    let clean = publish_command(&pkg, &reg)
+        .arg("--allow-dirty")
+        .output()
+        .unwrap();
+    assert!(
+        clean.status.success(),
+        "{}",
+        String::from_utf8_lossy(&clean.stderr)
+    );
+}

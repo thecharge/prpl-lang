@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from site_sources import public_file
+
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 
@@ -26,7 +28,7 @@ def collect_pattern_group(pat_root: Path, prefixes: list[str]) -> dict[str, str]
         if any(d.name.startswith(pref) for pref in prefixes):
             for fname in ("main.prpl", "pkg.toml"):
                 fp = d / fname
-                if fp.is_file():
+                if public_file(fp):
                     files[f"{d.name}/{fname}"] = fp.read_text(encoding="utf-8")
     return files
 
@@ -36,7 +38,7 @@ def collect_dir_files(base: Path) -> dict[str, str]:
     if not base.is_dir():
         return files
     for fp in sorted(base.rglob("*")):
-        if fp.is_file() and fp.suffix in {".prpl", ".toml", ".md", ".csv", ".ndjson", ".log"}:
+        if public_file(fp) and fp.suffix in {".prpl", ".toml", ".md", ".csv", ".ndjson", ".log"}:
             rel = fp.relative_to(base).as_posix()
             files[rel] = fp.read_text(encoding="utf-8")
     return files
@@ -65,7 +67,7 @@ def main() -> None:
             "default_level": 2,
             "files": {
                 "00_hello.prpl": (
-                    "// Welcome to PRPL v1.0.0-alpha.1! Press Run (Ctrl+Enter) to execute.\n"
+                    "// Welcome to PRPL v1.0.0-alpha.2! Press Run (Ctrl+Enter) to execute.\n"
                     "fn greet(name: text): text {\n"
                     "    return \"Hello, {name}!\"\n"
                     "}\n"
@@ -490,7 +492,8 @@ def main() -> None:
     internals_dir = docs_dir / "internals"
     if internals_dir.is_dir():
         for p in sorted(internals_dir.glob("[0-9]*.md")):
-            internals_parts.append(p.read_text(encoding="utf-8"))
+            if public_file(p):
+                internals_parts.append(p.read_text(encoding="utf-8"))
     internals_md = "\n\n---\n\n".join(internals_parts) or "# PRPL Compiler Internals\n"
 
     book_md = read_opt(docs_dir / "language" / "book.md")

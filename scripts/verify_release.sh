@@ -7,22 +7,31 @@ export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+VERSION="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
+WORK="$(mktemp -d)"
+OUT_DIR="${1:-$WORK/dist}"
+
 cleanup() {
+    rm -rf "$WORK"
     "$ROOT/scripts/clean.sh" --transient >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
 echo "=========================================="
-echo " PRPL v1.0.0-alpha.1 Release & Pages Gate"
+echo " PRPL v1.0.0-alpha.2 Release & Pages Gate"
 echo "=========================================="
 
 echo "[1/12] Deep Assurance Gate (clean, fmt, clippy, deny, nextest, hooks, traceability, SMT, Alive2, Quint, Vale)"
 "$ROOT/scripts/verify_deep.sh"
 
 echo "[2/12] E2E Documentation & Books Drift Gate + Automated Doc Standards (STE/Mermaid/Links)"
-cargo build -q -p prpl-cli
-"$ROOT/target/debug/prpl" doc --readme --check "$ROOT/docs/readme_doc_test.prpl"
-"$ROOT/target/debug/prpl" doc --check "$ROOT/docs/books_doc_test.prpl"
+"$ROOT/scripts/package_release.sh" --verify "$OUT_DIR"
+tar -xzf "$OUT_DIR/prpl-v${VERSION}-linux-x86_64.tar.gz" -C "$WORK" "prpl-v${VERSION}/prpl"
+export PRPL_BIN="$WORK/prpl-v${VERSION}/prpl"
+cmp "$PRPL_BIN" "$ROOT/target/release/prpl"
+sha256sum "$PRPL_BIN"
+"$PRPL_BIN" doc --readme --check docs/readme_doc_test.prpl
+"$PRPL_BIN" doc --check docs/books_doc_test.prpl
 python3 "$ROOT/scripts/check_docs_standards.py"
 python3 "$ROOT/scripts/check_prose.py" \
     README.md docs/PRPL-Syntax.md docs/guides/*.md docs/language/*.md docs/internals/*.md \
@@ -32,7 +41,11 @@ echo "[3/12] 20 Standalone Capability Examples Gate"
 "$ROOT/scripts/verify_examples.sh"
 
 echo "[4/12] Automated STRIDE Security Regression Suite (16 vectors)"
-PRPL_BIN="$ROOT/target/debug/prpl" python3 "$ROOT/tests/security/run_stride_suite.py"
+python3 "$ROOT/tests/security/run_stride_suite.py"
+python3 "$ROOT/tests/security/test_ide_hardening.py"
+python3 "$ROOT/tests/security/test_publish.py"
+python3 "$ROOT/tests/security/test_site_inputs.py"
+"$ROOT/scripts/verify_wasm_targets.sh"
 
 echo "[5/12] 1.00 GiB <= 14 MB Streaming Benchmark & Unified OTel Artifact Verification"
 python3 - <<'PY'
@@ -88,7 +101,7 @@ rm -f "$TMP_CLUSTER_BIN"
 echo "[10/12] 3-Node Cluster Chaos E2E Gate"
 python3 "$ROOT/cluster/chaos_test.py"
 
-echo "[11/12] MIT v1.0 Multi-Platform Packaging, SHA-256, CycloneDX SBOM & SLSA L3 Gate"
+echo "[11/12] Release archives, SHA-256, CycloneDX SBOM and unsigned SLSA provenance"
 for pkg_manifest in \
     packaging/homebrew/prpl.rb \
     packaging/apt/control \
@@ -96,11 +109,13 @@ for pkg_manifest in \
     packaging/Dockerfile.toolchain; do
     test -f "$ROOT/$pkg_manifest"
 done
-"$ROOT/scripts/package_release.sh" --verify
+python3 scripts/verify_release_assets.py "$OUT_DIR" "$VERSION"
+python3 tests/security/test_release_assets.py "$OUT_DIR" "$VERSION"
+cmp "$PRPL_BIN" "$ROOT/target/release/prpl"
 
 echo "[12/12] Final Workspace Cleanliness Check"
 "$ROOT/scripts/clean.sh" --verify
 
 echo "=========================================="
-echo " ALL 12 PRPL v1.0.0-alpha.1 GATES PASSED!"
+echo " ALL 12 PRPL v1.0.0-alpha.2 GATES PASSED!"
 echo "=========================================="

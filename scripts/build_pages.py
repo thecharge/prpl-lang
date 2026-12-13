@@ -31,6 +31,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from site_sources import public_file
+
 ROOT = Path(__file__).resolve().parent.parent
 
 PRPL_KEYWORDS = {
@@ -1317,6 +1319,8 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
 
     lang_items: list[tuple[str, str]] = [("Language Book Index", "language/index.html")]
     for md in sorted(lang_dir.glob("*.md")):
+        if not public_file(md):
+            continue
         if md.stem in ("index", "book"):
             continue
         lang_items.append((extract_md_title(md), f"language/{md.stem}.html"))
@@ -1332,11 +1336,15 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
 
     guide_items: list[tuple[str, str]] = []
     for md in sorted(guides_dir.glob("*.md")):
+        if not public_file(md):
+            continue
         label = guide_nav_titles.get(md.stem, extract_md_title(md))
         guide_items.append((label, f"guides/{md.stem}.html"))
 
     int_items: list[tuple[str, str]] = [("Internals Index", "internals/index.html")]
     for md in sorted(int_dir.glob("*.md")):
+        if not public_file(md):
+            continue
         if md.stem == "index":
             continue
         int_items.append((extract_md_title(md), f"internals/{md.stem}.html"))
@@ -1443,7 +1451,7 @@ def page_shell(
     script_block = "\n  ".join(scripts)
 
     ver_m = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M)
-    prpl_ver = ver_m.group(1) if ver_m else "1.0.0-alpha.1"
+    prpl_ver = ver_m.group(1) if ver_m else "1.0.0-alpha.2"
 
     canonical_url = f"https://prpl.sndv.xyz/{current_rel}"
     return f"""<!DOCTYPE html>
@@ -1716,7 +1724,7 @@ def build_site(out_dir: Path) -> None:
     home_body = """\
     <section class="home-intro">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v1.0.0-alpha.1 · MIT License</span>
+        <span class="eyebrow">PRPL v1.0.0-alpha.2 · MIT License</span>
         <h1>Readable Like Python. Fast Like C. Zero GC.</h1>
         <p>PRPL is a compiled, zero-GC systems language. The compiler verifies types, physical units, memory caps, and secrets before execution.</p>
         <p>Compiled binaries ship as static zero-dependency musl executables. Every code snippet on this portal passes automated tests.</p>
@@ -1965,6 +1973,8 @@ def build_site(out_dir: Path) -> None:
         dst_dir = out_dir / section_name
         dst_dir.mkdir(parents=True, exist_ok=True)
         for md_file in sorted(src_dir.glob("*.md")):
+            if not public_file(md_file):
+                continue
             is_book = section_name == "language" and md_file.stem == "book"
             body, toc = md_to_html(
                 md_file.read_text(encoding="utf-8"),
@@ -1981,7 +1991,7 @@ def build_site(out_dir: Path) -> None:
 
     # Copy examples/*.prpl & subdirs referenced by guides/README so internal links stay valid
     for ex_file in sorted((ROOT / "examples").rglob("*")):
-        if ex_file.is_file() and ex_file.suffix != ".md":
+        if public_file(ex_file) and ex_file.suffix != ".md":
             rel = ex_file.relative_to(ROOT / "examples")
             dst = out_dir / "examples" / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -2029,12 +2039,15 @@ def build_site(out_dir: Path) -> None:
         "runtime-config.json",
     ):
         src_f = ROOT / "web" / fname
-        if src_f.is_file():
+        if public_file(src_f):
             shutil.copy2(src_f, ide_dst / fname)
     for dname in ("pkg", "vendor"):
         src_d = ROOT / "web" / dname
-        if src_d.is_dir():
-            shutil.copytree(src_d, ide_dst / dname, dirs_exist_ok=True)
+        for path in sorted(src_d.rglob("*")):
+            if public_file(path):
+                dst = ide_dst / dname / path.relative_to(src_d)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, dst)
 
     # 7. Custom domain & static-host config for https://prpl.sndv.xyz
     #    (supports both Cloudflare Pages via _headers and GitHub Pages via CNAME)

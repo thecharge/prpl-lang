@@ -8,6 +8,9 @@ export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
+# Keep passing inline snapshots from appending run IDs to tracked pending files.
+export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
+
 DRY_RUN=0
 PAGES_ONLY=0
 REBUILD_WASM=0
@@ -27,7 +30,7 @@ Options:
   --dry-run        Run all gates, site checks, and release packaging without pushing or uploading
   --pages-only     Verify, push origin/main, and publish gh-pages (skip GitHub Release packaging/upload)
   --rebuild-wasm   Rebuild Browser WASM bundle (./scripts/build_web_wasm.sh) before checks
-  --tag <vX.Y.Z>   Override release tag (defaults to v<version> from Cargo.toml)
+  --tag <vX.Y.Z>   Confirm release tag (must match v<version> from Cargo.toml)
   --attach <file>  Attach an extra file to the GitHub Release (repeatable, e.g. demo .mp4 videos)
   --jobs <N>       Parallel workers for diff-scoped cargo-mutants (default: min(nproc, 4))
   --allow-dirty    Allow running with untracked/unstaged files (only recommended with --dry-run)
@@ -53,7 +56,7 @@ VERSION="$(awk -F'"' '/^version = / { print $2; exit }' "$ROOT/Cargo.toml")"
 TAG="${TAG_OVERRIDE:-v${VERSION}}"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 HEAD_SHA="$(git rev-parse HEAD)"
-DIST_DIR="$ROOT/dist"
+DIST_DIR="$ROOT/dist/$TAG"
 
 if [[ -z "$MUTANT_JOBS" ]]; then
   CORES="$(nproc 2>/dev/null || echo 4)"
@@ -84,6 +87,13 @@ fi
 if [[ "$BRANCH" != "main" && "$DRY_RUN" -eq 0 ]]; then
   fail "releases must run from 'main' branch (currently on '$BRANCH')"
 fi
+[[ "$TAG" == "v$VERSION" ]] || fail "Tag must match the workspace version"
+if [[ "$DRY_RUN" -eq 0 ]]; then
+  [[ "$ALLOW_DIRTY" -eq 0 ]] || fail "--allow-dirty is restricted to --dry-run"
+  [[ "$(realpath "$(git config --get core.hooksPath)")" == "$ROOT/.githooks" && -x .githooks/pre-push ]] || fail "Install repository hooks before release"
+  [[ "${PRPL_SKIP_MUTANTS:-0}" != 1 && -z "${PYTHONOPTIMIZE:-}" ]] || fail "Release checks must be enabled"
+  ./scripts/check_push_policy.sh origin
+fi
 if [[ "$ALLOW_DIRTY" -eq 0 ]]; then
   if [[ -n "$(git status --porcelain)" ]]; then
     git status -s >&2
@@ -105,7 +115,7 @@ if [[ "$PAGES_ONLY" -eq 0 ]]; then
   fi
   for existing in "$LOCAL_TAG_SHA" "$REMOTE_TAG_SHA"; do
     if [[ -n "$existing" && "$existing" != "$HEAD_SHA" ]]; then
-      fail "tag ${TAG} already exists at ${existing:0:8}, not HEAD ${HEAD_SHA:0:8}. Published versions are immutable — bump the version in Cargo.toml (or pass --tag <new>) instead of moving the tag."
+      fail "tag ${TAG} already exists at ${existing:0:8}, not HEAD ${HEAD_SHA:0:8}. Published versions are immutable — bump the version in Cargo.toml instead of moving the tag."
     fi
     if [[ -n "$existing" ]]; then
       TAG_EXISTS_AT_HEAD=1
@@ -126,7 +136,7 @@ fi
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 if command -v cargo-nextest >/dev/null 2>&1; then
-  cargo nextest run --workspace --no-tests=pass
+  cargo nextest run --workspace --no-tests=fail
 else
   cargo test --workspace
 fi
@@ -143,39 +153,30 @@ python3 "$ROOT/scripts/build_pages.py" --check-drift
 python3 "$ROOT/scripts/build_pages.py" --check-links
 python3 "$ROOT/scripts/check_docs_standards.py"
 
-step "3/7 Diff-scoped mutation testing (--in-place reusing warm target/)"
-MUTANTS_VERIFIED=0
-if command -v cargo-mutants >/dev/null 2>&1 && git rev-parse --verify origin/main >/dev/null 2>&1; then
-  if git diff --name-only origin/main...HEAD | grep -qE '^crates/.*/src/.*\.rs$'; then
-    DIFF_TMP="$(mktemp /tmp/prpl_release_diff_XXXXXX.patch)"
+step "3/7 Verify the complete release before publishing"
+if [[ "$PAGES_ONLY" -eq 0 ]]; then
+  [[ ! -e "$DIST_DIR" ]] || fail "Refusing to overwrite an existing candidate: $DIST_DIR"
+  ./scripts/verify_release.sh "$DIST_DIR"
+fi
+
+step "4/7 Push origin/main with all hooks"
+if [[ "$DRY_RUN" -eq 1 ]]; then
+  echo "    [DRY-RUN] Checking diff mutations locally"
+  if git diff --name-only origin/main...HEAD | grep -E '^crates/.*/src/.*\.rs$' >/dev/null; then
+    DIFF_TMP="$(mktemp)"
     trap 'rm -f "$DIFF_TMP"' EXIT
     git diff origin/main...HEAD > "$DIFF_TMP"
     cargo mutants --in-diff "$DIFF_TMP" --in-place --no-shuffle
+    ./scripts/clean.sh --transient
     rm -f "$DIFF_TMP"
-    rm -rf "$ROOT/mutants.out" "$ROOT/mutants.out.old"
-    if [[ -x "$ROOT/scripts/clean.sh" ]]; then
-      "$ROOT/scripts/clean.sh" --transient >/dev/null 2>&1 || true
-    fi
-    MUTANTS_VERIFIED=1
-  else
-    echo "    No Rust src/ diff vs origin/main — skipping diff-scoped mutants."
-    MUTANTS_VERIFIED=1
+    trap - EXIT
   fi
 else
-  echo "    cargo-mutants or origin/main unavailable — skipping."
-fi
-
-step "4/7 Push origin/main"
-if [[ "$DRY_RUN" -eq 1 ]]; then
-  echo "    [DRY-RUN] Would run: git push origin main"
-else
-  if [[ "$MUTANTS_VERIFIED" -eq 1 ]]; then
-    # Step 3 already passed the exact same diff-scoped cargo-mutants check with -j N.
-    PRPL_SKIP_MUTANTS=1 git push origin main
-  else
-    git push origin main
-  fi
-  echo "    Pushed main (${HEAD_SHA:0:8}) to origin/main."
+  [[ -z "$(git status --porcelain)" && "$(git rev-parse HEAD)" == "$HEAD_SHA" ]] || fail "Candidate changed"
+  command -v cargo-mutants >/dev/null || fail "Missing mutation tester"
+  ./scripts/check_push_policy.sh origin
+  git push origin main
+  [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$HEAD_SHA" ]] || fail "Main SHA mismatch"
 fi
 
 step "5/7 Publish GitHub Pages (https://prpl.sndv.xyz/)"
@@ -192,32 +193,15 @@ if [[ "$PAGES_ONLY" -eq 1 ]]; then
   exit 0
 fi
 
-step "6/7 Build reproducible release bundle & verify checksums + SLSA provenance"
-rm -rf "$DIST_DIR"
-mkdir -p "$DIST_DIR"
-./scripts/package_release.sh "$DIST_DIR"
-
+step "6/7 Recheck final checksums and source provenance"
+python3 scripts/verify_release_assets.py "$DIST_DIR" "$VERSION"
 for extra in "${EXTRA_ASSETS[@]}"; do
-  cp "$extra" "$DIST_DIR/$(basename "$extra")"
+  name="$(basename "$extra")"
+  [[ "$name" =~ ^[[:alnum:]_.-]+$ && ! -e "$DIST_DIR/$name" ]] || fail "Asset collision or invalid name: $name"
+  cp "$extra" "$DIST_DIR/$name"
+  (cd "$DIST_DIR" && sha256sum -- "$name" >> SHA256SUMS.txt)
 done
-(
-  cd "$DIST_DIR"
-  sha256sum --check SHA256SUMS.txt
-)
-python3 - "$DIST_DIR" "$VERSION" <<'PY'
-import hashlib, json, pathlib, sys
-dist = pathlib.Path(sys.argv[1])
-ver = sys.argv[2]
-slsa_path = dist / f"prpl-v{ver}.slsa.intoto.jsonl"
-slsa = json.loads(slsa_path.read_text())
-for subj in slsa["subject"]:
-    p = dist / subj["name"]
-    assert p.exists(), f"missing provenance subject: {p}"
-    actual = hashlib.sha256(p.read_bytes()).hexdigest()
-    expected = subj["digest"]["sha256"]
-    assert actual == expected, f"SLSA digest mismatch for {p.name}: actual={actual} provenance={expected}"
-print(f"    Verified {len(slsa['subject'])} SLSA provenance subjects match final dist/ archives 100%.")
-PY
+(cd "$DIST_DIR" && sha256sum --check SHA256SUMS.txt)
 
 step "7/7 Tag ${TAG} & publish GitHub Release"
 NOTES_FILE="$DIST_DIR/RELEASE_NOTES_v${VERSION}.md"
@@ -231,7 +215,8 @@ ASSETS=(
   "$DIST_DIR/prpl-v${VERSION}.sbom.cdx.json"
   "$DIST_DIR/prpl-v${VERSION}.slsa.intoto.jsonl"
   "$DIST_DIR/SHA256SUMS.txt"
-  "$ROOT/scripts/install.sh"
+  "$DIST_DIR/install.sh"
+  "$NOTES_FILE"
 )
 for extra in "${EXTRA_ASSETS[@]}"; do
   ASSETS+=("$DIST_DIR/$(basename "$extra")")
@@ -245,11 +230,14 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   exit 0
 fi
 
+[[ "$(git rev-parse HEAD)" == "$HEAD_SHA" && -z "$(git status --porcelain)" ]] || fail "Candidate changed before tagging"
 if [[ "$TAG_EXISTS_AT_HEAD" -eq 0 ]]; then
   git tag -a "$TAG" -m "PRPL ${TAG} (${HEAD_SHA:0:8})"
 fi
 # No --force: the remote rejects any attempt to move an existing tag.
+./scripts/check_push_policy.sh origin
 git push origin "refs/tags/${TAG}"
+[[ "$(git ls-remote origin "refs/tags/${TAG}^{}" | cut -f1)" == "$HEAD_SHA" ]] || fail "Remote tag SHA mismatch"
 
 PRERELEASE_FLAG=()
 if [[ "$VERSION" == *-alpha* || "$VERSION" == *-beta* || "$VERSION" == *-rc* ]]; then
@@ -263,9 +251,19 @@ if gh release view "$TAG" >/dev/null 2>&1; then
   gh release upload "$TAG" "${ASSETS[@]}"
 else
   echo "    Creating GitHub Release ${TAG}..."
-  gh release create "$TAG" "${ASSETS[@]}" --title "PRPL ${TAG}" --notes-file "$NOTES_FILE" "${PRERELEASE_FLAG[@]}"
+  gh release create "$TAG" --verify-tag "${ASSETS[@]}" --title "PRPL ${TAG}" --notes-file "$NOTES_FILE" "${PRERELEASE_FLAG[@]}"
 fi
 
+python3 - "$TAG" "${ASSETS[@]}" <<'PYTHON'
+import hashlib, json, pathlib, subprocess, sys
+tag = sys.argv[1]
+release = json.loads(subprocess.check_output(["gh", "api", f"repos/thecharge/prpl-lang/releases/tags/{tag}"]))
+local = {p.name: "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest() for p in map(pathlib.Path, sys.argv[2:])}
+remote = {item["name"]: item["digest"] for item in release["assets"]}
+if local != remote or release["draft"] or release["prerelease"] != ("-" in tag):
+    raise SystemExit("Published release identity or digest mismatch")
+print(f"Verified all {len(remote)} GitHub asset digests")
+PYTHON
 REL_URL="$(gh release view "$TAG" --json url -q .url)"
 echo ""
 echo "========================================================================"

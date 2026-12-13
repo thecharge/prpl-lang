@@ -87,12 +87,20 @@ cp -a "$ROOT/site/." "$TMP_WT/"
 
 (
     cd "$TMP_WT"
+    # gh-pages contains only static files. Run the same verified hooks from the source checkout.
+    export GITLEAKS_CONFIG="$ROOT/.gitleaks.toml"
     git add -A
+    test "$(git write-tree)" = "$(git -C "$ROOT" rev-parse HEAD:site)" || {
+        echo "Pages content differs from committed site/" >&2
+        exit 1
+    }
     if git diff --cached --quiet; then
         echo "No site/ changes to publish to $BRANCH."
     else
-        git commit --no-verify -m "chore(pages): publish verified PRPL v1.0 site bundle for prpl.sndv.xyz"
-        git push "$REMOTE" "$BRANCH"
-        echo "Published verified site/ bundle to $REMOTE/$BRANCH (CNAME=prpl.sndv.xyz)."
+        git -c core.hooksPath="$ROOT/.githooks" commit -m "chore(pages): publish verified PRPL v1.0 site bundle for prpl.sndv.xyz"
     fi
+    "$ROOT/scripts/check_push_policy.sh" "$REMOTE"
+    git -c core.hooksPath="$ROOT/.githooks" push "$REMOTE" "$BRANCH"
+    test "$(git ls-remote "$REMOTE" "refs/heads/$BRANCH" | cut -f1)" = "$(git rev-parse HEAD)"
+    echo "Verified site/ on $REMOTE/$BRANCH (CNAME=prpl.sndv.xyz)."
 )

@@ -6,6 +6,9 @@ export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# Keep passing inline snapshots from appending run IDs to tracked pending files.
+export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
+
 cleanup() {
     "$ROOT/scripts/clean.sh" --transient >/dev/null 2>&1 || true
 }
@@ -17,7 +20,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check
 if command -v cargo-nextest >/dev/null 2>&1; then
-    cargo nextest run --workspace --no-tests=pass
+    cargo nextest run --workspace --no-tests=fail
 else
     cargo test --workspace
 fi

@@ -666,3 +666,22 @@ fn contracts_loader_and_lockfile_exact_field_assertions() {
     assert_eq!(git_src.commit.as_deref(), Some("abc123"));
     assert_eq!(git_src.subdir.as_deref(), Some("libs/a"));
 }
+
+#[test]
+fn publish_manifest_distinguishes_defaults_from_an_empty_selection() {
+    let base = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n";
+    let parse = |suffix: &str| {
+        parse_manifest(&format!("{base}{suffix}"), "pkg.toml")
+            .unwrap()
+            .package
+            .unwrap()
+    };
+    let default = parse("");
+    assert!(default.include.is_none());
+    assert!(default.exclude.is_empty());
+    assert_eq!(parse("include = []").include, Some(Vec::new()));
+    let explicit = parse("include = ['main.prpl', 'fixture.csv']\nexclude = ['fixture.csv']");
+    assert_eq!(explicit.include.unwrap(), ["main.prpl", "fixture.csv"]);
+    assert_eq!(explicit.exclude, ["fixture.csv"]);
+    assert!(parse_manifest(&format!("{base}include = true"), "pkg.toml").is_err());
+}

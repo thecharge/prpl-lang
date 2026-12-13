@@ -94,6 +94,12 @@ pub struct PackageMeta {
     pub owner: Option<String>,
     /// Plain-English description (<= 20 words per sentence).
     pub description: Option<String>,
+    /// Exact package-root files to publish instead of the default source list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include: Option<Vec<String>>,
+    /// Exact package-root files to omit from publication.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
     /// Optional README relative path.
     pub readme: Option<String>,
     /// Strict SPDX license expression (e.g. `"MIT"` or `"MIT OR Apache-2.0"`).

@@ -1,0 +1,3 @@
+let name = "PRPL"
+print("Hello, {name}!")
+// expect: Hello, PRPL!

@@ -77,6 +77,29 @@ Use deterministic lock commands in CI and production builds.
 | `prpl build --frozen --offline` | Compiles strictly from the local cache with zero network |
 | `prpl publish` | Creates `artifact.tar.gz` and a transitive CycloneDX SBOM |
 
+## Publishing a local package
+
+Run `prpl publish --registry ../registry` from the package root.
+Use a new version for each publication. Existing versions cannot change.
+
+PRPL selects root-level PRPL sources, tests, `pkg.toml`, `prpl.lock`, `LICENSE` and `README.md` by default.
+It adds the declared license file and readme.
+Use exact filenames under `[package]` to replace the default list.
+
+```toml
+[package]
+include = ["lib.prpl", "lib_test.prpl", "rates.csv"]
+exclude = ["notes.txt"]
+```
+
+Exclusions take priority. PRPL always includes `pkg.toml`.
+Selected files must contain UTF-8 text. PRPL rejects hidden files, symbolic links and nested paths.
+Review all selected files for sensitive content before publishing.
+
+Use `--require-signature` with `PRPL_SIGNING_KEY` for local HMAC authentication.
+Keep this shared secret outside the project. Without a key, the default mode records only a digest.
+The v2 payload binds the archive, source tree, API surface and software bill of materials.
+
 ## Security & Supply-Chain Audits (`prpl audit`)
 
 Run `prpl audit` to inspect lockfile hashes, licenses, vulnerabilities, and secrets.

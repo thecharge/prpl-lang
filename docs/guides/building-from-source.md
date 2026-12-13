@@ -69,6 +69,8 @@ file dist/prpl-jq dist/prpl-grep
 Compile the Rust WASM bundle and generate the static GitHub Pages site.
 
 ```bash
+# Run these commands from a Git checkout. Stage new public examples before building the site.
+(cd web && npm ci --ignore-scripts)
 rustup target add wasm32-unknown-unknown
 ./scripts/build_web_wasm.sh
 python3 scripts/generate_web_bundle_data.py

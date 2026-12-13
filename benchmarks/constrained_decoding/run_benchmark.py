@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -117,7 +118,7 @@ def main() -> int:
     assert len(tasks) == 50, f"expected 50 tasks, got {len(tasks)}"
     assert GBNF_PATH.exists(), f"missing grammar: {GBNF_PATH}"
 
-    prpl_bin = ROOT / "target" / "debug" / "prpl"
+    prpl_bin = Path(os.environ.get("PRPL_BIN", ROOT / "target" / "debug" / "prpl"))
     if not prpl_bin.exists():
         subprocess.run(["cargo", "build", "-q", "-p", "prpl-cli"], cwd=ROOT, check=True)
 

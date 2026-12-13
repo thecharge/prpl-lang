@@ -1,17 +1,17 @@
 # Honest Language Comparison: PRPL vs. Production Languages
 
-This guide compares PRPL `v1.0.0-alpha.1` honestly against Rust, Go, Zig, Python, and TypeScript.
+This guide compares PRPL `v1.0.0-alpha.2` honestly against Rust, Go, Zig, Python, and TypeScript.
 
 ```mermaid
 flowchart LR
-  Ease["Python / TS Ergonomics"] --> PRPL["PRPL v1.0.0-alpha.1"]
+  Ease["Python / TS Ergonomics"] --> PRPL["PRPL v1.0.0-alpha.2"]
   Speed["C / Rust / Zig Speed & Zero GC"] --> PRPL
   Verify["Built-in Z3 Proofs, Units & Budgets"] --> PRPL
 ```
 
 ## End-to-End Capability Matrix
 
-| Capability | PRPL v1.0.0-alpha.1 | Rust | Go | Zig | Python | TypeScript |
+| Capability | PRPL v1.0.0-alpha.2 | Rust | Go | Zig | Python | TypeScript |
 | --- | --- | --- | --- | --- | --- | --- |
 | Memory model | Zero-GC scoped arenas + `mem.limit` | Ownership / borrow checker | Tracing GC | Manual allocators | Refcount + GC | V8 GC |
 | Static user binary size | ~56–170 KiB (static musl) | ~400 KiB–5 MB | ~2–10 MB | ~20–200 KiB | Runtime required | Runtime required |
@@ -22,7 +22,7 @@ flowchart LR
 | Built-in OTel `@span` & `@stage` | **Built-in** | External crates | External SDK | External | External SDK | External SDK |
 | Built-in spell check & mutation | **Built-in** (`spell`, `mutate`) | External tools | External tools | External | External | External |
 | ReDoS-safe SIMD `std/regex` | **Built-in** (Thompson NFA) | `regex` crate | `regexp` stdlib | Third-party | Backtracking `re` | Backtracking `RegExp` |
-| Ecosystem maturity | **Alpha (v1.0.0-alpha.1)** | Huge (crates.io) | Huge | Growing | Massive (PyPI) | Massive (npm) |
+| Ecosystem maturity | **Alpha (v1.0.0-alpha.2)** | Huge (crates.io) | Huge | Growing | Massive (PyPI) | Massive (npm) |
 
 ## Measured Benchmark Highlights (Host Hardware)
 
@@ -39,7 +39,7 @@ flowchart LR
 
 ## Honest Alpha Gaps (What Still Needs Work)
 
-PRPL `v1.0.0-alpha.1` is an early alpha release. Review these real limits before production adoption.
+PRPL `v1.0.0-alpha.2` is an early alpha release. Review these real limits before production adoption.
 
 - **Compiler runtime deps**: User binaries are 100% static musl. `prpl` itself links `libstdc++` for Z3 and calls `zig cc` or `gcc`.
 - **Public package registry**: Private Git, HTTPS registries, and workspaces work today. A public package registry is still in progress.

@@ -103,6 +103,21 @@ def main() -> int:
             run(["git", "reset", "-q", "HEAD", "secret.txt"], repo)
             (repo / "secret.txt").unlink()
 
+            # A real match in a previously excluded bundle must still block the commit.
+            vendor = repo / "web/vendor/mermaid.min.js"
+            vendor.parent.mkdir(parents=True)
+            bundle = (ROOT / "web/vendor/mermaid.min.js").read_text()
+            start = bundle.index("g.keyCount,")
+            counter = bundle[start:bundle.index(";", start) + 1]
+            assert counter.endswith("g.atlasCount;")
+            vendor.write_text(f'{counter}\ngithub_token = "{fake_key}"\n')
+            assert_ok(run(["git", "add", str(vendor)], repo), "stage vendor fixture")
+            blocked = run(["git", "commit", "-m", "chore: update bundle"], repo)
+            assert_fail(blocked, "vendor file still scanned")
+            vendor.write_text(counter + "\n")
+            assert_ok(run(["git", "add", str(vendor)], repo), "stage harmless counter")
+            assert_ok(run(["git", "commit", "-m", "chore: update bundle"], repo), "allow exact counter")
+
         # 7. pre-push rejects dirty junk artifact, auto-cleans via trap, and passes when clean
         (repo / "junk.tmp").write_text("leftover\n", encoding="utf-8")
         assert_fail(run([str(repo / ".githooks/pre-push")], repo), "pre-push rejects junk artifact")
