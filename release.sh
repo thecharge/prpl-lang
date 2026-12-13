@@ -94,6 +94,26 @@ for extra in "${EXTRA_ASSETS[@]}"; do
   [[ -f "$extra" ]] || fail "--attach file does not exist: $extra"
 done
 
+# Immutable release tags: a published version must never point at different bytes.
+# Re-running for the SAME commit is allowed (resume after a partial failure).
+TAG_EXISTS_AT_HEAD=0
+if [[ "$PAGES_ONLY" -eq 0 ]]; then
+  LOCAL_TAG_SHA="$(git rev-parse -q --verify "refs/tags/${TAG}^{commit}" 2>/dev/null || true)"
+  REMOTE_TAG_SHA="$(git ls-remote --tags origin "refs/tags/${TAG}^{}" 2>/dev/null | awk '{print $1}')"
+  if [[ -z "$REMOTE_TAG_SHA" ]]; then
+    REMOTE_TAG_SHA="$(git ls-remote --tags origin "refs/tags/${TAG}" 2>/dev/null | awk '{print $1}')"
+  fi
+  for existing in "$LOCAL_TAG_SHA" "$REMOTE_TAG_SHA"; do
+    if [[ -n "$existing" && "$existing" != "$HEAD_SHA" ]]; then
+      fail "tag ${TAG} already exists at ${existing:0:8}, not HEAD ${HEAD_SHA:0:8}. Published versions are immutable — bump the version in Cargo.toml (or pass --tag <new>) instead of moving the tag."
+    fi
+    if [[ -n "$existing" ]]; then
+      TAG_EXISTS_AT_HEAD=1
+    fi
+  done
+  echo "    Tag guard OK: ${TAG} is new or already points at HEAD."
+fi
+
 if [[ "$REBUILD_WASM" -eq 1 ]]; then
   step "Optional: Rebuilding Browser WASM IDE bundle"
   ./scripts/build_web_wasm.sh
@@ -225,8 +245,11 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   exit 0
 fi
 
-git tag -fa "$TAG" -m "PRPL ${TAG} (${HEAD_SHA:0:8})"
-git push -f origin "refs/tags/${TAG}"
+if [[ "$TAG_EXISTS_AT_HEAD" -eq 0 ]]; then
+  git tag -a "$TAG" -m "PRPL ${TAG} (${HEAD_SHA:0:8})"
+fi
+# No --force: the remote rejects any attempt to move an existing tag.
+git push origin "refs/tags/${TAG}"
 
 PRERELEASE_FLAG=()
 if [[ "$VERSION" == *-alpha* || "$VERSION" == *-beta* || "$VERSION" == *-rc* ]]; then
@@ -236,7 +259,8 @@ fi
 if gh release view "$TAG" >/dev/null 2>&1; then
   echo "    Updating existing GitHub Release ${TAG}..."
   gh release edit "$TAG" --title "PRPL ${TAG}" --notes-file "$NOTES_FILE" "${PRERELEASE_FLAG[@]}"
-  gh release upload "$TAG" "${ASSETS[@]}" --clobber
+  # No --clobber: existing assets for this version are never overwritten.
+  gh release upload "$TAG" "${ASSETS[@]}"
 else
   echo "    Creating GitHub Release ${TAG}..."
   gh release create "$TAG" "${ASSETS[@]}" --title "PRPL ${TAG}" --notes-file "$NOTES_FILE" "${PRERELEASE_FLAG[@]}"
