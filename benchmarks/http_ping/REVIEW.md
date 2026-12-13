@@ -181,3 +181,30 @@ The capped average varied between runs despite the identical server hash.
 The measurements do not establish the cause.
 Reproduce on a second host before making any public performance claim.
 The initial pre-typing measurements remain in the local review folder under `initial/`.
+
+## Release status
+
+The release check on `58e90a6` stopped at stage three.
+See [the failed repeat](failed-repeat.json) and [the reviewed run](report.json).
+Both used identical compiler, server, client and reference binaries.
+
+| Median replies per second | Review | Release check | Change |
+| --- | ---: | ---: | ---: |
+| PRPL at depth one | 182,595.5 | 126,972.5 | −30.46% |
+| Go at depth one | 85,979 | 59,816.5 | −30.43% |
+| PRPL at depth 32 | 3,990,562.5 | 3,410,042 | −14.55% |
+| Go at depth 32 | 170,501.5 | 137,342.5 | −19.45% |
+
+Depth one exceeded the reviewed 12.98% limit.
+The similar Go change suggests host variation but cannot establish the cause.
+The capped test still verified 101,864,352 replies in 30 seconds with two threads.
+Its slowest interval reached 2,666,218 replies per second.
+The server cgroup peaked at 864,256 bytes.
+
+Keep the release blocked pending investigation on another physical host.
+Use the same tool versions, image and extracted compiler there.
+Run the full comparison and keep its raw `target/http-ping/report.json` as `benchmarks/http_ping/second-host.json`.
+Record the investigation in the active OpenSpec change and verify the host independently during review.
+The gate compares hashes and samples.
+It cannot establish physical host identity.
+Resolve any confirmed regression, add a reproducing test and rerun the full release gate.

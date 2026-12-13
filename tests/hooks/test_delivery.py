@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "benchmarks/http_ping"))
-from verify_report import compare_baseline, compare_repeat
+from verify_report import check_investigation, compare_baseline, compare_repeat
 from check_core_coverage import CRATES, artifacts, enforce, instrumented_cli
 from conformance_contracts import compare_engines, spans
 from verify_compatibility import check_original, compare_samples, measure
@@ -106,6 +106,18 @@ class DeliveryTests(unittest.TestCase):
             row.update(median_rps=3_000_000, noise_threshold_pct=99)
             with self.assertRaisesRegex(ValueError, "regression"):
                 compare_baseline(reviewed)
+
+    def test_recorded_failure_needs_independent_measurements(self):
+        folder = ROOT / "benchmarks/http_ping"
+        reviewed = json.loads((folder / "report.json").read_text())
+        failed = json.loads((folder / "failed-repeat.json").read_text())
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "regression"):
+            compare_repeat(reviewed, failed)
+        with self.assertRaisesRegex(ValueError, "missing second-host"):
+            check_investigation(reviewed, reviewed, folder / "missing.json")
+        for copy in ("report.json", "failed-repeat.json"):
+            with self.assertRaisesRegex(ValueError, "reused measurements"):
+                check_investigation(reviewed, reviewed, folder / copy)
 
 
 if __name__ == "__main__":

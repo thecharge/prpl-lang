@@ -106,6 +106,7 @@ def compare_repeat(review, repeat):
 
 
 def compare_rates(review, repeat):
+    failures = []
     for depth in (1, 32):
         key = f"prpl-ping/{depth}"
         previous = review["summary"][key]
@@ -114,7 +115,9 @@ def compare_rates(review, repeat):
         loss = 100 * (before - current["median_rps"]) / before
         threshold = previous["noise_threshold_pct"]
         print(f"{key} median throughput loss {loss:.2f}%, threshold {threshold:.2f}%")
-        require(loss <= threshold, f"{key} regression: investigate on a second host")
+        if loss > threshold:
+            failures.append(key)
+    require(not failures, f"{', '.join(failures)} regression: investigate on a second host")
 
 
 def compare_baseline(candidate):
@@ -129,6 +132,25 @@ def compare_baseline(candidate):
                 f"changed HTTP {tool}")
     print("Against the original alpha.3 baseline:")
     compare_rates(original, candidate)
+
+
+def check_investigation(review, repeat, second_host):
+    """A later fast run cannot clear the recorded alpha.3 regression by itself."""
+    failed_path = HERE / "failed-repeat.json"
+    require(sha(failed_path) == "5e7931c943af896d72091c5083f589c474e158e13b185dd882249da78dcadc1b",
+            "changed regression receipt")
+    failed = json.loads(failed_path.read_text())
+    verify(failed)
+    require(second_host.is_file(), "alpha.3 blocked: missing second-host HTTP investigation")
+    other = json.loads(second_host.read_text())
+    verify(other)
+    require(other["metadata"]["checker_sha256"] == review["metadata"]["checker_sha256"],
+            "second host checked a different compiler source")
+    for known in (review, failed, repeat):
+        require(other["runs"] != known["runs"] and other["soak"] != known["soak"],
+                "reused measurements are not a second-host run")
+    compare_baseline(other)
+    compare_repeat(review, other)
 
 
 if __name__ == "__main__":
@@ -152,6 +174,7 @@ if __name__ == "__main__":
         compare_baseline(repeat)
         print("Against the reviewed candidate:")
         compare_repeat(data, repeat)
+        check_investigation(data, repeat, HERE / "second-host.json")
     for obj, key in [
         (data["runs"][0], "pair"),
         (data["soak"], "verified"),
