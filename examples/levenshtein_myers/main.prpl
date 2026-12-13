@@ -1,0 +1,185 @@
+// 100% Pure PRPL 64-bit Myers Bit-Parallel Levenshtein (1T and Multi-Core `cap 16`)
+// Zero C files, zero extern fn, zero @allow_unsafe — compiles directly to unboxed
+// native C11/LLVM bit-vector instructions and POSIX pthread work-stealing.
+// Set PRPL_LEV_INPUT=/path/to/words.txt and PRPL_LEV_MODE=1t|16t to benchmark.
+
+use "std/mem"
+use "std/text"
+use "std/bits"
+use "std/json"
+
+fn common_prefix(s1: text, s2: text, limit: int): int {
+    for k in 0..limit {
+        if text.byte_at(s1, k) != text.byte_at(s2, k) { return k }
+    }
+    return limit
+}
+
+fn common_suffix(s1: text, s2: text, l1: int, l2: int, rem: int): int {
+    for k in 0..rem {
+        if text.byte_at(s1, l1 - 1 - k) != text.byte_at(s2, l2 - 1 - k) { return k }
+    }
+    return rem
+}
+
+@allow_mutation("64-bit Myers bit-parallel registers and pattern mask table")
+fn myers_short(s1: text, s2: text, pre: int, n1: int, n2: int): int {
+    let mut peq = fill(256, 0)
+    for i in 0..n1 {
+        let b = text.byte_at(s1, pre + i)
+        peq[b] = bits.or(peq[b], bits.shl(1, i))
+    }
+    let mut pv = -1
+    let mut mv = 0
+    let mut score = n1
+    let last_mask = bits.shl(1, n1 - 1)
+    for j in 0..n2 {
+        let eq = peq[text.byte_at(s2, pre + j)]
+        let xv = bits.or(eq, mv)
+        let xh = bits.or(bits.xor(bits.wrap_add(bits.and(eq, pv), pv), pv), eq)
+        let ph0 = bits.or(mv, bits.not(bits.or(xh, pv)))
+        let mh0 = bits.and(pv, xh)
+        if bits.and(ph0, last_mask) != 0 { score = score + 1 }
+        if bits.and(mh0, last_mask) != 0 { score = score - 1 }
+        let ph = bits.or(bits.shl(ph0, 1), 1)
+        let mh = bits.shl(mh0, 1)
+        pv = bits.or(mh, bits.not(bits.or(xv, ph)))
+        mv = bits.and(ph, xv)
+    }
+    return score
+}
+
+@allow_mutation("multi-word 64-bit Myers bit-parallel DP state")
+fn myers_long(s1: text, s2: text, pre: int, n1: int, n2: int): int {
+    let w = div(n1 + 63, 64)
+    let mut peq = fill(256 * w, 0)
+    for i in 0..n1 {
+        let idx = text.byte_at(s1, pre + i) * w + div(i, 64)
+        peq[idx] = bits.or(peq[idx], bits.shl(1, i % 64))
+    }
+    let mut pv = fill(w, -1)
+    let mut mv = fill(w, 0)
+    let mut score = n1
+    let last_blk = w - 1
+    let last_mask = bits.shl(1, (n1 - 1) % 64)
+    for j in 0..n2 {
+        let row_off = text.byte_at(s2, pre + j) * w
+        let mut ph_in = 1
+        let mut mh_in = 0
+        for b in 0..w {
+            let eq = peq[row_off + b]
+            let p = pv[b]
+            let m = mv[b]
+            let xv = bits.or(eq, m)
+            let eq_mh = bits.or(eq, mh_in)
+            let xh = bits.or(bits.xor(bits.wrap_add(bits.and(eq_mh, p), p), p), eq_mh)
+            let ph0 = bits.or(m, bits.not(bits.or(xh, p)))
+            let mh0 = bits.and(p, xh)
+            if b == last_blk && bits.and(ph0, last_mask) != 0 { score = score + 1 }
+            if b == last_blk && bits.and(mh0, last_mask) != 0 { score = score - 1 }
+            let ph_out = bits.shr(ph0, 63)
+            let mh_out = bits.shr(mh0, 63)
+            let ph = bits.or(bits.shl(ph0, 1), ph_in)
+            let mh = bits.or(bits.shl(mh0, 1), mh_in)
+            pv[b] = bits.or(mh, bits.not(bits.or(xv, ph)))
+            mv[b] = bits.and(ph, xv)
+            ph_in = ph_out
+            mh_in = mh_out
+        }
+    }
+    return score
+}
+
+fn lev_ordered(a: text, b: text): int {
+    let l1 = text.byte_len(a)
+    let l2 = text.byte_len(b)
+    if l1 == 0 { return l2 }
+    let pre = common_prefix(a, b, l1)
+    let suf = common_suffix(a, b, l1, l2, l1 - pre)
+    let n1 = l1 - pre - suf
+    let n2 = l2 - pre - suf
+    if n1 == 0 { return n2 }
+    if n1 <= 64 { return myers_short(a, b, pre, n1, n2) }
+    return myers_long(a, b, pre, n1, n2)
+}
+
+export fn levenshtein(a: text, b: text): int {
+    if text.byte_len(a) > text.byte_len(b) { return lev_ordered(b, a) }
+    return lev_ordered(a, b)
+}
+
+@allow_mutation("row distance accumulator")
+fn row_sum(words: list<text>, i: int, n: int): int {
+    let wi = words[i]
+    let mut total = 0
+    for j in (i + 1)..n {
+        total = total + levenshtein(wi, words[j])
+    }
+    return total
+}
+
+test "myers 64-bit short and multi-word exactness" {
+    assert(levenshtein("kitten", "sitting") == 3, "kitten -> sitting")
+    assert(levenshtein("saturday", "sunday") == 3, "saturday -> sunday")
+    assert(levenshtein("", "prpl") == 4, "empty left")
+    let a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12345"
+    let b = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa98765"
+    assert(levenshtein(a, b) == 4, "multi-word >64 bytes")
+}
+
+mem.limit(14<MB>) {
+    let input_path = env("PRPL_LEV_INPUT") or ""
+    if len(input_path) > 0 {
+        let mode = env("PRPL_LEV_MODE") or "16t"
+        let raw = text.split(read(input_path), "\n")
+        let mut words = []
+        for line in raw {
+            if len(line) > 0 {
+                words = words.push(line)
+            }
+        }
+        let n = len(words)
+        let pairs = div(n * (n - 1), 2)
+        let mut best_ns = 9223372036854775807
+        let mut sum_ns = 0
+        let mut checksum = 0
+        let runs = 15
+
+        if mode == "1t" {
+            let _w = for i in 0..n cap 1 { yield row_sum(words, i, n) }
+            for _r in 0..runs {
+                let t0 = now_ns()
+                let parts = for i in 0..n cap 1 { yield row_sum(words, i, n) }
+                let mut acc = 0
+                for v in parts { acc = acc + v }
+                checksum = acc
+                let dt = now_ns() - t0
+                if dt < best_ns { best_ns = dt }
+                sum_ns = sum_ns + dt
+            }
+        } else {
+            let _w = for i in 0..n cap 16 { yield row_sum(words, i, n) }
+            for _r in 0..runs {
+                let t0 = now_ns()
+                let parts = for i in 0..n cap 16 { yield row_sum(words, i, n) }
+                let mut acc = 0
+                for v in parts { acc = acc + v }
+                checksum = acc
+                let dt = now_ns() - t0
+                if dt < best_ns { best_ns = dt }
+                sum_ns = sum_ns + dt
+            }
+        }
+        assert(checksum == 554324, "checksum mismatch")
+        print(json.format({
+            min_ms: float(best_ns) / 1000000.0,
+            mean_ms: float(sum_ns) / float(runs) / 1000000.0,
+            checksum: checksum,
+            pairs: pairs,
+        }))
+    } else {
+        let d = levenshtein("kitten", "sitting")
+        assert(d == 3, "kitten -> sitting")
+        print("levenshtein_myers_ok={d}")
+    }
+}

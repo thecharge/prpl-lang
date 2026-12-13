@@ -1,0 +1,127 @@
+// Pure PRPL Levenshtein Edit Distance Example
+// Zero FFI, zero @allow_unsafe — compiles directly to unboxed native C11/LLVM
+// using PRPL's active memory engine (tree, slab, or heap).
+// Set PRPL_LEV_INPUT=/path/to/words.txt to benchmark all unique pairs from a file.
+
+use "std/mem"
+use "std/text"
+use "std/json"
+
+fn min3(a: int, b: int, c: int): int {
+    if a <= b && a <= c { return a }
+    if b <= c { return b }
+    return c
+}
+
+fn common_prefix(s1: text, s2: text, limit: int): int {
+    for k in 0..limit {
+        if text.byte_at(s1, k) != text.byte_at(s2, k) { return k }
+    }
+    return limit
+}
+
+fn common_suffix(s1: text, s2: text, l1: int, l2: int, rem: int): int {
+    for k in 0..rem {
+        if text.byte_at(s1, l1 - 1 - k) != text.byte_at(s2, l2 - 1 - k) { return k }
+    }
+    return rem
+}
+
+@allow_mutation("in-place 2-row Wagner-Fischer DP buffers")
+fn lev_dp(s1: text, s2: text, pre: int, n1: int, n2: int): int {
+    let mut prev = fill(n1 + 1, 0)
+    let mut curr = fill(n1 + 1, 0)
+    for k in 0..=n1 {
+        prev[k] = k
+    }
+    for i in 1..=n2 {
+        curr[0] = i
+        let c2 = text.byte_at(s2, pre + i - 1)
+        for j in 1..=n1 {
+            let mut cost = 1
+            if text.byte_at(s1, pre + j - 1) == c2 { cost = 0 }
+            curr[j] = min3(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
+        }
+        let tmp = prev
+        prev = curr
+        curr = tmp
+    }
+    return prev[n1]
+}
+
+fn lev_ordered(a: text, b: text): int {
+    let l1 = text.byte_len(a)
+    let l2 = text.byte_len(b)
+    if l1 == 0 { return l2 }
+    let pre = common_prefix(a, b, l1)
+    let suf = common_suffix(a, b, l1, l2, l1 - pre)
+    let n1 = l1 - pre - suf
+    let n2 = l2 - pre - suf
+    if n1 == 0 { return n2 }
+    return lev_dp(a, b, pre, n1, n2)
+}
+
+export fn levenshtein(a: text, b: text): int {
+    if text.byte_len(a) > text.byte_len(b) { return lev_ordered(b, a) }
+    return lev_ordered(a, b)
+}
+
+@allow_mutation("all-pairs distance accumulator")
+fn all_pairs_sum(words: list<text>): int {
+    let n = len(words)
+    let mut total = 0
+    for i in 0..n {
+        let wi = words[i]
+        for j in (i + 1)..n {
+            total = total + levenshtein(wi, words[j])
+        }
+    }
+    return total
+}
+
+test "classic edit distance cases" {
+    assert(levenshtein("kitten", "sitting") == 3, "kitten -> sitting")
+    assert(levenshtein("saturday", "sunday") == 3, "saturday -> sunday")
+    assert(levenshtein("prpl", "prpl") == 0, "identical")
+    assert(levenshtein("", "abc") == 3, "empty left")
+    assert(levenshtein("flaw", "lawn") == 2, "flaw -> lawn")
+}
+
+mem.limit(14<MB>) {
+    let input_path = env("PRPL_LEV_INPUT") or ""
+    if len(input_path) > 0 {
+        let raw = text.split(read(input_path), "\n")
+        let mut words = []
+        for line in raw {
+            if len(line) > 0 {
+                words = words.push(line)
+            }
+        }
+        let n = len(words)
+        let pairs = div(n * (n - 1), 2)
+        // Warmup + timed runs
+        let _w = all_pairs_sum(words)
+        let mut best_ns = 9223372036854775807
+        let mut sum_ns = 0
+        let mut checksum = 0
+        let runs = 5
+        for _r in 0..runs {
+            let t0 = now_ns()
+            checksum = all_pairs_sum(words)
+            let dt = now_ns() - t0
+            if dt < best_ns { best_ns = dt }
+            sum_ns = sum_ns + dt
+        }
+        assert(checksum == 554324, "checksum mismatch")
+        print(json.format({
+            min_ms: float(best_ns) / 1000000.0,
+            mean_ms: float(sum_ns) / float(runs) / 1000000.0,
+            checksum: checksum,
+            pairs: pairs,
+        }))
+    } else {
+        let d = levenshtein("kitten", "sitting")
+        assert(d == 3, "kitten -> sitting must equal 3")
+        print("levenshtein_example_ok={d}")
+    }
+}
