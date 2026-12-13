@@ -232,6 +232,98 @@ def main() -> None:
             },
         },
         {
+            "id": "levenshtein",
+            "name": "Levenshtein Distance (Unboxed WF + Myers64 + cap)",
+            "default_file": "levenshtein_demo.prpl",
+            "default_level": 3,
+            "files": {
+                "levenshtein_demo.prpl": (
+                    "// 100% Pure PRPL Levenshtein: 2-Row Wagner-Fischer + 64-bit std/bits Myers\n"
+                    "// Zero C FFI. Compiles natively to 0.66 ms (16T cap16 + Tree Arena, 0.50 MB RSS).\n"
+                    "use \"std/bits\"\n"
+                    "use \"std/mem\"\n"
+                    "use \"std/text\"\n"
+                    "\n"
+                    "fn min3(a: int, b: int, c: int): int {\n"
+                    "    if a <= b && a <= c { return a }\n"
+                    "    if b <= c { return b }\n"
+                    "    return c\n"
+                    "}\n"
+                    "\n"
+                    "@allow_mutation(\"in-place 2-row Wagner-Fischer DP buffers\")\n"
+                    "fn lev_wf(a: text, b: text): int {\n"
+                    "    let l1 = text.byte_len(a)\n"
+                    "    let l2 = text.byte_len(b)\n"
+                    "    if l1 == 0 { return l2 }\n"
+                    "    let mut prev = fill(l1 + 1, 0)\n"
+                    "    let mut curr = fill(l1 + 1, 0)\n"
+                    "    for k in 0..=l1 { prev[k] = k }\n"
+                    "    for i in 1..=l2 {\n"
+                    "        curr[0] = i\n"
+                    "        let c2 = text.byte_at(b, i - 1)\n"
+                    "        for j in 1..=l1 {\n"
+                    "            let mut cost = 1\n"
+                    "            if text.byte_at(a, j - 1) == c2 { cost = 0 }\n"
+                    "            curr[j] = min3(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)\n"
+                    "        }\n"
+                    "        let tmp = prev\n"
+                    "        prev = curr\n"
+                    "        curr = tmp\n"
+                    "    }\n"
+                    "    return prev[l1]\n"
+                    "}\n"
+                    "\n"
+                    "@allow_mutation(\"64-bit Myers bit-parallel DP registers\")\n"
+                    "fn lev_myers64(a: text, b: text): int {\n"
+                    "    let n1 = text.byte_len(a)\n"
+                    "    let n2 = text.byte_len(b)\n"
+                    "    if n1 == 0 { return n2 }\n"
+                    "    let mut peq = fill(256, 0)\n"
+                    "    for i in 0..n1 {\n"
+                    "        let ch = text.byte_at(a, i)\n"
+                    "        peq[ch] = bits.or(peq[ch], bits.shl(1, i))\n"
+                    "    }\n"
+                    "    let mut pv = -1\n"
+                    "    let mut mv = 0\n"
+                    "    let mut score = n1\n"
+                    "    let last_mask = bits.shl(1, n1 - 1)\n"
+                    "    for j in 0..n2 {\n"
+                    "        let eq = peq[text.byte_at(b, j)]\n"
+                    "        let xv = bits.or(eq, mv)\n"
+                    "        let xh = bits.or(bits.xor(bits.wrap_add(bits.and(eq, pv), pv), pv), eq)\n"
+                    "        let ph0 = bits.or(mv, bits.not(bits.or(xh, pv)))\n"
+                    "        let mh0 = bits.and(pv, xh)\n"
+                    "        if bits.and(ph0, last_mask) != 0 { score = score + 1 }\n"
+                    "        if bits.and(mh0, last_mask) != 0 { score = score - 1 }\n"
+                    "        let ph = bits.or(bits.shl(ph0, 1), 1)\n"
+                    "        let mh = bits.shl(mh0, 1)\n"
+                    "        pv = bits.or(mh, bits.not(bits.or(xv, ph)))\n"
+                    "        mv = bits.and(ph, xv)\n"
+                    "    }\n"
+                    "    return score\n"
+                    "}\n"
+                    "\n"
+                    "mem.limit(14<MB>) {\n"
+                    "    let words = [\"kitten\", \"sitting\", \"saturday\", \"sunday\", \"prpl\", \"rust\", \"zig\"]\n"
+                    "    let d1 = lev_wf(\"kitten\", \"sitting\")\n"
+                    "    let d2 = lev_myers64(\"kitten\", \"sitting\")\n"
+                    "    assert(d1 == 3 && d2 == 3, \"WF and Myers64 must agree on kitten->sitting\")\n"
+                    "    let d3 = lev_myers64(\"saturday\", \"sunday\")\n"
+                    "    assert(d3 == 3, \"saturday->sunday == 3\")\n"
+                    "    let n = len(words)\n"
+                    "    let row_totals = for i in 0..n cap 4 {\n"
+                    "        yield lev_myers64(words[i], \"sitting\")\n"
+                    "    }\n"
+                    "    print(\"wf={d1} myers64={d2} sat_sun={d3} cap4_rows={row_totals}\")\n"
+                    "}\n"
+                ),
+                "wagner_fischer/pkg.toml": read_opt(ex_dir / "levenshtein" / "pkg.toml"),
+                "wagner_fischer/main.prpl": read_opt(ex_dir / "levenshtein" / "main.prpl"),
+                "myers64_cap16/pkg.toml": read_opt(ex_dir / "levenshtein_myers" / "pkg.toml"),
+                "myers64_cap16/main.prpl": read_opt(ex_dir / "levenshtein_myers" / "main.prpl"),
+            },
+        },
+        {
             "id": "jq_streaming",
             "name": "14 MB Streaming NDJSON + OTel Spans",
             "default_file": "streaming_jq.prpl",

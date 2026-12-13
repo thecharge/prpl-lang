@@ -271,6 +271,10 @@ impl Checker<'_> {
                 "read" => Ty::Data,
                 "read_lines" | "read_chunks" => Ty::List(Box::new(Ty::Text)),
                 "len" | "byte_len" | "div" | "int" | "now_ms" | "now_ns" => Ty::Int,
+                "fill" => {
+                    let elem = args.get(1).map_or(Ty::Unknown, |(_, a)| self.check_expr(a));
+                    Ty::List(Box::new(elem))
+                }
                 "float" => Ty::Float,
                 "text" => Ty::Text,
                 "is_ok" | "is_err" => Ty::Bool,
@@ -330,7 +334,7 @@ fn infer_value_attr_ty(base_ty: &Ty, field: &str) -> Ty {
 
 fn infer_value_method_ty(base_ty: &Ty, method: &str) -> Ty {
     match method {
-        "index_of" | "to_int" => Ty::Int,
+        "index_of" | "to_int" | "byte_at" | "byte_len" => Ty::Int,
         "to_float" | "sqrt" => Ty::Float,
         "contains" | "starts_with" | "ends_with" | "some" | "every" | "has" => Ty::Bool,
         "upper" | "lower" | "trim" | "replace" | "join" | "repeat" | "to_text" => Ty::Text,

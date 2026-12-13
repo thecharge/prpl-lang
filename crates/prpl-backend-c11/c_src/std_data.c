@@ -492,6 +492,16 @@ static prpl_val_t pv_std_text(const char *method, int argc, const prpl_val_t *ar
         return pv_method(argv[0], "join", 1, &sep, 0);
     }
     prpl_val_t s = argv[0].tag == PV_TEXT ? argv[0] : pv_text(pv_to_str(argv[0]));
+    if (strcmp(method, "byte_len") == 0) {
+        return pv_int(s.as.s ? (int64_t)strlen(s.as.s) : 0);
+    }
+    if (strcmp(method, "byte_at") == 0 && argc >= 2) {
+        if (!s.as.s || argv[1].tag != PV_INT) return pv_int(0);
+        int64_t idx = argv[1].as.i;
+        size_t slen = strlen(s.as.s);
+        if (idx < 0 || (size_t)idx >= slen) return pv_int(0);
+        return pv_int((int64_t)(unsigned char)s.as.s[idx]);
+    }
     if (strcmp(method, "trim") == 0 || strcmp(method, "upper") == 0 || strcmp(method, "lower") == 0) {
         return pv_method_text(s, method, 0, NULL);
     }

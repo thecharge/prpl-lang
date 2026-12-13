@@ -453,6 +453,7 @@ impl LowerCtx<'_> {
             "text" | "env" => Ty::Text,
             "read" => Ty::Data,
             "read_lines" | "read_chunks" => Ty::List(Box::new(Ty::Text)),
+            "fill" => Ty::List(Box::new(Ty::Int)),
             other => self
                 .checked
                 .functions
@@ -468,7 +469,9 @@ fn infer_method_ret_ty(receiver: &Expr, method: &str) -> Ty {
             ("http" | "db" | "fs", _) | ("json" | "csv", "parse" | "read") => return Ty::Data,
             ("text" | "json" | "csv", "stringify" | "write" | "join" | "trim") => return Ty::Text,
             ("math" | "stats", _) => return Ty::Float,
-            ("bits", _) | ("mem", "used" | "peak" | "rss_bytes") => return Ty::Int,
+            ("bits", _)
+            | ("mem", "used" | "peak" | "rss_bytes")
+            | ("text", "byte_at" | "byte_len") => return Ty::Int,
             _ => {}
         }
     }

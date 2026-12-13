@@ -124,7 +124,9 @@ impl SoundnessCtx<'_> {
                 }
                 SoundTy::Result(Box::new(SoundTy::Unknown), "MemoryError".to_owned())
             }
-            ("mem", "used" | "peak" | "rss_bytes") => SoundTy::Int(None, None),
+            ("mem", "used" | "peak" | "rss_bytes") | ("text", "byte_at" | "byte_len") => {
+                SoundTy::Int(None, None)
+            }
             _ => SoundTy::Unknown,
         }
     }
@@ -151,6 +153,9 @@ impl SoundnessCtx<'_> {
             "read" => Some(SoundTy::Data),
             "read_lines" | "read_chunks" => Some(SoundTy::List(Box::new(SoundTy::Text))),
             "now_ms" | "now_ns" => Some(SoundTy::Int(None, None)),
+            "fill" => Some(SoundTy::List(Box::new(
+                arg_tys.get(1).cloned().unwrap_or(SoundTy::Int(None, None)),
+            ))),
             "matmul" => self.infer_matmul_call(arg_tys, line),
             _ => None,
         }

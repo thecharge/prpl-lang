@@ -1159,9 +1159,17 @@ static void prpl_val_rt_reset_all(void) {
     g_prpl_http_downs = NULL;
     g_prpl_snap_seq = 0;
 #ifndef PRPL_EMBEDDED_NO_STD
+#if defined(PRPL_MEM_ENGINE_SLAB)
+    g_prpl_slab_buf = NULL;
+    g_prpl_slab_cap = 0u;
+    g_prpl_slab_used = 0u;
+#elif defined(PRPL_MEM_ENGINE_HEAP)
+    g_prpl_heap_head = NULL;
+#else
     g_prpl_tree_head = NULL;
     g_prpl_tree_cache = NULL;
     g_prpl_tree_cache_len = 0u;
+#endif
     g_prpl_cleanup_registered = false;
 #endif
 }

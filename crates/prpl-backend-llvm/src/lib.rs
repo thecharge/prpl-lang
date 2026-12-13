@@ -140,6 +140,7 @@ impl SimdIsa {
 
 /// Configuration for Tier-2 LLVM `-O3` + LTO + PGO + SIMD builds (`Task 11.3`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct LlvmOptConfig {
     /// Enable `-O3` aggressive optimization.
     pub opt_level_3: bool,
@@ -153,6 +154,10 @@ pub struct LlvmOptConfig {
     pub simd_vectorize: bool,
     /// Target SIMD instruction set (`Auto`, `Avx512`, `ArmNeon`, `ArmSve`).
     pub simd_isa: SimdIsa,
+    /// Optional C11 runtime memory engine (`"tree"`, `"slab"`, or `"heap"`).
+    pub mem_engine: Option<String>,
+    /// Enforce `PRPL_SPILL_FORBID` volatile-zeroing on arena rewind/free.
+    pub spill_forbid: bool,
 }
 
 impl Default for LlvmOptConfig {
@@ -164,6 +169,8 @@ impl Default for LlvmOptConfig {
             pgo_profile: None,
             simd_vectorize: true,
             simd_isa: SimdIsa::Auto,
+            mem_engine: None,
+            spill_forbid: false,
         }
     }
 }
@@ -436,7 +443,15 @@ pub fn compile_native_o3_simd(
     let c_path = out_bin.with_extension("opt.c");
     fs::write(&c_path, &c_src).map_err(|e| format!("write opt c: {e}"))?;
 
-    let mut flags = vec!["-std=c11".to_owned()];
+    let mut flags = vec!["-std=c11".to_owned(), "-pthread".to_owned()];
+    match opts.mem_engine.as_deref() {
+        Some("slab") => flags.push("-DPRPL_MEM_ENGINE_SLAB=1".to_owned()),
+        Some("heap") => flags.push("-DPRPL_MEM_ENGINE_HEAP=1".to_owned()),
+        _ => flags.push("-DPRPL_MEM_ENGINE_TREE=1".to_owned()),
+    }
+    if opts.spill_forbid {
+        flags.push("-DPRPL_SPILL_FORBID=1".to_owned());
+    }
     flags.extend(opts.simd_isa.compiler_flags());
     if opts.simd_isa != SimdIsa::Auto {
         flags.push("-static".to_owned());

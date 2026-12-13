@@ -481,6 +481,179 @@ impl ValEmitter<'_> {
         cap: usize,
         body: &[PirStmt],
     ) {
+        if cap != 1
+            && let Some(target_var) = self.yield_target.clone()
+            && let [PirStmt::Yield(yield_expr)] = body
+            && self.is_parallel_safe_yield(yield_expr)
+        {
+            self.emit_cap_for_parallel(out, ctx, var, (start, end), cap, yield_expr, &target_var);
+            return;
+        }
+        self.emit_cap_for_sequential(out, ctx, var, (start, end), cap, body);
+    }
+
+    fn is_parallel_safe_yield(&self, expr: &PirExpr) -> bool {
+        if let PirExpr::Call { callee, .. } = expr
+            && let Some(sig) = self.unboxed_sigs.get(callee)
+        {
+            return matches!(
+                sig.ret,
+                super::unboxed::UTy::Int | super::unboxed::UTy::Float | super::unboxed::UTy::Bool
+            );
+        }
+        false
+    }
+
+    fn collect_expr_vars(expr: &PirExpr, out: &mut BTreeSet<String>) {
+        match expr {
+            PirExpr::Var(n, _) => {
+                out.insert(n.clone());
+            }
+            PirExpr::Unary { expr: inner, .. } | PirExpr::Spread(inner) => {
+                Self::collect_expr_vars(inner, out);
+            }
+            PirExpr::Binary { left, right, .. }
+            | PirExpr::Index {
+                base: left,
+                index: right,
+                ..
+            } => {
+                Self::collect_expr_vars(left, out);
+                Self::collect_expr_vars(right, out);
+            }
+            PirExpr::Call { args, .. } => {
+                for a in args {
+                    Self::collect_expr_vars(a, out);
+                }
+            }
+            PirExpr::MethodCall { receiver, args, .. } => {
+                Self::collect_expr_vars(receiver, out);
+                for a in args {
+                    Self::collect_expr_vars(a, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn hoist_cap_parallel_worker(
+        &mut self,
+        wid: &str,
+        var: &str,
+        captures: &[String],
+        yield_expr: &PirExpr,
+    ) {
+        let mut h = String::new();
+        let _ = writeln!(
+            h,
+            "#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)"
+        );
+        let _ = writeln!(h, "typedef struct {{");
+        let _ = writeln!(h, "    int64_t lo;\n    int64_t hi;");
+        let _ = writeln!(h, "    _Atomic int64_t cursor;\n    prpl_val_t *slots;");
+        for c in captures {
+            let _ = writeln!(h, "    prpl_val_t cap_{c};");
+        }
+        let _ = writeln!(
+            h,
+            "    _Atomic int faulted;\n    const char *fault_code;\n    char fault_msg[256];\n    int fault_line;\n}} {wid}_ctx_t;"
+        );
+        let _ = writeln!(
+            h,
+            "static void {wid}_run({wid}_ctx_t *_ctx, bool _cleanup_tls) {{"
+        );
+        let _ = writeln!(h, "    if (_cleanup_tls) g_prpl_is_worker_thread = true;");
+        for c in captures {
+            let _ = writeln!(
+                h,
+                "    prpl_val_t prpl_v_{c} = _ctx->cap_{c}; (void)prpl_v_{c};"
+            );
+        }
+        let _ = writeln!(
+            h,
+            "    for (;;) {{\n        int64_t _wi = atomic_fetch_add_explicit(&_ctx->cursor, 1, memory_order_relaxed);\n        if (_wi >= _ctx->hi) break;\n        if (atomic_load_explicit(&_ctx->faulted, memory_order_relaxed)) break;\n        prpl_unwind_frame_t _wuf;\n        memset(&_wuf, 0, sizeof(_wuf));\n        _wuf.prev = g_prpl_unwind;\n        g_prpl_unwind = &_wuf;\n        if (setjmp(_wuf.jb) == 0) {{\n            prpl_val_t prpl_v_{var} = pv_int(_wi); (void)prpl_v_{var};"
+        );
+        let saved_locals = std::mem::take(&mut self.local_vars);
+        let saved_muts = std::mem::take(&mut self.mut_ref_vars);
+        let mut wlocals: BTreeSet<String> = captures.iter().cloned().collect();
+        wlocals.insert(var.to_owned());
+        self.local_vars = vec![wlocals];
+        let ye_c = self.emit_expr(&mut h, yield_expr, "            ");
+        self.local_vars = saved_locals;
+        self.mut_ref_vars = saved_muts;
+        let _ = writeln!(
+            h,
+            "            _ctx->slots[_wi - _ctx->lo] = {ye_c};\n        }}\n        g_prpl_unwind = _wuf.prev;\n        if (g_prpl_in_fault) {{\n            if (atomic_exchange(&_ctx->faulted, 1) == 0) {{\n                _ctx->fault_code = g_prpl_fault_code;\n                memcpy(_ctx->fault_msg, g_prpl_fault_msg, sizeof(_ctx->fault_msg));\n                _ctx->fault_line = g_prpl_fault_line;\n            }}\n            g_prpl_in_fault = false;\n            break;\n        }}\n    }}\n    if (_cleanup_tls) prpl_rt_thread_cleanup();\n}}\nstatic void *{wid}_entry(void *_arg) {{ {wid}_run(({wid}_ctx_t *)_arg, true); return NULL; }}\n#endif\n"
+        );
+        self.hoisted_lambdas.push_str(&h);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_cap_for_parallel(
+        &mut self,
+        out: &mut String,
+        ctx: BlockCtx<'_>,
+        var: &str,
+        (start, end): (&PirExpr, &PirExpr),
+        cap: usize,
+        yield_expr: &PirExpr,
+        target_var: &str,
+    ) {
+        let BlockCtx { pad, indent, in_fn } = ctx;
+        let sv = self.emit_expr(out, start, pad);
+        let ev = self.emit_expr(out, end, pad);
+        let lo = self.fresh("clo");
+        let hi = self.fresh("chi");
+        let cnt = self.fresh("ccnt");
+        let wid = self.fresh("capw");
+
+        let mut referenced = BTreeSet::new();
+        Self::collect_expr_vars(yield_expr, &mut referenced);
+        referenced.remove(var);
+        let captures: Vec<String> = referenced
+            .into_iter()
+            .filter(|n| self.is_any_local(n))
+            .collect();
+        self.hoist_cap_parallel_worker(&wid, var, &captures, yield_expr);
+
+        let max_t = if cap == 0 {
+            "((int64_t)sysconf(_SC_NPROCESSORS_ONLN) > 0 ? (int64_t)sysconf(_SC_NPROCESSORS_ONLN) : 4)".to_owned()
+        } else {
+            format!("INT64_C({cap})")
+        };
+        let _ = writeln!(
+            out,
+            "#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n{pad}int64_t {lo} = ({sv}).as.i;\n{pad}int64_t {hi} = ({ev}).as.i;\n{pad}int64_t {cnt} = ({hi} > {lo}) ? ({hi} - {lo}) : 0;\n{pad}if ({cnt} > 0) {{\n{pad}    {wid}_ctx_t {wid}_c;\n{pad}    memset(&{wid}_c, 0, sizeof({wid}_c));\n{pad}    {wid}_c.lo = {lo};\n{pad}    {wid}_c.hi = {hi};\n{pad}    atomic_init(&{wid}_c.cursor, {lo});\n{pad}    atomic_init(&{wid}_c.faulted, 0);\n{pad}    {wid}_c.slots = (prpl_val_t *)calloc((size_t){cnt}, sizeof(prpl_val_t));"
+        );
+        for c in &captures {
+            let vr = self.var_ref(c);
+            let _ = writeln!(out, "{pad}    {wid}_c.cap_{c} = {vr};");
+        }
+        let _ = writeln!(
+            out,
+            "{pad}    int64_t {wid}_nt = {max_t};\n{pad}    if ({wid}_nt > {cnt}) {wid}_nt = {cnt};\n{pad}    if ({wid}_nt > 64) {wid}_nt = 64;\n{pad}    if ({wid}_nt < 1) {wid}_nt = 1;\n{pad}    pthread_t {wid}_th[64];\n{pad}    for (int64_t _ti = 0; _ti < {wid}_nt - 1; ++_ti) pthread_create(&{wid}_th[_ti], NULL, {wid}_entry, &{wid}_c);\n{pad}    {wid}_run(&{wid}_c, false);\n{pad}    for (int64_t _ti = 0; _ti < {wid}_nt - 1; ++_ti) pthread_join({wid}_th[_ti], NULL);\n{pad}    if (atomic_load(&{wid}_c.faulted)) {{\n{pad}        g_prpl_in_fault = true; g_prpl_fault_code = {wid}_c.fault_code; memcpy(g_prpl_fault_msg, {wid}_c.fault_msg, sizeof(g_prpl_fault_msg)); g_prpl_fault_line = {wid}_c.fault_line;\n{pad}        free({wid}_c.slots);\n{pad}        prpl_rethrow_fault();\n{pad}    }} else {{\n{pad}        for (int64_t _ri = 0; _ri < {cnt}; ++_ri) pv_list_push_mut({target_var}.as.list, {wid}_c.slots[_ri]);\n{pad}        free({wid}_c.slots);\n{pad}    }}\n{pad}}}\n#else"
+        );
+        let fallback_body = [PirStmt::Yield(yield_expr.clone())];
+        self.emit_cap_for_sequential(
+            out,
+            BlockCtx { pad, indent, in_fn },
+            var,
+            (start, end),
+            cap,
+            &fallback_body,
+        );
+        let _ = writeln!(out, "#endif");
+    }
+
+    fn emit_cap_for_sequential(
+        &mut self,
+        out: &mut String,
+        ctx: BlockCtx<'_>,
+        var: &str,
+        (start, end): (&PirExpr, &PirExpr),
+        cap: usize,
+        body: &[PirStmt],
+    ) {
         let BlockCtx { pad, indent, in_fn } = ctx;
         let sv = self.emit_expr(out, start, pad);
         let ev = self.emit_expr(out, end, pad);

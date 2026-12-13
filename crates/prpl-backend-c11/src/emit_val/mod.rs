@@ -7,6 +7,7 @@
 mod expr;
 mod helpers;
 mod stmt;
+mod unboxed;
 
 use crate::c_runtime::push_c_runtime;
 use crate::c_runtime_std::push_c_runtime_std;
@@ -166,6 +167,7 @@ pub(crate) struct ValEmitter<'a> {
     fn_names: BTreeSet<String>,
     overloaded_bases: BTreeSet<String>,
     pub(crate) fn_mut_params: BTreeMap<String, Vec<bool>>,
+    unboxed_sigs: BTreeMap<String, unboxed::UnboxedSig>,
     hoisted_lambdas: String,
     tmp_counter: usize,
     lambda_counter: usize,
@@ -193,11 +195,13 @@ impl<'a> ValEmitter<'a> {
             .into_iter()
             .filter_map(|(k, c)| (c > 1).then_some(k))
             .collect();
+        let unboxed_sigs = unboxed::analyze_unboxed_fns(module, &overloaded_bases);
         Self {
             module,
             fn_names,
             overloaded_bases,
             fn_mut_params,
+            unboxed_sigs,
             hoisted_lambdas: String::new(),
             tmp_counter: 0,
             lambda_counter: 0,
@@ -297,6 +301,9 @@ impl<'a> ValEmitter<'a> {
                 "static prpl_val_t prpl_fn_{base}(prpl_vrec_t *_env, int _argc, const prpl_val_t *_argv);"
             );
         }
+        for (uname, usig) in &self.unboxed_sigs {
+            unboxed::emit_unboxed_proto(&mut head, uname, usig);
+        }
         for f in &self.module.functions {
             let base = f.name.split('$').next().unwrap_or(&f.name);
             let is_ov = self.overloaded_bases.contains(base);
@@ -343,6 +350,10 @@ impl<'a> ValEmitter<'a> {
     fn emit_fn_def(&mut self, out: &mut String, f: &PirFn) {
         if f.is_generator {
             crate::emit_coro::emit_generator_fn(self, out, f);
+            return;
+        }
+        if let Some(usig) = self.unboxed_sigs.get(&f.name) {
+            unboxed::emit_unboxed_fn_and_bridge(out, f, usig, &self.unboxed_sigs);
             return;
         }
         let base = f.name.split('$').next().unwrap_or(&f.name);

@@ -245,6 +245,9 @@ pub fn build_compiler_args(
         safe_compiler_path(out_bin),
         "-lm".into(),
     ]);
+    if !matches!(opts.target, CrossTarget::WindowsX86_64) && !opts.tsan {
+        args.push("-pthread".into());
+    }
     Ok((program, args))
 }
 

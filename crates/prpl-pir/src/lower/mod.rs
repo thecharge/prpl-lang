@@ -119,7 +119,7 @@ pub(super) fn scale_int_unit(value: i64, unit: Option<&str>) -> i64 {
 
 pub(super) fn type_expr_to_ty(ty: &TypeExpr) -> Ty {
     match ty {
-        TypeExpr::Named { path, .. } => match path.last().map(String::as_str) {
+        TypeExpr::Named { path, args } => match path.last().map(String::as_str) {
             Some(
                 "int" | "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64"
                 | "usize",
@@ -129,6 +129,13 @@ pub(super) fn type_expr_to_ty(ty: &TypeExpr) -> Ty {
             Some("text") => Ty::Text,
             Some("void") => Ty::Void,
             Some("Data") => Ty::Data,
+            Some("list" | "List") => {
+                let inner = match args.first() {
+                    Some(prpl_syntax::ast::TypeArg::Type(t)) => type_expr_to_ty(t),
+                    _ => Ty::Unknown,
+                };
+                Ty::List(Box::new(inner))
+            }
             Some(other) => Ty::Record(other.to_owned()),
             None => Ty::Unknown,
         },

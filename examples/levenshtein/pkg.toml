@@ -1,0 +1,19 @@
+[package]
+name = "levenshtein"
+version = "1.0.0-alpha.1"
+prpl = ">=1.0, <2.0"
+level = 3
+owner = "Radoslav Sandov"
+license = "MIT"
+description = "Pure PRPL Levenshtein edit distance with O(1) ring-buffer DP, prefix/suffix trimming, and zero-GC mem.limit arena."
+
+[capabilities]
+fs = "read"
+net = false
+exec = false
+
+[memory]
+preferred = "tree"
+supported = ["tree", "slab"]
+zero_storage_safe = true
+spill_policy = "allow"

@@ -307,6 +307,16 @@ const TEXT_MOD_MEMBERS: &[StdMemberSpec] = &[
         "Split text by delimiter.",
     ),
     std_m(
+        "byte_at",
+        "text.byte_at(s: text, idx: int): int",
+        "Read unsigned byte value (0..255) at O(1) byte offset.",
+    ),
+    std_m(
+        "byte_len",
+        "text.byte_len(s: text): int",
+        "Return exact UTF-8 byte length in O(1).",
+    ),
+    std_m(
         "replace",
         "text.replace(s: text, from: text, to: text): text",
         "Replace all occurrences of a substring.",
@@ -404,6 +414,21 @@ const BITS_MEMBERS: &[StdMemberSpec] = &[
         "sub_borrow",
         "bits.sub_borrow(a: int, b: int): { value: int, borrow: bool }",
         "Wrapping subtraction with borrow flag.",
+    ),
+    std_m(
+        "wrap_add",
+        "bits.wrap_add(a: int, b: int): int",
+        "Wrapping 64-bit integer addition.",
+    ),
+    std_m(
+        "wrap_sub",
+        "bits.wrap_sub(a: int, b: int): int",
+        "Wrapping 64-bit integer subtraction.",
+    ),
+    std_m(
+        "wrap_mul",
+        "bits.wrap_mul(a: int, b: int): int",
+        "Wrapping 64-bit integer multiplication.",
     ),
 ];
 

@@ -338,3 +338,32 @@ static prpl_val_t pv_pow(prpl_val_t a, prpl_val_t b, int line) {
     double exp = b.tag == PV_FLOAT ? b.as.f : (double)b.as.i;
     return pv_float(pow(base, exp));
 }
+
+static inline prpl_uvec_i64_t prpl_uvec_i64_from_pv(prpl_val_t v) {
+    prpl_uvec_i64_t out = { NULL, 0 };
+    if (v.tag == PV_LIST && v.as.list && v.as.list->len > 0) {
+        int64_t n = v.as.list->len;
+        out.data = (int64_t *)prpl_rt_alloc_raw((size_t)n * sizeof(int64_t));
+        out.len = n;
+        for (int64_t i = 0; i < n; ++i) {
+            out.data[i] = v.as.list->items[i].tag == PV_INT ? v.as.list->items[i].as.i : 0;
+        }
+    }
+    return out;
+}
+
+static inline prpl_uvec_text_t prpl_uvec_text_from_pv(prpl_val_t v) {
+    prpl_uvec_text_t out = { NULL, 0 };
+    if (v.tag == PV_LIST && v.as.list && v.as.list->len > 0) {
+        int64_t n = v.as.list->len;
+        out.data = (prpl_utext_t *)prpl_rt_alloc_raw((size_t)n * sizeof(prpl_utext_t));
+        out.len = n;
+        for (int64_t i = 0; i < n; ++i) {
+            const char *s = (v.as.list->items[i].tag == PV_TEXT && v.as.list->items[i].as.s)
+                ? v.as.list->items[i].as.s : "";
+            out.data[i].ptr = s;
+            out.data[i].len = (int64_t)strlen(s);
+        }
+    }
+    return out;
+}

@@ -498,6 +498,7 @@ pub(super) fn is_known_c11_builtin(name: &str) -> bool {
             | "sleep"
             | "first"
             | "range"
+            | "fill"
             | "crc32"
             | "matmul"
             | "read"
@@ -550,7 +551,9 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ("html", &["escape"]),
     (
         "text",
-        &["trim", "upper", "lower", "replace", "join", "split"],
+        &[
+            "trim", "upper", "lower", "replace", "join", "split", "byte_at", "byte_len",
+        ],
     ),
     ("stats", &["mean", "median", "variance", "stddev"]),
     ("json", &["parse", "decode", "format"]),

@@ -1,0 +1,19 @@
+[package]
+name = "levenshtein_myers"
+version = "1.0.0-alpha.1"
+prpl = ">=1.0, <2.0"
+level = 3
+owner = "Radoslav Sandov"
+license = "MIT"
+description = "100% pure PRPL 64-bit Myers bit-parallel Levenshtein with std/bits and multi-core for..cap."
+
+[capabilities]
+fs = "read"
+net = false
+exec = false
+
+[memory]
+preferred = "tree"
+supported = ["tree", "slab"]
+zero_storage_safe = true
+spill_policy = "allow"

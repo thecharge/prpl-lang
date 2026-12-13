@@ -189,6 +189,18 @@ static prpl_val_t pv_builtin(const char *name, int argc, const prpl_val_t *argv,
         for (int64_t i = argv[0].as.i; i <= argv[1].as.i; ++i) pv_list_push_mut(out.as.list, pv_int(i));
         return out;
     }
+    if (strcmp(name, "fill") == 0 && argc >= 2) {
+        int64_t cnt = argv[0].tag == PV_INT ? argv[0].as.i : 0;
+        if (cnt < 0) cnt = 0;
+        prpl_val_t out = pv_list_new();
+        if (cnt > 0) {
+            out.as.list->items = (prpl_val_t *)prpl_rt_alloc((size_t)cnt * sizeof(prpl_val_t));
+            out.as.list->cap = cnt;
+            out.as.list->len = cnt;
+            for (int64_t i = 0; i < cnt; ++i) out.as.list->items[i] = argv[1];
+        }
+        return out;
+    }
     if (strcmp(name, "crc32") == 0) return pv_builtin_crc32(argc, argv);
     if (strcmp(name, "matmul") == 0) return pv_builtin_matmul(argc, argv);
     if (strcmp(name, "read") == 0) return pv_builtin_read(argc, argv);

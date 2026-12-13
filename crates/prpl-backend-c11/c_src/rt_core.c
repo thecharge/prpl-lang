@@ -76,8 +76,15 @@ static inline const uint8_t *prpl_memmem_simd(const uint8_t *hay, size_t hlen,
 }
 
 static void prpl_volatile_zero_rt(void *p, size_t n) {
+    size_t i = 0;
+    if (((uintptr_t)p & 7u) == 0u) {
+        volatile uint64_t *vp64 = (volatile uint64_t *)p;
+        size_t words = n >> 3;
+        for (size_t w = 0; w < words; ++w) vp64[w] = 0u;
+        i = words << 3;
+    }
     volatile uint8_t *vp = (volatile uint8_t *)p;
-    for (size_t i = 0; i < n; ++i) {
+    for (; i < n; ++i) {
         vp[i] = 0u;
     }
 }
@@ -103,6 +110,17 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
 }
 
 static void prpl_rt_cleanup(void) {}
+static void prpl_rt_thread_cleanup(void) {}
+
+static void *prpl_rt_alloc_raw(size_t n) {
+    size_t need = n > 0 ? n : 1u;
+    void *p = malloc(need);
+    if (!p) {
+        prpl_fault("F008", "out of memory", 0);
+        return NULL;
+    }
+    return p;
+}
 
 static void *prpl_rt_alloc(size_t n) {
     size_t need = n > 0 ? n : 1u;
@@ -114,23 +132,12 @@ static void *prpl_rt_alloc(size_t n) {
     return p;
 }
 #else
-#define PRPL_TREE_PAGE_BYTES 65536u
-typedef struct prpl_tree_pg {
-    struct prpl_tree_pg *next;
-    size_t cap;
-    size_t used;
-    _Alignas(16) uint8_t data[1];
-} prpl_tree_pg_t;
+#if !defined(PRPL_MEM_ENGINE_SLAB) && !defined(PRPL_MEM_ENGINE_HEAP) && !defined(PRPL_MEM_ENGINE_TREE)
+#define PRPL_MEM_ENGINE_TREE 1
+#endif
 
-typedef struct {
-    prpl_tree_pg_t *page;
-    size_t used;
-} prpl_arena_mark_t;
-
-static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_head = NULL;
-static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_cache = NULL;
-static PRPL_TLS size_t g_prpl_tree_cache_len = 0;
 static PRPL_TLS bool g_prpl_cleanup_registered = false;
+static PRPL_TLS bool g_prpl_is_worker_thread = false;
 static PRPL_TLS bool g_prpl_spill_forbid = false;
 static PRPL_TLS bool g_prpl_spill_init = false;
 static PRPL_TLS uint64_t g_prpl_arena_resets = 0;
@@ -151,14 +158,6 @@ static void prpl_rt_init_spill_policy(void) {
         (void)prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
     }
 #endif
-}
-
-static void prpl_rt_free_page(prpl_tree_pg_t *pg) {
-    if (!pg) return;
-    if (g_prpl_spill_forbid && pg->used > 0u) {
-        prpl_volatile_zero_rt(pg->data, pg->used);
-    }
-    free(pg);
 }
 
 #if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
@@ -194,10 +193,191 @@ static void prpl_fs_cleanup_all(void) {
 }
 #endif
 
+#if defined(PRPL_MEM_ENGINE_SLAB)
+/* ===== Memory Engine: Contiguous Fixed-Block Bump Slab (zero malloc in hot path) ===== */
+#ifndef PRPL_SLAB_BYTES
+#define PRPL_SLAB_BYTES (8u * 1024u * 1024u)
+#endif
+typedef struct {
+    void *page;
+    size_t used;
+} prpl_arena_mark_t;
+
+static PRPL_TLS uint8_t *g_prpl_slab_buf = NULL;
+static PRPL_TLS size_t g_prpl_slab_cap = 0;
+static PRPL_TLS size_t g_prpl_slab_used = 0;
+
+static void prpl_rt_thread_cleanup(void) {
+    if (g_prpl_slab_buf) {
+        if (g_prpl_spill_forbid && g_prpl_slab_used > 0u) {
+            prpl_volatile_zero_rt(g_prpl_slab_buf, g_prpl_slab_used);
+        }
+        free(g_prpl_slab_buf);
+        g_prpl_slab_buf = NULL;
+        g_prpl_slab_cap = 0;
+        g_prpl_slab_used = 0;
+    }
+}
+
 static void prpl_rt_cleanup(void) {
 #if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
     prpl_fs_cleanup_all();
 #endif
+    prpl_rt_thread_cleanup();
+}
+
+static prpl_arena_mark_t prpl_arena_save(void) {
+    prpl_arena_mark_t m = { NULL, g_prpl_slab_used };
+    return m;
+}
+
+static void prpl_arena_rewind(prpl_arena_mark_t mark) {
+    if (g_prpl_slab_buf && mark.used < g_prpl_slab_used) {
+        if (g_prpl_spill_forbid) {
+            prpl_volatile_zero_rt(g_prpl_slab_buf + mark.used, g_prpl_slab_used - mark.used);
+        }
+        g_prpl_slab_used = mark.used;
+    }
+    g_prpl_arena_resets++;
+}
+
+static void *prpl_rt_alloc_raw(size_t n) {
+    prpl_rt_init_spill_policy();
+    if (!g_prpl_slab_buf) {
+        if (!g_prpl_cleanup_registered && !g_prpl_is_worker_thread) {
+            g_prpl_cleanup_registered = true;
+            atexit(prpl_rt_cleanup);
+        }
+        size_t cap = PRPL_SLAB_BYTES;
+        if (n + 64u > cap) cap = n + 65536u;
+        g_prpl_slab_buf = (uint8_t *)malloc(cap);
+        if (!g_prpl_slab_buf) { prpl_fault("F008", "slab out of memory", 0); return NULL; }
+        g_prpl_slab_cap = cap;
+        g_prpl_slab_used = 0;
+    }
+    size_t raw = n > 0 ? n : 1u;
+    size_t need = (raw + 15u) & ~(size_t)15u;
+    if (need > g_prpl_slab_cap - g_prpl_slab_used) {
+        prpl_fault("F008", "slab capacity exceeded", 0);
+        return NULL;
+    }
+    void *ptr = g_prpl_slab_buf + g_prpl_slab_used;
+    g_prpl_slab_used += need;
+    return ptr;
+}
+
+static void *prpl_rt_alloc(size_t n) {
+    size_t raw = n > 0 ? n : 1u;
+    size_t need = (raw + 15u) & ~(size_t)15u;
+    void *ptr = prpl_rt_alloc_raw(need);
+    if (ptr) memset(ptr, 0, need);
+    return ptr;
+}
+
+#elif defined(PRPL_MEM_ENGINE_HEAP)
+/* ===== Memory Engine: Direct OS Heap (malloc/free per allocation, scope-tracked) ===== */
+typedef struct prpl_heap_node {
+    struct prpl_heap_node *next;
+    size_t bytes;
+    _Alignas(16) uint8_t data[1];
+} prpl_heap_node_t;
+
+typedef struct {
+    prpl_heap_node_t *page;
+    size_t used;
+} prpl_arena_mark_t;
+
+static PRPL_TLS prpl_heap_node_t *g_prpl_heap_head = NULL;
+
+static void prpl_rt_thread_cleanup(void) {
+    prpl_heap_node_t *cur = g_prpl_heap_head;
+    g_prpl_heap_head = NULL;
+    while (cur) {
+        prpl_heap_node_t *next = cur->next;
+        if (g_prpl_spill_forbid && cur->bytes > 0u) {
+            prpl_volatile_zero_rt(cur->data, cur->bytes);
+        }
+        free(cur);
+        cur = next;
+    }
+}
+
+static void prpl_rt_cleanup(void) {
+#if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
+    prpl_fs_cleanup_all();
+#endif
+    prpl_rt_thread_cleanup();
+}
+
+static prpl_arena_mark_t prpl_arena_save(void) {
+    prpl_arena_mark_t m = { g_prpl_heap_head, 0u };
+    return m;
+}
+
+static void prpl_arena_rewind(prpl_arena_mark_t mark) {
+    while (g_prpl_heap_head && g_prpl_heap_head != mark.page) {
+        prpl_heap_node_t *node = g_prpl_heap_head;
+        g_prpl_heap_head = node->next;
+        if (g_prpl_spill_forbid && node->bytes > 0u) {
+            prpl_volatile_zero_rt(node->data, node->bytes);
+        }
+        free(node);
+    }
+    g_prpl_arena_resets++;
+}
+
+static void *prpl_rt_alloc_raw(size_t n) {
+    prpl_rt_init_spill_policy();
+    if (!g_prpl_cleanup_registered && !g_prpl_is_worker_thread) {
+        g_prpl_cleanup_registered = true;
+        atexit(prpl_rt_cleanup);
+    }
+    size_t raw = n > 0 ? n : 1u;
+    size_t need = (raw + 15u) & ~(size_t)15u;
+    prpl_heap_node_t *node = (prpl_heap_node_t *)malloc(sizeof(prpl_heap_node_t) + need);
+    if (!node) { prpl_fault("F008", "out of memory", 0); return NULL; }
+    node->bytes = need;
+    node->next = g_prpl_heap_head;
+    g_prpl_heap_head = node;
+    return node->data;
+}
+
+static void *prpl_rt_alloc(size_t n) {
+    size_t raw = n > 0 ? n : 1u;
+    size_t need = (raw + 15u) & ~(size_t)15u;
+    void *ptr = prpl_rt_alloc_raw(need);
+    if (ptr) memset(ptr, 0, need);
+    return ptr;
+}
+
+#else
+/* ===== Memory Engine: Hierarchical Scoped Tree Arena (default) ===== */
+#define PRPL_TREE_PAGE_BYTES 65536u
+typedef struct prpl_tree_pg {
+    struct prpl_tree_pg *next;
+    size_t cap;
+    size_t used;
+    _Alignas(16) uint8_t data[1];
+} prpl_tree_pg_t;
+
+typedef struct {
+    prpl_tree_pg_t *page;
+    size_t used;
+} prpl_arena_mark_t;
+
+static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_head = NULL;
+static PRPL_TLS prpl_tree_pg_t *g_prpl_tree_cache = NULL;
+static PRPL_TLS size_t g_prpl_tree_cache_len = 0;
+
+static void prpl_rt_free_page(prpl_tree_pg_t *pg) {
+    if (!pg) return;
+    if (g_prpl_spill_forbid && pg->used > 0u) {
+        prpl_volatile_zero_rt(pg->data, pg->used);
+    }
+    free(pg);
+}
+
+static void prpl_rt_thread_cleanup(void) {
     prpl_tree_pg_t *cur = g_prpl_tree_head;
     g_prpl_tree_head = NULL;
     while (cur) {
@@ -213,6 +393,13 @@ static void prpl_rt_cleanup(void) {
         prpl_rt_free_page(cur);
         cur = next;
     }
+}
+
+static void prpl_rt_cleanup(void) {
+#if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
+    prpl_fs_cleanup_all();
+#endif
+    prpl_rt_thread_cleanup();
 }
 
 static prpl_arena_mark_t prpl_arena_save(void) {
@@ -248,9 +435,9 @@ static void prpl_arena_rewind(prpl_arena_mark_t mark) {
     g_prpl_arena_resets++;
 }
 
-static void *prpl_rt_alloc(size_t n) {
+static void *prpl_rt_alloc_raw(size_t n) {
     prpl_rt_init_spill_policy();
-    if (!g_prpl_cleanup_registered) {
+    if (!g_prpl_cleanup_registered && !g_prpl_is_worker_thread) {
         g_prpl_cleanup_registered = true;
         atexit(prpl_rt_cleanup);
     }
@@ -286,10 +473,54 @@ static void *prpl_rt_alloc(size_t n) {
     }
     void *ptr = g_prpl_tree_head->data + g_prpl_tree_head->used;
     g_prpl_tree_head->used += need;
-    memset(ptr, 0, need);
+    return ptr;
+}
+
+static void *prpl_rt_alloc(size_t n) {
+    size_t raw = n > 0 ? n : 1u;
+    size_t need = (raw + 15u) & ~(size_t)15u;
+    void *ptr = prpl_rt_alloc_raw(need);
+    if (ptr) memset(ptr, 0, need);
     return ptr;
 }
 #endif
+#endif
+
+typedef struct {
+    const char *ptr;
+    int64_t len;
+} prpl_utext_t;
+
+typedef struct {
+    int64_t *data;
+    int64_t len;
+} prpl_uvec_i64_t;
+
+typedef struct {
+    prpl_utext_t *data;
+    int64_t len;
+} prpl_uvec_text_t;
+
+static inline prpl_utext_t prpl_utext_from_cstr(const char *s) {
+    prpl_utext_t t;
+    t.ptr = s ? s : "";
+    t.len = (int64_t)strlen(t.ptr);
+    return t;
+}
+
+static inline prpl_uvec_i64_t prpl_uvec_i64_fill(int64_t n, int64_t val) {
+    prpl_uvec_i64_t v;
+    v.len = n > 0 ? n : 0;
+    v.data = v.len > 0 ? (int64_t *)prpl_rt_alloc_raw((size_t)v.len * sizeof(int64_t)) : NULL;
+    if (v.data) {
+        if (val == 0) {
+            memset(v.data, 0, (size_t)v.len * sizeof(int64_t));
+        } else {
+            for (int64_t i = 0; i < v.len; ++i) v.data[i] = val;
+        }
+    }
+    return v;
+}
 
 static char *prpl_rt_strdup(const char *s) {
     size_t n = strlen(s);

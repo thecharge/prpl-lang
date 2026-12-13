@@ -101,6 +101,7 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
                 | "--profile"
                 | "--arch"
                 | "--slab-bytes"
+                | "--mem-engine"
                 | "--backend"
                 | "--gpu-format"
                 | "--simd"

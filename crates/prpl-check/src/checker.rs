@@ -178,7 +178,7 @@ impl<'a> Checker<'a> {
                 (base_ty, min_b, max_b)
             }
             TypeExpr::List(elem) => (Ty::List(Box::new(self.resolve_type(elem))), None, None),
-            TypeExpr::Named { path, .. } => {
+            TypeExpr::Named { path, args } => {
                 let name = path.last().map_or("", String::as_str);
                 let ty = match name {
                     "int" | "i64" | "i32" | "u64" | "u32" | "usize" => Ty::Int,
@@ -186,6 +186,13 @@ impl<'a> Checker<'a> {
                     "text" => Ty::Text,
                     "bool" => Ty::Bool,
                     "void" => Ty::Void,
+                    "list" | "List" => {
+                        let inner = match args.first() {
+                            Some(prpl_syntax::ast::TypeArg::Type(t)) => self.resolve_type(t),
+                            _ => Ty::Unknown,
+                        };
+                        Ty::List(Box::new(inner))
+                    }
                     other if self.result.records.contains_key(other) => {
                         Ty::Record(other.to_owned())
                     }

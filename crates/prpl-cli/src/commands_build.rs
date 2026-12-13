@@ -21,12 +21,36 @@ use prpl_vm::{VmConfig, run_program};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+fn resolve_mem_engine(work_dir: &Path, args: &[String]) -> String {
+    if let Some(cli) = find_flag_value(args, "--mem-engine") {
+        return cli.to_owned();
+    }
+    let mut dummy = Vec::new();
+    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
+    if !cluster.memory.backend.is_empty() && work_dir.join("cluster.toml").exists() {
+        return cluster.memory.backend;
+    }
+    if let Ok(m) = load_manifest(work_dir)
+        && let Some(pref) = m.memory.preferred
+        && !pref.is_empty()
+    {
+        return pref;
+    }
+    "tree".to_owned()
+}
+
 fn apply_manifest_c11_hardening(
     mut c_src: String,
     work_dir: &Path,
     args: &[String],
     include_sandbox: bool,
 ) -> String {
+    let engine_macro = match resolve_mem_engine(work_dir, args).as_str() {
+        "slab" => "#define PRPL_MEM_ENGINE_SLAB 1\n",
+        "heap" => "#define PRPL_MEM_ENGINE_HEAP 1\n",
+        _ => "#define PRPL_MEM_ENGINE_TREE 1\n",
+    };
+    c_src = format!("{engine_macro}{c_src}");
     if let Ok(m) = load_manifest(work_dir) {
         if m.memory.spill_policy == "forbid" {
             c_src = format!("#define PRPL_SPILL_FORBID 1\n{c_src}");
@@ -196,7 +220,7 @@ fn dispatch_non_c11_backend(
             }
             None
         }
-        "llvm" => Some(build_llvm_tier2(pir, path, args, out_path)),
+        "llvm" => Some(build_llvm_tier2(pir, path, work_dir, args, out_path)),
         "gpu" => Some(build_gpu_target(pir, path, args, out_path.as_deref())),
         "wasm-lite" => {
             if let Err(code) = check_wasm_cli_gate(prog, path) {
@@ -422,6 +446,7 @@ fn emit_single_gpu_kernel(
 fn build_llvm_tier2(
     pir: &prpl_pir::PirModule,
     path: &Path,
+    work_dir: &Path,
     args: &[String],
     out_path: Option<PathBuf>,
 ) -> u8 {
@@ -436,6 +461,7 @@ fn build_llvm_tier2(
             return 3;
         }
     };
+    let spill_forbid = load_manifest(work_dir).is_ok_and(|m| m.memory.spill_policy == "forbid");
     let opts = LlvmOptConfig {
         opt_level_3: true,
         lto: !args.iter().any(|a| a == "--no-lto"),
@@ -443,6 +469,8 @@ fn build_llvm_tier2(
         pgo_profile: find_flag_value(args, "--pgo-use").map(ToOwned::to_owned),
         simd_vectorize: true,
         simd_isa,
+        mem_engine: Some(resolve_mem_engine(work_dir, args)),
+        spill_forbid,
     };
     let bin = out_path.unwrap_or_else(|| path.with_extension(""));
     match compile_native_o3_simd(pir, &bin, &opts) {

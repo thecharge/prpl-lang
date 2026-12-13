@@ -79,6 +79,7 @@ impl Vm<'_> {
                 };
                 Ok(Some(Value::Int(i64::try_from(n).unwrap_or(0))))
             }
+            "fill" => Ok(Some(eval_fill_builtin(args))),
             "is_ok" => Ok(Some(Value::Bool(!matches!(
                 args.first(),
                 Some(Value::Err { .. })
@@ -153,4 +154,13 @@ pub(super) fn read_process_rss_bytes(fallback_peak: u64) -> i64 {
         }
     }
     i64::try_from(fallback_peak).unwrap_or(i64::MAX)
+}
+
+fn eval_fill_builtin(args: &[Value]) -> Value {
+    let n = match args.first() {
+        Some(Value::Int(i)) if *i > 0 => usize::try_from(*i).unwrap_or(0),
+        _ => 0,
+    };
+    let val = args.get(1).cloned().unwrap_or(Value::Int(0));
+    Value::List(vec![val; n])
 }

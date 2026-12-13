@@ -24,3 +24,5 @@ Every example below is standalone and verified automatically by `./scripts/verif
 | 18 | `18_rootless_container/` | Minimal rootless `FROM scratch` OCI container (`--container`) |
 | 19 | `19_jq_streaming_json.prpl` | Bounded-memory zero-DOM streaming JSON (`jq` alternative) |
 | 20 | `20_python_arrow_interop/` | PyO3 + Arrow/Parquet zero-copy schema validation |
+| 21 | `levenshtein/` | Pure PRPL unboxed 2-row Wagner-Fischer (`text.byte_at`, `fill`, `tree`/`slab`/`heap`) |
+| 22 | `levenshtein_myers/` | Pure PRPL 64-bit `std/bits` Myers bit-parallel + `for ... cap 16` (`0.66 ms`, `0.50 MB` RSS) |

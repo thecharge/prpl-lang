@@ -641,10 +641,27 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
         ("bits", "xor") => Some(Value::Int(
             bits::xor(as_u64(args.first()), as_u64(args.get(1))).cast_signed(),
         )),
+        ("bits", "not") => Some(Value::Int((!as_u64(args.first())).cast_signed())),
+        ("bits", "shl") => {
+            let v = as_u64(args.first());
+            let s = u32::try_from(as_u64(args.get(1)) & 63).unwrap_or(0);
+            Some(Value::Int(v.wrapping_shl(s).cast_signed()))
+        }
+        ("bits", "shr") => {
+            let v = as_u64(args.first());
+            let s = u32::try_from(as_u64(args.get(1)) & 63).unwrap_or(0);
+            Some(Value::Int(v.wrapping_shr(s).cast_signed()))
+        }
         ("bits", "wrap_add") => Some(Value::Int(bits::wrap_add(
             as_i64(args.first()),
             as_i64(args.get(1)),
         ))),
+        ("bits", "wrap_sub") => Some(Value::Int(
+            as_i64(args.first()).wrapping_sub(as_i64(args.get(1))),
+        )),
+        ("bits", "wrap_mul") => Some(Value::Int(
+            as_i64(args.first()).wrapping_mul(as_i64(args.get(1))),
+        )),
         ("bits", "add_carry") => {
             let a = u128::from(as_u64(args.first()));
             let b = u128::from(as_u64(args.get(1)));
@@ -710,6 +727,20 @@ fn eval_std_text_call(func: &str, args: &[Value]) -> Option<Value> {
             };
             let sep = show_value(args.get(1).unwrap_or(&Value::Void));
             Some(Value::Text(text::join(&items, &sep)))
+        }
+        "byte_len" => Some(Value::Int(i64::try_from(first.len()).unwrap_or(0))),
+        "byte_at" => {
+            let idx = match args.get(1) {
+                Some(Value::Int(i)) => *i,
+                _ => return Some(Value::Int(0)),
+            };
+            let bytes = first.as_bytes();
+            let b = usize::try_from(idx)
+                .ok()
+                .and_then(|u| bytes.get(u))
+                .copied()
+                .unwrap_or(0);
+            Some(Value::Int(i64::from(b)))
         }
         "split" => {
             let d = show_value(args.get(1).unwrap_or(&Value::Void));

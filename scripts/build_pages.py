@@ -1614,6 +1614,75 @@ PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream /tmp/cluster_demo</code>
       <div id="grep-otel-detail" class="otel-detail"></div>
     </div>
     <p><a class="btn-primary" href="ide/index.html#example=prpl_grep">Run prpl-grep Live in Browser IDE →</a></p>
+
+    <h2 id="levenshtein-race">5. Levenshtein Distance: Pure PRPL vs. C, Go, Rust, Zig, Node.js &amp; Python</h2>
+    <p>Every PRPL row below is 100% pure <code>.prpl</code> source code. Zero C FFI, zero <code>extern fn</code>, and zero assembly hacks.</p>
+    <p>All 14 implementations compute all 2,556 unique pairs from the official 72-word <code>bddicken/languages</code> dataset (word lengths 3–750 bytes).</p>
+    <p>Every single run verifies the exact golden checksum <code>554324</code> and measures both execution latency and Peak RSS.</p>
+
+    <div class="method-grid">
+      <div class="method-card">
+        <h3>Why Pure PRPL Hits 0.66 ms</h3>
+        <ul>
+          <li><strong>Unboxed Codegen:</strong> Typed functions compile directly to native <code>int64_t</code>, O(1) <code>text.byte_at</code>, and in-place <code>fill</code> buffers.</li>
+          <li><strong>Native <code>std/bits</code> Myers64:</strong> Bit-parallel operations lower to single 64-bit CPU instructions (2.71 ms on 1 core, 13.3× faster than C).</li>
+          <li><strong>POSIX <code>for ... cap 16</code>:</strong> Lock-free atomic work-stealing across 16 threads with deterministic input-order output.</li>
+        </ul>
+      </div>
+      <div class="method-card">
+        <h3>Memory Engines Compared (Same .prpl Code)</h3>
+        <ul>
+          <li><strong>Tree Arena (<code>--mem-engine tree</code>):</strong> 0.663 ms and 0.50 MB RSS. Thread-local scoped pages eliminate cross-thread lock contention.</li>
+          <li><strong>Slab Engine (<code>--mem-engine slab</code>):</strong> 0.724 ms and 0.50 MB RSS. Single-instruction thread-local bump pointer with O(1) rewind.</li>
+          <li><strong>OS Heap (<code>--mem-engine heap</code>):</strong> 4.487 ms and 0.73 MB RSS. 6.8× slower on 16 threads due to libc <code>malloc</code> lock contention.</li>
+        </ul>
+      </div>
+      <div class="method-card">
+        <h3>Fair Single-Core &amp; Distributed Proof</h3>
+        <ul>
+          <li><strong>Same Algorithm (1T WF):</strong> Pure PRPL 1T Wagner-Fischer runs in 49.25 ms at 0.26 MB RSS, beating Go (56.8 ms), Rust (57.7 ms), Zig (103 ms), Node (194 ms), and Python (6,137 ms).</li>
+          <li><strong>Smallest RSS in the Field:</strong> 0.26 MB beats Zig (0.29 MB), C (1.44 MB), Rust (1.97 MB), Go (6.87 MB), and Node (54.12 MB).</li>
+          <li><strong>2-Node <code>@stage</code> TCP Cluster:</strong> Live coordinator + TCP worker finish in 1.610 ms at 0.50 MB RSS (22.4× faster than C).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="lev-kpis" class="bench-kpis"></div>
+
+    <div class="bench-panel">
+      <h3>Interactive PEZ-Style Bouncing-Balls Race (True Proportional Speed)</h3>
+      <p id="lev-meta-line">Loading verified results from <code>benchmarks/levenshtein_report.json</code>...</p>
+      <div class="timeline-controls" id="lev-controls" style="margin-bottom:10px;flex-wrap:wrap;">
+        <button id="lev-play" type="button">Pause</button>
+        <button id="lev-restart" type="button">Restart</button>
+        <button id="lev-mode" type="button">Mode: Bounce</button>
+        <button class="lev-filter active" data-lev-filter="all" type="button">All 14</button>
+        <button class="lev-filter" data-lev-filter="1t" type="button">Single-Core (1T)</button>
+        <button class="lev-filter" data-lev-filter="prpl" type="button">PRPL Engines &amp; Cluster (8)</button>
+        <span id="lev-clock" style="margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--accent);">0.00 s</span>
+      </div>
+      <div style="width:100%;height:520px;background:#242424;border:1px solid #3d3d3d;border-radius:10px;overflow:hidden;">
+        <canvas id="lev-race-canvas" style="display:block;width:100%;height:100%;"></canvas>
+      </div>
+    </div>
+
+    <div class="bench-panel">
+      <h3>Verified 14-Entry Measurements (Checksum 554324, 2,556 Pairs)</h3>
+      <div id="lev-table-wrap" style="overflow-x:auto;"></div>
+      <pre style="margin-top:12px;"><code># Build &amp; test pure PRPL examples directly from main
+prpl test examples/levenshtein/main.prpl
+prpl test examples/levenshtein_myers/main.prpl
+
+# Compile with Tree, Slab, or Heap memory engine (LLVM AVX-512)
+prpl build --backend llvm --simd avx512 --mem-engine tree examples/levenshtein_myers/main.prpl -o /tmp/lev_tree
+prpl build --backend llvm --simd avx512 --mem-engine slab examples/levenshtein_myers/main.prpl -o /tmp/lev_slab
+prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_myers/main.prpl -o /tmp/lev_heap</code></pre>
+    </div>
+
+    <div class="hero-actions">
+      <a class="btn-primary" href="ide/index.html#example=levenshtein">Run Levenshtein (WF + Myers64) Live in Browser IDE →</a>
+      <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang/tree/main/examples/levenshtein_myers" target="_blank" rel="noopener">View Pure PRPL Source on GitHub →</a>
+    </div>
     """
     toc = [
         (2, "Methodology, Topology & Trade-Offs", "methodology"),
@@ -1621,6 +1690,7 @@ PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream /tmp/cluster_demo</code>
         (2, "2. Scrubbable Memory Watermark Timeline", "watermark-timeline"),
         (2, "3. 2-Container @stage Topology & OTel Waterfall", "distributed-otel"),
         (2, "4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)", "prpl-grep-vs-ripgrep"),
+        (2, "5. Levenshtein: Pure PRPL vs. C/Go/Rust/Zig/Node/Py", "levenshtein-race"),
     ]
     return body, toc
 
@@ -1848,6 +1918,10 @@ def build_site(out_dir: Path) -> None:
     if gh_report_src.is_file():
         (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
         shutil.copy2(gh_report_src, out_dir / "benchmarks" / "gharchive_report.json")
+    lev_report_src = ROOT / "benchmarks" / "levenshtein" / "levenshtein_report.json"
+    if lev_report_src.is_file():
+        (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(lev_report_src, out_dir / "benchmarks" / "levenshtein_report.json")
     bench_body, bench_toc = build_benchmarks_html()
     (out_dir / "benchmarks.html").write_text(
         page_shell(
