@@ -109,6 +109,16 @@ def main() -> None:
                     ex_dir / "14_distributed_stage_checkpoint.prpl"
                 ),
                 "15_otel_observability.prpl": read_opt(ex_dir / "15_otel_observability.prpl"),
+                "16_wasm_target.prpl": read_opt(ex_dir / "16_wasm_target.prpl"),
+                "19_jq_streaming_json.prpl": read_opt(ex_dir / "19_jq_streaming_json.prpl"),
+                "01_hello.prpl": read_opt(ex_dir / "01_hello.prpl"),
+                "22_pattern_factory.prpl": read_opt(ex_dir / "22_pattern_factory.prpl"),
+                "23_pattern_strategy.prpl": read_opt(ex_dir / "23_pattern_strategy.prpl"),
+                "24_pattern_command.prpl": read_opt(ex_dir / "24_pattern_command.prpl"),
+                "25_pattern_pipeline_builder.prpl": read_opt(
+                    ex_dir / "25_pattern_pipeline_builder.prpl"
+                ),
+                "26_pattern_decorator.prpl": read_opt(ex_dir / "26_pattern_decorator.prpl"),
             },
         },
         {
@@ -260,6 +270,46 @@ def main() -> None:
                     "assert(hits == 3, \"three billing errors matched inside 14<MB> ceiling\")\n"
                     "print(\"jq_streaming_hits={hits} peak_budget=14MB\")\n"
                 ),
+            },
+        },
+        {
+            "id": "gpu_kernels",
+            "name": "GPU Compute Kernels (SPIR-V / PTX / WGSL)",
+            "default_file": "13_gpu_kernel.prpl",
+            "default_level": 3,
+            "files": {
+                "13_gpu_kernel.prpl": read_opt(ex_dir / "13_gpu_kernel.prpl"),
+                "27_gpu_multi_kernel.prpl": read_opt(ex_dir / "27_gpu_multi_kernel.prpl"),
+            },
+        },
+        {
+            "id": "embedded_mcu",
+            "name": "Embedded MCUs (ESP32, STM32, RP2040, WCH)",
+            "default_file": "17_embedded_no_std.prpl",
+            "default_level": 3,
+            "files": {
+                "17_embedded_no_std.prpl": read_opt(ex_dir / "17_embedded_no_std.prpl"),
+                **collect_dir_files(ex_dir / "embedded_mcu"),
+            },
+        },
+        {
+            "id": "backends_containers_interop",
+            "name": "Memory Backends, Containers & Arrow Interop",
+            "default_file": "06_memory_backends/main.prpl",
+            "default_level": 2,
+            "files": {
+                **{
+                    f"06_memory_backends/{k}": v
+                    for k, v in collect_dir_files(ex_dir / "06_memory_backends").items()
+                },
+                **{
+                    f"18_rootless_container/{k}": v
+                    for k, v in collect_dir_files(ex_dir / "18_rootless_container").items()
+                },
+                **{
+                    f"20_python_arrow_interop/{k}": v
+                    for k, v in collect_dir_files(ex_dir / "20_python_arrow_interop").items()
+                },
             },
         },
         {
