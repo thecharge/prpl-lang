@@ -1,0 +1,62 @@
+// 02b: Custom Types — Refined Scalars, Schemas with Defaults, Generics, Composition & Enums
+
+// 1. Refined custom scalar types (compile-time & runtime range checks)
+type Port = int(1, 65535)
+type Username = text(2, 32)
+type Percent = float(0.0, 100.0)
+
+// 2. Composable custom record types with defaults & nested custom types
+type Address = {
+    city: text(1, 60),
+    country: text = "BG",
+}
+
+type Account = {
+    username: Username,
+    port: Port,
+    quota: Percent = 50.0,
+    address: Address,
+}
+
+// 3. Generic custom record type
+type Envelope<T> = {
+    id: int,
+    payload: T,
+    tag: text = "v1",
+}
+
+// 4. Generic tagged union enum
+enum Lookup<T> {
+    Found(T)
+    Missing(text)
+}
+
+// 5. Structural composition / inheritance via record spread
+fn promote_admin(base: Account, level: int): record {
+    return { ...base, role: "admin", clearance: level }
+}
+
+fn describe_lookup(res: Lookup<Account>): text {
+    if res is Lookup.Found(acc) {
+        return "{acc.username}@{acc.address.city}:{acc.port} ({acc.quota}%)"
+    }
+    if res is Lookup.Missing(reason) {
+        return "missing: {reason}"
+    }
+    return "unknown"
+}
+
+let addr: Address = { city: "Sofia", country: "BG" }
+let user: Account = { username: "rada", port: 8443, quota: 85.5, address: addr }
+let admin = promote_admin(user, 3)
+let wrapped: Envelope<Account> = { id: 101, payload: user, tag: "prod" }
+let hit = Lookup.Found(user)
+let miss = Lookup.Missing("expired token")
+
+assert(user.port == 8443, "refined Port custom type")
+assert(admin.role == "admin" && admin.username == "rada", "record spread composition")
+assert(wrapped.payload.address.city == "Sofia", "generic Envelope<Account>")
+assert(describe_lookup(hit) == "rada@Sofia:8443 (85.5%)", "generic Lookup.Found")
+assert(describe_lookup(miss) == "missing: expired token", "generic Lookup.Missing")
+
+print("custom_types_ok: {describe_lookup(hit)} | role={admin.role} | env_id={wrapped.id}")
