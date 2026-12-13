@@ -618,3 +618,32 @@ print(total)
         2
     );
 }
+
+#[test]
+fn pir_list_generic_and_std_method_ret_ty_killers() {
+    let src = r#"
+use "std/bits"
+use "std/text"
+use "std/math"
+fn inspect(xs: list<int>, s: text): int {
+    let a = bits.and(3, 1)
+    let b = text.byte_len(s)
+    let c = math.sqrt(4.0)
+    return a + b
+}
+"#;
+    let parsed = parse(src, "pir_ty.prpl");
+    let checked = check_program(&parsed.program, "pir_ty.prpl");
+    let pir = lower_program(&parsed.program, &checked);
+    let f = pir.functions.iter().find(|f| f.name == "inspect").unwrap();
+    assert_eq!(f.params[0].1, Ty::List(Box::new(Ty::Int)));
+    let mut let_tys = std::collections::BTreeMap::new();
+    for st in &f.body {
+        if let prpl_pir::PirStmt::Let { name, ty, .. } = st {
+            let_tys.insert(name.as_str(), ty.clone());
+        }
+    }
+    assert_eq!(let_tys.get("a"), Some(&Ty::Int));
+    assert_eq!(let_tys.get("b"), Some(&Ty::Int));
+    assert_eq!(let_tys.get("c"), Some(&Ty::Float));
+}

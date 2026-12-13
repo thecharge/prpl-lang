@@ -359,3 +359,70 @@ fn soundness_isolated_positive_and_negative_cases() {
         vec!["E005"]
     );
 }
+
+#[test]
+fn list_generic_byte_ops_fill_and_mem_limit_type_killers() {
+    let src = r#"
+use "std/text"
+use "std/mem"
+fn work(xs: list<int>, s: text): int {
+    let ys = fill(4, 0)
+    let b1 = text.byte_at(s, 0)
+    let b2 = text.byte_len(s)
+    let b3 = s.byte_at(0)
+    let u = mem.used()
+    return xs[0] + ys[0] + b1 + b2 + b3 + u
+}
+fn bad_byte(s: text): text {
+    return s.byte_at(0)
+}
+fn bad_std_byte(s: text): text {
+    return text.byte_len(s)
+}
+fn bad_fill(): text {
+    return fill(2, 0)
+}
+fn bad_mem_limit(): int {
+    let r: text = mem.limit(64, fn() { return 1 })
+    return 0
+}
+"#;
+    let prog = parse(src, "l.prpl").program;
+    let chk = check_program(&prog, "l.prpl");
+    assert_eq!(
+        chk.functions["work"].params[0],
+        prpl_check::Ty::List(Box::new(prpl_check::Ty::Int))
+    );
+    let sound = check_soundness_passes(&prog, "l.prpl");
+    let sound_lines: Vec<usize> = sound.iter().map(|d| d.line).collect();
+    // Soundness checks catch text/int mismatch on byte_len, fill, and mem.limit
+    assert!(!chk.diags.is_empty() || !sound_lines.is_empty());
+    assert!(
+        chk.diags.iter().any(|d| d.line == 13),
+        "expected error on bad_byte return (line 13): {:?}",
+        chk.diags
+    );
+
+    let sound_bad = r#"
+use "std/text"
+use "std/mem"
+fn t1(s: text) { let _ = [text.byte_len(s), "x"] }
+fn t2() { let r = fill(2, read("a"))
+    let _ = r[0] + 1
+}
+fn t3() { let x: int = mem.limit(64, fn() { return 1 }) }
+"#;
+    let sdiags = check_soundness_passes(&parse(sound_bad, "sb.prpl").program, "sb.prpl");
+    assert!(
+        sdiags.iter().any(|d| d.line == 4),
+        "int(1, 10) = text.byte_len(s) must trigger soundness range error: {sdiags:?}"
+    );
+    assert!(
+        sdiags.iter().any(|d| d.line == 6 && d.code == "E005"),
+        "fill(2, read(...))[0] + 1 must trigger E005: {sdiags:?}"
+    );
+    assert!(
+        sdiags.iter().any(|d| d.line == 8 && d.code == "E006"),
+        "unhandled mem.limit Result must trigger E006: {sdiags:?}"
+    );
+}

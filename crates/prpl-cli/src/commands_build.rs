@@ -962,3 +962,73 @@ pub(crate) fn temp_bin_path(tag: &str) -> PathBuf {
     let pid = std::process::id();
     std::env::temp_dir().join(format!("prpl_{tag}_{pid}"))
 }
+
+#[cfg(test)]
+mod mem_engine_and_llvm_tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_mem_engine_and_hardening_matrix() {
+        let td = tempfile::tempdir().expect("tempdir");
+        assert_eq!(resolve_mem_engine(td.path(), &[]), "tree");
+
+        let cli_args = vec!["--mem-engine".to_owned(), "slab".to_owned()];
+        assert_eq!(resolve_mem_engine(td.path(), &cli_args), "slab");
+
+        let h_slab =
+            apply_manifest_c11_hardening("int main(){}".into(), td.path(), &cli_args, false);
+        assert!(h_slab.starts_with("#define PRPL_MEM_ENGINE_SLAB 1\n"));
+
+        let cli_heap = vec!["--mem-engine".to_owned(), "heap".to_owned()];
+        let h_heap =
+            apply_manifest_c11_hardening("int main(){}".into(), td.path(), &cli_heap, false);
+        assert!(h_heap.starts_with("#define PRPL_MEM_ENGINE_HEAP 1\n"));
+
+        std::fs::write(
+            td.path().join("pkg.toml"),
+            "[package]\nname = \"t\"\nversion = \"0.1.0\"\n[memory]\npreferred = \"heap\"\n",
+        )
+        .expect("write pkg.toml");
+        assert_eq!(resolve_mem_engine(td.path(), &[]), "heap");
+
+        std::fs::write(
+            td.path().join("cluster.toml"),
+            "[memory]\nbackend = \"slab\"\n",
+        )
+        .expect("write cluster.toml");
+        assert_eq!(resolve_mem_engine(td.path(), &[]), "slab");
+
+        std::fs::write(td.path().join("cluster.toml"), "[memory]\nbackend = \"\"\n")
+            .expect("empty backend");
+        assert_eq!(resolve_mem_engine(td.path(), &[]), "heap");
+    }
+
+    #[test]
+    fn test_build_llvm_tier2_invalid_simd_and_spill_forbid() {
+        let td = tempfile::tempdir().expect("tempdir");
+        let src_path = td.path().join("hello.prpl");
+        std::fs::write(&src_path, "print(1)\n").expect("write");
+        let parsed = prpl_syntax::parse("print(1)\n", "hello.prpl");
+        let checked = check_program(&parsed.program, "hello.prpl");
+        let pir = lower_program(&parsed.program, &checked);
+
+        let bad_args = vec!["--simd".to_owned(), "bogus_isa".to_owned()];
+        assert_eq!(
+            build_llvm_tier2(&pir, &src_path, td.path(), &bad_args, None),
+            3
+        );
+
+        std::fs::write(
+            td.path().join("pkg.toml"),
+            "[package]\nname = \"t\"\nversion = \"0.1.0\"\n[memory]\nspill_policy = \"forbid\"\n",
+        )
+        .expect("write pkg.toml");
+        let out_bin = td.path().join("out_tier2");
+        let ok_args = vec!["--no-lto".to_owned()];
+        assert_eq!(
+            build_llvm_tier2(&pir, &src_path, td.path(), &ok_args, Some(out_bin.clone())),
+            0
+        );
+        assert!(out_bin.exists());
+    }
+}

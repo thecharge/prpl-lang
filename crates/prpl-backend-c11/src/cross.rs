@@ -257,3 +257,41 @@ pub(crate) fn has_tool(name: &str, probe_args: &[&str]) -> bool {
         .output()
         .is_ok_and(|o| o.status.success())
 }
+
+#[cfg(test)]
+mod cross_pthread_tests {
+    use super::*;
+
+    #[test]
+    fn test_build_compiler_args_pthread_matrix() {
+        let c_path = Path::new("/tmp/test_prpl.c");
+        let out_bin = Path::new("/tmp/test_prpl");
+
+        let opts_native = BuildOptions::default();
+        let (_, args_native) =
+            build_compiler_args(c_path, out_bin, &opts_native).expect("native args");
+        assert!(args_native.iter().any(|a| a == "-pthread"));
+
+        let opts_tsan = BuildOptions {
+            tsan: true,
+            ..BuildOptions::default()
+        };
+        let (_, args_tsan) = build_compiler_args(c_path, out_bin, &opts_tsan).expect("tsan args");
+        assert_eq!(
+            args_tsan
+                .iter()
+                .filter(|a| a.as_str() == "-pthread")
+                .count(),
+            1,
+            "tsan already adds -pthread once; must not duplicate"
+        );
+
+        let opts_win = BuildOptions {
+            target: CrossTarget::WindowsX86_64,
+            ..BuildOptions::default()
+        };
+        if let Ok((_, args_win)) = build_compiler_args(c_path, out_bin, &opts_win) {
+            assert!(!args_win.iter().any(|a| a == "-pthread"));
+        }
+    }
+}

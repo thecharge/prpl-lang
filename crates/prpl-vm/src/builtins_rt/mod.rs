@@ -158,7 +158,7 @@ pub(super) fn read_process_rss_bytes(fallback_peak: u64) -> i64 {
 
 fn eval_fill_builtin(args: &[Value]) -> Value {
     let n = match args.first() {
-        Some(Value::Int(i)) if *i > 0 => usize::try_from(*i).unwrap_or(0),
+        Some(Value::Int(i)) => usize::try_from(*i).unwrap_or(0),
         _ => 0,
     };
     let val = args.get(1).cloned().unwrap_or(Value::Int(0));

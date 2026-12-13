@@ -395,3 +395,29 @@ print("extra_ok")
     assert_eq!(vo.exit_code, 0, "fault={:?}", vo.fault);
     assert_eq!(vo.stdout, "extra_ok\n");
 }
+
+#[test]
+fn fill_bits_and_text_byte_ops_mutant_killers() {
+    let src = r#"
+use "std/bits"
+use "std/text"
+let a = fill(3, 7)
+let b = fill(0, 7)
+let c = fill(-2, 7)
+let d = fill(1, 9)
+assert(len(a) == 3 && a[0] == 7 && a[2] == 7, "fill_pos")
+assert(len(b) == 0 && len(c) == 0, "fill_zero_neg")
+assert(len(d) == 1 && d[0] == 9, "fill_one")
+assert(bits.not(0) == -1 && bits.not(5) == -6, "bits_not")
+assert(bits.shl(1, 3) == 8 && bits.shl(1, 65) == 2, "bits_shl_mask")
+assert(bits.shr(16, 2) == 4 && bits.shr(16, 65) == 8, "bits_shr_mask")
+assert(bits.wrap_sub(0, 1) == -1 && bits.wrap_sub(10, 3) == 7, "bits_wrap_sub")
+assert(bits.wrap_mul(6, 7) == 42 && bits.wrap_mul(-3, 5) == -15, "bits_wrap_mul")
+assert(text.byte_len("abc") == 3 && text.byte_at("abc", 1) == 98, "text_bytes")
+print("vm_bits_fill_ok")
+"#;
+    let parsed = parse(src, "bits_fill.prpl");
+    let out = run_program(&parsed.program, &VmConfig::default());
+    assert_eq!(out.exit_code, 0, "fault={:?}", out.fault);
+    assert_eq!(out.stdout, "vm_bits_fill_ok\n");
+}

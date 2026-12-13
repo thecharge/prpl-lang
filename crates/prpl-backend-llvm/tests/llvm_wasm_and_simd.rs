@@ -513,3 +513,35 @@ const bytes = fs.readFileSync(process.argv[1]);
         "WASM_REPEAT_REALLOC_OK"
     );
 }
+
+#[test]
+fn tier2_llvm_mem_engine_slab_and_heap_flag_killers() {
+    let parsed = prpl_syntax::parse("print(42)\n", "me.prpl");
+    let checked = prpl_check::check_program(&parsed.program, "me.prpl");
+    let pir = prpl_pir::lower_program(&parsed.program, &checked);
+    let td = tempfile::tempdir().expect("tempdir");
+
+    for (engine, expected_flag) in [
+        (Some("slab".to_owned()), "-DPRPL_MEM_ENGINE_SLAB=1"),
+        (Some("heap".to_owned()), "-DPRPL_MEM_ENGINE_HEAP=1"),
+        (None, "-DPRPL_MEM_ENGINE_TREE=1"),
+    ] {
+        let bin = td
+            .path()
+            .join(format!("bin_{}", engine.as_deref().unwrap_or("tree")));
+        let opts = prpl_backend_llvm::LlvmOptConfig {
+            opt_level_3: false,
+            lto: false,
+            simd_vectorize: false,
+            mem_engine: engine,
+            ..prpl_backend_llvm::LlvmOptConfig::default()
+        };
+        let rep = prpl_backend_llvm::compile_native_o3_simd(&pir, &bin, &opts)
+            .expect("compile native tier2");
+        assert!(
+            rep.flags.iter().any(|f| f == expected_flag),
+            "missing {expected_flag} in {:?}",
+            rep.flags
+        );
+    }
+}

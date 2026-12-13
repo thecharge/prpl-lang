@@ -1167,3 +1167,100 @@ impl ValEmitter<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod cap_parallel_tests {
+    use super::*;
+    use crate::emit_c11;
+    use prpl_check::check_program;
+    use prpl_pir::lower_program;
+    use prpl_syntax::ast::{BinOp, UnaryOp};
+    use prpl_syntax::parse;
+
+    #[test]
+    fn test_collect_expr_vars_all_forms() {
+        let expr = PirExpr::Call {
+            callee: "work".into(),
+            args: vec![
+                PirExpr::Unary {
+                    op: UnaryOp::Neg,
+                    expr: Box::new(PirExpr::Var("u".into(), Ty::Int)),
+                },
+                PirExpr::Spread(Box::new(PirExpr::Var("sp".into(), Ty::Int))),
+                PirExpr::Binary {
+                    op: BinOp::Add,
+                    left: Box::new(PirExpr::Var("l".into(), Ty::Int)),
+                    right: Box::new(PirExpr::Var("r".into(), Ty::Int)),
+                    ty: Ty::Int,
+                },
+                PirExpr::Index {
+                    base: Box::new(PirExpr::Var("arr".into(), Ty::Int)),
+                    index: Box::new(PirExpr::Var("idx".into(), Ty::Int)),
+                    ty: Ty::Int,
+                },
+                PirExpr::MethodCall {
+                    receiver: Box::new(PirExpr::Var("obj".into(), Ty::Text)),
+                    method: "byte_at".into(),
+                    args: vec![PirExpr::Var("argm".into(), Ty::Int)],
+                    ret_ty: Ty::Int,
+                },
+            ],
+            ret_ty: Ty::Int,
+        };
+        let mut vars = BTreeSet::new();
+        ValEmitter::collect_expr_vars(&expr, &mut vars);
+        for k in ["u", "sp", "l", "r", "arr", "idx", "obj", "argm"] {
+            assert!(vars.contains(k), "missing {k}");
+        }
+    }
+
+    #[test]
+    fn test_cap_for_parallel_vs_sequential_modes() {
+        let fixed_src = r#"
+fn work(x: int, k: int): int { return x + k }
+fn text_work(x: int): text { return "ok" }
+let k = 10
+let par_fixed = for i in 0..4 cap 4 { yield work(i, k) }
+let seq_cap1 = for i in 0..4 cap 1 { yield work(i, k) }
+let seq_text = for i in 0..4 cap 4 { yield text_work(i) }
+print(len(par_fixed) + len(seq_cap1) + len(seq_text))
+"#;
+        let parsed = parse(fixed_src, "cap_fixed.prpl");
+        assert!(parsed.diags.is_empty());
+        let checked = check_program(&parsed.program, "cap_fixed.prpl");
+        let pir = lower_program(&parsed.program, &checked);
+        let c = emit_c11(&pir, None).expect("emit c11");
+        assert!(
+            c.contains("g_prpl_is_worker_thread = true;"),
+            "hoist_cap_parallel_worker must emit worker runner body"
+        );
+        assert!(c.contains("INT64_C(4)"), "cap 4 must emit fixed cap 4");
+        assert!(
+            !c.contains("sysconf(_SC_NPROCESSORS_ONLN)"),
+            "cap 4 must not use sysconf"
+        );
+        assert!(c.contains("cap_k"), "captured local k must be hoisted");
+        assert_eq!(
+            c.matches("_entry, &").count(),
+            1,
+            "only par_fixed uses pthreads"
+        );
+
+        let auto_src = r"
+fn work(x: int): int { return x + 1 }
+let par_auto = for i in 0..4 cap 0 { yield work(i) }
+print(len(par_auto))
+";
+        let p2 = parse(auto_src, "cap_auto.prpl");
+        let c2 = emit_c11(
+            &lower_program(&p2.program, &check_program(&p2.program, "cap_auto.prpl")),
+            None,
+        )
+        .expect("emit cap 0");
+        assert!(
+            c2.contains("sysconf(_SC_NPROCESSORS_ONLN)"),
+            "cap 0 must query online processors"
+        );
+        assert_eq!(c2.matches("_entry, &").count(), 1);
+    }
+}

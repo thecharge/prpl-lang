@@ -604,3 +604,14 @@ pub(super) fn is_known_std_method(module: &str, method: &str) -> bool {
         .iter()
         .any(|(m, funcs)| *m == module && funcs.contains(&method))
 }
+
+#[cfg(test)]
+mod helpers_tests {
+    use super::*;
+
+    #[test]
+    fn test_is_known_c11_builtin() {
+        assert!(is_known_c11_builtin("fill"));
+        assert!(!is_known_c11_builtin("not_a_real_prpl_builtin_xyz"));
+    }
+}
