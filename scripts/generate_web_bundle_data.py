@@ -67,7 +67,7 @@ def main() -> None:
             "default_level": 2,
             "files": {
                 "00_hello.prpl": (
-                    "// Welcome to PRPL v1.0.0-alpha.2! Press Run (Ctrl+Enter) to execute.\n"
+                    "// Welcome to PRPL v1.0.0-alpha.3! Press Run (Ctrl+Enter) to execute.\n"
                     "fn greet(name: text): text {\n"
                     "    return \"Hello, {name}!\"\n"
                     "}\n"
@@ -221,6 +221,16 @@ def main() -> None:
                     "{\"service\":\"payments\",\"level\":\"error\",\"latency_ms\":810,\"meta\":{\"region\":\"eu\"},\"tags\":[1,2,3,4]}\n"
                     "{\"service\":\"ledger\",\"level\":\"info\",\"latency_ms\":18,\"meta\":{\"region\":\"us\"},\"tags\":[7]}\n"
                 ),
+            },
+        },
+        {
+            "id": "http_ping",
+            "name": "Ping → pong · two native workers",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": {
+                "main.prpl": read_opt(ex_dir / "http_ping" / "main.prpl"),
+                "pkg.toml": read_opt(ex_dir / "http_ping" / "pkg.toml"),
             },
         },
         {

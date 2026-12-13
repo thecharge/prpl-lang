@@ -463,6 +463,11 @@ const HTTP_MEMBERS: &[StdMemberSpec] = &[
         "http.serve(addr: text, handler: fn(req: record): record, max_requests?: int): int or HttpError",
         "Start a synchronous POSIX HTTP/1.1 server on addr and dispatch each request to handler.",
     ),
+    std_m(
+        "serve_fixed",
+        "http.serve_fixed(port: int, path: text, body: text): int or HttpError",
+        "Serve one fixed GET route on Linux loopback with two native workers until stopped.",
+    ),
     std_m("HttpError", "HttpError", "HTTP request error type."),
     std_m("Response", "Response", "HTTP response record type."),
 ];

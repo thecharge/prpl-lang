@@ -10,8 +10,9 @@
 <link rel="stylesheet" data-name="vs/editor/editor.main" href="./vendor/vs/editor/editor.main.css">
 </head>
 <body>
+<a class="skip-link" href="#layout">Skip to main content</a>
 <header id="top">
-  <div class="brand"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.2</span></div>
+  <h1 class="brand" aria-label="PRPL Browser IDE"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.3</span></h1>
   <label class="field">Project
     <select id="project"></select>
   </label>
@@ -78,7 +79,7 @@
   <span id="wasm-status" class="pill off" title="Compiled Rust WASM engine">WASM…</span>
   <span id="lsp-status" class="pill off" title="Rust LSP in WASM">LSP…</span>
 </header>
-<main id="layout">
+<main id="layout" tabindex="-1">
   <aside id="side">
     <section class="projects-sec">
       <h3>Projects &amp; Patterns</h3>
@@ -92,7 +93,7 @@
       <h3>Outline</h3>
       <ul id="outline" class="tree"></ul>
     </section>
-    <div class="ide-attr">PRPL v1.0.0-alpha.2 · MIT<br>created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a></div>
+    <div class="ide-attr">PRPL v1.0.0-alpha.3 · MIT<br>created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a></div>
   </aside>
   <section id="center">
     <div id="tabs"></div>

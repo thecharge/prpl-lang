@@ -14,6 +14,70 @@ use prpl_syntax::parse;
 use std::collections::BTreeMap;
 
 #[test]
+fn explicit_budgets_are_enforced_at_every_language_level() {
+    let src = r#"@allow_mutation("test policy")
+fn route(a: int, b: int): int {
+    if a > 0 {
+        if b > 0 { return a }
+    }
+    return b
+}"#;
+    let parsed = parse(src, "route.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let strict = ComplianceConfig {
+        max_fn_lines: 3,
+        max_complexity: 2,
+        max_nesting: 1,
+        max_params: 1,
+        max_escape_hatches: 0,
+        ..ComplianceConfig::default()
+    };
+    for level in 1..=3 {
+        let check = |cfg: &ComplianceConfig| {
+            prpl_check::check_compliance_and_security_at_level(
+                &parsed.program,
+                cfg,
+                level,
+                "route.prpl",
+            )
+            .1
+        };
+        let relaxed = check(&ComplianceConfig::default());
+        assert!(relaxed.is_empty(), "{level}: {relaxed:?}");
+        let diagnostics = check(&strict);
+        for metric in ["parameters", "lines", "complexity", "nesting depth"] {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|d| d.code == "E017" && d.message.contains(metric)),
+                "{level}: {diagnostics:?}"
+            );
+        }
+        assert!(diagnostics.iter().any(|d| d.code == "E019"));
+    }
+}
+
+#[test]
+fn source_policy_distinguishes_format_warnings_and_file_limit_errors() {
+    use prpl_check::compliance::check_source_compliance;
+    for level in 1..=3 {
+        for (format, code) in [("warn", "W001"), ("error", "E017")] {
+            let cfg = ComplianceConfig {
+                format: format.into(),
+                max_file_lines: 1,
+                ..ComplianceConfig::default()
+            };
+            let check = |src| check_source_compliance(src, &cfg, level, "route.prpl");
+            let errors = check("let a=1\nprint(a)\n");
+            assert_eq!(errors.len(), 2);
+            assert_eq!((errors[0].code.as_str(), errors[0].line), ("E017", 2));
+            assert_eq!((errors[1].code.as_str(), errors[1].line), (code, 1));
+            assert!(check("let a = 1\n").is_empty());
+        }
+    }
+}
+
+#[test]
 fn canonical_record_layouts_recursive_boxing_variance_and_overloads() {
     let src = r"type StructA = { flag: bool, age: int, name: text }
 @pack

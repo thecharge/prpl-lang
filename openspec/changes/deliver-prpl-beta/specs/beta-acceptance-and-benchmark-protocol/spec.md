@@ -17,3 +17,10 @@ Benchmark qualification SHALL establish host measurement noise using ten paired 
 #### Scenario: Paired baseline noise check gates performance publication (`B04a`, `B21a`, `B21b`)
 - **WHEN** performance benchmarks run on a candidate release across 10 paired repetitions
 - **THEN** timings are published ONLY for oracle-verified matching outputs, host noise thresholds are recorded alongside medians and tails, and any unbounded memory slope or correctness error fails the gate immediately.
+
+### Requirement: Enforce regression checks throughout alpha delivery
+Every source push and release SHALL run the same compatibility and performance checks. Every confirmed bug SHALL have a fix and a regression test. Failed or missing checks SHALL block delivery. Preserve the frozen fixtures, performance samples, limits, and previous release identities.
+
+#### Scenario: An alpha candidate changes an existing behavior
+- **WHEN** a candidate rejects a previously valid example, produces incorrect output, misses a hard budget, or falls below a required test floor
+- **THEN** the local push and release paths stop until a reproducing test, fix, and clean verification establish recovery.

@@ -35,7 +35,7 @@ pub struct CatalogEntry {
 }
 
 /// A single line-based text replacement emitted for `prpl fix` (`S-TOOL-2`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Patch {
     /// 1-based line number to patch.
     pub line: usize,
@@ -46,7 +46,7 @@ pub struct Patch {
 }
 
 /// A structured diagnostic adhering to `S-DIA-1` and `S-TOOL-2`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Diagnostic {
     /// Normative code (`E001`–`E054`, `W001`–`W004`, `F001`–`F009`).
     pub code: String,

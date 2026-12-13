@@ -6,7 +6,7 @@ export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
-STAGED="$(git diff --cached --name-only --diff-filter=ACM)"
+STAGED="$(git diff --cached --name-only --diff-filter=ACMR)"
 if [[ -z "$STAGED" ]]; then
     exit 0
 fi
@@ -23,16 +23,16 @@ while IFS= read -r f; do
     esac
 done <<< "$STAGED"
 
-# 2. Gitleaks staged secret scan (fail-closed unless PRPL_ALLOW_MISSING_TOOLS=1)
+# 2. Gitleaks staged secret scan (fail closed)
 if command -v gitleaks >/dev/null 2>&1; then
     GITLEAKS_ARGS=(protect --staged --no-banner --redact)
     if [[ -f "$ROOT/.gitleaks.toml" ]]; then
         GITLEAKS_ARGS+=(--config "$ROOT/.gitleaks.toml")
     fi
     gitleaks "${GITLEAKS_ARGS[@]}"
-elif [[ "${PRPL_ALLOW_MISSING_TOOLS:-0}" != "1" ]]; then
+else
     echo "pre-commit FAILED: required scanner 'gitleaks' is not installed on PATH." >&2
-    echo "Install gitleaks (see docs/dev/LOCAL_SETUP.md) or set PRPL_ALLOW_MISSING_TOOLS=1 only for offline recovery." >&2
+    echo "Install gitleaks (see docs/dev/LOCAL_SETUP.md)." >&2
     exit 1
 fi
 
@@ -43,9 +43,12 @@ if [[ -n "$RUST_FILES" ]] && [[ -f "$ROOT/Cargo.toml" ]]; then
     cargo clippy --workspace --all-targets -- -D warnings
 fi
 
-# 4. C11 formatting (only when C/H files under runtime/ are staged)
-C_FILES="$(echo "$STAGED" | grep -E '^runtime/.*\.(c|h)$' || true)"
-if [[ -n "$C_FILES" ]] && command -v clang-format >/dev/null 2>&1; then
+# 4. C11 formatting for runtime and benchmark sources
+if grep -Eq '^crates/prpl-backend-c11/c_src/.*\.(c|h)$' <<< "$STAGED"; then
+    git clang-format --staged --diff -- crates/prpl-backend-c11/c_src/
+fi
+C_FILES="$(echo "$STAGED" | grep -E '^(runtime/|benchmarks/http_ping/|crates/prpl-backend-c11/c_src/http_fixed).*\.(c|h)$' || true)"
+if [[ -n "$C_FILES" ]]; then
     while IFS= read -r cf; do
         clang-format --dry-run --Werror "$cf"
     done <<< "$C_FILES"
@@ -55,6 +58,7 @@ fi
 MD_FILES="$(echo "$STAGED" | grep -E '\.md$' | grep -vE '^(prototype/|openspec/|tests/)' || true)"
 if [[ -n "$MD_FILES" ]] && [[ -f "$ROOT/scripts/check_prose.py" ]]; then
     # shellcheck disable=SC2086
+    command -v vale >/dev/null
     python3 "$ROOT/scripts/check_prose.py" $MD_FILES
 fi
 
@@ -62,9 +66,9 @@ fi
 if echo "$STAGED" | grep -qE '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' && [[ -f "$ROOT/deny.toml" ]]; then
     if command -v cargo-deny >/dev/null 2>&1; then
         cargo deny check advisories licenses bans sources
-    elif [[ "${PRPL_ALLOW_MISSING_TOOLS:-0}" != "1" ]]; then
+    else
         echo "pre-commit FAILED: required scanner 'cargo-deny' is not installed on PATH." >&2
-        echo "Install cargo-deny (cargo install cargo-deny) or set PRPL_ALLOW_MISSING_TOOLS=1 only for offline recovery." >&2
+        echo "Install cargo-deny (cargo install cargo-deny)." >&2
         exit 1
     fi
 fi

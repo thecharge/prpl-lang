@@ -208,7 +208,6 @@ report = {
     "compile_time_ms": {
         "prpl_cold_ms": int(cold_ms),
         "prpl_warm_cas_ms": int(warm_ms),
-        "rg_reference_rust_release_ms": 22000,
     },
     "workloads": [
         {

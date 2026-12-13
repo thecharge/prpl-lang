@@ -8,6 +8,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+clang-format --dry-run --Werror runtime/c11/*.{c,h}
+gcc -std=c11 -Wall -Wextra -Werror -Wconversion -I runtime/c11 -fsyntax-only runtime/c11/*.c
+
 TMPDIR_RT="$(mktemp -d /tmp/prpl_rt_gate_XXXXXX)"
 trap 'rm -rf "$TMPDIR_RT"' EXIT
 

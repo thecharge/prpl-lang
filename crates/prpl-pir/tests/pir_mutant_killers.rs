@@ -647,3 +647,21 @@ fn inspect(xs: list<int>, s: text): int {
     assert_eq!(let_tys.get("b"), Some(&Ty::Int));
     assert_eq!(let_tys.get("c"), Some(&Ty::Float));
 }
+
+#[test]
+fn lower_fill_and_preserve_user_defined_accessor_return_type() {
+    let source = "fn read(n: int): text { return text(n) }\nlet name = read(3)\nlet xs = fill(2, 1)\nlet root = sqrt(2.0)";
+    let parsed = parse(source, "types.prpl");
+    assert!(parsed.diags.is_empty());
+    let checked = check_program(&parsed.program, "types.prpl");
+    let module = lower_program(&parsed.program, &checked);
+    assert!(matches!(
+        &module.main_stmts[0],
+        PirStmt::Let { ty: Ty::Text, .. }
+    ));
+    assert!(matches!(&module.main_stmts[1], PirStmt::Let {ty: Ty::List(t), ..} if **t == Ty::Int));
+    assert!(matches!(
+        &module.main_stmts[2],
+        PirStmt::Let { ty: Ty::Float, .. }
+    ));
+}

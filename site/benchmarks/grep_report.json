@@ -8,8 +8,7 @@
   },
   "compile_time_ms": {
     "prpl_cold_ms": 2346,
-    "prpl_warm_cas_ms": 11,
-    "rg_reference_rust_release_ms": 22000
+    "prpl_warm_cas_ms": 11
   },
   "workloads": [
     {

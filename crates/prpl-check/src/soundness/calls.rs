@@ -27,7 +27,9 @@ impl SoundnessCtx<'_> {
         let Expr::Ident { name, .. } = callee else {
             return SoundTy::Unknown;
         };
-        if let Some(ty) = self.infer_builtin_call(name, &arg_tys, line, scope.allow_any) {
+        if !self.fn_sigs.contains_key(name)
+            && let Some(ty) = self.infer_builtin_call(name, &arg_tys, line, scope.allow_any)
+        {
             return ty;
         }
         self.infer_user_fn_call(name, args, &arg_tys, line, scope)
@@ -110,6 +112,25 @@ impl SoundnessCtx<'_> {
                     return SoundTy::Optional(elem.clone());
                 }
                 SoundTy::Unknown
+            }
+            ("http", "serve_fixed") if self.used_std.contains(mod_name) => {
+                let signature = [SoundTy::Int(None, None), SoundTy::Text, SoundTy::Text];
+                if arg_tys.len() != signature.len()
+                    || !arg_tys
+                        .iter()
+                        .zip(&signature)
+                        .all(|(a, e)| is_type_compatible(a, e, false))
+                {
+                    self.diags.push(Diagnostic::error(
+                        "E005",
+                        self.file,
+                        line,
+                        "invalid http.serve_fixed arguments",
+                        "The port must be an integer. The path and body must be text.",
+                        "Pass (port, path, body).",
+                    ));
+                }
+                SoundTy::Result(Box::new(SoundTy::Int(None, None)), "HttpError".to_owned())
             }
             ("http", "get" | "post" | "put" | "delete" | "request") => {
                 SoundTy::Result(Box::new(SoundTy::Unknown), "HttpError".to_owned())

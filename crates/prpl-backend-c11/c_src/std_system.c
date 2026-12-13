@@ -223,6 +223,16 @@ static prpl_val_t pv_std_http_serve(const char *addr, prpl_val_t handler, int64_
 #endif
 
 static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *argv) {
+    if (strcmp(method, "serve_fixed") == 0) {
+#if defined(__linux__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+        if (argc != 3 || argv[0].tag != PV_INT || argv[1].tag != PV_TEXT || argv[2].tag != PV_TEXT)
+            return pv_err("HttpError", "serve_fixed requires port, path and text body");
+        fx_serve(argv[0].as.i, argv[1].as.s, argv[2].as.s);
+        return pv_err("HttpError", "invalid fixed response or loopback listener failed");
+#else
+        return pv_err("HttpError", "serve_fixed requires native Linux");
+#endif
+    }
     if (strcmp(method, "serve") == 0 && argc >= 2) {
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
         int64_t max_req = (argc >= 3 && argv[2].tag == PV_INT) ? argv[2].as.i : 0;

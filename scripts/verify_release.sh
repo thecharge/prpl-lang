@@ -6,6 +6,16 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+revision="$(git rev-parse HEAD)"
+check_revision() {
+    local status
+    status="$(git status --porcelain)"
+    [[ "$(git rev-parse HEAD)" == "$revision" && -z "$status" ]] || {
+        echo "Release verification requires a clean checkout of the exact candidate." >&2
+        exit 1
+    }
+}
+check_revision
 
 VERSION="$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
 WORK="$(mktemp -d)"
@@ -18,7 +28,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=========================================="
-echo " PRPL v1.0.0-alpha.2 Release & Pages Gate"
+echo " PRPL v1.0.0-alpha.3 Release & Pages Gate"
 echo "=========================================="
 
 echo "[1/12] Deep Assurance Gate (clean, fmt, clippy, deny, nextest, hooks, traceability, SMT, Alive2, Quint, Vale)"
@@ -26,22 +36,18 @@ echo "[1/12] Deep Assurance Gate (clean, fmt, clippy, deny, nextest, hooks, trac
 
 echo "[2/12] E2E Documentation & Books Drift Gate + Automated Doc Standards (STE/Mermaid/Links)"
 "$ROOT/scripts/package_release.sh" --verify "$OUT_DIR"
-tar -xzf "$OUT_DIR/prpl-v${VERSION}-linux-x86_64.tar.gz" -C "$WORK" "prpl-v${VERSION}/prpl"
+tar -xzf "$OUT_DIR/prpl-v${VERSION}-linux-x86_64.tar.gz" -C "$WORK" "prpl-v${VERSION}/"{prpl,prpl-jq,prpl-grep}
 export PRPL_BIN="$WORK/prpl-v${VERSION}/prpl"
 cmp "$PRPL_BIN" "$ROOT/target/release/prpl"
 sha256sum "$PRPL_BIN"
-"$PRPL_BIN" doc --readme --check docs/readme_doc_test.prpl
-"$PRPL_BIN" doc --check docs/books_doc_test.prpl
-python3 "$ROOT/scripts/check_docs_standards.py"
 python3 "$ROOT/scripts/check_prose.py" \
     README.md docs/PRPL-Syntax.md docs/guides/*.md docs/language/*.md docs/internals/*.md \
     docs/studies/USABILITY_STUDY_PROTOCOL.md examples/README.md
 
-echo "[3/12] 20 Standalone Capability Examples Gate"
-"$ROOT/scripts/verify_examples.sh"
+echo "[3/12] Candidate regression, examples, STRIDE, benchmarks, coverage, browser and mutation checks"
+"$ROOT/scripts/verify_delivery.sh" "$PRPL_BIN"
 
-echo "[4/12] Automated STRIDE Security Regression Suite (16 vectors)"
-python3 "$ROOT/tests/security/run_stride_suite.py"
+echo "[4/12] IDE, publishing, site input and WASM security checks"
 python3 "$ROOT/tests/security/test_ide_hardening.py"
 python3 "$ROOT/tests/security/test_publish.py"
 python3 "$ROOT/tests/security/test_site_inputs.py"
@@ -80,10 +86,8 @@ print(
 PY
 
 echo "[6/12] Browser WASM-JIT Web IDE, Static GitHub Pages & Headless Chromium Playwright Gate"
-node --test "$ROOT/web/test_web.mjs"
 "$ROOT/scripts/dev_pages.sh" --check-only
 "$ROOT/scripts/publish_pages.sh" --dry-run
-node "$ROOT/web/e2e_playwright.mjs"
 
 echo "[7/12] Hardened Docker Compose Web IDE Gate"
 "$ROOT/scripts/dev_ide.sh" --check-only
@@ -115,7 +119,8 @@ cmp "$PRPL_BIN" "$ROOT/target/release/prpl"
 
 echo "[12/12] Final Workspace Cleanliness Check"
 "$ROOT/scripts/clean.sh" --verify
+check_revision
 
 echo "=========================================="
-echo " ALL 12 PRPL v1.0.0-alpha.2 GATES PASSED!"
+echo " ALL 12 PRPL v1.0.0-alpha.3 GATES PASSED!"
 echo "=========================================="

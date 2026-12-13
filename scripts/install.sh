@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO="${PRPL_REPO:-thecharge/prpl-lang}"
-VERSION="${PRPL_VERSION:-v1.0.0-alpha.2}"
+VERSION="${PRPL_VERSION:-v1.0.0-alpha.3}"
 PREFIX="${PRPL_INSTALL_PREFIX:-$HOME/.local}"
 ARCHIVE=""
 CHECKSUMS=""
@@ -67,7 +67,7 @@ while [[ $# -gt 0 ]]; do
     --archive) [[ $# -ge 2 ]] || { echo "ERROR: --archive requires a value" >&2; exit 2; }; ARCHIVE="$2"; shift 2 ;;
     --checksums) [[ $# -ge 2 ]] || { echo "ERROR: --checksums requires a value" >&2; exit 2; }; CHECKSUMS="$2"; shift 2 ;;
     --help|-h)
-      echo "Usage: install.sh [--version v1.0.0-alpha.2] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
+      echo "Usage: install.sh [--version v1.0.0-alpha.3] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
       exit 0
       ;;
     *)

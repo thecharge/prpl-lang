@@ -4,7 +4,7 @@ use crate::checker::{
     expr_allocates_heap, types_compatible,
 };
 use prpl_diag::Diagnostic;
-use prpl_syntax::ast::{Block, ElseBranch, Expr, FnDecl, ForKind, Item, Program, Stmt};
+use prpl_syntax::ast::{AssignOp, Block, ElseBranch, Expr, FnDecl, ForKind, Item, Program, Stmt};
 
 impl Checker<'_> {
     pub(crate) fn check_items(&mut self, program: &Program) {
@@ -105,8 +105,8 @@ impl Checker<'_> {
                 target,
                 value,
                 line,
-                ..
-            } => self.check_assign(target, value, *line),
+                op,
+            } => self.check_assign(target, *op, value, *line),
             Stmt::If {
                 cond,
                 then_block,
@@ -159,7 +159,7 @@ impl Checker<'_> {
         }
     }
 
-    fn check_assign(&mut self, target: &Expr, value: &Expr, line: usize) {
+    fn check_assign(&mut self, target: &Expr, op: AssignOp, value: &Expr, line: usize) {
         if let Some(root_name) = assign_root_name(target)
             && let Some(binding) = self.lookup(root_name).cloned()
         {
@@ -198,8 +198,12 @@ impl Checker<'_> {
                 ));
             }
         }
-        let _ = self.check_expr(target);
-        let _ = self.check_expr(value);
+        if let Some(bin) = crate::checker::assign_op_to_binop(op) {
+            self.check_binary(bin, target, value, line);
+        } else {
+            self.check_expr(target);
+            self.check_expr(value);
+        }
     }
 
     fn check_if(

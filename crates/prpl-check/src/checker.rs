@@ -1,8 +1,8 @@
 use crate::{CheckResult, FieldInfo, FnSig, RecordSchema, Ty, callee_dotted_name};
 use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{
-    BinOp, Block, ElseBranch, Expr, FnDecl, IsTarget, Item, LimitBound, ListPatItem, Pattern,
-    Program, RecPatField, Stmt, StrPart, TypeDecl, TypeExpr,
+    AssignOp, BinOp, Block, ElseBranch, Expr, FnDecl, IsTarget, Item, LimitBound, ListPatItem,
+    Pattern, Program, RecPatField, Stmt, StrPart, TypeDecl, TypeExpr,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -441,5 +441,16 @@ pub(crate) fn expr_allocates_heap(expr: &Expr) -> bool {
         Expr::Record { .. } | Expr::List { .. } => true,
         Expr::Str { parts, .. } => parts.iter().any(|p| matches!(p, StrPart::Interp(_))),
         _ => false,
+    }
+}
+
+/// Map a compound assignment operator to its binary operator (`+=` → `+`).
+pub(crate) const fn assign_op_to_binop(op: AssignOp) -> Option<BinOp> {
+    match op {
+        AssignOp::Set => None,
+        AssignOp::Add => Some(BinOp::Add),
+        AssignOp::Sub => Some(BinOp::Sub),
+        AssignOp::Mul => Some(BinOp::Mul),
+        AssignOp::Div => Some(BinOp::Div),
     }
 }

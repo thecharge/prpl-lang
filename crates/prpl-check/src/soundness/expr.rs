@@ -38,7 +38,8 @@ impl SoundnessCtx<'_> {
                 line,
             } => self.infer_index(value, indices, *line, env, scope),
             Expr::Pipe { left, right, line } => self.infer_pipe(left, right, *line, env, scope),
-            Expr::As { expr, ty, .. } => {
+            Expr::As { expr, ty, line, .. } => {
+                self.check_record_args(ty, *line);
                 let _ = self.infer_expr(expr, env, scope);
                 let empty_tp = BTreeSet::new();
                 SoundTy::Result(
@@ -203,7 +204,11 @@ impl SoundnessCtx<'_> {
             ));
             return SoundTy::Unknown;
         }
-        if let SoundTy::Record { fields, .. } = base_ty {
+        let record = match &base_ty {
+            SoundTy::AppliedRecord(record, _) => record.as_ref(),
+            other => other,
+        };
+        if let SoundTy::Record { fields, .. } = record {
             return fields.get(field).cloned().unwrap_or(SoundTy::Unknown);
         }
         SoundTy::Unknown
@@ -465,6 +470,20 @@ impl SoundnessCtx<'_> {
                 "opaque Data must be validated with as T",
                 "External untyped Data cannot be used directly in operations.",
                 "Validate the value using raw as T first.",
+            ));
+            return true;
+        }
+        if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div)
+            && matches!(lt, SoundTy::Int(..) | SoundTy::Float(_))
+            && matches!(rt, SoundTy::Text | SoundTy::Bool)
+        {
+            self.diags.push(Diagnostic::error(
+                "E005",
+                self.file,
+                line,
+                "arithmetic needs compatible numeric operands",
+                "A number cannot use a text or boolean operand.",
+                "Convert the operand to the expected number type.",
             ));
             return true;
         }

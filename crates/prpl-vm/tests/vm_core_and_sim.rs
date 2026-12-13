@@ -249,3 +249,25 @@ fn cluster_simulator_is_deterministic_and_models_partition_and_timeout() {
     no_drop.heal_node("node-3");
     assert!(no_drop.send_stage("rank", "node-3").is_ok());
 }
+
+#[test]
+fn fixed_server_in_the_vm_is_a_recoverable_native_only_error() {
+    let raw = prpl_syntax::parse(
+        "use \"std/http\"\nprint(http.serve_fixed(8080, \"/ping\", \"pong\"))",
+        "no_socket.prpl",
+    );
+    assert!(raw.diags.is_empty());
+    let fault = run_program(&raw.program, &VmConfig::default());
+    assert_eq!(
+        fault.stdout,
+        "HttpError(http.serve_fixed requires native Linux)\n"
+    );
+    let parsed = prpl_syntax::parse(
+        "use \"std/http\"\nlet rc = http.serve_fixed(8080, \"/ping\", \"pong\") or 42\nprint(rc)",
+        "no_socket.prpl",
+    );
+    assert!(parsed.diags.is_empty());
+    let out = prpl_vm::run_program(&parsed.program, &prpl_vm::VmConfig::default());
+    assert_eq!(out.exit_code, 0);
+    assert_eq!(out.stdout, "42\n");
+}

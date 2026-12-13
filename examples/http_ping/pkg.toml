@@ -1,0 +1,9 @@
+[package]
+name = "http-ping"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Two native workers serve a fixed reply over loopback HTTP."
+
+[capabilities]
+net = true

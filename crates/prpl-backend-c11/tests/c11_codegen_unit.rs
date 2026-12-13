@@ -2,6 +2,8 @@
 //! tests `lib.rs`, `emit_val.rs`, `emit_val_ext.rs`, `emit_coro.rs`, `statemachine.rs`,
 //! `cross.rs`, `embedded.rs`, and `container.rs` at `-O0` for fast full-crate mutation testing.
 
+mod common;
+use common::run_cmd_retry;
 use prpl_backend::{BackendAdapter, TargetCap};
 use prpl_backend_c11::emit_val::needs_value_emitter;
 use prpl_backend_c11::{
@@ -41,7 +43,7 @@ fn compile_and_run_fast(c_src: &str, cwd: Option<&Path>, env: &[(&str, &str)]) -
     for (k, v) in env {
         cmd.env(k, v);
     }
-    let out = cmd.output().expect("run fast_bin");
+    let out = run_cmd_retry(&mut cmd);
     (
         out.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -64,7 +66,7 @@ fn adapter_cross_embedded_and_needs_value_emitter_boundaries() {
     let bin = dir.path().join("simple_bin");
     compile_c11_to_binary(&emitted, &bin).unwrap();
     assert_eq!(
-        String::from_utf8_lossy(&Command::new(&bin).output().unwrap().stdout),
+        String::from_utf8_lossy(&run_cmd_retry(&mut Command::new(&bin)).stdout),
         "3\n"
     );
 
@@ -414,4 +416,20 @@ fn emit_val_coro_and_ext_comprehensive_single_binary_semantics() {
     assert!(stdout.contains("gd2\ngd1\n"));
     assert!(stdout.contains("d2\nd1\n"));
     assert!(stdout.contains("6 8 [7.0, 10.0] 1 [2, 3] 4 7 8 { d: 9 } 107 1 11 3 0 200 1 [0, 2, 4, 6] [0, 1, 2, 3] 1000 true 4 true 36 name 39.24 m 5 [2, 4] 55 true true true true true false true 5 1 true 5 true 3.0 4.0 10 3 -1 42 A 4 1.5 true 1 [2, 3] 4 5 3 [1, 2, 3] 6 [0, 100, 1, 101] [10, 11]"));
+}
+
+#[test]
+fn retry_only_before_a_busy_executable_starts() {
+    use std::io::ErrorKind::{ExecutableFileBusy, PermissionDenied};
+    let mut attempts = [Err(ExecutableFileBusy.into()), Ok(3)].into_iter();
+    assert_eq!(
+        common::retry_busy(|| attempts.next().unwrap(), || {}).unwrap(),
+        3
+    );
+    for (kind, expected) in [(PermissionDenied, 0), (ExecutableFileBusy, 9)] {
+        let mut waits = 0;
+        let error = common::retry_busy::<()>(|| Err(kind.into()), || waits += 1).unwrap_err();
+        assert_eq!(error.kind(), kind);
+        assert_eq!(waits, expected);
+    }
 }

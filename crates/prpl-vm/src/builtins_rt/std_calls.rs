@@ -245,6 +245,11 @@ impl Vm<'_> {
     ) -> Result<Option<Value>, Control> {
         match (module, func) {
             ("http", "get") => self.eval_http_get(args, line).map(Some),
+            ("http", "serve_fixed") => Ok(Some(Value::Err {
+                kind: "HttpError".to_owned(),
+                message: "http.serve_fixed requires native Linux".to_owned(),
+                fields: BTreeMap::new(),
+            })),
             ("http", "serve") => self.eval_http_serve(args, line).map(Some),
             ("testing", "mock") => {
                 let url = show_value(args.first().unwrap_or(&Value::Void));

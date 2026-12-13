@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Automated CI verifier for all 20 PRPL capability examples (`Task 17.5`).
+# Automated CI verifier for PRPL capability examples (`Task 17.5`).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,7 +25,7 @@ else
   PRPL="$ROOT/target/debug/prpl"
 fi
 
-echo "==> Verifying 20 PRPL capability examples using $PRPL"
+echo "==> Verifying PRPL capability examples using $PRPL"
 
 # 01-04: Level 1 native + VM parity
 for f in \
@@ -46,6 +46,7 @@ done
 
 # 05-11: Level 2 native + VM parity
 for f in \
+  examples/02b_custom_types.prpl \
   examples/05_mem_limit.prpl \
   examples/06_memory_backends/main.prpl \
   examples/07_ring_and_board.prpl \
@@ -115,4 +116,5 @@ echo "  [OK] examples/18_rootless_container/main.prpl (rootless OCI bundle)"
 python3 examples/20_python_arrow_interop/demo_interop.py >/dev/null
 echo "  [OK] examples/20_python_arrow_interop/ (PyO3 + Arrow/Parquet)"
 
-echo "ALL 20 PRPL CAPABILITY EXAMPLES VERIFIED CLEANLY!"
+python3 -B benchmarks/http_ping/verify_example.py "$PRPL"
+echo "PRPL capability example checks passed."

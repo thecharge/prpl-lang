@@ -34,3 +34,11 @@ The repository and documentation portal SHALL ship one continuous evolving flags
 #### Scenario: 9-step settlement journey executes end-to-end against independent oracle (`B14a`, `B22b`)
 - **WHEN** the automated settlement journey verification script runs Steps 1–9 against independent pre-computed expected hashes outside the output directory
 - **THEN** all 9 steps match exact independent sums (`125200`, `125200000`, `62600000`), deduplicated ID digests, negative controls, and recovery steps without conflicting with `examples/21_payments_workspace/` (`124737`).
+
+### Requirement: HTTP replay in the documentation benchmark lab
+The portal SHALL render the candidate report using shared benchmark styles and include an embedded video, two downloadable aspect ratios, trial data, PRPL source and an editable offline IDE example.
+
+#### Scenario: Replay and recover on mobile and desktop
+- **WHEN** a reader selects an interval and changes pipeline depth at 320, 390 or 1440 CSS pixels
+- **THEN** the readout, medians and trial table reflect the recorded samples and the browser decodes both videos
+- **AND** the IDE reports `E005` for a numeric text payload and runs the restored route without networking

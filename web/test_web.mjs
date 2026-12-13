@@ -271,3 +271,153 @@ test("WasmLspClient serves live diagnostics, completions, hover, definition, sym
   defaultLsp.didOpen("file:///workspace/ok.prpl", "enum E {\n    A\n}\n");
   assert.equal(defaultLsp.versions.get("file:///workspace/ok.prpl"), 1);
 });
+
+test("worker multiplexes requests, ignores stale replies and recovers after errors", async (t) => {
+  const { runInWorker, stopPrplWorker } = await import("./wasm-bridge.js");
+  const workers = [];
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  class FakeWorker {
+    messages = [];
+    stopped = false;
+    constructor(url, options) {
+      assert.equal(url.href, new URL("./prpl-worker.js", import.meta.url).href);
+      assert.deepEqual(options, { type: "module" });
+      workers.push(this);
+    }
+    postMessage(data) { this.messages.push(data); }
+    terminate() { this.stopped = true; }
+  }
+  globalThis.Worker = FakeWorker;
+  t.after(() => { stopPrplWorker(); delete globalThis.Worker; });
+  const payload = { source: "print(2)" };
+  const first = runInWorker("vm", payload);
+  const second = runInWorker("jit", payload);
+  const [worker] = workers;
+  assert.equal(workers.length, 1);
+  assert.deepEqual(worker.messages, [
+    { id: 1, kind: "vm", payload }, { id: 2, kind: "jit", payload },
+  ]);
+  const reply = (data) => worker.onmessage({ data });
+  reply({ id: 2, ok: true, result: 2 });
+  reply({ id: 2, ok: true, result: 99 });
+  reply({ id: 1, ok: false, error: "bad input" });
+  assert.equal(await second, 2);
+  await assert.rejects(first, /bad input/);
+  const invalid = runInWorker("vm", payload);
+  reply({ id: 3, ok: false });
+  await assert.rejects(invalid, /Worker error/);
+  const stopped = runInWorker("vm", payload);
+  stopPrplWorker();
+  assert.ok(worker.stopped);
+  assert.deepEqual(await stopped, {
+    exit_code: 124, stdout: "", stderr: "Execution stopped by user.\n",
+    output: "Execution stopped by user.\n", diagnostics: [], written_files: {},
+    bytes: 0, peak_bytes: 0, steps: 0, elapsedMs: 0, wasmSize: 0, compileMs: 0, wat: "",
+  });
+  for (const [event, message] of [[{}, "Worker crashed"], [{ message: "fatal" }, "fatal"]]) {
+    const pending = runInWorker("vm", payload);
+    workers.at(-1).onerror(event);
+    assert.equal((await pending).stderr, message + "\n");
+    assert.ok(workers.at(-1).stopped);
+  }
+  const deadline = runInWorker("vm", payload, 10);
+  t.mock.timers.tick(10);
+  const timed = await deadline;
+  assert.equal(timed.output, "Execution timed out after 0s (F006).\n");
+  assert.ok(workers.at(-1).stopped);
+});
+
+test("in-process fallback uses the selected engine and contains tool exceptions", async (t) => {
+  const { runInWorker } = await import("./wasm-bridge.js");
+  for (const kind of ["vm", "jit"]) {
+    const result = await runInWorker(kind, { source: "print(42)" });
+    assert.equal(result.stdout, "42\n");
+    assert.match(result.engine, kind === "vm" ? /Tier-0 VM/ : /WASM-JIT/);
+  }
+  const bad = await runInWorker("tool", { cmd: "unknown", source: "" });
+  assert.deepEqual(bad, { exit_code: 3, output: "Unknown command: unknown\n" });
+  assert.equal(runPrplTool("check", "print(0)", { files: null }).exit_code, 0);
+  const cyclic = {};
+  cyclic.bad = cyclic;
+  const trap = runPrplVm("", { files: cyclic });
+  assert.match(trap.stderr, /^WASM VM trap: .*circular/i);
+  assert.deepEqual({ ...trap, stderr: "", elapsedMs: 0 }, {
+    exit_code: 2, stdout: "", stderr: "", diagnostics: [], written_files: {}, steps: 0,
+    bytes: 0, peak_bytes: 0, elapsedMs: 0, engine: "Rust Tier-0 VM (WASM)",
+  });
+  const broken = { get length() { throw new Error("broken"); } };
+  assert.deepEqual(runPrplTool("fmt", broken), {
+    exit_code: 2, output: "WASM tool trap (fmt): broken\n",
+  });
+  t.mock.method(WebAssembly, "compile", async () => { throw new Error("blocked"); });
+  const failed = await runPrplWasmJit("print(1)");
+  assert.equal(failed.exit_code, 2);
+  assert.equal(failed.stderr, "WASM-JIT error: blocked\n");
+});
+
+test("LSP protocol tracks document versions, request IDs and close events", (t) => {
+  const client = new WasmLspClient();
+  const uri = "file:///workspace/changes.prpl";
+  const messages = [];
+  t.mock.method(client.server, "handle_jsonrpc", (msg) => {
+    messages.push(JSON.parse(msg));
+    return "[]";
+  });
+  client.didOpen(uri, "print(1)");
+  client.didChange(uri, "print(2)");
+  client.didChange(uri, "print(3)");
+  client.setLevel(3);
+  client.didClose(uri);
+  assert.equal(client.versions.has(uri), false);
+  client.request("shutdown", {});
+  assert.deepEqual(messages, [
+    { jsonrpc: "2.0", method: "textDocument/didOpen", params: {
+      textDocument: { uri, languageId: "prpl", version: 1, text: "print(1)" },
+    } },
+    ...[2, 3].map(version => ({ jsonrpc: "2.0", method: "textDocument/didChange",
+      params: { textDocument: { uri, version }, contentChanges: [{ text: `print(${version})` }] },
+    })),
+    { jsonrpc: "2.0", method: "workspace/didChangeConfiguration", params: { settings: { level: 3 } } },
+    { jsonrpc: "2.0", method: "textDocument/didClose", params: { textDocument: { uri } } },
+    { jsonrpc: "2.0", id: 2, method: "shutdown", params: {} },
+  ]);
+});
+
+test("JIT distinguishes fuel exhaustion at zero from other execution traps", async (t) => {
+  let fuel;
+  t.mock.method(WebAssembly, "instantiate", async () => ({
+    exports: {
+      main() { throw new Error("invalid instruction"); },
+      fuel,
+    },
+  }));
+  for (fuel of [undefined, { value: 1n }, { value: 0n }, { value: -1n }]) {
+    const result = await runPrplWasmJit("print(1)");
+    assert.equal(result.exit_code, 2);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, fuel && fuel.value <= 0n
+      ? "F006: execution step/fuel limit exceeded (infinite loop trapped)\n"
+      : "F002/Trap: invalid instruction\n");
+    assert.ok(result.elapsedMs >= 0);
+  }
+});
+
+test("worker fallback preserves the caller's filename and diagnostic source line", async () => {
+  const { runInWorker } = await import("./wasm-bridge.js");
+  for (const kind of ["vm", "jit", "tool"]) {
+    const result = await runInWorker(kind, {
+      cmd: "check",
+      source: "let n = 1\nn = 2",
+      options: { fileName: "custom.prpl", level: 1 },
+    });
+    assert.equal(result.exit_code, 3);
+    assert.match(result.stderr || result.output, /^custom\.prpl: E003: .*\(line 2\)/);
+  }
+});
+
+test("tool and VM handle exceptions without a message property", () => {
+  const source = { get length() { throw "bad source"; } };
+  assert.equal(runPrplTool("fmt", source).output, "WASM tool trap (fmt): bad source\n");
+  const files = { toJSON() { throw "invalid files"; } };
+  assert.equal(runPrplVm("", { files }).stderr, "WASM VM trap: invalid files\n");
+});

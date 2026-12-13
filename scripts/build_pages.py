@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import html
 import json
 import re
@@ -736,7 +737,7 @@ pre code {
 /* Interactive Benchmark & OTel Explorer */
 .bench-callouts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 0.9rem;
   margin: 1.1rem 0 1.6rem;
 }
@@ -772,7 +773,7 @@ pre code {
 
 .bench-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
   gap: 0.8rem;
   margin: 1.1rem 0 1.5rem;
 }
@@ -1006,6 +1007,48 @@ pre code {
   main.content { padding: 1.25rem 1.15rem 3rem; }
   .wf-row { grid-template-columns: 96px 1fr 64px; }
   .wf-track, .wf-rss { display: none; }
+}
+
+/* Allow wide data to scroll locally without hiding page content. */
+.skip-link {
+  position: fixed; top: .4rem; left: .4rem; z-index: 99; transform: translateY(-160%);
+  color: var(--c-accent-fg); background: var(--c-accent); padding: .6rem 1rem;
+}
+.skip-link:focus { transform: none; }
+main.content { overflow-wrap: anywhere; scroll-margin-top: 60px; }
+.nav-drawer > summary { display: none; }
+.table-scroll { max-width: 100%; overflow-x: auto; }
+main img, main canvas, main svg { max-width: 100%; }
+.code-bar { flex-wrap: wrap; }
+@media (max-width: 960px) {
+  header.top { padding: .6rem .9rem; gap: .45rem; }
+  header.top nav { flex-wrap: nowrap; overflow-x: auto; padding: .25rem; white-space: nowrap; gap: 1rem; }
+  header.top nav a { flex-shrink: 0; }
+}
+@media (max-width: 780px) {
+  header.top { position: static; }
+  .docs-shell, .home-intro { grid-template-columns: minmax(0, 1fr); }
+  aside.sidebar { padding: 0; min-width: 0; }
+  .nav-drawer > summary {
+    display: list-item; padding: .55rem 1rem; cursor: pointer; color: var(--c-accent);
+  }
+  .nav-drawer[open] { padding: 0 1rem; }
+  .breadcrumbs { display: none; }
+  main.content { padding: 1rem; }
+  .home-intro { padding: 1rem; }
+  .home-intro h1 { font-size: clamp(1.7rem, 7vw, 2.4rem); }
+  main.content * { min-width: 0; }
+  main pre { white-space: pre; overflow-x: auto; }
+  .cards { grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+  .hero-actions, .pager { flex-wrap: wrap; }
+  .hero-actions a { white-space: normal; }
+}
+@media (max-width: 360px) {
+  .home-intro .eyebrow, main.content > .eyebrow, .brand-ver { display: none; }
+  main.content { padding: .75rem; }
+  .bench-panel { padding: .65rem; overflow-x: auto; }
+  .wf-row { grid-template-columns: minmax(0, 1fr); }
+  .timeline-controls button { white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* Respect reduced motion globally */
@@ -1258,7 +1301,7 @@ def md_to_html(
                 "<tr>" + "".join(f"<td>{inline_md(c, md_rel_dir)}</td>" for c in r) + "</tr>"
                 for r in rows
             )
-            out.append(f"<table><thead><tr>{th_html}</tr></thead><tbody>{tr_html}</tbody></table>")
+            out.append(f'<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr>{th_html}</tr></thead><tbody>{tr_html}</tbody></table></div>')
             continue
 
         if stripped.startswith("#"):
@@ -1269,6 +1312,8 @@ def md_to_html(
             clean_toc = strip_backticks(title)
             if (include_h1_in_toc and level == 1 and clean_toc != "PRPL Language Book") or level in (2, 3):
                 toc.append((level, clean_toc, hid))
+            if include_h1_in_toc and clean_toc != "PRPL Language Book":
+                level = min(level + 1, 6)
             out.append(f'<h{level} id="{hid}">{inline_md(title, md_rel_dir)}</h{level}>')
         elif stripped.startswith("> "):
             close_list()
@@ -1451,7 +1496,7 @@ def page_shell(
     script_block = "\n  ".join(scripts)
 
     ver_m = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M)
-    prpl_ver = ver_m.group(1) if ver_m else "1.0.0-alpha.2"
+    prpl_ver = ver_m.group(1) if ver_m else "1.0.0-alpha.3"
 
     canonical_url = f"https://prpl.sndv.xyz/{current_rel}"
     return f"""<!DOCTYPE html>
@@ -1466,6 +1511,7 @@ def page_shell(
   <link rel="stylesheet" href="{prefix}assets/site.css">
 </head>
 <body data-prefix="{prefix}">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
     <a class="brand-link" href="{prefix}index.html">PRPL <span class="brand-ver">v{html.escape(prpl_ver)}</span></a>
     <nav>
@@ -1480,9 +1526,12 @@ def page_shell(
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
 {sidebar_html}
+      </details>
     </aside>
-    <main class="content">
+    <main class="content" id="main-content" tabindex="-1">
       {crumbs}
 {body_html}
       {pager_html}
@@ -1498,9 +1547,10 @@ def page_shell(
 
 def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     body = """\
-    <span class="eyebrow">Verified Telemetry · Docker 14 MB Cap · Zero Mocked Data</span>
-    <h1>1.00 GiB Streaming JSON &amp; prpl-grep Benchmarks</h1>
-    <p>Every chart loads live from <code>benchmarks/benchmark_report.json</code> and <code>benchmarks/grep_report.json</code>. All runs enforce exact output parity.</p>
+    <h1>Performance lab</h1>
+    """ + (ROOT / "scripts/pages_assets/http_ping.html").read_text(encoding="utf-8") + """
+    <h2>Earlier measurements · Streaming JSON, grep and Levenshtein</h2>
+    <p>The following charts use historical reports from their respective builds.</p>
     <p id="bench-status" class="otel-meta-header">Loading benchmark_report.json…</p>
 
     <h2 id="methodology">Methodology, Topology &amp; Honest Trade-Offs</h2>
@@ -1693,6 +1743,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     </div>
     """
     toc = [
+        (2, "HTTP ping → pong", "http-ping"),
         (2, "Methodology, Topology & Trade-Offs", "methodology"),
         (2, "1. Head-to-Head Peak RSS & Throughput", "head-to-head"),
         (2, "2. Scrubbable Memory Watermark Timeline", "watermark-timeline"),
@@ -1708,11 +1759,14 @@ def build_site(out_dir: Path) -> None:
         shutil.rmtree(out_dir)
     (out_dir / "assets").mkdir(parents=True, exist_ok=True)
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
-    (out_dir / "assets" / "site.css").write_text(SITE_CSS, encoding="utf-8")
+    (out_dir / "assets" / "site.css").write_text(
+        SITE_CSS + (ROOT / "scripts/pages_assets/http_ping.css").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
 
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
-    for js_name in ("site.js", "benchmarks.js"):
+    for js_name in ("site.js", "benchmarks.js", "http_ping.js"):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
     mermaid_src = ROOT / "web" / "vendor" / "mermaid.min.js"
     if mermaid_src.is_file():
@@ -1724,14 +1778,14 @@ def build_site(out_dir: Path) -> None:
     home_body = """\
     <section class="home-intro">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v1.0.0-alpha.2 · MIT License</span>
+        <span class="eyebrow">PRPL v1.0.0-alpha.3 · MIT License</span>
         <h1>Readable Like Python. Fast Like C. Zero GC.</h1>
         <p>PRPL is a compiled, zero-GC systems language. The compiler verifies types, physical units, memory caps, and secrets before execution.</p>
         <p>Compiled binaries ship as static zero-dependency musl executables. Every code snippet on this portal passes automated tests.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
           <a class="btn-secondary" href="docs.html">Documentation</a>
-          <a class="btn-secondary" href="benchmarks.html">Benchmarks &amp; OTel</a>
+          <a class="btn-secondary" href="benchmarks.html#http-ping">Replay HTTP ping → pong</a>
           <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub Repo ↗</a>
         </div>
       </div>
@@ -1914,6 +1968,17 @@ def build_site(out_dir: Path) -> None:
     )
 
     # 2. Interactive Benchmarks & OTel Explorer (`site/benchmarks.html`)
+    (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
+    ping = ROOT / "benchmarks/http_ping"
+    hashes = json.loads((ping / "media/media.json").read_text(encoding="utf-8"))
+    for name in ("http-ping.mp4", "http-ping-vertical.mp4", "http-ping.png", "report.json"):
+        media = ping / name if name == "report.json" else ping / "media" / name
+        if media.resolve() != media or not media.is_file():
+            raise ValueError(f"Missing HTTP replay asset {name}")
+        if hashlib.sha256(media.read_bytes()).hexdigest() != hashes[name]:
+            raise ValueError(f"Stale HTTP replay asset {name}. Run node web/record_http.mjs")
+        dest = "http_ping.json" if name == "report.json" else name
+        shutil.copy2(media, out_dir / "benchmarks" / dest)
     bench_report_src = ROOT / "benchmarks" / "jq_1gb" / "results" / "benchmark_report.json"
     if bench_report_src.is_file():
         (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
@@ -1933,7 +1998,7 @@ def build_site(out_dir: Path) -> None:
     bench_body, bench_toc = build_benchmarks_html()
     (out_dir / "benchmarks.html").write_text(
         page_shell(
-            "1 GB Benchmark & OTel Explorer",
+            "Performance lab & OTel Explorer",
             bench_body,
             "",
             "benchmarks.html",
@@ -1941,7 +2006,7 @@ def build_site(out_dir: Path) -> None:
             groups,
             flat,
             bench_toc,
-            extra_scripts=["assets/benchmarks.js"],
+            extra_scripts=["assets/benchmarks.js", "assets/http_ping.js"],
         ),
         encoding="utf-8",
     )

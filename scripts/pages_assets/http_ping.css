@@ -1,0 +1,54 @@
+
+/* The HTTP replay shares the performance lab cards, typography and controls. */
+#http-ping { scroll-margin-top: 5rem; }
+#http-ping .bench-panel { overflow-wrap: anywhere; }
+#http-ping .kpi-sub { margin: .35rem 0 0; }
+#http-ping .timeline-controls input { min-width: min(100%, 8rem); }
+#http-ping button[aria-pressed="false"] {
+  background: var(--c-paper);
+  color: var(--c-ink);
+  border-color: var(--c-line);
+}
+#ping-readout, #ping-results, .ping-axis, #ping-target {
+  font: .83rem/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.ping-plot { height: 12rem; position: relative; border-bottom: 1px solid var(--c-line); }
+#ping-bars { display: flex; align-items: end; height: 100%; gap: clamp(1px, .3vw, 5px); }
+#ping-bars i { flex: 1; background: var(--c-blue); cursor: pointer; }
+#ping-bars i.later { opacity: .25; }
+#ping-bars i:is(.current, :hover) { background: var(--c-accent); opacity: 1; }
+#ping-target {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+  border-top: 1px dashed var(--c-ink);
+  color: var(--c-ink);
+  background: var(--c-paper);
+  width: 4rem;
+  padding-left: .35rem;
+  transform: translateY(100%);
+}
+.ping-plot::before { content: ""; position: absolute; inset-inline: 0; bottom: var(--target); border-top: 1px dashed var(--c-paper); pointer-events: none; }
+.ping-axis, .ping-compare { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.ping-axis { color: var(--c-muted); }
+.ping-compare { gap: .5rem; }
+#http-ping .ping-compare > * { margin: 0; }
+#ping-results div {
+  display: grid;
+  grid-template-columns: 12ch 1fr 13ch;
+  align-items: center;
+  text-align: right;
+  gap: .45rem;
+  margin: .7rem 0;
+}
+#ping-results b { text-align: left; }
+#ping-results i { background: var(--c-accent); height: .75rem; }
+#ping-results div + div i { background: var(--c-blue); }
+#ping-film video { display: block; width: 100%; height: auto; }
+#http-ping summary { color: var(--c-accent); cursor: pointer; }
+#ping-hash { overflow-wrap: anywhere; font-family: var(--font-mono); }
+@media (max-width: 32rem) {
+  #ping-results div { grid-template-columns: 1fr auto; }
+  #ping-results i { grid-area: 2 / 1 / 3 / 3; }
+}

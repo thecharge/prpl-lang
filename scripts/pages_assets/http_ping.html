@@ -1,0 +1,87 @@
+<section id="http-ping" aria-labelledby="ping-title">
+  <h2 id="ping-title">HTTP ping → pong</h2>
+  <p>Two threads serve <code>GET /ping</code> on Linux loopback. Four connections send 32 requests at a time.
+    The client checks every byte of each reply.</p>
+  <p id="ping-status" role="status">Loading the measurements…</p>
+  <div id="ping-data" hidden>
+    <div class="bench-kpis">
+      <div class="kpi-card kpi-focus"><div class="kpi-label">Replies / second</div><div class="kpi-value" id="ping-avg"></div><div class="kpi-sub">30-second average</div></div>
+      <div class="kpi-card kpi-growth"><div class="kpi-label">Container peak</div><div class="kpi-value" id="ping-peak"></div><div class="kpi-sub">999,424 B cap · swap off</div></div>
+      <div class="kpi-card kpi-signal"><div class="kpi-label">Process peak</div><div class="kpi-value" id="ping-rss"></div><div class="kpi-sub">Resident memory (RSS)</div></div>
+    </div>
+    <div class="bench-panel">
+      <h3 id="ping-heading">Verified replies per second · pipeline ×32</h3>
+      <div class="ping-plot" aria-hidden="true">
+        <div id="ping-bars"></div><span id="ping-target">1M / s</span>
+      </div>
+      <div class="ping-axis" aria-hidden="true"><span>1 s</span><span>10 s</span><span>20 s</span><span>30 s</span></div>
+      <div class="timeline-controls">
+        <button id="ping-play" type="button">Replay</button>
+        <input id="ping-seek" aria-label="Replay second" type="range" min="1" max="30" value="30">
+        <output for="ping-seek" id="ping-readout"></output>
+      </div>
+      <p class="kpi-sub" id="ping-floor"></p>
+    </div>
+    <div class="bench-panel">
+      <div class="ping-compare">
+        <h3>Uncapped · 10 paired trials</h3>
+        <div class="timeline-controls" role="group" aria-label="Requests per batch">
+          <button type="button" data-depth="1">Keep-alive ×1</button>
+          <button type="button" data-depth="32">Pipeline ×32</button>
+        </div>
+      </div>
+      <div id="ping-results" aria-live="polite"></div>
+      <p class="kpi-sub" id="ping-note"></p>
+    </div>
+    <p>PRPL prepares one reply for a fixed C11 handler. Go uses a general net/http handler.
+      The two servers share the same successful exchange. Depth one waits for each response.</p>
+    <!-- films -->
+    <div class="bench-panel" id="ping-film">
+      <h3>Watch the 30-second run at double speed</h3>
+      <video controls playsinline muted preload="none" width="1280" height="720" poster="benchmarks/http-ping.png"
+        src="benchmarks/http-ping.mp4" aria-label="HTTP benchmark replay" aria-describedby="ping-description"></video>
+      <p id="ping-description">This silent replay shows the measured intervals above. Gold marks the selected second.
+        The comparison switches from single requests to batches of 32 after ten intervals.</p>
+      <a href="benchmarks/http-ping.mp4" download>Download widescreen MP4</a> ·
+      <a href="benchmarks/http-ping-vertical.mp4" download>Download portrait MP4</a>
+    </div>
+    <!-- /films -->
+    <h3>Try a typed route</h3>
+    <pre><code>type Route&lt;T&gt; = { path: text, payload: T }
+fn payload&lt;T&gt;(route: Route&lt;T&gt;): T { return route.payload }
+let route: Route&lt;text&gt; = { path: "/ping", payload: "pong" }
+print(payload(route))</code></pre>
+    <p>Change <code>"pong"</code> in <code>ping()</code> and run the preview. Try an integer to see the type error.
+      The browser evaluates the route offline. Only the native Linux build opens a socket.</p>
+    <p><a href="ide/index.html#example=http_ping">Try the route in the IDE</a> · <a href="benchmarks/http_ping.json">Raw data &amp; hashes</a> · <a href="examples/http_ping/main.prpl">PRPL source</a></p>
+    <details>
+      <summary>What the tests and proofs cover</summary>
+      <p>Run the unit tests, integration test and three proofs from the repository root.</p>
+      <pre><code>prpl test --coverage examples/http_ping/main.prpl
+prpl prove examples/http_ping/main.prpl
+prpl sec examples/http_ping</code></pre>
+      <p>PRPL checks port bounds, status selection and integer payload preservation.
+        Native tests cover malformed requests, timeouts and recovery.
+        Separate checks cover queue bounds, partial sends and one family of request frames.</p>
+      <p>This Linux example only accepts a subset of bodyless HTTP/1.1 GET requests.
+        The tests establish neither production security nor sustained network performance.</p>
+    </details>
+    <details>
+      <summary>Inspect all trials and the test conditions</summary>
+      <p>Both servers use the same two CPUs. Go uses GOMAXPROCS=2 and may start more OS threads. PRPL calls a specialized C11 server with a prebuilt reply. Go runs a general net/http handler. Only the tested exchange is equivalent.</p>
+      <p>One second of warm-up precedes each three-second trial. Each pair alternates the order. The client runs in a separate container on four other CPUs. The memory figures cover the server alone. No TLS or external network.</p>
+      <div class="table-scroll" tabindex="0"><table><caption>Replies per second, selected depth</caption>
+        <thead><tr><th>Pair</th><th>First</th><th>PRPL</th><th>Go</th></tr></thead><tbody id="ping-trials"></tbody>
+      </table></div>
+      <p id="ping-noise"></p>
+      <p id="ping-hash"></p>
+      <h3>One exchange</h3>
+      <pre><code id="ping-wire"></code></pre>
+      <h3>Run the native example</h3>
+      <pre><code>prpl build --level 2 examples/http_ping/main.prpl -o ping-server
+./ping-server 18082
+# From a second terminal
+curl --noproxy '*' http://127.0.0.1:18082/ping</code></pre>
+    </details>
+  </div>
+</section>

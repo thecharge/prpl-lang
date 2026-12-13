@@ -2,7 +2,8 @@
 //! `test`, `mutate`, and `doc`.
 
 use crate::commands_core::{
-    find_flag_value, find_positional, print_diags, read_and_parse, temp_bin_path,
+    find_flag_value, find_positional, print_diags, read_and_parse, read_checked_entry,
+    temp_bin_path,
 };
 use prpl_backend_c11::{compile_c11_to_binary, emit_c11};
 use prpl_backend_smt::prove_program;
@@ -30,9 +31,12 @@ pub(crate) fn cmd_test(args: &[String]) -> u8 {
         return 3;
     };
     let path = Path::new(file);
-    let Ok(src) = std::fs::read_to_string(path) else {
-        eprintln!("Cannot read {file}");
-        return 3;
+    let (src, prog) = match read_checked_entry(path) {
+        Ok(entry) => entry,
+        Err(diags) => {
+            print_diags(&diags, false);
+            return 3;
+        }
     };
     if fuzz_mode {
         return run_fuzz_cmd(file, &src);
@@ -46,7 +50,7 @@ pub(crate) fn cmd_test(args: &[String]) -> u8 {
     if use_vm || show_cov || snap_mode != SnapshotMode::Check || tier_filter.is_some() {
         return run_vm_test_cmd(path, file, &src, show_cov, snap_mode, tier_filter);
     }
-    run_native_test_cmd(path)
+    run_native_test_cmd(path, &prog)
 }
 
 fn run_fuzz_cmd(file: &str, src: &str) -> u8 {
@@ -142,19 +146,12 @@ fn run_vm_test_cmd(
     u8::from(rep.failed_count() > 0)
 }
 
-fn run_native_test_cmd(path: &Path) -> u8 {
-    let (_, prog) = match read_and_parse(path) {
-        Ok(ok) => ok,
-        Err(diags) => {
-            print_diags(&diags, false);
-            return 3;
-        }
-    };
+fn run_native_test_cmd(path: &Path, prog: &prpl_syntax::ast::Program) -> u8 {
     let work_dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    let bundled = prpl_pkg::bundle_package_program(&prog, work_dir, Some(path));
+    let bundled = prpl_pkg::bundle_package_program(prog, work_dir, Some(path));
     let checked = prpl_check::check_program(&bundled, &path.display().to_string());
     let errors: Vec<prpl_diag::Diagnostic> = checked
         .diags

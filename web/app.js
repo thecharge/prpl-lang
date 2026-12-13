@@ -1360,6 +1360,11 @@ async function renderDocTab(tab) {
     const parsedHtml = window.marked.parse(raw);
     const doc = new DOMParser().parseFromString(parsedHtml, "text/html");
     sanitizeDomTree(doc.body);
+    for (const heading of doc.querySelectorAll("h1")) {
+      const section = document.createElement("h2");
+      section.textContent = heading.textContent;
+      heading.replaceWith(section);
+    }
     while (doc.body.firstChild) view.appendChild(doc.body.firstChild);
   } else {
     const pre = document.createElement("pre");

@@ -1,5 +1,5 @@
 PackageIdentifier: PRPL.Toolchain
-PackageVersion: 1.0.0-alpha.2
+PackageVersion: 1.0.0-alpha.3
 PackageLocale: en-US
 PackageName: PRPL Toolchain
 PackageUrl: https://sndv.xyz
@@ -11,7 +11,7 @@ ShortDescription: PRPL by Radoslav Sandov — compiled zero-GC systems language 
 Installers:
   - Architecture: x64
     InstallerType: zip
-    InstallerUrl: https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.2/prpl-v1.0.0-alpha.2-windows-x86_64.zip
+    InstallerUrl: https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.3/prpl-v1.0.0-alpha.3-windows-x86_64.zip
     InstallerSha256: REPLACE_WITH_WINDOWS_X86_64_SHA256
 ManifestType: singleton
 ManifestVersion: 1.6.0

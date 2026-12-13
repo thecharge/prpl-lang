@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package complete reproducible MIT v1.0.0-alpha.2 PRPL release bundle:
+# Package complete reproducible MIT v1.0.0-alpha.3 PRPL release bundle:
 #   - prpl-v<VER>-linux-x86_64.tar.gz (dual-build bit-for-bit verified + install.sh + man(1))
 #   - prpl-v<VER>-wasm-bundle.tar.gz (Browser WASM-JIT IDE + Rust WASM LSP)
 #   - prpl-jq-v<VER>-linux-x86_64.tar.gz (100% static musl 1 GB / 14 MB streaming JSON tool)
@@ -13,8 +13,6 @@ cd "$ROOT"
 
 VERSION="$(awk -F'"' '/^version = / { print $2; exit }' "$ROOT/Cargo.toml")"
 GIT_REV="$(git rev-parse HEAD)"
-export SOURCE_DATE_EPOCH=1704067200
-export TZ=UTC
 
 VERIFY_ONLY=0
 OUT_DIR=""
@@ -34,17 +32,7 @@ else
   OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 fi
 
-export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc 2>/dev/null || echo 4)"
-export ARFLAGS=crD
-
-build_clean_release() {
-  local tdir="$1"
-  CARGO_TARGET_DIR="$tdir" \
-  RUSTFLAGS="--remap-path-prefix=${HOME}=/home --remap-path-prefix=${ROOT}=/src --remap-path-prefix=${tdir}=/target -C codegen-units=1 -C link-arg=-Wl,--build-id=none" \
-  CXXFLAGS="-ffile-prefix-map=${tdir}=/target -ffile-prefix-map=${ROOT}=/src -ffile-prefix-map=${HOME}=/home -frandom-seed=prpl" \
-  CFLAGS="-ffile-prefix-map=${tdir}=/target -ffile-prefix-map=${ROOT}=/src -ffile-prefix-map=${HOME}=/home -frandom-seed=prpl" \
-    cargo build --release --locked -q -p prpl-cli
-}
+source "$ROOT/scripts/build_release_cli.sh"
 
 echo "==> Building stripped release binary prpl v${VERSION} (build #1 in target/repro_release_1)..."
 B1_TARGET="$ROOT/target/repro_release_1"
@@ -213,11 +201,14 @@ Radoslav Sandov created PRPL (https://sndv.xyz) under the MIT license.
 
 ## Changes
 
-- Package publication stages selected source files and rejects existing versions.
-- A missing required signing key stops publication before any archive appears.
-- The Linux x86_64 archive includes prpl, prpl-grep and prpl-jq.
-- The browser IDE refreshes its sanitizer and removes local build paths from WebAssembly.
-- Release verification checks every archive against the same source revision.
+- Typed records preserve type arguments in fields and generic accessors.
+- The checker catches invalid assignments, incorrect payloads and mismatched generic returns.
+- Update functions that promise any caller-selected type but return a fixed type. The bundled jq example shows the migration.
+- Private package imports now fail before native and VM execution. Declared accessors take precedence over builtins in both engines.
+- The HTTP ping example adds an offline IDE preview and a two-thread Linux loopback server.
+- The [Performance lab](https://prpl.sndv.xyz/benchmarks.html#http-ping) includes an interactive replay, video and comparison with Go.
+- The fixed handler accepts a limited set of bodyless HTTP requests. Use it for local experiments only.
+- Throughput depends on pipelining, host load and the memory cap. The measurements cover the server container alone.
 
 ## Verification
 

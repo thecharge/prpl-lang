@@ -223,6 +223,10 @@ static prpl_val_t pv_broadcast_op(prpl_val_t a, prpl_val_t b, int op, int line);
 static prpl_val_t pv_add(prpl_val_t a, prpl_val_t b, int line) {
     if (a.tag == PV_INT && b.tag == PV_INT) return pv_int(prpl_add_i64(a.as.i, b.as.i, line));
     if (a.tag == PV_FLOAT && b.tag == PV_FLOAT) return pv_float(a.as.f + b.as.f);
+    if (a.tag == PV_QTY && b.tag == PV_QTY) {
+        a.as.qty.val += b.as.qty.val;
+        return a;
+    }
     if (a.tag == PV_TEXT && b.tag == PV_TEXT) {
         prpl_val_t parts[2] = { a, b };
         return pv_concat_parts(2, parts);
@@ -234,6 +238,10 @@ static prpl_val_t pv_add(prpl_val_t a, prpl_val_t b, int line) {
 static prpl_val_t pv_sub(prpl_val_t a, prpl_val_t b, int line) {
     if (a.tag == PV_INT && b.tag == PV_INT) return pv_int(prpl_sub_i64(a.as.i, b.as.i, line));
     if (a.tag == PV_FLOAT && b.tag == PV_FLOAT) return pv_float(a.as.f - b.as.f);
+    if (a.tag == PV_QTY && b.tag == PV_QTY) {
+        a.as.qty.val -= b.as.qty.val;
+        return a;
+    }
     if (a.tag == PV_LIST || b.tag == PV_LIST) return pv_broadcast_op(a, b, 1, line);
     return pv_int(0);
 }

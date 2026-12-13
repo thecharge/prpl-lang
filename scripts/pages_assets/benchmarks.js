@@ -864,17 +864,17 @@
 
       // Animated outbound chunk packet + pulse halo (Coordinator -> Worker)
       const pulseHalo = svgEl("circle", { cx: 282, cy: 64, r: 9, fill: T.accent, "fill-opacity": 0.25, class: "topo-packet" });
-      pulseHalo.appendChild(svgEl("animate", { attributeName: "cx", values: "282;498", dur: "1.8s", repeatCount: "indefinite" }));
-      pulseHalo.appendChild(svgEl("animate", { attributeName: "r", values: "6;11;6", dur: "1.8s", repeatCount: "indefinite" }));
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) pulseHalo.appendChild(svgEl("animate", { attributeName: "cx", values: "282;498", dur: "1.8s", repeatCount: "indefinite" }));
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) pulseHalo.appendChild(svgEl("animate", { attributeName: "r", values: "6;11;6", dur: "1.8s", repeatCount: "indefinite" }));
       svg.appendChild(pulseHalo);
 
       const pktOut = svgEl("circle", { cx: 282, cy: 64, r: 4.5, fill: T.accent, class: "topo-packet" });
-      pktOut.appendChild(svgEl("animate", { attributeName: "cx", values: "282;498", dur: "1.8s", repeatCount: "indefinite" }));
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) pktOut.appendChild(svgEl("animate", { attributeName: "cx", values: "282;498", dur: "1.8s", repeatCount: "indefinite" }));
       svg.appendChild(pktOut);
 
       // Animated return OTLP span packet (Worker -> Coordinator)
       const pktBack = svgEl("circle", { cx: 498, cy: 102, r: 4.5, fill: T.sage, class: "topo-packet" });
-      pktBack.appendChild(svgEl("animate", { attributeName: "cx", values: "498;282", dur: "1.8s", begin: "0.9s", repeatCount: "indefinite" }));
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) pktBack.appendChild(svgEl("animate", { attributeName: "cx", values: "498;282", dur: "1.8s", begin: "0.9s", repeatCount: "indefinite" }));
       svg.appendChild(pktBack);
 
       // Worker box (role: growth -> sage)
@@ -994,7 +994,7 @@
       {
         label: "Compile Speed (Cold / CAS)",
         value: `${ct.prpl_cold_ms} ms / ${ct.prpl_warm_cas_ms} ms`,
-        sub: `${(ct.rg_reference_rust_release_ms / Math.max(1, ct.prpl_cold_ms)).toFixed(1)}x faster cold than Rust release build`,
+        sub: "PRPL cold build · no matched Rust build measurement",
         tone: "signal",
       },
       {
@@ -1345,7 +1345,7 @@
     const st = {
       filter: "all",
       mode: "bounce",
-      running: true,
+      running: !matchMedia("(prefers-reduced-motion: reduce)").matches,
       simTime: 0,
       fastestLapSec: 0.55,
       lastTs: null,
@@ -1375,6 +1375,7 @@
     const restartBtn = document.getElementById("lev-restart");
     const modeBtn = document.getElementById("lev-mode");
     if (playBtn) {
+      playBtn.textContent = st.running ? "Pause" : "Play";
       playBtn.addEventListener("click", () => {
         st.running = !st.running;
         st.lastTs = null;

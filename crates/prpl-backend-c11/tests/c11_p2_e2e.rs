@@ -18,18 +18,8 @@ use std::path::Path;
 use std::process::Command;
 use tempfile::tempdir;
 
-fn run_cmd_retry(cmd: &mut Command) -> std::process::Output {
-    for attempt in 0..10 {
-        match cmd.output() {
-            Ok(out) => return out,
-            Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 9 => {
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-            Err(err) => panic!("run native binary: {err:?}"),
-        }
-    }
-    unreachable!()
-}
+mod common;
+use common::run_cmd_retry;
 
 fn compile_and_run_parity(src: &str, sanitize: bool) {
     let parsed = parse(src, "parity.prpl");

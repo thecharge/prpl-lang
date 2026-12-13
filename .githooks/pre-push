@@ -16,6 +16,25 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# A real push supplies the remote and one line per updated ref on stdin.
+# Validate the tree being sent, including the commit behind annotated tags.
+if [[ -f Cargo.toml && $# -gt 0 ]]; then
+    proposed="$(git rev-parse HEAD)"
+    while read -r local_ref oid remote_ref remote_oid; do
+        if [[ "$local_ref" != "(delete)" ]]; then
+            [[ "$(git rev-parse "$oid^{commit}")" == "$proposed" ]] || {
+                echo "Check out the commit you intend to push before verification." >&2
+                exit 1
+            }
+        fi
+    done
+    status="$(git status --porcelain)"
+    [[ -z "$status" ]] || {
+        echo "Commit the exact source tree before running delivery checks." >&2
+        exit 1
+    }
+fi
+
 # 1. Verify workspace cleanliness before running
 if [[ -x "$ROOT/scripts/clean.sh" ]]; then
     "$ROOT/scripts/clean.sh" --verify
@@ -33,7 +52,7 @@ if [[ -f "$ROOT/Cargo.toml" ]]; then
 fi
 
 # 3. License & advisory gate
-if [[ -f "$ROOT/deny.toml" ]] && command -v cargo-deny >/dev/null 2>&1; then
+if [[ -f "$ROOT/deny.toml" ]]; then
     cargo deny check
 fi
 
@@ -53,17 +72,18 @@ if [[ -x "$ROOT/scripts/build_pages.py" ]] && [[ -d "$ROOT/site" ]]; then
     python3 "$ROOT/scripts/build_pages.py" --check-drift
 fi
 
-# 6. Diff-scoped mutation testing when Rust source changed against origin/main
-if [[ "${PRPL_SKIP_MUTANTS:-0}" != "1" ]] && command -v cargo-mutants >/dev/null 2>&1; then
-    if git rev-parse --verify origin/main >/dev/null 2>&1; then
-        if git diff --name-only origin/main...HEAD | grep -E '^crates/.*/src/.*\.rs$' >/dev/null; then
-            DIFF_TMP="$(mktemp)"
-            trap 'rm -f "$DIFF_TMP"; cleanup' EXIT
-            git diff origin/main...HEAD > "$DIFF_TMP"
-            cargo mutants --in-diff "$DIFF_TMP" --in-place
-            rm -f "$DIFF_TMP"
-        fi
-    fi
+# 6. Verify real release builds before testing changed Rust against origin/main.
+if [[ -f "$ROOT/Cargo.toml" ]]; then
+    command -v cargo-mutants >/dev/null
+    "$ROOT/scripts/verify_runtime_c11.sh"
+    "$ROOT/scripts/verify_delivery.sh"
 fi
 
+if [[ -n "${proposed:-}" ]]; then
+    status="$(git status --porcelain)"
+    [[ "$(git rev-parse HEAD)" == "$proposed" && -z "$status" ]] || {
+        echo "Source changed during verification. Check the new candidate." >&2
+        exit 1
+    }
+fi
 exit 0

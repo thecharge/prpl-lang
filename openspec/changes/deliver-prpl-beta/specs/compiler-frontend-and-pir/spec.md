@@ -65,3 +65,14 @@ All 127 differential `run` replays SHALL also match across VM and native C11 on 
 #### Scenario: Frozen conformance and differential replay pass 167/167 (`B01b`, `B05a`)
 - **WHEN** `scripts/run_conformance.py` and the 127-case VM vs C11 differential replay execute against the installed candidate binary in an isolated temporary tree
 - **THEN** 167 of 167 fixtures pass with zero silent skips and zero unexplained stdout or stderr divergences.
+
+### Requirement: Type-only custom records in the alpha.3 example
+The checker SHALL preserve ordered type arguments through field access, nested record fields and generic accessor calls for previously declared records.
+
+#### Scenario: Payload type survives inference and rejects the wrong result
+- **WHEN** a program uses `Route<text,int>` and an accessor with return type `V`
+- **THEN** assigning its payload to an integer succeeds, assigning it to text fails with `E005`, and correcting the assignment restores acceptance
+
+#### Scenario: Invalid parameter lists and generic accessor bodies
+- **WHEN** a record declaration repeats a parameter, a type application has the wrong arity or kind, or a generic accessor returns a fixed integer for arbitrary `T`
+- **THEN** the checker rejects the program with `E005` before execution

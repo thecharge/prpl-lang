@@ -42,13 +42,13 @@ impl Vm<'_> {
             }
         }
         if let Expr::Ident { name, .. } = callee {
-            if let Some(res) = self.eval_builtin(name, &args, line)? {
-                return Ok(res);
-            }
             if let Some(overloads) = self.functions.get(name).cloned()
                 && let Some(fd) = self.select_overload(&overloads, &args)
             {
                 return self.invoke_fn(&fd, &args, line);
+            }
+            if let Some(res) = self.eval_builtin(name, &args, line)? {
+                return Ok(res);
             }
         }
         let target = self.eval_expr(callee)?;

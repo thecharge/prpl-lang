@@ -1,4 +1,4 @@
-# PRPL Language (`1.0.0-alpha.2`)
+# PRPL Language (`1.0.0-alpha.3`)
 
 > **PRPL** — Intuition follows form. Form follows function.
 
@@ -129,5 +129,5 @@ Verified native test: `native csv validation matches oracle` (fingerprint `5bee5
 
 ## About and License
 
-PRPL (`1.0.0-alpha.2`), created by Radoslav Sandov ([sndv.xyz](https://sndv.xyz)), is licensed under the MIT License.
+PRPL (`1.0.0-alpha.3`), created by Radoslav Sandov ([sndv.xyz](https://sndv.xyz)), is licensed under the MIT License.
 Source code and binaries ship under the [MIT License](LICENSE).

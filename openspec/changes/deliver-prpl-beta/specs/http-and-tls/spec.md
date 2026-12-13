@@ -21,3 +21,16 @@ The `http.serve` API SHALL expose one consistent TLS configuration contract: fil
 #### Scenario: Live HTTPS loopback server handles concurrent clients and malformed traffic (`B15a`)
 - **WHEN** `http.serve_tls` runs on `127.0.0.1:<port>` with a test CA certificate and independent clients issue concurrent requests, canceled connections, and malformed HTTP traffic
 - **THEN** valid clients complete TLS 1.2/1.3 handshakes and receive exact expected responses, malformed or canceled connections never wedge subsequent requests, and zero sockets or memory leak under ASan/LSan.
+
+### Requirement: Alpha.3 fixed loopback benchmark
+The native Linux backend SHALL expose `http.serve_fixed(int, text, text)` for a fixed bodyless GET route on loopback with two workers.
+The example SHALL allow only canonical port arguments from 1024 through 65535 and run an offline preview without arguments.
+
+#### Scenario: Malformed traffic stays isolated
+- **WHEN** the server receives valid pipelined hits and misses, ambiguous request framing, then a valid request on a fresh connection
+- **THEN** it preserves reply order, rejects the invalid frame with 400 and closes that connection, and serves the fresh request
+
+#### Scenario: Check the proof boundaries
+- **WHEN** a verifier changes the port lower bound, a status code or the payload identity assertion
+- **THEN** PRPL reports counterexamples, and the original example discharges three nonempty obligations
+- **AND** bounded C checks cover partial sends and exact routing for a fixed request frame with four arbitrary suffix bytes, including malformed inputs

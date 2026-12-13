@@ -3,6 +3,7 @@ use crate::units::{ArrayShape, ShapeDim, UnitDim};
 use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{Expr, LimitBound, TypeArg, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// Check sound type compatibility:
 /// - Opaque `Data` NEVER coerces silently to concrete types (`E005`).
@@ -38,6 +39,19 @@ fn is_mut_type_compatible(actual: &SoundTy, expected: &SoundTy) -> bool {
 
 fn is_immut_type_compatible(actual: &SoundTy, expected: &SoundTy) -> bool {
     match (actual, expected) {
+        (SoundTy::AppliedRecord(a, aa), SoundTy::AppliedRecord(e, ea)) => {
+            aa.len() == ea.len()
+                && aa
+                    .iter()
+                    .zip(ea.iter())
+                    .all(|(a, e)| is_type_compatible(a, e, false))
+                && matches!((a.as_ref(), e.as_ref()), (SoundTy::Record {name: Some(x), ..}, SoundTy::Record {name: Some(y), ..}) if x == y)
+        }
+        (SoundTy::Record { name: None, .. }, SoundTy::AppliedRecord(record, _))
+        | (SoundTy::AppliedRecord(record, _), SoundTy::Record { name: None, .. }) => match actual {
+            SoundTy::AppliedRecord(..) => is_type_compatible(record, expected, false),
+            _ => is_type_compatible(actual, record, false),
+        },
         (SoundTy::Int(alo, ahi), SoundTy::Int(elo, ehi)) => {
             int_bounds_compatible((*alo, *ahi), (*elo, *ehi))
         }
@@ -284,11 +298,32 @@ fn lower_named_ty(
         return SoundTy::Float(dim);
     }
     if let Some(rec) = records.get(name) {
+        if let Some(params) = &rec.type_params
+            && !params.is_empty()
+        {
+            let actual: Vec<_> = args
+                .iter()
+                .map(|arg| match arg {
+                    TypeArg::Type(t) => lower_sound_ty_ctx(t, enums, records, tparams),
+                    _ => SoundTy::Unknown,
+                })
+                .collect();
+            let subst = params.iter().cloned().zip(actual.iter().cloned()).collect();
+            let record = SoundTy::Record {
+                name: Some(name.to_owned()),
+                fields: rec.fields.clone(),
+                nominal: true,
+            };
+            return SoundTy::AppliedRecord(
+                Arc::new(substitute_sound_ty(&record, &subst)),
+                actual.into(),
+            );
+        }
         let full_name = format_named_type_args(name, args);
         return SoundTy::Record {
             name: Some(full_name),
             fields: rec.fields.clone(),
-            nominal: rec.nominal || rec.has_tparams || !args.is_empty(),
+            nominal: rec.nominal || rec.type_params.is_none(),
         };
     }
     named_scalar_ty(name, enums)
@@ -350,6 +385,9 @@ pub(super) fn check_record_literal_compat(
     expected: &SoundTy,
     records: &BTreeMap<String, SoundRecordDef>,
 ) -> bool {
+    if let SoundTy::AppliedRecord(record, _) = expected {
+        return check_record_literal_compat(actual, record, records);
+    }
     let (
         SoundTy::Record {
             name: None,
@@ -392,6 +430,14 @@ pub(super) fn describe_sound_ty(ty: &SoundTy) -> String {
         SoundTy::Optional(inner) => format!("{}?", describe_sound_ty(inner)),
         SoundTy::Result(ok, err) => format!("{} or {err}", describe_sound_ty(ok)),
         SoundTy::Record { name, .. } => name.clone().unwrap_or_else(|| "record".to_owned()),
+        SoundTy::AppliedRecord(record, args) => format!(
+            "{}<{}>",
+            describe_sound_ty(record),
+            args.iter()
+                .map(describe_sound_ty)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         SoundTy::Enum(name) | SoundTy::Generic(name) => name.clone(),
         SoundTy::MutContainer(kind, inner) => format!("{kind}<{}>", describe_sound_ty(inner)),
         SoundTy::Unknown => "unknown".to_owned(),
@@ -447,6 +493,27 @@ pub(super) fn unify_generic(param: &SoundTy, arg: &SoundTy, subst: &mut BTreeMap
         return;
     }
     match param {
+        SoundTy::AppliedRecord(record, params) => {
+            if let SoundTy::AppliedRecord(_, args) = arg {
+                for (p, a) in params.iter().zip(args.iter()) {
+                    unify_generic(p, a, subst);
+                }
+            } else if let (
+                SoundTy::Record { fields, .. },
+                SoundTy::Record {
+                    fields: actual,
+                    name: None,
+                    ..
+                },
+            ) = (record.as_ref(), arg)
+            {
+                for (k, v) in fields {
+                    if let Some(a) = actual.get(k) {
+                        unify_generic(v, a, subst);
+                    }
+                }
+            }
+        }
         SoundTy::Generic(tp) => {
             subst.entry(tp.clone()).or_insert_with(|| arg.clone());
         }
@@ -481,6 +548,24 @@ pub(super) fn substitute_sound_ty(ty: &SoundTy, subst: &BTreeMap<String, SoundTy
         return ty.clone();
     }
     match ty {
+        SoundTy::Record {
+            name,
+            fields,
+            nominal,
+        } => SoundTy::Record {
+            name: name.clone(),
+            nominal: *nominal,
+            fields: fields
+                .iter()
+                .map(|(k, v)| (k.clone(), substitute_sound_ty(v, subst)))
+                .collect(),
+        },
+        SoundTy::AppliedRecord(record, args) => SoundTy::AppliedRecord(
+            Arc::new(substitute_sound_ty(record, subst)),
+            args.iter()
+                .map(|arg| substitute_sound_ty(arg, subst))
+                .collect(),
+        ),
         SoundTy::Generic(tp) => subst.get(tp).cloned().unwrap_or_else(|| ty.clone()),
         SoundTy::List(inner) => SoundTy::List(Box::new(substitute_sound_ty(inner, subst))),
         SoundTy::Optional(inner) => SoundTy::Optional(Box::new(substitute_sound_ty(inner, subst))),

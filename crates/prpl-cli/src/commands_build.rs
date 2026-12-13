@@ -2,7 +2,7 @@
 
 use crate::commands_core::{
     find_flag_value, find_positional, load_dir_cluster_and_compliance, parse_and_check_with_level,
-    print_diags, read_and_parse, resolve_effective_level, run_all_static_checks,
+    print_diags, read_checked_entry, resolve_effective_level, run_all_static_checks,
 };
 use prpl_backend::BackendAdapter;
 use prpl_backend_c11::{
@@ -661,6 +661,21 @@ fn build_wasm_target(
     }
 }
 
+/// Scalar-only programs normally omit the value runtime and its telemetry.
+fn emit_run_module(mut pir: PirModule, trace: bool) -> Result<String, String> {
+    use prpl_backend_c11::emit_val::{emit_sync_val_module, needs_value_emitter};
+    if trace && !needs_value_emitter(&pir, None) {
+        for function in &mut pir.functions {
+            function
+                .span_name
+                .get_or_insert_with(|| function.name.clone());
+        }
+        prpl_pir::pir_verify(&pir)?;
+        return emit_sync_val_module(&pir, None);
+    }
+    C11Backend.emit(&pir)
+}
+
 pub(crate) fn cmd_run(args: &[String]) -> u8 {
     let use_vm = args.iter().any(|a| a == "--vm");
     let Some(file) = find_positional(args) else {
@@ -676,7 +691,7 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
     if use_vm {
         return run_on_vm(path, work_dir, level, args);
     }
-    let (_, prog) = match read_and_parse(path) {
+    let (_, prog) = match read_checked_entry(path) {
         Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, false);
@@ -695,7 +710,12 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
     }
     let checked = check_program(&bundled, file);
     let pir = lower_program(&bundled, &checked);
-    let c_src = match C11Backend.emit(&pir) {
+    let mut dummy = Vec::new();
+    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
+    let (mode, _) = resolve_otel_settings(args, &cluster, work_dir);
+    let debug = args.iter().any(|a| a == "--trace" || a == "--debug");
+    let emitted = emit_run_module(pir, debug || mode != "off");
+    let c_src = match emitted {
         Ok(c) => apply_manifest_c11_hardening(c, work_dir, args, false),
         Err(e) => {
             eprintln!("Backend error: {e}");
@@ -709,13 +729,11 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
             return 3;
         }
     };
-    let mut dummy = Vec::new();
-    let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
     let mut cmd = Command::new(&bin_path);
     cmd.current_dir(work_dir);
     forward_trailing_run_args(&mut cmd, args, file);
     configure_run_child_env(&mut cmd, args, &cluster, work_dir);
-    if args.iter().any(|a| a == "--trace" || a == "--debug") {
+    if debug {
         cmd.env("PRPL_OTEL_MODE", "stream");
         cmd.env("PRPL_LOG_LEVEL", "debug");
     }
@@ -838,7 +856,7 @@ fn forward_trailing_run_args(cmd: &mut Command, args: &[String], file: &str) {
 }
 
 fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
-    let (_, prog) = match read_and_parse(path) {
+    let (_, prog) = match read_checked_entry(path) {
         Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, false);
@@ -966,6 +984,21 @@ pub(crate) fn temp_bin_path(tag: &str) -> PathBuf {
 #[cfg(test)]
 mod mem_engine_and_llvm_tests {
     use super::*;
+
+    #[test]
+    fn scalar_instrumentation_is_opt_in() {
+        let src = "fn twice(n: int): int { return n * 2 }\nprint(twice(21))";
+        let parsed = prpl_syntax::parse(src, "trace.prpl");
+        assert!(parsed.diags.is_empty());
+        let checked = check_program(&parsed.program, "trace.prpl");
+        assert!(checked.diags.is_empty());
+        let pir = lower_program(&parsed.program, &checked);
+        let plain = emit_run_module(pir.clone(), false).unwrap();
+        let traced = emit_run_module(pir, true).unwrap();
+        let span = r#"prpl_otel_span_enter("twice")"#;
+        assert!(!plain.contains(span));
+        assert!(traced.contains(span));
+    }
 
     #[test]
     fn test_resolve_mem_engine_and_hardening_matrix() {

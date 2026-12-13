@@ -542,7 +542,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "wrap_mul",
         ],
     ),
-    ("http", &["get", "serve"]),
+    ("http", &["get", "serve", "serve_fixed"]),
     ("db", &["query", "query_with"]),
     (
         "testing",

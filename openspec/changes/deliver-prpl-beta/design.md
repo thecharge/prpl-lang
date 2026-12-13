@@ -120,6 +120,21 @@ The review confirmed working foundations (bounded rings at constant 264 KiB RSS 
     - **Decision:** Provide concrete board examples & linker scripts for all 7 declared MCU presets (`esp32c3`, `esp32c6`, `stm32f4`, `stm32h7`, `rp2040`, `ch32v003`, `ch32v307`), explicitly separating emulation receipts from physical HIL runs. Standardize GPU verification on exact integer parity, `|gpu - cpu| <= 1e-6` float tolerance, NaN parity, and explicit software-fallback flagging. Ship signed `https://prpl.sndv.xyz/registry/` with documented signing identity and key rotation. Run real pinned 1B-model evaluations (`B-PER-2`, including unseen tasks beyond the 4 templates) and the 5-learner usability study (`B-PER-1`, strictly after Chapter 5 repair).
     - **Rationale:** Closes Gaps 15, 16, 17, and 18 (plus Beta pillars 4, 5, 6).
 
+### F. Alpha.3 typed route and benchmark
+
+Preserve the record name, ordered type arguments and substituted fields through type checking.
+Share the applied type representation when copying checker environments.
+Keep value parameters on their existing path.
+Use the same typed PRPL source for browser preview, command-line tests and the native server.
+Pass a fixed path and precomputed body to two C11 workers so they never enter the PRPL heap.
+Only the Linux build listens, and only on IPv4 loopback.
+
+Use PRPL proofs for integer and Boolean properties and test their sensitivity with counterexamples.
+Check queue arithmetic with two solvers and bounded C behavior with CBMC.
+Keep wire behavior, resource measurements and browser interactions as separate empirical checks.
+Render the chart and both silent videos from the same verified report and portal styles.
+Track the candidate and operational limits in `benchmarks/http_ping/REVIEW.md`.
+
 ## Risks / Trade-offs
 
 - **Scope expansion from 21 tasks to full 38-gap remediation + 65-case acceptance suite** → Mitigation: Organize `tasks.md` into 7 strict priority phases so all 23 P0 correctness/soundness/integrity blockers are resolved and verified **before** new services, multi-OS packaging, and external studies.

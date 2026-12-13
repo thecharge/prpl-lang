@@ -8,6 +8,7 @@
 mod calls;
 mod expr;
 mod layout;
+mod record_params;
 mod stmt;
 mod types;
 
@@ -43,6 +44,8 @@ pub enum SoundTy {
         /// True when decorated with `@pack` or `@align` (nominal layout).
         nominal: bool,
     },
+    /// Nominal record and its ordered type arguments, including phantom parameters.
+    AppliedRecord(std::sync::Arc<SoundTy>, std::sync::Arc<[SoundTy]>),
     /// Declared algebraic enum.
     Enum(String),
     /// Optional `T?`.
@@ -107,6 +110,10 @@ pub struct OverloadCandidate {
 pub fn check_soundness_passes(program: &Program, file: &str) -> Vec<Diagnostic> {
     let mut ctx = SoundnessCtx::new(program, file);
     ctx.run(program);
+    // Generic calls revisit declarations. Keep the first occurrence of each
+    // complete diagnostic, including its fix and any automated patches.
+    let mut seen = BTreeSet::new();
+    ctx.diags.retain(|d| seen.insert(d.clone()));
     ctx.diags
 }
 
@@ -116,7 +123,7 @@ pub(super) type SoundFnSig = (Vec<(bool, SoundTy)>, SoundTy);
 pub(super) struct SoundRecordDef {
     pub(super) fields: BTreeMap<String, SoundTy>,
     pub(super) defaults: BTreeSet<String>,
-    pub(super) has_tparams: bool,
+    pub(super) type_params: Option<Vec<String>>,
     pub(super) nominal: bool,
 }
 

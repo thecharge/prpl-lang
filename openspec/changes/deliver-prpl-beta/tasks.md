@@ -8,7 +8,7 @@
 
 ---
 
-## Phase 1 — P0 Language Soundness, Refinements, Units, Visibility & Stdlib Parity (17 tasks)
+## Phase 1 — P0 Language Soundness, Refinements, Units, Visibility & Stdlib Parity (18 tasks)
 
 - [ ] 1.1 **Reject invalid mutable reassignments & compound updates in `prpl-check`** (*Gap 23*; `B02a`, `B02c`)
   - **Problem:** `crates/prpl-check/src/stmt_check.rs#L162` skips declared-type and unit checks on reassignment and compound updates (`let mut x: int = 1; x = "no"`, wrong returns, and `let mut a: float<m> = 1.0<m>; a += 2.0<s>` pass `prpl check` and print wrong values on VM).
@@ -95,6 +95,20 @@
   - **Fix:** Apply the pinned resolutions in `specs/compiler-frontend-and-pir/spec.md` (fix `pkgs/private` via 1.5; keep Level 1 `enum` and test a Level 2-only feature in `lvl_gate`; pin `E035` code in `sec_scan`; test `fmt --check` separately from `fmt` in `tool_fmt_*`; assert parsed OTLP spans in `settings_*`) and align VM vs C11 stderr formatting across the 12 diverging `run` fixtures.
   - **Verify:** Copy frozen fixtures to a temp dir and run `scripts/run_conformance.py` + 127-case VM vs C11 differential replay: **`167/167` pass**, `0` silent skips, `0` unexplained stdout or stderr diffs.
 
+  - **Alpha.3 work.** Run the isolated conformance and differential suites on both delivery paths. Keep the nine native fault format differences and two scheduler formats visible. Check the streamed span tree on both engines. Track source location parity separately from semantic agreement.
+
+- [x] 1.18 **Check type-only record parameters and generic accessors for alpha.3**
+  - **Problem.** The checker erased record parameters. It accepted mismatched payloads and rejected a valid typed accessor.
+  - **Fix.** Substitute ordered type arguments and check arity, kind, duplicate parameters, field access and accessor return types.
+  - **Verify.** Run `cargo test --locked -p prpl-check --test record_params` and `verify_example.py` against the candidate. Confirm positive calls, `E005` controls and recovery. Replay `02b_custom_types.prpl` in VM and native modes.
+  - **Evidence.** Ten checker tests and five CLI end-to-end tests passed. The two-parameter accessor printed 200 on both backends. The checker, PIR and VM now resolve declared accessors before builtins. The `read` regression exercises both engines.
+  - **Compatibility.** Both CLIs checked 64 original and current examples at three levels. Only the original Level 3 jq program changed acceptance. Six invalid generic returns now produce E005. Its corrected result annotations compile. The new checker regression first produced six messages for two errors. It now reports each distinct error once.
+  - **Regression checks.** Keep fixes and reproducing tests together. The same delivery script tests the source build and extracted release tools. Compare stdout, stderr contracts, exit codes, hashes and performance. Include the instrumented conformance replay in coverage. Workspace tests alone missed the 80 percent checker branch floor at 75.47 percent. Keep alpha.3 local pending full verification and review.
+  - **Test reliability.** The C11 generator test hit a busy executable before startup. Both C11 suites now share the bounded startup retry. Its regression checks verify success, permanent errors and exhaustion. Test process failures never trigger a retry.
+  - **Local review.** Independent CLI builds matched SHA-256 `0c2d0e7872fab7bdd9c726d23b5f5f75f9fc2cff1326f9dcc538cfeffa770d1f`. All 355 workspace tests passed. All 167 cases and 127 differential replays passed the documented contracts. The 12 stderr format differences remain visible under 1.17. Mutations exposed missing checks for numeric builtin lowering and the VM error kind. The new tests caught both. Isolated runs across 105 Rust mutations found 83 caught and 22 unviable after those fixes. Stryker reported 91.49 percent for the browser bridge. The 270 layout checks passed. Require a clean revision and fresh verification before release.
+
+
+
 ---
 
 ## Phase 2 — P0 Memory Engines, Concurrency, Distributed Faults & Data Ingestion Integrity (14 tasks)
@@ -163,6 +177,7 @@
   - **Problem:** `benchmarks/grep_rg/run_benchmark.sh#L211` hardcodes a fake `22,000 ms` Rust build time; binary-size numbers contradict (`165 KiB` vs `269 KB`); `site/benchmarks.html` claims `jq` OOMs under 14 MiB even though streaming `jq 1.7` passes `--memory=14m --memory-swap=14m` (`oom_kill=0`, 12.86 s vs PRPL 3.57 s).
   - **Fix:** Measure real peer build commands or remove unmeasured build columns in `run_benchmark.sh`; bind every size/timing figure in `site/benchmarks.html` to candidate binary SHA-256s; update 14 MiB copy to present verified streaming `jq` vs PRPL numbers honestly with identical output bytes.
   - **Verify:** `grep 22000 benchmarks/grep_rg/run_benchmark.sh` returns empty; 1 GiB 14 MiB cgroup run matches `77,807` matches / `34,235,025` total with `oom_kill=0` and oracle-verified output equality.
+  - **Progress.** Removed the unmeasured Rust build constant from the grep runner, historical report and chart. The remaining jq and binary-size checks are open.
 
 - [ ] 2.14 **Verify Python, Arrow, and Parquet zero-copy buffer sharing and lifetime safety** (*Gap 18*; `B20a`)
   - **Problem:** `scripts/verify_python_interop.sh` does not directly measure buffer-pointer identity after producer release across sliced, nullable, empty, and Unicode Arrow/Parquet columns (`acceptance-suite.md#L138`).
@@ -253,7 +268,7 @@
 
 ---
 
-## Phase 4 — Real `std/http` TLS & Real `std/db` Drivers (8 tasks — *Gap 09*)
+## Phase 4 — Real `std/http` TLS & Real `std/db` Drivers (9 tasks — *Gap 09*)
 
 - [ ] 4.1 **Reconcile taint diagnostic to `E016` and unify `std/http` TLS config & types** (*Gap 09*, *Gap 26*; `B15a`, `B15b`)
   - **Problem:** Earlier beta deltas assigned taint to `E040`, colliding with `docs/guides/diagnostics.md` and `crates/prpl-test/src/runner.rs#L808` (`E040` = coverage, `E016` = taint); HTTP TLS config mixed PEM strings and paths; `HttpError` and `Response` fail C11 compilation (`unknown type name`).
@@ -294,6 +309,12 @@
   - **Problem:** Task 2.4 previously called live PostgreSQL optional while the SQL spec mandated it (`release.md#L50`).
   - **Fix:** Build `examples/sqlite_notes_api/` (SQLite + `http.serve` JSON REST API) and mandatory `@integration`/`@e2e` suites covering SQLite CRUD/rollback/reopen/ASan + **mandatory** live PostgreSQL (TLS, two concurrent readers, canceled statement, disconnect/reconnect recovery).
   - **Verify:** Both SQLite and live PostgreSQL suites pass on VM and native C11 with matching reference rows, clean `defer db.close`, and zero leaks under ASan/LSan.
+
+- [x] 4.9 **Verify the alpha.3 fixed loopback server independently of general HTTP**
+  - **Problem.** The benchmark needs testable route logic, strict startup and explicit bounds on its security and proof claims.
+  - **Fix.** Implement the typed route and dedicated native path with offline preview, restricted framing and bounded per-client buffers.
+  - **Verify.** Run `benchmarks/http_ping/verify_example.py` with the candidate, `bash scripts/verify_http_fixed.sh` and the STRIDE suite. Require three proofs, counterexamples, invalid-frame rejection and recovery. Check all 30 capped intervals above 1M/s, peak below 1 MB and two workers.
+  - **Evidence.** See `benchmarks/http_ping/REVIEW.md` and `report.json`. The final local candidate passed eight wire tests, 16 STRIDE cases, five arithmetic checks in each solver and both CBMC harnesses. The capped run averaged 4,613,115 verified replies/s with a peak of 860,160 bytes.
 
 ---
 
@@ -356,17 +377,18 @@
 
 ---
 
-## Phase 6 — Portal Mobile/Accessibility, Chapter 5 Repair & 9-Step Flagship Journey (5 tasks)
+## Phase 6 — Portal Mobile/Accessibility, Chapter 5 Repair & 9-Step Flagship Journey (6 tasks)
 
 - [ ] 6.1 **Fix Chapter 5 CSV lesson (`@e2e` + fixture) and Playwright-test all 11 chapter IDE links** (*Gap 07*; `B14b`, `B14c`)
   - **Problem:** `docs/books_doc_test.prpl` Chapter 5 drops `@e2e` in rendered HTML so Browser IDE rejects `read("data/people.csv")` with `E043`; `web/e2e_playwright.mjs#L328` clicks only 1 of 11 chapter buttons.
   - **Fix:** Preserve `@e2e` annotation and virtual `data/people.csv` fixture in rendered Chapter 5 HTML and IDE deep-links in `scripts/build_pages.py`; expand `web/e2e_playwright.mjs` to open and run **all 11 chapter IDE links** in fresh browser sessions.
   - **Verify:** `node web/e2e_playwright.mjs` executes all 11 chapters (including Chapter 5 CSV) with exact expected outputs, exit `0`, and zero console/page errors.
 
-- [ ] 6.2 **Fix mobile horizontal overflow, buried `<h1>`, duplicate `<h1>`, and 53-Tab keyboard nav on all 45+ pages** (*Gap 13*; `B14b`)
+- [x] 6.2 **Fix mobile horizontal overflow, buried `<h1>`, duplicate `<h1>`, and 53-Tab keyboard nav on all 45+ pages** (*Gap 13*; `B14b`)
   - **Problem:** `pages.csv` & `scripts/build_pages.py#L996`: horizontal overflow on 11/45 pages at `390 px` and 18/45 at `320 px`; stacked sidebar pushes `<h1>` to `2,090–2,388 px` on 44/45 pages; `ide/index.html` and `language/book.html` have 12 `<h1>` tags; reaching `<main>` takes **53 Tab presses**.
   - **Fix:** Add `<a class="skip-link" href="#main-content">Skip to main content</a>`; replace mobile sidebar stack with a collapsed `<details>`/drawer toggle; enforce exactly one `<h1>` per page (converting secondary headings to `<h2>`); wrap wide tables/code blocks with responsive horizontal scroll containers.
   - **Verify:** Playwright audits 100% of generated HTML pages at `320 px`, `390 px`, `1440 px`, 200% zoom, keyboard-only, and `prefers-reduced-motion`: `0` pages overflow (`scrollWidth <= clientWidth`), every page has exactly `1` `<h1>` with `h1_top <= 240 px`, and `<main>` is reached in `<= 3` Tab presses.
+  - **Progress.** Local alpha.3 review with `web/test_portal.mjs` covered 45 pages at 320, 390 and 1440 px, normal and simulated 200% zoom, reduced motion and keyboard navigation. All 270 layouts passed the heading and overflow limits. Tab then Enter reached main.
 
 - [ ] 6.3 **Make Browser IDE responsive at `320/390 px`, add loop cancellation, and exercise container IDE live** (*Gap 13*, *Gap 18*; `B14b`, `B14c`)
   - **Problem:** Browser IDE is squeezed/clipped at `390 px` (`h1_top_px = 0`), lacks live infinite-loop interruption and stale-response guarding, and Stage 7 container IDE check is check-only (`acceptance-suite.md#L180`).
@@ -382,6 +404,12 @@
   - **Problem:** The flagship journey must be directly teachable from the portal/IDE and verified end-to-end against every negative control and recovery step.
   - **Fix:** Add the companion walkthrough chapter to `docs/books_doc_test.prpl`, bundle Step 1 into the Browser IDE, and add an automated verifier executing all 9 steps (invalid text write, clean install, mutation test, Unicode/malformed ingest, 1,000-prefix ring, batch-500 worker kill + double resume, HTTPS + SQLite rollback + OTLP, DAP step + signed offline tamper check, SemVer `E051` under-bump + dual-major resolve).
   - **Verify:** Automated 9-step verifier passes all positive, negative, and recovery assertions matching independent oracle hashes 100%.
+
+- [x] 6.6 **Integrate the alpha.3 HTTP replay and videos into the Performance lab**
+  - **Problem.** The standalone recording diverged from the documentation style and lacked a playable portal version.
+  - **Fix.** Share the portal cards, controls and stylesheet. Link the typed source and browser IDE to the same report.
+  - **Verify.** Check report hashes and negative controls, site links and drift. Run `web/test_http_ping.mjs` and `web/test_portal.mjs` for playback, keyboard controls, responsive layout, IDE diagnostics and recovery.
+  - **Evidence.** The final review build passed both video decodes, keyboard replay, generic type errors and recovery at three widths. All 45 pages passed at 100% and simulated 200% zoom. Site drift and broken links were zero. The full local deep gate passed with 337 tests. Public alpha.3 packaging and deployment remain pending review.
 
 ---
 
@@ -445,6 +473,7 @@
   - **Problem:** Earlier benchmarks mixed historical revisions and lacked statistical noise thresholds (`acceptance-suite.md#L200-L205`).
   - **Fix:** Run 10 paired baseline repetitions per host class across `prpl-grep`, `prpl-jq`, 1 GiB 14 MiB scanner, Levenshtein, incremental compiler edits, HTTP, SQLite, and allocators; enforce `max(5%, 2 * MAD%)` regression checks and zero unbounded RSS/page slopes; regenerate `site/benchmarks.html` from candidate-bound JSON receipts.
   - **Verify:** Every published number links to the candidate binary SHA-256, reproducible command, corpus digest, and oracle-verified output equality; zero unbounded memory slopes remain.
+  - **Progress.** Local HTTP slice only. See `benchmarks/http_ping/REVIEW.md` and `report.json`. The initial two runs exceeded 1M verified replies/s per interval at depth 32 but varied beyond the noise thresholds. The typed example has its own report. The reviewed replay had 60.38 percent depth-32 noise tolerance. Keep the first 5 percent depth-32 gate and 10.07 percent depth-one gate active against the raw pinned baseline too. Host repeatability, other workloads, sustained memory trends and release binding remain open.
 
 - [ ] 8.4 **Bump to `1.0.0-beta.1`, regenerate E2E docs/site/WASM/videos with packaged binary, and cut release** (*Gap 18*, *Gap 21*, *Gap 32*; `B14a`–`B14c`, `B17c`, `B23a`)
   - **Problem:** Release docs, site, WASM bundle, demos, and provenance must all originate from the exact `1.0.0-beta.1` candidate binary.

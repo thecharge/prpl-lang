@@ -1,12 +1,17 @@
 # PRPL Coding Guidelines
 
 These rules apply to the compiler, runtime, standard library, tools, and docs.
-Every check runs in local git hooks before any commit or push.
+Local hooks and release checks enforce these rules throughout development.
 
 ## 1. Self-Compliance (S-CNF-4)
 
 The PRPL codebase obeys the same strict gates that PRPL enforces on user code.
-No gate may be bypassed without a written reason.
+Fix every confirmed defect or regression before delivery, including during alpha releases.
+Reproduce the failure, add a lasting regression test, and verify recovery on the affected targets.
+Run the applicable standards checks again after each fix.
+Block delivery when evidence fails, goes missing, or no longer matches the candidate.
+Never bypass a hook, weaken a test, discard a slow sample, or change a baseline to pass.
+Record unresolved findings in the active OpenSpec change.
 
 ## 2. Rust Compiler and Tool Crates
 

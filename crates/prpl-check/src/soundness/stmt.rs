@@ -6,7 +6,8 @@ use super::types::{
 use super::{EvalScope, SoundFnSig, SoundRecordDef, SoundTy, SoundnessCtx};
 use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{
-    Block, ElseBranch, Expr, FnDecl, IsTarget, Item, Pattern, Program, Stmt, TypeDecl, TypeExpr,
+    AssignOp, Block, ElseBranch, Expr, FnDecl, IsTarget, Item, Pattern, Program, Stmt, TypeDecl,
+    TypeExpr,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +28,7 @@ impl<'a> SoundnessCtx<'a> {
         };
         ctx.collect_imports_and_enums(program);
         ctx.collect_payloads_and_records(program);
+        ctx.check_record_annotations(program);
         ctx.collect_fn_signatures(program);
         ctx
     }
@@ -62,16 +64,35 @@ impl<'a> SoundnessCtx<'a> {
                             .insert((ed.name.clone(), v.name.clone()), ptys);
                     }
                 }
-                Item::TypeDecl(td) => self.register_record_decl(td, &empty_tp),
+                Item::TypeDecl(td) => self.register_record_decl(td),
                 _ => {}
             }
         }
     }
 
-    fn register_record_decl(&mut self, td: &TypeDecl, empty_tp: &BTreeSet<String>) {
+    fn register_record_decl(&mut self, td: &TypeDecl) {
         let TypeExpr::Record(fields) = &td.ty else {
             return;
         };
+        let type_params: Option<Vec<_>> = td
+            .tparams
+            .iter()
+            .map(|param| param.value_ty.is_none().then(|| param.name.clone()))
+            .collect();
+        let names: BTreeSet<_> = type_params.iter().flatten().cloned().collect();
+        if type_params
+            .as_ref()
+            .is_some_and(|params| params.len() != names.len())
+        {
+            self.diags.push(Diagnostic::error(
+                "E005",
+                self.file,
+                td.line,
+                format!("duplicate type parameter on {}", td.name),
+                "Each record parameter needs a unique name.",
+                "Rename the repeated parameter.",
+            ));
+        }
         let mut f_map = BTreeMap::new();
         let mut defaults = BTreeSet::new();
         let nominal = td
@@ -79,7 +100,7 @@ impl<'a> SoundnessCtx<'a> {
             .iter()
             .any(|d| matches!(d.name.as_str(), "pack" | "align"));
         for f in fields {
-            let mut fty = lower_sound_ty_ctx(&f.ty, &self.enums, &self.records, empty_tp);
+            let mut fty = lower_sound_ty_ctx(&f.ty, &self.enums, &self.records, &names);
             if f.optional && !matches!(fty, SoundTy::Optional(_)) {
                 fty = SoundTy::Optional(Box::new(fty));
             }
@@ -93,7 +114,7 @@ impl<'a> SoundnessCtx<'a> {
             SoundRecordDef {
                 fields: f_map,
                 defaults,
-                has_tparams: !td.tparams.is_empty(),
+                type_params,
                 nominal,
             },
         );
@@ -228,10 +249,10 @@ impl<'a> SoundnessCtx<'a> {
             ),
             Stmt::Assign {
                 target,
+                op,
                 value,
                 line,
-                ..
-            } => self.check_assign_stmt(target, value, *line, env, scope),
+            } => self.check_assign_stmt(target, *op, value, *line, env, scope),
             Stmt::If {
                 cond,
                 then_block,
@@ -259,6 +280,7 @@ impl<'a> SoundnessCtx<'a> {
     fn check_assign_stmt(
         &mut self,
         target: &Expr,
+        op: AssignOp,
         value: &Expr,
         line: usize,
         env: &BTreeMap<String, SoundTy>,
@@ -277,7 +299,24 @@ impl<'a> SoundnessCtx<'a> {
                 "Yield values from the cap loop or use a Board<T>.",
             ));
         }
-        let _ = self.infer_expr(value, env, scope);
+        // `x op= v` has the same type and unit rules as `x = x op v` (Gap 23).
+        let actual = match crate::checker::assign_op_to_binop(op) {
+            Some(bin) => {
+                let combined = Expr::Binary {
+                    op: bin,
+                    left: Box::new(target.clone()),
+                    right: Box::new(value.clone()),
+                    line,
+                };
+                self.infer_expr(&combined, env, scope)
+            }
+            None => self.infer_expr(value, env, scope),
+        };
+        if let Expr::Ident { name, .. } = target
+            && let Some(declared) = env.get(name).cloned()
+        {
+            self.check_declared_type(false, value, &actual, &declared, line, "assignment");
+        }
     }
 
     fn check_return_stmt(
@@ -293,6 +332,37 @@ impl<'a> SoundnessCtx<'a> {
                 SoundTy::Result(ok, _) => ok.as_ref(),
                 other => other,
             };
+            // T is fixed by the caller. A concrete value cannot satisfy every T.
+            if matches!(exp_ok, SoundTy::Generic(_))
+                && !matches!(got, SoundTy::Unknown)
+                && &got != exp_ok
+            {
+                self.diags.push(Diagnostic::error(
+                    "E005",
+                    self.file,
+                    line,
+                    format!(
+                        "expected generic return {}, got {}",
+                        describe_sound_ty(exp_ok),
+                        describe_sound_ty(&got)
+                    ),
+                    "The caller selects the return type argument.",
+                    "Return a value of that same type parameter.",
+                ));
+            }
+            if matches!(exp_ok, SoundTy::AppliedRecord(..))
+                && !is_type_compatible(&got, exp_ok, false)
+                && !check_record_literal_compat(&got, exp_ok, &self.records)
+            {
+                self.diags.push(Diagnostic::error(
+                    "E005",
+                    self.file,
+                    line,
+                    format!("return does not match {}", describe_sound_ty(exp_ok)),
+                    "The record payload must match its type arguments.",
+                    "Return a record with compatible fields.",
+                ));
+            }
             if let (SoundTy::Float(u1), SoundTy::Float(u2)) = (&got, exp_ok)
                 && u1 != u2
             {
@@ -392,26 +462,37 @@ impl<'a> SoundnessCtx<'a> {
         env: &mut BTreeMap<String, SoundTy>,
         scope: EvalScope<'_>,
     ) {
+        if let Some(ty) = binding.ty {
+            self.check_record_args(ty, binding.line);
+        }
         let actual = self.infer_expr(binding.value, env, scope);
         let empty_tp = BTreeSet::new();
         let declared = binding
             .ty
             .map(|t| lower_sound_ty_ctx(t, &self.enums, &self.records, &empty_tp));
         if let Some(exp) = &declared {
-            self.check_let_declared_type(binding.is_mut, binding.value, &actual, exp, binding.line);
+            self.check_declared_type(
+                binding.is_mut,
+                binding.value,
+                &actual,
+                exp,
+                binding.line,
+                "`let` binding",
+            );
         }
         if let Pattern::Ident(name) = binding.pat {
             env.insert(name.clone(), declared.unwrap_or(actual));
         }
     }
 
-    fn check_let_declared_type(
+    fn check_declared_type(
         &mut self,
         is_mut: bool,
         value: &Expr,
         actual: &SoundTy,
         exp: &SoundTy,
         line: usize,
+        ctx: &str,
     ) {
         // Static multi-dimensional array literal shape check (S-TYP-35)
         if let SoundTy::Array(_, exp_shape) = exp
@@ -452,7 +533,7 @@ impl<'a> SoundnessCtx<'a> {
             && !is_record_with_defaults
             && !is_type_compatible(actual, exp, is_mut)
         {
-            let (code, msg) = classify_type_mismatch(actual, exp, "`let` binding");
+            let (code, msg) = classify_type_mismatch(actual, exp, ctx);
             self.diags.push(Diagnostic::error(
                 code,
                 self.file,

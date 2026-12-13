@@ -14,6 +14,11 @@ Install these MIT or permissive tools on your machine:
 5. `gitleaks` for staged secret scanning.
 6. `cargo-deny`, `cargo-nextest`, and `cargo-mutants` for license, test, and mutation gates.
 7. Python 3.11 or later for prose and P0 oracle parity scripts.
+8. Install Rust LLVM counters with `rustup component add llvm-tools-preview`.
+9. Run `npm ci` in `web/` for the IDE tests and StrykerJS.
+10. Prepare Linux, Go, Zig, rootless Podman and cgroup v2 as described in `benchmarks/http_ping/REVIEW.md`.
+11. Fetch release tags and keep the previous Linux archive under `dist/<tag>/` for offline comparisons.
+12. Install GCC, `clang-format` and `git clang-format` for the C11 gates.
 
 ## 2. First-Time Setup
 

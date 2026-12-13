@@ -446,19 +446,17 @@ impl LowerCtx<'_> {
     }
 
     fn infer_call_ret_ty(&self, name: &str) -> Ty {
+        if let Some(sig) = self.checked.functions.get(name) {
+            return sig.ret.clone();
+        }
         match name {
             "print" | "assert" | "sleep" | "write" | "write_csv" => Ty::Void,
-            "div" | "int" | "len" | "byte_len" | "now_ms" | "now_ns" => Ty::Int,
             "float" | "sqrt" | "pow" => Ty::Float,
             "text" | "env" => Ty::Text,
             "read" => Ty::Data,
             "read_lines" | "read_chunks" => Ty::List(Box::new(Ty::Text)),
             "fill" => Ty::List(Box::new(Ty::Int)),
-            other => self
-                .checked
-                .functions
-                .get(other)
-                .map_or(Ty::Int, |s| s.ret.clone()),
+            _ => Ty::Int,
         }
     }
 }

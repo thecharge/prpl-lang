@@ -26,3 +26,38 @@ Every example below is standalone and verified automatically by `./scripts/verif
 | 20 | `20_python_arrow_interop/` | PyO3 + Arrow/Parquet zero-copy schema validation |
 | 21 | `levenshtein/` | Pure PRPL unboxed 2-row Wagner-Fischer (`text.byte_at`, `fill`, `tree`/`slab`/`heap`) |
 | 22 | `levenshtein_myers/` | Pure PRPL 64-bit `std/bits` Myers bit-parallel + `for ... cap 16` (`0.66 ms`, `0.50 MB` RSS) |
+| 23 | `http_ping/` | Typed routes, offline preview and a two-thread Linux loopback server |
+
+## HTTP ping → pong
+
+The example uses a custom `Route<T>` record.
+Its type argument fixes the payload type.
+The compiler infers the return type of `payload(route)` from the route.
+Use `Route<text>` for the HTTP body or `Route<int>` for a status code.
+Passing a number as the body of a text route produces `E005`.
+
+```prpl
+type Route<T> = { path: text, payload: T }
+fn payload<T>(route: Route<T>): T { return route.payload }
+let route: Route<text> = { path: "/ping", payload: "pong" }
+print(payload(route))
+```
+
+Open HTTP ping in the browser IDE.
+Run the preview without arguments to see a hit and a miss.
+Change the payload in `ping()` and run again.
+Use the native Linux build to listen on loopback.
+
+```sh
+prpl test --coverage examples/http_ping/main.prpl
+prpl prove examples/http_ping/main.prpl
+prpl build --level 2 examples/http_ping/main.prpl -o ping-server
+./ping-server 18082
+# From another terminal
+curl --noproxy '*' http://127.0.0.1:18082/ping
+```
+
+The benchmark uses a fixed C11 reply and four persistent connections.
+The server accepts a limited set of bodyless GET requests.
+Use this example for local experiments only.
+The Performance lab includes the replay, videos, measurements and source.

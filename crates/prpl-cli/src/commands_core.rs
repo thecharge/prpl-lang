@@ -35,12 +35,22 @@ pub(crate) fn read_and_parse(path: &Path) -> Result<(String, Program), Vec<Diagn
     }
 }
 
+/// Validate imports before bundling erases module boundaries and visibility.
+pub(crate) fn read_checked_entry(path: &Path) -> Result<(String, Program), Vec<Diagnostic>> {
+    let (src, prog) = read_and_parse(path)?;
+    let diags = check_package_graph(path, &prog);
+    if diags.iter().any(|d| d.severity == Severity::Error) {
+        return Err(diags);
+    }
+    Ok((src, prog))
+}
+
 pub(crate) fn parse_and_check_with_level(
     path: &Path,
     level: u8,
 ) -> Result<(String, Program, PirModule), Vec<Diagnostic>> {
     let file = path.display().to_string();
-    let (src, prog) = read_and_parse(path)?;
+    let (src, prog) = read_checked_entry(path)?;
     let work_dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())

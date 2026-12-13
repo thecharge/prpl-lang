@@ -10,6 +10,12 @@ To graduate PRPL from alpha to a genuinely trustworthy, production-ready `v1.0.0
 
 ## What Changes
 
+### Alpha.3 review increment
+
+Bundle the type-only record checks, the fixed Linux loopback server and the Performance lab replay for review.
+This increment adds three focused tasks inside the existing change.
+Keep the general HTTP/TLS, full language soundness and release qualification requirements open.
+
 ### Track A — Independent Review Remediation (All 38 Gaps: 23 P0, 14 P1, 1 P2)
 
 1. **Language Soundness, Refinements, Units, Visibility & Stdlib Parity (`compiler-frontend-and-pir`)** — *Gaps 01, 02, 03, 10, 20, 23, 24, 26*

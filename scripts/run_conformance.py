@@ -7,17 +7,20 @@ frozen prototype directory. Reports exact pass/fail counts and categorizes failu
 
 from __future__ import annotations
 
-import glob
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
 
+from conformance_contracts import check_effects, compare_engines, reconcile
+
 ROOT = Path(__file__).resolve().parent.parent
 PROTO_CONF = ROOT / "prototype" / "PRPL-Draft-6-E2E-v7" / "PRPL" / "conformance"
-PRPL_BIN = ROOT / "target" / "debug" / "prpl"
+PRPL_BIN = Path(os.environ.get("PRPL_BIN", ROOT / "target/debug/prpl")).resolve()
 STATIC_CODES = {f"E{n:03d}" for n in range(1, 37)} | {"E043", "E045", "E046", "E047", "E048"}
 
 
@@ -41,34 +44,40 @@ def parse_headers(src: str) -> dict:
     return h
 
 
-def run_case(path: Path) -> dict | None:
+def run_case(path: Path, tree: Path, differential: bool) -> dict:
     src = path.read_text(encoding="utf-8")
-    if not src.startswith("// covers:"):
-        return None
     h = parse_headers(src)
     cmd = h.get("command", "run")
-    argv = [str(PRPL_BIN), cmd]
-    if cmd in ("run", "test"):
-        argv.append("--vm")
-    argv.append(str(path))
+    env = dict(os.environ, PRPL_REGISTRY=str(tree / "registry"))
+    for name in ("TRACEPARENT", "PRPL_TRACEPARENT", "PRPL_OTEL_MODE", "PRPL_OTEL_OUT",
+                 "PRPL_NODE_ID", "PRPL_TRANSPORT"):
+        env.pop(name, None)
+
+    def invoke(*args):
+        return subprocess.run([PRPL_BIN, *args], capture_output=True, text=True,
+                              timeout=90, cwd=path.parent, env=env)
+
+    reconcile(path, h, invoke)
+    flags = ["--vm"] if cmd in ("run", "test") else []
+    if cmd == "fmt":
+        flags.append("--check")
+    args = [path]
     if h.get("level"):
-        argv += ["--level", h["level"]]
-    if h.get("args"):
-        argv += h["args"].split()
+        args += ["--level", h["level"]]
+    args += h.get("args", "").split()
+    result = invoke(cmd, *flags, *args)
+    problems = check_output(result, h, path, invoke)
+    check_effects(path, src, result, invoke)
+    comparison = None
+    if differential and cmd == "run":
+        comparison = compare_engines(path, result, invoke(cmd, *args))
+    return {"file": str(path.relative_to(tree)), "command": cmd, "comparison": comparison,
+            "pass": not problems, "problems": problems}
 
-    env = dict(os.environ, PRPL_REGISTRY=str(PROTO_CONF / "registry"))
-    p = subprocess.run(
-        argv,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-        cwd=str(path.parent),
-        env=env,
-    )
-    out, err, code = p.stdout, p.stderr, p.returncode
-    problems: list[str] = []
 
+def check_output(result, h, path, invoke):
+    out, err, code = result.stdout, result.stderr, result.returncode
+    problems = []
     if "expect-error" in h:
         want = h["expect-error"]
         if code != 3 or want not in (out + err):
@@ -79,15 +88,7 @@ def run_case(path: Path) -> dict | None:
             cargv = [str(PRPL_BIN), "check", str(path)] + (
                 ["--level", h["level"]] if h.get("level") else []
             )
-            c = subprocess.run(
-                cargv,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=30,
-                cwd=str(path.parent),
-                env=env,
-            )
+            c = invoke(*cargv[1:])
             if c.returncode != 3 or want not in (c.stdout + c.stderr):
                 problems.append(
                     f"prpl check missed {want} (exit {c.returncode}): {(c.stderr or c.stdout).strip()[:180]}"
@@ -115,22 +116,31 @@ def run_case(path: Path) -> dict | None:
         if text not in err:
             problems.append(f"stderr lacks {text!r}; got={err.strip()[:220]!r}")
 
-    return {
-        "file": str(path.relative_to(PROTO_CONF)),
-        "command": cmd,
-        "pass": not problems,
-        "problems": problems,
-    }
+    return problems
 
 
 def main() -> int:
-    if not PRPL_BIN.exists():
-        subprocess.run(["cargo", "build", "-q", "-p", "prpl-cli"], cwd=ROOT, check=True)
-    files = sorted(Path(p) for p in glob.glob(str(PROTO_CONF / "cases" / "*.prpl")))
-    files += sorted(
-        Path(p) for p in glob.glob(str(PROTO_CONF / "pkgs" / "**" / "*.prpl"), recursive=True)
-    )
-    results = [r for r in (run_case(f) for f in files) if r]
+    if "PRPL_BIN" not in os.environ:
+        subprocess.run(["cargo", "build", "--locked", "-q", "-p", "prpl-cli"], cwd=ROOT, check=True)
+    differential = "--differential" in sys.argv
+    results = []
+    with tempfile.TemporaryDirectory(prefix="prpl-conformance-") as work:
+        tree = Path(work) / "conformance"
+        shutil.copytree(PROTO_CONF, tree)
+        # Discard the prototype's old trace only in the scratch copy.
+        (tree / "pkgs/settings_profile/spans.jsonl").unlink(missing_ok=True)
+        files = sorted((tree / "cases").glob("*.prpl")) + sorted((tree / "pkgs").rglob("*.prpl"))
+        for path in files:
+            if not path.read_text().startswith("// covers:"):
+                continue
+            try:
+                results.append(run_case(path, tree, differential))
+            except (ValueError, KeyError, OSError, subprocess.TimeoutExpired) as exc:
+                results.append({"file": str(path.relative_to(tree)), "pass": False,
+                                "command": "contract", "problems": [str(exc)]})
+    compared = Counter(r["comparison"] for r in results if r.get("comparison"))
+    if differential:
+        print(f"VM/C11 comparisons: {compared.total()}/127", dict(compared))
     passed = [r for r in results if r["pass"]]
     failed = [r for r in results if not r["pass"]]
     by_cmd = Counter(r["command"] for r in failed)
@@ -145,7 +155,7 @@ def main() -> int:
     print(f"\n=== Rust prpl-vm Conformance Score: {len(passed)} / {len(results)} passed ({len(failed)} failed) ===")
     if by_cmd:
         print("Failures by command:", dict(by_cmd))
-    return 0 if not failed else 1
+    return int(bool(failed) or len(results) != 167 or (differential and compared.total() != 127))
 
 
 if __name__ == "__main__":

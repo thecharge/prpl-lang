@@ -209,7 +209,7 @@ impl Checker<'_> {
         }
     }
 
-    fn check_binary(&mut self, op: BinOp, left: &Expr, right: &Expr, line: usize) -> Ty {
+    pub(crate) fn check_binary(&mut self, op: BinOp, left: &Expr, right: &Expr, line: usize) -> Ty {
         let lt = self.check_expr(left);
         let rt = self.check_expr(right);
         if matches!((&lt, &rt), (Ty::Int, Ty::Float) | (Ty::Float, Ty::Int)) && op != BinOp::Pow {
@@ -266,6 +266,9 @@ impl Checker<'_> {
                 ));
                 return Ty::Unknown;
             }
+            if let Some(sig) = self.result.functions.get(name) {
+                return sig.ret.clone();
+            }
             return match name.as_str() {
                 "print" | "assert" => Ty::Void,
                 "read" => Ty::Data,
@@ -278,11 +281,7 @@ impl Checker<'_> {
                 "float" => Ty::Float,
                 "text" => Ty::Text,
                 "is_ok" | "is_err" => Ty::Bool,
-                other => self
-                    .result
-                    .functions
-                    .get(other)
-                    .map_or(Ty::Unknown, |s| s.ret.clone()),
+                _ => Ty::Unknown,
             };
         }
         if let Expr::Field { value, field, .. } = callee {
