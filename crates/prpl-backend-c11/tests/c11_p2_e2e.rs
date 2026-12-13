@@ -18,6 +18,19 @@ use std::path::Path;
 use std::process::Command;
 use tempfile::tempdir;
 
+fn run_cmd_retry(cmd: &mut Command) -> std::process::Output {
+    for attempt in 0..10 {
+        match cmd.output() {
+            Ok(out) => return out,
+            Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 9 => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(err) => panic!("run native binary: {err:?}"),
+        }
+    }
+    unreachable!()
+}
+
 fn compile_and_run_parity(src: &str, sanitize: bool) {
     let parsed = parse(src, "parity.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
@@ -33,7 +46,7 @@ fn compile_and_run_parity(src: &str, sanitize: bool) {
     };
     compile_c11_with_options(&c_src, &bin, &opts).expect("compile c11");
 
-    let native = Command::new(&bin).output().expect("run native binary");
+    let native = run_cmd_retry(&mut Command::new(&bin));
     let vm = run_program(&parsed.program, &VmConfig::default());
 
     assert_eq!(
@@ -121,7 +134,7 @@ print("done")
     )
     .expect("compile state machine under ASan+UBSan");
 
-    let out = Command::new(&bin).output().unwrap();
+    let out = run_cmd_retry(&mut Command::new(&bin));
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
@@ -151,17 +164,11 @@ test "add works" {
     compile_c11_to_binary(&c_src, &bin).unwrap();
 
     // Baseline PRPL_MUTANT_ID=0 passes
-    let base = Command::new(&bin)
-        .env("PRPL_MUTANT_ID", "0")
-        .output()
-        .unwrap();
+    let base = run_cmd_retry(Command::new(&bin).env("PRPL_MUTANT_ID", "0"));
     assert_eq!(base.status.code(), Some(0));
 
     // Mutant PRPL_MUTANT_ID=1 (`a + b` -> `a - b`) is killed (F001 exit 2)
-    let killed = Command::new(&bin)
-        .env("PRPL_MUTANT_ID", "1")
-        .output()
-        .unwrap();
+    let killed = run_cmd_retry(Command::new(&bin).env("PRPL_MUTANT_ID", "1"));
     assert_eq!(killed.status.code(), Some(2));
 }
 
@@ -268,10 +275,7 @@ fn c11_csv_loader_and_all_operators_and_control_flow_parity() {
     let dir = tempdir().unwrap();
     let bin = dir.path().join("adults");
     compile_c11_to_binary(&c_src, &bin).unwrap();
-    let out = Command::new(&bin)
-        .current_dir(&examples_dir)
-        .output()
-        .unwrap();
+    let out = run_cmd_retry(Command::new(&bin).current_dir(&examples_dir));
     assert_eq!(out.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
@@ -307,7 +311,7 @@ mem.limit(1024, () => {
     let pir_ex = lower_program(&p_ex.program, &c_ex);
     let bin_ex = dir.path().join("ex");
     compile_c11_to_binary(&emit_c11(&pir_ex, None).unwrap(), &bin_ex).unwrap();
-    let out_ex = Command::new(&bin_ex).output().unwrap();
+    let out_ex = run_cmd_retry(&mut Command::new(&bin_ex));
     assert_eq!(out_ex.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out_ex.stderr).contains("stop-now"));
 }
@@ -432,10 +436,7 @@ fn task_6_6_sync_conformance_suite_matches_vm_byte_for_byte_under_asan_ubsan() {
         )
         .unwrap_or_else(|e| panic!("{name} ASan+UBSan compile: {e}"));
 
-        let native = Command::new(&bin)
-            .current_dir(&cases_dir)
-            .output()
-            .expect("run native ASan+UBSan binary");
+        let native = run_cmd_retry(Command::new(&bin).current_dir(&cases_dir));
         let vm = run_program(
             &parsed.program,
             &VmConfig {
@@ -501,10 +502,7 @@ fn assert_case_sanitized_parity(
     let bin = out_dir.join(format!("{name}_{tag}"));
     compile_c11_with_options(c_src, &bin, opts)
         .unwrap_or_else(|e| panic!("{name} {tag} compile: {e}"));
-    let out = Command::new(&bin)
-        .current_dir(cases_dir)
-        .output()
-        .expect("run native sanitized binary");
+    let out = run_cmd_retry(Command::new(&bin).current_dir(cases_dir));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         !stderr.contains("WARNING: ThreadSanitizer"),
