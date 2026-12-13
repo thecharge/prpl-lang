@@ -1,4 +1,4 @@
-# PRPL v1.0.0-alpha.2 Quick Reference for LLMs and Developers
+# PRPL v1.0.0-alpha.3 Quick Reference for LLMs and Developers
 
 > PRPL by Radoslav Sandov (MIT). Strictly typed, zero-GC compiled systems language.
 

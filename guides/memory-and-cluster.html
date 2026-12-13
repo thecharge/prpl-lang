@@ -10,8 +10,9 @@
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.2</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.3</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -24,6 +25,8 @@
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
 <div class="nav-group-title">Getting Started</div>
@@ -82,8 +85,9 @@
 <li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
 <div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
     </aside>
-    <main class="content">
+    <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Memory Backends and cluster.toml Guide</strong></div>
 <h1 id="memory-backends-and-cluster-toml-guide">Memory Backends and <code>cluster.toml</code> Guide</h1>
 <p>PRPL manages memory with scoped regions instead of a garbage collector.</p>
@@ -104,7 +108,7 @@
 <p>An unhandled limit overflow traps cleanly with runtime fault <code>F005</code> and exit code <code>2</code>.</p>
 <h2 id="package-memory-contracts-pkg-toml">Package Memory Contracts (<code>pkg.toml</code>)</h2>
 <p>Every package can declare its memory guarantees under <code>[memory]</code> in <code>pkg.toml</code>.</p>
-<table><thead><tr><th>Field</th><th>Allowed Values</th><th>Purpose</th></tr></thead><tbody><tr><td><code>preferred</code></td><td><code>&quot;tree&quot;</code>, <code>&quot;slab&quot;</code>, <code>&quot;auto&quot;</code>, <code>&quot;fixed_slab&quot;</code></td><td>Advisory allocator preference</td></tr><tr><td><code>supported</code></td><td>List of backend names</td><td>Backends the package supports safely</td></tr><tr><td><code>spill_policy</code></td><td><code>&quot;allow&quot;</code>, <code>&quot;forbid&quot;</code>, <code>&quot;pin_only&quot;</code></td><td>Controls whether cold pages may spill to disk</td></tr><tr><td><code>isolation</code></td><td><code>&quot;shared_owner_table&quot;</code>, <code>&quot;isolated_arena&quot;</code></td><td>Keeps package allocations isolated in a private arena</td></tr><tr><td><code>zero_storage_safe</code></td><td><code>true</code> or <code>false</code></td><td>Requires zero-storage streaming compliance</td></tr><tr><td><code>pointer_bits</code></td><td><code>&quot;any&quot;</code>, <code>32</code>, or <code>64</code></td><td>Constrains target pointer width</td></tr></tbody></table>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Field</th><th>Allowed Values</th><th>Purpose</th></tr></thead><tbody><tr><td><code>preferred</code></td><td><code>&quot;tree&quot;</code>, <code>&quot;slab&quot;</code>, <code>&quot;auto&quot;</code>, <code>&quot;fixed_slab&quot;</code></td><td>Advisory allocator preference</td></tr><tr><td><code>supported</code></td><td>List of backend names</td><td>Backends the package supports safely</td></tr><tr><td><code>spill_policy</code></td><td><code>&quot;allow&quot;</code>, <code>&quot;forbid&quot;</code>, <code>&quot;pin_only&quot;</code></td><td>Controls whether cold pages may spill to disk</td></tr><tr><td><code>isolation</code></td><td><code>&quot;shared_owner_table&quot;</code>, <code>&quot;isolated_arena&quot;</code></td><td>Keeps package allocations isolated in a private arena</td></tr><tr><td><code>zero_storage_safe</code></td><td><code>true</code> or <code>false</code></td><td>Requires zero-storage streaming compliance</td></tr><tr><td><code>pointer_bits</code></td><td><code>&quot;any&quot;</code>, <code>32</code>, or <code>64</code></td><td>Constrains target pointer width</td></tr></tbody></table></div>
 <p>Packages with <code>spill_policy = &quot;forbid&quot;</code> never spill secrets to disk and zero-wipe pages on exit.</p>
 <h2 id="deployment-overrides-cluster-toml">Deployment Overrides (<code>cluster.toml</code>)</h2>
 <p>Operators configure runtime memory behavior per deployment using <code>cluster.toml</code>.</p>
@@ -118,7 +122,7 @@ spill = &quot;allow&quot;
 crypto_vault = { backend = &quot;slab&quot;, spill = &quot;forbid&quot;, isolation = &quot;isolated_arena&quot; }</code></pre></div>
 <p>See <a href="../examples/06_memory_backends/cluster.toml">examples/06_memory_backends/cluster.toml</a> for a runnable multi-backend example.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/language-comparison.html"><span class="dir">← Previous</span><span class="title">Honest Language Comparison: PRPL vs. Production Languages</span></a><a class="next" href="../guides/observability-otel.html"><span class="dir">Next →</span><span class="title">OpenTelemetry Observability Guide</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.2 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.2" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.3 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.3" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#bounded-memory-with-mem-limit">Bounded Memory with mem.limit</a></li><li class="lvl2"><a href="#package-memory-contracts-pkg-toml">Package Memory Contracts (pkg.toml)</a></li><li class="lvl2"><a href="#deployment-overrides-cluster-toml">Deployment Overrides (cluster.toml)</a></li></ul></aside>
   </div>

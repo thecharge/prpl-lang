@@ -10,8 +10,9 @@
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.2</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.3</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -24,6 +25,8 @@
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
 <div class="nav-group-title">Getting Started</div>
@@ -82,15 +85,21 @@
 <li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
 <div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
     </aside>
-    <main class="content">
+    <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Engineering Standards</span> / <strong>PRPL Coding Guidelines</strong></div>
 <h1 id="prpl-coding-guidelines">PRPL Coding Guidelines</h1>
 <p>These rules apply to the compiler, runtime, standard library, tools, and docs.</p>
-<p>Every check runs in local git hooks before any commit or push.</p>
+<p>Local hooks and release checks enforce these rules throughout development.</p>
 <h2 id="1-self-compliance-s-cnf-4">1. Self-Compliance (S-CNF-4)</h2>
 <p>The PRPL codebase obeys the same strict gates that PRPL enforces on user code.</p>
-<p>No gate may be bypassed without a written reason.</p>
+<p>Fix every confirmed defect or regression before delivery, including during alpha releases.</p>
+<p>Reproduce the failure, add a lasting regression test, and verify recovery on the affected targets.</p>
+<p>Run the applicable standards checks again after each fix.</p>
+<p>Block delivery when evidence fails, goes missing, or no longer matches the candidate.</p>
+<p>Never bypass a hook, weaken a test, discard a slow sample, or change a baseline to pass.</p>
+<p>Record unresolved findings in the active OpenSpec change.</p>
 <h2 id="2-rust-compiler-and-tool-crates">2. Rust Compiler and Tool Crates</h2>
 <ol>
 <li>Forbid <code>unsafe</code> in all compiler, checker, IR, package, and CLI crates (<code>unsafe_code = &quot;forbid&quot;</code>).</li>
@@ -140,7 +149,7 @@
 <li>Run <code>./scripts/clean.sh --verify</code> before every push.</li>
 </ol>
       
-      <footer class="site-footer">PRPL v1.0.0-alpha.2 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.2" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.3 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.3" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-self-compliance-s-cnf-4">1. Self-Compliance (S-CNF-4)</a></li><li class="lvl2"><a href="#2-rust-compiler-and-tool-crates">2. Rust Compiler and Tool Crates</a></li><li class="lvl2"><a href="#3-pure-c11-runtime-runtime-c11">3. Pure C11 Runtime (runtime/c11/)</a></li><li class="lvl2"><a href="#4-typescript-and-web-ide-editors-ide">4. TypeScript and Web IDE (editors/, ide/)</a></li><li class="lvl2"><a href="#5-testing-and-mutation-standards">5. Testing and Mutation Standards</a></li><li class="lvl2"><a href="#6-documentation-and-plain-english">6. Documentation and Plain English</a></li><li class="lvl2"><a href="#7-workspace-hygiene">7. Workspace Hygiene</a></li></ul></aside>
   </div>

@@ -4,6 +4,14 @@
 (function () {
   "use strict";
 
+  const drawer = document.querySelector(".nav-drawer");
+  const narrow = matchMedia("(max-width: 780px)");
+  if (drawer) {
+    const adapt = () => { drawer.open = !narrow.matches; };
+    adapt();
+    narrow.addEventListener("change", adapt);
+  }
+
   // 1. Strict-mode Mermaid initialization with sndv.xyz dark palette
   if (window.mermaid && document.querySelector(".mermaid")) {
     window.mermaid.initialize({

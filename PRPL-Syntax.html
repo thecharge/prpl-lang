@@ -10,8 +10,9 @@
   <link rel="stylesheet" href="assets/site.css">
 </head>
 <body data-prefix="">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.2</span></a>
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.3</span></a>
     <nav>
       <a href="docs.html">Documentation</a>
       <a href="language/index.html">Language Book</a>
@@ -24,6 +25,8 @@
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
 <div class="nav-group-title">Getting Started</div>
@@ -82,14 +85,15 @@
 <li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
 <div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
     </aside>
-    <main class="content">
+    <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Reference</span> / <strong>Syntax Reference</strong></div>
 <h1 id="prpl-v1-0-syntax-reference">PRPL v1.0 Syntax Reference</h1>
 <p>PRPL uses one clean syntax across all three progressive levels.</p>
 <p>Every statement ends with a newline and never uses semicolons.</p>
 <h2 id="progressive-levels">Progressive Levels</h2>
-<table><thead><tr><th>Level</th><th>Focus</th><th>Unlocked Features</th></tr></thead><tbody><tr><td>Level 1</td><td>Core scripting and apps</td><td><code>let</code>, <code>fn</code>, <code>if</code>/<code>else</code>, <code>for</code>, <code>type</code>, <code>enum</code>, <code>is</code>, <code>or</code>, raw strings, slices, destructuring</td></tr><tr><td>Level 2</td><td>Systems and concurrency</td><td><code>cap</code>, <code>defer</code>, <code>yield</code>, `</td><td>&gt;<code>, </code>mem.limit<code>, </code>Ring<code>, </code>Board<code>, physical units, </code>prove`</td></tr><tr><td>Level 3</td><td>Distributed and hardware</td><td><code>@stage</code>, <code>@checkpoint</code>, <code>@gpu</code>, <code>@pack</code>, <code>@align</code>, <code>@allow_unsafe</code>, <code>extern fn</code></td></tr></tbody></table>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Level</th><th>Focus</th><th>Unlocked Features</th></tr></thead><tbody><tr><td>Level 1</td><td>Core scripting and apps</td><td><code>let</code>, <code>fn</code>, <code>if</code>/<code>else</code>, <code>for</code>, <code>type</code>, <code>enum</code>, <code>is</code>, <code>or</code>, raw strings, slices, destructuring</td></tr><tr><td>Level 2</td><td>Systems and concurrency</td><td><code>cap</code>, <code>defer</code>, <code>yield</code>, `</td><td>&gt;<code>, </code>mem.limit<code>, </code>Ring<code>, </code>Board<code>, physical units, </code>prove`</td></tr><tr><td>Level 3</td><td>Distributed and hardware</td><td><code>@stage</code>, <code>@checkpoint</code>, <code>@gpu</code>, <code>@pack</code>, <code>@align</code>, <code>@allow_unsafe</code>, <code>extern fn</code></td></tr></tbody></table></div>
 <h2 id="bindings-and-types">Bindings and Types</h2>
 <p>Use <code>let</code> for immutable bindings and <code>let mut</code> for mutable bindings.</p>
 <p>PRPL has no <code>const</code> keyword because <code>let</code> is immutable by default.</p>
@@ -99,7 +103,7 @@
 <span class="tok-kw">let</span> active: <span class="tok-ty">bool</span> <span class="tok-op">=</span> <span class="tok-kw">true</span></code></pre></div>
 <h2 id="strings-and-text">Strings and Text</h2>
 <p>PRPL provides three distinct string literals with clear rules.</p>
-<table><thead><tr><th>Literal</th><th>Interpolation <code>{expr}</code></th><th>Escapes <code>\</code></th><th>Multiline</th></tr></thead><tbody><tr><td><code>&quot;hello {name}&quot;</code></td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td><code>&quot;&quot;&quot;...&quot;&quot;&quot;</code></td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><td><code> `raw\path\{x}` </code></td><td>No</td><td>No</td><td>Yes</td></tr></tbody></table>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Literal</th><th>Interpolation <code>{expr}</code></th><th>Escapes <code>\</code></th><th>Multiline</th></tr></thead><tbody><tr><td><code>&quot;hello {name}&quot;</code></td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td><code>&quot;&quot;&quot;...&quot;&quot;&quot;</code></td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><td><code> `raw\path\{x}` </code></td><td>No</td><td>No</td><td>Yes</td></tr></tbody></table></div>
 <p>Backtick literals are always pure raw strings.</p>
 <p>Every <code>text</code> value is natively iterable and streamable (<code>for ch in s</code>, <code>s.chars()</code>, <code>s.lines()</code>, <code>s.chunks(n)</code>).</p>
 <h2 id="unified-ranges-and-slices">Unified Ranges and Slices</h2>
@@ -142,7 +146,7 @@
 <li>Emit OpenTelemetry spans with <code>@span(&quot;name&quot;)</code> and run with <code>prpl run --otel</code>.</li>
 </ul>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="benchmarks.html"><span class="dir">← Previous</span><span class="title">Benchmarks &amp; OTel</span></a><a class="next" href="guides/language-comparison.html"><span class="dir">Next →</span><span class="title">Language Comparison</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.2 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.2" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.3 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.3" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#progressive-levels">Progressive Levels</a></li><li class="lvl2"><a href="#bindings-and-types">Bindings and Types</a></li><li class="lvl2"><a href="#strings-and-text">Strings and Text</a></li><li class="lvl2"><a href="#unified-ranges-and-slices">Unified Ranges and Slices</a></li><li class="lvl2"><a href="#destructuring">Destructuring</a></li><li class="lvl2"><a href="#schemas-enums-and-errors">Schemas, Enums, and Errors</a></li><li class="lvl2"><a href="#memory-concurrency-streams-and-proofs">Memory, Concurrency, Streams, and Proofs</a></li></ul></aside>
   </div>

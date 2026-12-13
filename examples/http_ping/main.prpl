@@ -1,0 +1,120 @@
+use "std/http"
+
+// One route. The type parameter fixes the payload type at each call site.
+type Route<T> = {
+    path: text,
+    payload: T,
+}
+
+fn payload<T>(route: Route<T>): T {
+    return route.payload
+}
+
+fn allowed_port(port: int): bool {
+    return port >= 1024 && port <= 65535
+}
+
+fn status(matches: bool): int {
+    if matches { return 200 }
+    return 404
+}
+
+fn reply(route: Route<text>, path: text): text {
+    if status(path == route.path) == 200 { return payload(route) }
+    return "not found"
+}
+
+fn ping(): Route<text> {
+    return { path: "/ping", payload: "pong" }
+}
+
+type Listener = { port: int, preview: bool, valid: bool }
+
+fn configure(args: list<text>): Listener {
+    let count = len(args)
+    if count == 0 { return { port: 0, preview: true, valid: true } }
+    let raw = args[0]
+    let port = int(raw)
+    let valid = count == 1 && allowed_port(port) && "{port}" == raw
+    return { port: port, preview: false, valid: valid }
+}
+
+fn preview(route: Route<text>): text {
+    let hit = reply(route, "/ping")
+    let miss = reply(route, "/other")
+    return "{hit}\n{miss}"
+}
+
+fn start(args: list<text>): text {
+    let route = ping()
+    let config = configure(args)
+    if config.preview {
+        return preview(route)
+    }
+    if !config.valid { exit "invalid port" }
+    let _ = http.serve_fixed(config.port, route.path, reply(route, route.path)) or exit "cannot start native server"
+    return "stopped"
+}
+
+export fn main(args: list<text>) {
+    print(start(args))
+}
+
+@integration
+test "offline entrypoint" {
+    assert(start([]) == "pong\nnot found", "browser output")
+}
+
+test "preview and native configuration" {
+    let local = configure([])
+    assert(local.preview && local.valid && local.port == 0, "offline")
+    assert(preview(ping()) == "pong\nnot found", "browser output")
+    let native = configure(["8080"])
+    assert(!native.preview && native.valid && native.port == 8080, "listener")
+    assert(!configure(["08080"]).valid, "canonical decimal")
+    assert(!configure(["1023"]).valid, "privileged")
+    assert(!configure(["65536"]).valid, "too large")
+    assert(!configure(["8080", "8000"]).valid, "extra argument")
+}
+
+test "exact route and response" {
+    let route = ping()
+    assert(route.path == "/ping", "path")
+    assert(reply(route, "/ping") == "pong", "reply")
+    assert(reply(route, "/pingx") == "not found", "prefix")
+    assert(reply(route, "/PING") == "not found", "case")
+    assert(reply(route, "/ping?x") == "not found", "query")
+    assert(status(true) == 200 && status(false) == 404, "status")
+}
+
+test "custom payloads preserve their types" {
+    let code: Route<int> = { path: "/code", payload: 204 }
+    let other: Route<text> = { path: "/other", payload: "ok" }
+    assert(payload(code) == 204, "integer route")
+    assert(reply(other, "/other") == "ok", "text route")
+    assert(reply(other, "/ping") == "not found", "no implicit ping")
+}
+
+test "listener bounds" {
+    assert(!allowed_port(-1) && !allowed_port(0), "negative and zero")
+    assert(!allowed_port(1023) && allowed_port(1024), "lower boundary")
+    assert(allowed_port(65535) && !allowed_port(65536), "upper boundary")
+}
+
+prove "port policy accepts exactly the unprivileged range" {
+    let p: int = any()
+    let ok = allowed_port(p)
+    assert(ok == (!(p < 1024 || p > 65535)), "port range")
+}
+
+prove "route status reflects the match decision" {
+    let hit: bool = any()
+    let code = status(hit)
+    assert((hit && code == 200) || (!hit && code == 404), "status")
+}
+
+prove "typed payload preserves the whole integer" {
+    let n: int = any()
+    let r: Route<int> = { path: "/code", payload: n }
+    assert(payload(r) == n, "identity")
+}

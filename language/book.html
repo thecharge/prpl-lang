@@ -10,8 +10,9 @@
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.2</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.3</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -24,6 +25,8 @@
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
 <div class="nav-group-title">Getting Started</div>
@@ -82,15 +85,16 @@
 <li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
 <div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
     </aside>
-    <main class="content">
+    <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>PRPL Language Book</strong></div>
 <h1 id="prpl-language-book">PRPL Language Book</h1>
-<h1 id="chapter-1-hello-world-install-and-first-program">Chapter 1: Hello World, Install, and First Program</h1>
+<h2 id="chapter-1-hello-world-install-and-first-program">Chapter 1: Hello World, Install, and First Program</h2>
 <p>PRPL is a compiled language that reads like Python and runs at native C speed.</p>
 <p>It has no garbage collector, no hidden pauses, and one unified toolchain binary.</p>
 <p>Every code example in this book comes from a verified, runnable test.</p>
-<h2 id="quick-install-zero-rust-python-or-z3-needed">Quick Install (Zero Rust, Python, or Z3 Needed)</h2>
+<h3 id="quick-install-zero-rust-python-or-z3-needed">Quick Install (Zero Rust, Python, or Z3 Needed)</h3>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Install locally via the universal SHA-256 verified script</span>
 <span class="tok-kw">./scripts/install.sh</span>
 
@@ -98,14 +102,14 @@
 <span class="tok-kw">prpl</span> init hello
 <span class="tok-kw">prpl</span> run examples/01_hello.prpl
 <span class="tok-kw">prpl</span> build examples/01_hello.prpl <span class="tok-op">-o</span> ./hello_bin &amp;&amp; ./hello_bin</code></pre></div>
-<h2 id="how-the-toolchain-works">How the Toolchain Works</h2>
+<h3 id="how-the-toolchain-works">How the Toolchain Works</h3>
 <div class="mermaid-wrap"><div class="mermaid">flowchart LR
     Src[&quot;PRPL Source (.prpl)&quot;] --&gt; Check[&quot;prpl check / fmt&quot;]
     Check --&gt; VM[&quot;prpl run --vm (Tier-0 VM)&quot;]
     Check --&gt; Build[&quot;prpl build (Native C11 / WASM / GPU)&quot;]
     Check --&gt; Test[&quot;prpl test / mutate / prove / doc&quot;]
     Check --&gt; IDE[&quot;Browser WASM IDE&quot;]</div></div>
-<h2 id="your-first-15-minute-program">Your First 15-Minute Program</h2>
+<h3 id="your-first-15-minute-program">Your First 15-Minute Program</h3>
 <p>Write a typed function with <code>fn</code>, loop with <code>for i in 1..6</code>, and print results clearly.</p>
 <p>Click <strong>Try in Browser IDE</strong> above any snippet to run or edit it immediately.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCAiSGVsbG8gV29ybGQgYW5kIEZpcnN0IEZ1bmN0aW9uIiB7CiAgICBsZXQgbXV0IHRvdGFsID0gMAogICAgZm9yIGkgaW4gMS4uNiB7CiAgICAgICAgdG90YWwgKz0gc3F1YXJlKGkpCiAgICB9CiAgICBhc3NlcnQodG90YWwgPT0gNTUsICJzdW0gb2Ygc3F1YXJlcyAxLi41IGlzIDU1IikKICAgIHByaW50KCJIZWxsbywgUFJQTCEgc3VtX29mX3NxdWFyZXMgPSB7dG90YWx9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
@@ -123,14 +127,14 @@
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Hello, PRPL! sum_of_squares = 55</code></pre></div>
 <p>Verified test: <code>Hello World and First Function</code> (<code>5ba7042a0656</code>).</p>
-<h1 id="chapter-2-bindings-functions-and-checked-math">Chapter 2: Bindings, Functions, and Checked Math</h1>
+<h2 id="chapter-2-bindings-functions-and-checked-math">Chapter 2: Bindings, Functions, and Checked Math</h2>
 <p>PRPL uses <code>let</code> for immutable bindings by default.</p>
 <p>There is no <code>const</code> keyword because <code>let</code> values never change unless you add <code>mut</code>.</p>
 <p>Every statement ends with a newline and never uses semicolons.</p>
-<h2 id="checked-arithmetic">Checked Arithmetic</h2>
+<h3 id="checked-arithmetic">Checked Arithmetic</h3>
 <p>Whole-number math checks overflow on every step and traps <code>F002</code> instead of wrapping silently.</p>
 <p>Use <code>div(a, b)</code> for integer division because <code>/</code> always performs floating-point division.</p>
-<h2 id="function-declarations">Function Declarations</h2>
+<h3 id="function-declarations">Function Declarations</h3>
 <p>Declare parameter types and return types with a colon, as in <code>fn add(a: int, b: int): int</code>.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiQmluZGluZ3MsIEZ1bmN0aW9ucywgYW5kIENoZWNrZWQgTWF0aCIgewogICAgbGV0IGJhc2UgPSAxMAogICAgbGV0IG11dCBhY2MgPSBiYXNlCiAgICBmb3Igc3RlcCBpbiAxLi49NCB7CiAgICAgICAgYWNjICs9IHN0ZXAKICAgIH0KICAgIGxldCBoYWxmID0gZGl2KGFjYywgMikKICAgIGFzc2VydChhY2MgPT0gMjAgJiYgaGFsZiA9PSAxMCwgImNoZWNrZWQgaW50ZWdlciBtYXRoIGFuZCBkaXYiKQogICAgcHJpbnQoImFjYz17YWNjfSBoYWxmPXtoYWxmfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Bindings, Functions, and Checked Math&quot;</span> {
     <span class="tok-kw">let</span> base <span class="tok-op">=</span> <span class="tok-num">10</span>
@@ -145,12 +149,12 @@
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">acc=20 half=10</code></pre></div>
 <p>Verified test: <code>Bindings, Functions, and Checked Math</code> (<code>fb5d735de086</code>).</p>
-<h1 id="chapter-3-raw-strings-multiline-text-and-streamable-text">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</h1>
+<h2 id="chapter-3-raw-strings-multiline-text-and-streamable-text">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</h2>
 <p>PRPL gives you three clean string literals with zero ambiguity.</p>
-<table><thead><tr><th>Literal</th><th>Interpolation <code>{expr}</code></th><th>Backslash Escapes <code>\</code></th><th>Multiline</th></tr></thead><tbody><tr><td><code>&quot;hello {name}&quot;</code></td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td><code>&quot;&quot;&quot;...&quot;&quot;&quot;</code></td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><td><code> `C:\raw\{literal}` </code></td><td>No</td><td>No</td><td>Yes</td></tr></tbody></table>
-<h2 id="pure-raw-backtick-strings">Pure Raw Backtick Strings</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Literal</th><th>Interpolation <code>{expr}</code></th><th>Backslash Escapes <code>\</code></th><th>Multiline</th></tr></thead><tbody><tr><td><code>&quot;hello {name}&quot;</code></td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td><code>&quot;&quot;&quot;...&quot;&quot;&quot;</code></td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><td><code> `C:\raw\{literal}` </code></td><td>No</td><td>No</td><td>Yes</td></tr></tbody></table></div>
+<h3 id="pure-raw-backtick-strings">Pure Raw Backtick Strings</h3>
 <p>Backtick strings never interpret <code>{expr}</code> or <code>\</code>, making regexes, Windows paths, and JSON templates effortless.</p>
-<h2 id="iterable-and-streamable-text">Iterable and Streamable <code>text</code></h2>
+<h3 id="iterable-and-streamable-text">Iterable and Streamable <code>text</code></h3>
 <p>Every <code>text</code> value works directly in <code>for ch in s</code> loops, pipelines (<code>s |&gt; ...</code>), <code>.chars()</code>, <code>.lines()</code>, and <code>.chunks(n)</code>.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiUmF3IEJhY2t0aWNrcywgTXVsdGlsaW5lIFRleHQsIGFuZCBTdHJlYW1hYmxlIFRleHQiIHsKICAgIGxldCBsYW5nID0gIlBSUEwiCiAgICBsZXQgcmF3X3BhdGggPSBgQzpcdXNlcnNcYWRhXHtsaXRlcmFsfWAKICAgIGxldCBiYW5uZXIgPSAiIiJXZWxjb21lIHRvICJ7bGFuZ30iIHYxLjAKU2luZ2xlICdxdW90ZXMnIGFuZCAiZG91YmxlIiBxdW90ZXMgd29yayBjbGVhbmx5LgpSYXcgcGF0aDoge3Jhd19wYXRofSIiIgoKICAgIGxldCBtdXQgdXBwZXJfY2hhcnMgPSAwCiAgICBmb3IgY2ggaW4gbGFuZyB7CiAgICAgICAgaWYgY2ggPT0gY2gudXBwZXIoKSB7CiAgICAgICAgICAgIHVwcGVyX2NoYXJzICs9IDEKICAgICAgICB9CiAgICB9CiAgICBsZXQgY2h1bmtzID0gImFiY2RlZiIuY2h1bmtzKDIpCiAgICBhc3NlcnQocmF3X3BhdGguY29udGFpbnMoYHtsaXRlcmFsfWApLCAiYmFja3RpY2tzIHN0YXkgMTAwJSByYXciKQogICAgYXNzZXJ0KHVwcGVyX2NoYXJzID09IDQgJiYgY2h1bmtzID09IFsiYWIiLCAiY2QiLCAiZWYiXSwgIml0ZXJhYmxlIGFuZCBjaHVua2FibGUgdGV4dCIpCiAgICBhc3NlcnQoYmFubmVyLmxpbmVzLmxlbiA9PSAzLCAibXVsdGlsaW5lIHRyaXBsZS1xdW90ZWQgdGV4dCIpCiAgICBwcmludCgicmF3PXtyYXdfcGF0aH0gY2h1bmtzPXtjaHVua3N9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Raw Backticks, Multiline Text, and Streamable Text&quot;</span> {
     <span class="tok-kw">let</span> lang <span class="tok-op">=</span> <span class="tok-str">&quot;PRPL&quot;</span>
@@ -174,13 +178,13 @@ Raw path: <span class="tok-interp">{raw_path}</span>&quot;&quot;&quot;</span>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">raw=C:\users\ada\{literal} chunks=[&quot;ab&quot;, &quot;cd&quot;, &quot;ef&quot;]</code></pre></div>
 <p>Verified test: <code>Raw Backticks, Multiline Text, and Streamable Text</code> (<code>063e007964f5</code>).</p>
-<h1 id="chapter-4-core-types-unified-slices-and-destructuring">Chapter 4: Core Types, Unified Slices, and Destructuring</h1>
+<h2 id="chapter-4-core-types-unified-slices-and-destructuring">Chapter 4: Core Types, Unified Slices, and Destructuring</h2>
 <p>PRPL combines Python-style slicing with TypeScript-style nested destructuring.</p>
 <p>Every core type exposes clean Day-1 properties (<code>.len</code>, <code>.is_empty</code>, <code>.abs</code>) and immutable methods.</p>
-<h2 id="unified-range-and-slice-syntax">Unified Range and Slice Syntax</h2>
+<h3 id="unified-range-and-slice-syntax">Unified Range and Slice Syntax</h3>
 <p>Both <code>for</code> loops and <code>[...]</code> slices use <code>..</code> (half-open) and <code>..=</code> (inclusive).</p>
 <p>The <code>...</code> token is reserved exclusively for spread, rest patterns, and variadic arguments.</p>
-<table><thead><tr><th>Syntax</th><th>Meaning</th><th>Example on <code>[10, 20, 30, 40, 50]</code></th></tr></thead><tbody><tr><td><code>arr[1]</code></td><td>Single element (0-based)</td><td><code>20</code></td></tr><tr><td><code>arr[-1]</code></td><td>Last element via negative index</td><td><code>50</code></td></tr><tr><td><code>arr[0..3]</code></td><td>Half-open slice</td><td><code>[10, 20, 30]</code></td></tr><tr><td><code>arr[1..=2]</code></td><td>Inclusive slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[-2..]</code></td><td>Last two elements</td><td><code>[40, 50]</code></td></tr><tr><td><code>arr[-1..=2]</code></td><td>Descending reverse slice</td><td><code>[50, 40, 30]</code></td></tr><tr><td><code>arr[::-1]</code></td><td>Full reversed copy</td><td><code>[50, 40, 30, 20, 10]</code></td></tr><tr><td><code>arr[0..5:2]</code></td><td>Stepped stride slice</td><td><code>[10, 30, 50]</code></td></tr></tbody></table>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Syntax</th><th>Meaning</th><th>Example on <code>[10, 20, 30, 40, 50]</code></th></tr></thead><tbody><tr><td><code>arr[1]</code></td><td>Single element (0-based)</td><td><code>20</code></td></tr><tr><td><code>arr[-1]</code></td><td>Last element via negative index</td><td><code>50</code></td></tr><tr><td><code>arr[0..3]</code></td><td>Half-open slice</td><td><code>[10, 20, 30]</code></td></tr><tr><td><code>arr[1..=2]</code></td><td>Inclusive slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[-2..]</code></td><td>Last two elements</td><td><code>[40, 50]</code></td></tr><tr><td><code>arr[-1..=2]</code></td><td>Descending reverse slice</td><td><code>[50, 40, 30]</code></td></tr><tr><td><code>arr[::-1]</code></td><td>Full reversed copy</td><td><code>[50, 40, 30, 20, 10]</code></td></tr><tr><td><code>arr[0..5:2]</code></td><td>Stepped stride slice</td><td><code>[10, 30, 50]</code></td></tr></tbody></table></div>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiQ29yZSBUeXBlcywgVW5pZmllZCBTbGljZXMsIGFuZCBOZXN0ZWQgRGVzdHJ1Y3R1cmluZyIgewogICAgbGV0IGFyciA9IFsxMCwgMjAsIDMwLCA0MCwgNTBdCiAgICBhc3NlcnQoYXJyWzFdID09IDIwICYmIGFyclstMV0gPT0gNTAsICJwb3NpdGl2ZSBhbmQgbmVnYXRpdmUgaW5kZXhpbmciKQogICAgYXNzZXJ0KGFyclswLi4zXSA9PSBbMTAsIDIwLCAzMF0gJiYgYXJyWzEuLj0yXSA9PSBbMjAsIDMwXSwgImhhbGYtb3BlbiBhbmQgaW5jbHVzaXZlIHNsaWNlcyIpCiAgICBhc3NlcnQoYXJyWy0yLi5dID09IFs0MCwgNTBdLCAib3Blbi1lbmRlZCBuZWdhdGl2ZSBzbGljZSIpCiAgICBhc3NlcnQoYXJyWy0xLi49Ml0gPT0gWzUwLCA0MCwgMzBdLCAiZGVzY2VuZGluZyBuZWdhdGl2ZSBpbmNsdXNpdmUgc2xpY2UiKQogICAgYXNzZXJ0KGFycls6Oi0xXSA9PSBbNTAsIDQwLCAzMCwgMjAsIDEwXSwgImZ1bGwgcmV2ZXJzZSBzdGVwIHNsaWNlIikKICAgIGFzc2VydChhcnJbMC4uNToyXSA9PSBbMTAsIDMwLCA1MF0sICJwb3NpdGl2ZSBzdGVwIHNsaWNlIikKICAgIGFzc2VydCgicHJwbCJbOjotMV0gPT0gImxwcnAiLCAicmV2ZXJzZSB0ZXh0IHNsaWNlIikKCiAgICBsZXQgcGF5bG9hZCA9IHsKICAgICAgICB0YWc6ICJvayIsCiAgICAgICAgbWV0YTogeyBuZXN0ZWRfaWQ6IDk5IH0sCiAgICAgICAgaXRlbXM6IFsxLCAyLCAzLCA0LCA1XSwKICAgIH0KICAgIGxldCB7IHRhZywgbWV0YTogeyBuZXN0ZWRfaWQ6IGlkIH0sIGl0ZW1zOiBbXywgLi4udGFpbF0gfSA9IHBheWxvYWQKICAgIGxldCBbaGVhZCwgLi4ubWlkLCBsYXN0XSA9IGFycgoKICAgIGFzc2VydCh0YWcgPT0gIm9rIiAmJiBpZCA9PSA5OSAmJiB0YWlsID09IFsyLCAzLCA0LCA1XSwgIm5lc3RlZCByZWNvcmQgYW5kIGxpc3QgZGVzdHJ1Y3R1cmluZyIpCiAgICBhc3NlcnQoaGVhZCA9PSAxMCAmJiBtaWQgPT0gWzIwLCAzMCwgNDBdICYmIGxhc3QgPT0gNTAsICJtaWRkbGUgcmVzdCBkZXN0cnVjdHVyaW5nIikKICAgIHByaW50KCJpZD17aWR9IHRhaWw9e3RhaWx9IG1pZD17bWlkfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Core Types, Unified Slices, and Nested Destructuring&quot;</span> {
     <span class="tok-kw">let</span> arr <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
     <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;positive and negative indexing&quot;</span>)
@@ -206,7 +210,7 @@ Raw path: <span class="tok-interp">{raw_path}</span>&quot;&quot;&quot;</span>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40]</code></pre></div>
 <p>Verified test: <code>Core Types, Unified Slices, and Nested Destructuring</code> (<code>3ae8b6cb0a24</code>).</p>
-<h1 id="chapter-5-typed-schemas-and-one-pass-data-validation">Chapter 5: Typed Schemas and One-Pass Data Validation</h1>
+<h2 id="chapter-5-typed-schemas-and-one-pass-data-validation">Chapter 5: Typed Schemas and One-Pass Data Validation</h2>
 <p>Reading an external file returns opaque <code>Data</code> that your code cannot touch until validated.</p>
 <p>Define a <code>type</code> schema with numeric bounds, text length limits, and default values.</p>
 <p>Apply <code>as Person[]</code> to validate CSV or JSON in a single pass with clear field-path errors.</p>
@@ -238,11 +242,11 @@ Raw path: <span class="tok-interp">{raw_path}</span>&quot;&quot;&quot;</span>
 Chen (Taipei) is 41
 adults = 2 / 4</code></pre></div>
 <p>Verified test: <code>One-Pass CSV Schema Validation</code> (<code>bf2b1603d841</code>).</p>
-<h1 id="chapter-6-explicit-errors-enums-and-pattern-checks">Chapter 6: Explicit Errors, Enums, and Pattern Checks</h1>
+<h2 id="chapter-6-explicit-errors-enums-and-pattern-checks">Chapter 6: Explicit Errors, Enums, and Pattern Checks</h2>
 <p>PRPL has no hidden exceptions and no silent null pointer crashes.</p>
 <p>Handle fallible values directly at the call site using <code>or</code>.</p>
-<table><thead><tr><th>Form</th><th>Effect on Failure</th></tr></thead><tbody><tr><td><code>expr or fallback</code></td><td>Substitute a safe default value</td></tr><tr><td><code>expr or return err</code></td><td>Propagate the failure to the caller</td></tr><tr><td><code>expr or exit &quot;msg&quot;</code></td><td>Print a clean error and exit with code 1</td></tr><tr><td><code>expr or skip</code> / <code>stop</code></td><td>Continue or break out of the enclosing loop</td></tr></tbody></table>
-<h2 id="level-1-enum-and-is">Level 1 <code>enum</code> and <code>is</code></h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Form</th><th>Effect on Failure</th></tr></thead><tbody><tr><td><code>expr or fallback</code></td><td>Substitute a safe default value</td></tr><tr><td><code>expr or return err</code></td><td>Propagate the failure to the caller</td></tr><tr><td><code>expr or exit &quot;msg&quot;</code></td><td>Print a clean error and exit with code 1</td></tr><tr><td><code>expr or skip</code> / <code>stop</code></td><td>Continue or break out of the enclosing loop</td></tr></tbody></table></div>
+<h3 id="level-1-enum-and-is">Level 1 <code>enum</code> and <code>is</code></h3>
 <p>Model fixed states with <code>enum</code> and unpack variants safely with <code>if value is Enum.Variant(x)</code>.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc2FmZV9kZWx0YShhOiBpbnQsIGI6IGludCk6IGludCB7CiAgICBpZiBiIDw9IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICByZXR1cm4gYSAtIGIKfQoKZW51bSBQYXJzZU91dGNvbWUgewogICAgUmVhZHkoaW50KQogICAgTWlzc2luZyh0ZXh0KQp9Cgp0ZXN0ICJFeHBsaWNpdCBFcnJvciBIYW5kbGluZywgRW51bXMsIGFuZCBQYXR0ZXJuIENoZWNrcyIgewogICAgbGV0IG9rX3ZhbCA9IHNhZmVfZGVsdGEoNTAsIDgpCiAgICBsZXQgZmFsbGJhY2sgPSBzYWZlX2RlbHRhKDUwLCAwKQogICAgbGV0IG91dGNvbWUgPSBQYXJzZU91dGNvbWUuUmVhZHkob2tfdmFsKQogICAgbGV0IG11dCBleHRyYWN0ZWQgPSAwCiAgICBpZiBvdXRjb21lIGlzIFBhcnNlT3V0Y29tZS5SZWFkeSh2KSB7CiAgICAgICAgZXh0cmFjdGVkID0gdgogICAgfQogICAgYXNzZXJ0KGV4dHJhY3RlZCA9PSA0MiAmJiBmYWxsYmFjayA9PSAwLCAiZW51bSBtYXRjaGluZyBhbmQgc2FmZSBmYWxsYmFjayIpCiAgICBwcmludCgiZXh0cmFjdGVkPXtleHRyYWN0ZWR9IGZhbGxiYWNrPXtmYWxsYmFja30iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> safe_delta(a: <span class="tok-ty">int</span>, b: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">if</span> b <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> {
@@ -270,7 +274,7 @@ adults = 2 / 4</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">extracted=42 fallback=0</code></pre></div>
 <p>Verified test: <code>Explicit Error Handling, Enums, and Pattern Checks</code> (<code>4f041225cf70</code>).</p>
-<h1 id="chapter-7-zero-gc-memory-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory, <code>mem.limit</code>, <code>Ring</code>, and <code>Board</code></h1>
+<h2 id="chapter-7-zero-gc-memory-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory, <code>mem.limit</code>, <code>Ring</code>, and <code>Board</code></h2>
 <p>PRPL allocates values inside scoped regions and frees each region in O(1) time on exit.</p>
 <p>Use <code>mem.limit(14&lt;MB&gt;) { ... }</code> with PRPL unit literals to enforce an exact memory ceiling.</p>
 <p>Fixed-capacity <code>Ring</code> buffers and MVCC <code>Board</code> stores share data safely without a garbage collector.</p>
@@ -313,7 +317,7 @@ adults = 2 / 4</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">bounded=55 ring=[20, 30, 40] board=7</code></pre></div>
 <p>Verified test: <code>Bounded Memory, Ring Buffer, and MVCC Board</code> (<code>209649f665d4</code>).</p>
-<h1 id="chapter-8-structured-concurrency-with-cap">Chapter 8: Structured Concurrency with <code>cap</code></h1>
+<h2 id="chapter-8-structured-concurrency-with-cap">Chapter 8: Structured Concurrency with <code>cap</code></h2>
 <p>Run parallel work safely using <code>for item in items cap N</code>.</p>
 <p>The <code>cap N</code> clause bounds concurrency so a spike in input size never explodes memory or threads.</p>
 <p>The compiler prevents shared mutable races statically before your binary ever runs.</p>
@@ -332,7 +336,7 @@ adults = 2 / 4</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">squares=[4, 9, 16, 25]</code></pre></div>
 <p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>eff2d8ac3238</code>).</p>
-<h1 id="chapter-9-lazy-streams-and-pipelines">Chapter 9: Lazy Streams and Pipelines</h1>
+<h2 id="chapter-9-lazy-streams-and-pipelines">Chapter 9: Lazy Streams and Pipelines</h2>
 <p>Functions with <code>: yield T</code> compile into stackless state machines that produce one item at a time.</p>
 <p>Chain streams with <code>|&gt;</code> to filter, map, and take values in constant memory.</p>
 <p>This same streaming architecture lets PRPL search a 1.00 GiB JSON file under a 14 MB ceiling.</p>
@@ -356,7 +360,7 @@ adults = 2 / 4</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">top_three=[60, 80, 100]</code></pre></div>
 <p>Verified test: <code>Lazy Generators and Pull-Based Pipelines</code> (<code>d5913b9d328a</code>).</p>
-<h1 id="chapter-10-physical-units-and-compile-time-dimensions">Chapter 10: Physical Units and Compile-Time Dimensions</h1>
+<h2 id="chapter-10-physical-units-and-compile-time-dimensions">Chapter 10: Physical Units and Compile-Time Dimensions</h2>
 <p>Attach physical units like <code>&lt;m&gt;</code>, <code>&lt;s&gt;</code>, <code>&lt;kg&gt;</code>, and <code>&lt;MB&gt;</code> directly to numeric values.</p>
 <p>The compiler checks dimensional algebra at compile time and erases unit overhead completely at runtime.</p>
 <p>Adding meters to seconds fails before compilation finishes instead of failing in production.</p>
@@ -370,7 +374,7 @@ adults = 2 / 4</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">speed=10.0 m/s</code></pre></div>
 <p>Verified test: <code>Physical Unit Algebra</code> (<code>18cd70b9de8e</code>).</p>
-<h1 id="chapter-11-formal-proofs-packages-and-multi-target-builds">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</h1>
+<h2 id="chapter-11-formal-proofs-packages-and-multi-target-builds">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</h2>
 <p>Pure functions support automated mathematical proofs using <code>prove</code> and the bundled Z3 SMT solver.</p>
 <p>Unlike unit tests that sample a few cases, <code>prpl prove</code> checks every possible 64-bit integer input.</p>
 <p>Build the same codebase for native Linux/macOS/Windows, WebAssembly WASI, Cortex-M4, GPU, or OCI containers.</p>
@@ -398,7 +402,7 @@ adults = 2 / 4</code></pre></div>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">clamped=0,42,100</code></pre></div>
 <p>Verified test: <code>Formal Invariants and Verified Clamping</code> (<code>9b21772312bc</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/11-proofs-and-targets.html"><span class="dir">← Previous</span><span class="title">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</span></a><a class="next" href="../guides/building-from-source.html"><span class="dir">Next →</span><span class="title">Building PRPL From Source</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.2 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.2" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.3 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.3" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl1"><a href="#chapter-1-hello-world-install-and-first-program">Chapter 1: Hello World, Install, and First Program</a></li><li class="lvl2"><a href="#quick-install-zero-rust-python-or-z3-needed">Quick Install (Zero Rust, Python, or Z3 Needed)</a></li><li class="lvl2"><a href="#how-the-toolchain-works">How the Toolchain Works</a></li><li class="lvl2"><a href="#your-first-15-minute-program">Your First 15-Minute Program</a></li><li class="lvl1"><a href="#chapter-2-bindings-functions-and-checked-math">Chapter 2: Bindings, Functions, and Checked Math</a></li><li class="lvl2"><a href="#checked-arithmetic">Checked Arithmetic</a></li><li class="lvl2"><a href="#function-declarations">Function Declarations</a></li><li class="lvl1"><a href="#chapter-3-raw-strings-multiline-text-and-streamable-text">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li><li class="lvl2"><a href="#pure-raw-backtick-strings">Pure Raw Backtick Strings</a></li><li class="lvl2"><a href="#iterable-and-streamable-text">Iterable and Streamable text</a></li><li class="lvl1"><a href="#chapter-4-core-types-unified-slices-and-destructuring">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li><li class="lvl2"><a href="#unified-range-and-slice-syntax">Unified Range and Slice Syntax</a></li><li class="lvl1"><a href="#chapter-5-typed-schemas-and-one-pass-data-validation">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li><li class="lvl1"><a href="#chapter-6-explicit-errors-enums-and-pattern-checks">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li><li class="lvl2"><a href="#level-1-enum-and-is">Level 1 enum and is</a></li><li class="lvl1"><a href="#chapter-7-zero-gc-memory-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li><li class="lvl1"><a href="#chapter-8-structured-concurrency-with-cap">Chapter 8: Structured Concurrency with cap</a></li><li class="lvl1"><a href="#chapter-9-lazy-streams-and-pipelines">Chapter 9: Lazy Streams and Pipelines</a></li><li class="lvl1"><a href="#chapter-10-physical-units-and-compile-time-dimensions">Chapter 10: Physical Units and Compile-Time Dimensions</a></li><li class="lvl1"><a href="#chapter-11-formal-proofs-packages-and-multi-target-builds">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li></ul></aside>
   </div>

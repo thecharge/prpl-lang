@@ -8,6 +8,9 @@ use "std/mem"
 use "std/meta"
 use "std/regex"
 
+// Filters can change the input type. An empty sum or a null atom yields null.
+type JsonValue = (bool | int | float | text | {} | list<JsonValue>)?
+
 type JqOpts = {
     raw_output: bool,
     slurp: bool,
@@ -215,7 +218,7 @@ fn eval_dot_path_val<T>(val: T, expr: text): T {
     return walk_dot_segs_val(val, segs, 0)
 }
 
-fn eval_atom_val<T, B>(val: T, expr: text, vars: B): T {
+fn eval_atom_val<T, B>(val: T, expr: text, vars: B): JsonValue {
     let t = expr.trim()
     if t.starts_with("$") { return board.get(vars, t.slice(1, t.len)) }
     if t.starts_with(".") { return eval_dot_path_val(val, t) }
@@ -359,14 +362,14 @@ fn eval_unique<T>(val: list<T>): list<T> {
     return dedup_sorted_step(sorted, 0, "", [])
 }
 
-fn eval_add_list<T>(xs: list<T>): T {
+fn eval_add_list<T>(xs: list<T>): (int | float | text)? {
     if xs.len == 0 { return null }
     let t = json_type_of(xs[0])
     if t == "string" { return xs.join("") }
     return sum(xs)
 }
 
-fn eval_object_ctor<T, B>(val: T, stage: text, vars: B): T {
+fn eval_object_ctor<T, B>(val: T, stage: text, vars: B): {} {
     let inner = stage.slice(1, stage.len - 1).trim()
     if inner == "" { return {} }
     let fields = split_top_level(inner, ",")
