@@ -138,6 +138,7 @@
 <p>Only the coverage build enables experimental Rust branch counters for syntax, checking and PIR.</p>
 <p>Push checks mutate Rust changes since the common ancestor with <code>origin/main</code>.</p>
 <p>Release checks mutate the full increment since the previous tag, even after a source push.</p>
+<p>Keep mutation reports under <code>target/delivery/</code> so they survive cleanup without polluting the source tree.</p>
 <p>Run both browser layouts and IDE recovery tests before delivery.</p>
 <p>Verify releases from a clean checkout and confirm the same revision after all checks.</p>
 <h2 id="3-deep-assurance-and-releases">3. Deep Assurance and Releases</h2>
