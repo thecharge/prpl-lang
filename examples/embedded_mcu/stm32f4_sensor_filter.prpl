@@ -1,0 +1,14 @@
+// Bare-metal STM32F4 (ARM Cortex-M4) fixed-point low-pass IMU sensor filter.
+// Zero heap, zero OS syscalls, 32 KB static fixed_slab.
+fn ema_update(prev_q8: int, sample_q8: int): int {
+    return div(prev_q8 * 3 + sample_q8, 4)
+}
+
+fn main() {
+    let samples = [100, 120, 140, 160, 180, 200]
+    let mut filtered = 100
+    for s in samples {
+        filtered = ema_update(filtered, s)
+    }
+    print("stm32f4_filtered={filtered}")
+}

@@ -1,0 +1,73 @@
+// GoF Pattern 13: Chain of Responsibility (Behavioral)
+// Routes expense requests through an ordered chain of approval handlers until one accepts.
+
+type Expense = {
+    title: text,
+    amount_usd: int,
+}
+
+type Approver = {
+    role: text,
+    limit_usd: int,
+}
+
+enum Decision {
+    Approved(text, int),
+    Rejected(text),
+}
+
+fn default_chain(): Approver[] {
+    return [
+        { role: "TeamLead", limit_usd: 500 },
+        { role: "Director", limit_usd: 5000 },
+        { role: "VpFinance", limit_usd: 25000 },
+    ]
+}
+
+fn handle_expense(req: Expense, chain: Approver[]): Decision {
+    if req.amount_usd <= 0 {
+        return Decision.Rejected("non-positive amount")
+    }
+    for handler in chain {
+        if req.amount_usd <= handler.limit_usd {
+            return Decision.Approved(handler.role, req.amount_usd)
+        }
+    }
+    return Decision.Rejected("exceeds all approval limits")
+}
+
+fn describe_decision(d: Decision): text {
+    if d is Decision.Approved(role, amt) {
+        return "approved by {role} (${amt})"
+    }
+    if d is Decision.Rejected(reason) {
+        return "rejected ({reason})"
+    }
+    return "unknown"
+}
+
+fn main() {
+    let chain = default_chain()
+    let d1 = handle_expense({ title: "Books", amount_usd: 180 }, chain)
+    let d2 = handle_expense({ title: "Servers", amount_usd: 3200 }, chain)
+    let d3 = handle_expense({ title: "Cluster", amount_usd: 80000 }, chain)
+    print("chain: {describe_decision(d1)} | {describe_decision(d2)} | {describe_decision(d3)}")
+}
+
+test "chain routes each expense to lowest-authority capable handler" {
+    let chain = default_chain()
+    let small = handle_expense({ title: "Keyboard", amount_usd: 250 }, chain)
+    let medium = handle_expense({ title: "Laptop", amount_usd: 2200 }, chain)
+    let large = handle_expense({ title: "Rack", amount_usd: 15000 }, chain)
+    assert(describe_decision(small) == "approved by TeamLead ($250)", "team lead approves <= 500")
+    assert(describe_decision(medium) == "approved by Director ($2200)", "director approves <= 5000")
+    assert(describe_decision(large) == "approved by VpFinance ($15000)", "vp approves <= 25000")
+}
+
+test "chain rejects non-positive and over-limit expenses" {
+    let chain = default_chain()
+    let zero = handle_expense({ title: "Zero", amount_usd: 0 }, chain)
+    let huge = handle_expense({ title: "Jet", amount_usd: 99000 }, chain)
+    assert(zero is Decision.Rejected(_), "zero expense rejected")
+    assert(huge is Decision.Rejected(_), "over-limit expense rejected")
+}

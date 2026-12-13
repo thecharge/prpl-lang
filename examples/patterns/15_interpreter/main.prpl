@@ -1,0 +1,97 @@
+// GoF Pattern 15: Interpreter (Behavioral)
+// Evaluates a typed arithmetic expression AST stored in a flat arena against a `Board<int>` env.
+
+use "std/board"
+
+enum ExprNode {
+    Num(int),
+    Var(text),
+    Add(int, int),
+    Sub(int, int),
+    Mul(int, int),
+}
+
+enum EvalError {
+    UnknownVar(text),
+    BadIndex(int),
+}
+
+fn eval_node(ast: ExprNode[], idx: int, env: Board<int>): int or EvalError {
+    if idx < 0 || idx >= ast.len {
+        return EvalError.BadIndex(idx)
+    }
+    let node = ast[idx]
+    if node is ExprNode.Num(n) {
+        return n
+    }
+    if node is ExprNode.Var(name) {
+        let found = board.get(env, name)
+        if found == null {
+            return EvalError.UnknownVar(name)
+        }
+        return found
+    }
+    return eval_binary(ast, node, env)
+}
+
+fn eval_op(ast: ExprNode[], l: int, r: int, env: Board<int>, op: fn(int, int): int): int or EvalError {
+    let lv = eval_node(ast, l, env) or return
+    let rv = eval_node(ast, r, env) or return
+    return op(lv, rv)
+}
+
+fn eval_binary(ast: ExprNode[], node: ExprNode, env: Board<int>): int or EvalError {
+    if node is ExprNode.Add(l, r) {
+        return eval_op(ast, l, r, env, (a, b) => a + b)
+    }
+    if node is ExprNode.Sub(l, r) {
+        return eval_op(ast, l, r, env, (a, b) => a - b)
+    }
+    if node is ExprNode.Mul(l, r) {
+        return eval_op(ast, l, r, env, (a, b) => a * b)
+    }
+    return EvalError.BadIndex(-1)
+}
+
+// Encodes `(x + 4) * (y - 2)` in a zero-GC flat AST arena.
+fn sample_ast(): ExprNode[] {
+    return [
+        ExprNode.Mul(1, 2),
+        ExprNode.Add(3, 4),
+        ExprNode.Sub(5, 6),
+        ExprNode.Var("x"),
+        ExprNode.Num(4),
+        ExprNode.Var("y"),
+        ExprNode.Num(2),
+    ]
+}
+
+fn eval_or_zero(ast: ExprNode[], env: Board<int>): int {
+    let res = eval_node(ast, 0, env)
+    if res is EvalError {
+        return -999
+    }
+    return res
+}
+
+fn main() {
+    let mut env: Board<int> = board.open()
+    board.put(env, "x", 6)
+    board.put(env, "y", 9)
+    let value = eval_or_zero(sample_ast(), env)
+    print("interpreter: (x + 4) * (y - 2) with x=6, y=9 => {value}")
+}
+
+test "interpreter evaluates nested arithmetic expressions with bound variables" {
+    let mut env: Board<int> = board.open()
+    board.put(env, "x", 6)
+    board.put(env, "y", 9)
+    assert(eval_or_zero(sample_ast(), env) == 70, "(6 + 4) * (9 - 2) == 70")
+}
+
+test "interpreter returns UnknownVar error when variable is unbound" {
+    let mut env: Board<int> = board.open()
+    board.put(env, "x", 6)
+    let res = eval_node(sample_ast(), 0, env)
+    assert(res is EvalError.UnknownVar(_), "missing y triggers UnknownVar")
+}

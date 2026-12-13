@@ -1,0 +1,12 @@
+// 08: Structured Concurrency (`for ... cap 4`) with Deterministic Input-Order Yield
+
+fn square(x: int): int {
+    return x * x
+}
+
+let squares = for n in 1..=8 cap 4 {
+    yield square(n)
+}
+
+assert(squares == [1, 4, 9, 16, 25, 36, 49, 64], "cap loop preserves input order")
+print("cap_squares={squares}")

@@ -1,0 +1,15 @@
+// 09: Deterministic LIFO `defer` Cleanup on Normal Return and Early Exit
+
+fn run_with_cleanup(fail_early: bool): text {
+    defer print("cleanup_1_outer")
+    defer print("cleanup_2_inner")
+    if fail_early {
+        return "aborted"
+    }
+    return "completed"
+}
+
+let a = run_with_cleanup(true)
+let b = run_with_cleanup(false)
+assert(a == "aborted" && b == "completed", "defer unwinds on every return path")
+print("defer_ok={a},{b}")

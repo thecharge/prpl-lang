@@ -1,0 +1,7 @@
+// 01: Hello World — Level 1 PRPL with typed functions and string interpolation
+
+fn greet(name: text): text {
+    return "Hello, {name}!"
+}
+
+print(greet("PRPL"))

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/targets-and-os.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.1</span></a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html" class="active">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</strong></div>
+<h1 id="targets-os-interop-simd-gpu-embedded-mcus">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</h1>
+<p>PRPL compiles one language across desktop OSes, SIMD CPUs, GPUs, WebAssembly, and bare-metal microcontrollers.</p>
+<div class="mermaid-wrap"><div class="mermaid">flowchart TD
+  PIR[&quot;PRPL Typed PIR&quot;] --&gt; CPU[&quot;Desktop &amp; Server (Linux / macOS / Windows / BSD)&quot;]
+  PIR --&gt; GPU[&quot;GPU Kernels (SPIR-V / PTX / WGSL)&quot;]
+  PIR --&gt; MCU[&quot;Bare-Metal MCUs (RP2040 / STM32 / ESP32 / WCH)&quot;]
+  PIR --&gt; WASM[&quot;WebAssembly (WASM-SIMD128 / Browser JIT)&quot;]
+  PIR --&gt; Dist[&quot;Distributed @stage TCP + W3C OTel&quot;]</div></div>
+<h2 id="cross-os-interop-native-sandboxes">Cross-OS Interop &amp; Native Sandboxes</h2>
+<p><code>runtime/c11/prpl_os.h</code> and <code>runtime/c11/prpl_sandbox.c</code> provide unified threading, clocks, RSS, sockets, and sandboxes.</p>
+<table><thead><tr><th>Target OS</th><th><code>--target</code> Flag</th><th>Native Kernel Sandbox</th></tr></thead><tbody><tr><td>Linux x86_64 / ARM64</td><td><code>linux-x86_64</code>, <code>linux-aarch64</code></td><td>Landlock LSM + seccomp-bpf</td></tr><tr><td>macOS ARM64 / x86_64</td><td><code>macos-aarch64</code>, <code>macos-x86_64</code></td><td>Apple Seatbelt (<code>sandbox_init</code>)</td></tr><tr><td>Windows x86_64</td><td><code>windows-x86_64</code></td><td>Win32 Job Object + memory cap</td></tr><tr><td>FreeBSD x86_64</td><td><code>freebsd-x86_64</code></td><td>Capsicum (<code>cap_enter</code>)</td></tr><tr><td>OpenBSD x86_64</td><td><code>openbsd-x86_64</code></td><td><code>pledge</code> + <code>unveil</code></td></tr></tbody></table>
+<p>Cross-compile from Linux for Linux ARM64, macOS, and Windows with <code>zig cc</code> installed.</p>
+<p>FreeBSD and OpenBSD targets need a target sysroot when cross-compiling from Linux.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> windows-x86_64 examples/01_hello.prpl <span class="tok-op">-o</span> out/hello.exe
+<span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> macos-aarch64 examples/01_hello.prpl <span class="tok-op">-o</span> out/hello-mac
+<span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> linux-aarch64 examples/01_hello.prpl <span class="tok-op">-o</span> out/hello-arm64</code></pre></div>
+<h2 id="simd-acceleration">SIMD Acceleration</h2>
+<p>PRPL vectorizes memory scanning and slab probing across CPU and WASM architectures.</p>
+<ul>
+<li>x86_64: AVX2 32-byte and SSE2 16-byte <code>memchr</code>, <code>memmem</code>, case-folded search, and slab probing.</li>
+<li>ARM64: NEON 16-byte horizontal vector scans.</li>
+<li>WebAssembly: <code>-msimd128</code> vector lowering.</li>
+</ul>
+<h2 id="gpu-multi-kernel-compute-gpu">GPU Multi-Kernel Compute (<code>@gpu</code>)</h2>
+<p>Compile every <code>@gpu</code> function in a file to SPIR-V, NVIDIA PTX, and WebGPU WGSL.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> spirv examples/27_gpu_multi_kernel.prpl <span class="tok-op">-o</span> out/kernels.spv
+<span class="tok-kw">prpl</span> build <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> ptx examples/27_gpu_multi_kernel.prpl <span class="tok-op">-o</span> out/kernels.ptx
+<span class="tok-kw">prpl</span> build <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> wgsl examples/27_gpu_multi_kernel.prpl <span class="tok-op">-o</span> out/kernels.wgsl</code></pre></div>
+<h2 id="real-embedded-microcontrollers-mcu">Real Embedded Microcontrollers (<code>--mcu</code>)</h2>
+<p>Compile zero-heap, zero-OS-syscall freestanding C11 object files with fixed static arenas and loop rewinds.</p>
+<table><thead><tr><th><code>--mcu</code> Preset</th><th>Silicon Family</th><th>Architecture &amp; ABI</th></tr></thead><tbody><tr><td><code>rp2040</code></td><td>Raspberry Pi RP2040</td><td>ARM Cortex-M0+ (<code>thumb-freestanding-eabi</code>)</td></tr><tr><td><code>stm32f4</code></td><td>STMicroelectronics STM32F4</td><td>ARM Cortex-M4F (<code>thumb-freestanding-eabihf</code>)</td></tr><tr><td><code>stm32h7</code></td><td>STMicroelectronics STM32H7</td><td>ARM Cortex-M7 (<code>thumb-freestanding-eabihf</code>)</td></tr><tr><td><code>esp32c3</code></td><td>Espressif ESP32-C3</td><td>RISC-V RV32IMC (<code>riscv32-freestanding</code>)</td></tr><tr><td><code>esp32c6</code></td><td>Espressif ESP32-C6</td><td>RISC-V RV32IMAC (<code>riscv32-freestanding</code>)</td></tr><tr><td><code>ch32v003</code></td><td>WCH CH32V003</td><td>RISC-V RV32EC (<code>riscv32-freestanding</code>)</td></tr><tr><td><code>ch32v307</code></td><td>WCH CH32V307</td><td>RISC-V RV32IMACF (<code>riscv32-freestanding</code>)</td></tr></tbody></table>
+<p>Build a freestanding object file and verify zero OS syscalls with <code>nm</code>.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> rp2040 examples/embedded_mcu/rp2040_pid_controller.prpl <span class="tok-op">-o</span> out/rp2040.o
+<span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> stm32f4 examples/embedded_mcu/stm32f4_sensor_filter.prpl <span class="tok-op">-o</span> out/stm32f4.o
+<span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> esp32c3 examples/embedded_mcu/esp32c3_telemetry_node.prpl <span class="tok-op">-o</span> out/esp32c3.o
+<span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> ch32v003 examples/embedded_mcu/wch_ch32v_pwm_control.prpl <span class="tok-op">-o</span> out/ch32v003.o</code></pre></div>
+<p>Link the emitted <code>.o</code> file with your vendor startup code (<code>pico-sdk</code>, <code>STM32Cube</code>, <code>ESP-IDF</code>, or <code>ch32v003fun</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/stdlib-reference.html"><span class="dir">← Previous</span><span class="title">Built-Ins &amp; Standard Library Reference</span></a><a class="next" href="../internals/index.html"><span class="dir">Next →</span><span class="title">Internals Index</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#cross-os-interop-native-sandboxes">Cross-OS Interop &amp; Native Sandboxes</a></li><li class="lvl2"><a href="#simd-acceleration">SIMD Acceleration</a></li><li class="lvl2"><a href="#gpu-multi-kernel-compute-gpu">GPU Multi-Kernel Compute (@gpu)</a></li><li class="lvl2"><a href="#real-embedded-microcontrollers-mcu">Real Embedded Microcontrollers (--mcu)</a></li></ul></aside>
+  </div>
+  <script src="../assets/mermaid.min.js" defer></script>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

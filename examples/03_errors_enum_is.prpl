@@ -1,0 +1,32 @@
+// 03: Level 1 Enums, Flow Narrowing (`if ... is`), and Explicit `T or E` Error Handling
+
+enum ParseError {
+    Empty,
+    TooLarge(int),
+}
+
+fn parse_port(raw: int): int or ParseError {
+    if raw <= 0 {
+        return ParseError.Empty
+    }
+    if raw > 65535 {
+        return ParseError.TooLarge(raw)
+    }
+    return raw
+}
+
+fn resolve_port(raw: int): int or ParseError {
+    let p = parse_port(raw) or return
+    return p
+}
+
+let good = resolve_port(8080)
+let bad = resolve_port(90000)
+
+if good is ParseError {
+    exit "unexpected error"
+}
+if bad is ParseError.TooLarge(n) {
+    assert(n == 90000, "narrowed payload matches")
+    print("port ok={good} rejected={n}")
+}

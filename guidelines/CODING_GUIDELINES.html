@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>PRPL Coding Guidelines — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guidelines/CODING_GUIDELINES.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.1</span></a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Engineering Standards</span> / <strong>PRPL Coding Guidelines</strong></div>
+<h1 id="prpl-coding-guidelines">PRPL Coding Guidelines</h1>
+<p>These rules apply to the compiler, runtime, standard library, tools, and docs.</p>
+<p>Every check runs in local git hooks before any commit or push.</p>
+<h2 id="1-self-compliance-s-cnf-4">1. Self-Compliance (S-CNF-4)</h2>
+<p>The PRPL codebase obeys the same strict gates that PRPL enforces on user code.</p>
+<p>No gate may be bypassed without a written reason.</p>
+<h2 id="2-rust-compiler-and-tool-crates">2. Rust Compiler and Tool Crates</h2>
+<ol>
+<li>Forbid <code>unsafe</code> in all compiler, checker, IR, package, and CLI crates (<code>unsafe_code = &quot;forbid&quot;</code>).</li>
+<li>Format every Rust file with <code>cargo fmt</code>.</li>
+<li>Pass <code>cargo clippy --all-targets -- -D warnings</code> with zero warnings.</li>
+<li>Keep function cognitive complexity at 15 or fewer.</li>
+<li>Keep each function at 80 lines or fewer.</li>
+<li>Document every public item and module.</li>
+<li>Sort maps and sets deterministically (<code>BTreeMap</code>, <code>BTreeSet</code>) so builds stay reproducible.</li>
+<li>Add zero copyleft crates. Every dependency must pass <code>cargo deny check</code>.</li>
+</ol>
+<h2 id="3-pure-c11-runtime-runtime-c11">3. Pure C11 Runtime (<code>runtime/c11/</code>)</h2>
+<ol>
+<li>Compile all runtime code as strict ISO C11 (<code>-std=c11 -Wall -Wextra -Werror -Wconversion</code>).</li>
+<li>Format all C files with <code>clang-format</code>.</li>
+<li>Avoid signed integer overflow undefined behavior. Use checked overflow helpers that trap <code>F002</code>.</li>
+<li>Check every array and buffer index before access.</li>
+<li>Verify every allocator, ring, and pointer primitive with CBMC, ASan, UBSan, and Mull.</li>
+<li>Keep compiled user binaries free of Rust dependencies.</li>
+</ol>
+<h2 id="4-typescript-and-web-ide-editors-ide">4. TypeScript and Web IDE (<code>editors/</code>, <code>ide/</code>)</h2>
+<ol>
+<li>Keep TypeScript strict mode enabled with zero <code>any</code> casts.</li>
+<li>Run browser code in a hardened sandbox without host secrets.</li>
+<li>Pass StrykerJS mutation checks at 80 percent or higher.</li>
+</ol>
+<h2 id="5-testing-and-mutation-standards">5. Testing and Mutation Standards</h2>
+<ol>
+<li>Maintain non-empty <code>unit</code>, <code>integration</code>, and <code>e2e</code> tiers for each delivered subsystem.</li>
+<li>Keep unit tests pure. Unit tests must not touch real files, sockets, or subprocesses.</li>
+<li>Reach 85 percent line coverage and 80 percent branch coverage on core compiler crates.</li>
+<li>Reach 80 percent mutation kill score with <code>cargo-mutants</code> and Mull.</li>
+<li>Add a plain-English reason to every skipped mutant.</li>
+</ol>
+<h2 id="6-documentation-and-plain-english">6. Documentation and Plain English</h2>
+<ol>
+<li>Write all docs, error messages, and guides in plain English.</li>
+<li>Keep every sentence to 20 words or fewer (ASD-STE100 and ISO 24495-1).</li>
+<li>Use active voice and direct action verbs.</li>
+<li>Never hand-edit autogenerated files (<code>README.md</code>, <code>docs/language/</code>, <code>docs/internals/</code>).</li>
+<li>Update the backing E2E doc tests and run <code>prpl doc</code> instead.</li>
+</ol>
+<h2 id="7-workspace-hygiene">7. Workspace Hygiene</h2>
+<ol>
+<li>Never commit temporary scripts, coverage files, mutation outputs, or compiled binaries.</li>
+<li>Clean transient test directories automatically with <code>trap</code> or RAII guards.</li>
+<li>Run <code>./scripts/clean.sh --verify</code> before every push.</li>
+</ol>
+      
+      <footer class="site-footer">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-self-compliance-s-cnf-4">1. Self-Compliance (S-CNF-4)</a></li><li class="lvl2"><a href="#2-rust-compiler-and-tool-crates">2. Rust Compiler and Tool Crates</a></li><li class="lvl2"><a href="#3-pure-c11-runtime-runtime-c11">3. Pure C11 Runtime (runtime/c11/)</a></li><li class="lvl2"><a href="#4-typescript-and-web-ide-editors-ide">4. TypeScript and Web IDE (editors/, ide/)</a></li><li class="lvl2"><a href="#5-testing-and-mutation-standards">5. Testing and Mutation Standards</a></li><li class="lvl2"><a href="#6-documentation-and-plain-english">6. Documentation and Plain English</a></li><li class="lvl2"><a href="#7-workspace-hygiene">7. Workspace Hygiene</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

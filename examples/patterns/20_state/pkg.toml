@@ -1,0 +1,7 @@
+[package]
+name = "pattern_20_state"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "State pattern modeling an exhaustive order fulfillment finite state machine."

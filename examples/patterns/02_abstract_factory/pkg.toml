@@ -1,0 +1,7 @@
+[package]
+name = "pattern_02_abstract_factory"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Abstract Factory pattern building matched UI widget families via record factories."

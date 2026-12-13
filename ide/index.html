@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<title>PRPL Browser IDE — Rust WASM + Monaco + Live LSP</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" data-name="vs/editor/editor.main" href="./vendor/vs/editor/editor.main.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.1</span></div>
+  <label class="field">Project
+    <select id="project"></select>
+  </label>
+  <label class="field" title="Toggle between the Rust Tier-0 VM (WASM) and live Browser WASM-JIT">Engine
+    <select id="engine">
+      <option value="vm" selected>Rust Tier-0 VM (WASM)</option>
+      <option value="jit">Browser WASM-JIT (WebAssembly.compile)</option>
+    </select>
+  </label>
+  <div class="sep"></div>
+  <div class="toolbar" id="toolbar">
+    <button data-cmd="run" class="primary" title="Run (Ctrl+Enter)">Run</button>
+    <button id="stop-btn" type="button" title="Stop running program" hidden>Stop</button>
+    <button data-cmd="test" title="Run tests in the Rust WASM VM">Test</button>
+    <button data-cmd="prove" title="Verify prove blocks">Prove</button>
+    <button data-cmd="check" title="Run full Rust static checker">Check</button>
+    <button data-cmd="fmt" title="Format to canonical PRPL">Fmt</button>
+    <details id="more-tools" class="more-tools">
+      <summary title="Open advanced analysis tools and runtime options">Tools &amp; Options</summary>
+      <div class="drawer" id="tools-drawer">
+        <div class="drawer-row">
+          <button data-cmd="test" data-coverage="1" title="Run tests with statement coverage">Coverage</button>
+          <button data-cmd="fix" title="Apply automated checker patches">Fix</button>
+          <button data-cmd="mutate" title="Run AST mutation tests">Mutate</button>
+          <button data-cmd="shake" title="Dead-code reachability analysis">Shake</button>
+          <button data-cmd="sec" title="Security, taint, secrets, and crypto scan">Sec</button>
+          <button data-cmd="profile" title="Memory peaks and call profile">Profile</button>
+          <button data-cmd="ast" title="Structured AST metadata JSON">AST</button>
+        </div>
+        <div class="drawer-row">
+          <label class="field">Level
+            <select id="level">
+              <option value="1">1</option>
+              <option value="2" selected>2</option>
+              <option value="3">3</option>
+            </select>
+          </label>
+          <label class="field">Tier
+            <select id="tier">
+              <option value="">all</option>
+              <option value="unit">unit</option>
+              <option value="integration">integration</option>
+              <option value="e2e">e2e</option>
+            </select>
+          </label>
+          <label class="field" title="Space-separated CLI args passed to fn main(args: text[])">Inputs
+            <input id="args" size="8" placeholder="a b c">
+          </label>
+          <label class="field" title="Level 3: force a @stage to fail with NodeError">Fail stage
+            <input id="fail-stage" size="6" placeholder="none">
+          </label>
+          <label class="field check"><input type="checkbox" id="trace"> Trace</label>
+        </div>
+      </div>
+    </details>
+  </div>
+  <div class="grow"></div>
+  <button id="share-btn" type="button" title="Copy shareable #code= URL">Share</button>
+  <button id="toggle-docs" title="Show or hide side documentation panel">Docs</button>
+  <a class="top-link" href="../benchmarks.html" title="Open Interactive Benchmark &amp; OTel Explorer">Benchmarks ↗</a>
+  <a class="top-link" href="../index.html" title="Open Full PRPL Documentation Portal">Portal ↗</a>
+  <span id="wasm-status" class="pill off" title="Compiled Rust WASM engine">WASM…</span>
+  <span id="lsp-status" class="pill off" title="Rust LSP in WASM">LSP…</span>
+</header>
+<main id="layout">
+  <aside id="side">
+    <section>
+      <h3>Files <button id="new-file" class="mini" title="Create virtual file">+</button></h3>
+      <ul id="files" class="tree"></ul>
+    </section>
+    <section>
+      <h3>Outline</h3>
+      <ul id="outline" class="tree"></ul>
+    </section>
+    <div class="ide-attr">PRPL v1.0.0-alpha.1<br>by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a> · MIT</div>
+  </aside>
+  <section id="center">
+    <div id="tabs"></div>
+    <div id="editor"></div>
+    <div id="bottom">
+      <nav class="ptabs">
+        <button data-panel="output" class="on">Output</button>
+        <button data-panel="problems">Problems <span id="problem-count">0</span></button>
+        <button data-panel="otel">OTel Spans <span id="otel-count">0</span></button>
+        <button data-panel="ast">AST</button>
+        <button data-panel="wat">WAT / WASM-JIT</button>
+      </nav>
+      <div id="panel-output" class="panel on"><pre id="output">Loading compiled Rust WASM toolchain…</pre></div>
+      <div id="panel-problems" class="panel"><ul id="problems"></ul></div>
+      <div id="panel-otel" class="panel"><div id="otel-view" class="otel-view">Run a program to capture live OpenTelemetry spans and cluster/thread-lane topology (try the "1 GB Streaming jq + OTel Spans" project).</div></div>
+      <div id="panel-ast" class="panel"><pre id="ast"></pre></div>
+      <div id="panel-wat" class="panel"><pre id="wat-view">Switch Engine to Browser WASM-JIT and press Run to inspect live compiled WebAssembly.</pre></div>
+    </div>
+  </section>
+  <aside id="docs">
+    <nav class="ptabs">
+      <button data-doc="book" class="on">Book</button>
+      <button data-doc="syntax">Syntax</button>
+      <button data-doc="internals">Internals</button>
+      <button data-doc="llms">llms.txt</button>
+    </nav>
+    <div id="doc-view" class="markdown"></div>
+  </aside>
+</main>
+<script src="./vendor/marked.umd.js"></script>
+<script src="./vendor/mermaid.min.js"></script>
+<script src="./vendor/vs/loader.js"></script>
+<script src="./prpl-lang.js"></script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

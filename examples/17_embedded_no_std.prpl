@@ -1,0 +1,16 @@
+// 17: Bare-Metal `no_std` Embedded Target (zero syscalls, fixed slab, Cortex-M4 / RV32)
+// Build: prpl build --profile embedded --arch cortex-m4 examples/17_embedded_no_std.prpl -o sensor.o
+
+fn filter_reading(raw: int, lo: int, hi: int): int {
+    if raw < lo {
+        return lo
+    }
+    if raw > hi {
+        return hi
+    }
+    return raw
+}
+
+let reading = filter_reading(420, 0, 255)
+assert(reading == 255, "clamped embedded reading")
+print("embedded_reading={reading}")

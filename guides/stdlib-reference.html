@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Built-Ins &amp; Standard Library Reference — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/stdlib-reference.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.1</span></a>
+    <nav>
+      <a href="../README.html">Quick Start</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a href="../internals/index.html">Internals</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
+<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
+<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/stdlib-reference.html" class="active">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+    </aside>
+    <main class="content">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Built-Ins &amp; Standard Library Reference</strong></div>
+<h1 id="built-ins-standard-library-reference">Built-Ins &amp; Standard Library Reference</h1>
+<p>PRPL ships with zero-overhead built-in functions, rich core type methods, and 23 <code>std/*</code> modules.</p>
+<div class="mermaid-wrap"><div class="mermaid">flowchart LR
+  Core[&quot;Core Built-ins &amp; Type Methods&quot;] --&gt; Pure[&quot;Pure std/* Modules (Zero Effects)&quot;]
+  Core --&gt; Eff[&quot;Effect std/* Modules (Capability Checked)&quot;]
+  Pure --&gt; Meta[&quot;std/meta, std/text, std/bits, std/stats, std/json&quot;]
+  Eff --&gt; Sys[&quot;std/fs, std/regex, std/mem, std/http, std/db, std/os, std/gpu&quot;]</div></div>
+<h2 id="core-built-in-functions">Core Built-In Functions</h2>
+<p>Call these functions in any PRPL file without an import.</p>
+<table><thead><tr><th>Built-In</th><th>Purpose</th></tr></thead><tbody><tr><td><code>print(x, ...)</code></td><td>Writes formatted values to stdout</td></tr><tr><td><code>len(x)</code> / <code>byte_len(s)</code></td><td>Returns element count or exact UTF-8 byte length</td></tr><tr><td><code>assert(cond, msg)</code></td><td>Traps with <code>F001</code> when <code>cond</code> is false</td></tr><tr><td><code>div(a, b)</code></td><td>Checked integer division (traps <code>F004</code> on zero)</td></tr><tr><td><code>int(x)</code> / <code>float(x)</code> / <code>text(x)</code></td><td>Converts values to core scalar types</td></tr><tr><td><code>abs(x)</code> / <code>min(a, b)</code> / <code>max(a, b)</code> / <code>sqrt(x)</code></td><td>Numeric helpers</td></tr><tr><td><code>sum(xs)</code> / <code>sort(xs)</code> / <code>matmul(a, b)</code></td><td>Deterministic list and matrix operations</td></tr><tr><td><code>read(path)</code> / <code>write(path, s)</code></td><td>Reads or writes files (<code>fs_read</code> / <code>fs_write</code>)</td></tr><tr><td><code>read_lines(path)</code> / <code>read_chunks(path, n)</code></td><td>Streams files in bounded memory</td></tr><tr><td><code>now_ns()</code> / <code>env(name)</code></td><td>Monotonic clock and safe environment lookup</td></tr><tr><td><code>any()</code> / <code>crc32(init, bytes)</code></td><td>Property-test generator and IEEE CRC32</td></tr></tbody></table>
+<h2 id="core-properties-methods">Core Properties &amp; Methods</h2>
+<ul>
+<li><code>text</code>: properties <code>.len</code>, <code>.byte_len</code>, <code>.is_empty</code>; methods <code>.trim()</code>, <code>.upper()</code>, <code>.lower()</code>, <code>.contains(s)</code>, <code>.starts_with(s)</code>, <code>.ends_with(s)</code>, <code>.split(sep)</code>, <code>.replace(a, b)</code>, <code>.chars()</code>, <code>.lines()</code>, <code>.chunks(n)</code>.</li>
+<li><code>list&lt;T&gt;</code>: properties <code>.len</code>, <code>.is_empty</code>, <code>.first</code>, <code>.last</code>; methods <code>.push(v)</code>, <code>.map(f)</code>, <code>.filter(f)</code>, <code>.reduce(init, f)</code>, <code>.sum()</code>, <code>.contains(v)</code>, <code>.join(sep)</code>, <code>.take(n)</code>, <code>.slice(a, b)</code>, plus <code>xs[1..=3]</code> and <code>xs[-1]</code>.</li>
+<li><code>int</code> / <code>float</code>: properties <code>.abs</code>, <code>.floor</code>, <code>.ceil</code>, <code>.round</code>; methods <code>.min(b)</code>, <code>.max(b)</code>, <code>.clamp(lo, hi)</code>.</li>
+<li><code>record</code>: properties <code>.keys</code>, <code>.values</code>; destructuring (<code>let { a, b: { c } } = obj</code>) and spread (<code>{ ...obj, k: v }</code>).</li>
+</ul>
+<h2 id="all-23-std-modules">All 23 <code>std/*</code> Modules</h2>
+<p>Import modules with <code>use &quot;std/&lt;name&gt;&quot;</code>.</p>
+<table><thead><tr><th>Module</th><th>Kind</th><th>Key Functions</th></tr></thead><tbody><tr><td><code>std/meta</code></td><td>Pure</td><td><code>meta.version()</code>, <code>meta.author()</code>, <code>meta.about()</code>, <code>meta.license()</code></td></tr><tr><td><code>std/text</code></td><td>Pure</td><td><code>text.trim</code>, <code>text.upper</code>, <code>text.lower</code>, <code>text.replace</code>, <code>text.split</code>, <code>text.join</code></td></tr><tr><td><code>std/bits</code></td><td>Pure</td><td><code>bits.and</code>, <code>bits.or</code>, <code>bits.xor</code>, <code>bits.shl</code>, <code>bits.shr</code>, <code>bits.wrap_add</code>, <code>bits.add_carry</code></td></tr><tr><td><code>std/stats</code></td><td>Pure</td><td><code>stats.mean</code>, <code>stats.median</code>, <code>stats.variance</code>, <code>stats.stddev</code></td></tr><tr><td><code>std/json</code></td><td>Pure</td><td><code>json.parse</code>, <code>json.format</code></td></tr><tr><td><code>std/csv</code></td><td>Pure</td><td><code>csv.parse</code></td></tr><tr><td><code>std/html</code></td><td>Pure</td><td><code>html.escape</code></td></tr><tr><td><code>std/buf</code></td><td>Pure</td><td>Fixed-capacity byte buffers for zero-GC protocols</td></tr><tr><td><code>std/map</code> / <code>std/set</code></td><td>Pure</td><td>Deterministic insertion-ordered maps and sets</td></tr><tr><td><code>std/once</code></td><td>Pure</td><td>One-time deterministic initialization</td></tr><tr><td><code>std/queue</code></td><td>Stateful</td><td><code>queue.ring(cap)</code>, <code>queue.push</code>, <code>queue.pop</code>, <code>queue.items</code>, <code>queue.len</code></td></tr><tr><td><code>std/board</code></td><td>Stateful</td><td><code>board.open()</code>, <code>board.put</code>, <code>board.get</code>, <code>board.get_or_make</code></td></tr><tr><td><code>std/pool</code></td><td>Effect</td><td>Bounded worker pool helpers</td></tr><tr><td><code>std/fs</code></td><td>Effect (<code>fs:read</code>)</td><td><code>fs.exists</code>, <code>fs.is_dir</code>, <code>fs.is_file</code>, <code>fs.file_size</code>, <code>fs.walk</code></td></tr><tr><td><code>std/regex</code></td><td>Effect (<code>fs:read</code>)</td><td><code>regex.is_match</code>, <code>regex.is_match_i</code>, <code>regex.find_all</code>, <code>regex.search_file</code></td></tr><tr><td><code>std/mem</code></td><td>Effect (<code>mem</code>)</td><td><code>mem.limit(14&lt;MB&gt;) { ... }</code>, <code>mem.used()</code>, <code>mem.peak()</code>, <code>mem.rss_bytes()</code></td></tr><tr><td><code>std/http</code></td><td>Effect (<code>net</code>)</td><td><code>http.get(url)</code> (taint-tracked, mockable in unit tests)</td></tr><tr><td><code>std/db</code></td><td>Effect (<code>fs:write</code>)</td><td><code>db.query_with(sql, params)</code> (rejects tainted SQL strings)</td></tr><tr><td><code>std/os</code></td><td>Effect (<code>proc</code>)</td><td><code>os.run</code> (safe argument array execution)</td></tr><tr><td><code>std/gpu</code></td><td>Effect (<code>gpu</code>)</td><td><code>gpu.run</code> (multi-kernel <code>@gpu</code> dispatch)</td></tr><tr><td><code>std/testing</code></td><td>Test</td><td><code>testing.mock</code>, <code>testing.mock_down</code>, <code>testing.tempdir</code>, <code>testing.snapshot</code>, <code>testing.run</code></td></tr><tr><td><code>std/probe</code></td><td>Effect</td><td><code>probe.steps()</code>, <code>probe.bytes()</code></td></tr></tbody></table>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packaging-install.html"><span class="dir">← Previous</span><span class="title">Packaging and Clean-Host Install Guide</span></a><a class="next" href="../guides/targets-and-os.html"><span class="dir">Next →</span><span class="title">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.1 by Radoslav Sandov · <a href="https://sndv.xyz" rel="noopener">sndv.xyz</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#core-built-in-functions">Core Built-In Functions</a></li><li class="lvl2"><a href="#core-properties-methods">Core Properties &amp; Methods</a></li><li class="lvl2"><a href="#all-23-std-modules">All 23 std/* Modules</a></li></ul></aside>
+  </div>
+  <script src="../assets/mermaid.min.js" defer></script>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

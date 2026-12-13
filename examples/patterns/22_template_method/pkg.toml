@@ -1,0 +1,7 @@
+[package]
+name = "pattern_22_template_method"
+version = "1.0.0-alpha.1"
+level = 2
+license = "MIT"
+owner = "Radoslav Sandov"
+description = "Template Method pattern fixing an export pipeline skeleton with pluggable hook functions."
