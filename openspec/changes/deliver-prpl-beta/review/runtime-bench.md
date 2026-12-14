@@ -119,6 +119,6 @@ Client and server shared CPU 10. The clock spans connection creation through res
 I checked the JSON after stopping the clock. Bodies match semantically. Headers and serialization costs can differ.
 The client waited for each reply. This measures a local sequential experience.
 A preliminary two-engine run gave medians of 462 and 689 µs for native and VM.
-That variation warrants independent hosts before any general speed claim. Only the balanced comparison enters the table.
+Limit speed claims to the tested configuration. Other hardware may help explain variation if available. Only the balanced comparison enters the table.
 For beta add independent arrival schedules, saturated load, slow consumers, partial bodies, cancellation, connection reuse and restart.
 Count lost requests and resource leaks before comparing throughput.

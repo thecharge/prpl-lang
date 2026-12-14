@@ -60,7 +60,7 @@ These single observations include compiler startup and whatever caches existed. 
 
 | Target | Observed result | Remaining proof |
 | --- | --- | --- |
-| Linux x86-64 | Local archive verified, VM and native hello worked. Static hello measured 58,832 bytes. | Clean host and reproducibility on an independent builder. |
+| Linux x86-64 | Local archive verified, VM and native hello worked. Static hello measured 58,832 bytes. | Clean local build directories and matching artifact hashes. |
 | Linux AArch64 | 12.37 s, 63,224-byte static ELF. QEMU printed Hello, PRPL! | Install the actual compiler and both tools on target. |
 | Windows x86-64 | 12.67 s, 183,296-byte PE32+ application. | Run it, then test PowerShell install and tool parity. |
 | macOS AArch64 | Exit 3 in 0.35 s. Generated C called undeclared `strncasecmp` in header handling. A zero-byte output remained. | Fix the documented cross-build path. Verify native Apple Silicon installation and atomic output. |

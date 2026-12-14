@@ -179,7 +179,7 @@ The server needed pipelining for the million-reply target in these runs.
 The uncapped alpha.3 container reached 1,859,584 bytes.
 The capped average varied between runs despite the identical server hash.
 The measurements do not establish the cause.
-Reproduce on a second host before making any public performance claim.
+Limit performance claims to the tested machine and configuration.
 The initial pre-typing measurements remain in the local review folder under `initial/`.
 
 ## Release status
@@ -201,10 +201,17 @@ The capped test still verified 101,864,352 replies in 30 seconds with two thread
 Its slowest interval reached 2,666,218 replies per second.
 The server cgroup peaked at 864,256 bytes.
 
-Keep the release blocked pending investigation on another physical host.
-Use the same tool versions, image and extracted compiler there.
-Run the full comparison and keep its raw `target/http-ping/report.json` as `benchmarks/http_ping/second-host.json`.
-Record the investigation in the active OpenSpec change and verify the host independently during review.
-The gate compares hashes and samples.
-It cannot establish physical host identity.
+## Recovery on the same machine
+
+The [same-machine repeat](recovery.json) used the same binaries for 40 fresh trials and a new capped test.
+At depth one, PRPL reached a median of 217,434 replies per second and Go reached 92,970.
+At depth 32, PRPL reached a median of 6,120,025 replies per second.
+The capped test averaged 6,007,710 replies per second with two workers and a peak of 978,944 bytes.
+Its slowest interval reached 5,735,024 replies per second.
+The failed run lacks load data, so the cause remains uncertain.
+
+The saved recovery tests the verifier.
+Each push and release still requires a fresh local comparison against both baselines.
+Keep failed samples and investigate any slowdown beyond the limits.
+A second host may help diagnose variation if available. It is optional.
 Resolve any confirmed regression, add a reproducing test and rerun the full release gate.

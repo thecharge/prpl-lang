@@ -171,7 +171,7 @@ def main():
             stats = evidence[name]
             print(f"{name}: median change {stats['median_change']:.2%}, threshold {stats['threshold']:.2%}")
         require(not any(evidence[name]["regression"] for name in ("grep", "jq")),
-                "performance regression: investigate and reproduce on a second host before delivery")
+                "performance regression: investigate and rerun the full paired comparison before delivery")
 
 
 if __name__ == "__main__":

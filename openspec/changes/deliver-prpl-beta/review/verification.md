@@ -67,7 +67,7 @@ No row represents complete qualification.
 | B18 | ARM and RISC-V emulation and object checks | Collect physical boot, reset, checksum, memory and timing results per board. |
 | B19 | Host examples and two SPIR-V headers | Verify actual device execution, readback error and transfer cost. |
 | B20 | Python interop tests passed. [CSV row access](contracts.md#csv-as-a-shared-mistake) and [JSON projection](ingestion.md) failed. | Check malformed rows, schema round trips and conversion costs at scale. |
-| B21 | [Tool comparisons](comparisons.md#search) and [six capped runs](containers.csv). Extra jq probes failed. | Fix silent errors and repeat matched comparisons across input distributions and hosts. |
+| B21 | [Tool comparisons](comparisons.md#search) and [six capped runs](containers.csv). Extra jq probes failed. | Fix silent errors and repeat matched comparisons across input distributions on this machine. |
 | B22 | [50 reference answers](release.md#external-validation) ran. No study results. | Run both pinned models and all five learner sessions. |
 | B23 | Workspace, hooks, lint and individual release checks. README generation differed. | Reconcile generated files and run the complete local release rehearsal on one candidate. |
 

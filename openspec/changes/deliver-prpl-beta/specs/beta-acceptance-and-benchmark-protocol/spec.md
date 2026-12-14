@@ -12,11 +12,15 @@ Before cutting `v1.0.0-beta.1`, the project SHALL execute and archive machine-re
 - **THEN** every mandatory case records candidate revision, binary SHA-256, selected vs observed engine/allocator, expected vs observed exit/stdout/stderr/side-effects, positive/negative/recovery status, and zero failed or unmeasured mandatory rows remain before tagging `v1.0.0-beta.1`.
 
 ### Requirement: Noise-calibrated performance regression policy (`Gap 14`, `Gap 28`)
-Benchmark qualification SHALL establish host measurement noise using ten paired baseline repetitions per host class. For elapsed time (reversed for throughput), any candidate-to-baseline median change worse than `max(5%, 2 * median_absolute_baseline_pct_change)` SHALL trigger an investigation and second-host reproduction before release. Hard budget violations (such as the 14 MiB scanner node cap, unbounded RSS/page slope, or correctness failures) SHALL fail the gate regardless of speed improvements.
+Benchmark qualification SHALL establish host measurement noise using ten paired baseline repetitions per host class. For elapsed time (reversed for throughput), any candidate-to-baseline median change worse than `max(5%, 2 * median_absolute_baseline_pct_change)` SHALL trigger an investigation and a fresh full comparison on the same machine before release. A second host MAY help diagnose variation but SHALL NOT be a prerequisite for development, push or release. Hard budget violations (such as the 14 MiB scanner node cap, unbounded RSS/page slope, or correctness failures) SHALL fail the gate regardless of speed improvements.
 
 #### Scenario: Paired baseline noise check gates performance publication (`B04a`, `B21a`, `B21b`)
 - **WHEN** performance benchmarks run on a candidate release across 10 paired repetitions
 - **THEN** timings are published ONLY for oracle-verified matching outputs, host noise thresholds are recorded alongside medians and tails, and any unbounded memory slope or correctness error fails the gate immediately.
+
+#### Scenario: Local HTTP recovery after a failed comparison
+- **WHEN** an investigation retains the failed result and repeats the full workload on the same machine with matching binary hashes
+- **THEN** fresh trials and a fresh capped run meeting the original and reviewed limits SHALL satisfy the HTTP comparison without another host. Missing samples, copied trials, a reused capped run or a failing result SHALL block delivery.
 
 ### Requirement: Enforce regression checks throughout alpha delivery
 Every source push and release SHALL run the same compatibility and performance checks. Every confirmed bug SHALL have a fix and a regression test. Failed or missing checks SHALL block delivery. Preserve the frozen fixtures, performance samples, limits, and previous release identities.

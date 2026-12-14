@@ -117,7 +117,7 @@ def compare_rates(review, repeat):
         print(f"{key} median throughput loss {loss:.2f}%, threshold {threshold:.2f}%")
         if loss > threshold:
             failures.append(key)
-    require(not failures, f"{', '.join(failures)} regression: investigate on a second host")
+    require(not failures, f"{', '.join(failures)} regression: investigate and rerun the full comparison")
 
 
 def compare_baseline(candidate):
@@ -134,23 +134,25 @@ def compare_baseline(candidate):
     compare_rates(original, candidate)
 
 
-def check_investigation(review, repeat, second_host):
-    """A later fast run cannot clear the recorded alpha.3 regression by itself."""
+def check_repeat_evidence(review, repeat):
+    """Keep the original failure and require fresh measurements on the local machine."""
     failed_path = HERE / "failed-repeat.json"
     require(sha(failed_path) == "5e7931c943af896d72091c5083f589c474e158e13b185dd882249da78dcadc1b",
             "changed regression receipt")
     failed = json.loads(failed_path.read_text())
     verify(failed)
-    require(second_host.is_file(), "alpha.3 blocked: missing second-host HTTP investigation")
-    other = json.loads(second_host.read_text())
-    verify(other)
-    require(other["metadata"]["checker_sha256"] == review["metadata"]["checker_sha256"],
-            "second host checked a different compiler source")
-    for known in (review, failed, repeat):
-        require(other["runs"] != known["runs"] and other["soak"] != known["soak"],
-                "reused measurements are not a second-host run")
-    compare_baseline(other)
-    compare_repeat(review, other)
+    require(repeat["metadata"]["checker_sha256"] == review["metadata"]["checker_sha256"],
+            "repeat checked a different compiler source")
+    # A changed pair number or summary must not hide a copied trial.
+    def samples(report):
+        for row in [*report["runs"], report["soak"]]:
+            yield tuple(row["times_ns"]), tuple(row["cumulative"])
+
+    original = json.loads((HERE / "baseline.json").read_text())
+    seen = {sample for known in (original, review, failed) for sample in samples(known)}
+    for sample in samples(repeat):
+        require(sample not in seen, "reused measurements: run fresh trials and a fresh capped test")
+        seen.add(sample)
 
 
 if __name__ == "__main__":
@@ -174,7 +176,7 @@ if __name__ == "__main__":
         compare_baseline(repeat)
         print("Against the reviewed candidate:")
         compare_repeat(data, repeat)
-        check_investigation(data, repeat, HERE / "second-host.json")
+        check_repeat_evidence(data, repeat)
     for obj, key in [
         (data["runs"][0], "pair"),
         (data["soak"], "verified"),

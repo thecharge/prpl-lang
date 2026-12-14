@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "benchmarks/http_ping"))
-from verify_report import check_investigation, compare_baseline, compare_repeat
+from verify_report import check_repeat_evidence, compare_baseline, compare_repeat
 from check_core_coverage import CRATES, artifacts, enforce, instrumented_cli
 from conformance_contracts import compare_engines, spans
 from verify_compatibility import check_original, compare_samples, measure
@@ -91,6 +91,23 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare_repeat(sample(100, 100), sample(200, 94))
 
+    def test_repeat_requires_new_trials_and_soak_from_same_checker(self):
+        folder = ROOT / "benchmarks/http_ping"
+        review = json.loads((folder / "report.json").read_text())
+        recovery = json.loads((folder / "recovery.json").read_text())
+        for name in ("baseline.json", "report.json", "failed-repeat.json"):
+            previous = json.loads((folder / name).read_text())
+            runs = [previous["runs"][0], *recovery["runs"][1:]]
+            for part, value in (("runs", runs), ("soak", previous["soak"])):
+                with self.subTest(name=name, part=part), self.assertRaisesRegex(ValueError, "reused measurements"):
+                    check_repeat_evidence(review, {**recovery, part: value})
+        duplicate = {**recovery["runs"][0], "pair": 2}
+        with self.assertRaisesRegex(ValueError, "reused measurements"):
+            check_repeat_evidence(review, {**recovery, "runs": [*recovery["runs"], duplicate]})
+        recovery["metadata"]["checker_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "different compiler source"):
+            check_repeat_evidence(review, recovery)
+
     def test_coverage_blocks_each_crate_and_empty_branch_sets(self):
         for metric, bad in (("lines", [84, 100]), ("branches", [79, 100]), ("branches", [0, 0])):
             rows = {name: {"lines": [100, 100], "branches": [100, 100]} for name in CRATES}
@@ -107,17 +124,23 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "regression"):
                 compare_baseline(reviewed)
 
-    def test_recorded_failure_needs_independent_measurements(self):
+    def test_same_host_recovery_without_a_second_machine(self):
+        folder = ROOT / "benchmarks/http_ping"
+        command = [sys.executable, "-B", folder / "verify_report.py", "--compiler-source", ROOT,
+                   "--repeat"]
+        result = subprocess.run([*command, folder / "recovery.json"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name, reason in [("failed-repeat.json", "regression"), ("report.json", "reused measurements")]:
+            result = subprocess.run([*command, folder / name], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(reason, result.stderr)
+
+    def test_recorded_failure_still_exceeds_the_reviewed_limit(self):
         folder = ROOT / "benchmarks/http_ping"
         reviewed = json.loads((folder / "report.json").read_text())
         failed = json.loads((folder / "failed-repeat.json").read_text())
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "regression"):
             compare_repeat(reviewed, failed)
-        with self.assertRaisesRegex(ValueError, "missing second-host"):
-            check_investigation(reviewed, reviewed, folder / "missing.json")
-        for copy in ("report.json", "failed-repeat.json"):
-            with self.assertRaisesRegex(ValueError, "reused measurements"):
-                check_investigation(reviewed, reviewed, folder / copy)
 
 
 if __name__ == "__main__":

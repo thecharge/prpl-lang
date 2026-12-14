@@ -52,7 +52,7 @@ Apply cross-cutting checks such as capability enforcement, target rejection and 
 | B06 | All built-ins, core methods and stdlib signatures. Test empty, singleton, large, wrong-type and unsupported-target inputs. | Coverage per signature, byte agreement, allocated bytes per item, call rate and descriptive rejection. |
 | B07 | Tree, slab, auto and fixed slabs. Exercise nested limits, spill policies, rings, boards, worker pools, early exit and retained results. | Peak live bytes, RSS, spill bytes, allocation count, high-water mark, cleanup and repeated-run growth. |
 | B08 | Generators, cancellation, `cap` 1/2/4/8, deferred cleanup, scheduler fairness and slow consumers. | Ordered results, actual overlap, pull count, peak queue depth, tail latency and cancellation delay. |
-| B09 | Stages, transport negotiation, checkpoints and traces. Compare one process, two local workers and separate hosts. | Verified transport, committed work, restart delay, lost or repeated rows, trace continuity and per-node memory. |
+| B09 | Stages, transport negotiation, checkpoints and traces. Compare one process, two local workers and separate local containers. Cross-host testing is optional. | Verified transport, committed work, restart delay, lost or repeated rows, trace continuity and per-node memory. |
 | B10 | Test tiers, snapshots, fuzzing, coverage, mutation, proof, translation validation and negative controls. | Trial counts, killed and surviving mutants, actual covered statements, solver time, verified counterexamples and unknowns. |
 | B11 | CLI discovery, REPL state, spell, fix, profile, AST, shake, signatures and completions. Include typo and stale-file recovery. | First output, total time, no-op stability, correct patch, undo and machine-readable output. |
 | B12 | Workspaces, private dependencies, registry, trust, lock, audit, versions, freeze, package licenses and local publish rehearsal. | Cold fetch, warm offline build, byte-identical locks, correct change classification, rollback and integrity rejection. |
@@ -111,7 +111,7 @@ Test file input and stdin separately. Keep slurp, streaming, mmap and constraine
 1. Freeze commit, tool hashes, input digest, command, environment, CPU policy, memory limits, dependencies and reference result.
 2. Verify output and status before timing. Keep cold, warm, repeated in-process and process-per-run samples separate.
 3. For short commands, start with three warm-ups and 30 measured launches. Alternate peer order with a recorded seed.
-4. For large jobs, start with five paired runs on each of two hosts. Keep raw samples and investigate wide variation.
+4. For large jobs, start with ten paired runs on this machine. Keep raw samples and investigate wide variation.
 5. Report median and spread. Use p95 and p99 only with enough requests. Show sample count beside every percentile.
 6. Capture CPU time, elapsed time, peak RSS, private bytes, I/O and allocations where available. Mark unavailable counters explicitly.
 7. Use independent input schedules for services. Report offered load, successful throughput, timeouts and error rate together.
@@ -131,5 +131,5 @@ Publish a row per platform and backend. Link every summary to raw samples and th
 A slower correct answer belongs in the chart. A wrong answer belongs in the findings.
 
 Keep the existing thresholds, including the 14 MiB benchmark cap, GPU tolerance, study targets and mutation gates.
-Set further regression budgets only after measuring repeatability on stable hosts.
+Set further regression budgets only after measuring repeatability on this machine under stable conditions.
 Report candidate changes against the matching baseline. Avoid a combined score that hides a failed subsystem.

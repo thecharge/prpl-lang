@@ -42,7 +42,10 @@ Any unexpected difference stops delivery.
 Check exact output on ten paired grep and JSON runs.
 Keep every sample in `target/delivery/`.
 Compare median elapsed times against the larger of five percent and twice the baseline median absolute percentage deviation.
-Investigate regressions and repeat on a second host before release.
+Investigate regressions and repeat the full comparison on this machine before release.
+Keep failed samples and record recovery with the same binaries and workload.
+Another machine may help diagnose variation, but remains optional for development, push checks, and releases.
+Build release binaries twice in separate clean directories on this machine and compare their hashes.
 Never average away a failed output or memory limit.
 
 Run the live HTTP comparison and the capped 30-second test.

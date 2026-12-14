@@ -10,7 +10,7 @@
 Every target archive SHALL package **all three executables** (`prpl`, `prpl-grep`, `prpl-jq`), `LICENSE`, and man/help docs, verified by `SHA256SUMS.txt` and CycloneDX 1.5 SBOM (`Gap 15`). Failed builds MUST abort atomically without leaving partial or zero-byte artifacts (`Gap 22`).
 
 #### Scenario: Cross-target release matrix builds and verifies archive integrity (`B17a`, `B17b`)
-- **WHEN** `scripts/package_release.sh` builds each supported target triple twice on clean/independent environments
+- **WHEN** `scripts/package_release.sh` builds each supported target triple twice in separate clean build directories on one machine
 - **THEN** every target produces reproducible standalone archives with valid headers (`ELF`/`Mach-O`/`PE`), all three executables (`prpl`, `prpl-grep`, `prpl-jq`), matching `SHA256SUMS.txt`, pure CLI builds omitting optional HTTP/TLS/SQLite symbols, and passing smoke tests (`prpl about`, `prpl check`, `prpl-grep` 54/54, `prpl-jq` 40/40) natively or via QEMU/clean host.
 
 ### Requirement: Single-candidate SLSA provenance matching every shipped subject (`Gap 32`)

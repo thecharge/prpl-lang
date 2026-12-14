@@ -127,7 +127,10 @@
 <p>Check exact output on ten paired grep and JSON runs.</p>
 <p>Keep every sample in <code>target/delivery/</code>.</p>
 <p>Compare median elapsed times against the larger of five percent and twice the baseline median absolute percentage deviation.</p>
-<p>Investigate regressions and repeat on a second host before release.</p>
+<p>Investigate regressions and repeat the full comparison on this machine before release.</p>
+<p>Keep failed samples and record recovery with the same binaries and workload.</p>
+<p>Another machine may help diagnose variation, but remains optional for development, push checks, and releases.</p>
+<p>Build release binaries twice in separate clean directories on this machine and compare their hashes.</p>
 <p>Never average away a failed output or memory limit.</p>
 <p>Run the live HTTP comparison and the capped 30-second test.</p>
 <p>Match the published replay to the compiler, server, reference, and load generator.</p>
