@@ -1010,3 +1010,26 @@ body.busy #toolbar button {
     scroll-behavior: auto !important;
   }
 }
+
+h1.brand { margin: 0; }
+#toolbar button[data-cmd="run"] { min-width: 52px; min-height: 34px; }
+.skip-link {
+  position: fixed; top: .5rem; left: .5rem; z-index: 2000; transform: translateY(-180%);
+  padding: .6rem 1rem; background: var(--accent); color: var(--accent-fg);
+}
+.skip-link:focus { transform: none; }
+@media (max-width: 780px) {
+  html, body { width: 100%; height: 100dvh; overflow-y: auto; }
+  #layout, #layout.docs-hidden { grid-template-columns: minmax(0, 1fr); min-height: 390px; }
+  #side, #top .top-link, #toggle-docs, #top .sep, #top .grow { display: none; }
+  #top { gap: 6px; padding: 6px; }
+  #top .field, #project, #engine { min-width: 0; }
+  #top > .field { flex: 1 1 60%; }
+  #project, #engine { flex: 1; width: 0; max-width: 100%; }
+  #toolbar { order: 2; width: 100%; flex-wrap: wrap; }
+  #top .pill { font-size: 10px; }
+  #tools-drawer { position: fixed; top: 142px; left: 3%; width: 94%; max-height: 55vh; overflow: auto; }
+  .ptabs { overflow-x: auto; }
+  .ptabs button { flex-shrink: 0; }
+  #output { white-space: pre-wrap; overflow-wrap: anywhere; }
+}

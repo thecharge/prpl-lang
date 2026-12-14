@@ -10,8 +10,9 @@
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.2</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.3</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -24,6 +25,8 @@
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
 <div class="nav-group-title">Getting Started</div>
@@ -82,8 +85,9 @@
 <li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
 <div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
     </aside>
-    <main class="content">
+    <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Local Development</span> / <strong>Local Development Workflow</strong></div>
 <h1 id="local-development-workflow">Local Development Workflow</h1>
 <p>PRPL uses trunk-based local development with strict automated git hooks.</p>
@@ -99,12 +103,52 @@
 <h2 id="2-what-each-hook-checks">2. What Each Hook Checks</h2>
 <ol>
 <li><code>commit-msg</code> checks Conventional Commit syntax and keeps subjects to 20 words or fewer.</li>
-<li><code>pre-commit</code> runs in under 30 seconds on staged files: format, clippy, Gitleaks, Vale, GBNF, licenses, and zero-junk checks.</li>
+<li><code>pre-commit</code> checks staged files for formatting, clippy warnings, secrets, prose, grammar, licensing, and temporary files.</li>
 <li><code>pre-push</code> runs unit, integration, and E2E suites, diff mutation checks, <code>README.md</code> drift checks, and auto-cleans temp caches.</li>
 </ol>
+<h3 id="required-regression-checks">Required regression checks</h3>
+<p>Fix every discovered bug and add a test that reproduces it.</p>
+<p>Check the fix against the original failure and the working case.</p>
+<p>Keep each change within the <a href="../guidelines/CODING_GUIDELINES.html">coding guidelines</a>.</p>
+<p>Record failures and recovery in the active OpenSpec change.</p>
+<p>The source pre-push hook and release verifier both run <code>scripts/verify_delivery.sh</code>.</p>
+<p>The hook builds the release CLI and tools with the packaging recipe.</p>
+<p>The release verifier extracts all three tools from the candidate archive.</p>
+<p>Both compare the current examples at all three levels against the previous release.</p>
+<p>Both verify the previous archive checksum before running its tools.</p>
+<p>Both also check the original sources from the pinned release.</p>
+<p>The alpha.2 jq example promised a generic return type for six concrete values.</p>
+<p>The checker now reports each invalid return once.</p>
+<p>The corrected example declares the actual possible results and must pass the output checks.</p>
+<p>Run all 167 frozen cases in a temporary copy.</p>
+<p>Compare stdout and exit status on 127 VM and native replays.</p>
+<p>Check runtime fault messages, scheduler traces, and span relationships separately when the engines use different formats.</p>
+<p>Any unexpected difference stops delivery.</p>
+<p>Check exact output on ten paired grep and JSON runs.</p>
+<p>Keep every sample in <code>target/delivery/</code>.</p>
+<p>Compare median elapsed times against the larger of five percent and twice the baseline median absolute percentage deviation.</p>
+<p>Investigate regressions and repeat the full comparison on this machine before release.</p>
+<p>Keep failed samples and record recovery with the same binaries and workload.</p>
+<p>Another machine may help diagnose variation, but remains optional for development, push checks, and releases.</p>
+<p>Build release binaries twice in separate clean directories on this machine and compare their hashes.</p>
+<p>Never average away a failed output or memory limit.</p>
+<p>Run the live HTTP comparison and the capped 30-second test.</p>
+<p>Match the published replay to the compiler, server, reference, and load generator.</p>
+<p>Run the example, security, proof, coverage, and web mutation checks in the same chain.</p>
+<p>Each core crate must meet both coverage floors independently.</p>
+<p>Measure the workspace tests and frozen conformance cases together with fresh counters.</p>
+<p>Measure at least 85 percent line coverage and 80 percent branch coverage in each core crate.</p>
+<p>Only the coverage build enables experimental Rust branch counters for syntax, checking and PIR.</p>
+<p>Push checks mutate Rust changes since the common ancestor with <code>origin/main</code>.</p>
+<p>Release checks mutate the full increment since the previous tag, even after a source push.</p>
+<p>Use a fresh Cargo build directory for each mutation campaign.</p>
+<p>Integration tests must link the changed library, even after coverage or another checkout used the shared cache.</p>
+<p>Keep mutation reports under <code>target/delivery/</code> so they survive cleanup without polluting the source tree.</p>
+<p>Run both browser layouts and IDE recovery tests before delivery.</p>
+<p>Verify releases from a clean checkout and confirm the same revision after all checks.</p>
 <h2 id="3-deep-assurance-and-releases">3. Deep Assurance and Releases</h2>
 <ol>
-<li>Run <code>./scripts/verify_deep.sh</code> before finishing a milestone to run full mutation, fuzzing, and formal proofs.</li>
+<li>Run <code>./scripts/verify_deep.sh</code> before finishing a milestone for runtime mutation, fuzzing, and formal proofs.</li>
 <li>Run <code>./scripts/verify_release.sh</code> before cutting a release tag or publishing GitHub Pages.</li>
 <li>Run <code>./scripts/clean.sh --verify</code> to confirm zero temporary scripts or cache files remain.</li>
 </ol>
@@ -120,9 +164,9 @@
 <span class="tok-com"># Publish verified site/ (with .nojekyll) to the gh-pages branch</span>
 <span class="tok-kw">./scripts/publish_pages.sh</span></code></pre></div>
       
-      <footer class="site-footer">PRPL v1.0.0-alpha.2 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.2" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.3 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.3" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-daily-loop">1. Daily Loop</a></li><li class="lvl2"><a href="#2-what-each-hook-checks">2. What Each Hook Checks</a></li><li class="lvl2"><a href="#3-deep-assurance-and-releases">3. Deep Assurance and Releases</a></li><li class="lvl2"><a href="#4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-daily-loop">1. Daily Loop</a></li><li class="lvl2"><a href="#2-what-each-hook-checks">2. What Each Hook Checks</a></li><li class="lvl3"><a href="#required-regression-checks">Required regression checks</a></li><li class="lvl2"><a href="#3-deep-assurance-and-releases">3. Deep Assurance and Releases</a></li><li class="lvl2"><a href="#4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

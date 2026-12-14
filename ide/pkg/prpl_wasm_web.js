@@ -87,13 +87,13 @@ function isLikeNone(x) {
     return x === undefined || x === null;
 }
 /**
- * Run `prpl mutate` AST mutation testing in the browser VM.
+ * Run `prpl profile` on the Rust Tier-0 VM.
  * @param {string} source
  * @param {string} file_name
  * @param {string} files_json
  * @returns {string}
  */
-export function prpl_mutate(source, file_name, files_json) {
+export function prpl_profile(source, file_name, files_json) {
     let deferred4_0;
     let deferred4_1;
     try {
@@ -104,38 +104,7 @@ export function prpl_mutate(source, file_name, files_json) {
         const len1 = WASM_VECTOR_LEN;
         const ptr2 = passStringToWasm0(files_json, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
         const len2 = WASM_VECTOR_LEN;
-        wasm.prpl_mutate(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
-        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        deferred4_0 = r0;
-        deferred4_1 = r1;
-        return getStringFromWasm0(r0, r1);
-    } finally {
-        wasm.__wbindgen_add_to_stack_pointer(16);
-        wasm.__wbindgen_export_2(deferred4_0, deferred4_1, 1);
-    }
-}
-
-/**
- * Apply all automated `prpl fix` patches from the static checker.
- * @param {string} source
- * @param {string} file_name
- * @param {number} level
- * @param {string} files_json
- * @returns {string}
- */
-export function prpl_fix(source, file_name, level, files_json) {
-    let deferred4_0;
-    let deferred4_1;
-    try {
-        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(file_name, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(files_json, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len2 = WASM_VECTOR_LEN;
-        wasm.prpl_fix(retptr, ptr0, len0, ptr1, len1, level, ptr2, len2);
+        wasm.prpl_profile(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         deferred4_0 = r0;
@@ -175,37 +144,14 @@ export function prpl_sec(source, file_name) {
 }
 
 /**
- * Check canonical formatting and produce canonical formatted PRPL source (`prpl fmt`).
- * @param {string} source
- * @returns {string}
- */
-export function prpl_fmt(source) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len0 = WASM_VECTOR_LEN;
-        wasm.prpl_fmt(retptr, ptr0, len0);
-        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        deferred2_0 = r0;
-        deferred2_1 = r1;
-        return getStringFromWasm0(r0, r1);
-    } finally {
-        wasm.__wbindgen_add_to_stack_pointer(16);
-        wasm.__wbindgen_export_2(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * Run `prpl profile` on the Rust Tier-0 VM.
+ * Apply all automated `prpl fix` patches from the static checker.
  * @param {string} source
  * @param {string} file_name
+ * @param {number} level
  * @param {string} files_json
  * @returns {string}
  */
-export function prpl_profile(source, file_name, files_json) {
+export function prpl_fix(source, file_name, level, files_json) {
     let deferred4_0;
     let deferred4_1;
     try {
@@ -216,7 +162,7 @@ export function prpl_profile(source, file_name, files_json) {
         const len1 = WASM_VECTOR_LEN;
         const ptr2 = passStringToWasm0(files_json, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
         const len2 = WASM_VECTOR_LEN;
-        wasm.prpl_profile(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
+        wasm.prpl_fix(retptr, ptr0, len0, ptr1, len1, level, ptr2, len2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         deferred4_0 = r0;
@@ -225,6 +171,71 @@ export function prpl_profile(source, file_name, files_json) {
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
         wasm.__wbindgen_export_2(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * Run `prpl check` static diagnostics at `level` (supporting multi-file `files_json`).
+ * @param {string} source
+ * @param {string} file_name
+ * @param {number} level
+ * @param {string} files_json
+ * @returns {string}
+ */
+export function prpl_check(source, file_name, level, files_json) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(file_name, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(files_json, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len2 = WASM_VECTOR_LEN;
+        wasm.prpl_check(retptr, ptr0, len0, ptr1, len1, level, ptr2, len2);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred4_0 = r0;
+        deferred4_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_2(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * Run `prpl test` (with optional tier filter, coverage, and multi-file `files_json`) in the browser VM.
+ * @param {string} source
+ * @param {string} file_name
+ * @param {string} tier
+ * @param {boolean} show_coverage
+ * @param {string} files_json
+ * @returns {string}
+ */
+export function prpl_test_vm(source, file_name, tier, show_coverage, files_json) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(file_name, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(tier, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passStringToWasm0(files_json, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len3 = WASM_VECTOR_LEN;
+        wasm.prpl_test_vm(retptr, ptr0, len0, ptr1, len1, ptr2, len2, show_coverage, ptr3, len3);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred5_0 = r0;
+        deferred5_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_2(deferred5_0, deferred5_1, 1);
     }
 }
 
@@ -267,13 +278,36 @@ export function prpl_run_vm(source, file_name, level, files_json, cli_args_json,
 }
 
 /**
- * Emit `prpl ast --json` structured metadata.
+ * Check canonical formatting and produce canonical formatted PRPL source (`prpl fmt`).
  * @param {string} source
- * @param {string} file_name
- * @param {number} level
  * @returns {string}
  */
-export function prpl_ast(source, file_name, level) {
+export function prpl_fmt(source) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.prpl_fmt(retptr, ptr0, len0);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred2_0 = r0;
+        deferred2_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_2(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * Run `prpl shake` dead-code reachability analysis.
+ * @param {string} source
+ * @param {string} file_name
+ * @returns {string}
+ */
+export function prpl_shake(source, file_name) {
     let deferred3_0;
     let deferred3_1;
     try {
@@ -282,7 +316,7 @@ export function prpl_ast(source, file_name, level) {
         const len0 = WASM_VECTOR_LEN;
         const ptr1 = passStringToWasm0(file_name, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
         const len1 = WASM_VECTOR_LEN;
-        wasm.prpl_ast(retptr, ptr0, len0, ptr1, len1, level);
+        wasm.prpl_shake(retptr, ptr0, len0, ptr1, len1);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         deferred3_0 = r0;
@@ -325,67 +359,6 @@ export function prpl_prove(source, file_name, files_json) {
 }
 
 /**
- * Run `prpl shake` dead-code reachability analysis.
- * @param {string} source
- * @param {string} file_name
- * @returns {string}
- */
-export function prpl_shake(source, file_name) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(file_name, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len1 = WASM_VECTOR_LEN;
-        wasm.prpl_shake(retptr, ptr0, len0, ptr1, len1);
-        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        deferred3_0 = r0;
-        deferred3_1 = r1;
-        return getStringFromWasm0(r0, r1);
-    } finally {
-        wasm.__wbindgen_add_to_stack_pointer(16);
-        wasm.__wbindgen_export_2(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Run `prpl test` (with optional tier filter, coverage, and multi-file `files_json`) in the browser VM.
- * @param {string} source
- * @param {string} file_name
- * @param {string} tier
- * @param {boolean} show_coverage
- * @param {string} files_json
- * @returns {string}
- */
-export function prpl_test_vm(source, file_name, tier, show_coverage, files_json) {
-    let deferred5_0;
-    let deferred5_1;
-    try {
-        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
-        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(file_name, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(tier, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len2 = WASM_VECTOR_LEN;
-        const ptr3 = passStringToWasm0(files_json, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
-        const len3 = WASM_VECTOR_LEN;
-        wasm.prpl_test_vm(retptr, ptr0, len0, ptr1, len1, ptr2, len2, show_coverage, ptr3, len3);
-        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
-        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
-        deferred5_0 = r0;
-        deferred5_1 = r1;
-        return getStringFromWasm0(r0, r1);
-    } finally {
-        wasm.__wbindgen_add_to_stack_pointer(16);
-        wasm.__wbindgen_export_2(deferred5_0, deferred5_1, 1);
-    }
-}
-
-/**
  * Compile PRPL source through `prpl-syntax` → `prpl-check` → `prpl-pir` → `prpl-backend-wasm-lite`
  * into WebAssembly 1.0 binary bytes (returned as a byte array for `new Uint8Array(...)` → `WebAssembly.compile`).
  * @param {string} source
@@ -418,14 +391,13 @@ export function prpl_compile_wasm_lite(source, file_name, level, files_json) {
 }
 
 /**
- * Run `prpl check` static diagnostics at `level` (supporting multi-file `files_json`).
+ * Run `prpl mutate` AST mutation testing in the browser VM.
  * @param {string} source
  * @param {string} file_name
- * @param {number} level
  * @param {string} files_json
  * @returns {string}
  */
-export function prpl_check(source, file_name, level, files_json) {
+export function prpl_mutate(source, file_name, files_json) {
     let deferred4_0;
     let deferred4_1;
     try {
@@ -436,7 +408,7 @@ export function prpl_check(source, file_name, level, files_json) {
         const len1 = WASM_VECTOR_LEN;
         const ptr2 = passStringToWasm0(files_json, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
         const len2 = WASM_VECTOR_LEN;
-        wasm.prpl_check(retptr, ptr0, len0, ptr1, len1, level, ptr2, len2);
+        wasm.prpl_mutate(retptr, ptr0, len0, ptr1, len1, ptr2, len2);
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         deferred4_0 = r0;
@@ -445,6 +417,34 @@ export function prpl_check(source, file_name, level, files_json) {
     } finally {
         wasm.__wbindgen_add_to_stack_pointer(16);
         wasm.__wbindgen_export_2(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * Emit `prpl ast --json` structured metadata.
+ * @param {string} source
+ * @param {string} file_name
+ * @param {number} level
+ * @returns {string}
+ */
+export function prpl_ast(source, file_name, level) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(file_name, wasm.__wbindgen_export_0, wasm.__wbindgen_export_1);
+        const len1 = WASM_VECTOR_LEN;
+        wasm.prpl_ast(retptr, ptr0, len0, ptr1, len1, level);
+        var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+        var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+        deferred3_0 = r0;
+        deferred3_1 = r1;
+        return getStringFromWasm0(r0, r1);
+    } finally {
+        wasm.__wbindgen_add_to_stack_pointer(16);
+        wasm.__wbindgen_export_2(deferred3_0, deferred3_1, 1);
     }
 }
 

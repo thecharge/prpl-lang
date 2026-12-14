@@ -10,8 +10,9 @@
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.2</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.3</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -24,6 +25,8 @@
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
 <div class="nav-group-title">Getting Started</div>
@@ -82,8 +85,9 @@
 <li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
 <div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
     </aside>
-    <main class="content">
+    <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 5: Typed Schemas and One-Pass Data Validation</strong></div>
 <h1 id="chapter-5-typed-schemas-and-one-pass-data-validation">Chapter 5: Typed Schemas and One-Pass Data Validation</h1>
 <p>Reading an external file returns opaque <code>Data</code> that your code cannot touch until validated.</p>
@@ -118,7 +122,7 @@ Chen (Taipei) is 41
 adults = 2 / 4</code></pre></div>
 <p>Verified test: <code>One-Pass CSV Schema Validation</code> (<code>bf2b1603d841</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/04-slices-and-destructuring.html"><span class="dir">← Previous</span><span class="title">Chapter 4: Core Types, Unified Slices, and Destructuring</span></a><a class="next" href="../language/06-errors-enums-and-is.html"><span class="dir">Next →</span><span class="title">Chapter 6: Explicit Errors, Enums, and Pattern Checks</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.2 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.2" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.3 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.3" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>
   </div>

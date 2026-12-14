@@ -10,8 +10,9 @@
   <link rel="stylesheet" href="../assets/site.css">
 </head>
 <body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.2</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.3</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -24,6 +25,8 @@
   </header>
   <div class="docs-shell">
     <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
 <div class="nav-group-title">Getting Started</div>
@@ -82,12 +85,13 @@
 <li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
 </ul></div>
 <div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
     </aside>
-    <main class="content">
+    <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 3: Raw Strings, Multiline Text, and Streamable Text</strong></div>
 <h1 id="chapter-3-raw-strings-multiline-text-and-streamable-text">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</h1>
 <p>PRPL gives you three clean string literals with zero ambiguity.</p>
-<table><thead><tr><th>Literal</th><th>Interpolation <code>{expr}</code></th><th>Backslash Escapes <code>\</code></th><th>Multiline</th></tr></thead><tbody><tr><td><code>&quot;hello {name}&quot;</code></td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td><code>&quot;&quot;&quot;...&quot;&quot;&quot;</code></td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><td><code> `C:\raw\{literal}` </code></td><td>No</td><td>No</td><td>Yes</td></tr></tbody></table>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Literal</th><th>Interpolation <code>{expr}</code></th><th>Backslash Escapes <code>\</code></th><th>Multiline</th></tr></thead><tbody><tr><td><code>&quot;hello {name}&quot;</code></td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td><code>&quot;&quot;&quot;...&quot;&quot;&quot;</code></td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><td><code> `C:\raw\{literal}` </code></td><td>No</td><td>No</td><td>Yes</td></tr></tbody></table></div>
 <h2 id="pure-raw-backtick-strings">Pure Raw Backtick Strings</h2>
 <p>Backtick strings never interpret <code>{expr}</code> or <code>\</code>, making regexes, Windows paths, and JSON templates effortless.</p>
 <h2 id="iterable-and-streamable-text">Iterable and Streamable <code>text</code></h2>
@@ -115,7 +119,7 @@ Raw path: <span class="tok-interp">{raw_path}</span>&quot;&quot;&quot;</span>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">raw=C:\users\ada\{literal} chunks=[&quot;ab&quot;, &quot;cd&quot;, &quot;ef&quot;]</code></pre></div>
 <p>Verified test: <code>Raw Backticks, Multiline Text, and Streamable Text</code> (<code>063e007964f5</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/02-bindings-and-math.html"><span class="dir">← Previous</span><span class="title">Chapter 2: Bindings, Functions, and Checked Math</span></a><a class="next" href="../language/04-slices-and-destructuring.html"><span class="dir">Next →</span><span class="title">Chapter 4: Core Types, Unified Slices, and Destructuring</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.2 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.2" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.3 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.3" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#pure-raw-backtick-strings">Pure Raw Backtick Strings</a></li><li class="lvl2"><a href="#iterable-and-streamable-text">Iterable and Streamable text</a></li></ul></aside>
   </div>
