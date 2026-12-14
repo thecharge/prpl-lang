@@ -25,7 +25,7 @@ const state = {
   activeFile: null,
   models: new Map(),
   diagnostics: new Map(),
-  changeTimer: null,
+  pendingChanges: new Map(),
   nativeApi: false,
 };
 
@@ -724,6 +724,7 @@ function registerMonacoLspProviders(monaco) {
     triggerCharacters: [".", "@", '"'],
     provideCompletionItems(model, position) {
       if (!state.lsp) return { suggestions: [] };
+      state.pendingChanges.get(model)?.();
       const word = model.getWordUntilPosition(position);
       const range = {
         startLineNumber: position.lineNumber,
@@ -1016,15 +1017,24 @@ function ensureModel(name) {
   const model =
     existing ||
     state.monaco.editor.createModel(state.files[name] || "", fileLanguage(name), uri);
+  let timer;
+  function flush() {
+    clearTimeout(timer);
+    state.pendingChanges.delete(model);
+    state.lsp.didChange(uriStr, model.getValue());
+    renderOutline();
+  }
+  model.onWillDispose(() => {
+    clearTimeout(timer);
+    state.pendingChanges.delete(model);
+  });
   model.onDidChangeContent(() => {
     const text = model.getValue();
     state.files[name] = text;
     if (name.endsWith(".prpl") && state.lsp) {
-      clearTimeout(state.changeTimer);
-      state.changeTimer = setTimeout(() => {
-        state.lsp.didChange(uriStr, text);
-        renderOutline();
-      }, 120);
+      clearTimeout(timer);
+      state.pendingChanges.set(model, flush);
+      timer = setTimeout(flush, 120);
     }
   });
   state.models.set(uriStr, model);
@@ -1103,6 +1113,7 @@ function loadProject(projId) {
     $("#engine").value = "vm";
     setPill("#wasm-status", "Rust WASM Ready", "on");
   }
+  updateCompilerOptions();
   for (const name of Object.keys(state.files)) {
     if (name.endsWith(".prpl")) ensureModel(name);
   }
@@ -1257,7 +1268,7 @@ async function runCommand(cmd, extra = {}) {
       if (engine === "jit") {
         const res = await runInWorker("jit", {
           source,
-          options: { fileName: state.activeFile, level, files: state.files },
+          options: { fileName: state.activeFile, level, files: state.files, treeShake: $("#tree-shake").checked, optimize: $("#optimize").checked },
         });
         $("#wat-view").textContent =
           res.wat || res.stderr || "No WAT generated (check compilation error in Output).";
@@ -1280,6 +1291,7 @@ async function runCommand(cmd, extra = {}) {
             args,
             failStage,
             trace,
+            treeShake: $("#tree-shake").checked,
           },
         });
         if (res.written_files) {
@@ -1435,6 +1447,12 @@ function applyUrlHash() {
   return false;
 }
 
+function updateCompilerOptions() {
+  const mode = $("#engine").value;
+  $("#optimize").disabled = mode !== "jit";
+  $("#tree-shake").disabled = mode === "native";
+}
+
 async function boot() {
   try {
     const [monaco, projectsResp, docsResp, runtimeCfg] = await Promise.all([
@@ -1584,6 +1602,7 @@ async function boot() {
 
     $("#engine").onchange = () => {
       const mode = $("#engine").value;
+      updateCompilerOptions();
       if (mode === "native") {
         setPill("#wasm-status", "Native prpl Ready", "on");
       } else if (mode === "jit") {
