@@ -282,3 +282,32 @@ fn recursive_json_alias_preserves_the_packaged_jq_comparisons() {
     let source = include_str!("../../../examples/prpl_jq/main.prpl");
     assert_eq!(errors(source), Vec::<String>::new());
 }
+
+#[test]
+fn literal_refinements_follow_optional_types_and_respect_predicate_scope() {
+    let source = r#"type Code = text(2, 4, "length rule")
+let absent: Code? = null
+let code: Code? = """#;
+    assert!(errors(source).iter().any(|e| e == "length rule"));
+    let numeric = errors("let n: int(100, 200) = \"abc\"");
+    assert!(!numeric.is_empty());
+    assert!(!numeric.iter().any(|e| e.contains("text length")));
+
+    let prefix = r#"use "std/regex"
+type Code = text check(s => "#;
+    for predicate in [
+        r#"regex.is_match("never", "fixed")"#,
+        r#"predicate.is_match("never", s)"#,
+        r#"regex.is_match("never", other)"#,
+    ] {
+        let src =
+            format!("{prefix}{predicate}, \"dynamic predicate\")\nlet code: Code = \"sample\"");
+        assert!(
+            !errors(&src).iter().any(|e| e == "dynamic predicate"),
+            "{predicate}"
+        );
+    }
+    let no_import = r#"type C = text check(s => regex.is_match("^a$", s), "regex rule")
+let c: C = "b""#;
+    assert!(!errors(no_import).iter().any(|e| e == "regex rule"));
+}
