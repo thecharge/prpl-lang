@@ -1,6 +1,69 @@
 (async () => {
   const get = (name) => document.getElementById("ping-" + name);
   const number = (value) => value.toLocaleString("en-US");
+  function createRace() {
+    const play = get("race-play"), seek = get("time"), clock = get("clock");
+    const duration = Number(seek.max);
+    // Scale both lanes equally so the fastest ball crosses twice per animation second.
+    const crossingsPerSecond = 2;
+    const lanes = Array.from(get("results").children, row => ({
+      row, rate: row.querySelector("span"), count: row.querySelector("small"), speed: 0,
+    }));
+    let frame = null, start, elapsed = 0;
+
+    function draw(seconds) {
+      elapsed = Math.min(duration, seconds);
+      seek.value = elapsed;
+      clock.textContent = elapsed.toFixed(1) + " / " + duration + " s";
+      for (const lane of lanes) {
+        const distance = elapsed * lane.speed;
+        const crossings = Math.floor(distance);
+        const position = 1 - Math.abs(distance % 2 - 1);
+        lane.row.style.setProperty("--position", position * 100 + "%");
+        const label = crossings + (crossings === 1 ? " crossing" : " crossings");
+        if (lane.count.textContent !== label) lane.count.textContent = label;
+      }
+    }
+
+    function pause(seconds = elapsed) {
+      cancelAnimationFrame(frame);
+      frame = null;
+      draw(seconds);
+      play.textContent = elapsed === duration ? "Replay" : "Play";
+    }
+
+    function tick(now) {
+      const seconds = Math.max(0, (now - start) / 1000);
+      if (seconds >= duration) return pause(duration);
+      draw(seconds);
+      frame = requestAnimationFrame(tick);
+    }
+
+    play.onclick = () => {
+      if (frame !== null) return pause();
+      if (elapsed === duration) draw(0);
+      play.textContent = "Pause";
+      start = performance.now() - elapsed * 1000;
+      frame = requestAnimationFrame(tick);
+    };
+    get("reset").onclick = () => pause(0);
+    seek.oninput = () => pause(Number(seek.value));
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) pause();
+    });
+
+    return (rates) => {
+      const maximum = Math.max(...rates);
+      lanes.forEach((lane, i) => {
+        const relative = rates[i] / maximum;
+        lane.speed = relative * crossingsPerSecond;
+        lane.rate.textContent = number(rates[i]) + "/s";
+        lane.row.style.setProperty("--rate", relative * 100 + "%");
+      });
+      pause(0);
+    };
+  }
+
   try {
     const response = await fetch("benchmarks/http_ping.json");
     if (!response.ok) throw new Error("Missing measurements");
@@ -55,22 +118,16 @@
       if (sec === rates.length) sec = 1;
       draw(sec);
     };
-    draw(rates.length);
+    draw(1);
+    const setRace = createRace();
     const buttons = document.querySelectorAll("#http-ping [data-depth]");
     function compare(depth) {
       buttons.forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.depth) === depth)));
       const native = summary["prpl-ping/" + depth], go = summary["reference/" + depth];
-      const maximum = Math.max(native.median_rps, go.median_rps);
-      get("results").replaceChildren();
-      for (const [label, row] of [["PRPL fixed", native], ["Go net/http", go]]) {
-        const line = document.createElement("div");
-        const name = document.createElement("b"), bar = document.createElement("i");
-        name.textContent = label;
-        bar.style.width = row.median_rps * 100 / maximum + "%";
-        line.append(name, bar, number(row.median_rps));
-        get("results").append(line);
-      }
-      get("note").textContent = "Median replies/s · Peak bytes · PRPL " + number(native.peak_cgroup_bytes)
+      setRace([native.median_rps, go.median_rps]);
+      get("ratio").textContent = "PRPL served " + (native.median_rps / go.median_rps).toFixed(2)
+        + "× as many replies per second as Go at depth " + depth + ".";
+      get("note").textContent = "Peak bytes · PRPL " + number(native.peak_cgroup_bytes)
         + " · Go " + number(go.peak_cgroup_bytes);
       const selected = runs.filter(r => r.depth === depth);
       get("noise").textContent = "Median absolute deviation · PRPL " + native.mad_pct.toFixed(1) +
