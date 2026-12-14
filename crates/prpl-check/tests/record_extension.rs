@@ -333,3 +333,38 @@ fn computed_inline_integer_limits_preserve_the_runtime_fault_contract() {
     assert!(!errors("let n: int(0, 10) = 50").is_empty());
     assert!(!errors("let n: int(0, 10) = \"no\"").is_empty());
 }
+
+#[test]
+fn record_type_parameters_shadow_outer_refinements() {
+    let source = r#"type Code = text(2, 4, "length rule")
+type Box<Code> = { value: Code }
+let boxed: Box<text> = { value: "a" }"#;
+    assert_eq!(errors(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_text_literal_with_zero_segments_has_zero_characters() {
+    use prpl_syntax::ast::{Expr, Item, Stmt};
+    let mut program = parse(
+        "let value: text(1, 4, \"empty text\") = \"x\"",
+        "empty.prpl",
+    )
+    .program;
+    let [
+        Item::Stmt(Stmt::Let {
+            value: Expr::Str { parts, .. },
+            ..
+        }),
+    ] = program.items.as_mut_slice()
+    else {
+        panic!("expected a text initializer");
+    };
+    parts.clear();
+    let result = check_program(&program, "empty.prpl");
+    assert!(
+        result
+            .diags
+            .iter()
+            .any(|d| d.code == "E005" && d.message == "empty text")
+    );
+}
