@@ -43,13 +43,20 @@ Both contact variants expose `verified`. Guard `city` with `if entry is Address`
 In the IDE, select **Run** to import the JSON in `sample_batch()`.
 The first row receives the default tier and keeps both contact variants.
 A second import reports `[0].window: finish must follow start`.
-Select **Test** to run six named tests, including malformed JSON and a missing field in the second row.
+Select **Test** to run seven named tests, including malformed JSON and a missing field in the second row.
+The optional account email and each email contact use the same `EmailAddress` type.
+Edit the `email` literal in `let mail` while the editor is open.
+Try `"a@b.c"` for the length message and `"broken.example"` for the format message.
+Restore `"hello@example.org"` to clear the diagnostic.
+The example accepts an ASCII address with a dotted domain. Length limits count Unicode scalar values.
+
 Change the upper seat limit from 100 to 101 and select **Test** again.
 The boundary test identifies the changed behavior.
 
 | Type | Rule exercised by the demo |
 | --- | --- |
 | `Registration` | Extends `Account`, requires a 3–24 character username and supplies a default tier. |
+| `EmailAddress` | Uses `text(6, 254, message)` and a regex predicate with its own message. |
 | `SeatCount` | Accepts 1 through 100 inclusive. |
 | `AccessWindow` | Bounds each hour and uses `check` to reject a finish time at or before the start. |
 | `ContactAddress[]` | Each list element must match the postal or email schema. |

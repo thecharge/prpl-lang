@@ -48,6 +48,22 @@ try {
           .every(marker => marker.severity !== window.monaco.MarkerSeverity.Error);
     });
   }
+  const mailLine = source.split("\n").findIndex(line => line.startsWith("let mail:")) + 1;
+  for (const [email, message] of [
+    ["a@b.c", "email must have 6 to 254 characters"],
+    ["broken.example", "use an address such as name@example.org"],
+    ["a".repeat(250) + "@b.co", "email must have 6 to 254 characters"],
+  ]) {
+    await replaceSource(source.replace('"hello@example.org"', JSON.stringify(email)));
+    await page.waitForFunction(({ mailLine, message }) => {
+      const model = window.monaco.editor.getEditors()[0].getModel();
+      return window.monaco.editor.getModelMarkers({ owner: "prpl", resource: model.uri })
+        .some(m => m.code === "E005" && m.startLineNumber === mailLine && m.message.includes(message)) &&
+        [...document.querySelectorAll("#problems li.err")].some(row => row.textContent.includes(message));
+    }, { mailLine, message });
+  }
+  await replaceSource(source);
+  await page.waitForFunction(() => !document.querySelector("#problems li.err"));
   // Ask the real Monaco provider for members while the latest edit is pending.
   await page.evaluate(() => {
     const editor = window.monaco.editor.getEditors()[0];
@@ -61,7 +77,7 @@ try {
   await page.keyboard.press("Escape");
   await replaceSource(source);
   await test();
-  await expectRun("6 passed, 0 failed");
+  await expectRun("7 passed, 0 failed");
   await edit(source.replace("type SeatCount = int(1, 100)", "type SeatCount = int(1, 101)"));
   await expectRun("Imported jose:");
   await test();
@@ -78,7 +94,22 @@ try {
   await edit(source.replaceAll("Sofia", "Varna"));
   await expectRun("Varna verified=true");
   await test();
-  await expectRun("6 passed, 0 failed");
+  await expectRun("7 passed, 0 failed");
+  // Two edits in the same event loop must publish diagnostics for both documents.
+  page.once("dialog", dialog => dialog.accept("limits.prpl"));
+  await page.click("#new-file");
+  const files = ["main.prpl", "limits.prpl"];
+  await page.evaluate(names => {
+    for (const name of names) {
+      const model = window.monaco.editor.getModels().find(m => m.uri.path.endsWith("/" + name));
+      model.setValue('type Seats = int(1, 100)\nlet count: Seats = "wrong"');
+    }
+  }, files);
+  await page.waitForFunction(names => names.every(name => {
+    const model = window.monaco.editor.getModels().find(m => m.uri.path.endsWith("/" + name));
+    return window.monaco.editor.getModelMarkers({ owner: "prpl", resource: model.uri })
+      .some(marker => marker.code === "E005" && marker.startLineNumber === 2);
+  }), files);
   console.log("Account preview ran in WASM, rejected invalid composition and narrowing edits, and recovered.");
 } finally {
   await browser.close();

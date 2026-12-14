@@ -273,3 +273,25 @@ fn member_completion_uses_the_type_at_the_cursor() {
         );
     }
 }
+
+#[test]
+fn email_field_diagnostics_preserve_the_schema_message_and_editor_range() {
+    use prpl_lsp::features::analyze_document;
+    let uri = "file:///accounts.prpl";
+    let source = include_str!("../../../examples/account_types/main.prpl");
+    for (email, message) in [
+        ("🌍", "email must have 6 to 254 characters"),
+        ("broken.example", "use an address such as name@example.org"),
+    ] {
+        let edited = source.replace("hello@example.org", email);
+        let (index, line) = edited
+            .lines()
+            .enumerate()
+            .find(|(_, l)| l.starts_with("let mail:"))
+            .unwrap();
+        let (_, diagnostics) = analyze_document(uri, &edited);
+        assert!(diagnostics.iter().any(|d| d["code"] == "E005"
+            && d["message"].as_str().unwrap().starts_with(message)
+            && d["range"] == json!({"start":{"line":index,"character":0},"end":{"line":index,"character":line.encode_utf16().count()}})));
+    }
+}

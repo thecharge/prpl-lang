@@ -1,8 +1,10 @@
 // Edit the import in sample_batch(), then use Run and Test in the IDE.
 use "std/data"
+use "std/regex"
 type Address = { city: text, verified: bool }
-type EmailAddress = { email: text, verified: bool }
-type ContactAddress = Address | EmailAddress
+type EmailAddress = text(6, 254, "email must have 6 to 254 characters") check(value => regex.is_match("^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$", value), "use an address such as name@example.org")
+type EmailContact = { email: EmailAddress, verified: bool }
+type ContactAddress = Address | EmailContact
 
 type UserAccount = { id: int }
 type Human = { name: text }
@@ -10,6 +12,7 @@ type Account = {
     ...UserAccount,
     ...Human,
     username: text,
+    email?: EmailAddress,
     addresses?: ContactAddress[],
 }
 
@@ -34,12 +37,11 @@ fn account_id(u: UserAccount): int { return u.id }
 
 fn describe(entry: ContactAddress): text {
     if entry is Address { return entry.city }
-    if entry is EmailAddress { return entry.email }
-    return "unknown"
+    return entry.email
 }
 
 let home: Address = { city: "Sofia", verified: true }
-let mail: EmailAddress = { email: "hello@example.org", verified: false }
+let mail: EmailContact = { email: "hello@example.org", verified: false }
 let contacts: ContactAddress[] = [home, mail]
 let user: Account = { id: 7, name: "Ada", username: "ada", addresses: contacts }
 let guest: Account = { id: 8, name: "Guest", username: "guest" }
@@ -109,6 +111,30 @@ test "seat limits include both endpoints and reject outside values" {
         assert(value == n, "preserve accepted seat count")
     }
     for n in [0, 101] { assert(is_err(n as SeatCount), "reject seat count") }
+}
+
+test "email length and format produce different validation messages" {
+    let shortest = "a@b.co" as EmailAddress or exit "valid lower endpoint"
+    assert(shortest == "a@b.co", "keep address")
+    let label = "a".repeat(63)
+    let end = "b".repeat(62)
+    let longest = "{label}@{label}.{label}.{end}"
+    let accepted = longest as EmailAddress or exit "valid upper endpoint"
+    assert(len(accepted) == 254, "accept the upper endpoint")
+    let over = "{longest}c" as EmailAddress
+    if over is ValidationError { assert(over.message == "email must have 6 to 254 characters", "upper limit message") }
+    assert(is_err(over), "reject 255 characters")
+    let raw = `[{"id":11,"name":"Jo","username":"jose","seats":3,"window":{"start":9,"finish":17},"email":"broken.example"}]`
+    assert(rejection(raw) == "[0].email: use an address such as name@example.org", "account email path and message")
+    let short = "a@b.c" as EmailAddress
+    if short is ValidationError { assert(short.message == "email must have 6 to 254 characters", "length message") }
+    assert(is_err(short), "reject five characters")
+    let malformed = { email: "broken.example", verified: false } as EmailContact
+    if malformed is ValidationError {
+        assert(malformed.path == "email", "field path")
+        assert(malformed.message == "use an address such as name@example.org", "format message")
+    }
+    assert(is_err(malformed), "reject missing at sign")
 }
 
 test "access windows validate both fields together" {

@@ -102,6 +102,9 @@ impl Checker<'_> {
                 line,
                 ..
             } => {
+                if let Some(annotation) = ty {
+                    self.check_literal_refinements(value, annotation);
+                }
                 let val_ty = self.check_expr(value);
                 let final_ty = ty.as_ref().map_or(val_ty, |t| self.resolve_type(t));
                 self.bind_pattern(pat, final_ty, *is_mut, *line);

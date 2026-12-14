@@ -104,10 +104,15 @@
 <p>In the IDE, select <strong>Run</strong> to import the JSON in <code>sample_batch()</code>.</p>
 <p>The first row receives the default tier and keeps both contact variants.</p>
 <p>A second import reports <code>[0].window: finish must follow start</code>.</p>
-<p>Select <strong>Test</strong> to run six named tests, including malformed JSON and a missing field in the second row.</p>
+<p>Select <strong>Test</strong> to run seven named tests, including malformed JSON and a missing field in the second row.</p>
+<p>The optional account email and each email contact use the same <code>EmailAddress</code> type.</p>
+<p>Edit the <code>email</code> literal in <code>let mail</code> while the editor is open.</p>
+<p>Try <code>&quot;a@b.c&quot;</code> for the length message and <code>&quot;broken.example&quot;</code> for the format message.</p>
+<p>Restore <code>&quot;hello@example.org&quot;</code> to clear the diagnostic.</p>
+<p>The example accepts an ASCII address with a dotted domain. Length limits count Unicode scalar values.</p>
 <p>Change the upper seat limit from 100 to 101 and select <strong>Test</strong> again.</p>
 <p>The boundary test identifies the changed behavior.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Type</th><th>Rule exercised by the demo</th></tr></thead><tbody><tr><td><code>Registration</code></td><td>Extends <code>Account</code>, requires a 3–24 character username and supplies a default tier.</td></tr><tr><td><code>SeatCount</code></td><td>Accepts 1 through 100 inclusive.</td></tr><tr><td><code>AccessWindow</code></td><td>Bounds each hour and uses <code>check</code> to reject a finish time at or before the start.</td></tr><tr><td><code>ContactAddress[]</code></td><td>Each list element must match the postal or email schema.</td></tr><tr><td><code>PrivateAccount</code></td><td>Accepts explicit null in the overridden name field.</td></tr><tr><td><code>Receipt&lt;T&gt;</code></td><td>Its accessor returns the same type as its payload.</td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Type</th><th>Rule exercised by the demo</th></tr></thead><tbody><tr><td><code>Registration</code></td><td>Extends <code>Account</code>, requires a 3–24 character username and supplies a default tier.</td></tr><tr><td><code>EmailAddress</code></td><td>Uses <code>text(6, 254, message)</code> and a regex predicate with its own message.</td></tr><tr><td><code>SeatCount</code></td><td>Accepts 1 through 100 inclusive.</td></tr><tr><td><code>AccessWindow</code></td><td>Bounds each hour and uses <code>check</code> to reject a finish time at or before the start.</td></tr><tr><td><code>ContactAddress[]</code></td><td>Each list element must match the postal or email schema.</td></tr><tr><td><code>PrivateAccount</code></td><td>Accepts explicit null in the overridden name field.</td></tr><tr><td><code>Receipt&lt;T&gt;</code></td><td>Its accessor returns the same type as its payload.</td></tr></tbody></table></div>
 <p>Run the native tests, VM coverage and two Z3 proofs locally.</p>
 <div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> test examples/account_types/main.prpl
 <span class="tok-kw">prpl</span> test <span class="tok-op">--coverage</span> examples/account_types/main.prpl

@@ -118,7 +118,12 @@ impl<'a> SoundnessCtx<'a> {
         let TypeExpr::Record(fields) = base else {
             if td.tparams.is_empty() {
                 let ty = lower_sound_ty_ctx(base, &self.enums, &self.records, &BTreeSet::new());
-                self.register_alias(td, ty);
+                if matches!(
+                    ty,
+                    SoundTy::Text | SoundTy::Bool | SoundTy::Int(..) | SoundTy::Float(_)
+                ) {
+                    self.register_alias(td, ty);
+                }
             }
             return;
         };
@@ -523,6 +528,17 @@ impl<'a> SoundnessCtx<'a> {
             return;
         };
         match (target, cur_ty) {
+            (IsTarget::Named { path, .. }, SoundTy::Union(members)) => {
+                if let [tested] = path.as_slice() {
+                    let mut remaining = members;
+                    remaining.retain(
+                        |ty| !matches!(ty, SoundTy::Record { name: Some(n), .. } if n == tested),
+                    );
+                    if let [last] = remaining.as_slice() {
+                        env.insert(name.clone(), last.clone());
+                    }
+                }
+            }
             (IsTarget::Null, SoundTy::Optional(inner)) => {
                 env.insert(name.clone(), *inner);
             }

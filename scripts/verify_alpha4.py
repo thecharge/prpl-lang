@@ -24,16 +24,25 @@ def account_validation(root):
     example = ROOT / "examples/account_types/main.prpl"
     for flags in [(), ("--coverage",)]:
         output = run(root, CLI, "test", *flags, example)
-        assert "6 passed, 0 failed" in output, output
+        assert "7 passed, 0 failed" in output, output
     bounded = root / "bounded.prpl"
     for value, valid in (("100", True), ("101", False), ('"wrong"', False)):
         bounded.write_text(f"type Seats = int(1, 100)\nlet count: Seats = {value}\n")
         output = run(root, CLI, "check", "--json", bounded, success=valid)
         if not valid:
             assert any(d["code"] == "E005" and d["line"] == 2 for d in json.loads(output)), output
+    review = root / "account"
+    review.mkdir()
+    (review / "pkg.toml").write_bytes(example.with_name("pkg.toml").read_bytes())
+    for email, expected in (("bad", "email must have 6 to 254 characters"),
+                            ("broken.example", "use an address such as name@example.org")):
+        edited = review / "main.prpl"
+        edited.write_text(example.read_text().replace('"hello@example.org"', json.dumps(email)))
+        diags = json.loads(run(root, CLI, "check", "--json", edited, success=False))
+        assert any(d["code"] == "E005" and d["message"] == expected for d in diags), diags
     proof = run(root, CLI, "prove", example)
     assert proof.count("1 obligation(s)") == 2 and "2 proved, 0 not proved" in proof, proof
-    variant = root / "weakened.prpl"
+    variant = review / "weakened.prpl"
     source = example.read_text()
     variant.write_text(source.replace("type SeatCount = int(1, 100)", "type SeatCount = int(1, 101)"))
     for flags in [(), ("--coverage",)]:

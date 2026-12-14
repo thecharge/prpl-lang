@@ -245,3 +245,40 @@ fn checker_exposes_the_receiver_of_the_requested_field_only() {
     );
     assert_eq!(field_receiver_type(&program, "test.prpl", "absent"), None);
 }
+
+#[test]
+fn declared_text_refinements_check_literal_lengths_and_patterns() {
+    let schema = r#"use "std/regex"
+type Size = text(2, 4, "length rule")
+type Code = Size check(s => regex.is_match("^[a-z]+$", s), "format rule")
+type Row = { code?: Code }
+"#;
+    for (literal, message) in [
+        ("ab", None),
+        ("abcd", None),
+        ("abcde", Some("length rule")),
+        ("a", Some("length rule")),
+        ("🌍", Some("length rule")),
+        ("🌍é", Some("format rule")),
+        ("ab1", Some("format rule")),
+    ] {
+        for binding in [
+            format!("let x: Code = \"{literal}\""),
+            format!("let rows: Row[] = [{{ code: \"{literal}\" }}]"),
+        ] {
+            let messages = errors(&format!("{schema}{binding}"));
+            assert_eq!(
+                messages,
+                message.into_iter().collect::<Vec<_>>(),
+                "{binding}"
+            );
+        }
+    }
+    assert!(errors("type Loop = Loop?\nlet value: Loop = \"ok\"").is_empty());
+}
+
+#[test]
+fn recursive_json_alias_preserves_the_packaged_jq_comparisons() {
+    let source = include_str!("../../../examples/prpl_jq/main.prpl");
+    assert_eq!(errors(source), Vec::<String>::new());
+}

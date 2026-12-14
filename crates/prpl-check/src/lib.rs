@@ -10,6 +10,7 @@ pub mod levels;
 pub mod memory;
 pub mod soundness;
 mod stmt_check;
+mod text_refinement;
 pub mod units;
 
 pub use cluster::{

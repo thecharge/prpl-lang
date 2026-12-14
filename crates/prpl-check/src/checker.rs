@@ -17,6 +17,8 @@ pub(crate) struct Binding {
 
 pub(crate) struct Checker<'a> {
     pub(crate) file: &'a str,
+    pub(crate) type_decls: BTreeMap<&'a str, &'a TypeExpr>,
+    pub(crate) imports_regex: bool,
     pub(crate) scopes: Vec<BTreeMap<String, Binding>>,
     pub(crate) current_ret: Option<Ty>,
     pub(crate) loop_depth: usize,
@@ -31,6 +33,8 @@ impl<'a> Checker<'a> {
     pub(crate) fn new(file: &'a str) -> Self {
         Self {
             file,
+            type_decls: BTreeMap::new(),
+            imports_regex: false,
             scopes: vec![BTreeMap::new()],
             current_ret: None,
             loop_depth: 0,
@@ -42,10 +46,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    pub(crate) fn collect_decls(&mut self, program: &Program) {
+    pub(crate) fn collect_decls(&mut self, program: &'a Program) {
         for item in &program.items {
             match item {
                 Item::Use { path, line } => {
+                    self.imports_regex |= path == "std/regex";
                     let mod_name = path
                         .rsplit('/')
                         .next()
@@ -95,7 +100,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn register_type(&mut self, td: &TypeDecl) {
+    fn register_type(&mut self, td: &'a TypeDecl) {
+        self.type_decls.insert(&td.name, &td.ty);
         if let TypeExpr::Record(fields) = &td.ty {
             let mut infos = Vec::new();
             for f in fields {
