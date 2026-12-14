@@ -1,4 +1,4 @@
-# PRPL v1.0.0-alpha.3 Quick Reference for LLMs and Developers
+# PRPL v1.0.0-alpha.4 Quick Reference for LLMs and Developers
 
 > PRPL by Radoslav Sandov (MIT). Strictly typed, zero-GC compiled systems language.
 
@@ -19,8 +19,8 @@
 
 ## Essential CLI Commands
 - `prpl init <dir>` — scaffold a new PRPL package.
-- `prpl run [--vm] [--otel <mode>] [--level 1|2|3] <file.prpl>` — run natively or on the Tier-0 VM.
-- `prpl build [--target T] [--mcu M] [--backend B] <file.prpl> -o <out>` — compile standalone artifacts.
+- `prpl run [--vm] [--tree-shake] [--optimize] [--otel <mode>] [--level 1|2|3] <file.prpl>` — run natively or on the Tier-0 VM.
+- `prpl build [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] <file.prpl> -o <out>` — compile standalone artifacts.
 - `prpl check [--json] <file.prpl>` — run static type, unit, memory, capability, and compliance checks.
 - `prpl fmt [--check] <file.prpl>` — format source files to canonical style.
 - `prpl spell [--check|--fix] <path>` — run offline spell check with custom dictionaries and exclusions.

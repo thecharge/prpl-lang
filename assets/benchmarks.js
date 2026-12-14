@@ -1345,7 +1345,8 @@
     const st = {
       filter: "all",
       mode: "bounce",
-      running: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+      running: false,
+      frame: null,
       simTime: 0,
       fastestLapSec: 0.55,
       lastTs: null,
@@ -1361,34 +1362,40 @@
       st.lanes = list.map(() => ({ prevRuns: 0, pulses: [], trail: [] }));
       st.simTime = 0;
       st.lastTs = null;
+      resize();
     }
 
     function resize() {
-      const rect = canvas.parentElement.getBoundingClientRect();
+      const panel = canvas.parentElement;
+      const rowHeight = panel.clientWidth < 245 ? 76 : panel.clientWidth < 540 ? 58 : 36;
+      panel.style.height = (rowHeight * st.items.length + 18) + "px";
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      canvas.width = Math.max(1, Math.floor(panel.clientWidth * dpr));
+      canvas.height = Math.max(1, Math.floor(panel.clientHeight * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      st.lanes.forEach(lane => { lane.trail = []; });
+      draw(0);
     }
 
     const playBtn = document.getElementById("lev-play");
     const restartBtn = document.getElementById("lev-restart");
     const modeBtn = document.getElementById("lev-mode");
-    if (playBtn) {
-      playBtn.textContent = st.running ? "Pause" : "Play";
-      playBtn.addEventListener("click", () => {
-        st.running = !st.running;
-        st.lastTs = null;
-        playBtn.textContent = st.running ? "Pause" : "Play";
-      });
+    function setRunning(running) {
+      cancelAnimationFrame(st.frame);
+      st.running = running;
+      st.lastTs = null;
+      if (playBtn) playBtn.textContent = running ? "Pause" : "Play";
+      st.frame = running ? requestAnimationFrame(tick) : null;
     }
-    if (restartBtn) {
-      restartBtn.addEventListener("click", () => {
-        applyFilter();
-        st.running = true;
-        if (playBtn) playBtn.textContent = "Pause";
-      });
-    }
+
+    playBtn?.addEventListener("click", () => setRunning(!st.running));
+    restartBtn?.addEventListener("click", () => {
+      applyFilter();
+      setRunning(true);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) setRunning(false);
+    });
     if (modeBtn) {
       modeBtn.addEventListener("click", () => {
         st.mode = st.mode === "bounce" ? "lap" : "bounce";
@@ -1416,18 +1423,20 @@
       if (W <= 0 || H <= 0 || !st.items.length) return;
       ctx.clearRect(0, 0, W, H);
       const compact = W < 700;
-      const padX = 10;
+      const stacked = W < 540;
+      const narrow = W < 245;
+      const padX = narrow ? 4 : 10;
       const padY = 8;
       const labelW = compact ? 136 : 220;
       const statW = compact ? 178 : 196;
-      const trackX = padX + labelW + 8;
-      const trackW = Math.max(80, W - trackX - statW - padX - 8);
+      const trackX = stacked ? padX : padX + labelW + 8;
+      const trackW = W - trackX - padX - (stacked ? 0 : statW + 8);
       const rowH = (H - padY * 2) / st.items.length;
       const ballR = Math.max(4.5, Math.min(8.5, rowH * 0.25));
       const fastestMs = st.items[0].min_ms;
       const normT = st.simTime / st.fastestLapSec;
 
-      for (let g = 0; g <= 4; g++) {
+      for (let g = 0; !stacked && g <= 4; g++) {
         const gx = trackX + (trackW * g) / 4;
         ctx.strokeStyle = g === 0 || g === 4 ? "rgba(248,187,92,0.26)" : "rgba(255,255,255,0.05)";
         ctx.lineWidth = g === 0 || g === 4 ? 1.5 : 1;
@@ -1439,7 +1448,8 @@
 
       st.items.forEach((item, idx) => {
         const yTop = padY + idx * rowH;
-        const yMid = yTop + rowH / 2;
+        const yMid = yTop + (stacked ? rowH - 16 : rowH / 2);
+        const labelY = stacked ? yTop + 15 : yMid;
         const isPrpl = item.category === "prpl";
         const ls = st.lanes[idx];
 
@@ -1510,30 +1520,32 @@
         // Labels (clipped cleanly inside labelW)
         ctx.save();
         ctx.beginPath();
-        ctx.rect(padX, yTop, labelW + 2, rowH);
+        ctx.rect(padX, yTop, narrow ? W - padX * 2 : labelW + 2, rowH);
         ctx.clip();
         ctx.textBaseline = "middle";
         ctx.textAlign = "left";
         ctx.font = `700 10.5px ${MONO}`;
         ctx.fillStyle = isPrpl ? "#f8bb5c" : "#8e96a0";
-        ctx.fillText(`#${String(idx + 1).padStart(2, "0")}`, padX + 6, yMid);
+        if (!narrow) ctx.fillText(`#${String(idx + 1).padStart(2, "0")}`, padX + 6, labelY);
         ctx.font = `${isPrpl ? 700 : 500} 11px ${MONO}`;
         ctx.fillStyle = isPrpl ? "#f3f5f6" : "#cfd6dd";
-        ctx.fillText(compact ? item.short_label : item.label, padX + 30, yMid);
+        ctx.fillText(compact ? item.short_label : item.label, padX + (narrow ? 2 : 30),
+          labelY, narrow ? W - 2 * padX - 4 : labelW - 30);
         ctx.restore();
 
-        // Right metrics
-        const statStart = trackX + trackW + 10;
+        // On mobile, keep both statistics inside the lane above its track.
+        const statStart = stacked ? W - padX - 6 : trackX + trackW + 10;
         const runText = runs >= 1 ? `${runs}×` : `${(rawLaps * 100).toFixed(rawLaps < 0.01 ? 2 : 1)}%`;
         ctx.textBaseline = "middle";
-        ctx.textAlign = "left";
+        ctx.textAlign = stacked ? "right" : "left";
         ctx.font = `700 10.5px ${MONO}`;
         ctx.fillStyle = runs >= 1 ? item.color : "#8e96a0";
-        ctx.fillText(runText, statStart, yMid);
+        ctx.fillText(runText, statStart, stacked ? yMid - 15 : yMid);
 
         ctx.textAlign = "right";
         ctx.fillStyle = isPrpl ? "#f8bb5c" : "#f3f5f6";
-        ctx.fillText(`${fmtMs(item.min_ms)} · ${item.max_rss_mb.toFixed(1)}M`, W - padX - 6, yMid);
+        ctx.fillText(`${fmtMs(item.min_ms)} · ${item.max_rss_mb.toFixed(1)}M`, W - padX - 6,
+          narrow ? labelY + 15 : labelY, stacked ? W - 2 * padX - (narrow ? 8 : 140) : statW);
       });
 
       if (clockEl) clockEl.textContent = `${st.simTime.toFixed(2)} s`;
@@ -1543,16 +1555,13 @@
       if (st.lastTs == null) st.lastTs = ts;
       const rawDt = Math.min(0.05, Math.max(0, (ts - st.lastTs) / 1000));
       st.lastTs = ts;
-      const dt = st.running ? rawDt : 0;
-      st.simTime += dt;
-      draw(dt);
-      requestAnimationFrame(tick);
+      st.simTime += rawDt;
+      draw(rawDt);
+      st.frame = requestAnimationFrame(tick);
     }
 
     applyFilter();
-    resize();
-    window.addEventListener("resize", resize);
-    requestAnimationFrame(tick);
+    new ResizeObserver(resize).observe(canvas.parentElement);
   }
 
   async function init() {

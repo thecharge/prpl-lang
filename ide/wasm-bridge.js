@@ -14,7 +14,7 @@ import init, {
   prpl_mutate,
   prpl_profile,
   prpl_prove,
-  prpl_run_vm,
+  prpl_run_vm_with_flags,
   prpl_sec,
   prpl_shake,
   prpl_test_vm,
@@ -43,19 +43,20 @@ export function runPrplVm(
     args = [],
     failStage = "",
     trace = false,
+    treeShake = false,
   } = {},
 ) {
   const t0 = performance.now();
   try {
     const res = JSON.parse(
-      prpl_run_vm(
+      prpl_run_vm_with_flags(
         source,
         fileName,
         Number(level),
         JSON.stringify(files),
         JSON.stringify(args),
         failStage,
-        Boolean(trace),
+        Number(Boolean(trace)) | (Number(Boolean(treeShake)) << 1),
       ),
     );
     res.elapsedMs = Number((performance.now() - t0).toFixed(2));
@@ -79,11 +80,11 @@ export function runPrplVm(
 
 export async function runPrplWasmJit(
   source,
-  { fileName = "main.prpl", level = 2, files = {} } = {},
+  { fileName = "main.prpl", level = 2, files = {}, treeShake = false, optimize = false } = {},
 ) {
   const tCompile0 = performance.now();
   const compiled = JSON.parse(
-    prpl_compile_wasm_lite(source, fileName, Number(level), JSON.stringify(files)),
+    prpl_compile_wasm_lite(source, fileName, Number(level), JSON.stringify(files), treeShake, optimize),
   );
   const compileMs = Number((performance.now() - tCompile0).toFixed(2));
   if (!compiled.ok) {
