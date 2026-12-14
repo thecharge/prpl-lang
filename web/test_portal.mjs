@@ -20,6 +20,11 @@ try {
         if (file === "benchmarks.html") {
           await page.waitForSelector("#ping-bars i");
           await page.waitForFunction(() => document.querySelector("#lev-play").textContent === "Play");
+          assert.equal(await page.textContent("#ping-race-play"), "Play");
+          assert.equal(await page.inputValue("#ping-time"), "0");
+          const overflow = await page.locator("#ping-race, #ping-race *").evaluateAll(nodes =>
+            nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.id || node.className));
+          assert.deepEqual(overflow, [], "Race overflow " + width + " at " + zoom + "×");
           assert.equal(await page.locator("svg animate").count(), 0);
         }
         if (await page.locator(".mermaid").count()) {

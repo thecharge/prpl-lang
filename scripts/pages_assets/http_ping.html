@@ -1,9 +1,40 @@
 <section id="http-ping" aria-labelledby="ping-title">
   <h2 id="ping-title">HTTP ping → pong</h2>
-  <p>Two threads serve <code>GET /ping</code> on Linux loopback. Four connections send 32 requests at a time.
-    The client checks every byte of each reply.</p>
   <p id="ping-status" role="status">Loading the measurements…</p>
   <div id="ping-data" hidden>
+    <div class="bench-panel" id="ping-race" role="group" aria-labelledby="ping-race-title">
+      <div class="ping-compare">
+        <h3 id="ping-race-title">Throughput race · PRPL vs. Go</h3>
+        <div class="timeline-controls" role="group" aria-label="Requests per batch">
+          <button type="button" data-depth="1">Keep-alive ×1</button>
+          <button type="button" data-depth="32">Pipeline ×32</button>
+        </div>
+      </div>
+      <p class="kpi-sub">Uncapped · 10 paired trials · Median replies per second</p>
+      <div class="timeline-controls" id="ping-controls">
+        <button id="ping-race-play" type="button">Play</button>
+        <button id="ping-reset" type="button">Reset</button>
+        <input id="ping-time" aria-label="Race time in seconds" type="range" min="0" max="12" step="0.01" value="0">
+        <span id="ping-clock" aria-hidden="true"></span>
+      </div>
+      <div id="ping-results">
+        <div class="ping-lane">
+          <b>PRPL fixed</b><span></span><small></small>
+          <div class="ping-track" aria-hidden="true"><i></i></div>
+        </div>
+        <div class="ping-lane">
+          <b>Go net/http</b><span></span><small></small>
+          <div class="ping-track" aria-hidden="true"><i></i></div>
+        </div>
+      </div>
+      <p id="ping-ratio" aria-live="polite"></p>
+      <p class="kpi-sub" id="ping-note"></p>
+    </div>
+    <p>Each crossing represents the same number of replies. Ball speeds reflect the median rates from separate trials.</p>
+    <p>PRPL and Go serve <code>GET /ping</code> on Linux loopback. The client checks every byte of each reply.
+      PRPL uses a fixed C11 handler. Go uses a general net/http handler.</p>
+    <h3>PRPL · 30-second memory-capped run</h3>
+    <p>Two threads serve four connections with batches of 32 requests.</p>
     <div class="bench-kpis">
       <div class="kpi-card kpi-focus"><div class="kpi-label">Replies / second</div><div class="kpi-value" id="ping-avg"></div><div class="kpi-sub">30-second average</div></div>
       <div class="kpi-card kpi-growth"><div class="kpi-label">Container peak</div><div class="kpi-value" id="ping-peak"></div><div class="kpi-sub">999,424 B cap · swap off</div></div>
@@ -16,36 +47,12 @@
       </div>
       <div class="ping-axis" aria-hidden="true"><span>1 s</span><span>10 s</span><span>20 s</span><span>30 s</span></div>
       <div class="timeline-controls">
-        <button id="ping-play" type="button">Replay</button>
-        <input id="ping-seek" aria-label="Replay second" type="range" min="1" max="30" value="30">
+        <button id="ping-play" type="button">Play</button>
+        <input id="ping-seek" aria-label="Replay second" type="range" min="1" max="30" value="1">
         <output for="ping-seek" id="ping-readout"></output>
       </div>
       <p class="kpi-sub" id="ping-floor"></p>
     </div>
-    <div class="bench-panel">
-      <div class="ping-compare">
-        <h3>Uncapped · 10 paired trials</h3>
-        <div class="timeline-controls" role="group" aria-label="Requests per batch">
-          <button type="button" data-depth="1">Keep-alive ×1</button>
-          <button type="button" data-depth="32">Pipeline ×32</button>
-        </div>
-      </div>
-      <div id="ping-results" aria-live="polite"></div>
-      <p class="kpi-sub" id="ping-note"></p>
-    </div>
-    <p>PRPL prepares one reply for a fixed C11 handler. Go uses a general net/http handler.
-      The two servers share the same successful exchange. Depth one waits for each response.</p>
-    <!-- films -->
-    <div class="bench-panel" id="ping-film">
-      <h3>Watch the 30-second run at double speed</h3>
-      <video controls playsinline muted preload="none" width="1280" height="720" poster="benchmarks/http-ping.png"
-        src="benchmarks/http-ping.mp4" aria-label="HTTP benchmark replay" aria-describedby="ping-description"></video>
-      <p id="ping-description">This silent replay shows the measured intervals above. Gold marks the selected second.
-        The comparison switches from single requests to batches of 32 after ten intervals.</p>
-      <a href="benchmarks/http-ping.mp4" download>Download widescreen MP4</a> ·
-      <a href="benchmarks/http-ping-vertical.mp4" download>Download portrait MP4</a>
-    </div>
-    <!-- /films -->
     <h3>Try a typed route</h3>
     <pre><code>type Route&lt;T&gt; = { path: text, payload: T }
 fn payload&lt;T&gt;(route: Route&lt;T&gt;): T { return route.payload }

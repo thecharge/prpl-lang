@@ -377,7 +377,7 @@
 
 ---
 
-## Phase 6 — Portal Mobile/Accessibility, Chapter 5 Repair & 9-Step Flagship Journey (6 tasks)
+## Phase 6 — Portal Mobile/Accessibility, Chapter 5 Repair & 9-Step Flagship Journey (7 tasks)
 
 - [ ] 6.1 **Fix Chapter 5 CSV lesson (`@e2e` + fixture) and Playwright-test all 11 chapter IDE links** (*Gap 07*; `B14b`, `B14c`)
   - **Problem:** `docs/books_doc_test.prpl` Chapter 5 drops `@e2e` in rendered HTML so Browser IDE rejects `read("data/people.csv")` with `E043`; `web/e2e_playwright.mjs#L328` clicks only 1 of 11 chapter buttons.
@@ -410,6 +410,12 @@
   - **Fix.** Share the portal cards, controls and stylesheet. Link the typed source and browser IDE to the same report.
   - **Verify.** Check report hashes and negative controls, site links and drift. Run `web/test_http_ping.mjs` and `web/test_portal.mjs` for playback, keyboard controls, responsive layout, IDE diagnostics and recovery.
   - **Evidence.** The final review build passed both video decodes, keyboard replay, generic type errors and recovery at three widths. All 45 pages passed at 100% and simulated 200% zoom. Site drift and broken links were zero. The full local deep gate passed with 337 tests. Public alpha.3 packaging and deployment remain pending review.
+
+- [x] 6.7 **Replace the website video with a paused HTTP race**
+  - **Problem.** The player sat below the first screen. The Levenshtein race started automatically and clipped narrow lanes.
+  - **Fix.** This supersedes video publication in 6.6. Serve the report and animate measured median rates on demand. Keep social recordings local. Stack narrow Levenshtein lanes and start both races paused.
+  - **Verify.** Run `node web/test_http_ping.mjs`, `node web/test_portal.mjs` and `node web/e2e_playwright.mjs`. Check local recordings separately from the website.
+  - **Evidence.** Chrome showed Play on the first 320 × 568 screen. Both batch sizes passed position, crossing, keyboard and replay checks. Local portrait and landscape recordings decoded. Neither recording appears in the generated site.
 
 ---
 
@@ -484,5 +490,5 @@
 
 - [ ] 8.4 **Bump to `1.0.0-beta.1`, regenerate E2E docs/site/WASM/videos with packaged binary, and cut release** (*Gap 18*, *Gap 21*, *Gap 32*; `B14a`–`B14c`, `B17c`, `B23a`)
   - **Problem:** Release docs, site, WASM bundle, demos, and provenance must all originate from the exact `1.0.0-beta.1` candidate binary.
-  - **Fix:** Bump workspace, CLI, `std/meta`, `man/prpl.1`, and portal version to `1.0.0-beta.1`; regenerate all E2E docs (`doc_gen_e2e`, `prpl doc --readme`, `prpl doc docs/books_doc_test.prpl`) with the packaged release binary; rebuild Browser WASM + `site/`; re-record demo videos; verify `verify_release.sh` and `publish_pages.sh --dry-run`.
+  - **Fix:** Bump workspace, CLI, `std/meta`, `man/prpl.1`, and portal version to `1.0.0-beta.1`; regenerate all E2E docs (`doc_gen_e2e`, `prpl doc --readme`, `prpl doc docs/books_doc_test.prpl`) with the packaged release binary; rebuild Browser WASM + `site/`; re-record demo videos for local social use only; verify `verify_release.sh` and `publish_pages.sh --dry-run`.
   - **Verify:** Zero broken links, STE `<= 20` words/sentence, valid Mermaid diagrams, Playwright `320/390/1440 px` + 11-chapter IDE green, all archive + `wasm-bundle.tar.gz` SLSA provenance digests match, and `verify_release.sh` + `publish_pages.sh --dry-run` exit `0`.

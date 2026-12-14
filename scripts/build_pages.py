@@ -1711,7 +1711,7 @@ PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream /tmp/cluster_demo</code>
       <h3>Interactive PEZ-Style Bouncing-Balls Race (True Proportional Speed)</h3>
       <p id="lev-meta-line">Loading verified results from <code>benchmarks/levenshtein_report.json</code>...</p>
       <div class="timeline-controls" id="lev-controls" style="margin-bottom:10px;flex-wrap:wrap;">
-        <button id="lev-play" type="button">Pause</button>
+        <button id="lev-play" type="button">Play</button>
         <button id="lev-restart" type="button">Restart</button>
         <button id="lev-mode" type="button">Mode: Bounce</button>
         <button class="lev-filter active" data-lev-filter="all" type="button">All 14</button>
@@ -1971,14 +1971,12 @@ def build_site(out_dir: Path) -> None:
     (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
     ping = ROOT / "benchmarks/http_ping"
     hashes = json.loads((ping / "media/media.json").read_text(encoding="utf-8"))
-    for name in ("http-ping.mp4", "http-ping-vertical.mp4", "http-ping.png", "report.json"):
-        media = ping / name if name == "report.json" else ping / "media" / name
-        if media.resolve() != media or not media.is_file():
-            raise ValueError(f"Missing HTTP replay asset {name}")
-        if hashlib.sha256(media.read_bytes()).hexdigest() != hashes[name]:
-            raise ValueError(f"Stale HTTP replay asset {name}. Run node web/record_http.mjs")
-        dest = "http_ping.json" if name == "report.json" else name
-        shutil.copy2(media, out_dir / "benchmarks" / dest)
+    report = ping / "report.json"
+    if report.resolve() != report or not report.is_file():
+        raise ValueError("Missing HTTP benchmark report")
+    if hashlib.sha256(report.read_bytes()).hexdigest() != hashes[report.name]:
+        raise ValueError("Stale HTTP report hash. See benchmarks/http_ping/REVIEW.md")
+    shutil.copy2(report, out_dir / "benchmarks/http_ping.json")
     bench_report_src = ROOT / "benchmarks" / "jq_1gb" / "results" / "benchmark_report.json"
     if bench_report_src.is_file():
         (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)

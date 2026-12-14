@@ -206,7 +206,7 @@ Radoslav Sandov created PRPL (https://sndv.xyz) under the MIT license.
 - Update functions that promise any caller-selected type but return a fixed type. The bundled jq example shows the migration.
 - Private package imports now fail before native and VM execution. Declared accessors take precedence over builtins in both engines.
 - The HTTP ping example adds an offline IDE preview and a two-thread Linux loopback server.
-- The [Performance lab](https://prpl.sndv.xyz/benchmarks.html#http-ping) includes an interactive replay, video and comparison with Go.
+- The [Performance lab](https://prpl.sndv.xyz/benchmarks.html#http-ping) includes a PRPL versus Go race and an interactive HTTP replay.
 - The fixed handler accepts a limited set of bodyless HTTP requests. Use it for local experiments only.
 - Throughput depends on pipelining, host load and the memory cap. The measurements cover the server container alone.
 

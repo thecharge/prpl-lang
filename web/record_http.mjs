@@ -8,7 +8,8 @@ import {pathToFileURL} from "node:url";
 import {preview, SITE_DIR} from "./preview_server.mjs";
 
 const root = path.dirname(SITE_DIR);
-const out = path.join(root, "dist/alpha3-review");
+const posterOnly = process.argv.includes("--poster");
+const out = path.join(root, "dist/alpha3-review", posterOnly ? "posters" : "");
 fs.mkdirSync(out, {recursive:true});
 execFileSync("python3", ["-B", "benchmarks/http_ping/verify_report.py"], {cwd:root});
 const read = file => fs.readFileSync(path.join(root, file),"utf8");
@@ -16,7 +17,7 @@ const asset = ext => read("scripts/pages_assets/http_ping." + ext);
 const report = read("benchmarks/http_ping/report.json");
 const css = execFileSync("python3", ["-B", "-c", "from build_pages import SITE_CSS; print(SITE_CSS)"],
   {cwd:path.join(root, "scripts"), encoding:"utf8"});
-const card = asset("html").replace(/<!-- films -->[\s\S]*?<!-- \/films -->/, "").replace('<a href="ide/index.html#example=http_ping">Try the route in the IDE</a>','<a href="main.prpl" download>Save the IDE example</a>')
+const card = asset("html").replace('<a href="ide/index.html#example=http_ping">Try the route in the IDE</a>','<a href="main.prpl" download>Save the IDE example</a>')
   .replace("benchmarks/http_ping.json", "report.json").replace(' · <a href="examples/http_ping/main.prpl">PRPL source</a>',"");
 const replay = asset("js").replace('fetch("benchmarks/http_ping.json")',
   'new Response(document.getElementById("receipt").textContent)');
@@ -54,7 +55,11 @@ try {
     #ping-data h3, #ping-data .timeline-controls {margin:0}
     .ping-plot {height:133px;margin-top:8px}
     #ping-readout, #ping-results {font-size:17px}
-    #ping-results div {margin:6px 0}
+    #ping-controls, #ping-ratio, .ping-lane small, .ping-track i, .ping-track::before {display:none}
+    #ping-results {margin:6px 0;padding:0;background:none}
+    #ping-results .ping-lane {display:grid;grid-template-columns:12ch 1fr 14ch;align-items:center;padding:0;margin:6px 0;border:none}
+    .ping-lane span {text-align:right}
+    .ping-track {grid-area:1 / 2;height:.75rem;background:var(--team);width:var(--rate);margin:0;border:none}
     @media (orientation:portrait) {
       body {font-size:21px;padding:0 28px}
       #http-ping {margin:36px auto}
@@ -68,7 +73,7 @@ try {
       .ping-plot {height:307px;margin-top:24px}
       #ping-readout {margin-top:16px}
       #ping-readout, #ping-results {font-size:20px}
-      #ping-results div {margin:17px 0}
+      #ping-results .ping-lane {margin:17px 0}
       #http-ping button {font-size:16px}
       #ping-data .kpi-sub {margin-top:10px}
     }
@@ -83,8 +88,13 @@ try {
   for (const [name,width,height] of [["http-ping",1280,720], ["http-ping-vertical",720,1280]]) {
     await page.setViewportSize({width,height});
     await frame(30);
+    const fits = await page.evaluate(() => {
+      const section = document.querySelector("#http-ping");
+      return section.scrollWidth <= section.clientWidth && section.getBoundingClientRect().bottom <= innerHeight;
+    });
+    if (!fits) throw new Error("Recording exceeds the " + width + "×" + height + " frame");
     await page.screenshot({path:path.join(out,name+".png")});
-    if (!process.argv.includes("--poster")) {
+    if (!posterOnly) {
       const encoder = spawn(process.env.FFMPEG || "ffmpeg", [
         "-v","error","-f","image2pipe","-framerate","12","-vcodec","png","-i","pipe:0",
         "-c:v","libx264","-crf","16","-pix_fmt","yuv420p","-movflags","+faststart",
@@ -102,7 +112,7 @@ try {
       if ((await closed)[0] !== 0) throw new Error("encoding failed");
     }
   }
-  if (!process.argv.includes("--poster")) {
+  if (!posterOnly) {
     const files = ["report.json", "http-ping.png", "http-ping.mp4", "http-ping-vertical.mp4"];
     const hashes = Object.fromEntries(files.map(name => [
       name, createHash("sha256").update(fs.readFileSync(path.join(out,name))).digest("hex")

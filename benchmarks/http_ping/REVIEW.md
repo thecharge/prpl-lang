@@ -138,15 +138,20 @@ These proofs exclude arbitrary HTTP parsing, OS scheduling, transport security a
 ## Review the portal
 
 Use the web dependencies and a local Chrome installation.
-The recorder also needs FFmpeg with libx264.
-Set `FFMPEG` to its path when needed.
-The recorder creates an offline replay, posters and silent landscape and portrait videos under `dist/alpha3-review`.
+The HTTP and Levenshtein races start paused.
+Select one request or a batch of 32, then press Play.
+Drag the slider to pause and inspect the crossings.
+Changing the batch resets the race.
+The animation scales both median rates equally.
+Its 12 seconds illustrate relative throughput across separate trials.
+The capped replay below uses 30 measured intervals from a different run.
+
+The site ships the HTTP report without posters or video.
+The browser test checks the existing recording fixtures in `benchmarks/http_ping/media` separately.
 The IDE needs a local web server.
 
 ```sh
 python3 -B benchmarks/http_ping/verify_report.py
-node web/record_http.mjs
-cp dist/alpha3-review/{media.json,http-ping.png,http-ping.mp4,http-ping-vertical.mp4} benchmarks/http_ping/media/
 python3 scripts/build_pages.py --check-links
 python3 scripts/build_pages.py --check-drift
 node web/test_portal.mjs
@@ -155,6 +160,14 @@ node web/e2e_playwright.mjs
 python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 # Open http://127.0.0.1:8080/benchmarks.html#http-ping
 ```
+
+### Local social recordings
+
+Run `node web/record_http.mjs --poster` to preview both frames and the offline race under `dist/alpha3-review/posters`.
+For video, run `node web/record_http.mjs` with FFmpeg and libx264.
+Set `FFMPEG` to the executable path when needed.
+Keep both recordings under `dist/alpha3-review` for later social use.
+When replacing the benchmark report, verify its hash and update the review manifest alongside the matching local fixtures.
 
 ## Local review results
 
