@@ -57,6 +57,8 @@ Measure at least 85 percent line coverage and 80 percent branch coverage in each
 Only the coverage build enables experimental Rust branch counters for syntax, checking and PIR.
 Push checks mutate Rust changes since the common ancestor with `origin/main`.
 Release checks mutate the full increment since the previous tag, even after a source push.
+Use a fresh Cargo build directory for each mutation campaign.
+Integration tests must link the changed library, even after coverage or another checkout used the shared cache.
 Keep mutation reports under `target/delivery/` so they survive cleanup without polluting the source tree.
 Run both browser layouts and IDE recovery tests before delivery.
 Verify releases from a clean checkout and confirm the same revision after all checks.

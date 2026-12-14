@@ -2,8 +2,10 @@
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,6 +19,35 @@ from verify_compatibility import check_original, compare_samples, measure
 
 
 class DeliveryTests(unittest.TestCase):
+    def test_rust_mutations_rebuild_the_library_used_by_integration_tests(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            (root / "tests").mkdir()
+            (root / "Cargo.toml").write_text(
+                '[package]\nname = "mutation_probe"\nversion = "0.1.0"\nedition = "2021"\n'
+            )
+            source = "pub fn flag() -> bool { true }\n"
+            (root / "src/lib.rs").write_text(source)
+            (root / "tests/flag.rs").write_text(
+                '#[test] fn flag() { assert!(mutation_probe::flag()); '
+                'assert!(std::env::var_os("PRPL_BIN").is_none()); }\n'
+            )
+            (root / "changes.diff").write_text(
+                "--- /dev/null\n+++ b/src/lib.rs\n@@ -0,0 +1 @@\n+" + source
+            )
+            shared = root / "shared"
+            shared.write_text("Shared Cargo artifacts must stay untouched.")
+            env = dict(os.environ, PRPL_BIN="archive", CARGO_TARGET_DIR=str(shared))
+            result = subprocess.run(
+                ["bash", ROOT / "scripts/verify_rust_mutations.sh", root, root / "reports"],
+                cwd=root, env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            caught = (root / "reports/mutants.out/caught.txt").read_text()
+            self.assertIn("replace flag", caught)
+            self.assertEqual((root / "src/lib.rs").read_text(), source)
+
     def test_original_examples_and_diagnostic_contract(self):
         broken = subprocess.CompletedProcess([], 3, "[]", "")
         with self.assertRaises(ValueError):

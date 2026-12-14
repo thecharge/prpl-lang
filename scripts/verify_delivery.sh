@@ -60,7 +60,5 @@ git clang-format --diff "$base" HEAD -- crates/prpl-backend-c11/c_src/
 git diff --no-renames --no-ext-diff "$base" HEAD -- crates > "$work/changes.diff"
 if grep -E '^\+\+\+ b/crates/.*/src/.*\.rs$' "$work/changes.diff" >/dev/null; then
     command -v cargo-mutants >/dev/null
-    # CLI regression tests must exercise the mutated code, never the archive.
-    env -u PRPL_BIN cargo mutants --in-diff "$work/changes.diff" --in-place \
-        --output "$ROOT/target/delivery/${work##*/}-rust"
+    bash scripts/verify_rust_mutations.sh "$work" "$ROOT/target/delivery/${work##*/}-rust"
 fi
