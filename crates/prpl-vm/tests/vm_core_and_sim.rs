@@ -271,3 +271,29 @@ fn fixed_server_in_the_vm_is_a_recoverable_native_only_error() {
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "42\n");
 }
+
+#[test]
+fn document_validation_distinguishes_empty_missing_null_and_union_members() {
+    let src = r#"
+type Home = { city: text }
+type Mail = { email: text }
+type Contact = Home | Mail
+type Row = { label: text, count?: int, removed: null }
+let contact = { email: "hello" } as Contact or exit "expected mail"
+print(contact.email)
+let bad = { unrelated: 5 } as Contact
+if bad is ValidationError { print(bad.message) }
+let row = { label: "", count: "42", removed: null } as Row or exit "expected row"
+print("/{row.label}/{row.count}")
+let absent = { label: "ok", removed: null } as Row or exit "optional count"
+print(absent.count)
+let wrong = { label: "ok", removed: 3 } as Row
+if wrong is ValidationError { print(wrong.path) }
+"#;
+    let out = run_src(src);
+    assert_eq!(out.exit_code, 0, "{}", out.stderr);
+    assert_eq!(
+        out.stdout,
+        "hello\nno matching union member\n//42\nnull\nremoved\n"
+    );
+}

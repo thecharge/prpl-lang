@@ -309,3 +309,94 @@ fn cli_build_gpu_backend_and_reject_unknown_backend() {
         String::from_utf8_lossy(&bad_res.stderr)
     );
 }
+
+#[test]
+fn run_forwards_arguments_without_interpreting_flags_after_the_delimiter() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = dir.path().join("arguments.prpl");
+    std::fs::write(
+        &program,
+        "fn main(args: text[]): int {\nfor arg in args { print(\"[{arg}]\") }\nreturn 0\n}",
+    )
+    .unwrap();
+    for mode in ["--optimize", "--vm"] {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_prpl"))
+            .args(["run", mode])
+            .arg(&program)
+            .args([
+                "legacy",
+                "--level",
+                "2",
+                "--tree-shake",
+                "--",
+                "--vm",
+                "--level",
+                "invalid",
+                "",
+                "--",
+                "--optimize",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "[legacy]\n[--vm]\n[--level]\n[invalid]\n[]\n[--]\n[--optimize]\n"
+        );
+    }
+    let early_delimiter = std::process::Command::new(env!("CARGO_BIN_EXE_prpl"))
+        .args(["run", "--vm", "--"])
+        .arg(&program)
+        .args(["--optimize", ""])
+        .output()
+        .unwrap();
+    assert!(early_delimiter.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&early_delimiter.stdout),
+        "[--optimize]\n[]\n"
+    );
+    let incompatible = std::process::Command::new(env!("CARGO_BIN_EXE_prpl"))
+        .args(["run", "--vm", "--optimize"])
+        .arg(&program)
+        .output()
+        .unwrap();
+    assert_eq!(incompatible.status.code(), Some(3));
+    assert!(
+        String::from_utf8_lossy(&incompatible.stderr)
+            .contains("--optimize requires a compiled backend")
+    );
+}
+
+#[test]
+fn vm_sandbox_setting_controls_visibility_of_a_test_environment_variable() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = dir.path().join("environment.prpl");
+    std::fs::write(
+        &program,
+        "let label = env(\"PRPL_TEST_RUN_LABEL\") or \"private\"\nprint(label)",
+    )
+    .unwrap();
+    for (setting, expected) in [(Some("1"), "private"), (Some("0"), "demo"), (None, "demo")] {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_prpl"));
+        command
+            .args(["run", "--vm"])
+            .arg(&program)
+            .args(["--", "--sandbox"])
+            .env("PRPL_TEST_RUN_LABEL", "demo")
+            .env_remove("PRPL_VM_SANDBOX");
+        if let Some(value) = setting {
+            command.env("PRPL_VM_SANDBOX", value);
+        }
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim_end(), expected);
+    }
+}

@@ -142,3 +142,9 @@ Track the candidate and operational limits in `benchmarks/http_ping/REVIEW.md`.
 - **Cross-compiling vendored Z3 (`z3-sys`) for macOS/Windows/ARM64** → Mitigation: Isolate Z3 cross-toolchain flags in `scripts/cross_build.sh`, smoke-test `linux-aarch64` under `qemu-aarch64-static`, and document/run host-native macOS builds where Apple SDK headers are required.
 - **Hardware-in-the-loop (MCU/GPU) and human learner studies require physical hardware/participants** → Mitigation: Split offline build/symbol/SPIR-V/oracle gates from explicit physical `--hil` and study receipts, and never treat an unmeasured or blocked lab run as passed (`review/acceptance-suite.md#L195-L198`).
 - **Mutation and coverage gate regressions when touching compiler core** → Mitigation: Run targeted crate tests + `cargo mutants --in-diff` per phase and enforce `>= 85%` line / `>= 80%` branch coverage on frontend/checker/PIR plus `>= 80%` critical Rust & Mull mutation floors (`100%` on HTTP/HTTPS service examples).
+
+### Alpha.4 memory reuse spike
+
+A reusable block would belong to a runtime memory boundary. Borrowers acquire a lease for a capacity and alignment. The runtime can return the storage to the pool after the last lease ends. A generation counter would reject stale leases after reuse. Clearing on acquisition would prevent observations of the previous contents. Reserved pool capacity must count toward the enclosing memory budget even between leases.
+
+Compare same-size reuse, mixed sizes, fragmentation, and repeated exhaustion against each existing allocator. Measure peak resident bytes, reserved and live bytes, allocation latency, and retained capacity after recovery. Test escaped references and isolated workers before deciding whether a block can cross a worker boundary. Alpha.4 keeps the allocator API stable while this design is evaluated.

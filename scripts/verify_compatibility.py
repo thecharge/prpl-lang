@@ -1,5 +1,6 @@
 """Compare the shipped Linux tools with the preceding pinned public release."""
 
+import argparse
 import hashlib
 import io
 import json
@@ -8,17 +9,16 @@ import shutil
 import tomllib
 import statistics
 import subprocess
-import sys
 import tarfile
 import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "v1.0.0-alpha.2"
-BASE_COMMIT = "6813bb63f785cf812735635a737636aef79e7bc1"
+BASE = "v1.0.0-alpha.3"
+BASE_COMMIT = "45c5b7c975645dfa77f2193cd72e284662be6f92"
 ARCHIVE = f"prpl-{BASE}-linux-x86_64.tar.gz"
-DIGEST = "85fbd8ffc78411a6a0aac3902d95d9f327783a90e8fc44a6de58d1dc09c7d0e2"
+DIGEST = "abc478fd616ca565afaac895bfb2f84e8a6adbdcaa7c33d2005ef08da6b9fb56"
 TOOLS = ("prpl", "prpl-jq", "prpl-grep")
 
 
@@ -36,9 +36,11 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).splitlines()
 
 
-def baseline(work, version):
+def baseline(work, version, preview):
     tags = git("tag", "--merged", "HEAD", "--sort=-version:refname", "--list", "v[0-9]*")
-    require(next((t for t in tags if t != version), None) == BASE and version != BASE,
+    # A local preview may still carry the previous release's version string.
+    previous = tags[0] if preview and tags and version == BASE else next((t for t in tags if t != version), None)
+    require(previous == BASE,
             "update the pinned previous release, or fetch missing release tags")
     require(git("rev-parse", f"{BASE}^{{}}") == [BASE_COMMIT], "previous release tag moved")
     archive = ROOT / "dist" / BASE / ARCHIVE
@@ -58,17 +60,8 @@ def baseline(work, version):
 
 
 def check_original(path, level, before, run):
-    """Verify unchanged sources, including the shipped unsound return annotations."""
-    if path == "examples/prpl_jq/main.prpl" and level == "3":
-        # Alpha.2 promised a caller-chosen T for null, booleans, text and records.
-        # The corrected source must still compile, and both tools must agree on output.
-        changes = [(222, "null"), (223, "bool"), (224, "bool"),
-                   (225, "text"), (363, "null"), (371, "record")]
-        expected = [("E005", line, f"expected generic return T, got {kind}") for line, kind in changes]
-        found = [(d["code"], d["line"], d["message"]) for d in json.loads(run.stdout)]
-        require((before, run.returncode, found) == (0, 3, expected), "unexpected jq migration diagnostics")
-        print("Source migration: alpha.2 jq has six invalid generic returns (E005).")
-    elif before == 0:
+    """Every original source accepted by the previous compiler must still check."""
+    if before == 0:
         require(run.returncode == 0, f"original {path} Level {level} no longer checks")
 
 
@@ -146,7 +139,11 @@ def workloads(old, new, work):
 
 
 def main():
-    candidate = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--preview", action="store_true")
+    args = parser.parse_args()
+    candidate = args.candidate.resolve()
     require(candidate.name == "prpl", "expected installed prpl")
     new = candidate.parent
     version = "v" + subprocess.check_output([candidate, "--version"], text=True).strip().split()[1]
@@ -156,11 +153,11 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         old = Path(temp)
-        baseline(old, version)
+        baseline(old, version, args.preview)
         evidence = {"baseline": BASE, "archive_sha256": DIGEST, "candidate": version,
                     "revision": git("rev-parse", "HEAD")[0], "platform": platform.platform(),
                     "binaries": {v: {name: sha(folder / name) for name in TOOLS}
-                                 for v, folder in [(BASE, old), (version, new)]}}
+                                 for v, folder in [("baseline", old), ("candidate", new)]}}
         evidence["examples"] = compare_examples(old / "prpl", candidate)
         print(f"Checked {len(evidence['examples'])} previous example paths and levels", flush=True)
         evidence.update(workloads(old, new, old))

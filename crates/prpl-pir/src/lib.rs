@@ -75,6 +75,8 @@ pub struct PirProve {
 pub struct PirTypeCheck {
     /// Base type (`"int"`, `"float"`, `"text"`, `"bool"`, `"record"`, or named alias).
     pub base: String,
+    /// Ordered alternatives of a union declaration for runtime schema validation.
+    pub alternatives: Vec<String>,
     /// Generic value parameter names (e.g. `["currency"]` in `Money<currency: text>`).
     pub type_params: Vec<String>,
     /// Optional numeric/length bounds `(lo, hi, custom_message)`.

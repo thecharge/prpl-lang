@@ -177,3 +177,99 @@ fn task_17_3_cross_crate_stdlib_catalog_and_embedded_kb_consistency() {
         );
     }
 }
+
+#[test]
+fn live_type_diagnostics_follow_edits_to_account_schemas() {
+    let source = "type Seats = int(1, 100)\ntype Quantity = Seats\ntype Slot = { start: int, finish: int } check(w => w.start < w.finish, \"order\")\ntype Request = { seats: Quantity, slot: Slot }\nlet count: Quantity = 100\nlet request: Request = { seats: 1, slot: { start: 9, finish: 12 } }";
+    let uri = "file:///accounts.prpl";
+    let mut server = LspServer::with_kb_json(None);
+    let response = server.handle_message(&json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"text":source}}}));
+    let errors = |msg: &serde_json::Value| {
+        msg["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|d| d["severity"] == 1)
+            .map(|d| {
+                (
+                    d["code"].as_str().unwrap().to_string(),
+                    d["range"]["start"]["line"].as_u64().unwrap(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(errors(&response[0]).is_empty());
+    for (from, to, line) in [
+        ("= 100", "= 101", 4),
+        ("= 100", "= \"bad\"", 4),
+        ("seats: 1,", "seats: 0,", 5),
+        ("start: 9", "start: false", 5),
+    ] {
+        let change = |text: &str| json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri},"contentChanges":[{"text":text}]}});
+        assert!(
+            errors(&server.handle_message(&change(&source.replace(from, to)))[0])
+                .contains(&("E005".into(), line)),
+            "{to}"
+        );
+        assert!(errors(&server.handle_message(&change(source))[0]).is_empty());
+    }
+}
+
+#[test]
+fn member_completion_uses_the_type_at_the_cursor() {
+    use prpl_lsp::complete::build_completions_at;
+    let uri = "file:///example.prpl";
+    let header = "type A = { city: text, verified: bool }\ntype B = { email: text, verified: bool }\ntype Contact = A | B\ntype Box<T> = { child: T }\nfn other(value: B): text { return value.email }\n";
+    for (body, expected, absent) in [
+        (
+            "fn f(v: int): bool { return v.is_|even }",
+            "is_even",
+            "floor",
+        ),
+        ("fn f(v: float): int { return v.| }", "floor", "is_even"),
+        ("fn f(v: bool): text { return v.| }", "to_text", "map"),
+        ("fn f(v: Box<A>): A { return v.| }", "child", "city"),
+        ("fn f(v: int[]): int { return v.| }", "map", "upper"),
+        ("print(\"🌍\".byt|e_len)", "byte_len", "map"),
+        (
+            "fn f(value: A): text { return value.c|ity }",
+            "city",
+            "email",
+        ),
+        (
+            "fn f(value: Box<A>): text { return value.child.| }",
+            "city",
+            "email",
+        ),
+        (
+            "fn f(value: Contact): bool { return value.| }",
+            "verified",
+            "city",
+        ),
+        (
+            "fn f(value: Contact): text { if value is B { return value.| } return \"none\" }",
+            "email",
+            "city",
+        ),
+        (
+            "let __prpl_completion = \"🌍\"\nprint({ key2: true }.k|ey2)",
+            "key2",
+            "city",
+        ),
+    ] {
+        let (before, after) = body.split_once('|').unwrap();
+        let prefix = format!("{header}{before}");
+        let line = prefix.lines().count() - 1;
+        let column = prefix.lines().last().unwrap().encode_utf16().count();
+        let docs = [(uri.to_owned(), format!("{prefix}{after}"))].into();
+        let items = build_completions_at(&docs, uri, line, column);
+        assert!(
+            items.iter().any(|i| i["label"] == expected),
+            "{body} {items:?}"
+        );
+        assert!(
+            !items.iter().any(|i| i["label"] == absent),
+            "{body} {items:?}"
+        );
+    }
+}

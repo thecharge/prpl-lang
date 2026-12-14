@@ -272,6 +272,19 @@ const JSON_MEMBERS: &[StdMemberSpec] = &[
     ),
 ];
 
+const DATA_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "parse",
+        "data.parse(input: text, format: text): Data or ValidationError",
+        "Decode CSV, PSV, TSV, JSONL, JSON, or YAML for schema validation.",
+    ),
+    std_m(
+        "format",
+        "data.format(value: T, format: text): text or ValidationError",
+        "Serialize a data value for writing to a file.",
+    ),
+];
+
 const CSV_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "parse",
@@ -703,6 +716,7 @@ pub fn std_module_members(short_name: &str) -> &'static [StdMemberSpec] {
         "board" => BOARD_MEMBERS,
         "json" => JSON_MEMBERS,
         "csv" => CSV_MEMBERS,
+        "data" => DATA_MEMBERS,
         "text" => TEXT_MOD_MEMBERS,
         "stats" => STATS_MEMBERS,
         "html" => HTML_MEMBERS,

@@ -1,0 +1,23 @@
+//! Include the YAML parser only for modules using typed file codecs.
+pub(super) fn append_codecs(out: &mut String) {
+    out.push_str("/* libyaml 0.2.5\n");
+    out.push_str(include_str!("../../vendor/libyaml/License"));
+    out.push_str("*/\n#define YAML_VERSION_STRING \"0.2.5\"\n#define YAML_VERSION_MAJOR 0\n#define YAML_VERSION_MINOR 2\n#define YAML_VERSION_PATCH 5\n#define YAML_DECLARE_STATIC 1\n");
+    out.push_str(include_str!("../../vendor/libyaml/yaml.h"));
+    out.push_str(
+        &include_str!("../../vendor/libyaml/yaml_private.h").replace("#include <yaml.h>", ""),
+    );
+    // ISO C11 does not provide POSIX strdup.
+    out.push_str("\nstatic char *prpl_yaml_strdup(const char *s) { size_t n = strlen(s)+1; char *p = malloc(n); if (p) memcpy(p,s,n); return p; }\n#define strdup prpl_yaml_strdup\n");
+    for unit in [
+        include_str!("../../vendor/libyaml/api.c"),
+        include_str!("../../vendor/libyaml/reader.c"),
+        include_str!("../../vendor/libyaml/scanner.c"),
+        include_str!("../../vendor/libyaml/parser.c"),
+        include_str!("../../vendor/libyaml/loader.c"),
+    ] {
+        out.push_str(&unit.replace("#include \"yaml_private.h\"", ""));
+    }
+    out.push_str("\n#undef strdup\n");
+    out.push_str(include_str!("../../c_src/typed_data.c"));
+}

@@ -802,3 +802,36 @@ pub struct RecordFieldDecl {
     /// Optional default expression.
     pub default: Option<Expr>,
 }
+
+/// Scalar shapes supported by structural record guards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuardScalar {
+    /// An integer field.
+    Int,
+    /// A floating-point field.
+    Float,
+    /// A text field.
+    Text,
+    /// A Boolean field.
+    Bool,
+}
+
+impl RecordFieldDecl {
+    /// Classify a field for identical structural tests across execution engines.
+    pub fn guard_scalar(&self) -> Option<GuardScalar> {
+        let TypeExpr::Named { path, args } = &self.ty else {
+            return None;
+        };
+        let [name] = path.as_slice() else { return None };
+        if !args.is_empty() {
+            return None;
+        }
+        match name.as_str() {
+            "int" => Some(GuardScalar::Int),
+            "float" => Some(GuardScalar::Float),
+            "text" => Some(GuardScalar::Text),
+            "bool" => Some(GuardScalar::Bool),
+            _ => None,
+        }
+    }
+}

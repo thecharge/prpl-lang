@@ -1,7 +1,6 @@
 //! Expression evaluation for the Tier-0 PRPL VM.
 
 use super::ops::{apply_binary, make_float_value};
-use super::pattern::match_is_target;
 use super::{Control, Vm};
 use crate::methods::{eval_value_attr, resolve_signed_index};
 use crate::value::{Value, VmFault, show_value, size_of_value};
@@ -70,7 +69,7 @@ impl Vm<'_> {
             Expr::Is { expr, target, .. } => {
                 let v = self.eval_expr(expr)?;
                 let mut dummy = Vec::new();
-                Ok(Value::Bool(match_is_target(&v, target, &mut dummy)))
+                Ok(Value::Bool(self.matches_type(&v, target, &mut dummy)))
             }
             Expr::Pipe { left, right, line } => self.eval_pipe(left, right, *line),
             Expr::Call { callee, args, line } => self.eval_call(callee, args, *line),

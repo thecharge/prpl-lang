@@ -597,11 +597,11 @@ const MAN_COMMANDS: &[(&str, &str)] = &[
         "Scaffold a new runnable PRPL project with pkg.toml and tests",
     ),
     (
-        "prpl run [--vm] [--otel <mode>] <file.prpl>",
+        "prpl run [--vm | --optimize] [--tree-shake] [--otel <mode>] <file.prpl>",
         "Run natively (C11) or on the Tier-0 reference VM",
     ),
     (
-        "prpl build <file.prpl> [-o <out>]",
+        "prpl build <file.prpl> [--tree-shake] [--optimize] [-o <out>]",
         "Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets",
     ),
     (

@@ -8,7 +8,7 @@
 
 ---
 
-## Phase 1 — P0 Language Soundness, Refinements, Units, Visibility & Stdlib Parity (18 tasks)
+## Phase 1 — P0 Language Soundness, Refinements, Units, Visibility & Stdlib Parity (19 tasks)
 
 - [ ] 1.1 **Reject invalid mutable reassignments & compound updates in `prpl-check`** (*Gap 23*; `B02a`, `B02c`)
   - **Problem:** `crates/prpl-check/src/stmt_check.rs#L162` skips declared-type and unit checks on reassignment and compound updates (`let mut x: int = 1; x = "no"`, wrong returns, and `let mut a: float<m> = 1.0<m>; a += 2.0<s>` pass `prpl check` and print wrong values on VM).
@@ -107,6 +107,17 @@
   - **Test reliability.** The C11 generator test hit a busy executable before startup. The initial release check then stopped on a busy matrix test image. All C11 backend suites now share the bounded startup retry. A Linux regression holds a writer open, closes it after the first busy start and verifies exit code 7. Its regression checks verify success, permanent errors and exhaustion. Test process failures never trigger a retry.
   - **Local review.** Independent CLI builds matched SHA-256 `0c2d0e7872fab7bdd9c726d23b5f5f75f9fc2cff1326f9dcc538cfeffa770d1f`. All 355 workspace tests passed. All 167 cases and 127 differential replays passed the documented contracts. The 12 stderr format differences remain visible under 1.17. Mutations exposed missing checks for numeric builtin lowering and the VM error kind. The new tests caught both. Isolated runs across 105 Rust mutations found 83 caught and 22 unviable after those fixes. Stryker reported 91.49 percent for the browser bridge. The 270 layout checks passed. Require a clean revision and fresh verification before release.
 
+
+- [x] 1.19 **Preview ordered record composition in the local Web IDE**
+  - **Scope.** Copy fields with spreads. Combine concrete records with `&`. Later fields replace earlier definitions.
+  - **Overrides.** A required `null` field retains its key. An optional field can be absent.
+  - **Omission.** `Omit<T, x | y>` skips named fields from one source. Diagnose unknown keys and composition cycles.
+  - **Verification.** Exercise all forms in the browser, VM and native compiler. Check incompatible overrides and unused union aliases.
+  - **Local evidence.** All 369 workspace tests and all 167 conformance fixtures passed. All 127 VM/native comparisons passed their documented contracts.
+  - **Browser.** The served WASM example accepted both composition forms. The browser diagnosed invalid omissions, null overrides, and unguarded reads.
+  - **Coverage.** Syntax, checker and PIR exceeded 85 percent line coverage and 80 percent branch coverage.
+  - **Mutation.** Rust tests caught all 76 viable mutations. Another 31 failed to compile. The browser bridge scored 91.49 percent.
+  - **Scope.** The preview composes concrete records in named, same-module declarations. Public release qualification remains separate.
 
 
 ---
@@ -492,3 +503,61 @@
   - **Problem:** Release docs, site, WASM bundle, demos, and provenance must all originate from the exact `1.0.0-beta.1` candidate binary.
   - **Fix:** Bump workspace, CLI, `std/meta`, `man/prpl.1`, and portal version to `1.0.0-beta.1`; regenerate all E2E docs (`doc_gen_e2e`, `prpl doc --readme`, `prpl doc docs/books_doc_test.prpl`) with the packaged release binary; rebuild Browser WASM + `site/`; re-record demo videos for local social use only; verify `verify_release.sh` and `publish_pages.sh --dry-run`.
   - **Verify:** Zero broken links, STE `<= 20` words/sentence, valid Mermaid diagrams, Playwright `320/390/1440 px` + 11-chapter IDE green, all archive + `wasm-bundle.tar.gz` SLSA provenance digests match, and `verify_release.sh` + `publish_pages.sh --dry-run` exit `0`.
+
+## Alpha.4 compiler and typed file increment
+
+- [x] Verify optional tree shaking and PIR optimization separately and together on executable builds, workspace dependencies, and IDE compilation. Compare output, faults, and emitted reachability with the default build.
+- [x] Deliver typed file reading, validation and writing for CSV, PSV, TSV, JSONL, JSON, and YAML. Exercise disk and IDE virtual-file round trips, invalid input and field paths on VM and native. Include runnable documentation and the release gate.
+- [x] Exercise exhaustion and recovery for tree, slab and heap with deterministic bounds. Record a reusable-block design spike covering lifetime, clearing, capacity accounting and stale references.
+
+
+Local review used the native C11 compiler, the reference VM and the browser build. The six-format example passed disk round trips on both engines. Playwright opened each generated file in the IDE. External fixtures checked quoted cells, multiline records, block YAML, malformed syntax, nested records, unions and missing fields. Both engines reported `[0].readings[0].count` for the same invalid nested record. A failed tabular encoding preserved an existing output file.
+
+A three-package workspace returned 42 with each of the four compiler flag combinations. The emitted C contained the unused dependency function only with tree shaking disabled. All combinations preserved an argument evaluation fault. The tree, slab and heap allocators each recovered from a scoped budget error. Each reported F008 under a 64 MiB process address-space limit.
+
+The local workspace run passed 371 tests. The release compiler passed 167 conformance cases and 127 VM/native comparisons. Compatibility checked 195 original alpha.3 example and language-level combinations. Full release qualification, including the HTTP comparison and mutation gate, remains open until the complete chain passes on the review candidate.
+
+**Release qualification is blocked by the HTTP comparison.** The local candidate CLI SHA-256 was `588cd79f78c9672843a18c5977481961ff45e70ba3fa9ed89397e87d59f813ad`. Two independent 40-trial runs used the exact alpha.3 server, load generator and reference executable bytes. Both capped runs kept two active workers throughout 30 seconds.
+
+| Local measurement | First run | Repeat |
+| --- | ---: | ---: |
+| Depth-one median verified replies/s | 127,695.5 | 124,241 |
+| Go control depth-one median replies/s | 62,744 | 64,123.5 |
+| Depth-32 median verified replies/s | 3,305,727.5 | 3,599,146 |
+| Capped average verified replies/s | 3,358,551 | 3,811,204 |
+| Capped minimum one-second rate | 2,455,378 | 3,078,338 |
+| Peak server cgroup bytes under the cap | 872,448 | 868,352 |
+
+The reviewed depth-one median was 182,595.5 with a 12.98% tolerance. Both runs missed it. The original depth-32 baseline was 3,499,609.5 with a 5% tolerance. The first run also missed that threshold. The Go control dropped on both runs. The source of host variation remains unconfirmed. Keep the existing thresholds for the next local qualification run.
+
+Local receipts are `target/delivery/http-run.OOSe0AWP-first.json`, `target/delivery/http-run.OOSe0AWP-repeat.json` and `target/delivery/alpha4-review-current.log`. The chain stopped before core coverage and release mutation testing. The 16 security regressions passed. Gitleaks found no leaks across 88 commits. A scan of the working files flagged four PEM header literals in the secret detector as one finding. All four matched the detector in the published alpha.3 source.
+
+**Same-host retry, 14 December at 14:44 local time.** The compiler digest matched the previous attempt. Both 40-trial runs cleared the original and reviewed alpha.3 baselines at both depths. Depth-one medians recovered to 221,417.5 and 215,967.5 verified replies/s. At depth 32 the median fell from 6,165,339.5 to 5,825,155 between runs. This 5.52% drop exceeded the 5% repeat tolerance. The Go control dropped 2.19% at that depth. The server, load generator and control matched their reviewed alpha.3 executable hashes.
+
+Both 30-second capped runs used two workers and peaked at 864,256 cgroup bytes. They averaged 6,146,281 and 5,688,517 verified replies/s. The lowest one-second rate across both runs exceeded 5.10 million. All 167 conformance cases, 127 VM/native comparisons and 16 security regressions passed. The delivery chain stopped at the repeat comparison before coverage and mutation testing. The cause of the timing variation remains unconfirmed.
+
+The local log is `target/delivery/alpha4-retry-20261214-1444.log`. The receipts are `target/delivery/http-run.VTpRUxnB-first.json` and `target/delivery/http-run.VTpRUxnB-repeat.json`.
+
+**Same-host cold rebuild, 14 December at 14:57 local time.** Cleanup increased free space from 85 to 240 GiB before rebuilding. Four unused PRPL images and one detached workspace volume were removed. The verified volume backup is `target/delivery/cleanup-20261214-1455/prpl_workspaces.tar.gz`. The running development container retained its CI image.
+
+The compiler SHA-256 matched the earlier candidate. Both HTTP trials cleared the original and reviewed alpha.3 baselines. Depth-one medians were 203,579.5 and 202,148.5 verified replies/s. Depth-32 medians were 5,724,394.5 and 5,719,740. The corresponding repeat losses were 0.70% and 0.08%, each below 5%.
+
+The 30-second capped runs averaged 5,753,601 and 5,669,239 verified replies/s with two workers. Peak cgroup memory was 983,040 and 991,232 bytes. The slowest one-second interval across the runs exceeded 5.30 million verified replies/s. Ten-second host samples showed similar median CPU temperatures in each set of trials. This comparison does not isolate a cause for earlier timing changes.
+
+HTTP receipts are `target/delivery/http-run.YrKMfMTo-first.json` and `target/delivery/http-run.YrKMfMTo-repeat.json`. The verification log and host samples are in `target/delivery/cleanup-20261214-1455/`. All 167 conformance cases, 127 VM/native comparisons and 16 security regressions passed before coverage began.
+
+The same delivery run passed core coverage. Syntax, checker and PIR branch coverage measured 83.72%, 83.01% and 83.23%. Browser mutation testing scored 90.34% against the 80% floor. All ten Chrome end-to-end checks passed. The Rust mutation run identified 326 candidates. Its receipts are under `target/delivery/run.YrKMfMTo-rust/mutants.out/`.
+
+**Final result of the cold retry.** The delivery script exited 2 at the Rust mutation gate. Its unmodified baseline passed all 263 selected tests. Of 326 mutations, tests caught 205, missed 53, and 68 could not build. None timed out. Thirteen misses concerned VM data calls and six concerned VM schema validation. The complete list is in `missed.txt` beside the mutation receipts. Review the surviving changes, add regression tests for observable differences, and rerun the gate before release. The HTTP comparison passed.
+
+**Alpha.4 mutation repair.** The new crate-level regressions cover native nested schemas, VM document validation, tabular encoding, the data module catalog, checker and PIR result types, optimizer shadowing and argument forwarding. The native and VM CLI tests pass flags, an empty argument and a second literal delimiter through the program entry point. The repair also makes the checker reject incompatible forwarded results for integer returns. The first workspace run passed all 383 tests. Strict workspace Clippy passed after sharing the argument collection between both backends. The browser WASM and local site rebuilt with 323 files and zero broken links. Release qualification still requires fresh mutation and delivery receipts.
+
+**Account import demonstration for alpha.4.** Exercise composed account types against external JSON, bounded scalars, cross-field checks, generic receipts, defaults and nested validation errors. The local IDE exposes Run and Test. The delivery script runs the native and VM suites, checks a changed seat bound and requires both Z3 obligations.
+
+The expanded demo exposed two checker issues. Fallible functions can now forward compatible list casts, and optional record fields remain covariant through generic payloads. Native union validation now reports the path of the unmatched value and the same error message as the VM. Regression tests cover the original failures. All 385 workspace tests and strict Clippy passed. The six account tests passed natively, on both VM memory backends and in the browser. The browser test changed the seat bound, observed a failed test, restored the source and confirmed recovery. Z3 discharged the generic integer receipt and access-window order obligations. The local delivery candidate digest is `223b1101a2b37575aaf2c2c8380d1dedfe9822ca7bd7b13077d65f799dd850c7`.
+
+The first expanded-demo campaign caught 264 of 265 buildable Rust mutations. The other 68 could not build. The surviving change inverted the VM sandbox environment setting. A CLI regression now checks enabled, disabled and unset values with a synthetic label. The next delivery run produced the same compiler digest. During overlapping builds, one workspace run failed the existing 40 ns/span C runtime timing assertion. Keep the threshold and rerun the workspace tests separately after delivery verification.
+
+**Local review verification.** The complete delivery script exited 0 for candidate `223b1101a2b37575aaf2c2c8380d1dedfe9822ca7bd7b13077d65f799dd850c7`. The final mutation report at `target/delivery/run.rNXxOvYE-rust/mutants.out/outcomes.json` records 265 caught, 68 unviable, zero missed and zero timeouts. Core coverage, browser mutation (90.34%), all ten Chrome E2E steps, all 167 conformance cases, 127 VM/native comparisons and 16 security regressions passed. The two-worker capped HTTP runs averaged 5,710,292 and 5,685,363 verified replies/s over 30 seconds. Cgroup peaks were 987,136 and 974,848 bytes. Receipts are `target/delivery/http-run.rNXxOvYE-{first,repeat}.json`. A separate final workspace run passed all 386 tests, including the C runtime timing assertion with its original threshold. The alpha.4 changes are local for review.
+
+**Live type feedback review for alpha.4.** The WASM language server accepted an out-of-range literal and a text value for a named integer range. Checked record declarations also lost their field types. The earlier account browser test ran the program after editing and missed these failures. Regression checks now cover the packaged CLI, native LSP notifications, and live Monaco markers and Problems rows before Run. Member completion queries the checker at the edited expression, including narrowed unions and nested generic records. Each editor model owns its pending document change.

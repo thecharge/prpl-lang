@@ -3,6 +3,8 @@
 import argparse
 import hashlib
 import json
+import subprocess
+from functools import lru_cache
 from pathlib import Path
 from statistics import median
 
@@ -14,7 +16,23 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def verify(report, compiler=None):
+# Immutable release containing the reviewed receipts and their source inventory.
+ALPHA3 = "45c5b7c975645dfa77f2193cd72e284662be6f92"
+
+
+@lru_cache(maxsize=32)
+def archived_bytes(relative):
+    return subprocess.check_output(["git", "show", f"{ALPHA3}:{relative}"], cwd=ROOT)
+
+
+def archived_report(path):
+    relative = path.resolve().relative_to(ROOT)
+    data = archived_bytes(str(relative))
+    require(path.read_bytes() == data, "changed archived HTTP report")
+    return json.loads(data)
+
+
+def verify(report, compiler=None, *, archived=False):
     meta, runs, soak = report["metadata"], report["runs"], report["soak"]
     for field, wire in [("request", REQUEST), ("response", RESPONSE)]:
         require(
@@ -35,9 +53,11 @@ def verify(report, compiler=None):
         ROOT / "crates/prpl-stdlib/src/catalog.rs",
         ROOT / "crates/prpl-vm/src/builtins_rt/std_calls.rs",
     ]
-    require(
-        sources == {str(p.relative_to(ROOT)): sha(p) for p in required}, "stale sources"
-    )
+    expected = {}
+    for path in required:
+        name = str(path.relative_to(ROOT))
+        expected[name] = hashlib.sha256(archived_bytes(name)).hexdigest() if archived else sha(path)
+    require(sources == expected, "stale sources")
     bins = meta["binaries"]
     require(
         set(bins) == {"prpl", "prpl-ping", "reference", "load"}
@@ -126,12 +146,18 @@ def compare_baseline(candidate):
     require(sha(path) == "8963e1f091e917c6ee042c210470452fee234d3453672211fb258fea40ad81b7",
             "changed HTTP baseline")
     original = json.loads(path.read_text())
-    verify(original)
+    verify(original, archived=True)
     for tool in ("load", "reference"):
         require(original["metadata"]["binaries"][tool] == candidate["metadata"]["binaries"][tool],
                 f"changed HTTP {tool}")
     print("Against the original alpha.3 baseline:")
     compare_rates(original, candidate)
+
+
+def samples(report):
+    """Sample identity excludes summaries and pair numbers."""
+    for row in [*report["runs"], report["soak"]]:
+        yield tuple(row["times_ns"]), tuple(row["cumulative"])
 
 
 def check_repeat_evidence(review, repeat):
@@ -140,14 +166,9 @@ def check_repeat_evidence(review, repeat):
     require(sha(failed_path) == "5e7931c943af896d72091c5083f589c474e158e13b185dd882249da78dcadc1b",
             "changed regression receipt")
     failed = json.loads(failed_path.read_text())
-    verify(failed)
+    verify(failed, archived=True)
     require(repeat["metadata"]["checker_sha256"] == review["metadata"]["checker_sha256"],
             "repeat checked a different compiler source")
-    # A changed pair number or summary must not hide a copied trial.
-    def samples(report):
-        for row in [*report["runs"], report["soak"]]:
-            yield tuple(row["times_ns"]), tuple(row["cumulative"])
-
     original = json.loads((HERE / "baseline.json").read_text())
     seen = {sample for known in (original, review, failed) for sample in samples(known)}
     for sample in samples(repeat):
@@ -158,20 +179,37 @@ def check_repeat_evidence(review, repeat):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path, nargs="?", default=HERE / "report.json")
+    parser.add_argument("--archived-alpha3", action="store_true")
     parser.add_argument("--compiler-source", type=Path)
     parser.add_argument("--prpl", type=Path)
     parser.add_argument("--repeat", type=Path)
     args = parser.parse_args()
-    data = json.loads(args.report.read_text())
+    historical = args.archived_alpha3
+    require(not historical or not (args.prpl or args.compiler_source), "archived and current inputs cannot be mixed")
+    data = archived_report(args.report) if historical else json.loads(args.report.read_text())
     if args.compiler_source:
         require(
             data["metadata"]["checker_sha256"] == checker_hash(args.compiler_source),
             "checker source",
         )
-    print("Capped interval min/median/max", verify(data, args.prpl))
+    print("Capped interval min/median/max", verify(data, args.prpl, archived=historical))
     if args.repeat:
-        repeat = json.loads(args.repeat.read_text())
-        verify(repeat, args.prpl)
+        repeat = archived_report(args.repeat) if historical else json.loads(args.repeat.read_text())
+        verify(repeat, args.prpl, archived=historical)
+        if not historical:
+            reviewed = archived_report(HERE / "report.json")
+            verify(reviewed, archived=True)
+            compare_rates(reviewed, data)
+            compare_rates(reviewed, repeat)
+            historical_samples = {
+                sample
+                for name in ("baseline", "report", "failed-repeat", "recovery")
+                for sample in samples(archived_report(HERE / f"{name}.json"))
+            }
+            for current in (data, repeat):
+                for sample in samples(current):
+                    require(sample not in historical_samples, "reused measurements")
+                    historical_samples.add(sample)
         compare_baseline(data)
         compare_baseline(repeat)
         print("Against the reviewed candidate:")
@@ -187,7 +225,7 @@ if __name__ == "__main__":
         original = obj[key]
         obj[key] = 1000001
         try:
-            verify(data)
+            verify(data, archived=historical)
         except ValueError:
             pass
         else:

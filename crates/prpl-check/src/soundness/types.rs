@@ -15,6 +15,16 @@ pub fn is_type_compatible(actual: &SoundTy, expected: &SoundTy, is_mut: bool) ->
     {
         return true;
     }
+    if !is_mut {
+        if let SoundTy::Union(options) = actual {
+            return options
+                .iter()
+                .all(|t| is_type_compatible(t, expected, false));
+        }
+        if let SoundTy::Union(options) = expected {
+            return options.iter().any(|t| is_type_compatible(actual, t, false));
+        }
+    }
     // Opaque Data cannot coerce to anything except Data without `as T`.
     if matches!(actual, SoundTy::Data) {
         return matches!(expected, SoundTy::Data);
@@ -56,6 +66,7 @@ fn is_immut_type_compatible(actual: &SoundTy, expected: &SoundTy) -> bool {
             int_bounds_compatible((*alo, *ahi), (*elo, *ehi))
         }
         (SoundTy::Float(u1), SoundTy::Float(u2)) => u1 == u2,
+        (SoundTy::Optional(a), SoundTy::Optional(b)) => is_type_compatible(a, b, false),
         (a, SoundTy::Optional(inner)) => is_type_compatible(a, inner, false),
         (SoundTy::List(a), SoundTy::List(e) | SoundTy::Array(e, _)) => {
             is_type_compatible(a, e, false)
@@ -204,6 +215,12 @@ pub(super) fn lower_sound_ty_ctx(
         TypeExpr::Limits { base, lo, hi, .. } => {
             lower_limits_ty(base, lo.as_ref(), hi.as_ref(), enums, records, tparams)
         }
+        TypeExpr::Union(parts) => SoundTy::Union(
+            parts
+                .iter()
+                .map(|t| lower_sound_ty_ctx(t, enums, records, tparams))
+                .collect(),
+        ),
         TypeExpr::Optional(inner) => {
             SoundTy::Optional(Box::new(lower_sound_ty_ctx(inner, enums, records, tparams)))
         }
@@ -298,6 +315,9 @@ fn lower_named_ty(
         return SoundTy::Float(dim);
     }
     if let Some(rec) = records.get(name) {
+        if let Some(alias) = &rec.alias {
+            return alias.clone();
+        }
         if let Some(params) = &rec.type_params
             && !params.is_empty()
         {
@@ -414,13 +434,19 @@ pub(super) fn check_record_literal_compat(
     })
 }
 
-pub(super) fn describe_sound_ty(ty: &SoundTy) -> String {
+/// Render a checked type using PRPL notation for diagnostics and editor hints.
+pub fn describe_sound_ty(ty: &SoundTy) -> String {
     match ty {
         SoundTy::Int(Some(lo), Some(hi)) => format!("int({lo}, {hi})"),
         SoundTy::Int(_, _) => "int".to_owned(),
         SoundTy::Float(u) if !u.is_dimensionless() => format!("float<{}>", u.format_canonical()),
         SoundTy::Float(_) => "float".to_owned(),
         SoundTy::Bool => "bool".to_owned(),
+        SoundTy::Union(parts) => parts
+            .iter()
+            .map(describe_sound_ty)
+            .collect::<Vec<_>>()
+            .join(" | "),
         SoundTy::Text => "text".to_owned(),
         SoundTy::Void => "void".to_owned(),
         SoundTy::Null => "null".to_owned(),
@@ -566,6 +592,12 @@ pub(super) fn substitute_sound_ty(ty: &SoundTy, subst: &BTreeMap<String, SoundTy
                 .map(|arg| substitute_sound_ty(arg, subst))
                 .collect(),
         ),
+        SoundTy::Union(parts) => SoundTy::Union(
+            parts
+                .iter()
+                .map(|t| substitute_sound_ty(t, subst))
+                .collect(),
+        ),
         SoundTy::Generic(tp) => subst.get(tp).cloned().unwrap_or_else(|| ty.clone()),
         SoundTy::List(inner) => SoundTy::List(Box::new(substitute_sound_ty(inner, subst))),
         SoundTy::Optional(inner) => SoundTy::Optional(Box::new(substitute_sound_ty(inner, subst))),
@@ -589,6 +621,7 @@ pub(super) fn named_scalar_ty(name: &str, enums: &BTreeMap<String, BTreeSet<Stri
         "text" => SoundTy::Text,
         "bool" => SoundTy::Bool,
         "void" => SoundTy::Void,
+        "null" => SoundTy::Null,
         "Data" => SoundTy::Data,
         other if enums.contains_key(other) => SoundTy::Enum(other.to_owned()),
         _ => SoundTy::Unknown,

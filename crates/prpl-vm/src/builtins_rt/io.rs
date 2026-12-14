@@ -139,11 +139,7 @@ impl Vm<'_> {
             .cloned()
         {
             let ext = Path::new(&rel).extension().and_then(|s| s.to_str());
-            let format = match ext {
-                Some("csv") => "csv",
-                Some("json") => "json",
-                _ => "text",
-            };
+            let format = ext.unwrap_or("text");
             return Ok(Value::Data {
                 format: format.to_owned(),
                 raw,
@@ -168,11 +164,7 @@ impl Vm<'_> {
         match fs::read_to_string(&full) {
             Ok(raw) => {
                 let ext = Path::new(&rel).extension().and_then(|s| s.to_str());
-                let format = match ext {
-                    Some("csv") => "csv",
-                    Some("json") => "json",
-                    _ => "text",
-                };
+                let format = ext.unwrap_or("text");
                 Ok(Value::Data {
                     format: format.to_owned(),
                     raw,
@@ -202,6 +194,9 @@ impl Vm<'_> {
             )));
         }
         let rel = show_value(args.first().unwrap_or(&Value::Void));
+        if let Some(error @ Value::Err { .. }) = args.get(1) {
+            return Ok(error.clone());
+        }
         let content = show_value(args.get(1).unwrap_or(&Value::Void));
         if cfg!(target_arch = "wasm32") || !self.cfg.virtual_files.is_empty() {
             self.virtual_fs.insert(rel.clone(), content.clone());

@@ -59,7 +59,31 @@ pub fn prpl_run_vm(
     fail_stage: &str,
     trace: bool,
 ) -> String {
-    let parsed = parse(source, file_name);
+    prpl_run_vm_with_flags(
+        source,
+        file_name,
+        level,
+        files_json,
+        cli_args_json,
+        fail_stage,
+        u8::from(trace),
+    )
+}
+
+/// Run the VM with tracing (bit 0) and optional tree shaking (bit 1).
+#[wasm_bindgen]
+pub fn prpl_run_vm_with_flags(
+    source: &str,
+    file_name: &str,
+    level: u8,
+    files_json: &str,
+    cli_args_json: &str,
+    fail_stage: &str,
+    flags: u8,
+) -> String {
+    let virtual_files = parse_string_map(files_json);
+    let source = merge_virtual_package_source(source, file_name, &virtual_files);
+    let parsed = parse(&source, file_name);
     if !parsed.diags.is_empty() {
         return json!({
             "exit_code": 3,
@@ -89,7 +113,6 @@ pub fn prpl_run_vm(
         .to_string();
     }
 
-    let virtual_files = parse_string_map(files_json);
     let cli_args = parse_string_vec(cli_args_json);
     let mut failed_stages = BTreeSet::new();
     if !fail_stage.trim().is_empty() {
@@ -100,11 +123,16 @@ pub fn prpl_run_vm(
         virtual_files,
         cli_args,
         failed_stages,
-        trace_sched: trace,
+        trace_sched: flags & 1 != 0,
         otel_mode: "stream".to_owned(),
         ..VmConfig::default()
     };
-    let out = run_program(&parsed.program, &cfg);
+    let program = if flags & 2 != 0 {
+        shake_program(&parsed.program, false).program
+    } else {
+        parsed.program
+    };
+    let out = run_program(&program, &cfg);
     let mut stderr = out.stderr;
     if !diags.is_empty() {
         stderr.push_str(&render_diags(&diags));
@@ -159,6 +187,8 @@ pub fn prpl_compile_wasm_lite(
     file_name: &str,
     level: u8,
     files_json: &str,
+    tree_shake: bool,
+    optimize: bool,
 ) -> String {
     let virtual_files = parse_string_map(files_json);
     let effective = merge_virtual_package_source(source, file_name, &virtual_files);
@@ -171,7 +201,6 @@ pub fn prpl_compile_wasm_lite(
         })
         .to_string();
     }
-    let checked = check_program(&parsed.program, file_name);
     let extra = run_static_checks(&parsed.program, file_name, level);
     if extra.iter().any(|d| d.severity == Severity::Error) {
         return json!({
@@ -181,7 +210,21 @@ pub fn prpl_compile_wasm_lite(
         })
         .to_string();
     }
-    let pir = lower_program(&parsed.program, &checked);
+    let program = if tree_shake {
+        shake_program(&parsed.program, false).program
+    } else {
+        parsed.program
+    };
+    let checked = check_program(&program, file_name);
+    let mut pir = lower_program(&program, &checked);
+    if optimize {
+        pir = match prpl_opt::optimize_pir(&pir) {
+            Ok((pir, _)) => pir,
+            Err(error) => {
+                return json!({"ok": false, "error": error, "diagnostics": extra}).to_string();
+            }
+        };
+    }
     match emit_wasm_and_wat(&pir) {
         Ok((bytes, wat)) => json!({
             "ok": true,

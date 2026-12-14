@@ -26,12 +26,10 @@ pub(crate) fn emit_as_validate(
 ) -> String {
     let iv = em.emit_expr(out, inner, pad);
     if let Some(tc) = em.module.type_checks.get(target_name).cloned() {
-        return emit_type_check_as(em, out, pad, &iv, &tc, type_args);
+        return emit_type_check_as(em, out, pad, &iv, &tc, type_args, target_name);
     }
     if target_name.ends_with("[]") {
-        let res = em.fresh("asv");
-        let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_parse_json({iv});");
-        return res;
+        return schema_call(em, &iv, target_name);
     }
     let res = em.fresh("asv");
     let _ = writeln!(
@@ -45,6 +43,85 @@ pub(crate) fn emit_as_validate(
     res
 }
 
+fn schema_call(em: &mut ValEmitter<'_>, value: &str, ty: &str) -> String {
+    if !ty.ends_with("[]") && !ty.ends_with('?') && !em.module.type_checks.contains_key(ty) {
+        return format!("pv_as_cast({value}, \"{}\")", escape_c_str(ty));
+    }
+    let next = em.schema_functions.len();
+    let function = em
+        .schema_functions
+        .entry(ty.to_owned())
+        .or_insert_with(|| format!("prpl_validate_{next}"));
+    format!("{function}({value})")
+}
+
+pub(crate) fn emit_nested_schemas(em: &mut ValEmitter<'_>) -> (String, String) {
+    let mut declarations = String::new();
+    let mut bodies = String::new();
+    let mut done = std::collections::BTreeSet::new();
+    while let Some((ty, function)) = em
+        .schema_functions
+        .iter()
+        .find(|(ty, _)| !done.contains(*ty))
+        .map(|(ty, function)| (ty.clone(), function.clone()))
+    {
+        done.insert(ty.clone());
+        let _ = writeln!(
+            declarations,
+            "static prpl_val_t {function}(prpl_val_t value);"
+        );
+        let _ = writeln!(bodies, "static prpl_val_t {function}(prpl_val_t value) {{");
+        let result = if let Some(inner) = ty.strip_suffix('?') {
+            let nested = schema_call(em, "value", inner);
+            format!("value.tag == PV_NULL ? value : {nested}")
+        } else if let Some(elem) = ty.strip_suffix("[]") {
+            emit_checked_list(em, &mut bodies, elem)
+        } else {
+            let tc = em.module.type_checks[&ty].clone();
+            emit_type_check_as(em, &mut bodies, "    ", "value", &tc, &[], &ty)
+        };
+        let _ = writeln!(
+            bodies,
+            "    return {result};
+}}"
+        );
+    }
+    (declarations, bodies)
+}
+
+fn emit_checked_list(em: &mut ValEmitter<'_>, out: &mut String, elem: &str) -> String {
+    let pad = "    ";
+    let res = em.fresh("asv");
+    let index = em.fresh("idx");
+    let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_parse_json(value);");
+    let _ = writeln!(
+        out,
+        "{pad}if ({res}.tag != PV_LIST && {res}.tag != PV_ERR) {res} = pv_err(\"ValidationError\", \"expected list\");"
+    );
+    let _ = writeln!(out, "{pad}if ({res}.tag == PV_LIST) {{");
+    let input = em.fresh("rows");
+    let _ = writeln!(out, "{pad}    prpl_vlist_t *{input} = {res}.as.list;");
+    let _ = writeln!(out, "{pad}    {res} = pv_list_new();");
+    let _ = writeln!(
+        out,
+        "{pad}    for (int64_t {index}=0; {index} < {input}->len; ++{index}) {{"
+    );
+    let item = format!("{input}->items[{index}]");
+    let checked = schema_call(em, &item, elem);
+    let _ = writeln!(out, "{pad}        prpl_val_t item = {checked};");
+    let _ = writeln!(
+        out,
+        "{pad}        if (item.tag == PV_ERR) {{ {res} = pv_index_error(item, {index}); break; }}"
+    );
+    let _ = writeln!(
+        out,
+        "{pad}        pv_list_push_mut({res}.as.list, item);
+{pad}    }}
+{pad}}}"
+    );
+    res
+}
+
 fn emit_type_check_as(
     em: &mut ValEmitter<'_>,
     out: &mut String,
@@ -52,16 +129,31 @@ fn emit_type_check_as(
     iv: &str,
     tc: &PirTypeCheck,
     type_args: &[String],
+    target_name: &str,
 ) -> String {
     let res = em.fresh("tcv");
     if tc.base == "record" {
-        emit_record_type_check(em, out, pad, iv, &res, tc);
+        emit_record_type_check(em, out, pad, iv, &res, tc, target_name);
     } else {
-        let _ = writeln!(
-            out,
-            "{pad}prpl_val_t {res} = pv_as_cast({iv}, \"{}\");",
-            escape_c_str(&tc.base)
-        );
+        if tc.alternatives.is_empty() {
+            let checked = schema_call(em, iv, &tc.base);
+            let _ = writeln!(out, "{pad}prpl_val_t {res} = {checked};");
+        } else {
+            let _ = writeln!(
+                out,
+                "{pad}prpl_val_t {res} = pv_err(\"ValidationError\", \"no matching union member\");"
+            );
+            for member in &tc.alternatives {
+                let checked = schema_call(em, iv, member);
+                let _ = writeln!(
+                    out,
+                    "{pad}if ({res}.tag == PV_ERR) {{
+{pad}    prpl_val_t candidate = {checked};
+{pad}    if (candidate.tag != PV_ERR) {res} = candidate;
+{pad}}}"
+                );
+            }
+        }
         if let Some((lo, hi, ref msg)) = tc.limits {
             emit_limits_check_stmt(out, pad, &res, lo, hi, msg.as_deref(), "");
         }
@@ -101,9 +193,14 @@ fn emit_record_type_check(
     iv: &str,
     res: &str,
     tc: &PirTypeCheck,
+    target_name: &str,
 ) {
     if tc.fields.is_empty() {
         let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_parse_json({iv});");
+        let _ = writeln!(
+            out,
+            "{pad}if ({res}.tag != PV_ERR && {res}.tag != PV_REC) {res} = pv_err(\"ValidationError\", \"expected record\");"
+        );
     } else {
         let jf = em.fresh("jf");
         let fnames: Vec<String> = tc
@@ -125,38 +222,72 @@ fn emit_record_type_check(
     let _ = writeln!(out, "{pad}if ({res}.tag != PV_ERR) {{");
     let ip = format!("{pad}    ");
     for f in &tc.fields {
-        let fv = em.fresh("fv");
-        let fname = escape_c_str(&f.name);
-        let _ = writeln!(out, "{ip}if ({res}.tag != PV_ERR) {{");
-        let _ = writeln!(
-            out,
-            "{ip}    prpl_val_t {fv} = pv_rec_get_field({res}, \"{fname}\");"
-        );
-        if matches!(f.base.as_str(), "int" | "float" | "text" | "bool") {
-            let _ = writeln!(
-                out,
-                "{ip}    {fv} = pv_as_cast({fv}, \"{}\");",
-                escape_c_str(&f.base)
-            );
-        }
-        if let Some((lo, hi, ref msg)) = f.limits {
-            emit_limits_check_stmt(
-                out,
-                &format!("{ip}    "),
-                &fv,
-                lo,
-                hi,
-                msg.as_deref(),
-                &f.name,
-            );
-        }
-        let _ = writeln!(
-            out,
-            "{ip}    if ({fv}.tag == PV_ERR) {{ {res} = {fv}; }} else if ({res}.tag == PV_REC && {res}.as.rec) {{ pv_rec_set_mut({res}.as.rec, \"{fname}\", {fv}); }}"
-        );
-        let _ = writeln!(out, "{ip}}}");
+        emit_checked_field(em, out, &ip, res, target_name, f);
     }
     let _ = writeln!(out, "{pad}}}");
+}
+
+fn emit_checked_field(
+    em: &mut ValEmitter<'_>,
+    out: &mut String,
+    ip: &str,
+    res: &str,
+    target_name: &str,
+    f: &prpl_pir::PirFieldCheck,
+) {
+    let fv = em.fresh("fv");
+    let fname = escape_c_str(&f.name);
+    let _ = writeln!(out, "{ip}if ({res}.tag != PV_ERR) {{");
+    let _ = writeln!(
+        out,
+        "{ip}    prpl_val_t {fv} = pv_rec_get_field({res}, \"{fname}\");"
+    );
+    let info = em
+        .module
+        .records
+        .get(target_name)
+        .and_then(|schema| schema.fields.iter().find(|field| field.name == f.name));
+    let present = format!("pv_rec_has_all({res}, 1, (const char *const[]){{\"{fname}\"}})");
+    let default = info.and_then(|field| {
+        field
+            .default_int
+            .map(|n| format!("pv_int({n})"))
+            .or_else(|| {
+                field
+                    .default_text
+                    .as_ref()
+                    .map(|text| format!("pv_text(\"{}\")", escape_c_str(text)))
+            })
+    });
+    let nullable = info.is_some_and(|field| field.optional);
+    if let Some(value) = default {
+        let _ = writeln!(
+            out,
+            "{ip}    if (!{present} || pv_blank_text({fv})) {fv} = {value};"
+        );
+    } else if nullable {
+        let _ = writeln!(out, "{ip}    if (pv_blank_text({fv})) {fv} = pv_null();");
+    } else {
+        let _ = writeln!(
+            out,
+            "{ip}    if (!{present}) {fv} = pv_err(\"ValidationError\", \"missing required field\");"
+        );
+    }
+    let guard = if nullable {
+        format!("if ({fv}.tag != PV_NULL) ")
+    } else {
+        String::new()
+    };
+    let converted = schema_call(em, &fv, &f.base);
+    let _ = writeln!(out, "{ip}    {guard}{fv} = {converted};");
+    if let Some((lo, hi, ref msg)) = f.limits {
+        emit_limits_check_stmt(out, &format!("{ip}    "), &fv, lo, hi, msg.as_deref(), "");
+    }
+    let _ = writeln!(
+        out,
+        "{ip}    if ({fv}.tag == PV_ERR) {{ {res} = pv_prefix_error({fv}, \"{fname}\"); }} else if ({res}.tag == PV_REC && {res}.as.rec) {{ pv_rec_set_mut({res}.as.rec, \"{fname}\", {fv}); }}"
+    );
+    let _ = writeln!(out, "{ip}}}");
 }
 
 fn emit_limits_check_stmt(

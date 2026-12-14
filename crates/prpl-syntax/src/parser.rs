@@ -46,7 +46,10 @@ pub fn parse(source: &str, file: &str) -> ParseOutput {
     let (raw_tokens, mut diags) = lex(source, file);
     let cst = build_lossless_cst(&raw_tokens);
     let mut parser = Parser::new(raw_tokens, file, &mut diags);
-    let program = parser.parse_program();
+    let mut program = parser.parse_program();
+    if diags.is_empty() {
+        crate::record_composition::expand(&mut program, file, &mut diags);
+    }
     ParseOutput {
         cst,
         program,

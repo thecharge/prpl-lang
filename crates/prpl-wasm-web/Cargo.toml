@@ -15,6 +15,7 @@ prpl-check.workspace = true
 prpl-diag.workspace = true
 prpl-expand.workspace = true
 prpl-lsp.workspace = true
+prpl-opt.workspace = true
 prpl-pir.workspace = true
 prpl-pkg.workspace = true
 prpl-syntax.workspace = true

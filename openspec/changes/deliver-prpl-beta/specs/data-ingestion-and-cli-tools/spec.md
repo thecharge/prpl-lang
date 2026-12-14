@@ -34,3 +34,12 @@ All benchmark harnesses and `site/benchmarks.html` SHALL:
 #### Scenario: Benchmark reports bind every figure to tested binary hashes and matched outputs (`B21a`, `B21b`)
 - **WHEN** `benchmarks/grep_rg/`, `benchmarks/jq_1gb/`, and `benchmarks/levenshtein/` regenerate reports from the release candidate
 - **THEN** zero hardcoded peer timings remain, every reported number links to a candidate binary SHA-256 and reproducible command, and all 14 MiB cgroup runs (`77,807` matches, `34,235,025` total on the pinned 1 GiB corpus) verify exact output equality and `oom_kill = 0`.
+
+### Requirement: Typed file round trips across six formats
+
+PRPL SHALL support reading, validating and writing CSV, PSV, TSV, JSONL, JSON and YAML using ordinary PRPL record and list types. Delimited input SHALL preserve quoted separators, quotes and embedded newlines. Invalid documents, inconsistent row widths and invalid required fields SHALL produce errors observable by the program.
+
+#### Scenario: Author records and read them back by schema
+
+- **WHEN** a program serializes typed rows, writes a file, reads it back and validates the contents against the original schema
+- **THEN** the CLI and IDE return the same field values and report invalid input through the language error path.

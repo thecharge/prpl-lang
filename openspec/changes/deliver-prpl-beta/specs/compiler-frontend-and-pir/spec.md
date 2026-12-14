@@ -76,3 +76,26 @@ The checker SHALL preserve ordered type arguments through field access, nested r
 #### Scenario: Invalid parameter lists and generic accessor bodies
 - **WHEN** a record declaration repeats a parameter, a type application has the wrong arity or kind, or a generic accessor returns a fixed integer for arbitrary `T`
 - **THEN** the checker rejects the program with `E005` before execution
+
+### Requirement: Ordered record composition in the alpha.4 preview
+A named record SHALL support ordered spreads and `&` composition. Later fields SHALL replace earlier definitions.
+An override SHALL preserve its declared type, optional marker and default.
+`Omit<T, x | y>` SHALL copy T except for the listed keys.
+
+#### Scenario: Compose and override fields
+- **WHEN** a program uses `A & { ...B, name: null }`
+- **THEN** the result requires a null name and preserves other fields from A and B
+- **WHEN** a parameter requires a text name
+- **THEN** the checker rejects the incompatible argument
+
+#### Scenario: Omit fields from one source
+- **WHEN** a later spread omits a field already supplied by an earlier record
+- **THEN** the earlier definition survives
+- **WHEN** a key names no field on the source
+- **THEN** the compiler diagnoses the unknown key
+
+#### Scenario: Edit contacts in the browser
+- **WHEN** a program iterates postal and email contact records
+- **THEN** the browser displays both contacts and permits a shared Boolean field
+- **WHEN** the user reads a variant-specific field without narrowing
+- **THEN** the checker diagnoses the access and accepts the corrected program

@@ -3,8 +3,8 @@
 //! `std/*` module members, local variables, types, keywords, and built-ins.
 
 use crate::features::build_completions;
-use prpl_check::{CheckResult, RecordSchema, Ty, check_program};
-use prpl_syntax::ast::{Expr, ForKind, Item, Pattern, Program, Stmt, TypeExpr};
+use prpl_check::{SoundTy, describe_sound_ty, field_receiver_type};
+use prpl_syntax::ast::{Item, Pattern, Stmt};
 use prpl_syntax::parse;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,8 +19,8 @@ pub fn build_completions_at(
     if let Some(text) = docs.get(uri)
         && let Some(line_str) = text.lines().nth(line)
     {
-        let prefix = utf8_prefix(line_str, character);
-        if let Some(dot_items) = try_dot_completions(uri, text, prefix) {
+        let prefix = &line_str[..crate::features::byte_offset(line_str, character)];
+        if let Some(dot_items) = try_dot_completions(uri, text, line, prefix) {
             return dot_items;
         }
         if prefix.trim_end().ends_with('@')
@@ -44,172 +44,66 @@ pub fn build_completions_at(
     items
 }
 
-fn utf8_prefix(line: &str, character: usize) -> &str {
-    match line.char_indices().nth(character) {
-        Some((byte_idx, _)) => &line[..byte_idx],
-        None => line,
+fn try_dot_completions(uri: &str, text: &str, line: usize, prefix: &str) -> Option<Vec<Value>> {
+    let access = prefix.trim_end_matches(is_identifier_char);
+    let receiver = access.strip_suffix('.')?;
+    let name = receiver
+        .rsplit(|c| !is_identifier_char(c))
+        .next()
+        .unwrap_or("");
+    // Complete a partially written field so the normal checker can infer its receiver.
+    let mut field = "__prpl_completion".to_owned();
+    while text.contains(&field) {
+        field.push('_');
     }
-}
-
-fn try_dot_completions(uri: &str, text: &str, prefix: &str) -> Option<Vec<Value>> {
-    let before_word = prefix.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
-    let receiver_part = before_word.strip_suffix('.')?;
-    let recv: String = receiver_part
-        .chars()
-        .rev()
-        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-        .collect::<String>()
-        .chars()
-        .rev()
-        .collect();
-    if recv.is_empty() {
-        return Some(common_member_completions());
-    }
-    if let Some(mod_items) = std_module_member_completions(&recv) {
-        return Some(mod_items);
-    }
-    let parsed = parse(text, uri);
-    let checked = check_program(&parsed.program, uri);
-    if let Some(schema) = checked.records.get(&recv) {
-        return Some(record_field_completions(schema));
-    }
-    if let Some(ty) = infer_var_type_in_program(&parsed.program, &checked, &recv) {
-        return Some(member_completions_for_ty(&ty, &checked));
-    }
-    Some(common_member_completions())
-}
-
-fn infer_var_type_in_program(program: &Program, checked: &CheckResult, name: &str) -> Option<Ty> {
-    for item in &program.items {
-        let inner = match item {
-            Item::Export { item, .. } => item.as_ref(),
-            other => other,
-        };
-        if let Some(ty) = infer_var_in_item(inner, checked, name) {
-            return Some(ty);
-        }
-    }
-    None
-}
-
-fn infer_var_in_item(item: &Item, checked: &CheckResult, name: &str) -> Option<Ty> {
-    match item {
-        Item::Stmt(Stmt::Let {
-            pat: Pattern::Ident(v),
-            ty,
-            value,
-            ..
-        }) if v == name => Some(
-            ty.as_ref()
-                .map_or_else(|| guess_expr_ty(value, checked), type_expr_hint),
-        ),
-        Item::FnDecl(fd) => {
-            for p in &fd.params {
-                if let Pattern::Ident(pn) = &p.pat
-                    && pn == name
-                {
-                    return Some(type_expr_hint(&p.ty));
-                }
-            }
-            for stmt in &fd.body.stmts {
-                if let Stmt::Let {
-                    pat: Pattern::Ident(v),
-                    ty,
-                    value,
-                    ..
-                } = stmt
-                    && v == name
-                {
-                    return Some(
-                        ty.as_ref()
-                            .map_or_else(|| guess_expr_ty(value, checked), type_expr_hint),
-                    );
-                }
-            }
-            None
-        }
-        Item::Stmt(Stmt::Expr {
-            expr:
-                Expr::For {
-                    kind:
-                        ForKind::Each {
-                            pat: Pattern::Ident(v),
-                            ..
-                        },
-                    ..
-                },
-            ..
-        }) if v == name => checked.records.keys().next().map(|r| Ty::Record(r.clone())),
-        _ => None,
-    }
-}
-
-fn guess_expr_ty(expr: &Expr, checked: &CheckResult) -> Ty {
-    match expr {
-        Expr::List { .. } | Expr::Range { .. } => Ty::List(Box::new(Ty::Unknown)),
-        Expr::Str { .. } => Ty::Text,
-        Expr::Int { .. } => Ty::Int,
-        Expr::Float { .. } => Ty::Float,
-        Expr::Bool { .. } => Ty::Bool,
-        Expr::Record { .. } => checked
-            .records
-            .keys()
-            .next()
-            .map_or(Ty::Unknown, |k| Ty::Record(k.clone())),
-        Expr::Or { left, .. } => guess_expr_ty(left, checked),
-        Expr::As { ty, .. } => type_expr_hint(ty),
-        _ => Ty::Unknown,
-    }
-}
-
-fn type_expr_hint(ty: &TypeExpr) -> Ty {
+    let start = text
+        .split_inclusive('\n')
+        .take(line)
+        .map(str::len)
+        .sum::<usize>()
+        + access.len();
+    let mut query = text.to_owned();
+    let tail = &text[start..];
+    let end = start + tail.len() - tail.trim_start_matches(is_identifier_char).len();
+    query.replace_range(start..end, &field);
+    let program = parse(&query, uri).program;
+    let ty = field_receiver_type(&program, uri, &field);
     match ty {
-        TypeExpr::Named { path, .. } => match path.last().map(String::as_str) {
-            Some("int") => Ty::Int,
-            Some("float") => Ty::Float,
-            Some("text") => Ty::Text,
-            Some("bool") => Ty::Bool,
-            Some(other) => Ty::Record(other.to_owned()),
-            None => Ty::Unknown,
-        },
-        TypeExpr::List(inner) | TypeExpr::Array { elem: inner, .. } => {
-            Ty::List(Box::new(type_expr_hint(inner)))
+        None | Some(SoundTy::Unknown) => {
+            Some(std_module_member_completions(name).unwrap_or_else(common_member_completions))
         }
-        TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } | TypeExpr::Optional(base) => {
-            type_expr_hint(base)
-        }
-        _ => Ty::Unknown,
+        Some(ty) => Some(member_completions(&ty)),
     }
 }
 
-fn record_field_completions(schema: &RecordSchema) -> Vec<Value> {
-    let mut out: Vec<Value> = schema
-        .fields
-        .iter()
-        .map(|f| {
-            json!({
-                "label": f.name,
-                "kind": 5,
-                "detail": format!("{}.{}: {:?}", schema.name, f.name, f.ty),
-                "documentation": format!("Field `{}` on record `{}`.", f.name, schema.name),
-            })
-        })
-        .collect();
-    out.extend(record_method_completions());
-    out
+fn is_identifier_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
 }
 
-fn member_completions_for_ty(ty: &Ty, checked: &CheckResult) -> Vec<Value> {
+fn member_completions(ty: &SoundTy) -> Vec<Value> {
     match ty {
-        Ty::Record(name) => checked
-            .records
-            .get(name)
-            .map_or_else(record_method_completions, record_field_completions),
-        Ty::List(_) => list_member_completions(),
-        Ty::Text => text_member_completions(),
-        Ty::Int => int_member_completions(),
-        Ty::Float => float_member_completions(),
-        _ => common_member_completions(),
+        SoundTy::Record { fields, .. } => {
+            let mut items: Vec<_> = fields.iter().map(|(name, ty)| {
+                json!({"label": name, "kind": 5, "detail": format!("{name}: {}", describe_sound_ty(ty))})
+            }).collect();
+            items.extend(record_method_completions());
+            items
+        }
+        SoundTy::AppliedRecord(record, _) => member_completions(record),
+        SoundTy::Union(members) => {
+            let mut sets = members.iter().map(member_completions);
+            let mut shared = sets.next().unwrap_or_default();
+            for items in sets {
+                shared.retain(|item| items.contains(item));
+            }
+            shared
+        }
+        SoundTy::List(_) | SoundTy::Array(..) => list_member_completions(),
+        SoundTy::Text => text_member_completions(),
+        SoundTy::Bool => to_catalog_items(prpl_stdlib::core_type_members("bool")),
+        SoundTy::Int(..) => int_member_completions(),
+        SoundTy::Float(_) => float_member_completions(),
+        _ => Vec::new(),
     }
 }
 

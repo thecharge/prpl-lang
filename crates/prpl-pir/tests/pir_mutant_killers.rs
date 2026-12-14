@@ -293,6 +293,8 @@ fn assert_streaming_validator_branches() {
         name: "Row".to_owned(),
         fields: vec![
             FieldInfo {
+                guard_scalar: None,
+                optional: false,
                 name: "i".to_owned(),
                 ty: Ty::Int,
                 min_bound: Some(1),
@@ -301,6 +303,8 @@ fn assert_streaming_validator_branches() {
                 default_int: None,
             },
             FieldInfo {
+                guard_scalar: None,
+                optional: false,
                 name: "f".to_owned(),
                 ty: Ty::Float,
                 min_bound: None,
@@ -309,6 +313,8 @@ fn assert_streaming_validator_branches() {
                 default_int: None,
             },
             FieldInfo {
+                guard_scalar: None,
+                optional: false,
                 name: "b".to_owned(),
                 ty: Ty::Bool,
                 min_bound: None,
@@ -317,6 +323,8 @@ fn assert_streaming_validator_branches() {
                 default_int: None,
             },
             FieldInfo {
+                guard_scalar: None,
+                optional: false,
                 name: "t".to_owned(),
                 ty: Ty::Text,
                 min_bound: Some(2),
@@ -663,5 +671,35 @@ fn lower_fill_and_preserve_user_defined_accessor_return_type() {
     assert!(matches!(
         &module.main_stmts[2],
         PirStmt::Let { ty: Ty::Float, .. }
+    ));
+}
+
+#[test]
+fn document_lowering_preserves_schema_and_codec_result_types() {
+    let source = r#"use "std/data"
+type Count = int
+type Home = { city: text }
+type Mail = { email: text }
+type Contact = Home | Mail
+let doc = data.parse("[]", "json")
+let output = data.format(12, "json")
+"#;
+    let parsed = parse(source, "documents.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let pir = lower_program(
+        &parsed.program,
+        &check_program(&parsed.program, "documents.prpl"),
+    );
+    assert_eq!(pir.type_checks["Count"].base, "int");
+    assert_eq!(pir.type_checks["Home"].base, "record");
+    assert_eq!(pir.type_checks["Home"].fields[0].name, "city");
+    assert_eq!(pir.type_checks["Contact"].alternatives, ["Home", "Mail"]);
+    assert!(matches!(
+        &pir.main_stmts[0],
+        PirStmt::Let { ty: Ty::Data, .. }
+    ));
+    assert!(matches!(
+        &pir.main_stmts[1],
+        PirStmt::Let { ty: Ty::Text, .. }
     ));
 }

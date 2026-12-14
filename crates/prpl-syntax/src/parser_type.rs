@@ -20,6 +20,7 @@ impl Parser<'_> {
         }
         let mut items = vec![first];
         while self.eat(SyntaxKind::Pipe) && !self.depth_exceeded {
+            self.skip_newlines();
             items.push(self.parse_type_inter());
         }
         self.leave_depth();
@@ -161,7 +162,12 @@ impl Parser<'_> {
             self.expect(SyntaxKind::RParen, "')'");
             return inner;
         }
-        let mut path = vec![self.expect_ident("type name")];
+        let first = if self.at(SyntaxKind::KwNull) {
+            self.bump().text
+        } else {
+            self.expect_ident("type name")
+        };
+        let mut path = vec![first];
         if self.eat(SyntaxKind::Dot) {
             path.push(self.expect_ident("member type name"));
         }
@@ -173,23 +179,15 @@ impl Parser<'_> {
         self.bump();
         self.skip_newlines();
         let mut fields = Vec::new();
+        let mut parts = Vec::new();
         while !self.at(SyntaxKind::RBrace) && !self.at(SyntaxKind::Eof) {
             let before = self.pos;
-            let name = self.expect_field_name();
-            let optional = self.eat(SyntaxKind::Question);
-            self.expect(SyntaxKind::Colon, "':'");
-            let ty = self.parse_type_expr();
-            let default = if self.eat(SyntaxKind::Eq) {
-                Some(self.parse_expr())
+            if self.eat(SyntaxKind::DotDotDot) {
+                parts.push(TypeExpr::Record(std::mem::take(&mut fields)));
+                parts.push(self.parse_type_expr());
             } else {
-                None
-            };
-            fields.push(RecordFieldDecl {
-                name,
-                optional,
-                ty,
-                default,
-            });
+                fields.push(self.parse_field_decl());
+            }
             self.eat(SyntaxKind::Comma);
             self.skip_newlines();
             if self.pos == before {
@@ -197,7 +195,26 @@ impl Parser<'_> {
             }
         }
         self.expect(SyntaxKind::RBrace, "'}'");
-        TypeExpr::Record(fields)
+        if parts.is_empty() {
+            TypeExpr::Record(fields)
+        } else {
+            parts.push(TypeExpr::Record(fields));
+            TypeExpr::Intersection(parts)
+        }
+    }
+
+    fn parse_field_decl(&mut self) -> RecordFieldDecl {
+        let name = self.expect_field_name();
+        let optional = self.eat(SyntaxKind::Question);
+        self.expect(SyntaxKind::Colon, "':'");
+        let ty = self.parse_type_expr();
+        let default = self.eat(SyntaxKind::Eq).then(|| self.parse_expr());
+        RecordFieldDecl {
+            name,
+            optional,
+            ty,
+            default,
+        }
     }
 
     fn parse_opt_type_args(&mut self, base_name: Option<&str>) -> Vec<TypeArg> {
@@ -209,11 +226,14 @@ impl Parser<'_> {
             return vec![TypeArg::Unit(unit)];
         }
         let mut args = Vec::new();
+        self.skip_newlines();
         while !self.at(SyntaxKind::Gt) && !self.at(SyntaxKind::Eof) {
             args.push(self.parse_one_type_arg());
+            self.skip_newlines();
             if !self.eat(SyntaxKind::Comma) {
                 break;
             }
+            self.skip_newlines();
         }
         self.expect(SyntaxKind::Gt, "'>'");
         args

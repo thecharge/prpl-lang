@@ -117,6 +117,8 @@ impl<'a> Checker<'a> {
                     _ => None,
                 };
                 infos.push(FieldInfo {
+                    guard_scalar: f.guard_scalar(),
+                    optional: f.optional,
                     name: f.name.clone(),
                     ty,
                     min_bound,

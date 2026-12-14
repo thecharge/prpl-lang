@@ -69,65 +69,162 @@ static bool pv_rec_has_all(prpl_val_t v, int nkeys, const char *const *keys) {
     return true;
 }
 
+static prpl_val_t pv_prefix_error(prpl_val_t error, const char *prefix) {
+    prpl_sbuf_t path = {0};
+    sb_append(&path, prefix);
+    if (*error.as.err->path) {
+        if (*error.as.err->path != '[')
+            sb_append(&path, ".");
+        sb_append(&path, error.as.err->path);
+    }
+    return pv_err_path(error.as.err->kind, error.as.err->msg, path.data);
+}
+
+static prpl_val_t pv_index_error(prpl_val_t error, int64_t index) {
+    char row[32];
+    snprintf(row, sizeof(row), "[%" PRId64 "]", index);
+    return pv_prefix_error(error, row);
+}
+
 static void pv_json_skip_ws(const char **p) {
     while (**p == ' ' || **p == '\t' || **p == '\n' || **p == '\r') (*p)++;
 }
 
-static char *pv_json_parse_str(const char **p) {
-    if (**p != '"') return NULL;
-    (*p)++;
+static bool pv_json_hex4(const char **cursor, unsigned *n) {
+    unsigned code = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        char c = **cursor;
+        unsigned digit;
+        if (c >= '0' && c <= '9')
+            digit = (unsigned)(c - '0');
+        else if (c >= 'A' && c <= 'F')
+            digit = 10u + (unsigned)(c - 'A');
+        else if (c >= 'a' && c <= 'f')
+            digit = 10u + (unsigned)(c - 'a');
+        else
+            return false;
+        ++*cursor;
+        code = code * 16 + digit;
+    }
+    *n = code;
+    return true;
+}
+
+static bool pv_json_codepoint(const char **cursor, unsigned *code) {
+    if (!pv_json_hex4(cursor, code))
+        return false;
+    if (*code >= 0xd800 && *code < 0xdc00) {
+        if (strncmp(*cursor, "\\u", 2))
+            return false;
+        *cursor += 2;
+        unsigned low;
+        if (!pv_json_hex4(cursor, &low) || low < 0xdc00 || low > 0xdfff)
+            return false;
+        *code = 0x10000 + (*code - 0xd800) * 1024 + (low - 0xdc00);
+    }
+    return *code < 0xdc00 || *code > 0xdfff;
+}
+
+static void pv_json_utf8(prpl_sbuf_t *out, unsigned code) {
+    unsigned char bytes[4];
+    size_t n = 0;
+    if (code < 0x80)
+        bytes[n++] = (unsigned char)code;
+    else {
+        if (code >= 0x10000) {
+            bytes[n++] = (unsigned char)(0xf0 | (code >> 18));
+            bytes[n++] = (unsigned char)(0x80 | ((code >> 12) & 63));
+        } else if (code >= 0x800)
+            bytes[n++] = (unsigned char)(0xe0 | (code >> 12));
+        else
+            bytes[n++] = (unsigned char)(0xc0 | (code >> 6));
+        if (code >= 0x800)
+            bytes[n++] = (unsigned char)(0x80 | ((code >> 6) & 63));
+        bytes[n++] = (unsigned char)(0x80 | (code & 63));
+    }
+    sb_append_n(out, (const char *)bytes, n);
+}
+
+/* Passing a null buffer validates skipped strings without allocating. */
+static bool pv_json_string(const char **p, prpl_sbuf_t *out) {
+    if (**p != '"')
+        return false;
+    ++*p;
     const char *start = *p;
-    const char *scan = start;
-    bool has_esc = false;
-    while (*scan && *scan != '"') {
-        if (*scan == '\\') {
-            has_esc = true;
-            scan++;
-            if (*scan) scan++;
-        } else {
-            scan++;
+    while (**p != '"') {
+        if ((unsigned char)**p < 0x20)
+            return false;
+        if (**p != '\\') {
+            ++*p;
+            continue;
         }
-    }
-    size_t raw_len = (size_t)(scan - start);
-    if (*scan == '"') *p = scan + 1;
-    else *p = scan;
-    char *out = (char *)prpl_rt_alloc(raw_len + 1u);
-    if (!has_esc) {
-        if (raw_len > 0u) memcpy(out, start, raw_len);
-        out[raw_len] = '\0';
-        return out;
-    }
-    size_t w = 0u;
-    const char *q = start;
-    while (q < scan) {
-        if (*q == '\\' && (q + 1) < scan) {
-            q++;
-            char c = *q++;
-            if (c == 'n') out[w++] = '\n';
-            else if (c == 't') out[w++] = '\t';
-            else if (c == 'r') out[w++] = '\r';
-            else if (c == 'b') out[w++] = '\b';
-            else if (c == 'f') out[w++] = '\f';
-            else out[w++] = c;
+        if (out)
+            sb_append_n(out, start, (size_t)(*p - start));
+        ++*p;
+        if (!**p)
+            return false;
+        char escape = *(*p)++;
+        if (escape == 'u') {
+            unsigned code;
+            if (!pv_json_codepoint(p, &code) || (out && code == 0))
+                return false;
+            if (out)
+                pv_json_utf8(out, code);
         } else {
-            out[w++] = *q++;
+            const char *symbols = "\"\\/bfnrt";
+            const char *found = strchr(symbols, escape);
+            if (!found)
+                return false;
+            if (out)
+                sb_append_n(out, &"\"\\/\b\f\n\r\t"[found - symbols], 1);
         }
+        start = *p;
     }
-    out[w] = '\0';
-    return out;
+    if (out)
+        sb_append_n(out, start, (size_t)(*p - start));
+    ++*p;
+    return true;
+}
+
+static char *pv_json_parse_str(const char **p) {
+    prpl_sbuf_t out = {0};
+    return pv_json_string(p, &out) ? (out.data ? out.data : prpl_rt_strdup("")) : NULL;
 }
 
 #define PRPL_JSON_MAX_DEPTH 128
 
-static bool pv_json_skip_str(const char **p) {
-    if (**p != '"') return false;
-    (*p)++;
-    while (**p && **p != '"') {
-        if (**p == '\\' && (*p)[1]) (*p) += 2;
-        else (*p)++;
+static bool pv_json_skip_str(const char **p) { return pv_json_string(p, NULL); }
+
+static bool pv_json_digit(char c) { return c >= '0' && c <= '9'; }
+
+static bool pv_json_number(const char **p, bool *fractional) {
+    if (**p == '-')
+        ++*p;
+    if (!pv_json_digit(**p))
+        return false;
+    if (**p == '0')
+        ++*p;
+    else
+        while (pv_json_digit(**p))
+            ++*p;
+    if (**p == '.') {
+        *fractional = true;
+        ++*p;
+        if (!pv_json_digit(**p))
+            return false;
+        while (pv_json_digit(**p))
+            ++*p;
     }
-    if (**p != '"') return false;
-    (*p)++;
+    if (**p == 'e' || **p == 'E') {
+        *fractional = true;
+        ++*p;
+        if (**p == '+' || **p == '-')
+            ++*p;
+        if (!pv_json_digit(**p))
+            return false;
+        while (pv_json_digit(**p))
+            ++*p;
+    }
     return true;
 }
 
@@ -170,20 +267,9 @@ static bool pv_json_skip_val(const char **p, int depth) {
     if (strncmp(*p, "true", 4) == 0) { *p += 4; return true; }
     if (strncmp(*p, "false", 5) == 0) { *p += 5; return true; }
     if (strncmp(*p, "null", 4) == 0) { *p += 4; return true; }
-    if (ch == '-' || (ch >= '0' && ch <= '9')) {
-        if (**p == '-') (*p)++;
-        if (**p < '0' || **p > '9') return false;
-        while (**p >= '0' && **p <= '9') (*p)++;
-        if (**p == '.') {
-            (*p)++;
-            while (**p >= '0' && **p <= '9') (*p)++;
-        }
-        if (**p == 'e' || **p == 'E') {
-            (*p)++;
-            if (**p == '+' || **p == '-') (*p)++;
-            while (**p >= '0' && **p <= '9') (*p)++;
-        }
-        return true;
+    if (ch == '-' || pv_json_digit(ch)) {
+        bool fractional = false;
+        return pv_json_number(p, &fractional);
     }
     return false;
 }
@@ -195,7 +281,13 @@ static prpl_val_t pv_json_parse_val_depth(const char **p, int depth);
  * parses ONLY requested schema fields, and skips unreferenced fields with zero allocations. */
 static prpl_val_t pv_json_extract_fields(prpl_val_t v, int nfields, const char *const *names) {
     if (v.tag == PV_ERR) return v;
-    if (v.tag == PV_REC) return v;
+    if (v.tag == PV_REC) {
+        prpl_val_t rec = pv_rec_new();
+        for (int i = 0; i < nfields; ++i)
+            if (pv_rec_has_all(v, 1, names + i))
+                pv_rec_set_mut(rec.as.rec, names[i], pv_rec_get_field(v, names[i]));
+        return rec;
+    }
     if (v.tag != PV_TEXT || !v.as.s) return pv_err("ValidationError", "expected json text");
     const char *p = v.as.s;
     pv_json_skip_ws(&p);
@@ -203,7 +295,11 @@ static prpl_val_t pv_json_extract_fields(prpl_val_t v, int nfields, const char *
     p++;
     prpl_val_t rec = pv_rec_new();
     pv_json_skip_ws(&p);
-    if (*p == '}') return rec;
+    if (*p == '}') {
+        ++p;
+        pv_json_skip_ws(&p);
+        return *p ? pv_err("ValidationError", "trailing JSON") : rec;
+    }
     while (*p) {
         pv_json_skip_ws(&p);
         if (*p != '"') return pv_err("ValidationError", "invalid json key");
@@ -211,6 +307,8 @@ static prpl_val_t pv_json_extract_fields(prpl_val_t v, int nfields, const char *
         const char *kscan = kstart;
         bool k_esc = false;
         while (*kscan && *kscan != '"') {
+            if ((unsigned char)*kscan < 0x20)
+                return pv_err("ValidationError", "invalid JSON key");
             if (*kscan == '\\' && kscan[1]) { k_esc = true; kscan += 2; }
             else kscan++;
         }
@@ -249,7 +347,11 @@ static prpl_val_t pv_json_extract_fields(prpl_val_t v, int nfields, const char *
         }
         pv_json_skip_ws(&p);
         if (*p == ',') { p++; continue; }
-        if (*p == '}') { p++; return rec; }
+        if (*p == '}') {
+            ++p;
+            pv_json_skip_ws(&p);
+            return *p ? pv_err("ValidationError", "trailing JSON") : rec;
+        }
         return pv_err("ValidationError", "expected '}'");
     }
     return pv_err("ValidationError", "unterminated json object");
@@ -305,20 +407,25 @@ static prpl_val_t pv_json_parse_val_depth(const char **p, int depth) {
     if (strncmp(*p, "true", 4) == 0) { *p += 4; return pv_bool(true); }
     if (strncmp(*p, "false", 5) == 0) { *p += 5; return pv_bool(false); }
     if (strncmp(*p, "null", 4) == 0) { *p += 4; return pv_null(); }
-    if (**p == '-' || (**p >= '0' && **p <= '9')) {
+    if (**p == '-' || pv_json_digit(**p)) {
         const char *start = *p;
-        bool is_f = false;
-        if (**p == '-') (*p)++;
-        while (**p >= '0' && **p <= '9') (*p)++;
-        if (**p == '.' || **p == 'e' || **p == 'E') {
-            is_f = true;
-            char *end = NULL;
-            double d = strtod(start, &end);
-            *p = end;
-            return pv_float(d);
+        bool fractional = false;
+        if (!pv_json_number(p, &fractional))
+            return pv_err("ValidationError", "invalid number");
+        if (!fractional) {
+            /* A signed 64-bit decimal needs at most 20 bytes, including its sign. */
+            size_t length = (size_t)(*p - start);
+            if (length <= 20) {
+                char text[21];
+                memcpy(text, start, length);
+                text[length] = '\0';
+                prpl_val_t integer = pv_parse_decimal_int(text);
+                if (integer.tag == PV_INT)
+                    return integer;
+            }
         }
-        (void)is_f;
-        return pv_int(strtoll(start, NULL, 10));
+        double n = strtod(start, NULL);
+        return (n - n) == 0.0 ? pv_float(n) : pv_err("ValidationError", "number out of range");
     }
     return pv_err("ValidationError", "invalid json");
 }
@@ -581,7 +688,12 @@ static void pv_json_fmt_into(prpl_sbuf_t *sb, prpl_val_t v) {
                 else if (*p == '\n') sb_append(sb, "\\n");
                 else if (*p == '\r') sb_append(sb, "\\r");
                 else if (*p == '\t') sb_append(sb, "\\t");
-                else sb_append_n(sb, p, 1);
+                else if ((unsigned char)*p < 0x20) {
+                    char escaped[7];
+                    snprintf(escaped, sizeof(escaped), "\\u%04x", (unsigned)(unsigned char)*p);
+                    sb_append(sb, escaped);
+                } else
+                    sb_append_n(sb, p, 1);
             }
             sb_append_n(sb, "\"", 1);
             break;

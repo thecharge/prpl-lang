@@ -13,7 +13,9 @@ mod stmt;
 mod types;
 
 pub use layout::{compute_record_layouts, detect_recursive_types};
-pub use types::{generic_instantiation_error, is_type_compatible, resolve_overload};
+pub use types::{
+    describe_sound_ty, generic_instantiation_error, is_type_compatible, resolve_overload,
+};
 
 use crate::units::{ArrayShape, UnitDim};
 use prpl_diag::Diagnostic;
@@ -48,6 +50,8 @@ pub enum SoundTy {
     AppliedRecord(std::sync::Arc<SoundTy>, std::sync::Arc<[SoundTy]>),
     /// Declared algebraic enum.
     Enum(String),
+    /// Value inhabiting any one of the listed types.
+    Union(Vec<SoundTy>),
     /// Optional `T?`.
     Optional(Box<SoundTy>),
     /// Homogeneous list `T[]`.
@@ -117,10 +121,20 @@ pub fn check_soundness_passes(program: &Program, file: &str) -> Vec<Diagnostic> 
     ctx.diags
 }
 
+/// Infer the receiver of a designated field access using lexical scope and flow narrowing.
+pub fn field_receiver_type(program: &Program, file: &str, field: &str) -> Option<SoundTy> {
+    let mut ctx = SoundnessCtx::new(program, file);
+    ctx.field_query = Some((field, None));
+    ctx.run(program);
+    ctx.field_query.and_then(|(_, ty)| ty)
+}
+
 pub(super) type SoundFnSig = (Vec<(bool, SoundTy)>, SoundTy);
 
 #[derive(Debug, Clone)]
 pub(super) struct SoundRecordDef {
+    pub(super) supports_type_test: bool,
+    pub(super) alias: Option<SoundTy>,
     pub(super) fields: BTreeMap<String, SoundTy>,
     pub(super) defaults: BTreeSet<String>,
     pub(super) type_params: Option<Vec<String>>,
@@ -151,6 +165,7 @@ impl<'a> EvalScope<'a> {
 
 pub(super) struct SoundnessCtx<'a> {
     pub(super) file: &'a str,
+    pub(super) field_query: Option<(&'a str, Option<SoundTy>)>,
     pub(super) enums: BTreeMap<String, BTreeSet<String>>,
     pub(super) enum_payloads: BTreeMap<(String, String), Vec<SoundTy>>,
     pub(super) records: BTreeMap<String, SoundRecordDef>,

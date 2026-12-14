@@ -24,8 +24,8 @@ pub use levels::check_level_gates;
 pub use memory::{MemoryCheckResult, WaitKind, check_memory_boundaries};
 pub use soundness::{
     CanonicalRecordLayout, OverloadCandidate, OverloadSpecificity, SoundTy, check_soundness_passes,
-    compute_record_layouts, detect_recursive_types, generic_instantiation_error,
-    is_type_compatible, resolve_overload,
+    compute_record_layouts, describe_sound_ty, detect_recursive_types, field_receiver_type,
+    generic_instantiation_error, is_type_compatible, resolve_overload,
 };
 pub use units::{ArrayShape, ShapeDim, UnitDim};
 
@@ -62,6 +62,10 @@ pub enum Ty {
 /// Checked field metadata for a record type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldInfo {
+    /// Scalar shape for a runtime record guard, when supported.
+    pub guard_scalar: Option<prpl_syntax::ast::GuardScalar>,
+    /// Whether a record may omit this field.
+    pub optional: bool,
     /// Field name.
     pub name: String,
     /// Resolved field type.

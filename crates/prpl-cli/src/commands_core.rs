@@ -49,6 +49,16 @@ pub(crate) fn parse_and_check_with_level(
     path: &Path,
     level: u8,
 ) -> Result<(String, Program, PirModule), Vec<Diagnostic>> {
+    let (src, prog) = checked_build_program(path, level)?;
+    let checked = check_program(&prog, &path.display().to_string());
+    let pir = lower_program(&prog, &checked);
+    Ok((src, prog, pir))
+}
+
+pub(crate) fn checked_build_program(
+    path: &Path,
+    level: u8,
+) -> Result<(String, Program), Vec<Diagnostic>> {
     let file = path.display().to_string();
     let (src, prog) = read_checked_entry(path)?;
     let work_dir = path
@@ -66,9 +76,7 @@ pub(crate) fn parse_and_check_with_level(
     if !errors.is_empty() {
         return Err(errors);
     }
-    let checked = check_program(&expanded.program, &file);
-    let pir = lower_program(&expanded.program, &checked);
-    Ok((src, expanded.program, pir))
+    Ok((src, expanded.program))
 }
 
 pub(crate) fn parse_and_check(

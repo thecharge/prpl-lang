@@ -157,7 +157,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_same_host_recovery_without_a_second_machine(self):
         folder = ROOT / "benchmarks/http_ping"
-        command = [sys.executable, "-B", folder / "verify_report.py", "--compiler-source", ROOT,
+        command = [sys.executable, "-B", folder / "verify_report.py", "--archived-alpha3",
                    "--repeat"]
         result = subprocess.run([*command, folder / "recovery.json"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

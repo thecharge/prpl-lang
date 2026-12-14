@@ -8,6 +8,7 @@ pub mod lexer;
 pub mod parser;
 mod parser_expr;
 mod parser_type;
+mod record_composition;
 pub mod token;
 pub mod visitor;
 

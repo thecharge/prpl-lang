@@ -464,8 +464,13 @@ impl LowerCtx<'_> {
 fn infer_method_ret_ty(receiver: &Expr, method: &str) -> Ty {
     if let Expr::Ident { name, .. } = receiver {
         match (name.as_str(), method) {
-            ("http" | "db" | "fs", _) | ("json" | "csv", "parse" | "read") => return Ty::Data,
-            ("text" | "json" | "csv", "stringify" | "write" | "join" | "trim") => return Ty::Text,
+            ("http" | "db" | "fs", _) | ("json" | "csv" | "data", "parse" | "read") => {
+                return Ty::Data;
+            }
+            ("data", "format")
+            | ("text" | "json" | "csv", "stringify" | "write" | "join" | "trim") => {
+                return Ty::Text;
+            }
             ("math" | "stats", _) => return Ty::Float,
             ("bits", _)
             | ("mem", "used" | "peak" | "rss_bytes")

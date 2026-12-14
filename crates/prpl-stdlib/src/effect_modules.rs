@@ -67,6 +67,13 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         taint: TaintRole::Neutral,
     },
     StdModuleSpec {
+        path: "std/data",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
         path: "std/json",
         effectful: false,
         capability: None,

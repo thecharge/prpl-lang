@@ -42,7 +42,12 @@ impl Checker<'_> {
             .ret
             .as_ref()
             .map_or(Ty::Void, |r| self.resolve_type(&r.ok_ty));
-        let prev_ret = self.current_ret.replace(ret_ty.clone());
+        let expected = if fd.ret.as_ref().is_some_and(|r| r.err_ty.is_some()) {
+            Ty::Result(Box::new(ret_ty.clone()))
+        } else {
+            ret_ty.clone()
+        };
+        let prev_ret = self.current_ret.replace(expected);
         self.push_scope();
         for param in &fd.params {
             let ty = self.resolve_type(&param.ty);

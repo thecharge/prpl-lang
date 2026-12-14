@@ -1,7 +1,7 @@
 use super::types::{
     check_record_literal_compat, classify_type_mismatch, describe_sound_ty,
-    infer_list_literal_shape, is_type_compatible, lower_sound_ty_ctx, named_scalar_ty,
-    shape_matches_dims, type_expr_short_name,
+    infer_list_literal_shape, is_type_compatible, lower_sound_ty_ctx, shape_matches_dims,
+    type_expr_short_name,
 };
 use super::{EvalScope, SoundFnSig, SoundRecordDef, SoundTy, SoundnessCtx};
 use prpl_diag::Diagnostic;
@@ -15,6 +15,7 @@ impl<'a> SoundnessCtx<'a> {
     pub(super) fn new(program: &Program, file: &'a str) -> Self {
         let mut ctx = Self {
             file,
+            field_query: None,
             enums: BTreeMap::new(),
             enum_payloads: BTreeMap::new(),
             records: BTreeMap::new(),
@@ -70,8 +71,55 @@ impl<'a> SoundnessCtx<'a> {
         }
     }
 
+    fn register_union(&mut self, td: &TypeDecl, parts: &[TypeExpr]) {
+        let union = lower_sound_ty_ctx(&td.ty, &self.enums, &self.records, &BTreeSet::new());
+        if let SoundTy::Union(members) = &union {
+            for (member, ty) in parts.iter().zip(members) {
+                if *ty == SoundTy::Unknown
+                    && let TypeExpr::Named { path, .. } = member
+                {
+                    self.diags.push(Diagnostic::error(
+                        "E005",
+                        self.file,
+                        td.line,
+                        format!("unresolved union member {}", path.join(".")),
+                        "Union aliases require known member types.",
+                        "Declare the member before the union alias.",
+                    ));
+                }
+            }
+        }
+        self.register_alias(td, union);
+    }
+
+    fn register_alias(&mut self, td: &TypeDecl, ty: SoundTy) {
+        self.records.insert(
+            td.name.clone(),
+            SoundRecordDef {
+                supports_type_test: false,
+                alias: Some(ty),
+                fields: BTreeMap::new(),
+                defaults: BTreeSet::new(),
+                type_params: Some(Vec::new()),
+                nominal: false,
+            },
+        );
+    }
+
     fn register_record_decl(&mut self, td: &TypeDecl) {
-        let TypeExpr::Record(fields) = &td.ty else {
+        if let TypeExpr::Union(parts) = &td.ty {
+            self.register_union(td, parts);
+            return;
+        }
+        let mut base = &td.ty;
+        while let TypeExpr::Check { base: inner, .. } = base {
+            base = inner;
+        }
+        let TypeExpr::Record(fields) = base else {
+            if td.tparams.is_empty() {
+                let ty = lower_sound_ty_ctx(base, &self.enums, &self.records, &BTreeSet::new());
+                self.register_alias(td, ty);
+            }
             return;
         };
         let type_params: Option<Vec<_>> = td
@@ -112,6 +160,9 @@ impl<'a> SoundnessCtx<'a> {
         self.records.insert(
             td.name.clone(),
             SoundRecordDef {
+                supports_type_test: td.tparams.is_empty()
+                    && fields.iter().all(|field| field.guard_scalar().is_some()),
+                alias: None,
                 fields: f_map,
                 defaults,
                 type_params,
@@ -328,9 +379,26 @@ impl<'a> SoundnessCtx<'a> {
     ) {
         let got = self.infer_expr(value, env, scope);
         if let Some(expected) = &self.current_ret {
-            let exp_ok = match expected {
-                SoundTy::Result(ok, _) => ok.as_ref(),
-                other => other,
+            let exp_ok = if let SoundTy::Result(ok, err) = expected {
+                match &got {
+                    SoundTy::Enum(name) if name == err => return,
+                    SoundTy::Result(value, name) => {
+                        if name != err || !is_type_compatible(value, ok, false) {
+                            self.diags.push(Diagnostic::error(
+                                "E005",
+                                self.file,
+                                line,
+                                format!("return does not match {}", describe_sound_ty(expected)),
+                                "Both parts of a forwarded result must match the declared return type.",
+                                "Handle the error or return a compatible result.",
+                            ));
+                        }
+                        return;
+                    }
+                    _ => ok.as_ref(),
+                }
+            } else {
+                expected
             };
             // T is fixed by the caller. A concrete value cannot satisfy every T.
             if matches!(exp_ok, SoundTy::Generic(_))
@@ -350,7 +418,17 @@ impl<'a> SoundnessCtx<'a> {
                     "Return a value of that same type parameter.",
                 ));
             }
-            if matches!(exp_ok, SoundTy::AppliedRecord(..))
+            if matches!(
+                exp_ok,
+                SoundTy::Int(Some(_), _)
+                    | SoundTy::Int(_, Some(_))
+                    | SoundTy::Text
+                    | SoundTy::Bool
+                    | SoundTy::Null
+                    | SoundTy::Record { .. }
+                    | SoundTy::Union(_)
+                    | SoundTy::AppliedRecord(..)
+            ) && !matches!(&got, SoundTy::Generic(_))
                 && !is_type_compatible(&got, exp_ok, false)
                 && !check_record_literal_compat(&got, exp_ok, &self.records)
             {
@@ -359,8 +437,8 @@ impl<'a> SoundnessCtx<'a> {
                     self.file,
                     line,
                     format!("return does not match {}", describe_sound_ty(exp_ok)),
-                    "The record payload must match its type arguments.",
-                    "Return a record with compatible fields.",
+                    "The returned value must match the declared result type.",
+                    "Return a value of the declared type.",
                 ));
             }
             if let (SoundTy::Float(u1), SoundTy::Float(u2)) = (&got, exp_ok)
@@ -400,7 +478,16 @@ impl<'a> SoundnessCtx<'a> {
             && let Expr::Ident { name, .. } = expr.as_ref()
             && path.len() == 1
         {
-            then_env.insert(name.clone(), named_scalar_ty(&path[0], &self.enums));
+            let ty = lower_sound_ty_ctx(
+                &TypeExpr::Named {
+                    path: path.clone(),
+                    args: vec![],
+                },
+                &self.enums,
+                &self.records,
+                &BTreeSet::new(),
+            );
+            then_env.insert(name.clone(), ty);
         }
         self.check_block(then_block, &mut then_env, scope);
         self.apply_early_exit_narrowing(cond, then_block, env);
@@ -481,7 +568,13 @@ impl<'a> SoundnessCtx<'a> {
             );
         }
         if let Pattern::Ident(name) = binding.pat {
-            env.insert(name.clone(), declared.unwrap_or(actual));
+            let ty = match declared {
+                None if binding.is_mut && matches!(actual, SoundTy::Int(_, _)) => {
+                    SoundTy::Int(None, None)
+                }
+                _ => declared.unwrap_or(actual),
+            };
+            env.insert(name.clone(), ty);
         }
     }
 
@@ -508,7 +601,8 @@ impl<'a> SoundnessCtx<'a> {
                 "Adjust the literal elements or declared array shape.",
             ));
         }
-        let is_int_range_check = matches!((actual, exp), (SoundTy::Int(_, _), SoundTy::Int(_, _)));
+        let compatible_integer = matches!((actual, exp), (SoundTy::Int(_, _), SoundTy::Int(_, _)))
+            && is_type_compatible(actual, exp, false);
         let is_literal_mut_list = is_mut
             && matches!(
                 (actual, exp),
@@ -527,7 +621,7 @@ impl<'a> SoundnessCtx<'a> {
                 "A `T or E` value must be handled before use.",
                 "Handle the error with `or return`, `or default`, or `if x is`.",
             ));
-        } else if !is_int_range_check
+        } else if !compatible_integer
             && !is_literal_mut_list
             && !is_array_literal
             && !is_record_with_defaults

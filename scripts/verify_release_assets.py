@@ -65,7 +65,7 @@ def verify(out, version, revision):
         require(not required, f"Missing members: {required}")
 
     with tarfile.open(out / cli) as bundle:
-        inventory(bundle, base, ("prpl", "prpl-grep", "prpl-jq", "LICENSE", "man/prpl.1", "install.sh"))
+        inventory(bundle, base, ("prpl", "prpl-grep", "prpl-jq", "LICENSE", "libyaml-LICENSE", "man/prpl.1", "install.sh"))
         for name in ("prpl-jq", "prpl-grep"):
             with tarfile.open(out / f"{name}-v{version}-linux-x86_64.tar.gz") as tool:
                 inventory(tool, f"{name}-v{version}", (name, "LICENSE"))
@@ -83,6 +83,7 @@ def verify(out, version, revision):
         require("pkg/prpl_wasm_web_bg.wasm" in expected, "Missing committed WASM module")
         subprocess.run(["git", "diff", "--exit-code", "--quiet", revision, "--", "site/ide"], cwd=ROOT, check=True)
         expected["LICENSE"] = ROOT / "LICENSE"
+        expected["libyaml-LICENSE"] = ROOT / "crates/prpl-backend-c11/vendor/libyaml/License"
         for entry in bundle:
             if entry.isdir():
                 continue

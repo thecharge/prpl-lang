@@ -72,6 +72,7 @@ pack_cli_archive() {
   chmod 0755 "$stage/prpl"
   cp "$OUT_DIR/prpl.1" "$stage/man/prpl.1"
   cp "$ROOT/LICENSE" "$stage/LICENSE"
+  cp "$ROOT/crates/prpl-backend-c11/vendor/libyaml/License" "$stage/libyaml-LICENSE"
   cp "$ROOT/scripts/install.sh" "$stage/install.sh"
   chmod 0755 "$stage/install.sh"
   tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
@@ -124,6 +125,7 @@ mkdir -p "$WASM_STAGE"
 test -s "$ROOT/site/ide/pkg/prpl_wasm_web_bg.wasm"
 cp -a "$ROOT/site/ide/." "$WASM_STAGE/"
 cp "$ROOT/LICENSE" "$WASM_STAGE/LICENSE"
+cp "$ROOT/crates/prpl-backend-c11/vendor/libyaml/License" "$WASM_STAGE/libyaml-LICENSE"
 WASM_ARCHIVE="prpl-v${VERSION}-wasm-bundle.tar.gz"
 tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
     -C "$OUT_DIR/wasm_stage" -cf - "prpl-wasm-v${VERSION}" | gzip -n > "$OUT_DIR/$WASM_ARCHIVE"

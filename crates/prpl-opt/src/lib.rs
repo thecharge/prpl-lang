@@ -80,13 +80,17 @@ pub fn optimize_pir(module: &PirModule) -> Result<(PirModule, OptReport), String
         report.stack_promoted_locals += count_stack_promotable(&f.body);
         report.bounds_checks_eliminated += count_proven_bounds(&f.body, &BTreeSet::new());
     }
+    let inline_map = collect_inlineable_fns(&out.functions);
     inline_stmts(&mut out.main_stmts, &inline_map, &mut report);
     fold_stmts(&mut out.main_stmts, &mut report);
-    fuse_stmts_streams(&mut out.main_stmts, &mut report);
+
     report.stack_promoted_locals += count_stack_promotable(&out.main_stmts);
     report.bounds_checks_eliminated += count_proven_bounds(&out.main_stmts, &BTreeSet::new());
-    for f in &mut out.functions {
-        fuse_stmts_streams(&mut f.body, &mut report);
+    if !out.functions.iter().any(|f| f.name == "take") {
+        fuse_stmts_streams(&mut out.main_stmts, &mut report);
+        for f in &mut out.functions {
+            fuse_stmts_streams(&mut f.body, &mut report);
+        }
     }
 
     pir_verify(&out)?;
@@ -101,7 +105,15 @@ fn collect_inlineable_fns(fns: &[PirFn]) -> BTreeMap<String, (Vec<String>, PirEx
             && f.params.len() <= 4
             && f.body.len() == 1
             && let PirStmt::Return(Some(expr)) = &f.body[0]
-            && !expr_calls_fn(expr, &f.name)
+            && !f.is_isolated
+            && !f.is_gpu
+            && !f.is_checkpoint
+            && !f.has_rest_param
+            && f.span_name.is_none()
+            && f.stage_name.is_none()
+            && f.decorators.is_empty()
+            && !f.mut_params.iter().any(|mutable| *mutable)
+            && scalar_body(expr, &f.params)
         {
             let param_names = f.params.iter().map(|(n, _)| n.clone()).collect();
             map.insert(f.name.clone(), (param_names, expr.clone()));
@@ -110,18 +122,14 @@ fn collect_inlineable_fns(fns: &[PirFn]) -> BTreeMap<String, (Vec<String>, PirEx
     map
 }
 
-fn expr_calls_fn(expr: &PirExpr, name: &str) -> bool {
+fn scalar_body(expr: &PirExpr, params: &[(String, prpl_check::Ty)]) -> bool {
     match expr {
-        PirExpr::Call { callee, args, .. } => {
-            callee == name || args.iter().any(|a| expr_calls_fn(a, name))
+        PirExpr::Int(_) | PirExpr::Float(_) | PirExpr::Bool(_) | PirExpr::Null => true,
+        PirExpr::Var(name, _) => params.iter().any(|(param, _)| param == name),
+        PirExpr::Unary { expr, .. } => scalar_body(expr, params),
+        PirExpr::Binary { left, right, .. } => {
+            scalar_body(left, params) && scalar_body(right, params)
         }
-        PirExpr::Unary { expr, .. } => expr_calls_fn(expr, name),
-        PirExpr::Binary { left, right, .. }
-        | PirExpr::Index {
-            base: left,
-            index: right,
-            ..
-        } => expr_calls_fn(left, name) || expr_calls_fn(right, name),
         _ => false,
     }
 }
@@ -157,40 +165,6 @@ fn substitute_vars(expr: &PirExpr, env: &BTreeMap<String, PirExpr>) -> PirExpr {
     }
 }
 
-fn expr_is_pure_for_inline(expr: &PirExpr) -> bool {
-    match expr {
-        PirExpr::Int(_)
-        | PirExpr::Float(_)
-        | PirExpr::Bool(_)
-        | PirExpr::Null
-        | PirExpr::Text(_)
-        | PirExpr::Var(_, _)
-        | PirExpr::Field { .. }
-        | PirExpr::ListLen(_)
-        | PirExpr::Quantity { .. } => true,
-        PirExpr::Unary { expr: inner, .. } => expr_is_pure_for_inline(inner),
-        PirExpr::Binary { left, right, .. } => {
-            expr_is_pure_for_inline(left) && expr_is_pure_for_inline(right)
-        }
-        _ => false,
-    }
-}
-
-fn count_var_uses(expr: &PirExpr, name: &str) -> usize {
-    match expr {
-        PirExpr::Var(v, _) => usize::from(v == name),
-        PirExpr::Unary { expr: inner, .. } => count_var_uses(inner, name),
-        PirExpr::Binary { left, right, .. }
-        | PirExpr::Index {
-            base: left,
-            index: right,
-            ..
-        } => count_var_uses(left, name) + count_var_uses(right, name),
-        PirExpr::Call { args, .. } => args.iter().map(|a| count_var_uses(a, name)).sum(),
-        _ => 0,
-    }
-}
-
 fn inline_expr(
     expr: &mut PirExpr,
     inline_map: &BTreeMap<String, (Vec<String>, PirExpr)>,
@@ -209,16 +183,20 @@ fn inline_expr(
             if let Some((params, body_expr)) = inline_map.get(callee)
                 && params.len() == args.len()
             {
-                let safe_to_inline = params.iter().zip(args.iter()).all(|(p, a)| {
-                    expr_is_pure_for_inline(a) && count_var_uses(body_expr, p) <= 1
-                        || matches!(
-                            a,
-                            PirExpr::Int(_)
-                                | PirExpr::Float(_)
-                                | PirExpr::Bool(_)
-                                | PirExpr::Null
-                                | PirExpr::Var(_, _)
-                        )
+                // Only substitute already evaluated arguments. Discarding an unused
+                // expression or changing evaluation order could suppress a fault.
+                for argument in args.iter_mut() {
+                    fold_expr(argument, report);
+                }
+                let safe_to_inline = args.iter().all(|arg| {
+                    matches!(
+                        arg,
+                        PirExpr::Int(_)
+                            | PirExpr::Float(_)
+                            | PirExpr::Bool(_)
+                            | PirExpr::Null
+                            | PirExpr::Var(_, _)
+                    )
                 });
                 if safe_to_inline {
                     let mut env = BTreeMap::new();
@@ -354,14 +332,29 @@ fn fold_stmts(stmts: &mut Vec<PirStmt>, report: &mut OptReport) {
                 fold_expr(cond, report);
                 fold_stmts(then_body, report);
                 fold_stmts(else_body, report);
-                if let PirExpr::Bool(b) = cond {
-                    report.dead_branches_pruned += 1;
-                    if *b {
-                        out.extend(std::mem::take(then_body));
+                if let PirExpr::Bool(taken) = cond {
+                    let chosen = if *taken {
+                        else_body.clear();
+                        then_body
                     } else {
-                        out.extend(std::mem::take(else_body));
+                        then_body.clear();
+                        else_body
+                    };
+                    report.dead_branches_pruned += 1;
+                    // Declarations and deferred work retain the branch's lexical scope.
+                    if chosen.iter().all(|stmt| {
+                        matches!(
+                            stmt,
+                            PirStmt::Expr(_)
+                                | PirStmt::Assign { .. }
+                                | PirStmt::Print(_)
+                                | PirStmt::Assert { .. }
+                                | PirStmt::Return(_)
+                        )
+                    }) {
+                        out.append(chosen);
+                        continue;
                     }
-                    continue;
                 }
             }
             PirStmt::ForRange {

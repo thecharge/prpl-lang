@@ -181,22 +181,12 @@ fn emit_csv_field_parse(out: &mut String, idx: usize, f: &FieldInfo) {
 }
 
 pub(crate) fn emit_fn_decl(out: &mut String, func: &PirFn) {
-    let ret = c_type(&func.ret);
-    let params = if func.params.is_empty() {
-        "void".to_owned()
-    } else {
-        func.params
-            .iter()
-            .map(|(n, t)| format!("{} prpl_v_{n}", c_type(t)))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let _ = writeln!(out, "static {ret} prpl_fn_{}({params}) {{", func.name);
+    emit_fn_header(out, func);
     emit_block_with_defers(out, &func.body, 1, &func.ret);
     out.push_str("}\n\n");
 }
 
-pub(crate) fn emit_fn_decl_schemata(out: &mut String, func: &PirFn, mutant_id: &mut u32) {
+fn emit_fn_header(out: &mut String, func: &PirFn) {
     let ret = c_type(&func.ret);
     let params = if func.params.is_empty() {
         "void".to_owned()
@@ -208,6 +198,13 @@ pub(crate) fn emit_fn_decl_schemata(out: &mut String, func: &PirFn, mutant_id: &
             .join(", ")
     };
     let _ = writeln!(out, "static {ret} prpl_fn_{}({params}) {{", func.name);
+    for (name, _) in &func.params {
+        let _ = writeln!(out, "    (void)prpl_v_{name};");
+    }
+}
+
+pub(crate) fn emit_fn_decl_schemata(out: &mut String, func: &PirFn, mutant_id: &mut u32) {
+    emit_fn_header(out, func);
     for stmt in &func.body {
         emit_stmt_schemata(out, stmt, 1, mutant_id);
     }

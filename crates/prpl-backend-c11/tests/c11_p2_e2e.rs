@@ -654,3 +654,79 @@ fn sha256_file(path: &Path) -> String {
     let digest = Sha256::digest(&bytes);
     format!("{digest:x}")
 }
+
+#[test]
+fn composed_accounts_and_union_record_guards_match_the_vm() {
+    compile_and_run_parity(
+        include_str!("../../../examples/account_types/main.prpl"),
+        true,
+    );
+}
+
+#[test]
+fn value_emitter_handles_entrypoint_arguments_with_a_scalar_body() {
+    for (params, needs_values) in [("", false), ("args: text[]", true)] {
+        let source = format!("fn main({params}): int {{ return 0 }}");
+        let parsed = parse(&source, "entry.prpl");
+        assert!(parsed.diags.is_empty());
+        let pir = lower_program(
+            &parsed.program,
+            &check_program(&parsed.program, "entry.prpl"),
+        );
+        assert_eq!(
+            prpl_backend_c11::emit_val::needs_value_emitter(&pir, None),
+            needs_values
+        );
+    }
+}
+
+#[test]
+fn native_document_codecs_validate_nested_lists_aliases_and_defaults() {
+    let source = r#"use "std/data"
+type Reading = { count: int, label: text = "untitled" }
+type Batch = { rows: Reading[] }
+type Message = { text: text }
+type Payload = Reading | Message
+let input = read("good.json") or exit "read"
+let doc = data.parse(input, "json") or exit "decode"
+let batches = doc as Batch[] or exit "validate"
+print("{batches[0].rows[0].label}={batches[0].rows[0].count}")
+let encoded = data.format(batches[0].rows[0].count, "json") or exit "encode"
+print(encoded)
+let bad = read("bad.json") or exit "read"
+let invalid = data.parse(bad, "json") or exit "decode"
+let result = invalid as Batch[]
+if result is ValidationError { print(result.path) }
+let miss = [{ unknown: true }] as Payload[]
+if miss is ValidationError { print("{miss.path}: {miss.message}") }
+"#;
+    let parsed = parse(source, "schema.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let pir = lower_program(
+        &parsed.program,
+        &check_program(&parsed.program, "schema.prpl"),
+    );
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join("schema");
+    compile_c11_to_binary(&emit_c11(&pir, None).unwrap(), &bin).unwrap();
+    fs::write(
+        dir.path().join("good.json"),
+        r#"[{"rows":[{"count":"42"}]}]"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("bad.json"),
+        r#"[{"rows":[{"count":"bad"}]}]"#,
+    )
+    .unwrap();
+    let native = run_cmd_retry(Command::new(bin).current_dir(dir.path()));
+    assert!(
+        native.status.success(),
+        "{}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&native.stdout),
+        "untitled=42\n42\n[0].rows[0].count\n[0]: no matching union member\n"
+    );
+}

@@ -1,7 +1,7 @@
 //! Build, execution, and telemetry helpers for `prpl build` and `prpl run`.
 
 use crate::commands_core::{
-    find_flag_value, find_positional, load_dir_cluster_and_compliance, parse_and_check_with_level,
+    checked_build_program, find_flag_value, find_positional, load_dir_cluster_and_compliance,
     print_diags, read_checked_entry, resolve_effective_level, run_all_static_checks,
 };
 use prpl_backend::BackendAdapter;
@@ -123,6 +123,38 @@ fn verify_frozen_build_lock(args: &[String], work_dir: &Path) -> Result<(), u8> 
     Ok(())
 }
 
+fn compiler_flag(args: &[String], name: &str) -> bool {
+    args.iter()
+        .take_while(|arg| arg.as_str() != "--")
+        .any(|arg| arg == name)
+}
+
+fn prepare_program(program: prpl_syntax::Program, args: &[String]) -> prpl_syntax::Program {
+    if compiler_flag(args, "--tree-shake") {
+        prpl_expand::shake_program(&program, false).program
+    } else {
+        program
+    }
+}
+
+fn lower_native(
+    program: &prpl_syntax::Program,
+    file: &str,
+    optimize: bool,
+) -> Result<PirModule, u8> {
+    let checked = check_program(program, file);
+    let module = lower_program(program, &checked);
+    if !optimize {
+        return Ok(module);
+    }
+    prpl_opt::optimize_pir(&module)
+        .map(|(optimized, _)| optimized)
+        .map_err(|error| {
+            eprintln!("PIR optimization failed: {error}");
+            3
+        })
+}
+
 pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let emit_c = args.iter().any(|a| a == "--emit-c");
     let container = args.iter().any(|a| a == "--container");
@@ -131,7 +163,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let out_path = find_flag_value(args, "-o").map(PathBuf::from);
     let Some(file) = find_positional(args) else {
         eprintln!(
-            "Usage: prpl build <file.prpl> [-o <out>] [--frozen|--offline|--emit-c|--backend c11|llvm|gpu [--simd avx512|avx2|neon|sve|auto|--gpu-format spirv|ptx|wgsl]|--target <triple>|--mcu <preset>|--profile embedded|--container [--allow-net]]"
+            "Usage: prpl build <file.prpl> [-o <out>] [--tree-shake] [--optimize] [--frozen|--offline|--emit-c|--backend c11|llvm|gpu [--simd avx512|avx2|neon|sve|auto|--gpu-format spirv|ptx|wgsl]|--target <triple>|--mcu <preset>|--profile embedded|--container [--allow-net]]"
         );
         return 3;
     };
@@ -148,14 +180,23 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
     let (otel_mode, otel_out) = resolve_otel_settings(args, &cluster, work_dir);
     let mut tracer = prpl_pir::PassTracer::default();
-    let (_, prog, pir) = match tracer.trace("parse_check_lower", || {
-        parse_and_check_with_level(path, level)
-    }) {
-        Ok(ok) => ok,
-        Err(diags) => {
+    let (prog, pir) = match tracer.trace("parse_check_lower", || {
+        let (_, prog) = checked_build_program(path, level).map_err(|diags| {
             print_diags(&diags, false);
-            return 3;
-        }
+            3
+        })?;
+        let shaken;
+        let input = if compiler_flag(args, "--tree-shake") {
+            shaken = prpl_expand::shake_program(&prog, false).program;
+            &shaken
+        } else {
+            &prog
+        };
+        let pir = lower_native(input, file, compiler_flag(args, "--optimize"))?;
+        Ok((prog, pir))
+    }) {
+        Ok(pair) => pair,
+        Err(code) => return code,
     };
     if let Some(triple) = target {
         if let Some(native_target) = prpl_backend_c11::CrossTarget::parse_native_target(triple) {
@@ -676,10 +717,16 @@ fn emit_run_module(mut pir: PirModule, trace: bool) -> Result<String, String> {
     C11Backend.emit(&pir)
 }
 
-pub(crate) fn cmd_run(args: &[String]) -> u8 {
-    let use_vm = args.iter().any(|a| a == "--vm");
-    let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl run [--vm] [--level 1|2|3] <file.prpl>");
+pub(crate) fn cmd_run(raw_args: &[String]) -> u8 {
+    let mut sections = raw_args.splitn(2, |arg| arg == "--");
+    let args = sections.next().unwrap_or_default();
+    let trailing = sections.next().unwrap_or_default();
+    let (file, program_args) = if let Some(file) = find_positional(args) {
+        (file, collect_trailing_run_args(args, file, trailing))
+    } else if let Some((file, values)) = trailing.split_first() {
+        (file.as_str(), values.to_vec())
+    } else {
+        eprintln!("Usage: prpl run [--vm] [--tree-shake] [--optimize] [--level 1|2|3] <file.prpl>");
         return 3;
     };
     let path = Path::new(file);
@@ -688,8 +735,12 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let level = resolve_effective_level(args, work_dir);
-    if use_vm {
-        return run_on_vm(path, work_dir, level, args);
+    if compiler_flag(args, "--vm") {
+        if compiler_flag(args, "--optimize") {
+            eprintln!("--optimize requires a compiled backend. Omit --vm to run native code.");
+            return 3;
+        }
+        return run_on_vm(path, work_dir, level, args, program_args);
     }
     let (_, prog) = match read_checked_entry(path) {
         Ok(ok) => ok,
@@ -708,8 +759,11 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
         print_diags(&errors, false);
         return 3;
     }
-    let checked = check_program(&bundled, file);
-    let pir = lower_program(&bundled, &checked);
+    let bundled = prepare_program(bundled, args);
+    let pir = match lower_native(&bundled, file, compiler_flag(args, "--optimize")) {
+        Ok(pir) => pir,
+        Err(code) => return code,
+    };
     let mut dummy = Vec::new();
     let (cluster, _) = load_dir_cluster_and_compliance(work_dir, &mut dummy);
     let (mode, _) = resolve_otel_settings(args, &cluster, work_dir);
@@ -731,7 +785,7 @@ pub(crate) fn cmd_run(args: &[String]) -> u8 {
     };
     let mut cmd = Command::new(&bin_path);
     cmd.current_dir(work_dir);
-    forward_trailing_run_args(&mut cmd, args, file);
+    cmd.args(program_args);
     configure_run_child_env(&mut cmd, args, &cluster, work_dir);
     if debug {
         cmd.env("PRPL_OTEL_MODE", "stream");
@@ -817,45 +871,29 @@ fn configure_run_child_env(
     }
 }
 
-fn collect_trailing_run_args(args: &[String], file: &str) -> Vec<String> {
-    let Some(pos) = args.iter().position(|a| a == file) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    let mut i = pos + 1;
-    let mut passthrough = false;
-    while i < args.len() {
-        if !passthrough && args[i] == "--" {
-            passthrough = true;
-            i += 1;
-            continue;
+fn collect_trailing_run_args(args: &[String], file: &str, trailing: &[String]) -> Vec<String> {
+    let mut program_args = Vec::new();
+    let mut after_file = args.iter().skip_while(|arg| arg.as_str() != file).skip(1);
+    while let Some(arg) = after_file.next() {
+        match arg.as_str() {
+            "--level" | "--fail-stage" | "--otel" | "--otel-out" => {
+                after_file.next();
+            }
+            "--vm" | "--trace" | "--debug" | "--sandbox" | "--tree-shake" | "--optimize" => {}
+            _ => program_args.push(arg.clone()),
         }
-        if !passthrough
-            && matches!(
-                args[i].as_str(),
-                "--level" | "--fail-stage" | "--otel" | "--otel-out"
-            )
-        {
-            i += 2;
-            continue;
-        }
-        if !passthrough && matches!(args[i].as_str(), "--vm" | "--trace" | "--sandbox") {
-            i += 1;
-            continue;
-        }
-        out.push(args[i].clone());
-        i += 1;
     }
-    out
+    program_args.extend_from_slice(trailing);
+    program_args
 }
 
-fn forward_trailing_run_args(cmd: &mut Command, args: &[String], file: &str) {
-    for arg in collect_trailing_run_args(args, file) {
-        cmd.arg(arg);
-    }
-}
-
-fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
+fn run_on_vm(
+    path: &Path,
+    work_dir: &Path,
+    level: u8,
+    args: &[String],
+    cli_args: Vec<String>,
+) -> u8 {
     let (_, prog) = match read_checked_entry(path) {
         Ok(ok) => ok,
         Err(diags) => {
@@ -891,7 +929,7 @@ fn run_on_vm(path: &Path, work_dir: &Path, level: u8, args: &[String]) -> u8 {
     let telemetry_stream = otel_mode == "stream";
     let sandbox_fs = args.iter().any(|a| a == "--sandbox")
         || std::env::var("PRPL_VM_SANDBOX").as_deref() == Ok("1");
-    let cli_args = collect_trailing_run_args(args, &path.to_string_lossy());
+    let bundled = prepare_program(bundled, args);
     let out = run_program(
         &bundled,
         &VmConfig {

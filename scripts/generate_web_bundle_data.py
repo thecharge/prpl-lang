@@ -224,6 +224,23 @@ def main() -> None:
             },
         },
         {
+            "id": "typed_files",
+            "name": "Typed file round trips",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": {"main.prpl": read_opt(ex_dir / "typed_files/main.prpl")},
+        },
+        {
+            "id": "account_types",
+            "name": "Account types · Alpha 4 preview",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": {
+                "main.prpl": read_opt(ex_dir / "account_types/main.prpl"),
+                "pkg.toml": read_opt(ex_dir / "account_types/pkg.toml"),
+            },
+        },
+        {
             "id": "http_ping",
             "name": "Ping → pong · two native workers",
             "default_file": "main.prpl",

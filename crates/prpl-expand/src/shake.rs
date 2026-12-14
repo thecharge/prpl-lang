@@ -35,7 +35,7 @@ pub fn shake_program(program: &Program, keep_tests: bool) -> ShakeResult {
             }
             Item::FnDecl(fd) => {
                 all_named.insert(fd.name.clone());
-                if fd.name == "main" {
+                if fd.name == "main" || !fd.decorators.is_empty() {
                     roots.insert(fd.name.clone());
                 }
                 collect_item_refs(item, deps.entry(fd.name.clone()).or_default());
@@ -120,6 +120,9 @@ fn collect_item_refs(item: &Item, out: &mut BTreeSet<String>) {
         Item::FnDecl(f) => {
             for p in &f.params {
                 collect_type_refs(&p.ty, out);
+                if let Some(default) = &p.default {
+                    collect_expr_refs(default, out);
+                }
             }
             if let Some(r) = &f.ret {
                 collect_type_refs(&r.ok_ty, out);
@@ -127,11 +130,20 @@ fn collect_item_refs(item: &Item, out: &mut BTreeSet<String>) {
                     collect_type_refs(e, out);
                 }
             }
+            for decorator in &f.decorators {
+                out.insert(decorator.name.clone());
+                for arg in &decorator.args {
+                    collect_expr_refs(arg, out);
+                }
+            }
             collect_block_refs(&f.body, out);
         }
         Item::ExternDecl(e) => {
             for p in &e.params {
                 collect_type_refs(&p.ty, out);
+                if let Some(default) = &p.default {
+                    collect_expr_refs(default, out);
+                }
             }
             if let Some(r) = &e.ret {
                 collect_type_refs(&r.ok_ty, out);
@@ -261,10 +273,15 @@ fn collect_expr_refs(expr: &Expr, out: &mut BTreeSet<String>) {
             }
             collect_block_refs(body, out);
         }
-        Expr::Lambda { body, .. } => match body {
-            LambdaBody::Expr(e) => collect_expr_refs(e, out),
-            LambdaBody::Block(b) => collect_block_refs(b, out),
-        },
+        Expr::Lambda { params, body, .. } => {
+            for ty in params.iter().filter_map(|(_, ty)| ty.as_ref()) {
+                collect_type_refs(ty, out);
+            }
+            match body {
+                LambdaBody::Expr(e) => collect_expr_refs(e, out),
+                LambdaBody::Block(b) => collect_block_refs(b, out),
+            }
+        }
         Expr::List { items, .. } => {
             for (_, e) in items {
                 collect_expr_refs(e, out);
@@ -319,7 +336,11 @@ fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
         TypeExpr::List(i) | TypeExpr::Optional(i) | TypeExpr::Array { elem: i, .. } => {
             collect_type_refs(i, out);
         }
-        TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } => {
+        TypeExpr::Check { base, cond, .. } => {
+            collect_expr_refs(cond, out);
+            collect_type_refs(base, out);
+        }
+        TypeExpr::Limits { base, .. } => {
             collect_type_refs(base, out);
         }
         TypeExpr::Union(v) | TypeExpr::Intersection(v) => {
@@ -330,6 +351,9 @@ fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
         TypeExpr::Record(fields) => {
             for f in fields {
                 collect_type_refs(&f.ty, out);
+                if let Some(default) = &f.default {
+                    collect_expr_refs(default, out);
+                }
             }
         }
         TypeExpr::Fn { params, ret } => {

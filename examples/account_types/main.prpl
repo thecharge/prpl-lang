@@ -1,0 +1,168 @@
+// Edit the import in sample_batch(), then use Run and Test in the IDE.
+use "std/data"
+type Address = { city: text, verified: bool }
+type EmailAddress = { email: text, verified: bool }
+type ContactAddress = Address | EmailAddress
+
+type UserAccount = { id: int }
+type Human = { name: text }
+type Account = {
+    ...UserAccount,
+    ...Human,
+    username: text,
+    addresses?: ContactAddress[],
+}
+
+// The rightmost definition wins. A null field still needs a value.
+type PrivateAccount = UserAccount & {
+    ...Human,
+    name: null,
+    username: text,
+    addresses?: ContactAddress[],
+}
+
+// Keep the numeric account id. Leave both directory fields out of this spread.
+type DirectoryEntry = { ...Human, id: text, phone: text }
+type PublicAccount = UserAccount & {
+    ...Omit<DirectoryEntry, id | phone>,
+    username: text,
+    addresses?: ContactAddress[],
+}
+
+fn display(h: Human): text { return h.name }
+fn account_id(u: UserAccount): int { return u.id }
+
+fn describe(entry: ContactAddress): text {
+    if entry is Address { return entry.city }
+    if entry is EmailAddress { return entry.email }
+    return "unknown"
+}
+
+let home: Address = { city: "Sofia", verified: true }
+let mail: EmailAddress = { email: "hello@example.org", verified: false }
+let contacts: ContactAddress[] = [home, mail]
+let user: Account = { id: 7, name: "Ada", username: "ada", addresses: contacts }
+let guest: Account = { id: 8, name: "Guest", username: "guest" }
+print("{display(user)} #{account_id(user)}")
+for entry in contacts {
+    print("{describe(entry)} verified={entry.verified}")
+}
+assert(guest.addresses is null, "addresses can be omitted")
+let hidden: PrivateAccount = { id: 9, name: null, username: "guest9" }
+let public_user: PublicAccount = { id: 10, name: "Sam", username: "sam" }
+assert(hidden.name is null, "private names are null")
+print("{public_user.name} #{account_id(public_user)}")
+
+// Import an external document. Schema rules belong to the types that own them.
+type SeatCount = int(1, 100)
+fn opens_before_close(start: int, finish: int): bool { return start < finish }
+type AccessWindow = {
+    start: int(0, 23),
+    finish: int(1, 24),
+} check(w => opens_before_close(w.start, w.finish), "finish must follow start")
+
+type Registration = Account & {
+    username: text(3, 24),
+    seats: SeatCount,
+    window: AccessWindow,
+    tier: text = "standard",
+}
+
+type Receipt<T> = { batch: int, value: T }
+fn contents<T>(receipt: Receipt<T>): T { return receipt.value }
+
+fn sample_batch(): text {
+    return `[{"id":11,"name":"Jo","username":"jose","seats":3,"window":{"start":9,"finish":17},"addresses":[{"city":"Lima","verified":true},{"email":"jo@example.org","verified":false}]}]`
+}
+
+fn import_batch(raw: text): Registration[] or ValidationError {
+    let doc = data.parse(raw, "json") or return
+    return doc as Registration[]
+}
+
+fn rejection(raw: text): text {
+    let result = import_batch(raw)
+    if result is ValidationError { return "{result.path}: {result.message}" }
+    return "accepted"
+}
+
+let batch = import_batch(sample_batch()) or exit "invalid sample batch"
+let receipt: Receipt<Registration> = { batch: 1, value: batch[0] }
+let member = contents(receipt)
+print("Imported {member.username}: {member.seats} seats, {member.tier}, {member.window.start}-{member.window.finish}")
+let reversed_window = `[{"id":12,"name":"Li","username":"lee","seats":1,"window":{"start":17,"finish":9}}]`
+print("Rejected {rejection(reversed_window)}")
+
+test "import applies defaults and validates both contact variants" {
+    let rows = import_batch(sample_batch()) or exit "valid input rejected"
+    let row = rows[0]
+    assert(row.tier == "standard" && row.seats == 3, "validated row")
+    let contacts = row.addresses or []
+    assert(len(contacts) == 2, "two variants")
+    assert(describe(contacts[0]) == "Lima", "postal contact")
+    assert(describe(contacts[1]) == "jo@example.org", "email contact")
+}
+
+test "seat limits include both endpoints and reject outside values" {
+    for n in [1, 100] {
+        let value = n as SeatCount or exit "valid seat count"
+        assert(value == n, "preserve accepted seat count")
+    }
+    for n in [0, 101] { assert(is_err(n as SeatCount), "reject seat count") }
+}
+
+test "access windows validate both fields together" {
+    let ok = { start: 0, finish: 24 } as AccessWindow or exit "valid window"
+    assert(ok.finish == 24, "full day")
+    for finish in [8, 9] {
+        let invalid = { start: 9, finish: finish } as AccessWindow
+        assert(is_err(invalid), "empty and reversed windows")
+        if invalid is ValidationError { assert(invalid.message == "finish must follow start", "custom message") }
+    }
+}
+
+test "batch errors locate the failing row and nested field" {
+    let raw = `[{"id":1,"name":"A","username":"ada","seats":1,"window":{"start":0,"finish":1}},{"id":2,"name":"B","username":"bob","seats":1,"window":{"start":9}}]`
+    let invalid = import_batch(raw)
+    assert(is_err(invalid), "missing finish")
+    if invalid is ValidationError { assert(invalid.path == "[1].window.finish", "nested error path") }
+    assert(is_err(import_batch("[")), "malformed JSON")
+}
+
+test "omitted fields, overrides and generic receipts keep their contracts" {
+    let row = `{"id":8,"name":"Guest","username":"guest","seats":1,"window":{"start":9,"finish":10}}` as Registration or exit "optional contacts"
+    assert(row.addresses is null, "absent optional list")
+    let receipt: Receipt<Registration> = { batch: 7, value: row }
+    let recovered = contents(receipt)
+    assert(recovered.id == 8, "generic payload retained")
+    let hidden = `{"id":8,"name":null,"username":"guest"}` as PrivateAccount or exit "nullable override"
+    assert(hidden.name is null, "explicit null")
+    assert(is_err(`{"id":8,"name":"Guest","username":"guest"}` as PrivateAccount), "overridden name rejects text")
+}
+
+prove "integer receipt preserves its payload for every integer" {
+    let n: int = any()
+    let receipt: Receipt<int> = { batch: 1, value: n }
+    assert(contents(receipt) == n, "generic identity")
+}
+
+test "import reports short usernames and invalid contact shapes" {
+    let short = `[{"id":1,"name":"Jo","username":"jo","seats":1,"window":{"start":9,"finish":10}}]`
+    let invalid = import_batch(short)
+    assert(is_err(invalid), "username needs three characters")
+    if invalid is ValidationError { assert(invalid.path == "[0].username", "username error path") }
+    let unknown = `[{"id":1,"name":"Jo","username":"jose","seats":1,"window":{"start":9,"finish":10},"addresses":[{"phone":"555"}]}]`
+    let contact_error = import_batch(unknown)
+    assert(is_err(contact_error), "neither contact schema matches")
+    if contact_error is ValidationError {
+        assert(contact_error.path == "[0].addresses[0]", "union member path")
+        assert(contact_error.message == "no matching union member", "union error")
+    }
+    assert(rejection(sample_batch()) == "accepted", "valid document")
+}
+
+prove "empty and reversed access windows never open" {
+    let start: int = any()
+    let finish: int = any()
+    assert(opens_before_close(start, finish) == !(finish <= start), "window order")
+}

@@ -4,6 +4,7 @@
 
 pub mod builtins;
 pub mod catalog;
+pub mod data;
 pub mod effect_modules;
 pub mod pure_modules;
 pub mod regex_engine;

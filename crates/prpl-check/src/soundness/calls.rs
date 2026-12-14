@@ -88,6 +88,9 @@ impl SoundnessCtx<'_> {
         line: usize,
     ) -> SoundTy {
         match (mod_name, field) {
+            ("data", "parse" | "format") if self.used_std.contains(mod_name) => {
+                self.infer_data_codec(field, arg_tys, line)
+            }
             ("board", "put") => {
                 if let (Some(SoundTy::MutContainer(k, elem)), Some(val_ty)) =
                     (arg_tys.first(), arg_tys.get(2))
@@ -150,6 +153,26 @@ impl SoundnessCtx<'_> {
             }
             _ => SoundTy::Unknown,
         }
+    }
+
+    fn infer_data_codec(&mut self, field: &str, arg_tys: &[SoundTy], line: usize) -> SoundTy {
+        let input_ok = field == "format"
+            || matches!(
+                arg_tys.first(),
+                Some(SoundTy::Text | SoundTy::Data | SoundTy::Unknown)
+            );
+        if !input_ok || !matches!(arg_tys, [_, SoundTy::Text | SoundTy::Unknown]) {
+            self.diags.push(Diagnostic::error("E005", self.file, line,
+                format!("invalid arguments to data.{field}"),
+                "The codec takes a value and a text format name. Parsing requires text or file contents.",
+                "Pass the document or value followed by the format name."));
+        }
+        let output = if field == "format" {
+            SoundTy::Text
+        } else {
+            SoundTy::Data
+        };
+        SoundTy::Result(Box::new(output), "ValidationError".to_owned())
     }
 
     fn infer_builtin_call(

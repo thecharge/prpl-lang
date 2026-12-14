@@ -37,7 +37,7 @@ type-param ::= ident (": " type-expr)?
 
 # 2. Types -------------------------------------------------------------------
 
-type-expr ::= type-inter (" | " type-inter)*
+type-expr ::= type-inter (" |" blank type-inter)*
 type-inter ::= type-postfix (" & " type-postfix)*
 type-postfix ::= type-atom type-suffix*
 type-suffix ::= "[]" | "[" dim (", " dim)* "]" | "?" | limits | check
@@ -46,14 +46,14 @@ limits ::= "(" limit ", " limit (", " string-lit)? ")"
 limit ::= "-"? (float-lit | int-lit) | ident
 check ::= " check(" ident " => " expr ", " string-lit ")"
 
-type-atom ::= fn-type | record-type | "(" type-expr ")" | type-name type-args?
+type-atom ::= "null" | fn-type | record-type | "(" type-expr ")" | type-name type-args?
 type-name ::= ident ("." ident)?
-type-args ::= "<" type-arg (", " type-arg)* ">"
+type-args ::= "<" blank type-arg ("," blank type-arg)* blank ">"
 type-arg ::= type-expr | unit-expr | "-"? (float-lit | int-lit) | string-lit
 fn-type ::= "fn(" (type-expr (", " type-expr)*)? ")" (": " type-expr (" or " type-expr)?)?
 
 record-type ::= "{" blank (field-decl (item-sep field-decl)* item-sep?)? blank "}"
-field-decl ::= name "?"? ": " type-expr (" = " expr)?
+field-decl ::= "..." type-expr | name "?"? ": " type-expr (" = " expr)?
 
 unit-expr ::= unit-term (("*" | "/") unit-term)*
 unit-term ::= (ident | "1") ("^" "-"? [0-9]+)?

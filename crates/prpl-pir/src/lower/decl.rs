@@ -209,13 +209,21 @@ impl LowerCtx<'_> {
         } else {
             type_expr_name(core)
         };
-        if base == "record"
+        let alternatives = match core {
+            TypeExpr::Union(items) => items.iter().map(type_expr_name).collect(),
+            _ => Vec::new(),
+        };
+        if matches!(
+            core,
+            TypeExpr::Named { .. } | TypeExpr::List(_) | TypeExpr::Optional(_) | TypeExpr::Union(_)
+        ) || base == "record"
             || check.is_some()
             || limits.is_some()
             || fields.iter().any(|f| f.limits.is_some())
         {
             Some(PirTypeCheck {
                 base,
+                alternatives,
                 type_params,
                 limits,
                 fields,

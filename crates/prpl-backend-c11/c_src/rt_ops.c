@@ -337,16 +337,48 @@ static prpl_val_t pv_sort_list(prpl_val_t v) {
     return out;
 }
 
+static bool pv_blank_text(prpl_val_t value) {
+    if (value.tag != PV_TEXT)
+        return false;
+    const char *p = value.as.s;
+    while (*p == ' ' || (*p >= '\t' && *p <= '\r'))
+        ++p;
+    return *p == '\0';
+}
+
+static prpl_val_t pv_parse_decimal_int(const char *text) {
+    while (*text == ' ' || (*text >= '\t' && *text <= '\r'))
+        ++text;
+    bool negative = *text == '-';
+    if (negative || *text == '+')
+        ++text;
+    if (*text < '0' || *text > '9')
+        return pv_err("ValidationError", "expected int");
+    const uint64_t limit = (uint64_t)INT64_MAX + (negative ? 1u : 0u);
+    uint64_t magnitude = 0;
+    while (*text >= '0' && *text <= '9') {
+        unsigned digit = (unsigned)(*text++ - '0');
+        if (magnitude > (limit - digit) / 10u)
+            return pv_err("ValidationError", "int out of range");
+        magnitude = magnitude * 10u + digit;
+    }
+    while (*text == ' ' || (*text >= '\t' && *text <= '\r'))
+        ++text;
+    if (*text)
+        return pv_err("ValidationError", "expected int");
+    if (negative && magnitude == limit)
+        return pv_int(INT64_MIN);
+    return pv_int(negative ? -(int64_t)magnitude : (int64_t)magnitude);
+}
+
 static prpl_val_t pv_as_cast(prpl_val_t v, const char *target) {
     if (v.tag == PV_ERR) return v;
+    if (strcmp(target, "null") == 0)
+        return v.tag == PV_NULL ? v : pv_err("ValidationError", "expected null");
     if (strcmp(target, "int") == 0) {
         if (v.tag == PV_INT) return v;
-        if (v.tag == PV_TEXT) {
-            char *end = NULL;
-            long long parsed = strtoll(v.as.s, &end, 10);
-            if (end && end != v.as.s && *end == '\0') return pv_int((int64_t)parsed);
-            return pv_err("ValidationError", "not a valid int");
-        }
+        if (v.tag == PV_TEXT)
+            return pv_parse_decimal_int(v.as.s);
         return pv_err("ValidationError", "expected int");
     }
     if (strcmp(target, "float") == 0) {

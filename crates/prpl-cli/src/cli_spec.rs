@@ -38,13 +38,13 @@ pub const CLI_COMMANDS: &[CliCommandSpec] = &[
     },
     CliCommandSpec {
         name: "run",
-        usage: "prpl run [--vm] [--otel <mode>] <file.prpl>",
+        usage: "prpl run [--vm | --optimize] [--tree-shake] [--otel <mode>] <file.prpl>",
         summary: "Run natively (C11) or on the Tier-0 reference VM",
         group: CommandGroup::Develop,
     },
     CliCommandSpec {
         name: "build",
-        usage: "prpl build <file.prpl> [-o <out>]",
+        usage: "prpl build <file.prpl> [--tree-shake] [--optimize] [-o <out>]",
         summary: "Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets",
         group: CommandGroup::Develop,
     },

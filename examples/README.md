@@ -27,6 +27,42 @@ Every example below is standalone and verified automatically by `./scripts/verif
 | 21 | `levenshtein/` | Pure PRPL unboxed 2-row Wagner-Fischer (`text.byte_at`, `fill`, `tree`/`slab`/`heap`) |
 | 22 | `levenshtein_myers/` | Pure PRPL 64-bit `std/bits` Myers bit-parallel + `for ... cap 16` (`0.66 ms`, `0.50 MB` RSS) |
 | 23 | `http_ping/` | Typed routes, offline preview and a two-thread Linux loopback server |
+| 24 | `account_types/` | Record spreads, field overrides, Omit and union lists |
+
+## Account types
+
+Open **Account types** in the Web IDE or run `prpl run --vm examples/account_types/main.prpl`.
+`Account` copies fields with `...UserAccount` and `...Human`.
+Record composition reads left to right. The last definition supplies the field type, default and optional marker.
+Use `UserAccount & { ...Human, name: null }` to give the name field the type `null`.
+Use `...Omit<DirectoryEntry, id | phone>` to skip two fields from one source.
+An account with an incompatible override cannot serve as its original record type.
+Try changing `phone` to an unknown key. The checker identifies the misspelling.
+Both contact variants expose `verified`. Guard `city` with `if entry is Address`.
+
+In the IDE, select **Run** to import the JSON in `sample_batch()`.
+The first row receives the default tier and keeps both contact variants.
+A second import reports `[0].window: finish must follow start`.
+Select **Test** to run six named tests, including malformed JSON and a missing field in the second row.
+Change the upper seat limit from 100 to 101 and select **Test** again.
+The boundary test identifies the changed behavior.
+
+| Type | Rule exercised by the demo |
+| --- | --- |
+| `Registration` | Extends `Account`, requires a 3–24 character username and supplies a default tier. |
+| `SeatCount` | Accepts 1 through 100 inclusive. |
+| `AccessWindow` | Bounds each hour and uses `check` to reject a finish time at or before the start. |
+| `ContactAddress[]` | Each list element must match the postal or email schema. |
+| `PrivateAccount` | Accepts explicit null in the overridden name field. |
+| `Receipt<T>` | Its accessor returns the same type as its payload. |
+
+Run the native tests, VM coverage and two Z3 proofs locally.
+
+```sh
+prpl test examples/account_types/main.prpl
+prpl test --coverage examples/account_types/main.prpl
+prpl prove examples/account_types/main.prpl
+```
 
 ## HTTP ping → pong
 
@@ -61,3 +97,13 @@ The benchmark uses a fixed C11 reply and four persistent connections.
 The server accepts a limited set of bodyless GET requests.
 Use this example for local experiments only.
 The Performance lab includes the replay, videos, measurements and source.
+
+### Typed data files
+
+Run `prpl run --vm examples/typed_files/main.prpl` or compile the example with `prpl build`. The program writes one file per format. In the browser IDE, select **Typed file round trips**, run the program and open the generated files.
+
+Use `data.format(rows, format)` to serialize records and `write(path, document)` to save them. Pass the contents of `read(path)` to `data.parse(contents, format)`, then validate with `as Reading[]`. Each step supports the ordinary PRPL `or` handler. CSV, PSV and TSV use a header row and scalar cells. JSONL stores one value per line. JSON and YAML also support nested lists and records.
+
+The native YAML writer emits flow notation. The VM writer can emit block notation. Compare decoded values when testing across engines. Native text values cannot contain an embedded NUL.
+
+Native builds accept independent `--tree-shake` and `--optimize` flags. For example, run `prpl build examples/typed_files/main.prpl --tree-shake --optimize -o readings`. Tree shaking keeps reachable package declarations. Optimization runs the PIR passes before native code generation.

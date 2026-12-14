@@ -94,6 +94,7 @@ pub fn analyze_document_at_level(
     for issue in spell.check_prpl(uri, text) {
         diags.push(issue.to_diagnostic());
     }
+    let lines: Vec<_> = text.lines().collect();
     let lsp_diags = diags
         .iter()
         .map(|d| {
@@ -105,7 +106,7 @@ pub fn analyze_document_at_level(
             json!({
                 "range": {
                     "start": { "line": line, "character": 0 },
-                    "end": { "line": line, "character": 80 }
+                    "end": { "line": line, "character": lines.get(line).map_or(0, |s| s.encode_utf16().count()) }
                 },
                 "severity": sev,
                 "code": d.code,
@@ -152,6 +153,18 @@ pub fn build_completions(docs: &BTreeMap<String, String>) -> Vec<Value> {
     items
 }
 
+/// Convert a UTF-16 LSP column to a UTF-8 byte boundary on this line.
+pub(crate) fn byte_offset(text: &str, column: usize) -> usize {
+    let mut units = 0;
+    for (byte, ch) in text.char_indices() {
+        units += ch.len_utf16();
+        if units > column {
+            return byte;
+        }
+    }
+    text.len()
+}
+
 /// Extract the identifier under `(line, character)` (0-based LSP coordinates).
 pub fn word_at_position(text: &str, line: usize, character: usize) -> Option<String> {
     let target = text.lines().nth(line)?;
@@ -159,7 +172,7 @@ pub fn word_at_position(text: &str, line: usize, character: usize) -> Option<Str
     if bytes.is_empty() {
         return None;
     }
-    let pos = character.min(bytes.len().saturating_sub(1));
+    let pos = byte_offset(target, character).min(bytes.len().saturating_sub(1));
     let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
     if !is_ident(bytes[pos]) {
         return None;

@@ -4,6 +4,7 @@
 //! `if ... is`, `T or E`, `defer`, `for`/`skip`/`stop`, CSV validation, and Day-1 methods)
 //! without GNU extensions (`-std=c11 -Wall -Wextra -Werror`, ASan+LSan+UBSan clean).
 
+mod data;
 mod expr;
 mod helpers;
 mod stmt;
@@ -33,7 +34,8 @@ pub fn needs_value_emitter(module: &PirModule, test_index: Option<usize>) -> boo
         return true;
     }
     for f in &module.functions {
-        if f.has_rest_param
+        if (f.name == "main" && !f.params.is_empty())
+            || f.has_rest_param
             || f.param_defaults.iter().any(Option::is_some)
             || f.mut_params.iter().any(|m| *m)
             || f.is_isolated
@@ -169,6 +171,8 @@ pub(crate) struct ValEmitter<'a> {
     pub(crate) fn_mut_params: BTreeMap<String, Vec<bool>>,
     unboxed_sigs: BTreeMap<String, unboxed::UnboxedSig>,
     hoisted_lambdas: String,
+    uses_data: bool,
+    pub(crate) schema_functions: BTreeMap<String, String>,
     tmp_counter: usize,
     lambda_counter: usize,
     pub(crate) local_vars: Vec<BTreeSet<String>>,
@@ -203,6 +207,8 @@ impl<'a> ValEmitter<'a> {
             fn_mut_params,
             unboxed_sigs,
             hoisted_lambdas: String::new(),
+            uses_data: false,
+            schema_functions: BTreeMap::new(),
             tmp_counter: 0,
             lambda_counter: 0,
             local_vars: vec![BTreeSet::new()],
@@ -269,11 +275,17 @@ impl<'a> ValEmitter<'a> {
             "    prpl_otel_span_exit(&_root_span);\n    prpl_otel_rt_flush();\n    return _main_rc;\n}\n",
         );
 
+        let (schema_decls, schemas) = crate::emit_val_ext::emit_nested_schemas(self);
         if !self.errors.is_empty() {
             return Err(self.errors.join("; "));
         }
         let mut out = head;
+        if self.uses_data {
+            data::append_codecs(&mut out);
+        }
+        out.push_str(&schema_decls);
         out.push_str(&self.hoisted_lambdas);
+        out.push_str(&schemas);
         out.push_str(&fns_buf);
         out.push_str(&main_buf);
         Ok(out)

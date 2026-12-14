@@ -181,6 +181,13 @@ impl LowerCtx<'_> {
             return None;
         }
         let path = args.first().and_then(|(_, e)| extract_plain_str(e))?;
+        if std::path::Path::new(&path)
+            .extension()
+            .and_then(|ext| ext.to_str())
+            != Some("csv")
+        {
+            return None;
+        }
         let record_name = ty_path.last()?.clone();
         let exit_msg = match action {
             OrAction::Exit(Some(e)) => extract_plain_str(e).unwrap_or_else(|| "load failed".into()),
@@ -365,6 +372,7 @@ impl LowerCtx<'_> {
                 && let Expr::Ident { name: list_var, .. } = iter
                 && let Some(Ty::List(elem)) = self.vars.get(list_var).cloned()
                 && let Ty::Record(record_name) = *elem
+                && self.checked.records.contains_key(&record_name)
             {
                 let saved = self.vars.clone();
                 self.vars

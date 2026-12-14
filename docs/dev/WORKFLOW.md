@@ -60,6 +60,7 @@ Release checks mutate the full increment since the previous tag, even after a so
 Use a fresh Cargo build directory for each mutation campaign.
 Integration tests must link the changed library, even after coverage or another checkout used the shared cache.
 Keep mutation reports under `target/delivery/` so they survive cleanup without polluting the source tree.
+Check typed edits and corrections through native LSP notifications and the browser editor before running the program.
 Run both browser layouts and IDE recovery tests before delivery.
 Verify releases from a clean checkout and confirm the same revision after all checks.
 

@@ -14,14 +14,17 @@ flowchart LR
 | Command | Usage | Purpose |
 | :--- | :--- | :--- |
 | `init` | `prpl init [--force] [dir]` | Scaffold a new PRPL package with `pkg.toml` and `main.prpl` |
-| `run` | `prpl run [--vm] [--otel <mode>] [--otel-out <path>] [--level N] <file>` | Compile and run natively, or run on the Tier-0 VM |
-| `build` | `prpl build [--target T] [--mcu M] [--backend B] <file> -o <out>` | Build native, cross-OS, WASM, MCU, GPU, or OCI artifacts |
+| `run` | `prpl run [--vm] [--tree-shake] [--optimize] [--otel <mode>] [--otel-out <path>] [--level N] <file>` | Compile and run natively, or run on the Tier-0 VM |
+| `build` | `prpl build [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] <file> -o <out>` | Build native, cross-OS, WASM, MCU, GPU, or OCI artifacts |
 | `repl` | `prpl repl` | Launch the interactive Cranelift JIT REPL (`:type`, `:env`, `:ast`, `:load`) |
 | `check` | `prpl check [--json] <file>` | Run type, unit, taint, memory, capability, and compliance checks |
 | `fix` | `prpl fix <file>` | Apply safe automated compiler patches to source code |
 | `fmt` | `prpl fmt [--check\|--stdout] <file>` | Format source code in place to canonical style |
 | `lsp` | `prpl lsp` | Start the JSON-RPC Language Server with spell quick-fixes and docs |
 | `learn` | `prpl learn [topic]` | Open interactive lessons (`basics`, `errors`, `parallel`, `memory`, `proofs`) |
+
+Use `--tree-shake` to remove unreachable declarations after checking the whole package.
+Use `--optimize` for compiled execution. Both flags are optional.
 
 ## Verify Commands
 

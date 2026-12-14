@@ -26,7 +26,14 @@ impl SoundnessCtx<'_> {
             }
             Expr::Bool { .. } => SoundTy::Bool,
             Expr::Null { .. } => SoundTy::Null,
-            Expr::Str { .. } => SoundTy::Text,
+            Expr::Str { parts, .. } => {
+                for part in parts {
+                    if let prpl_syntax::ast::StrPart::Interp(expr) = part {
+                        self.infer_expr(expr, env, scope);
+                    }
+                }
+                SoundTy::Text
+            }
             Expr::Ident { name, .. } => env.get(name).cloned().unwrap_or(SoundTy::Unknown),
             Expr::Unary { op, expr, line } => self.infer_unary(*op, expr, *line, env, scope),
             Expr::List { items, line } => self.infer_list(items, *line, env, scope),
@@ -51,6 +58,24 @@ impl SoundnessCtx<'_> {
                     )),
                     "ValidationError".to_owned(),
                 )
+            }
+            Expr::Is { expr, target, line } => {
+                self.infer_expr(expr, env, scope);
+                if let prpl_syntax::ast::IsTarget::Named { path, .. } = target
+                    && let [name] = path.as_slice()
+                    && let Some(record) = self.records.get(name)
+                    && !record.supports_type_test
+                {
+                    self.diags.push(Diagnostic::error(
+                        "E005",
+                        self.file,
+                        *line,
+                        format!("unsupported record type test for {name}"),
+                        "Record tests currently support required and optional scalar fields.",
+                        "Test a concrete record with plain int, float, text, or bool fields.",
+                    ));
+                }
+                SoundTy::Bool
             }
             Expr::Or { left, action, line } => self.infer_or(left, action, *line, env, scope),
             Expr::Binary {
@@ -121,6 +146,8 @@ impl SoundnessCtx<'_> {
             let t = widen_list_elem_ty(unwrapped);
             if elem_ty == SoundTy::Unknown {
                 elem_ty = t;
+            } else if let Some(join) = Self::join_record_elements(&elem_ty, &t) {
+                elem_ty = join;
             } else if t != SoundTy::Unknown
                 && !matches!((&elem_ty, &t), (SoundTy::Int(_, _), SoundTy::Int(_, _)))
                 && !is_type_compatible(&t, &elem_ty, false)
@@ -137,6 +164,22 @@ impl SoundnessCtx<'_> {
             }
         }
         SoundTy::List(Box::new(elem_ty))
+    }
+
+    fn join_record_elements(left: &SoundTy, right: &SoundTy) -> Option<SoundTy> {
+        if left == right || !matches!(right, SoundTy::Record { .. }) {
+            return None;
+        }
+        let mut members = match left {
+            SoundTy::Record { .. } => vec![left.clone()],
+            SoundTy::Union(members) => members.clone(),
+            _ => return None,
+        };
+        if members.contains(right) {
+            return Some(left.clone());
+        }
+        members.push(right.clone());
+        Some(SoundTy::Union(members))
     }
 
     fn infer_record(
@@ -193,6 +236,11 @@ impl SoundnessCtx<'_> {
             return SoundTy::Unknown;
         }
         let base_ty = self.infer_expr(value, env, scope);
+        if let Some((query, result)) = &mut self.field_query
+            && field == *query
+        {
+            *result = Some(base_ty.clone());
+        }
         if matches!(base_ty, SoundTy::Result(_, _)) {
             self.diags.push(Diagnostic::error(
                 "E006",
@@ -208,8 +256,40 @@ impl SoundnessCtx<'_> {
             SoundTy::AppliedRecord(record, _) => record.as_ref(),
             other => other,
         };
-        if let SoundTy::Record { fields, .. } = record {
-            return fields.get(field).cloned().unwrap_or(SoundTy::Unknown);
+        if let SoundTy::Union(parts) = record {
+            let mut types = parts.iter().map(|part| match part {
+                SoundTy::Record { fields, .. } => fields.get(field),
+                _ => None,
+            });
+            if let Some(Some(first)) = types.next()
+                && types.all(|ty| ty == Some(first))
+            {
+                return first.clone();
+            }
+            self.diags.push(Diagnostic::error(
+                "E005",
+                self.file,
+                line,
+                format!("field {field} requires narrowing"),
+                "The union members do not share this field with one type.",
+                "Check the member with is before reading its fields.",
+            ));
+            return SoundTy::Unknown;
+        }
+        if let SoundTy::Record { fields, name, .. } = record {
+            if let Some(ty) = fields.get(field) {
+                return ty.clone();
+            }
+            if let Some(name) = name {
+                self.diags.push(Diagnostic::error(
+                    "E005",
+                    self.file,
+                    line,
+                    format!("record {name} has no field {field}"),
+                    "This field is absent from the declared record type.",
+                    "Read a declared field or add it to the type.",
+                ));
+            }
         }
         SoundTy::Unknown
     }

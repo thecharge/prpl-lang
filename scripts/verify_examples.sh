@@ -46,6 +46,7 @@ done
 
 # 05-11: Level 2 native + VM parity
 for f in \
+  examples/account_types/main.prpl \
   examples/02b_custom_types.prpl \
   examples/05_mem_limit.prpl \
   examples/06_memory_backends/main.prpl \

@@ -460,6 +460,7 @@ impl ValEmitter<'_> {
                     | "stats"
                     | "json"
                     | "csv"
+                    | "data"
                     | "mem"
                     | "meta"
                     | "fs"
@@ -483,6 +484,10 @@ impl ValEmitter<'_> {
                     "text" => format!("pv_std_text(\"{em}\", {an}, {av})"),
                     "stats" => format!("pv_std_stats(\"{em}\", {an}, {av})"),
                     "json" => format!("pv_std_json(\"{em}\", {an}, {av})"),
+                    "data" => {
+                        self.uses_data = true;
+                        format!("pv_std_data(\"{em}\", {an}, {av})")
+                    }
                     "csv" => format!("pv_std_csv(\"{em}\", {an}, {av})"),
                     "mem" => format!("pv_std_mem(\"{em}\", {an}, {av})"),
                     "meta" => format!("pv_std_meta(\"{em}\", {an}, {av})"),
@@ -650,6 +655,29 @@ impl ValEmitter<'_> {
                     "float" => format!("pv_bool({tmp}.tag == PV_FLOAT)"),
                     "bool" => format!("pv_bool({tmp}.tag == PV_BOOL)"),
                     "text" => format!("pv_bool({tmp}.tag == PV_TEXT)"),
+                    other if self.module.records.contains_key(other) => {
+                        let mut tests = vec![format!("{tmp}.tag == PV_REC")];
+                        for field in &self.module.records[other].fields {
+                            use prpl_syntax::ast::GuardScalar;
+                            let tag = match field.guard_scalar {
+                                Some(GuardScalar::Text) => "PV_TEXT",
+                                Some(GuardScalar::Bool) => "PV_BOOL",
+                                Some(GuardScalar::Int) => "PV_INT",
+                                Some(GuardScalar::Float) => "PV_FLOAT",
+                                None => return "pv_bool(false)".into(),
+                            };
+                            let value = format!(
+                                "pv_rec_get_field({tmp}, \"{}\").tag",
+                                escape_c_str(&field.name)
+                            );
+                            tests.push(if field.optional {
+                                format!("({value} == PV_NULL || {value} == {tag})")
+                            } else {
+                                format!("{value} == {tag}")
+                            });
+                        }
+                        format!("pv_bool({})", tests.join(" && "))
+                    }
                     other => format!(
                         "pv_bool(({tmp}.tag == PV_ERR && strcmp({tmp}.as.err->kind, \"{}\") == 0) || ({tmp}.tag == PV_ENUM && strcmp({tmp}.as.en->enum_name, \"{}\") == 0))",
                         escape_c_str(other),

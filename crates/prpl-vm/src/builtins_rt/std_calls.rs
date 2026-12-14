@@ -706,6 +706,7 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
             let val = args.first().unwrap_or(&Value::Null);
             Some(Value::Text(vm_val_to_raw_json(val).to_string()))
         }
+        ("data", "parse" | "format") => Some(eval_data_call(func, args)),
         ("csv", "parse") => Some(Value::Data {
             format: "csv".to_owned(),
             raw: show_value(args.first().unwrap_or(&Value::Void)),
@@ -821,6 +822,39 @@ fn vm_val_to_log_json(v: &Value) -> serde_json::Value {
             serde_json::Value::Object(obj)
         }
         other => serde_json::json!(show_value(other)),
+    }
+}
+
+fn eval_data_call(func: &str, args: &[Value]) -> Value {
+    match args {
+        [error @ Value::Err { .. }, _] => error.clone(),
+        [value, Value::Text(format)] if func == "format" => {
+            if !is_document_value(value) {
+                return validation_err("", "expected a finite scalar, record or list");
+            }
+            match prpl_stdlib::data::encode(&vm_val_to_raw_json(value), format) {
+                Ok(text) => Value::Text(text),
+                Err(message) => validation_err("", &message),
+            }
+        }
+        [
+            Value::Text(raw) | Value::Data { raw, .. },
+            Value::Text(format),
+        ] => match prpl_stdlib::data::decode(raw, format) {
+            Ok(value) => json_val_to_vm(value),
+            Err(message) => validation_err("", &message),
+        },
+        _ => validation_err("", "expected a value and a format name"),
+    }
+}
+
+fn is_document_value(value: &Value) -> bool {
+    match value {
+        Value::Text(_) | Value::Int(_) | Value::Null | Value::Bool(_) => true,
+        Value::Float(number) => number.is_finite(),
+        Value::Record(fields) => fields.values().all(is_document_value),
+        Value::List(items) => items.iter().all(is_document_value),
+        _ => false,
     }
 }
 
@@ -946,5 +980,60 @@ fn http_status_reason(code: i64) -> &'static str {
         405 => "Method Not Allowed",
         500 => "Internal Server Error",
         _ => "OK",
+    }
+}
+
+#[cfg(test)]
+mod document_tests {
+    use super::{Value, eval_std_pure_call, validation_err};
+
+    fn json_call(method: &str, value: Value) -> Value {
+        eval_std_pure_call("data", method, &[value, Value::Text("json".into())])
+            .expect("std/data method")
+    }
+
+    #[test]
+    fn codecs_preserve_nested_document_values_and_propagate_input_errors() {
+        let list = Value::List(vec![
+            Value::Null,
+            Value::Bool(true),
+            Value::Int(42),
+            Value::Float(1.25),
+            Value::Text("001".into()),
+        ]);
+        let record = Value::Record([("values".into(), list)].into_iter().collect());
+        let Value::Text(raw) = json_call("format", record.clone()) else {
+            panic!("expected encoded JSON")
+        };
+        assert_eq!(json_call("parse", Value::Text(raw.clone())), record);
+        assert_eq!(
+            json_call(
+                "parse",
+                Value::Data {
+                    raw,
+                    format: "json".into()
+                }
+            ),
+            record
+        );
+        let original = validation_err("rows[2]", "invalid input at source");
+        for method in ["parse", "format"] {
+            assert_eq!(json_call(method, original.clone()), original);
+        }
+    }
+
+    #[test]
+    fn formatting_rejects_non_document_values_at_any_depth() {
+        for value in [
+            Value::Float(f64::INFINITY),
+            Value::Void,
+            Value::List(vec![Value::Float(f64::NAN)]),
+            Value::Record([("value".into(), Value::Void)].into_iter().collect()),
+        ] {
+            assert_eq!(
+                json_call("format", value),
+                validation_err("", "expected a finite scalar, record or list")
+            );
+        }
     }
 }

@@ -1,7 +1,7 @@
 //! Statement execution, loops (`for`/`cap`), `mem.limit`, `gpu.run`, and layout introspection.
 
 use super::ops::apply_binary;
-use super::pattern::{is_any_call, match_is_target};
+use super::pattern::is_any_call;
 use super::{Control, Vm};
 use crate::value::{Value, VmFault, show_value, size_deep_value, size_of_value};
 use prpl_stdlib::MemBoundary;
@@ -237,7 +237,7 @@ impl Vm<'_> {
         let mut is_bindings: Vec<(Pattern, Value)> = Vec::new();
         let matched = if let Expr::Is { expr, target, .. } = cond {
             match self.eval_expr(expr) {
-                Ok(val) => match_is_target(&val, target, &mut is_bindings),
+                Ok(val) => self.matches_type(&val, target, &mut is_bindings),
                 Err(c) => return c,
             }
         } else {

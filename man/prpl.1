@@ -11,10 +11,10 @@ PRPL compiles readable code to fast native binaries without garbage collection.
 .B prpl init [--force] [dir]
 Scaffold a new runnable PRPL project with pkg.toml and tests
 .TP
-.B prpl run [--vm] [--otel <mode>] <file.prpl>
+.B prpl run [--vm | --optimize] [--tree-shake] [--otel <mode>] <file.prpl>
 Run natively (C11) or on the Tier-0 reference VM
 .TP
-.B prpl build <file.prpl> [-o <out>]
+.B prpl build <file.prpl> [--tree-shake] [--optimize] [-o <out>]
 Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets
 .TP
 .B prpl fmt [--check|--stdout] <file.prpl>

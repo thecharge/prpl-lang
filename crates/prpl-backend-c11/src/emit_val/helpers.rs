@@ -558,6 +558,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ("stats", &["mean", "median", "variance", "stddev"]),
     ("json", &["parse", "decode", "format"]),
     ("csv", &["parse"]),
+    ("data", &["parse", "format"]),
     ("mem", &["rss_bytes", "used", "peak"]),
     (
         "meta",

@@ -3,20 +3,23 @@
 use crate::eval::{Vm, json_to_value, validation_err};
 use crate::value::{Value, show_value};
 use indexmap::IndexMap;
-use prpl_stdlib::{csv, json, unicode_scalar_len};
+use prpl_stdlib::{data, json, unicode_scalar_len};
 use prpl_syntax::ast::{LimitBound, TypeArg, TypeExpr};
 use std::collections::BTreeMap;
 
 impl Vm<'_> {
     pub(crate) fn validate_as(&mut self, val: Value, ty: &TypeExpr, field_path: &str) -> Value {
         match (val, ty) {
-            (Value::Data { format, raw }, TypeExpr::List(elem)) if format == "csv" => {
-                self.validate_csv_list(&raw, elem)
-            }
-            (Value::Data { format, raw }, target) if format == "json" => {
-                match json::parse_json(&raw) {
-                    Ok(jv) => self.validate_as(json_to_value(jv), target, field_path),
-                    Err(e) => validation_err(field_path, &e),
+            (err @ Value::Err { .. }, _) => err,
+            (Value::Data { format, raw }, target)
+                if matches!(
+                    format.as_str(),
+                    "csv" | "psv" | "tsv" | "json" | "jsonl" | "yaml" | "yml"
+                ) =>
+            {
+                match data::decode(&raw, &format) {
+                    Ok(value) => self.validate_as(json_to_value(value), target, field_path),
+                    Err(error) => validation_err(field_path, &error),
                 }
             }
             (Value::Text(raw), target) if looks_like_json_target(&raw, target) => {
@@ -28,11 +31,7 @@ impl Vm<'_> {
             (Value::List(items), TypeExpr::List(elem)) => {
                 let mut out = Vec::with_capacity(items.len());
                 for (idx, item) in items.into_iter().enumerate() {
-                    let item_path = if field_path.is_empty() {
-                        format!("[{idx}]")
-                    } else {
-                        format!("{field_path}[{idx}]")
-                    };
+                    let item_path = format!("{field_path}[{idx}]");
                     let checked = self.validate_as(item, elem, &item_path);
                     if matches!(checked, Value::Err { .. }) {
                         return checked;
@@ -73,6 +72,19 @@ impl Vm<'_> {
             (Value::Record(map), TypeExpr::Record(fields)) => {
                 self.validate_record_fields(map, fields, field_path)
             }
+            (Value::Null, TypeExpr::Optional(_)) => Value::Null,
+            (value, TypeExpr::Optional(inner)) => self.validate_as(value, inner, field_path),
+            (value, TypeExpr::Union(types)) => {
+                for candidate in types {
+                    let result = self.validate_as(value.clone(), candidate, field_path);
+                    if !matches!(result, Value::Err { .. }) {
+                        return result;
+                    }
+                }
+                validation_err(field_path, "no matching union member")
+            }
+            (_, TypeExpr::Record(_)) => validation_err(field_path, "expected record"),
+            (_, TypeExpr::List(_)) => validation_err(field_path, "expected list"),
             (v, _) => v,
         }
     }
@@ -138,21 +150,6 @@ impl Vm<'_> {
         }
     }
 
-    fn validate_csv_list(&mut self, raw: &str, elem: &TypeExpr) -> Value {
-        let rows = csv::parse_csv(raw);
-        let mut out = Vec::with_capacity(rows.len());
-        for (idx, row) in rows.into_iter().enumerate() {
-            let rec_val =
-                Value::Record(row.into_iter().map(|(k, v)| (k, Value::Text(v))).collect());
-            let validated = self.validate_as(rec_val, elem, &format!("[{idx}]"));
-            if matches!(validated, Value::Err { .. }) {
-                return validated;
-            }
-            out.push(validated);
-        }
-        Value::List(out)
-    }
-
     pub(crate) fn apply_record_defaults(
         &mut self,
         mut map: IndexMap<String, Value>,
@@ -192,7 +189,8 @@ impl Vm<'_> {
                 format!("{field_path}.{}", f.name)
             };
             let raw_field = map.shift_remove(&f.name);
-            let empty_str = matches!(&raw_field, Some(Value::Text(s)) if s.trim().is_empty());
+            let empty_str = matches!(&raw_field, Some(Value::Text(s)) if s.trim().is_empty())
+                && !matches!(&f.ty, TypeExpr::Named { path, .. } if path.last().is_some_and(|name| name == "text") && f.default.is_none() && !f.optional);
             let val_to_check = match raw_field {
                 Some(v) if !empty_str => v,
                 _ => {
@@ -207,6 +205,10 @@ impl Vm<'_> {
                     }
                 }
             };
+            if f.optional && matches!(val_to_check, Value::Null) {
+                out.insert(f.name.clone(), Value::Null);
+                continue;
+            }
             let checked = self.validate_as(val_to_check, &f.ty, &fpath);
             if matches!(checked, Value::Err { .. }) {
                 return checked;
@@ -283,6 +285,7 @@ fn format_bound(b: Option<&LimitBound>) -> String {
 
 fn validate_primitive(v: Value, name: Option<&str>, field_path: &str) -> Value {
     match name {
+        Some("null") if !matches!(v, Value::Null) => validation_err(field_path, "expected null"),
         Some("int") => match v {
             Value::Int(i) => Value::Int(i),
             Value::Text(s) | Value::Data { raw: s, .. } => s

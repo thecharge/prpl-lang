@@ -212,11 +212,15 @@ static prpl_val_t pv_builtin(const char *name, int argc, const prpl_val_t *argv,
 #ifdef PRPL_WASM_NO_FS
         return pv_err("IoError", "filesystem capability disabled in WASI");
 #else
+        if (argv[1].tag == PV_ERR)
+            return argv[1];
         FILE *fp = fopen(pv_to_str(argv[0]), "wb");
         if (!fp) return pv_err("IoError", "cannot write file");
         const char *s = pv_to_str(argv[1]);
-        fwrite(s, 1, strlen(s), fp);
-        fclose(fp);
+        size_t len = strlen(s);
+        bool complete = fwrite(s, 1, len, fp) == len;
+        if (fclose(fp) != 0 || !complete)
+            return pv_err("IoError", "cannot finish writing file");
         return pv_bool(true);
 #endif
     }

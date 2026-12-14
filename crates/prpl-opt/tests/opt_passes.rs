@@ -361,3 +361,53 @@ let drop_mul1 = k * 1
     assert!(matches!(m.get("drop_sub0"), Some(PirExpr::Var(n, _)) if n == "k"));
     assert!(matches!(m.get("drop_mul1"), Some(PirExpr::Var(n, _)) if n == "k"));
 }
+
+#[test]
+fn only_builtin_take_can_fuse_nested_calls() {
+    let expression = "let result = take(take(42, 3), 2)";
+    for (declaration, expected) in [
+        ("", 1),
+        ("fn unrelated(): int { return 0 }", 1),
+        (
+            "fn take(x: int, n: int): int { let y = x + n\nreturn y }",
+            0,
+        ),
+    ] {
+        let source = format!("{declaration}\n{expression}");
+        let parsed = parse(&source, "fusion.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let pir = lower_program(
+            &parsed.program,
+            &check_program(&parsed.program, "fusion.prpl"),
+        );
+        let (optimized, report) = optimize_pir(&pir).unwrap();
+        assert_eq!(report.streams_fused, expected, "{source}");
+        if expected == 0 {
+            let PirStmt::Let {
+                value: PirExpr::Call { args, .. },
+                ..
+            } = &optimized.main_stmts[0]
+            else {
+                panic!("expected outer call")
+            };
+            assert!(matches!(&args[0], PirExpr::Call { callee, .. } if callee == "take"));
+        }
+    }
+}
+
+#[test]
+fn leaf_inlining_preserves_free_variables_in_either_operand() {
+    for expression in ["x + captured", "captured + x"] {
+        let source = format!(
+            "let captured = 2\nfn sum(x: int): int {{ return {expression} }}\nlet result = sum(3)"
+        );
+        let parsed = parse(&source, "capture.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let pir = lower_program(
+            &parsed.program,
+            &check_program(&parsed.program, "capture.prpl"),
+        );
+        let (_, report) = optimize_pir(&pir).unwrap();
+        assert_eq!(report.calls_inlined, 0, "{expression}");
+    }
+}

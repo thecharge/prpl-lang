@@ -4,7 +4,8 @@ use super::{Control, Vm};
 use crate::value::{Value, size_deep_value};
 use indexmap::IndexMap;
 use prpl_syntax::ast::{
-    Expr, IsTarget, LimitBound, ListPatItem, Pattern, RecPatField, RecordFieldInit, TypeExpr,
+    Expr, GuardScalar, IsTarget, LimitBound, ListPatItem, Pattern, RecPatField, RecordFieldInit,
+    TypeExpr,
 };
 
 impl Vm<'_> {
@@ -263,6 +264,36 @@ impl Vm<'_> {
         if let Some(scope) = self.scopes.last_mut() {
             scope.insert(name.to_owned(), val);
         }
+    }
+}
+
+impl Vm<'_> {
+    pub(super) fn matches_type(
+        &self,
+        val: &Value,
+        target: &IsTarget,
+        bindings: &mut Vec<(Pattern, Value)>,
+    ) -> bool {
+        if let IsTarget::Named { path, .. } = target
+            && let [name] = path.as_slice()
+            && let Some(td) = self.records.get(name)
+            && let TypeExpr::Record(fields) = &td.ty
+        {
+            let Value::Record(values) = val else {
+                return false;
+            };
+            return fields.iter().all(|field| match values.get(&field.name) {
+                None | Some(Value::Null) => field.optional,
+                Some(value) => matches!(
+                    (field.guard_scalar(), value),
+                    (Some(GuardScalar::Text), Value::Text(_))
+                        | (Some(GuardScalar::Bool), Value::Bool(_))
+                        | (Some(GuardScalar::Int), Value::Int(_))
+                        | (Some(GuardScalar::Float), Value::Float(_))
+                ),
+            });
+        }
+        match_is_target(val, target, bindings)
     }
 }
 
