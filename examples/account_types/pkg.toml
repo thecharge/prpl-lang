@@ -4,3 +4,7 @@ version = "0.1.0"
 license = "MIT"
 level = 2
 description = "Validate account imports with composed records and custom field rules."
+
+# std/regex groups in-memory matching with its file search functions.
+[capabilities]
+fs = "read"
