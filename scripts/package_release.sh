@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package complete reproducible MIT v1.0.0-alpha.3 PRPL release bundle:
+# Package complete reproducible MIT v1.0.0-alpha.4 PRPL release bundle:
 #   - prpl-v<VER>-linux-x86_64.tar.gz (dual-build bit-for-bit verified + install.sh + man(1))
 #   - prpl-v<VER>-wasm-bundle.tar.gz (Browser WASM-JIT IDE + Rust WASM LSP)
 #   - prpl-jq-v<VER>-linux-x86_64.tar.gz (100% static musl 1 GB / 14 MB streaming JSON tool)
@@ -203,14 +203,13 @@ Radoslav Sandov created PRPL (https://sndv.xyz) under the MIT license.
 
 ## Changes
 
-- Typed records preserve type arguments in fields and generic accessors.
-- The checker catches invalid assignments, incorrect payloads and mismatched generic returns.
-- Update functions that promise any caller-selected type but return a fixed type. The bundled jq example shows the migration.
-- Private package imports now fail before native and VM execution. Declared accessors take precedence over builtins in both engines.
-- The HTTP ping example adds an offline IDE preview and a two-thread Linux loopback server.
-- The [Performance lab](https://prpl.sndv.xyz/benchmarks.html#http-ping) includes a PRPL versus Go race and an interactive HTTP replay.
-- The fixed handler accepts a limited set of bodyless HTTP requests. Use it for local experiments only.
-- Throughput depends on pipelining, host load and the memory cap. The measurements cover the server container alone.
+- Compose records with spreads and intersections. Use optional fields, field overrides, and Omit to adapt existing types.
+- Reuse named text types with length bounds, regex checks, and custom validation messages.
+- Try [Account types](https://prpl.sndv.xyz/ide/#project=account_types) to see field errors and type-aware completions while editing.
+- Read, validate, and write CSV, PSV, TSV, JSONL, JSON, and YAML on native and VM targets.
+- Run the typed file example in the browser IDE and inspect all six files.
+- Configure tree shaking and PIR optimization independently for executable and workspace builds.
+- Replay the two-worker HTTP benchmark in the [Performance lab](https://prpl.sndv.xyz/benchmarks.html#http-ping).
 
 ## Verification
 

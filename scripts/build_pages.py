@@ -1496,7 +1496,7 @@ def page_shell(
     script_block = "\n  ".join(scripts)
 
     ver_m = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M)
-    prpl_ver = ver_m.group(1) if ver_m else "1.0.0-alpha.3"
+    prpl_ver = ver_m.group(1) if ver_m else "1.0.0-alpha.4"
 
     canonical_url = f"https://prpl.sndv.xyz/{current_rel}"
     return f"""<!DOCTYPE html>
@@ -1778,7 +1778,7 @@ def build_site(out_dir: Path) -> None:
     home_body = """\
     <section class="home-intro">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v1.0.0-alpha.3 · MIT License</span>
+        <span class="eyebrow">PRPL v1.0.0-alpha.4 · MIT License</span>
         <h1>Readable Like Python. Fast Like C. Zero GC.</h1>
         <p>PRPL is a compiled, zero-GC systems language. The compiler verifies types, physical units, memory caps, and secrets before execution.</p>
         <p>Compiled binaries ship as static zero-dependency musl executables. Every code snippet on this portal passes automated tests.</p>

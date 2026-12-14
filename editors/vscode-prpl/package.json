@@ -2,7 +2,7 @@
   "name": "prpl-lang",
   "displayName": "PRPL Language Support",
   "description": "Syntax highlighting and live Rust Language Server (prpl lsp) for PRPL by Radoslav Sandov (https://sndv.xyz).",
-  "version": "1.0.0-alpha.3",
+  "version": "1.0.0-alpha.4",
   "publisher": "radoslav-sandov",
   "license": "MIT",
   "homepage": "https://sndv.xyz",

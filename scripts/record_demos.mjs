@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Deterministic Playwright + Chromium VP9 .webm interactive demo recorder for PRPL v1.0.0-alpha.3.
+// Deterministic Playwright + Chromium VP9 .webm interactive demo recorder for PRPL v1.0.0-alpha.4.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";

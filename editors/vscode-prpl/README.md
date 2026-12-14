@@ -8,7 +8,7 @@ It provides TextMate syntax highlighting, diagnostics, spell checks, completions
 Link the extension folder into your VS Code extensions directory:
 
 ```bash
-ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.3"
+ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.4"
 ```
 
 Reload VS Code (`Developer: Reload Window`) and open any `.prpl` file.

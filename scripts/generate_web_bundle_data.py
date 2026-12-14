@@ -67,7 +67,7 @@ def main() -> None:
             "default_level": 2,
             "files": {
                 "00_hello.prpl": (
-                    "// Welcome to PRPL v1.0.0-alpha.3! Press Run (Ctrl+Enter) to execute.\n"
+                    "// Welcome to PRPL v1.0.0-alpha.4! Press Run (Ctrl+Enter) to execute.\n"
                     "fn greet(name: text): text {\n"
                     "    return \"Hello, {name}!\"\n"
                     "}\n"

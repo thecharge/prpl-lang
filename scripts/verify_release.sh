@@ -28,7 +28,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=========================================="
-echo " PRPL v1.0.0-alpha.3 Release & Pages Gate"
+echo " PRPL v${VERSION} Release & Pages Gate"
 echo "=========================================="
 
 echo "[1/12] Deep Assurance Gate (clean, fmt, clippy, deny, nextest, hooks, traceability, SMT, Alive2, Quint, Vale)"
@@ -122,5 +122,5 @@ echo "[12/12] Final Workspace Cleanliness Check"
 check_revision
 
 echo "=========================================="
-echo " ALL 12 PRPL v1.0.0-alpha.3 GATES PASSED!"
+echo " ALL 12 PRPL v${VERSION} GATES PASSED!"
 echo "=========================================="

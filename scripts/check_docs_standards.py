@@ -7,7 +7,7 @@ Enforces:
   2. Valid Mermaid diagrams present in README.md and all required capability guides.
   3. Zero broken links across built site/ HTML pages.
   4. Portal search_index.json covers all guides and reference pages.
-  5. Required attribution ("Radoslav Sandov") and version ("1.0.0-alpha.3") present.
+  5. Required attribution ("Radoslav Sandov") and version ("1.0.0-alpha.4") present.
 """
 
 from __future__ import annotations
@@ -123,8 +123,8 @@ def check_site_and_attribution(errors: list[str]) -> None:
         txt = p.read_text(encoding="utf-8")
         if "Radoslav Sandov" not in txt:
             errors.append(f"{rel} missing author attribution 'Radoslav Sandov'")
-        if "1.0.0-alpha.3" not in txt:
-            errors.append(f"{rel} missing version '1.0.0-alpha.3'")
+        if "1.0.0-alpha.4" not in txt:
+            errors.append(f"{rel} missing version '1.0.0-alpha.4'")
 
 
 def main() -> int:

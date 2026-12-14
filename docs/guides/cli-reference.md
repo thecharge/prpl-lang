@@ -81,7 +81,7 @@ Link the included zero-dependency extension into VS Code.
 It launches `prpl lsp` over standard input and output.
 
 ```bash
-ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.3"
+ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.4"
 ```
 
 Reload VS Code and open any `.prpl` source file.

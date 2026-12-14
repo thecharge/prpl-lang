@@ -162,7 +162,7 @@ All sibling `.prpl` modules and workspace packages index together for hover, def
 Link the zero-dependency extension folder into VS Code and reload the window.
 
 ```bash
-ln -s \"$PWD/editors/vscode-prpl\" \"$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.3\"
+ln -s \"$PWD/editors/vscode-prpl\" \"$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.4\"
 ```
 
 Pin a custom binary path in `.vscode/settings.json` if needed:
