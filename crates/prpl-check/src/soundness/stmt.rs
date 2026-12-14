@@ -573,7 +573,13 @@ impl<'a> SoundnessCtx<'a> {
         let declared = binding
             .ty
             .map(|t| lower_sound_ty_ctx(t, &self.enums, &self.records, &empty_tp));
-        if let Some(exp) = &declared {
+        // Inline limits retain their runtime F005 check for computed integers.
+        let runtime_range = matches!(binding.ty, Some(TypeExpr::Limits { .. }))
+            && matches!(actual, SoundTy::Int(..))
+            && !matches!(binding.value, Expr::Int { .. } | Expr::Unary { .. });
+        if let Some(exp) = &declared
+            && !(runtime_range && matches!(exp, SoundTy::Int(..)))
+        {
             self.check_declared_type(
                 binding.is_mut,
                 binding.value,

@@ -339,31 +339,27 @@ fn lower_named_ty(
                 actual.into(),
             );
         }
-        let full_name = format_named_type_args(name, args);
-        return SoundTy::Record {
-            name: Some(full_name),
+        let record = SoundTy::Record {
+            name: Some(name.to_owned()),
             fields: rec.fields.clone(),
             nominal: rec.nominal || rec.type_params.is_none(),
         };
+        if rec.type_params.is_none() {
+            let values = args
+                .iter()
+                .map(|arg| match arg {
+                    TypeArg::Type(t) => lower_sound_ty_ctx(t, enums, records, tparams),
+                    TypeArg::Int(n) => SoundTy::StaticValue(n.to_string()),
+                    TypeArg::Float(f) => SoundTy::StaticValue(format!("{f:?}")),
+                    TypeArg::Text(s) => SoundTy::StaticValue(format!("{s:?}")),
+                    TypeArg::Unit(s) => SoundTy::StaticValue(s.clone()),
+                })
+                .collect();
+            return SoundTy::AppliedRecord(Arc::new(record), values);
+        }
+        return record;
     }
     named_scalar_ty(name, enums)
-}
-
-fn format_named_type_args(name: &str, args: &[TypeArg]) -> String {
-    if args.is_empty() {
-        return name.to_owned();
-    }
-    let formatted: Vec<String> = args
-        .iter()
-        .map(|a| match a {
-            TypeArg::Type(t) => type_expr_short_name(t),
-            TypeArg::Unit(u) => u.clone(),
-            TypeArg::Int(n) => n.to_string(),
-            TypeArg::Float(f) => f.to_string(),
-            TypeArg::Text(s) => format!("\"{s}\""),
-        })
-        .collect();
-    format!("{name}<{}>", formatted.join(","))
 }
 
 pub(super) fn type_expr_short_name(te: &TypeExpr) -> String {
@@ -464,7 +460,7 @@ pub fn describe_sound_ty(ty: &SoundTy) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-        SoundTy::Enum(name) | SoundTy::Generic(name) => name.clone(),
+        SoundTy::Enum(name) | SoundTy::Generic(name) | SoundTy::StaticValue(name) => name.clone(),
         SoundTy::MutContainer(kind, inner) => format!("{kind}<{}>", describe_sound_ty(inner)),
         SoundTy::Unknown => "unknown".to_owned(),
     }

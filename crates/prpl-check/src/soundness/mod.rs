@@ -62,6 +62,8 @@ pub enum SoundTy {
     Result(Box<SoundTy>, String),
     /// Strictly invariant mutable container (`Ring`, `Board`, `Map`, `Set`, `Buf`).
     MutContainer(String, Box<SoundTy>),
+    /// Exact literal supplied for a static value parameter.
+    StaticValue(String),
     /// Generic type parameter `T`.
     Generic(String),
     /// Null literal value (`null`), compatible only with `Optional(T)`.

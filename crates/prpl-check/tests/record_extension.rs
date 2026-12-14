@@ -311,3 +311,25 @@ type Code = text check(s => "#;
 let c: C = "b""#;
     assert!(!errors(no_import).iter().any(|e| e == "regex rule"));
 }
+
+#[test]
+fn value_parameters_bind_once_across_arguments_and_preserve_the_result() {
+    let source = r#"type Money<c: text> = { cents: int } check(m => m.cents >= 0, "positive")
+fn pair<c: text>(a: Money<c>, b: Money<c>): Money<c> { return a }
+let euro: Money<"EUR"> = { cents: 100 }
+let dollar: Money<"USD"> = { cents: 200 }
+let total: Money<"EUR"> = pair(euro, euro)"#;
+    assert_eq!(errors(source), Vec::<String>::new());
+    assert!(!errors(&source.replace("pair(euro, euro)", "pair(euro, dollar)")).is_empty());
+    assert!(!errors(&source.replace("total: Money<\"EUR\">", "total: Money<\"USD\">")).is_empty());
+}
+
+#[test]
+fn computed_inline_integer_limits_preserve_the_runtime_fault_contract() {
+    let source = include_str!(
+        "../../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/typ_structural.prpl"
+    );
+    assert_eq!(errors(source), Vec::<String>::new());
+    assert!(!errors("let n: int(0, 10) = 50").is_empty());
+    assert!(!errors("let n: int(0, 10) = \"no\"").is_empty());
+}
