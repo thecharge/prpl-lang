@@ -1,0 +1,12 @@
+// reject: write()
+// lesson: Save text. On Unix, atomic mode replaces the file and syncs its directory before returning. Use empty text and remove to delete a file. Use atomic_lines to copy files with one added newline each.
+// output-file: output.txt
+// contents: "sample"
+write("output.txt", "") or exit "write failed"
+write("output.txt", "", "remove") or exit "remove failed"
+write("output.txt", "sample", "atomic") or exit "write failed"
+write("output.txt", ["output.txt"], "atomic_lines") or exit "copy failed"
+assert(text(read("output.txt") or exit "read failed") == "sample\n")
+write("output.txt", "sample", "atomic") or exit "write failed"
+print("saved")
+// expect: saved

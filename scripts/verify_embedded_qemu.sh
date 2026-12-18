@@ -9,13 +9,14 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
+toolchain_image="$(docker/toolchain-image)"
 
 PRPL_BIN="$ROOT_DIR/target/debug/prpl"
 if [[ ! -x "$PRPL_BIN" ]]; then
   cargo build -q -p prpl-cli
 fi
 
-TMP_DIR="$(mktemp -d /tmp/prpl_embedded_gate.XXXXXX)"
+TMP_DIR="$(mktemp -d)"
 chmod 0755 "$TMP_DIR"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -129,8 +130,8 @@ zig cc -target riscv64-linux-musl -static "$TMP_DIR/mcu_rv_run.o" "$TMP_DIR/qemu
 chmod 0755 "$TMP_DIR/qemu_arm_bin" "$TMP_DIR/qemu_rv_bin"
 
 VM_OUT="$("$PRPL_BIN" run --vm "$TMP_DIR/mcu_sensor.prpl")"
-ARM_OUT="$(docker run --rm -v "$TMP_DIR:$TMP_DIR:ro" prpl-ci-toolchain:local qemu-arm-static "$TMP_DIR/qemu_arm_bin")"
-RV_OUT="$(docker run --rm -v "$TMP_DIR:$TMP_DIR:ro" prpl-ci-toolchain:local qemu-riscv64-static "$TMP_DIR/qemu_rv_bin")"
+ARM_OUT="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -v "$TMP_DIR:$TMP_DIR:ro" "$toolchain_image" qemu-arm-static "$TMP_DIR/qemu_arm_bin")"
+RV_OUT="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -v "$TMP_DIR:$TMP_DIR:ro" "$toolchain_image" qemu-riscv64-static "$TMP_DIR/qemu_rv_bin")"
 
 if [[ "$ARM_OUT" != "$VM_OUT" ]]; then
   echo "FAIL: QEMU ARM output mismatch: got '$ARM_OUT' want '$VM_OUT'" >&2

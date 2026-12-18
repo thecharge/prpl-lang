@@ -16,6 +16,7 @@ prpl-check = { path = "../crates/prpl-check" }
 prpl-pir = { path = "../crates/prpl-pir" }
 prpl-pkg = { path = "../crates/prpl-pkg" }
 prpl-syntax = { path = "../crates/prpl-syntax" }
+prpl-test-support = { path = "../crates/prpl-test-support" }
 prpl-vm = { path = "../crates/prpl-vm" }
 
 [[bin]]

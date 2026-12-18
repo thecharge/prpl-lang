@@ -1,0 +1,13 @@
+---
+name: prpl-programming
+description: Create a PRPL package, run it on the Tier-0 VM, and test its shared greeting function.
+---
+
+# Start a PRPL package
+
+Use the installed PRPL compiler. Choose an empty workspace to avoid overwriting existing files.
+Keep shared functions in the package so the program and its tests use the same implementation.
+
+{quickstart}
+After editing the greeting, update the expected result and rerun the test.
+Check the program output separately because the unit test checks only the function.

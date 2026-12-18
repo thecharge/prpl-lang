@@ -8,6 +8,7 @@ import platform
 import shutil
 import tomllib
 import statistics
+import sys
 import subprocess
 import tarfile
 import tempfile
@@ -15,10 +16,13 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "v1.0.0-alpha.3"
-BASE_COMMIT = "45c5b7c975645dfa77f2193cd72e284662be6f92"
+sys.path.insert(0, str(ROOT / "benchmarks/incremental"))
+from measure import compare as compare_builds
+
+BASE = "v1.0.0-alpha.4"
+BASE_COMMIT = "936021d320ad6146f388cb69b84dc68e8767cc4c"
 ARCHIVE = f"prpl-{BASE}-linux-x86_64.tar.gz"
-DIGEST = "abc478fd616ca565afaac895bfb2f84e8a6adbdcaa7c33d2005ef08da6b9fb56"
+DIGEST = "420e95966237969e90297c96e3bf0bb78b7de586f9a380bc0b64ad4060bc5876"
 TOOLS = ("prpl", "prpl-jq", "prpl-grep")
 
 
@@ -49,6 +53,10 @@ def baseline(work, version, preview):
         url = f"https://github.com/thecharge/prpl-lang/releases/download/{BASE}/{ARCHIVE}"
         subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
                         "-fsSL", "--max-time", "180", "-o", archive, url], check=True)
+    extract_baseline(archive, work)
+
+
+def extract_baseline(archive, work):
     require(sha(archive) == DIGEST, "previous release checksum mismatch")
     with tarfile.open(archive, "r:gz") as bundle:
         for tool in TOOLS:
@@ -57,6 +65,28 @@ def baseline(work, version, preview):
             with bundle.extractfile(item) as src, (work / tool).open("xb") as dest:
                 shutil.copyfileobj(src, dest)
             (work / tool).chmod(0o700)
+
+
+def diagnostic_output(compiler, selector):
+    result = subprocess.run([compiler, "diag", selector], capture_output=True, timeout=15)
+    require(result.returncode == 0 and result.stdout and not result.stderr,
+            f"{compiler} diag {selector} failed: {result.stderr[:300]!r}")
+    return result.stdout
+
+
+def compare_diagnostics(old, new, render=diagnostic_output):
+    """Compare both catalog formats and each independent lookup with the pinned release."""
+    catalog = render(old, "--json")
+    require(catalog == render(new, "--json"), "Diagnostic JSON changed")
+    require(render(old, "--markdown") == render(new, "--markdown"), "Diagnostic Markdown changed")
+    codes = [entry["code"] for entry in json.loads(catalog)]
+    require(codes and len(codes) == len(set(codes)), "Empty or duplicate diagnostic inventory")
+    digests = {}
+    for code in codes:
+        expected = render(old, code)
+        require(expected == render(new, code), f"Diagnostic changed: {code}")
+        digests[code] = hashlib.sha256(expected).hexdigest()
+    return digests
 
 
 def check_original(path, level, before, run):
@@ -138,6 +168,15 @@ def workloads(old, new, work):
     }
 
 
+def verify_build_timings(timings):
+    for phase in ("cold_ns", "edited_ns"):
+        stats = compare_samples(timings["baseline"][phase], timings["candidate"][phase])
+        print(f"{phase}: median change {stats['median_change']:.2%}, threshold {stats['threshold']:.2%}")
+        require(not stats["regression"], f"native build regression during {phase}")
+    edited = statistics.median(timings["candidate"]["edited_ns"])
+    require(edited <= timings["limit_ns"], f"one-edit build median {edited / 1e6:.2f} ms exceeds 150 ms")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
@@ -158,15 +197,19 @@ def main():
                     "revision": git("rev-parse", "HEAD")[0], "platform": platform.platform(),
                     "binaries": {v: {name: sha(folder / name) for name in TOOLS}
                                  for v, folder in [("baseline", old), ("candidate", new)]}}
+        evidence["diagnostics"] = compare_diagnostics(old / "prpl", candidate)
         evidence["examples"] = compare_examples(old / "prpl", candidate)
         print(f"Checked {len(evidence['examples'])} previous example paths and levels", flush=True)
         evidence.update(workloads(old, new, old))
+        timings = compare_builds(ROOT, old, old / "prpl", candidate)
+        evidence["incremental"] = timings
         report = out / f"compatibility-{time.time_ns()}.json"
         report.write_text(json.dumps(evidence, indent=2) + "\n")
         print(report)
         for name in ("grep", "jq"):
             stats = evidence[name]
             print(f"{name}: median change {stats['median_change']:.2%}, threshold {stats['threshold']:.2%}")
+        verify_build_timings(timings)
         require(not any(evidence[name]["regression"] for name in ("grep", "jq")),
                 "performance regression: investigate and rerun the full paired comparison before delivery")
 

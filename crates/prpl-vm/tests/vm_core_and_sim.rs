@@ -297,3 +297,39 @@ if wrong is ValidationError { print(wrong.path) }
         "hello\nno matching union member\n//42\nnull\nremoved\n"
     );
 }
+
+#[test]
+fn allocation_cannot_wrap_the_largest_budget() {
+    let mut allocator = SimulatedAllocator::new(2, u64::MAX, false);
+    let id = allocator.open_region("full", false);
+    allocator.alloc_slot(id, u64::MAX, true).unwrap();
+    assert_eq!(allocator.alloc_slot(id, 1, false), Err("F008"));
+    assert_eq!(allocator.live_ram_bytes(), u64::MAX);
+    allocator.free_region(id);
+    let next = allocator.open_region("next", false);
+    assert!(allocator.alloc_slot(next, 1, false).is_ok());
+}
+
+#[test]
+fn impossible_request_leaves_spill_candidates_untouched() {
+    let mut allocator = SimulatedAllocator::new(2, 100, true);
+    let id = allocator.open_region("paused", false);
+    let slot = allocator.alloc_slot(id, 95, false).unwrap();
+    allocator.pause_region(id);
+    let next = allocator.open_region("next", false);
+    assert_eq!(allocator.alloc_slot(next, 101, false), Err("F008"));
+    assert_eq!(allocator.slots[slot].state, SlotState::Live);
+    assert!(allocator.alloc_slot(next, 5, false).is_ok());
+}
+#[test]
+fn disabled_spill_keeps_a_paused_region_live() {
+    let mut allocator = SimulatedAllocator::new(2, 100, false);
+    let first = allocator.open_region("first", false);
+    allocator.alloc_slot(first, 90, false).unwrap();
+    allocator.pause_region(first);
+    let second = allocator.open_region("second", false);
+    assert_eq!(allocator.alloc_slot(second, 20, false), Err("F008"));
+    assert_eq!(allocator.slots[0].state, prpl_vm::SlotState::Live);
+    allocator.free_region(first);
+    assert!(allocator.alloc_slot(second, 20, false).is_ok());
+}

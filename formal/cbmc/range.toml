@@ -1,0 +1,2 @@
+# Maximum wall time for one candidate or mutation proof.
+timeout_seconds = 60

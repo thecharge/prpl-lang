@@ -21,7 +21,13 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def verify(out, version, revision):
+def check_compiler_digest(bundle, member, trusted_sha256):
+    with bundle.extractfile(member) as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    require(actual == trusted_sha256, "Packaged compiler differs from the independent release build")
+
+
+def verify(out, version, revision, compiler_sha256):
     base = f"prpl-v{version}"
     cli = f"{base}-linux-x86_64.tar.gz"
     wasm = f"{base}-wasm-bundle.tar.gz"
@@ -65,7 +71,10 @@ def verify(out, version, revision):
         require(not required, f"Missing members: {required}")
 
     with tarfile.open(out / cli) as bundle:
-        inventory(bundle, base, ("prpl", "prpl-grep", "prpl-jq", "LICENSE", "libyaml-LICENSE", "man/prpl.1", "install.sh"))
+        inventory(bundle, base, ("prpl", "prpl-grep", "prpl-jq", "LICENSE", "libyaml-LICENSE", "man/prpl.1", "install.sh", "vector_db.zip"))
+        source = subprocess.check_output(["git", "show", f"{revision}:site/benchmarks/vector_db.zip"], cwd=ROOT)
+        require(bundle.extractfile(f"{base}/vector_db.zip").read() == source, "Vector workspace mismatch")
+        check_compiler_digest(bundle, f"{base}/prpl", compiler_sha256)
         for name in ("prpl-jq", "prpl-grep"):
             with tarfile.open(out / f"{name}-v{version}-linux-x86_64.tar.gz") as tool:
                 inventory(tool, f"{name}-v{version}", (name, "LICENSE"))
@@ -74,7 +83,12 @@ def verify(out, version, revision):
         require(bundle.extractfile(f"{base}/install.sh").read() == (out / "install.sh").read_bytes()
                 == (ROOT / "scripts/install.sh").read_bytes(), "Installer mismatch")
         require(str(Path.home()).encode() + b"/" not in bundle.extractfile(f"{base}/prpl").read(), "Home path in CLI")
-    with tarfile.open(out / wasm) as bundle:
+    verify_wasm_bundle(out / wasm, version, revision)
+    print(f"Verified {len(assets)} checksums and {len(archives)} subjects at {revision}")
+
+
+def verify_wasm_bundle(archive, version, revision):
+    with tarfile.open(archive) as bundle:
         prefix = f"prpl-wasm-v{version}/"
         tracked = subprocess.check_output(
             ["git", "ls-tree", "-r", "--name-only", "-z", revision + ":site/ide"], cwd=ROOT, text=True
@@ -94,12 +108,13 @@ def verify(out, version, revision):
             if name.endswith(".wasm"):
                 require(str(Path.home()).encode() + b"/" not in data, "Home path in WASM")
         require(not expected, f"Missing WASM entries: {list(expected)}")
-    print(f"Verified {len(assets)} checksums and {len(archives)} subjects at {revision}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("version")
+    parser.add_argument("--compiler-sha256", required=True, help="Digest from the independent local compiler build")
     args = parser.parse_args()
-    verify(args.out, args.version, subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip())
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    verify(args.out, args.version, revision, args.compiler_sha256)

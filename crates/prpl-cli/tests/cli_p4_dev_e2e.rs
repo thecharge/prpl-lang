@@ -10,6 +10,100 @@ fn prpl_bin() -> &'static str {
 }
 
 #[test]
+fn repl_evaluates_multiline_input_with_the_candidate_binary() {
+    let mut child = Command::new(prpl_bin())
+        .arg("repl")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn prpl repl");
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(stdin, "let k = 7").unwrap();
+        writeln!(stdin, "fn triple(v: int): int {{").unwrap();
+        writeln!(stdin, "    return v * 3").unwrap();
+        writeln!(stdin, "}}").unwrap();
+        writeln!(stdin, "triple(k)").unwrap();
+        writeln!(stdin, ":quit").unwrap();
+    }
+    let out = child.wait_with_output().expect("wait repl");
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "21");
+}
+
+#[test]
+fn embedded_build_reports_the_missing_memory_capability_before_emitting_code() {
+    let workspace = prpl_test_support::TempWorkspace::new("embedded_capability");
+    let package = prpl_test_support::ManifestBuilder::new("demo_pkg", "1.0.0");
+    workspace.write_manifest(&package.clone().supported_memory(&["tree"]));
+    let source = workspace.write_file("main.prpl", "print(42)\n");
+    let mut build = Command::new(prpl_bin());
+    build
+        .arg("build")
+        .arg(source)
+        .args(["--profile", "embedded", "--emit-c"]);
+    let output = build.output().unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.contains("E049") && error.contains("package 'demo_pkg' does not support fixed_slab"),
+        "{error}"
+    );
+    assert!(
+        error.contains("Add \"fixed_slab\" to memory.supported in pkg.toml."),
+        "{error}"
+    );
+    assert!(output.stdout.is_empty());
+    workspace.write_manifest(&package.supported_memory(&["tree", "fixed_slab"]));
+    let recovery = build.output().unwrap();
+    assert!(
+        recovery.status.success(),
+        "{}",
+        String::from_utf8_lossy(&recovery.stderr)
+    );
+    assert!(String::from_utf8_lossy(&recovery.stdout).contains("int32_t prpl_embedded_run(void)"));
+}
+
+#[test]
+fn missing_source_reports_the_path_and_recovery_in_json() {
+    let workspace = tempdir().unwrap();
+    let source = workspace.path().join("missing.prpl");
+    let output = Command::new(prpl_bin())
+        .args(["check", "--json"])
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(3));
+    let diagnostics: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let issue = &diagnostics[0];
+    assert_eq!(issue["code"], "E001");
+    assert_eq!(issue["line"], 1);
+    assert_eq!(issue["file"], source.to_str().unwrap());
+    assert_eq!(
+        issue["message"],
+        format!("cannot read {}", source.display())
+    );
+    assert_eq!(issue["fix"], "Check that the file path exists.");
+}
+
+#[cfg(unix)]
+#[test]
+fn init_keeps_quotes_in_directory_names_as_manifest_data() {
+    let workspace = tempdir().unwrap();
+    let name = "quoted\"app";
+    let app = workspace.path().join(name);
+    let output = Command::new(prpl_bin())
+        .arg("init")
+        .arg(&app)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let text = fs::read_to_string(app.join("pkg.toml")).unwrap();
+    let manifest = prpl_pkg::parse_manifest(&text, "pkg.toml").unwrap();
+    assert_eq!(manifest.package.unwrap().name, name);
+}
+
+#[test]
 fn cli_learn_and_help_man_work() {
     let out = Command::new(prpl_bin())
         .args(["learn", "errors"])
@@ -29,40 +123,9 @@ fn cli_learn_and_help_man_work() {
     assert!(man_out.contains(".SH EXIT STATUS"));
 }
 
-fn create_demo_package(pkg_dir: &std::path::Path) -> &'static str {
-    fs::create_dir_all(pkg_dir).expect("mkdir pkg");
-    let manifest = r#"
-[package]
-name = "demo_pkg"
-version = "1.0.0"
-license = "MIT"
-owner = "PRPL Maintainers"
-authors = [{ name = "Alice", email = "alice@example.com" }]
-description = "Demo package for publish verification."
-
-[memory]
-preferred = "tree"
-supported = ["tree", "slab"]
-spill_policy = "allow"
-isolation = "shared"
-
-[release]
-default_branch = "main"
-release_branches = ["main"]
-"#;
-    fs::write(pkg_dir.join("pkg.toml"), manifest).expect("write pkg.toml");
-    fs::write(
-        pkg_dir.join("lib.prpl"),
-        "export type Score = int\nexport fn double(x: int): int { return x * 2 }\n",
-    )
-    .expect("write lib.prpl");
-    fs::write(
-        pkg_dir.join("lib_test.prpl"),
-        "test \"basic\" { assert(1 + 1 == 2) }\n",
-    )
-    .expect("write lib_test.prpl");
-    manifest
-}
+#[path = "support/publish_fixture.rs"]
+mod publish_fixture;
+use publish_fixture::create_demo_package;
 
 #[test]
 fn cli_sig_and_publish_enforce_branch_and_semver() {
@@ -305,6 +368,87 @@ fn task_17_4_prpl_init_and_diagnostic_prose() {
     );
 }
 
+#[test]
+fn init_round_trips_a_quoted_directory_name() {
+    let temp = tempdir().unwrap();
+    for name in [
+        "author's_app",
+        #[cfg(unix)]
+        "a\"quoted\"app",
+    ] {
+        let app = temp.path().join(name);
+        let output = Command::new(prpl_bin())
+            .arg("init")
+            .arg(&app)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let manifest = prpl_pkg::manifest::load_manifest(&app).unwrap();
+        assert_eq!(manifest.package.unwrap().name, name);
+    }
+}
+
+#[test]
+fn init_preserves_existing_files_until_force_is_requested() {
+    let temp = tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join("greeting.prpl"), "existing code").unwrap();
+    let mut init = Command::new(prpl_bin());
+    init.arg("init").arg(root);
+    assert!(!init.output().unwrap().status.success());
+    assert!(!root.join("pkg.toml").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("greeting.prpl")).unwrap(),
+        "existing code"
+    );
+    assert!(init.arg("--force").output().unwrap().status.success());
+    assert!(root.join("main_test.prpl").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn init_rejects_a_link_even_with_force() {
+    let temp = tempdir().unwrap();
+    let app = temp.path().join("app");
+    let existing = temp.path().join("retained");
+    fs::create_dir(&app).unwrap();
+    fs::write(&existing, "retained").unwrap();
+    std::os::unix::fs::symlink(&existing, app.join("main.prpl")).unwrap();
+    let mut init = Command::new(prpl_bin());
+    init.args(["init", "--force"]).arg(&app);
+    assert!(!init.output().unwrap().status.success());
+    assert_eq!(fs::read_to_string(existing).unwrap(), "retained");
+    assert!(!app.join("pkg.toml").exists());
+    fs::remove_file(app.join("main.prpl")).unwrap();
+    assert!(init.output().unwrap().status.success());
+}
+
+#[test]
+fn starter_test_detects_a_change_in_the_application_greeting() {
+    let temp = tempdir().unwrap();
+    let app = temp.path();
+    let init = Command::new(prpl_bin())
+        .arg("init")
+        .arg(app)
+        .output()
+        .unwrap();
+    assert!(init.status.success());
+    let implementation = app.join("greeting.prpl");
+    let original = fs::read_to_string(&implementation).unwrap();
+    for (source, success) in [
+        (original.replace("Hello,", "Goodbye,"), false),
+        (original, true),
+    ] {
+        fs::write(&implementation, source).unwrap();
+        let run = Command::new(prpl_bin())
+            .args(["test", "--vm"])
+            .arg(app.join("main_test.prpl"))
+            .output()
+            .unwrap();
+        assert_eq!(run.status.success(), success, "{run:?}");
+    }
+}
+
 fn publish_command(pkg: &std::path::Path, registry: &std::path::Path) -> Command {
     let mut cmd = Command::new(prpl_bin());
     cmd.arg("publish")
@@ -457,4 +601,71 @@ fn cli_publish_rejects_unsafe_selections_and_archiver_failure() {
         "{}",
         String::from_utf8_lossy(&clean.stderr)
     );
+}
+
+#[test]
+fn package_discovery_propagates_sibling_failures_and_recovers() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    fs::write(
+        root.join("pkg.toml"),
+        prpl_test_support::minimal_manifest("discovery", "1.0.0"),
+    )
+    .unwrap();
+    fs::write(root.join("main.prpl"), "test \"entry\" { assert(true) }").unwrap();
+    fs::write(
+        root.join("other_test.prpl"),
+        "test \"isolated\" { assert(false) }",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(prpl_bin())
+            .current_dir(root)
+            .arg("test")
+            .args(args)
+            .arg("main.prpl")
+            .output()
+            .unwrap();
+        let log = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        (out.status.success(), log)
+    };
+    let sibling = root.join("side.prpl");
+    for expected in [false, true] {
+        fs::write(&sibling, format!("test \"side\" {{ assert({expected}) }}")).unwrap();
+        for args in [&["--vm"][..], &[]] {
+            let (success, log) = run(args);
+            assert_eq!(success, expected, "{log}");
+            assert!(
+                log.contains("PASS entry") && !log.contains("isolated"),
+                "{log}"
+            );
+            assert!(
+                log.contains(if expected { "PASS side" } else { "FAIL side" }),
+                "{log}"
+            );
+        }
+    }
+    fs::write(
+        &sibling,
+        r#"use "std/testing"
+@integration
+test "side" { testing.snapshot(12) }"#,
+    )
+    .unwrap();
+    let (success, log) = run(&["--tier", "unit"]);
+    assert!(
+        success && log.contains("PASS entry") && !log.contains("PASS side"),
+        "{log}"
+    );
+    for mode in ["--update", "--ci"] {
+        let (success, log) = run(&[mode]);
+        assert!(success && log.contains("PASS side"), "{log}");
+    }
+    fs::rename(&sibling, root.join("renamed.prpl")).unwrap();
+    let (success, log) = run(&["--ci"]);
+    assert!(!success && log.contains("FAIL side"), "{log}");
 }

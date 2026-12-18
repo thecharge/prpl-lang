@@ -1,0 +1,6 @@
+// lesson: Parse CSV text and validate each row before reading a field.
+use "std/csv"
+type Reading = { id: int }
+let rows = csv.parse("id\n42\n") as Reading[] or exit "invalid row"
+print(rows[0].id)
+// expect: 42

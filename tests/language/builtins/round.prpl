@@ -1,0 +1,6 @@
+// reject: round()
+// lesson: Round to the nearest integer. A tie goes toward positive infinity.
+print(round(-2.5))
+// expect: -2
+print(round(0.5))
+// expect: 1

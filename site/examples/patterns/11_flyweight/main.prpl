@@ -17,8 +17,8 @@ type TreeInstance = {
 
 fn intern_species(mut pool: Board<TreeSpecies>, key: text, color: text, mesh_kb: int): TreeSpecies {
     return board.get_or_make(pool, key, () => {
-        return { name: key, color: color, mesh_kb: mesh_kb }
-    })
+            return { name: key, color: color, mesh_kb: mesh_kb }
+        })
 }
 
 fn plant_tree(mut pool: Board<TreeSpecies>, key: text, color: text, x: int, y: int): TreeInstance {

@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Adapter pattern translating legacy imperial telemetry into structural metric records."
+categories = ["Structural"]

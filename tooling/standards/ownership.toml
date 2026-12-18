@@ -1,0 +1,257 @@
+[workflow]
+instructions = "AGENTS.md"
+skill = ".agents/skills/prpl-standards/SKILL.md"
+
+[complexity]
+maximum = 15
+max_file_lines = 1000
+extensions = [".rs", ".c", ".h", ".cc", ".cpp", ".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".sh"]
+# Published copies, generated WASM bindings.
+copies = ["site/", "web/pkg/"]
+
+[[complexity.vendor]]
+scope = "web/vendor/marked.umd.js"
+supplier = "marked"
+version = "18.4.1"
+reason = "Upstream distributes the bundled parser as one file. Local complexity measures the bundle output."
+verification = "web/e2e_playwright.mjs"
+sha256 = "13dec1ce57a66feb5e8846b9c4f3839859a722f259613f4376e15f25d0c828f3"
+
+[[complexity.vendor]]
+scope = "web/vendor/mermaid.min.js"
+supplier = "mermaid"
+version = "12.4.1 with DOMPurify 3.5.1"
+reason = "Minification merges upstream code. The browser test renders a diagram and checks the content security policy."
+verification = "web/e2e_playwright.mjs"
+sha256 = "2db34964dbc53275fea59a8f8b874f138a315ba8a445b38d9e149e6f4292942e"
+
+[[complexity.vendor]]
+scope = "web/vendor/vs"
+supplier = "monaco-editor"
+version = "0.58.0 with DOMPurify 3.5.1"
+reason = "Upstream bundles editor workers and modules. Browser tests exercise the packaged editor with typed field completions."
+verification = "web/test_csv_editor.mjs"
+sha256 = "ccdacbece81f924117305c7cebeef862dfe309678627d1b6ff60964c6716350c"
+
+[[complexity.vendor]]
+scope = "crates/prpl-backend-c11/vendor/libyaml"
+supplier = "LibYAML"
+version = "0.2.5"
+reason = "The native runtime embeds this upstream parser. Keeping its source intact allows comparison against upstream security fixes."
+verification = "scripts/verify_alpha4.py"
+sha256 = "e749324e791d46b4ba3b08f0eae21a8926efcb4e2e5e95eab3b8c1418f19f791"
+
+# The owner provides the value. Consumers can still use syntax, protocol keys and test expectations.
+[[rule]]
+id = "rust-diagnostic"
+language = "rust"
+paths = ["crates/*/src/*.rs"]
+owners = ["crates/prpl-diag/*"]
+patterns = [
+  "Diagnostic::error($CODE, $FILE, $LINE, $MSG, $WHY, $FIX)",
+  "Diagnostic::warning($CODE, $FILE, $LINE, $MSG, $WHY, $FIX)",
+  "Diagnostic::fault($CODE, $FILE, $LINE, $MSG, $WHY, $FIX)",
+  "prpl_diag::Diagnostic::error($CODE, $FILE, $LINE, $MSG, $WHY, $FIX)",
+  "prpl_diag::Diagnostic::warning($CODE, $FILE, $LINE, $MSG, $WHY, $FIX)",
+  "prpl_diag::Diagnostic::fault($CODE, $FILE, $LINE, $MSG, $WHY, $FIX)",
+]
+
+[[rule]]
+id = "rust-fault-text"
+language = "rust"
+paths = ["crates/*/src/*.rs"]
+owners = ["crates/prpl-diag/*"]
+patterns = [
+  "$P.error_here($MSG, $WHY, $FIX)",
+  "VmFault::new($CODE, $LINE, $MSG)",
+]
+literal_arguments = ["CODE", "MSG", "WHY", "FIX"]
+
+[[rule]]
+id = "rust-factory-code"
+language = "rust"
+paths = ["crates/prpl-diag/src/*.rs"]
+patterns = ["Diagnostic::error($CODE, $FILE, $LINE, $MSG, $WHY, $FIX)", "Diagnostic::warning($CODE, $FILE, $LINE, $MSG, $WHY, $FIX)", "Diagnostic::fault($CODE, $FILE, $LINE, $MSG, $WHY, $FIX)"]
+literal_arguments = ["CODE"]
+production_only = true
+
+[[rule]]
+id = "rust-readme-input"
+language = "rust"
+paths = ["crates/prpl-test/src/*.rs", "crates/prpl-config/src/*.rs", "crates/prpl-cli/src/*.rs"]
+generated_outputs = ["README.md", "first-project.md", "PRPL-Syntax.md"]
+
+[[rule]]
+id = "rust-changelog-owner"
+language = "rust"
+paths = ["crates/prpl-pkg/src/*.rs", "crates/prpl-cli/src/*.rs"]
+owned_text = ["# Changelog"]
+
+[[rule]]
+id = "rust-version-reason"
+language = "rust"
+paths = ["crates/prpl-pkg/src/versioning.rs"]
+patterns = ["$DIFF.breaking_reasons.push($MSG)", "$DIFF.additive_reasons.push($MSG)"]
+literal_arguments = ["MSG"]
+
+[[rule]]
+id = "rust-numeric-notation"
+language = "rust"
+paths = ["crates/prpl-syntax/src/parser*.rs", "crates/prpl-syntax/src/lexer.rs"]
+owned_text = ["0x", "0X", "0b", "0B"]
+production_only = true
+
+[[rule]]
+id = "rust-error-value-message"
+language = "rust"
+paths = ["crates/prpl-vm/src/*.rs"]
+message_field_of = "Value::Err"
+production_only = true
+
+[[rule]]
+id = "rust-validation-message"
+language = "rust"
+paths = ["crates/*/src/*.rs"]
+patterns = ["validation_err($PATH, $MSG)"]
+literal_arguments = ["MSG"]
+production_only = true
+
+[[rule]]
+id = "native-diagnostic"
+language = "c"
+paths = ["crates/*/c_src/*.c", "crates/*/c_src/*.h", "runtime/c11/*.c", "runtime/c11/*.h"]
+patterns = ["data_error($MSG)", "prpl_fault($CODE, $MSG, $LINE)", "pv_err($KIND, $MSG)", "pv_err_path($KIND, $MSG, $PATH)", "fprintf(stderr, $MSG, $$$ARGS)", "fprintf(stderr, $MSG)"]
+literal_arguments = ["MSG"]
+
+[[rule]]
+id = "rust-environment-key"
+language = "rust"
+paths = ["crates/*/src/*.rs"]
+owners = ["crates/prpl-constants/*"]
+patterns = ["std::env::var($KEY)", "std::env::var_os($KEY)", "env::var($KEY)", "env::var_os($KEY)", "$CMD.env($KEY, $VALUE)", "$CMD.env_remove($KEY)"]
+literal_arguments = ["KEY"]
+
+[[rule]]
+id = "native-fault-code"
+language = "c"
+paths = ["crates/*/c_src/*.c", "crates/*/c_src/*.h", "runtime/c11/*.c", "runtime/c11/*.h"]
+patterns = ["prpl_fault($CODE, $MSG, $LINE)"]
+literal_arguments = ["CODE"]
+
+[[rule]]
+id = "native-environment-key"
+language = "c"
+paths = ["crates/*/c_src/*.c", "crates/*/c_src/*.h", "runtime/c11/*.c", "runtime/c11/*.h"]
+patterns = ["getenv($KEY)"]
+literal_arguments = ["KEY"]
+
+[[rule]]
+id = "rust-returned-error"
+language = "rust"
+paths = ["crates/*/src/*.rs"]
+owners = ["crates/prpl-diag/*"]
+patterns = ["Err($MSG)", "io::Error::other($MSG)", "std::io::Error::other($MSG)", "io::Error::new($KIND, $MSG)", "std::io::Error::new($KIND, $MSG)", "$RESULT.ok_or($MSG)", "$RESULT.ok_or_else($MSG)", "$RESULT.map_err($MSG)"]
+literal_arguments = ["MSG"]
+
+[[rule]]
+id = "rust-cli-stderr"
+language = "rust"
+paths = ["crates/*/src/*.rs"]
+owners = ["crates/prpl-diag/*"]
+stderr_macro = "eprintln"
+
+[[rule]]
+id = "rust-manifest-text-rewrite"
+language = "rust"
+paths = ["crates/prpl-pkg/src/versioning.rs"]
+patterns = ["$SOURCE.replacen($OLD, $NEW, $COUNT)"]
+
+[[rule]]
+id = "rust-manifest-literal"
+language = "rust"
+paths = ["crates/*/src/*.rs", "crates/*/tests/*.rs"]
+owners = ["crates/prpl-test-support/*", "crates/prpl-config/*"]
+manifest_sections = ["package", "workspace"]
+
+[[rule]]
+id = "rust-config-owner"
+language = "rust"
+paths = ["crates/*/src/*.rs"]
+owners = ["crates/prpl-config/*"]
+kind = "struct_item"
+name_field = "name"
+names = ["SpellConfig", "SpellScope", "SpellDefaultsConfig", "SpellScopeDefaults", "Manifest", "AuthEnvConfig", "BuildConfig", "ComplianceConfig", "ComplianceOverrides", "LessonManifest", "WorkspaceConfig", "ReleasePolicy", "LicensePolicy", "MemoryContract", "ClusterConfig", "ClusterMemory", "ClusterScheduler", "ClusterOtel", "StageConfig", "AppMemoryConfig"]
+
+[[rule]]
+id = "web-error"
+language = "javascript"
+paths = ["web/*.js", "editors/*/*.js"]
+owners = ["web/pkg/*", "web/messages.js", "editors/*/messages.js"]
+patterns = ["new Error($MSG)"]
+literal_arguments = ["MSG"]
+
+[[rule]]
+id = "python-runtime-error"
+language = "python"
+paths = ["ide/*/*.py", "cluster/node_worker.py", "python/prpl_interop.py"]
+patterns = ["raise ValueError($MSG)", "raise RuntimeError($MSG)"]
+literal_arguments = ["MSG"]
+
+[[rule]]
+id = "python-service-environment"
+language = "python"
+paths = ["ide/*/*.py", "cluster/node_worker.py", "python/prpl_interop.py"]
+owners = ["ide/web/proxy_config.py", "ide/vm-api/api_config.py"]
+patterns = ["os.environ.get($KEY, $DEFAULT)", "os.environ.get($KEY)", "os.getenv($KEY)", "os.getenv($KEY, $DEFAULT)", "os.environ[$KEY]"]
+literal_arguments = ["KEY"]
+
+[[rule]]
+id = "proof-source-rewrite"
+language = "python"
+paths = ["formal/*.py"]
+patterns = ["$TARGET.write_text($SOURCE.replace($$$ARGS))", "$TARGET.write_bytes($SOURCE.replace($$$ARGS))"]
+
+[[rule]]
+id = "rust-fix-template"
+language = "rust"
+paths = ["crates/*/src/*.rs"]
+owners = ["crates/prpl-diag/*"]
+patterns = ["$DIAG.with_patch($LINE, $FROM, $TO)"]
+literal_arguments = ["FROM", "TO"]
+
+[[rule]]
+id = "generated-entry-rewrite"
+language = "rust"
+paths = ["crates/*/src/*.rs"]
+patterns = ["$C.replace($FROM, $TO)", "$C.replacen($FROM, $TO, $COUNT)"]
+literal_arguments = ["FROM"]
+value_prefix = "int main("
+
+[[rule]]
+id = "embedded-c-source"
+language = "rust"
+paths = ["crates/prpl-backend-*/src/*.rs"]
+c_source_constant = true
+
+[[rule]]
+id = "go-environment-key"
+language = "go"
+paths = ["benchmarks/*.go", "tools/*.go"]
+patterns = ["os.Getenv($KEY)", "os.LookupEnv($KEY)"]
+literal_arguments = ["KEY"]
+
+[[rule]]
+id = "typescript-error"
+language = "typescript"
+paths = ["editors/*/*.ts", "web/*.ts", "ide/*.ts"]
+owners = ["web/pkg/*", "editors/*/messages.ts", "web/messages.ts", "ide/*/messages.ts"]
+patterns = ["new Error($MSG)"]
+literal_arguments = ["MSG"]
+
+[[rule]]
+id = "shell-toolchain-image"
+language = "bash"
+paths = ["scripts/*.sh", ".githooks/*", "release.sh"]
+patterns = ["toolchain_image=$IMAGE", "TOOLCHAIN_IMAGE=$IMAGE"]
+literal_arguments = ["IMAGE"]
+static_shell_value = true

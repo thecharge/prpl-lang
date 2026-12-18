@@ -1,0 +1,6 @@
+// reject: sort()
+// lesson: Put the numbers in ascending order.
+print(sort([10, 2, -1]))
+// expect: [-1, 2, 10]
+print(sort([0]))
+// expect: [0]

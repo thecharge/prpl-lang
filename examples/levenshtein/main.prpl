@@ -67,7 +67,7 @@ export fn levenshtein(a: text, b: text): int {
 }
 
 @allow_mutation("all-pairs distance accumulator")
-fn all_pairs_sum(words: list<text>): int {
+fn all_pairs_sum(words: list < text >): int {
     let n = len(words)
     let mut total = 0
     for i in 0..n {
@@ -114,11 +114,11 @@ mem.limit(14<MB>) {
         }
         assert(checksum == 554324, "checksum mismatch")
         print(json.format({
-            min_ms: float(best_ns) / 1000000.0,
-            mean_ms: float(sum_ns) / float(runs) / 1000000.0,
-            checksum: checksum,
-            pairs: pairs,
-        }))
+                    min_ms: float(best_ns) / 1000000.0,
+                    mean_ms: float(sum_ns) / float(runs) / 1000000.0,
+                    checksum: checksum,
+                    pairs: pairs,
+                }))
     } else {
         let d = levenshtein("kitten", "sitting")
         assert(d == 3, "kitten -> sitting must equal 3")

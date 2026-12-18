@@ -1,0 +1,7 @@
+// reject: now_ns(1)
+// lesson: Read the monotonic clock in nanoseconds.
+let start = now_ns()
+print(start >= 0)
+print(now_ns() >= start)
+// expect: true
+// expect: true

@@ -11,6 +11,11 @@ fn delimiter(format: &str) -> Option<u8> {
     }
 }
 
+/// Reports whether typed data supports this file format.
+pub fn supports_format(format: &str) -> bool {
+    delimiter(format).is_some() || matches!(format, "json" | "jsonl" | "yaml" | "yml")
+}
+
 /// Decode a document for subsequent validation against a PRPL type.
 pub fn decode(input: &str, format: &str) -> Result<Value, String> {
     if let Some(separator) = delimiter(format) {
@@ -27,11 +32,12 @@ pub fn decode(input: &str, format: &str) -> Result<Value, String> {
             .lines()
             .enumerate()
             .map(|(index, line)| {
-                serde_json::from_str(line).map_err(|error| format!("line {}: {error}", index + 1))
+                serde_json::from_str(line)
+                    .map_err(|error| format!(prpl_diag::error_text!(data_line), index + 1, error))
             })
             .collect::<Result<Vec<_>, _>>()
             .map(Value::Array),
-        _ => Err(format!("unknown data format '{format}'")),
+        _ => Err(format!(prpl_diag::error_text!(unknown_data_format), format)),
     }
 }
 
@@ -53,14 +59,14 @@ fn check_quotes(input: &str, delimiter: u8) -> Result<(), String> {
             quoted = true;
             at_start = false;
         } else if byte == b'"' || (closed && !boundary) {
-            return Err("invalid quoted field".into());
+            return Err(prpl_diag::native::INVALID_QUOTED_FIELD.into());
         } else {
             at_start = boundary;
             closed = false;
         }
     }
     if quoted {
-        Err("unterminated quoted field".into())
+        Err(prpl_diag::error_text!(unterminated_quoted_field).into())
     } else {
         Ok(())
     }
@@ -81,7 +87,7 @@ fn decode_table(input: &str, separator: u8) -> Result<Value, String> {
             .iter()
             .any(|name| name.is_empty() || !names.insert(name))
     {
-        return Err("expected distinct, nonempty column names".into());
+        return Err(prpl_diag::error_text!(non_unique_columns).into());
     }
     reader
         .records()
@@ -107,7 +113,9 @@ pub fn encode(value: &Value, format: &str) -> Result<String, String> {
         "json" => serde_json::to_string(value).map_err(|error| error.to_string()),
         "yaml" | "yml" => serde_yaml_ng::to_string(value).map_err(|error| error.to_string()),
         "jsonl" => {
-            let rows = value.as_array().ok_or("JSONL requires a list")?;
+            let rows = value
+                .as_array()
+                .ok_or(prpl_diag::native::JSONL_REQUIRES_A_LIST)?;
             let mut output = String::new();
             for row in rows {
                 output.push_str(&row.to_string());
@@ -115,22 +123,24 @@ pub fn encode(value: &Value, format: &str) -> Result<String, String> {
             }
             Ok(output)
         }
-        _ => Err(format!("unknown data format '{format}'")),
+        _ => Err(format!(prpl_diag::error_text!(unknown_data_format), format)),
     }
 }
 
 fn encode_table(value: &Value, separator: u8) -> Result<String, String> {
-    let rows = value.as_array().ok_or("expected a list of records")?;
+    let rows = value
+        .as_array()
+        .ok_or(prpl_diag::native::EXPECTED_A_LIST_OF_RECORDS)?;
     if rows.is_empty() {
         return Ok(String::new());
     }
     let first = rows
         .first()
         .and_then(Value::as_object)
-        .ok_or("cannot infer columns without a record")?;
+        .ok_or(prpl_diag::error_text!(infer_columns))?;
     let keys: Vec<_> = first.keys().collect();
     if keys.is_empty() || keys.iter().any(|key| key.is_empty()) {
-        return Err("expected nonempty column names".into());
+        return Err(prpl_diag::error_text!(empty_columns).into());
     }
     let mut writer = csv::WriterBuilder::new()
         .delimiter(separator)
@@ -141,9 +151,9 @@ fn encode_table(value: &Value, separator: u8) -> Result<String, String> {
     for (index, row) in rows.iter().enumerate() {
         let record = row
             .as_object()
-            .ok_or_else(|| format!("row {index}: expected a record"))?;
+            .ok_or_else(|| format!(prpl_diag::error_text!(missing_row_record), index))?;
         if record.len() != keys.len() {
-            return Err(format!("row {index}: inconsistent columns"));
+            return Err(format!(prpl_diag::error_text!(inconsistent_columns), index));
         }
         let fields = keys
             .iter()
@@ -162,6 +172,6 @@ fn encode_cell(record: &Map<String, Value>, key: &str, row: usize) -> Result<Str
         Some(Value::String(text)) => Ok(text.clone()),
         Some(Value::Null) => Ok(String::new()),
         Some(value @ (Value::Bool(_) | Value::Number(_))) => Ok(value.to_string()),
-        _ => Err(format!("row {row}, column '{key}': expected a scalar cell")),
+        _ => Err(format!(prpl_diag::error_text!(scalar_cell), row, key)),
     }
 }

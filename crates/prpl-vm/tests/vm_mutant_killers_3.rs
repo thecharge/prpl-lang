@@ -198,7 +198,7 @@ fn pkg_virtual_files_mvs_diamond_sim_and_value_exact_killers() {
     let mut vfiles = BTreeMap::new();
     vfiles.insert(
         "pkg.toml".to_owned(),
-        "[package]\nname = \"vpkg\"\nversion = \"0.1.0\"\n".to_owned(),
+        prpl_test_support::minimal_manifest("vpkg", "0.1.0"),
     );
     vfiles.insert(
         "helper.prpl".to_owned(),
@@ -229,7 +229,7 @@ fn pkg_virtual_files_mvs_diamond_sim_and_value_exact_killers() {
         fs::create_dir_all(&p).unwrap();
         fs::write(
             p.join("pkg.toml"),
-            format!("[package]\nname = \"core\"\nversion = \"{v}\"\n"),
+            prpl_test_support::minimal_manifest("core", v),
         )
         .unwrap();
         fs::write(
@@ -242,7 +242,7 @@ fn pkg_virtual_files_mvs_diamond_sim_and_value_exact_killers() {
     fs::create_dir_all(&dep).unwrap();
     fs::write(
         dep.join("pkg.toml"),
-        "[package]\nname = \"mid\"\nversion = \"0.1.0\"\n\n[dependencies]\ncore = \"1.2\"\n",
+        include_str!("fixtures/manifests/registry-dependency.toml"),
     )
     .unwrap();
     fs::write(
@@ -254,7 +254,7 @@ fn pkg_virtual_files_mvs_diamond_sim_and_value_exact_killers() {
     fs::create_dir_all(&app).unwrap();
     fs::write(
         app.join("pkg.toml"),
-        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ncore = \"1\"\nmid = { path = \"../mid\" }\n",
+        include_str!("fixtures/manifests/multiversion-app.toml"),
     )
     .unwrap();
     let mp = parse(
@@ -420,4 +420,72 @@ print("vm_bits_fill_ok")
     let out = run_program(&parsed.program, &VmConfig::default());
     assert_eq!(out.exit_code, 0, "fault={:?}", out.fault);
     assert_eq!(out.stdout, "vm_bits_fill_ok\n");
+}
+
+#[test]
+fn first_proof_seed_produces_distinct_replayable_values() {
+    let source = "let a: int = any()\nlet b: int = any()\nprint(a, b)";
+    let parsed = parse(source, "trial.prpl");
+    assert!(parsed.diags.is_empty());
+    let config = VmConfig {
+        seed: 0x9E37_79B9_7F4A_7C15,
+        proof_trial: true,
+        ..VmConfig::default()
+    };
+    let run = || run_program(&parsed.program, &config);
+    let first = run();
+    assert_eq!(first.exit_code, 0);
+    assert_eq!(first.stdout, run().stdout);
+    let values: Vec<_> = first.stdout.split_whitespace().collect();
+    assert_eq!(values.len(), 2);
+    assert_ne!(values[0], values[1]);
+}
+
+#[test]
+fn virtual_sessions_never_read_or_change_the_underlying_workspace() {
+    let dir = tempdir().unwrap();
+    let host = dir.path().join("host.txt");
+    fs::write(&host, "host").unwrap();
+    let source = r#"use "std/fs"
+print(fs.exists("host.txt"), fs.is_file("host.txt"), fs.file_size("host.txt"))
+print(is_err(read("host.txt")), is_err(open("host.txt")), is_err(read_lines("host.txt")))
+write("local.txt", "here") or exit "cannot write"
+let handle = create("empty.txt") or exit "cannot create"
+close(handle)
+print(fs.exists("local.txt"), fs.is_file("empty.txt"), fs.file_size("local.txt"))
+print(len(fs.walk(".", "*.txt")))"#;
+    let parsed = parse(source, "files.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let mut cfg = VmConfig {
+        base_dir: dir.path().into(),
+        virtual_only: true,
+        ..VmConfig::default()
+    };
+    let isolated = run_program(&parsed.program, &cfg);
+    assert_eq!(
+        isolated.stdout,
+        "false false -1\ntrue true true\ntrue true 4\n2\n"
+    );
+    assert_eq!(isolated.written_files.len(), 2);
+    assert!(!dir.path().join("local.txt").exists());
+    cfg.virtual_only = false;
+    cfg.virtual_files
+        .insert("other/file.txt".into(), "virtual".into());
+    let nested = parse(
+        r#"use "std/fs"
+print(fs.is_dir("other"), fs.exists("other"), fs.is_dir("other/file.txt"))
+print(fs.is_dir("."), fs.is_file("host.txt"), fs.file_size("host.txt"))"#,
+        "files.prpl",
+    );
+    assert_eq!(
+        run_program(&nested.program, &cfg).stdout,
+        "true true false\ntrue false -1\n"
+    );
+    cfg.virtual_files.clear();
+    let real = run_program(&parsed.program, &cfg);
+    assert_eq!(
+        real.stdout,
+        "true true 4\nfalse false false\ntrue true 4\n3\n"
+    );
+    assert_eq!(fs::read_to_string(host).unwrap(), "host");
 }

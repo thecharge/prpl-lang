@@ -321,7 +321,7 @@ impl DapServer {
                         json!({
                             "name": name,
                             "value": show_value(val),
-                            "type": prpl_value_type(val),
+                            "type": val.debugger_type(),
                             "variablesReference": 0,
                         })
                     })
@@ -350,7 +350,7 @@ impl DapServer {
                 "evaluate",
                 json!({
                     "result": show_value(val),
-                    "type": prpl_value_type(val),
+                    "type": val.debugger_type(),
                     "variablesReference": 0,
                 }),
             )];
@@ -370,7 +370,7 @@ impl DapServer {
                 "evaluate",
                 json!({
                     "result": show_value(&val),
-                    "type": prpl_value_type(&val),
+                    "type": val.debugger_type(),
                     "variablesReference": 0,
                 }),
             )],
@@ -646,33 +646,6 @@ fn file_basename(path: &str) -> String {
         .to_owned()
 }
 
-fn prpl_value_type(val: &VmValue) -> String {
-    match val {
-        VmValue::Int(_) => "int".to_owned(),
-        VmValue::Float(_) => "float".to_owned(),
-        VmValue::Quantity(_, _) => "quantity".to_owned(),
-        VmValue::Bool(_) => "bool".to_owned(),
-        VmValue::Text(_) => "text".to_owned(),
-        VmValue::Null => "null".to_owned(),
-        VmValue::Void => "void".to_owned(),
-        VmValue::Data { .. } => "data".to_owned(),
-        VmValue::List(_) => "list".to_owned(),
-        VmValue::Record(_) => "record".to_owned(),
-        VmValue::Enum { enum_name, .. } => {
-            if enum_name.is_empty() {
-                "enum".to_owned()
-            } else {
-                enum_name.clone()
-            }
-        }
-        VmValue::Err { kind, .. } => kind.clone(),
-        VmValue::Closure { .. } => "fn".to_owned(),
-        VmValue::RingHandle(_) => "Ring".to_owned(),
-        VmValue::BoardHandle(_) => "Board".to_owned(),
-        VmValue::Stream(_) => "stream".to_owned(),
-    }
-}
-
 fn is_unresolved_ident(expr: &str) -> bool {
     if matches!(expr, "true" | "false" | "null") {
         return false;
@@ -735,12 +708,15 @@ fn evaluate_expr_with_globals(
     };
     let (outcome, out_globals) = run_program_with_globals(&parsed.program, &cfg);
     if let Some(fault) = outcome.fault {
-        return Err(format!("{}: {}", fault.code, fault.message));
+        return Err(format!(
+            prpl_diag::error_text!(error_with_context),
+            fault.code, fault.message
+        ));
     }
     out_globals
         .get("__dap_eval_result__")
         .cloned()
-        .ok_or_else(|| format!("unable to evaluate '{expr}'"))
+        .ok_or_else(|| format!(prpl_diag::error_text!(evaluation_failed), expr))
 }
 
 fn value_to_prpl_literal(val: &VmValue) -> Option<String> {

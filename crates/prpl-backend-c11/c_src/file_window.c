@@ -1,0 +1,195 @@
+#if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
+typedef struct {
+    prpl_fs_node_t *node;
+    size_t lcap;
+} prpl_file_lines_frame_t;
+
+static bool pv_file_lines_step(void *raw_frame, prpl_val_t *out) {
+    prpl_file_lines_frame_t *f = (prpl_file_lines_frame_t *)raw_frame;
+    if (!f || !f->node || !f->node->fp)
+        return false;
+    size_t len = 0;
+    for (;;) {
+        if (len + 2 >= f->lcap) {
+            size_t ncap = f->lcap * 2u;
+            char *nb = (char *)realloc(f->node->buf1, ncap);
+            if (!nb) {
+                prpl_fs_node_close(f->node);
+                return false;
+            }
+            f->node->buf1 = nb;
+            f->lcap = ncap;
+        }
+        char *res = fgets(f->node->buf1 + len, (int)(f->lcap - len), f->node->fp);
+        if (!res) {
+            if (len == 0) {
+                prpl_fs_node_close(f->node);
+                return false;
+            }
+            break;
+        }
+        size_t chunk = strlen(res);
+        len += chunk;
+        if (len > 0 && f->node->buf1[len - 1] == '\n') {
+            break;
+        }
+    }
+    while (len > 0 && (f->node->buf1[len - 1] == '\n' || f->node->buf1[len - 1] == '\r')) {
+        f->node->buf1[--len] = '\0';
+    }
+    char *cp = (char *)prpl_rt_alloc(len + 1u);
+    memcpy(cp, f->node->buf1, len);
+    cp[len] = '\0';
+    *out = pv_text(cp);
+    return true;
+}
+
+static prpl_val_t pv_builtin_read_lines(int argc, const prpl_val_t *argv) {
+    if (argc < 1)
+        return pv_err("IoError", PRPL_MSG_MISSING_FILE_PATH);
+    const char *path = pv_to_str(argv[0]);
+    bool is_stdin = (strcmp(path, "-") == 0);
+    FILE *fp = is_stdin ? stdin : fopen(path, "rb");
+    if (!fp)
+        return pv_err("IoError", PRPL_MSG_CANNOT_READ_FILE);
+    prpl_fs_node_t *node = (prpl_fs_node_t *)calloc(1, sizeof(prpl_fs_node_t));
+    if (!node) {
+        if (!is_stdin)
+            fclose(fp);
+        return pv_err("IoError", PRPL_MSG_OUT_OF_MEMORY);
+    }
+    size_t lcap = 65536u;
+    node->buf1 = (char *)malloc(lcap);
+    node->buf2 = is_stdin ? NULL : (char *)malloc(65536u);
+    if (!node->buf1 || (!is_stdin && !node->buf2)) {
+        free(node->buf1);
+        free(node->buf2);
+        free(node);
+        if (!is_stdin)
+            fclose(fp);
+        return pv_err("IoError", PRPL_MSG_OUT_OF_MEMORY);
+    }
+    if (!is_stdin && node->buf2) {
+        setvbuf(fp, node->buf2, _IOFBF, 65536u);
+    }
+    node->fp = fp;
+    node->is_stdin = is_stdin;
+    (void)prpl_fs_register(node, false);
+    prpl_file_lines_frame_t *fr =
+        (prpl_file_lines_frame_t *)prpl_rt_alloc(sizeof(prpl_file_lines_frame_t));
+    fr->node = node;
+    fr->lcap = lcap;
+    return pv_stream_new(fr, sizeof(*fr), NULL, pv_file_lines_step);
+}
+
+typedef struct {
+    prpl_fs_node_t *node;
+    size_t chunk_bytes;
+    size_t carry_len;
+    bool eof_hit;
+} prpl_file_chunks_frame_t;
+
+static size_t pv_file_window_cut(prpl_file_chunks_frame_t *f, char *cbuf, char *carry,
+                                 size_t total) {
+    if (f->eof_hit)
+        return total;
+    size_t cut = total;
+    while (cut > 0 && cbuf[cut - 1] != '\n')
+        cut--;
+    if (cut > 0 && cut < total) {
+        f->carry_len = total - cut;
+        memcpy(carry, cbuf + cut, f->carry_len);
+        return cut;
+    }
+    return total;
+}
+
+static bool pv_file_window(void *raw_frame, prpl_val_t *out, bool borrow) {
+    prpl_file_chunks_frame_t *f = (prpl_file_chunks_frame_t *)raw_frame;
+    if (!f || !f->node || !f->node->fp)
+        return false;
+    char *cbuf = f->node->buf1;
+    char *carry = f->node->buf2;
+    size_t total = 0;
+    if (f->carry_len > 0) {
+        memcpy(cbuf, carry, f->carry_len);
+        total = f->carry_len;
+        f->carry_len = 0;
+    }
+    if (!f->eof_hit && total < f->chunk_bytes) {
+        size_t need = f->chunk_bytes - total;
+        size_t got = fread(cbuf + total, 1, need, f->node->fp);
+        total += got;
+        if (got < need && feof(f->node->fp))
+            f->eof_hit = true;
+    }
+    if (total == 0) {
+        prpl_fs_node_close(f->node);
+        return false;
+    }
+    size_t emit_len = pv_file_window_cut(f, cbuf, carry, total);
+    cbuf[emit_len] = '\0';
+    if (borrow) {
+        *out = pv_text(cbuf);
+        return true;
+    }
+    char *cp = (char *)prpl_rt_alloc(emit_len + 1u);
+    memcpy(cp, cbuf, emit_len);
+    cp[emit_len] = '\0';
+    *out = pv_text(cp);
+    return true;
+}
+
+static bool pv_file_chunks_step(void *frame, prpl_val_t *out) {
+    return pv_file_window(frame, out, false);
+}
+
+static prpl_val_t pv_builtin_read_chunks(int argc, const prpl_val_t *argv) {
+    if (argc < 1)
+        return pv_err("IoError", PRPL_MSG_MISSING_FILE_PATH);
+    const char *path = pv_to_str(argv[0]);
+    int64_t req = (argc >= 2 && argv[1].tag == PV_INT && argv[1].as.i > 0) ? argv[1].as.i : 262144;
+    if (req < 1024)
+        req = 1024;
+    if (req > 4 * 1024 * 1024)
+        req = 4 * 1024 * 1024;
+    size_t chunk_bytes = (size_t)req;
+    FILE *fp = fopen(path, "rb");
+    if (!fp)
+        return pv_err("IoError", PRPL_MSG_CANNOT_READ_FILE);
+    prpl_fs_node_t *node = (prpl_fs_node_t *)calloc(1, sizeof(prpl_fs_node_t));
+    if (!node) {
+        fclose(fp);
+        return pv_err("IoError", PRPL_MSG_OUT_OF_MEMORY);
+    }
+    node->buf1 = (char *)malloc(chunk_bytes + 1u);
+    node->buf2 = (char *)malloc(chunk_bytes + 1u);
+    if (!node->buf1 || !node->buf2) {
+        free(node->buf1);
+        free(node->buf2);
+        free(node);
+        fclose(fp);
+        return pv_err("IoError", PRPL_MSG_OUT_OF_MEMORY);
+    }
+    node->fp = fp;
+    (void)prpl_fs_register(node, false);
+    prpl_file_chunks_frame_t *fr =
+        (prpl_file_chunks_frame_t *)prpl_rt_alloc(sizeof(prpl_file_chunks_frame_t));
+    fr->node = node;
+    fr->chunk_bytes = chunk_bytes;
+    fr->carry_len = 0;
+    fr->eof_hit = false;
+    return pv_stream_new(fr, sizeof(*fr), NULL, pv_file_chunks_step);
+}
+#else
+static prpl_val_t pv_builtin_read_lines(int argc, const prpl_val_t *argv) {
+    (void)argc;
+    (void)argv;
+    return pv_err("IoError", PRPL_MSG_STREAMING_FILE_IO_UNAVAILABLE_ON_THIS_TARGET);
+}
+static prpl_val_t pv_builtin_read_chunks(int argc, const prpl_val_t *argv) {
+    (void)argc;
+    (void)argv;
+    return pv_err("IoError", PRPL_MSG_STREAMING_FILE_IO_UNAVAILABLE_ON_THIS_TARGET);
+}
+#endif

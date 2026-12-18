@@ -134,7 +134,7 @@ fn cli_p1_test_mutate_fuzz_version_lock_and_completions() {
     fs::write(dir.path().join("LICENSE"), "MIT License\n").unwrap();
     fs::write(
         dir.path().join("pkg.toml"),
-        "[package]\nname = \"demo\"\nversion = \"1.2.3\"\nlicense = \"MIT\"\nlicense_file = \"LICENSE\"\nowner = \"demo-org\"\ndescription = \"Demo package.\"\nauthors = [{ name = \"Ada\" }]\n",
+        include_str!("fixtures/manifests/publish-metadata.toml"),
     )
     .unwrap();
     fs::write(

@@ -1,13 +1,11 @@
 //! Expression, call, method, lambda, and operator lowering for `ValEmitter`.
 
 use super::ValEmitter;
-use super::helpers::{is_known_c11_builtin, is_known_std_method};
-use crate::emit_val_ext::{emit_as_validate, emit_gpu_run};
+use super::helpers::{is_known_c11_builtin, native_module_methods};
+use crate::emit_val_ext::{emit_as_validate, emit_bound, emit_gpu_run};
 use crate::escape_c_str;
 use prpl_check::Ty;
-use prpl_pir::{
-    PirExpr, PirIndexItem, PirIsTarget, PirOrAction, PirPrintPart, PirRecordField, PirStmt,
-};
+use prpl_pir::{PirExpr, PirIndexItem, PirIsTarget, PirOrAction, PirRecordField, PirStmt};
 use prpl_syntax::ast::{BinOp, UnaryOp};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -15,24 +13,12 @@ use std::fmt::Write as _;
 impl ValEmitter<'_> {
     pub(crate) fn emit_expr(&mut self, out: &mut String, expr: &PirExpr, pad: &str) -> String {
         match expr {
-            PirExpr::Int(n) => format!("pv_int(INT64_C({n}))"),
+            PirExpr::Int(n) => format!("pv_int({})", crate::emit_val_ext::integer_literal(*n)),
             PirExpr::Float(f) => format!("pv_float({f:?})"),
-            PirExpr::Bool(b) => format!("pv_bool({})", if *b { "true" } else { "false" }),
+            PirExpr::Bool(b) => format!("pv_bool({b})"),
             PirExpr::Null => "pv_null()".to_owned(),
             PirExpr::Text(s) => format!("pv_text(\"{}\")", escape_c_str(s)),
-            PirExpr::Var(name, _) => {
-                if self.fn_names.contains(name)
-                    && !self.is_any_local(name)
-                    && !self
-                        .fn_mut_params
-                        .get(name)
-                        .is_some_and(|m| m.iter().any(|b| *b))
-                {
-                    format!("pv_fn(prpl_fn_{name}, NULL)")
-                } else {
-                    self.var_ref(name)
-                }
-            }
+            PirExpr::Var(name, _) => self.emit_variable_value(name),
             PirExpr::ListLen(var) => {
                 let vr = self.var_ref(var);
                 format!("pv_attr({vr}, \"len\")")
@@ -41,19 +27,7 @@ impl ValEmitter<'_> {
                 let vr = self.var_ref(base);
                 format!("pv_attr({vr}, \"{}\")", escape_c_str(field))
             }
-            PirExpr::FieldExpr { base, field, .. } => {
-                if let PirExpr::Var(ename, _) = base.as_ref()
-                    && self.module.enums.contains_key(ename)
-                {
-                    return format!(
-                        "pv_enum_new(\"{}\", \"{}\", 0, NULL)",
-                        escape_c_str(ename),
-                        escape_c_str(field)
-                    );
-                }
-                let bv = self.emit_expr(out, base, pad);
-                format!("pv_attr({bv}, \"{}\")", escape_c_str(field))
-            }
+            PirExpr::FieldExpr { base, field, .. } => self.emit_field_value(out, pad, base, field),
             PirExpr::Unary { op, expr: inner } => {
                 let iv = self.emit_expr(out, inner, pad);
                 match op {
@@ -65,28 +39,50 @@ impl ValEmitter<'_> {
                 op, left, right, ..
             } => self.emit_binary(out, pad, *op, left, right),
             PirExpr::Format(parts) => {
-                let arr = self.fresh("fmt");
-                let mut elems = Vec::with_capacity(parts.len());
-                for p in parts {
-                    match p {
-                        PirPrintPart::Lit(s) => {
-                            elems.push(format!("pv_text(\"{}\")", escape_c_str(s)));
-                        }
-                        PirPrintPart::Expr(e, _) => elems.push(self.emit_expr(out, e, pad)),
-                    }
-                }
-                let n = elems.len();
-                let res = self.fresh("str");
+                let (n, array) = self.emit_print_parts(out, pad, parts);
+                let result = self.fresh("str");
                 let _ = writeln!(
                     out,
-                    "{pad}prpl_val_t {arr}[{n}] = {{ {} }};",
-                    elems.join(", ")
+                    "{pad}prpl_val_t {result} = pv_concat_parts({n}, {array});"
                 );
-                let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_concat_parts({n}, {arr});");
-                res
+                result
             }
             other => self.emit_complex_expr(out, other, pad),
         }
+    }
+
+    fn emit_variable_value(&self, name: &str) -> String {
+        if self.fn_names.contains(name)
+            && !self.is_any_local(name)
+            && !self
+                .fn_mut_params
+                .get(name)
+                .is_some_and(|m| m.iter().any(|b| *b))
+        {
+            format!("pv_fn(prpl_fn_{name}, NULL)")
+        } else {
+            self.var_ref(name)
+        }
+    }
+
+    fn emit_field_value(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        base: &PirExpr,
+        field: &str,
+    ) -> String {
+        if let PirExpr::Var(ename, _) = base
+            && self.module.enums.contains_key(ename)
+        {
+            return format!(
+                "pv_enum_new(\"{}\", \"{}\", 0, NULL)",
+                escape_c_str(ename),
+                escape_c_str(field)
+            );
+        }
+        let bv = self.emit_expr(out, base, pad);
+        format!("pv_attr({bv}, \"{}\")", escape_c_str(field))
     }
 
     fn emit_range_expr(
@@ -102,25 +98,14 @@ impl ValEmitter<'_> {
         let arr = self.fresh("rg");
         let _ = writeln!(out, "{pad}prpl_val_t {arr}[2] = {{ {sv}, {ev} }};");
         let bname = if inclusive { "range_inc" } else { "range" };
-        format!("pv_builtin(\"{bname}\", 2, {arr}, 0)")
+        format!("pv_invoke_{bname}(&(pv_builtin_args){{2, {arr}, 0}})")
     }
 
     fn emit_complex_expr(&mut self, out: &mut String, expr: &PirExpr, pad: &str) -> String {
         match expr {
-            PirExpr::List { items, .. } => self.emit_list_lit(out, pad, items),
-            PirExpr::RecordLit { fields, .. } => self.emit_record_lit(out, pad, fields),
-            PirExpr::Range {
-                start,
-                end,
-                inclusive,
-            } => self.emit_range_expr(out, pad, start, end, *inclusive),
-            PirExpr::Index { base, index, .. } => {
-                let bv = self.emit_expr(out, base, pad);
-                let iv = self.emit_expr(out, index, pad);
-                format!("pv_index({bv}, {iv}, 0)")
-            }
-            PirExpr::Slice { base, items, .. } => self.emit_multi_axis_slice(out, pad, base, items),
-            PirExpr::Call { callee, args, .. } => self.emit_call(out, pad, callee, args),
+            PirExpr::Call {
+                callee, args, line, ..
+            } => self.emit_call(out, pad, callee, args, *line),
             PirExpr::MethodCall {
                 receiver,
                 method,
@@ -160,20 +145,48 @@ impl ValEmitter<'_> {
             PirExpr::Quantity { value, unit } => {
                 format!("pv_qty_parse({value:?}, \"{}\")", escape_c_str(unit))
             }
+            PirExpr::CheckRecord { expr, ranges, line } => {
+                let value = self.emit_expr(out, expr, pad);
+                let record = self.fresh("checked_record");
+                let _ = writeln!(out, "{pad}prpl_val_t {record} = {value};");
+                super::record_ranges::emit(out, pad, &record, ranges, *line);
+                record
+            }
             PirExpr::CheckRange {
                 expr: inner,
                 lo,
                 hi,
+                message,
                 line,
             } => {
                 let iv = self.emit_expr(out, inner, pad);
-                let (hlo, lv) = lo.map_or(("false", 0.0), |v| ("true", v));
-                let (hhi, hv) = hi.map_or(("false", 0.0), |v| ("true", v));
-                format!("pv_check_range({iv}, {hlo}, {lv:?}, {hhi}, {hv:?}, {line})")
+                let message = crate::emit_val_ext::emit_range_message(*lo, *hi, message.as_deref());
+                let lo = emit_bound(*lo);
+                let hi = emit_bound(*hi);
+                format!("pv_check_range({iv}, {lo}, {hi}, {message}, {line})")
             }
             PirExpr::Lambda { params, body, .. } => self.emit_lambda(out, pad, params, body),
             PirExpr::Spread(inner) => self.emit_expr(out, inner, pad),
             PirExpr::ForExpr(stmt) => self.emit_for_expr(out, pad, stmt),
+            other => self.emit_collection_expr(out, other, pad),
+        }
+    }
+
+    fn emit_collection_expr(&mut self, out: &mut String, expr: &PirExpr, pad: &str) -> String {
+        match expr {
+            PirExpr::List { items, .. } => self.emit_list_lit(out, pad, items),
+            PirExpr::RecordLit { fields, .. } => self.emit_record_lit(out, pad, fields),
+            PirExpr::Range {
+                start,
+                end,
+                inclusive,
+            } => self.emit_range_expr(out, pad, start, end, *inclusive),
+            PirExpr::Index { base, index, .. } => {
+                let bv = self.emit_expr(out, base, pad);
+                let iv = self.emit_expr(out, index, pad);
+                format!("pv_index({bv}, {iv}, 0)")
+            }
+            PirExpr::Slice { base, items, .. } => self.emit_multi_axis_slice(out, pad, base, items),
             other => {
                 self.errors
                     .push(format!("unsupported C11 PIR expression: {other:?}"));
@@ -183,13 +196,42 @@ impl ValEmitter<'_> {
     }
 
     fn emit_for_expr(&mut self, out: &mut String, pad: &str, stmt: &PirStmt) -> String {
+        if let PirStmt::ForRange {
+            start: PirExpr::Int(0),
+            end,
+            body,
+            ..
+        } = stmt
+            && matches!(body.as_slice(), [PirStmt::Yield(PirExpr::Bool(false))])
+        {
+            let to = self.emit_expr(out, end, pad);
+            return format!("pv_false_range(({to}).as.i)");
+        }
+        if let PirStmt::ForRange {
+            var,
+            start,
+            end,
+            body,
+        } = stmt
+            && let [PirStmt::Yield(PirExpr::Var(item, _))] = body.as_slice()
+            && item == var
+        {
+            let from = self.emit_expr(out, start, pad);
+            let to = self.emit_expr(out, end, pad);
+            let range = self.fresh("range");
+            let _ = writeln!(
+                out,
+                "{pad}prpl_val_t {range} = pv_int_range(({from}).as.i, ({to}).as.i);"
+            );
+            return range;
+        }
         let res = self.fresh("fres");
         let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_list_new();");
         let prev = self.yield_target.replace(res.clone());
         let indent = pad.len() / 4;
         self.emit_stmt(out, stmt, indent, true);
         self.yield_target = prev;
-        let _ = writeln!(out, "{pad}pv_mem_account(pv_mem_size_val({res}));");
+        let _ = writeln!(out, "{pad}pv_finish_comprehension({res});");
         res
     }
 
@@ -225,7 +267,7 @@ impl ValEmitter<'_> {
                     let vv = self.emit_expr(out, value, pad);
                     let _ = writeln!(
                         out,
-                        "{pad}pv_rec_set_mut({rv}.as.rec, \"{}\", {vv});",
+                        "{pad}pv_rec_write({rv}.as.rec, \"{}\", {vv}, true);",
                         escape_c_str(name)
                     );
                 }
@@ -297,7 +339,7 @@ impl ValEmitter<'_> {
                     "{pad}if ({sl}.tag == PV_LIST && {sl}.as.list) for (int64_t {k} = 0; {k} < {sl}.as.list->len; ++{k}) {{"
                 );
                 let ip = format!("{pad}    ");
-                let row_v = format!("{sl}.as.list->items[{k}]");
+                let row_v = format!("pv_at({sl}.as.list, {k})");
                 let sub = self.emit_axes_rec(out, &ip, &row_v, rest);
                 let _ = writeln!(out, "{ip}pv_list_push_mut({res}.as.list, {sub});");
                 let _ = writeln!(out, "{pad}}}");
@@ -306,7 +348,75 @@ impl ValEmitter<'_> {
         }
     }
 
+    fn field_operand<'a>(&self, expr: &'a PirExpr) -> Option<(String, &'a str)> {
+        match expr {
+            PirExpr::Field { base, field, .. } => Some((self.var_ref(base), field)),
+            PirExpr::ListLen(name) => Some((self.var_ref(name), "len")),
+            PirExpr::FieldExpr { base, field, .. } => {
+                let PirExpr::Var(name, _) = base.as_ref() else {
+                    return None;
+                };
+                (!self.module.enums.contains_key(name))
+                    .then(|| (self.var_ref(name), field.as_str()))
+            }
+            _ => None,
+        }
+    }
+
+    fn scalar_comparison(&self, op: BinOp, left: &PirExpr, right: &PirExpr) -> Option<String> {
+        let (a, field) = self.field_operand(left)?;
+        if field == "len"
+            && let PirExpr::Var(name, _) = right
+        {
+            let comparison = match op {
+                BinOp::Lt => "<",
+                BinOp::Gt => ">",
+                BinOp::Le => "<=",
+                BinOp::Ge => ">=",
+                _ => return None,
+            };
+            let b = self.var_ref(name);
+            return Some(format!(
+                "pv_bool(pv_compare_length({a}, {b}) {comparison} 0)"
+            ));
+        }
+        let (b, other) = self.field_operand(right)?;
+        if field != other {
+            return None;
+        }
+        let direction = match op {
+            BinOp::Lt => -1,
+            BinOp::Gt => 1,
+            BinOp::Eq => 0,
+            _ => return None,
+        };
+        let ordinal = self
+            .module
+            .records
+            .values()
+            .find_map(|schema| schema.fields.iter().position(|f| f.name == field))
+            .unwrap_or_default();
+        Some(format!(
+            "pv_bool(pv_compare_fields({a}, {b}, \"{}\", {direction}, {ordinal}))",
+            escape_c_str(field)
+        ))
+    }
+
     fn emit_binary(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        op: BinOp,
+        left: &PirExpr,
+        right: &PirExpr,
+    ) -> String {
+        if let Some(result) = self.scalar_comparison(op, left, right) {
+            return result;
+        }
+        self.emit_operator(out, pad, op, left, right)
+    }
+
+    fn emit_operator(
         &mut self,
         out: &mut String,
         pad: &str,
@@ -353,19 +463,16 @@ impl ValEmitter<'_> {
         }
     }
 
-    fn emit_call(&mut self, out: &mut String, pad: &str, callee: &str, args: &[PirExpr]) -> String {
-        if callee == "sizeof"
-            && let Some(PirExpr::Var(tname, _)) = args.first()
-            && self.module.records.contains_key(tname)
-        {
-            return format!("pv_int((int64_t)sizeof(prpl_rec_{tname}))");
-        }
-        if callee == "offsetof"
-            && let Some(PirExpr::Var(tname, _)) = args.first()
-            && let Some(PirExpr::Text(fname)) = args.get(1)
-            && self.module.records.contains_key(tname)
-        {
-            return format!("pv_int((int64_t)offsetof(prpl_rec_{tname}, {fname}))");
+    fn emit_call(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        callee: &str,
+        args: &[PirExpr],
+        line: usize,
+    ) -> String {
+        if let Some(layout) = self.emit_record_layout(callee, args) {
+            return layout;
         }
         // Check `mut`-param user functions (pass pointer to local variable for writeback!)
         if let Some(muts) = self.fn_mut_params.get(callee).cloned()
@@ -392,26 +499,10 @@ impl ValEmitter<'_> {
                 .find(|e| e.name == callee)
                 .cloned()
         {
-            let mut ex_args = Vec::with_capacity(args.len());
-            for (arg, (_, ty)) in args.iter().zip(ex.params.iter()) {
-                let v = self.emit_expr(out, arg, pad);
-                ex_args.push(match ty {
-                    Ty::Float => {
-                        format!("(({v}).tag == PV_FLOAT ? ({v}).as.f : (double)({v}).as.i)")
-                    }
-                    Ty::Bool => format!("pv_truthy({v})"),
-                    Ty::Text => format!("pv_to_str({v})"),
-                    _ => format!("({v}).as.i"),
-                });
-            }
-            let call = format!("{}({})", ex.name, ex_args.join(", "));
-            return match ex.ret {
-                Ty::Float => format!("pv_float({call})"),
-                Ty::Bool => format!("pv_bool({call})"),
-                Ty::Text => format!("pv_text({call})"),
-                Ty::Void => format!("({call}, pv_null())"),
-                _ => format!("pv_int({call})"),
-            };
+            return self.emit_extern_call(out, pad, &ex, args);
+        }
+        if let Some(expr) = self.emit_min_max2(out, pad, callee, args) {
+            return expr;
         }
         let (an, av) = self.emit_arg_list(out, pad, args);
         if self.is_any_local(callee) {
@@ -422,12 +513,124 @@ impl ValEmitter<'_> {
             return format!("prpl_fn_{callee}(NULL, {an}, {av})");
         }
         if is_known_c11_builtin(callee) {
-            return format!("pv_builtin(\"{}\", {an}, {av}, 0)", escape_c_str(callee));
+            return format!("pv_invoke_{callee}(&(pv_builtin_args){{{an}, {av}, {line}}})");
         }
         self.errors.push(format!(
             "unsupported native C11 call '{callee}' (no runtime implementation)"
         ));
         "pv_null()".to_owned()
+    }
+
+    fn emit_min_max2(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        callee: &str,
+        args: &[PirExpr],
+    ) -> Option<String> {
+        if (callee != "min" && callee != "max")
+            || self.is_any_local(callee)
+            || self.fn_names.contains(callee)
+        {
+            return None;
+        }
+        let [PirExpr::List { items, .. }] = args else {
+            return None;
+        };
+        let [(false, a), (false, b)] = items.as_slice() else {
+            return None;
+        };
+        let ea = self.emit_expr(out, a, pad);
+        let eb = self.emit_expr(out, b, pad);
+        Some(format!("pv_{callee}2({ea}, {eb})"))
+    }
+
+    fn emit_record_layout(&self, callee: &str, args: &[PirExpr]) -> Option<String> {
+        if callee == "sizeof"
+            && let Some(PirExpr::Var(tname, _)) = args.first()
+            && self.module.records.contains_key(tname)
+        {
+            return Some(format!("pv_int((int64_t)sizeof(prpl_rec_{tname}))"));
+        }
+        if callee == "offsetof"
+            && let Some(PirExpr::Var(tname, _)) = args.first()
+            && let Some(PirExpr::Text(fname)) = args.get(1)
+            && self.module.records.contains_key(tname)
+        {
+            return Some(format!(
+                "pv_int((int64_t)offsetof(prpl_rec_{tname}, {fname}))"
+            ));
+        }
+        None
+    }
+
+    fn emit_extern_call(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        ex: &prpl_pir::PirExternFn,
+        args: &[PirExpr],
+    ) -> String {
+        let mut ex_args = Vec::with_capacity(args.len());
+        for (arg, (_, ty)) in args.iter().zip(ex.params.iter()) {
+            // C leaves argument order unspecified. Sequence PRPL effects before conversion.
+            let value = self.emit_expr(out, arg, pad);
+            let v = self.fresh("extern_arg");
+            let _ = writeln!(out, "{pad}prpl_val_t {v} = {value};");
+            ex_args.push(match ty {
+                Ty::Float => {
+                    format!("(({v}).tag == PV_FLOAT ? ({v}).as.f : (double)({v}).as.i)")
+                }
+                Ty::Bool => format!("pv_truthy({v})"),
+                Ty::Text => format!("pv_to_str({v})"),
+                _ => format!("({v}).as.i"),
+            });
+        }
+        let call = format!("{}({})", ex.name, ex_args.join(", "));
+        match ex.ret {
+            Ty::Float => format!("pv_float({call})"),
+            Ty::Bool => format!("pv_bool({call})"),
+            Ty::Text => format!("pv_text({call})"),
+            Ty::Void => format!("({call}, pv_null())"),
+            _ => format!("pv_int({call})"),
+        }
+    }
+
+    fn emit_native_method(
+        &mut self,
+        out: &mut String,
+        pad: &str,
+        mname: &str,
+        method: &str,
+        args: &[PirExpr],
+    ) -> String {
+        if mname == "http" && method == "Router" {
+            if let Some(value) = self.compile_routes(args) {
+                return value;
+            }
+            self.errors
+                .push(prpl_diag::expressions::ROUTER_RULES.to_owned());
+            return "pv_null()".into();
+        }
+        let (an, av) = self.emit_arg_list(out, pad, args);
+        if mname == "http" && method == "route" && args.len() == 3 {
+            self.uses_routes = true;
+            return format!(
+                "prpl_route_lookup(prpl_routers, sizeof(prpl_routers)/sizeof(*prpl_routers)-1, {av})"
+            );
+        }
+        if mname == "board" && method == "get" && args.len() == 2 {
+            return format!("pv_indexed_get({av}[0], {av}[1])");
+        }
+        if mname == "http"
+            && method == "serve"
+            && let Some(schema) = self.http_schema(out, pad, args)
+        {
+            return format!("prpl_serve_args({an}, {av}, {schema})");
+        }
+        self.uses_data |= mname == "data";
+        let line_arg = if mname == "queue" { ", 0" } else { "" };
+        format!("pv_std_{mname}(\"{method}\", {an}, {av}{line_arg})")
     }
 
     fn emit_method_call(
@@ -447,55 +650,13 @@ impl ValEmitter<'_> {
             if mname == "gpu" && method == "run" {
                 return emit_gpu_run(self, out, pad, args);
             }
-            if matches!(
-                mname.as_str(),
-                "queue"
-                    | "board"
-                    | "bits"
-                    | "http"
-                    | "db"
-                    | "testing"
-                    | "html"
-                    | "text"
-                    | "stats"
-                    | "json"
-                    | "csv"
-                    | "data"
-                    | "mem"
-                    | "meta"
-                    | "fs"
-                    | "regex"
-                    | "log"
-            ) {
-                if !is_known_std_method(mname, method) {
+            if let Some(methods) = native_module_methods(mname) {
+                if !methods.contains(&method) {
                     self.errors
                         .push(format!("unsupported native C11 call '{mname}.{method}'"));
                     return "pv_null()".to_owned();
                 }
-                let (an, av) = self.emit_arg_list(out, pad, args);
-                let em = escape_c_str(method);
-                return match mname.as_str() {
-                    "queue" => format!("pv_std_queue(\"{em}\", {an}, {av}, 0)"),
-                    "board" => format!("pv_std_board(\"{em}\", {an}, {av})"),
-                    "bits" => format!("pv_std_bits(\"{em}\", {an}, {av})"),
-                    "http" => format!("pv_std_http(\"{em}\", {an}, {av})"),
-                    "db" => format!("pv_std_db(\"{em}\", {an}, {av})"),
-                    "html" => format!("pv_std_html(\"{em}\", {an}, {av})"),
-                    "text" => format!("pv_std_text(\"{em}\", {an}, {av})"),
-                    "stats" => format!("pv_std_stats(\"{em}\", {an}, {av})"),
-                    "json" => format!("pv_std_json(\"{em}\", {an}, {av})"),
-                    "data" => {
-                        self.uses_data = true;
-                        format!("pv_std_data(\"{em}\", {an}, {av})")
-                    }
-                    "csv" => format!("pv_std_csv(\"{em}\", {an}, {av})"),
-                    "mem" => format!("pv_std_mem(\"{em}\", {an}, {av})"),
-                    "meta" => format!("pv_std_meta(\"{em}\", {an}, {av})"),
-                    "fs" => format!("pv_std_fs(\"{em}\", {an}, {av})"),
-                    "regex" => format!("pv_std_regex(\"{em}\", {an}, {av})"),
-                    "log" => format!("pv_std_log(\"{em}\", {an}, {av})"),
-                    _ => format!("pv_std_testing(\"{em}\", {an}, {av})"),
-                };
+                return self.emit_native_method(out, pad, mname, method, args);
             }
         }
         let (an, av) = self.emit_arg_list(out, pad, args);
@@ -509,9 +670,21 @@ impl ValEmitter<'_> {
             );
         }
         let rv = self.emit_expr(out, receiver, pad);
+        let handler = |family| {
+            if prpl_stdlib::catalog::core_type_members(family)
+                .iter()
+                .any(|entry| entry.is_method && entry.name == method)
+            {
+                format!("pv_member_{family}_{method}")
+            } else {
+                "NULL".into()
+            }
+        };
         format!(
-            "pv_method({rv}, \"{}\", {an}, {av}, 0)",
-            escape_c_str(method)
+            "pv_method(&(pv_method_args){{{rv}, {an}, {av}, 0}}, \"{}\", {}, {})",
+            escape_c_str(method),
+            handler("list"),
+            handler("text")
         )
     }
 
@@ -525,37 +698,7 @@ impl ValEmitter<'_> {
         let lv = self.emit_expr(out, limit_expr, pad);
         let fv = self.emit_expr(out, body_fn_expr, pad);
         let mres = self.fresh("mres");
-        let mb = self.fresh("mb");
-        let muf = self.fresh("muf");
-        let _ = writeln!(out, "{pad}prpl_val_t {mres} = pv_null();");
-        let _ = writeln!(out, "{pad}prpl_mem_budget_t {mb};");
-        let _ = writeln!(out, "{pad}memset(&{mb}, 0, sizeof({mb}));");
-        let _ = writeln!(out, "{pad}{mb}.limit = pv_parse_mem_bytes({lv});");
-        let _ = writeln!(
-            out,
-            "{pad}if (g_prpl_global_budget >= 0 && {mb}.limit > g_prpl_global_budget) {mb}.limit = g_prpl_global_budget;"
-        );
-        let _ = writeln!(out, "{pad}{mb}.prev = g_prpl_mem;");
-        let _ = writeln!(out, "{pad}g_prpl_mem = &{mb};");
-        let _ = writeln!(out, "{pad}prpl_unwind_frame_t {muf};");
-        let _ = writeln!(out, "{pad}memset(&{muf}, 0, sizeof({muf}));");
-        let _ = writeln!(out, "{pad}{muf}.prev = g_prpl_unwind;");
-        let _ = writeln!(out, "{pad}g_prpl_unwind = &{muf};");
-        let _ = writeln!(out, "{pad}if (setjmp({muf}.jb) == 0) {{");
-        let _ = writeln!(out, "{pad}    {mres} = pv_call_val({fv}, 0, NULL);");
-        let _ = writeln!(out, "{pad}}}");
-        let _ = writeln!(out, "{pad}g_prpl_unwind = {muf}.prev;");
-        let _ = writeln!(out, "{pad}g_prpl_mem = {mb}.prev;");
-        let _ = writeln!(out, "{pad}if ({mb}.used > 0) pv_mem_release({mb}.used);");
-        let _ = writeln!(out, "{pad}if ({mb}.tripped) {{");
-        let _ = writeln!(out, "{pad}    g_prpl_in_fault = false;");
-        let _ = writeln!(
-            out,
-            "{pad}    {mres} = pv_make_mem_full({mb}.needed, {mb}.limit);"
-        );
-        let _ = writeln!(out, "{pad}}} else if (g_prpl_in_fault) {{");
-        let _ = writeln!(out, "{pad}    prpl_rethrow_fault();");
-        let _ = writeln!(out, "{pad}}}");
+        let _ = writeln!(out, "{pad}prpl_val_t {mres} = prpl_limit_call({lv}, {fv});");
         mres
     }
 
@@ -617,13 +760,15 @@ impl ValEmitter<'_> {
                 let rv = opt
                     .as_ref()
                     .map_or_else(|| res.clone(), |e| self.emit_expr(out, e, &ip));
+                self.emit_active_defers_unwind(out, &ip);
                 let _ = writeln!(out, "{ip}return {rv};");
             }
             PirOrAction::Exit(opt) => {
-                if let Some(e) = opt {
-                    let mv = self.emit_expr(out, e, &ip);
-                    let _ = writeln!(out, "{ip}fprintf(stderr, \"%s\\n\", pv_to_str({mv}));");
-                }
+                let mv = opt
+                    .as_ref()
+                    .map_or_else(|| res.clone(), |e| self.emit_expr(out, e, &ip));
+                self.emit_active_defers_unwind(out, &ip);
+                let _ = writeln!(out, "{ip}fprintf(stderr, \"%s\\n\", pv_to_str({mv}));");
                 let _ = writeln!(out, "{ip}exit(1);");
             }
             PirOrAction::Skip => {
@@ -651,32 +796,15 @@ impl ValEmitter<'_> {
             PirIsTarget::Null => format!("pv_bool({tmp}.tag == PV_NULL)"),
             PirIsTarget::Named { path, .. } => match path.as_slice() {
                 [single] => match single.as_str() {
+                    prpl_constants::types::LIST => format!("pv_bool({tmp}.tag == PV_LIST)"),
+                    prpl_constants::types::RECORD => format!("pv_bool({tmp}.tag == PV_REC)"),
+                    prpl_constants::types::UINT64 => format!("pv_bool(pv_is_uint64({tmp}))"),
                     "int" => format!("pv_bool({tmp}.tag == PV_INT)"),
                     "float" => format!("pv_bool({tmp}.tag == PV_FLOAT)"),
                     "bool" => format!("pv_bool({tmp}.tag == PV_BOOL)"),
                     "text" => format!("pv_bool({tmp}.tag == PV_TEXT)"),
                     other if self.module.records.contains_key(other) => {
-                        let mut tests = vec![format!("{tmp}.tag == PV_REC")];
-                        for field in &self.module.records[other].fields {
-                            use prpl_syntax::ast::GuardScalar;
-                            let tag = match field.guard_scalar {
-                                Some(GuardScalar::Text) => "PV_TEXT",
-                                Some(GuardScalar::Bool) => "PV_BOOL",
-                                Some(GuardScalar::Int) => "PV_INT",
-                                Some(GuardScalar::Float) => "PV_FLOAT",
-                                None => return "pv_bool(false)".into(),
-                            };
-                            let value = format!(
-                                "pv_rec_get_field({tmp}, \"{}\").tag",
-                                escape_c_str(&field.name)
-                            );
-                            tests.push(if field.optional {
-                                format!("({value} == PV_NULL || {value} == {tag})")
-                            } else {
-                                format!("{value} == {tag}")
-                            });
-                        }
-                        format!("pv_bool({})", tests.join(" && "))
+                        record_guard(&self.module.records[other], &tmp)
                     }
                     other => format!(
                         "pv_bool(({tmp}.tag == PV_ERR && strcmp({tmp}.as.err->kind, \"{}\") == 0) || ({tmp}.tag == PV_ENUM && strcmp({tmp}.as.en->enum_name, \"{}\") == 0))",
@@ -750,7 +878,7 @@ impl ValEmitter<'_> {
             self.local_vars[0].insert(pname.clone());
             let _ = writeln!(
                 lam_buf,
-                "    prpl_val_t prpl_v_{pname} = ({idx} < _argc) ? _argv[{idx}] : pv_null();"
+                "    prpl_val_t prpl_v_{pname} = ({idx} < _argc) ? pv_share(_argv[{idx}]) : pv_null();"
             );
             let _ = writeln!(lam_buf, "    (void)prpl_v_{pname};");
         }
@@ -764,4 +892,28 @@ impl ValEmitter<'_> {
 
         format!("pv_fn({lname}, {env_var})")
     }
+}
+
+fn record_guard(schema: &prpl_check::RecordSchema, tmp: &str) -> String {
+    let mut tests = vec![format!("{tmp}.tag == PV_REC")];
+    for field in &schema.fields {
+        use prpl_syntax::ast::GuardScalar;
+        let tag = match field.guard_scalar {
+            Some(GuardScalar::Text) => "PV_TEXT",
+            Some(GuardScalar::Bool) => "PV_BOOL",
+            Some(GuardScalar::Int) => "PV_INT",
+            Some(GuardScalar::Float) => "PV_FLOAT",
+            None => return "pv_bool(false)".into(),
+        };
+        let value = format!(
+            "pv_rec_get_field({tmp}, \"{}\").tag",
+            escape_c_str(&field.name)
+        );
+        tests.push(if field.optional {
+            format!("({value} == PV_NULL || {value} == {tag})")
+        } else {
+            format!("{value} == {tag}")
+        });
+    }
+    format!("pv_bool({})", tests.join(" && "))
 }

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runTarget } from "./commands.js";
+import { messages } from "./messages.js";
 import {
   WasmLspClient,
   initPrplWasm,
@@ -17,6 +19,19 @@ const PROJECTS = JSON.parse(fs.readFileSync(path.join(HERE, "projects.json"), "u
 const DOCS = JSON.parse(fs.readFileSync(path.join(HERE, "docs_data.json"), "utf8"));
 
 const firstInit = await initPrplWasm(WASM_BYTES);
+
+test("IDE errors identify the failed operation and preserve its details", () => {
+  assert.equal(messages.nativeRequestFailed("/run", 503), "Native API /run failed with HTTP 503");
+  assert.equal(messages.nativeRequestFailed("/check", 404), "Native API /check failed with HTTP 404");
+  assert.equal(messages.unknownWorkerRequest("lint"), "Unknown worker request kind: lint");
+});
+
+test("IDE empty states and controls retain their accessible text", () => {
+  assert.equal(messages.noProblems, "No problems in this file.");
+  assert.equal(messages.noSpans, "No OpenTelemetry spans captured for this run.");
+  assert.equal(messages.tryInEditor, "Try in Editor");
+  assert.equal(messages.nativeRuntime, "Native prpl (Docker)");
+});
 
 test("initPrplWasm initializes once and returns cached=true on subsequent calls", async () => {
   assert.equal(firstInit, false);
@@ -33,6 +48,41 @@ test("initPrplWasm initializes once and returns cached=true on subsequent calls"
   const bad = runPrplVm("let x = 1\nx = 2\n");
   assert.equal(bad.exit_code, 3);
   assert.ok(bad.stderr.includes("main.prpl"));
+});
+
+test("WASM security checks recognize an exact-length service key and a private key header", () => {
+  const marker = ["-----BEGIN ", "ENCRYPTED PRIVATE KEY", "-----"].join("");
+  for (const sample of [marker, "sk-" + "a".repeat(20)]) {
+    const result = runPrplTool("sec", `print(${JSON.stringify(sample)})`);
+    assert.equal(result.exit_code, 1);
+    assert.deepEqual(result.findings.map(({ code, line }) => [code, line]), [["E035", 1]]);
+  }
+  assert.equal(runPrplTool("sec", 'print("-----BEGIN PUBLIC KEY-----")').exit_code, 0);
+});
+
+test("WASM checks the last Port value after a record spread", () => {
+  const define = 'type Listener = { port: int(1, 65535, "choose a port") }\n';
+  const base = "let base = { port: 0 }\n";
+  const run = fields => runPrplVm(define + base + "let listener: Listener = { " + fields + " }\nprint(listener.port)\n");
+  const invalid = run("...base");
+  assert.equal(invalid.exit_code, 2);
+  assert.match(invalid.stderr, /F005: port: choose a port \(line 3\)/);
+  const repaired = run("...base, port: 65535");
+  assert.equal(repaired.exit_code, 0);
+  assert.equal(repaired.stdout, "65535\n");
+});
+
+test("WASM checks Port fields in recursive records", () => {
+  const run = port => runPrplVm([
+    'type Node = { port: int(1, 65535, "choose a port"), next?: Node }',
+    `let base = { port: 1, next: { port: ${port} } }`,
+    "let root: Node = { ...base }",
+    "print(root.next.port)",
+  ].join("\n"));
+  const invalid = run(0);
+  assert.equal(invalid.exit_code, 2);
+  assert.match(invalid.stderr, /F005: next\.port: choose a port \(line 3\)/);
+  assert.equal(run(65535).stdout, "65535\n");
 });
 
 test("Rust WASM VM runs all real PRPL examples with virtual files", () => {
@@ -420,4 +470,62 @@ test("tool and VM handle exceptions without a message property", () => {
   assert.equal(runPrplTool("fmt", source).output, "WASM tool trap (fmt): bad source\n");
   const files = { toJSON() { throw "invalid files"; } };
   assert.equal(runPrplVm("", { files }).stderr, "WASM VM trap: invalid files\n");
+});
+
+function verifyProjectOutput(project, active, fileName, entry, result) {
+  if (project.id === "prpl_jq") assert.equal(result.stdout, '"checkout"\n"payments"\n"ledger"\n');
+  if (project.id === "http_api_service") assert.match(result.stdout, /200 .*hello/);
+  if (project.id === "prpl_grep" && fileName === entry) assert.match(result.stdout, /matched_lines=3/);
+  if (project.id === "prpl_grep" && fileName !== entry) {
+    assert.match(result.stdout, /DB_LOCK/);
+    assert.doesNotMatch(result.stdout, /matched_lines/);
+  }
+  if (project.id === "vector_db" && active.startsWith("server/")) {
+    assert.equal(fileName, "server/mini_qdrant_server.prpl");
+    assert.equal(JSON.parse(result.stdout).result[0].id, 2);
+  }
+  if (project.id === "shop") assert.match(result.stdout, /Grade for 50: pass/);
+}
+
+test("Run resolves each bundled source file to its configured entry point and checks the result", async () => {
+  for (const project of PROJECTS) {
+    const {files, default_file: entry, default_engine: engine} = project;
+    assert.ok(files[entry]);
+    for (const active of Object.keys(files).filter(f => f.endsWith(".prpl"))) {
+      const target = runTarget(project, active);
+      const fileName = target?.entry ?? active;
+      assert.ok(files[fileName], fileName);
+      const level = project.file_levels?.[fileName] ?? project.default_level;
+      const args = (target?.args ?? project.default_args)?.split(" ") ?? [];
+      const run = engine === "wasm_jit" ? runPrplWasmJit : runPrplVm;
+      const result = await run(files[fileName], {fileName, level, files, args});
+      assert.equal(result.exit_code, 0, `${project.id}/${fileName}: ${result.stderr}`);
+      verifyProjectOutput(project, active, fileName, entry, result);
+    }
+  }
+});
+
+test("JIT executes main once after top-level code and preserves process exit status", async () => {
+  for (const source of [
+    "fn main() { print(42) }\nprint(7)",
+    "fn main(): int { return 7 }",
+    "fn main(): int { return 2147483648 }",
+    "fn memory(): int { return 4 }\nfn fuel(): int { return 3 }\nfn main() { print(memory() + fuel()) }",
+  ]) {
+    for (const optimize of [false, true]) {
+      const vm = runPrplVm(source);
+      const jit = await runPrplWasmJit(source, {optimize, treeShake: optimize});
+      assert.equal(jit.stderr, "");
+      assert.equal(jit.stdout, vm.stdout);
+      assert.equal(jit.exit_code, vm.exit_code);
+      assert.equal(jit.wat.match(/\(export "main"\)/g)?.length, 1);
+    }
+  }
+});
+
+test("table test bindings are checked inside the body and cannot escape", () => {
+  const source = PROJECTS.find(project => project.id === "shop").files["shop_test.prpl"];
+  assert.match(runPrplVm(source + "\nprint(c.score)").stderr, /E002/);
+  assert.equal(runPrplVm(source).exit_code, 0);
+  assert.match(runPrplTool("test", source).output, /4 passed, 0 failed/);
 });

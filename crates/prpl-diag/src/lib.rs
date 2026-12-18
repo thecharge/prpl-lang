@@ -2,6 +2,42 @@
 //! Simplified Technical English formatter (`S-DIA-1`), JSON contract (`S-TOOL-2`),
 //! and automated patch application (`prpl fix`).
 
+#[macro_use]
+mod templates;
+
+pub mod budget;
+pub mod checking;
+mod cli;
+pub mod cluster;
+pub mod code;
+pub mod compliance;
+pub mod contracts;
+pub mod dependencies;
+pub mod documentation;
+pub mod driver;
+mod errors;
+pub mod expansion;
+pub mod expressions;
+pub mod imports;
+pub mod licenses;
+pub mod lockfile;
+pub mod manifest;
+pub mod modules;
+pub mod native;
+pub mod package_memory;
+pub mod range;
+pub mod resolution;
+pub mod runtime;
+pub mod security;
+pub mod soundness;
+pub mod spelling;
+pub mod statements;
+pub mod symbols;
+pub mod syntax;
+pub mod testing;
+pub mod version;
+pub mod workspace;
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -45,6 +81,15 @@ pub struct Patch {
     pub with: String,
 }
 
+/// Byte range in UTF-8 source text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+pub struct Span {
+    /// Inclusive start byte offset.
+    pub start: usize,
+    /// Exclusive end byte offset.
+    pub end: usize,
+}
+
 /// A structured diagnostic adhering to `S-DIA-1` and `S-TOOL-2`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Diagnostic {
@@ -56,6 +101,9 @@ pub struct Diagnostic {
     pub file: String,
     /// 1-based source line number.
     pub line: usize,
+    /// Exact token range in the original UTF-8 source, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<Span>,
     /// Part 1: what failed.
     pub message: String,
     /// Part 2: why it failed.
@@ -85,6 +133,7 @@ impl Diagnostic {
             message: message.into(),
             why: why.into(),
             fix: fix.into(),
+            span: None,
             patch: Vec::new(),
         }
     }
@@ -106,6 +155,7 @@ impl Diagnostic {
             message: message.into(),
             why: why.into(),
             fix: fix.into(),
+            span: None,
             patch: Vec::new(),
         }
     }
@@ -127,8 +177,16 @@ impl Diagnostic {
             message: message.into(),
             why: why.into(),
             fix: fix.into(),
+            span: None,
             patch: Vec::new(),
         }
+    }
+
+    /// Attach the token selected by the parser.
+    #[must_use]
+    pub const fn with_span(mut self, span: Option<Span>) -> Self {
+        self.span = span;
+        self
     }
 
     /// Attach an automated patch for `prpl fix`.
@@ -224,362 +282,7 @@ pub fn lookup_code(code: &str) -> Option<&'static CatalogEntry> {
 }
 
 /// Complete normative PRPL diagnostic catalog (`E001`–`E054`, `W001`–`W004`, `F001`–`F009`).
-pub const CATALOG: &[CatalogEntry] = &[
-    CatalogEntry {
-        code: "E001",
-        severity: Severity::Error,
-        summary: "Syntax error or reserved word used as a name.",
-        rule: "S-LEX-3",
-    },
-    CatalogEntry {
-        code: "E002",
-        severity: Severity::Error,
-        summary: "Unknown name or private name of another package.",
-        rule: "S-PKG-3",
-    },
-    CatalogEntry {
-        code: "E003",
-        severity: Severity::Error,
-        summary: "A value without mut cannot change.",
-        rule: "S-VAL-3",
-    },
-    CatalogEntry {
-        code: "E004",
-        severity: Severity::Error,
-        summary: "A cap loop cannot change an outside value.",
-        rule: "S-CON-4",
-    },
-    CatalogEntry {
-        code: "E005",
-        severity: Severity::Error,
-        summary: "Wrong type, variance mismatch, or unchecked optional.",
-        rule: "S-TYP-12",
-    },
-    CatalogEntry {
-        code: "E006",
-        severity: Severity::Error,
-        summary: "Fallible result used without or or is.",
-        rule: "S-ERR-5",
-    },
-    CatalogEntry {
-        code: "E007",
-        severity: Severity::Error,
-        summary: "Function path can end without return.",
-        rule: "S-SYN-7",
-    },
-    CatalogEntry {
-        code: "E008",
-        severity: Severity::Error,
-        summary: "Not every enum choice is handled.",
-        rule: "S-CTL-6",
-    },
-    CatalogEntry {
-        code: "E009",
-        severity: Severity::Error,
-        summary: "Whole numbers cannot use slash division.",
-        rule: "S-TYP-4",
-    },
-    CatalogEntry {
-        code: "E010",
-        severity: Severity::Error,
-        summary: "Whole numbers and floats cannot mix.",
-        rule: "S-TYP-3",
-    },
-    CatalogEntry {
-        code: "E012",
-        severity: Severity::Error,
-        summary: "Physical units do not match.",
-        rule: "S-TYP-29",
-    },
-    CatalogEntry {
-        code: "E013",
-        severity: Severity::Error,
-        summary: "Packages form a circular import cycle.",
-        rule: "S-PKG-10",
-    },
-    CatalogEntry {
-        code: "E014",
-        severity: Severity::Error,
-        summary: "Two imported packages share one name.",
-        rule: "S-PKG-7",
-    },
-    CatalogEntry {
-        code: "E015",
-        severity: Severity::Error,
-        summary: "Package uses a capability it did not declare.",
-        rule: "S-PKG-27",
-    },
-    CatalogEntry {
-        code: "E016",
-        severity: Severity::Error,
-        summary: "Tainted data reaches a sensitive sink.",
-        rule: "S-SEC-3",
-    },
-    CatalogEntry {
-        code: "E017",
-        severity: Severity::Error,
-        summary: "Code quality gate limit is exceeded.",
-        rule: "S-CMP-2",
-    },
-    CatalogEntry {
-        code: "E018",
-        severity: Severity::Error,
-        summary: "Mutation needs an allow_mutation decorator with reason.",
-        rule: "S-CMP-4",
-    },
-    CatalogEntry {
-        code: "E019",
-        severity: Severity::Error,
-        summary: "Package exceeds its escape-hatch budget.",
-        rule: "S-CMP-5",
-    },
-    CatalogEntry {
-        code: "E021",
-        severity: Severity::Error,
-        summary: "Retrying decorator requires idempotent on target function.",
-        rule: "S-DEC-7",
-    },
-    CatalogEntry {
-        code: "E022",
-        severity: Severity::Error,
-        summary: "GPU kernel allocates, waits, recurses, or does IO.",
-        rule: "S-L3-5",
-    },
-    CatalogEntry {
-        code: "E030",
-        severity: Severity::Error,
-        summary: "Feature needs a higher PRPL level.",
-        rule: "S-LVL-3",
-    },
-    CatalogEntry {
-        code: "E031",
-        severity: Severity::Error,
-        summary: "skip or stop used outside a loop.",
-        rule: "S-CTL-9",
-    },
-    CatalogEntry {
-        code: "E032",
-        severity: Severity::Error,
-        summary: "yield used outside a generator or loop value.",
-        rule: "S-CON-8",
-    },
-    CatalogEntry {
-        code: "E033",
-        severity: Severity::Error,
-        summary: "Lockfile hash mismatch or stale frozen lock.",
-        rule: "S-PKG-17",
-    },
-    CatalogEntry {
-        code: "E034",
-        severity: Severity::Error,
-        summary: "Top-level statement appears outside the entry file.",
-        rule: "S-PKG-4",
-    },
-    CatalogEntry {
-        code: "E035",
-        severity: Severity::Error,
-        summary: "Likely secret found in source code.",
-        rule: "S-SEC-5",
-    },
-    CatalogEntry {
-        code: "E036",
-        severity: Severity::Error,
-        summary: "Weak cryptographic algorithm is banned.",
-        rule: "S-SEC-5",
-    },
-    CatalogEntry {
-        code: "E037",
-        severity: Severity::Error,
-        summary: "Book section title or kb.toml is missing.",
-        rule: "S-KB-5",
-    },
-    CatalogEntry {
-        code: "E038",
-        severity: Severity::Error,
-        summary: "Invalid or duplicate doc page path.",
-        rule: "S-KB-1",
-    },
-    CatalogEntry {
-        code: "E039",
-        severity: Severity::Error,
-        summary: "Doc page lacks title or exceeds 20 words.",
-        rule: "S-KB-2",
-    },
-    CatalogEntry {
-        code: "E040",
-        severity: Severity::Error,
-        summary: "Statement coverage is below min_coverage.",
-        rule: "S-TST-5",
-    },
-    CatalogEntry {
-        code: "E041",
-        severity: Severity::Error,
-        summary: "Mutation score is below minimum threshold.",
-        rule: "S-TST-6",
-    },
-    CatalogEntry {
-        code: "E042",
-        severity: Severity::Error,
-        summary: "Two table test cases share one name.",
-        rule: "S-TST-7",
-    },
-    CatalogEntry {
-        code: "E043",
-        severity: Severity::Error,
-        summary: "Test calls an API forbidden for its tier.",
-        rule: "S-TST-11",
-    },
-    CatalogEntry {
-        code: "E044",
-        severity: Severity::Error,
-        summary: "Mutation exclusion needs a plain-English reason.",
-        rule: "S-TST-13",
-    },
-    CatalogEntry {
-        code: "E045",
-        severity: Severity::Error,
-        summary: "Invalid section, key, or value in cluster.toml.",
-        rule: "S-SET-1",
-    },
-    CatalogEntry {
-        code: "E046",
-        severity: Severity::Error,
-        summary: "Growable work runs outside mem.limit in zero-storage mode.",
-        rule: "S-MEM-20",
-    },
-    CatalogEntry {
-        code: "E047",
-        severity: Severity::Error,
-        summary: "Board or ring lacks an explicit value type.",
-        rule: "S-MEM-14",
-    },
-    CatalogEntry {
-        code: "E048",
-        severity: Severity::Error,
-        summary: "Ring element type does not have fixed size.",
-        rule: "S-MEM-22",
-    },
-    CatalogEntry {
-        code: "E049",
-        severity: Severity::Error,
-        summary: "Package memory backend or zero-storage contract conflict.",
-        rule: "S-MEM-11",
-    },
-    CatalogEntry {
-        code: "E050",
-        severity: Severity::Error,
-        summary: "Invalid package metadata, branch policy, or dirty tree.",
-        rule: "S-PKG-20",
-    },
-    CatalogEntry {
-        code: "E051",
-        severity: Severity::Error,
-        summary: "Version bump is lower than compiler-proven breaking diff.",
-        rule: "S-PKG-20",
-    },
-    CatalogEntry {
-        code: "E052",
-        severity: Severity::Error,
-        summary: "Dependency license violates package license allowance.",
-        rule: "S-PKG-26",
-    },
-    CatalogEntry {
-        code: "E053",
-        severity: Severity::Error,
-        summary: "Invalid package freeze reason or MVS version conflict.",
-        rule: "S-PKG-15",
-    },
-    CatalogEntry {
-        code: "E054",
-        severity: Severity::Error,
-        summary: "Duplicate or ambiguous function overload definition.",
-        rule: "S-FN-5",
-    },
-    CatalogEntry {
-        code: "W001",
-        severity: Severity::Warning,
-        summary: "Default or expression hides a typed error.",
-        rule: "S-ERR-6",
-    },
-    CatalogEntry {
-        code: "W002",
-        severity: Severity::Warning,
-        summary: "Program overrides a library memory backend hint.",
-        rule: "S-SET-4",
-    },
-    CatalogEntry {
-        code: "W003",
-        severity: Severity::Warning,
-        summary: "Loop replaces an outer mutable list or record.",
-        rule: "S-MEM-23",
-    },
-    CatalogEntry {
-        code: "W004",
-        severity: Severity::Warning,
-        summary: "Newer security fix exists above frozen package version.",
-        rule: "S-PKG-15",
-    },
-    CatalogEntry {
-        code: "W010",
-        severity: Severity::Warning,
-        summary: "Possible spelling error or forbidden term in source or docs.",
-        rule: "S-SPELL-1",
-    },
-    CatalogEntry {
-        code: "F001",
-        severity: Severity::Fault,
-        summary: "Assertion condition evaluated to false.",
-        rule: "S-ERR-7",
-    },
-    CatalogEntry {
-        code: "F002",
-        severity: Severity::Fault,
-        summary: "Signed or unsigned whole-number arithmetic overflowed.",
-        rule: "S-ERR-7",
-    },
-    CatalogEntry {
-        code: "F003",
-        severity: Severity::Fault,
-        summary: "Index fell outside valid list or array bounds.",
-        rule: "S-ERR-7",
-    },
-    CatalogEntry {
-        code: "F004",
-        severity: Severity::Fault,
-        summary: "Division or remainder by zero.",
-        rule: "S-ERR-7",
-    },
-    CatalogEntry {
-        code: "F005",
-        severity: Severity::Fault,
-        summary: "Type limit check failed without as.",
-        rule: "S-ERR-7",
-    },
-    CatalogEntry {
-        code: "F006",
-        severity: Severity::Fault,
-        summary: "Execution exceeded the mutation step limit.",
-        rule: "S-ERR-7",
-    },
-    CatalogEntry {
-        code: "F007",
-        severity: Severity::Fault,
-        summary: "Test broke its tier boundary at run time.",
-        rule: "S-ERR-7",
-    },
-    CatalogEntry {
-        code: "F008",
-        severity: Severity::Fault,
-        summary: "Memory ran out outside every memory boundary.",
-        rule: "S-ERR-7",
-    },
-    CatalogEntry {
-        code: "F009",
-        severity: Severity::Fault,
-        summary: "Runtime array shapes did not match.",
-        rule: "S-ERR-7",
-    },
-];
+pub use code::CATALOG;
 
 /// Render the entire normative diagnostic catalog (`E001`–`E054`, `W001`–`W010`, `F001`–`F009`)
 /// as plain-English Markdown tables directly from [`CATALOG`].

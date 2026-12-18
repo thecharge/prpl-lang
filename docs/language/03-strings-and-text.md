@@ -1,5 +1,5 @@
 # Chapter 3: Raw Strings, Multiline Text, and Streamable Text
-PRPL gives you three clean string literals with zero ambiguity.
+Choose a string form based on how you want to handle line breaks and backslashes.
 
 | Literal | Interpolation `{expr}` | Backslash Escapes `\` | Multiline |
 | :--- | :--- | :--- | :--- |
@@ -8,7 +8,7 @@ PRPL gives you three clean string literals with zero ambiguity.
 | `` `C:\raw\{literal}` `` | No | No | Yes |
 
 ## Pure Raw Backtick Strings
-Backtick strings never interpret `{expr}` or `\`, making regexes, Windows paths, and JSON templates effortless.
+Backticks preserve braces and backslashes. Use them for paths or regular expressions.
 
 ## Iterable and Streamable `text`
 Every `text` value works directly in `for ch in s` loops, pipelines (`s |> ...`), `.chars()`, `.lines()`, and `.chunks(n)`.

@@ -1,9 +1,9 @@
 //! Reachability tree shaker (`prpl shake`, `S-TOOL-6`).
 
 use prpl_syntax::ast::{
-    Block, ElseBranch, Expr, ForKind, Item, LambdaBody, Pattern, Program, Stmt, StrPart, TypeArg,
-    TypeExpr,
+    Expr, IsTarget, Item, Param, Pattern, Program, RetType, Stmt, TypeArg, TypeExpr,
 };
+use prpl_syntax::visitor::{self, AstVisitor};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Output of reachability tree shaking (`prpl shake`).
@@ -22,64 +22,32 @@ pub struct ShakeResult {
 pub fn shake_program(program: &Program, keep_tests: bool) -> ShakeResult {
     let mut deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut roots: BTreeSet<String> = BTreeSet::new();
-    let mut all_named: BTreeSet<String> = BTreeSet::new();
-
     for item in &program.items {
-        match item {
-            Item::Export { item: inner, .. } => {
-                if let Some(name) = item_name(inner) {
-                    roots.insert(name.clone());
-                    all_named.insert(name.clone());
-                    collect_item_refs(inner, deps.entry(name).or_default());
+        let declaration = match item {
+            Item::Stmt(_) => {
+                References(&mut roots).visit_item(item);
+                continue;
+            }
+            Item::TestDecl(_) | Item::ProveDecl(_) => {
+                if keep_tests {
+                    References(&mut roots).visit_item(item);
                 }
+                continue;
             }
-            Item::FnDecl(fd) => {
-                all_named.insert(fd.name.clone());
-                if fd.name == "main" || !fd.decorators.is_empty() {
-                    roots.insert(fd.name.clone());
-                }
-                collect_item_refs(item, deps.entry(fd.name.clone()).or_default());
+            Item::Export { item, .. } => item.as_ref(),
+            other => other,
+        };
+        if let Some(name) = item_name(declaration) {
+            if matches!(item, Item::Export { .. })
+                || matches!(item, Item::FnDecl(f) if f.name == "main" || !f.decorators.is_empty())
+            {
+                roots.insert(name.clone());
             }
-            Item::ExternDecl(ex) => {
-                all_named.insert(ex.name.clone());
-                collect_item_refs(item, deps.entry(ex.name.clone()).or_default());
-            }
-            Item::TypeDecl(td) => {
-                all_named.insert(td.name.clone());
-                collect_item_refs(item, deps.entry(td.name.clone()).or_default());
-            }
-            Item::EnumDecl(ed) => {
-                all_named.insert(ed.name.clone());
-                collect_item_refs(item, deps.entry(ed.name.clone()).or_default());
-            }
-            Item::TestDecl(_) | Item::ProveDecl(_) if keep_tests => {
-                let mut refs = BTreeSet::new();
-                collect_item_refs(item, &mut refs);
-                roots.extend(refs);
-            }
-            Item::Stmt(s) => {
-                let mut refs = BTreeSet::new();
-                collect_stmt_refs(s, &mut refs);
-                roots.extend(refs);
-            }
-            _ => {}
+            References(deps.entry(name).or_default()).visit_item(declaration);
         }
     }
-
-    let mut reachable = BTreeSet::new();
-    let mut queue: VecDeque<String> = roots.into_iter().collect();
-    while let Some(cur) = queue.pop_front() {
-        if reachable.insert(cur.clone())
-            && let Some(children) = deps.get(&cur)
-        {
-            for ch in children {
-                if !reachable.contains(ch) {
-                    queue.push_back(ch.clone());
-                }
-            }
-        }
-    }
-
+    let all_named: BTreeSet<_> = deps.keys().cloned().collect();
+    let reachable = reachable_names(&deps, roots);
     let mut kept_items = Vec::new();
     for item in &program.items {
         let keep = match item {
@@ -101,6 +69,27 @@ pub fn shake_program(program: &Program, keep_tests: bool) -> ShakeResult {
     }
 }
 
+fn reachable_names(
+    deps: &BTreeMap<String, BTreeSet<String>>,
+    roots: BTreeSet<String>,
+) -> BTreeSet<String> {
+    let mut reachable = BTreeSet::new();
+    let mut queue: VecDeque<String> = roots.into_iter().collect();
+    while let Some(name) = queue.pop_front() {
+        if reachable.insert(name.clone())
+            && let Some(children) = deps.get(&name)
+        {
+            queue.extend(
+                children
+                    .iter()
+                    .filter(|child| !reachable.contains(*child))
+                    .cloned(),
+            );
+        }
+    }
+    reachable
+}
+
 fn item_name(item: &Item) -> Option<String> {
     match item {
         Item::FnDecl(f) => Some(f.name.clone()),
@@ -115,209 +104,76 @@ fn item_name(item: &Item) -> Option<String> {
     }
 }
 
-fn collect_item_refs(item: &Item, out: &mut BTreeSet<String>) {
-    match item {
-        Item::FnDecl(f) => {
-            for p in &f.params {
-                collect_type_refs(&p.ty, out);
-                if let Some(default) = &p.default {
-                    collect_expr_refs(default, out);
-                }
-            }
-            if let Some(r) = &f.ret {
-                collect_type_refs(&r.ok_ty, out);
-                if let Some(e) = &r.err_ty {
-                    collect_type_refs(e, out);
-                }
-            }
-            for decorator in &f.decorators {
-                out.insert(decorator.name.clone());
-                for arg in &decorator.args {
-                    collect_expr_refs(arg, out);
-                }
-            }
-            collect_block_refs(&f.body, out);
-        }
-        Item::ExternDecl(e) => {
-            for p in &e.params {
-                collect_type_refs(&p.ty, out);
-                if let Some(default) = &p.default {
-                    collect_expr_refs(default, out);
-                }
-            }
-            if let Some(r) = &e.ret {
-                collect_type_refs(&r.ok_ty, out);
-            }
-        }
-        Item::TypeDecl(t) => collect_type_refs(&t.ty, out),
-        Item::EnumDecl(e) => {
-            for v in &e.variants {
-                for f in &v.fields {
-                    collect_type_refs(f, out);
-                }
-            }
-        }
-        Item::TestDecl(t) => collect_block_refs(&t.body, out),
-        Item::ProveDecl(p) => collect_block_refs(&p.body, out),
-        Item::Stmt(s) => collect_stmt_refs(s, out),
-        _ => {}
-    }
-}
+struct References<'a>(&'a mut BTreeSet<String>);
 
-fn collect_block_refs(block: &Block, out: &mut BTreeSet<String>) {
-    for stmt in &block.stmts {
-        collect_stmt_refs(stmt, out);
-    }
-}
-
-fn collect_stmt_refs(stmt: &Stmt, out: &mut BTreeSet<String>) {
-    match stmt {
-        Stmt::Let { ty, value, .. } => {
-            if let Some(t) = ty {
-                collect_type_refs(t, out);
-            }
-            collect_expr_refs(value, out);
-        }
-        Stmt::Assign { target, value, .. } => {
-            collect_expr_refs(target, out);
-            collect_expr_refs(value, out);
-        }
-        Stmt::If {
-            cond,
-            then_block,
-            else_branch,
-            ..
-        } => {
-            collect_expr_refs(cond, out);
-            collect_block_refs(then_block, out);
-            if let Some(eb) = else_branch {
-                match eb {
-                    ElseBranch::Block(b) => collect_block_refs(b, out),
-                    ElseBranch::ElseIf(inner) => collect_stmt_refs(inner, out),
-                }
+impl References<'_> {
+    fn signature(&mut self, params: &[Param], ret: Option<&RetType>) {
+        for p in params {
+            collect_type_refs(&p.ty, self.0);
+            if let Some(default) = &p.default {
+                self.visit_expr(default);
             }
         }
-        Stmt::Expr { expr, .. } | Stmt::Yield { value: expr, .. } | Stmt::Defer { expr, .. } => {
-            collect_expr_refs(expr, out);
-        }
-        Stmt::Return { value: Some(v), .. }
-        | Stmt::Exit {
-            message: Some(v), ..
-        } => collect_expr_refs(v, out),
-        _ => {}
-    }
-}
-
-fn collect_expr_refs(expr: &Expr, out: &mut BTreeSet<String>) {
-    match expr {
-        Expr::Ident { name, .. } => {
-            out.insert(name.clone());
-        }
-        Expr::Str { parts, .. } => {
-            for p in parts {
-                if let StrPart::Interp(e) = p {
-                    collect_expr_refs(e, out);
-                }
+        if let Some(ret) = ret {
+            collect_type_refs(&ret.ok_ty, self.0);
+            if let Some(error) = &ret.err_ty {
+                collect_type_refs(error, self.0);
             }
-        }
-        Expr::Call { callee, args, .. } => {
-            collect_expr_refs(callee, out);
-            for (_, a) in args {
-                collect_expr_refs(a, out);
-            }
-        }
-        Expr::Field { value, .. } | Expr::Unary { expr: value, .. } => {
-            collect_expr_refs(value, out);
-        }
-        Expr::Or { left, action, .. } => {
-            collect_expr_refs(left, out);
-            match action {
-                prpl_syntax::ast::OrAction::Default(e)
-                | prpl_syntax::ast::OrAction::Return(Some(e))
-                | prpl_syntax::ast::OrAction::Exit(Some(e)) => collect_expr_refs(e, out),
-                _ => {}
-            }
-        }
-        Expr::Is { expr, target, .. } => {
-            collect_expr_refs(expr, out);
-            if let prpl_syntax::ast::IsTarget::Named { path, .. } = target
-                && let Some(first) = path.first()
-            {
-                out.insert(first.clone());
-            }
-        }
-        Expr::Record { fields, .. } => collect_record_refs(fields, out),
-        Expr::Index { value, indices, .. } => {
-            collect_expr_refs(value, out);
-            collect_index_refs(indices, out);
-        }
-        Expr::As { expr, ty, .. } => {
-            collect_expr_refs(expr, out);
-            collect_type_refs(ty, out);
-        }
-        Expr::Binary { left, right, .. }
-        | Expr::Pipe { left, right, .. }
-        | Expr::Range {
-            start: left,
-            end: right,
-            ..
-        } => {
-            collect_expr_refs(left, out);
-            collect_expr_refs(right, out);
-        }
-        Expr::For { kind, body, .. } => {
-            match kind {
-                ForKind::Each { iter, .. } => collect_expr_refs(iter, out),
-                ForKind::While(c) => collect_expr_refs(c, out),
-                ForKind::Forever => {}
-            }
-            collect_block_refs(body, out);
-        }
-        Expr::Lambda { params, body, .. } => {
-            for ty in params.iter().filter_map(|(_, ty)| ty.as_ref()) {
-                collect_type_refs(ty, out);
-            }
-            match body {
-                LambdaBody::Expr(e) => collect_expr_refs(e, out),
-                LambdaBody::Block(b) => collect_block_refs(b, out),
-            }
-        }
-        Expr::List { items, .. } => {
-            for (_, e) in items {
-                collect_expr_refs(e, out);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn collect_record_refs(fields: &[prpl_syntax::ast::RecordFieldInit], out: &mut BTreeSet<String>) {
-    for f in fields {
-        match f {
-            prpl_syntax::ast::RecordFieldInit::Field { value, .. }
-            | prpl_syntax::ast::RecordFieldInit::Spread(value) => collect_expr_refs(value, out),
         }
     }
 }
 
-fn collect_index_refs(indices: &[prpl_syntax::ast::IndexItem], out: &mut BTreeSet<String>) {
-    for idx in indices {
-        match idx {
-            prpl_syntax::ast::IndexItem::Single(e) => collect_expr_refs(e, out),
-            prpl_syntax::ast::IndexItem::Slice {
-                start, end, step, ..
+impl AstVisitor for References<'_> {
+    fn visit_item(&mut self, item: &Item) {
+        match item {
+            Item::FnDecl(f) => {
+                self.signature(&f.params, f.ret.as_ref());
+                for decorator in &f.decorators {
+                    self.0.insert(decorator.name.clone());
+                    for arg in &decorator.args {
+                        self.visit_expr(arg);
+                    }
+                }
+                self.visit_block(&f.body);
+            }
+            Item::ExternDecl(e) => self.signature(&e.params, e.ret.as_ref()),
+            Item::TypeDecl(t) => collect_type_refs(&t.ty, self.0),
+            Item::EnumDecl(e) => {
+                for field in e.variants.iter().flat_map(|v| &v.fields) {
+                    collect_type_refs(field, self.0);
+                }
+            }
+            _ => visitor::walk_item(self, item),
+        }
+    }
+
+    fn visit_stmt(&mut self, stmt: &Stmt) {
+        if let Stmt::Let { ty: Some(ty), .. } = stmt {
+            collect_type_refs(ty, self.0);
+        }
+        visitor::walk_stmt(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &Expr) {
+        match expr {
+            Expr::Ident { name, .. } => {
+                self.0.insert(name.clone());
+            }
+            Expr::Is {
+                target: IsTarget::Named { path, .. },
+                ..
             } => {
-                if let Some(s) = start {
-                    collect_expr_refs(s, out);
-                }
-                if let Some(e) = end {
-                    collect_expr_refs(e, out);
-                }
-                if let Some(st) = step {
-                    collect_expr_refs(st, out);
+                self.0.extend(path.first().cloned());
+            }
+            Expr::As { ty, .. } => collect_type_refs(ty, self.0),
+            Expr::Lambda { params, .. } => {
+                for ty in params.iter().filter_map(|(_, ty)| ty.as_ref()) {
+                    collect_type_refs(ty, self.0);
                 }
             }
+            _ => {}
         }
+        visitor::walk_expr(self, expr);
     }
 }
 
@@ -337,7 +193,7 @@ fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
             collect_type_refs(i, out);
         }
         TypeExpr::Check { base, cond, .. } => {
-            collect_expr_refs(cond, out);
+            References(out).visit_expr(cond);
             collect_type_refs(base, out);
         }
         TypeExpr::Limits { base, .. } => {
@@ -352,7 +208,7 @@ fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
             for f in fields {
                 collect_type_refs(&f.ty, out);
                 if let Some(default) = &f.default {
-                    collect_expr_refs(default, out);
+                    References(out).visit_expr(default);
                 }
             }
         }
@@ -360,9 +216,7 @@ fn collect_type_refs(ty: &TypeExpr, out: &mut BTreeSet<String>) {
             for p in params {
                 collect_type_refs(p, out);
             }
-            if let Some(r) = ret {
-                collect_type_refs(&r.ok_ty, out);
-            }
+            References(out).signature(&[], ret.as_deref());
         }
     }
 }

@@ -191,3 +191,60 @@ let eur: Money<"EUR"> = usd"#;
         "{diags:?}"
     );
 }
+
+#[test]
+fn filter_predicates_use_the_element_type_and_restore_the_outer_return_type() {
+    for predicate in [
+        "x => 7",
+        "x => x + 1",
+        "x => { return 7 }",
+        "(x, y) => true",
+    ] {
+        for call in [
+            format!("filter([1], {predicate})"),
+            format!("[1] |> filter({predicate})"),
+        ] {
+            assert!(!accepts(&call), "{call}");
+        }
+    }
+    assert!(accepts(
+        "fn size(): int { let xs = filter([1], x => { return x > 0 })\nreturn len(xs) }"
+    ));
+    assert!(accepts(
+        "fn filter(x: int): int { return x }\nlet n: int = 1 |> filter()"
+    ));
+}
+
+#[test]
+fn builtin_constraints_report_the_correct_argument() {
+    for (call, position) in [
+        ("range(false, 2)", 1),
+        ("1 |> range(true)", 2),
+        ("sum([true])", 1),
+        ("float([1])", 1),
+        ("float(true)", 1),
+        ("len(1)", 1),
+    ] {
+        let parsed = parse(call, "arguments.prpl");
+        assert!(parsed.diags.is_empty());
+        let errors = check_soundness_passes(&parsed.program, "arguments.prpl");
+        assert_eq!(errors.len(), 1, "{call} {errors:?}");
+        assert_eq!(errors[0].code, "E005");
+        assert!(
+            errors[0]
+                .message
+                .starts_with(&format!("argument {position} ")),
+            "{errors:?}"
+        );
+    }
+    for call in [
+        "sum([1])",
+        "sum([])",
+        "int(true)",
+        "float(1)",
+        "len([1])",
+        "len(\"a\")",
+    ] {
+        assert!(accepts(call), "{call}");
+    }
+}

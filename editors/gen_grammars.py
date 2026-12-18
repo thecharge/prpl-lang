@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GBNF_PATH = ROOT / "prototype/PRPL-Draft-6-E2E-v7/PRPL/prpl.gbnf"
+GBNF_PATH = ROOT / "tests/grammar/prpl.gbnf"
 TM_OUT = ROOT / "editors/textmate/prpl.tmLanguage.json"
 TS_OUT = ROOT / "editors/tree-sitter/grammar.js"
 
@@ -133,15 +133,15 @@ module.exports = grammar({{
 
 def verify_code_blocks(tm: dict) -> int:
     """Verify every ```prpl block in SPEC.md, PRPL-Syntax.md, llms.txt, README.md, and books."""
-    proto = ROOT / "prototype/PRPL-Draft-6-E2E-v7/PRPL"
+    fixtures = ROOT / "tests/grammar"
     md_files = [
         ROOT / "README.md",
-        proto / "SPEC.md",
-        proto / "PRPL-Syntax.md",
-        proto / "llms.txt",
+        fixtures / "SPEC.md",
+        fixtures / "PRPL-Syntax.md",
+        fixtures / "llms.txt",
     ]
     for sub in ["book", "docs"]:
-        d = proto / sub
+        d = ROOT / sub
         if d.is_dir():
             md_files.extend(sorted(d.rglob("*.md")))
 

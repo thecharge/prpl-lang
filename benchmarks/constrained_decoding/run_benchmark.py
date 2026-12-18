@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-GBNF_PATH = ROOT / "prototype" / "PRPL-Draft-6-E2E-v7" / "PRPL" / "prpl.gbnf"
+GBNF_PATH = ROOT / "tests" / "grammar" / "prpl.gbnf"
 TASKS_PATH = Path(__file__).resolve().parent / "tasks_50.json"
 PASS_THRESHOLD = 0.80
 

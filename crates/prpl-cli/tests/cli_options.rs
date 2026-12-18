@@ -1,0 +1,290 @@
+//! Replay the documented CLI options against the selected compiler in a disposable package.
+use prpl_config::cli::CLI_COMMANDS;
+use prpl_test_support::TempWorkspace;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[path = "support/guide.rs"]
+mod guide;
+#[path = "support/publish_fixture.rs"]
+mod publish_fixture;
+
+fn run(dir: &Path, args: &[&str], code: i32) -> String {
+    let compiler = std::env::var_os(prpl_constants::env::BIN)
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_prpl").into());
+    let result = Command::new(PathBuf::from(compiler).canonicalize().unwrap())
+        .current_dir(dir)
+        .env_remove(prpl_constants::env::SIGNING_KEY)
+        .env(prpl_constants::env::NO_CACHE, "1")
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(code), "{args:?}: {result:?}");
+    String::from_utf8(if code == 0 {
+        result.stdout
+    } else {
+        result.stderr
+    })
+    .unwrap()
+}
+
+fn package() -> TempWorkspace {
+    let work = TempWorkspace::new("cli-options");
+    run(work.path(), &["init", "hello"], 0);
+    work
+}
+
+#[test]
+fn rejects_bad_values_before_execution_and_recovers() {
+    let work = package();
+    let dir = work.path().join("hello");
+    for args in [
+        "version --set nonsense",
+        "version --set",
+        "version --pre bad!",
+        "version --pre",
+        "version --pre --json",
+        "check --level 0 main.prpl",
+        "check --level 4 main.prpl",
+        "run --vm --level bad main.prpl",
+        "run --vm --otel garbage main.prpl",
+        "test --tier typo --vm main_test.prpl",
+        "test --tier",
+        "profile main.prpl --flamegraph",
+        "build main.prpl -o",
+        "publish --registry",
+        "publish --branch",
+        "spell --dict",
+    ] {
+        let diagnostic = run(&dir, &args.split_whitespace().collect::<Vec<_>>(), 3);
+        assert!(!diagnostic.is_empty(), "{args}");
+    }
+    assert!(!dir.join("registry").exists());
+    let plan = run(
+        &dir,
+        &[
+            "version",
+            "--set",
+            "minor",
+            "--pre",
+            "rc",
+            "--json",
+            "--explain",
+        ],
+        0,
+    );
+    let json: serde_json::Value = serde_json::from_str(&plan).unwrap();
+    assert_eq!(json["next"], "0.2.0-rc.1");
+    assert!(!json["reasons"].as_array().unwrap().is_empty());
+    assert!(
+        run(
+            &dir,
+            &["run", "--vm", "main.prpl", "--", "--level", "99"],
+            0
+        )
+        .contains("Hello, PRPL!")
+    );
+    assert!(run(&dir, &["test", "--tier", "unit", "main_test.prpl"], 0).contains("1 passed"));
+}
+
+fn documented() -> BTreeSet<(&'static str, &'static str)> {
+    CLI_COMMANDS
+        .iter()
+        .flat_map(|spec| {
+            spec.usage
+                .split([' ', '[', ']', '|'])
+                .filter(|part| part.starts_with('-'))
+                .map(move |flag| (spec.name, flag))
+        })
+        .collect()
+}
+
+#[test]
+fn documented_options_reject_attached_values_without_echoing_them() {
+    let work = package();
+    for (command, flag) in documented() {
+        let malformed = format!("{flag}=private-value");
+        let message = run(work.path(), &[command, &malformed], 3);
+        assert!(
+            message.contains(flag) && !message.contains("private-value"),
+            "{command} {flag}: {message}"
+        );
+    }
+}
+
+fn examples() -> Vec<(&'static str, &'static str)> {
+    vec![
+        ("init --force hello", "Initialized"),
+        (
+            "run --vm --level 2 --otel file --otel-out run.jsonl main.prpl",
+            "Hello, PRPL!",
+        ),
+        ("run --optimize --tree-shake main.prpl", "Hello, PRPL!"),
+        ("build --optimize --tree-shake main.prpl -o app", ""),
+        ("build --target wasm32-wasip1 ../wasm.prpl -o app.wasm", ""),
+        ("build --mcu rp2040 ../board.prpl -o board.o", ""),
+        (
+            "build --level 3 --backend gpu --gpu-format wgsl ../gpu.prpl -o shader.wgsl",
+            "",
+        ),
+        ("build --container main.prpl -o bundle", "OCI"),
+        ("fmt --check --max-depth 1 main.prpl", "canonical"),
+        ("fmt --stdout main.prpl", "greet"),
+        ("check --json --level 2 main.prpl", "[]"),
+        (
+            "test --vm --tier unit --coverage main_test.prpl",
+            "1 passed",
+        ),
+        ("test --update main_test.prpl", "PASS greet"),
+        ("test --fuzz main_test.prpl", "0 crashes"),
+        ("config --markdown", "package"),
+        ("config --json", "version"),
+        ("diag --markdown", "E017"),
+        ("diag --json", "E017"),
+        ("profile --native main.prpl", "wall"),
+        (
+            "profile --slots --flamegraph flame --otel file --otel-out profile.jsonl main.prpl",
+            "profile",
+        ),
+        ("profile --json main.prpl", "wall_us"),
+        ("ast --json greeting.prpl", "greet"),
+        ("doc --readme --check", "Docs match"),
+        ("lock --offline", "prpl.lock"),
+        ("lock --upgrade", "prpl.lock"),
+        ("lock --check", "verified"),
+        ("lock --frozen", "verified"),
+        ("audit --strict", "0 finding"),
+        ("audit --licenses", "MIT"),
+        ("audit --json", "packages_audited"),
+        ("audit --sbom", "CycloneDX"),
+        (
+            "spell --check --dict words.txt --exclude vendor main.prpl",
+            "Spell check passed",
+        ),
+        ("spell --fix main.prpl", "fixed 0 typo"),
+        ("spell --json main.prpl", "files_checked"),
+        ("version --auto --explain", "Reason:"),
+        ("version --pre alpha --set minor --json", "0.2.0-alpha.1"),
+        (
+            "publish --registry ../registry --branch main ../demo_pkg",
+            "",
+        ),
+        ("help --man", "prpl help"),
+    ]
+}
+
+#[test]
+fn every_documented_option_runs_on_its_owning_command() {
+    let work = package();
+    let dir = work.path().join("hello");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut seen = BTreeSet::new();
+    publish_fixture::create_demo_package(&work.path().join("demo_pkg"));
+    for (line, expected) in examples() {
+        let mut args: Vec<_> = line.split_whitespace().collect();
+        let file = repo.join("docs/readme_doc_test.prpl");
+        if args[0] == "doc" {
+            run(&dir, &["doc", "--readme", file.to_str().unwrap()], 0);
+            args.push(file.to_str().unwrap());
+        }
+        let cwd = if args[0] == "init" { work.path() } else { &dir };
+        let output = run(cwd, &args, 0);
+        assert!(output.contains(expected), "{line}: {output}");
+        if args[0] == "init" {
+            work.write_file("hello/words.txt", "greeting\n");
+            for (file, example) in [
+                ("wasm.prpl", "16_wasm_target.prpl"),
+                ("board.prpl", "embedded_mcu/rp2040_pid_controller.prpl"),
+                ("gpu.prpl", "27_gpu_multi_kernel.prpl"),
+            ] {
+                std::fs::copy(repo.join("examples").join(example), work.path().join(file)).unwrap();
+            }
+        }
+        for arg in line.split_whitespace().filter(|a| a.starts_with('-')) {
+            seen.insert((line.split_whitespace().next().unwrap(), arg));
+        }
+    }
+    assert_eq!(seen, documented());
+    for name in [
+        "app",
+        "board.o",
+        "app.wasm",
+        "shader_saxpy.wgsl",
+        "shader_vec_mul.wgsl",
+        "flame",
+        "run.jsonl",
+        "profile.jsonl",
+    ] {
+        assert!(
+            dir.join(name)
+                .metadata()
+                .unwrap_or_else(|e| panic!("{name}: {e}"))
+                .len()
+                > 0
+        );
+    }
+    assert!(dir.join("bundle").is_dir());
+    assert!(
+        work.path()
+            .join("registry/demo_pkg/1.0.0/artifact.tar.gz")
+            .is_file()
+    );
+    guide::write_or_verify_doc(
+        "docs/guides/cli-reference.md",
+        &prpl_config::cli::command_guide(),
+    );
+}
+
+#[test]
+fn rejects_invalid_native_output_and_recovers_on_both_build_paths() {
+    let work = TempWorkspace::new("native-output");
+    let dir = work.path();
+    std::fs::write(dir.join("main.prpl"), "print(42)\n").unwrap();
+    for target in [&[][..], &["--target", "linux-aarch64"][..]] {
+        let mut args = vec!["build"];
+        args.extend_from_slice(target);
+        args.push("main.prpl");
+        let mut invalid = args.clone();
+        invalid.extend(["-o", "."]);
+        let error = run(dir, &invalid, 3);
+        assert!(error.contains("Backend error"), "{error}");
+        let message = run(dir, &args, 0);
+        if target.is_empty() {
+            let result = Command::new(dir.join("main")).output().unwrap();
+            assert!(result.status.success());
+            assert_eq!(result.stdout, b"42\n");
+        } else {
+            assert!(message.contains("target=aarch64-linux-musl"), "{message}");
+            let bytes = std::fs::read(dir.join("main.aarch64-linux-musl")).unwrap();
+            assert!(bytes.starts_with(b"\x7fELF"));
+            assert_eq!(&bytes[18..20], &183u16.to_le_bytes());
+        }
+    }
+}
+
+#[test]
+fn rejects_native_flamegraph_before_writing_and_accepts_vm_profile() {
+    let work = package();
+    let dir = work.path().join("hello");
+    let file = dir.join("trace.folded");
+    let result = run(
+        &dir,
+        &[
+            "profile",
+            "--native",
+            "--flamegraph",
+            "trace.folded",
+            "main.prpl",
+        ],
+        3,
+    );
+    assert!(result.contains("Native profiling does not support --flamegraph"));
+    assert!(!file.exists());
+    run(
+        &dir,
+        &["profile", "--flamegraph", "trace.folded", "main.prpl"],
+        0,
+    );
+    assert!(file.is_file());
+}

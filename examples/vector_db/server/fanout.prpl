@@ -1,0 +1,142 @@
+// Keep the full rerank window on every shard. Split the remaining beam by
+// the square root of the shard count to allow for uneven neighborhoods.
+fn segment_width(requested: int, budget: int, lanes: int): int {
+    if lanes <= 1 { return requested }
+    let share = div(requested + lanes - 1, lanes) * 3
+    if share < 24 { return 24 }
+    if share > requested { return requested }
+    return share
+}
+
+fn segment_construction(requested: int, m: int, lanes: int): int {
+    if lanes <= 1 { return requested }
+    let share = div(requested + lanes - 1, lanes)
+    let floor = m * 2
+    if share < floor { return floor }
+    if share > requested { return requested }
+    return share
+}
+
+fn segment_budget(budget: int, lanes: int): int {
+    if lanes <= 1 { return budget }
+    let share = div(budget + lanes - 1, lanes) * 2
+    if share < 16 { return 16 }
+    if share > budget { return budget }
+    return share
+}
+
+fn segment_hits_coded(segment: Segment, code: int[], metric: text, width: int, budget: int): int[] {
+    let { graph } = segment
+    if segment_size(segment) == 0 { return [] }
+    return kernel.search_rows_coded(graph, code, metric, width, budget)
+}
+
+fn segment_hits_float(segment: Segment, query: float[], metric: text, width: int, budget: int): int[] {
+    let { graph } = segment
+    if segment_size(segment) == 0 { return [] }
+    return kernel.search_rows_float(graph, query, metric, width, budget)
+}
+
+fn filtered_hits(item: Collection, lane: int, query: float[], width: int, budget: int, rows: int[]): int[] {
+    let segment = item.segments[lane]
+    let size = segment_size(segment)
+    let mut eligible: int[] = []
+    for row in rows {
+        if row % item.segments.len == lane && local_row(item, row) < size {
+            eligible = eligible.push(local_row(item, row))
+        }
+    }
+    if eligible.len == 0 { return [] }
+    return kernel.filtered_candidates(segment.graph, query, graph_metric(item.vectors.distance), width, eligible, budget)
+}
+
+// Merge the sorted segment heads. Break ties with the original collection row number.
+fn merge_hits(item: Collection, query: float[], groups: int[][], budget: int): int[] {
+    let code = kernel.quantize_sq8(query, -1.0, 1.0)
+    return merge_hits_coded(item, code, groups, budget)
+}
+
+fn merge_hits_coded(item: Collection, code: int[], groups: int[][], budget: int): int[] {
+    let metric = graph_metric(item.vectors.distance)
+    let norm = kernel.squared_norm(code, metric)
+    let mut positions = for group in groups { yield 0 }
+    let mut scores = for group in groups { yield 0.0 }
+    let mut rows: int[] = []
+    let mut previous = -1
+    let mut cutoff = 0.0
+    for step in 0..item.count {
+        let mut winner = -1
+        let mut best = 0.0
+        let mut selected = -1
+        for lane in 0..groups.len {
+            let group = groups[lane]
+            let index = positions[lane]
+            if index >= group.len { skip }
+            let local = group[index]
+            let row = local * groups.len + lane
+            if step == 0 || previous == lane {
+                let { graph } = item.segments[lane]
+                scores[lane] = kernel.estimate_gain(graph, local, code, metric, norm)
+            }
+            let gain = scores[lane]
+            if better_head(row, gain, selected, best) {
+                winner = lane
+                selected = row
+                best = gain
+            }
+        }
+        if winner < 0 || (rows.len >= budget && best != cutoff) { stop }
+        rows = keep_live(item, rows, selected)
+        positions[winner] = positions[winner] + 1
+        previous = winner
+        cutoff = best
+    }
+    return rows
+}
+
+fn merge_hits_float(item: Collection, query: float[], groups: int[][], budget: int): int[] {
+    let metric = graph_metric(item.vectors.distance)
+    let norm = kernel.float_query_norm(query, metric)
+    let mut positions = for group in groups { yield 0 }
+    let mut scores = for group in groups { yield 0.0 }
+    let mut rows: int[] = []
+    let mut previous = -1
+    let mut cutoff = 0.0
+    for step in 0..item.count {
+        let mut winner = -1
+        let mut best = 0.0
+        let mut selected = -1
+        for lane in 0..groups.len {
+            let group = groups[lane]
+            let index = positions[lane]
+            if index >= group.len { skip }
+            let local = group[index]
+            let row = local * groups.len + lane
+            if step == 0 || previous == lane {
+                let { graph } = item.segments[lane]
+                scores[lane] = kernel.estimate_gain_float(graph, local, query, metric, norm)
+            }
+            let gain = scores[lane]
+            if better_head(row, gain, selected, best) {
+                winner = lane
+                selected = row
+                best = gain
+            }
+        }
+        if winner < 0 || (rows.len >= budget && best != cutoff) { stop }
+        rows = keep_live(item, rows, selected)
+        positions[winner] = positions[winner] + 1
+        previous = winner
+        cutoff = best
+    }
+    return rows
+}
+
+fn keep_live(item: Collection, rows: int[], row: int): int[] {
+    if removed(item, row) { return rows }
+    return rows.push(row)
+}
+
+fn better_head(row: int, gain: float, selected: int, best: float): bool {
+    return selected < 0 || gain > best || (gain == best && row < selected)
+}

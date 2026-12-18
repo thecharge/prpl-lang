@@ -19,6 +19,21 @@ enum Inst {
     Match,
 }
 
+impl Inst {
+    fn transition(&self, byte: u8, ignore_case: bool) -> Option<usize> {
+        match self {
+            Self::Byte(want, target) if byte_eq(byte, *want, ignore_case) => Some(*target),
+            Self::Any(target) if byte != b'\n' => Some(*target),
+            Self::Class {
+                negated,
+                bits,
+                next,
+            } if class_matches(bits, *negated, byte, ignore_case) => Some(*next),
+            _ => None,
+        }
+    }
+}
+
 /// Compiled linear-time Thompson NFA regular expression.
 #[derive(Debug, Clone)]
 pub struct Regex {
@@ -34,11 +49,12 @@ impl Regex {
         let mut p = Parser {
             bytes: pattern.as_bytes(),
             pos: 0,
+            depth: 0,
             insts: Vec::new(),
         };
         let frag = p.parse_alt()?;
         if p.pos < p.bytes.len() {
-            return Err(format!("unexpected token at byte {}", p.pos));
+            return Err(format!(prpl_diag::error_text!(regex_token), p.pos));
         }
         let match_id = p.push(Inst::Match);
         p.patch(&frag.outs, match_id);
@@ -110,24 +126,9 @@ impl Regex {
                 {
                     continue;
                 }
-                match &self.insts[idx] {
-                    Inst::Byte(want, target) if byte_eq(b, *want, self.ignore_case) => {
-                        self.add_state(&mut next, *target, st, hay, pos + 1);
-                        any_next = true;
-                    }
-                    Inst::Any(target) if b != b'\n' => {
-                        self.add_state(&mut next, *target, st, hay, pos + 1);
-                        any_next = true;
-                    }
-                    Inst::Class {
-                        negated,
-                        bits,
-                        next: target,
-                    } if class_matches(bits, *negated, b, self.ignore_case) => {
-                        self.add_state(&mut next, *target, st, hay, pos + 1);
-                        any_next = true;
-                    }
-                    _ => {}
+                if let Some(target) = self.insts[idx].transition(b, self.ignore_case) {
+                    self.add_state(&mut next, target, st, hay, pos + 1);
+                    any_next = true;
                 }
             }
             std::mem::swap(&mut cur, &mut next);
@@ -249,6 +250,7 @@ struct Frag {
 struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
     insts: Vec<Inst>,
 }
 
@@ -372,15 +374,21 @@ impl Parser<'_> {
         min_n: usize,
         max_opt: Option<usize>,
     ) -> Result<Frag, String> {
+        if max_opt.unwrap_or(min_n) > prpl_constants::REGEX_STATES {
+            return Err(prpl_diag::error_text!(regex_limit).to_owned());
+        }
         let saved_pos = self.pos;
         let mut acc: Option<Frag> = None;
         let reparse = |p: &mut Self| -> Result<Frag, String> {
+            if p.insts.len() >= prpl_constants::REGEX_STATES {
+                return Err(prpl_diag::error_text!(regex_limit).to_owned());
+            }
             p.pos = atom_start;
             let f = p.parse_atom()?;
             debug_assert!(p.pos <= atom_end);
             Ok(f)
         };
-        for _ in 0..min_n.min(64) {
+        for _ in 0..min_n {
             let f = reparse(self)?;
             acc = Some(match acc {
                 None => f,
@@ -394,7 +402,7 @@ impl Parser<'_> {
             });
         }
         if let Some(max_n) = max_opt {
-            for _ in min_n..max_n.min(64) {
+            for _ in min_n..max_n {
                 let f = reparse(self)?;
                 let sp = self.push(Inst::Split(f.start, usize::MAX));
                 let mut outs = f.outs;
@@ -441,13 +449,21 @@ impl Parser<'_> {
     }
 
     fn parse_atom(&mut self) -> Result<Frag, String> {
-        let b = *self.bytes.get(self.pos).ok_or("unexpected end of regex")?;
+        let b = *self
+            .bytes
+            .get(self.pos)
+            .ok_or(prpl_diag::error_text!(regex_end))?;
         self.pos += 1;
         match b {
             b'(' => {
+                if self.depth >= prpl_constants::REGEX_DEPTH {
+                    return Err(prpl_diag::error_text!(regex_limit).to_owned());
+                }
+                self.depth += 1;
                 let inner = self.parse_alt()?;
+                self.depth -= 1;
                 if self.bytes.get(self.pos) != Some(&b')') {
-                    return Err("unclosed '(' in regex".to_owned());
+                    return Err(prpl_diag::error_text!(regex_open_group).to_owned());
                 }
                 self.pos += 1;
                 Ok(inner)
@@ -489,7 +505,7 @@ impl Parser<'_> {
         let esc = *self
             .bytes
             .get(self.pos)
-            .ok_or("trailing backslash in regex")?;
+            .ok_or(prpl_diag::error_text!(regex_backslash))?;
         self.pos += 1;
         if let Some((negated, bits)) = builtin_class_bits(esc) {
             let id = self.push(Inst::Class {
@@ -539,7 +555,10 @@ impl Parser<'_> {
             first = false;
             self.pos += 1;
             let ch = if b == b'\\' {
-                let next_b = *self.bytes.get(self.pos).ok_or("unclosed class escape")?;
+                let next_b = *self
+                    .bytes
+                    .get(self.pos)
+                    .ok_or(prpl_diag::error_text!(regex_class_escape))?;
                 self.pos += 1;
                 if let Some((false, cls)) = builtin_class_bits(next_b) {
                     for i in 0..4 {
@@ -563,7 +582,7 @@ impl Parser<'_> {
                 bit_set(&mut bits, ch);
             }
         }
-        Err("unclosed '[' in regex".to_owned())
+        Err(prpl_diag::error_text!(regex_open_class).to_owned())
     }
 }
 
@@ -596,7 +615,9 @@ fn parse_brace_quant(bytes: &[u8], start: usize) -> Option<(usize, Option<usize>
     let mut min_n = 0usize;
     let mut has_min = false;
     while i < bytes.len() && bytes[i].is_ascii_digit() {
-        min_n = min_n.saturating_mul(10) + usize::from(bytes[i] - b'0');
+        min_n = min_n
+            .saturating_mul(10)
+            .saturating_add(usize::from(bytes[i] - b'0'));
         has_min = true;
         i += 1;
     }
@@ -616,7 +637,9 @@ fn parse_brace_quant(bytes: &[u8], start: usize) -> Option<(usize, Option<usize>
     let mut max_n = 0usize;
     let mut has_max = false;
     while i < bytes.len() && bytes[i].is_ascii_digit() {
-        max_n = max_n.saturating_mul(10) + usize::from(bytes[i] - b'0');
+        max_n = max_n
+            .saturating_mul(10)
+            .saturating_add(usize::from(bytes[i] - b'0'));
         has_max = true;
         i += 1;
     }
@@ -630,6 +653,21 @@ fn parse_brace_quant(bytes: &[u8], start: usize) -> Option<(usize, Option<usize>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_repeats_reject_excess_work_without_truncating_valid_patterns() {
+        for pattern in [
+            "x{9999999999999999999999999999999999}",
+            "(x{100}){100}",
+            "x{999999,}",
+        ] {
+            assert!(Regex::compile(pattern, false).is_err());
+        }
+        let re = Regex::compile("^[a-z]{65,256}$", false).unwrap();
+        for n in [64, 65, 256, 257] {
+            assert_eq!(re.is_match(&"a".repeat(n)), (65..=256).contains(&n));
+        }
+    }
 
     #[test]
     fn matches_patterns_and_resists_redos_in_linear_time() {

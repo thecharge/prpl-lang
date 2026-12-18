@@ -7,24 +7,30 @@
 
 use crate::cross::BuildOptions;
 use sha2::{Digest, Sha256};
-use std::fmt::Write as _;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
-static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+use std::fs;
+use std::io::{self, Read, Seek, Write};
+use std::path::{Path, PathBuf};
 
 /// Compute the deterministic content-addressed SHA-256 cache key.
 pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
     let mut h = Sha256::new();
-    h.update(b"prpl-cas-v2:");
+    if opts.sanitize || opts.tsan {
+        h.update(b"prpl-cas-sanitized-native-v3:");
+    } else {
+        h.update(b"prpl-cas-v2:");
+    }
     h.update(env!("CARGO_PKG_VERSION").as_bytes());
     h.update(b":");
     h.update(std::env::consts::OS.as_bytes());
     h.update(b"-");
     h.update(std::env::consts::ARCH.as_bytes());
     h.update(b":");
-    h.update(std::env::var("CC").unwrap_or_default().as_bytes());
+    h.update(
+        std::env::var(prpl_constants::env::CC)
+            .unwrap_or_default()
+            .as_bytes(),
+    );
     h.update(b":");
     h.update(opts.target.zig_triple().as_bytes());
     h.update(b":");
@@ -36,29 +42,24 @@ pub fn content_hash(c_source: &str, opts: &BuildOptions) -> String {
     ]);
     h.update(b":");
     h.update(c_source.as_bytes());
-    let digest = h.finalize();
-    let mut out = String::with_capacity(64);
-    for b in digest {
-        let _ = write!(out, "{b:02x}");
-    }
-    out
+    format!("{:x}", h.finalize())
 }
 
 fn cache_dir() -> Option<PathBuf> {
-    if std::env::var("PRPL_NO_CACHE").ok().as_deref() == Some("1") {
+    if std::env::var(prpl_constants::env::NO_CACHE).ok().as_deref() == Some("1") {
         return None;
     }
-    if let Ok(custom) = std::env::var("PRPL_CACHE_DIR")
+    if let Ok(custom) = std::env::var(prpl_constants::CACHE_DIR_ENV)
         && !custom.is_empty()
     {
         return Some(PathBuf::from(custom).join("cas"));
     }
-    if let Ok(xdg) = std::env::var("XDG_CACHE_HOME")
+    if let Ok(xdg) = std::env::var(prpl_constants::env::XDG_CACHE_HOME)
         && !xdg.is_empty()
     {
         return Some(PathBuf::from(xdg).join("prpl").join("cas"));
     }
-    if let Ok(home) = std::env::var("HOME")
+    if let Ok(home) = std::env::var(prpl_constants::env::HOME)
         && !home.is_empty()
     {
         return Some(PathBuf::from(home).join(".cache").join("prpl").join("cas"));
@@ -80,43 +81,199 @@ fn ensure_private_dir(dir: &Path) -> bool {
     true
 }
 
-/// Attempt to materialize a previously compiled binary from the content-addressed cache.
-pub fn try_restore_cached_binary(hash: &str, out_bin: &Path) -> bool {
-    let Some(dir) = cache_dir() else {
-        return false;
-    };
-    let entry = dir.join(format!("{hash}.bin"));
-    if !entry.is_file() {
-        return false;
-    }
-    if fs::copy(&entry, out_bin).is_err() {
-        return false;
-    }
+/// Qualify the semantic key with the exact compiler selected by the host tool resolver.
+pub(crate) fn tool_key(source_key: &str, compiler: &Path) -> io::Result<String> {
+    let path = compiler.canonicalize()?;
+    let metadata = path.metadata()?;
+    let mut hash = Sha256::new();
+    hash.update(source_key);
+    hash.update(path.as_os_str().as_encoded_bytes());
+    hash.update(metadata.len().to_le_bytes());
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        let _ = fs::set_permissions(out_bin, fs::Permissions::from_mode(0o755));
+        use std::os::unix::fs::MetadataExt;
+        for value in [metadata.dev(), metadata.ino()] {
+            hash.update(value.to_le_bytes());
+        }
+        hash.update(metadata.ctime().to_le_bytes());
+        hash.update(metadata.ctime_nsec().to_le_bytes());
     }
-    true
+    #[cfg(not(unix))]
+    {
+        let mut file = fs::File::open(path)?;
+        io::copy(&mut file, &mut hash)?;
+    }
+    Ok(format!("{:x}", hash.finalize()))
 }
 
-/// Store a freshly compiled binary atomically into the user-private content-addressed cache.
-pub fn store_cached_binary(hash: &str, built_bin: &Path) {
-    let Some(dir) = cache_dir() else {
-        return;
+fn cache_entry(hash: &str, extension: &str) -> Option<(PathBuf, PathBuf)> {
+    if hash.is_empty() || !hash.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let dir = cache_dir()?;
+    Some((
+        dir.join(format!("{hash}.{extension}")),
+        dir.join(format!("{hash}.{extension}.sha256")),
+    ))
+}
+
+fn validate_to(entry: &Path, checksum: &Path, mut output: impl Write) -> io::Result<()> {
+    for file in [entry, checksum] {
+        if !fs::symlink_metadata(file)?.is_file() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+    }
+    let mut expected = String::new();
+    fs::File::open(checksum)?
+        .take(65)
+        .read_to_string(&mut expected)?;
+    if expected.len() != 64 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut input = fs::File::open(entry)?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 8192];
+    loop {
+        let count = input.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+        output.write_all(&buffer[..count])?;
+    }
+    if expected != format!("{:x}", digest.finalize()) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(())
+}
+
+/// Keep staged objects on the destination filesystem for atomic publication.
+pub fn output_directory(output: &Path) -> &Path {
+    output
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
+fn checked_copy(entry: &Path, checksum: &Path, output: &Path, executable: bool) -> io::Result<()> {
+    let parent = output_directory(output);
+    let mut copy = tempfile::NamedTempFile::new_in(parent)?;
+    validate_to(entry, checksum, &mut copy)?;
+    #[cfg(unix)]
+    if executable {
+        use std::os::unix::fs::PermissionsExt;
+        copy.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o755))?;
+    }
+    copy.persist(output)?;
+    Ok(())
+}
+
+pub(crate) fn restore(hash: &str, extension: &str, output: &Path, executable: bool) -> bool {
+    let Some((entry, checksum)) = cache_entry(hash, extension) else {
+        return false;
     };
-    if !ensure_private_dir(&dir) {
+    checked_copy(&entry, &checksum, output, executable).is_ok()
+}
+
+pub(crate) fn store(hash: &str, extension: &str, built: &Path) -> io::Result<()> {
+    let Some((entry, checksum)) = cache_entry(hash, extension) else {
+        return Ok(());
+    };
+    let Some(dir) = entry.parent().filter(|dir| ensure_private_dir(dir)) else {
+        return Ok(());
+    };
+    let mut source = fs::File::open(built)?;
+    let mut copy = tempfile::NamedTempFile::new_in(dir)?;
+    io::copy(&mut source, &mut copy)?;
+    copy.rewind()?;
+    let mut digest = Sha256::new();
+    io::copy(&mut copy, &mut digest)?;
+    let mut receipt = tempfile::NamedTempFile::new_in(dir)?;
+    write!(receipt, "{:x}", digest.finalize())?;
+    // Readers validate the exact opened bytes even when another build replaces either file.
+    copy.persist(&entry)?;
+    receipt.persist(checksum)?;
+    Ok(())
+}
+
+/// Materialize a previously compiled binary only after checking its digest.
+pub fn try_restore_cached_binary(hash: &str, out_bin: &Path) -> bool {
+    restore(hash, "bin", out_bin, true)
+}
+
+/// Keep an intact cache entry, or atomically replace a damaged entry.
+pub fn store_cached_binary(hash: &str, built_bin: &Path) {
+    if let Some((entry, checksum)) = cache_entry(hash, "bin")
+        && validate_to(&entry, &checksum, io::sink()).is_ok()
+    {
         return;
     }
-    let final_path = dir.join(format!("{hash}.bin"));
-    if final_path.is_file() {
-        return;
+    let _ = store(hash, "bin", built_bin);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stage_next_to_the_binary_even_for_relative_output() {
+        assert_eq!(output_directory(Path::new("program")), Path::new("."));
+        assert_eq!(
+            output_directory(Path::new("build/bin/program")),
+            Path::new("build/bin")
+        );
+        let target = std::env::temp_dir();
+        assert_eq!(output_directory(&target.join("program")), target);
     }
-    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp_path = dir.join(format!("{hash}.{}.{seq}.tmp", std::process::id()));
-    if fs::copy(built_bin, &tmp_path).is_ok() {
-        let _ = fs::rename(&tmp_path, &final_path);
-    } else {
-        let _ = fs::remove_file(&tmp_path);
+
+    #[test]
+    fn native_cache_identity_tracks_source_and_compiler_replacement() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let compiler = temp.path().join("compiler");
+        let replacement = temp.path().join("replacement");
+        assert_eq!(
+            tool_key("source", &compiler).unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+        fs::write(&compiler, b"version1")?;
+        let key = tool_key("source", &compiler)?;
+        assert_eq!(key, tool_key("source", &compiler)?);
+        assert_ne!(key, tool_key("edited", &compiler)?);
+        fs::write(&replacement, b"version2")?;
+        fs::rename(&replacement, &compiler)?;
+        assert_ne!(key, tool_key("source", &compiler)?);
+        Ok(())
+    }
+
+    #[test]
+    fn corrupted_and_linked_cache_entries_preserve_the_output() -> io::Result<()> {
+        let temp = tempfile::tempdir()?;
+        let entry = temp.path().join("entry");
+        let receipt = temp.path().join("receipt");
+        let output = temp.path().join("previous");
+        let content = vec![42; 8193];
+        let digest = format!("{:x}", Sha256::digest(&content));
+        fs::write(&entry, &content)?;
+        fs::write(&output, b"previous")?;
+        for invalid in [String::new(), "0".repeat(64), format!("{digest}0")] {
+            fs::write(&receipt, invalid)?;
+            assert!(checked_copy(&entry, &receipt, &output, false).is_err());
+            assert_eq!(fs::read(&output)?, b"previous");
+        }
+        fs::write(&receipt, digest)?;
+        #[cfg(unix)]
+        {
+            let alias = temp.path().join("alias");
+            std::os::unix::fs::symlink(&entry, &alias)?;
+            assert!(checked_copy(&alias, &receipt, &output, false).is_err());
+            fs::remove_file(&alias)?;
+            std::os::unix::fs::symlink(&receipt, &alias)?;
+            assert!(checked_copy(&entry, &alias, &output, false).is_err());
+            assert_eq!(fs::read(&output)?, b"previous");
+        }
+        checked_copy(&entry, &receipt, &output, false)?;
+        assert_eq!(fs::read(output)?, content);
+        Ok(())
     }
 }

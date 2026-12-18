@@ -810,7 +810,7 @@ fn runner_e2e_tier_table_names_pkg_coverage_and_kb_single_page() {
     fs::write(dir.path().join("sub/child.prpl"), "print(\"ok\")\n").unwrap();
     fs::write(
         dir.path().join("pkg.toml"),
-        "[package]\nname = \"covpkg\"\nversion = \"0.1.0\"\n",
+        prpl_test_support::minimal_manifest("covpkg", "0.1.0"),
     )
     .unwrap();
     fs::write(
@@ -934,7 +934,7 @@ fn fuzzer_edge_inputs_exact_cov_pct_and_mutated_files_killers() {
     let dir = tempdir().unwrap();
     fs::write(
         dir.path().join("pkg.toml"),
-        "[package]\nname = \"mp\"\nversion = \"0.1.0\"\n",
+        prpl_test_support::minimal_manifest("mp", "0.1.0"),
     )
     .unwrap();
     fs::write(
@@ -957,4 +957,17 @@ fn fuzzer_edge_inputs_exact_cov_pct_and_mutated_files_killers() {
         },
     );
     assert!(mut_rep.is_ok(), "mut_rep={:?}", mut_rep.cases);
+}
+
+#[test]
+fn type_fuzzer_exercises_both_endpoints_of_a_named_integer_range() {
+    for value in [49152, 65535] {
+        let src = format!(
+            "type Port = int(49152, 65535)\ntype TcpPort = Port\nfn check(p: TcpPort) {{ assert(p != {value}, \"endpoint\") }}\n"
+        );
+        let crashes = run_type_fuzzer("port.prpl", &src, 7, 8);
+        assert_eq!(crashes.len(), 1);
+        assert_eq!(crashes[0].repro_call, format!("check({value})"));
+        assert_eq!(crashes[0].fault_code, "F001");
+    }
 }

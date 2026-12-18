@@ -30,7 +30,7 @@ fn notify_one(sub: Subscriber, tick: PriceTick, mut counts: Board<int>): text {
     return "none"
 }
 
-fn publish(subs: list<Subscriber>, tick: PriceTick, mut counts: Board<int>): text[] {
+fn publish(subs: list < Subscriber >, tick: PriceTick, mut counts: Board<int>): text[] {
     let mut notes: text[] = []
     for sub in subs {
         notes = notes.push(notify_one(sub, tick, counts))

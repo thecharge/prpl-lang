@@ -1,6 +1,18 @@
 use "std/mem"
 use "std/queue"
 use "std/board"
+use "std/http"
+
+type Port = int(1, 65535, "choose a port")
+type TcpPort = Port
+
+fn service_port(): int {
+    return 443
+}
+
+fn next_port(port: TcpPort): TcpPort {
+    return port + 1
+}
 
 fn square(n: int): int {
     return n * n
@@ -43,19 +55,17 @@ fn even_numbers(limit: int): yield int {
 }
 
 /// # Chapter 1: Hello World, Install, and First Program
-/// PRPL is a compiled language that reads like Python and runs at native C speed.
-/// It has no garbage collector, no hidden pauses, and one unified toolchain binary.
-/// Every code example in this book comes from a verified, runnable test.
+/// Run a PRPL program in the VM or compile it to a native executable.
+/// The book shows each lesson test and its recorded output.
 ///
-/// ## Quick Install (Zero Rust, Python, or Z3 Needed)
+/// ## Create your first project
+/// Install PRPL using the Linux instructions in the packaging guide.
+/// Open a terminal in a writable directory. Run `prpl --version` to check your installation.
+/// Choose a directory without an existing `hello` folder.
 /// ```bash
-/// # Install locally via the universal SHA-256 verified script
-/// ./scripts/install.sh
-///
-/// # Or launch a new project and run your first file
 /// prpl init hello
-/// prpl run examples/01_hello.prpl
-/// prpl build examples/01_hello.prpl -o ./hello_bin && ./hello_bin
+/// prpl run --vm hello/main.prpl
+/// prpl test --vm hello/main_test.prpl
 /// ```
 ///
 /// ## How the Toolchain Works
@@ -70,7 +80,7 @@ fn even_numbers(limit: int): yield int {
 ///
 /// ## Your First 15-Minute Program
 /// Write a typed function with `fn`, loop with `for i in 1..6`, and print results clearly.
-/// Click **Try in Browser IDE** above any snippet to run or edit it immediately.
+/// Use the browser editor to try the starter project without installing PRPL.
 @doc("language/01-hello-and-install")
 test "Hello World and First Function" {
     let mut total = 0
@@ -84,16 +94,29 @@ test "Hello World and First Function" {
 /// # Chapter 2: Bindings, Functions, and Checked Math
 /// PRPL uses `let` for immutable bindings by default.
 /// There is no `const` keyword because `let` values never change unless you add `mut`.
-/// Every statement ends with a newline and never uses semicolons.
+/// Write each statement on its own line.
 ///
 /// ## Checked Arithmetic
 /// Whole-number math checks overflow on every step and traps `F002` instead of wrapping silently.
 /// Use `div(a, b)` for integer division because `/` always performs floating-point division.
+/// Use `0b` for binary and `0x` for hexadecimal. Uppercase prefixes also work.
+/// An underscore can separate digits. A range includes both endpoints.
+/// Reassigning a bounded integer checks the new value. A compound assignment checks its result.
 ///
 /// ## Function Declarations
 /// Declare parameter types and return types with a colon, as in `fn add(a: int, b: int): int`.
 @doc("language/02-bindings-and-math")
 test "Bindings, Functions, and Checked Math" {
+    let mut port: TcpPort = service_port()
+    assert(port == 443, "the computed port fits its declared range")
+    print("Port: {port}")
+    port = next_port(port)
+    port += 1
+    assert(port == 445, "the next port fits the same range")
+    print("Next port: {port}")
+    let channels: int(0b0001, 0x10) = 0B10_10
+    assert(channels == 10, "binary and hexadecimal bounds accept ten")
+    print("Selected channels: {channels}")
     let base = 10
     let mut acc = base
     for step in 1..=4 {
@@ -105,7 +128,7 @@ test "Bindings, Functions, and Checked Math" {
 }
 
 /// # Chapter 3: Raw Strings, Multiline Text, and Streamable Text
-/// PRPL gives you three clean string literals with zero ambiguity.
+/// Choose a string form based on how you want to handle line breaks and backslashes.
 ///
 /// | Literal | Interpolation `{expr}` | Backslash Escapes `\` | Multiline |
 /// | :--- | :--- | :--- | :--- |
@@ -114,7 +137,7 @@ test "Bindings, Functions, and Checked Math" {
 /// | `` `C:\raw\{literal}` `` | No | No | Yes |
 ///
 /// ## Pure Raw Backtick Strings
-/// Backtick strings never interpret `{expr}` or `\`, making regexes, Windows paths, and JSON templates effortless.
+/// Backticks preserve braces and backslashes. Use them for paths or regular expressions.
 ///
 /// ## Iterable and Streamable `text`
 /// Every `text` value works directly in `for ch in s` loops, pipelines (`s |> ...`), `.chars()`, `.lines()`, and `.chunks(n)`.
@@ -275,8 +298,8 @@ test "Bounded Memory, Ring Buffer, and MVCC Board" {
 
 /// # Chapter 8: Structured Concurrency with `cap`
 /// Run parallel work safely using `for item in items cap N`.
-/// The `cap N` clause bounds concurrency so a spike in input size never explodes memory or threads.
-/// The compiler prevents shared mutable races statically before your binary ever runs.
+/// Use `cap N` to limit how many iterations can run together.
+/// The result still needs space for each square. Larger inputs can need more memory.
 @doc("language/08-cap-concurrency")
 test "Bounded Parallel Loops with cap" {
     let inputs = [2, 3, 4, 5]
@@ -289,8 +312,8 @@ test "Bounded Parallel Loops with cap" {
 
 /// # Chapter 9: Lazy Streams and Pipelines
 /// Functions with `: yield T` compile into stackless state machines that produce one item at a time.
-/// Chain streams with `|>` to filter, map, and take values in constant memory.
-/// This same streaming architecture lets PRPL search a 1.00 GiB JSON file under a 14 MB ceiling.
+/// Chain streams with `|>` to filter, map, and take values.
+/// Collecting all results can still consume memory proportional to the output size.
 @doc("language/09-streams-and-pipelines")
 test "Lazy Generators and Pull-Based Pipelines" {
     let top_three = even_numbers(20)
@@ -317,8 +340,8 @@ test "Physical Unit Algebra" {
 
 /// # Chapter 11: Formal Proofs, Packages, and Multi-Target Builds
 /// Pure functions support automated mathematical proofs using `prove` and the bundled Z3 SMT solver.
-/// Unlike unit tests that sample a few cases, `prpl prove` checks every possible 64-bit integer input.
-/// Build the same codebase for native Linux/macOS/Windows, WebAssembly WASI, Cortex-M4, GPU, or OCI containers.
+/// A proof covers the stated property under its assumptions. A timeout leaves the property unresolved.
+/// Run these commands from the source checkout. Install Zig for the container build.
 ///
 /// ```bash
 /// prpl prove examples/12_prove_smt.prpl
@@ -413,7 +436,7 @@ test "Pure-MIT C11 Runtime" {
 /// flowchart LR
 ///     PIR["Verified PIR"] --> SMT["SMT-LIB2 Bit-Vectors & Floats"]
 ///     SMT --> Z3["Vendored Z3 Solver"]
-///     Z3 --> Result["PROVED or <=20-word Counterexample"]
+///     Z3 --> Result["Proof, counterexample, or unresolved result"]
 ///     PIR --> Wasm["prpl-backend-wasm-lite (.wasm + .wat)"]
 ///     Wasm --> Browser["WebAssembly.compile in Web Worker"]
 /// ```
@@ -422,4 +445,62 @@ test "Formal SMT and WASM-JIT" {
     let x = clamp_unit(-100)
     assert(x == 0, "postcondition holds")
     print("smt invariant ok: {x}")
+}
+
+type CreateUser = { name: text(1, 32), age: int(18, 120) }
+
+@group("/api/v1")
+@middleware
+fn book_require_token(req: record): record? {
+    if req.token != "ok" {
+        return http.json(401, { error: "unauthorized" })
+    }
+    return null
+}
+
+@group("/api/v1")
+@get("/users/:id")
+fn book_get_user(req: record): record {
+    return http.json(200, { id: req.params.id })
+}
+
+@group("/api/v1")
+@validate(CreateUser)
+@post("/users")
+fn book_create_user(req: record): record {
+    return http.json(201, { created: req.body.name })
+}
+
+@sse("/events")
+fn book_events(req: record): record {
+    return http.sse([{ event: "tick", data: "1" }])
+}
+
+@stream("/chunks")
+fn book_chunks(req: record): record {
+    return http.stream(["a", "b"], "text/plain")
+}
+
+/// # Chapter 12: HTTP Services, Validation, SSE, and Streams
+/// Group routes with `@group`, `@get`, `@post`, `@sse`, `@stream`, and `@middleware`.
+/// Add `@validate(Schema)` to reject bad payloads with status 400 before handlers run.
+/// Call `http.app()` to build a static radix router with automatic OpenTelemetry spans.
+/// Native Linux builds use `epoll` persistent workers and support TLS with `http.serve_tls`.
+/// Read the full [HTTP Services Guide](../guides/http-services.md) for logging, metrics, and error handling.
+@doc("language/12-http-services")
+test "HTTP Route Decorators, SSE, and Streams" {
+    let app = http.app()
+    let denied = app({ method: "GET", path: "/api/v1/users/42", token: "no" })
+    let ok = app({ method: "GET", path: "/api/v1/users/42", token: "ok" })
+    let bad = app({ method: "POST", path: "/api/v1/users", token: "ok", body: { name: "", age: 12 } })
+    let created = app({ method: "POST", path: "/api/v1/users", token: "ok", body: { name: "Ada", age: 36 } })
+    let ev = app({ method: "GET", path: "/events", token: "" })
+    let st = app({ method: "GET", path: "/chunks", token: "" })
+    assert(denied.status == 401, "middleware rejects unauthorized requests")
+    assert(ok.status == 200 && ok.body == `{"id":"42"}`, "named route params resolve")
+    assert(bad.status == 400, "schema validation rejects invalid payload")
+    assert(created.status == 201, "valid payload reaches handler")
+    assert(ev.content_type == "text/event-stream", "SSE sets event-stream content type")
+    assert(st.content_type == "text/plain", "chunked stream preserves content type")
+    print("http app ok: {ok.status} {created.status} {ev.content_type}")
 }

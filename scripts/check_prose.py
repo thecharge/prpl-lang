@@ -21,31 +21,36 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def strip_markdown_code(text: str) -> list[tuple[int, str]]:
-    """Return (1-based line, prose line) skipping fenced blocks, tables, headings, and HTML."""
+    """Keep structural Markdown blocks separate, including table cells and headings."""
     out: list[tuple[int, str]] = []
-    in_fence = False
+    fence = ""
     for idx, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
-        if line.startswith("```"):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
-        if not line:
+        marker = re.match(r"^(`{3,}|~{3,})", line)
+        if marker:
+            if not fence:
+                fence = marker[1]
+            elif line.startswith(fence):
+                fence = ""
             out.append((idx, ""))
             continue
-        if line.startswith(("#", "|", ">", "<!--", "---", "===")):
-            out.append((idx, ""))
+        if fence or line.startswith(("<!--", "---", "===")):
             continue
-        # Strip leading list markers like "- ", "* ", "1. "
-        cleaned = re.sub(r"^(?:[-*+]|\d+\.)\s+", "", line)
-        # Remove inline markdown links [text](url) -> text
-        cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
-        # Remove inline code spans for word counting of prose, counting each code token as 1 word
-        cleaned = re.sub(r"`[^`]+`", "CODE", cleaned)
-        # Remove bold/italic markers
+        cleaned = re.sub(r"`[^`]+`", "CODE", line)
+        cleaned = re.sub(r"!?\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
         cleaned = cleaned.replace("**", "").replace("__", "")
-        out.append((idx, cleaned))
+        if line.startswith("|"):
+            for cell in re.split(r"(?<!\\)\|", cleaned.strip("|")):
+                out.extend([(idx, ""), (idx, cell.strip())])
+            out.append((idx, ""))
+        else:
+            marker = re.match(r"^(?:#{1,6}|>|[-*+]|\d+[.)])\s+", cleaned)
+            if marker:
+                out.append((idx, ""))
+                cleaned = cleaned[marker.end():]
+            out.append((idx, cleaned))
+            if line.startswith("#"):
+                out.append((idx, ""))
     return out
 
 
@@ -63,8 +68,12 @@ def count_words(sentence: str) -> int:
 
 
 def check_file(path: Path) -> list[str]:
+    return check_text(str(path), path.read_text(encoding="utf-8"))
+
+
+def check_text(path: str, text: str) -> list[str]:
     errors: list[str] = []
-    lines = strip_markdown_code(path.read_text(encoding="utf-8"))
+    lines = strip_markdown_code(text)
     para_lines: list[tuple[int, str]] = []
 
     def flush_para() -> None:

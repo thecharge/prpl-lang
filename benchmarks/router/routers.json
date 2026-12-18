@@ -1,0 +1,83 @@
+{
+  "host": {
+    "cpu": "AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics",
+    "threads": 16,
+    "arch": "x64",
+    "kernel": "6.17.0-1033-oem",
+    "node": "v24.14.1"
+  },
+  "warmup": 1000,
+  "sample_interval_ms": 10,
+  "results": [
+    {
+      "name": "Go ServeMux",
+      "clients": 16,
+      "count": 10000,
+      "rps": 22053.456869329948,
+      "p50_ms": 0.6101119999999867,
+      "p95_ms": 1.1575349999999958,
+      "p99_ms": 1.6299270000000092,
+      "warmKiB": 11264,
+      "finalKiB": 15660,
+      "peakKiB": 15660,
+      "binary_bytes": 8424241,
+      "dispatch_spans": 0
+    },
+    {
+      "name": "Express",
+      "clients": 16,
+      "count": 10000,
+      "rps": 28788.90530864103,
+      "p50_ms": 0.4737440000000106,
+      "p95_ms": 0.9284229999999525,
+      "p99_ms": 1.3397390000000087,
+      "warmKiB": 93492,
+      "finalKiB": 96732,
+      "peakKiB": 96732,
+      "binary_bytes": null,
+      "dispatch_spans": 0
+    },
+    {
+      "name": "Hono",
+      "clients": 16,
+      "count": 10000,
+      "rps": 30531.11727045194,
+      "p50_ms": 0.44442899999990004,
+      "p95_ms": 0.8786380000001373,
+      "p99_ms": 1.2421850000000632,
+      "warmKiB": 93924,
+      "finalKiB": 95212,
+      "peakKiB": 96256,
+      "binary_bytes": null,
+      "dispatch_spans": 0
+    },
+    {
+      "name": "PRPL off",
+      "clients": 16,
+      "count": 10000,
+      "rps": 33460.90168256203,
+      "p50_ms": 0.4132799999999861,
+      "p95_ms": 0.7674589999999171,
+      "p99_ms": 1.0609519999998156,
+      "warmKiB": 2556,
+      "finalKiB": 2556,
+      "peakKiB": 2556,
+      "binary_bytes": 145144,
+      "dispatch_spans": 0
+    },
+    {
+      "name": "PRPL stream",
+      "clients": 16,
+      "count": 10000,
+      "rps": 30148.098857569752,
+      "p50_ms": 0.42295800000010786,
+      "p95_ms": 0.8751319999996667,
+      "p99_ms": 1.379453999999896,
+      "warmKiB": 2784,
+      "finalKiB": 2784,
+      "peakKiB": 2784,
+      "binary_bytes": 145144,
+      "dispatch_spans": 11000
+    }
+  ]
+}

@@ -1,14 +1,32 @@
 #!/usr/bin/env bash
 # Shared by packaging and local delivery checks. ROOT is the repository root.
+source "$ROOT/scripts/release_toolchain.sh"
 export SOURCE_DATE_EPOCH=1704067200 TZ=UTC
-export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc 2>/dev/null || echo 4)"
-export ARFLAGS=crD
 
-build_clean_release() {
+build_cargo_target() (
   local tdir="$1"
+  shift
+  check_release_compiler_environment || return 1
+  export PATH="$(release_tool_path)"
+  run_release_compiler ARFLAGS=crD CMAKE_BUILD_PARALLEL_LEVEL="$(nproc 2>/dev/null || echo 4)" \
+  RUSTC="$(type -P rustc)" RUSTC_WRAPPER="" RUSTC_WORKSPACE_WRAPPER="" \
   CARGO_TARGET_DIR="$tdir" \
   RUSTFLAGS="--remap-path-prefix=${HOME}=/home --remap-path-prefix=${ROOT}=/src --remap-path-prefix=${tdir}=/target -C codegen-units=1 -C link-arg=-Wl,--build-id=none" \
   CXXFLAGS="-ffile-prefix-map=${tdir}=/target -ffile-prefix-map=${ROOT}=/src -ffile-prefix-map=${HOME}=/home -frandom-seed=prpl" \
   CFLAGS="-ffile-prefix-map=${tdir}=/target -ffile-prefix-map=${ROOT}=/src -ffile-prefix-map=${HOME}=/home -frandom-seed=prpl" \
-    cargo build --release --locked -q -p prpl-cli
+    cargo build --release --locked -q "$@"
+)
+
+build_native_dependency() {
+  build_cargo_target "$1" -p z3-sys
 }
+
+build_clean_release() (
+  local native host config
+  native="$(python3 -B "$ROOT/scripts/native_dependency.py" verify)" || return 1
+  host="$(rustc -vV | sed -n 's/^host: //p')"
+  config="target.$host.z3"
+  build_cargo_target "$1" -p prpl-cli --config "$config.rustc-link-search=[\"native=$native\"]" \
+    --config "$config.rustc-link-lib=[\"static=z3\",\"stdc++\"]" || return 1
+  python3 -B "$ROOT/scripts/native_dependency.py" verify >/dev/null
+)

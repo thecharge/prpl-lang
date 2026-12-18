@@ -181,13 +181,8 @@ fn require_level(
     diags: &mut Vec<Diagnostic>,
 ) {
     if current < needed {
-        diags.push(Diagnostic::error(
-            "E030",
-            file,
-            line,
-            format!("'{feature}' requires PRPL Level {needed}"),
-            format!("This file runs at Level {current}."),
-            format!("Set level = {needed} in pkg.toml."),
+        diags.push(prpl_diag::checking::language_level(
+            file, line, feature, needed, current,
         ));
     }
 }

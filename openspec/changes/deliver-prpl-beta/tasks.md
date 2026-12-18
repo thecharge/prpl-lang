@@ -8,6 +8,152 @@
 
 ---
 
+## Alpha.5 compiler ownership and executable builtin reference
+
+See the [migration results](review/alpha5-delivery.md#compiler-owned-test-migration).
+
+These tasks supersede instructions to keep the draft implementation.
+Keep the independent language examples and expectations. Retire the draft compiler and saved results.
+
+- [x] LIVE-01 Move all 130 standalone and 37 package cases into maintained compiler tests. Verify every original case remains discoverable.
+- [x] LIVE-02 Replace the Python fuzz oracle with the native compiler. Compare generated programs against the Rust VM.
+- [x] LIVE-03 Move grammar, proof, book, and editor inputs to their owners. Rebuild the editor grammars and verify the site.
+- [x] LIVE-04 Remove the draft tree and its scanner exemptions. Fail verification if a build still needs that tree.
+- [x] LIVE-05 Store case expectations with their source. Reject missing cases, renamed cases, unexpected output, and stale documentation.
+- [x] LIVE-06 Isolate test writes. Disable native cache reads and writes for conformance. Test with a prepopulated cache and inspect it afterwards.
+- [x] LIVE-07 Verify the candidate digest before and after each suite. Reject compiler replacement and verify recovery with the original binary.
+- [x] LIVE-08 Derive builtin coverage from the Rust catalog. Reject missing, duplicate, extra, or skipped examples.
+- [x] LIVE-09 Run each builtin through the checker, VM, native compiler, and optimized native compiler. Compare independently specified effects and outputs.
+- [x] LIVE-10 Exercise each builtin on supported WASM and embedded targets. Check explicit rejection on unsupported targets.
+- [x] LIVE-11 Test invalid arguments, boundary inputs, failure and recovery for every builtin. Test capabilities and resource limits where applicable.
+- [x] LIVE-12 Generate builtin documentation from passing examples. Replay every published example and reject edited signatures, output, or source.
+- [x] LIVE-13 Check builtin signatures, completion and hover in the language server and browser against the same catalog.
+- [x] LIVE-14 Require the full inventory in local delivery, push and release checks. Remove a case to prove delivery fails.
+- [x] LIVE-15 Check mutation results and applicable formal properties for each builtin family. Record proof bounds and unresolved failures.
+- [x] LIVE-16 Replace predictable VM testing directories with private, owned directories. Verify unique paths, failure cleanup and recovery.
+- [x] LIVE-17 Use the selected temporary root in native testing. Reject invalid roots and check recovery with a writable root.
+- [x] LIVE-18 Move formatter, telemetry and scheduler expectations from Python into the language fixtures. Reject altered expectations and replay restored cases.
+- [x] LIVE-19 Remove shared sentinel files from security checks. Verify isolation under a custom temporary root and repeat the suite.
+- [x] LIVE-20 Remove fixed scratch paths from build scripts and examples. Check container tools, generated pages and cleanup on failure.
+- [x] LIVE-21 Reject compiler symlinks before resolving paths. Test the actual runner with a link and recover with the real executable.
+- [x] LIVE-22 Pin the selected compiler digest across delivery checks. Reject mismatches before executing candidate tests.
+- [x] LIVE-23 Compare free calls accepted by each backend with the catalog. Resolve the status of `fill` and `crc32`.
+- [x] LIVE-24 Compare Unicode case conversions across the VM and native code. Cover expanding mappings and mixed scripts.
+- [x] LIVE-25 Reconcile the grammar example using `alloc_bytes(n)` with the runtime counter. Compile the corrected example.
+- [x] LIVE-26 Replay module forms of text, bits and CSV calls on both engines. Generate module examples from passing tests.
+- [x] LIVE-27 Reject invalid builtin arities and parameter types in direct and piped calls. Exercise shadowing, overloads and recovery.
+
+
+## Alpha.5 compiler fuzzing and sanitizer gates
+
+- [x] LIVE-28 Generate bounded, typed expression trees. Replay seeds and check the parsed AST, checker and PIR verifier.
+- [x] LIVE-29 Compare generated programs with independent results on Tier-0, C11 and optimized C11. Reject a changed answer and verify recovery.
+- [x] LIVE-30 Compile candidate C output with ASan and UBSan. Require both instrumentation symbols and reject runtime reports.
+- [x] LIVE-31 Execute both libFuzzer targets. Preserve failing seeds and reject timeouts, crashes and invalid PIR.
+- [x] LIVE-32 Require these suites from the shared push and release hook. Reject missing checks and recover after restoration.
+- [x] LIVE-33 Bind qualification evidence to one clean local revision and compiler digest. Reject stale or incomplete evidence.
+- [x] LIVE-35 Preserve the call line and distinguish division by zero from overflow across native and VM execution.
+- [x] LIVE-36 Parse the signed minimum exactly. Reject out-of-range integer expressions before lowering instead of emitting zero.
+- [x] LIVE-37 Keep deterministic archiver flags inside compiler builds. Test environment isolation before compiling libFuzzer.
+- [x] LIVE-38 Recognize Greek and infinity in generated lessons. Confirm nearby spelling errors still trigger diagnostics.
+- [x] LIVE-39 Supply fixture headers to the differential hook test. Reject each changed channel and accept matching output.
+- [x] LIVE-40 Invoke the documented formatter from the IDE. Check the first edit and an unchanged second request.
+- [x] LIVE-41 Verify compile and link arguments separately. Reject broken objects, preserve the previous executable, and rerun corrected multi-unit builds.
+- [x] LIVE-42 Verify native function dependencies, link order, bounded graph convergence and output through an actual PRPL program.
+- [x] LIVE-43 Reject a lowered typed CSV load on embedded targets. Accept the same record data supplied in memory.
+- [x] LIVE-44 Bound native test execution. Stop and reap looping programs and verify successful recovery.
+- [x] LIVE-45 Verify scalar C11 operations, fault locations, record access, arithmetic and assignment emission under mutation.
+- [x] LIVE-46 Check scalar versus value emission for exits and printed numbers. Compile and execute the public value emitter.
+- [x] LIVE-47 Verify overload selection for primitive, list and record arguments. Exclude optional and defaulted properties from required keys.
+- [x] LIVE-48 Check external calls with integer, float, boolean, text and void results. Evaluate arguments once in source order.
+- [x] LIVE-49 Distinguish functions, mutable parameters and shadowing locals when lowering variable references.
+- [x] LIVE-50 Traverse printed expressions, nested statements and loop conditions before reclaiming native memory. Test escaping and scalar-only loops.
+- [x] LIVE-51 Reclaim temporary nested generator results within the original memory budget. Retain mutations inside yielded expressions.
+- [x] LIVE-52 Check native stage disconnection, recovery and typed CSV defaults through runtime output and generated code.
+- [x] LIVE-53 Check empty and populated native range tables. Reject bad spread fields and accept corrected values.
+- [x] LIVE-54 Test value-mode exits with and without a message. Check status, output and unreachable statements.
+- [x] LIVE-55 Check native specialization against overloads, generators, decorators, wrappers and invalid argument types.
+- [x] LIVE-56 Check index writes, assignment operators, branch conditions and loop bounds before selecting native scalar code.
+- [x] LIVE-57 Exercise the WASM bridge through host tests. Include invocation isolation, virtual files, AST, security reports and test output.
+- [x] LIVE-58 Check bounded proof counts, exclusions, counterexamples and recovery. Verify clock conversion on the browser target.
+- [x] LIVE-59 Specialize single integer prints only. Keep text, multiple values and unsupported branch bodies on the value path.
+- [x] LIVE-60 Keep empty virtual sessions off the host filesystem. Check reads, writes, metadata, package loading and fresh session isolation.
+- [x] LIVE-61 Prevent a zero random state during bounded proofs. Check reproducibility and distinct samples.
+- [x] LIVE-62 Resolve user functions before builtin lowering. Test zero and reduced arity, identical signatures and nested calls in all execution modes.
+- [x] LIVE-63 Execute a specialized integer print. Check observable output and retain fallback for unsupported print shapes.
+- [x] LIVE-64 Evaluate native text comparisons once per operand. Check equality, inequality and observable evaluation order against the VM.
+- [x] LIVE-65 Verify text length counts Unicode characters and list length counts elements in scalar native functions.
+- [x] LIVE-66 Preserve calls to user-defined len on list variables during PIR lowering. Specialize only the real list operation.
+- [x] LIVE-67 Keep fractional values during native negation. Verify checked integer negation and boolean inversion alongside the float case.
+- [x] LIVE-68 Distinguish plain scalar functions from wrappers, overloads, rich statement bodies and deferred assertions during emitter selection.
+- [x] LIVE-69 Run an unconditional value-mode loop with skip and stop. Check ordered output against the VM under both sanitizers.
+- [x] LIVE-70 Check generated C block nesting and temporary memory reclamation for each loop, collection branch and memory region.
+- [x] LIVE-71 Verify that native integer addition traps overflow and float addition retains its fractional part.
+- [x] LIVE-72 Match automatic sequential wave size to the VM. Preserve explicit widths and automatic parallel worker selection.
+- [x] LIVE-73 Distinguish zero divisors from signed overflow in the Cranelift PIR runner. Cover division, remainder and recovery.
+- [x] LIVE-74 Exercise direct PIR calls, conditional returns, range and while loops, short circuits and failing assertions.
+- [x] LIVE-75 Verify hot thresholds, cumulative counts and VM globals before and after compilation.
+- [x] LIVE-76 Print boolean PIR expressions as true and false. Compare their output to the Tier-0 VM.
+- [x] LIVE-77 Preserve escaped text, booleans and null in REPL environment listings. Reject malformed input without changing stored values.
+- [x] LIVE-78 Check runtime diagnostic factories against independent values, error codes, argument order and recovery guidance.
+- [x] LIVE-79 Verify diagnostic names and counts for proofs, embedded rejection, nested types and spelling edits.
+- [x] LIVE-80 Route REPL messages through the diagnostic catalog. Check reset, help, history, file errors and missing compiled functions.
+- [x] LIVE-81 Report the original parser error before wrapping a malformed REPL input. Keep the previous bindings.
+- [x] LIVE-82 Lower explicit and compound array assignments for add, subtract and multiply. Reject mismatched indexes and operands.
+- [x] LIVE-83 Verify affine overflow, SAXPY length errors and recovery. Reject invalid workgroup sizes and missing names in all three emitters.
+- [x] LIVE-84 Check SPIR-V versions, instruction lengths, offsets and function IDs against emitted and malformed modules.
+- [x] LIVE-85 Share kernel validation across PTX, SPIR-V and WGSL. Move unsupported kernel errors into the diagnostic catalog.
+- [x] LIVE-86 Validate the complete core WASM module before auditing imports. Reject malformed sections, bad versions and ambiguous import names.
+- [x] LIVE-87 Build LLVM outputs privately. Preserve neighboring files and the previous artifact on compilation or validation failure.
+- [x] LIVE-88 Isolate SIMD assembly probes. Check static linking flags, target flags and cleanup with pre-existing neighboring files.
+- [x] LIVE-89 Compile the documented file reader with and without filesystem access. Inspect actual imports for both WASI targets and the browser.
+- [x] LIVE-90 Report F004 for reachable division and remainder by zero in both proof adapters. Keep F002 for signed overflow.
+- [x] LIVE-91 Include arithmetic faults in exported SMT-LIB. Check reachable faults, short circuits and safe recovery against the internal solver.
+- [x] LIVE-92 Resolve external solvers through the trusted toolchain. Reject failed solver processes, ambiguous verdicts and project-local impostors.
+- [x] LIVE-93 Escape proof labels in exported SMT comments. Verify multiline names cannot add solver commands.
+- [x] LIVE-94 Reject symbolic merges with unequal list lengths, different record fields or incompatible kinds. Preserve matching branches.
+- [x] LIVE-95 Exercise floating bounds, mixed powers, text equality and symbolic string changes with the real solver.
+- [x] LIVE-96 Verify sparse exponents and the signed power cutoff. Check the greatest valid positive and negative inputs for each exponent.
+- [x] LIVE-97 Compare arithmetic proofs with real cvc5 and Z3 in the shared formal gate.
+- [x] LIVE-98 Match VM range iteration in WASM-Lite after skip, nested stop and shadowed range bounds. Test while and forever branches.
+- [x] LIVE-99 Print boolean values as words in WASM-Lite. Resolve user declarations before the division builtin.
+- [x] LIVE-100 Trap signed minimum remainder by negative one. Test zero divisors, operand order, assertion failures and recovery in V8.
+- [x] LIVE-101 Reject unsupported function kinds, invalid loop jumps and missing variables before emitting executable WASM.
+- [x] LIVE-102 Require the cvc5 test in the formal gate. Reject absent, empty, duplicate or failing adapters and replay all verifier controls.
+- [x] LIVE-103 Check filter predicates identically for direct and piped calls. Keep user overloads and avoid duplicate diagnostics.
+- [x] LIVE-104 Preserve repeated diagnostics when the two checker passes emit different counts on the same line.
+- [x] LIVE-105 Test record destructuring, named and discarded rest bindings, and prohibited unit calls inside nested expressions.
+- [x] LIVE-106 Build power bounds by adding each new bit. Recheck tightness after removing equivalent bitwise alternatives.
+- [x] LIVE-107 Check compact SMT output for literal powers and symbolic powers independently.
+- [x] LIVE-108 Check primary builtin result types and ensure fill checks each argument once.
+- [x] LIVE-109 Check builtin argument positions, numeric lists, conversions and callback diagnostics against the catalog.
+- [x] LIVE-110 Reject scalar values for list parameters and validate every variadic argument, including list spreads.
+- [x] LIVE-111 Check loop control, generator yields, capture writes and allocation warnings at each scope boundary.
+- [x] LIVE-112 Exercise board element types, missing annotations, matrix ranks, array bounds and opaque data operands.
+- [x] LIVE-113 Check invalid memory budgets and valid recovery across integers, floats, units, strings and composite values.
+- [x] LIVE-114 Validate generic function bodies after substitution and verify record length and values properties.
+- [x] LIVE-115 Check applied record patterns, optional defaults and proof-only scope in nested tests and proofs.
+- [x] LIVE-116 Test credential boundaries, decoded literals and taint propagation through indexed reads and writes.
+- [x] LIVE-117 Require explicit permission for external calls and mutations. Test GPU purity and exact parameter limits.
+- [x] LIVE-118 Narrow optional and fallible values only after every relevant error exits the current path.
+- [x] LIVE-119 Keep handled variants local to each branch. Clear them on reassignment and shadowing.
+- [x] LIVE-120 Require computed bounded arguments to use runtime checks. Reject invalid literal arguments before execution.
+- [x] LIVE-121 Refine computed integer fields inside nested records. Preserve rejection of boolean fields and out-of-range literals.
+- [x] LIVE-122 Resolve structural overloads by field count in either order. Reject passing distinct packed records by name.
+- [x] LIVE-123 Verify plain floats, physical units, scalar names and compound types in editor and diagnostic strings.
+- [x] LIVE-124 Infer generic return types from list elements and optional arguments. Reject incompatible assignments.
+- [x] LIVE-125 Share opaque data and unknown type names with the existing scalar catalog.
+- [x] LIVE-126 Build the SIMD benchmark in a fresh Cargo directory. Ignore stale inherited targets and disable native cache access.
+- [x] LIVE-127 Check SIMD compiler identity before and after execution. Verify cleanup on success and failure with a stale build fixture.
+- [x] LIVE-128 Keep lambda return types and generator context separate from enclosing functions. Restore both after each callback.
+- [x] LIVE-129 Reject incomplete and bare returns in filter blocks. Accept complete conditional paths and text elements on both engines.
+- [x] LIVE-130 Require both conditional branches to return a predicate. Accept bare returns in ordinary void functions.
+- [x] LIVE-131 Reject truncated and oversized binary checkpoints independently. Replay the original C11 checkpoint after corruption.
+- [x] LIVE-132 Reject altered state_json when the verified region remains unchanged. Test each field independently and recover.
+- [x] LIVE-133 Require authenticated JSON execution when a checkpoint key is configured. Reject missing or malformed digests and stale epochs.
+- [x] LIVE-134 Run checkpoint integrity and recovery tests against the pinned delivery compiler. Require its receipt before qualification.
+- [x] LIVE-34 Keep formatter help and unknown switches read-only. Verify an explicit format still works afterward.
+
 ## Phase 1 — P0 Language Soundness, Refinements, Units, Visibility & Stdlib Parity (19 tasks)
 
 - [ ] 1.1 **Reject invalid mutable reassignments & compound updates in `prpl-check`** (*Gap 23*; `B02a`, `B02c`)
@@ -575,3 +721,1476 @@ The Rust gate then caught 356 mutations, missed two and could not build 78. Its 
 **Account type and IDE verification, 14 December.** The full local pre-push hook passed on clean commit `3a4d22a`. All 398 workspace tests, 195 alpha.3 compatibility checks, 167 conformance cases, 127 native/VM comparisons and 16 security regressions passed. The native LSP and browser verified the custom email errors on the edited field and their removal after a correction. All ten Chrome end-to-end checks passed. Browser mutation testing scored 90.34%. Rust tests caught all 358 buildable mutations, including both earlier misses. Another 78 mutations could not build. None timed out.
 
 Both two-worker HTTP runs lasted 30 seconds. They averaged 5,707,372 and 5,669,827 verified replies/s with peak cgroup memory of 995,328 and 974,848 bytes. Gitleaks scanned 93 commits across local refs and found no leaks. The hook log is `target/delivery/alpha4-types-3a4d22a.log`. Mutation receipts are in `target/delivery/run.7clCKQV5-rust/mutants.out/`. This qualifies the local source for alpha.4 review. Publication remains pending.
+
+## Alpha.5 task register for review
+
+### Delivery defects from the December 15 review
+
+- [x] GD-01 Make the Level 2 checker use the four numeric limits in S-CMP-2. Test each boundary and its successor.
+- [x] GD-02 Generate printed Level 2 limits from the package defaults. Compare CLI JSON and generated Markdown against S-CMP-2.
+- [x] GD-03 Parse the formatter depth before the source path. Test both argument orders and the directory boundary.
+- [x] GD-04 Preserve union key spacing inside generic type arguments. Format the Account example twice and check its parsed source.
+- [x] GD-05 Format every shipped PRPL example. Check the complete directory with the delivery candidate and run its example suite.
+- [x] GD-06 List config and diag in help and four shell completions. Execute both commands in candidate regression tests.
+- [x] GD-07 Generate the installed manual and CLI manual from one command catalog. Compare both outputs byte for byte.
+- [x] GD-08 Generate the syntax reference from executed examples. Remove one required example and require generation to fail.
+- [x] GD-09 Generate the LLM command reference from the CLI catalog. Replay published command examples in a temporary project.
+- [x] GD-10 Run each command example in distributed PRPL programming skills. Report the exact skill and command on failure.
+  The generated programming skill passed all three starter commands through `scripts/verify_quickstart.py`.
+  The candidate CLI hook rejected stale commands, missing skills, and incorrect output. Restoration and site comparison passed.
+- [x] GD-11 Verify every documented autocomplete example through native LSP and Monaco. Check its receiver, edit, and recovery.
+  The typed CSV protocol and Chromium tests passed field changes, text methods, aliases, hover types, and recovery.
+  The builtin editor test verified 49 signatures in the native server and browser.
+- [x] GD-12 Compare documented AST binding names, types where promised, and spans against the CLI and WASM after each edit.
+  `web/csv_ast_test.mjs` compared eight CLI and WASM snapshots. All 13 binding ranges matched independent UTF-8 byte offsets.
+  Monaco restored the original bindings after undo. The language servers verified inferred types through hover.
+- [x] GD-13 Check published IDE project files against formatted sources. Detect stale examples before packaging the website.
+- [x] GD-14 Enumerate complexity exclusions. Require supplier identity, exact scope, justification, and a tested replacement check for external packages.
+- [x] GD-15 Reconcile implementation file length policy with the coding guide. Test a boundary and a one-line increase.
+- [x] GD-16 Replay every documented CLI option against its owning command. Check valid arguments, invalid values, and exit status.
+  `cargo test --locked -p prpl-cli --test cli_options` compared every catalog option with the executed command inventory.
+  Invalid channels no longer produce stable versions. Invalid levels, telemetry modes, version bumps, and test tiers return status three.
+  The tests verified recovery, built temporary artifacts, and generated the CLI guide. The 14 candidate CLI tests also passed.
+- [x] GD-17 Preserve explicit package limits equal to Level 2 defaults. Test each override at Levels 1 and 3.
+
+Existing tasks A5-50 and A5-51 cover plain English across published text.
+The full scan reports zero complexity and file size findings. OWN-09 covers final candidate assurance.
+
+#### File length findings
+
+Each task requires a passing full file length check for its files and the named behavior check.
+The [source inventory](review/complexity.md#files-over-1000-lines) records paths and line counts.
+Vendor changes require the documented supplier, digest, justification, and replacement tests for any exception.
+
+- [x] SIZE-01 Split `std_regex_fs.c` by runtime module. Replay native regex and file conformance cases.
+- [x] SIZE-02 Split `std_system.c` by system interface. Replay native environment and process conformance cases.
+- [x] SIZE-03 Split the C11 value statement emitter. Compare native and VM control-flow outputs and faults.
+- [x] SIZE-04 Split the C11 unboxed emitter. Verify scalar output and overflow faults with optimization enabled and disabled.
+- [x] SIZE-05 Resolve the libyaml `api.c` finding. Verify native YAML round trips and malformed input handling.
+- [x] SIZE-06 Resolve the libyaml `parser.c` finding. Compare valid nested documents and rejected syntax on both engines.
+- [x] SIZE-07 Resolve the libyaml `scanner.c` finding. Test quoted scalars and invalid tokens on both engines.
+- [x] SIZE-08 Resolve the libyaml `yaml.h` finding. Compile the native consumer and execute the YAML codec tests.
+- [x] SIZE-09 Move the spelling corpus into dictionary data. Verify all entries and corrections against the current corpus.
+- [x] SIZE-10 Separate VM standard-library dispatch by module. Replay each affected module's frozen cases.
+- [x] SIZE-11 Separate site rendering from assembly in `scripts/build_pages.py`. Require zero drift and zero broken links.
+- [x] SIZE-12 Separate the benchmark charts by workload. Replay the interactive benchmark tests in Chromium.
+- [x] SIZE-13 Separate editor project loading and command execution in `web/app.js`. Replay opening, editing, running, and undoing.
+
+The [December 15 delivery review](review/alpha5-delivery.md) records each local fix, its verification, and the remaining release blockers.
+
+Alpha.4 shipped at `936021d`. Its release log is `target/delivery/publish-alpha4-936021d.log`.
+
+Implementation was approved on December 15. Check each task after its recorded acceptance test passes.
+Each ID owns one result. Preserve the failing fixture, the passing result, and the candidate revision.
+A passing baseline case needs a permanent guard. A failing case needs a fix and a passing replay.
+Use existing coverage and mutation floors. Run timed comparisons on this machine.
+
+### Typed CSV, completions, and the AST
+
+Start from `examples/typed_files/main.prpl`. Use the same on-disk fixture and browser virtual files. The expected field set comes from the declared schema.
+
+- [x] A5-01 **Capture the alpha.4 editor baseline.**
+  - Owner: `web/test_typed_files.mjs`.
+  - Verify: Record the shipped CLI and WASM digests. Save actual versus expected completion, hover, AST and diagnostic results for the shared fixture.
+
+  - Alpha.4 CLI SHA-256 `b9edb8777c7a13fc00f86d13b5e77ca175ad1214fc0fbcdb32fd609e004d10db`.
+  - Alpha.4 browser WASM SHA-256 `8f62f555f2c3723e539c7157138d168f2303bb3e4da35d43e1083d9acbc0f9a5`.
+  - The native and WASM protocol servers both returned the three declared fields and three built-in record properties.
+  - Both offered `upper` on all three bindings. Only the text field should offer it.
+  - Neither showed the three expected binding types. Native hover on `count` returned unrelated knowledge-base text.
+  - Renaming the schema field changed the completion list. Accessing a missing field produced E005.
+  - Both AST commands omitted destructured names and spans. Renaming a binding did not change the displayed metadata.
+
+- [x] A5-02 **Create the typed CSV fixture.**
+  - Owner: `examples/typed_files`.
+  - Verify: Use columns `station,count,online` and row `North,42,true`. Check `Reading[]` accepts that row and rejects `count=bad` at `[0].count`.
+
+- [x] A5-03 **Preserve the indexed row type.**
+  - Owner: `prpl-check`.
+  - Verify: After parsing and validating the CSV, `rows[0]` has type `Reading`. Accept `.station` and reject `.unknown` on that expression.
+
+- [x] A5-04 **Infer destructured field types.**
+  - Owner: `prpl-check`.
+  - Verify: Destructure the row. Assign the bindings to `text`, `int`, and `bool` respectively. Swapping the text and integer bindings must fail.
+
+- [x] A5-05 **Complete fields at the receiver.**
+  - Owner: `prpl-lsp/src/complete.rs`.
+  - Verify: At `row.`, return `station`, `count`, and `online` exactly once among field items. Exclude an unrelated record’s fields.
+
+- [x] A5-06 **Show inferred types on hover.**
+  - Owner: `prpl-lsp/src/features.rs`.
+  - Verify: Request hover on all three destructured bindings at their uses. Require the three expected types and the range of each binding.
+
+- [x] A5-07 **Complete methods on destructured values.**
+  - Owner: `prpl-lsp/src/complete.rs`.
+  - Verify: Offer the supported text method `upper` on `station`. Exclude it from `count` and `online`. Test actual completion responses.
+
+- [x] A5-08 **Invalidate stale fields after an edit.**
+  - Owner: `prpl-lsp/src/server.rs`.
+  - Verify: Rename `station` to `city` in the schema. Before saving, require `city` in completion and an error on the stale access. Correct the access and require the error to clear.
+
+- [x] A5-09 **Keep the declared type on a renamed binding.**
+  - Owner: `prpl-check`.
+  - Verify: Destructure `station` as `label`. Require `label` to have type `text`. Reject the old local name unless it has its own declaration.
+
+- [x] A5-10 **Refresh the AST for the current edit.**
+  - Owner: `web/app.js`.
+  - Verify: With the AST panel open, rename a destructured binding. Require the new name and source span in the displayed tree. Undo and require the original tree.
+
+- [x] A5-11 **Replay the typed CSV journey over native LSP.**
+  - Owner: `crates/prpl-lsp/tests/lsp_jsonrpc.rs`.
+  - Verify: Drive initialize, open, edits, completion, hover, diagnostics, and close through the packaged server. Compare results with the shared fixture.
+
+- [x] A5-12 **Replay the journey in VS Code.**
+  - Owner: `editors/vscode-prpl`.
+  - Verify: Open the fixture using the installed extension in an extension host. Invoke actual completion and hover providers. Assert the edit, diagnostic, and recovery sequence.
+
+- [x] A5-13 **Replay the journey in the WASM IDE.**
+  - Owner: `web/test_typed_files.mjs`.
+  - Verify: Open the published lesson in fresh Chromium. Type the completion trigger in Monaco. Check visible suggestions, hover, AST, error, and recovery before Run.
+
+- [x] A5-14 **Replay the journey in the container IDE.**
+  - Owner: `ide`.
+  - Verify: Open the fixture through the served container UI. Require the visible field suggestion, binding type, current AST, and cleared error after correction.
+
+#### Local verification on December 15
+
+The working tree starts from `936021d`. These checks cover the local development build.
+The staged binary diff against HEAD, excluding this register, has SHA-256 `1226369b8ae236d2c0b7207e92808000baefb5ec136e08d62ce031755fe00e25`.
+The pre-commit hook passed. The staged secret scan found no leaks.
+The grammar and traceability checks passed. All six subsystems had unit, integration, and end-to-end tests.
+The development CLI passed all 16 security regressions.
+
+- A5-02 passed on native C11 and both VM memory backends. The negative test checks the error type and field path.
+- A5-03, A5-04, and A5-09 passed in `cargo test -p prpl-check --test typed_csv`.
+- A5-05 through A5-08 passed in `web/test_csv_protocol.mjs` with the native executable and browser WASM.
+- A5-10 and A5-13 passed in Chromium with the bundled lesson. The test pasted an alias and undid that edit.
+- The first browser run exposed missing CSV files. The generator now requires both tracked inputs.
+- A5-11 lacked a packaged server replay on December 15. VS Code and the hardened container passed their typed CSV journeys.
+- The checker rejected its own suggested record properties and reported each missing field twice.
+- Both protocol servers now accept `keys`, `values`, and `len`. Each missing field produces one diagnostic per access.
+- The checker regression also covers two different missing fields and a repeated access on one line.
+
+#### Starter project verification on December 16
+
+The quickstart replay regenerated the README, first-project guide, and developer reference from two passing documentation tests.
+The generated starter exposed incorrect declaration kinds in the native language server and two editors.
+The [protocol test](../../../crates/prpl-lsp/tests/lsp_jsonrpc.rs) checks function, record, and enum kinds for outlines and completion.
+The [browser test](../../../web/starter_editor_test.mjs) selects the generated greeting and compares the resulting source.
+The [desktop test](../../../editors/vscode-prpl/tests/extension-host.cjs) requests the same function in the installed extension.
+The [binary test](../../../crates/prpl-cli/tests/delivery_e2e.rs) checks byte equality after adding test and proof blocks.
+All four checks passed locally. The package under review still declares alpha.4.
+The two independently built CLI binaries had identical bytes.
+A5-11 passed with the installed Linux archive. The native server and WASM passed every shared CSV protocol assertion.
+The receipt is `target/delivery/alpha5-starter-packaged-protocol.log`.
+The installer also replayed the published starter commands and completed the generated function in Chromium.
+The alpha.5 installer replay now passes on a clean revision. See A5-43.
+See the [delivery review](review/alpha5-delivery.md) for scope and outstanding gates.
+
+### Spelling across source, documentation, and editors
+
+Use `crates/prpl-spell`, OpenSpec 3.11–3.12, and `review/spelling.csv`. Compare exact codes and source ranges.
+
+- [x] A5-15 **Inventory the spelling guarantees.**
+  - Owner: `prpl-spell`.
+  - Verify: Map each documented scope, configuration key, suppression, and fix to a named fixture. Record alpha.4 results and distinguish missing coverage from confirmed failures.
+
+- [x] A5-16 **Test spelling by source region.**
+  - Owner: `prpl-spell`.
+  - Verify: Place `performace` in a comment, doc comment, and identifier. Toggle each region separately. Assert only its corresponding diagnostics disappear and return.
+
+- [x] A5-17 **Test spelling in Markdown.**
+  - Owner: `prpl-spell`.
+  - Verify: Flag `performace` in guide prose at its exact range. Correct it to `performance` and require zero findings for that fixture.
+
+- [x] A5-18 **Share package spelling configuration.**
+  - Owner: `prpl-spell`.
+  - Verify: Load the same package rules for CLI and LSP. Test enablement, allowed and forbidden words, exclusions, and inline suppression against identical expected spans.
+
+- [x] A5-19 **Reload edited project dictionaries.**
+  - Owner: `prpl-lsp`.
+  - Verify: Add a fixture term to the project dictionary while its document is open. Require its warning to clear. Remove the entry and require the warning to return.
+
+- [x] A5-20 **Fail spelling checks for missing inputs.**
+  - Owner: `prpl-cli`.
+  - Verify: Run `prpl spell --check` on a missing file and on a missing directory. Both must fail and name the path. Create each input and retry successfully.
+
+- [x] A5-21 **Protect spelling fixes from name collisions.**
+  - Owner: `prpl-spell`.
+  - Verify: Attempt a fix that would shadow an existing binding. Require unchanged source and an actionable diagnostic. A collision-free correction must update its references.
+
+- [x] A5-22 **Calibrate the project word list.**
+  - Owner: `prpl-spell`.
+  - Verify: Accept reviewed technical terms such as `KiB` and `GiB`. Keep `performace` detectable. Check the shipped examples and docs with the resulting dictionary.
+
+The [spelling inventory](review/spelling-baseline.csv) records 21 cases against the pinned alpha.4 Linux archive.
+The updated compiler passed all 21 cases. Eight cases failed on alpha.4.
+Native and WASM editors matched the CLI ranges after an emoji.
+The browser updated the existing warning after adding and removing a dictionary entry.
+The documentation and example scans found zero spelling warnings.
+A5-21 passed the Rust binding tests and three CLI workspace tests in `tests/hooks/test_spelling_workspace.py`.
+Partial renames, sibling collisions, and read-only files preserved every source. Complete edits ran twice with unchanged output.
+
+- [x] A5-23 **Verify spelling in VS Code.**
+  - Owner: `editors/vscode-prpl`.
+  - Verify: Open the typo fixture. Require a visible W010 and the expected correction. Apply it through the editor and require the warning to clear.
+
+- [x] A5-24 **Verify spelling in the WASM IDE.**
+  - Owner: `web`.
+  - Verify: Type the fixture typo in Monaco. Require matching underline and Problems ranges. Apply the correction and verify both clear without Run.
+
+The VS Code extension and Monaco both selected and corrected the typo after an emoji.
+The protocol regression checks UTF-16 ranges for both the warning and its edit.
+The source-region and Markdown fixtures passed.
+The CLI regression `spelling_check_requires_existing_input` passed for missing files, missing directories, and both recovery cases.
+The dictionary fixture now uses an isolated integration workspace. Checker unit tests embed the adults example at compile time.
+
+### Numeric bounds and reusable types
+
+OpenSpec 1.2–1.3. For each Port test, use 0, 1, 65535, and 65536. Only the two endpoints pass. Use runtime inputs for runtime checks. Preserve checked-cast errors.
+
+- [x] A5-25 **Fix exact native integer comparison.**
+  - Owner: `prpl-backend-c11`.
+  - Verify: Replay `more/int-bound` on native and VM. Both accept 9007199254740992 and raise F005 for the computed next integer. Include the mirrored negative boundary.
+
+- [x] A5-26 **Guard the direct binding path.**
+  - Owner: `prpl-check`.
+  - Verify: Apply the Port corpus to a directly bounded binding.
+
+Both engines accepted the two Port endpoints and rejected both adjacent values with F005 on line two.
+The signed precision regression exercised four exact endpoints and twelve computed inputs per engine.
+The original out-of-range literal now fails earlier with E005 in both engines.
+The computed equivalent fails with F005 in both engines.
+Z3 proved the odd positive endpoint and returned the exact negative counterexample.
+
+- [x] A5-27 **Guard the aliased binding path.**
+  - Owner: `prpl-check`.
+  - Verify: Repeat the corpus through a second alias of `Port`.
+
+The VM and native compiler accepted 1 and 65535 through `TcpPort`.
+Both reported F005 on the binding line for 0 and 65536, with the declared message.
+The [December 16 review](review/alpha5-delivery.md) records the candidate and regression tests.
+
+- [x] A5-28 **Guard the reassignment path.**
+  - Owner: `prpl-check`.
+  - Verify: Update a mutable Port with each corpus value. Cover both assignment and a compound update crossing the upper bound.
+
+- [x] A5-29 **Guard the function argument path.**
+  - Owner: `prpl-check`.
+  - Verify: Pass each corpus value to a function accepting Port. Verify its body only receives accepted values.
+
+- [x] A5-30 **Guard the function return path.**
+  - Owner: `prpl-check`.
+  - Verify: Return each corpus value from a function promising Port. Check the rejected return at its source.
+
+The native and VM regressions cover mutable storage, named parameters, and ordinary integer returns.
+Both engines reject invalid arguments before the function prints.
+The tests also cover function values, shadowing, and the exact fault locations.
+See the [local range review](review/alpha5-delivery.md#range-checks-and-spelling-data).
+
+- [x] A5-31 **Guard the record field path.**
+  - Owner: `prpl-check`.
+  - Verify: Place each value into a nested Port field. Identify the rejected field and accept both endpoints.
+
+- [x] A5-32 **Guard the cross-package import path.**
+  - Owner: `prpl-pkg`.
+  - Verify: Import the Port alias from the schema package. Verify the consumer observes the same four outcomes.
+
+  Record spreads check the surviving value, including fields reached through recursive records.
+  See the [spread regression results](review/alpha5-delivery.md#december-16-record-spread-follow-up).
+
+  See the [package and nested-field regression evidence](review/alpha5-delivery.md#december-16-port-fixes).
+
+- [x] A5-33 **Guard the external data cast path.**
+  - Owner: `prpl-vm / native parity fixture`.
+  - Verify: Cast each JSON value into a record containing Port. Compare accepted values and rejected paths across engines.
+
+- [x] A5-34 **Prove the signed range predicate.**
+  - Owner: `formal`.
+  - Verify: Connect the proof harness to the actual native integer check. Prove inclusive bounds for signed 64-bit inputs. Require a counterexample after changing an endpoint comparison.
+
+CBMC proved the native predicate for all signed values and optional bounds.
+Changing either inclusive endpoint produced a counterexample.
+
+### Incremental native compilation and workspaces
+
+OpenSpec 3.7 and 5.8. Use a three-package fixture with a changed dependency and an unaffected sibling.
+
+- [x] A5-35 **Resolve the workspace lockfile from a member.**
+  - Owner: `prpl-pkg`.
+  - Verify: Run the frozen offline build from the root and member. Require identical resolution. Remove the root lock and require an actionable failure.
+  - Evidence: [The CLI regression](../../../tests/hooks/test_candidate_cli.py) runs the payments workspace from three directories.
+    Native builds, native runs, and VM runs produced the expected total. Both stale and missing locks failed.
+
+- [x] A5-36 **Cache native compilation units.**
+  - Owner: `prpl-backend-c11/src/cas_cache.rs`.
+  - Verify: Compile the fixture twice. Record compiled unit IDs on each run. The unchanged second build must reuse every eligible object.
+
+- [x] A5-37 **Invalidate changed dependencies.**
+  - Owner: `prpl-backend-c11`.
+  - Verify: Edit a dependency’s exported value. Check the new executable output and exact set of affected units. The unrelated sibling must remain a cache hit.
+
+- [x] A5-38 **Separate incompatible cache entries.**
+  - Owner: `prpl-backend-c11`.
+  - Verify: Change the target, compiler identity, optimization, or tree-shaking setting individually. Require a different key whenever the change affects generated code.
+
+- [x] A5-39 **Recover from a corrupted object.**
+  - Owner: `prpl-backend-c11`.
+  - Verify: Damage one cached object. Require clean recompilation of that unit and executable bytes matching a clean build.
+
+- [x] A5-40 **Verify optimized build parity.**
+  - Owner: `scripts/verify_delivery.sh`.
+  - Verify: Run all four optimization and tree-shaking combinations. Compare clean versus incremental bytes, stdout, exit status, and a known runtime fault within each combination.
+
+The [workspace regression](../../../scripts/verify_native_units.py) built six native objects and reused all six from the member directory.
+Changing the risk function rebuilt only its object. Damaging the ledger object rebuilt only that object.
+The repaired executable matched a fresh build byte for byte.
+GCC and Zig used separate keys. The AArch64 output contained no host objects.
+All four optimization settings preserved clean output, executable bytes, and the division fault.
+
+- [x] A5-41 **Measure one-edit native rebuild time.**
+  - Owner: `benchmarks`.
+  - Verify: On this machine, record cold and edited builds for alpha.4 and the candidate. Keep every sample. Require a median at most 150 ms for the specified edit.
+
+The [ten paired rounds](review/native-builds.csv) used the pinned alpha.4 Linux archive and a local optimized CLI.
+All compiled results matched an independent calculation. The candidate reduced median cold time by 5.90%.
+The median edit took 83.52 ms, down 79.02%. Final archive measurements remain part of A5-72.
+
+### Executable docs, plain English, and website components
+
+Use `docs/readme_doc_test.prpl`, `docs/books_doc_test.prpl`, `scripts/build_pages.py` and `web/test_portal.mjs`. Follow the existing documentation visual guide.
+
+- [x] A5-42 **Generate the local first-project instructions.**
+  - Owner: `README generator`.
+  - Verify: Create a project in an empty directory. Generate commands and output from its own source and test. A repository-only example path must fail this check.
+
+- [x] A5-43 **Replay the release installer quickstart.**
+  - Owner: `packaging`.
+  - Verify: Install the archive into an empty prefix. With no checkout present, follow the rendered guide literally. Require the documented greeting and passing starter test.
+
+- [x] A5-44 **Expose the first project on the homepage.**
+  - Owner: `scripts/build_pages.py`.
+  - Verify: Follow the local quickstart link from the homepage in a fresh browser. Require the intended section, command, and expected output on screen.
+
+- [x] A5-45 **Generate the typed CSV lesson from execution.**
+  - Owner: `documentation generator`.
+  - Verify: Use the shared CSV fixture to generate the example, accepted output, and invalid-field message. Changing the fixture must produce a documentation diff.
+
+- [x] A5-46 **Generate a spelling guide from fixtures.**
+  - Owner: `documentation generator`.
+  - Verify: Render configuration, an actual W010, a correction, and its clean result from the spelling fixtures. Fail on stale snippets or messages.
+
+- [x] A5-47 **Generate the incremental workspace guide.**
+  - Owner: `documentation generator`.
+  - Verify: Generate the root and member commands from the three-package fixture. Show a changed unit and an unaffected cache hit from an actual build.
+
+- [x] A5-48 **Run every language-book IDE link.**
+  - Owner: `web/e2e_playwright.mjs`.
+  - Verify: Open each of the eleven chapter links in a clean browser context. Verify the expected project, fixtures, and output for every chapter.
+  - Local evidence: `web/book_journeys.mjs` passed all eleven chapters through both the portal and IDE book buttons.
+
+- [x] A5-49 **Fail documentation generation on missing tests.**
+  - Owner: `prpl-test`.
+  - Verify: Remove the required lesson test in a disposable copy. The generator must fail and identify it. Restoring it must reproduce the checked-in page.
+  - Local evidence: `tests/hooks/test_language_book.py` removed each required target. Restoring all fifteen reproduced every page.
+
+- [x] A5-50 **Check sentence length throughout published text.**
+  - Owner: `scripts/check_docs_standards.py`.
+  - Verify: Enumerate all published docs and first-party website and IDE prose. Include lists, cells, captions, and revealed help. A 20-word sentence passes. A 21-word sentence fails with its location.
+
+The checker reads 48 Markdown files, 50 pages, IDE help, and text from 17 first-party scripts.
+The boundary tests cover captions, hidden help, table cells, and interpolated browser messages.
+
+- [x] A5-51 **Rewrite unclear public instructions.**
+  - Owner: `docs and site copy`.
+  - Verify: Track findings by page and instruction. Fix undefined terms, unsupported claims, and missing prerequisites. Require a reviewed page inventory and zero outstanding findings.
+  - Evidence: `tooling/standards/reviewed_pages.csv` tracks 51 pages and their instruction reviews. No open rows remain.
+  - The staged and delivery checks reject changed or missing pages. The 49 Markdown documents passed Vale.
+
+- [x] A5-52 **Build one reusable runnable-lesson component.**
+  - Owner: `scripts/pages_assets`.
+  - Verify: Use the same component in the quickstart and CSV lesson. Require independent input, Run, output, and Reset state for two instances.
+
+- [x] A5-53 **Expose editable validation feedback in the lesson.**
+  - Owner: `scripts/pages_assets`.
+  - Verify: Edit the CSV count to invalid text. Show its field error. Restore 42 and clear the error. Reset must restore the original fixture.
+
+- [x] A5-54 **Verify component keyboard operation.**
+  - Owner: `web/test_portal.mjs`.
+  - Verify: Use only the keyboard to edit, run, and reset. Require visible focus, reachable output, and a working return path.
+
+- [x] A5-55 **Verify component layout and visual states.**
+  - Owner: `web/test_portal.mjs`.
+  - Verify: Capture ready, error, and recovery states at 320, 390, and 1440 pixels. Check overflow, shared guide styles, and reduced motion.
+
+- [x] A5-56 **Verify the deployed lesson security policy.**
+  - Owner: `web/test_portal.mjs`.
+  - Verify: Serve the built site with its shipping CSP. Run both lessons. Require working controls and zero CSP violations without adding unsafe script permissions.
+
+The first-project check passed in an empty directory. The regenerated README passed both E2E documentation tests.
+The homepage test followed the rendered quickstart link and found the starter command and greeting.
+Chromium checked 45 pages at both zoom settings and three widths. It reported zero layout failures.
+The rendered installer and starter commands passed with the published alpha.4 Linux archive in a temporary home.
+The clean alpha.5 archive from `29ecc6c` passed the rendered installer, starter, native LSP, and browser autocomplete test.
+
+### Release gates, performance, and cleanup
+
+Use the existing local hooks and release script. All release and reproducibility checks remain mandatory. Use disposable remotes for release failure tests.
+
+- [x] A5-57 **Pin alpha.4 as the compatibility baseline.**
+  - Owner: `scripts/verify_compatibility.py`.
+  - Verify: Verify the public alpha.4 tag, commit, and archive digest. Reject a substituted archive before starting the candidate comparison.
+
+The remote tag resolves to `936021d320ad6146f388cb69b84dc68e8767cc4c`.
+The verified Linux archive starts with SHA-256 `420e9596`. The substituted archive test stopped before extraction.
+
+- [x] A5-58 **Gate the editor and docs journeys.**
+  - Owner: `scripts/verify_delivery.sh`.
+  - Verify: Require a passing result per named CLI, native LSP, desktop, browser, container, and docs journey. A failed or missing result must stop delivery.
+
+- [x] A5-59 **Gate the checker’s normal regression tests.**
+  - Owner: `crates/prpl-check/tests`.
+  - Verify: Run named unit and integration cases for row indexing, destructuring, and aliases. Assert the exact inferred types and error spans. Fail on zero selected tests.
+
+- [x] A5-60 **Enforce the existing coverage floors.**
+  - Owner: `scripts/verify_core_coverage.sh`.
+  - Verify: Require each core crate to reach 85 percent line coverage and 80 percent branch coverage. Reject a missing crate or counter report.
+
+The local coverage receipt is `target/delivery/coverage.ni93h1ur.json`.
+Line and branch coverage reached 92.64% and 83.93% for syntax.
+The checker reached 94.01% and 84.62%. PIR reached 95.44% and 83.23%.
+All 167 conformance cases and 127 VM/C11 comparisons passed.
+The hook tests rejected every missing crate and counter, either threshold violation, and an empty branch count.
+Four named checker tests passed separately. Selecting a missing test stopped nextest with exit code 4.
+Six typed CSV tests passed, including repeated fields and exact name spans after an emoji.
+Native and WASM editors returned matching UTF-16 ranges for both missing fields.
+
+- [x] A5-61 **Enforce mutation coverage of the reported failures.**
+  - Owner: `mutation tests`.
+  - Verify: Seed incorrect row typing, stale completion, dropped W010, and stale browser diagnostics individually. Require each designated regression test to detect its seeded change.
+
+All four reviewed mutants failed their named checks. Restoring each implementation recovered the passing checker and browser journeys.
+The indexed-row test now checks the inferred record directly. Another checker previously masked the lost type.
+
+- [x] A5-62 **Gate the range proof on the candidate.**
+  - Owner: `scripts/verify_deep.sh`.
+  - Verify: Run the range proof against candidate source. Missing proof output, a counterexample, or an unknown solver result must stop release.
+
+The runtime gate runs the candidate proof during pre-push and deep release verification.
+The gate test rejected missing results, unknown results, failed properties and solver errors.
+
+- [ ] A5-63 **Record release time and disk usage by stage.**
+  - Owner: `release.sh`.
+  - Verify: Write elapsed time and build-directory bytes for each stage, including failure. Compare the candidate with a measured full run on this machine.
+
+- [x] A5-64 **Bind reusable verification results to their inputs.**
+  - Owner: `release verification`.
+  - Verify: Record source tree, toolchain, policy, gate inputs, and artifact digests. Change each input separately. Every changed or incomplete record must be rejected.
+
+- [x] A5-65 **Remove duplicate eligible release work.**
+  - Owner: `release.sh and pre-push hook`.
+  - Verify: Run hooks normally and reuse only validated results for identical work. Count actual executions. Preserve both independent builds and required repeat benchmarks.
+
+The [site gate tests](../../../tests/hooks/test_site_verification.py) count one build for two consumers.
+They reject source, tool, policy, index, artifact, or receipt changes.
+The delivery run checked 49 documents and 20 IDE projects against the same site.
+The live IDE checked its installed compiler digest before all 25 browser checks.
+Full releases run the workspace test suite in the deep gate. Pages-only releases retain their source gate.
+
+- [x] A5-66 **Isolate temporary directories per release.**
+  - Owner: `scripts/package_release.sh`.
+  - Verify: Run two preparations with separate temporary roots. Verify each owns its build directories and cannot overwrite the other run’s files.
+
+- [x] A5-67 **Clean up after a successful release.**
+  - Owner: `release.sh`.
+  - Verify: Finish a disposable release. Assert that its temporary paths, containers, images, and volumes are gone. Verify the archives and evidence still exist.
+
+- [x] A5-68 **Clean up after a failed release.**
+  - Owner: `release.sh`.
+  - Verify: Inject failure after packaging. Require a nonzero exit, retained failure evidence, and removal of every temporary resource owned by this run.
+
+- [x] A5-69 **Clean up after an interrupted release.**
+  - Owner: `release.sh`.
+  - Verify: Send SIGTERM during a staged build. Confirm child processes exit and owned resources disappear. Preserve the interruption record.
+
+- [x] A5-70 **Protect shared resources during cleanup.**
+  - Owner: `scripts/clean.sh`.
+  - Verify: Place unrelated files, containers, images, and volumes beside owned resources. Verify their hashes or identities survive every cleanup path.
+
+The three disposable runs in `tests/hooks/test_release_scope.py` returned 0, 17, and 143.
+Each retained its archive and cleanup record. Each removed its temporary directory, container, volume, and image.
+The interruption test checked child exit. Each run checked neighboring file bytes and Docker resource identities.
+
+- [x] A5-71 **Resume publication after a partial release.**
+  - Owner: `release.sh`.
+  - Verify: Interrupt a disposable release after the source push. Retry the same commit, verify all asset digests, and reject any conflicting tag or asset.
+
+- [x] A5-79 Forward the release worker count to Cargo. Isolate parallel build products and reject invalid counts.
+  - Verify two concurrent workers compile separate mutations. Confirm each test links its changed library.
+- [x] A5-80 Avoid repeating identical Rust mutation inputs during one local rehearsal.
+  - Verify identical scopes run once. Changed scopes require fresh testing. Missing evidence must never authorize reuse.
+  - Keep actual push hooks independent and rerun them for every push.
+
+- [x] A5-81 Enforce one 1,800-second deadline from execution through publication and cleanup. Test interruption and blocked downstream actions.
+- [ ] A5-82 Reuse byte-identical verification across stages. Test invalidation for tools, source, settings, policy, artifacts and incomplete results.
+  - Prepare the content-tagged Docker image separately. Reject a changed digest and verify warm lookup under 15 seconds.
+  - Preserve the cached image through cleanup. Test a missing image, altered receipt and recovery.
+  - Prepare read-only vendored Z3 separately. Reject modified bytes and launch two fresh concurrent builds.
+  - Verify identical SHA-256 values. Compare stage two against 826.238 seconds and require at least 40 percent improvement.
+  - Prequalify every Rust mutation for the exact clean commit. Reject missing, altered, incomplete and foreign results.
+  - Verify the authenticated result in seconds before rehearsal. Keep publication disabled.
+
+On `97f07db`, the warm image check took 0.05 seconds.
+Stage two took 121.095 seconds, down 85.34 percent. Both fresh compilers matched byte for byte.
+Rust qualification stopped after 1,497 outcomes. Seven mutations survived, so no receipt was issued.
+New tests cover opaque arguments, malformed checkpoint digests, freestanding calls and local or exported functions.
+The focused replay caught all seven mutations and the related export mutation. Full qualification remains open.
+
+- [x] A5-83 Remove only owned build and container resources. Check neighbors and preserve failure evidence after cancellation.
+- [ ] A5-84 Demonstrate the complete delivery within 30 minutes on this host. Report measured stage times and execution counts.
+  - No reduced test selection, skipped hooks, weaker thresholds or extrapolated acceptance. Publication requires explicit authorization.
+
+- [x] A5-85 Require explicit user permission before creating any linked worktree. Reject publication before pushing without permission.
+  - Verify both publication entry points reject missing permission. Check local main is the only checkout.
+
+- [x] A5-86 Keep incremental Rust compilation private to each mutation worker. Verify reuse and reject cross-worker artifacts.
+- [x] A5-87 Prioritize fast tests before expensive integration tests. Compare test inventories and exercise a late failure.
+- [x] A5-88 Bound nested compilation and test concurrency by available CPUs. Verify parallel overlap and single-CPU behavior.
+- [x] A5-89 Benchmark identical Rust mutations before and after tuning. Compare outcomes, baseline tests and the complete release inventory.
+  - Report wall time, worker build time and test time. Keep partial measurements separate from full qualification.
+
+The first comparison on `105eb51` took 319.71 seconds before tuning and 288.08 seconds afterwards.
+Both runners passed 218 baseline tests. They caught the same 67 mutations and rejected 41 during compilation.
+Worker test time increased from 310.39 to 339.84 seconds. The broad catalog rule delayed a fast permission check.
+Require the permission check before ordinary integration tests. Run expensive catalog generation later and verify that failures still block delivery.
+
+The [worker tests](../../../tests/hooks/test_mutation_scheduling.py) checked private cold and warm builds, CPU limits, ordering and late failure recovery.
+The [pipeline tests](../../../tests/hooks/test_pipeline.py) observed concurrent isolated workers and rejected changed policies.
+The [comparison](../../../scripts/measure_mutations.py) checked all 4,590 inventory entries. It timed 108 checker and CLI mutations.
+On `f2517e7`, the permission check moved from position 212 to 22. All 218 baseline test identities matched.
+The baseline took about 96 seconds instead of 90. No tests were skipped.
+Both runners caught the same 67 mutations. The other 41 failed compilation. None survived or timed out.
+Worker compilation fell from 546.74 to 371.12 seconds. Worker testing fell from 310.39 to 37.37 seconds.
+Elapsed time fell from 319.71 to 201.87 seconds, including the baseline. This saved 36.86 percent.
+Local evidence: `target/delivery/mutation-speed-q5u9yegi/corrected-comparison.json`. This comparison grants no qualification receipt.
+
+- [x] A5-90 Learn detector names from previous mutation logs. Treat them only as scheduling hints.
+- [x] A5-91 Build the predicted Rust test target first. Require a fresh failing test before stopping early.
+- [x] A5-92 Run the ordinary suite when predictions pass, disappear, fail compilation or produce no matching failure.
+- [x] A5-93 Keep the baseline complete. Test missing history, malicious input, late detection and surviving mutations.
+- [x] A5-94 Measure real C11 outliers and compare individual classifications, baseline identities and elapsed times.
+- [x] A5-95 Describe slow mutations by source, build time, test time and detecting test. Keep slow cases in the denominator.
+- [x] A5-96 Compare representative workloads across the compiler, VM, editor, packages and security before full qualification.
+- [x] A5-97 Evaluate isolated native object reuse against cold compilation, tampering, tool changes and sanitizer boundaries.
+- [x] A5-98 Preserve Cargo jobserver pipes for predicted targets. Reject jobserver connection failures in worker tests.
+
+The first mixed benchmark found jobserver warnings in predicted test processes. The launcher closed inherited file descriptors.
+The benchmark stopped before completion. The corrected run kept the completed reference measurement.
+
+The [scheduler tests](../../../tests/hooks/test_mutation_history.py) checked late detection, surviving mutations, invalid hints and fallback.
+The [mixed benchmark](../../../scripts/measure_mutations.py) compared `1545ffd` and `43c1925` across 14 packages.
+Use `--outliers` with the original campaign's `mutants.out` directory. The runner reports slow cases in `outliers.json`.
+Both runs passed the same 521 baseline tests with zero skips. They classified 100 mutations identically.
+Tests caught 90 mutations. Ten failed compilation. No mutation survived or timed out.
+The corrected run confirmed 78 predicted failures without jobserver warnings. Both inventories contained the same 4,590 entries.
+Elapsed time fell from 623.49 to 439.28 seconds. Baseline time rose from 165.08 to 244.20 seconds.
+The 43 original outliers consumed 989.92 worker seconds before tuning and 188.02 afterwards.
+Both baselines checked cache bypass, corruption, compiler replacement, sanitizer separation and recovery.
+Keep generated native code uncached during qualification under the [project standard](../../../.agents/skills/prpl-standards/SKILL.md).
+The scheduler avoids unrelated builds without restoring a previous native executable or verdict.
+Local comparison evidence lives in `target/delivery/mutation-speed-6jfu7vy5/corrected-comparison.json`.
+The benchmark does not qualify the full campaign or establish the release deadline.
+
+The [pipeline tests](../../../tests/hooks/test_pipeline.py) observed overlapping Rust tests in two separate build directories.
+All twelve mutations were caught. The first scope took 2.31 seconds. The identical second scope took 0.13 seconds.
+Deleting the report forced another run. A narrower diff ran its single mutation separately.
+The receipt test rejected a missing mutation gate. Both publication commands refused missing worktree permission.
+The [cleanup tests](../../../tests/hooks/test_release_scope.py) preserved neighboring containers, images, volumes and files after interruption.
+The supervisor reserves cleanup time and limits container commands to the remaining budget.
+The deadline test blocked the next action. The exhausted budget test blocked further container commands.
+The C11 baseline passed all 100 tests. Both runs caught the same change to `validate_app_name`.
+Immediate cancellation reduced its test phase from 45.39 seconds to 5.25 seconds.
+The site gate now checks the domain and seven publication files before sealing its result.
+The Pages dry run verified 356 files, 52 Markdown documents and 20 IDE projects.
+Changes to the environment, tools, source, index, rules or site invalidate the check.
+The local rehearsal compares these inputs before reusing the completed stage.
+These measurements cover the fixtures and one compiler mutation. Full delivery timing and qualification remain open.
+
+- [ ] A5-72 **Qualify the complete alpha.5 candidate.**
+  - Owner: `scripts/verify_release.sh`.
+  - Verify: Run the full local release rehearsal against one clean SHA. Require normal tests, compatibility, formal, security, mutations, browser, and performance gates. Archive their results.
+
+### Compiler integrity for alpha.5
+
+- [x] A5-73 Ignore workspace compiler settings in VS Code. Verify a conflicting setting with the installed extension.
+- [x] A5-74 Reject project-local native drivers. Rebuild the same program with an installed driver and check its output.
+- [x] A5-75 Reject compiler overrides at each release entry point. Check rejection before starting the build.
+- [x] A5-76 Verify the packaged compiler against an independent digest. Reject different bytes and accept the restored member.
+- [x] A5-77 Generate the security reference from all passing compiler integrity cases. Check the generated site for drift.
+The archive test on `29ecc6c` rejected changed WASM, builder, revision, inventory, and compiler identity.
+The original archive passed verification after restoration. Final rehearsal remains open.
+
+- [ ] A5-78 Qualify these controls on the clean alpha.5 release archive. Run the normal release rehearsal before publication.
+
+The [security suite](../../../tests/security/run_stride_suite.py) passed all 20 cases with the locally built release compiler.
+The [extension test](../../../editors/vscode-prpl/tests/extension-host.cjs) completed the LSP and debugger handshakes with a conflicting workspace setting.
+The [archive test](../../../tests/security/test_release_assets.py) rejected replacement bytes with refreshed checksums, provenance, and SBOM.
+The two local compiler builds matched `e1ad49af3200e035e59e78f7147d9e85228e00898b1edd7f8734f45610e7630a`.
+Site regeneration passed drift and link checks. Packaging stopped because `site/ide` differed from the current commit.
+The manifest still identifies alpha.4. Final alpha.5 coverage, mutation, formal, and release results remain open.
+
+### Restore archived ownership checks for alpha.5
+
+Archiving task 25.1 left ownership rules without a mandatory skill or source gate.
+Alpha.5 publication requires a clean ownership audit alongside the existing quality gates.
+
+- [x] OWN-01 Restore ownership guidance in the coding guide and repository skill. Validate the skill metadata.
+- [x] OWN-02 Exercise the real commit hook with a bad index and corrected working file. Stage the correction and retry.
+- [x] OWN-03 Check the compiled signed predicate with CBMC. Require separate counterexamples for both syntax-tree mutations.
+- [x] OWN-04 Route every reported Rust diagnostic through its owner. Compare its code, line, wording, and suggested correction.
+- [x] OWN-05 Check the extracted native runtime and generated C diagnostics against the catalog. Replay VM and C conformance.
+- [x] OWN-06 Verify spelling defaults with missing, partial and explicit package settings. Check the CLI and editor consumers.
+- [x] OWN-07 Verify the packaged browser, extension, Python API and worker resolve their owned messages and settings.
+- [x] OWN-08 Run the full ownership scan from release preflight. Require zero findings without exemptions for earlier releases.
+- [ ] OWN-09 Verify formatting, fresh coverage, mutation scores, and formal results against the same candidate revision.
+
+The local hook fixture rejected the staged literal and accepted its correction.
+The CBMC harness proved the signed predicate and refuted both strict endpoint mutations.
+The workspace suite passed 415 tests after restoring its normal cache settings.
+The initial workspace run used a cache override incompatible with the package hydration fixture.
+The initial ownership audit found 374 locations. The release rehearsal stopped at the ownership gate.
+
+Commit `ab30a96` passed all 422 workspace tests and all 167 frozen conformance cases.
+The VM and C backend completed all 127 comparisons.
+Release preflight reported zero ownership findings and protected the existing alpha.4 tag.
+The hook suite exercised rejected commits and release preflight without an active change directory.
+
+The alpha.4 comparison covered 167 source files, including 76 with diagnostics.
+Output and exit status matched byte-for-byte on 166 files.
+The remaining file retained one original E005 message and removed a duplicate for the same field access.
+Tests also check distinct field occurrences, package spelling defaults, IDE recovery, and a real REPL subprocess.
+
+The browser suite passed all ten journeys. Browser mutation testing scored 90.69 percent.
+All nine mutations of the new browser message catalog were caught.
+CBMC proved signed range membership and rejected both strict endpoint variants.
+Alive2 checked eleven refinements and two negative controls. Quint checked three specifications to eight steps.
+
+Fresh coverage initially failed in the diagnostic and configuration crates.
+Tests now cover missing input, embedded memory profiles, version conflicts, changelog errors, and spelling exclusions.
+Both owners passed their original thresholds after these tests were added.
+
+A further source audit found returned Rust errors outside the catalog.
+The expanded rule covers direct errors, I/O errors, optional values, and error mapping closures.
+It checks argument syntax so data separators do not count as messages.
+The mutation run at `ab30a96` was interrupted after that discovery.
+OWN-09 remains open until the complete Rust mutation gate passes on the corrected sources.
+
+Implementation commit `318812d` moved 250 returned errors from 33 files into the Rust diagnostic catalog.
+The full scan and release preflight reported zero findings across 18 ownership rules.
+Both workspace runs passed 422 tests. The first reported two open output handles.
+The four-thread replay reported none. Both runs included the WASI and browser conformance test.
+All 167 frozen cases passed. The VM and C backend completed all 127 comparisons.
+Gitleaks scanned 104 commits without findings. All 16 security regression cases passed.
+
+The five core crates met the existing 85 percent line and 80 percent branch minimums.
+The diagnostic crate reached 85.49 percent line coverage and 100 percent branch coverage.
+The configuration crate reached 97.86 percent line coverage and 93.33 percent branch coverage.
+The local coverage receipt is `target/delivery/coverage.x6N3Cbnt.json`.
+The isolated Rust mutation campaign covers 1,638 candidates since the published alpha.4 tag.
+Its local report directory is `target/delivery/ownership-rust-318812dc03a1/mutants.out/`.
+
+The deep release gate previously skipped formal checks when verifier files were missing.
+Push and release now call the same formal verification script.
+Tests remove each verifier, restore a failing verifier, then restore a successful verifier.
+The deep gate also requires its hook, runtime, browser target, and integration checks.
+
+### Factory ownership and executable reference
+
+- [x] FAC-01 Generate a starter manifest with the TOML serializer. Round-trip quoted names through `prpl init`.
+- [x] FAC-02 Render changelogs in the release configuration module. Test existing content, a new file, and a repeated write.
+- [x] FAC-03 Share integer radix recognition between the lexer, expression parser, and bound parser. Test each notation and signed overflow.
+- [ ] FAC-04 Derive diagnostic identifiers and reference entries from one catalog. Compare rendered diagnostics against the previous release.
+- [x] FAC-05 Reject duplicated compiler diagnostic identifiers and consumer-owned changelog text in the source ownership check.
+- [x] FAC-06 Measure first-party function complexity in compiler, runtime, editors, tests, and delivery tools. Record each failing function.
+- [x] FAC-07 Refactor each function over the limit. Recheck its consumers, boundary cases, and measured complexity.
+  - Evidence: [source counts](review/complexity.md) and [consumer regressions](review/alpha5-delivery.md#december-16-port-fixes).
+- [x] FAC-08 Generate the design pattern guide using package metadata. Compare actual native and VM results for every example.
+- [x] FAC-09 Publish the exact example and result for binary and hexadecimal bounds from an executable language book test.
+- [x] FAC-10 Generate a STRIDE test index from the security runner. Reject empty categories, missing cases, and documentation drift.
+- [x] FAC-11 Trace syntax, compiler, formatter, and optimization features to specific unit, integration, and end-to-end cases.
+- [x] FAC-12 Link each documented guarantee to its verification command. Identify checked properties and bounds for formal claims.
+- [x] FAC-13 Inventory configuration and environment readers across first-party languages. Test resource ownership and each runtime consumer.
+  - The staged and delivery checks compare source access counts in `tooling/standards/readers.csv`.
+  - Three CLI regressions reproduced startup logging, trace validation, and sandbox isolation failures before the fix.
+  - Both engines passed startup and trace checks. The sandbox ignored both host trace settings.
+  - Eight ownership tests, six service and worker tests, IDE hardening, and 32 package tests passed locally.
+- [x] FAC-14 Build the manuals and browser bundle from the revised compiler. Replay documented examples and compare published content locally.
+  - Regenerated 21 book outputs and four starter outputs in isolation. All compared equal.
+  - Checked 20 IDE projects, 52 Markdown documents, 53 rendered pages, and 356 site assets.
+  - Replayed 49 browser and WASI cases. Chromium executed 39 freestanding binaries. Ten hosted calls failed as required.
+  - The embedded catalog caught unavailable library functions in log parsing. Reusing the runtime whitespace helper restored all seven catalog tests.
+- [ ] FAC-15 Run security, coverage, mutation, and formal verification on the resulting candidate. Keep every failure visible.
+- [x] FAC-16 Generate both README files in one test run using the starter factory, documented cases, and observed output.
+- [x] FAC-17 Reject an empty or failing README suite before writing. Detect drift and verify recovery for both generated files.
+- [x] FAC-18 Replay README commands with the candidate CLI in an empty directory. Compare outputs and source files.
+- [x] FAC-19 Reject literal VM fault codes. Test a literal code and recovery with a catalog code.
+- [x] FAC-20 Reject literal VM validation messages. Test a formatted message and its factory replacement.
+- [x] FAC-21 Reject literal messages inside VM error values. Test qualified constructors and reordered fields.
+- [x] FAC-22 Reject literal messages passed to the C typed-file error helper. Replay typed-file failures on both engines.
+- [x] FAC-23 Restrict local preview files to documented host and port settings. Prevent compiler and Compose overrides.
+  - Verify both launchers reject unrelated settings and preserve explicit overrides. Exercise the check from the compiler integrity suite.
+  - The preview test failed before the fix. Both launchers now preserve file, shell, and command precedence.
+  - The STRIDE suite and all 25 container IDE steps passed. Compose removed the test containers, images, and network.
+
+The mutation run on `318812d` passed its baseline. It was interrupted when the compiler sources changed again.
+
+#### Local verification and outstanding work
+
+FAC-06 records each failing function in [the complexity inventory](review/complexity.md).
+The first scan found 233 violations. The hooks reject staged increases and the release gate rejects every remaining violation.
+The inventory includes vendored libyaml. Its entries remain visible.
+
+FAC-01 through FAC-03 have factory tests and CLI or backend coverage.
+The starter test now calls the same greeting implementation as the generated program.
+Changing that implementation makes its test fail. Restoring it makes the test pass.
+Initialization also checks conflicting files before writing and refuses symlink destinations.
+
+FAC-04 reproduced the published alpha.4 diagnostic catalog byte-for-byte in Markdown and JSON.
+The catalogs matched across 4,643 and 8,208 bytes, respectively.
+The native emitter also uses identifiers from the Rust diagnostic catalog.
+The local CLI matched the verified alpha.4 archive for all 59 individual lookups and both catalog formats.
+`tests/hooks/test_delivery.py` rejected a changed lookup with unchanged catalogs and verified recovery.
+The compatibility gate records a digest for every lookup. Keep FAC-04 open until the final candidate repeats this comparison.
+
+FAC-08 checked all 23 design pattern programs on the VM and native backend.
+The generator also ran their package assertions.
+FAC-09 generated the numeric example from the language book and verified its output.
+FAC-10 ran all 16 threat-model cases and checked the generated index.
+
+FAC-11 now generates a case index after all 167 frozen cases pass.
+The index includes each rule, input, command, exit code, and applicable backend comparison.
+Of 127 comparisons, 116 matched exactly.
+Eight checked fault formatting, two checked scheduler traces, and one checked telemetry.
+The [feature index](../../../docs/dev/feature-tests.md) links four feature groups to twelve passing tests.
+`scripts/verify_feature_cases.py` executes each named case before generating or comparing the page.
+The delivery hook rejected missing tiers, missing features, skipped cases, and incorrect test names in focused tests.
+
+FAC-12 now generates the concurrency reference after Apalache checks all three models at depth eight.
+The SMT suite passed 16 checks, including ten strict proof certificates.
+Alive2 passed eleven positive checks and two negative controls. Eight dual-solver checks passed.
+The [formal reference](../../../docs/dev/formal-checks.md) maps solver inputs, transformation names, and runtime loop limits to commands.
+The stricter verifier passed 16 SMT checks with ten certificates, eleven Alive2 rewrites, two counterexamples, and eight dual-solver queries.
+`tests/hooks/test_proof_results.py` checks missing harnesses, changed bounds, false counterexamples, incomplete rewrites, solver exits, and recovery.
+
+A workspace replay passed 429 tests after the stale generated README was rebuilt.
+The Docker IDE passed 25 browser checks, including typed CSV completions.
+The cluster suite returned a disconnected node once. A direct three-item stage then returned 14.
+The repeated three-node run passed, including checkpoint recovery and a final sum of 140.
+The initial disconnect remains unexplained. Release qualification and Rust mutation testing remain open.
+
+### Alpha.5 editor and reference regressions
+
+- [x] A5-99 Resolve nested fields inside functions from preceding module bindings. Check parameter shadowing and incomplete edits.
+- [x] A5-100 Resolve sibling declarations in native and browser completion and hover. Test changes, recovery, and package isolation.
+- [x] A5-101 Include package siblings in native and browser AST metadata. Preserve active binding offsets and exclude tests.
+- [x] A5-102 Follow sibling calls in both shake reports. Prove an unused sibling gets removed and a referenced sibling stays.
+- [x] A5-103 Link runnable lessons, types, syntax, builtin examples and machine references from the documentation entry point. Test the links.
+- [x] A5-104 Compile a function reading an earlier module record in C11. Compare its output with the VM and check parameter shadowing.
+
+The package field tests cover disk discovery, unsaved edits, diagnostics and recovery.
+The native and WASM protocol tests compare sibling AST bindings and reachability.
+The browser test edits the generated starter and checks the builtin links against the reference.
+The module binding tests run the same record programs through C11 and the VM.
+These checks cover sibling files in one package. They do not establish transitive dependency support.
+Release qualification remains open.
+
+### Alpha.5 local workspace linking
+
+- [x] A5-105 Fix the Payments workspace returning a null settlement in WASM. Compare both shaking modes with the CLI.
+- [x] A5-106 Resolve declared workspace path imports for AST and shake. Check transitive calls and exclude unrelated packages.
+- [x] A5-107 Complete exported members and typed return fields in workspace imports. Check virtual edits, private symbols and isolation.
+
+The Payments browser test opens the documented example and checks net=124737.
+The protocol test compares the native and WASM AST and shake reports.
+The snapshot tests reject private calls, import cycles and import-time statements.
+This resolver handles declared path dependencies among direct workspace members.
+It does not fetch remote dependencies or resolve registry versions.
+
+### Alpha.5 rehearsal reuse
+
+- [x] A5-108 Authenticate the retained distribution only after all eleven checks, seven orchestration stages and cleanup succeed within budget.
+- [x] A5-109 Validate the source, compiler, host tools, environment, policy, reports and asset bytes before reusing a rehearsal.
+- [x] A5-110 Reject changed or incomplete evidence. Preserve publication authorization, preflight, push hooks, provenance and checksum verification.
+
+Five isolated distribution tests cover the authentication and invalidation rules.
+The tests substitute a verifier for the archive contents. A5-72 and A5-84 still require a real release rehearsal.
+
+### Alpha.5 package symbol visibility
+
+- [x] A5-111 Complete unopened sibling declarations and navigate to their exact names. Exclude unrelated packages and tests.
+- [x] A5-112 Suggest destructured bindings. Exclude later declarations and parameters from other functions.
+- [x] A5-113 Compare native and WASM editor replies before and after a sibling buffer changes.
+- [x] A5-114 Test F12 in Monaco. Open the sibling file and move the cursor to its declaration.
+- [x] A5-115 Limit rename edits to open package sources. Preserve comments, quoted text and UTF-16 positions.
+
+The protocol test first failed on an unopened function. The browser test then timed out on F12.
+Both now pass with the rebuilt WASM editor. VS Code checks an unopened definition and an edited sibling type.
+Rename uses identifier tokens in open files. It cannot yet distinguish homonyms in different lexical scopes.
+
+### Alpha.5 coverage build
+
+- [x] A5-116 Reuse verified, read-only vendored Z3 for coverage. Rebuild all Rust instrumentation in empty directories.
+- [x] A5-117 Reject invalid Z3 before Cargo starts. Check its digest again after testing and preserve isolation on failure.
+
+The coverage isolation test rejects an invalid archive before Cargo starts.
+It checks the static link options and cleanup after a failed build.
+The five per-crate coverage thresholds remain unchanged. OWN-09 requires a fresh measurement.
+
+### Alpha.5 mutation time limit
+
+- [x] A5-118 Stop push and release mutation workers within 1,200 seconds. Include inventory, baseline, builds, tests and report checks.
+- [x] A5-119 Bind elapsed time and the limit to signed results. Reject missing, invalid, partial and late evidence.
+- [x] A5-120 Give the single multi-package baseline build the host CPU budget. Keep concurrent workers within their allocated slots.
+- [ ] A5-121 Demonstrate full qualification within 1,200 seconds on this host. Compare inventory and outcomes without dropping tests.
+
+A timeout fails qualification. The separate 1,800-second delivery budget remains unchanged.
+
+[Qualification tests](../../../tests/hooks/test_qualification.py) cover stalled inventory, worker shutdown, private build cleanup and authenticated timing.
+[Scheduling tests](../../../tests/hooks/test_mutation_scheduling.py) build both baseline packages and check the per-worker CPU limits.
+These fixtures do not establish full campaign speed. A5-121 requires the complete release inventory on a clean revision.
+
+### Alpha.5 mutation compilation work
+
+- [x] A5-122 Learn test target names from fresh failures inside this campaign. Never reuse an earlier verdict.
+- [x] A5-123 Build a matching integration target first. Retry the original package on an inconclusive result.
+- [x] A5-124 Compare both drivers on identical changed runtime diagnostics. Match all baseline names, mutation names and classifications.
+- [x] A5-125 Compile predicted targets with Cargo directly. Run fresh nextest checks and retain full fallback.
+
+Run `python3 -B scripts/measure_mutations.py --runtime` from the clean candidate to compare against `7a3c075`.
+The first comparison caught the same 45 changes. Both baselines passed the same 20 tests without skips.
+Elapsed time fell from 29.89 to 28.24 seconds. A discarded metadata experiment took 32.99 seconds.
+The regression switches from an unrelated target to the correct detector. Another regression preserves ten surviving mutations.
+These measurements cover runtime diagnostics only. A5-121 remains open until the entire inventory passes within 1,200 seconds.
+
+- [x] A5-126 Isolate temporary packages from the checkout's ignore rules. Preserve ignore checks inside each package repository.
+- [x] A5-127 Allocate the available test threads to the sole multi-package baseline. Keep per-worker limits for mutations.
+
+At `378b1e1`, test 352 of 653 failed before any mutation ran.
+The checkout ignored the temporary package under `target/`. The CLI correctly refused to publish its ignored file.
+
+At `2fff517`, all 653 baseline tests passed without skips. The campaign stopped at the deadline with exit 124.
+It classified 1,526 of 4,762 mutations. Tests caught 1,292, two survived, and 232 could not compile.
+The remaining 3,236 have no verdict. No qualification receipt was issued. A5-121 remains open.
+Evidence lives in `target/qualification/rust-mutations/2fff517e23eb824f7910b57479ffa9d2b6257e09/campaign-3acklhda/mutants.out`.
+
+- [x] A5-128 Catch missing destructured module bindings. Check storage, shadowing and output on C11 and the VM.
+- [x] A5-129 Catch missing soundness checks for exports. Test opaque and concrete arguments in both visibility modes.
+- [x] A5-130 Replay both surviving mutations by name and require fresh failures.
+- [x] A5-131 Exercise native and cross-target CLI output failures, successful recovery and actual executable output before expensive package tests.
+- [x] A5-132 Check the architecture of cross-target ELF output on this x86-64 host. Reject a host binary bearing a cross-target name.
+
+The focused replay passed 200 baseline tests without skips and caught all six mutations in the selected statements.
+Both original survivors failed their new tests. See `target/delivery/mutation-recovery-sc9p2par/mutants.out`.
+A CLI diagnostic filter also selected unrelated field deletions. The run was interrupted after the requested cases.
+Its CLI-only misses cannot establish package-wide survival. The replacement probe listed the exact lines before execution.
+All four CLI option tests passed. They caught nine native build mutations in 59 seconds, including the dropped target.
+See `target/delivery/cli-build-replay.NABh0SGT/mutants.out`. Neither focused report qualifies a release.
+
+### Alpha.5 package scheduling
+
+- [x] A5-133 Assign each changed package to one isolated worker. Bound total concurrency by available CPUs.
+- [x] A5-134 Validate every worker's baseline, mutation names and outcomes. Reject missing, duplicated or changed evidence.
+- [x] A5-135 Compare four compiler packages on identical sources, test names, mutation names and classifications.
+- [x] A5-136 Check starter package names for spaces, hyphens, missing names and invalid UTF-8. Remove unreachable checks.
+
+The original four-package sample found five survivors in `prpl-config/src/starter.rs`.
+Two replaced the result. Three changed redundant checks after the path API had already excluded empty and current-directory components.
+
+Both drivers ran the same corrected sources. All 152 baseline test names and 43 mutation classifications matched.
+Tests caught 19 mutations. Rust rejected 24 during compilation. The previous queue took 64.01 seconds.
+Package workers took 36.92 seconds. See `target/delivery/package-workers-ivgzp5iw/comparison.json`.
+Run `python3 -B scripts/measure_mutations.py --packages` to repeat the comparison on a clean revision.
+The two-worker regression rejects changed or missing baselines, inventories and outcomes. Delivery runs this check.
+This benchmark does not qualify the full campaign. A5-121 remains open.
+
+### Alpha.5 package regressions found during qualification of ad9d599
+
+- [x] A5-137 Check manifest defaults, CLI flags, dictionary isolation and generated guides against surviving configuration mutations.
+- [x] A5-138 Replay syntax mutations for radix scanning, alias cycles, spans, nested ranges and parser depth.
+- [x] A5-139 Check spelling collisions, stale edits, workspace renames, local completion and UTF-16 hover positions.
+- [x] A5-140 Check registry isolation, credential escaping, frozen builds and dependency cache selection before compiler integration tests.
+- [x] A5-141 Replay VM mutations for stream input, simulated memory, collections, path display and injected clocks.
+- [ ] A5-142 Run each package baseline and replay every prior miss and timeout. Keep unresolved classifications visible.
+- [x] A5-143 Check inlining barriers, column bounds, Python diagnostics and documentation recipe boundaries.
+
+Use independent expectations for each test. A focused replay cannot issue a qualification receipt.
+Schedule direct checks for known stalls before slower tests. Preserve the full fallback suite and 1,200-second limit.
+
+- [x] A5-144 Stop nested test process groups before cleaning worker directories. Verify unrelated processes survive.
+- [x] A5-145 Exercise the conformance inventory, generated expressions, and the shared execution fixture directly.
+
+On ad9d599 all eight baselines passed 657 tests. Workers classified 3,343 of 4,759 mutations before shutdown.
+Tests caught 2,055. Rust rejected 818. Another 464 survived and six timed out. No qualification receipt was issued.
+Two native test processes in separate process groups kept writing while the supervisor removed their temporary directory.
+
+The supervisor now stops nested process groups within its private session. All ten qualification hook tests passed.
+A child ignored termination in a separate process group. Cleanup stopped that child and preserved an unrelated session.
+The package checks passed 245 tests, plus two CLI cache tests. The Python feature compiled with the shared checker.
+
+- [x] A5-146 Resolve recursive documentation dependencies once per name. Verify import order, overloads and missing lessons.
+- [x] A5-147 Traverse interpolated strings without an unbounded token cursor. Verify UTF-8 ranges and spelling fixes.
+- [x] A5-148 Verify ignored rest bindings, declaration columns and editor corrections through their public interfaces.
+
+- [x] A5-149 Reject HTTP registry bearer credentials unless the entire host is a loopback name or address.
+- [x] A5-150 Prove a misleading host never reaches curl. Keep synthetic tokens out of diagnostics and refresh the STRIDE guide.
+- [x] A5-151 Extract into a fresh private directory. Preserve the existing package when authentication or extraction fails.
+
+- [x] A5-152 Exercise workspace exports and dictionary refresh over JSON-RPC, including unrelated changes and unsaved buffers.
+- [x] A5-153 Check AST primary values, exact name spans, nested calls, records, interpolation and indices in source order.
+
+- [x] A5-154 Verify package graph checks for private declarations, capability grants, name collisions, and lock tampering with recovery.
+
+- [x] A5-155 Reject oversized simulator allocations before spilling. Check the maximum 64-bit budget and recovery after freeing.
+- [x] A5-156 Verify VM sandbox reads and new files reject escaping symlinks. Cover stream and JSON dispatch.
+
+The focused replay on 85ebd7b selected 775 mutations on previously failing lines across eleven packages.
+It caught 580, rejected 84 during compilation, missed 108 and timed out three. All 152 configuration mutations were caught.
+See `target/delivery/recover-y6wzeqbg`. The CLI was checked separately without a mutation replay.
+The subsequent fixes for A5-146 through A5-156 still require a new mutation qualification.
+
+The previous compiler invoked the fake downloader for an HTTP lookalike. The rebuilt compiler rejected both lookalikes before transport.
+The harness allowed exact loopback and HTTPS through to its local stub. All 21 STRIDE tests passed.
+Both memory regression tests failed before the allocator change. All 265 tests in the eleven affected packages passed after it.
+The generated book matched all 15 lessons. Seven book checks and all ten Chrome steps passed.
+Chromium ran 49 builtin programs. Native and WASM completion and hover checks covered the same 49 builtins.
+The fresh site had 356 files with no broken links. Verification covered 52 Markdown documents and 21 IDE projects.
+
+- [x] A5-157 Point document symbols and definition results at the same UTF-16 name range, including test and proof titles.
+- [x] A5-158 Verify multiline interpolation line numbers and distinguish explicit record checks from spread checks.
+- [x] A5-159 Verify substitution inside nested calls and AST mutation paths through both operands.
+- [x] A5-160 Deduplicate spelling scopes structurally and report the exact collision line after earlier edits.
+
+- [x] A5-161 Exercise the registry transport and Git credential helper in a child with isolated synthetic credentials.
+- [x] A5-162 Verify registry archive extraction, failed installation rollback, and cache paths without a live registry.
+- [x] A5-163 Verify VM handle ownership, failed writes and stream closure against a real temporary file.
+
+The focused replay on 5bf4f3e covered 254 mutations on remaining lines and their replacements across eight packages.
+Tests caught 165, compilation rejected 48, and 41 survived. None timed out. See `target/delivery/recheck-1tqzb4to`.
+This selection differs from the earlier replay. Neither selection qualifies a release.
+
+The outline regression selected columns 0 through 4 before the fix. Both servers now select columns 10 through 14.
+The editor journey checks exported functions, Unicode test titles and proofs against independent expected positions.
+All 276 Rust package tests passed after these changes. Clippy, site verification, CSV completion and spelling recovery passed.
+The remaining work includes validating the full mutation inventory, then completing the release checks on the same clean revision.
+
+The focused replay on 7206f82 selected 133 mutations across six packages.
+Tests caught 83, compilation rejected 35, and 15 survived. None timed out.
+See `target/delivery/recheck-kal39hwm`. Syntax, optimization and test support had no survivors in this selection.
+The preceding replays covered configuration, interop and documentation recipes. The full campaign remains open.
+
+- [x] A5-164 Test both host stdin and sandbox denial using an observable input provider.
+- [x] A5-165 Check independent offline controls, lock read errors, stale checksums and repeated export discovery.
+- [x] A5-166 Check nested spelling references, compound collisions and edits spanning multiple tokens.
+- [x] A5-167 Check loose document isolation and declaration offsets after preceding identifiers.
+
+On 330bd35, four package baselines passed. The focused replay selected 53 mutations across VM, LSP, packages and spelling.
+Tests caught 46, compilation rejected seven, and none survived or timed out. See `target/delivery/recheck-wap6mw2f`.
+Both CLI cache tests caught the previous incorrect empty cache return. This run used only the CLI binary tests.
+The selector also included 28 field deletions. All survived that restricted suite. None matched the 4,770 release mutations.
+See `target/delivery/cli-detector-2JJTir4q`. This is a separate coverage finding outside the release diff.
+Recheck those field deletions with integration tests before drawing conclusions about package coverage.
+
+All 282 tests across eleven Rust packages passed. Both CLI cache tests passed on unchanged code.
+All 21 security regressions passed. Native and WASM servers passed the typed CSV protocol tests.
+Chromium verified 49 builtin programs, 49 signatures, six file formats and ten browser journeys without console errors.
+A5-142 remains open until all package baselines and prior cases pass together. No qualification receipt was issued.
+
+### Alpha.5 vector database example and comparison
+
+- [x] A5-168 Build the PRPL workspace from local path dependencies. Run its editable search example in Chromium.
+- [ ] A5-169 Compare cosine, dot, Euclidean and Manhattan ordering against an independent oracle. Test ties and dimensions.
+- [ ] A5-170 Check SQ8 saturation and zero range. Prove the integer clamp. Rerank graph candidates with original floats.
+- [ ] A5-171 Build hierarchical links with configurable M and ef_construct. Verify degree bounds, deletion and recall.
+- [ ] A5-172 Pack signed bytes. Test quantile calibration, RAM placement and measured allocation sizes.
+- [ ] A5-173 Validate create, read, list and delete requests. Reject unsupported collection settings before mutation.
+- [ ] A5-174 Round-trip UUIDs and unsigned 64-bit IDs without truncation. Test record and column batches atomically.
+- [x] A5-175 Compare search and query results with projections, pagination, thresholds, exact mode and hnsw_ef.
+- [ ] A5-176 Index keyword, integer, float and geo payloads. Compare filter plans against exhaustive scans.
+- [ ] A5-177 Test must, should and must_not. Check HTTP status codes and success and error envelopes.
+- [ ] A5-178 Verify bounded decoding and memory limits under a 25 GB cap. Monitor RSS for 24 hours.
+- [ ] A5-179 Persist staged checkpoints atomically. Kill and restart during writes. Recover every acknowledged wait=true write.
+- [ ] A5-180 Test synthetic credentials against logs, crash output and telemetry. Reject unredacted secrets.
+- [ ] A5-181 Compare Recall@10 against exhaustive truth on VM, sanitized C11, release C11, SPIR-V, PTX and WGSL. Require at least 0.999.
+- [ ] A5-182 Run checks, spelling, proofs, test tiers and instrumented native binaries. Block stale IDE and benchmark examples.
+- [x] A5-183 Verify a pinned upstream REST adapter and matching configuration. Exercise collection setup, upload and search.
+- [ ] A5-184 Run matched DBpedia 100K and 1M comparisons. Save raw recall, latency, throughput, upload and total times.
+- [ ] A5-185 Publish a reproducible source download with package manifests. Build the extracted example offline.
+
+### Alpha.5 HTTP memory and vector workload blockers
+
+- [x] A5-186 Expose max_body_bytes and stream_chunk_bytes through configuration and server options. Preserve existing text handlers.
+- [ ] A5-187 Enforce remaining nested and global budgets. Reject oversized requests before invoking either engine's handler.
+- [x] A5-188 Reject ambiguous framing, malformed lengths and partial bodies. Check the next valid request on both engines.
+- [x] A5-189 Decode socket JSON incrementally through bounded buffers. Test split UTF-8, numeric tokens, escapes and nesting.
+- [ ] A5-190 Stream 1,024 vectors with 1,536 dimensions through typed validation. Measure raw buffering, peak RSS and retained allocations.
+- [x] A5-191 Require official runner uploads and independently computed top-ten truth for 5D and 7D. Reject missing or empty truth.
+- [ ] A5-192 Compare both engines with identical settings. Report measured performance against the 10–20× improvement target.
+- [ ] A5-193 Verify graph traversal scores fewer than all rows for selective queries. Check hierarchy, pruning and exact reranking separately.
+
+- [x] A5-194 Preserve boolean and floating-point defaults in native record casts. Test omitted and explicit values on both engines.
+- [x] A5-195 Check request rejection under a smaller outer memory limit. Recover after rejection with one-byte reads.
+- [ ] A5-196 Reclaim native request allocations while preserving live boards. Measure retained bytes after repeated writes and searches.
+- [ ] A5-197 Decode directly into the requested schema. Account for all handler copies within the same hard budget.
+- [ ] A5-198 Reject unsupported configuration fields and report unsupported payload indexes consistently.
+- [ ] A5-199 Exercise the 1,024 by 1,536 upload against the actual index. Compare stored vectors after restart.
+- [x] A5-200 Reject malformed request lines and oversized targets on both engines. Prevent routing by truncated prefixes.
+
+Local evidence lives in `benchmarks/vector_db/README.md` and `benchmarks/vector_db/results/`.
+The offline gate runs through `scripts/verify_examples.sh`. The browser test runs through `scripts/verify_delivery.sh`.
+The external runner uses a disposable loopback process. This sample misses the performance target.
+The native arena can keep stateful request allocations. Qualification remains blocked.
+
+The focused Linux replay checked the extracted archive and the original text handler.
+Each runtime accepted three 26,740,759-byte typed requests. The checksum was 256 for each upload.
+Peak resident memory stayed at 333,768 KiB on optimized C11 and 905,144 KiB on the VM.
+These peaks include validation copies. They do not measure retained allocations or database insertion.
+One-byte windows handled split UTF-8, escapes and fractional exponents. A smaller outer limit rejected oversized inputs.
+The sanitizer run covered small requests and rejection paths. The clamp proof discharged one obligation.
+
+### Alpha.5 ordered native remediation against dfc8173
+
+Each sprint requires its own clean local commit after passing its proofs. Stop on failure. Preserve the benchmark.
+Measure live VmRSS after requests. Never select reclamation by module contents.
+
+- [x] F-01 Charge each raw allocation against active limits before allocation. Reject excess inside 14 MB.
+- [x] F-02 Promote escaping values, rewind scopes, poison reclaimed memory and unpoison reused storage.
+- [x] F-03 Separate persistent state and rewind every HTTP request after reply.
+- [x] F-04 Require GCC -O2, 128 five-dimensional vectors and 200 searches. Require final RSS below 25 MiB. Growth from search 50 must stay below 2 MiB.
+- [x] F-11 Move fresh binding values without cloning.
+- [x] F-12 Move fresh assignment values without cloning.
+- [x] F-13 Mutate uniquely owned self-appends safely. Run the full ASan and UBSan suite with poisoning.
+- [x] F-05 Use open addressing and reclaim overwritten and deleted Board values.
+- [x] F-06 Run standalone and generated Board tests against one implementation.
+- [x] F-07 Reclaim Ring evictions. Keep 100,000 record pushes below 5 MiB and verify stability through one million pushes.
+- [x] F-08 Decode typed HTTP input directly from 256 KiB windows without generic intermediate trees.
+- [x] F-09 Pack float vectors and matrices contiguously.
+- [x] F-10 Run ten stateful 1024 by 1536 uploads below 45 MiB each. Keep final retained RSS within 5% of the first.
+- [x] F-14 Reuse HTTP connections and dispatch through persistent workers. Verify reuse with strace.
+- [x] F-15 Pool capped loops without serial fallback. Require unchanged upstream 5D and 7D runs at 1000 RPS and perfect Recall@10. Verify no per-query thread creation.
+- [x] F-16 Remove synthetic HTTP successes outside explicit mocks.
+- [x] F-17 Remove synthetic database results outside explicit mocks.
+- [x] F-18 Replace restricted CSV splitting with dynamic quoted parsing and shared diagnostics.
+- [x] F-19 Fail closed on checkpoint errors. Sync file and directory, verify rename and test SIGKILL recovery without corruption or secret exposure.
+- [x] F-20 Support native flamegraphs or diagnose unsupported requests. Run cargo test, check, spelling, proofs and both sanitizers.
+
+Sprint 1 evidence covers hosted C11. The fixed embedded slab cannot detach a second arena.
+The backend suite passed 102 tests, including both sanitizer conformance gates and the standalone C11 runtime.
+The 14 MB allocation test rejected three million integers and recovered for one million on tree, heap and slab.
+ASan checked poisoning and partial reuse on a live page.
+GCC -O2 measured 3,620 KiB live after searches 50 and 200 with perfect recall.
+The separate three-upload ingestion probe peaked at 239,080 KiB. Sprint 2 remains open.
+
+Sprint 2 evidence covers the C11 typed HTTP boundary. Both Board APIs share the same open-addressed slot implementation.
+The fixed ABI still retains its bounded snapshot history. Generated programs own values per slot.
+A handler casting its body on entry uses schema slots and packed numeric storage directly.
+Routes inspecting raw JSON before choosing a schema preserve dynamic records. Their floating arrays also use packed storage.
+The ten replacements peaked at 43,120 KiB sampled RSS. Both endpoint readings were 14,712 KiB.
+Ring RSS was 2,044 KiB at both checkpoints. All 102 backend tests passed.
+The separate VM ingestion probe reached 903,792 KiB peak. This result excludes the VM from the native memory claim.
+
+Sprint 3 used the unchanged qdrant_native adapter. All 78 Python files matched upstream.
+The final short runs reached 1205.25 and 1183.97 RPS respectively. Both achieved perfect Recall@10.
+The 1000-query trace recorded seven startup clones and one successful accept. Thread count remained eight.
+Four workers handle concurrent connections and decoding. A mutex serializes callbacks that share program state.
+Independent scalar range and list maps use persistent workers. Other bodies retain ordered semantics with native compiler notes.
+GCC measured 5584 KiB after 200 searches. The combined backend, PIR and diagnostic suites passed 144 tests.
+
+Sprint 4 removed synthetic responses on both engines. Native flamegraphs now report an unsupported option.
+The CSV regression covers malformed fields, 72 columns, escaped quotes and embedded newlines.
+Four SIGKILL cases and four injected I/O errors recovered the expected state on Linux.
+The workspace passed 761 tests with no failures or ignored tests.
+The final REST runs reached 1183.56 and 1180.60 RPS with perfect Recall@10.
+See [native runtime evidence](review/native-remediation.md) for the exact output, source locations and scope limits.
+
+### Alpha.5 production vector gates in delivery order
+
+Keep A5-169 through A5-199 active where unchecked. Earlier small fixtures cannot qualify production.
+Record the candidate, host, commands, raw results and failures in review before closing each gate.
+
+#### Gate 1 — shared reads and memory
+
+See [Gate 1 evidence](review/vector-scaling.md).
+
+- [x] A5-201 Allow simultaneous search and query snapshots. Test writer exclusion and reject writes through read routes.
+- [ ] A5-202 Dispatch ready keep-alive sockets without tying workers to idle clients. Exercise timeouts and shutdown.
+- [x] A5-203 Reuse bounded worker scratch pages. Release oversized allocations and preserve shared memory accounting.
+- [x] A5-204 Trace 1,000 verified searches after ingestion. Require fewer than 50 combined mmap and munmap calls.
+- [x] A5-205 Measure single-core and multicore throughput at 16 and 100 clients. Require scaling and independently verify Recall@10.
+- [x] A5-206 Repeat ten 25.5 MiB matrix uploads. Require peak RSS below 45 MiB and retained drift below 5%.
+
+#### Gate 2 — storage and compatibility
+
+- [x] A5-207 Traverse HNSW with packed signed SQ8. Verify exact reranking over oversample times limit and measure storage.
+- [x] A5-208 Replace collection size limits and whole-index rebuilds with bounded incremental updates. Verify links after replacement.
+- [x] A5-209 Test collection lifecycle and both point formats on port 6333 with the official Python client.
+- [x] A5-210 Persist wait=true upserts and point deletions before acknowledgment. Replay WAL and checkpoints after restart.
+- [x] A5-211 Maintain keyword, integer and float indexes through replacements, point deletions and collection removal.
+- [x] A5-212 Compare must, should and must_not results below and above full_scan_threshold with exhaustive truth.
+- [x] A5-213 Exercise indexed search, universal query, point deletion and drop through the official client.
+- [x] A5-214 Kill the live server during writes. Verify all acknowledged IDs, exact Recall@10 and zero logged API keys after recovery.
+
+#### Gate 3 — comparative qualification
+
+See [the failed comparison and mixed-load evidence](review/vector-comparison.md).
+
+- [ ] A5-215 Run unchanged upstream DBpedia 100K cosine on both servers. Match recall at 0.95 and 0.99 for parallelism 1 and 100.
+- [ ] A5-216 Measure recall and throughput for 10%, 1% and 0.1% selectivity on both engines.
+- [ ] A5-217 Record available RAM. Repeat with DBpedia 1M under 25 GB when at least 16 GiB is available.
+- [x] A5-218 Mix upserts and concurrent reads for 15 minutes or 50,000 queries. Log live RSS every minute and check retention.
+- [ ] A5-219 Generate a same-host scoreboard from raw runs. Include upload time, peak RSS, mean, P95, P99, RPS and Recall@10.
+
+#### Review and distribution
+
+- [x] A5-220 Generate benchmark docs from verified results. Explain reproduction, limits and links to editable IDE sources.
+- [x] A5-221 Replay real HNSW layer transitions, visited nodes, candidates and reranking. Test playback, stepping, reset and reduced motion.
+- [x] A5-222 Render the replay to downloadable video. Verify playback and match the trace to the documented run.
+- [ ] A5-223 Package the workspace with manifests, documentation and reproducible benchmark inputs. Verify checksums and offline extraction.
+- [ ] A5-224 Require pinned Qdrant comparison evidence in delivery. Reject missing, stale, tampered and failed results.
+- [ ] A5-225 Validate the same clean candidate with cargo test, check, spelling, prove, ASan, UBSan and browser tests.
+
+#### Follow-up findings from local verification
+
+- [x] A5-226 Infer the element type of a leading list spread. Reject incompatible elements and run the corrected WASM project.
+- [x] A5-227 Prevent mutation staging from recursively copying its own scratch directory. Test the standalone delivery fixture.
+- [x] A5-228 Release streaming upload scratch pages. Check retained RSS across ten independent native processes without changing limits.
+- [x] A5-229 Check native integer text and interpolation against signed boundaries. Preserve the failed throughput report and repeat both dimensions.
+- [x] A5-230 Verify pinned upstream sources before the examples gate. Reject altered and shadow Python modules and stale reports.
+- [x] A5-231 Follow indirect Board writes through helper call chains before rewinding loop storage. Check native replay against VM output.
+- [ ] A5-232 Resolve transitive standard imports without requiring a second import in the caller. Test the replay without its mem import.
+- [x] A5-233 Send successful native HTTP responses only after shared state commits. Inject a failed commit and test recovery.
+- [ ] A5-234 Bound storage after removing nested Boards. Repeat collection creation and removal while sampling live RSS.
+- [x] A5-235 Add explicit atomic replacement to hosted write. Test directory synchronization and regenerate the executed builtin lesson.
+- [ ] A5-236 Reject corrupt or missing journal records, protect against multiple writers and verify recovery after file system faults.
+- [ ] A5-237 Compact journal segments and obsolete graph nodes safely. Verify bounded recovery memory and deletion retention policy.
+- [ ] A5-238 Reconcile numeric conversion diagnostics. Reject invalid text inputs to float consistently on both engines.
+- [x] A5-239 Limit neighbor selection work with binary insertion. Reorder changed nodes after replacements. Keep the existing VM step budget.
+- [x] A5-240 Calibrate packed codes from the first batch. Use the same clipping radius for queries and verify scalar settings through the client.
+- [ ] A5-241 Fix repeated HTTP upload timeouts with 16 writers on DBpedia 100K. Keep upstream batch sizes and timeouts unchanged.
+- [x] A5-242 Measure packed integer reduction and graph insertion costs. Verify optimized lowering against overflow, differing lengths and VM behavior.
+- [ ] A5-243 Verify the authenticated 100K receipt against the extracted release compiler after a complete passing run.
+
+### Production review order and full language gauntlet
+
+The order below supersedes the earlier three gates. A5-218 records a shorter diagnostic only.
+Use real transports, storage and compiler output. Reject fabricated results, missing tests and test-specific native shims.
+Stop on failure and repair the owning compiler or runtime before advancing. Record raw evidence for every suite.
+
+#### Vector phase one
+
+- [x] A5-244 Use concurrent snapshots for single and batch retrieval, paginated scroll and filtered count. Exercise simultaneous reads and writer exclusion.
+- [x] A5-245 Repeat A5-204 through A5-206 with the expanded read routes. Distinguish matrix retention from complete index ingestion.
+
+#### Vector phase two
+
+- [x] A5-246 Authenticate api-key before accepting bodies. Reject missing or invalid keys. Inspect logs and traces for secrets.
+- [x] A5-247 Exercise all collection operations through qdrant-client. Check storage reclamation and index counts after drop.
+- [x] A5-248 Preserve UUID and full unsigned 64-bit IDs across both upsert formats, retries, reads and recovery.
+- [x] A5-249 Test ordered scroll with inclusive offset, next_page_offset, filters, projections and deleted IDs through the official client.
+- [x] A5-250 Merge payload keys by IDs and filter. Verify index changes, untouched keys and restart.
+- [x] A5-251 Overwrite complete payloads by IDs and filter. Check absent keys and old index entries.
+- [x] A5-252 Delete selected payload keys and clear entire payloads. Validate selectors before writes.
+- [x] A5-253 Delete points by filter and IDs. Prove idempotence and exclusion from both search planners.
+- [x] A5-254 Drop individual indexes. Recreate each supported type. Verify old terms disappear.
+- [x] A5-255 Run the full authenticated CRUD and search lifecycle on 6333 with both query routes, thresholds and search parameters.
+- [x] A5-256 Repeat the acknowledged-write SIGKILL drill with payload changes and active authentication. Verify recall and secret hygiene.
+
+#### Vector phase three
+
+See [local snapshot evidence and limits](review/vector-backup.md).
+
+- [x] A5-257 Publish consistent collection snapshots using O_TMPFILE, file and directory fsync, atomic rename and SHA-256 metadata.
+- [x] A5-258 List and delete snapshots. Stream downloads with bounded live RSS. Reject traversal and symlink escapes.
+- [x] A5-259 Recover a verified file URI into isolated storage. Check priority, checksum and rollback on failure.
+- [x] A5-260 Stream multipart restores into isolated storage. Create missing collections and reject corrupted bodies before activation.
+- [x] A5-261 Create, list, download and delete consistent full-node snapshots. Check identities and metadata across collections.
+- [x] A5-262 Implement --storage-snapshot cold startup. Recover every collection, payload, index and vector in an empty private directory.
+- [x] A5-263 Snapshot 10,000 indexed points. Delete 1,000, overwrite 500 payloads and insert 500 new points.
+- [x] A5-264 Download, drop and restore the original 10,000 points by checksum. Compare every ID and payload and exact Recall@10.
+- [x] A5-265 Flip one byte. Require HTTP 4xx and compare all live data before and after rejection.
+- [x] A5-266 Restart an empty node from the full backup. Check all collections against the original data and interrupt publication at each barrier.
+
+#### Vector phase four
+
+- [ ] A5-267 Complete A5-215 through A5-217 and A5-219 on the same host. Verify both recall targets and all three selectivities.
+- [x] A5-268 Require 900 seconds of searches, upserts, payload changes and periodic snapshots. Sample live RSS each minute and reject any error.
+- [ ] A5-269 Verify a clean candidate with cargo test, check, spelling, proof, ASan and UBSan. Bind evidence to that candidate.
+
+#### Additional suites in delivery order
+
+- [ ] A5-270 Implement pooled outbound HTTP/1.1 with timeouts, streaming and explicit mocks. Reject invalid framing and test reconnects.
+- [ ] A5-271 Serve the gateway on 8080 with two real upstreams, round-robin balancing and @retry(2) on refusal or 502.
+- [ ] A5-272 Redact Authorization and X-API-Key in debug logs. Kill one upstream during 10,000 requests at concurrency 50.
+- [ ] A5-273 Require zero failed responses or leaks, at least 5,000 RPS and flat live RSS below 32 MiB before committing gateway.
+- [ ] A5-274 Serve pipelined RESP2 on 6379 with suspended coroutines and Board-backed PING, SET, GET, DEL and INCR.
+- [ ] A5-275 Implement PUBLISH and SUBSCRIBE using Rings. Check complete ordered delivery to ten subscribers.
+- [ ] A5-276 Run redis-benchmark ping,set,get with 100,000 operations, 50 clients and pipeline 16. Validate replies and churn 100,000 overwrites and deletes below 25 MiB.
+- [ ] A5-277 Generate deterministic 10M station rows and quoted CSV logs. Decode lazily with yield, table_decode, regex and grep.
+- [ ] A5-278 Run ingest and aggregate stages under 64 MB with parallel workers. Check every station minimum, mean and maximum.
+- [ ] A5-279 Require native -O2 peak live RSS below 64 MiB. Compare 100K rows byte-for-byte with the VM and independent truth.
+- [ ] A5-280 Reuse freed WASM memory on free and rewind. Verify fragmentation, boundary checks and recovery.
+- [x] A5-281 Remove VM ingestion amplification. Reproduce the large upload peak and check bounded repeated requests.
+- [ ] A5-282 Transform and validate JSON and CSV across native, VM and WASM. Compare all 100 consecutive 1 MiB outputs.
+- [ ] A5-283 Check memory.size for every request from 10 through 100. Reject growth and require flat VM RSS below 64 MiB.
+- [ ] A5-284 Run check, spelling, generated C11 ASan and UBSan on each suite. Commit each suite separately after its complete gate passes.
+- [ ] A5-285 Run benchmarks/run_gauntlet.sh sequentially. Exit at the first missing or failing numeric, parity, security or memory check.
+- [ ] A5-286 Generate a Markdown scoreboard from the five measured runs and preserve verbatim cargo test and restore evidence.
+- [x] A5-287 Remove the native regex parser's unrelated 64-repeat ceiling. Check 65 and 256 repetitions, overflow, rejection and recovery.
+- [x] A5-288 Reject empty and trailing interpolation expressions. Preserve literal JSON objects through payload clearing and journal recovery.
+
+- [x] A5-289 Implement fs.safe_path on native and VM. Check absolute paths, parent components and valid relative names.
+- [x] A5-290 Recover interrupted segment retirement. Prove a neighboring collection remains readable after deleting and recreating the first collection.
+- [x] A5-291 Test long-running table storage reuse and verify retained memory after a collection reaches its largest size.
+- [x] A5-292 Validate the rebuilt browser compiler, package, and complete workspace with one compiler digest after VM packing.
+- [x] A5-293 Strip authenticated key headers before dispatch. Verify callback data, debug output and a nonempty native trace.
+- [x] A5-294 Remove process-wide cap submission serialization. Require 1,000 paired worker rendezvous under ASan and UBSan.
+- [x] A5-295 Recheck read scaling, the syscall trace and memory gates after changing worker scheduling.
+- [x] A5-296 Stream file SHA-256 on native and VM. Check padding boundaries, binary input, missing files and symlink rejection.
+- [x] A5-297 Verify atomic_lines preserves a prior destination after a failed source. Test both runtimes and reject non-text lists.
+- [x] A5-298 Prevent VM tests from starting sibling main functions. Verify explicit application launches still execute main.
+- [x] A5-299 Resolve the VM test summary claiming two memory backends after one run. Require independent runs and detect different output.
+- [x] A5-300 Resolve sibling imports for native and VM package tests. Exclude dependency test files and test declarations from consumer runs.
+
+#### Runtime and qualification regressions from recovery testing
+
+- [x] A5-301 Measure shared Board probing for decimal and prefixed keys at 75% occupancy. Check lookups and deletion under sanitizers.
+- [x] A5-302 Delay the benchmark results request in browser tests. Check all four rows after both graph and result data arrive.
+- [x] A5-303 Reject changed manifest fields, truncated archives, malformed journal operations and incorrect checksums before publishing restored state.
+- [x] A5-304 Calculate exact filtered ground truth for 5,000 DBpedia queries per selectivity. Validate IDs through the official reader.
+- [x] A5-305 Reject qualification receipts missing filtered runs, eligible 1M results, latency values or minute samples.
+- [x] A5-306 Repeat the sustained mixed workload on the revised Board implementation. Verify live memory from the same compiler candidate.
+- [x] A5-307 Bound temporary disk use after interrupted multipart uploads and snapshot publication. Reclaim only server-owned abandoned files.
+- [x] A5-308 Test local restore of archives larger than the HTTP body limit. Verify bounded memory and unchanged neighboring collections.
+
+- [x] A5-309 Track only changed Board keys in native transactions. Test nested rollback, reinsertion order and growth under ASan and UBSan.
+- [x] A5-310 Interrupt a live multipart upload on both engines. Check scratch cleanup and preserve unrelated files after restart.
+- [x] A5-311 Report unavailable upload storage as HTTP 500 on both engines. Retry after restoring the storage directory.
+- [ ] A5-312 Remove the large import bottleneck. Retain all 16 upstream upload workers, full graph settings and the original timeout.
+- [x] A5-313 Recompute winners from upstream reports. Reject missing binary digests, substituted raw throughput and slower qualifying rows.
+- [x] A5-314 Preserve graph revisions on identical upload retries. Test changed vectors and payloads separately on native and VM targets.
+- [x] A5-315 Discover package tests consistently across engines. Reject failed sibling tests and preserve per-file snapshots and tier filters.
+- [x] A5-316 Add an optional HTTP maintenance callback. Commit bounded work in separate scopes and stop on callback failure.
+- [x] A5-317 Defer HNSW insertion for asynchronous appends. Keep pending points searchable and report accurate index progress.
+- [x] A5-318 Exercise retries, edits, deletion and recovery during indexing. Require a complete graph before measuring search.
+- [x] A5-319 Calibrate unconfigured vector ranges. Rerank tied SQ8 candidates across the cutoff and test a displaced Euclidean neighbor.
+- [x] A5-320 Enforce explicit oversampling budgets. Test two-way and three-way quantization ties with and without a caller limit.
+- [x] A5-321 Retry fallible idempotent calls after early errors. Test first success, recovery and exhaustion across both engines.
+- [x] A5-322 Enforce retries through package tests and optimized builds. Preserve explicit mocks and reject missing idempotence.
+- [x] A5-323 Pack eligible fresh integer comprehensions before repeated arithmetic. Verify aliases, overflow, updates and parity under sanitizers.
+- [x] A5-324 Acquire exclusive storage ownership before replay or cold restore. Release it on process exit or VM teardown.
+- [x] A5-325 Reject competing native and VM writers. Kill the owner and verify both engines can reopen without losing acknowledged data.
+- [x] A5-326 Hash UTF-8 bytes consistently in both engines. Check padding boundaries against an independent digest.
+- [x] A5-327 Verify sealed journal operations before replay or export. Reject a valid JSON mutation and missing records without changing files.
+- [x] A5-328 Preserve full monotonic keep-alive intervals. Advertise a shorter client timeout and recheck pending input before closing.
+- [x] A5-329 Verify reuse near timeout and closure after inactivity. Repeat the 900-second workload without retries after a socket failure.
+- [x] A5-330 Drain admitted multipart bodies on storage errors. Test a delayed final chunk, HTTP 500 and successful recovery on both engines.
+- [x] A5-331 Preserve the child exit status and safe fault identifiers when live RSS disappears. Test unexpected shutdown without printing secrets.
+- [x] A5-332 Exercise a width-512 graph where every new neighbor improves the score. Bound scratch while preserving ranking and visits.
+- [x] A5-333 Reject duplicate or redirected dataset definitions before running comparisons. Check both upstream sizes before costly imports.
+- [x] A5-334 Pin both 1M files and verify their hashes before and after qualification when host capacity requires that dataset.
+- [x] A5-335 Compare each displayed scaling measurement with its live-test transcript in the browser gate.
+- [x] A5-336 Reject unknown predicate keys and mismatched payload values before evaluating filters. Preserve all data on malformed exclusions.
+- [x] A5-337 Test rejected filters on counts, search, payload writes and deletes in the VM and native builds with sanitizers.
+- [x] A5-338 Reproduce retention of variable-sized scratch pages. Keep reusable pages in fixed size classes and test poisoning after reuse.
+- [x] A5-339 Repeat the optimized 900-second workload after the scratch correction. Keep the 5% retention and syscall gates.
+- [x] A5-340 Restrict cache growth to read transactions. Check uploads, failed admissions, maintenance and writes against the worker budget.
+- [x] A5-341 Show both engines and all eight measured search configurations. Check each published value against its upstream report.
+- [ ] A5-342 Diagnose and correct the measured 0.98384 recall ceiling without bypassing HNSW, raising query budgets or changing ground truth.
+- [x] A5-343 Reproduce disconnected HNSW insertions after duplicate vectors fill the nearest lists. Preserve bounded reciprocal links through replacement.
+- [x] A5-344 Test 5D and 7D outliers through both search routes, graph traversal, the VM and native sanitizers.
+- [x] A5-345 Preserve the graph when upserts change only payloads. Test updated payload visibility and revision counts on both engines.
+- [x] A5-346 Prevent evenly spaced calibration samples from skipping whole coordinate groups. Test a repeating vector pattern on both engines.
+- [x] A5-347 Enforce the ten-upload memory thresholds on a live vector collection with 1,024 distinct 1,536-dimensional points. Check indexed counts and readback after every replacement.
+- [x] A5-348 Bound temporary storage per indexed row and per replacement comparison. Verify graph insertion, replacement and rollback under sanitizers.
+- [x] A5-349 Transfer self-contained Board allocations into the parent transaction. Test nested handles, accounting, rollback and overwrite under sanitizers.
+- [x] A5-350 Isolate the executable writer from sibling test forks. Keep exactly two launch attempts and both exit-code assertions.
+- [x] A5-351 Release cached pages when workers have no active connections after a poll timeout. Check repeated indexed uploads and active connection reuse.
+- [x] A5-352 Distribute live connections across the least occupied HTTP workers. Test staggered connections, closure, capacity, shutdown and worker reuse.
+- [x] A5-353 Trace 1,000 responses by thread. Reject mapping calls on the active worker and retain the whole-process syscall limit.
+- [x] A5-354 Store short keys inside the Board slot without expanding it. Verify the inline boundary, ownership, rehashing, deletion, reinsertion and memory under load.
+- [x] A5-355 Keep small JSON windows and initial packed number buffers in request scratch. Check growth, mixed arrays, active mappings and indexed uploads.
+- [x] A5-356 Reproduce redundant HNSW links in one direction. Keep useful edges towards other regions within the same degree limit.
+- [x] A5-357 Compare selected neighbors with exact cosine rankings on the same DBpedia input before and after the change. Keep qualification separate.
+- [ ] A5-358 Release surplus Linux tree pages independently of live neighbors. Verify mapping removal, cache reuse, ASan poisoning and live RSS.
+- [x] A5-359 Release detached parent arenas on explicit process exit. Test nested scopes, borrowed worker storage and corrupt journal startup with LeakSanitizer.
+- [x] A5-360 Record live RSS before transmitting the pending write. Require 4 MiB growth before SIGKILL and prove the request stayed unanswered.
+- [x] A5-361 Bank the vector checkpoint on local main. Verify the clean tree at 452db99 before profiling.
+- [x] A5-362 Sample construction for ten seconds on DBpedia 100K. Record GDB frames in target/gauntlet/construction100.top. Stop before rebuilding for search.
+- [ ] A5-363 Use aligned packed signed bytes and lossless float storage. Verify vector instructions, tails, overflow fallback and VM parity.
+- [x] A5-364 Index graph rows directly by integer. Check replacement, rollback, sparse rows and deletion.
+- [x] A5-365 Reuse worker generation marks and bounded heaps. Test rollover, duplicate visits, equal scores and deterministic ordering.
+- [ ] A5-366 Build neighborhoods concurrently on immutable batches. Verify reciprocal edge limits and concurrent reads during publication.
+- [ ] A5-367 Run matched DBpedia 100K with unchanged settings. Require upload plus indexing below 120 seconds.
+- [ ] A5-368 Require 250 serial searches per second and 99% Recall@10 at ef 64. Record 100-client and higher-recall results.
+- [x] A5-369 Verify at least 774 workspace tests, vector sanitizers and ten stateful uploads before the optimization commit.
+- [x] A5-370 Preserve local names that shadow package symbols in nested blocks. Verify the bundled native and VM reductions.
+- [x] A5-371 Verify static Zig linking without libgcc CPU symbols. Compare optimized output with the original traversal trace.
+- [x] A5-372 Keep the 100K comparison blocked until the 10K DBpedia prefix indexes below ten seconds, reaches 350% CPU and achieves 99% Recall@10 at ef 64.
+- [ ] A5-373 Lower fixed-size mutable numeric list kernels to native arrays. Preserve aliases and indexed bounds faults on both engines.
+- [ ] A5-374 Remove Board dispatch and string keys from traversal. Verify contiguous adjacency storage and generation reuse under ASan.
+- [ ] A5-375 Isolate batch visibility, pruning and SQ8 losses against exact cosine rankings. Reject any recall regression.
+- [ ] A5-376 Verify concurrent immutable planning and bounded edge publication. Record live CPU and two ten-second profiles.
+- [x] A5-377 Keep cumulative VM probe counts. Enforce the step ceiling on each long-running HTTP request and the entire finite execution.
+
+- [x] A5-378 Reject a slow 100K build even when upload alone passes. Require serial ef 64 independently of other search results.
+- [x] A5-379 Retry interrupted HTTP header and body reads. Verify a real socket pair under ASan and UBSan, including EOF.
+- [x] A5-380 Restore VM Board rows and Ring contents when an enclosing memory limit fails after a nested commit.
+- [x] A5-381 Keep user-defined calls on the value path when a mutable numeric function shadows a builtin.
+- [ ] A5-382 Reduce mapping churn in concurrent neighborhood planning. Compare construction profiles and preserve physical budget enforcement.
+- [ ] A5-383 Measure concurrent planning separately from reciprocal publication. Remove remaining serial work without exposing an incomplete index.
+
+See [local HNSW evidence](hnsw-review.md) for the candidate, commands, measurements and open limits.
+
+#### Vector architecture and recall isolation
+
+- [x] A5-384 Bank all 71 staged files on local main. Verify empty porcelain status after 2ee944f.
+- [x] A5-385 Rebuild 100K in fixed row order. Partition all 50,000 expected hits by visit, beam, shortlist and final response.
+- [x] A5-386 Compare connectivity and score losses against the same queries. Require at most 500 misses at ef 64.
+- [ ] A5-387 Instrument HTTP ingestion and parsing. Check disabled span allocation and key redaction.
+- [ ] A5-388 Measure quantization, slab writes, planning and edge publication independently on 10K and 100K.
+- [ ] A5-389 Measure query parsing, graph traversal and reranking separately. Compare against end-to-end wall time.
+- [x] A5-390 Decode typed JSON memory and worker settings. Test invalid bounds, missing fields and recovery on both engines.
+- [ ] A5-391 Pipeline typed ingestion into bounded indexing jobs. Verify overlap, backpressure and durable acknowledgment order.
+- [ ] A5-392 Reuse traversal slabs without per-candidate records. Verify mapping counts, ownership and identical ranking.
+- [ ] A5-393 Partition reciprocal writes by node. Preserve deterministic edge order and reader snapshots during concurrent publication.
+- [ ] A5-394 Parse JSON decimals with correct rounding. Check boundaries and bit parity against both engines.
+- [ ] A5-395 Repeat sanitizers, dual-engine memory, crash and restore drills. Verify standards and all workspace tests.
+- [ ] A5-396 Requalify the same candidate on 10K then 100K. Record unchanged settings, latency, throughput, recall and live RSS.
+- [x] A5-397 Preserve parallel cap execution after nested read-only destructuring. Reject effectful defaults and aliases to shared mutable handles.
+
+### Suite 1 segmented indexing and matched-host qualification
+
+- [ ] A5-398 Route point data and graph links into independent segments. Verify mutation, filter, deletion and recovery across boundaries.
+- [ ] A5-399 Give cap lanes exclusive segment ownership during construction. Prove no global writer or cross-segment locks on reciprocal writes.
+- [x] A5-400 Merge segment beams by SQ8 gain and stable global row order before exact reranking. Check both engines.
+- [ ] A5-401 Gather unvisited IDs and prefetch packed vectors. Verify no scratch mapping or per-hit records in traversal.
+- [x] A5-402 Reuse each query load across two to four AVX-512 products. Verify scalar equivalence and inspect emitted instructions.
+- [ ] A5-403 Overlap zero-copy HTTP uploads with indexing. Require upload within 14 seconds and report the nine stage timings.
+- [ ] A5-404 Require 10K under four seconds with at least 99% recall at ef 64. Retain the CPU and score checks.
+- [ ] A5-405 Require 100K within 39.6 seconds and 1.6 GiB live RSS. Require 360/1270 RPS at ef 64, one/100 clients.
+- [ ] A5-406 Compare both engines on the same host at ef 64 and 128 using the unchanged runner. Review before other suites.
+- [x] A5-407 Keep packed VM float arrays through direct function arguments and record fields. Check shared storage and spread behavior.
+- [ ] A5-408 Resolve F006 during durable VM upserts without bypassing the evaluator budget. Require 511 surviving points after interruption.
+- [ ] A5-409 Bound VM upload memory below 45 MiB through all ten uploads. Record incomplete samples before reporting failures.
+- [ ] A5-410 Complete the VM backup drill on 10,000 rows. Verify exact recovery and corruption rejection.
+
+### Adaptable storage and segment publication
+
+- [x] A5-411 Accept explicit exclusive, cow and dedup storage on both engines. Reject unknown strategies. Preserve existing board.open() programs.
+- [ ] A5-412 Index dense exclusive integers directly. Verify hot reads and replacement without hashing or reference counting.
+- [ ] A5-413 Share immutable cow blocks with compact handles. Verify first-write separation, unique reuse and nested rollback.
+- [ ] A5-414 Intern dedup text by content. Test collisions, duplicate handles, replacement, last deletion and free slot reuse.
+- [x] A5-415 Exercise all strategies in PRPL through both engines, both memory backends and ASan/UBSan. Check failed memory boundaries.
+- [ ] A5-416 Use exclusive adjacency and scratch, cow point views and dedup metadata. Report physical blocks versus logical entries.
+- [ ] A5-417 Measure socket input and tokenization separately from handler time and client serialization. Verify no body or secret leakage.
+- [ ] A5-418 Give segments independent publication transactions. Force failure during concurrent writes and check reader visibility before and after rollback.
+- [ ] A5-419 Measure overlapping planning and publication wall time below 1.5 seconds on the 10K prefix.
+- [ ] A5-420 Persist slab and WAL before durable acknowledgment. Drain bounded VM indexing jobs under unchanged budgets and request deadlines.
+- [ ] A5-421 Verify all three VM drills, native sanitizers, workspace tests and source standards on the same candidate.
+- [ ] A5-422 Pass A5-404 before running A5-405 and A5-406. Record before and after measurements, memory ratios and stage durations.
+
+### Suite 1 intrinsic and performance evidence
+
+- [ ] A5-423 Register signed byte dot product and squared norm. Reject wrong types, ranges and unequal lengths on both engines.
+- [ ] A5-424 Charge each VM reduction once. Verify packed native SIMD against scalar results and regenerate the executed builtin reference.
+- [ ] A5-425 Run ten streamed VM uploads below 45 MiB with unchanged step budgets. Repeat both recovery drills.
+- [ ] A5-426 Commit segment overlays independently. Check reader isolation, stale revisions and rollback under sanitizers.
+- [ ] A5-427 Separate segment factories, metric validation, ownership modes and maintenance states. Test all supported configurations.
+- [ ] A5-428 Generate accessible memory, recall, throughput and span charts from receipts. Include host details, replay commands and missing observations.
+- [ ] A5-429 Publish the attribution in both local READMEs. State the actual protocol boundary beside it.
+- [ ] A5-430 Bound native segment work and queue admission. Measure upload-handler overlap with planning and publication.
+- [ ] A5-431 Give each segment an independent root. Test simultaneous publication, stale inputs, rollback and visibility.
+- [ ] A5-432 Bound dispatch recursion, budget CAS retries, startup replay and background drains. Reject callback re-entry.
+- [ ] A5-433 Flood a full queue with concurrent reads, status polls and uploads. Check fault and shutdown wakeups under TSan and ASan/UBSan.
+- [ ] A5-434 Qualify 10K before the unmodified 100K comparison. Preserve step, durability, search and time limits.
+
+### Unified qualification order
+
+Do not commit, push or tag alpha.5 before every gate below passes and its output is available.
+Keep every earlier time, memory, durability, search and VM budget. This supersedes separate suite commits in A5-284.
+
+- [x] A5-435 Trace ten uploads, segment stages, lock waits and hold times once. See `results/lab/lock-wall.txt` under `benchmarks/vector_db`.
+- [x] A5-436 Admit committed work before replying. Test rollback without admission, queue saturation and concurrent reads.
+- [ ] A5-437 Consume bounded per-segment batches outside the catalog lock. Prove independent owner progress during a stalled peer.
+- [x] A5-438 Dispatch safe float array reductions and transforms. Reject effects and check generated worker submissions.
+- [ ] A5-439 Preserve native and VM memory, kill recovery and restore results. Bind all receipts to the tested candidate.
+- [ ] A5-440 Require 10K under four seconds, active indexing under 1.5 seconds, 360 serial RPS and 99% recall.
+- [ ] A5-441 Run unchanged DBpedia 100K on both servers at ef 64 and 128 with one and 100 clients.
+- [ ] A5-442 Require 39.6 seconds total, 360 serial RPS, 1,270 parallel RPS, 99% recall and 1.6 GiB peak RSS.
+- [ ] A5-443 Register typed Request, Response, Headers, URL and AbortSignal. Test each against WinterTC cases.
+- [ ] A5-444 Validate HTTP/1.1 framing and semantics against RFC 9110 and 9112. Compare SIMD and scalar parsing.
+- [ ] A5-445 Enforce request deadlines and header and body limits. Reject ambiguous message boundaries before dispatch.
+- [ ] A5-446 Implement RFC 9113 framing and flow control. Test multiplexing, cancellation and protocol errors.
+- [ ] A5-447 Implement TLS 1.3 and ALPN. Test trust validation, negotiation, failures and clean shutdown.
+- [ ] A5-448 Test RFC 6455 upgrade, masking, fragmentation, ping and close across supported transports.
+- [ ] A5-449 Test SSE framing, disconnect cancellation and bounded buffering under slow consumers.
+- [ ] A5-450 Compile radix routes in C11 and build VM tries at startup. Measure allocations during lookup.
+- [ ] A5-451 Validate path, query and JSON extractors. Test middleware order, wildcard precedence and encoded newline rejection.
+- [ ] A5-452 Implement readable, writable and transform streams. Prove cancellation releases borrowed chunks under mem.limit.
+- [ ] A5-453 Test stream.pipe, stream.json and stream.compress against short writes, fragmented input and backpressure.
+- [ ] A5-454 Test exclusive rings, shared request views and deduplicated metadata for reuse, detachment and eviction.
+- [ ] A5-455 Propagate traceparent, tracestate and baggage. Test malformed context rejection and trace correlation in JSON logs.
+- [ ] A5-456 Export request duration, active requests, errors and arena watermarks. Reconcile counters with completed requests.
+- [ ] A5-457 Test nonblocking OTLP batch delivery, bounded exporter failure and disabled overhead using OTEL_* configuration.
+- [ ] A5-458 Validate env.schema at startup. Verify secret redaction in logs, exported telemetry and journals.
+- [ ] A5-459 Drain in-flight requests, queues, WAL and telemetry before the shutdown deadline on SIGTERM and SIGINT.
+- [ ] A5-460 Verify health and readiness responses during startup, normal operation, failure and shutdown.
+- [ ] A5-461 Replay protocol, stream, router and telemetry conformance across C11, both VM backends and WASM.
+- [ ] A5-462 Generate builtin documentation from executed examples. Check parser, type checker, editor and backend agreement.
+- [ ] A5-463 Compare identical routes on PRPL, Hono, Express and native code. Record telemetry on and off.
+- [ ] A5-464 Apply A5-270 through A5-286 using the qualified builtins. Publish no suite results without receipts.
+- [ ] A5-465 Check attribution and transport scope in both READMEs for all five suites.
+- [ ] A5-466 Generate interactive percentile, memory, drift and stage comparisons with hardware, commands and source receipts per suite.
+- [ ] A5-467 Verify accessible chart controls and exact displayed values against receipts. Test missing and incomplete inputs.
+- [ ] A5-468 Report full workspace, sanitizers, recovery, standards, links and benchmark output before any commit or publication.
+
+### Browser execution regressions
+
+- [x] A5-469 Execute every bundled PRPL file through its configured Run target. Check project arguments and file levels in web/test_web.mjs.
+- [x] A5-470 Check table-test bindings inside their body. Reject leaked names and verify recovery in web/test_web.mjs.
+- [x] A5-471 Export one WASM entry point. Check initialization order, reserved names and exit codes against the VM.
+- [x] A5-472 Verify explicit VM selection after unsupported JIT input. Recheck JIT execution in web/example_runs.mjs.
+- [x] A5-473 Exercise collection creation, insertion and ranking through the server handlers in Chrome, native VM and sanitized C11.
+- [ ] A5-474 Compile all 23 core lessons with the browser JIT. Require output and exit parity without interpreter substitution.
+
+### Production HTTP, Async Runtime, Competitive Gauntlet & UX Overhaul (Milestones 1–4)
+
+- [x] A5-475 **Fix C11 `or return` / `or exit` defer unwinding and zero-copy `FloatList`/`IntList` unboxing.**
+  - Owner: `crates/prpl-backend-c11`.
+  - Verify: Regression tests confirm LIFO `defer` execution on `or return` and unboxed `prpl_uvec_f64_from_pv` zero-copy lowering for `float[]`.
+- [ ] A5-476 **Upgrade `http.Router` to production-grade routing with `:param` / `*` extraction, query parsing, and trie-backed `read_routes`.**
+  - Owner: `crates/prpl-stdlib`, `crates/prpl-vm`, `crates/prpl-backend-c11`.
+  - Verify: Unit, VM, and native C11 parity tests verify extracted path params, query params, 404/405 handling, and zero-alloc trie lookup.
+- [ ] A5-477 **Upgrade native `http.serve` to `epoll` + `SO_REUSEPORT` buffered I/O (zero `MSG_PEEK`) and lock-free read snapshots.**
+  - Owner: `crates/prpl-backend-c11/c_src/http_pool.c`, `http_input.c`, `http_admission.c`.
+  - Verify: ASan/UBSan + TSan concurrency suite passes; p99 under 100 concurrent clients drops below 25 ms.
+- [ ] A5-478 **Implement full pooled HTTP/1.1 client (`get`, `post`, `put`, `delete`, `request`) with keep-alive reuse across C11 and VM.**
+  - Owner: `crates/prpl-backend-c11/c_src/http_client.c`, `crates/prpl-vm/src/builtins_rt/std_calls.rs`.
+  - Verify: Loopback E2E tests verify all 5 methods, custom headers, timeouts, error recovery, and `gateway` throughput >= 50,000 RPS with 0 dropped failover requests.
+- [ ] A5-479 **Add AVX-512 VNNI SQ8 dot products, SIMD `quantize_sq8`, unboxed HNSW frontier/gather, and reusable visited-generation table.**
+  - Owner: `crates/prpl-backend-c11`, `examples/vector_db/kernel/`.
+  - Verify: 100K DBpedia head-to-head matches or beats Qdrant 1.16.0 on Upload (<= 15.5s), Upload+Index (<= 40.5s), Serial RPS (>= 350), Parallel RPS (>= 1,250), Recall@10 (>= 99.7%), and Peak RSS (< 1.8 GiB).
+- [ ] A5-480 **Cache constant compiled regexes in C11 and optimize `etl_1brc` with zero-copy byte scanning and 16-thread local aggregation.**
+  - Owner: `crates/prpl-backend-c11/c_src/std_grep_exec.c`, `examples/etl_1brc/main.prpl`.
+  - Verify: 10M-row `etl_1brc` finishes under 2.0 s at < 16 MiB peak RSS with exact ASan/UBSan SHA-256 parity.
+- [ ] A5-481 **Redesign `benchmarks.html` into tabbed Performance Lab views with one unified responsive SVG chart engine and zero hardcoded metrics.**
+  - Owner: `scripts/build_pages.py`, `scripts/performance_lab.py`, `scripts/pages_assets/`.
+  - Verify: Playwright audits 320/390/1440 px viewports with zero horizontal overflow, working tooltips, consistent CSS tokens, and zero broken links/drift.
+- [ ] A5-482 **Overhaul Browser Web IDE UX/UI (decluttered header, resizable splitters, mobile drawer/file switcher, non-hijacking bottom tabs, file CRUD).**
+  - Owner: `web/`.
+  - Verify: Playwright E2E verifies desktop + 390 px mobile editing, file switching, OTel/WAT tab preservation across runs, and all 5 gauntlet projects.
+- [ ] A5-483 **Expand E2E-generated Language & Internals Books (`docs/books_doc_test.prpl`) to cover `std/http`, `http.Router`, async, generics, modules, `@stage`, `prove`, `defer`, `match`, and testing.**
+  - Owner: `docs/books_doc_test.prpl`, `docs/books_doc_test.lessons.toml`.
+  - Verify: `verify_language_book.py` and `test_language_book.py` pass byte-for-byte with native replay.
+- [ ] A5-484 **Complete full OpenSpec verification and deliver via `./release.sh` (mutation qualification, dry-run rehearsal, and official publication).**
+  - Owner: `release.sh`.
+  - Verify: `./release.sh --dry-run` passes all 11 distribution stages cleanly before publication.

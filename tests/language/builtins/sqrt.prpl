@@ -1,0 +1,6 @@
+// reject: sqrt()
+// lesson: Find the positive square root of nine.
+print(sqrt(9.0))
+// expect: 3.0
+print(sqrt(0.0))
+// expect: 0.0

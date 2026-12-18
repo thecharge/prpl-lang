@@ -1,0 +1,11 @@
+```prpl
+{recipe}
+```
+
+Output:
+
+```text
+{output}
+```
+
+Verified test: `{name}` (`{fingerprint}`).

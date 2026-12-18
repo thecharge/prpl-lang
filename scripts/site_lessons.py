@@ -1,0 +1,64 @@
+"""Render accessible lesson controls using the tested project inputs."""
+
+import html
+import json
+
+from site_sources import ROOT
+
+
+def lesson(key, title):
+    catalog = json.loads((ROOT / "scripts/pages_assets/lessons.json").read_text())
+    project = catalog[key]
+    filename = project["edit"]
+    value = html.escape(project["files"][filename])
+    return f"""
+    <section class="prpl-lesson" data-lesson="{key}" aria-labelledby="{key}-heading">
+      <h2 id="{key}-heading">{html.escape(title)}</h2>
+      <label for="{key}-input">{html.escape(filename)}</label>
+      <textarea id="{key}-input" rows="3" spellcheck="false">{value}</textarea>
+      <div class="lesson-actions">
+        <button type="button" class="btn-primary" data-run>Run</button>
+        <button type="button" class="btn-secondary" data-reset>Reset</button>
+      </div>
+      <output aria-label="Program output" aria-live="polite" tabindex="0"></output>
+    </section>"""
+
+
+def reference_index():
+    """Link directly to each example emitted by the builtin and syntax tests."""
+    import re
+    from site_markdown import slugify
+
+    def links(path, pattern):
+        source = (ROOT / "docs" / (path + ".md")).read_text(encoding="utf-8")
+        names = re.findall(pattern, source, re.MULTILINE)
+        return "\n".join(
+            f'<li><a href="{path}.html#{slugify(name)}">{html.escape(name)}</a></li>'
+            for name in names
+        )
+
+    syntax = links("PRPL-Syntax", r"^## (.+)$")
+    builtins = links("guides/stdlib-reference", r"^### `([a-zA-Z0-9_]+)`$")
+    return f"""
+    <h2 id="learn">Learn the language</h2>
+    <p>Start with <a href="language/02-bindings-and-math.html">variables and functions</a>.
+    Then <a href="language/05-schemas-and-validation.html">validate a record</a>.</p>
+    <p>Open the <a href="ide/#project=account_types">Account example</a>.
+    Find <code>let user: Account</code>. Add <code>print(user.username)</code> below it.
+    Run the program and look for <code>ada</code>.</p>
+    <p>Replace <code>username</code> in that line with <code>missing</code>.
+    Check Problems. Delete <code>.missing</code> and type a dot after <code>user</code> to see available fields.</p>
+    <p><a href="ide/#project=csv_rows">Read typed CSV rows</a> or
+    <a href="ide/#project=typed_files">try CSV, PSV, TSV, JSON, JSONL and YAML</a>.</p>
+    <p>Open the <a href="ide/#project=payments_workspace">Payments workspace</a> and choose Run.
+    The app calls three packages. Check that the last line contains <code>net=124737</code>.</p>
+    <p>In <code>app/main.prpl</code>, remove <code>to_minor_units</code> after <code>money.</code>.
+    Press Ctrl+Space to see exported functions. Undo the edit before running again.</p>
+    <h2 id="syntax">Syntax and types</h2>
+    <p>Each section pairs a test with its output. Follow the links to read the code.</p>
+    <ul class="reference-list">{syntax}</ul>
+    <h2 id="builtins">Built-in functions</h2>
+    <p>Choose a function to see its signature, example and expected result.
+    Lines starting with <code>// reject:</code> show invalid calls.</p>
+    <ul class="reference-list">{builtins}</ul>
+    <p>For coding assistants, use <a href="llms.txt">llms.txt</a> and the <a href="docs/kb.json">JSON knowledge base</a>.</p>"""

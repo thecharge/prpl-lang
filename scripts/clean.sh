@@ -37,7 +37,6 @@ if [[ "$MODE" == "verify" ]]; then
     done < <(find . -maxdepth 4 \
         -not -path './.git/*' \
         -not -path './target/*' \
-        -not -path './prototype/*' \
         \( -name '*.tmp' -o -name '*.temp' -o -name '*.bak' -o -name '.coverage.*' -o -name '*.profraw' \) \
         -print0)
     if [[ "$found" -ne 0 ]]; then
@@ -55,7 +54,6 @@ done
 find . -maxdepth 4 \
     -not -path './.git/*' \
     -not -path './target/*' \
-    -not -path './prototype/*' \
     \( -name '*.tmp' -o -name '*.temp' -o -name '*.bak' -o -name '.coverage.*' -o -name '*.profraw' \) \
     -exec rm -rf {} +
 

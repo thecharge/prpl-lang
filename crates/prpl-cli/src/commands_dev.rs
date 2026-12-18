@@ -3,6 +3,7 @@
 
 use crate::commands_core::{find_flag_value, find_positional, print_diags};
 use prpl_backend_cranelift::ReplSession;
+use prpl_diag::cli_message;
 use prpl_lsp::{run_dap_stdio_server, run_stdio_server};
 use prpl_pkg::{
     ApiSurface, BumpKind, Manifest, PackageMeta, ValidationContext, branch_matches,
@@ -21,7 +22,7 @@ pub(crate) fn cmd_lsp() -> u8 {
     match run_stdio_server(kb.as_deref()) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("LSP error: {e}");
+            eprintln!(cli_message!(lsp_error), e);
             4
         }
     }
@@ -31,7 +32,7 @@ pub(crate) fn cmd_dap() -> u8 {
     match run_dap_stdio_server() {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("DAP error: {e}");
+            eprintln!(cli_message!(dap_error), e);
             4
         }
     }
@@ -96,7 +97,7 @@ pub(crate) fn cmd_sig(args: &[String]) -> u8 {
         }
     };
     let Some(pkg) = manifest.package.as_ref() else {
-        eprintln!("No [package] metadata in pkg.toml");
+        eprintln!(cli_message!(missing_metadata));
         return 3;
     };
     let (loaded, _) = load_package(dir, &pkg.name, false);
@@ -177,77 +178,56 @@ pub(crate) const LEARN_TOPICS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+fn write_starter_file(path: &Path, contents: &[u8], force: bool) -> io::Result<()> {
+    use std::io::Write as _;
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let permissions = fs::symlink_metadata(path)
+            .ok()
+            .filter(fs::Metadata::is_file)
+            .map_or_else(|| fs::Permissions::from_mode(0o666), |m| m.permissions());
+        builder.permissions(permissions);
+    }
+    let mut file = builder.tempfile_in(path.parent().unwrap_or(Path::new(".")))?;
+    file.write_all(contents)?;
+    if force {
+        file.persist(path)?;
+    } else {
+        file.persist_noclobber(path)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn cmd_init(args: &[String]) -> u8 {
     let force = args.iter().any(|a| a == "--force" || a == "-f");
     let target = find_positional(args).unwrap_or(".");
     let dir = Path::new(target);
-    let pkg_name = dir
-        .file_name()
-        .and_then(|s| s.to_str())
-        .filter(|s| *s != "." && !s.is_empty())
-        .unwrap_or("my_prpl_app")
-        .replace(['-', ' '], "_");
-    let manifest_path = dir.join("pkg.toml");
-    if manifest_path.exists() && !force {
-        eprintln!(
-            "Refusing to overwrite existing {}. Pass --force to reinitialize.",
-            manifest_path.display()
-        );
-        return 3;
+    let pkg_name = prpl_config::starter::package_name(dir);
+    let files = prpl_config::starter::files(&pkg_name);
+    for (name, _) in &files {
+        let destination = dir.join(name);
+        if let Ok(metadata) = destination.symlink_metadata()
+            && (!force || !metadata.is_file())
+        {
+            eprintln!(cli_message!(overwrite_manifest), destination.display());
+            return 3;
+        }
     }
     if let Err(e) = fs::create_dir_all(dir) {
-        eprintln!("Cannot create {}: {e}", dir.display());
+        eprintln!(cli_message!(create_path), dir.display(), e);
         return 3;
     }
-    let pkg_toml = format!(
-        "[package]\nname = \"{pkg_name}\"\nversion = \"0.1.0\"\nlevel = 1\nlicense = \"MIT\"\nowner = \"team@example.com\"\ndescription = \"Starter PRPL application.\"\n"
-    );
-    let main_prpl = "fn greet(name: text): text {\n    return \"Hello, {name}!\"\n}\n\nprint(greet(\"PRPL\"))\n";
-    let test_prpl = "fn greet(name: text): text {\n    return \"Hello, {name}!\"\n}\n\n@unit\ntest \"greet returns greeting\" {\n    assert(greet(\"PRPL\") == \"Hello, PRPL!\", \"greets caller\")\n}\n";
-    let gitignore = "\
-# Build and runtime artifacts
-target/
-.prpl-cache/
-dist/
-*.out
-*.o
-*.a
-*.wasm
-*.spv
-*.ptx
-spans.jsonl
-*.folded
-*.checkpoint.json
-
-# Secrets and private keys (NEVER commit)
-.env
-.env.*
-!.env.example
-*.pem
-*.key
-*.p12
-*.secret
-
-# Editor and OS files
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-*.swp
-";
-    for (rel, body) in [
-        ("pkg.toml", pkg_toml.as_str()),
-        ("main.prpl", main_prpl),
-        ("main_test.prpl", test_prpl),
-        (".gitignore", gitignore),
-    ] {
-        if let Err(e) = fs::write(dir.join(rel), body) {
-            eprintln!("Cannot write {rel}: {e}");
+    for (rel, body) in files {
+        if let Err(e) = write_starter_file(&dir.join(rel), body.as_bytes(), force) {
+            eprintln!(cli_message!(cannot_write), rel, e);
             return 3;
         }
     }
     println!(
-        "Initialized PRPL project '{pkg_name}' in {}.\nNext:\n  prpl run {}/main.prpl\n  prpl test {}/main_test.prpl",
+        cli_message!(initialized_project),
+        pkg_name,
         dir.display(),
         dir.display(),
         dir.display()
@@ -288,11 +268,11 @@ pub(crate) fn cmd_publish(args: &[String]) -> u8 {
         }
     };
     let Some(pkg) = manifest.package.as_ref() else {
-        eprintln!("pkg.toml missing [package]");
+        eprintln!(cli_message!(missing_package));
         return 3;
     };
     if !is_safe_pkg_name(&pkg.name) {
-        eprintln!("E050: invalid package name '{}'", pkg.name);
+        eprintln!(cli_message!(invalid_package), pkg.name);
         return 3;
     }
     if let Err(code) = verify_publish_policy(&manifest, dir, branch, allow_dirty) {
@@ -308,7 +288,7 @@ pub(crate) fn cmd_publish(args: &[String]) -> u8 {
     ) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("E050: publish blocked: {e}");
+            eprintln!(cli_message!(publish_error), e);
             3
         }
     }
@@ -384,7 +364,7 @@ fn verify_publish_policy(
         return Err(3);
     }
     if !git_clean && !allow_dirty {
-        eprintln!("E050: git working tree is dirty; commit changes before publishing");
+        eprintln!(cli_message!(dirty_publish));
         return Err(3);
     }
     if !manifest.release.release_branches.is_empty()
@@ -394,7 +374,7 @@ fn verify_publish_policy(
             .iter()
             .any(|pat| branch_matches(pat, branch))
     {
-        eprintln!("E050: branch '{branch}' is not allowed by [release] release_branches");
+        eprintln!(cli_message!(release_branch), branch);
         return Err(3);
     }
     Ok(())
@@ -410,7 +390,7 @@ fn run_supported_backend_tests(
         for tf in &loaded.test_files {
             let path = dir.join(&tf.file);
             let Ok(source) = fs::read_to_string(&path) else {
-                eprintln!("Publish blocked: cannot read test file {}", tf.file);
+                eprintln!(cli_message!(publish_test_read), tf.file);
                 return Err(4);
             };
             let rep = run_test_source(
@@ -424,10 +404,7 @@ fn run_supported_backend_tests(
                 },
             );
             if !rep.is_ok() {
-                eprintln!(
-                    "Publish blocked: test failed on supported backend '{backend}' in {}",
-                    tf.file
-                );
+                eprintln!(cli_message!(publish_test_failure), backend, tf.file);
                 return Err(1);
             }
         }
@@ -485,7 +462,7 @@ fn stage_sources(dir: &Path, pkg: &PackageMeta, dest: &Path) -> io::Result<Vec<S
             let name = entry?
                 .file_name()
                 .into_string()
-                .map_err(|_| io::Error::other("non-UTF8 filename"))?;
+                .map_err(|_| io::Error::other(prpl_diag::error_text!(invalid_utf8_filename)))?;
             if matches!(
                 Path::new(&name).extension().and_then(|s| s.to_str()),
                 Some("prpl")
@@ -503,7 +480,7 @@ fn stage_sources(dir: &Path, pkg: &PackageMeta, dest: &Path) -> io::Result<Vec<S
     let in_worktree = std::process::Command::new("git")
         .current_dir(dir)
         .args(["rev-parse", "--show-toplevel"])
-        .env_remove("PRPL_SIGNING_KEY")
+        .env_remove(prpl_constants::env::SIGNING_KEY)
         .output()?
         .status
         .success();
@@ -527,24 +504,38 @@ fn copy_publish_file(dir: &Path, dest: &Path, name: &str, in_worktree: bool) -> 
         || name.contains(['/', '\\'])
         || !path.symlink_metadata()?.is_file()
     {
-        return Err(io::Error::other(format!("unsafe package file: {name}")));
+        return Err(io::Error::other(format!(
+            prpl_diag::error_text!(unsafe_package_file),
+            name
+        )));
     }
     if in_worktree {
         let status = std::process::Command::new("git")
             .current_dir(dir)
             .args(["check-ignore", "--no-index", "-q", "--", name])
-            .env_remove("PRPL_SIGNING_KEY")
+            .env_remove(prpl_constants::env::SIGNING_KEY)
             .output()?
             .status;
         match status.code() {
             Some(1) => (),
-            Some(0) => return Err(io::Error::other(format!("ignored package file: {name}"))),
-            _ => return Err(io::Error::other("cannot check ignored files")),
+            Some(0) => {
+                return Err(io::Error::other(format!(
+                    prpl_diag::error_text!(ignored_package_file),
+                    name
+                )));
+            }
+            _ => {
+                return Err(io::Error::other(prpl_diag::error_text!(
+                    check_ignored_files
+                )));
+            }
         }
     }
     let contents = fs::read_to_string(path)?;
     if contents.contains('\0') {
-        return Err(io::Error::other("binary package file"));
+        return Err(io::Error::other(prpl_diag::error_text!(
+            binary_package_file
+        )));
     }
     fs::write(dest.join(name), contents)
 }
@@ -556,25 +547,25 @@ fn stage_publication(
     reg_pkg_dir: &Path,
     require_signature: bool,
 ) -> io::Result<()> {
-    let signing_key = std::env::var("PRPL_SIGNING_KEY")
+    let signing_key = std::env::var(prpl_constants::env::SIGNING_KEY)
         .ok()
         .filter(|k| !k.is_empty());
     if require_signature && signing_key.is_none() {
-        return Err(io::Error::other(
-            "--require-signature needs PRPL_SIGNING_KEY",
-        ));
+        return Err(io::Error::other(prpl_diag::error_text!(
+            signature_key_missing
+        )));
     }
     Version::parse(&pkg.version).map_err(io::Error::other)?;
     let final_dir = reg_pkg_dir.join(&pkg.version);
     if final_dir.try_exists()? {
-        return Err(io::Error::other("version already published"));
+        return Err(io::Error::other(prpl_diag::error_text!(version_published)));
     }
     let source = tempfile::tempdir()?;
     let files = stage_sources(dir, pkg, source.path())?;
     let loaded = verify_staged_package(source.path(), manifest, pkg)?;
     let surface = extract_api_surface(&loaded, manifest);
     check_registry_semver(reg_pkg_dir, &pkg.version, &surface)
-        .map_err(|_| io::Error::other("invalid version bump"))?;
+        .map_err(|_| io::Error::other(prpl_diag::error_text!(invalid_version_bump)))?;
     fs::create_dir_all(reg_pkg_dir)?;
     // A competing successful rename installs a nonempty directory, which rename cannot replace.
     let pending = tempfile::tempdir_in(reg_pkg_dir)?;
@@ -602,22 +593,48 @@ fn verify_staged_package(
     manifest: &Manifest,
     pkg: &PackageMeta,
 ) -> io::Result<prpl_pkg::LoadedPackage> {
-    let before = hash_tree_sha256(source).map_err(|_| io::Error::other("tree hash failed"))?;
+    let before = hash_tree_sha256(source)
+        .map_err(|_| io::Error::other(prpl_diag::error_text!(tree_hash)))?;
     let (loaded, diagnostics) = load_package(source, &pkg.name, true);
     if !diagnostics.is_empty() {
         print_diags(&diagnostics, false);
-        return Err(io::Error::other("invalid staged sources"));
+        return Err(io::Error::other(prpl_diag::error_text!(
+            invalid_staged_sources
+        )));
     }
     if loaded.files.is_empty() {
-        return Err(io::Error::other("no production sources selected"));
+        return Err(io::Error::other(prpl_diag::error_text!(
+            empty_source_selection
+        )));
     }
     run_supported_backend_tests(source, manifest, &loaded)
-        .map_err(|_| io::Error::other("package tests failed"))?;
-    let after = hash_tree_sha256(source).map_err(|_| io::Error::other("tree hash failed"))?;
+        .map_err(|_| io::Error::other(prpl_diag::error_text!(package_test_failure)))?;
+    let after = hash_tree_sha256(source)
+        .map_err(|_| io::Error::other(prpl_diag::error_text!(tree_hash)))?;
     if before != after {
-        return Err(io::Error::other("package tests changed staged files"));
+        return Err(io::Error::other(prpl_diag::error_text!(
+            staged_files_changed
+        )));
     }
     Ok(loaded)
+}
+
+fn archive_sources(release_dir: &Path, source: &Path, files: &[String]) -> io::Result<String> {
+    let archive_path = release_dir.join("artifact.tar.gz");
+    let status = std::process::Command::new("tar")
+        .env_remove(prpl_constants::env::TAR_OPTIONS)
+        .env_remove(prpl_constants::env::SIGNING_KEY)
+        .arg("-czf")
+        .arg(&archive_path)
+        .arg("-C")
+        .arg(source)
+        .arg("--")
+        .args(files)
+        .status()?;
+    if !status.success() {
+        return Err(io::Error::other(prpl_diag::error_text!(archive_failure)));
+    }
+    Ok(sha256_hex(&fs::read(archive_path)?))
 }
 
 fn write_published_artifacts(
@@ -629,24 +646,11 @@ fn write_published_artifacts(
     (source, files): (&Path, &[String]),
     signing_key: Option<String>,
 ) -> io::Result<()> {
-    let tree_sha = hash_tree_sha256(source).map_err(|_| io::Error::other("tree hash failed"))?;
+    let tree_sha = hash_tree_sha256(source)
+        .map_err(|_| io::Error::other(prpl_diag::error_text!(tree_hash)))?;
     let subjects = crate::commands_audit::collect_transitive_license_subjects(dir, manifest);
     let sbom = render_cyclonedx_sbom(&pkg.name, &pkg.version, &subjects, &[]);
-    let archive_path = release_dir.join("artifact.tar.gz");
-    let status = std::process::Command::new("tar")
-        .env_remove("TAR_OPTIONS")
-        .env_remove("PRPL_SIGNING_KEY")
-        .arg("-czf")
-        .arg(&archive_path)
-        .arg("-C")
-        .arg(source)
-        .arg("--")
-        .args(files)
-        .status()?;
-    if !status.success() {
-        return Err(io::Error::other("archiving failed"));
-    }
-    let archive_sha = sha256_hex(&fs::read(&archive_path)?);
+    let archive_sha = archive_sources(release_dir, source, files)?;
     let surface_json = serde_json::to_string_pretty(surface)?;
     let api_sha = surface.api_sha256();
     let sbom_sha = sha256_hex(sbom.as_bytes());
@@ -683,19 +687,35 @@ fn write_published_artifacts(
         hmac_sha256_hex(key.as_bytes(), canonical_payload.as_bytes())
     });
     if stored != sig_json {
-        return Err(io::Error::other("published metadata changed"));
+        return Err(io::Error::other(prpl_diag::error_text!(
+            published_metadata_changed
+        )));
     }
     if stored["signature"] != expected {
-        return Err(io::Error::other("signature mismatch"));
+        return Err(io::Error::other(prpl_diag::error_text!(signature_mismatch)));
     }
+    verify_archived_contents(release_dir, &archive_sha, &surface_json, &sbom)
+}
+
+fn verify_archived_contents(
+    release_dir: &Path,
+    archive_sha: &str,
+    surface_json: &str,
+    sbom: &str,
+) -> io::Result<()> {
+    let archive_path = release_dir.join("artifact.tar.gz");
     if sha256_hex(&fs::read(archive_path)?) != archive_sha {
-        return Err(io::Error::other("archive digest mismatch"));
+        return Err(io::Error::other(prpl_diag::error_text!(
+            archive_digest_mismatch
+        )));
     }
     if fs::read_to_string(release_dir.join("surface.json"))? != surface_json {
-        return Err(io::Error::other("API surface mismatch"));
+        return Err(io::Error::other(prpl_diag::error_text!(
+            api_surface_mismatch
+        )));
     }
     if fs::read_to_string(release_dir.join("sbom.cdx.json"))? != sbom {
-        return Err(io::Error::other("SBOM mismatch"));
+        return Err(io::Error::other(prpl_diag::error_text!(sbom_mismatch)));
     }
     Ok(())
 }
@@ -706,7 +726,7 @@ fn check_registry_semver(
     new_surface: &ApiSurface,
 ) -> Result<(), u8> {
     let Ok(new_ver) = Version::parse(new_ver_str) else {
-        eprintln!("E050: invalid SemVer '{new_ver_str}'");
+        eprintln!(cli_message!(invalid_version), new_ver_str);
         return Err(3);
     };
     let Ok(entries) = fs::read_dir(reg_pkg_dir) else {
@@ -728,9 +748,7 @@ fn check_registry_semver(
     {
         let diff = diff_api_surface(&old_surface, new_surface);
         if diff.required_bump == BumpKind::Major && new_ver.major <= old_ver.major {
-            eprintln!(
-                "E051: breaking API change requires major bump above {old_ver} (got {new_ver})"
-            );
+            eprintln!(cli_message!(major_bump), old_ver, new_ver);
             return Err(3);
         }
     }

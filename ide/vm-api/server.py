@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
+import api_messages as messages
+
 import json
 import os
-import re
 import subprocess
 import tempfile
 import threading
@@ -13,32 +14,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PRPL_BIN = os.environ.get("PRPL_BIN", "prpl")
-MAX_BODY_BYTES = 256 * 1024
-MAX_WRITTEN_FILE_BYTES = 128 * 1024
-MAX_WRITTEN_TOTAL_BYTES = 512 * 1024
-MAX_WRITTEN_FILES = 32
-CMD_TIMEOUT_SEC = 10
-SOCKET_TIMEOUT_SEC = 15.0
-MAX_CONCURRENT_WORKERS = int(os.environ.get("PRPL_IDE_MAX_WORKERS", "4"))
+from api_config import sandbox_env as _sandbox_env
+from api_config import (PRPL_BIN, MAX_BODY_BYTES, MAX_WRITTEN_FILE_BYTES, MAX_WRITTEN_TOTAL_BYTES, MAX_WRITTEN_FILES, CMD_TIMEOUT_SEC, SOCKET_TIMEOUT_SEC, MAX_CONCURRENT_WORKERS, SAFE_STAGE_RE, ALLOWED_ORIGIN_HOSTS, listen_address)
+
 WORKER_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_WORKERS)
-SAFE_STAGE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
-ALLOWED_ORIGIN_HOSTS = {
-    h.strip().lower()
-    for h in os.environ.get(
-        "PRPL_IDE_ALLOWED_ORIGINS", "127.0.0.1,localhost"
-    ).split(",")
-    if h.strip()
-}
-
-
-def _sandbox_env() -> dict[str, str]:
-    """Build a minimal scrubbed environment blocking host secret exfiltration."""
-    return {
-        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
-        "PRPL_VM_SANDBOX": "1",
-        "LANG": "C.UTF-8",
-    }
 
 
 def _safe_rel_path(name: str) -> str:
@@ -50,7 +29,7 @@ def _safe_rel_path(name: str) -> str:
         or "\x00" in cleaned
         or ".." in Path(cleaned).parts
     ):
-        raise ValueError(f"unsafe virtual file path: {name!r}")
+        raise ValueError(messages.UNSAFE_PATH.format(name))
     return cleaned
 
 
@@ -60,10 +39,10 @@ def _ensure_confined(root: Path, dest: Path) -> None:
     for part in dest.relative_to(root).parts:
         cur = cur / part
         if cur.is_symlink():
-            raise ValueError(f"symlinks are forbidden in virtual workspace: {part!r}")
+            raise ValueError(messages.SYMLINK.format(part))
     resolved = dest.resolve(strict=False)
     if not resolved.is_relative_to(root_resolved):
-        raise ValueError(f"path escapes virtual workspace: {dest.name!r}")
+        raise ValueError(messages.ESCAPED_PATH.format(dest.name))
 
 
 def _materialize_workspace(
@@ -72,7 +51,7 @@ def _materialize_workspace(
     safe_main = _safe_rel_path(file_name or "main.prpl")
     if isinstance(files, dict):
         if len(files) > MAX_WRITTEN_FILES:
-            raise ValueError("too many virtual files")
+            raise ValueError(messages.TOO_MANY_FILES)
         for raw_name, raw_content in files.items():
             rel = _safe_rel_path(str(raw_name))
             dest = tmp / rel
@@ -216,6 +195,39 @@ def _level_args(data: dict[str, object]) -> list[str]:
     return []
 
 
+def _edit_source(args, source, file_name, files, formatting):
+    with tempfile.TemporaryDirectory(prefix="prpl_edit_") as workspace:
+        root = Path(workspace)
+        os.chmod(root, 0o700)
+        path = _materialize_workspace(root, source, file_name, files)
+        proc = subprocess.run(
+            [PRPL_BIN, *args, str(path)], cwd=root, env=_sandbox_env(),
+            capture_output=True, text=True, timeout=CMD_TIMEOUT_SEC, check=False,
+        )
+        result = path.read_text(encoding="utf-8")
+        response = {"exit_code": proc.returncode, "stdout": proc.stdout, "stderr": proc.stderr}
+        if formatting:
+            response.update(formatted=result, canonical=result == source)
+        else:
+            response.update(patched=result, changed=result != source)
+        return response
+
+
+def _run_args(data: dict[str, object]) -> tuple[list[str], list[str]]:
+    """Run user programs through the sandboxed VM."""
+    args = ["run", "--vm", "--sandbox", *_level_args(data)]
+    if data.get("trace"):
+        args.append("--trace")
+    fail_stage = str(data.get("fail_stage", "")).strip()
+    if fail_stage:
+        if not SAFE_STAGE_RE.match(fail_stage):
+            raise ValueError(messages.INVALID_STAGE)
+        args.extend(["--fail-stage", fail_stage])
+    cli_args = [str(a) for a in data.get("args", []) if str(a)][:32]
+    tail = ["--", *cli_args] if cli_args else []
+    return args, tail
+
+
 def check_csrf_headers(headers: dict[str, str] | object) -> tuple[int, str] | None:
     """Validate Content-Type, Sec-Fetch-Site, and Origin anti-CSRF headers."""
     get = headers.get  # type: ignore[attr-defined]
@@ -306,17 +318,7 @@ class IdeHandler(BaseHTTPRequestHandler):
         files = data.get("files") if isinstance(data.get("files"), dict) else None
 
         if self.path == "/api/run":
-            # Always force sandboxed VM execution; ignore any client attempt to disable `--vm`.
-            args = ["run", "--vm", "--sandbox", *_level_args(data)]
-            if data.get("trace"):
-                args.append("--trace")
-            fail_stage = str(data.get("fail_stage", "")).strip()
-            if fail_stage:
-                if not SAFE_STAGE_RE.match(fail_stage):
-                    raise ValueError("invalid fail_stage name")
-                args.extend(["--fail-stage", fail_stage])
-            cli_args = [str(a) for a in data.get("args", []) if str(a)][:32]
-            tail = ["--", *cli_args] if cli_args else []
+            args, tail = _run_args(data)
             self._send_json(
                 200,
                 run_prpl_command(
@@ -329,56 +331,10 @@ class IdeHandler(BaseHTTPRequestHandler):
                 200,
                 run_prpl_command(args, source, file_name=file_name, files=files),
             )
-        elif self.path == "/api/fmt":
-            with tempfile.TemporaryDirectory(prefix="prpl_fmt_") as tmp_str:
-                tmp = Path(tmp_str)
-                os.chmod(tmp, 0o700)
-                p = _materialize_workspace(tmp, source, file_name, files)
-                proc = subprocess.run(
-                    [PRPL_BIN, "fmt", "--write", str(p)],
-                    cwd=tmp,
-                    env=_sandbox_env(),
-                    capture_output=True,
-                    text=True,
-                    timeout=CMD_TIMEOUT_SEC,
-                    check=False,
-                )
-                formatted = p.read_text(encoding="utf-8")
-                self._send_json(
-                    200,
-                    {
-                        "exit_code": proc.returncode,
-                        "formatted": formatted,
-                        "canonical": formatted == source,
-                        "stdout": proc.stdout,
-                        "stderr": proc.stderr,
-                    },
-                )
-        elif self.path == "/api/fix":
-            with tempfile.TemporaryDirectory(prefix="prpl_fix_") as tmp_str:
-                tmp = Path(tmp_str)
-                os.chmod(tmp, 0o700)
-                p = _materialize_workspace(tmp, source, file_name, files)
-                proc = subprocess.run(
-                    [PRPL_BIN, "fix", *_level_args(data), str(p)],
-                    cwd=tmp,
-                    env=_sandbox_env(),
-                    capture_output=True,
-                    text=True,
-                    timeout=CMD_TIMEOUT_SEC,
-                    check=False,
-                )
-                patched = p.read_text(encoding="utf-8")
-                self._send_json(
-                    200,
-                    {
-                        "exit_code": proc.returncode,
-                        "patched": patched,
-                        "changed": patched != source,
-                        "stdout": proc.stdout,
-                        "stderr": proc.stderr,
-                    },
-                )
+        elif self.path in ("/api/fmt", "/api/fix"):
+            formatting = self.path == "/api/fmt"
+            args = ["fmt"] if formatting else ["fix", *_level_args(data)]
+            self._send_json(200, _edit_source(args, source, file_name, files, formatting))
         elif self.path == "/api/test":
             args = ["test", "--vm", *_level_args(data)]
             tier = str(data.get("tier", "")).strip()
@@ -393,7 +349,7 @@ class IdeHandler(BaseHTTPRequestHandler):
         elif self.path == "/api/tool":
             tool = str(data.get("tool", "")).strip()
             if tool not in ("mutate", "shake", "sec", "profile", "ast", "prove"):
-                self._send_json(400, {"error": f"unsupported tool: {tool}"})
+                self._send_json(400, {"error": messages.UNSUPPORTED_TOOL.format(tool)})
                 return
             args = [tool]
             if tool == "ast":
@@ -407,17 +363,15 @@ class IdeHandler(BaseHTTPRequestHandler):
         elif self.path == "/api/lsp":
             msgs = data.get("messages", [])
             if not isinstance(msgs, list):
-                self._send_json(400, {"error": "messages must be a list"})
+                self._send_json(400, {"error": messages.MESSAGE_LIST_REQUIRED})
                 return
             self._send_json(200, run_lsp_request(msgs))
         else:
-            self._send_json(404, {"error": "unknown endpoint"})
+            self._send_json(404, {"error": messages.UNKNOWN_ENDPOINT})
 
 
 def main() -> None:
-    host = os.environ.get("PRPL_IDE_HOST", "127.0.0.1")
-    port = int(os.environ.get("PRPL_IDE_PORT", "8081"))
-    ThreadingHTTPServer((host, port), IdeHandler).serve_forever()
+    ThreadingHTTPServer(listen_address(), IdeHandler).serve_forever()
 
 
 if __name__ == "__main__":

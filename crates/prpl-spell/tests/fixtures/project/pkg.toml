@@ -1,0 +1,10 @@
+[package]
+name = "spelling"
+version = "1.0.0"
+
+[spell]
+extra_words = ["qubit"]
+ignore = ["mux"]
+forbidden_words = ["GPU"]
+dictionary_file = "words.txt"
+exclude_paths = ["generated/**"]

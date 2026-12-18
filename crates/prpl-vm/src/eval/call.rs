@@ -3,6 +3,7 @@
 use super::{Control, Vm, vm_mono_ns, vm_unix_ns};
 use crate::value::{StreamOp, Value, size_deep_value};
 use prpl_syntax::ast::{Expr, FnDecl, LambdaBody, Pattern, StrPart, TypeExpr};
+use prpl_syntax::bindings::Bindings;
 use std::collections::BTreeMap;
 
 impl Vm<'_> {
@@ -22,37 +23,56 @@ impl Vm<'_> {
                     fields: args,
                 });
             }
-            if let Some(res) = self.eval_std_call(mod_name, field, &args, line)? {
-                return Ok(res);
-            }
-            if let Some(res) = self.try_call_module_fn(mod_name, field, &args, line)? {
+            if let Some(res) = self.call_module(mod_name, field, &args, line)? {
                 return Ok(res);
             }
         }
         if let Expr::Field { value, field, .. } = callee {
             let recv = self.eval_expr(value)?;
-            if let Value::Record(ref m) = recv
-                && let Some(callable) = m.get(field).cloned()
-                && matches!(callable, Value::Closure { .. })
-            {
+            if let Some(callable) = callable_field(&recv, field) {
                 return self.invoke_value(callable, args, line);
             }
             if let Some(res) = self.eval_value_method(recv, field, &args, line)? {
                 return Ok(res);
             }
         }
-        if let Expr::Ident { name, .. } = callee {
-            if let Some(overloads) = self.functions.get(name).cloned()
-                && let Some(fd) = self.select_overload(&overloads, &args)
-            {
-                return self.invoke_fn(&fd, &args, line);
-            }
-            if let Some(res) = self.eval_builtin(name, &args, line)? {
-                return Ok(res);
-            }
+        if let Expr::Ident { name, .. } = callee
+            && let Some(result) = self.call_named(name, &args, line)?
+        {
+            return Ok(result);
         }
         let target = self.eval_expr(callee)?;
         self.invoke_value(target, args, line)
+    }
+
+    fn call_named(
+        &mut self,
+        name: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        if let Some(overloads) = self.functions.get(name)
+            && let Some(function) = self.select_overload(overloads, args)
+        {
+            return self.invoke_fn(&function, args, line).map(Some);
+        }
+        if matches!(name, "dot_i8" | "norm2_i8") {
+            self.step(line)?;
+        }
+        self.eval_builtin(name, args, line)
+    }
+
+    fn call_module(
+        &mut self,
+        module: &str,
+        field: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        if let Some(value) = self.eval_std_call(module, field, args, line)? {
+            return Ok(Some(value));
+        }
+        self.try_call_module_fn(module, field, args, line)
     }
 
     fn try_call_module_fn(
@@ -62,13 +82,13 @@ impl Vm<'_> {
         args: &[Value],
         line: usize,
     ) -> Result<Option<Value>, Control> {
-        let Some(module) = self.modules.get(mod_name).cloned() else {
+        let Some(module) = self.modules.get(mod_name) else {
             return Ok(None);
         };
-        let Some(overloads) = module.functions.get(field).cloned() else {
+        let Some(overloads) = module.functions.get(field) else {
             return Ok(None);
         };
-        let Some(fd) = self.select_overload(&overloads, args) else {
+        let Some(fd) = self.select_overload(overloads, args) else {
             return Ok(None);
         };
         for d in &fd.decorators {
@@ -88,23 +108,32 @@ impl Vm<'_> {
             }
         }
         let bytes_before = self.probe.bytes;
-        let saved_fns = std::mem::replace(&mut self.functions, module.functions);
-        let saved_recs = std::mem::replace(&mut self.records, module.records);
-        let saved_enums = std::mem::replace(&mut self.enums, module.enums);
-        let saved_mods = std::mem::replace(&mut self.modules, module.deps);
-        self.scopes.push(module.globals);
+        // A module call only needs a new globals scope. Move immutable declarations
+        // into the interpreter and return them even on a fault or early exit.
+        let mut module = self.modules.remove(mod_name).expect("resolved module");
+        self.swap_namespace(&mut module);
+        self.scopes.push(module.globals.clone());
         let res = self.invoke_fn(&fd, args, line);
         self.scopes.pop();
-        self.functions = saved_fns;
-        self.records = saved_recs;
-        self.enums = saved_enums;
-        self.modules = saved_mods;
+        self.swap_namespace(&mut module);
+        self.modules.insert(mod_name.to_owned(), module);
         let alloc_delta = self.probe.bytes.saturating_sub(bytes_before);
         *self.pkg_bytes.entry(mod_name.to_owned()).or_insert(0) += alloc_delta;
         res.map(Some)
     }
 
-    pub(super) fn select_overload(&self, overloads: &[FnDecl], args: &[Value]) -> Option<FnDecl> {
+    fn swap_namespace(&mut self, module: &mut crate::pkg_loader::LoadedModule) {
+        std::mem::swap(&mut self.functions, &mut module.functions);
+        std::mem::swap(&mut self.records, &mut module.records);
+        std::mem::swap(&mut self.enums, &mut module.enums);
+        std::mem::swap(&mut self.modules, &mut module.deps);
+    }
+
+    pub(super) fn select_overload(
+        &self,
+        overloads: &[std::sync::Arc<FnDecl>],
+        args: &[Value],
+    ) -> Option<std::sync::Arc<FnDecl>> {
         if overloads.len() <= 1 {
             return overloads.first().cloned();
         }
@@ -125,40 +154,72 @@ impl Vm<'_> {
     }
 
     fn value_matches_type_expr(&self, val: &Value, ty: &TypeExpr) -> bool {
-        match (val, ty) {
-            (Value::Int(_), TypeExpr::Named { path, .. })
-                if path.last().map(String::as_str) == Some("int") =>
-            {
-                true
-            }
-            (Value::Float(_), TypeExpr::Named { path, .. })
-                if path.last().map(String::as_str) == Some("float") =>
-            {
-                true
-            }
-            (Value::Text(_), TypeExpr::Named { path, .. })
-                if path.last().map(String::as_str) == Some("text") =>
-            {
-                true
-            }
-            (Value::Bool(_), TypeExpr::Named { path, .. })
-                if path.last().map(String::as_str) == Some("bool") =>
-            {
-                true
-            }
-            (Value::Record(map), TypeExpr::Named { path, .. }) => {
-                if let Some(name) = path.last()
-                    && let Some(td) = self.records.get(name)
-                    && let TypeExpr::Record(fields) = &td.ty
-                {
-                    return fields
-                        .iter()
-                        .all(|f| f.optional || f.default.is_some() || map.contains_key(&f.name));
+        let TypeExpr::Named { path, .. } = ty else {
+            return matches!(
+                (val, ty),
+                (
+                    Value::List(_) | Value::InputList(_) | Value::FloatList(_),
+                    TypeExpr::List(_)
+                )
+            );
+        };
+        let Some(name) = path.last() else {
+            return false;
+        };
+        if let Some(matches) = val.matches_primitive(name) {
+            return matches;
+        }
+        let (Value::Record(map), Some(td)) = (val, self.records.get(name)) else {
+            return false;
+        };
+        let TypeExpr::Record(fields) = &td.ty else {
+            return false;
+        };
+        fields
+            .iter()
+            .all(|f| f.optional || f.default.is_some() || map.contains_key(&f.name))
+    }
+
+    fn bind_arguments(&mut self, fd: &FnDecl, args: &[Value]) -> Result<(), Control> {
+        for (idx, param) in fd.params.iter().enumerate() {
+            let val = if param.is_rest {
+                Value::List(args.get(idx..).unwrap_or_default().to_vec())
+            } else if let Some(v) = args.get(idx) {
+                v.clone()
+            } else if let Some(def) = &param.default {
+                self.eval_expr(def)?
+            } else {
+                Value::Null
+            };
+            let limits =
+                prpl_syntax::aliases::parameter_limits(param, |name| self.records.get(name));
+            if let Some((name, limits)) = limits {
+                let name = name.to_owned();
+                let limits = limits.clone();
+                let checked = self.check_range(val, &limits, param.line)?;
+                if let Some(scope) = self.scopes.last_mut() {
+                    scope.insert_bounded(name, checked, &limits);
                 }
-                false
+            } else {
+                self.bind_pattern(&param.pat, val);
             }
-            (Value::List(_), TypeExpr::List(_)) => true,
-            _ => false,
+        }
+        Ok(())
+    }
+
+    fn exec_function_block(&mut self, fd: &FnDecl) -> Control {
+        let control = self.exec_block(&fd.body);
+        let Control::Return(value, line) = control else {
+            return control;
+        };
+        let Some(limits) =
+            prpl_syntax::aliases::return_limits(fd, |name| self.records.get(name)).cloned()
+        else {
+            return Control::Return(value.share_batch(), line);
+        };
+        match self.check_range(value, &limits, line) {
+            Ok(checked) => Control::Return(checked, line),
+            Err(fault) => fault,
         }
     }
 
@@ -170,20 +231,14 @@ impl Vm<'_> {
         line: usize,
     ) -> Result<Value, Control> {
         self.step(line)?;
-        self.scopes.push(BTreeMap::new());
-        for (idx, param) in fd.params.iter().enumerate() {
-            let val = if param.is_rest {
-                Value::List(args.get(idx..).map_or_else(Vec::new, ToOwned::to_owned))
-            } else if let Some(v) = args.get(idx) {
-                v.clone()
-            } else if let Some(def) = &param.default {
-                self.eval_expr(def)?
-            } else {
-                Value::Null
-            };
-            self.bind_pattern(&param.pat, val);
-        }
-        let ctrl = self.exec_block(&fd.body);
+        self.scopes.push(Bindings::default());
+        let ctrl = match self.bind_arguments(fd, args) {
+            Ok(()) => self.exec_function_block(fd),
+            Err(failure) => {
+                self.scopes.pop();
+                return Err(failure);
+            }
+        };
         let popped = self.scopes.pop().unwrap_or_default();
         for (idx, param) in fd.params.iter().enumerate() {
             if param.is_mut
@@ -196,7 +251,7 @@ impl Vm<'_> {
         }
         match ctrl {
             Control::Next => Ok(Value::Void),
-            Control::Return(v) => Ok(v),
+            Control::Return(v, _) => Ok(v),
             other => Err(other),
         }
     }
@@ -223,7 +278,7 @@ impl Vm<'_> {
             return Ok(err_val);
         }
         // Apply user-defined @decorator wrappers bottom-up (S-DEC-4..6)
-        let user_decs: Vec<FnDecl> = fd
+        let user_decs: Vec<std::sync::Arc<FnDecl>> = fd
             .decorators
             .iter()
             .rev()
@@ -238,11 +293,7 @@ impl Vm<'_> {
         if !user_decs.is_empty() {
             let mut inner_fd = fd.clone();
             inner_fd.decorators.clear();
-            let mut wrapped = Value::Closure {
-                params: inner_fd.params.iter().map(|p| p.pat.clone()).collect(),
-                body: LambdaBody::Block(inner_fd.body.clone()),
-                env: BTreeMap::new(),
-            };
+            let mut wrapped = Value::Function(Box::new(inner_fd));
             for dec_fn in user_decs {
                 wrapped = self.run_fn_body(&dec_fn, &[wrapped])?;
             }
@@ -280,7 +331,7 @@ impl Vm<'_> {
                     fields.insert("stage".to_owned(), Value::Text(stage_name.clone()));
                     return Some(Value::Err {
                         kind: "NodeError".to_owned(),
-                        message: format!("stage {stage_name} is down"),
+                        message: prpl_diag::runtime::stage_down(&stage_name),
                         fields,
                     });
                 }
@@ -297,29 +348,15 @@ impl Vm<'_> {
         } else {
             self.stream_consumer.take()
         };
-        self.scopes.push(BTreeMap::new());
+        self.scopes.push(Bindings::default());
         self.push_mem_scope();
-        for (idx, param) in fd.params.iter().enumerate() {
-            let val = if param.is_rest {
-                Value::List(args.get(idx..).map_or_else(Vec::new, ToOwned::to_owned))
-            } else if let Some(v) = args.get(idx) {
-                v.clone()
-            } else if let Some(def) = &param.default {
-                match self.eval_expr(def) {
-                    Ok(v) => v,
-                    Err(c) => {
-                        if !is_gen {
-                            self.stream_consumer = saved_consumer;
-                        }
-                        self.scopes.pop();
-                        self.pop_mem_scope(0);
-                        return Err(c);
-                    }
-                }
-            } else {
-                Value::Null
-            };
-            self.bind_pattern(&param.pat, val);
+        if let Err(failure) = self.bind_arguments(fd, args) {
+            if !is_gen {
+                self.stream_consumer = saved_consumer;
+            }
+            self.scopes.pop();
+            self.pop_mem_scope(0);
+            return Err(failure);
         }
         self.in_fn_depth += 1;
         let start_mono = vm_mono_ns();
@@ -331,7 +368,7 @@ impl Vm<'_> {
         } else {
             String::new()
         };
-        let ctrl = self.exec_block(&fd.body);
+        let ctrl = self.exec_function_block(fd);
         let elapsed = vm_mono_ns().saturating_sub(start_mono);
         *self.fn_timings_ns.entry(fd.name.clone()).or_insert(0) += elapsed;
         if !span_id.is_empty() {
@@ -347,7 +384,7 @@ impl Vm<'_> {
                 self.pop_mem_scope(0);
                 Ok(Value::Void)
             }
-            Control::Return(v) => {
+            Control::Return(v, _) => {
                 self.pop_mem_scope(size_deep_value(&v));
                 Ok(v)
             }
@@ -374,6 +411,9 @@ impl Vm<'_> {
         args: Vec<Value>,
         line: usize,
     ) -> Result<Value, Control> {
+        if let Value::Function(declaration) = val {
+            return self.invoke_fn(&declaration, &args, line);
+        }
         let Value::Closure { params, body, env } = val else {
             return Ok(Value::Null);
         };
@@ -386,7 +426,7 @@ impl Vm<'_> {
             LambdaBody::Expr(e) => self.eval_expr(&e),
             LambdaBody::Block(b) => match self.exec_block(&b) {
                 Control::Next => Ok(Value::Void),
-                Control::Return(v) => Ok(v),
+                Control::Return(v, _) => Ok(v),
                 other => Err(other),
             },
         };
@@ -420,4 +460,12 @@ fn fn_custom_span_name(fd: &FnDecl) -> Option<String> {
             .unwrap_or_else(|| fd.name.clone());
         Some(sname)
     })
+}
+
+fn callable_field(receiver: &Value, field: &str) -> Option<Value> {
+    let Value::Record(fields) = receiver else {
+        return None;
+    };
+    let value = fields.get(field)?;
+    matches!(value, Value::Closure { .. } | Value::Function(_)).then(|| value.clone())
 }

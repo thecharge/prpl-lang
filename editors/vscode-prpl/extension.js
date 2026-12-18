@@ -2,9 +2,9 @@
 "use strict";
 
 const { spawn } = require("child_process");
-const fs = require("fs");
-const path = require("path");
+const { resolveCompiler } = require("./compiler-path");
 const vscode = require("vscode");
+const messages = require("./messages");
 
 class PrplLspConnection {
   constructor(serverPath, level, output, onNotification) {
@@ -25,12 +25,12 @@ class PrplLspConnection {
     this.proc.on("error", (err) => {
       this.output.appendLine(`[prpl-lsp] failed to start '${this.serverPath} lsp': ${err.message}`);
       vscode.window.showErrorMessage(
-        `PRPL LSP failed to start '${this.serverPath}'. Set "prpl.serverPath" in VS Code settings.`
+        messages.startFailed(this.serverPath)
       );
     });
     this.proc.on("exit", (code) => {
       this.output.appendLine(`[prpl-lsp] exited with code ${code}`);
-      for (const [, p] of this.pending) p.reject(new Error("LSP process exited"));
+      for (const [, p] of this.pending) p.reject(new Error(messages.serverExited));
       this.pending.clear();
     });
     return this.request("initialize", {
@@ -83,7 +83,7 @@ class PrplLspConnection {
         if (msg.id !== undefined && this.pending.has(msg.id)) {
           const p = this.pending.get(msg.id);
           this.pending.delete(msg.id);
-          if (msg.error) p.reject(new Error(msg.error.message || "LSP error"));
+          if (msg.error) p.reject(new Error(msg.error.message || messages.serverError));
           else p.resolve(msg.result);
         } else if (msg.method) {
           this.onNotification(msg.method, msg.params);
@@ -106,6 +106,11 @@ class PrplLspConnection {
   }
 }
 
+// LSP indexes these enumerations from one. The VS Code API indexes them from zero.
+function fromLspKind(kind, fallback) {
+  return Number.isInteger(kind) && kind > 0 ? kind - 1 : fallback;
+}
+
 function toVsRange(r) {
   return new vscode.Range(
     new vscode.Position(r.start.line, r.start.character),
@@ -121,16 +126,9 @@ function toLspRange(range) {
   return { start: toLspPos(range.start), end: toLspPos(range.end) };
 }
 
-function resolveServerPath(cfgPath) {
-  if (cfgPath && cfgPath !== "prpl") return cfgPath;
-  const ws = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-  if (ws) {
-    for (const rel of ["target/release/prpl", "target/debug/prpl"]) {
-      const candidate = path.join(ws, rel);
-      if (fs.existsSync(candidate)) return candidate;
-    }
-  }
-  return "prpl";
+function resolveServerPath(cfg) {
+  const folders = (vscode.workspace.workspaceFolders || []).map(folder => folder.uri.fsPath);
+  return resolveCompiler(cfg.inspect("serverPath"), folders);
 }
 
 let conn = null;
@@ -141,14 +139,14 @@ async function activate(context) {
   context.subscriptions.push(output, diags);
 
   const cfg = vscode.workspace.getConfiguration("prpl");
-  const serverPath = resolveServerPath(cfg.get("serverPath", "prpl"));
+  const serverPath = resolveServerPath(cfg);
   const level = cfg.get("level", 2);
 
   context.subscriptions.push(
     vscode.debug.registerDebugAdapterDescriptorFactory("prpl", {
       createDebugAdapterDescriptor() {
         const latestCfg = vscode.workspace.getConfiguration("prpl");
-        const bin = resolveServerPath(latestCfg.get("serverPath", "prpl"));
+        const bin = resolveServerPath(latestCfg);
         return new vscode.DebugAdapterExecutable(bin, ["dap"]);
       },
     }),
@@ -166,7 +164,7 @@ async function activate(context) {
         }
         if (!config.program) {
           return vscode.window
-            .showInformationMessage("Cannot find a PRPL program to debug.")
+            .showInformationMessage(messages.missingProgram)
             .then(() => undefined);
         }
         return config;
@@ -206,6 +204,11 @@ async function activate(context) {
 
   context.subscriptions.push(
     vscode.workspace.onDidOpenTextDocument(syncOpen),
+    vscode.workspace.onDidSaveTextDocument((doc) => {
+      if (doc.uri.scheme === "file" && doc.languageId !== "prpl") {
+        conn.notify("workspace/didChangeWatchedFiles", {changes: [{uri: doc.uri.toString(), type: 2}]});
+      }
+    }),
     vscode.workspace.onDidChangeTextDocument((ev) => {
       if (ev.document.languageId !== "prpl") return;
       conn.notify("textDocument/didChange", {
@@ -221,7 +224,7 @@ async function activate(context) {
     vscode.workspace.onDidChangeConfiguration((ev) => {
       if (ev.affectsConfiguration("prpl.level")) {
         const newLvl = vscode.workspace.getConfiguration("prpl").get("level", 2);
-        conn.notify("workspace/didChangeConfiguration", { settings: { prpl: { level: newLvl } } });
+        conn.notify("workspace/didChangeConfiguration", { settings: { level: newLvl } });
       }
     }),
     vscode.languages.registerCompletionItemProvider(
@@ -234,7 +237,7 @@ async function activate(context) {
           });
           const items = Array.isArray(res) ? res : res?.items || [];
           return items.map((it) => {
-            const ci = new vscode.CompletionItem(it.label);
+            const ci = new vscode.CompletionItem(it.label, fromLspKind(it.kind, vscode.CompletionItemKind.Text));
             if (it.detail) ci.detail = it.detail;
             if (it.documentation) {
               ci.documentation = new vscode.MarkdownString(
@@ -257,7 +260,7 @@ async function activate(context) {
         });
         if (!res || !res.contents) return null;
         const val = typeof res.contents === "string" ? res.contents : res.contents.value || "";
-        return new vscode.Hover(new vscode.MarkdownString(val));
+        return new vscode.Hover(new vscode.MarkdownString(val), res.range && toVsRange(res.range));
       },
     }),
     vscode.languages.registerDefinitionProvider("prpl", {
@@ -278,7 +281,8 @@ async function activate(context) {
           })) || [];
         return syms.map((s) => {
           const r = toVsRange(s.location ? s.location.range : s.range);
-          return new vscode.DocumentSymbol(s.name, "", vscode.SymbolKind.Function, r, r);
+          const selection = s.selectionRange ? toVsRange(s.selectionRange) : r;
+          return new vscode.DocumentSymbol(s.name, "", fromLspKind(s.kind, vscode.SymbolKind.Variable), r, selection);
         });
       },
     }),

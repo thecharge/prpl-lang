@@ -124,8 +124,8 @@ fn assert_cross_target_flags() {
         assert_eq!(target.zig_triple(), triple);
         assert_eq!(target.is_linux_musl(), is_musl);
         let (_, args) = build_compiler_args(
-            Path::new("/tmp/x.c"),
-            Path::new("/tmp/x"),
+            Path::new("x.c"),
+            Path::new("x"),
             &BuildOptions {
                 target,
                 opt_level: 3,
@@ -138,8 +138,8 @@ fn assert_cross_target_flags() {
         assert_eq!(args.iter().any(|a| a == "-Wl,--build-id=none"), is_musl);
     }
     let (_, asan_args) = build_compiler_args(
-        Path::new("/tmp/x.c"),
-        Path::new("/tmp/x"),
+        Path::new("x.c"),
+        Path::new("x"),
         &BuildOptions {
             sanitize: true,
             ..BuildOptions::default()
@@ -148,8 +148,8 @@ fn assert_cross_target_flags() {
     .unwrap();
     assert!(!asan_args.iter().any(|a| a == "-static"));
     let (_, tsan_args) = build_compiler_args(
-        Path::new("/tmp/x.c"),
-        Path::new("/tmp/x"),
+        Path::new("x.c"),
+        Path::new("x"),
         &BuildOptions {
             tsan: true,
             ..BuildOptions::default()
@@ -238,7 +238,7 @@ fn simple_sync_lib_statemachine_and_schemata_full_semantics() {
     assert!(ext_c.contains("extern int64_t c_ping(int64_t v);"));
 
     let sync_ctrl = emit_c11(&lower("assert(true, \"ok\")\nexit \"bye\"\n"), None).unwrap();
-    assert!(sync_ctrl.contains("prpl_fault(\"F001\"") && sync_ctrl.contains("exit(1);"));
+    assert!(sync_ctrl.contains("prpl_fault(PRPL_CODE_F001") && sync_ctrl.contains("exit(1);"));
 
     let sch_pir = lower(
         "fn f(a: int, b: int): int {\n    if a == b { return a - b } else { return a + b }\n}\n",
@@ -256,6 +256,7 @@ use "std/queue"
 use "std/board"
 use "std/bits"
 use "std/http"
+use "std/testing"
 use "std/db"
 use "std/gpu"
 type CsvR = { k: text = "z", n: int = 2, f: float, b: bool }
@@ -350,8 +351,10 @@ let ev = queue.push(r, 3)
 let bd = board.open("b")
 let bv = board.get_or_make(bd, "k", () => 11)
 let { sum: bs, carry: bc } = bits.add_carry(1, 2, 0)
+testing.mock("https://example.org", "fixture", 200)
 let hp = http.get("https://example.org") or exit "h"
-let dr = db.query_with("SELECT ?", [5]) or exit "d"
+let dr = db.query_with("SELECT ?", [5])
+assert(dr is UnimplementedError)
 let cap_out = for i in 0..4 cap 2 { yield i * 2 }
 let cap_auto = for i in 0..4 cap auto { yield i }
 let m_ok = mem.limit(5000, () => {
@@ -392,7 +395,7 @@ let off = offsetof(Pkt, "b")
 let st = train()
 let iso_ok = risky(5) or 0
 let iso_bad = risky(-1)
-print(base_five(), mv, gy, h, mid, last, ra, rc, rest_o, acc, ev, bv, bs, bc, hp.status, len(dr), cap_out, cap_auto, m_ok, m_bad is MemoryError, e_ok, e_bad is ValidationError, s_ok.age, s_bad.path, q, narrow, mat, ch_v, is_n, is_i, is_f, is_b, is_t, short_and, short_or, sz, off, st is NodeError, iso_ok, iso_bad is Fault, area({ r: 1.0 }), area({ side: 2.0 }), var_add(), var_add(1, ...[2, 3]), or_ret("bad"), defer_ret(), csv_rows[0].k, csv_rows[0].n, csv_rows[0].f, csv_rows[0].b, p1, m2, s1, s2, all_o.z, rg, fn_call, gen_multi(2) |> collect(), gen_endless() |> take(2) |> collect())
+print(base_five(), mv, gy, h, mid, last, ra, rc, rest_o, acc, ev, bv, bs, bc, hp.status, dr is UnimplementedError, cap_out, cap_auto, m_ok, m_bad is MemoryError, e_ok, e_bad is ValidationError, s_ok.age, s_bad.path, q, narrow, mat, ch_v, is_n, is_i, is_f, is_b, is_t, short_and, short_or, sz, off, st is NodeError, iso_ok, iso_bad is Fault, area({ r: 1.0 }), area({ side: 2.0 }), var_add(), var_add(1, ...[2, 3]), or_ret("bad"), defer_ret(), csv_rows[0].k, csv_rows[0].n, csv_rows[0].f, csv_rows[0].b, p1, m2, s1, s2, all_o.z, rg, fn_call, gen_multi(2) |> collect(), gen_endless() |> take(2) |> collect())
 "#;
 
 #[test]
@@ -415,7 +418,7 @@ fn emit_val_coro_and_ext_comprehensive_single_binary_semantics() {
     assert!(stdout.contains("b=11\n"));
     assert!(stdout.contains("gd2\ngd1\n"));
     assert!(stdout.contains("d2\nd1\n"));
-    assert!(stdout.contains("6 8 [7.0, 10.0] 1 [2, 3] 4 7 8 { d: 9 } 107 1 11 3 0 200 1 [0, 2, 4, 6] [0, 1, 2, 3] 1000 true 4 true 36 name 39.24 m 5 [2, 4] 55 true true true true true false true 5 1 true 5 true 3.0 4.0 10 3 -1 42 A 4 1.5 true 1 [2, 3] 4 5 3 [1, 2, 3] 6 [0, 100, 1, 101] [10, 11]"));
+    assert!(stdout.contains("6 8 [7.0, 10.0] 1 [2, 3] 4 7 8 { d: 9 } 107 1 11 3 0 200 true [0, 2, 4, 6] [0, 1, 2, 3] 1000 true 4 true 36 name 39.24 m 5 [2, 4] 55 true true true true true false true 5 1 true 5 true 3.0 4.0 10 3 -1 42 A 4 1.5 true 1 [2, 3] 4 5 3 [1, 2, 3] 6 [0, 100, 1, 101] [10, 11]"));
 }
 
 #[test]
@@ -431,5 +434,50 @@ fn retry_only_before_a_busy_executable_starts() {
         let error = common::retry_busy::<()>(|| Err(kind.into()), || waits += 1).unwrap_err();
         assert_eq!(error.kind(), kind);
         assert_eq!(waits, expected);
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn sanitized_builds_link_the_requested_runtime_and_reject_cross_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("instrumented");
+    let source =
+        "int read_at(int *p) { return *p + 1; } int main(void) { int n=0; return read_at(&n)-1; }";
+    for (tsan, symbols) in [
+        (false, &["__asan_init", "__ubsan_handle_"][..]),
+        (true, &["__tsan_init"][..]),
+    ] {
+        let options = BuildOptions {
+            sanitize: !tsan,
+            tsan,
+            ..BuildOptions::default()
+        };
+        compile_c11_with_options(source, &bin, &options).unwrap();
+        let nm = std::process::Command::new("nm")
+            .arg("-u")
+            .arg(&bin)
+            .output()
+            .unwrap();
+        assert!(nm.status.success());
+        let undefined = String::from_utf8(nm.stdout).unwrap();
+        for symbol in symbols {
+            assert!(undefined.contains(symbol), "{undefined}");
+        }
+        let cross = BuildOptions {
+            target: CrossTarget::LinuxAarch64,
+            ..options
+        };
+        let output = dir.path().join("cross");
+        let reason = prpl_diag::error_text!(cross_sanitizer_unsupported);
+        assert_eq!(
+            build_compiler_args(&dir.path().join("unit.c"), &output, &cross).unwrap_err(),
+            reason
+        );
+        assert_eq!(
+            compile_c11_with_options(source, &output, &cross).unwrap_err(),
+            reason
+        );
+        assert!(!output.exists());
     }
 }

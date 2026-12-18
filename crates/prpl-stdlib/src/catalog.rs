@@ -8,7 +8,7 @@
 pub struct StdMemberSpec {
     /// Member name (e.g. `"open"`, `"ring"`, `"stddev"`).
     pub name: &'static str,
-    /// Human-readable PRPL signature (e.g. `"board.open(): Board<T>"`).
+    /// Human-readable PRPL signature (e.g. `"board.open(options?: text | { storage: text }): Board<T>"`).
     pub signature: &'static str,
     /// Short plain-English description.
     pub doc: &'static str,
@@ -64,99 +64,7 @@ const fn meth(name: &'static str, signature: &'static str, doc: &'static str) ->
     }
 }
 
-/// Canonical decorators across PRPL Levels 1–3.
-pub const CANONICAL_DECORATORS: &[DecoratorSpec] = &[
-    DecoratorSpec {
-        name: "doc",
-        level: 1,
-        doc: "@doc(\"language/chapter\") — bind test to generated documentation",
-    },
-    DecoratorSpec {
-        name: "unit",
-        level: 1,
-        doc: "@unit — pure unit test tier (no FS/network I/O)",
-    },
-    DecoratorSpec {
-        name: "integration",
-        level: 1,
-        doc: "@integration — integration test tier",
-    },
-    DecoratorSpec {
-        name: "e2e",
-        level: 1,
-        doc: "@e2e — end-to-end test tier",
-    },
-    DecoratorSpec {
-        name: "span",
-        level: 1,
-        doc: "@span(\"name\") — emit OpenTelemetry trace span",
-    },
-    DecoratorSpec {
-        name: "retry",
-        level: 1,
-        doc: "@retry(N) — retry fallible @idempotent function up to N times",
-    },
-    DecoratorSpec {
-        name: "bound",
-        level: 2,
-        doc: "@bound(N) — loop unroll bound for SMT prove blocks",
-    },
-    DecoratorSpec {
-        name: "idempotent",
-        level: 2,
-        doc: "@idempotent — attest function is safe to retry",
-    },
-    DecoratorSpec {
-        name: "allow_mutation",
-        level: 2,
-        doc: "@allow_mutation(\"reason\") — audited in-place mutation escape hatch",
-    },
-    DecoratorSpec {
-        name: "ignore_metric",
-        level: 2,
-        doc: "@ignore_metric(\"reason\") — audited complexity/line escape hatch",
-    },
-    DecoratorSpec {
-        name: "memory",
-        level: 2,
-        doc: "@memory(\"tree\"|\"slab\") — module memory backend preference",
-    },
-    DecoratorSpec {
-        name: "pack",
-        level: 3,
-        doc: "@pack — forbid record field reordering and padding",
-    },
-    DecoratorSpec {
-        name: "align",
-        level: 3,
-        doc: "@align(N) — explicit byte alignment on record type",
-    },
-    DecoratorSpec {
-        name: "pin",
-        level: 3,
-        doc: "@pin — pin value in non-moving memory",
-    },
-    DecoratorSpec {
-        name: "gpu",
-        level: 3,
-        doc: "@gpu — pure compute kernel for SPIR-V/PTX",
-    },
-    DecoratorSpec {
-        name: "stage",
-        level: 3,
-        doc: "@stage(\"name\") — distributed cluster execution stage",
-    },
-    DecoratorSpec {
-        name: "checkpoint",
-        level: 3,
-        doc: "@checkpoint — persist closed task state for prpl resume",
-    },
-    DecoratorSpec {
-        name: "allow_unsafe",
-        level: 3,
-        doc: "@allow_unsafe(\"reason\") — audited FFI extern fn boundary",
-    },
-];
+pub use crate::catalog_decorators::CANONICAL_DECORATORS;
 
 const MEM_MEMBERS: &[StdMemberSpec] = &[
     std_m(
@@ -218,8 +126,8 @@ const QUEUE_MEMBERS: &[StdMemberSpec] = &[
 const BOARD_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "open",
-        "board.open(): Board<T>",
-        "Open a new MVCC snapshot-isolated key-value board.",
+        "board.open(options?: text | { storage: text }): Board<T>",
+        "Open a board. Choose exclusive for dense rows, cow for shared values, or dedup for repeated text.",
     ),
     std_m(
         "get",
@@ -323,6 +231,11 @@ const TEXT_MOD_MEMBERS: &[StdMemberSpec] = &[
         "byte_at",
         "text.byte_at(s: text, idx: int): int",
         "Read unsigned byte value (0..255) at O(1) byte offset.",
+    ),
+    std_m(
+        "sha256",
+        "text.sha256(s: text): text",
+        "Return the lowercase SHA-256 checksum of the UTF-8 bytes.",
     ),
     std_m(
         "byte_len",
@@ -447,9 +360,54 @@ const BITS_MEMBERS: &[StdMemberSpec] = &[
 
 const HTTP_MEMBERS: &[StdMemberSpec] = &[
     std_m(
+        "Router",
+        "http.Router(routes: text[]): Router",
+        "Compile literal method and path rules. Use :name, :int, *, or ** segments.",
+    ),
+    std_m(
+        "route",
+        "http.route(router: Router, method: text, path: text): int",
+        "Return the matching rule index or -1. Supply a canonical path without a query string.",
+    ),
+    std_m(
+        "app",
+        "http.app(): fn(req: record): record",
+        "Build the compiled HTTP handler from @get/@post/@sse/@stream/@middleware decorators.",
+    ),
+    std_m(
+        "json",
+        "http.json(status: int, payload: any): record",
+        "Build an application/json HTTP response record.",
+    ),
+    std_m(
+        "text",
+        "http.text(status: int, body: text): record",
+        "Build a text/plain HTTP response record.",
+    ),
+    std_m(
+        "sse",
+        "http.sse(events: any): record",
+        "Build a Server-Sent Events (text/event-stream) HTTP response record.",
+    ),
+    std_m(
+        "stream",
+        "http.stream(chunks: any, content_type?: text): record",
+        "Build a chunked streaming HTTP response record.",
+    ),
+    std_m(
+        "params",
+        "http.params(pattern: text, path: text): record",
+        "Extract named :param and ** wildcard segments from a matched path.",
+    ),
+    std_m(
+        "with_params",
+        "http.with_params(req: record, pattern: text): record",
+        "Attach extracted :param values to a request record.",
+    ),
+    std_m(
         "get",
         "http.get(url: text): Response or HttpError",
-        "Send an HTTP GET request.",
+        "Return a registered test response. Other requests return UnimplementedError.",
     ),
     std_m(
         "post",
@@ -473,8 +431,13 @@ const HTTP_MEMBERS: &[StdMemberSpec] = &[
     ),
     std_m(
         "serve",
-        "http.serve(addr: text, handler: fn(req: record): record, max_requests?: int): int or HttpError",
-        "Start a synchronous POSIX HTTP/1.1 server on addr and dispatch each request to handler.",
+        "http.serve(addr: text, handler: fn(req: record): record, max_requests?: int, options?: { max_body_bytes?: int, stream_chunk_bytes?: int, stream_json?: bool, read_routes?: text[], api_key?: text }): int or HttpError",
+        "Serve HTTP/1.1 requests with optional API key checks. Native workers can share read-only routes.",
+    ),
+    std_m(
+        "serve_tls",
+        "http.serve_tls(addr: text, tls: { cert_path?: text, key_path?: text, cert_pem?: text, key_pem?: text, max_body_bytes?: int, timeout_ms?: int }, handler: fn(req: record): record, max_requests?: int): int or HttpError",
+        "Serve HTTPS/1.1 requests over TLS 1.2/1.3 with certificate files or inline PEM.",
     ),
     std_m(
         "serve_fixed",
@@ -489,12 +452,12 @@ const DB_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "query",
         "db.query(sql: text): record[] or DbError",
-        "Execute a static SQL query.",
+        "Return UnimplementedError because this release provides no SQL driver.",
     ),
     std_m(
         "query_with",
         "db.query_with(sql: text, params: any[]): record[] or DbError",
-        "Execute a parameterized SQL query (taint-safe).",
+        "Accept bound parameters. This release returns UnimplementedError without a SQL driver.",
     ),
     std_m(
         "exec",
@@ -556,9 +519,24 @@ const FS_MEMBERS: &[StdMemberSpec] = &[
         "Return true when standard output is an interactive terminal.",
     ),
     std_m(
+        "lock_directory",
+        "fs.lock_directory(path: text): bool",
+        "Hold one exclusive directory lock until exit. Return false on contention, symlinks or unsupported hosts.",
+    ),
+    std_m(
+        "modified_seconds",
+        "fs.modified_seconds(path: text): int",
+        "Return a regular file’s modification time in Unix seconds. Return -1 for missing, virtual or unsupported files.",
+    ),
+    std_m(
+        "sha256",
+        "fs.sha256(path: text): text or IoError",
+        "Read a regular file in blocks. Return its SHA-256 checksum as lowercase hexadecimal text.",
+    ),
+    std_m(
         "safe_path",
         "fs.safe_path(base: text, rel: text): text or IoError",
-        "Validate a relative path stays inside base (traversal sanitizer).",
+        "Join a relative path to a trusted base. Reject absolute paths and parent components. Symlinks remain unresolved.",
     ),
 ];
 
@@ -708,31 +686,34 @@ const LOG_MEMBERS: &[StdMemberSpec] = &[
     ),
 ];
 
+const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
+    ("bits", BITS_MEMBERS),
+    ("board", BOARD_MEMBERS),
+    ("csv", CSV_MEMBERS),
+    ("data", DATA_MEMBERS),
+    ("db", DB_MEMBERS),
+    ("fs", FS_MEMBERS),
+    ("gpu", GPU_MEMBERS),
+    ("html", HTML_MEMBERS),
+    ("http", HTTP_MEMBERS),
+    ("json", JSON_MEMBERS),
+    ("log", LOG_MEMBERS),
+    ("mem", MEM_MEMBERS),
+    ("meta", META_MEMBERS),
+    ("os", OS_MEMBERS),
+    ("probe", PROBE_MEMBERS),
+    ("queue", QUEUE_MEMBERS),
+    ("regex", REGEX_MEMBERS),
+    ("stats", STATS_MEMBERS),
+    ("testing", TESTING_MEMBERS),
+    ("text", TEXT_MOD_MEMBERS),
+];
+
 /// Return the canonical members of a `std/*` module by short name (e.g. `"mem"`, `"board"`, `"queue"`).
 pub fn std_module_members(short_name: &str) -> &'static [StdMemberSpec] {
-    match short_name {
-        "mem" => MEM_MEMBERS,
-        "queue" => QUEUE_MEMBERS,
-        "board" => BOARD_MEMBERS,
-        "json" => JSON_MEMBERS,
-        "csv" => CSV_MEMBERS,
-        "data" => DATA_MEMBERS,
-        "text" => TEXT_MOD_MEMBERS,
-        "stats" => STATS_MEMBERS,
-        "html" => HTML_MEMBERS,
-        "bits" => BITS_MEMBERS,
-        "http" => HTTP_MEMBERS,
-        "db" => DB_MEMBERS,
-        "fs" => FS_MEMBERS,
-        "regex" => REGEX_MEMBERS,
-        "os" => OS_MEMBERS,
-        "gpu" => GPU_MEMBERS,
-        "testing" => TESTING_MEMBERS,
-        "probe" => PROBE_MEMBERS,
-        "meta" => META_MEMBERS,
-        "log" => LOG_MEMBERS,
-        _ => &[],
-    }
+    MODULE_MEMBERS
+        .binary_search_by_key(&short_name, |(name, _)| *name)
+        .map_or(&[], |index| MODULE_MEMBERS[index].1)
 }
 
 /// True when `std/{short_name}` defines `member` in the canonical catalog.

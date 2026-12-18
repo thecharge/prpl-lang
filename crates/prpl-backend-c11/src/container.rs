@@ -14,153 +14,8 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const LINUX_SANDBOX_TEMPLATE_C: &str = r#"
-#if defined(__linux__)
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE
-#endif
-#include <errno.h>
-#include <linux/audit.h>
-#include <linux/filter.h>
-#include <linux/landlock.h>
-#include <linux/seccomp.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/prctl.h>
-#include <sys/syscall.h>
-#include <unistd.h>
-
-#if defined(__x86_64__)
-#define PRPL_OCI_AUDIT_ARCH AUDIT_ARCH_X86_64
-#elif defined(__aarch64__)
-#define PRPL_OCI_AUDIT_ARCH AUDIT_ARCH_AARCH64
-#elif defined(__riscv) && (__riscv_xlen == 64)
-#define PRPL_OCI_AUDIT_ARCH AUDIT_ARCH_RISCV64
-#elif defined(__arm__)
-#define PRPL_OCI_AUDIT_ARCH AUDIT_ARCH_ARM
-#endif
-
-static int prpl_oci_apply_landlock_ro(void) {
-#if defined(__NR_landlock_create_ruleset) && defined(__NR_landlock_restrict_self)
-    int abi = (int)syscall(__NR_landlock_create_ruleset, NULL, 0u, LANDLOCK_CREATE_RULESET_VERSION);
-    if (abi < 0) {
-        if (errno == ENOSYS || errno == EOPNOTSUPP) return 1;
-        return -1;
-    }
-    struct landlock_ruleset_attr attr;
-    memset(&attr, 0, sizeof(attr));
-    attr.handled_access_fs = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
-                             LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_CHAR |
-                             LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_REG |
-                             LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO |
-                             LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM;
-#ifdef LANDLOCK_ACCESS_FS_REFER
-    if (abi >= 2) attr.handled_access_fs |= LANDLOCK_ACCESS_FS_REFER;
-#endif
-#ifdef LANDLOCK_ACCESS_FS_TRUNCATE
-    if (abi >= 3) attr.handled_access_fs |= LANDLOCK_ACCESS_FS_TRUNCATE;
-#endif
-    int fd = (int)syscall(__NR_landlock_create_ruleset, &attr, sizeof(attr), 0u);
-    if (fd < 0) {
-        if (errno == ENOSYS || errno == EOPNOTSUPP) return 1;
-        return -1;
-    }
-    int rc = (int)syscall(__NR_landlock_restrict_self, fd, 0u);
-    close(fd);
-    return rc == 0 ? 0 : -1;
-#else
-    return 1;
-#endif
-}
-
-__attribute__((constructor))
-static void prpl_oci_enforce_sandbox_before_main(void) {
-    const int allow_net = __PRPL_ALLOW_NET__;
-    const int allow_fs_write = __PRPL_ALLOW_FS_WRITE__;
-    const int allow_exec = __PRPL_ALLOW_EXEC__;
-    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
-        fprintf(stderr, "F009: sandbox failed to set NO_NEW_PRIVS\n");
-        _exit(2);
-    }
-    int ll_rc = 0;
-    if (!allow_fs_write) {
-        ll_rc = prpl_oci_apply_landlock_ro();
-        if (ll_rc < 0) {
-            fprintf(stderr, "F009: Landlock LSM enforcement failed\n");
-            _exit(2);
-        }
-    }
-    struct sock_filter prog[48];
-    size_t n = 0;
-#ifdef PRPL_OCI_AUDIT_ARCH
-    prog[n++] = (struct sock_filter)BPF_STMT(
-        BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, arch));
-    prog[n++] = (struct sock_filter)BPF_JUMP(
-        BPF_JMP | BPF_JEQ | BPF_K, PRPL_OCI_AUDIT_ARCH, 1, 0);
-    prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS);
-#endif
-    prog[n++] = (struct sock_filter)BPF_STMT(
-        BPF_LD | BPF_W | BPF_ABS, (uint32_t)offsetof(struct seccomp_data, nr));
-#ifdef __NR_socket
-    if (!allow_net) {
-        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_socket, 0, 1);
-        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
-    }
-#endif
-#ifdef __NR_socketpair
-    if (!allow_net) {
-        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_socketpair, 0, 1);
-        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
-    }
-#endif
-#ifdef __NR_io_uring_setup
-    if (!allow_net || !allow_fs_write) {
-        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_io_uring_setup, 0, 1);
-        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
-    }
-#endif
-#ifdef __NR_execve
-    if (!allow_exec) {
-        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_execve, 0, 1);
-        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
-    }
-#endif
-#ifdef __NR_execveat
-    if (!allow_exec) {
-        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_execveat, 0, 1);
-        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
-    }
-#endif
-    if (!allow_fs_write && ll_rc == 1) {
-#ifdef __NR_unlinkat
-        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_unlinkat, 0, 1);
-        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
-#endif
-#ifdef __NR_mkdirat
-        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_mkdirat, 0, 1);
-        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
-#endif
-#ifdef __NR_renameat2
-        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_renameat2, 0, 1);
-        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
-#endif
-#ifdef __NR_truncate
-        prog[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_truncate, 0, 1);
-        prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
-#endif
-    }
-    prog[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
-    struct sock_fprog fprog = { (unsigned short)n, prog };
-    if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &fprog) != 0) {
-        fprintf(stderr, "F009: seccomp-bpf enforcement failed (errno=%d)\n", errno);
-        _exit(2);
-    }
-}
-#endif
-"#;
+const LINUX_POLICY: &str = include_str!("../c_src/linux_policy.h");
+const LINUX_SANDBOX_TEMPLATE_C: &str = include_str!("../c_src/linux_sandbox.c");
 
 /// Generate a hardened Linux Landlock LSM + seccomp-bpf pre-main constructor
 /// driven by explicit capability flags (`R-BLD-4`, `S-PKG-26..28`).
@@ -169,13 +24,13 @@ pub fn linux_sandbox_constructor_c(
     allow_fs_write: bool,
     allow_exec: bool,
 ) -> String {
-    LINUX_SANDBOX_TEMPLATE_C
-        .replace("__PRPL_ALLOW_NET__", if allow_net { "1" } else { "0" })
-        .replace(
-            "__PRPL_ALLOW_FS_WRITE__",
-            if allow_fs_write { "1" } else { "0" },
-        )
-        .replace("__PRPL_ALLOW_EXEC__", if allow_exec { "1" } else { "0" })
+    let diagnostics = prpl_diag::native::SANDBOX_HEADER;
+    format!(
+        "{diagnostics}#define PRPL_SANDBOX_ALLOW_NET {}\n#define PRPL_SANDBOX_ALLOW_FS_WRITE {}\n#define PRPL_SANDBOX_ALLOW_EXEC {}\n{LINUX_POLICY}{LINUX_SANDBOX_TEMPLATE_C}",
+        u8::from(allow_net),
+        u8::from(allow_fs_write),
+        u8::from(allow_exec),
+    )
 }
 
 /// Output manifest produced by [`build_rootless_container_bundle`].
@@ -204,7 +59,8 @@ fn validate_app_name(app_name: &str) -> Result<(), String> {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
     {
         return Err(format!(
-            "invalid container app name '{app_name}': expected [A-Za-z0-9_.-]+ without leading '-' or '..'"
+            prpl_diag::error_text!(invalid_container_name),
+            app_name
         ));
     }
     Ok(())
@@ -245,7 +101,8 @@ pub fn build_rootless_container_bundle_with_caps(
     allow_fs_write: bool,
 ) -> Result<ContainerBundleReport, String> {
     validate_app_name(app_name)?;
-    fs::create_dir_all(bundle_dir).map_err(|e| format!("mkdir bundle: {e}"))?;
+    fs::create_dir_all(bundle_dir)
+        .map_err(|e| format!(prpl_diag::error_text!(create_bundle), e))?;
     let mut c_src = String::from("#define PRPL_SPILL_FORBID 1\n");
     c_src.push_str(&emit_c11(module, None)?);
     c_src.push_str("\n/* PRPL R-BLD-4 container spill=none + Landlock + seccomp-bpf */\n");
@@ -266,7 +123,8 @@ pub fn build_rootless_container_bundle_with_caps(
     };
     compile_c11_with_options(&c_src, &bin_path, &opts)?;
 
-    let bin_bytes = fs::read(&bin_path).map_err(|e| format!("read static bin: {e}"))?;
+    let bin_bytes =
+        fs::read(&bin_path).map_err(|e| format!(prpl_diag::error_text!(read_static_binary), e))?;
     let mut h = Sha256::new();
     h.update(&bin_bytes);
     let binary_sha256 = format!("{:x}", h.finalize());
@@ -307,7 +165,8 @@ fn write_oci_manifests(
          USER 10001:10001\n\
          ENTRYPOINT [\"/{app_name}\"]\n"
     );
-    fs::write(&dockerfile_path, dockerfile).map_err(|e| format!("write Dockerfile: {e}"))?;
+    fs::write(&dockerfile_path, dockerfile)
+        .map_err(|e| format!(prpl_diag::error_text!(write_dockerfile), e))?;
 
     let oci_config_path = bundle_dir.join("oci-config.json");
     let oci_config = format!(
@@ -329,7 +188,8 @@ fn write_oci_manifests(
            }}\n\
          }}\n"
     );
-    fs::write(&oci_config_path, oci_config).map_err(|e| format!("write oci-config: {e}"))?;
+    fs::write(&oci_config_path, oci_config)
+        .map_err(|e| format!(prpl_diag::error_text!(write_oci_config), e))?;
 
     let sbom_path = bundle_dir.join("sbom.cdx.json");
     let sbom = format!(
@@ -348,6 +208,6 @@ fn write_oci_manifests(
            }}\n\
          }}\n"
     );
-    fs::write(&sbom_path, sbom).map_err(|e| format!("write sbom: {e}"))?;
+    fs::write(&sbom_path, sbom).map_err(|e| format!(prpl_diag::error_text!(write_sbom), e))?;
     Ok((dockerfile_path, oci_config_path, sbom_path))
 }

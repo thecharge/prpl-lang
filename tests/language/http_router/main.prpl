@@ -1,0 +1,14 @@
+use "std/http"
+
+fn main() {
+    let routes = http.Router(["GET /items/*", "GET /items/:int", "GET /items/new", "POST /"])
+    assert(http.route(routes, "GET", "/items/new") == 2)
+    assert(http.route(routes, "GET", "/items/45") == 1)
+    assert(http.route(routes, "GET", "/items/abc") == 0)
+    assert(http.route(routes, "POST", "/") == 3)
+    assert(http.route(routes, "PUT", "/") == -1)
+    for path in ["/items/", "/items/a/b", "/items/%0A", "/items/%0d", "/items/..", "/items//"] {
+        assert(http.route(routes, "GET", path) == -1)
+    }
+    print("route checks passed")
+}

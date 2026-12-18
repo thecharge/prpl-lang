@@ -1,134 +1,18 @@
 //! Built-in offline spell checker for PRPL code, `///` doc comments, identifiers,
 //! and Markdown documentation (`W010`, zero external CI required).
 
+mod bindings;
+pub use bindings::ModuleBindings;
 mod dict;
+mod fixes;
+pub use fixes::editor_corrections;
 
 use prpl_diag::Diagnostic;
-use prpl_syntax::{SyntaxKind, lex};
+use prpl_syntax::SyntaxKind;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Scope toggles selecting which PRPL syntax regions are spell-checked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpellScope {
-    /// Check `//` comments (default `true`).
-    #[serde(default = "default_true")]
-    pub check_comments: bool,
-    /// Check `///` doc comments (default `true`).
-    #[serde(default = "default_true")]
-    pub check_docs: bool,
-    /// Check identifier word segments (default `true`).
-    #[serde(default = "default_true")]
-    pub check_identifiers: bool,
-}
-
-impl Default for SpellScope {
-    fn default() -> Self {
-        Self {
-            check_comments: true,
-            check_docs: true,
-            check_identifiers: true,
-        }
-    }
-}
-
-/// Project-level `[spell]` configuration loaded from `pkg.toml`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpellConfig {
-    /// Enable spell checking (default `true`).
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    /// Which syntax regions to inspect.
-    #[serde(flatten)]
-    pub scope: SpellScope,
-    /// Additional accepted domain words (allow-list, case-insensitive).
-    #[serde(default)]
-    pub extra_words: Vec<String>,
-    /// Explicitly denied words flagged even if present in the built-in dictionary (deny-list).
-    #[serde(default)]
-    pub forbidden_words: Vec<String>,
-    /// Optional path to a newline-delimited project dictionary word list file.
-    #[serde(default)]
-    pub dictionary_file: Option<String>,
-    /// Words explicitly ignored in this project (case-insensitive).
-    #[serde(default)]
-    pub ignore: Vec<String>,
-    /// Maximum directory recursion depth (0 = unlimited).
-    #[serde(default = "default_max_depth")]
-    pub max_depth: usize,
-    /// Relative path prefixes or glob patterns excluded from spell checking.
-    #[serde(default = "default_exclude_paths")]
-    pub exclude_paths: Vec<String>,
-}
-
-const fn default_true() -> bool {
-    true
-}
-
-fn default_max_depth() -> usize {
-    prpl_config::SpellDefaultsConfig::default().max_depth
-}
-
-fn default_exclude_paths() -> Vec<String> {
-    prpl_constants::DEFAULT_SKIP_DIRS
-        .iter()
-        .map(|d| format!("{d}/"))
-        .collect()
-}
-
-impl Default for SpellConfig {
-    fn default() -> Self {
-        let d = prpl_config::SpellDefaultsConfig::default();
-        Self {
-            enabled: d.enabled,
-            scope: SpellScope::default(),
-            extra_words: d.extra_words,
-            forbidden_words: d.forbidden_words,
-            dictionary_file: None,
-            ignore: Vec::new(),
-            max_depth: d.max_depth,
-            exclude_paths: default_exclude_paths(),
-        }
-    }
-}
-
-impl SpellConfig {
-    /// Load additional words from `dictionary_file` relative to `base_dir` (one word per line; `#` comments ignored).
-    pub fn load_dictionary_file(&mut self, base_dir: &std::path::Path) {
-        let Some(rel) = self.dictionary_file.as_deref() else {
-            return;
-        };
-        let path = base_dir.join(rel);
-        let Ok(raw) = std::fs::read_to_string(path) else {
-            return;
-        };
-        for line in raw.lines() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
-            self.extra_words.push(trimmed.to_owned());
-        }
-    }
-
-    /// True when `rel_path` matches any configured `exclude_paths` prefix or wildcard pattern.
-    pub fn is_path_excluded(&self, rel_path: &str) -> bool {
-        let norm = rel_path.replace('\\', "/");
-        self.exclude_paths.iter().any(|pat| {
-            let p = pat.trim().trim_start_matches("./");
-            if p.is_empty() {
-                return false;
-            }
-            if let Some(ext) = p.strip_prefix("*.") {
-                norm.ends_with(&format!(".{ext}"))
-            } else if p.ends_with('/') {
-                norm.starts_with(p) || norm.contains(&format!("/{p}"))
-            } else {
-                norm == p || norm.starts_with(&format!("{p}/")) || norm.contains(&format!("/{p}/"))
-            }
-        })
-    }
-}
+pub use prpl_config::spell::{SpellConfig, SpellScope};
 
 /// One detected spelling issue with exact byte range and suggested replacements.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,15 +42,13 @@ impl SpellIssue {
             || "Add this term to [spell] extra_words in pkg.toml if intentional.".to_owned(),
             |s| format!("Replace '{}' with '{}'.", self.word, s),
         );
-        Diagnostic::warning(
-            "W010",
+        prpl_diag::spelling::misspelled_word(
             &self.file,
             self.line,
-            format!("possible spelling error '{}' in {}", self.word, self.kind),
-            format!(
-                "Word '{}' at line {} column {} looks misspelled.",
-                self.word, self.line, self.column
-            ),
+            &self.word,
+            &self.kind,
+            self.line,
+            self.column,
             fix,
         )
     }
@@ -183,8 +65,7 @@ pub struct SpellChecker {
 impl SpellChecker {
     /// Build a spell checker with the built-in vocabulary plus `cfg` overrides.
     pub fn new(cfg: SpellConfig) -> Self {
-        let mut words: BTreeSet<String> =
-            dict::CORE_WORDS.iter().map(|w| (*w).to_owned()).collect();
+        let mut words: BTreeSet<String> = dict::words().map(str::to_owned).collect();
         for w in &cfg.extra_words {
             let low = w.trim().to_ascii_lowercase();
             if !low.is_empty() {
@@ -205,10 +86,9 @@ impl SpellChecker {
                 forbidden.insert(low);
             }
         }
-        let known_typos = dict::COMMON_TYPOS
-            .iter()
+        let known_typos = dict::corrections()
             .filter(|(bad, _)| !words.contains(*bad))
-            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
             .collect();
         Self {
             words,
@@ -225,8 +105,7 @@ impl SpellChecker {
         }
         let inline_ignores = collect_inline_ignores(src);
         let mut issues = Vec::new();
-        let (tokens, _) = lex(src, file);
-        for tok in tokens {
+        for tok in fixes::source_tokens(src, file) {
             let start = tok.span.start;
             let text = tok.text.as_str();
             match tok.kind {
@@ -275,33 +154,8 @@ impl SpellChecker {
 
     /// Apply unambiguous single-suggestion spelling fixes to `src`, returning `(fixed, count)`.
     pub fn apply_fixes(&self, src: &str, issues: &[SpellIssue]) -> (String, usize) {
-        let mut edits: Vec<(usize, usize, String)> = issues
-            .iter()
-            .filter_map(|i| {
-                let first = i.suggestions.first()?;
-                if first.contains(' ') && i.kind == "identifier" {
-                    return None;
-                }
-                Some((i.start, i.end, match_case(&i.word, first)))
-            })
-            .collect();
-        edits.sort_by_key(|e| e.0);
-        edits.dedup_by_key(|e| e.0);
-
-        let mut out = String::with_capacity(src.len());
-        let mut cursor = 0usize;
-        let mut count = 0usize;
-        for (start, end, repl) in edits {
-            if start < cursor || end > src.len() {
-                continue;
-            }
-            out.push_str(&src[cursor..start]);
-            out.push_str(&repl);
-            cursor = end;
-            count += 1;
-        }
-        out.push_str(&src[cursor..]);
-        (out, count)
+        self.checked_fixes(src, issues)
+            .unwrap_or_else(|_| (src.to_owned(), 0))
     }
 
     fn scan_prose_slice(
@@ -389,26 +243,30 @@ impl SpellChecker {
 
     /// Return `Some(suggestions)` if `word` looks misspelled, or `None` if accepted.
     pub fn check_word(&self, word: &str) -> Option<Vec<String>> {
-        if word.len() < 3 || word.bytes().all(|b| b.is_ascii_uppercase()) {
-            return None;
-        }
         let low = word.to_ascii_lowercase();
         if self.forbidden.contains(&low) {
             return Some(Vec::new());
         }
-        if self.is_known_word(&low) {
+        if word.len() < 3
+            || word.bytes().all(|b| b.is_ascii_uppercase())
+            || self.is_known_word(&low)
+        {
             return None;
         }
         if let Some(fix) = self.known_typos.get(&low) {
             return Some(vec![fix.clone()]);
         }
+        self.nearest_suggestions(&low)
+    }
+
+    fn nearest_suggestions(&self, low: &str) -> Option<Vec<String>> {
         let max_dist = if low.len() >= 7 { 2 } else { 1 };
         let mut best: Vec<(usize, &str)> = Vec::new();
         for cand in &self.words {
             if cand.len().abs_diff(low.len()) > max_dist {
                 continue;
             }
-            let d = damerau_levenshtein(&low, cand);
+            let d = damerau_levenshtein(low, cand);
             if d > 0 && d <= max_dist {
                 best.push((d, cand.as_str()));
             }
@@ -629,32 +487,30 @@ mod tests {
         let issues = checker.check_prpl("ok.prpl", "// teh prplx module works cleanly\n");
         assert!(issues.is_empty(), "expected no issues, got {issues:?}");
     }
+}
 
-    #[test]
-    fn respects_exclude_paths_inline_ignores_and_dictionary_file() {
-        let mut cfg = SpellConfig {
-            exclude_paths: vec!["generated/".to_owned(), "*.gen.prpl".to_owned()],
-            ..SpellConfig::default()
-        };
-        let tmp = std::env::temp_dir().join("prpl_spell_dict_test");
-        let _ = std::fs::create_dir_all(&tmp);
-        std::fs::write(tmp.join("project.dict"), "# custom words\nkubernetsx\n").unwrap();
-        cfg.dictionary_file = Some("project.dict".to_owned());
-        cfg.load_dictionary_file(&tmp);
-        let _ = std::fs::remove_dir_all(&tmp);
+#[test]
+fn dictionary_suggests_only_close_lowercase_words() {
+    let checker = SpellChecker::new(SpellConfig {
+        extra_words: vec!["quartzite".to_owned()],
+        ..SpellConfig::default()
+    });
+    assert_eq!(checker.check_word("QUARTZIT"), None);
+    assert_eq!(checker.check_word("quartzite"), None);
+    assert_eq!(
+        checker.check_word("quartzit"),
+        Some(vec!["quartzite".to_owned()])
+    );
+    assert_eq!(checker.check_word("zzzzzzzzzzzzz"), None);
+}
 
-        let checker = SpellChecker::new(cfg);
-        assert!(
-            checker
-                .check_prpl("generated/api.prpl", "// teh broken")
-                .is_empty()
-        );
-        assert!(
-            checker
-                .check_prpl("src/types.gen.prpl", "// teh broken")
-                .is_empty()
-        );
-        let inline = "// prpl-spell:ignore teh\n// teh kubernetsx works\n";
-        assert!(checker.check_prpl("src/main.prpl", inline).is_empty());
-    }
+#[test]
+fn suggestions_allow_two_edits_only_for_longer_words() {
+    let mut checker = SpellChecker::new(SpellConfig::default());
+    checker.words = BTreeSet::from(["example".into(), "exam".into()]);
+    assert_eq!(
+        checker.nearest_suggestions("ezamplz"),
+        Some(vec!["example".to_owned()])
+    );
+    assert_eq!(checker.nearest_suggestions("ezaz"), None);
 }

@@ -120,7 +120,7 @@ assert(down_http.body == "down", "http_down")
 let td = testing.tempdir()
 assert(len(td) > 0, "tempdir")
 let db_res = db.query("SELECT 1", ["ok"])
-assert(len(db_res) == 1, "db")
+assert(db_res is UnimplementedError, "db")
 
 let w_ok = write("note.txt", "hello")
 assert(is_ok(w_ok), "write_txt")
@@ -172,14 +172,14 @@ fn pkg_loader_local_workspace_and_mvs_registry_killers() {
     // Workspace root `pkg.toml` with sibling member `wslib`, local path dep `localdep`, and registry `reglib`
     fs::write(
         root.join("pkg.toml"),
-        "[workspace]\nmembers = [\"app\", \"wslib\"]\n",
+        include_str!("fixtures/manifests/workspace-members.toml"),
     )
     .unwrap();
     let wslib = root.join("wslib");
     fs::create_dir_all(&wslib).unwrap();
     fs::write(
         wslib.join("pkg.toml"),
-        "[package]\nname = \"wslib\"\nversion = \"0.1.0\"\n",
+        prpl_test_support::minimal_manifest("wslib", "0.1.0"),
     )
     .unwrap();
     fs::write(
@@ -192,7 +192,7 @@ fn pkg_loader_local_workspace_and_mvs_registry_killers() {
     fs::create_dir_all(&localdep).unwrap();
     fs::write(
         localdep.join("pkg.toml"),
-        "[package]\nname = \"localdep\"\nversion = \"0.1.0\"\n",
+        prpl_test_support::minimal_manifest("localdep", "0.1.0"),
     )
     .unwrap();
     fs::write(
@@ -208,7 +208,7 @@ fn pkg_loader_local_workspace_and_mvs_registry_killers() {
     fs::create_dir_all(&reg_v2).unwrap();
     fs::write(
         reg_v1.join("pkg.toml"),
-        "[package]\nname = \"reglib\"\nversion = \"1.0.0\"\n",
+        prpl_test_support::minimal_manifest("reglib", "1.0.0"),
     )
     .unwrap();
     fs::write(
@@ -218,7 +218,7 @@ fn pkg_loader_local_workspace_and_mvs_registry_killers() {
     .unwrap();
     fs::write(
         reg_v2.join("pkg.toml"),
-        "[package]\nname = \"reglib\"\nversion = \"1.2.0\"\n",
+        prpl_test_support::minimal_manifest("reglib", "1.2.0"),
     )
     .unwrap();
     fs::write(
@@ -231,7 +231,7 @@ fn pkg_loader_local_workspace_and_mvs_registry_killers() {
     fs::create_dir_all(&app).unwrap();
     fs::write(
         app.join("pkg.toml"),
-        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlocaldep = { path = \"../localdep\" }\nwslib = { workspace = true }\nreglib = \"^1.2.0\"\n",
+        include_str!("fixtures/manifests/mixed-dependencies.toml"),
     )
     .unwrap();
 

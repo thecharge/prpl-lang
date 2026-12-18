@@ -7,6 +7,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+percent-encoding.workspace = true
 prpl-check.workspace = true
 prpl-constants.workspace = true
 prpl-diag.workspace = true
@@ -17,6 +18,9 @@ prpl-syntax.workspace = true
 prpl-vm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

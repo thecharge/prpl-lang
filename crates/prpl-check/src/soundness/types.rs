@@ -50,12 +50,7 @@ fn is_mut_type_compatible(actual: &SoundTy, expected: &SoundTy) -> bool {
 fn is_immut_type_compatible(actual: &SoundTy, expected: &SoundTy) -> bool {
     match (actual, expected) {
         (SoundTy::AppliedRecord(a, aa), SoundTy::AppliedRecord(e, ea)) => {
-            aa.len() == ea.len()
-                && aa
-                    .iter()
-                    .zip(ea.iter())
-                    .all(|(a, e)| is_type_compatible(a, e, false))
-                && matches!((a.as_ref(), e.as_ref()), (SoundTy::Record {name: Some(x), ..}, SoundTy::Record {name: Some(y), ..}) if x == y)
+            applied_records_compatible(a, aa, e, ea)
         }
         (SoundTy::Record { name: None, .. }, SoundTy::AppliedRecord(record, _))
         | (SoundTy::AppliedRecord(record, _), SoundTy::Record { name: None, .. }) => match actual {
@@ -92,6 +87,15 @@ fn is_immut_type_compatible(actual: &SoundTy, expected: &SoundTy) -> bool {
         ) => records_compatible((an, af, *anom), (en, ef, *enom)),
         (a, b) => a == b,
     }
+}
+
+fn applied_records_compatible(a: &SoundTy, aa: &[SoundTy], e: &SoundTy, ea: &[SoundTy]) -> bool {
+    aa.len() == ea.len()
+        && aa
+            .iter()
+            .zip(ea.iter())
+            .all(|(a, e)| is_type_compatible(a, e, false))
+        && matches!((a, e), (SoundTy::Record {name: Some(x), ..}, SoundTy::Record {name: Some(y), ..}) if x == y)
 }
 
 fn int_bounds_compatible(
@@ -139,24 +143,14 @@ pub fn resolve_overload<'a>(
         }
     }
     if ranked.is_empty() {
-        return Err(Box::new(Diagnostic::error(
-            "E005",
-            file,
-            line,
-            "no matching function overload for argument type",
-            "None of the declared overloads accept this argument type.",
-            "Pass a value matching one of the declared overload signatures.",
-        )));
+        return Err(Box::new(prpl_diag::soundness::no_overload(file, line)));
     }
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
     if ranked.len() >= 2 && ranked[0].0 == ranked[1].0 && ranked[0].1 == ranked[1].1 {
-        return Err(Box::new(Diagnostic::error(
-            "E054",
+        return Err(Box::new(prpl_diag::soundness::ambiguous_overload(
             file,
             line,
-            format!("ambiguous overload call to '{}'", ranked[0].2.name),
-            "Two overloads match this call equally specifically regardless of file order.",
-            "Add a more specific overload or narrow the argument type.",
+            &ranked[0].2.name,
         )));
     }
     Ok(ranked[0].2)
@@ -188,22 +182,7 @@ fn match_specificity(actual: &SoundTy, param: &SoundTy) -> Option<(OverloadSpeci
     None
 }
 
-/// Format a generic instantiation call-stack diagnostic (`S-TYP-14..16`).
-pub fn generic_instantiation_error(
-    code: &str,
-    file: &str,
-    line: usize,
-    msg: &str,
-    call_stack: &[(String, String, usize)],
-    fix: &str,
-) -> Diagnostic {
-    let trace = call_stack
-        .iter()
-        .map(|(fn_inst, f, l)| format!("in {fn_inst} called at {f}:{l}"))
-        .collect::<Vec<_>>()
-        .join("; ");
-    Diagnostic::error(code, file, line, msg, trace, fix)
-}
+pub use prpl_diag::soundness::generic_instantiation_error;
 
 pub(super) fn lower_sound_ty_ctx(
     te: &TypeExpr,
@@ -315,51 +294,62 @@ fn lower_named_ty(
         return SoundTy::Float(dim);
     }
     if let Some(rec) = records.get(name) {
-        if let Some(alias) = &rec.alias {
-            return alias.clone();
-        }
-        if let Some(params) = &rec.type_params
-            && !params.is_empty()
-        {
-            let actual: Vec<_> = args
-                .iter()
-                .map(|arg| match arg {
-                    TypeArg::Type(t) => lower_sound_ty_ctx(t, enums, records, tparams),
-                    _ => SoundTy::Unknown,
-                })
-                .collect();
-            let subst = params.iter().cloned().zip(actual.iter().cloned()).collect();
-            let record = SoundTy::Record {
-                name: Some(name.to_owned()),
-                fields: rec.fields.clone(),
-                nominal: true,
-            };
-            return SoundTy::AppliedRecord(
-                Arc::new(substitute_sound_ty(&record, &subst)),
-                actual.into(),
-            );
-        }
+        return instantiate_record(name, rec, args, |t| {
+            lower_sound_ty_ctx(t, enums, records, tparams)
+        });
+    }
+    named_scalar_ty(name, enums)
+}
+
+fn instantiate_record(
+    name: &str,
+    rec: &SoundRecordDef,
+    args: &[TypeArg],
+    resolve: impl Fn(&TypeExpr) -> SoundTy,
+) -> SoundTy {
+    if let Some(alias) = &rec.alias {
+        return alias.clone();
+    }
+    if let Some(params) = &rec.type_params
+        && !params.is_empty()
+    {
+        let actual: Vec<_> = args
+            .iter()
+            .map(|arg| match arg {
+                TypeArg::Type(t) => resolve(t),
+                _ => SoundTy::Unknown,
+            })
+            .collect();
+        let subst = params.iter().cloned().zip(actual.iter().cloned()).collect();
         let record = SoundTy::Record {
             name: Some(name.to_owned()),
             fields: rec.fields.clone(),
-            nominal: rec.nominal || rec.type_params.is_none(),
+            nominal: true,
         };
-        if rec.type_params.is_none() {
-            let values = args
-                .iter()
-                .map(|arg| match arg {
-                    TypeArg::Type(t) => lower_sound_ty_ctx(t, enums, records, tparams),
-                    TypeArg::Int(n) => SoundTy::StaticValue(n.to_string()),
-                    TypeArg::Float(f) => SoundTy::StaticValue(format!("{f:?}")),
-                    TypeArg::Text(s) => SoundTy::StaticValue(format!("{s:?}")),
-                    TypeArg::Unit(s) => SoundTy::StaticValue(s.clone()),
-                })
-                .collect();
-            return SoundTy::AppliedRecord(Arc::new(record), values);
-        }
-        return record;
+        return SoundTy::AppliedRecord(
+            Arc::new(substitute_sound_ty(&record, &subst)),
+            actual.into(),
+        );
     }
-    named_scalar_ty(name, enums)
+    let record = SoundTy::Record {
+        name: Some(name.to_owned()),
+        fields: rec.fields.clone(),
+        nominal: rec.nominal || rec.type_params.is_none(),
+    };
+    if rec.type_params.is_none() {
+        let values = args
+            .iter()
+            .map(|arg| match arg {
+                TypeArg::Type(t) => resolve(t),
+                TypeArg::Int(n) => SoundTy::StaticValue(n.to_string()),
+                TypeArg::Float(f) => SoundTy::StaticValue(format!("{f:?}")),
+                TypeArg::Text(s) => SoundTy::StaticValue(format!("{s:?}")),
+                TypeArg::Unit(s) => SoundTy::StaticValue(s.clone()),
+            })
+            .collect();
+        return SoundTy::AppliedRecord(Arc::new(record), values);
+    }
+    record
 }
 
 pub(super) fn type_expr_short_name(te: &TypeExpr) -> String {
@@ -434,19 +424,21 @@ pub(super) fn check_record_literal_compat(
 pub fn describe_sound_ty(ty: &SoundTy) -> String {
     match ty {
         SoundTy::Int(Some(lo), Some(hi)) => format!("int({lo}, {hi})"),
-        SoundTy::Int(_, _) => "int".to_owned(),
         SoundTy::Float(u) if !u.is_dimensionless() => format!("float<{}>", u.format_canonical()),
-        SoundTy::Float(_) => "float".to_owned(),
-        SoundTy::Bool => "bool".to_owned(),
+        SoundTy::Int(_, _)
+        | SoundTy::UInt64
+        | SoundTy::Float(_)
+        | SoundTy::Text
+        | SoundTy::Bool
+        | SoundTy::Void
+        | SoundTy::Null
+        | SoundTy::Data
+        | SoundTy::Unknown => scalar_name(ty).expect("scalar type").to_owned(),
         SoundTy::Union(parts) => parts
             .iter()
             .map(describe_sound_ty)
             .collect::<Vec<_>>()
             .join(" | "),
-        SoundTy::Text => "text".to_owned(),
-        SoundTy::Void => "void".to_owned(),
-        SoundTy::Null => "null".to_owned(),
-        SoundTy::Data => "Data".to_owned(),
         SoundTy::List(inner) => format!("{}[]", describe_sound_ty(inner)),
         SoundTy::Array(inner, _) => format!("{}[..]", describe_sound_ty(inner)),
         SoundTy::Optional(inner) => format!("{}?", describe_sound_ty(inner)),
@@ -462,7 +454,22 @@ pub fn describe_sound_ty(ty: &SoundTy) -> String {
         ),
         SoundTy::Enum(name) | SoundTy::Generic(name) | SoundTy::StaticValue(name) => name.clone(),
         SoundTy::MutContainer(kind, inner) => format!("{kind}<{}>", describe_sound_ty(inner)),
-        SoundTy::Unknown => "unknown".to_owned(),
+    }
+}
+
+fn scalar_name(ty: &SoundTy) -> Option<&'static str> {
+    use prpl_constants::types;
+    match ty {
+        SoundTy::Int(_, _) => Some(types::INT),
+        SoundTy::UInt64 => Some(types::UINT64),
+        SoundTy::Float(_) => Some(types::FLOAT),
+        SoundTy::Text => Some(types::TEXT),
+        SoundTy::Bool => Some(types::BOOL),
+        SoundTy::Void => Some(types::VOID),
+        SoundTy::Null => Some(types::NULL),
+        SoundTy::Data => Some(types::DATA),
+        SoundTy::Unknown => Some(types::UNKNOWN),
+        _ => None,
     }
 }
 
@@ -514,8 +521,8 @@ pub(super) fn unify_generic(param: &SoundTy, arg: &SoundTy, subst: &mut BTreeMap
     if matches!(arg, SoundTy::Unknown) {
         return;
     }
-    match param {
-        SoundTy::AppliedRecord(record, params) => {
+    match (param, arg) {
+        (SoundTy::AppliedRecord(record, params), arg) => {
             if let SoundTy::AppliedRecord(_, args) = arg {
                 for (p, a) in params.iter().zip(args.iter()) {
                     unify_generic(p, a, subst);
@@ -536,31 +543,14 @@ pub(super) fn unify_generic(param: &SoundTy, arg: &SoundTy, subst: &mut BTreeMap
                 }
             }
         }
-        SoundTy::Generic(tp) => {
+        (SoundTy::Generic(tp), _) => {
             subst.entry(tp.clone()).or_insert_with(|| arg.clone());
         }
-        SoundTy::List(p) => {
-            if let SoundTy::List(a) = arg {
-                unify_generic(p, a, subst);
-            }
-        }
-        SoundTy::Optional(p) => {
-            if let SoundTy::Optional(a) = arg {
-                unify_generic(p, a, subst);
-            } else {
-                unify_generic(p, arg, subst);
-            }
-        }
-        SoundTy::Array(p, _) => {
-            if let SoundTy::Array(a, _) = arg {
-                unify_generic(p, a, subst);
-            }
-        }
-        SoundTy::MutContainer(_, p) => {
-            if let SoundTy::MutContainer(_, a) = arg {
-                unify_generic(p, a, subst);
-            }
-        }
+        (SoundTy::List(p), SoundTy::List(a))
+        | (SoundTy::Array(p, _), SoundTy::Array(a, _))
+        | (SoundTy::MutContainer(_, p), SoundTy::MutContainer(_, a))
+        | (SoundTy::Optional(p), SoundTy::Optional(a)) => unify_generic(p, a, subst),
+        (SoundTy::Optional(p), a) => unify_generic(p, a, subst),
         _ => {}
     }
 }
@@ -618,7 +608,8 @@ pub(super) fn named_scalar_ty(name: &str, enums: &BTreeMap<String, BTreeSet<Stri
         "bool" => SoundTy::Bool,
         "void" => SoundTy::Void,
         "null" => SoundTy::Null,
-        "Data" => SoundTy::Data,
+        prpl_constants::types::DATA => SoundTy::Data,
+        prpl_constants::types::UINT64 => SoundTy::UInt64,
         other if enums.contains_key(other) => SoundTy::Enum(other.to_owned()),
         _ => SoundTy::Unknown,
     }

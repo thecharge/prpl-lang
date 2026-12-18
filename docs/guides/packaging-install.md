@@ -1,8 +1,8 @@
 # Packaging and Clean-Host Install Guide
 
-PRPL `v1.0.0-alpha.4` ships under the MIT license.
-Users need zero Rust, zero Python, and zero external Z3 libraries to install or run PRPL.
-Native `prpl build` compiles static musl user binaries with `zig cc` or `gcc`.
+PRPL `v1.0.0-alpha.5` ships under the MIT license.
+The Linux archive includes the compiler and command-line tools.
+Install Zig for static Linux builds. Host builds can also use GCC or Clang.
 
 ```mermaid
 flowchart LR
@@ -15,25 +15,30 @@ flowchart LR
 
 ### Shell Installer (Linux x86_64)
 
+Download the Linux archive, `install.sh`, and `SHA256SUMS.txt` from the same release.
+Open a shell in the download directory.
+
 ```bash
-# Install from a downloaded archive with automatic sibling SHA256SUMS.txt verification
-./scripts/install.sh --archive ./dist/prpl-v1.0.0-alpha.4-linux-x86_64.tar.gz
+bash install.sh --archive prpl-v1.0.0-alpha.5-linux-x86_64.tar.gz
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
 ### Standalone Static CLI Tools (`prpl-jq` & `prpl-grep`)
 
-The release ships prebuilt 100% static zero-dependency Linux musl binaries for both benchmark tools.
+For individual tools, download the corresponding archives from the same release. Extract them in your download directory.
 
 ```bash
-tar -xzf dist/prpl-jq-v1.0.0-alpha.4-linux-x86_64.tar.gz
-tar -xzf dist/prpl-grep-v1.0.0-alpha.4-linux-x86_64.tar.gz
+tar -xzf prpl-jq-v1.0.0-alpha.5-linux-x86_64.tar.gz
+tar -xzf prpl-grep-v1.0.0-alpha.5-linux-x86_64.tar.gz
 ```
 
 ### Rootless OCI Toolchain Container
 
+Install Docker. Run these commands from the PRPL source checkout.
+
 ```bash
-docker build -f packaging/Dockerfile.toolchain -t prpl-toolchain:1.0.0-alpha.4 .
-docker run --rm prpl-toolchain:1.0.0-alpha.4 --version
+docker build -f packaging/Dockerfile.toolchain -t prpl-toolchain:1.0.0-alpha.5 .
+docker run --rm prpl-toolchain:1.0.0-alpha.5 --version
 ```
 
 The toolchain container runs as non-root user `10001:10001`. It includes `gcc` for native builds out of the box.
@@ -42,8 +47,8 @@ The toolchain container runs as non-root user `10001:10001`. It includes `gcc` f
 
 | Platform | Manifest Path | Status |
 | :--- | :--- | :--- |
-| Linux x86_64 Tarball + `install.sh` | `dist/prpl-v1.0.0-alpha.4-linux-x86_64.tar.gz` | Shipped |
-| Browser WASM Bundle | `dist/prpl-v1.0.0-alpha.4-wasm-bundle.tar.gz` | Shipped |
+| Linux x86_64 Tarball + `install.sh` | `dist/prpl-v1.0.0-alpha.5-linux-x86_64.tar.gz` | Shipped |
+| Browser WASM Bundle | `dist/prpl-v1.0.0-alpha.5-wasm-bundle.tar.gz` | Shipped |
 | OCI Toolchain Container | `packaging/Dockerfile.toolchain` | Shipped |
 | Debian / Ubuntu APT | `packaging/apt/control` | Package spec |
 | Homebrew (macOS & Linux) | `packaging/homebrew/prpl.rb` | Multi-OS CI template |
@@ -53,10 +58,10 @@ The Linux installer also installs `prpl-grep` and `prpl-jq` under the selected p
 
 ## Reproducible Builds, SBOM, and Provenance
 
-Run the release packager locally to build and verify all release bundles.
+Run the release packager from a clean source checkout. Choose an empty output directory.
 
 ```bash
-./scripts/package_release.sh --verify
+./scripts/package_release.sh --verify dist/source-build
 ```
 
 The script verifies identical SHA-256 digests across two independent builds.

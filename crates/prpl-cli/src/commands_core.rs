@@ -1,38 +1,37 @@
 //! Core compiler subcommands: `check`, `fix`, `fmt`, `ast`, `sec`, and `shake`.
 
-pub(crate) use crate::commands_build::{cmd_build, cmd_run, resolve_otel_settings, temp_bin_path};
-use prpl_check::{
-    ClusterConfig, ast_metadata_to_json, check_compliance_and_security,
-    check_compliance_and_security_at_level, check_level_gates, check_memory_boundaries,
-    check_program, check_soundness_passes, parse_cluster_toml, validate_cluster_config,
+pub(crate) use crate::commands_build::{
+    cmd_build, cmd_run, compile_run_binary, resolve_otel_settings,
 };
+use prpl_check::{
+    ClusterConfig, ast_metadata_to_json, check_compliance_and_security, check_program,
+    parse_cluster_toml, validate_cluster_config,
+};
+use prpl_config::compliance::ComplianceOverrides;
+use prpl_diag::cli_message;
 use prpl_diag::{Diagnostic, Severity, apply_patches, to_json};
-use prpl_expand::{DecoratorBudget, expand_decorators, shake_program};
+use prpl_expand::shake_program;
 use prpl_pir::{PirModule, lower_program};
 use prpl_pkg::{ComplianceConfig, check_package_graph, load_manifest};
 use prpl_syntax::ast::Program;
 use prpl_syntax::{format_source, is_canonical, parse};
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(crate) fn read_and_parse(path: &Path) -> Result<(String, Program), Vec<Diagnostic>> {
+    let src = read_source(path)?;
     let file = path.display().to_string();
-    let src = std::fs::read_to_string(path).map_err(|e| {
-        vec![Diagnostic::error(
-            "E001",
-            &file,
-            1,
-            format!("cannot read {file}"),
-            format!("File error: {e}"),
-            "Check that the file path exists.",
-        )]
-    })?;
     let parsed = parse(&src, &file);
     if parsed.diags.is_empty() {
         Ok((src, parsed.program))
     } else {
         Err(parsed.diags)
     }
+}
+
+fn read_source(path: &Path) -> Result<String, Vec<Diagnostic>> {
+    let file = path.display().to_string();
+    std::fs::read_to_string(path)
+        .map_err(|e| vec![prpl_diag::driver::source_read(&file, 1, &file, &e)])
 }
 
 /// Validate imports before bundling erases module boundaries and visibility.
@@ -59,24 +58,7 @@ pub(crate) fn checked_build_program(
     path: &Path,
     level: u8,
 ) -> Result<(String, Program), Vec<Diagnostic>> {
-    let file = path.display().to_string();
-    let (src, prog) = read_checked_entry(path)?;
-    let work_dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let bundled = prpl_pkg::bundle_package_program(&prog, work_dir, Some(path));
-    let expanded = expand_decorators(&bundled, DecoratorBudget::default(), &file);
-    let mut diags = expanded.diags;
-    diags.extend(run_all_static_checks(path, &expanded.program, level));
-    let errors: Vec<Diagnostic> = diags
-        .into_iter()
-        .filter(|d| d.severity == Severity::Error)
-        .collect();
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-    Ok((src, expanded.program))
+    crate::package_check::check_package(path, level, true)?.into_valid()
 }
 
 pub(crate) fn parse_and_check(
@@ -112,6 +94,7 @@ pub(crate) fn find_positional(args: &[String]) -> Option<&str> {
         if matches!(
             a.as_str(),
             "-o" | "--level"
+                | "--max-depth"
                 | "--pre"
                 | "--set"
                 | "--registry"
@@ -159,7 +142,7 @@ pub(crate) fn find_flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a 
 pub(crate) fn load_dir_cluster_and_compliance(
     dir: &Path,
     diags: &mut Vec<Diagnostic>,
-) -> (ClusterConfig, ComplianceConfig) {
+) -> (ClusterConfig, ComplianceOverrides) {
     let mut cluster = ClusterConfig::default();
     let cluster_path = dir.join("cluster.toml");
     if let Ok(raw) = std::fs::read_to_string(&cluster_path) {
@@ -179,44 +162,16 @@ pub(crate) fn resolve_effective_level(args: &[String], dir: &Path) -> u8 {
     if let Some(v) = find_flag_value(args, "--level").and_then(|v| v.parse::<u8>().ok()) {
         return v;
     }
-    if let Ok(raw) = std::fs::read_to_string(dir.join("pkg.toml")) {
-        for line in raw.lines() {
-            let trimmed = line.trim();
-            if let Some(rest) = trimmed.strip_prefix("level")
-                && let Some(val_str) = rest.trim_start().strip_prefix('=')
-                && let Ok(lvl) = val_str.trim().parse::<u8>()
-                && (1..=3).contains(&lvl)
-            {
-                return lvl;
-            }
-        }
-    }
-    1
-}
-
-pub(crate) fn run_all_static_checks(path: &Path, prog: &Program, level: u8) -> Vec<Diagnostic> {
-    let file = path.display().to_string();
-    let dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let mut diags = Vec::new();
-    let (cluster, compliance) = load_dir_cluster_and_compliance(dir, &mut diags);
-    diags.extend(check_program(prog, &file).diags);
-    diags.extend(check_soundness_passes(prog, &file));
-    diags.extend(check_level_gates(prog, level, &file));
-    let (_, sec_diags) = check_compliance_and_security_at_level(prog, &compliance, level, &file);
-    diags.extend(sec_diags);
-    let mem_res = check_memory_boundaries(prog, &cluster, &BTreeMap::new(), &file);
-    diags.extend(mem_res.diags);
-    diags.extend(check_package_graph(path, prog));
-    diags
+    std::fs::read_to_string(dir.join(prpl_constants::MANIFEST_FILE))
+        .ok()
+        .and_then(|source| prpl_config::manifest::package_level(&source))
+        .unwrap_or_else(prpl_config::manifest::default_level)
 }
 
 pub(crate) fn cmd_check(args: &[String]) -> u8 {
     let json = args.iter().any(|a| a == "--json");
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl check [--json] [--level 1|2|3] <file.prpl>");
+        eprintln!(cli_message!(check_usage));
         return 3;
     };
     let path = Path::new(file);
@@ -225,14 +180,13 @@ pub(crate) fn cmd_check(args: &[String]) -> u8 {
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let level = resolve_effective_level(args, dir);
-    let (_, prog) = match read_and_parse(path) {
-        Ok(ok) => ok,
+    let diags = match crate::package_check::check_package(path, level, false) {
+        Ok(package) => package.diagnostics,
         Err(diags) => {
             print_diags(&diags, json);
             return 3;
         }
     };
-    let diags = run_all_static_checks(path, &prog, level);
     let has_errors = diags.iter().any(|d| d.severity == Severity::Error);
     if diags.is_empty() {
         if json {
@@ -247,12 +201,12 @@ pub(crate) fn cmd_check(args: &[String]) -> u8 {
 
 pub(crate) fn cmd_fix(args: &[String]) -> u8 {
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl fix <file.prpl>");
+        eprintln!(cli_message!(fix_usage));
         return 3;
     };
     let path = Path::new(file);
     let Ok(src) = std::fs::read_to_string(path) else {
-        eprintln!("Cannot read {file}");
+        eprintln!(cli_message!(cannot_read), file);
         return 3;
     };
     let Err(diags) = parse_and_check(path) else {
@@ -262,7 +216,7 @@ pub(crate) fn cmd_fix(args: &[String]) -> u8 {
     let (patched, count) = apply_patches(&src, file, &diags);
     if count > 0 {
         if let Err(e) = std::fs::write(path, patched) {
-            eprintln!("Cannot write {file}: {e}");
+            eprintln!(cli_message!(cannot_write), file, e);
             return 3;
         }
         println!("Applied {count} fix(es) to {file}.");
@@ -272,24 +226,55 @@ pub(crate) fn cmd_fix(args: &[String]) -> u8 {
     0
 }
 
+fn fmt_usage(args: &[String]) -> Option<u8> {
+    let usage = prpl_config::cli::CLI_COMMANDS
+        .iter()
+        .find(|spec| spec.name == "fmt")?
+        .usage;
+    for arg in args {
+        match arg.as_str() {
+            "--help" | "-h" => {
+                println!("{usage}");
+                return Some(0);
+            }
+            "--check" | "-c" | "--stdout" | "--max-depth" => {}
+            other if other.starts_with('-') => {
+                eprintln!("{usage}");
+                return Some(3);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 pub(crate) fn cmd_fmt(args: &[String]) -> u8 {
+    if let Some(status) = fmt_usage(args) {
+        return status;
+    }
     let check_only = args.iter().any(|a| a == "--check" || a == "-c");
     let to_stdout = args.iter().any(|a| a == "--stdout");
-    let max_depth = find_flag_value(args, "--max-depth")
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or_else(|| prpl_config::FmtConfig::default().max_depth);
+    let max_depth = if args.iter().any(|arg| arg == "--max-depth") {
+        let Some(depth) = find_flag_value(args, "--max-depth").and_then(|v| v.parse().ok()) else {
+            eprintln!(cli_message!(invalid_fmt_depth));
+            return 3;
+        };
+        depth
+    } else {
+        prpl_config::FmtConfig::default().max_depth
+    };
     let target = Path::new(find_positional(args).unwrap_or("."));
     let mut files = Vec::new();
     collect_prpl_files_depth(target, 0, max_depth, &mut files);
     files.sort();
     if files.is_empty() {
-        eprintln!("No .prpl files found at {}", target.display());
+        eprintln!(cli_message!(no_source_files), target.display());
         return 3;
     }
     let mut non_canonical = 0usize;
     for path in &files {
         let Ok(src) = std::fs::read_to_string(path) else {
-            eprintln!("Cannot read {}", path.display());
+            eprintln!(cli_message!(cannot_read), path.display());
             return 3;
         };
         if check_only {
@@ -311,7 +296,7 @@ pub(crate) fn cmd_fmt(args: &[String]) -> u8 {
         if formatted != src
             && let Err(e) = std::fs::write(path, formatted)
         {
-            eprintln!("Cannot write {}: {e}", path.display());
+            eprintln!(cli_message!(cannot_write), path.display(), e);
             return 3;
         }
     }
@@ -354,20 +339,53 @@ fn collect_prpl_files_depth(
     }
 }
 
+fn inspect_entry(
+    file: &str,
+) -> Result<
+    (
+        prpl_syntax::parser::ParseOutput,
+        Vec<prpl_syntax::parser::PatternBinding>,
+    ),
+    Vec<Diagnostic>,
+> {
+    let path = Path::new(file);
+    let source = read_source(path)?;
+    let (mut parsed, bindings) = prpl_syntax::parser::parse_with_bindings(&source, file);
+    let files = prpl_pkg::project::disk_sources(path)
+        .map_err(|e| vec![prpl_diag::driver::source_read(file, 1, file, &e)])?;
+    prpl_pkg::project::prepend(
+        &mut parsed,
+        files
+            .iter()
+            .map(|(path, text)| (path.as_path(), text.as_str())),
+    );
+    let entry = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let workspace = prpl_pkg::bundle::workspace::Workspace::load(&entry, None);
+    parsed
+        .diags
+        .extend(workspace.link(&entry, &mut parsed.program));
+    if !parsed.diags.is_empty() {
+        return Err(parsed.diags);
+    }
+    Ok((parsed, bindings))
+}
+
 pub(crate) fn cmd_ast(args: &[String]) -> u8 {
     let json = args.iter().any(|a| a == "--json");
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl ast [--json] <file.prpl>");
+        eprintln!(cli_message!(ast_usage));
         return 3;
     };
-    let (_, prog) = match read_and_parse(Path::new(file)) {
+    let (parsed, bindings) = match inspect_entry(file) {
         Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, json);
             return 3;
         }
     };
-    let (meta, _) = check_compliance_and_security(&prog, &ComplianceConfig::default(), file);
+    let prog = parsed.program;
+    let (mut meta, _) = check_compliance_and_security(&prog, &ComplianceConfig::default(), file);
+    meta.bindings = bindings;
     if json {
         println!("{}", ast_metadata_to_json(&meta));
     } else {
@@ -386,12 +404,12 @@ pub(crate) fn cmd_sec(args: &[String]) -> u8 {
     let target_str = find_positional(args).unwrap_or(".");
     let target_path = Path::new(target_str);
     if !target_path.exists() {
-        eprintln!("Usage: prpl sec [--json] <file.prpl|dir>");
+        eprintln!(cli_message!(security_usage));
         return 3;
     }
     let (pkg_dir, prpl_files) = collect_sec_targets(target_path);
     if prpl_files.is_empty() && !pkg_dir.join("pkg.toml").is_file() {
-        eprintln!("Usage: prpl sec [--json] <file.prpl|dir>");
+        eprintln!(cli_message!(security_usage));
         return 3;
     }
 
@@ -497,67 +515,77 @@ fn scan_file_security(
 ) {
     let (_, mut sec_diags) =
         check_compliance_and_security(prog, &ComplianceConfig::default(), file_label);
-    sec_diags.retain(|d| matches!(d.code.as_str(), "E016" | "W016" | "E035" | "E036"));
+    sec_diags.retain(|d| {
+        matches!(
+            d.code.as_str(),
+            prpl_diag::code::E016 | prpl_diag::code::E035 | prpl_diag::code::E036
+        )
+    });
     findings.extend(sec_diags);
     for d in check_package_graph(file_path, prog) {
-        if matches!(d.code.as_str(), "E015" | "E033" | "E049" | "E052") {
+        if matches!(
+            d.code.as_str(),
+            prpl_diag::code::E015
+                | prpl_diag::code::E033
+                | prpl_diag::code::E049
+                | prpl_diag::code::E052
+        ) {
             findings.push(d);
         }
     }
-    for item in &prog.items {
-        match item {
-            prpl_syntax::ast::Item::ExternDecl(ef) => {
-                hatches.push(format!("{file_label}:{}: extern fn {}", ef.line, ef.name));
-            }
-            prpl_syntax::ast::Item::FnDecl(fd) => {
-                for dec in &fd.decorators {
-                    if matches!(
-                        dec.name.as_str(),
-                        "allow_mutation" | "allow_unsafe" | "ignore_metric"
-                    ) {
-                        hatches.push(format!(
-                            "{file_label}:{}: @{} on fn {}",
-                            dec.line, dec.name, fd.name
-                        ));
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
+    collect_source_hatches(prog, file_label, hatches);
     for (idx, line_txt) in src.lines().enumerate() {
         let line_no = idx + 1;
         let trimmed = line_txt.trim();
         if trimmed.starts_with("//") {
             continue;
         }
-        if has_secret_pattern(line_txt)
-            && !findings
-                .iter()
-                .any(|d| d.code == "E035" && d.line == line_no && d.file == file_label)
+        if prpl_check::compliance::source_has_secret(line_txt)
+            && !findings.iter().any(|d| {
+                d.code == prpl_diag::code::E035 && d.line == line_no && d.file == file_label
+            })
         {
-            findings.push(Diagnostic::error(
-                "E035",
-                file_label,
-                line_no,
-                "a secret is in the code",
-                "Keys in code leak through version control.",
-                "Move it to an environment variable.",
-            ));
+            findings.push(prpl_diag::security::source_secret(file_label, line_no));
         }
         if has_weak_crypto_token(line_txt)
-            && !findings
-                .iter()
-                .any(|d| d.code == "E036" && d.line == line_no && d.file == file_label)
+            && !findings.iter().any(|d| {
+                d.code == prpl_diag::code::E036 && d.line == line_no && d.file == file_label
+            })
         {
-            findings.push(Diagnostic::error(
-                "E036",
-                file_label,
-                line_no,
-                "weak crypto is used",
-                "MD5, SHA-1, DES, RC4, and ECB are broken.",
-                "Use SHA-256 or AES-GCM.",
-            ));
+            findings.push(prpl_diag::security::weak_cryptography(file_label, line_no));
+        }
+    }
+}
+
+pub(crate) fn collect_source_hatches(
+    prog: &prpl_syntax::ast::Program,
+    label: &str,
+    hatches: &mut Vec<String>,
+) {
+    use prpl_syntax::ast::Item;
+    for item in &prog.items {
+        let (outer, item) = match item {
+            Item::Export {
+                decorators, item, ..
+            } => (decorators.as_slice(), item.as_ref()),
+            _ => (&[][..], item),
+        };
+        match item {
+            Item::ExternDecl(extern_fn) => hatches.push(format!(
+                cli_message!(extern_hatch),
+                label, extern_fn.line, extern_fn.name
+            )),
+            Item::FnDecl(function) => {
+                for decorator in outer.iter().chain(&function.decorators) {
+                    if prpl_constants::ESCAPE_HATCH_DECORATORS.contains(&decorator.name.as_str()) {
+                        hatches.push(format!(
+                            cli_message!(function_hatch),
+                            label, decorator.line, decorator.name, function.name
+                        ));
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -597,41 +625,6 @@ fn collect_manifest_audit(pkg_dir: &Path, findings: &mut Vec<Diagnostic>) -> Man
     summary
 }
 
-fn has_secret_pattern(line: &str) -> bool {
-    let prefixes = [
-        "AKIA",
-        "ASIA",
-        "sk_live_",
-        "sk_test_",
-        "ghp_",
-        "gho_",
-        "github_pat_",
-        "glpat-",
-        "xoxb-",
-        "AIza",
-        "-----BEGIN PRIVATE KEY-----",
-        "-----BEGIN RSA PRIVATE KEY-----",
-        "-----BEGIN EC PRIVATE KEY-----",
-        "-----BEGIN OPENSSH PRIVATE KEY-----",
-    ];
-    if prefixes.iter().any(|p| line.contains(p)) {
-        return true;
-    }
-    let bytes = line.as_bytes();
-    for i in 0..bytes.len().saturating_sub(23) {
-        if &bytes[i..i + 3] == b"sk-" {
-            let prev_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
-            let tail_ok = bytes[i + 3..i + 23]
-                .iter()
-                .all(|b| b.is_ascii_alphanumeric() || *b == b'_');
-            if prev_ok && tail_ok {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 fn has_weak_crypto_token(line: &str) -> bool {
     let lower = line.to_ascii_lowercase();
     if lower.contains("sha-1") || lower.contains("3des") || lower.contains("aes128ecb") {
@@ -646,16 +639,17 @@ fn has_weak_crypto_token(line: &str) -> bool {
 
 pub(crate) fn cmd_shake(args: &[String]) -> u8 {
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl shake <file.prpl>");
+        eprintln!(cli_message!(shake_usage));
         return 3;
     };
-    let (_, prog) = match read_and_parse(Path::new(file)) {
+    let (parsed, _) = match inspect_entry(file) {
         Ok(ok) => ok,
         Err(diags) => {
             print_diags(&diags, false);
             return 3;
         }
     };
+    let prog = parsed.program;
     let res = shake_program(&prog, false);
     for item in &prog.items {
         let decl = match item {

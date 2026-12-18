@@ -5,6 +5,16 @@
 //! from this crate. Running `prpl config --json` or `prpl config --markdown`
 //! prints the live manifest directly from these structs so docs never drift.
 
+pub mod cli;
+pub mod cluster;
+pub mod compliance;
+pub mod lessons;
+pub mod manifest;
+pub mod readme;
+pub mod release;
+pub mod spell;
+pub mod starter;
+
 use prpl_constants::{
     DEFAULT_SKIP_DIRS, PRPL_AUTHOR, PRPL_LICENSE, PRPL_WEBSITE, SECRET_REDACT_KEYS,
 };
@@ -32,6 +42,12 @@ impl Default for DecoratorBudgetConfig {
 /// Default static code-quality and security compliance thresholds (`S-CMP-1..6`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComplianceDefaultsConfig {
+    /// Maximum physical lines per source file.
+    #[serde(default = "compliance::default_max_file_lines")]
+    pub max_file_lines: usize,
+    /// Maximum parameters per function.
+    #[serde(default = "compliance::default_max_params")]
+    pub max_params: usize,
     /// Maximum source lines per function before emitting `E017`.
     pub max_fn_lines: usize,
     /// Maximum cyclomatic/branching complexity per function before emitting `E017`.
@@ -46,12 +62,15 @@ pub struct ComplianceDefaultsConfig {
 
 impl Default for ComplianceDefaultsConfig {
     fn default() -> Self {
+        let package = manifest::ComplianceConfig::default();
         Self {
-            max_fn_lines: 60,
-            max_complexity: 10,
-            max_nesting: 3,
-            max_escape_hatches: 3,
-            default_level: 1,
+            max_file_lines: package.max_file_lines,
+            max_params: package.max_params,
+            max_fn_lines: package.max_fn_lines,
+            max_complexity: package.max_complexity,
+            max_nesting: package.max_nesting,
+            max_escape_hatches: package.max_escape_hatches,
+            default_level: manifest::default_level(),
         }
     }
 }
@@ -150,7 +169,7 @@ impl Default for LogConfig {
     fn default() -> Self {
         Self {
             default_level: "info".to_owned(),
-            level_env: "PRPL_LOG_LEVEL".to_owned(),
+            level_env: prpl_constants::env::LOG_LEVEL.to_owned(),
             pino_numeric_levels: true,
             inject_otel_context: true,
             redact_keys: SECRET_REDACT_KEYS.iter().map(|s| (*s).to_owned()).collect(),
@@ -163,6 +182,9 @@ impl Default for LogConfig {
 pub struct MemoryDefaultsConfig {
     /// Default memory cap in MiB when `mem.limit` is configured for bounded tasks.
     pub default_limit_mb: usize,
+    /// Maximum HTTP body before a server supplies its own bound.
+    #[serde(default = "default_body_bytes")]
+    pub max_body_bytes: usize,
     /// Default streaming chunk size in bytes (`read_chunks`).
     pub stream_chunk_bytes: usize,
     /// Default spill policy in zero-storage packages.
@@ -171,11 +193,16 @@ pub struct MemoryDefaultsConfig {
     pub preferred_backend: String,
 }
 
+const fn default_body_bytes() -> usize {
+    prpl_constants::memory::MAX_BODY_BYTES
+}
+
 impl Default for MemoryDefaultsConfig {
     fn default() -> Self {
         Self {
             default_limit_mb: 64,
-            stream_chunk_bytes: 262_144,
+            max_body_bytes: default_body_bytes(),
+            stream_chunk_bytes: prpl_constants::memory::STREAM_CHUNK_BYTES,
             zero_storage_spill: "forbid".to_owned(),
             preferred_backend: "tree".to_owned(),
         }
@@ -202,7 +229,7 @@ impl Default for BuildDefaultsConfig {
         Self {
             default_backend: "c11".to_owned(),
             cas_enabled: true,
-            cache_dir_env: "PRPL_CACHE_DIR".to_owned(),
+            cache_dir_env: prpl_constants::CACHE_DIR_ENV.to_owned(),
             reproducible: true,
             max_mono_depth: 32,
         }
@@ -302,6 +329,10 @@ impl CompilerConfigManifest {
         );
 
         let _ = writeln!(out, "## Static Compliance (`[compliance]` in `pkg.toml`)\n");
+        let _ = writeln!(
+            out,
+            "These limits apply at Level 2. Each package setting overrides the default for its selected level.\n"
+        );
         let _ = writeln!(out, "| Setting | Default | Meaning |");
         let _ = writeln!(out, "| :--- | :--- | :--- |");
         let _ = writeln!(
@@ -323,6 +354,16 @@ impl CompilerConfigManifest {
             out,
             "| `max_escape_hatches` | `{}` | Maximum escape hatches per package (`E019`) |",
             self.compliance.max_escape_hatches
+        );
+        let _ = writeln!(
+            out,
+            "| `max_file_lines` | `{}` | Maximum lines per source file (`E017`) |",
+            self.compliance.max_file_lines
+        );
+        let _ = writeln!(
+            out,
+            "| `max_params` | `{}` | Maximum parameters per function (`E017`) |",
+            self.compliance.max_params
         );
         let _ = writeln!(
             out,
@@ -405,7 +446,12 @@ impl CompilerConfigManifest {
         );
         let _ = writeln!(
             out,
-            "| `memory.stream_chunk_bytes` | `{}` | Default chunk size for `read_chunks` |",
+            "| `memory.max_body_bytes` | `{}` | Default HTTP body limit before applying memory budgets |",
+            self.memory.max_body_bytes
+        );
+        let _ = writeln!(
+            out,
+            "| `memory.stream_chunk_bytes` | `{}` | Read window for files and streamed HTTP JSON |",
             self.memory.stream_chunk_bytes
         );
         let _ = writeln!(
@@ -434,6 +480,21 @@ impl CompilerConfigManifest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn http_limits_support_legacy_and_explicit_configuration() {
+        let defaults = MemoryDefaultsConfig::default();
+        let mut old = serde_json::to_value(&defaults).unwrap();
+        old.as_object_mut().unwrap().remove("max_body_bytes");
+        assert_eq!(
+            serde_json::from_value::<MemoryDefaultsConfig>(old.clone()).unwrap(),
+            defaults
+        );
+        old["max_body_bytes"] = serde_json::json!(33_554_432);
+        let configured: MemoryDefaultsConfig = serde_json::from_value(old).unwrap();
+        assert_eq!(configured.max_body_bytes, 32 << 20);
+        assert_eq!(configured.stream_chunk_bytes, 256 << 10);
+    }
 
     #[test]
     fn manifest_roundtrips_json_and_renders_markdown() {

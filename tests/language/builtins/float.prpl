@@ -1,0 +1,6 @@
+// reject: float()
+// lesson: Convert an integer to a floating-point value.
+print(float(3))
+// expect: 3.0
+print(float(0))
+// expect: 0.0

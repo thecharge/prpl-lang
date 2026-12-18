@@ -12,15 +12,24 @@ prpl-constants.workspace = true
 prpl-diag.workspace = true
 prpl-stdlib.workspace = true
 prpl-syntax.workspace = true
+prpl-expand.workspace = true
+sha2.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 semver.workspace = true
 toml.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+rustix.workspace = true
+
 [dev-dependencies]
+prpl-test-support.workspace = true
 prpl-check.workspace = true
 rstest.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

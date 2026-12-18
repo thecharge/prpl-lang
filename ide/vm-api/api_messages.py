@@ -1,0 +1,10 @@
+"""Public validation messages returned by the native IDE API."""
+
+UNSAFE_PATH = "unsafe virtual file path: {!r}"
+SYMLINK = "symlinks are forbidden in virtual workspace: {!r}"
+ESCAPED_PATH = "path escapes virtual workspace: {!r}"
+TOO_MANY_FILES = "too many virtual files"
+INVALID_STAGE = "invalid fail_stage name"
+UNSUPPORTED_TOOL = "unsupported tool: {}"
+MESSAGE_LIST_REQUIRED = "messages must be a list"
+UNKNOWN_ENDPOINT = "unknown endpoint"

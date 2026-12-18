@@ -10,25 +10,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-load_dotenv() {
-  local env_file="$ROOT_DIR/.env"
-  [[ -f "$env_file" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%$'\r'}"
-    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
-    if [[ "$line" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
-      local key="${BASH_REMATCH[1]}"
-      local val="${BASH_REMATCH[2]}"
-      val="${val#\"}"
-      val="${val%\"}"
-      val="${val#\'}"
-      val="${val%\'}"
-      if [[ -z "${!key+x}" ]]; then
-        export "$key=$val"
-      fi
-    fi
-  done < "$env_file"
-}
+source "$ROOT_DIR/scripts/preview_settings.sh"
 
 find_free_port() {
   local host="$1"
@@ -69,7 +51,7 @@ sys.exit(1)
 PY
 }
 
-load_dotenv
+load_preview_settings PAGES
 
 CHECK_ONLY=0
 PRINT_PORT_ONLY=0
@@ -127,12 +109,12 @@ if [[ "$PRINT_PORT_ONLY" == "1" ]]; then
   exit 0
 fi
 
-python3 scripts/build_pages.py --check-links
-
 if [[ "$CHECK_ONLY" == "1" ]]; then
   python3 scripts/build_pages.py --check-drift
   exit 0
 fi
+
+python3 scripts/build_pages.py --check-links
 
 PORT="$(find_free_port "$HOST" "$REQ_PORT" "$STRICT_PORT")"
 if [[ "$PORT" != "$REQ_PORT" ]]; then

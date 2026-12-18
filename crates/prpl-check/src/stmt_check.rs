@@ -3,7 +3,6 @@ use crate::checker::{
     Checker, assign_root_name, block_always_returns, block_ends_with_is_chain, block_has_yield,
     expr_allocates_heap, types_compatible,
 };
-use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{AssignOp, Block, ElseBranch, Expr, FnDecl, ForKind, Item, Program, Stmt};
 
 impl Checker<'_> {
@@ -25,6 +24,9 @@ impl Checker<'_> {
                         self.check_unit_test_tier(&td.body, &td.name);
                     }
                     self.push_scope();
+                    if let Some((pattern, rows)) = &td.for_each {
+                        self.bind_iteration(pattern, rows, td.body.line);
+                    }
                     self.check_block(&td.body);
                     self.pop_scope();
                 }
@@ -59,13 +61,8 @@ impl Checker<'_> {
             && !block_always_returns(&fd.body)
             && !block_ends_with_is_chain(&fd.body)
         {
-            self.result.diags.push(Diagnostic::error(
-                "E007",
-                self.file,
-                fd.line,
-                format!("function '{}' can end without return", fd.name),
-                "Every path in a typed function must return a value.",
-                "Add a return statement at the end of the function.",
+            self.result.diags.push(prpl_diag::soundness::missing_return(
+                self.file, fd.line, &fd.name,
             ));
         }
         self.pop_scope();
@@ -83,7 +80,7 @@ impl Checker<'_> {
                 ..
             } = stmt
                 && block_always_returns(then_block)
-                && let Expr::Ident { name, line } = expr.as_ref()
+                && let Expr::Ident { name, line, .. } = expr.as_ref()
                 && let Some(binding) = self.lookup(name).cloned()
                 && let Ty::Result(ok) = binding.ty
             {
@@ -133,14 +130,9 @@ impl Checker<'_> {
             }
             Stmt::Yield { value, line } => {
                 if !self.in_generator && self.value_loop_depth == 0 {
-                    self.result.diags.push(Diagnostic::error(
-                        "E032",
-                        self.file,
-                        *line,
-                        "yield has no place to go",
-                        "yield works in a generator or in a for loop used as a value.",
-                        "Use the loop as a value: let xs = for ...",
-                    ));
+                    self.result
+                        .diags
+                        .push(prpl_diag::statements::misplaced_yield(self.file, *line));
                 }
                 let _ = self.check_expr(value);
             }
@@ -156,14 +148,9 @@ impl Checker<'_> {
 
     fn check_loop_control(&mut self, kw: &str, line: usize) {
         if self.loop_depth == 0 {
-            self.result.diags.push(Diagnostic::error(
-                "E031",
-                self.file,
-                line,
-                format!("{kw} is outside a loop"),
-                format!("{kw} only works inside for."),
-                "Remove it, or use return.",
-            ));
+            self.result
+                .diags
+                .push(prpl_diag::statements::outside_loop(self.file, line, kw));
         }
     }
 
@@ -172,41 +159,28 @@ impl Checker<'_> {
             && let Some(binding) = self.lookup(root_name).cloned()
         {
             if self.lambda_depth > binding.lambda_depth {
-                self.result.diags.push(Diagnostic::error(
-                    "E003",
-                    self.file,
-                    line,
-                    format!("{root_name} cannot change inside a short function"),
-                    "A short function copies the values it uses.",
-                    "Return the new value instead of changing it.",
-                ));
+                self.result
+                    .diags
+                    .push(prpl_diag::statements::short_function_mutation(
+                        self.file, line, root_name,
+                    ));
             } else if !binding.is_mut {
-                let diag = Diagnostic::error(
-                    "E003",
+                let diag = prpl_diag::statements::immutable_binding(
                     self.file,
                     line,
-                    format!("{root_name} cannot change"),
-                    format!("You made {root_name} with let. A let value stays the same."),
-                    format!("on line {}, write let mut {root_name}", binding.decl_line),
-                )
-                .with_patch(
+                    root_name,
                     binding.decl_line,
-                    format!("let {root_name}"),
-                    format!("let mut {root_name}"),
                 );
                 self.result.diags.push(diag);
             } else if self.loop_depth > binding.loop_depth && expr_allocates_heap(value) {
-                self.result.diags.push(Diagnostic::warning(
-                    "W003",
-                    self.file,
-                    line,
-                    format!("each round of this loop keeps a new value of {root_name} in memory"),
-                    "A loop assigning a new record, list, or text to an outer let mut keeps older copies alive.",
-                    "Update fields in place or limit memory with mem.limit.",
-                ));
+                self.result
+                    .diags
+                    .push(prpl_diag::statements::loop_allocation(
+                        self.file, line, root_name,
+                    ));
             }
         }
-        if let Some(bin) = crate::checker::assign_op_to_binop(op) {
+        if let Some(bin) = op.binary() {
             self.check_binary(bin, target, value, line);
         } else {
             self.check_expr(target);
@@ -223,14 +197,9 @@ impl Checker<'_> {
     ) {
         let cond_ty = self.check_expr(cond);
         if cond_ty != Ty::Bool && cond_ty != Ty::Unknown {
-            self.result.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                "if condition must be bool",
-                "PRPL requires an explicit true or false condition.",
-                "Write a comparison like x > 0.",
-            ));
+            self.result
+                .diags
+                .push(prpl_diag::statements::condition_type(self.file, line));
         }
         self.push_scope();
         self.bind_is_cond(cond, line);
@@ -253,15 +222,19 @@ impl Checker<'_> {
         if let Some(expected) = &self.current_ret
             && !types_compatible(&got, expected)
         {
-            self.result.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                "return value has wrong type",
-                "The returned value does not match the function return type.",
-                "Return a value of the declared type.",
-            ));
+            self.result
+                .diags
+                .push(prpl_diag::statements::return_type(self.file, line));
         }
+    }
+
+    fn bind_iteration(&mut self, pat: &prpl_syntax::ast::Pattern, iter: &Expr, line: usize) {
+        let element = match self.check_expr(iter) {
+            Ty::List(inner) => *inner,
+            Ty::Text => Ty::Text,
+            _ => Ty::Unknown,
+        };
+        self.bind_pattern(pat, element, false, line);
     }
 
     pub(crate) fn check_for(&mut self, kind: &ForKind, body: &Block, as_value: bool) -> Ty {
@@ -272,13 +245,7 @@ impl Checker<'_> {
         }
         match kind {
             ForKind::Each { pat, iter, .. } => {
-                let iter_ty = self.check_expr(iter);
-                let elem_ty = match iter_ty {
-                    Ty::List(inner) => *inner,
-                    Ty::Text => Ty::Text,
-                    _ => Ty::Unknown,
-                };
-                self.bind_pattern(pat, elem_ty, false, body.line);
+                self.bind_iteration(pat, iter, body.line);
             }
             ForKind::While(cond) => {
                 let _ = self.check_expr(cond);

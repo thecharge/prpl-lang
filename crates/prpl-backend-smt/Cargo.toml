@@ -6,13 +6,20 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+external-cvc5 = []
+
 [dependencies]
+prpl-backend.workspace = true
 prpl-check.workspace = true
 prpl-diag.workspace = true
 prpl-pir.workspace = true
 prpl-syntax.workspace = true
 serde.workspace = true
 z3.workspace = true
+
+[dev-dependencies]
+prpl-test-support.workspace = true
 
 [lints]
 workspace = true

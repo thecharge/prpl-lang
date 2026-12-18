@@ -6,15 +6,15 @@ use super::{Control, Vm};
 use crate::value::{Value, VmFault, show_value, size_deep_value, size_of_value};
 use prpl_stdlib::MemBoundary;
 use prpl_syntax::ast::{
-    AssignOp, BinOp, Block, CapSpec, ElseBranch, Expr, ForKind, IndexItem, Pattern,
-    RecordFieldInit, Stmt, TypeExpr,
+    AssignOp, Block, CapSpec, ElseBranch, Expr, ForKind, IndexItem, Pattern, RecordFieldInit, Stmt,
+    TypeExpr,
 };
-use std::collections::BTreeMap;
+use prpl_syntax::bindings::Bindings;
 use std::fmt::Write as _;
 
 impl Vm<'_> {
     pub(super) fn exec_block(&mut self, block: &Block) -> Control {
-        self.scopes.push(BTreeMap::new());
+        self.scopes.push(Bindings::default());
         let mut defers: Vec<Expr> = Vec::new();
         let mut exit_ctrl = Control::Next;
 
@@ -66,11 +66,14 @@ impl Vm<'_> {
             Stmt::Return { value, line } => self.exec_return(value.as_ref(), *line),
             Stmt::Yield { value, line } => self.exec_yield(value, *line),
             Stmt::Exit { message, .. } => {
-                let msg = message
+                match message
                     .as_ref()
-                    .and_then(|e| self.eval_expr(e).ok())
-                    .map(|v| show_value(&v));
-                Control::Exit(msg)
+                    .map(|expr| self.eval_expr(expr))
+                    .transpose()
+                {
+                    Ok(value) => Control::Exit(value.as_ref().map(show_value)),
+                    Err(control) => control,
+                }
             }
             Stmt::Skip { .. } => Control::Skip,
             Stmt::Stop { .. } => Control::Stop,
@@ -97,22 +100,7 @@ impl Vm<'_> {
         if let Err(c) = self.step(line) {
             return c;
         }
-        let eval_res = if let Some(te) = ty {
-            if is_any_call(value) {
-                Ok(self.gen_any_for_type(te))
-            } else if let Expr::Record { fields, .. } = value
-                && fields
-                    .iter()
-                    .any(|f| matches!(f, RecordFieldInit::Spread(e) if is_any_call(e)))
-            {
-                self.eval_factory_record(te, fields)
-            } else {
-                self.eval_expr(value)
-            }
-        } else {
-            self.eval_expr(value)
-        };
-        let mut v = match eval_res {
+        let mut v = match self.eval_binding_value(value, ty, line) {
             Ok(val) => val,
             Err(c) => return c,
         };
@@ -121,15 +109,69 @@ impl Vm<'_> {
         {
             v = self.apply_record_defaults(map.clone(), tname);
         }
-        if let Some(lim @ TypeExpr::Limits { .. }) = ty {
-            let checked = self.validate_as(v.clone(), lim, "");
-            if let Value::Err { message, .. } = checked {
-                return Control::Fault(VmFault::new("F005", line, message));
+        let limits =
+            ty.and_then(|t| prpl_syntax::aliases::binding_limits(t, |name| self.records.get(name)));
+        if let Some(limits) = limits.cloned() {
+            v = match self.check_range(v, &limits, line) {
+                Ok(value) => value,
+                Err(fault) => return fault,
+            };
+            if let Pattern::Ident(name) = pat
+                && name != "_"
+                && let Some(scope) = self.scopes.last_mut()
+            {
+                scope.insert_bounded(name.clone(), v, &limits);
+                return Control::Next;
             }
-            v = checked;
         }
         self.bind_pattern(pat, v);
         Control::Next
+    }
+
+    fn eval_binding_value(
+        &mut self,
+        value: &Expr,
+        ty: Option<&TypeExpr>,
+        line: usize,
+    ) -> Result<Value, Control> {
+        let Some(te) = ty else {
+            return self.eval_expression_value(value);
+        };
+        if is_any_call(value) {
+            return Ok(self.gen_any_for_type(te));
+        }
+        let Expr::Record {
+            fields,
+            line: literal_line,
+        } = value
+        else {
+            return self.eval_expr(value);
+        };
+        let lookup = |n: &str| self.records.get(n);
+        let ranges = prpl_syntax::record_ranges::merged_ranges(value, ty, lookup);
+        let guards = if ranges.is_empty() {
+            prpl_syntax::record_ranges::field_guards(value, ty, lookup)
+        } else {
+            prpl_syntax::record_ranges::FieldGuards::new()
+        };
+        let merged = if fields
+            .iter()
+            .any(|f| matches!(f, RecordFieldInit::Spread(e) if is_any_call(e)))
+        {
+            self.eval_factory_record(te, fields, &guards, line)?
+        } else {
+            self.eval_record(fields, *literal_line, &guards, line)?
+        };
+        if !ranges.is_empty()
+            && let Some(message) = merged_range_error(&merged, &ranges, 0, &mut Vec::new())
+        {
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F005,
+                line,
+                &message,
+            )));
+        }
+        Ok(merged)
     }
 
     fn exec_return(&mut self, value: Option<&Expr>, line: usize) -> Control {
@@ -138,10 +180,10 @@ impl Vm<'_> {
         }
         match value {
             Some(e) => match self.eval_expr(e) {
-                Ok(v) => Control::Return(v),
+                Ok(v) => Control::Return(v, line),
                 Err(c) => c,
             },
-            None => Control::Return(Value::Void),
+            None => Control::Return(Value::Void, line),
         }
     }
 
@@ -176,24 +218,47 @@ impl Vm<'_> {
         let Expr::Ident { name, .. } = target else {
             return Control::Next;
         };
-        let next_val = if op == AssignOp::Set {
-            rhs
-        } else {
+        let next_val = if let Some(bin) = op.binary() {
             let cur = self.lookup(name).unwrap_or(Value::Int(0));
-            let bin = match op {
-                AssignOp::Add => BinOp::Add,
-                AssignOp::Sub => BinOp::Sub,
-                AssignOp::Mul => BinOp::Mul,
-                AssignOp::Div => BinOp::Div,
-                AssignOp::Set => unreachable!(),
-            };
             match apply_binary(bin, &cur, &rhs, line) {
                 Ok(v) => v,
                 Err(c) => return c,
             }
+        } else {
+            rhs
+        };
+        let limits = self
+            .scopes
+            .iter()
+            .rev()
+            .find(|scope| scope.contains_key(name))
+            .and_then(|scope| scope.limits(name))
+            .cloned();
+        let next_val = match limits {
+            Some(limits) => match self.check_range(next_val, &limits, line) {
+                Ok(value) => value,
+                Err(fault) => return fault,
+            },
+            None => next_val,
         };
         self.assign_var(name, next_val);
         Control::Next
+    }
+
+    pub(super) fn check_range(
+        &mut self,
+        value: Value,
+        limits: &TypeExpr,
+        line: usize,
+    ) -> Result<Value, Control> {
+        match self.validate_as(value, limits, "") {
+            Value::Err { message, .. } => Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F005,
+                line,
+                message,
+            ))),
+            checked => Ok(checked),
+        }
     }
 
     fn exec_index_assign(
@@ -205,19 +270,33 @@ impl Vm<'_> {
     ) -> Control {
         let idx_val = match self.eval_expr(idx_expr) {
             Ok(Value::Int(i)) => i,
-            Ok(_) => return Control::Fault(VmFault::new("F003", line, "index must be int")),
+            Ok(_) => {
+                return Control::Fault(VmFault::new(
+                    prpl_diag::code::F003,
+                    line,
+                    prpl_diag::native::INDEX_MUST_BE_INT,
+                ));
+            }
             Err(c) => return c,
         };
-        let Some(Value::List(mut xs)) = self.lookup(name) else {
+        let Some(Value::List(mut xs)) = self.lookup(name).map(Value::materialize) else {
             return Control::Next;
         };
         let len = i64::try_from(xs.len()).unwrap_or(0);
         let actual = if idx_val < 0 { len + idx_val } else { idx_val };
         let Ok(u_idx) = usize::try_from(actual) else {
-            return Control::Fault(VmFault::new("F003", line, "index out of bounds"));
+            return Control::Fault(VmFault::new(
+                prpl_diag::code::F003,
+                line,
+                prpl_diag::native::INDEX_OUT_OF_BOUNDS,
+            ));
         };
         if u_idx >= xs.len() {
-            return Control::Fault(VmFault::new("F003", line, "index out of bounds"));
+            return Control::Fault(VmFault::new(
+                prpl_diag::code::F003,
+                line,
+                prpl_diag::native::INDEX_OUT_OF_BOUNDS,
+            ));
         }
         xs[u_idx] = rhs;
         self.assign_var(name, Value::List(xs));
@@ -249,7 +328,7 @@ impl Vm<'_> {
         };
 
         if matched {
-            self.scopes.push(BTreeMap::new());
+            self.scopes.push(Bindings::default());
             for (pat, val) in is_bindings {
                 self.bind_pattern(&pat, val);
             }
@@ -289,14 +368,11 @@ impl Vm<'_> {
         body: &Block,
         line: usize,
     ) -> Result<Value, Control> {
-        let raw_iter = self.eval_expr(iter)?;
-        if let Value::Stream(op) = raw_iter {
-            return self.eval_for_stream(*op, pat, body, line);
-        }
-        let seq = match raw_iter {
-            Value::List(xs) => xs,
-            Value::Text(s) => s.chars().map(|c| Value::Text(c.to_string())).collect(),
-            _ => Vec::new(),
+        let mut seq = match self.loop_items(iter)? {
+            super::iteration::LoopInput::Items(items) => items,
+            super::iteration::LoopInput::Stream(stream) => {
+                return self.eval_for_stream(*stream, pat, body, line);
+            }
         };
         let prev_yield = self.yield_buf.replace(Vec::new());
         let batch_size = match cap {
@@ -308,8 +384,12 @@ impl Vm<'_> {
             round_idx: 0,
             trace_cap: self.cfg.trace_sched && cap.is_some(),
         };
-        for chunk in seq.chunks(batch_size) {
-            let outcome = self.run_for_wave(chunk, pat, body, batch_size, &mut sched, line)?;
+        let mut chunk = Vec::new();
+        while let Some(first) = seq.next() {
+            chunk.clear();
+            chunk.push(first);
+            chunk.extend(seq.by_ref().take(batch_size - 1));
+            let outcome = self.run_for_wave(&chunk, pat, body, batch_size, &mut sched, line)?;
             if let Some(err) = outcome.first_err {
                 self.yield_buf = prev_yield;
                 return Err(err);
@@ -320,7 +400,7 @@ impl Vm<'_> {
         }
         let yielded = self.yield_buf.take().unwrap_or_default();
         self.yield_buf = prev_yield;
-        if yielded.is_empty() {
+        if yielded.is_empty() && !prpl_syntax::ast::block_has_yield(body) {
             Ok(Value::Void)
         } else {
             let val = Value::List(yielded);
@@ -377,7 +457,7 @@ impl Vm<'_> {
         line: usize,
     ) -> Result<Control, Control> {
         self.step(line)?;
-        self.scopes.push(BTreeMap::new());
+        self.scopes.push(Bindings::default());
         if per_round_mem {
             self.push_mem_scope();
         }
@@ -455,16 +535,13 @@ impl Vm<'_> {
         args: &[(bool, Expr)],
         line: usize,
     ) -> Result<Value, Control> {
-        let limit_val = args
-            .first()
-            .map(|(_, e)| self.eval_expr(e))
-            .transpose()?
-            .unwrap_or(Value::Int(65_536));
+        let limit_val = args.first().map(|(_, e)| self.eval_expr(e)).transpose()?;
         let limit_bytes = match limit_val {
-            Value::Int(n) => u64::try_from(n).unwrap_or(65_536),
-            Value::Text(s) => prpl_stdlib::parse_mem_size_str(&s).unwrap_or(65_536),
-            _ => 65_536,
-        };
+            Some(Value::Int(n)) => u64::try_from(n).ok(),
+            Some(Value::Text(s)) => prpl_stdlib::parse_mem_size_str(&s),
+            _ => None,
+        }
+        .unwrap_or(prpl_constants::memory::DEFAULT_BUDGET);
         let eff_limit = self
             .cfg
             .global_mem_budget
@@ -475,7 +552,9 @@ impl Vm<'_> {
         let closure = self.eval_expr(body_expr)?;
         self.boundaries.push(MemBoundary::new(eff_limit));
         self.push_mem_scope();
+        self.begin_handles();
         let res = self.invoke_value(closure, Vec::new(), line);
+        self.finish_handles(res.is_ok());
         let kept = match &res {
             Ok(v) => size_deep_value(v),
             _ => 0,
@@ -483,7 +562,7 @@ impl Vm<'_> {
         self.pop_mem_scope(kept);
         self.boundaries.pop();
         match res {
-            Ok(v) | Err(Control::MemFull(v) | Control::Return(v @ Value::Err { .. })) => Ok(v),
+            Ok(v) | Err(Control::MemFull(v) | Control::Return(v @ Value::Err { .. }, _)) => Ok(v),
             Err(other) => Err(other),
         }
     }
@@ -501,9 +580,9 @@ impl Vm<'_> {
         )) = args.first()
         else {
             return Err(Control::Fault(VmFault::new(
-                "E022",
+                prpl_diag::code::E022,
                 line,
-                "gpu.run expects a @gpu kernel function name",
+                prpl_diag::runtime::GPU_KERNEL_NAME,
             )));
         };
         let Some(fd) = self
@@ -513,32 +592,32 @@ impl Vm<'_> {
             .cloned()
         else {
             return Err(Control::Fault(VmFault::new(
-                "E022",
+                prpl_diag::code::E022,
                 line,
-                format!("gpu.run unknown kernel '{kernel_name}'"),
+                prpl_diag::runtime::unknown_gpu_kernel(kernel_name),
             )));
         };
         if !fd.decorators.iter().any(|d| d.name == "gpu") {
             return Err(Control::Fault(VmFault::new(
-                "E022",
+                prpl_diag::code::E022,
                 line,
-                format!("gpu.run needs a function marked @gpu (got '{kernel_name}')"),
+                prpl_diag::runtime::missing_gpu_annotation(kernel_name),
             )));
         }
         let Some((_, count_expr)) = args.get(1) else {
             return Err(Control::Fault(VmFault::new(
-                "F002",
+                prpl_diag::code::F002,
                 line,
-                "gpu.run requires a count argument",
+                prpl_diag::runtime::MISSING_GPU_COUNT,
             )));
         };
         let n = match self.eval_expr(count_expr)? {
             Value::Int(k) if k >= 0 => k,
             _ => {
                 return Err(Control::Fault(VmFault::new(
-                    "F002",
+                    prpl_diag::code::F002,
                     line,
-                    "gpu.run count must be a non-negative int",
+                    prpl_diag::runtime::INVALID_GPU_COUNT,
                 )));
             }
         };
@@ -669,5 +748,44 @@ fn type_prim_size_align(name: &str) -> (i64, i64) {
         "u16" | "i16" => (2, 2),
         "u32" | "i32" | "f32" => (4, 4),
         _ => (8, 8),
+    }
+}
+
+fn merged_range_error(
+    value: &Value,
+    rules: &[prpl_syntax::record_ranges::MergedRange],
+    id: usize,
+    path: &mut Vec<String>,
+) -> Option<String> {
+    use prpl_syntax::record_ranges::MergedRange;
+    match &rules[id] {
+        MergedRange::Integer { lo, hi, detail } => {
+            (!matches!(value, Value::Int(n) if (lo..=hi).contains(&n)))
+                .then(|| prpl_diag::range::field_failure(path, detail))
+        }
+        MergedRange::Record(fields) => {
+            let Value::Record(record) = value else {
+                return Some(prpl_diag::range::field_failure(
+                    path,
+                    prpl_diag::native::EXPECTED_RECORD,
+                ));
+            };
+            for field in fields {
+                let item = record.get(&field.name);
+                if item.is_none() && field.allow_absent
+                    || field.optional && matches!(item, Some(Value::Null))
+                {
+                    continue;
+                }
+                path.push(field.name.clone());
+                let error =
+                    merged_range_error(item.unwrap_or(&Value::Null), rules, field.target, path);
+                path.pop();
+                if error.is_some() {
+                    return error;
+                }
+            }
+            None
+        }
     }
 }

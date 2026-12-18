@@ -7,33 +7,66 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 STAGED="$(git diff --cached --name-only --diff-filter=ACMR)"
-if [[ -z "$STAGED" ]]; then
+if git diff --cached --quiet --; then
     exit 0
 fi
 
-# 1. Zero-Junk Gate: block temp scripts, coverage, mutation dumps, or build artifacts
-while IFS= read -r f; do
-    case "$f" in
-        prototype/*|openspec/*) continue ;;
-        *.tmp|*.temp|*.bak|*.profraw|*.profdata|.coverage|.coverage.*|mutants.out/*|mutants.out.old/*|target/*|*.o|*.a|*.so|*.exe)
-            echo "pre-commit FAILED: junk or transient file staged: $f" >&2
-            echo "Fix: unstage it and run ./scripts/clean.sh." >&2
-            exit 1
-            ;;
-    esac
-done <<< "$STAGED"
+check_staged_paths() {
+    # 1. Zero-Junk Gate: block temp scripts, coverage, mutation dumps, or build artifacts
+    while IFS= read -r f; do
+        case "$f" in
+            openspec/*) continue ;;
+            *.tmp|*.temp|*.bak|*.profraw|*.profdata|.coverage|.coverage.*|mutants.out/*|mutants.out.old/*|target/*|*.o|*.a|*.so|*.exe)
+                echo "pre-commit FAILED: junk or transient file staged: $f" >&2
+                echo "Fix: unstage it and run ./scripts/clean.sh." >&2
+                exit 1
+                ;;
+        esac
+    done <<< "$STAGED"
+}
 
-# 2. Gitleaks staged secret scan (fail closed)
-if command -v gitleaks >/dev/null 2>&1; then
-    GITLEAKS_ARGS=(protect --staged --no-banner --redact)
-    if [[ -f "$ROOT/.gitleaks.toml" ]]; then
-        GITLEAKS_ARGS+=(--config "$ROOT/.gitleaks.toml")
+scan_staged_secrets() {
+    # 2. Gitleaks staged secret scan (fail closed)
+    if command -v gitleaks >/dev/null 2>&1; then
+        GITLEAKS_ARGS=(protect --staged --no-banner --redact)
+        if [[ -f "$ROOT/.gitleaks.toml" ]]; then
+            GITLEAKS_ARGS+=(--config "$ROOT/.gitleaks.toml")
+        fi
+        gitleaks "${GITLEAKS_ARGS[@]}"
+    else
+        echo "pre-commit FAILED: required scanner 'gitleaks' is not installed on PATH." >&2
+        echo "Install gitleaks (see docs/dev/LOCAL_SETUP.md)." >&2
+        exit 1
     fi
-    gitleaks "${GITLEAKS_ARGS[@]}"
-else
-    echo "pre-commit FAILED: required scanner 'gitleaks' is not installed on PATH." >&2
-    echo "Install gitleaks (see docs/dev/LOCAL_SETUP.md)." >&2
-    exit 1
+}
+
+check_staged_paths
+scan_staged_secrets
+tooling/standards/run.sh tooling/standards/check.py --staged
+tooling/standards/run.sh tooling/standards/readers.py --staged
+tooling/standards/run.sh tooling/standards/complexity.py --staged
+
+check_staged_site() {
+    if [[ -f scripts/build_pages.py ]] && ! git diff --cached --quiet -- Cargo.toml README.md LICENSE scripts examples docs benchmarks web site tooling/standards/reviewed_pages.csv; then
+        python3 -B scripts/verify_staged_site.py
+    fi
+}
+check_staged_site
+
+# Read lesson sources, fixtures and published pages from the proposed commit.
+if ! git diff --cached --quiet -- docs/books_doc_test.prpl docs/books_doc_test.lessons.toml docs/data docs/language docs/internals docs/kb.json docs/PRPL-Syntax.md man/prpl.1 crates/prpl-config/templates/syntax.md.in; then
+    cargo build --locked -p prpl-cli
+    python3 -B scripts/verify_language_book.py "${CARGO_TARGET_DIR:-target}/debug/prpl" --staged
+fi
+
+if ! git diff --cached --quiet -- README.md docs/data docs/llms.txt docs/skills crates/prpl-config/templates/readme docs/generated/first-project.md docs/readme_doc_test.prpl; then
+    cargo build --locked -p prpl-cli
+    python3 -B scripts/verify_quickstart.py "${CARGO_TARGET_DIR:-target}/debug/prpl" --staged
+fi
+
+if ! git diff --cached --quiet -- 'examples/*.prpl'; then
+    cargo build --locked -p prpl-cli
+    python3 -B scripts/verify_staged_examples.py "${CARGO_TARGET_DIR:-target}/debug/prpl"
 fi
 
 # 3. Rust formatting & clippy (only when Rust files are staged)
@@ -43,19 +76,10 @@ if [[ -n "$RUST_FILES" ]] && [[ -f "$ROOT/Cargo.toml" ]]; then
     cargo clippy --workspace --all-targets -- -D warnings
 fi
 
-# 4. C11 formatting for runtime and benchmark sources
-if grep -Eq '^crates/prpl-backend-c11/c_src/.*\.(c|h)$' <<< "$STAGED"; then
-    git clang-format --staged --diff -- crates/prpl-backend-c11/c_src/
-fi
-C_FILES="$(echo "$STAGED" | grep -E '^(runtime/|benchmarks/http_ping/|crates/prpl-backend-c11/c_src/http_fixed).*\.(c|h)$' || true)"
-if [[ -n "$C_FILES" ]]; then
-    while IFS= read -r cf; do
-        clang-format --dry-run --Werror "$cf"
-    done <<< "$C_FILES"
-fi
+tooling/standards/run.sh tooling/standards/native_format.py --staged
 
 # 5. Prose check (Vale ASD-STE100 + ISO 24495-1 + <= 20 words) on staged Markdown docs
-MD_FILES="$(echo "$STAGED" | grep -E '\.md$' | grep -vE '^(prototype/|openspec/|tests/)' || true)"
+MD_FILES="$(echo "$STAGED" | grep -E '\.md$' | grep -vE '^(openspec/|tests/)' || true)"
 if [[ -n "$MD_FILES" ]] && [[ -f "$ROOT/scripts/check_prose.py" ]]; then
     # shellcheck disable=SC2086
     command -v vale >/dev/null

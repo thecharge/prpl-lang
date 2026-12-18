@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Factory Method pattern using tagged enums and smart creator functions."
+categories = ["Creational"]

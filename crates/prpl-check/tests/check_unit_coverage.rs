@@ -258,3 +258,28 @@ let top = gen()
     let mres = check_memory_boundaries(&m_prog, &zs, &BTreeMap::new(), "z.prpl");
     assert!(mres.diags.iter().any(|d| d.code == "E046"));
 }
+
+#[test]
+fn synthesized_http_app_dispatch_is_exempt_from_e017() {
+    let src = r"fn __prpl_http_app_dispatch(req: record): record {
+    let idx = 0
+    if idx == 0 { return req }
+    if idx == 1 { return req }
+    if idx == 2 { return req }
+    if idx == 3 { return req }
+    if idx == 4 { return req }
+    return req
+}
+";
+    let prog = parse(src, "dispatch.prpl").program;
+    let strict_cfg = ComplianceConfig {
+        max_fn_lines: 3,
+        max_complexity: 2,
+        ..ComplianceConfig::default()
+    };
+    let (_, diags) = check_compliance_and_security(&prog, &strict_cfg, "dispatch.prpl");
+    assert!(
+        diags.iter().all(|d| d.code != "E017"),
+        "compiler-synthesized dispatch should not trigger E017: {diags:?}"
+    );
+}

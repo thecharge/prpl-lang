@@ -1,0 +1,6 @@
+// reject: fill()
+// lesson: Repeat a value to create a list with the requested length.
+print(fill(3, 7))
+// expect: [7, 7, 7]
+print(fill(0, 7))
+// expect: []

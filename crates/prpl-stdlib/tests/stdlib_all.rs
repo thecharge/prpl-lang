@@ -11,9 +11,11 @@ use prpl_stdlib::{
 use std::path::Path;
 
 #[test]
-fn all_builtins_and_22_std_modules_are_registered_with_target_and_taint_metadata() {
-    assert_eq!(BUILTINS.len(), 47);
-    assert_eq!(STD_MODULES.len(), 25);
+fn all_builtins_are_registered_with_taint_metadata() {
+    assert_eq!(BUILTINS.len(), 51);
+    for intrinsic in ["dot_i8", "norm2_i8"] {
+        assert_eq!(lookup_builtin(intrinsic).unwrap().name, intrinsic);
+    }
     for b in BUILTINS {
         assert_eq!(lookup_builtin(b.name), Some(b));
     }
@@ -21,7 +23,11 @@ fn all_builtins_and_22_std_modules_are_registered_with_target_and_taint_metadata
     assert_eq!(lookup_builtin("read").unwrap().taint, TaintRole::Source);
     assert_eq!(lookup_builtin("write").unwrap().taint, TaintRole::Sink);
     assert!(lookup_builtin("byte_len").is_some());
+}
 
+#[test]
+fn all_25_std_modules_are_registered_with_target_support() {
+    assert_eq!(STD_MODULES.len(), 25);
     for m in STD_MODULES {
         assert_eq!(lookup_std_module(m.path), Some(m));
     }

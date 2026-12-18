@@ -1,6 +1,11 @@
 //! Step-bounded and memory-bounded capability-free compile-time `@decorator`
 //! evaluator (`S-DEC-4..7`, `E021`).
 
+mod http_routes;
+mod retry;
+pub use http_routes::lower_http_routes;
+pub use retry::lower_retries;
+
 use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{Block, Decorator, Expr, FnDecl, ForKind, Item, Pattern, Program, Stmt};
 use prpl_syntax::{AstVisitor, walk_block, walk_expr, walk_stmt};
@@ -50,6 +55,8 @@ pub fn expand_decorators(
         expanded_count: 0,
         steps_used: 0,
         nodes_added: 0,
+        attempts: Vec::new(),
+        names: retry::function_names(program),
         diags: Vec::new(),
     };
     let mut out_items = Vec::with_capacity(program.items.len());
@@ -81,8 +88,11 @@ pub fn expand_decorators(
         out_items.push(expanded);
     }
 
+    out_items.extend(state.attempts);
+    let expanded_prog = Program { items: out_items };
+    let final_prog = http_routes::lower_http_routes(&expanded_prog).into_owned();
     DecoratorExpandResult {
-        program: Program { items: out_items },
+        program: final_prog,
         expanded_count: state.expanded_count,
         steps_used: state.steps_used,
         diags: state.diags,
@@ -95,6 +105,8 @@ struct ExpandState<'a> {
     expanded_count: usize,
     steps_used: usize,
     nodes_added: usize,
+    attempts: Vec<Item>,
+    names: std::collections::BTreeSet<String>,
     diags: Vec<Diagnostic>,
 }
 
@@ -112,25 +124,15 @@ impl ExpandState<'_> {
                 dec.name.as_str(),
                 "allow_unsafe" | "allow_mutation" | "ignore_metric"
             ) {
-                self.diags.push(Diagnostic::error(
-                    "E019",
-                    self.file,
-                    dec.line,
-                    format!("@decorator '{}' cannot use @{}", fd.name, dec.name),
-                    "Compile-time decorators cannot override security or quality invariants.",
-                    "Remove this escape-hatch decorator from the @decorator definition.",
+                self.diags.push(prpl_diag::expansion::decorator_nesting(
+                    self.file, dec.line, &fd.name, &dec.name,
                 ));
             }
         }
         for p in &fd.params {
             if p.is_mut {
-                self.diags.push(Diagnostic::error(
-                    "E018",
-                    self.file,
-                    fd.line,
-                    format!("@decorator '{}' cannot take mutable parameter", fd.name),
-                    "Compile-time decorators run in a pure, capability-free sandbox.",
-                    "Remove 'mut' from the decorator parameter.",
+                self.diags.push(prpl_diag::expansion::mutable_parameter(
+                    self.file, fd.line, &fd.name,
                 ));
             }
         }
@@ -151,14 +153,8 @@ impl ExpandState<'_> {
         for dec in all_decs {
             self.steps_used += 1;
             if self.steps_used > self.budget.max_steps {
-                self.diags.push(Diagnostic::error(
-                    "E017",
-                    self.file,
-                    dec.line,
-                    "compile-time decorator step limit exceeded",
-                    "Decorators run in a bounded compile-time sandbox.",
-                    "Simplify the decorator or reduce compile-time iterations.",
-                ));
+                self.diags
+                    .push(prpl_diag::expansion::decorator_steps(self.file, dec.line));
                 break;
             }
             if !self.apply_decorator(&dec, has_idempotent, &mut out) {
@@ -173,13 +169,8 @@ impl ExpandState<'_> {
         match dec.name.as_str() {
             "retry" => {
                 if !has_idempotent {
-                    self.diags.push(Diagnostic::error(
-                        "E021",
-                        self.file,
-                        dec.line,
-                        format!("@retry on '{}' requires @idempotent", out.name),
-                        "Only idempotent functions can be wrapped with @retry.",
-                        "Add @idempotent above the function declaration.",
+                    self.diags.push(prpl_diag::expansion::retry_idempotence(
+                        self.file, dec.line, &out.name,
                     ));
                     return true;
                 }
@@ -187,17 +178,18 @@ impl ExpandState<'_> {
                 if attempts <= 0
                     || usize::try_from(attempts).unwrap_or(usize::MAX) > self.budget.max_nodes
                 {
-                    self.diags.push(Diagnostic::error(
-                        "E017",
-                        self.file,
-                        dec.line,
-                        "compile-time @retry attempt count exceeds sandbox limit",
-                        "Compile-time decorator expansion enforces bounded memory.",
-                        "Use a small positive integer retry count.",
-                    ));
+                    self.diags
+                        .push(prpl_diag::expansion::retry_limit(self.file, dec.line));
                     return true;
                 }
                 if self.charge_node(dec.line) {
+                    if out.ret.as_ref().is_some_and(|ret| ret.err_ty.is_some()) {
+                        let attempt =
+                            retry::split_attempt(out, attempts, dec.line, &mut self.names);
+                        self.attempts.push(Item::FnDecl(attempt));
+                        self.expanded_count += 1;
+                        return true;
+                    }
                     let prev = std::mem::replace(
                         &mut out.body,
                         Block {
@@ -227,14 +219,8 @@ impl ExpandState<'_> {
     fn charge_node(&mut self, line: usize) -> bool {
         self.nodes_added += 1;
         if self.nodes_added > self.budget.max_nodes {
-            self.diags.push(Diagnostic::error(
-                "E017",
-                self.file,
-                line,
-                "compile-time decorator memory limit exceeded",
-                "Too many AST nodes synthesized during decorator expansion.",
-                "Reduce decorator expansion size.",
-            ));
+            self.diags
+                .push(prpl_diag::expansion::decorator_memory(self.file, line));
             false
         } else {
             true
@@ -246,6 +232,7 @@ fn make_trace_stmt(fn_name: &str, line: usize) -> Stmt {
     Stmt::Expr {
         expr: Expr::Call {
             callee: Box::new(Expr::Ident {
+                span: None,
                 name: "print".to_owned(),
                 line,
             }),
@@ -288,10 +275,23 @@ fn wrap_in_retry_loop(mut body: Block, attempts: i64, line: usize) -> Block {
     } else {
         attempts
     };
-    let loop_stmt = Stmt::Expr {
+    let loop_stmt = retry_for(body, loop_iters, line);
+    let mut stmts = vec![loop_stmt];
+    if let Some(tail) = final_attempt {
+        stmts.extend(tail);
+    }
+    Block {
+        stmts,
+        line,
+        end_line,
+    }
+}
+
+fn retry_for(body: Block, loop_iters: i64, line: usize) -> Stmt {
+    Stmt::Expr {
         expr: Expr::For {
             kind: ForKind::Each {
-                pat: Pattern::Ident("__prpl_attempt".to_owned()),
+                pat: Pattern::Ident("_".to_owned()),
                 iter: Box::new(Expr::Range {
                     start: Box::new(Expr::Int {
                         value: 0,
@@ -312,15 +312,6 @@ fn wrap_in_retry_loop(mut body: Block, attempts: i64, line: usize) -> Block {
             line,
         },
         line,
-    };
-    let mut stmts = vec![loop_stmt];
-    if let Some(tail) = final_attempt {
-        stmts.extend(tail);
-    }
-    Block {
-        stmts,
-        line,
-        end_line,
     }
 }
 
@@ -336,16 +327,10 @@ impl AstVisitor for DecoratorSandboxChecker<'_> {
             is_mut: true, line, ..
         } = stmt
         {
-            self.diags.push(Diagnostic::error(
-                "E018",
+            self.diags.push(prpl_diag::expansion::mutable_variable(
                 self.file,
                 *line,
-                format!(
-                    "@decorator '{}' cannot declare mutable variable",
-                    self.fn_name
-                ),
-                "Compile-time decorators execute in a pure, capability-free sandbox.",
-                "Use immutable bindings inside @decorator bodies.",
+                self.fn_name,
             ));
         }
         walk_stmt(self, stmt);
@@ -356,13 +341,11 @@ impl AstVisitor for DecoratorSandboxChecker<'_> {
             && let Some(name) = decorator_callee_name(callee)
             && is_forbidden_decorator_io(&name)
         {
-            self.diags.push(Diagnostic::error(
-                "E015",
+            self.diags.push(prpl_diag::expansion::forbidden_call(
                 self.file,
                 *line,
-                format!("@decorator '{}' cannot call '{name}'", self.fn_name),
-                "Compile-time decorators run in a capability-free sandbox with zero I/O.",
-                "Move I/O into the wrapped function or keep the decorator pure.",
+                self.fn_name,
+                &name,
             ));
         }
         walk_expr(self, expr);

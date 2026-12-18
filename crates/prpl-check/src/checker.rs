@@ -1,8 +1,7 @@
 use crate::{CheckResult, FieldInfo, FnSig, RecordSchema, Ty, callee_dotted_name};
-use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{
-    AssignOp, BinOp, Block, ElseBranch, Expr, FnDecl, IsTarget, Item, LimitBound, ListPatItem,
-    Pattern, Program, RecPatField, Stmt, StrPart, TypeDecl, TypeExpr,
+    BinOp, Block, ElseBranch, Expr, FnDecl, IsTarget, Item, LimitBound, ListPatItem, Pattern,
+    Program, RecPatField, Stmt, StrPart, TypeDecl, TypeExpr,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,7 +16,7 @@ pub(crate) struct Binding {
 
 pub(crate) struct Checker<'a> {
     pub(crate) file: &'a str,
-    pub(crate) type_decls: BTreeMap<&'a str, &'a TypeExpr>,
+    pub(crate) type_decls: BTreeMap<&'a str, &'a TypeDecl>,
     pub(crate) imports_regex: bool,
     pub(crate) scopes: Vec<BTreeMap<String, Binding>>,
     pub(crate) current_ret: Option<Ty>,
@@ -47,6 +46,7 @@ impl<'a> Checker<'a> {
     }
 
     pub(crate) fn collect_decls(&mut self, program: &'a Program) {
+        self.type_decls = prpl_syntax::aliases::declarations(program);
         for item in &program.items {
             match item {
                 Item::Use { path, line } => {
@@ -101,7 +101,6 @@ impl<'a> Checker<'a> {
     }
 
     fn register_type(&mut self, td: &'a TypeDecl) {
-        self.type_decls.insert(&td.name, &td.ty);
         if let TypeExpr::Record(fields) = &td.ty {
             let mut infos = Vec::new();
             for f in fields {
@@ -131,6 +130,14 @@ impl<'a> Checker<'a> {
                     max_bound,
                     default_text,
                     default_int,
+                    default_bool: match &f.default {
+                        Some(Expr::Bool { value, .. }) => Some(*value),
+                        _ => None,
+                    },
+                    default_float_bits: match &f.default {
+                        Some(Expr::Float { value, .. }) => Some(value.to_bits()),
+                        _ => None,
+                    },
                 });
             }
             self.result.records.insert(
@@ -152,14 +159,11 @@ impl<'a> Checker<'a> {
         if let Some(prev) = self.result.functions.get(&fd.name)
             && prev.params == params
         {
-            self.result.diags.push(Diagnostic::error(
-                "E054",
-                self.file,
-                fd.line,
-                format!("duplicate function '{}'", fd.name),
-                "Two functions in one package cannot share the same signature.",
-                "Rename one function or change its first parameter type.",
-            ));
+            self.result
+                .diags
+                .push(prpl_diag::compliance::duplicate_function(
+                    self.file, fd.line, &fd.name,
+                ));
             return;
         }
         self.result
@@ -188,58 +192,49 @@ impl<'a> Checker<'a> {
             TypeExpr::List(elem) => (Ty::List(Box::new(self.resolve_type(elem))), None, None),
             TypeExpr::Named { path, args } => {
                 let name = path.last().map_or("", String::as_str);
-                let ty = match name {
-                    "int" | "i64" | "i32" | "u64" | "u32" | "usize" => Ty::Int,
-                    "float" | "f64" | "f32" => Ty::Float,
-                    "text" => Ty::Text,
-                    "bool" => Ty::Bool,
-                    "void" => Ty::Void,
-                    "list" | "List" => {
-                        let inner = match args.first() {
-                            Some(prpl_syntax::ast::TypeArg::Type(t)) => self.resolve_type(t),
-                            _ => Ty::Unknown,
-                        };
-                        Ty::List(Box::new(inner))
-                    }
-                    other if self.result.records.contains_key(other) => {
-                        Ty::Record(other.to_owned())
-                    }
-                    _ => Ty::Unknown,
-                };
-                (ty, None, None)
+                self.resolve_named_type(te, name, args)
             }
             _ => (Ty::Unknown, None, None),
         }
+    }
+
+    fn resolve_named_type(
+        &self,
+        te: &TypeExpr,
+        name: &str,
+        args: &[prpl_syntax::ast::TypeArg],
+    ) -> (Ty, Option<i64>, Option<i64>) {
+        let ty = match name {
+            "int" | "i64" | "i32" | "u64" | "u32" | "usize" => Ty::Int,
+            "float" | "f64" | "f32" => Ty::Float,
+            "text" => Ty::Text,
+            "bool" => Ty::Bool,
+            "void" => Ty::Void,
+            "list" | "List" => {
+                let inner = match args.first() {
+                    Some(prpl_syntax::ast::TypeArg::Type(t)) => self.resolve_type(t),
+                    _ => Ty::Unknown,
+                };
+                Ty::List(Box::new(inner))
+            }
+            other if self.result.records.contains_key(other) => Ty::Record(other.to_owned()),
+            _ => {
+                if let Some(limits) = prpl_syntax::aliases::binding_limits(te, |name| {
+                    self.type_decls.get(name).copied()
+                }) {
+                    return self.resolve_type_with_bounds(limits);
+                }
+                Ty::Unknown
+            }
+        };
+        (ty, None, None)
     }
 
     pub(crate) fn bind_pattern(&mut self, pat: &Pattern, ty: Ty, is_mut: bool, line: usize) {
         match pat {
             Pattern::Ident(name) if name != "_" => self.bind(name, ty, is_mut, line),
             Pattern::Ident(_) => {}
-            Pattern::Record(fields) => {
-                let rec_schema = match &ty {
-                    Ty::Record(rname) => self.result.records.get(rname).cloned(),
-                    _ => None,
-                };
-                for f in fields {
-                    match f {
-                        RecPatField::Rest(name) if name != "_" => {
-                            self.bind(name, ty.clone(), is_mut, line);
-                        }
-                        RecPatField::Rest(_) => {}
-                        RecPatField::Field { name, pat, default } => {
-                            if let Some(d) = default {
-                                let _ = self.check_expr(d);
-                            }
-                            let field_ty = rec_schema
-                                .as_ref()
-                                .and_then(|s| s.fields.iter().find(|fi| fi.name == *name))
-                                .map_or(Ty::Unknown, |fi| fi.ty.clone());
-                            self.bind_pattern(pat, field_ty, is_mut, line);
-                        }
-                    }
-                }
-            }
+            Pattern::Record(fields) => self.bind_record_pattern(fields, &ty, is_mut, line),
             Pattern::List(items) => {
                 let elem_ty = match ty {
                     Ty::List(inner) => *inner,
@@ -258,6 +253,31 @@ impl<'a> Checker<'a> {
                             self.bind_pattern(pat, elem_ty.clone(), is_mut, line);
                         }
                     }
+                }
+            }
+        }
+    }
+
+    fn bind_record_pattern(&mut self, fields: &[RecPatField], ty: &Ty, is_mut: bool, line: usize) {
+        let rec_schema = match ty {
+            Ty::Record(rname) => self.result.records.get(rname).cloned(),
+            _ => None,
+        };
+        for f in fields {
+            match f {
+                RecPatField::Rest(name) if name != "_" => {
+                    self.bind(name, ty.clone(), is_mut, line);
+                }
+                RecPatField::Rest(_) => {}
+                RecPatField::Field { name, pat, default } => {
+                    if let Some(d) = default {
+                        let _ = self.check_expr(d);
+                    }
+                    let field_ty = rec_schema
+                        .as_ref()
+                        .and_then(|s| s.fields.iter().find(|fi| fi.name == *name))
+                        .map_or(Ty::Unknown, |fi| fi.ty.clone());
+                    self.bind_pattern(pat, field_ty, is_mut, line);
                 }
             }
         }
@@ -295,68 +315,12 @@ impl<'a> Checker<'a> {
     }
 
     pub(crate) fn check_unit_test_tier(&mut self, block: &Block, test_name: &str) {
-        for s in &block.stmts {
-            self.check_unit_stmt(s, test_name);
-        }
-    }
-
-    fn check_unit_stmt(&mut self, stmt: &Stmt, test_name: &str) {
-        match stmt {
-            Stmt::Let { value: e, .. }
-            | Stmt::Expr { expr: e, .. }
-            | Stmt::Assign { value: e, .. }
-            | Stmt::Return { value: Some(e), .. } => self.check_unit_expr(e, test_name),
-            Stmt::If {
-                cond,
-                then_block,
-                else_branch,
-                ..
-            } => {
-                self.check_unit_expr(cond, test_name);
-                self.check_unit_test_tier(then_block, test_name);
-                if let Some(ElseBranch::Block(b)) = else_branch {
-                    self.check_unit_test_tier(b, test_name);
-                } else if let Some(ElseBranch::ElseIf(inner)) = else_branch {
-                    self.check_unit_stmt(inner, test_name);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn check_unit_expr(&mut self, expr: &Expr, test_name: &str) {
-        match expr {
-            Expr::Call { callee, args, line } => {
-                if let Some(name) = callee_dotted_name(callee)
-                    && name == "testing.run"
-                {
-                    self.result.diags.push(Diagnostic::error(
-                        "E043",
-                        self.file,
-                        *line,
-                        format!(
-                            "testing.run starts a program, so the test \"{test_name}\" must be marked @e2e"
-                        ),
-                        "Unit tests cannot start external programs.",
-                        "Add @e2e above the test block.",
-                    ));
-                }
-                for (_, a) in args {
-                    self.check_unit_expr(a, test_name);
-                }
-            }
-            Expr::Or { left, .. }
-            | Expr::As { expr: left, .. }
-            | Expr::Unary { expr: left, .. } => {
-                self.check_unit_expr(left, test_name);
-            }
-            Expr::Binary { left, right, .. } | Expr::Pipe { left, right, .. } => {
-                self.check_unit_expr(left, test_name);
-                self.check_unit_expr(right, test_name);
-            }
-            Expr::For { body, .. } => self.check_unit_test_tier(body, test_name),
-            _ => {}
-        }
+        let mut calls = UnitCalls {
+            file: self.file,
+            name: test_name,
+            diags: &mut self.result.diags,
+        };
+        prpl_syntax::walk_block(&mut calls, block);
     }
 
     pub(crate) fn bind(&mut self, name: &str, ty: Ty, is_mut: bool, decl_line: usize) {
@@ -390,23 +354,7 @@ pub(crate) fn types_compatible(got: &Ty, expected: &Ty) -> bool {
     }
 }
 
-pub(crate) fn block_has_yield(block: &Block) -> bool {
-    block.stmts.iter().any(|s| match s {
-        Stmt::Yield { .. } => true,
-        Stmt::If {
-            then_block,
-            else_branch,
-            ..
-        } => {
-            block_has_yield(then_block)
-                || match else_branch {
-                    Some(ElseBranch::Block(b)) => block_has_yield(b),
-                    _ => false,
-                }
-        }
-        _ => false,
-    })
-}
+pub(crate) use prpl_syntax::ast::block_has_yield;
 
 pub(crate) fn block_ends_with_is_chain(block: &Block) -> bool {
     block.stmts.iter().any(|s| {
@@ -422,15 +370,25 @@ pub(crate) fn block_ends_with_is_chain(block: &Block) -> bool {
 }
 
 pub(crate) fn block_always_returns(block: &Block) -> bool {
-    block.stmts.iter().any(|s| match s {
+    block.stmts.iter().any(statement_returns)
+}
+
+fn statement_returns(stmt: &Stmt) -> bool {
+    match stmt {
         Stmt::Return { .. } | Stmt::Exit { .. } => true,
         Stmt::If {
             then_block,
-            else_branch: Some(ElseBranch::Block(else_blk)),
+            else_branch: Some(other),
             ..
-        } => block_always_returns(then_block) && block_always_returns(else_blk),
+        } => {
+            block_always_returns(then_block)
+                && match other {
+                    ElseBranch::Block(block) => block_always_returns(block),
+                    ElseBranch::ElseIf(next) => statement_returns(next),
+                }
+        }
         _ => false,
-    })
+    }
 }
 
 pub(crate) fn assign_root_name(target: &Expr) -> Option<&str> {
@@ -452,13 +410,21 @@ pub(crate) fn expr_allocates_heap(expr: &Expr) -> bool {
     }
 }
 
-/// Map a compound assignment operator to its binary operator (`+=` → `+`).
-pub(crate) const fn assign_op_to_binop(op: AssignOp) -> Option<BinOp> {
-    match op {
-        AssignOp::Set => None,
-        AssignOp::Add => Some(BinOp::Add),
-        AssignOp::Sub => Some(BinOp::Sub),
-        AssignOp::Mul => Some(BinOp::Mul),
-        AssignOp::Div => Some(BinOp::Div),
+struct UnitCalls<'a> {
+    file: &'a str,
+    name: &'a str,
+    diags: &'a mut Vec<prpl_diag::Diagnostic>,
+}
+
+impl prpl_syntax::AstVisitor for UnitCalls<'_> {
+    fn visit_expr(&mut self, expr: &Expr) {
+        if let Expr::Call { callee, line, .. } = expr
+            && callee_dotted_name(callee).as_deref() == Some("testing.run")
+        {
+            self.diags.push(prpl_diag::compliance::e2e_required(
+                self.file, *line, self.name,
+            ));
+        }
+        prpl_syntax::walk_expr(self, expr);
     }
 }

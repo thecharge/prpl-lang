@@ -4,6 +4,32 @@
 //! shared keywords, file names, skip directories, exit codes, and metadata here
 //! instead of repeating hardcoded string literals.
 
+pub mod embedded;
+pub mod env;
+pub mod http;
+/// State budget for a compiled regular expression with repetition.
+pub const REGEX_STATES: usize = 2048;
+/// Maximum nesting of regex groups.
+pub const REGEX_DEPTH: usize = 64;
+
+/// Emit the same limits for the hosted and embedded C engines.
+#[must_use]
+pub fn regex_limits() -> String {
+    format!("#define PRPL_RX_MAX_STATES {REGEX_STATES}u\n#define PRPL_RX_MAX_DEPTH {REGEX_DEPTH}\n")
+}
+
+pub mod integer;
+pub mod memory;
+pub mod security;
+pub mod types;
+
+/// Hosted file mode that requires durable atomic replacement.
+pub const ATOMIC_WRITE: &str = "atomic";
+/// Copy regular files in order, appending one newline per source before atomic publication.
+pub const ATOMIC_LINES: &str = "atomic_lines";
+/// Remove a file and sync its parent. Requires an empty text content argument.
+pub const REMOVE_WRITE: &str = "remove";
+
 /// Official PRPL language author attribution.
 pub const PRPL_AUTHOR: &str = "Radoslav Sandov";
 
@@ -31,8 +57,17 @@ pub const LOCK_FILE: &str = "prpl.lock";
 /// Cluster and memory contract filename.
 pub const CLUSTER_FILE: &str = "cluster.toml";
 
+/// Environment key that overrides the project cache directory.
+pub const CACHE_DIR_ENV: &str = "PRPL_CACHE_DIR";
+
 /// Default project cache directory name.
 pub const CACHE_DIR_NAME: &str = ".prpl-cache";
+
+/// Subdirectory containing fetched dependencies for lockfile verification.
+pub const DEPENDENCY_CACHE_NAME: &str = "deps";
+
+/// Decorators that record an exception in compliance and security reports.
+pub const ESCAPE_HATCH_DECORATORS: &[&str] = &["allow_mutation", "allow_unsafe", "ignore_metric"];
 
 /// All 27 reserved PRPL keywords (`S-LEX-3`).
 pub const PRPL_KEYWORDS: &[&str] = &[
@@ -75,7 +110,7 @@ pub const SECRET_REDACT_KEYS: &[&str] = &[
 
 /// Environment variable keys scrubbed from git/registry diagnostics.
 pub const DEFAULT_SECRET_ENV_KEYS: &[&str] =
-    &["PRPL_GIT_TOKEN", "PRPL_REGISTRY_TOKEN", "GITHUB_TOKEN"];
+    &[env::GIT_TOKEN, env::REGISTRY_TOKEN, env::GITHUB_TOKEN];
 
 /// Standard CLI exit code: success.
 pub const EXIT_OK: u8 = 0;
@@ -101,6 +136,30 @@ pub const LSP_KIND_MODULE: u32 = 9;
 /// LSP `CompletionItemKind::Function`.
 pub const LSP_KIND_FUNCTION: u32 = 3;
 
+/// Protocol tags for one declaration in the editor outline and suggestion menu.
+pub struct LspDeclarationKind {
+    /// LSP `SymbolKind` used by `documentSymbol`.
+    pub symbol: u32,
+    /// LSP `CompletionItemKind` used by completion.
+    pub completion: u32,
+}
+
+/// Function declaration in the outline and autocomplete.
+pub const LSP_FUNCTION: LspDeclarationKind = LspDeclarationKind {
+    symbol: 12,
+    completion: LSP_KIND_FUNCTION,
+};
+/// Record or type alias in the outline and autocomplete.
+pub const LSP_STRUCT: LspDeclarationKind = LspDeclarationKind {
+    symbol: 23,
+    completion: 22,
+};
+/// Enum declaration in the outline and autocomplete.
+pub const LSP_ENUM: LspDeclarationKind = LspDeclarationKind {
+    symbol: 10,
+    completion: 13,
+};
+
 /// Return `true` if `dir_name` is in [`DEFAULT_SKIP_DIRS`].
 pub fn is_skipped_dir(dir_name: &str) -> bool {
     DEFAULT_SKIP_DIRS.contains(&dir_name)
@@ -113,3 +172,9 @@ pub fn is_secret_log_key(key: &str) -> bool {
         .iter()
         .any(|needle| lower == *needle || lower.contains(needle))
 }
+
+/// Valid memory backend identifiers supported by PRPL.
+pub const VALID_BACKENDS: &[&str] = &["tree", "slab", "auto", "fixed_slab"];
+
+/// Collect telemetry for an in-memory client without duplicating spans on stderr.
+pub const OTEL_CAPTURE: &str = "capture";

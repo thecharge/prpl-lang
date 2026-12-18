@@ -61,7 +61,9 @@ def run_solver_status(cmd: list[str], path: Path) -> str:
             f"{' '.join(cmd)} failed on {path} (exit {proc.returncode}): {proc.stderr.strip()}"
         )
     lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
-    return lines[0] if lines else ""
+    if len(lines) != 1 or lines[0] not in {"sat", "unsat"}:
+        raise ValueError(f"Expected one solver result for {path.name}, got {lines!r}")
+    return lines[0]
 
 
 def verify_rare_axioms_in_z3() -> None:

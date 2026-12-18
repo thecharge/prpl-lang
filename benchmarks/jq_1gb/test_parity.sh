@@ -2,14 +2,14 @@
 # Side-by-side parity test suite: prpl-jq vs /usr/bin/jq (38 exact cases)
 set -uo pipefail
 
-BIN="${1:-/tmp/prpl-jq}"
+BIN="${1:-$(command -v prpl-jq)}"
 JQ="${JQ_BIN:-$(command -v jq)}"
 if [[ ! -x "$BIN" ]]; then
   echo "ERROR: prpl-jq binary not found at $BIN" >&2
   exit 1
 fi
 
-TMP="$(mktemp -d /tmp/prpl-jq-parity.XXXXXX)"
+TMP="$(mktemp -d)" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
 cat > "$TMP/events.ndjson" <<'EOF'

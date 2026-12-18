@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO="${PRPL_REPO:-thecharge/prpl-lang}"
-VERSION="${PRPL_VERSION:-v1.0.0-alpha.4}"
+VERSION="${PRPL_VERSION:-v1.0.0-alpha.5}"
 PREFIX="${PRPL_INSTALL_PREFIX:-$HOME/.local}"
 ARCHIVE=""
 CHECKSUMS=""
@@ -60,56 +60,64 @@ detect_target() {
   echo "${os}-${arch}"
 }
 
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --version) [[ $# -ge 2 ]] || { echo "ERROR: --version requires a value" >&2; exit 2; }; VERSION="$2"; shift 2 ;;
-    --prefix) [[ $# -ge 2 ]] || { echo "ERROR: --prefix requires a value" >&2; exit 2; }; PREFIX="$2"; shift 2 ;;
-    --archive) [[ $# -ge 2 ]] || { echo "ERROR: --archive requires a value" >&2; exit 2; }; ARCHIVE="$2"; shift 2 ;;
-    --checksums) [[ $# -ge 2 ]] || { echo "ERROR: --checksums requires a value" >&2; exit 2; }; CHECKSUMS="$2"; shift 2 ;;
-    --help|-h)
-      echo "Usage: install.sh [--version v1.0.0-alpha.4] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
-      exit 0
-      ;;
-    *)
-      if [[ -z "$ARCHIVE" ]]; then
-        ARCHIVE="$1"
-      elif [[ -z "$CHECKSUMS" ]]; then
-        CHECKSUMS="$1"
-      else
-        echo "ERROR: unexpected argument '$1'" >&2
-        exit 2
-      fi
-      shift
-      ;;
-  esac
-done
+parse_options() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --version) [[ $# -ge 2 ]] || { echo "ERROR: --version requires a value" >&2; exit 2; }; VERSION="$2"; shift 2 ;;
+      --prefix) [[ $# -ge 2 ]] || { echo "ERROR: --prefix requires a value" >&2; exit 2; }; PREFIX="$2"; shift 2 ;;
+      --archive) [[ $# -ge 2 ]] || { echo "ERROR: --archive requires a value" >&2; exit 2; }; ARCHIVE="$2"; shift 2 ;;
+      --checksums) [[ $# -ge 2 ]] || { echo "ERROR: --checksums requires a value" >&2; exit 2; }; CHECKSUMS="$2"; shift 2 ;;
+      --help|-h)
+        echo "Usage: install.sh [--version v1.0.0-alpha.5] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
+        exit 0
+        ;;
+      *)
+        if [[ -z "$ARCHIVE" ]]; then
+          ARCHIVE="$1"
+        elif [[ -z "$CHECKSUMS" ]]; then
+          CHECKSUMS="$1"
+        else
+          echo "ERROR: unexpected argument '$1'" >&2
+          exit 2
+        fi
+        shift
+        ;;
+    esac
+  done
+}
 
-if [[ -n "$ARCHIVE" && -z "$CHECKSUMS" ]]; then
-  SIBLING_SUMS="$(dirname "$ARCHIVE")/SHA256SUMS.txt"
-  if [[ -f "$SIBLING_SUMS" ]]; then
-    CHECKSUMS="$SIBLING_SUMS"
+parse_options "$@"
+
+resolve_archive() {
+  if [[ -n "$ARCHIVE" && -z "$CHECKSUMS" ]]; then
+    SIBLING_SUMS="$(dirname "$ARCHIVE")/SHA256SUMS.txt"
+    if [[ -f "$SIBLING_SUMS" ]]; then
+      CHECKSUMS="$SIBLING_SUMS"
+    fi
   fi
-fi
 
-if [[ -z "$ARCHIVE" ]]; then
-  command -v curl >/dev/null 2>&1 || { echo "ERROR: curl is required for remote downloads" >&2; exit 1; }
-  TARGET="$(detect_target)"
-  TMP_DL="$(mktemp -d "${TMPDIR:-/tmp}/prpl_install_XXXXXX")"
-  BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
-  ARCHIVE_NAME="prpl-${VERSION}-${TARGET}.tar.gz"
-  ARCHIVE="$TMP_DL/$ARCHIVE_NAME"
-  CHECKSUMS="$TMP_DL/SHA256SUMS.txt"
-  echo "Downloading PRPL ${VERSION} (${TARGET}) from ${BASE_URL}..."
-  curl -fsSL "${BASE_URL}/${ARCHIVE_NAME}" -o "$ARCHIVE"
-  curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$CHECKSUMS"
-elif [[ -z "$CHECKSUMS" ]]; then
-  echo "ERROR: local archive install requires <SHA256SUMS.txt> as second argument" >&2
-  exit 2
-fi
+  if [[ -z "$ARCHIVE" ]]; then
+    command -v curl >/dev/null 2>&1 || { echo "ERROR: curl is required for remote downloads" >&2; exit 1; }
+    TARGET="$(detect_target)"
+    TMP_DL="$(mktemp -d)"
+    BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
+    ARCHIVE_NAME="prpl-${VERSION}-${TARGET}.tar.gz"
+    ARCHIVE="$TMP_DL/$ARCHIVE_NAME"
+    CHECKSUMS="$TMP_DL/SHA256SUMS.txt"
+    echo "Downloading PRPL ${VERSION} (${TARGET}) from ${BASE_URL}..."
+    curl -fsSL "${BASE_URL}/${ARCHIVE_NAME}" -o "$ARCHIVE"
+    curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$CHECKSUMS"
+  elif [[ -z "$CHECKSUMS" ]]; then
+    echo "ERROR: local archive install requires <SHA256SUMS.txt> as second argument" >&2
+    exit 2
+  fi
+}
+
+resolve_archive
 
 verify_sha256 "$(dirname "$ARCHIVE")" "$(basename "$ARCHIVE")" "$CHECKSUMS"
 
-STAGE="$(mktemp -d "${TMPDIR:-/tmp}/prpl_extract_XXXXXX")"
+STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"; cleanup' EXIT
 tar -xzf "$ARCHIVE" -C "$STAGE"
 
@@ -127,6 +135,9 @@ for tool in prpl-grep prpl-jq; do
     install -m 0755 "$TOP_DIR/$tool" "$PREFIX/bin/$tool"
   fi
 done
+if [[ -f "$TOP_DIR/vector_db.zip" ]]; then
+  install -Dm0644 "$TOP_DIR/vector_db.zip" "$PREFIX/share/prpl/examples/vector_db.zip"
+fi
 if [[ -f "$TOP_DIR/man/prpl.1" ]]; then
   cp "$TOP_DIR/man/prpl.1" "$PREFIX/share/man/man1/prpl.1"
 fi

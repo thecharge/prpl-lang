@@ -4,7 +4,8 @@ use crate::lower_expr::{eval_expr, merge_sym_val, smt_and, smt_implies, smt_not,
 use crate::smtlib::{SmtObligation, SmtSort, SmtVarInfo, bv64_lit, fp64_lit};
 use prpl_check::Ty;
 use prpl_pir::{
-    PirExpr, PirFn, PirListPatItem, PirModule, PirPattern, PirProve, PirRecPatField, PirStmt,
+    PirBound, PirExpr, PirFn, PirListPatItem, PirModule, PirPattern, PirProve, PirRecPatField,
+    PirStmt,
 };
 use prpl_syntax::ast::{AssignOp, BinOp};
 use std::collections::BTreeMap;
@@ -23,6 +24,8 @@ pub(crate) enum SymVal {
     Float64(String),
     /// Boolean term.
     Bool(String),
+    /// Concrete text carried through record construction and field selection.
+    Text(String),
     /// Fixed-length scalarized array.
     Array(Vec<SymVal>),
     /// Scalarized record value.
@@ -53,9 +56,11 @@ pub(crate) struct SmtCtx<'a> {
     pub defs: String,
     pub assumptions: Vec<String>,
     pub assertions: Vec<String>,
+    pub zero_checks: Vec<String>,
     pub overflow_checks: Vec<String>,
     pub vars: Vec<SmtVarInfo>,
     pub uses_float: bool,
+    pub unsupported: Option<&'static str>,
     pub obligation_count: usize,
     pub next_tmp: usize,
     pub call_depth: usize,
@@ -75,9 +80,11 @@ impl<'a> SmtCtx<'a> {
             defs: String::new(),
             assumptions: Vec::new(),
             assertions: Vec::new(),
+            zero_checks: Vec::new(),
             overflow_checks: Vec::new(),
             vars: Vec::new(),
             uses_float: false,
+            unsupported: None,
             obligation_count: 0,
             next_tmp: 0,
             call_depth: 0,
@@ -127,37 +134,57 @@ impl<'a> SmtCtx<'a> {
         }
     }
 
-    fn declare_any(&mut self, name: &str, ty: &Ty, lo: Option<f64>, hi: Option<f64>) -> SymVal {
-        match ty {
-            Ty::Float => {
-                let v = self.declare_scalar(name, name, SmtSort::Float64);
-                if let Some(min) = lo {
-                    self.assumptions
-                        .push(format!("(fp.geq {name} {})", fp64_lit(min)));
-                }
-                if let Some(max) = hi {
-                    self.assumptions
-                        .push(format!("(fp.leq {name} {})", fp64_lit(max)));
-                }
-                v
-            }
-            Ty::Bool => self.declare_scalar(name, name, SmtSort::Bool),
-            Ty::Record(rec_name) => self.declare_any_record(name, rec_name),
-            _ => {
-                let v = self.declare_scalar(name, name, SmtSort::Bv64 { signed: true });
-                if let Some(min) = lo {
-                    #[allow(clippy::cast_possible_truncation)]
-                    self.assumptions
-                        .push(format!("(bvsge {name} {})", bv64_lit(min as i64)));
-                }
-                if let Some(max) = hi {
-                    #[allow(clippy::cast_possible_truncation)]
-                    self.assumptions
-                        .push(format!("(bvsle {name} {})", bv64_lit(max as i64)));
-                }
-                v
+    fn declare_any(
+        &mut self,
+        name: &str,
+        ty: &Ty,
+        lo: Option<PirBound>,
+        hi: Option<PirBound>,
+    ) -> SymVal {
+        let sort = match ty {
+            Ty::Bool => return self.declare_scalar(name, name, SmtSort::Bool),
+            Ty::Record(record) => return self.declare_any_record(name, record),
+            Ty::Float => SmtSort::Float64,
+            _ => SmtSort::Bv64 { signed: true },
+        };
+        let value = self.declare_scalar(name, name, sort);
+        for (bound, lower) in [(lo, true), (hi, false)] {
+            if let Some(bound) = bound
+                && let Some(predicate) = self.bound_condition(name, sort, bound, lower)
+            {
+                self.assumptions.push(predicate);
             }
         }
+        value
+    }
+
+    pub(crate) fn bound_condition(
+        &mut self,
+        name: &str,
+        sort: SmtSort,
+        bound: PirBound,
+        lower: bool,
+    ) -> Option<String> {
+        let fp_op = if lower { "fp.geq" } else { "fp.leq" };
+        let term = match (sort, bound) {
+            (SmtSort::Bv64 { .. }, PirBound::Int(n)) => {
+                let op = if lower { "bvsge" } else { "bvsle" };
+                format!("({op} {name} {})", bv64_lit(n))
+            }
+            (SmtSort::Float64, PirBound::Float(n)) => format!("({fp_op} {name} {})", fp64_lit(n)),
+            (SmtSort::Float64, PirBound::Int(n)) => {
+                // Round the endpoint toward the admissible floating-point values.
+                let round = if lower { "RTP" } else { "RTN" };
+                format!("({fp_op} {name} ((_ to_fp 11 53) {round} {}))", bv64_lit(n))
+            }
+            (SmtSort::Bv64 { .. }, PirBound::Float(n)) => {
+                self.uses_float = true;
+                let round = if lower { "RTN" } else { "RTP" };
+                format!("({fp_op} ((_ to_fp 11 53) {round} {name}) {})", fp64_lit(n))
+            }
+            (SmtSort::Bool, _) => return None,
+        };
+        Some(term)
     }
 
     fn declare_any_record(&mut self, base: &str, rec_name: &str) -> SymVal {
@@ -509,56 +536,10 @@ pub(crate) fn lower_one_pir_prove(pir: &PirModule, prove: &PirProve) -> SmtOblig
     let mut ret = ReturnState::default();
     ctx.exec_stmts(&prove.body, &mut env, "true", &mut ret);
 
-    let logic = if ctx.uses_float { "QF_BVFP" } else { "QF_BV" };
-    let mut base_body = String::new();
-    base_body.push_str(&ctx.decls);
-    base_body.push_str(&ctx.defs);
-    for a in &ctx.assumptions {
-        let _ = writeln!(base_body, "(assert {a})");
-    }
-
-    let has_checked_signed_arith = !ctx.overflow_checks.is_empty();
-    let overflow_check_smt2 = if has_checked_signed_arith {
-        let mut ovf = base_body.clone();
-        let _ = writeln!(ovf, "(assert (or {} false))", ctx.overflow_checks.join(" "));
-        Some(ovf)
-    } else {
-        None
-    };
-
-    let mut assertion_body = base_body;
-    if ctx.assertions.is_empty() {
-        assertion_body.push_str("(assert false)\n");
-    } else {
-        let _ = writeln!(
-            assertion_body,
-            "(assert (not (and {} true)))",
-            ctx.assertions.join(" ")
-        );
-    }
-
-    let mut smt2 = String::new();
-    let _ = writeln!(smt2, "; PRPL SMT-LIB2 proof obligation: {}", prove.name);
-    let _ = writeln!(smt2, "(set-logic {logic})");
-    let _ = writeln!(smt2, "(set-option :produce-models true)");
-    let _ = writeln!(smt2, "; @bound({bound}) loop unrolling");
-    smt2.push_str(&assertion_body);
-    smt2.push_str("(check-sat)\n(get-model)\n");
-
-    SmtObligation {
-        name: prove.name.clone(),
-        obligation_count: ctx.obligation_count.max(1),
-        unroll_bound: bound,
-        smt2,
-        overflow_check_smt2,
-        assertion_check_smt2: assertion_body,
-        vars: ctx.vars,
-        uses_float: ctx.uses_float,
-        has_checked_signed_arith,
-    }
+    crate::obligation::finish(ctx, &prove.name)
 }
 
-fn extract_any_call(expr: &PirExpr) -> Option<(Option<f64>, Option<f64>)> {
+fn extract_any_call(expr: &PirExpr) -> Option<(Option<PirBound>, Option<PirBound>)> {
     match expr {
         PirExpr::Call { callee, .. } if callee == "any" => Some((None, None)),
         PirExpr::CheckRange { expr, lo, hi, .. } => {

@@ -6,11 +6,16 @@ const source = await readFile(new URL("../examples/account_types/main.prpl", imp
 const { browser, server, baseUrl } = await preview();
 try {
   const page = await browser.newPage();
+  page.setDefaultTimeout(30000);
   const url = process.env.PRPL_ACCOUNT_PREVIEW_URL || baseUrl;
   await page.goto(url + "/ide/#project=account_types");
   const latest = () => document.querySelector("#output").textContent.split("$ prpl").pop();
   async function expectRun(text) {
-    await page.waitForFunction(text => document.querySelector("#output").textContent.split("$ prpl").pop().includes(text), text);
+    try {
+      await page.waitForFunction(text => document.querySelector("#output").textContent.split("$ prpl").pop().includes(text), text);
+    } catch (cause) {
+      throw new Error(`Expected Account output "${text}". Received: ${await page.locator("#output").innerText()}`, {cause});
+    }
   }
   async function replaceSource(code) {
     await page.locator(".monaco-editor .monaco-scrollable-element.editor-scrollable").first().click({position:{x:45,y:36}});

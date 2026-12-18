@@ -7,7 +7,12 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+prpl-constants.workspace = true
+prpl-diag.workspace = true
 prpl-pir.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+prpl-test-support.workspace = true

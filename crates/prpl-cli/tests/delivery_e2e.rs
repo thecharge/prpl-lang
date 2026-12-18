@@ -2,13 +2,71 @@
 use std::{fs, process::Command};
 
 #[test]
+fn entry_and_imported_declarations_use_their_own_package_levels() {
+    use prpl_test_support::{ManifestBuilder, TempWorkspace};
+    let project = TempWorkspace::new("package-levels");
+    project.write_manifest(
+        &ManifestBuilder::new("client", "1.0.0")
+            .level(3)
+            .dep_path("rules", "deps/rules"),
+    );
+    project.write_prpl("main.prpl", "use \"rules\"\nprint(rules.score())\n");
+    project.write_prpl(
+        "deps/rules/lib.prpl",
+        "export fn score(): int {\n    let mut total = 4\n    total += 1\n    return total\n}\n",
+    );
+    for (level, diagnostic) in [
+        (2, None),
+        (3, Some("lib.prpl: E018: score")),
+        (1, Some("lib.prpl: E030:")),
+        (2, None),
+    ] {
+        project.write_file(
+            "deps/rules/pkg.toml",
+            &ManifestBuilder::new("rules", "1.0.0")
+                .level(level)
+                .build_toml()
+                .replace(
+                    &format!("level = {level}"),
+                    &format!("level = {level} # package policy"),
+                ),
+        );
+        for args in [
+            &["check"][..],
+            &["run"],
+            &["run", "--vm"],
+            &["build", "-o", "native"],
+        ] {
+            let result = Command::new(env!("CARGO_BIN_EXE_prpl"))
+                .args(args)
+                .arg("main.prpl")
+                .current_dir(project.path())
+                .output()
+                .unwrap();
+            assert_eq!(
+                result.status.code(),
+                Some(if diagnostic.is_some() { 3 } else { 0 }),
+                "{args:?} {result:?}"
+            );
+            if let Some(expected) = diagnostic {
+                let err = String::from_utf8_lossy(&result.stderr);
+                assert!(err.contains(expected), "{err}");
+                assert!(!err.contains("__m"), "{err}");
+            } else if args[0] == "run" {
+                assert_eq!(result.stdout, b"5\n");
+            }
+        }
+    }
+}
+
+#[test]
 fn visibility_changes_take_effect_on_every_execution_path() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     fs::create_dir(root.join("calc")).unwrap();
     fs::write(
         root.join("pkg.toml"),
-        "[package]\nname = \"app\"\nlevel = 2\nentry = \"main.prpl\"\n",
+        include_str!("fixtures/manifests/versionless-app.toml"),
     )
     .unwrap();
     fs::write(
@@ -21,7 +79,7 @@ fn visibility_changes_take_effect_on_every_execution_path() {
             .args(args)
             .arg("main.prpl")
             .current_dir(root)
-            .env("PRPL_CACHE_DIR", root.join("cache"))
+            .env(prpl_constants::CACHE_DIR_ENV, root.join("cache"))
             .output()
             .unwrap()
     };
@@ -104,6 +162,34 @@ fn quantity_assignment_preserves_value_and_dimension() {
 }
 
 #[test]
+fn quantity_calls_preserve_units_across_native_specialization() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("main.prpl");
+    fs::write(
+        &path,
+        "fn distance(x: float<m>): float<m> { return x }\n\
+         fn twice(x: float<m>): float<m> { return distance(x) + x }\n\
+         fn scalar(x: float): float { return x }\n\
+         print(distance(1.0<m>))\nprint(twice(1.25<m>))\nprint(scalar(1.25))\n",
+    )
+    .unwrap();
+    for flags in [
+        &["run"][..],
+        &["run", "--vm"],
+        &["run", "--tree-shake", "--optimize"],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
+            .args(flags)
+            .arg(&path)
+            .env("PRPL_NO_CACHE", "1")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(out.stdout, b"1.0 m\n2.5 m\n1.25\n", "{flags:?}");
+    }
+}
+
+#[test]
 fn explicit_accessor_does_not_invoke_file_io() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("main.prpl");
@@ -146,5 +232,50 @@ fn trace_flags_enable_spans_and_default_run_stays_quiet() {
                 "{out:?}"
             );
         }
+    }
+}
+
+#[test]
+fn native_app_omits_test_and_proof_blocks_with_and_without_optimization() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("main.prpl");
+    let bin = dir.path().join("app");
+    let cli = std::env::var_os(prpl_constants::env::BIN)
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_prpl").into());
+    let build = |flags: &[&str]| {
+        let result = Command::new(&cli)
+            .args(["build", "--level", "2"])
+            .args(flags)
+            .arg(&src)
+            .arg("-o")
+            .arg(&bin)
+            .env(prpl_constants::env::NO_CACHE, "1")
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        let result = Command::new(&bin).output().unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout, b"7\n");
+        fs::read(&bin).unwrap()
+    };
+    let main = "print(7)\n";
+    for flags in [&[][..], &["--tree-shake", "--optimize"]] {
+        fs::write(&src, main).unwrap();
+        let plain = build(flags);
+        fs::write(
+            &src,
+            format!(
+                r#"{main}
+test "test-only marker" {{ assert(2 + 2 == 4, "test assertion marker") }}
+prove "proof-only marker" {{ assert(2 + 2 == 4, "proof assertion marker") }}
+"#
+            ),
+        )
+        .unwrap();
+        assert!(
+            build(flags) == plain,
+            "Application bytes changed with {flags:?}"
+        );
     }
 }

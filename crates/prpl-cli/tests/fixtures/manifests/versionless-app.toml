@@ -1,0 +1,4 @@
+[package]
+name = "app"
+level = 2
+entry = "main.prpl"

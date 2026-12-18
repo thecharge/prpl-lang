@@ -10,30 +10,33 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-PRPL_BIN="$ROOT_DIR/target/debug/prpl"
-if [[ ! -x "$PRPL_BIN" ]]; then
-  cargo build -q -p prpl-cli
+if [[ ! -v PRPL_BIN ]]; then
+  PRPL_BIN="$ROOT_DIR/target/debug/prpl"
+  cargo build --locked -q -p prpl-cli
 fi
+source "$ROOT_DIR/scripts/release_toolchain.sh"
+check_candidate_identity "$PRPL_BIN"
 
-TMP_DIR="$(mktemp -d /tmp/prpl_oci_gate.XXXXXX)"
+TMP_DIR="$(mktemp -d)"
 IMAGES=()
+run_id="$(basename "$TMP_DIR" | tr "[:upper:]" "[:lower:]")"
 cleanup() {
   for img in "${IMAGES[@]}"; do
-    docker rmi -f "$img" >/dev/null 2>&1 || true
+    docker rmi "$img" >/dev/null 2>&1 || true
   done
   rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT
 
 CASES=(
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/fn_basics.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/fn_generic.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/ctl_for_forms.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/ctl_defer.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/mem_limit.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/con_sum_determinism.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/queue_ring.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/ctl_is.prpl"
+  "tests/language/conformance/cases/fn_basics.prpl"
+  "tests/language/conformance/cases/fn_generic.prpl"
+  "tests/language/conformance/cases/ctl_for_forms.prpl"
+  "tests/language/conformance/cases/ctl_defer.prpl"
+  "tests/language/conformance/cases/mem_limit.prpl"
+  "tests/language/conformance/cases/con_sum_determinism.prpl"
+  "tests/language/conformance/cases/queue_ring.prpl"
+  "tests/language/conformance/cases/ctl_is.prpl"
 )
 
 PASSED=0
@@ -42,7 +45,7 @@ for idx in "${!CASES[@]}"; do
   src="$ROOT_DIR/$rel"
   name="$(basename "$rel" .prpl)"
   bundle="$TMP_DIR/oci_${idx}_${name}"
-  img="prpl-oci-verify-$$-${idx}:test"
+  img="prpl-oci-verify-${run_id}-${idx}:test"
   IMAGES+=("$img")
 
   # Extract level from test header
@@ -54,7 +57,7 @@ for idx in "${!CASES[@]}"; do
   fi
 
   "$PRPL_BIN" build --level "$level" --container "$src" -o "$bundle" >/dev/null
-  docker build --load -q -t "$img" "$bundle" >/dev/null
+  docker build --load -q --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -t "$img" "$bundle" >/dev/null
 
   # Security scan on the built OCI image + SBOM attestation (on first image and every image)
   python3 - "$img" "$bundle" "$name" <<'PY'
@@ -95,11 +98,11 @@ PY
   set +e
   vm_out="$("$PRPL_BIN" run --vm --level "$level" "$src" 2>/dev/null)"
   vm_rc=$?
-  ct_out="$(docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges --user 10001:10001 --network=none "$img" 2>/dev/null)"
+  ct_out="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" --read-only --cap-drop=ALL --security-opt=no-new-privileges --user 10001:10001 --network=none "$img" 2>/dev/null)"
   ct_rc=$?
   set -e
 
-  if [[ ( "$vm_rc" -eq 0 && "$ct_rc" -ne 0 ) || ( "$vm_rc" -ne 0 && "$ct_rc" -eq 0 ) ]]; then
+  if [[ "$vm_rc" != "$ct_rc" ]]; then
     echo "FAIL: exit code mismatch on $rel (vm=$vm_rc container=$ct_rc)" >&2
     exit 1
   fi
@@ -113,9 +116,10 @@ PY
 done
 echo "PASS [1/2]: Container security scan + ${PASSED}/${#CASES[@]} conformance cases passed inside hardened FROM scratch OCI containers."
 
-# Negative sandbox test: attempt unauthorized file write inside container (even with /tmp writable tmpfs, Landlock blocks write!)
-cat > "$TMP_DIR/deny_write.prpl" <<'PRPL'
-let ok = write("/tmp/should_be_blocked.txt", "pwn") or false
+# Negative sandbox test: attempt unauthorized file write inside container (even with a writable tmpfs, Landlock blocks write!)
+scratch="/$run_id"
+cat > "$TMP_DIR/deny_write.prpl" <<PRPL
+let ok = write("$scratch/should_be_blocked.txt", "pwn") or false
 if ok {
     print("UNEXPECTED_WRITE")
 } else {
@@ -123,14 +127,16 @@ if ok {
 }
 PRPL
 neg_bundle="$TMP_DIR/oci_neg"
-neg_img="prpl-oci-verify-$$-neg:test"
+neg_img="prpl-oci-verify-${run_id}-neg:test"
 IMAGES+=("$neg_img")
 "$PRPL_BIN" build --container "$TMP_DIR/deny_write.prpl" -o "$neg_bundle" >/dev/null
-docker build --load -q -t "$neg_img" "$neg_bundle" >/dev/null
-neg_out="$(docker run --rm --read-only --tmpfs /tmp:rw --cap-drop=ALL --security-opt=no-new-privileges --user 10001:10001 --network=none "$neg_img")"
+docker build --load -q --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -t "$neg_img" "$neg_bundle" >/dev/null
+neg_out="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" --read-only --tmpfs "$scratch:rw,mode=1777" --cap-drop=ALL --security-opt=no-new-privileges --user 10001:10001 --network=none "$neg_img")"
 if [[ "$neg_out" != "BLOCKED_BY_SANDBOX" ]]; then
-  echo "FAIL: Landlock sandbox did not block file write into writable /tmp! got: '$neg_out'" >&2
+  echo "FAIL: Landlock sandbox did not block file write into writable tmpfs! got: '$neg_out'" >&2
   exit 1
 fi
-echo "PASS [2/2]: Negative security E2E confirmed embedded Landlock LSM blocked file write even on writable /tmp."
+echo "PASS [2/2]: Negative security E2E confirmed embedded Landlock LSM blocked file write even on writable tmpfs."
 echo "Task 10.3 rootless MIT OCI container gate passed."
+
+check_candidate_identity "$PRPL_BIN"

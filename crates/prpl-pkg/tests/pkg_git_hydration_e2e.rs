@@ -241,6 +241,36 @@ fn verify_upstream_upgrade(
 
 #[test]
 fn bundle_auto_hydrates_git_dependency_and_exports_functions() {
+    const CASE: &str = "PRPL_TEST_GIT_CACHE_CASE";
+    if let Ok(case) = std::env::var(CASE) {
+        verify_bundled_git_dependency(case == "custom");
+        return;
+    }
+    for case in ["default", "custom"] {
+        let scratch = tempfile::tempdir().unwrap();
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                "bundle_auto_hydrates_git_dependency_and_exports_functions",
+            ])
+            .current_dir(scratch.path())
+            .env(CASE, case)
+            .env_remove(prpl_constants::CACHE_DIR_ENV)
+            .env_remove(prpl_constants::env::OFFLINE);
+        if case == "custom" {
+            child.env(prpl_constants::CACHE_DIR_ENV, scratch.path().join("custom"));
+        }
+        let output = child.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+    }
+}
+
+fn verify_bundled_git_dependency(custom_cache: bool) {
     let vecmath_repo = GitRepoFixture::init_package(
         "vecmath",
         "1.0.0",
@@ -258,7 +288,12 @@ fn bundle_auto_hydrates_git_dependency_and_exports_functions() {
     let main_src = "use \"vecmath\"\n\nfn main(): int {\n    return vecmath.dot2(6, 7)\n}\n";
     let entry_path = app_ws.write_prpl("main.prpl", main_src);
 
-    let cache_dir = app_ws.path().join(".prpl-cache");
+    let default_cache = app_ws.path().join(".prpl-cache");
+    let cache_dir = if custom_cache {
+        std::env::current_dir().unwrap().join("custom")
+    } else {
+        default_cache.clone()
+    };
     assert!(
         !cache_dir.exists(),
         "cache directory must not be pre-populated before bundling"
@@ -269,10 +304,11 @@ fn bundle_auto_hydrates_git_dependency_and_exports_functions() {
 
     let bundled = bundle_package_program(&parsed.program, app_ws.path(), Some(&entry_path));
 
-    // Verify `.prpl-cache` was auto-populated with the hydrated git checkout.
+    assert_eq!(default_cache.exists(), !custom_cache);
     assert!(
         cache_dir.is_dir(),
-        "expected bundle_package_program to auto-create .prpl-cache"
+        "missing cache at {}",
+        cache_dir.display()
     );
     let has_git_checkout = fs::read_dir(&cache_dir)
         .expect("read .prpl-cache")

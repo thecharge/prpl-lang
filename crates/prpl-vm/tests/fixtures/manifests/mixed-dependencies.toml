@@ -1,0 +1,8 @@
+[package]
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+localdep = { path = "../localdep" }
+wslib = { workspace = true }
+reglib = "^1.2.0"

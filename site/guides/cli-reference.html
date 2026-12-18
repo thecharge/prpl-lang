@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.4</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -53,6 +53,7 @@
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
@@ -60,20 +61,28 @@
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html" class="active">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
-<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -95,16 +104,55 @@
 <div class="mermaid-wrap"><div class="mermaid">flowchart LR
   Dev[&quot;Develop: init / run / build / repl / fmt / lsp&quot;] --&gt; Ver[&quot;Verify: check / test / mutate / prove / sec / spell / profile&quot;]
   Ver --&gt; Pkg[&quot;Package: lock / audit / publish / resume / about&quot;]</div></div>
+<p>Square brackets mark optional arguments. Replace each value in angle brackets with your input.</p>
 <h2 id="develop-commands">Develop Commands</h2>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Command</th><th>Usage</th><th>Purpose</th></tr></thead><tbody><tr><td><code>init</code></td><td><code>prpl init [--force] [dir]</code></td><td>Scaffold a new PRPL package with <code>pkg.toml</code> and <code>main.prpl</code></td></tr><tr><td><code>run</code></td><td><code>prpl run [--vm] [--tree-shake] [--optimize] [--otel &lt;mode&gt;] [--otel-out &lt;path&gt;] [--level N] &lt;file&gt;</code></td><td>Compile and run natively, or run on the Tier-0 VM</td></tr><tr><td><code>build</code></td><td><code>prpl build [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] &lt;file&gt; -o &lt;out&gt;</code></td><td>Build native, cross-OS, WASM, MCU, GPU, or OCI artifacts</td></tr><tr><td><code>repl</code></td><td><code>prpl repl</code></td><td>Launch the interactive Cranelift JIT REPL (<code>:type</code>, <code>:env</code>, <code>:ast</code>, <code>:load</code>)</td></tr><tr><td><code>check</code></td><td><code>prpl check [--json] &lt;file&gt;</code></td><td>Run type, unit, taint, memory, capability, and compliance checks</td></tr><tr><td><code>fix</code></td><td><code>prpl fix &lt;file&gt;</code></td><td>Apply safe automated compiler patches to source code</td></tr><tr><td><code>fmt</code></td><td>`prpl fmt [--check\</td><td>--stdout] &lt;file&gt;`</td><td>Format source code in place to canonical style</td></tr><tr><td><code>lsp</code></td><td><code>prpl lsp</code></td><td>Start the JSON-RPC Language Server with spell quick-fixes and docs</td></tr><tr><td><code>learn</code></td><td><code>prpl learn [topic]</code></td><td>Open interactive lessons (<code>basics</code>, <code>errors</code>, <code>parallel</code>, <code>memory</code>, <code>proofs</code>)</td></tr></tbody></table></div>
-<p>Use <code>--tree-shake</code> to remove unreachable declarations after checking the whole package.</p>
-<p>Use <code>--optimize</code> for compiled execution. Both flags are optional.</p>
+<ul>
+<li><code>prpl init [--force] [dir]</code> — Scaffold a new runnable PRPL project with pkg.toml and tests.</li>
+<li><code>prpl run [--vm] [--optimize] [--tree-shake] [--otel &lt;mode&gt;] [--otel-out &lt;path&gt;] [--level N] &lt;file.prpl&gt;</code> — Run natively (C11) or on the Tier-0 reference VM.</li>
+<li><code>prpl build &lt;file.prpl&gt; [--level N] [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] [--gpu-format F] [--container] [-o &lt;out&gt;]</code> — Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets.</li>
+<li><code>prpl fmt [--check|--stdout] [--max-depth N] &lt;path&gt;</code> — Format PRPL source in-place to canonical prpl.gbnf form.</li>
+<li><code>prpl fix &lt;file.prpl&gt;</code> — Apply automated diagnostic fix patches.</li>
+<li><code>prpl repl</code> — Start interactive stateful PRPL REPL.</li>
+<li><code>prpl lsp</code> — Start stdio JSON-RPC Language Server.</li>
+<li><code>prpl dap</code> — Start stdio Debug Adapter Protocol (DAP) debugger.</li>
+<li><code>prpl learn [topic]</code> — Interactive PRPL quick lessons with verified snippets.</li>
+<li><code>prpl resume &lt;checkpoint.json&gt;</code> — Resume an authenticated serialized PRPL checkpoint.</li>
+</ul>
 <h2 id="verify-commands">Verify Commands</h2>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Command</th><th>Usage</th><th>Purpose</th></tr></thead><tbody><tr><td><code>test</code></td><td><code>prpl test [--tier T] [--coverage] &lt;file&gt;</code></td><td>Run unit, integration, and end-to-end tests</td></tr><tr><td><code>mutate</code></td><td><code>prpl mutate &lt;file&gt;</code></td><td>Run built-in AST mutation testing to verify test strength</td></tr><tr><td><code>prove</code></td><td><code>prpl prove &lt;file&gt;</code></td><td>Verify <code>prove</code> blocks mathematically with vendored Z3</td></tr><tr><td><code>sec</code></td><td><code>prpl sec &lt;file&gt;</code></td><td>Scan for taint flows, secrets (<code>E035</code>), weak crypto, and hatches</td></tr><tr><td><code>spell</code></td><td>`prpl spell [--check\</td><td>--fix\</td><td>--json\</td><td>--dict F\</td><td>--exclude P] &lt;path&gt;`</td><td>Offline spell check with custom dictionaries and exclusions</td></tr><tr><td><code>profile</code></td><td><code>prpl profile [--native] [--flamegraph &lt;out.folded&gt;] [--json] &lt;file&gt;</code></td><td>Measure wall time, OS peak RSS, and per-function allocations</td></tr><tr><td><code>shake</code></td><td><code>prpl shake &lt;file&gt;</code></td><td>Analyze reachable functions and report dead code</td></tr><tr><td><code>ast</code></td><td><code>prpl ast &lt;file&gt;</code></td><td>Emit structured JSON AST metadata for tooling</td></tr><tr><td><code>doc</code></td><td><code>prpl doc [--readme] [--check] &lt;file&gt;</code></td><td>Generate verified documentation from passing <code>@doc</code> tests</td></tr></tbody></table></div>
-<h2 id="package-and-tooling-commands">Package and Tooling Commands</h2>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Command</th><th>Usage</th><th>Purpose</th></tr></thead><tbody><tr><td><code>audit</code></td><td>`prpl audit [--strict\</td><td>--licenses\</td><td>--sbom\</td><td>--json]`</td><td>Audit lockfile hashes, licenses, vulnerabilities, and secrets</td></tr><tr><td><code>lock</code></td><td>`prpl lock [--check\</td><td>--frozen\</td><td>--upgrade]`</td><td>Generate or verify exact SHA-256 digests in <code>prpl.lock</code></td></tr><tr><td><code>version</code></td><td><code>prpl version [--auto]</code></td><td>Compute SemVer bumps from the typed public API surface</td></tr><tr><td><code>publish</code></td><td><code>prpl publish [--registry dir] [--branch b]</code></td><td>Bundle <code>artifact.tar.gz</code> and transitive CycloneDX SBOM</td></tr><tr><td><code>resume</code></td><td><code>prpl resume &lt;checkpoint.json&gt;</code></td><td>Verify SHA-256 integrity and resume a saved <code>@stage</code> checkpoint</td></tr><tr><td><code>about</code></td><td><code>prpl about</code></td><td>Print version, author (<code>PRPL by Radoslav Sandov</code>), and MIT license</td></tr><tr><td><code>sig</code></td><td><code>prpl sig [dir]</code></td><td>Print canonical public API signatures for a package</td></tr><tr><td><code>completions</code></td><td>`prpl completions &lt;bash\</td><td>zsh\</td><td>fish\</td><td>powershell&gt;`</td><td>Generate shell tab-completion scripts</td></tr><tr><td><code>help</code></td><td><code>prpl help [--man]</code></td><td>Show grouped workflow help or the full <code>man(1)</code> page</td></tr></tbody></table></div>
+<ul>
+<li><code>prpl check [--json] [--level N] &lt;file&gt;</code> — Run static type, soundness, level, and security checks.</li>
+<li><code>prpl test [--vm] [--tier unit|integration|e2e] [--fuzz] [--coverage] [--update] &lt;file&gt;</code> — Run @unit, @integration, and @e2e test suites.</li>
+<li><code>prpl config [--json|--markdown]</code> — Show compiler configuration and default settings.</li>
+<li><code>prpl diag [code|--json|--markdown]</code> — Look up a diagnostic or show the catalog.</li>
+<li><code>prpl prove &lt;file.prpl&gt;</code> — Check prove blocks with the built-in Z3 solver.</li>
+<li><code>prpl mutate &lt;file.prpl&gt;</code> — Run mutation testing with E044 exclusion audit.</li>
+<li><code>prpl sec &lt;file.prpl&gt;</code> — Run AppSec taint, secret, crypto, freeze, and license audit.</li>
+<li><code>prpl profile [--native] [--flamegraph &lt;out&gt;] [--slots] [--otel &lt;mode&gt;] [--otel-out &lt;path&gt;] [--json] &lt;file&gt;</code> — Profile wall timings, allocations, slab slots, and OTel spans.</li>
+<li><code>prpl ast [--json] &lt;file.prpl&gt;</code> — Inspect AST structure and compliance metrics.</li>
+<li><code>prpl shake &lt;file.prpl&gt;</code> — Report reachable and pruned symbols.</li>
+<li><code>prpl audit [--json|--sbom|--licenses|--strict]</code> — Review packages, licenses, SBOM, escape hatches, and security.</li>
+<li><code>prpl spell [--check|--fix|--json] [--dict &lt;file&gt;] [--exclude &lt;pattern&gt;] [path]</code> — Built-in offline spell check for code, docs, and Markdown.</li>
+</ul>
+<h2 id="package-tooling-commands">Package &amp; Tooling Commands</h2>
+<ul>
+<li><code>prpl doc [--readme] [--check] [file]</code> — Generate or drift-check E2E-verified documentation.</li>
+<li><code>prpl sig [dir]</code> — Emit compact &lt;2,000-token API and memory signature.</li>
+<li><code>prpl lock [--check|--frozen|--upgrade|--offline]</code> — Resolve, verify, or upgrade prpl.lock.</li>
+<li><code>prpl about</code> — Show PRPL version, author attribution, and license.</li>
+<li><code>prpl version [--explain] [--auto] [--pre &lt;channel&gt;] [--set &lt;bump&gt;] [--json]</code> — Plan the next package version from public API changes.</li>
+<li><code>prpl publish [--registry dir] [--branch b]</code> — Check package rules and tests before writing to a local registry.</li>
+<li><code>prpl completions &lt;bash|zsh|fish|powershell&gt;</code> — Generate shell tab-completion scripts.</li>
+<li><code>prpl help [--man]</code> — Show grouped help or roff man(1) page.</li>
+</ul>
+<h2 id="choose-option-values">Choose option values</h2>
+<p>Use levels 1, 2, or 3. Use <code>off</code>, <code>file</code>, or <code>stream</code> for telemetry.</p>
+<p>Select <code>unit</code>, <code>integration</code>, or <code>e2e</code> with <code>--tier</code>. A spelling mistake stops the command before any tests run.</p>
+<p>Use <code>--</code> to separate program arguments from compiler options when running a program.</p>
+<p>Use <code>--auto</code> for the default version plan. Add <code>--explain</code> to see why the version changes.</p>
+<p>Choose <code>patch</code>, <code>minor</code>, or <code>major</code> with <code>--set</code>. Use <code>--pre alpha</code> for a prerelease.</p>
+<p>An invalid channel stops the command. The compiler never substitutes a stable version for an invalid channel.</p>
 <h2 id="multi-target-build-examples">Multi-Target Build Examples</h2>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Native stripped static musl executable (Unison CAS cached)</span>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Build a native executable</span>
 <span class="tok-kw">prpl</span> build examples/01_hello.prpl <span class="tok-op">-o</span> ./hello
 
 <span class="tok-com"># Cross-OS targets (Windows, macOS, Linux ARM64, FreeBSD, OpenBSD)</span>
@@ -115,7 +163,7 @@
 <span class="tok-kw">prpl</span> build <span class="tok-op">--mcu</span> rp2040 examples/embedded_mcu/rp2040_pid_controller.prpl <span class="tok-op">-o</span> ./rp2040.o
 
 <span class="tok-com"># Multi-kernel GPU compute (SPIR-V, PTX, WGSL)</span>
-<span class="tok-kw">prpl</span> build <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> wgsl examples/27_gpu_multi_kernel.prpl <span class="tok-op">-o</span> ./kernels.wgsl
+<span class="tok-kw">prpl</span> build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu <span class="tok-op">--gpu-format</span> wgsl examples/27_gpu_multi_kernel.prpl <span class="tok-op">-o</span> ./kernels.wgsl
 
 <span class="tok-com"># Standalone WebAssembly WASI module and rootless OCI bundle</span>
 <span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> wasm32-wasip1 examples/16_wasm_target.prpl <span class="tok-op">-o</span> ./app.wasm
@@ -123,16 +171,16 @@
 <h2 id="vs-code-language-server-setup">VS Code Language Server Setup</h2>
 <p>Link the included zero-dependency extension into VS Code.</p>
 <p>It launches <code>prpl lsp</code> over standard input and output.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.4&quot;</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">ln <span class="tok-op">-s</span> &quot;$PWD/editors/vscode-prpl&quot; &quot;$HOME/.vscode/extensions/prpl-lang&quot;</code></pre></div>
 <p>Reload VS Code and open any <code>.prpl</code> source file.</p>
-<p>The extension finds <code>target/release/prpl</code>, <code>target/debug/prpl</code>, or <code>prpl</code> on <code>PATH</code>.</p>
-<p>Set <code>&quot;prpl.serverPath&quot;</code> in VS Code settings to pin a custom binary path.</p>
+<p>The extension searches absolute PATH entries outside the workspace.</p>
+<p>Set <code>&quot;prpl.serverPath&quot;</code> in VS Code user settings to pin a custom binary path.</p>
 <h2 id="exit-codes">Exit Codes</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><td><code>0</code></td><td>Success</td></tr><tr><td><code>1</code></td><td>Program <code>exit</code>, failed check, or failed test</td></tr><tr><td><code>2</code></td><td>Runtime fault (<code>F001</code>–<code>F009</code>, such as overflow or memory limit)</td></tr><tr><td><code>3</code></td><td>Compile error or invalid CLI usage</td></tr><tr><td><code>4</code></td><td>Internal toolchain error</td></tr></tbody></table></div>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/building-from-source.html"><span class="dir">← Previous</span><span class="title">Building PRPL From Source</span></a><a class="next" href="../guides/config-manifest.html"><span class="dir">Next →</span><span class="title">Compiler Config Manifest</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/building-from-source.html"><span class="dir">← Previous</span><span class="title">Building PRPL From Source</span></a><a class="next" href="../guides/concurrency-models.html"><span class="dir">Next →</span><span class="title">Concurrency model checks</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#develop-commands">Develop Commands</a></li><li class="lvl2"><a href="#verify-commands">Verify Commands</a></li><li class="lvl2"><a href="#package-and-tooling-commands">Package and Tooling Commands</a></li><li class="lvl2"><a href="#multi-target-build-examples">Multi-Target Build Examples</a></li><li class="lvl2"><a href="#vs-code-language-server-setup">VS Code Language Server Setup</a></li><li class="lvl2"><a href="#exit-codes">Exit Codes</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#develop-commands">Develop Commands</a></li><li class="lvl2"><a href="#verify-commands">Verify Commands</a></li><li class="lvl2"><a href="#package-tooling-commands">Package &amp; Tooling Commands</a></li><li class="lvl2"><a href="#choose-option-values">Choose option values</a></li><li class="lvl2"><a href="#multi-target-build-examples">Multi-Target Build Examples</a></li><li class="lvl2"><a href="#vs-code-language-server-setup">VS Code Language Server Setup</a></li><li class="lvl2"><a href="#exit-codes">Exit Codes</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>

@@ -6,7 +6,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 SIZE_MB="${PRPL_BENCH_SIZE_MB:-1024}"
-WORK_DIR="${PRPL_BENCH_WORK_DIR:-/tmp/prpl_jq_1gb}"
+if [[ -n "${PRPL_BENCH_WORK_DIR:-}" ]]; then
+  mkdir -p "$PRPL_BENCH_WORK_DIR"
+  WORK_DIR="$(mktemp -d "$PRPL_BENCH_WORK_DIR/run.XXXXXXXX")"
+else
+  WORK_DIR="$(mktemp -d)"
+fi
+trap 'rm -rf "$WORK_DIR"' EXIT
 DATA_FILE="${WORK_DIR}/events_1gb.ndjson"
 META_FILE="${WORK_DIR}/dataset_meta.json"
 OTEL_DIR="${WORK_DIR}/otel"
@@ -27,7 +33,6 @@ fi
 cat "${META_FILE}"
 
 echo "=== [3/6] Building rootless FROM scratch static musl container (prpl-jq-1gb:local) ==="
-rm -rf "${OCI_DIR}"
 "${PRPL_BIN}" build --level 3 --container --allow-net --allow-fs-write \
   "${SCRIPT_DIR}/prpl_jq.prpl" -o "${OCI_DIR}"
 docker build --load -q -t prpl-jq-1gb:local "${OCI_DIR}" >/dev/null
@@ -63,6 +68,8 @@ tail -n 6 "${WORK_DIR}/prpl_local.out"
 
 echo "=== [5/6] Running PRPL 2-Container Distributed (14 MiB/node, TCP @stage + unified OTel) ==="
 rm -f "${OTEL_DIR}/coord_spans.jsonl" "${OTEL_DIR}/worker_spans.jsonl" "${WORK_DIR}/prpl_dist.out"
+export COMPOSE_PROJECT_NAME="prpl-jq-${WORK_DIR##*.}"
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME,,}"
 export PRPL_DATA_DIR="${WORK_DIR}"
 export PRPL_OTEL_DIR="${OTEL_DIR}"
 export PRPL_STAGE_TOKEN="prpl-1gb-bench-token"

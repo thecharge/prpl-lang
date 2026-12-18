@@ -34,23 +34,15 @@ struct PendingPage<'a> {
 fn load_kb_manifest(work_dir: &Path) -> Result<(String, BTreeMap<String, String>), KbDocOutcome> {
     let kb_path = work_dir.join("kb.toml");
     let kb_raw = fs::read_to_string(&kb_path).map_err(|_| {
-        err_outcome(Diagnostic::error(
-            "E037",
+        err_outcome(prpl_diag::documentation::missing_kb(
             kb_path.display().to_string(),
             1,
-            "kb.toml is missing",
-            "The book needs its section titles and order.",
-            "Add kb.toml with [book] title and [sections].",
         ))
     })?;
     let kb_val = toml::from_str::<toml::Value>(&kb_raw).map_err(|_| {
-        err_outcome(Diagnostic::error(
-            "E037",
+        err_outcome(prpl_diag::documentation::invalid_kb(
             kb_path.display().to_string(),
             1,
-            "kb.toml is not valid TOML",
-            "The book manifest could not be parsed.",
-            "Fix the TOML syntax in kb.toml.",
         ))
     })?;
     let book_title = kb_val
@@ -69,13 +61,10 @@ fn load_kb_manifest(work_dir: &Path) -> Result<(String, BTreeMap<String, String>
     }
     for folder in sections.keys() {
         if !folder.split('/').all(is_valid_segment) {
-            return Err(err_outcome(Diagnostic::error(
-                "E038",
+            return Err(err_outcome(prpl_diag::documentation::section_form(
                 kb_path.display().to_string(),
                 1,
-                format!("the section {folder} has the wrong form"),
-                "Each part is two digits, a dash, and lowercase words.",
-                "Write a section like \"03-loops\".",
+                folder,
             )));
         }
     }
@@ -143,50 +132,30 @@ fn validate_doc_path(
     let segs: Vec<&str> = doc_path.split('/').collect();
     for s in &segs {
         if !is_valid_segment(s) {
-            return Err(err_outcome(Diagnostic::error(
-                "E038",
-                file,
-                dline,
-                format!("the doc path part {s} has the wrong form"),
-                "Each part is two digits, a dash, and lowercase words.",
-                "Write a part like \"03-loops\".",
+            return Err(err_outcome(prpl_diag::documentation::path_form(
+                file, dline, s,
             )));
         }
     }
     for k in 1..segs.len() {
         let folder = segs[..k].join("/");
         if !sections.contains_key(&folder) {
-            return Err(err_outcome(Diagnostic::error(
-                "E037",
-                file,
-                dline,
-                format!("the section {folder} is not in kb.toml"),
-                "Every folder of the book needs a title in kb.toml.",
-                format!("Add \"{folder}\" = \"Title\" under [sections]."),
+            return Err(err_outcome(prpl_diag::documentation::missing_section(
+                file, dline, &folder,
             )));
         }
     }
     if seen_paths.contains_key(doc_path) || sections.contains_key(doc_path) {
-        return Err(err_outcome(Diagnostic::error(
-            "E038",
-            file,
-            dline,
-            format!("two pages use the path {doc_path}"),
-            "Each doc page must have a unique path.",
-            "Give each page its own path.",
+        return Err(err_outcome(prpl_diag::documentation::repeated_path(
+            file, dline, doc_path,
         )));
     }
     let parent_dir = segs[..segs.len() - 1].join("/");
     let num_slot = segs[segs.len() - 1].get(..2).unwrap_or("").to_owned();
     if seen_slots.contains_key(&(parent_dir.clone(), num_slot.clone())) {
-        return Err(err_outcome(Diagnostic::error(
-            "E038",
-            file,
-            dline,
-            format!("two pages have the number {num_slot} in one section"),
-            "Each page in a section needs its own two-digit number.",
-            "Give each page its own number.",
-        )));
+        return Err(err_outcome(
+            prpl_diag::documentation::repeated_section_number(file, dline, &num_slot),
+        ));
     }
     Ok((parent_dir, num_slot))
 }
@@ -212,23 +181,13 @@ fn validate_pending_pages<'a>(
 
         let prose_lines = extract_prose_above(src_lines, first_decl_line(td.line, &td.decorators));
         let Some(title_raw) = prose_lines.first().and_then(|l| l.strip_prefix("# ")) else {
-            return Err(err_outcome(Diagnostic::error(
-                "E039",
-                file,
-                td.line,
-                format!("the doc test \"{}\" has no title", td.name),
-                "The first /// line must be a heading.",
-                "Add /// # Title above the test.",
+            return Err(err_outcome(prpl_diag::documentation::missing_title(
+                file, td.line, &td.name,
             )));
         };
         if let Some(bad_sent) = first_long_sentence(&prose_lines) {
-            return Err(err_outcome(Diagnostic::error(
-                "E039",
-                file,
-                td.line,
-                "a doc sentence has more than 20 words",
-                format!("The sentence is: {bad_sent}"),
-                "Split it into two sentences.",
+            return Err(err_outcome(prpl_diag::documentation::sentence_limit(
+                file, td.line, &bad_sent,
             )));
         }
         pending.push(PendingPage {
@@ -237,6 +196,9 @@ fn validate_pending_pages<'a>(
             title: title_raw.trim().to_owned(),
             prose: prose_lines[1..].join("\n").trim().to_owned(),
         });
+    }
+    if pending.is_empty() {
+        return Err(err_outcome(prpl_diag::documentation::no_lessons(file)));
     }
     Ok(pending)
 }

@@ -3,6 +3,8 @@
 //! `S-SET-1..8`, `S-MEM-14..23`, `S-EXE-3`).
 
 mod checker;
+#[cfg(test)]
+mod checker_tests;
 pub mod cluster;
 pub mod compliance;
 mod expr_check;
@@ -19,7 +21,8 @@ pub use cluster::{
 };
 pub use compliance::{
     AstMetadata, EscapeHatchRecord, FnMetadata, ast_metadata_to_json, callee_dotted_name,
-    check_compliance_and_security, check_compliance_and_security_at_level, summarize_metrics,
+    check_compliance_and_security, check_compliance_and_security_at_level,
+    check_compliance_with_policy, summarize_metrics,
 };
 pub use levels::check_level_gates;
 pub use memory::{MemoryCheckResult, WaitKind, check_memory_boundaries};
@@ -79,6 +82,21 @@ pub struct FieldInfo {
     pub default_text: Option<String>,
     /// Optional default integer literal.
     pub default_int: Option<i64>,
+    /// Optional boolean literal, including an explicit false.
+    pub default_bool: Option<bool>,
+    /// IEEE bits preserve signed zero and allow exact schema comparisons.
+    pub default_float_bits: Option<u64>,
+}
+
+impl FieldInfo {
+    /// Whether a missing field can be filled from a scalar literal.
+    #[must_use]
+    pub const fn has_default(&self) -> bool {
+        self.default_int.is_some()
+            || self.default_text.is_some()
+            || self.default_bool.is_some()
+            || self.default_float_bits.is_some()
+    }
 }
 
 /// Checked record schema.
@@ -118,19 +136,59 @@ pub fn check_program(program: &Program, file: &str) -> CheckResult {
     checker.result
 }
 
+/// Run both type checkers and report each shared diagnostic once per occurrence.
+pub fn check_program_with_soundness(program: &Program, file: &str) -> CheckResult {
+    let mut result = check_program(program, file);
+    merge_diagnostics(&mut result.diags, check_soundness_passes(program, file));
+    result
+}
+
+fn merge_diagnostics(diags: &mut Vec<Diagnostic>, mut extra: Vec<Diagnostic>) {
+    let mut primary = BTreeMap::<&Diagnostic, usize>::new();
+    for diag in diags.iter() {
+        *primary.entry(diag).or_default() += 1;
+    }
+    extra.retain(|diag| match primary.get_mut(diag) {
+        Some(count) if *count > 0 => {
+            *count -= 1;
+            false
+        }
+        _ => true,
+    });
+    diags.extend(extra);
+}
+
+fn missing_record_field(
+    file: &str,
+    line: usize,
+    record: &str,
+    field: &str,
+    span: Option<prpl_diag::Span>,
+) -> Diagnostic {
+    prpl_diag::checking::unknown_field(file, line, record, field).with_span(span)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use prpl_syntax::parse;
 
     #[test]
+    fn repeated_diagnostics_consume_only_matching_occurrences() {
+        let a = prpl_diag::expressions::filter_type("probe", 1);
+        let b = prpl_diag::expressions::filter_type("probe", 2);
+        let mut primary = vec![a.clone(), a.clone()];
+        merge_diagnostics(
+            &mut primary,
+            vec![a.clone(), b.clone(), a.clone(), a.clone()],
+        );
+        assert_eq!(primary, [a.clone(), a.clone(), b, a]);
+    }
+
+    #[test]
     fn checks_01_adults_cleanly() {
-        let src = std::fs::read_to_string(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl"),
-        )
-        .expect("read example");
-        let parsed = parse(&src, "01_adults.prpl");
+        let src = include_str!("../../../tests/language/examples/01_adults.prpl");
+        let parsed = parse(src, "01_adults.prpl");
         assert!(parsed.diags.is_empty());
         let checked = check_program(&parsed.program, "01_adults.prpl");
         assert!(checked.diags.is_empty(), "diags: {:?}", checked.diags);

@@ -1,7 +1,6 @@
 //! Check known text literals against the same schema rules used by checked casts.
 use crate::checker::Checker;
-use prpl_diag::Diagnostic;
-use prpl_syntax::ast::{Expr, LimitBound, RecordFieldInit, StrPart, TypeExpr};
+use prpl_syntax::ast::{Expr, LimitBound, RecordFieldInit, StrPart, TypeDecl, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Checker<'_> {
@@ -38,14 +37,11 @@ impl Checker<'_> {
                             .rev()
                             .find_map(|rule| text_error(text, rule, self.imports_regex))
                     {
-                        self.result.diags.push(Diagnostic::error(
-                            "E005",
-                            self.file,
-                            *line,
-                            message,
-                            "The text literal violates its declared type.",
-                            "Use a value that satisfies the type.",
-                        ));
+                        self.result
+                            .diags
+                            .push(prpl_diag::statements::text_constraint(
+                                self.file, *line, message,
+                            ));
                     }
                 }
                 _ => {}
@@ -58,7 +54,7 @@ impl Checker<'_> {
 // are visited only when the source contains an actual child expression.
 fn literal_schema<'a>(
     mut ty: &'a TypeExpr,
-    types: &BTreeMap<&str, &'a TypeExpr>,
+    types: &BTreeMap<&str, &'a TypeDecl>,
 ) -> Option<(&'a TypeExpr, Vec<&'a TypeExpr>)> {
     let mut rules = Vec::new();
     let mut aliases = BTreeSet::new();
@@ -77,7 +73,7 @@ fn literal_schema<'a>(
                 if !aliases.insert(name) {
                     return None;
                 }
-                ty = alias;
+                ty = &alias.ty;
             }
             _ => break,
         }
@@ -104,7 +100,7 @@ fn text_error(text: &str, ty: &TypeExpr, imports_regex: bool) -> Option<String> 
             .then(|| {
                 message
                     .clone()
-                    .unwrap_or_else(|| "text length outside declared bounds".into())
+                    .unwrap_or_else(|| prpl_diag::range::TEXT_LENGTH_OUTSIDE_BOUNDS.into())
             })
         }
         TypeExpr::Check {

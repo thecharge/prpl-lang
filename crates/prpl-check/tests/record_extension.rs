@@ -326,9 +326,7 @@ let total: Money<"EUR"> = pair(euro, euro)"#;
 
 #[test]
 fn computed_inline_integer_limits_preserve_the_runtime_fault_contract() {
-    let source = include_str!(
-        "../../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/typ_structural.prpl"
-    );
+    let source = include_str!("../../../tests/language/conformance/cases/typ_structural.prpl");
     assert_eq!(errors(source), Vec::<String>::new());
     assert!(!errors("let n: int(0, 10) = 50").is_empty());
     assert!(!errors("let n: int(0, 10) = \"no\"").is_empty());

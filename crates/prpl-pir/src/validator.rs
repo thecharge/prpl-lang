@@ -72,7 +72,7 @@ pub fn lower_stream_validator(schema: &RecordSchema, format: StreamFormat) -> St
             ty: ty_tag(&f.ty).to_owned(),
             min_bound: f.min_bound,
             max_bound: f.max_bound,
-            has_default: f.default_text.is_some() || f.default_int.is_some(),
+            has_default: f.has_default(),
         })
         .collect();
     StreamValidatorPlan {
@@ -109,14 +109,9 @@ pub fn validate_csv_streaming_zero_alloc(
 
     // Map each CSV header column index -> op index on the stack (0 heap allocations).
     let mut col_to_op: [Option<usize>; MAX_COLS] = [None; MAX_COLS];
-    let mut header_count = 0usize;
-    for (col_idx, col_name) in header_line.split(',').enumerate() {
-        if col_idx >= MAX_COLS {
-            break;
-        }
-        let trimmed = col_name.trim();
-        col_to_op[col_idx] = plan.ops.iter().position(|op| op.name == trimmed);
-        header_count = col_idx + 1;
+    let mut remaining_header = header_line.split(',');
+    for (column, field) in col_to_op.iter_mut().zip(&mut remaining_header) {
+        *column = plan.ops.iter().position(|op| op.name == field.trim());
     }
 
     let mut rows_validated = 0usize;
@@ -124,37 +119,27 @@ pub fn validate_csv_streaming_zero_alloc(
         if line.trim().is_empty() {
             continue;
         }
-        let mut seen_op = [false; MAX_COLS];
-        for (col_idx, raw_cell) in line.split(',').enumerate() {
-            if col_idx >= header_count {
-                break;
+        let mut seen = [false; MAX_COLS];
+        let mut cells = line.split(',');
+        for (index, cell) in col_to_op
+            .iter()
+            .zip(&mut cells)
+            .filter_map(|(op, cell)| op.map(|i| (i, cell)))
+        {
+            validate_cell(&plan.ops[index], cell, row_idx)?;
+            if let Some(flag) = seen.get_mut(index) {
+                *flag = true;
             }
-            if let Some(op_idx) = col_to_op[col_idx] {
-                let op = &plan.ops[op_idx];
-                let cell = raw_cell.trim();
-                if cell.is_empty() {
-                    if !op.has_default {
-                        return Err(StreamValidationError {
-                            field_path: format!("[{row_idx}].{}", op.name),
-                            message: "missing required field".to_owned(),
-                        });
-                    }
-                } else {
-                    validate_slice_op(op, cell, row_idx)?;
-                }
-                if op_idx < MAX_COLS {
-                    seen_op[op_idx] = true;
+        }
+        for (field, cell) in remaining_header.clone().zip(cells) {
+            if let Some(index) = plan.ops.iter().position(|op| op.name == field.trim()) {
+                validate_cell(&plan.ops[index], cell, row_idx)?;
+                if let Some(flag) = seen.get_mut(index) {
+                    *flag = true;
                 }
             }
         }
-        for (op_idx, op) in plan.ops.iter().enumerate() {
-            if op_idx < MAX_COLS && !seen_op[op_idx] && !op.has_default {
-                return Err(StreamValidationError {
-                    field_path: format!("[{row_idx}].{}", op.name),
-                    message: "missing required field".to_owned(),
-                });
-            }
-        }
+        check_required_fields(&plan.ops, &seen, header_line, line, row_idx)?;
         rows_validated += 1;
     }
 
@@ -164,63 +149,91 @@ pub fn validate_csv_streaming_zero_alloc(
     })
 }
 
-fn validate_slice_op(
-    op: &FieldCheckOp,
-    cell: &str,
+fn check_required_fields(
+    ops: &[FieldCheckOp],
+    seen: &[bool],
+    header: &str,
+    row: &str,
     row_idx: usize,
 ) -> Result<(), StreamValidationError> {
-    let err = |msg: &str| StreamValidationError {
+    for (index, op) in ops.iter().enumerate().filter(|(_, op)| !op.has_default) {
+        let present = seen.get(index).copied().unwrap_or_else(|| {
+            header
+                .split(',')
+                .zip(row.split(','))
+                .any(|(field, _)| field.trim() == op.name)
+        });
+        if !present {
+            return Err(field_error(
+                row_idx,
+                op,
+                prpl_diag::native::MISSING_REQUIRED_FIELD,
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn field_error(row_idx: usize, op: &FieldCheckOp, message: &str) -> StreamValidationError {
+    StreamValidationError {
         field_path: format!("[{row_idx}].{}", op.name),
-        message: msg.to_owned(),
+        message: message.to_owned(),
+    }
+}
+
+fn validate_cell(
+    op: &FieldCheckOp,
+    raw: &str,
+    row_idx: usize,
+) -> Result<(), StreamValidationError> {
+    use prpl_diag::native as message;
+    let cell = raw.trim();
+    if cell.is_empty() {
+        return if op.has_default {
+            Ok(())
+        } else {
+            Err(field_error(row_idx, op, message::MISSING_REQUIRED_FIELD))
+        };
+    }
+    let failure = match op.ty.as_str() {
+        "int" => match cell.parse::<i64>() {
+            Ok(n) => bound_failure(
+                op,
+                n,
+                message::BELOW_LOWER_LIMIT,
+                message::ABOVE_UPPER_LIMIT,
+            ),
+            Err(_) => Some(message::EXPECTED_INT),
+        },
+        "float" if cell.parse::<f64>().is_err() => Some(message::EXPECTED_FLOAT),
+        "bool" if !matches!(cell, "true" | "false") => Some(message::EXPECTED_BOOL),
+        "text" => bound_failure(
+            op,
+            i64::try_from(cell.chars().count()).unwrap_or(i64::MAX),
+            message::TEXT_TOO_SHORT,
+            message::TEXT_TOO_LONG,
+        ),
+        _ => None,
     };
-    match op.ty.as_str() {
-        "int" => {
-            let n = cell.parse::<i64>().map_err(|_| err("expected int"))?;
-            if let Some(lo) = op.min_bound
-                && n < lo
-            {
-                return Err(err("below lower limit"));
-            }
-            if let Some(hi) = op.max_bound
-                && n > hi
-            {
-                return Err(err("above upper limit"));
-            }
-            Ok(())
-        }
-        "float" => {
-            cell.parse::<f64>().map_err(|_| err("expected float"))?;
-            Ok(())
-        }
-        "bool" => {
-            if cell == "true" || cell == "false" {
-                Ok(())
-            } else {
-                Err(err("expected bool"))
-            }
-        }
-        "text" => {
-            let len = i64::try_from(cell.chars().count()).unwrap_or(0);
-            if let Some(lo) = op.min_bound
-                && len < lo
-            {
-                return Err(err("text too short"));
-            }
-            if let Some(hi) = op.max_bound
-                && len > hi
-            {
-                return Err(err("text too long"));
-            }
-            Ok(())
-        }
-        _ => Ok(()),
+    failure.map_or(Ok(()), |msg| Err(field_error(row_idx, op, msg)))
+}
+
+fn bound_failure(
+    op: &FieldCheckOp,
+    value: i64,
+    below: &'static str,
+    above: &'static str,
+) -> Option<&'static str> {
+    if op.min_bound.is_some_and(|lo| value < lo) {
+        Some(below)
+    } else if op.max_bound.is_some_and(|hi| value > hi) {
+        Some(above)
+    } else {
+        None
     }
 }
 
 /// Build a quick schema field check list from `FieldInfo` slices (convenience helper).
 pub fn count_required_fields(fields: &[FieldInfo]) -> usize {
-    fields
-        .iter()
-        .filter(|f| f.default_text.is_none() && f.default_int.is_none())
-        .count()
+    fields.iter().filter(|f| !f.has_default()).count()
 }

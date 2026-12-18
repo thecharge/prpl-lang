@@ -34,3 +34,20 @@ The example SHALL allow only canonical port arguments from 1024 through 65535 an
 - **WHEN** a verifier changes the port lower bound, a status code or the payload identity assertion
 - **THEN** PRPL reports counterexamples, and the original example discharges three nonempty obligations
 - **AND** bounded C checks cover partial sends and exact routing for a fixed request frame with four arbitrary suffix bytes, including malformed inputs
+
+### Requirement: Bounded HTTP input and typed JSON ingestion
+HTTP servers SHALL accept a configured maximum body size and respect every enclosing memory limit.
+Both engines SHALL reject ambiguous lengths, oversized bodies and truncated documents before dispatch.
+Streaming handlers SHALL consume bounded chunks without assembling a contiguous raw JSON body.
+The default chunk size SHALL come from memory.stream_chunk_bytes, initially 262144 bytes.
+
+#### Scenario: Oversized and split vector requests
+- **WHEN** a client sends a 1,024 by 1,536 batch across arbitrary packet boundaries
+- **THEN** validate every dimension and payload before committing the batch.
+- **AND** reject requests exceeding the declared budget without dispatch or partial state changes.
+- **AND** measure peak memory and verify recovery with the next valid request.
+
+#### Scenario: Preserve the requested route
+- **WHEN** a request line contains an invalid version, spaces inside the target or excessive lengths
+- **THEN** both engines reject it before dispatch and preserve the next valid request.
+- **AND** neither engine silently shortens a method or a target.

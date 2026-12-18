@@ -1,0 +1,197 @@
+"""Render the 5-suite interactive story stage, verified table, and attributions."""
+import json
+
+
+def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm):
+    prpl_mib = round(prpl_s["peakKiB"] / 1024.0, 1)
+    qdrant_mib = round(qdrant_s["peakKiB"] / 1024.0, 1)
+    ram_saved = round(100.0 * (1.0 - prpl_mib / qdrant_mib))
+    return [
+        {
+            "id": "vector_db",
+            "kicker": "Suite 01 · Vector Search (100K DBpedia, 1536-dim)",
+            "title": "PRPL Vector DB vs Qdrant 1.16.0",
+            "summary": "Uploads 100,000 embeddings and runs serial and 100-client search on one host.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{ram_saved}% less RAM",
+            "winSub": f"{prpl_mib:,.0f} vs {qdrant_mib:,.0f} MiB · {prpl_s['recall']*100:.2f}% Recall@10",
+            "axis": "Peak RSS (MiB · lower is better) & Parallel Throughput",
+            "ideHref": "ide/index.html#project=vector_db",
+            "jsonHref": "#vector-comparison",
+            "source": "Source: prpl-rest-sq8-m64-ef512.json & qdrant-rest-sq8-m64-ef512.json",
+            "bars": [
+                {"label": "PRPL · Peak RAM", "value": prpl_mib, "unit": "MiB", "decimals": 0, "focus": True},
+                {"label": "Qdrant · Peak RAM", "value": qdrant_mib, "unit": "MiB", "decimals": 0, "focus": False},
+                {"label": "PRPL · 100-client RPS", "value": round(prpl_p["rps"]), "unit": "req/s", "decimals": 0, "focus": True},
+                {"label": "Qdrant · 100-client RPS", "value": round(qdrant_p["rps"]), "unit": "req/s", "decimals": 0, "focus": False},
+            ],
+        },
+        {
+            "id": "gateway",
+            "kicker": "Suite 02 · HTTP Reverse Proxy & Failover",
+            "title": "Native epoll HTTP Gateway",
+            "summary": "Proxies 50 concurrent keep-alive clients and kills the primary upstream under load.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{gateway['failoverMs']:.2f} ms failover",
+            "winSub": f"{gateway['rps']:,.0f} req/s · 0 dropped requests · {gateway['peakKiB']/1024:.2f} MiB RAM",
+            "axis": "Sustained Proxy Throughput & Memory Footprint",
+            "ideHref": "ide/index.html#project=gateway",
+            "jsonHref": "benchmarks/gateway.json",
+            "source": "Source: benchmarks/gateway/gateway.json",
+            "bars": [
+                {"label": "PRPL · Keep-alive RPS", "value": round(gateway["rps"]), "unit": "req/s", "decimals": 0, "focus": True},
+                {"label": "PRPL · Under-load RPS", "value": round(gateway.get("failoverLoadRps", gateway["rps"])), "unit": "req/s", "decimals": 0, "focus": False},
+            ],
+        },
+        {
+            "id": "redis_lite",
+            "kicker": "Suite 03 · TCP RESP2 Server & PUB/SUB",
+            "title": "Redis-Lite Native TCP Server",
+            "summary": "Serves 100,000 pipelined RESP2 commands across 50 clients plus 10-subscriber PUB/SUB.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{redis['rps']:,.0f} cmd/s",
+            "winSub": f"50 clients · p=16 · {redis['peakKiB']/1024:.2f} MiB peak RAM",
+            "axis": "Throughput (commands per second · higher is better)",
+            "ideHref": "ide/index.html#project=redis_lite",
+            "jsonHref": "benchmarks/redis_lite.json",
+            "source": "Source: benchmarks/redis_lite/redis_lite.json",
+            "bars": [
+                {"label": "PRPL · Pipelined RESP2", "value": round(redis["rps"]), "unit": "cmd/s", "decimals": 0, "focus": True},
+                {"label": "Target · 100K cmd/s bar", "value": 100000, "unit": "cmd/s", "decimals": 0, "focus": False},
+            ],
+        },
+        {
+            "id": "etl_1brc",
+            "kicker": "Suite 04 · 10M-Row Streaming Aggregation (1BRC)",
+            "title": "Zero-GC Streaming Station ETL",
+            "summary": "Streams 10,000,000 temperature rows in bounded memory with ASan/UBSan checksum verification.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{etl['seconds']:.2f} s",
+            "winSub": f"{etl['peakKiB']/1024:.2f} MiB peak RAM · 10M rows · checksum matched",
+            "axis": "Peak Memory vs 14 MiB Container Budget (lower is better)",
+            "ideHref": "ide/index.html#project=etl_1brc",
+            "jsonHref": "benchmarks/etl.json",
+            "source": "Source: benchmarks/etl_1brc/etl.json",
+            "bars": [
+                {"label": "PRPL · Peak RSS", "value": round(etl["peakKiB"] / 1024.0, 2), "unit": "MiB", "decimals": 2, "focus": True},
+                {"label": "Budget · 14 MiB cap", "value": 14.0, "unit": "MiB", "decimals": 2, "focus": False},
+            ],
+        },
+        {
+            "id": "wasm_edge",
+            "kicker": "Suite 05 · WebAssembly Edge Runtime",
+            "title": "Zero-Drift WASM Edge Worker",
+            "summary": "Runs 100 consecutive edge requests inside the browser WASM VM with fixed linear memory.",
+            "winLabel": "Clear advantage",
+            "winValue": "0 page drift",
+            "winSub": f"{wasm['requests']} requests · {wasm['warmPages']} → {wasm['finalPages']} WASM pages",
+            "axis": "WASM Linear Memory Pages (warm vs final)",
+            "ideHref": "ide/index.html#project=wasm_edge",
+            "jsonHref": "benchmarks/edge.json",
+            "source": "Source: benchmarks/wasm_edge/edge.json",
+            "bars": [
+                {"label": "Final · After 100 reqs", "value": wasm["finalPages"], "unit": "pages", "decimals": 0, "focus": True},
+                {"label": "Warm · After warmup", "value": wasm["warmPages"], "unit": "pages", "decimals": 0, "focus": False},
+            ],
+        },
+    ]
+
+
+def _find_run(runs, ef, parallel):
+    return next(r for r in runs if r["ef"] == ef and r["parallel"] == parallel)
+
+
+def _load_metrics(root, reference):
+    results = root / "benchmarks"
+    runs = json.loads((reference / "prpl-rest-sq8-m64-ef512.json").read_text())
+    qruns = json.loads((reference / "qdrant-rest-sq8-m64-ef512.json").read_text())
+    etl_rows = json.loads((results / "etl_1brc/etl.json").read_text())
+    edge = json.loads((results / "wasm_edge/edge.json").read_text())
+    return (
+        _find_run(runs, 64, 1),
+        _find_run(runs, 64, 100),
+        _find_run(qruns, 64, 1),
+        _find_run(qruns, 64, 100),
+        json.loads((results / "gateway/gateway.json").read_text()),
+        json.loads((results / "redis_lite/redis_lite.json").read_text()),
+        next(r for r in etl_rows if r["rows"] == 10000000),
+        next(r for r in edge["results"] if r["name"] == "Browser WASM VM"),
+    )
+
+
+def gauntlet_table(root, reference):
+    serial, parallel, qserial, qparallel, gateway, redis, etl, wasm = _load_metrics(root, reference)
+    stories = _story_suites(serial, parallel, qserial, qparallel, gateway, redis, etl, wasm)
+    story_json = json.dumps(stories).replace("</", "<\\/")
+    return f"""
+    <section class="bench-panel" id="gauntlet">
+      <h2>Five-suite gauntlet scoreboard</h2>
+      <div class="story-tabs" role="tablist" aria-label="Benchmark suites">
+        <button type="button" class="story-tab" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="redis_lite"><span class="story-tab-num">03</span> Redis-Lite</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="etl_1brc"><span class="story-tab-num">04</span> 10M-Row ETL</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="wasm_edge"><span class="story-tab-num">05</span> WASM Edge</button>
+      </div>
+      <div class="story-stage" id="gauntlet-stage" role="tabpanel">
+        <div class="story-head">
+          <div class="story-what">
+            <p class="story-kicker" id="story-kicker">Suite 01 · Vector Search</p>
+            <h3 class="story-title" id="story-title">PRPL Vector DB vs Qdrant 1.16.0</h3>
+            <p class="story-summary" id="story-summary">Uploads 100,000 embeddings and runs serial and 100-client search on one host.</p>
+          </div>
+          <div class="story-win">
+            <span class="story-win-label" id="story-win-label">Clear advantage</span>
+            <strong class="story-win-value" id="story-win-value">{round(100*(1 - serial['peakKiB']/qserial['peakKiB']))}% less RAM</strong>
+            <span class="story-win-sub" id="story-win-sub">{serial['peakKiB']/1024:,.0f} vs {qserial['peakKiB']/1024:,.0f} MiB · {serial['recall']*100:.2f}% Recall@10</span>
+          </div>
+        </div>
+        <div class="story-axis">
+          <span id="story-axis-label">Peak RSS (MiB · lower is better) &amp; Parallel Throughput</span>
+          <span class="story-legend" aria-label="Color legend">
+            <span class="legend-item"><span class="legend-swatch legend-swatch-focus"></span>PRPL (focus)</span>
+            <span class="legend-item"><span class="legend-swatch legend-swatch-base"></span>Baseline / target</span>
+          </span>
+        </div>
+        <div class="story-bars" id="story-bars"></div>
+        <div class="story-foot">
+          <div class="story-actions">
+            <a class="btn-primary" id="story-ide-link" href="ide/index.html#project=vector_db">Try in Web IDE →</a>
+            <a class="btn-secondary" id="story-json-link" href="#vector-comparison">Inspect data</a>
+            <button type="button" class="lab-replay-btn" id="lab-replay-btn">Replay</button>
+          </div>
+          <span class="story-source" id="story-source">Source: prpl-rest-sq8-m64-ef512.json</span>
+        </div>
+      </div>
+      <script id="gauntlet-story-data" type="application/json">{story_json}</script>
+      <div class="table-scroll" tabindex="0">
+        <table><caption>All five verified suites (click any row to inspect above)</caption>
+        <thead><tr><th>Open in the IDE</th><th>Try changing</th><th>Measured result</th></tr></thead>
+        <tbody>
+        <tr data-suite-row="vector_db"><td><a href="ide/index.html#project=vector_db">Vector search</a></td><td>Query coordinates</td>
+          <td><a href="#vector-comparison">{serial['rps']:.2f} / {parallel['rps']:.2f} req/s</a> · {serial['recall']*100:.3f}% Recall@10 · {serial['peakKiB']/1024:.0f} MiB</td></tr>
+        <tr data-suite-row="gateway"><td><a href="ide/index.html#project=gateway">Gateway</a></td><td>Paths in Arguments</td>
+          <td><a href="benchmarks/gateway.json">{gateway['rps']:,.2f} req/s</a> · {gateway['failoverMs']:.2f} ms failover · 0 drops · {gateway['peakKiB']/1024:.2f} MiB</td></tr>
+        <tr data-suite-row="redis_lite"><td><a href="ide/index.html#project=redis_lite">Redis-Lite</a></td><td>Initial counter value</td>
+          <td><a href="benchmarks/redis_lite.json">{redis['rps']:,.0f} cmd/s</a> · TCP RESP + PUB/SUB · {redis['peakKiB']/1024:.2f} MiB</td></tr>
+        <tr data-suite-row="etl_1brc"><td><a href="ide/index.html#project=etl_1brc">Station aggregation</a></td><td>Temperatures in small.txt</td>
+          <td><a href="benchmarks/etl.json">10M rows in {etl['seconds']:.2f} s</a> · {etl['peakKiB']/1024:.2f} MiB peak</td></tr>
+        <tr data-suite-row="wasm_edge"><td><a href="ide/index.html#project=wasm_edge">WASM Edge</a></td><td>Values in readings.json</td>
+          <td><a href="benchmarks/edge.json">{wasm['requests']} requests</a> · {wasm['warmPages']} → {wasm['finalPages']} pages</td></tr>
+        </tbody></table>
+      </div>
+      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify live proxying, failover, PUB/SUB, vector search, and 10M-row ETL.</p>
+      <details class="bench-disclosure"><summary>Repeat all five gauntlet suites</summary>
+      <p>Run the unified 5-suite gauntlet runner from the repository root with the release compiler installed.</p>
+      <pre><code>./benchmarks/run_gauntlet.sh</code></pre></details>
+      <div class="callout callout-accent" id="gauntlet-attributions">
+        <span class="eyebrow">Independent Showcase &amp; Trademark Attributions</span>
+        <ul>
+          <li><strong>Qdrant:</strong> Independent PRPL vector benchmark showcase. Not affiliated with or endorsed by Qdrant Solutions GmbH. Qdrant is a trademark of Qdrant Solutions GmbH.</li>
+          <li><strong>Redis Ltd.:</strong> Independent RESP2 and PUB/SUB showcase. Not affiliated with or endorsed by Redis Ltd. &ldquo;Redis&rdquo; is a registered trademark of Redis Ltd.</li>
+          <li><strong>Gunnar Morling / 1BRC:</strong> Station aggregation is an independent PRPL showcase. It is inspired by Gunnar Morling&rsquo;s One Billion Row Challenge (1BRC).</li>
+          <li><strong>W3C WASI:</strong> The WASM Edge workload targets WebAssembly and WASI. WebAssembly and WASI are trademarks of the World Wide Web Consortium (W3C).</li>
+        </ul>
+      </div>
+    </section>
+    """

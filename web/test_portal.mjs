@@ -7,6 +7,14 @@ const pages = fs.readdirSync(SITE_DIR, {recursive:true}).filter(file => file.end
 const failures = [];
 try {
   assert.ok(pages.length >= 45);
+  const firstVisit = await browser.newPage();
+  await firstVisit.goto(baseUrl);
+  await firstVisit.getByRole("link", {name: "Run your first local project"}).click();
+  assert.equal(new URL(firstVisit.url()).hash, "#install-and-hello-world");
+  await firstVisit.locator("#install-and-hello-world").waitFor();
+  await firstVisit.getByText("prpl run --vm hello/main.prpl", {exact: true}).first().waitFor();
+  await firstVisit.getByText("Hello, PRPL!", {exact: true}).first().waitFor();
+  await firstVisit.close();
   for (const zoom of [1, 2]) {
     const page = await browser.newPage({deviceScaleFactor:zoom, reducedMotion:"reduce"});
     page.setDefaultTimeout(12000);

@@ -1,0 +1,731 @@
+//! Compile-time expansion for HTTP route and middleware decorators:
+//! `@get`, `@post`, `@put`, `@delete`, `@patch`, `@sse`, `@stream`, `@middleware`,
+//! wired into `http.app()` with zero runtime closures (`S-DEC-5`, `S-DEC-7`).
+
+use prpl_syntax::ast::{
+    BinOp, Block, Decorator, ElseBranch, Expr, FnDecl, Item, LambdaBody, OrAction, Param, Pattern,
+    Program, RecordFieldInit, RetType, Stmt, StrPart, TypeExpr,
+};
+use std::borrow::Cow;
+
+const DISPATCH_FN: &str = "__prpl_http_app_dispatch";
+const ROUTER_VAR: &str = "__prpl_http_router";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RouteKind {
+    Normal,
+    Sse,
+    Stream,
+}
+
+struct RouteEntry {
+    method: String,
+    path: String,
+    fn_name: String,
+    kind: RouteKind,
+    body_ty: Option<String>,
+    params_ty: Option<String>,
+    line: usize,
+}
+
+struct MiddlewareEntry {
+    prefix: Option<String>,
+    fn_name: String,
+    line: usize,
+}
+
+/// Lower `@get`/`@post`/`@put`/`@delete`/`@patch`/`@sse`/`@stream`/`@middleware`
+/// decorators into a static `http.Router` and `__prpl_http_app_dispatch(req)` handler.
+pub fn lower_http_routes(program: &Program) -> Cow<'_, Program> {
+    let mut routes = Vec::new();
+    let mut middlewares = Vec::new();
+    for item in &program.items {
+        collect_item_decorators(item, &mut routes, &mut middlewares);
+    }
+    if routes.is_empty() && middlewares.is_empty() {
+        return Cow::Borrowed(program);
+    }
+    let mut out = program.clone();
+    for item in &mut out.items {
+        strip_and_instrument_http(item, &routes, &middlewares);
+        rewrite_item_http_app(item);
+    }
+    let anchor_line = routes
+        .first()
+        .map(|r| r.line)
+        .or_else(|| middlewares.first().map(|m| m.line))
+        .unwrap_or(1);
+    if !routes.is_empty() {
+        let insert_at = out
+            .items
+            .iter()
+            .take_while(|it| matches!(it, Item::Use { .. }))
+            .count();
+        out.items
+            .insert(insert_at, build_router_item(&routes, anchor_line));
+    }
+    out.items.push(Item::FnDecl(build_dispatch_fn(
+        &routes,
+        &middlewares,
+        anchor_line,
+    )));
+    Cow::Owned(out)
+}
+
+fn is_http_decorator(name: &str) -> bool {
+    matches!(
+        name,
+        "get"
+            | "post"
+            | "put"
+            | "delete"
+            | "patch"
+            | "sse"
+            | "stream"
+            | "middleware"
+            | "group"
+            | "validate"
+    )
+}
+
+fn ident_arg(args: &[Expr], idx: usize) -> Option<String> {
+    let Expr::Ident { name, .. } = args.get(idx)? else {
+        return None;
+    };
+    Some(name.clone())
+}
+
+fn join_group_path(group: Option<&str>, path: &str) -> String {
+    let Some(prefix) = group else {
+        return path.to_owned();
+    };
+    let clean_pre = prefix.trim_end_matches('/');
+    if path == "/" {
+        return if clean_pre.is_empty() {
+            "/".to_owned()
+        } else {
+            clean_pre.to_owned()
+        };
+    }
+    let clean_path = path.trim_start_matches('/');
+    format!("{clean_pre}/{clean_path}")
+}
+
+fn string_arg(args: &[Expr], idx: usize) -> Option<String> {
+    let Expr::Str { parts, .. } = args.get(idx)? else {
+        return None;
+    };
+    let mut text = String::new();
+    for part in parts {
+        let StrPart::Literal(chunk) = part else {
+            return None;
+        };
+        text.push_str(chunk);
+    }
+    Some(text)
+}
+
+fn collect_item_decorators(
+    item: &Item,
+    routes: &mut Vec<RouteEntry>,
+    middlewares: &mut Vec<MiddlewareEntry>,
+) {
+    let (fd, outer): (&FnDecl, &[Decorator]) = match item {
+        Item::FnDecl(fd) => (fd, &[]),
+        Item::Export {
+            decorators,
+            item: inner,
+            ..
+        } => match inner.as_ref() {
+            Item::FnDecl(fd) => (fd, decorators),
+            _ => return,
+        },
+        _ => return,
+    };
+    let mut group: Option<String> = None;
+    let mut body_ty: Option<String> = None;
+    let mut params_ty: Option<String> = None;
+    for dec in outer.iter().chain(&fd.decorators) {
+        if dec.name == "group" {
+            group = string_arg(&dec.args, 0);
+        } else if dec.name == "validate" {
+            body_ty = ident_arg(&dec.args, 0);
+            params_ty = ident_arg(&dec.args, 1);
+        }
+    }
+    let meta = RouteMeta {
+        fn_name: &fd.name,
+        group: group.as_deref(),
+        body_ty: body_ty.as_deref(),
+        params_ty: params_ty.as_deref(),
+    };
+    for dec in outer.iter().chain(&fd.decorators) {
+        classify_decorator(dec, &meta, routes, middlewares);
+    }
+}
+
+struct RouteMeta<'a> {
+    fn_name: &'a str,
+    group: Option<&'a str>,
+    body_ty: Option<&'a str>,
+    params_ty: Option<&'a str>,
+}
+
+fn classify_decorator(
+    dec: &Decorator,
+    meta: &RouteMeta<'_>,
+    routes: &mut Vec<RouteEntry>,
+    middlewares: &mut Vec<MiddlewareEntry>,
+) {
+    if dec.name == "middleware" {
+        let raw_prefix = string_arg(&dec.args, 0);
+        let prefix = match (meta.group, raw_prefix) {
+            (Some(g), Some(p)) => Some(join_group_path(Some(g), &p)),
+            (Some(g), None) => Some(g.to_owned()),
+            (None, p) => p,
+        };
+        middlewares.push(MiddlewareEntry {
+            prefix,
+            fn_name: meta.fn_name.to_owned(),
+            line: dec.line,
+        });
+        return;
+    }
+    let (method, path, kind) = match dec.name.as_str() {
+        "get" => (
+            "GET".to_owned(),
+            string_arg(&dec.args, 0),
+            RouteKind::Normal,
+        ),
+        "post" => (
+            "POST".to_owned(),
+            string_arg(&dec.args, 0),
+            RouteKind::Normal,
+        ),
+        "put" => (
+            "PUT".to_owned(),
+            string_arg(&dec.args, 0),
+            RouteKind::Normal,
+        ),
+        "delete" => (
+            "DELETE".to_owned(),
+            string_arg(&dec.args, 0),
+            RouteKind::Normal,
+        ),
+        "patch" => (
+            "PATCH".to_owned(),
+            string_arg(&dec.args, 0),
+            RouteKind::Normal,
+        ),
+        "sse" => ("GET".to_owned(), string_arg(&dec.args, 0), RouteKind::Sse),
+        "stream" => {
+            if dec.args.len() >= 2 {
+                let m = string_arg(&dec.args, 0).unwrap_or_else(|| "GET".to_owned());
+                (m, string_arg(&dec.args, 1), RouteKind::Stream)
+            } else {
+                (
+                    "GET".to_owned(),
+                    string_arg(&dec.args, 0),
+                    RouteKind::Stream,
+                )
+            }
+        }
+        _ => return,
+    };
+    if let Some(path) = path {
+        routes.push(RouteEntry {
+            method,
+            path: join_group_path(meta.group, &path),
+            fn_name: meta.fn_name.to_owned(),
+            kind,
+            body_ty: meta.body_ty.map(str::to_owned),
+            params_ty: meta.params_ty.map(str::to_owned),
+            line: dec.line,
+        });
+    }
+}
+
+fn auto_span_name(
+    fn_name: &str,
+    routes: &[RouteEntry],
+    middlewares: &[MiddlewareEntry],
+) -> Option<String> {
+    if let Some(r) = routes.iter().find(|r| r.fn_name == fn_name) {
+        return Some(format!("http.{} {}", r.method, r.path));
+    }
+    middlewares
+        .iter()
+        .find(|m| m.fn_name == fn_name)
+        .map(|m| format!("http.middleware.{}", m.fn_name))
+}
+
+fn strip_and_instrument_http(
+    item: &mut Item,
+    routes: &[RouteEntry],
+    middlewares: &[MiddlewareEntry],
+) {
+    let fd = match item {
+        Item::FnDecl(fd) => fd,
+        Item::Export {
+            decorators,
+            item: inner,
+            ..
+        } => {
+            decorators.retain(|d| !is_http_decorator(&d.name));
+            let Item::FnDecl(fd) = inner.as_mut() else {
+                return;
+            };
+            fd
+        }
+        _ => return,
+    };
+    let had_http = fd.decorators.iter().any(|d| is_http_decorator(&d.name));
+    let has_span = fd.decorators.iter().any(|d| d.name == "span");
+    fd.decorators.retain(|d| !is_http_decorator(&d.name));
+    if had_http
+        && !has_span
+        && let Some(span_label) = auto_span_name(&fd.name, routes, middlewares)
+    {
+        fd.decorators.push(Decorator {
+            name: "span".to_owned(),
+            args: vec![str_lit(&span_label, fd.line)],
+            line: fd.line,
+        });
+    }
+}
+
+fn ident(name: &str, line: usize) -> Expr {
+    Expr::Ident {
+        span: None,
+        name: name.to_owned(),
+        line,
+    }
+}
+
+fn str_lit(value: &str, line: usize) -> Expr {
+    Expr::Str {
+        parts: vec![StrPart::Literal(value.to_owned())],
+        multiline: false,
+        line,
+    }
+}
+
+fn field_access(base: Expr, field: &str, line: usize) -> Expr {
+    Expr::Field {
+        span: None,
+        value: Box::new(base),
+        field: field.to_owned(),
+        line,
+    }
+}
+
+fn call_expr(callee: Expr, args: Vec<Expr>, line: usize) -> Expr {
+    Expr::Call {
+        callee: Box::new(callee),
+        args: args.into_iter().map(|a| (false, a)).collect(),
+        line,
+    }
+}
+
+fn build_router_item(routes: &[RouteEntry], line: usize) -> Item {
+    let items = routes
+        .iter()
+        .map(|r| (false, str_lit(&format!("{} {}", r.method, r.path), r.line)))
+        .collect();
+    let init = call_expr(
+        field_access(ident("http", line), "Router", line),
+        vec![Expr::List { items, line }],
+        line,
+    );
+    Item::Stmt(Stmt::Let {
+        decorators: Vec::new(),
+        is_mut: false,
+        pat: Pattern::Ident(ROUTER_VAR.to_owned()),
+        ty: None,
+        value: init,
+        line,
+    })
+}
+
+fn build_middleware_stmt(mw: &MiddlewareEntry) -> Stmt {
+    let line = mw.line;
+    let call_mw = call_expr(ident(&mw.fn_name, line), vec![ident("req", line)], line);
+    let check_block = vec![
+        Stmt::Let {
+            decorators: Vec::new(),
+            is_mut: false,
+            pat: Pattern::Ident("__mw".to_owned()),
+            ty: None,
+            value: call_mw,
+            line,
+        },
+        Stmt::If {
+            cond: Expr::Binary {
+                op: BinOp::Ne,
+                left: Box::new(ident("__mw", line)),
+                right: Box::new(Expr::Null { line }),
+                line,
+            },
+            then_block: Block {
+                stmts: vec![Stmt::Return {
+                    value: Some(ident("__mw", line)),
+                    line,
+                }],
+                line,
+                end_line: line,
+            },
+            else_branch: None,
+            line,
+        },
+    ];
+    let Some(prefix) = &mw.prefix else {
+        return Stmt::If {
+            cond: Expr::Bool { value: true, line },
+            then_block: Block {
+                stmts: check_block,
+                line,
+                end_line: line,
+            },
+            else_branch: None,
+            line,
+        };
+    };
+    let clean = prefix.trim_end_matches("/**");
+    let starts = call_expr(
+        field_access(
+            field_access(ident("req", line), "path", line),
+            "starts_with",
+            line,
+        ),
+        vec![str_lit(clean, line)],
+        line,
+    );
+    Stmt::If {
+        cond: starts,
+        then_block: Block {
+            stmts: check_block,
+            line,
+            end_line: line,
+        },
+        else_branch: None,
+        line,
+    }
+}
+
+fn make_validate_stmt(
+    req_var: &str,
+    field: &str,
+    ty_name: &str,
+    err_msg: &str,
+    line: usize,
+) -> Stmt {
+    let target = Expr::As {
+        expr: Box::new(field_access(ident(req_var, line), field, line)),
+        ty: TypeExpr::Named {
+            path: vec![ty_name.to_owned()],
+            args: Vec::new(),
+        },
+        line,
+    };
+    let bad_req = call_expr(
+        field_access(ident("http", line), "json", line),
+        vec![
+            Expr::Int {
+                value: 400,
+                unit: None,
+                line,
+            },
+            Expr::Record {
+                fields: vec![RecordFieldInit::Field {
+                    name: "error".to_owned(),
+                    value: str_lit(err_msg, line),
+                }],
+                line,
+            },
+        ],
+        line,
+    );
+    Stmt::Let {
+        decorators: Vec::new(),
+        is_mut: false,
+        pat: Pattern::Ident(format!("__v_{field}")),
+        ty: None,
+        value: Expr::Or {
+            left: Box::new(target),
+            action: OrAction::Return(Some(Box::new(bad_req))),
+            line,
+        },
+        line,
+    }
+}
+
+fn build_route_branch(idx: usize, route: &RouteEntry) -> Stmt {
+    let line = route.line;
+    let has_params = route.path.contains(':') || route.path.contains("**");
+    let req_expr = if has_params {
+        call_expr(
+            field_access(ident("http", line), "with_params", line),
+            vec![ident("req", line), str_lit(&route.path, line)],
+            line,
+        )
+    } else {
+        ident("req", line)
+    };
+    let mut branch_stmts = vec![Stmt::Let {
+        decorators: Vec::new(),
+        is_mut: false,
+        pat: Pattern::Ident("__arg".to_owned()),
+        ty: None,
+        value: req_expr,
+        line,
+    }];
+    if let Some(bt) = &route.body_ty {
+        branch_stmts.push(make_validate_stmt(
+            "__arg",
+            "body",
+            bt,
+            "invalid request body",
+            line,
+        ));
+    }
+    if let Some(pt) = &route.params_ty {
+        branch_stmts.push(make_validate_stmt(
+            "__arg",
+            "params",
+            pt,
+            "invalid route params",
+            line,
+        ));
+    }
+    let raw_res = call_expr(
+        ident(&route.fn_name, line),
+        vec![ident("__arg", line)],
+        line,
+    );
+    let final_res = match route.kind {
+        RouteKind::Normal => raw_res,
+        RouteKind::Sse => call_expr(
+            field_access(ident("http", line), "sse", line),
+            vec![raw_res],
+            line,
+        ),
+        RouteKind::Stream => call_expr(
+            field_access(ident("http", line), "stream", line),
+            vec![raw_res],
+            line,
+        ),
+    };
+    branch_stmts.push(Stmt::Return {
+        value: Some(final_res),
+        line,
+    });
+    Stmt::If {
+        cond: Expr::Binary {
+            op: BinOp::Eq,
+            left: Box::new(ident("__idx", line)),
+            right: Box::new(Expr::Int {
+                value: i64::try_from(idx).unwrap_or(i64::MAX),
+                unit: None,
+                line,
+            }),
+            line,
+        },
+        then_block: Block {
+            stmts: branch_stmts,
+            line,
+            end_line: line,
+        },
+        else_branch: None,
+        line,
+    }
+}
+
+fn build_dispatch_fn(
+    routes: &[RouteEntry],
+    middlewares: &[MiddlewareEntry],
+    line: usize,
+) -> FnDecl {
+    let mut stmts = Vec::new();
+    for mw in middlewares {
+        stmts.push(build_middleware_stmt(mw));
+    }
+    if !routes.is_empty() {
+        let lookup = call_expr(
+            field_access(ident("http", line), "route", line),
+            vec![
+                ident(ROUTER_VAR, line),
+                field_access(ident("req", line), "method", line),
+                field_access(ident("req", line), "path", line),
+            ],
+            line,
+        );
+        stmts.push(Stmt::Let {
+            decorators: Vec::new(),
+            is_mut: false,
+            pat: Pattern::Ident("__idx".to_owned()),
+            ty: None,
+            value: lookup,
+            line,
+        });
+        for (idx, route) in routes.iter().enumerate() {
+            stmts.push(build_route_branch(idx, route));
+        }
+    }
+    let not_found = call_expr(
+        field_access(ident("http", line), "json", line),
+        vec![
+            Expr::Int {
+                value: 404,
+                unit: None,
+                line,
+            },
+            Expr::Record {
+                fields: vec![RecordFieldInit::Field {
+                    name: "error".to_owned(),
+                    value: str_lit("not found", line),
+                }],
+                line,
+            },
+        ],
+        line,
+    );
+    stmts.push(Stmt::Return {
+        value: Some(not_found),
+        line,
+    });
+    let record_ty = TypeExpr::Named {
+        path: vec!["record".to_owned()],
+        args: Vec::new(),
+    };
+    FnDecl {
+        doc: Vec::new(),
+        decorators: Vec::new(),
+        name: DISPATCH_FN.to_owned(),
+        tparams: Vec::new(),
+        params: vec![Param {
+            is_rest: false,
+            is_mut: false,
+            pat: Pattern::Ident("req".to_owned()),
+            optional: false,
+            ty: record_ty.clone(),
+            default: None,
+            line,
+        }],
+        ret: Some(RetType {
+            is_yield: false,
+            ok_ty: record_ty,
+            err_ty: None,
+        }),
+        body: Block {
+            stmts,
+            line,
+            end_line: line,
+        },
+        line,
+        end_line: line,
+    }
+}
+
+fn rewrite_item_http_app(item: &mut Item) {
+    match item {
+        Item::FnDecl(fd) => rewrite_block(&mut fd.body),
+        Item::Export { item: inner, .. } => rewrite_item_http_app(inner),
+        Item::TestDecl(td) => rewrite_block(&mut td.body),
+        Item::Stmt(stmt) => rewrite_stmt(stmt),
+        _ => {}
+    }
+}
+
+fn rewrite_block(block: &mut Block) {
+    for stmt in &mut block.stmts {
+        rewrite_stmt(stmt);
+    }
+}
+
+fn rewrite_stmt(stmt: &mut Stmt) {
+    match stmt {
+        Stmt::Let { value, .. } => rewrite_expr(value),
+        Stmt::Assign { target, value, .. } => {
+            rewrite_expr(target);
+            rewrite_expr(value);
+        }
+        Stmt::Return { value: Some(v), .. } | Stmt::Yield { value: v, .. } => rewrite_expr(v),
+        Stmt::Expr { expr, .. } | Stmt::Defer { expr, .. } => rewrite_expr(expr),
+        Stmt::If {
+            cond,
+            then_block,
+            else_branch,
+            ..
+        } => {
+            rewrite_expr(cond);
+            rewrite_block(then_block);
+            if let Some(eb) = else_branch {
+                match eb {
+                    ElseBranch::ElseIf(s) => rewrite_stmt(s),
+                    ElseBranch::Block(b) => rewrite_block(b),
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn is_http_app_call(expr: &Expr) -> Option<usize> {
+    let Expr::Call { callee, args, line } = expr else {
+        return None;
+    };
+    if !args.is_empty() {
+        return None;
+    }
+    let Expr::Field { value, field, .. } = callee.as_ref() else {
+        return None;
+    };
+    if field != "app" {
+        return None;
+    }
+    let Expr::Ident { name, .. } = value.as_ref() else {
+        return None;
+    };
+    (name == "http").then_some(*line)
+}
+
+fn rewrite_expr(expr: &mut Expr) {
+    if let Some(line) = is_http_app_call(expr) {
+        *expr = ident(DISPATCH_FN, line);
+        return;
+    }
+    match expr {
+        Expr::Call { callee, args, .. } => {
+            rewrite_expr(callee);
+            for (_, arg) in args {
+                rewrite_expr(arg);
+            }
+        }
+        Expr::Or { left, .. } => rewrite_expr(left),
+        Expr::Binary { left, right, .. } => {
+            rewrite_expr(left);
+            rewrite_expr(right);
+        }
+        Expr::Field { value, .. } | Expr::Unary { expr: value, .. } => rewrite_expr(value),
+        Expr::List { items, .. } => {
+            for (_, item) in items {
+                rewrite_expr(item);
+            }
+        }
+        Expr::Record { fields, .. } => {
+            for field in fields {
+                match field {
+                    RecordFieldInit::Spread(e) | RecordFieldInit::Field { value: e, .. } => {
+                        rewrite_expr(e);
+                    }
+                }
+            }
+        }
+        Expr::Lambda { body, .. } => match body {
+            LambdaBody::Expr(e) => rewrite_expr(e),
+            LambdaBody::Block(b) => rewrite_block(b),
+        },
+        Expr::For { body, .. } => rewrite_block(body),
+        _ => {}
+    }
+}

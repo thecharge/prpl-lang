@@ -84,6 +84,15 @@ rows = prpl_interop.validate_columnar_records(
     {'name': ['Ada', 'Bo'], 'age': [36, 12]},
 )
 assert rows == 2
+ports = {'port': {'type': 'int', 'min': 1, 'max': 65535}}
+for bad, error in [(True, TypeError), (0, ValueError), (65536, ValueError)]:
+    try:
+        prpl_interop.validate_columnar_records(ports, {'port': [bad]})
+    except error:
+        pass
+    else:
+        raise AssertionError(bad)
+assert prpl_interop.validate_columnar_records(ports, {'port': [1, 65535]}) == 2
 print('PY_INTEROP_OK')
 ";
     let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

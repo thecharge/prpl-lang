@@ -147,12 +147,7 @@ pub fn collect_freezes(
             continue;
         }
         let Some(ver_str) = &d.version else {
-            diags.push(e053(
-                file,
-                format!("freeze on '{name}' requires an exact version"),
-                "Inline freeze needs an explicit SemVer version.",
-                "Add version = \"X.Y.Z\" alongside freeze = true.",
-            ));
+            diags.push(prpl_diag::resolution::exact_freeze(file, name));
             continue;
         };
         let rule = FreezeRule {
@@ -177,32 +172,22 @@ fn insert_freeze_rule(
     diags: &mut Vec<Diagnostic>,
 ) {
     if rule.reason.trim().is_empty() {
-        diags.push(e053(
-            file,
-            format!("freeze on '{}' is missing a reason", rule.package),
-            "Every package freeze requires a plain-English audit reason.",
-            "Add reason = \"...\" under 20 words explaining why it is frozen.",
-        ));
+        diags.push(prpl_diag::resolution::missing_reason(file, &rule.package));
         return;
     }
     if let Err(words) = check_plain_english_sentences(&rule.reason) {
-        diags.push(e053(
+        diags.push(prpl_diag::resolution::reason_length(
             file,
-            format!("freeze reason for '{}' has {words} words", rule.package),
-            "Freeze reasons must obey the 20-word plain-English limit.",
-            "Shorten the freeze reason to 20 words or fewer.",
+            &rule.package,
+            words,
         ));
         return;
     }
     let Ok(version) = Version::parse(&rule.version) else {
-        diags.push(e053(
+        diags.push(prpl_diag::resolution::invalid_freeze(
             file,
-            format!(
-                "invalid freeze version '{}' for '{}'",
-                rule.version, rule.package
-            ),
-            "Frozen version must be a valid SemVer 2.0.0 string.",
-            "Write an exact SemVer version like \"1.4.2\".",
+            &rule.version,
+            &rule.package,
         ));
         return;
     };
@@ -210,14 +195,11 @@ fn insert_freeze_rule(
     if let Some(prev) = map.get(&identity)
         && prev.version != version
     {
-        diags.push(e053(
+        diags.push(prpl_diag::resolution::conflicting_freezes(
             file,
-            format!(
-                "conflicting freeze versions for '{identity}': {} vs {version}",
-                prev.version
-            ),
-            "One package identity cannot be frozen to two different versions.",
-            "Align workspace and package freeze versions.",
+            &identity,
+            &prev.version,
+            &version,
         ));
         return;
     }
@@ -256,14 +238,14 @@ pub fn resolve_mvs(
         if let Some(frz) = freezes.get(&id)
             && req_ver > frz.version
         {
-            diags.push(e053(
+            diags.push(prpl_diag::resolution::incompatible_requirement(
                 file,
-                format!(
-                    "'{requester}' requires {dep_name} {req_ver}, conflicting with freeze on {id} at {}",
-                    frz.version
-                ),
-                format!("Freeze reason: {}", frz.reason),
-                "Unfreeze the package or lower the conflicting dependency requirement.",
+                &requester,
+                &dep_name,
+                &req_ver,
+                &id,
+                &frz.version,
+                &frz.reason,
             ));
             continue;
         }
@@ -286,13 +268,12 @@ pub fn resolve_mvs(
 
         if should_expand {
             let Some(rel) = index.get(&dep_name, &target_ver) else {
-                diags.push(Diagnostic::error(
-                    "E050",
+                diags.push(prpl_diag::workspace::unavailable_version(
                     file,
                     1,
-                    format!("package '{dep_name}' version {target_ver} not found"),
-                    format!("Requested by '{requester}', but missing from the package index."),
-                    "Check the version number or registry configuration.",
+                    &dep_name,
+                    &target_ver,
+                    &requester,
                 ));
                 continue;
             };
@@ -322,16 +303,8 @@ fn finalize_resolved_packages(
         if let Some(f) = frz
             && let Some(fix_ver) = index.newer_security_fix(name, &f.version)
         {
-            diags.push(Diagnostic::warning(
-                "W004",
-                file,
-                1,
-                format!(
-                    "frozen package '{id}' at {} has security fix in {fix_ver}",
-                    f.version
-                ),
-                format!("Current freeze reason: {}", f.reason),
-                format!("Review and upgrade '{id}' to {fix_ver} when safe."),
+            diags.push(prpl_diag::workspace::frozen_workspace_package(
+                file, 1, id, &f.version, &fix_ver, &f.reason,
             ));
         }
         let dep_ids: Vec<String> = rel
@@ -421,13 +394,9 @@ pub struct WorkspaceMember {
 pub fn load_workspace(root_dir: &Path) -> Result<LoadedWorkspace, Vec<Diagnostic>> {
     let root_manifest = load_manifest(root_dir).map_err(|d| vec![*d])?;
     let Some(ws) = &root_manifest.workspace else {
-        return Err(vec![Diagnostic::error(
-            "E050",
+        return Err(vec![prpl_diag::workspace::missing_workspace(
             root_dir.join("pkg.toml").display().to_string(),
             1,
-            "missing [workspace] table",
-            "Expected a workspace manifest with a [workspace] section.",
-            "Add [workspace] with members = [...] to root pkg.toml.",
         )]);
     };
 
@@ -446,20 +415,22 @@ pub fn load_workspace(root_dir: &Path) -> Result<LoadedWorkspace, Vec<Diagnostic
                     .as_ref()
                     .map_or_else(|| rel.clone(), |p| p.name.clone());
                 if !seen_names.insert(name.clone()) {
-                    diags.push(Diagnostic::error(
-                        "E014",
+                    diags.push(prpl_diag::workspace::duplicate_workspace_member(
                         dir.join("pkg.toml").display().to_string(),
                         1,
-                        format!("duplicate workspace member name '{name}'"),
-                        "Two workspace members share the same package name.",
-                        "Give each workspace member a unique package.name.",
+                        &name,
                     ));
                     continue;
                 }
-                let effective_compliance = ws.compliance.as_ref().map_or_else(
-                    || m.compliance.clone(),
-                    |wc| merge_non_loosening_compliance(wc, &m.compliance),
-                );
+                let level = m.package.as_ref().map_or(1, |pkg| pkg.level);
+                let policy = m.compliance.resolve(level);
+                let effective_compliance = match &ws.compliance {
+                    Some(workspace) => {
+                        // A virtual workspace has no program level. Its package defaults cap every member.
+                        merge_non_loosening_compliance(&workspace.resolve(2), &policy)
+                    }
+                    None => policy,
+                };
                 let effective_licenses = ws.licenses.as_ref().map_or_else(
                     || m.licenses.clone(),
                     |wl| merge_non_loosening_license_policy(wl, &m.licenses),
@@ -487,13 +458,4 @@ pub fn load_workspace(root_dir: &Path) -> Result<LoadedWorkspace, Vec<Diagnostic
         root_manifest,
         members,
     })
-}
-
-fn e053(
-    file: &str,
-    msg: impl Into<String>,
-    why: impl Into<String>,
-    fix: impl Into<String>,
-) -> Diagnostic {
-    Diagnostic::error("E053", file, 1, msg, why, fix)
 }

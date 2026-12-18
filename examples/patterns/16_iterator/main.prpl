@@ -23,13 +23,13 @@ fn fib_stream(count: int): yield int {
 
 fn collect_step_squares(start: int, end_val: int, step: int): int[] {
     return range_step(start, end_val, step)
-        |> map((n) => n * n)
+        |> map(n => n * n)
         |> collect()
 }
 
 fn even_fibs(count: int, limit: int): int[] {
     return fib_stream(count)
-        |> filter((n) => n % 2 == 0)
+        |> filter(n => n % 2 == 0)
         |> take(limit)
         |> collect()
 }

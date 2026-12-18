@@ -6,18 +6,24 @@ mod decl;
 mod expr;
 mod stmt;
 
-use crate::{PirBuildMeta, PirModule};
+use crate::{PirBound, PirBuildMeta, PirLimits, PirModule};
 use prpl_check::{CheckResult, Ty};
 use prpl_syntax::ast::{
     Expr, Item, LimitBound, ListPatItem, Pattern, Program, RecPatField, StrPart, TypeArg, TypeExpr,
 };
+use prpl_syntax::bindings::Bindings;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Lower a checked AST [`Program`] into a complete typed [`PirModule`].
 pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
+    let http_lowered = prpl_expand::decorators::lower_http_routes(program);
+    let expanded = prpl_expand::decorators::lower_retries(http_lowered.as_ref());
+    let program = expanded.as_ref();
     let mut ctx = LowerCtx {
         checked,
-        vars: BTreeMap::new(),
+        return_limits: None,
+        declarations: prpl_syntax::aliases::declarations(program),
+        vars: Bindings::default(),
         seen_fn_names: BTreeMap::new(),
     };
     let mut imports = Vec::new();
@@ -90,7 +96,9 @@ pub fn lower_program(program: &Program, checked: &CheckResult) -> PirModule {
 
 pub(super) struct LowerCtx<'a> {
     pub(super) checked: &'a CheckResult,
-    pub(super) vars: BTreeMap<String, Ty>,
+    return_limits: Option<PirLimits>,
+    declarations: BTreeMap<&'a str, &'a prpl_syntax::ast::TypeDecl>,
+    pub(super) vars: Bindings<Ty>,
     pub(super) seen_fn_names: BTreeMap<String, usize>,
 }
 
@@ -220,25 +228,22 @@ pub(super) fn extract_plain_str(expr: &Expr) -> Option<String> {
     }
 }
 
-pub(super) fn limit_bound_f64(b: &LimitBound) -> Option<f64> {
+pub(super) fn numeric_bound(b: &LimitBound) -> Option<PirBound> {
     match b {
-        #[allow(clippy::cast_precision_loss)]
-        LimitBound::Int(n) => Some(*n as f64),
-        LimitBound::Float(f) => Some(*f),
+        LimitBound::Int(n) => Some(PirBound::Int(*n)),
+        LimitBound::Float(f) => Some(PirBound::Float(*f)),
         LimitBound::Ident(_) => None,
     }
 }
 
-pub(super) fn extract_type_limits(
-    ty: &TypeExpr,
-) -> Option<(Option<f64>, Option<f64>, Option<String>)> {
+pub(super) fn extract_type_limits(ty: &TypeExpr) -> Option<PirLimits> {
     if let TypeExpr::Limits {
         lo, hi, message, ..
     } = ty
     {
         Some((
-            lo.as_ref().and_then(limit_bound_f64),
-            hi.as_ref().and_then(limit_bound_f64),
+            lo.as_ref().and_then(numeric_bound),
+            hi.as_ref().and_then(numeric_bound),
             message.clone(),
         ))
     } else {

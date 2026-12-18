@@ -9,55 +9,61 @@ flowchart LR
   Ver --> Pkg["Package: lock / audit / publish / resume / about"]
 ```
 
+Square brackets mark optional arguments. Replace each value in angle brackets with your input.
+
 ## Develop Commands
 
-| Command | Usage | Purpose |
-| :--- | :--- | :--- |
-| `init` | `prpl init [--force] [dir]` | Scaffold a new PRPL package with `pkg.toml` and `main.prpl` |
-| `run` | `prpl run [--vm] [--tree-shake] [--optimize] [--otel <mode>] [--otel-out <path>] [--level N] <file>` | Compile and run natively, or run on the Tier-0 VM |
-| `build` | `prpl build [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] <file> -o <out>` | Build native, cross-OS, WASM, MCU, GPU, or OCI artifacts |
-| `repl` | `prpl repl` | Launch the interactive Cranelift JIT REPL (`:type`, `:env`, `:ast`, `:load`) |
-| `check` | `prpl check [--json] <file>` | Run type, unit, taint, memory, capability, and compliance checks |
-| `fix` | `prpl fix <file>` | Apply safe automated compiler patches to source code |
-| `fmt` | `prpl fmt [--check\|--stdout] <file>` | Format source code in place to canonical style |
-| `lsp` | `prpl lsp` | Start the JSON-RPC Language Server with spell quick-fixes and docs |
-| `learn` | `prpl learn [topic]` | Open interactive lessons (`basics`, `errors`, `parallel`, `memory`, `proofs`) |
-
-Use `--tree-shake` to remove unreachable declarations after checking the whole package.
-Use `--optimize` for compiled execution. Both flags are optional.
+- `prpl init [--force] [dir]` — Scaffold a new runnable PRPL project with pkg.toml and tests.
+- `prpl run [--vm] [--optimize] [--tree-shake] [--otel <mode>] [--otel-out <path>] [--level N] <file.prpl>` — Run natively (C11) or on the Tier-0 reference VM.
+- `prpl build <file.prpl> [--level N] [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] [--gpu-format F] [--container] [-o <out>]` — Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets.
+- `prpl fmt [--check|--stdout] [--max-depth N] <path>` — Format PRPL source in-place to canonical prpl.gbnf form.
+- `prpl fix <file.prpl>` — Apply automated diagnostic fix patches.
+- `prpl repl` — Start interactive stateful PRPL REPL.
+- `prpl lsp` — Start stdio JSON-RPC Language Server.
+- `prpl dap` — Start stdio Debug Adapter Protocol (DAP) debugger.
+- `prpl learn [topic]` — Interactive PRPL quick lessons with verified snippets.
+- `prpl resume <checkpoint.json>` — Resume an authenticated serialized PRPL checkpoint.
 
 ## Verify Commands
 
-| Command | Usage | Purpose |
-| :--- | :--- | :--- |
-| `test` | `prpl test [--tier T] [--coverage] <file>` | Run unit, integration, and end-to-end tests |
-| `mutate` | `prpl mutate <file>` | Run built-in AST mutation testing to verify test strength |
-| `prove` | `prpl prove <file>` | Verify `prove` blocks mathematically with vendored Z3 |
-| `sec` | `prpl sec <file>` | Scan for taint flows, secrets (`E035`), weak crypto, and hatches |
-| `spell` | `prpl spell [--check\|--fix\|--json\|--dict F\|--exclude P] <path>` | Offline spell check with custom dictionaries and exclusions |
-| `profile` | `prpl profile [--native] [--flamegraph <out.folded>] [--json] <file>` | Measure wall time, OS peak RSS, and per-function allocations |
-| `shake` | `prpl shake <file>` | Analyze reachable functions and report dead code |
-| `ast` | `prpl ast <file>` | Emit structured JSON AST metadata for tooling |
-| `doc` | `prpl doc [--readme] [--check] <file>` | Generate verified documentation from passing `@doc` tests |
+- `prpl check [--json] [--level N] <file>` — Run static type, soundness, level, and security checks.
+- `prpl test [--vm] [--tier unit|integration|e2e] [--fuzz] [--coverage] [--update] <file>` — Run @unit, @integration, and @e2e test suites.
+- `prpl config [--json|--markdown]` — Show compiler configuration and default settings.
+- `prpl diag [code|--json|--markdown]` — Look up a diagnostic or show the catalog.
+- `prpl prove <file.prpl>` — Check prove blocks with the built-in Z3 solver.
+- `prpl mutate <file.prpl>` — Run mutation testing with E044 exclusion audit.
+- `prpl sec <file.prpl>` — Run AppSec taint, secret, crypto, freeze, and license audit.
+- `prpl profile [--native] [--flamegraph <out>] [--slots] [--otel <mode>] [--otel-out <path>] [--json] <file>` — Profile wall timings, allocations, slab slots, and OTel spans.
+- `prpl ast [--json] <file.prpl>` — Inspect AST structure and compliance metrics.
+- `prpl shake <file.prpl>` — Report reachable and pruned symbols.
+- `prpl audit [--json|--sbom|--licenses|--strict]` — Review packages, licenses, SBOM, escape hatches, and security.
+- `prpl spell [--check|--fix|--json] [--dict <file>] [--exclude <pattern>] [path]` — Built-in offline spell check for code, docs, and Markdown.
 
-## Package and Tooling Commands
+## Package & Tooling Commands
 
-| Command | Usage | Purpose |
-| :--- | :--- | :--- |
-| `audit` | `prpl audit [--strict\|--licenses\|--sbom\|--json]` | Audit lockfile hashes, licenses, vulnerabilities, and secrets |
-| `lock` | `prpl lock [--check\|--frozen\|--upgrade]` | Generate or verify exact SHA-256 digests in `prpl.lock` |
-| `version` | `prpl version [--auto]` | Compute SemVer bumps from the typed public API surface |
-| `publish` | `prpl publish [--registry dir] [--branch b]` | Bundle `artifact.tar.gz` and transitive CycloneDX SBOM |
-| `resume` | `prpl resume <checkpoint.json>` | Verify SHA-256 integrity and resume a saved `@stage` checkpoint |
-| `about` | `prpl about` | Print version, author (`PRPL by Radoslav Sandov`), and MIT license |
-| `sig` | `prpl sig [dir]` | Print canonical public API signatures for a package |
-| `completions` | `prpl completions <bash\|zsh\|fish\|powershell>` | Generate shell tab-completion scripts |
-| `help` | `prpl help [--man]` | Show grouped workflow help or the full `man(1)` page |
+- `prpl doc [--readme] [--check] [file]` — Generate or drift-check E2E-verified documentation.
+- `prpl sig [dir]` — Emit compact <2,000-token API and memory signature.
+- `prpl lock [--check|--frozen|--upgrade|--offline]` — Resolve, verify, or upgrade prpl.lock.
+- `prpl about` — Show PRPL version, author attribution, and license.
+- `prpl version [--explain] [--auto] [--pre <channel>] [--set <bump>] [--json]` — Plan the next package version from public API changes.
+- `prpl publish [--registry dir] [--branch b]` — Check package rules and tests before writing to a local registry.
+- `prpl completions <bash|zsh|fish|powershell>` — Generate shell tab-completion scripts.
+- `prpl help [--man]` — Show grouped help or roff man(1) page.
+
+## Choose option values
+
+Use levels 1, 2, or 3. Use `off`, `file`, or `stream` for telemetry.
+Select `unit`, `integration`, or `e2e` with `--tier`. A spelling mistake stops the command before any tests run.
+Use `--` to separate program arguments from compiler options when running a program.
+
+Use `--auto` for the default version plan. Add `--explain` to see why the version changes.
+Choose `patch`, `minor`, or `major` with `--set`. Use `--pre alpha` for a prerelease.
+An invalid channel stops the command. The compiler never substitutes a stable version for an invalid channel.
 
 ## Multi-Target Build Examples
 
 ```bash
-# Native stripped static musl executable (Unison CAS cached)
+# Build a native executable
 prpl build examples/01_hello.prpl -o ./hello
 
 # Cross-OS targets (Windows, macOS, Linux ARM64, FreeBSD, OpenBSD)
@@ -68,7 +74,7 @@ prpl build --target macos-aarch64 examples/01_hello.prpl -o ./hello-mac
 prpl build --mcu rp2040 examples/embedded_mcu/rp2040_pid_controller.prpl -o ./rp2040.o
 
 # Multi-kernel GPU compute (SPIR-V, PTX, WGSL)
-prpl build --backend gpu --gpu-format wgsl examples/27_gpu_multi_kernel.prpl -o ./kernels.wgsl
+prpl build --level 3 --backend gpu --gpu-format wgsl examples/27_gpu_multi_kernel.prpl -o ./kernels.wgsl
 
 # Standalone WebAssembly WASI module and rootless OCI bundle
 prpl build --target wasm32-wasip1 examples/16_wasm_target.prpl -o ./app.wasm
@@ -81,12 +87,12 @@ Link the included zero-dependency extension into VS Code.
 It launches `prpl lsp` over standard input and output.
 
 ```bash
-ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.4"
+ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang"
 ```
 
 Reload VS Code and open any `.prpl` source file.
-The extension finds `target/release/prpl`, `target/debug/prpl`, or `prpl` on `PATH`.
-Set `"prpl.serverPath"` in VS Code settings to pin a custom binary path.
+The extension searches absolute PATH entries outside the workspace.
+Set `"prpl.serverPath"` in VS Code user settings to pin a custom binary path.
 
 ## Exit Codes
 

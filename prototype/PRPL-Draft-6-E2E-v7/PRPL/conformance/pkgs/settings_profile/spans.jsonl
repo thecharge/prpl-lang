@@ -1,2 +1,0 @@
-{"traceId": "00000000000000000000000000000001", "spanId": "0000000000000001", "parentSpanId": null, "name": "fn squares", "startTimeUnixNano": 0, "endTimeUnixNano": 0, "attributes": {"package": ""}}
-{"traceId": "00000000000000000000000000000001", "spanId": "0000000000000002", "parentSpanId": null, "name": "program", "startTimeUnixNano": 0, "endTimeUnixNano": 0, "attributes": {"tasks": 1}}

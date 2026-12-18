@@ -1,3 +1,4 @@
+import {verifyExampleRuns} from "./example_runs.mjs";
 // Real headless Chrome Playwright E2E test verifying the built static GitHub Pages
 // bundle (`site/`), Interactive 1 GB Benchmark & OTel Explorer (`site/benchmarks.html`),
 // XSS/CSP security hardening, and the Rust-WASM + Monaco Browser IDE (`site/ide/`).
@@ -5,8 +6,33 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { preview, SITE_DIR } from "./preview_server.mjs";
+import { verifyBookJourneys } from "./book_journeys.mjs";
 
 const { server, baseUrl, browser } = await preview();
+
+async function checkWorkerRecovery(page) {
+  const [failure, recovery] = await page.evaluate(async () => {
+    const worker = new Worker("./prpl-worker.js", { type: "module" });
+    const request = (data) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Worker response timed out")), 15000);
+      worker.onmessage = ({ data: reply }) => { clearTimeout(timer); resolve(reply); };
+      worker.onerror = (error) => { clearTimeout(timer); reject(new Error(error.message)); };
+      worker.postMessage(data);
+    });
+    try {
+      return [
+        await request({ id: 1, kind: "lint" }),
+        await request({ id: 2, kind: "vm", payload: { source: "print(42)" } }),
+      ];
+    } finally {
+      worker.terminate();
+    }
+  });
+  assert.deepEqual(failure, { id: 1, ok: false, error: "Unknown worker request kind: lint" });
+  assert.equal(recovery.id, 2);
+  assert.equal(recovery.ok, true);
+  assert.equal(recovery.result.stdout, "42\n");
+}
 
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -145,6 +171,7 @@ try {
   // 3. Boot Browser IDE (`site/ide/index.html`) with 00_hello.prpl default starter, CSP & 720p viewport check
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${baseUrl}/ide/index.html`, { waitUntil: "networkidle" });
+  await checkWorkerRecovery(page);
   await page.waitForFunction(
     () =>
       document.querySelector("#wasm-status")?.textContent === "Rust WASM Ready" &&
@@ -271,15 +298,9 @@ try {
   await page.click("details#more-tools summary");
   console.log("PASS 9/10: Tools & Options drawer (Coverage, Mutate, AST) verified");
 
+  await verifyExampleRuns(page);
   // 10. Book "Try in Editor" invokes `test` cleanly (zero `(no output)`) + `#code=` URL hash works!
-  const tryBtns = await page.locator(".try-btn").count();
-  assert.ok(tryBtns >= 11, `Expected >=11 Try in Editor buttons in Book sidebar, got ${tryBtns}`);
-  await page.locator(".try-btn").first().click();
-  await page.waitForFunction(() =>
-    document.querySelector("#output")?.textContent.includes("1 passed, 0 failed"),
-  );
-  const tryOut = await page.locator("#output").textContent();
-  assert.ok(!tryOut.includes("(no output)"), `Book Try in Editor must never show (no output): ${tryOut}`);
+  const tryBtns = await verifyBookJourneys(browser, baseUrl);
 
   // Also test `#code=` URL deep-link directly
   const b64 = Buffer.from('print("deeplink_ok=123")\n').toString("base64url");

@@ -2,7 +2,7 @@
   "name": "prpl-lang",
   "displayName": "PRPL Language Support",
   "description": "Syntax highlighting and live Rust Language Server (prpl lsp) for PRPL by Radoslav Sandov (https://sndv.xyz).",
-  "version": "1.0.0-alpha.4",
+  "version": "1.0.0-alpha.5",
   "publisher": "radoslav-sandov",
   "license": "MIT",
   "homepage": "https://sndv.xyz",
@@ -52,7 +52,8 @@
         "prpl.serverPath": {
           "type": "string",
           "default": "prpl",
-          "description": "Path to the prpl executable (e.g. /home/user/.local/bin/prpl or /path/to/prpl-lang/target/release/prpl)."
+          "scope": "machine",
+          "description": "Set an absolute compiler path in user settings. By default, PRPL searches PATH outside open workspaces."
         },
         "prpl.level": {
           "type": "integer",

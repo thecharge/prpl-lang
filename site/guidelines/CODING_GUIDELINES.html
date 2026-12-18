@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.4</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -53,6 +53,7 @@
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
@@ -60,20 +61,28 @@
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
-<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -92,6 +101,10 @@
 <h1 id="prpl-coding-guidelines">PRPL Coding Guidelines</h1>
 <p>These rules apply to the compiler, runtime, standard library, tools, and docs.</p>
 <p>Local hooks and release checks enforce these rules throughout development.</p>
+<p>Use the shared native driver resolver for compiler probes and execution.</p>
+<p>Use the editor&#x27;s compiler resolver for language servers and debug adapters.</p>
+<p>Test rejected selections and recovery through the <a href="../guides/security-regression-tests.html">compiler security suite</a>.</p>
+<p>Check packaged compiler bytes against the independent release build before execution.</p>
 <h2 id="1-self-compliance-s-cnf-4">1. Self-Compliance (S-CNF-4)</h2>
 <p>The PRPL codebase obeys the same strict gates that PRPL enforces on user code.</p>
 <p>Fix every confirmed defect or regression before delivery, including during alpha releases.</p>
@@ -119,6 +132,8 @@
 <li>Check every array and buffer index before access.</li>
 <li>Verify every allocator, ring, and pointer primitive with CBMC, ASan, UBSan, and Mull.</li>
 <li>Keep compiled user binaries free of Rust dependencies.</li>
+<li>Check sanitizer symbols in the linked test binary before running it. Run timing limits on the optimized release build.</li>
+<li>Run scheduler tests under ThreadSanitizer. Keep the executable, compiler options, and test result traceable to the same build.</li>
 </ol>
 <h2 id="4-typescript-and-web-ide-editors-ide">4. TypeScript and Web IDE (<code>editors/</code>, <code>ide/</code>)</h2>
 <ol>
@@ -133,6 +148,7 @@
 <li>Reach 85 percent line coverage and 80 percent branch coverage on core compiler crates.</li>
 <li>Reach 80 percent mutation kill score with <code>cargo-mutants</code> and Mull.</li>
 <li>Add a plain-English reason to every skipped mutant.</li>
+<li>Run mutations in a separate source copy with fresh build artifacts. Check which assertion caught each investigated mutation.</li>
 </ol>
 <h2 id="6-documentation-and-plain-english">6. Documentation and Plain English</h2>
 <ol>
@@ -141,6 +157,13 @@
 <li>Use active voice and direct action verbs.</li>
 <li>Never hand-edit autogenerated files (<code>README.md</code>, <code>docs/language/</code>, <code>docs/internals/</code>).</li>
 <li>Update the backing E2E doc tests and run <code>prpl doc</code> instead.</li>
+<li>Generate the README and quickstart together with <code>prpl doc --readme</code>.</li>
+<li>Replay the printed commands against an empty directory before accepting new documentation.</li>
+<li>List every required language and internals lesson in the book curriculum.</li>
+<li>Generate each lesson from its exact published test, including its tier and captured output.</li>
+<li>Rebuild both books in an empty directory. Reject missing lessons, extra pages, and byte differences.</li>
+<li>Remove each required lesson in a temporary copy. Check that generation fails before writing. Restore the lesson and verify recovery.</li>
+<li>Generate <code>docs/PRPL-Syntax.md</code> from the passing book lessons. Replay every published syntax example with the native candidate.</li>
 </ol>
 <h2 id="7-workspace-hygiene">7. Workspace Hygiene</h2>
 <ol>
@@ -148,10 +171,52 @@
 <li>Clean transient test directories automatically with <code>trap</code> or RAII guards.</li>
 <li>Run <code>./scripts/clean.sh --verify</code> before every push.</li>
 </ol>
-      
-      <footer class="site-footer">PRPL v1.0.0-alpha.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+<h2 id="8-shared-messages-and-configuration">8. Shared messages and configuration</h2>
+<p>Use <code>prpl-diag</code> for language diagnostics and fixes.</p>
+<p>Use <code>prpl-constants</code> for shared names and environment keys.</p>
+<p>Keep package settings and defaults in <code>prpl-config</code>.</p>
+<p>Use <code>prpl-test-support</code> for shared Rust fixtures.</p>
+<p>Keep expected test outputs independent from production wording.</p>
+<p>Generate native diagnostics from the same catalog used by Rust.</p>
+<p>Use catalog codes for VM faults. Build dynamic error messages in diagnostic factories.</p>
+<p>Use shared messages for record validation and typed-file errors in Rust and C.</p>
+<p>Keep each editor or service&#x27;s messages and configuration with their owning modules.</p>
+<p>Review setting access in <code>tooling/standards/readers.csv</code> when adding or moving a reader.</p>
+<p>Run <code>tooling/standards/run.sh tooling/standards/readers.py --write</code> after reviewing the source.</p>
+<p>The inventory counts source matches. Runtime tests check actual behavior.</p>
+<p>Use syntax-aware edits for code transformations and source mutation tests.</p>
+<p>Check staged source before committing. Check the full candidate before pushing or releasing.</p>
+<p>Archiving a change preserves these obligations.</p>
+<p>Use typed factories for messages with arguments, release text, and generated package settings.</p>
+<p>Share integer notation between the lexer and both parsers.</p>
+<p>Keep one definition for each diagnostic code and its reference entry.</p>
+<p>Declare pattern categories in package metadata. Run each published example on its documented targets.</p>
+<p>Link threat controls to tests. State the bounds of each formal check.</p>
+<h2 id="9-cyclomatic-complexity">9. Cyclomatic complexity</h2>
+<p>First-party implementation functions have a maximum cyclomatic complexity of 15.</p>
+<p>This includes runtime, compiler, editor, test, and delivery code.</p>
+<p>Commit checks reject new violations and increases. Push and release checks report every violation.</p>
+<p>The checker skips published copies under site/ and generated bindings under web/pkg/.</p>
+<p>The same source scan limits each implementation or test file to 1,000 physical lines.</p>
+<p>This matches the Level 2 package default for PRPL files. Blank lines count.</p>
+<p>The commit hook rejects new oversized files and increases. The release gate reports every oversized file.</p>
+<p>Each external complexity exception needs an exact path, supplier, version, digest, reason, and replacement test.</p>
+<p>Record these details in tooling/standards/ownership.toml. Review changed vendor files before updating their digest.</p>
+<p>The delivery chain must run the replacement test. Other packages keep the normal limit.</p>
+<h2 id="10-builtin-coverage-and-documentation">10. Builtin coverage and documentation</h2>
+<p>Every registered builtin needs end-to-end coverage. Derive the inventory from the compiler catalog.</p>
+<p>Check valid inputs, boundaries, invalid arguments, and recovery on every supported engine.</p>
+<p>Compare returned values, errors, and effects against independent expectations.</p>
+<p>Check that unsupported targets reject the call with a clear diagnostic.</p>
+<p>Test permissions, resource limits, and cleanup where applicable.</p>
+<p>Check editor signatures, completion, and hover against the same catalog.</p>
+<p>Generate each reference example from a passing test and replay the published source.</p>
+<p>Missing tests, skipped cases, or stale documentation block delivery.</p>
+<p>Keep this rule active after archiving the change.</p>
+
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-self-compliance-s-cnf-4">1. Self-Compliance (S-CNF-4)</a></li><li class="lvl2"><a href="#2-rust-compiler-and-tool-crates">2. Rust Compiler and Tool Crates</a></li><li class="lvl2"><a href="#3-pure-c11-runtime-runtime-c11">3. Pure C11 Runtime (runtime/c11/)</a></li><li class="lvl2"><a href="#4-typescript-and-web-ide-editors-ide">4. TypeScript and Web IDE (editors/, ide/)</a></li><li class="lvl2"><a href="#5-testing-and-mutation-standards">5. Testing and Mutation Standards</a></li><li class="lvl2"><a href="#6-documentation-and-plain-english">6. Documentation and Plain English</a></li><li class="lvl2"><a href="#7-workspace-hygiene">7. Workspace Hygiene</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-self-compliance-s-cnf-4">1. Self-Compliance (S-CNF-4)</a></li><li class="lvl2"><a href="#2-rust-compiler-and-tool-crates">2. Rust Compiler and Tool Crates</a></li><li class="lvl2"><a href="#3-pure-c11-runtime-runtime-c11">3. Pure C11 Runtime (runtime/c11/)</a></li><li class="lvl2"><a href="#4-typescript-and-web-ide-editors-ide">4. TypeScript and Web IDE (editors/, ide/)</a></li><li class="lvl2"><a href="#5-testing-and-mutation-standards">5. Testing and Mutation Standards</a></li><li class="lvl2"><a href="#6-documentation-and-plain-english">6. Documentation and Plain English</a></li><li class="lvl2"><a href="#7-workspace-hygiene">7. Workspace Hygiene</a></li><li class="lvl2"><a href="#8-shared-messages-and-configuration">8. Shared messages and configuration</a></li><li class="lvl2"><a href="#9-cyclomatic-complexity">9. Cyclomatic complexity</a></li><li class="lvl2"><a href="#10-builtin-coverage-and-documentation">10. Builtin coverage and documentation</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

@@ -47,6 +47,8 @@ pub struct SmtVarInfo {
 /// Lowered SMT-LIB2 obligation scripts for one `prove` block.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SmtObligation {
+    /// Reason this proof needs a theory outside the supported fragment.
+    pub unsupported: Option<&'static str>,
     /// Human-readable proof name.
     pub name: String,
     /// Number of `assert(...)` obligations generated.
@@ -57,6 +59,8 @@ pub struct SmtObligation {
     pub smt2: String,
     /// SMT-LIB2 script body (no `(check-sat)`) for checking F002 signed overflow reachability.
     pub overflow_check_smt2: Option<String>,
+    /// Reachability of checked division or remainder by zero (F004).
+    pub zero_check_smt2: Option<String>,
     /// SMT-LIB2 script body (no `(check-sat)`) for checking negated user assertions.
     pub assertion_check_smt2: String,
     /// Declared symbolic variables in declaration order for model extraction.
@@ -114,7 +118,7 @@ pub fn expr_to_smt2(expr: &Expr) -> String {
     match expr {
         Expr::Int { value, .. } => bv64_lit(*value),
         Expr::Float { value, .. } => fp64_lit(*value),
-        Expr::Bool { value, .. } => if *value { "true" } else { "false" }.to_owned(),
+        Expr::Bool { value, .. } => value.to_string(),
         Expr::Ident { name, .. } => name.clone(),
         Expr::Unary { op, expr, .. } => match op {
             UnaryOp::Not => format!("(not {})", expr_to_smt2(expr)),
@@ -125,22 +129,11 @@ pub fn expr_to_smt2(expr: &Expr) -> String {
         } => {
             let l = expr_to_smt2(left);
             let r = expr_to_smt2(right);
-            let smt_op = match op {
-                BinOp::Add => "bvadd",
-                BinOp::Sub => "bvsub",
-                BinOp::Mul | BinOp::Pow => "bvmul",
-                BinOp::Div => "bvsdiv",
-                BinOp::Rem => "bvsrem",
-                BinOp::Eq => "=",
-                BinOp::Ne => return format!("(not (= {l} {r}))"),
-                BinOp::Lt => "bvslt",
-                BinOp::Le => "bvsle",
-                BinOp::Gt => "bvsgt",
-                BinOp::Ge => "bvsge",
-                BinOp::And => "and",
-                BinOp::Or => "or",
+            let exponent = match right.as_ref() {
+                Expr::Int { value, .. } => Some(*value),
+                _ => None,
             };
-            format!("({smt_op} {l} {r})")
+            binary_term(*op, &l, &r, exponent)
         }
         Expr::Call { callee, args, .. } => {
             let cname = match callee.as_ref() {
@@ -156,4 +149,24 @@ pub fn expr_to_smt2(expr: &Expr) -> String {
         }
         _ => bv64_lit(0),
     }
+}
+
+fn binary_term(op: BinOp, l: &str, r: &str, exponent: Option<i64>) -> String {
+    let smt_op = match op {
+        BinOp::Add => "bvadd",
+        BinOp::Sub => "bvsub",
+        BinOp::Mul => "bvmul",
+        BinOp::Div => "bvsdiv",
+        BinOp::Rem => "bvsrem",
+        BinOp::Eq => "=",
+        BinOp::Pow => return crate::power::power_term(l, r, exponent, false),
+        BinOp::Ne => return format!("(not (= {l} {r}))"),
+        BinOp::Lt => "bvslt",
+        BinOp::Le => "bvsle",
+        BinOp::Gt => "bvsgt",
+        BinOp::Ge => "bvsge",
+        BinOp::And => "and",
+        BinOp::Or => "or",
+    };
+    format!("({smt_op} {l} {r})")
 }

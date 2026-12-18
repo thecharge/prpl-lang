@@ -1,0 +1,8 @@
+[package]
+name = "etl_1brc"
+version = "1.0.0-alpha.5"
+level = 3
+license = "MIT"
+
+[capabilities]
+fs = "read"

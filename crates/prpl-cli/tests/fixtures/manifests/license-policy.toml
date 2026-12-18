@@ -1,0 +1,11 @@
+[package]
+name = "app"
+version = "1.0.0"
+license = "MIT"
+owner = "acme"
+
+[dependencies]
+dep_lib = { path = "dep_lib" }
+
+[licenses]
+deny = ["GPL-3.0-only"]

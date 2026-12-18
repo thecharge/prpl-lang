@@ -1,0 +1,13 @@
+#### `std/{module}`
+
+{lesson}
+
+```prpl
+{source}
+```
+
+The program prints the following result.
+
+```text
+{output}
+```

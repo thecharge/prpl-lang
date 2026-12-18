@@ -3,7 +3,7 @@ FROM python:3.13-slim
 RUN useradd -u 10001 -r -s /usr/sbin/nologin prpl \
     && mkdir -p /app /srv/site \
     && chmod 0555 /app
-COPY --chmod=0444 ide/web/proxy.py /app/proxy.py
+COPY --chmod=0444 ide/web/proxy.py ide/web/proxy_config.py /app/
 COPY site /srv/site
 ENV PRPL_SITE_DIR=/srv/site \
     PRPL_API_UPSTREAM=http://vm-api:8081 \

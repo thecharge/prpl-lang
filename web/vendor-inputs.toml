@@ -1,0 +1,11 @@
+[[bundle]]
+file = "mermaid.min.js"
+sha256 = "ca8a4f1b28d00fd08528496c52c617141cb4df17ca8c9c38f53e11d76f0a749e"
+factory = "Fhr"
+boundary = "var Dhr,vhr"
+
+[[bundle]]
+file = "vs/editor-CG9c2pE-.js"
+sha256 = "1667b20560efbe1f2f4300e9a8dc1c77f00709419ad095a5c163a67530986461"
+factory = "P9"
+boundary = "var f_=P9()"

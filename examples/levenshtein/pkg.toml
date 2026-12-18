@@ -8,6 +8,7 @@ license = "MIT"
 description = "Pure PRPL Levenshtein edit distance with O(1) ring-buffer DP, prefix/suffix trimming, and zero-GC mem.limit arena."
 
 [capabilities]
+env = true
 fs = "read"
 net = false
 exec = false

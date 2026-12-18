@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package complete reproducible MIT v1.0.0-alpha.4 PRPL release bundle:
+# Package the reproducible MIT PRPL release bundle.
 #   - prpl-v<VER>-linux-x86_64.tar.gz (dual-build bit-for-bit verified + install.sh + man(1))
 #   - prpl-v<VER>-wasm-bundle.tar.gz (Browser WASM-JIT IDE + Rust WASM LSP)
 #   - prpl-jq-v<VER>-linux-x86_64.tar.gz (100% static musl 1 GB / 14 MB streaming JSON tool)
@@ -10,52 +10,35 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/scripts/release_toolchain.sh"
+check_release_compiler_environment
+export PATH="$(release_tool_path)"
 
 VERSION="$(awk -F'"' '/^version = / { print $2; exit }' "$ROOT/Cargo.toml")"
 GIT_REV="$(git rev-parse HEAD)"
 
 VERIFY_ONLY=0
-OUT_DIR=""
+DESTINATION="${1:-$ROOT/dist}"
+COMPILER_RECEIPT=""
 if [[ "${1:-}" == "--verify" ]]; then
   VERIFY_ONLY=1
-  if [[ -n "${2:-}" ]]; then
-    mkdir -p "$2"
-    OUT_DIR="$(cd "$2" && pwd)"
-  else
-    OUT_DIR="$(mktemp -d /tmp/prpl_pkg_verify_XXXXXX)"
-    trap 'rm -rf "$OUT_DIR"' EXIT
-  fi
-  chmod 0755 "$OUT_DIR"
-else
-  OUT_DIR="${1:-$ROOT/dist}"
-  mkdir -p "$OUT_DIR"
-  OUT_DIR="$(cd "$OUT_DIR" && pwd)"
+  DESTINATION="${2:-}"
+  COMPILER_RECEIPT="${3:-}"
 fi
+source "$ROOT/scripts/package_workspace.sh"
+open_package_workspace "$DESTINATION"
 
 source "$ROOT/scripts/build_release_cli.sh"
 
-echo "==> Building stripped release binary prpl v${VERSION} (build #1 in target/repro_release_1)..."
-B1_TARGET="$ROOT/target/repro_release_1"
-build_clean_release "$B1_TARGET"
+source "$ROOT/scripts/reproducible_builds.sh"
+B1_TARGET="$PACKAGE_WORK/build1"
+B2_TARGET="$PACKAGE_WORK/build2"
+build_release_pair "$B1_TARGET" "$B2_TARGET"
 BIN1="$B1_TARGET/release/prpl"
-mkdir -p "$ROOT/target/release"
-cp --remove-destination "$BIN1" "$ROOT/target/release/prpl"
-
-echo "==> Building stripped release binary prpl v${VERSION} (independent build #2)..."
-B2_TARGET="$ROOT/target/repro_release_2"
-build_clean_release "$B2_TARGET"
 BIN2="$B2_TARGET/release/prpl"
-
-BIN_SIZE_MB="$(python3 -c 'import os,sys; print(f"{os.path.getsize(sys.argv[1])/(1024*1024):.2f}")' "$BIN1")"
+compare_release_pair "$BIN1" "$BIN2"
 BIN_SHA1="$(sha256sum "$BIN1" | awk '{print $1}')"
 BIN_SHA2="$(sha256sum "$BIN2" | awk '{print $1}')"
-echo "    build #1: ${BIN_SIZE_MB} MB sha256=${BIN_SHA1}"
-echo "    build #2: ${BIN_SIZE_MB} MB sha256=${BIN_SHA2}"
-
-if [[ "$BIN_SHA1" != "$BIN_SHA2" ]]; then
-  echo "ERROR: independent release builds produced different binary hashes ($BIN_SHA1 != $BIN_SHA2)" >&2
-  exit 1
-fi
 
 "$BIN1" help --man > "$OUT_DIR/prpl.1"
 
@@ -66,14 +49,15 @@ pack_cli_archive() {
   local stage="$stage_root/prpl-v${VERSION}"
   mkdir -p "$stage/man"
   cp "$bin_path" "$stage/prpl"
-  "$bin_path" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$stage/prpl-jq"
-  "$bin_path" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$stage/prpl-grep"
+  run_release_compiler "$bin_path" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$stage/prpl-jq"
+  run_release_compiler "$bin_path" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$stage/prpl-grep"
   chmod 0755 "$stage/prpl-jq" "$stage/prpl-grep"
   chmod 0755 "$stage/prpl"
   cp "$OUT_DIR/prpl.1" "$stage/man/prpl.1"
   cp "$ROOT/LICENSE" "$stage/LICENSE"
   cp "$ROOT/crates/prpl-backend-c11/vendor/libyaml/License" "$stage/libyaml-LICENSE"
   cp "$ROOT/scripts/install.sh" "$stage/install.sh"
+  cp "$ROOT/site/benchmarks/vector_db.zip" "$stage/vector_db.zip"
   chmod 0755 "$stage/install.sh"
   tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
       -C "$stage_root" -cf - "prpl-v${VERSION}" | gzip -n > "$archive_path"
@@ -98,8 +82,8 @@ rm -rf "$ARCHIVE2" "$OUT_DIR/stage1" "$OUT_DIR/stage2"
 echo "==> Building static musl prpl-jq and prpl-grep tools..."
 TOOLS_STAGE="$OUT_DIR/tools_stage"
 mkdir -p "$TOOLS_STAGE/prpl-jq-v${VERSION}" "$TOOLS_STAGE/prpl-grep-v${VERSION}"
-"$BIN1" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" >/dev/null
-"$BIN1" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" >/dev/null
+run_release_compiler "$BIN1" build --level 3 "$ROOT/examples/prpl_jq/main.prpl" -o "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" >/dev/null
+run_release_compiler "$BIN1" build --level 3 "$ROOT/benchmarks/grep_rg/prpl_grep.prpl" -o "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep" >/dev/null
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-jq-v${VERSION}/LICENSE"
 cp "$ROOT/LICENSE" "$TOOLS_STAGE/prpl-grep-v${VERSION}/LICENSE"
 chmod 0755 "$TOOLS_STAGE/prpl-jq-v${VERSION}/prpl-jq" "$TOOLS_STAGE/prpl-grep-v${VERSION}/prpl-grep"
@@ -235,7 +219,7 @@ EOF
 rm -f "$OUT_DIR/prpl.1"
 (cd "$OUT_DIR" && sha256sum "$ARCHIVE_NAME" "$WASM_ARCHIVE" "$JQ_ARCHIVE" "$GREP_ARCHIVE" install.sh "prpl-v${VERSION}.sbom.cdx.json" "prpl-v${VERSION}.slsa.intoto.jsonl" "RELEASE_NOTES_v${VERSION}.md" > SHA256SUMS.txt)
 
-python3 "$ROOT/scripts/verify_release_assets.py" "$OUT_DIR" "$VERSION"
+python3 "$ROOT/scripts/verify_release_assets.py" "$OUT_DIR" "$VERSION" --compiler-sha256 "$BIN_SHA1"
 
 if [[ "$VERIFY_ONLY" == "1" ]]; then
   python3 - "$OUT_DIR" "$VERSION" "$ARCHIVE_SHA" <<'PY'
@@ -264,7 +248,7 @@ PY
       ZIG_DIR="$(dirname "$ZIG_REAL")"
       ZIG_MOUNT=(-v "$ZIG_DIR:/opt/zig:ro")
     fi
-    docker run --rm --network=none \
+    docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" --network=none \
       -v "$OUT_DIR:/dist:ro" \
       -v "$ROOT/scripts/install.sh:/dist/install.sh:ro" \
       "${ZIG_MOUNT[@]}" \
@@ -277,14 +261,15 @@ PY
             exit 1
           fi
         done
-        PRPL_INSTALL_PREFIX=/tmp/prpl-clean /dist/install.sh --archive /dist/${ARCHIVE_NAME}
-        /tmp/prpl-clean/bin/prpl --version | grep -qx \"prpl ${VERSION}\"
-        /tmp/prpl-clean/bin/prpl about | grep -q \"Radoslav Sandov\"
-        /tmp/prpl-clean/bin/prpl-jq -V | grep -q \"prpl-jq ${VERSION}\"
-        /tmp/prpl-clean/bin/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
-        tar -xzf /dist/${GREP_ARCHIVE} -C /tmp
-        /tmp/prpl-grep-v${VERSION}/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
-        cat > /tmp/hello.prpl <<'PRPL'
+        cd \"\$(mktemp -d)\"
+        PRPL_INSTALL_PREFIX=\"\$PWD/prpl-clean\" /dist/install.sh --archive /dist/${ARCHIVE_NAME}
+        ./prpl-clean/bin/prpl --version | grep -qx \"prpl ${VERSION}\"
+        ./prpl-clean/bin/prpl about | grep -q \"Radoslav Sandov\"
+        ./prpl-clean/bin/prpl-jq -V | grep -q \"prpl-jq ${VERSION}\"
+        ./prpl-clean/bin/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
+        tar -xzf /dist/${GREP_ARCHIVE} -C .
+        ./prpl-grep-v${VERSION}/prpl-grep -V | grep -q \"prpl-grep ${VERSION}\"
+        cat > ./hello.prpl <<'PRPL'
 let xs = [10, 20, 30]
 let mut s = 0
 for x in xs {
@@ -292,14 +277,14 @@ for x in xs {
 }
 print(\"clean_host_sum={s}\")
 PRPL
-        /tmp/prpl-clean/bin/prpl check /tmp/hello.prpl
-        OUT_VM=\"\$(/tmp/prpl-clean/bin/prpl run --vm /tmp/hello.prpl)\"
+        ./prpl-clean/bin/prpl check ./hello.prpl
+        OUT_VM=\"\$(./prpl-clean/bin/prpl run --vm ./hello.prpl)\"
         test \"\$OUT_VM\" = \"clean_host_sum=60\"
         if command -v zig >/dev/null 2>&1; then
-          OUT_NAT=\"\$(/tmp/prpl-clean/bin/prpl run /tmp/hello.prpl)\"
+          OUT_NAT=\"\$(./prpl-clean/bin/prpl run ./hello.prpl)\"
           test \"\$OUT_NAT\" = \"clean_host_sum=60\"
-          /tmp/prpl-clean/bin/prpl build /tmp/hello.prpl -o /tmp/hello_bin >/dev/null
-          OUT_BIN=\"\$(/tmp/hello_bin)\"
+          ./prpl-clean/bin/prpl build ./hello.prpl -o ./hello_bin >/dev/null
+          OUT_BIN=\"\$(./hello_bin)\"
           test \"\$OUT_BIN\" = \"clean_host_sum=60\"
           echo '    Clean-host Docker verified: VM + Native run + Native build + static prpl-grep (zero Rust/Python/Z3)'
         fi
@@ -310,9 +295,11 @@ PRPL
   fi
   echo "Verified reproducible v${VERSION} release bundle (4 archives, CycloneDX 1.5 SBOM, 4-subject SLSA v1.0, offline clean-host Docker)."
 else
-  echo "Packaged v${VERSION} release bundle in $OUT_DIR:"
+  echo "Packaged v${VERSION} release bundle for $DESTINATION:"
   ls -lh "$OUT_DIR"
 fi
 
-# Retain the independent build until all packaging checks pass.
-rm -rf "$B2_TARGET"
+finish_package_workspace "$DESTINATION"
+if [[ -n "$COMPILER_RECEIPT" ]]; then
+  printf '%s\n' "$BIN_SHA2" > "$COMPILER_RECEIPT"
+fi

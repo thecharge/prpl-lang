@@ -800,6 +800,9 @@ name = "hashbrown"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
+dependencies = [
+ "ahash",
+]
 
 [[package]]
 name = "hashbrown"
@@ -1052,6 +1055,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
+name = "percent-encoding"
+version = "2.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1109,20 +1118,27 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
+ "prpl-constants",
+ "prpl-diag",
  "prpl-pir",
+ "prpl-test-support",
 ]
 
 [[package]]
 name = "prpl-backend-c11"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-backend",
  "prpl-check",
+ "prpl-constants",
+ "prpl-diag",
  "prpl-pir",
  "prpl-pkg",
+ "prpl-stdlib",
  "prpl-syntax",
+ "prpl-test-support",
  "prpl-vm",
  "sha2",
  "tempfile",
@@ -1130,7 +1146,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend-cranelift"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -1142,17 +1158,20 @@ dependencies = [
  "prpl-diag",
  "prpl-pir",
  "prpl-pkg",
+ "prpl-stdlib",
  "prpl-syntax",
+ "prpl-test-support",
  "prpl-vm",
  "tempfile",
 ]
 
 [[package]]
 name = "prpl-backend-gpu"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-backend",
  "prpl-check",
+ "prpl-diag",
  "prpl-pir",
  "prpl-pkg",
  "prpl-syntax",
@@ -1163,12 +1182,13 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend-llvm"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "criterion",
  "prpl-backend",
  "prpl-backend-c11",
  "prpl-check",
+ "prpl-diag",
  "prpl-opt",
  "prpl-pir",
  "prpl-pkg",
@@ -1176,26 +1196,30 @@ dependencies = [
  "prpl-vm",
  "sha2",
  "tempfile",
+ "wasmparser",
 ]
 
 [[package]]
 name = "prpl-backend-smt"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
+ "prpl-backend",
  "prpl-check",
  "prpl-diag",
  "prpl-pir",
  "prpl-syntax",
+ "prpl-test-support",
  "serde",
  "z3",
 ]
 
 [[package]]
 name = "prpl-backend-wasm-lite"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-backend",
  "prpl-check",
+ "prpl-diag",
  "prpl-pir",
  "prpl-syntax",
  "prpl-vm",
@@ -1204,8 +1228,10 @@ dependencies = [
 
 [[package]]
 name = "prpl-check"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
+ "prpl-config",
+ "prpl-constants",
  "prpl-diag",
  "prpl-pkg",
  "prpl-stdlib",
@@ -1219,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-cli"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-backend",
  "prpl-backend-c11",
@@ -1250,20 +1276,21 @@ dependencies = [
 
 [[package]]
 name = "prpl-config"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-constants",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
 name = "prpl-constants"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 
 [[package]]
 name = "prpl-diag"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "insta",
  "rstest",
@@ -1273,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-expand"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-config",
  "prpl-diag",
@@ -1285,12 +1312,13 @@ dependencies = [
 
 [[package]]
 name = "prpl-interop"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "arrow-array",
  "arrow-schema",
  "parquet",
  "prpl-check",
+ "prpl-diag",
  "prpl-syntax",
  "prpl-vm",
  "pyo3",
@@ -1301,8 +1329,9 @@ dependencies = [
 
 [[package]]
 name = "prpl-lsp"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
+ "percent-encoding",
  "prpl-check",
  "prpl-constants",
  "prpl-diag",
@@ -1313,11 +1342,12 @@ dependencies = [
  "prpl-vm",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
 name = "prpl-opt"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-backend-c11",
  "prpl-check",
@@ -1330,10 +1360,13 @@ dependencies = [
 
 [[package]]
 name = "prpl-pir"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "insta",
  "prpl-check",
+ "prpl-constants",
+ "prpl-diag",
+ "prpl-expand",
  "prpl-stdlib",
  "prpl-syntax",
  "serde",
@@ -1342,10 +1375,11 @@ dependencies = [
 
 [[package]]
 name = "prpl-pkg"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
+ "prpl-config",
+ "prpl-constants",
  "prpl-diag",
- "prpl-spell",
  "prpl-stdlib",
  "prpl-syntax",
  "prpl-test-support",
@@ -1361,21 +1395,22 @@ dependencies = [
 
 [[package]]
 name = "prpl-spell"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-config",
- "prpl-constants",
  "prpl-diag",
  "prpl-syntax",
+ "prpl-test-support",
  "serde",
 ]
 
 [[package]]
 name = "prpl-stdlib"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "csv",
  "proptest",
+ "prpl-constants",
  "prpl-diag",
  "rstest",
  "serde",
@@ -1385,9 +1420,10 @@ dependencies = [
 
 [[package]]
 name = "prpl-syntax"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "proptest",
+ "prpl-constants",
  "prpl-diag",
  "rowan",
  "rstest",
@@ -1396,10 +1432,13 @@ dependencies = [
 
 [[package]]
 name = "prpl-test"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
+ "prpl-config",
+ "prpl-constants",
  "prpl-diag",
  "prpl-syntax",
+ "prpl-test-support",
  "prpl-vm",
  "serde",
  "serde_json",
@@ -1410,36 +1449,43 @@ dependencies = [
 
 [[package]]
 name = "prpl-test-support"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-constants",
  "tempfile",
+ "toml",
 ]
 
 [[package]]
 name = "prpl-vm"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "indexmap",
+ "libc",
  "prpl-check",
  "prpl-constants",
  "prpl-diag",
+ "prpl-expand",
  "prpl-stdlib",
  "prpl-syntax",
+ "prpl-test-support",
  "rstest",
+ "rustix",
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "toml",
 ]
 
 [[package]]
 name = "prpl-wasm-web"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "prpl-backend-wasm-lite",
  "prpl-check",
+ "prpl-constants",
  "prpl-diag",
  "prpl-expand",
  "prpl-lsp",
@@ -2137,6 +2183,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1a05d73b933a847d6cccdda8f838a22ff101ad9bf93e33684f39c1f5f0eece3d"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "wasmparser"
+version = "0.214.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5309c1090e3e84dad0d382f42064e9933fdaedb87e468cc239f0eabea73ddcb6"
+dependencies = [
+ "ahash",
+ "bitflags",
+ "hashbrown 0.14.5",
+ "indexmap",
+ "semver",
 ]
 
 [[package]]

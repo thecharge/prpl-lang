@@ -19,6 +19,7 @@ IMAGE = "ubuntu:24.04"
 POD = [
     "podman",
     "run",
+    "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"),
     "--pull=never",
     "--read-only",
     "--cap-drop=ALL",
@@ -99,6 +100,22 @@ def sample(proc, group):
     ]
 
 
+def collect_samples(args, proc, group, seconds):
+    samples = []
+    with sp.Popen(args, stdout=sp.PIPE, text=True) as load:
+        start = time.monotonic()
+        while load.poll() is None:
+            if time.monotonic() - start > seconds + 20:
+                load.kill()
+                raise TimeoutError("load timeout")
+            samples.append(sample(proc, group))
+            time.sleep(0.05)
+        if load.returncode:
+            raise RuntimeError("wire oracle or load client failed")
+        row = json.load(load.stdout)
+    return row, samples
+
+
 def trial(name, depth, seconds, limited=False):
     limits = ["--memory=999424", "--memory-swap=999424"] if limited else []
     server = command(
@@ -134,6 +151,7 @@ def trial(name, depth, seconds, limited=False):
         args = [
             *POD,
             "--rm",
+            "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"),
             "--name",
             client,
             "--network=container:" + server,
@@ -147,18 +165,7 @@ def trial(name, depth, seconds, limited=False):
             str(depth),
             str(seconds),
         ]
-        samples = []
-        with sp.Popen(args, stdout=sp.PIPE, text=True) as load:
-            start = time.monotonic()
-            while load.poll() is None:
-                if time.monotonic() - start > seconds + 20:
-                    load.kill()
-                    raise TimeoutError("load timeout")
-                samples.append(sample(proc, group))
-                time.sleep(0.05)
-            if load.returncode:
-                raise RuntimeError("wire oracle or load client failed")
-            row = json.load(load.stdout)
+        row, samples = collect_samples(args, proc, group, seconds)
         ticks = [
             sum(map(int, stat.read_text().split()[13:15]))
             for stat in (proc / "task").glob("*/stat")
@@ -195,24 +202,43 @@ def trial(name, depth, seconds, limited=False):
         )
         return row
     finally:
+        remove_trial_containers(client, server)
+
+
+def remove_trial_containers(client, server):
+    """Release the client's network namespace reference before removing its server."""
+    for owned in (client, server):
         sp.run(
-            ["podman", "rm", "-f", "--time=0", "--ignore", client, server],
+            ["podman", "rm", "-f", "--time=0", "--ignore", owned],
             check=True,
             stdout=sp.DEVNULL,
         )
+
+
+def validate_timeline(times, curve, elapsed_ns):
+    if (
+        len(times) != len(curve)
+        or not times
+        or times[-1] != elapsed_ns
+        or any(t <= s for s, t in zip([0] + times, times))
+    ):
+        raise ValueError("invalid timeline")
+
+
+def validate_workers(row):
+    if row["engine"] == "prpl-ping" and (
+        row["peak_threads"] != 2
+        or len(row["worker_ticks"]) != 2
+        or min(row["worker_ticks"]) <= 0
+    ):
+        raise ValueError("expected two active server workers")
 
 
 def validate(row):
     n = row["verified"]
     curve = row["cumulative"]
     times = row["times_ns"]
-    if (
-        len(times) != len(curve)
-        or not times
-        or times[-1] != row["elapsed_ns"]
-        or any(t <= s for s, t in zip([0] + times, times))
-    ):
-        raise ValueError("invalid timeline")
+    validate_timeline(times, curve, row["elapsed_ns"])
     if (
         row["request"] != REQUEST
         or row["response"] != RESPONSE
@@ -228,34 +254,10 @@ def validate(row):
         or min(row["cgroup_bytes"], row["rss_kib"]) <= 0
     ):
         raise ValueError("invalid wire, time, count or memory evidence")
-    if row["engine"] == "prpl-ping" and (
-        row["peak_threads"] != 2
-        or len(row["worker_ticks"]) != 2
-        or min(row["worker_ticks"]) <= 0
-    ):
-        raise ValueError("expected two active server workers")
+    validate_workers(row)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler-source", type=Path, default=ROOT)
-    parser.add_argument("--prpl", type=Path, required=True)
-    parser.add_argument("--smoke", action="store_true")
-    args = parser.parse_args()
-    prpl = args.prpl.resolve()
-    source = args.compiler_source.resolve()
-    build(prpl)
-    runs = []
-    for depth in (1, 32):
-        for i in range(1 if args.smoke else 10):
-            order = ["prpl-ping", "reference"]
-            for engine in order[:: (-1 if i % 2 else 1)]:
-                runs.append(
-                    dict(trial(engine, depth, 1 if args.smoke else 3), pair=i + 1)
-                )
-    soak = trial("prpl-ping", 32, 3 if args.smoke else 30, limited=True)
-    if args.smoke:
-        return
+def summarize(runs):
     summary = {}
     for depth in (1, 32):
         for engine in ("prpl-ping", "reference"):
@@ -272,6 +274,10 @@ def main():
                 "peak_rss_kib": max(r["rss_kib"] for r in rows),
                 "peak_cgroup_bytes": max(r["cgroup_bytes"] for r in rows),
             }
+    return summary
+
+
+def source_identity(prpl, source):
     files = [
         HERE / "load.go",
         HERE / "reference.go",
@@ -286,6 +292,19 @@ def main():
         ROOT / "crates/prpl-vm/src/builtins_rt/std_calls.rs",
         ROOT / "Cargo.lock",
     ]
+    return {
+        "compiler": sha(prpl),
+        "checker_sha256": checker_hash(source),
+        "sources": {str(p.relative_to(ROOT)): sha(p) for p in files},
+    }
+
+
+def require_same_inputs(before, after):
+    if before != after:
+        raise ValueError("HTTP benchmark inputs changed during measurement")
+
+
+def metadata(prpl, source, identity):
     meta = {
         "base": command("git", "rev-parse", "HEAD"),
         "kernel": platform.release(),
@@ -299,8 +318,8 @@ def main():
             ("prpl" if p == prpl else p.name): sha(p)
             for p in (prpl, OUT / "prpl-ping", OUT / "reference", OUT / "load")
         },
-        "checker_sha256": checker_hash(source),
-        "sources": {str(p.relative_to(ROOT)): sha(p) for p in files},
+        "checker_sha256": identity["checker_sha256"],
+        "sources": identity["sources"],
         "command": shlex.join(
             [
                 "python3",
@@ -324,6 +343,35 @@ def main():
         for r in json.loads(meta["cpu"])["lscpu"]
         if r["field"] == "Model name:"
     )
+    return meta
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler-source", type=Path, default=ROOT)
+    parser.add_argument("--prpl", type=Path, required=True)
+    parser.add_argument("--smoke", action="store_true")
+    args = parser.parse_args()
+    prpl = args.prpl.resolve()
+    source = args.compiler_source.resolve()
+    identity = source_identity(prpl, source)
+    build(prpl)
+    meta = metadata(prpl, source, identity)
+    require_same_inputs(identity, source_identity(prpl, source))
+    runs = []
+    for depth in (1, 32):
+        for i in range(1 if args.smoke else 10):
+            order = ["prpl-ping", "reference"]
+            for engine in order[:: (-1 if i % 2 else 1)]:
+                runs.append(
+                    dict(trial(engine, depth, 1 if args.smoke else 3), pair=i + 1)
+                )
+    soak = trial("prpl-ping", 32, 3 if args.smoke else 30, limited=True)
+    require_same_inputs(identity, source_identity(prpl, source))
+    require_same_inputs(meta, metadata(prpl, source, identity))
+    if args.smoke:
+        return
+    summary = summarize(runs)
     report = {"metadata": meta, "runs": runs, "summary": summary, "soak": soak}
     (OUT / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     sp.run(

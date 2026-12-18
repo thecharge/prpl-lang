@@ -1,0 +1,15 @@
+### `{name}`
+
+{lesson}
+
+Signature `{signature}`
+
+```prpl
+{source}
+```
+
+The command prints the following result.
+
+```text
+{output}
+```

@@ -1,5 +1,5 @@
 export default {
-  mutate: ["wasm-bridge.js"],
+  mutate: ["wasm-bridge.js", "messages.js"],
   testRunner: "command",
   commandRunner: {
     command: "node --test test_web.mjs",

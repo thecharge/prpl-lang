@@ -8,4 +8,8 @@
 //! - Real bounded POSIX `pthread` worker pool (`-j N`) with deterministic ordered output flush.
 
 /// C11 runtime implementation for streaming grep execution and parallel file search (part 4D).
-pub const PRPL_VAL_RUNTIME_PART4D: &str = include_str!("../../c_src/std_grep_exec.c");
+pub const PRPL_VAL_RUNTIME_PART4D: &str = concat!(
+    include_str!("../../c_src/std_grep_output.c"),
+    include_str!("../../c_src/std_grep_scan.c"),
+    include_str!("../../c_src/std_grep_exec.c"),
+);

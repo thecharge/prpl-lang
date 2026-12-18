@@ -4,8 +4,8 @@
 
 use prpl_backend_wasm_lite::emit_wasm_and_wat;
 use prpl_check::{
-    ClusterConfig, ast_metadata_to_json, check_compliance_and_security_at_level, check_level_gates,
-    check_memory_boundaries, check_program, check_soundness_passes,
+    ClusterConfig, ast_metadata_to_json, check_compliance_with_policy, check_level_gates,
+    check_memory_boundaries, check_program, check_program_with_soundness,
 };
 use prpl_diag::{Diagnostic, Severity, apply_patches};
 use prpl_expand::shake_program;
@@ -20,6 +20,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use wasm_bindgen::prelude::*;
+
+mod inputs;
+mod project;
+use project::parse_project;
+#[cfg(test)]
+mod tests;
 
 /// Stateful browser Language Server wrapping the real Rust [`LspServer`].
 #[wasm_bindgen]
@@ -82,52 +88,30 @@ pub fn prpl_run_vm_with_flags(
     flags: u8,
 ) -> String {
     let virtual_files = parse_string_map(files_json);
-    let source = merge_virtual_package_source(source, file_name, &virtual_files);
-    let parsed = parse(&source, file_name);
+    let parsed = parse_project(source, file_name, &virtual_files);
     if !parsed.diags.is_empty() {
-        return json!({
-            "exit_code": 3,
-            "stdout": "",
-            "stderr": render_diags(&parsed.diags),
-            "diagnostics": parsed.diags,
-            "written_files": {},
-            "steps": 0,
-            "bytes": 0,
-            "peak_bytes": 0,
-        })
-        .to_string();
+        return rejected_run(&parsed.diags);
     }
     let diags = run_static_checks(&parsed.program, file_name, level);
-    let has_errors = diags.iter().any(|d| d.severity == Severity::Error);
-    if has_errors {
-        return json!({
-            "exit_code": 3,
-            "stdout": "",
-            "stderr": render_diags(&diags),
-            "diagnostics": diags,
-            "written_files": {},
-            "steps": 0,
-            "bytes": 0,
-            "peak_bytes": 0,
-        })
-        .to_string();
+    if diags.iter().any(|d| d.severity == Severity::Error) {
+        return rejected_run(&diags);
     }
 
-    let cli_args = parse_string_vec(cli_args_json);
+    let inputs = inputs::Invocation::parse(cli_args_json);
     let mut failed_stages = BTreeSet::new();
     if !fail_stage.trim().is_empty() {
         failed_stages.insert(fail_stage.trim().to_owned());
     }
     let cfg = VmConfig {
-        source_file: Some(PathBuf::from(file_name)),
-        virtual_files,
-        cli_args,
+        cli_args: inputs.args,
+        stdin_lines: Some(inputs.stdin),
+        env_vars: inputs.environment,
         failed_stages,
         trace_sched: flags & 1 != 0,
-        otel_mode: "stream".to_owned(),
-        ..VmConfig::default()
+        otel_mode: prpl_constants::OTEL_CAPTURE.to_owned(),
+        ..inputs::session(file_name, virtual_files)
     };
-    let program = if flags & 2 != 0 {
+    let program = if inputs::tree_shaking(flags) {
         shake_program(&parsed.program, false).program
     } else {
         parsed.program
@@ -191,8 +175,7 @@ pub fn prpl_compile_wasm_lite(
     optimize: bool,
 ) -> String {
     let virtual_files = parse_string_map(files_json);
-    let effective = merge_virtual_package_source(source, file_name, &virtual_files);
-    let parsed = parse(&effective, file_name);
+    let parsed = parse_project(source, file_name, &virtual_files);
     if !parsed.diags.is_empty() {
         return json!({
             "ok": false,
@@ -247,8 +230,7 @@ pub fn prpl_compile_wasm_lite(
 #[wasm_bindgen]
 pub fn prpl_check(source: &str, file_name: &str, level: u8, files_json: &str) -> String {
     let virtual_files = parse_string_map(files_json);
-    let effective = merge_virtual_package_source(source, file_name, &virtual_files);
-    let parsed = parse(&effective, file_name);
+    let parsed = parse_project(source, file_name, &virtual_files);
     if !parsed.diags.is_empty() {
         return json!({
             "exit_code": 3,
@@ -276,8 +258,7 @@ pub fn prpl_check(source: &str, file_name: &str, level: u8, files_json: &str) ->
 #[wasm_bindgen]
 pub fn prpl_fix(source: &str, file_name: &str, level: u8, files_json: &str) -> String {
     let virtual_files = parse_string_map(files_json);
-    let effective = merge_virtual_package_source(source, file_name, &virtual_files);
-    let parsed = parse(&effective, file_name);
+    let parsed = parse_project(source, file_name, &virtual_files);
     if !parsed.diags.is_empty() {
         return json!({
             "patched": source,
@@ -312,7 +293,14 @@ pub fn prpl_fmt(source: &str) -> String {
 /// Emit `prpl ast --json` structured metadata.
 #[wasm_bindgen]
 pub fn prpl_ast(source: &str, file_name: &str, level: u8) -> String {
-    let parsed = parse(source, file_name);
+    prpl_project_ast(source, file_name, level, "{}")
+}
+
+/// Inspect the active buffer and its package without shifting binding ranges.
+#[wasm_bindgen]
+pub fn prpl_project_ast(source: &str, file_name: &str, level: u8, files_json: &str) -> String {
+    let (mut parsed, bindings) = prpl_syntax::parser::parse_with_bindings(source, file_name);
+    project::include_siblings(&mut parsed, file_name, files_json);
     if !parsed.diags.is_empty() {
         return json!({
             "exit_code": 3,
@@ -321,12 +309,13 @@ pub fn prpl_ast(source: &str, file_name: &str, level: u8) -> String {
         })
         .to_string();
     }
-    let (meta, _) = check_compliance_and_security_at_level(
+    let (mut meta, _) = check_compliance_with_policy(
         &parsed.program,
-        &ComplianceConfig::default(),
+        &ComplianceConfig::for_level(level),
         level,
         file_name,
     );
+    meta.bindings = bindings;
     let pretty = ast_metadata_to_json(&meta);
     json!({
         "exit_code": 0,
@@ -348,58 +337,24 @@ pub fn prpl_sec(source: &str, file_name: &str) -> String {
         })
         .to_string();
     }
-    let (_, mut findings) = check_compliance_and_security_at_level(
-        &parsed.program,
-        &ComplianceConfig::default(),
-        2,
-        file_name,
-    );
-    findings.retain(|d| matches!(d.code.as_str(), "E016" | "W016"));
+    let (_, mut findings) =
+        check_compliance_with_policy(&parsed.program, &ComplianceConfig::default(), 2, file_name);
+    findings.retain(|d| d.code == prpl_diag::code::E016);
     for (idx, line_txt) in source.lines().enumerate() {
         let trimmed = line_txt.trim();
         if trimmed.starts_with("//") {
             continue;
         }
         let ln = idx + 1;
-        let has_pem_key = line_txt.contains("-----BEGIN ") && line_txt.contains("PRIVATE KEY-----");
-        if has_pem_key
-            || [
-                "AKIA",
-                "ASIA",
-                "sk_live_",
-                "sk_test_",
-                "ghp_",
-                "gho_",
-                "github_pat_",
-                "glpat-",
-                "xoxb-",
-                "AIza",
-            ]
-            .iter()
-            .any(|p| line_txt.contains(p))
-        {
-            findings.push(Diagnostic::error(
-                "E035",
-                file_name,
-                ln,
-                "a secret is in the code",
-                "Keys in code leak through version control.",
-                "Move it to an environment variable.",
-            ));
+        if prpl_check::compliance::source_has_secret(line_txt) {
+            findings.push(prpl_diag::security::source_secret(file_name, ln));
         }
         let lower = line_txt.to_ascii_lowercase();
         if lower
             .split(|c: char| !c.is_ascii_alphanumeric())
             .any(|tok| matches!(tok, "md5" | "sha1" | "des" | "rc4" | "ecb"))
         {
-            findings.push(Diagnostic::error(
-                "E036",
-                file_name,
-                ln,
-                "weak crypto is used",
-                "MD5, SHA-1, DES, RC4, and ECB are broken.",
-                "Use SHA-256 or AES-GCM.",
-            ));
+            findings.push(prpl_diag::security::weak_cryptography(file_name, ln));
         }
     }
     let mut output = render_diags(&findings);
@@ -416,7 +371,14 @@ pub fn prpl_sec(source: &str, file_name: &str) -> String {
 /// Run `prpl shake` dead-code reachability analysis.
 #[wasm_bindgen]
 pub fn prpl_shake(source: &str, file_name: &str) -> String {
-    let parsed = parse(source, file_name);
+    prpl_project_shake(source, file_name, "{}")
+}
+
+/// Trace reachability across declarations in the current package.
+#[wasm_bindgen]
+pub fn prpl_project_shake(source: &str, file_name: &str, files_json: &str) -> String {
+    let mut parsed = parse(source, file_name);
+    project::include_siblings(&mut parsed, file_name, files_json);
     if !parsed.diags.is_empty() {
         return json!({
             "exit_code": 3,
@@ -467,14 +429,7 @@ pub fn prpl_profile(source: &str, file_name: &str, files_json: &str) -> String {
         .to_string();
     }
     let virtual_files = parse_string_map(files_json);
-    let out = run_program(
-        &parsed.program,
-        &VmConfig {
-            source_file: Some(PathBuf::from(file_name)),
-            virtual_files,
-            ..VmConfig::default()
-        },
-    );
+    let out = run_program(&parsed.program, &inputs::session(file_name, virtual_files));
     let tree_peak = out.peak_bytes.max(out.probe.bytes);
     let slab_peak = if tree_peak == 0 {
         0
@@ -510,26 +465,10 @@ pub fn prpl_profile(source: &str, file_name: &str, files_json: &str) -> String {
 
 fn format_test_report(rep: &prpl_test::TestSuiteReport, show_coverage: bool) -> String {
     let mut out = String::new();
-    for c in &rep.cases {
-        let runs_tag = if c.runs > 1 {
-            format!(" ({} runs)", c.runs)
-        } else {
-            String::new()
-        };
-        let tier_tag = match c.tier {
-            TestTier::Unit => "",
-            TestTier::Integration => " [integration]",
-            TestTier::E2e => " [e2e]",
-        };
-        if c.passed {
-            let _ = writeln!(out, "PASS {}{runs_tag}{tier_tag}", c.name);
-        } else {
-            let _ = writeln!(
-                out,
-                "FAIL {}{tier_tag}\n     {}",
-                c.name,
-                c.error.as_deref().unwrap_or("")
-            );
+    for case in &rep.cases {
+        let _ = writeln!(out, "{}", case.status_line());
+        if !case.stdout.is_empty() {
+            let _ = writeln!(out, "{}", case.stdout.trim_end_matches('\n'));
         }
     }
     let _ = writeln!(
@@ -675,12 +614,16 @@ pub fn prpl_mutate(source: &str, file_name: &str, files_json: &str) -> String {
 #[wasm_bindgen]
 pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
     let virtual_files = parse_string_map(files_json);
-    let effective = merge_virtual_package_source(source, file_name, &virtual_files);
-    let parsed = parse(&effective, file_name);
-    if !parsed.diags.is_empty() {
+    let parsed = parse_project(source, file_name, &virtual_files);
+    let issues = if parsed.diags.is_empty() {
+        check_program_with_soundness(&parsed.program, file_name).diags
+    } else {
+        parsed.diags
+    };
+    if issues.iter().any(|d| d.severity == Severity::Error) {
         return json!({
             "exit_code": 3,
-            "output": render_diags(&parsed.diags),
+            "output": render_diags(&issues),
             "proved": 0,
             "failed": 0,
         })
@@ -713,37 +656,27 @@ pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
             items.push(prpl_syntax::ast::Item::Stmt(s.clone()));
         }
         let prog = prpl_syntax::ast::Program { items };
-        let mut ok = true;
-        let mut err_msg = String::new();
-        for trial in 1u64..=32 {
-            let res = run_program(
-                &prog,
-                &VmConfig {
-                    source_file: Some(PathBuf::from(file_name)),
-                    virtual_files: virtual_files.clone(),
-                    seed: trial.wrapping_mul(0x9E37_79B9_7F4A_7C15),
-                    ..VmConfig::default()
-                },
-            );
-            if res.exit_code != 0 {
-                ok = false;
-                err_msg = res.fault.map_or_else(
-                    || res.exit_message.unwrap_or_else(|| res.stderr.clone()),
-                    |f| format!("{}: {}", f.code, f.message),
-                );
-                break;
-            }
+        let result = bounded_trials(&prog, file_name, &virtual_files);
+        if let Err(message) = result {
+            failed += 1;
+            let _ = writeln!(out, "FAILED {}\n  Counterexample: {message}", p.name);
+            continue;
         }
-        if ok {
+        let accepted = result.unwrap_or_default();
+        if accepted < 32 {
+            failed += 1;
+            let _ = writeln!(
+                out,
+                "{}",
+                prpl_diag::expressions::inconclusive_trial(&p.name, accepted, 32)
+            );
+        } else {
             proved += 1;
             let _ = writeln!(
                 out,
                 "PROVED {} (32 bounded browser trials; run `prpl prove` locally for full Z3 SMT)",
                 p.name
             );
-        } else {
-            failed += 1;
-            let _ = writeln!(out, "FAILED {}\n  Counterexample: {err_msg}", p.name);
         }
     }
     let _ = writeln!(out, "{proved} proved, {failed} not proved");
@@ -756,13 +689,48 @@ pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
     .to_string()
 }
 
+fn rejected_run(diags: &[Diagnostic]) -> String {
+    json!({
+        "exit_code": 3, "stdout": "", "stderr": render_diags(diags), "diagnostics": diags,
+        "written_files": {}, "steps": 0, "bytes": 0, "peak_bytes": 0,
+    })
+    .to_string()
+}
+
+fn bounded_trials(
+    prog: &prpl_syntax::ast::Program,
+    file_name: &str,
+    virtual_files: &BTreeMap<String, String>,
+) -> Result<usize, String> {
+    let mut accepted = 0;
+    for trial in 1u64..=256 {
+        let res = run_program(
+            prog,
+            &inputs::proof_session(file_name, virtual_files, trial),
+        );
+        if res.excluded {
+            continue;
+        }
+        accepted += 1;
+        if res.exit_code != 0 {
+            let message = res.fault.map_or_else(
+                || res.exit_message.unwrap_or_else(|| res.stderr.clone()),
+                |f| format!("{}: {}", f.code, f.message),
+            );
+            return Err(message);
+        }
+        if accepted == 32 {
+            break;
+        }
+    }
+    Ok(accepted)
+}
+
 fn run_static_checks(prog: &prpl_syntax::ast::Program, file: &str, level: u8) -> Vec<Diagnostic> {
-    let mut diags = Vec::new();
-    diags.extend(check_program(prog, file).diags);
-    diags.extend(check_soundness_passes(prog, file));
+    let mut diags = check_program_with_soundness(prog, file).diags;
     diags.extend(check_level_gates(prog, level, file));
     let (_, sec_diags) =
-        check_compliance_and_security_at_level(prog, &ComplianceConfig::default(), level, file);
+        check_compliance_with_policy(prog, &ComplianceConfig::for_level(level), level, file);
     diags.extend(sec_diags);
     let mem_res = check_memory_boundaries(prog, &ClusterConfig::default(), &BTreeMap::new(), file);
     diags.extend(mem_res.diags);
@@ -779,35 +747,4 @@ fn render_diags(diags: &[Diagnostic]) -> String {
 
 fn parse_string_map(raw: &str) -> BTreeMap<String, String> {
     serde_json::from_str(raw).unwrap_or_default()
-}
-
-fn parse_string_vec(raw: &str) -> Vec<String> {
-    serde_json::from_str(raw).unwrap_or_default()
-}
-
-fn merge_virtual_package_source(
-    source: &str,
-    file_name: &str,
-    virtual_files: &BTreeMap<String, String>,
-) -> String {
-    if !virtual_files.contains_key("pkg.toml") {
-        return source.to_owned();
-    }
-    let mut combined = String::new();
-    for (name, content) in virtual_files {
-        if std::path::Path::new(name)
-            .extension()
-            .and_then(|e| e.to_str())
-            == Some("prpl")
-            && !name.contains('/')
-            && !name.ends_with("_test.prpl")
-            && name.as_str() != "main.prpl"
-            && name.as_str() != file_name
-        {
-            combined.push_str(content);
-            combined.push('\n');
-        }
-    }
-    combined.push_str(source);
-    combined
 }

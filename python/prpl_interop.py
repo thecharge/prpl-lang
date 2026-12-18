@@ -7,6 +7,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+if __package__:
+    from . import prpl_interop_messages as messages
+else:
+    import prpl_interop_messages as messages
+
 
 def run_prpl(source: str, prpl_bin: str = "prpl") -> str:
     """Run PRPL source via the native/VM toolchain and return deterministic stdout."""
@@ -20,8 +25,28 @@ def run_prpl(source: str, prpl_bin: str = "prpl") -> str:
             check=False,
         )
         if proc.returncode != 0:
-            raise RuntimeError(f"prpl failed ({proc.returncode}): {proc.stderr or proc.stdout}")
+            raise RuntimeError(messages.EXECUTION_FAILED.format(proc.returncode, proc.stderr or proc.stdout))
         return proc.stdout
+
+
+def _validate_column(name: str, spec: dict[str, object], values: list[object]) -> None:
+    kind = spec["type"]
+    if kind not in ("int", "text"):
+        return
+    lo, hi = spec.get("min"), spec.get("max")
+    for row, value in enumerate(values):
+        if kind == "text":
+            if not isinstance(value, str):
+                raise TypeError(messages.EXPECTED_TYPE.format(row, name, "str"))
+            magnitude = len(value)
+        else:
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise TypeError(messages.EXPECTED_TYPE.format(row, name, "int"))
+            magnitude = value
+        if (lo is not None and magnitude < lo) or (hi is not None and magnitude > hi):
+            if kind == "text":
+                raise ValueError(messages.TEXT_LENGTH.format(row, name, magnitude))
+            raise ValueError(messages.INTEGER_RANGE.format(row, name, value, lo, hi))
 
 
 def validate_columnar_records(schema: dict[str, dict[str, object]], columns: dict[str, list[object]]) -> int:
@@ -31,24 +56,11 @@ def validate_columnar_records(schema: dict[str, dict[str, object]], columns: dic
         if name not in columns:
             if "default" in spec:
                 continue
-            raise ValueError(f"missing required column '{name}'")
+            raise ValueError(messages.MISSING_COLUMN.format(name))
         vals = columns[name]
         if len(vals) != row_count:
-            raise ValueError(f"column '{name}' length mismatch")
-        kind = spec["type"]
-        for i, v in enumerate(vals):
-            if kind == "int":
-                if not isinstance(v, int):
-                    raise TypeError(f"row {i} {name}: expected int")
-                lo, hi = spec.get("min"), spec.get("max")
-                if (lo is not None and v < lo) or (hi is not None and v > hi):
-                    raise ValueError(f"row {i} {name}={v} out of bounds [{lo}, {hi}]")
-            elif kind == "text":
-                if not isinstance(v, str):
-                    raise TypeError(f"row {i} {name}: expected str")
-                lo, hi = spec.get("min"), spec.get("max")
-                if (lo is not None and len(v) < lo) or (hi is not None and len(v) > hi):
-                    raise ValueError(f"row {i} {name} length {len(v)} out of bounds")
+            raise ValueError(messages.COLUMN_LENGTH.format(name))
+        _validate_column(name, spec, vals)
     return row_count
 
 

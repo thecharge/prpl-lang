@@ -1,0 +1,703 @@
+use "std/board"
+use "std/queue"
+use "std/mem"
+use "std/bits"
+
+fn product(a: float[], b: float[]): float {
+    let mut total = 0.0
+    for i in 0..a.len {
+        total += a[i] * b[i]
+    }
+    return total
+}
+
+/// Higher scores win for similarity. Smaller distances win for Euclid and Manhattan.
+export fn score(a: float[], b: float[], metric: text): float {
+    assert(a.len == b.len && a.len > 0, "unequal or empty vectors")
+    if metric == "Dot" { return product(a, b) }
+    if metric == "Cosine" {
+        let left = product(a, a)
+        let right = product(b, b)
+        if left == 0.0 || right == 0.0 { return 0.0 }
+        return product(a, b) / sqrt(left * right)
+    }
+    let mut squared = 0.0
+    let mut total = 0.0
+    for i in 0..a.len {
+        let delta = a[i] - b[i]
+        squared += delta * delta
+        total += abs(delta)
+    }
+    if metric == "Manhattan" { return total }
+    assert(metric == "Euclid", "unknown distance")
+    return sqrt(squared)
+}
+
+export fn score_cosine_norm(a: float[], b: float[], b_sq: float): float {
+    let left = product(a, a)
+    if left == 0.0 || b_sq == 0.0 { return 0.0 }
+    return product(a, b) / sqrt(left * b_sq)
+}
+
+export fn vector_norm_sq(a: float[]): float {
+    return product(a, a)
+}
+
+export fn clamp(value: int): int {
+    if value < -127 { return -127 }
+    if value > 127 { return 127 }
+    return value
+}
+
+export fn quantize_sq8(values: float[], low: float, high: float): int[] {
+    assert(high > low, "empty quantization range")
+    let scale = 254.0 / (high - low)
+    let result = for value in values {
+        let mut code = -127
+        if value >= high {
+            code = 127
+        } else if value > low {
+            code = clamp(int((value - low) * scale + 0.5) - 127)
+        }
+        yield code
+    }
+    return result
+}
+
+prove "clamp bounds every signed integer" {
+    let x: int = any()
+    let y = clamp(x)
+    assert(y >= -127 && y <= 127, "signed byte range")
+}
+
+fn precedes(left: float, right: float, row: int, other: int, nearest: bool): bool {
+    if left == right { return row < other }
+    return (left > right) != nearest
+}
+
+/// Rank row indices. Keep the smaller index when scores tie.
+export fn rank(scores: float[], rows: int[], limit: int, nearest: bool): int[] {
+    let mut order: int[] = []
+    if limit <= 0 { return order }
+    for row in rows {
+        if order.len == limit {
+            let last = order[limit - 1]
+            if !precedes(scores[row], scores[last], row, last, nearest) { skip }
+        }
+        let mut next: int[] = []
+        let mut placed = false
+        for other in order {
+            if !placed && precedes(scores[row], scores[other], row, other, nearest) {
+                next = next.push(row)
+                placed = true
+            }
+            if next.len < limit { next = next.push(other) }
+        }
+        if !placed && next.len < limit { next = next.push(row) }
+        order = next
+    }
+    return order
+}
+
+test "signed codes saturate and preserve the midpoint" {
+    let codes = quantize_sq8([-2.0, 0.0, 2.0], -1.0, 1.0)
+    assert(codes[0] == -127 && codes[1] == 0 && codes[2] == 127)
+    assert(dot_i8(codes, codes) == 32258)
+}
+
+test "ties use row order even when traversal differs" {
+    let order = rank([0.5, 0.5, 0.2], [1, 2, 0], 2, false)
+    assert(order.len == 2 && order[0] == 0 && order[1] == 1)
+    assert(rank([0.5, 0.5, 0.2], [1, 2, 0], 1, true)[0] == 2)
+}
+
+type Candidate = { row: int, gain: float }
+
+fn position(sorted: Candidate[], item: Candidate): int {
+    let mut low = 0
+    let mut high = sorted.len
+    for step in 0..sorted.len {
+        if low >= high { stop }
+        let mid = low + div(high - low, 2)
+        let gain = sorted[mid].gain
+        if item.gain > gain || (item.gain == gain && item.row < sorted[mid].row) {
+            high = mid
+        } else {
+            low = mid + 1
+        }
+    }
+    return low
+}
+
+fn insert_at(sorted: Candidate[], item: Candidate, width: int, low: int): Candidate[] {
+    if low >= width { return sorted }
+    let mut end = sorted.len
+    if end >= width { end = width - 1 }
+    let merged = [...sorted[0..low], item, ...sorted[low..end]]
+    return merged
+}
+
+// Precompute 1 / (2^30 * sqrt(norm2)) once per query so inner-loop Cosine scoring
+// uses a single multiply with zero sqrt() or division.
+export fn squared_norm(code: int[], metric: text): float {
+    if metric != "Cosine" { return 0.0 }
+    let total = norm2_i8(code)
+    if total == 0 { return 0.0 }
+    return 1.0 / (1073741824.0 * sqrt(float(total)))
+}
+
+// Reserve adjacent slots for each code, norm, base adjacency list, and spanning-tree links.
+export fn code_slot(row: int): int { return row * 4 }
+
+export fn tree_slot(row: int): int { return code_slot(row) + 3 }
+
+export fn edge_slot(level: int, row: int): int {
+    if level == 0 { return code_slot(row) + 2 }
+    return 0 - (row * 13 + level)
+}
+
+fn estimate(graph: Board<int[]>, row: int, query: int[], metric: text, norm: float): Candidate {
+    return { row: row, gain: estimate_gain(graph, row, query, metric, norm) }
+}
+
+export fn estimate_gain(graph: Board<int[]>, row: int, query: int[], metric: text, norm: float): float {
+    let code = board.get(graph, code_slot(row)) or exit "missing code"
+    let mut gain = 0.0
+    if metric == "Dot" || metric == "Cosine" {
+        gain = float(dot_i8(code, query))
+        if metric == "Cosine" && gain != 0.0 {
+            let scale = board.get(graph, code_slot(row) + 1) or exit "missing squared norm"
+            gain = gain * float(scale[0]) * norm
+        }
+    } else {
+        assert(code.len == query.len, "unequal dimensions")
+        for i in 0..code.len {
+            let delta = float(code[i] - query[i])
+            if metric == "Euclid" { gain -= delta * delta } else { gain -= abs(delta) }
+        }
+    }
+    return gain
+}
+
+fn next_unseen(best: Candidate[], seen: Board<bool>, cursor: int): int {
+    for scan in cursor..best.len {
+        let expanded = board.get(seen, text(best[scan].row)) or false
+        if !expanded { return scan }
+    }
+    return best.len
+}
+
+// Rank one neighborhood first. Merge once so each graph step copies the beam at most once.
+fn merge_candidates(best: Candidate[], incoming: Candidate[], width: int): Candidate[] {
+    if incoming.len == 0 { return best }
+    if incoming.len == 1 { return insert_at(best, incoming[0], width, position(best, incoming[0])) }
+    let mut left = 0
+    let mut right = 0
+    let mut merged: Candidate[] = []
+    for step in 0..width {
+        if left == best.len && right == incoming.len { stop }
+        if right == incoming.len || (left < best.len && before(best[left], incoming[right])) {
+            merged = merged.push(best[left])
+            left += 1
+        } else {
+            merged = merged.push(incoming[right])
+            right += 1
+        }
+    }
+    return merged
+}
+
+fn before(a: Candidate, b: Candidate): bool {
+    return a.gain > b.gain || (a.gain == b.gain && a.row < b.row)
+}
+
+fn select_neighbor(best: Candidate[], incoming: Candidate[], candidate: Candidate, width: int): Candidate[] {
+    if best.len == width && !before(candidate, best[width - 1]) { return incoming }
+    return insert_at(incoming, candidate, width, position(incoming, candidate))
+}
+
+fn layer(graph: Board<int[]>, query: int[], metric: text, level: int, entry: int, width: int, trace: Ring<int>): Candidate[] {
+    return walk_layer(graph, query, metric, { level: level, width: width, capture: true }, entry, trace)
+}
+
+type LayerPlan = { level: int, width: int, capture: bool }
+
+fn descend(graph: Board<int[]>, query: int[], metric: text, plan: LayerPlan, start: int, norm: float, trace: Ring<int>): int {
+    let { capture, level } = plan
+    let mut current = start
+    let mut best = estimate_gain(graph, current, query, metric, norm)
+    if capture { queue.push(trace, current) }
+    let mut ids = initial_ids(256, current)
+    let mut values = initial_scores(256, best)
+    let count = board.get(graph, "size") or exit "missing graph size"
+    for step in 0..count[0] {
+        let edges = board.get(graph, edge_slot(level, current)) or []
+        let collected = edges.len
+        if collected == 0 { stop }
+        for i in 0..collected { ids[i] = edges[i] }
+        score_group(graph, query, metric, norm, ids, values, collected)
+        let mut next = current
+        for i in 0..collected {
+            if capture { queue.push(trace, ids[i]) }
+            if stronger(ids[i], values[i], next, best) {
+                next = ids[i]
+                best = values[i]
+            }
+        }
+        if next == current { stop }
+        current = next
+    }
+    return current
+}
+
+fn walk_layer(graph: Board<int[]>, query: int[], metric: text, plan: LayerPlan, entry: int, trace: Ring<int>): Candidate[] {
+    let { ids, scores, count } = traverse(graph, query, metric, plan, entry, trace)
+    let hits = for i in 0..count {
+        yield { row: ids[i], gain: scores[i] }
+    }
+    return hits
+}
+
+fn traverse(graph: Board<int[]>, query: int[], metric: text, plan: LayerPlan, entry: int, trace: Ring<int>): RankedLayer {
+    let { capture, level, width } = plan
+    let norm = squared_norm(query, metric)
+    let first = estimate_gain(graph, entry, query, metric, norm)
+    let count = board.get(graph, "size") or exit "missing graph size"
+    let capacity = heap_width(width, count[0])
+    let mut best = initial_ids(capacity, entry)
+    let mut scores = initial_scores(capacity, first)
+    let mut pending = initial_ids(2 * capacity, entry)
+    let mut gains = initial_scores(2 * capacity, first)
+    let mut seen = for i in 0..count[0] { yield false }
+    let mut size = 1
+    // The base layer has at most twice the largest supported M.
+    let mut ids = initial_ids(256, entry)
+    let mut values = initial_scores(256, first)
+    let mut queued = 1
+    seen[entry] = true
+    if capture { queue.push(trace, entry) }
+    for step in 0..count[0] {
+        if queued == 0 || stronger(best[0], scores[0], pending[0], gains[0]) { stop }
+        let row = pending[0]
+        queued -= 1
+        sink(pending, gains, 0, queued, pending[queued], gains[queued], true)
+        let edges = board.get(graph, edge_slot(level, row)) or []
+        let collected = gather(edges, seen, ids)
+        score_group(graph, query, metric, norm, ids, values, collected)
+        for i in 0..collected {
+            let other = ids[i]
+            let gain = values[i]
+            if capture { queue.push(trace, other) }
+            if !offer(best, scores, size, other, gain) { skip }
+            enqueue(pending, gains, queued, other, gain, best[0], scores[0])
+        }
+    }
+    return ordered_hits(best, scores, size)
+}
+
+fn reorder(graph: Board<int[]>, reverse: int[], other: int, row: int, degree: int, metric: text): int[] {
+    let code = board.get(graph, code_slot(other)) or exit "missing neighbor"
+    let norm = stored_norm(graph, other, metric)
+    let total = reverse.len + 1
+    let mut ids = initial_ids(total, row)
+    for i in 0..reverse.len { ids[i] = reverse[i] }
+    let mut values = initial_scores(total, 0.0)
+    score_group(graph, code, metric, norm, ids, values, total)
+    let limit = heap_width(degree, total)
+    let mut best = initial_ids(limit, ids[0])
+    let mut scores = initial_scores(limit, values[0])
+    let mut size = 1
+    for i in 1..total {
+        offer(best, scores, size, ids[i], values[i])
+    }
+    let ranked = ordered_hits(best, scores, size)
+    return ranked.ids
+}
+
+fn prune_scored(graph: Board<int[]>, reverse: int[], code: int[], norm: float, added: Candidate, degree: int, metric: text): int[] {
+    let { row, gain } = added
+    let mut low = 0
+    let mut high = reverse.len
+    for step in 0..reverse.len {
+        if low >= high { stop }
+        let mid = low + div(high - low, 2)
+        let old = estimate_gain(graph, reverse[mid], code, metric, norm)
+        if gain > old || (gain == old && row < reverse[mid]) {
+            high = mid
+        } else {
+            low = mid + 1
+        }
+    }
+    if low >= degree { return reverse }
+    let mut end = reverse.len
+    if end >= degree { end = degree - 1 }
+    return [...reverse[0..low], row, ...reverse[low..end]]
+}
+
+// Between replacements, every edge list stays sorted by score and then by row.
+fn prune(graph: Board<int[]>, reverse: int[], other: int, row: int, degree: int, metric: text): int[] {
+    let code = board.get(graph, code_slot(other)) or exit "missing neighbor"
+    let norm = stored_norm(graph, other, metric)
+    let gain = estimate_gain(graph, row, code, metric, norm)
+    return prune_scored(graph, reverse, code, norm, { row: row, gain: gain }, degree, metric)
+}
+
+fn outside_degree(graph: Board<int[]>, level: int, other: int, row: int, reverse: int[], degree: int, metric: text): bool {
+    if reverse.len == degree {
+        let last = reverse[degree - 1]
+        let code = board.get(graph, code_slot(other)) or exit "missing neighbor"
+        let norm = stored_norm(graph, other, metric)
+        let gain = estimate_gain(graph, row, code, metric, norm)
+        let cutoff = estimate_gain(graph, last, code, metric, norm)
+        if gain < cutoff || (gain == cutoff && row > last) {
+            if level > 0 { return true }
+            let protected = board.get(graph, tree_slot(other)) or []
+            if !protected.contains(row) { return true }
+        }
+    }
+    return false
+}
+
+fn reverse_link(graph: Board<int[]>, level: int, other: int, row: int, degree: int, metric: text) {
+    let reverse = board.get(graph, edge_slot(level, other)) or []
+    if reverse.contains(row) { return }
+    let epoch = board.get(graph, "revision") or [0]
+    let stamp = board.get(graph, "stamp:{level}:{other}") or [0]
+    if epoch[0] == stamp[0] && outside_degree(graph, level, other, row, reverse, degree, metric) { return }
+    let links = mem.limit(64<MB>) {
+        let mut keep: int[] = []
+        if level == 0 { keep = board.get(graph, tree_slot(other)) or [] }
+        if epoch[0] != stamp[0] {
+            return limit_edges(reorder(graph, reverse, other, row, degree + 1, metric), keep, degree)
+        }
+        return limit_edges(prune(graph, reverse, other, row, degree + 1, metric), keep, degree)
+    } or exit "neighbor selection budget exceeded"
+    if epoch[0] != stamp[0] { board.put(graph, "stamp:{level}:{other}", epoch) }
+    board.put(graph, edge_slot(level, other), links)
+}
+
+fn connect(graph: Board<int[]>, level: int, row: int, neighbors: Candidate[], degree: int, metric: text) {
+    let mut forward = select_links(graph, neighbors, row, degree, metric)
+    if level == 0 {
+        let indices = for item in neighbors { yield item.row }
+        reserve_edge(graph, row, indices, degree)
+        forward = ensure_edges(graph, row, forward, degree, metric)
+    }
+    for other in forward { reverse_link(graph, level, other, row, degree, metric) }
+    board.put(graph, edge_slot(level, row), forward)
+}
+
+// Reproducible geometric sampling. Each promotion has probability close to 1 / m.
+fn height(row: int, m: int): int {
+    let mut seed = (row + 1) * 48271
+    for level in 0..12 {
+        seed = (seed * 48271) % 2147483647
+        if seed % m != 0 { return level }
+    }
+    return 12
+}
+
+fn store_code(graph: Board<int[]>, row: int, values: float[], metric: text): int[] {
+    let code = quantize_sq8(values, -1.0, 1.0)
+    save_code(graph, row, code, metric)
+    return code
+}
+
+fn save_code(graph: Board<int[]>, row: int, code: int[], metric: text) {
+    board.put(graph, code_slot(row), code)
+    if metric == "Cosine" {
+        let total = norm2_i8(code)
+        let mut scale = 0
+        if total > 0 { scale = int(1073741824.0 / sqrt(float(total)) + 0.5) }
+        board.put(graph, code_slot(row) + 1, [scale])
+    }
+}
+
+export fn put_row(graph: Board<int[]>, row: int, values: float[], metric: text, m: int, construction: int) {
+    put_code(graph, row, quantize_sq8(values, -1.0, 1.0), metric, m, construction)
+}
+
+export fn put_code(graph: Board<int[]>, row: int, code: int[], metric: text, m: int, construction: int) {
+    assert(m >= 4 && m <= 128 && construction >= m, "invalid graph settings")
+    let count = board.get(graph, "size") or [0]
+    assert(row >= 0 && row <= count[0], "invalid graph row")
+    if row == count[0] {
+        board.put(graph, "size", [row + 1])
+    } else {
+        let epoch = board.get(graph, "revision") or [0]
+        board.put(graph, "revision", [epoch[0] + 1])
+    }
+    let bounds = board.get(graph, "entry") or [0, -1]
+    let top = bounds[1]
+    let mut entry = bounds[0]
+    save_code(graph, row, code, metric)
+    let peak = height(row, m)
+    for depth in 0..(top + 1) {
+        let level = top - depth
+        let mut width = 1
+        if level <= peak { width = construction }
+        let nearest = mem.limit(64<MB>) {
+            let mut trace: Ring<int> = queue.ring(16)
+            return walk_layer(graph, code, metric, { level: level, width: width, capture: false }, entry, trace)
+        } or exit "construction budget exceeded"
+        entry = nearest[0].row
+        if level <= peak {
+            let mut degree = m
+            if level == 0 { degree = 2 * m }
+            connect(graph, level, row, nearest, degree, metric)
+        }
+    }
+    if peak > top { board.put(graph, "entry", [row, peak]) }
+}
+
+export fn build_index(points: float[][], metric: text, m: int, construction: int): Board<int[]> {
+    let graph: Board<int[]> = board.open()
+    board.put(graph, "entry", [0, -1])
+    for row in 0..points.len {
+        put_row(graph, row, points[row], metric, m, construction)
+    }
+    return graph
+}
+
+export fn candidates(graph: Board<int[]>, query: float[], metric: text, ef: int, trace: Ring<int>): int[] {
+    return candidate_window(graph, query, metric, ef, trace, ef)
+}
+
+// Equal SQ8 gains cannot distinguish the closest raw vector. Rerank the entire boundary group.
+fn window_rows(graph: Board<int[]>, ranked: Candidate[], budget: int): int[] {
+    let mut rows: int[] = []
+    let mut cutoff = 0.0
+    for item in ranked {
+        if rows.len >= budget && item.gain != cutoff { stop }
+        if board.get(graph, "removed:{item.row}") != null { skip }
+        rows = rows.push(item.row)
+        cutoff = item.gain
+    }
+    return rows
+}
+
+export fn candidate_window(graph: Board<int[]>, query: float[], metric: text, ef: int, trace: Ring<int>, budget: int): int[] {
+    return search_window(graph, query, metric, ef, trace, budget, true)
+}
+
+// A server search has no consumer for traversal events.
+export fn search_rows(graph: Board<int[]>, query: float[], metric: text, ef: int, budget: int): int[] {
+    let trace: Ring<int> = queue.ring(1)
+    return search_window(graph, query, metric, ef, trace, budget, false)
+}
+
+export fn search_rows_coded(graph: Board<int[]>, code: int[], metric: text, ef: int, budget: int): int[] {
+    let trace: Ring<int> = queue.ring(1)
+    return search_window_coded(graph, code, metric, ef, trace, budget, false)
+}
+
+fn descend_float(graph: Board<int[]>, query: float[], metric: text, level: int, start: int, norm: float): int {
+    let mut current = start
+    let mut best = estimate_gain_float(graph, current, query, metric, norm)
+    let mut ids = initial_ids(256, current)
+    let mut values = initial_scores(256, best)
+    let count = board.get(graph, "size") or exit "missing graph size"
+    for step in 0..count[0] {
+        let edges = board.get(graph, edge_slot(level, current)) or []
+        let collected = edges.len
+        if collected == 0 { stop }
+        for i in 0..collected { ids[i] = edges[i] }
+        score_group_float(graph, query, metric, norm, ids, values, collected)
+        let mut next = current
+        for i in 0..collected {
+            if stronger(ids[i], values[i], next, best) {
+                next = ids[i]
+                best = values[i]
+            }
+        }
+        if next == current { stop }
+        current = next
+    }
+    return current
+}
+
+fn traverse_float(graph: Board<int[]>, query: float[], metric: text, width: int, entry: int, norm: float): RankedLayer {
+    let first = estimate_gain_float(graph, entry, query, metric, norm)
+    let count = board.get(graph, "size") or exit "missing graph size"
+    let capacity = heap_width(width, count[0])
+    let mut best = initial_ids(capacity, entry)
+    let mut scores = initial_scores(capacity, first)
+    let mut pending = initial_ids(2 * capacity, entry)
+    let mut gains = initial_scores(2 * capacity, first)
+    let mut seen = for i in 0..count[0] { yield false }
+    let mut size = 1
+    let mut ids = initial_ids(256, entry)
+    let mut values = initial_scores(256, first)
+    let mut queued = 1
+    seen[entry] = true
+    for step in 0..count[0] {
+        if queued == 0 || stronger(best[0], scores[0], pending[0], gains[0]) { stop }
+        let row = pending[0]
+        queued -= 1
+        sink(pending, gains, 0, queued, pending[queued], gains[queued], true)
+        let edges = board.get(graph, edge_slot(0, row)) or []
+        let collected = gather(edges, seen, ids)
+        score_group_float(graph, query, metric, norm, ids, values, collected)
+        for i in 0..collected {
+            let other = ids[i]
+            let gain = values[i]
+            if !offer(best, scores, size, other, gain) { skip }
+            enqueue(pending, gains, queued, other, gain, best[0], scores[0])
+        }
+    }
+    return ordered_hits(best, scores, size)
+}
+
+export fn search_rows_float(graph: Board<int[]>, query: float[], metric: text, ef: int, budget: int): int[] {
+    let bounds = board.get(graph, "entry") or exit "missing entry"
+    let norm = float_query_norm(query, metric)
+    let mut entry = bounds[0]
+    let top = bounds[1]
+    let mut rows: int[] = []
+    if top < 0 { return rows }
+    for depth in 0..top {
+        entry = descend_float(graph, query, metric, top - depth, entry, norm)
+    }
+    let { ids, scores, count } = traverse_float(graph, query, metric, ef, entry, norm)
+    let has_removed = board.get(graph, "revision") != null
+    let mut cutoff = 0.0
+    for i in 0..count {
+        if rows.len >= budget && scores[i] != cutoff { stop }
+        let row = ids[i]
+        if has_removed && board.get(graph, "removed:{row}") != null { skip }
+        rows = rows.push(row)
+        cutoff = scores[i]
+    }
+    return rows
+}
+
+fn search_window(graph: Board<int[]>, query: float[], metric: text, ef: int, trace: Ring<int>, budget: int, capture: bool): int[] {
+    let code = quantize_sq8(query, -1.0, 1.0)
+    return search_window_coded(graph, code, metric, ef, trace, budget, capture)
+}
+
+fn search_window_coded(graph: Board<int[]>, code: int[], metric: text, ef: int, trace: Ring<int>, budget: int, capture: bool): int[] {
+    let bounds = board.get(graph, "entry") or exit "missing entry"
+    let norm = squared_norm(code, metric)
+    let mut entry = bounds[0]
+    let top = bounds[1]
+    let mut rows: int[] = []
+    if top < 0 { return rows }
+    for depth in 0..top {
+        if capture {
+            let step = walk_layer(graph, code, metric, { level: top - depth, width: 1, capture: true }, entry, trace)
+            entry = step[0].row
+        } else {
+            entry = descend(graph, code, metric, { level: top - depth, width: 1, capture: false }, entry, norm, trace)
+        }
+    }
+    let { ids, scores, count } = traverse(graph, code, metric, { level: 0, width: ef, capture: capture }, entry, trace)
+    let has_removed = board.get(graph, "revision") != null
+    let mut cutoff = 0.0
+    for i in 0..count {
+        if rows.len >= budget && scores[i] != cutoff { stop }
+        let row = ids[i]
+        if has_removed && board.get(graph, "removed:{row}") != null { skip }
+        rows = rows.push(row)
+        cutoff = scores[i]
+    }
+    return rows
+}
+
+export fn rerank(points: float[][], rows: int[], query: float[], metric: text, limit: int): int[] {
+    let nearest = metric == "Euclid" || metric == "Manhattan"
+    let scores = for row in rows cap 4 {
+        yield score(points[row], query, metric)
+    }
+    let mut indices: int[] = []
+    for i in 0..rows.len { indices = indices.push(i) }
+    let order = rank(scores, indices, limit, nearest)
+    let mut result: int[] = []
+    for index in order { result = result.push(rows[index]) }
+    return result
+}
+
+test "upper layers guide a selective seven dimensional search" {
+    let points = for i in 0..48 {
+        yield [float(i) / 48.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
+    }
+    let graph = build_index(points, "Euclid", 4, 12)
+    let entry = board.get(graph, "entry") or exit "missing entry"
+    assert(entry[1] > 0)
+    for row in 0..points.len {
+        let edges = board.get(graph, edge_slot(0, row)) or []
+        assert(edges.len > 0 && edges.len <= 8)
+    }
+    let mut trace: Ring<int> = queue.ring(256)
+    let rows = candidates(graph, points[32], "Euclid", 6, trace)
+    assert(queue.items(trace).len > 0 && queue.items(trace).len < points.len)
+    let silent = search_rows(graph, points[32], "Euclid", 6, 6)
+    assert(rows.len == silent.len)
+    for i in 0..rows.len { assert(rows[i] == silent[i]) }
+    let ranked = rerank(points, rows, points[32], "Euclid", 3)
+    assert(ranked.len == 3 && ranked[0] == 32)
+}
+
+/// Inspect a single graph layer with the same traversal used by candidates.
+export fn layer_rows(graph: Board<int[]>, query: float[], metric: text, level: int, entry: int, width: int, trace: Ring<int>): int[] {
+    let code = quantize_sq8(query, -1.0, 1.0)
+    let nearest = layer(graph, code, metric, level, entry, width, trace)
+    let mut rows: int[] = []
+    for item in nearest { rows = rows.push(item.row) }
+    return rows
+}
+
+// A rejected point can still bridge two matching regions. Only matches tighten the cutoff.
+fn filtered_base(graph: Board<int[]>, code: int[], metric: text, entry: int, width: int, allowed: Board<bool>, budget: int): int[] {
+    let norm = squared_norm(code, metric)
+    let mut beam = [estimate(graph, entry, code, metric, norm)]
+    let mut matches: Candidate[] = []
+    let seen: Board<bool> = board.open()
+    board.put(seen, text(entry), false)
+    let count = board.get(graph, "size") or exit "missing graph size"
+    for step in 0..count[0] {
+        let cursor = next_unseen(beam, seen, 0)
+        if cursor == beam.len { stop }
+        let current = beam[cursor]
+        if matches.len == width && current.gain < matches[width - 1].gain { stop }
+        let key = text(current.row)
+        board.put(seen, key, true)
+        if board.get(allowed, key) != null {
+            matches = insert_at(matches, current, width, position(matches, current))
+        }
+        let edges = board.get(graph, edge_slot(0, current.row)) or []
+        beam = expand_filtered(graph, edges, code, metric, seen, beam, width)
+    }
+    return window_rows(graph, matches, budget)
+}
+
+fn expand_filtered(graph: Board<int[]>, edges: int[], code: int[], metric: text, seen: Board<bool>, beam: Candidate[], width: int): Candidate[] {
+    let norm = squared_norm(code, metric)
+    let mut next: Candidate[] = []
+    for candidate in beam {
+        if !(board.get(seen, text(candidate.row)) or false) { next = next.push(candidate) }
+    }
+    let mut incoming: Candidate[] = []
+    for row in edges {
+        let key = text(row)
+        if board.get(seen, key) != null { skip }
+        board.put(seen, key, false)
+        let candidate = estimate(graph, row, code, metric, norm)
+        incoming = select_neighbor(next, incoming, candidate, width)
+    }
+    return merge_candidates(next, incoming, width)
+}
+
+export fn filtered_candidates(graph: Board<int[]>, query: float[], metric: text, width: int, eligible: int[], budget: int): int[] {
+    let allowed: Board<bool> = board.open()
+    for row in eligible { board.put(allowed, text(row), true) }
+    let bounds = board.get(graph, "entry") or exit "missing graph entry"
+    let code = quantize_sq8(query, -1.0, 1.0)
+    let mut entry = bounds[0]
+    let trace: Ring<int> = queue.ring(16)
+    for depth in 0..bounds[1] {
+        let nearest = layer(graph, code, metric, bounds[1] - depth, entry, 1, trace)
+        entry = nearest[0].row
+    }
+    return filtered_base(graph, code, metric, entry, width, allowed, budget)
+}

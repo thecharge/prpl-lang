@@ -1,0 +1,46 @@
+use "std/http"
+use "std/json"
+use "std/mem"
+use "std/board"
+
+type Matrix = { vectors: float[][] }
+
+type Sample = { vector: float[], label: text(1, 8) }
+
+type Upload = { batch: Matrix, samples?: Sample[] }
+
+type Response = { status: int, content_type: text, body: text }
+
+let cache: Board<float[][]> = board.open()
+
+fn reject(): Response {
+    return { status: 400, content_type: "application/json", body: `{}` }
+}
+
+fn handle(request: record): Response {
+    let upload = request.body as Upload or return reject()
+    if request.method == "GET" {
+        let saved = board.get(cache, "latest") or return reject()
+        let last = saved[saved.len - 1]
+        return { status: 200, content_type: "application/json", body: json.format({ count: saved.len, width: last.len, last: last[last.len - 1] }) }
+    }
+    let rows = upload.batch.vectors
+    if rows.len == 0 { return reject() }
+    let width = rows[0].len
+    if width == 0 { return reject() }
+    let mut total = 0.0
+    for row in rows {
+        if row.len != width { return reject() }
+        total += row[0] + row[width - 1]
+    }
+    board.put(cache, "latest", rows)
+    return { status: 200, content_type: "application/json", body: json.format({ count: rows.len, width: width, checksum: total }) }
+}
+
+fn main(args: text[]) {
+    let port = args.get(0) or exit "port required"
+    let served = mem.limit(1<GB>) {
+        return http.serve("127.0.0.1:{port}", handle, 0, { max_body_bytes: 32<MB>, stream_json: true, stream_chunk_bytes: 256<KB> })
+    } or exit "server failed"
+    print(served)
+}

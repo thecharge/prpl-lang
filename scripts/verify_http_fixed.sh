@@ -2,15 +2,16 @@
 # Check the actual C11 fixed-response code plus its arithmetic model.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+toolchain_image="$(docker/toolchain-image)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-gcc -std=c11 -O1 -Wall -Wextra -Werror -Wconversion -fsanitize=address,undefined \
-  -pthread benchmarks/http_ping/test_runtime.c -o "$work/test-runtime"
-"$work/test-runtime"
+bash scripts/run_c11_sanitizer.sh address,undefined "$work/test-runtime" \
+  -Wconversion benchmarks/http_ping/test_runtime.c
 
+python3 -B benchmarks/http_ping/test_identity.py
 tool=()
 if ! command -v cbmc >/dev/null || ! command -v z3 >/dev/null || ! command -v cvc5 >/dev/null; then
-    tool=(docker run --rm --network none --pull never -v "$PWD:/workspace:ro" -w /workspace prpl-ci-toolchain:local)
+    tool=(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" --network none --pull never -v "$PWD:/workspace:ro" -w /workspace "$toolchain_image")
 fi
 "${tool[@]}" python3 -B benchmarks/http_ping/verify_bounds.py
 for check in write route; do

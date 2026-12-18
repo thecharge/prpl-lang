@@ -1,5 +1,6 @@
 #undef NDEBUG
 #include "prpl_cluster.c"
+#include "test_workspace.h"
 #include <assert.h>
 #include <pthread.h>
 
@@ -59,6 +60,7 @@ static void *quic_dgram_server_thread(void *arg) {
 }
 
 int main(void) {
+    prpl_test_workspace workspace = prpl_test_enter();
     /* 1. Verify transport negotiation hierarchy (S-L3-7, S-L3-8) + SoftRoCE probe */
     assert(prpl_negotiate_transport((prpl_link_caps_t){true, true, true}) ==
            PRPL_TRANSPORT_POSIX_SHM);
@@ -178,7 +180,7 @@ int main(void) {
     assert(prpl_checkpoint_verify_and_resume(&ckpt, parent_hash, 4u) == PRPL_NODE_ERR_PARTITIONED);
 
     char ckpt_path[128];
-    snprintf(ckpt_path, sizeof(ckpt_path), "/tmp/prpl_ckpt_test_%d.bin", (int)getpid());
+    snprintf(ckpt_path, sizeof(ckpt_path), "prpl_ckpt_test_%d.bin", (int)getpid());
     assert(prpl_checkpoint_write_file(ckpt_path, &ckpt) == PRPL_NODE_OK);
     assert(prpl_checkpoint_read_file(ckpt_path, &loaded, parent_hash, 3u) == PRPL_NODE_OK);
     unlink(ckpt_path);
@@ -194,5 +196,6 @@ int main(void) {
            PRPL_NODE_ERR_CORRUPT_CKPT);
 
     puts("CLUSTER_C11_OK");
+    prpl_test_leave(workspace);
     return 0;
 }

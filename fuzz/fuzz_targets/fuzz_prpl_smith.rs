@@ -7,6 +7,30 @@ use prpl_syntax::parse;
 use prpl_vm::{VmConfig, run_program};
 
 fuzz_target!(|data: &[u8]| {
+    let (source, expected) = prpl_test_support::expression_tree::program(data);
+    let parsed = parse(&source, "tree.prpl");
+    assert!(parsed.diags.is_empty(), "{source}");
+    let checked = check_program(&parsed.program, "tree.prpl");
+    assert!(checked.diags.is_empty(), "{source}");
+    assert!(
+        check_soundness_passes(&parsed.program, "tree.prpl").is_empty(),
+        "{source}"
+    );
+    assert!(
+        pir_verify(&lower_program(&parsed.program, &checked)).is_ok(),
+        "{source}"
+    );
+    let result = run_program(
+        &parsed.program,
+        &VmConfig {
+            forbid_io: true,
+            max_steps: 10_000,
+            ..VmConfig::default()
+        },
+    );
+    assert_eq!(result.exit_code, 0, "{source}");
+    assert_eq!(result.stdout, expected, "{source}");
+
     if data.len() < 6 {
         return;
     }
@@ -20,11 +44,7 @@ fuzz_target!(|data: &[u8]| {
         _ => "*",
     };
     let use_skip = (data[5] & 1) != 0;
-    let skip_stmt = if use_skip {
-        "if i == 2 { skip }\n"
-    } else {
-        ""
-    };
+    let skip_stmt = if use_skip { "if i == 2 { skip }\n" } else { "" };
     let src = format!(
         "fn calc(x: int): int {{\n\
              let v = x {op} {b}\n\
@@ -46,7 +66,7 @@ fuzz_target!(|data: &[u8]| {
         let checked = check_program(&parsed.program, "smith.prpl");
         let _ = check_soundness_passes(&parsed.program, "smith.prpl");
         let pir = lower_program(&parsed.program, &checked);
-        debug_assert!(pir_verify(&pir).is_ok());
+        assert!(pir_verify(&pir).is_ok());
         let _ = run_program(
             &parsed.program,
             &VmConfig {

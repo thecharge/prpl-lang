@@ -1,0 +1,51 @@
+# Built-Ins & Standard Library Reference
+
+Use built-in functions directly. Import a module before calling its functions.
+
+```mermaid
+flowchart LR
+  Source["PRPL file"] --> Call["Call a built-in function"]
+  Source --> Import["Import a standard module"]
+  Import --> Method["Call a module function"]
+```
+
+## Run an example
+
+Save the example as `main.prpl`. Run these commands from its directory.
+
+```sh
+prpl check --level 3 main.prpl
+prpl run --level 3 main.prpl
+prpl run --vm --level 3 main.prpl
+prpl run --tree-shake --optimize --level 3 main.prpl
+```
+
+For proof blocks, use `prpl prove --level 3 main.prpl` instead of the run commands.
+Use a fresh directory for file examples. The comments describe each input and expected file.
+A `reject` comment shows an invalid call. The checker reports E005 if you run that line alone.
+An `input` comment gives the contents of `input.txt` without a final newline.
+A `stdin` comment gives one line to type. An `environment` comment lists a variable to set.
+A `contents` comment uses JSON escapes for the exact file contents.
+
+## Built-in functions
+
+{examples}
+## Properties and methods
+
+Use a dot after a value to access a property or call a method.
+
+| Type | Properties | Methods |
+| --- | --- | --- |
+{types}
+## Standard modules
+
+Use `use "std/text"` to import the text module.
+This table lists registered names. The executable examples above cover built-in functions.
+
+| Module | Capability | Registered members |
+| --- | --- | --- |
+{modules}
+
+## Module examples
+
+{recipes}

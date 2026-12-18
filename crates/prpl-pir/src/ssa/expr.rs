@@ -45,6 +45,34 @@ impl SsaBuilder {
                 }),
                 SsaInst::ListLen(name.clone()),
             ),
+            PirExpr::CheckRecord { expr, ranges, line } => {
+                let val = self.lower_expr(expr);
+                self.emit_checked(
+                    val,
+                    SsaInst::CheckRecord {
+                        val,
+                        ranges: ranges.clone(),
+                        line: *line,
+                    },
+                )
+            }
+            PirExpr::CheckRange {
+                expr,
+                lo,
+                hi,
+                message,
+                line,
+            } => {
+                let val = self.lower_expr(expr);
+                self.emit_checked(
+                    val,
+                    SsaInst::CheckRange {
+                        val,
+                        limits: (*lo, *hi, message.clone()),
+                        line: *line,
+                    },
+                )
+            }
             other => self.lower_compound_expr(other),
         }
     }
@@ -83,6 +111,7 @@ impl SsaBuilder {
                 callee,
                 args,
                 ret_ty,
+                ..
             } => {
                 let avals: Vec<ValueId> = args.iter().map(|a| self.lower_expr(a)).collect();
                 let taint = if matches!(callee.as_str(), "read" | "env") {
@@ -233,7 +262,6 @@ impl SsaBuilder {
             PirExpr::Quantity { value, .. } => {
                 self.emit_clean(Ty::Float, SsaInst::ConstFloat(*value))
             }
-            PirExpr::CheckRange { expr, .. } => self.lower_expr(expr),
             PirExpr::Spread(inner) => self.lower_expr(inner),
             PirExpr::ForExpr(stmt) => {
                 self.lower_stmt(stmt);
@@ -244,6 +272,11 @@ impl SsaBuilder {
             }
             _ => unreachable!(),
         }
+    }
+
+    fn emit_checked(&mut self, val: ValueId, inst: SsaInst) -> ValueId {
+        let input = &self.arena.values[val.0 as usize];
+        self.emit(input.ty.clone(), input.taint, input.bounds.clone(), inst)
     }
 
     fn lower_or_else_ssa(

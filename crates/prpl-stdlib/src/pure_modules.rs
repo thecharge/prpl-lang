@@ -469,6 +469,7 @@ pub mod html {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RingBuf<T> {
     slots: Vec<Option<T>>,
+    capacity: usize,
     head: usize,
     len: usize,
 }
@@ -476,13 +477,9 @@ pub struct RingBuf<T> {
 impl<T> RingBuf<T> {
     /// Allocate a fixed-capacity ring buffer with `capacity >= 1`.
     pub fn new(capacity: usize) -> Self {
-        let cap = capacity.max(1);
-        let mut slots = Vec::with_capacity(cap);
-        for _ in 0..cap {
-            slots.push(None);
-        }
         Self {
-            slots,
+            slots: Vec::new(),
+            capacity: capacity.max(1),
             head: 0,
             len: 0,
         }
@@ -490,7 +487,7 @@ impl<T> RingBuf<T> {
 
     /// Fixed maximum capacity.
     pub const fn capacity(&self) -> usize {
-        self.slots.len()
+        self.capacity
     }
 
     /// Current element count.
@@ -510,7 +507,10 @@ impl<T> RingBuf<T> {
 
     /// Push `val` and return the evicted oldest item if the ring was already full.
     pub fn push_returning_evicted(&mut self, val: T) -> Option<T> {
-        let cap = self.slots.len();
+        if self.slots.is_empty() {
+            self.slots.resize_with(self.capacity, || None);
+        }
+        let cap = self.capacity;
         let idx = (self.head + self.len) % cap;
         if self.len == cap {
             self.head = (self.head + 1) % cap;

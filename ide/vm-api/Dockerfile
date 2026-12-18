@@ -5,7 +5,7 @@ RUN useradd -u 10001 -r -s /usr/sbin/nologin prpl \
     && mkdir -p /app \
     && chmod 0555 /app
 COPY --from=prpl_bin --chmod=0555 prpl /usr/local/bin/prpl
-COPY --chmod=0444 ide/vm-api/server.py /app/server.py
+COPY --chmod=0444 ide/vm-api/server.py ide/vm-api/api_messages.py ide/vm-api/api_config.py /app/
 ENV PRPL_BIN=/usr/local/bin/prpl \
     PRPL_IDE_HOST=0.0.0.0 \
     PRPL_IDE_PORT=8081 \

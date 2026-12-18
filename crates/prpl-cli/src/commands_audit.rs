@@ -1,9 +1,10 @@
 //! Enterprise package review (`prpl audit`), built-in offline spell checking (`prpl spell`),
 //! and attribution/version summary (`prpl about`).
 
-use crate::commands_core::{find_flag_value, find_positional, print_diags};
+use crate::commands_core::{find_positional, print_diags};
 use prpl_check::check_compliance_and_security;
 use prpl_diag::Diagnostic;
+use prpl_diag::cli_message;
 use prpl_pkg::{
     ComplianceConfig, LicenseSubject, Manifest, ValidationContext, check_package_graph,
     evaluate_license_policy, load_manifest, load_package, load_workspace, render_cyclonedx_sbom,
@@ -22,147 +23,6 @@ pub(crate) fn cmd_about() -> u8 {
     println!("License: {}", prpl_stdlib::PRPL_LICENSE);
     println!("Repository: https://github.com/thecharge/prpl-lang");
     0
-}
-
-pub(crate) fn cmd_spell(args: &[String]) -> u8 {
-    let fix_mode = args.iter().any(|a| a == "--fix");
-    let json_mode = args.iter().any(|a| a == "--json");
-    let dict_override = find_flag_value(args, "--dict");
-    let target_str = find_positional(args).unwrap_or(".");
-    let target = Path::new(target_str);
-    let base_dir = if target.is_dir() {
-        target
-    } else {
-        target
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."))
-    };
-
-    let mut cfg = load_manifest(base_dir).map(|m| m.spell).unwrap_or_default();
-    if let Some(d) = dict_override {
-        cfg.dictionary_file = Some(d.to_owned());
-    }
-    if let Some(depth_str) = find_flag_value(args, "--max-depth")
-        && let Ok(depth_val) = depth_str.parse::<usize>()
-    {
-        cfg.max_depth = depth_val;
-    }
-    let mut i = 0usize;
-    while i < args.len() {
-        if args[i] == "--exclude"
-            && let Some(pat) = args.get(i + 1)
-        {
-            cfg.exclude_paths.push(pat.clone());
-            i += 2;
-            continue;
-        }
-        i += 1;
-    }
-    let max_depth = cfg.max_depth;
-    cfg.load_dictionary_file(base_dir);
-    let checker = SpellChecker::new(cfg);
-
-    let mut files = Vec::new();
-    collect_spell_files(target, 0, max_depth, &mut files);
-    files.sort();
-
-    let mut all_issues: Vec<SpellIssue> = Vec::new();
-    let mut fixed_total = 0usize;
-    for path in &files {
-        let Ok(src) = fs::read_to_string(path) else {
-            continue;
-        };
-        let rel = path
-            .strip_prefix(base_dir)
-            .unwrap_or(path)
-            .to_string_lossy()
-            .replace('\\', "/");
-        let is_md = path.extension().and_then(|e| e.to_str()) == Some("md");
-        let issues = if is_md {
-            checker.check_markdown(&rel, &src)
-        } else {
-            checker.check_prpl(&rel, &src)
-        };
-        if fix_mode && !issues.is_empty() {
-            let (updated, cnt) = checker.apply_fixes(&src, &issues);
-            if cnt > 0 && fs::write(path, updated).is_ok() {
-                fixed_total += cnt;
-            }
-        } else {
-            all_issues.extend(issues);
-        }
-    }
-    emit_spell_report(&all_issues, files.len(), fix_mode, fixed_total, json_mode)
-}
-
-fn emit_spell_report(
-    issues: &[SpellIssue],
-    file_count: usize,
-    fix_mode: bool,
-    fixed_total: usize,
-    json_mode: bool,
-) -> u8 {
-    if json_mode {
-        let payload = serde_json::json!({
-            "files_checked": file_count,
-            "fixed": fixed_total,
-            "issues": issues,
-        });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_owned())
-        );
-        return u8::from(!issues.is_empty());
-    }
-    if fix_mode {
-        println!("Spell fix complete: fixed {fixed_total} typo(s) across {file_count} file(s).");
-        return 0;
-    }
-    if issues.is_empty() {
-        println!("Spell check passed: 0 issue(s) across {file_count} file(s).");
-        return 0;
-    }
-    for issue in issues {
-        let hint = issue.suggestions.join(", ");
-        eprintln!(
-            "W010 {}:{}:{}: '{}' ({}) -> try: {}",
-            issue.file, issue.line, issue.column, issue.word, issue.kind, hint
-        );
-    }
-    eprintln!(
-        "Spell check found {} issue(s) across {file_count} file(s).",
-        issues.len()
-    );
-    1
-}
-
-fn collect_spell_files(target: &Path, depth: usize, max_depth: usize, acc: &mut Vec<PathBuf>) {
-    if target.is_file() {
-        acc.push(target.to_path_buf());
-        return;
-    }
-    if !target.is_dir() || (max_depth > 0 && depth >= max_depth) {
-        return;
-    }
-    let Ok(entries) = fs::read_dir(target) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-        if prpl_constants::is_skipped_dir(name) {
-            continue;
-        }
-        if path.is_dir() {
-            collect_spell_files(&path, depth + 1, max_depth, acc);
-        } else if matches!(
-            path.extension().and_then(|e| e.to_str()),
-            Some(prpl_constants::PRPL_FILE_EXT | prpl_constants::MARKDOWN_FILE_EXT)
-        ) {
-            acc.push(path);
-        }
-    }
 }
 
 pub(crate) fn cmd_audit(args: &[String]) -> u8 {
@@ -318,7 +178,7 @@ fn audit_package_dir(
                 &pf.file,
                 &file_path,
                 &src,
-                &manifest.compliance,
+                &manifest.compliance.resolve(2),
                 &checker,
                 findings,
                 hatches,
@@ -375,27 +235,7 @@ fn audit_source_file(
     let (_, sec_diags) = check_compliance_and_security(&parsed.program, compliance, label);
     findings.extend(sec_diags);
     findings.extend(check_package_graph(file_path, &parsed.program));
-    for item in &parsed.program.items {
-        match item {
-            prpl_syntax::ast::Item::ExternDecl(ef) => {
-                hatches.push(format!("{label}:{}: extern fn {}", ef.line, ef.name));
-            }
-            prpl_syntax::ast::Item::FnDecl(fd) => {
-                for dec in &fd.decorators {
-                    if matches!(
-                        dec.name.as_str(),
-                        "allow_mutation" | "allow_unsafe" | "ignore_metric"
-                    ) {
-                        hatches.push(format!(
-                            "{label}:{}: @{} on fn {}",
-                            dec.line, dec.name, fd.name
-                        ));
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
+    crate::commands_core::collect_source_hatches(&parsed.program, label, hatches);
     spell_issues.extend(checker.check_prpl(label, src));
 }
 
@@ -550,7 +390,7 @@ pub(crate) fn cmd_diag(args: &[String]) -> u8 {
             );
             return 0;
         }
-        eprintln!("Unknown diagnostic code: {code}");
+        eprintln!(cli_message!(unknown_diagnostic), code);
         return 3;
     }
     print!("{}", prpl_diag::render_catalog_markdown());

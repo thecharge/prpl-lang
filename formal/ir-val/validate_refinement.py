@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
 """Alive2 v19.0 + Dual-Solver (Z3 + cvc5) Translation Validation Suite (`Task 11.2`).
 
-Proves every `prpl-opt` pass and LLVM lowering refines unoptimized PIR semantics
-(preserving `F002`/`F003` faults), and verifies negative witnesses are rejected
-with concrete counterexamples. Zero fake/fallback checks: runs real `alive`,
-`z3`, and `cvc5` inside `prpl-ci-toolchain:local` (or directly when installed).
+Checks the listed rewrite models and requires counterexamples for unsound rewrites.
+These checks cover the supplied input pairs. They cannot establish correctness for all compiler output.
 """
 
 from __future__ import annotations
 
 import shutil
+import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 DIR = Path(__file__).resolve().parent
-TOOLCHAIN_IMAGE = "prpl-ci-toolchain:local"
+TOOLCHAIN_IMAGE = subprocess.check_output([DIR.parents[1] / "docker/toolchain-image"], text=True).strip()
 
 
 def has_local_tools() -> bool:
@@ -37,6 +36,7 @@ def run_in_toolchain(script: str) -> subprocess.CompletedProcess[str]:
             "docker",
             "run",
             "--rm",
+            "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"),
             "-v",
             f"{DIR}:/work:ro",
             TOOLCHAIN_IMAGE,
@@ -69,8 +69,10 @@ for f in {workdir}/*.opt; do
     rc=$?
     set -e
     if [[ "$base" == neg_* ]]; then
-        if ! echo "$out" | grep -q "ERROR:"; then
-            echo "FAIL: negative Alive2 witness $base unexpectedly passed!" >&2
+        if [[ $rc -ne 0 ]] || ! grep -Eq '^ERROR: (Value mismatch|Target is more poisonous than source) for i64 %res' <<<"$out" ||
+            ! grep -q '^Example:' <<<"$out" || ! grep -q '^Source value:' <<<"$out" ||
+            ! grep -q '^Target value:' <<<"$out"; then
+            echo "FAIL: missing Alive2 counterexample for $base" >&2
             echo "$out" >&2
             exit 1
         fi
@@ -82,8 +84,9 @@ for f in {workdir}/*.opt; do
             exit 1
         fi
         cnt="$(echo "$out" | grep -c "Transformation seems to be correct!")"
-        if [[ "$cnt" -lt 1 ]]; then
-            echo "FAIL: Alive2 proof $base produced 0 verified transformations!" >&2
+        expected="$(grep -c '^Name:' "$f")"
+        if [[ "$cnt" -lt 1 || "$cnt" -ne "$expected" ]]; then
+            echo "FAIL: Alive2 proof $base verified $cnt of $expected transformations!" >&2
             exit 1
         fi
         opt_ok=$((opt_ok + cnt))
@@ -96,7 +99,7 @@ for f in {workdir}/*.smt2; do
     want="unsat"
     if [[ "$base" == neg_* ]]; then want="sat"; fi
     for solver in z3 cvc5; do
-        got="$("$solver" "$f" | grep -E '^(sat|unsat)$' | head -n 1 || true)"
+        got="$("$solver" "$f")"
         if [[ "$got" != "$want" ]]; then
             echo "FAIL: $solver on $base returned '$got', expected '$want'" >&2
             exit 1

@@ -10,6 +10,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+toml.workspace = true
 prpl-constants = { workspace = true }
 tempfile = { workspace = true }
 

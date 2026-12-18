@@ -32,8 +32,7 @@ def archived_report(path):
     return json.loads(data)
 
 
-def verify(report, compiler=None, *, archived=False):
-    meta, runs, soak = report["metadata"], report["runs"], report["soak"]
+def verify_sources(meta, archived):
     for field, wire in [("request", REQUEST), ("response", RESPONSE)]:
         require(
             meta[field + "_sha256"] == hashlib.sha256(wire.encode()).hexdigest(), field
@@ -58,6 +57,9 @@ def verify(report, compiler=None, *, archived=False):
         name = str(path.relative_to(ROOT))
         expected[name] = hashlib.sha256(archived_bytes(name)).hexdigest() if archived else sha(path)
     require(sources == expected, "stale sources")
+
+
+def verify_binaries(meta, compiler):
     bins = meta["binaries"]
     require(
         set(bins) == {"prpl", "prpl-ping", "reference", "load"}
@@ -67,7 +69,9 @@ def verify(report, compiler=None, *, archived=False):
     if compiler:
         for key in bins:
             require(sha(compiler if key == "prpl" else OUT / key) == bins[key], key)
-    engines = ["prpl-ping", "reference"]
+
+
+def verify_order(runs, soak, engines):
     order = [
         (d, i, engine)
         for d in (1, 32)
@@ -78,19 +82,24 @@ def verify(report, compiler=None, *, archived=False):
         [(r["depth"], r["pair"], r["engine"]) for r in runs] == order, "paired order"
     )
     require((soak["depth"], soak["engine"]) == (32, engines[0]), "capped server")
-    for row in [*runs, soak]:
-        validate(row)
-        require(row["seconds"] == (30 if row is soak else 3), "duration")
-        limits = ("999424", "0") if row is soak else ("max", "max")
-        require((row["memory_max"], row["swap_max"]) == limits, "memory controls")
-        require(
-            not int(row["events"]["oom"])
-            and 0 < max(row["current_samples_bytes"]) <= row["cgroup_bytes"]
-            and 0 < max(row["rss_samples_kib"]) <= row["rss_kib"],
-            "memory samples",
-        )
-        require(row["rps"] == round(row["verified"] * 1e9 / row["elapsed_ns"]), "rate")
-        require(all(n % row["depth"] == 0 for n in row["cumulative"]), "partial batch")
+
+
+def verify_row(row, capped):
+    validate(row)
+    require(row["seconds"] == (30 if capped else 3), "duration")
+    limits = ("999424", "0") if capped else ("max", "max")
+    require((row["memory_max"], row["swap_max"]) == limits, "memory controls")
+    require(
+        not int(row["events"]["oom"])
+        and 0 < max(row["current_samples_bytes"]) <= row["cgroup_bytes"]
+        and 0 < max(row["rss_samples_kib"]) <= row["rss_kib"],
+        "memory samples",
+    )
+    require(row["rps"] == round(row["verified"] * 1e9 / row["elapsed_ns"]), "rate")
+    require(all(n % row["depth"] == 0 for n in row["cumulative"]), "partial batch")
+
+
+def verify_summary(report, runs, engines):
     for depth in (1, 32):
         for engine in engines:
             group = [r for r in runs if r["depth"] == depth and r["engine"] == engine]
@@ -110,6 +119,18 @@ def verify(report, compiler=None, *, archived=False):
                 },
                 "summary",
             )
+
+
+def verify(report, compiler=None, *, archived=False):
+    meta, runs, soak = report["metadata"], report["runs"], report["soak"]
+    engines = ["prpl-ping", "reference"]
+    verify_sources(meta, archived)
+    verify_binaries(meta, compiler)
+    verify_order(runs, soak, engines)
+    for row in runs:
+        verify_row(row, False)
+    verify_row(soak, True)
+    verify_summary(report, runs, engines)
     ns = [0] + soak["times_ns"]
     count = [0] + soak["cumulative"]
     rates = [

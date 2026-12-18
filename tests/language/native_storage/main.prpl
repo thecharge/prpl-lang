@@ -1,0 +1,42 @@
+use "std/queue"
+use "std/board"
+
+type Entry = { row: int, square: int }
+
+fn fill(history: Ring<Entry>, first: int, end: int) {
+    for row in first..end {
+        let entry: Entry = { row: row, square: row * row }
+        queue.push(history, entry)
+    }
+}
+
+fn main() {
+    let history: Ring<Entry> = queue.ring(16)
+    fill(history, 0, 100000)
+    let snapshot = queue.items(history)
+    assert(snapshot.len == 16)
+    assert(snapshot[0].row == 99984)
+    print("100000")
+    sleep(150)
+    fill(history, 100000, 1000000)
+    assert(snapshot[0].row == 99984)
+    assert(queue.items(history)[15].square == 999998000001)
+    let evicted = queue.push(history, { row: 1, square: 1 }) or exit "missing eviction"
+    assert(evicted.row == 999984)
+    print("1000000")
+    sleep(150)
+    let store: Board<text> = board.open()
+    for i in 0..128 {
+        board.put(store, "row-{i}", "value-{i}")
+    }
+    let old = board.get(store, "row-3") or exit "missing row"
+    board.put(store, "row-3", "replacement")
+    assert(old == "value-3")
+    assert(board.delete(store, "row-3"))
+    assert(!board.delete(store, "row-3"))
+    assert(board.len(store) == 127)
+    for i in 4..128 {
+        assert((board.get(store, "row-{i}") or "") == "value-{i}")
+    }
+    print("Board collisions, growth, replacement and deletion passed")
+}

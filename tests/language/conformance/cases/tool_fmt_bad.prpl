@@ -1,0 +1,6 @@
+// covers: S-SYN-2, S-SYN-3, S-SYN-6
+// command: fmt
+let x=1
+// expect-contains: not canonical
+// expect-exit: 1
+// canonical: let x = 1

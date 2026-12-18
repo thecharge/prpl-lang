@@ -1,50 +1,34 @@
+use super::LocalBindings;
 use super::types::{is_type_compatible, lower_sound_ty_ctx, std_module_has_member};
 use super::{EvalScope, SoundTy, SoundnessCtx};
 use crate::units::{ArrayShape, ShapeDim, UnitDim};
-use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{
-    BinOp, Block, Expr, ForKind, IndexItem, LambdaBody, OrAction, Pattern, RecordFieldInit, Stmt,
-    UnaryOp,
+    BinOp, Block, Expr, ForKind, IndexItem, OrAction, Pattern, RecordFieldInit, Stmt, UnaryOp,
 };
+use prpl_syntax::primary::Primary;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl SoundnessCtx<'_> {
     pub(super) fn infer_expr(
         &mut self,
         expr: &Expr,
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         match expr {
-            Expr::Int { value, .. } => SoundTy::Int(Some(*value), Some(*value)),
-            Expr::Float { unit, .. } => {
-                let dim = unit
-                    .as_deref()
-                    .and_then(|u| UnitDim::parse(u).ok())
-                    .unwrap_or_default();
-                SoundTy::Float(dim)
-            }
-            Expr::Bool { .. } => SoundTy::Bool,
-            Expr::Null { .. } => SoundTy::Null,
-            Expr::Str { parts, .. } => {
-                for part in parts {
-                    if let prpl_syntax::ast::StrPart::Interp(expr) = part {
-                        self.infer_expr(expr, env, scope);
-                    }
-                }
-                SoundTy::Text
-            }
-            Expr::Ident { name, .. } => env.get(name).cloned().unwrap_or(SoundTy::Unknown),
             Expr::Unary { op, expr, line } => self.infer_unary(*op, expr, *line, env, scope),
-            Expr::List { items, line } => self.infer_list(items, *line, env, scope),
-            Expr::Record { fields, .. } => self.infer_record(fields, env, scope),
-            Expr::Field { value, field, line } => self.infer_field(value, field, *line, env, scope),
+            Expr::Field {
+                value,
+                field,
+                line,
+                span,
+            } => self.infer_field(value, field, *line, *span, env, scope),
             Expr::Index {
                 value,
                 indices,
                 line,
             } => self.infer_index(value, indices, *line, env, scope),
-            Expr::Pipe { left, right, line } => self.infer_pipe(left, right, *line, env, scope),
+            Expr::Pipe { left, right, .. } => self.infer_pipe(left, right, env, scope),
             Expr::As { expr, ty, line, .. } => {
                 self.check_record_args(ty, *line);
                 let _ = self.infer_expr(expr, env, scope);
@@ -61,20 +45,7 @@ impl SoundnessCtx<'_> {
             }
             Expr::Is { expr, target, line } => {
                 self.infer_expr(expr, env, scope);
-                if let prpl_syntax::ast::IsTarget::Named { path, .. } = target
-                    && let [name] = path.as_slice()
-                    && let Some(record) = self.records.get(name)
-                    && !record.supports_type_test
-                {
-                    self.diags.push(Diagnostic::error(
-                        "E005",
-                        self.file,
-                        *line,
-                        format!("unsupported record type test for {name}"),
-                        "Record tests currently support required and optional scalar fields.",
-                        "Test a concrete record with plain int, float, text, or bool fields.",
-                    ));
-                }
+                self.check_type_test(target, *line);
                 SoundTy::Bool
             }
             Expr::Or { left, action, line } => self.infer_or(left, action, *line, env, scope),
@@ -86,7 +57,60 @@ impl SoundnessCtx<'_> {
             } => self.infer_binary(*op, left, right, *line, env, scope),
             Expr::Call { callee, args, line } => self.infer_call(callee, args, *line, env, scope),
             Expr::For { kind, body, .. } => self.infer_for(kind, body, env, scope),
-            _ => SoundTy::Unknown,
+            Expr::Lambda { .. } | Expr::Range { .. } => SoundTy::Unknown,
+            Expr::Int { .. }
+            | Expr::Float { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. } => {
+                let value = expr.primary().expect("primary expression");
+                self.infer_primary(value, env, scope)
+            }
+        }
+    }
+
+    fn check_type_test(&mut self, target: &prpl_syntax::ast::IsTarget, line: usize) {
+        if let prpl_syntax::ast::IsTarget::Named { path, .. } = target
+            && let [name] = path.as_slice()
+            && let Some(record) = self.records.get(name)
+            && !record.supports_type_test
+        {
+            self.diags.push(prpl_diag::expressions::record_type_test(
+                self.file, line, name,
+            ));
+        }
+    }
+
+    fn infer_primary(
+        &mut self,
+        value: Primary<'_>,
+        env: &LocalBindings,
+        scope: EvalScope<'_>,
+    ) -> SoundTy {
+        match value {
+            Primary::Int(value, _) => SoundTy::Int(Some(value), Some(value)),
+            Primary::Float(_, unit) => {
+                let dim = unit
+                    .and_then(|u| UnitDim::parse(u).ok())
+                    .unwrap_or_default();
+                SoundTy::Float(dim)
+            }
+            Primary::Bool(_) => SoundTy::Bool,
+            Primary::Null => SoundTy::Null,
+            Primary::Text(parts, _) => {
+                for part in parts {
+                    if let prpl_syntax::ast::StrPart::Interp(expr) = part {
+                        self.infer_expr(expr, env, scope);
+                    }
+                }
+                SoundTy::Text
+            }
+            Primary::Name(name, _) => env.get(name).cloned().unwrap_or(SoundTy::Unknown),
+            Primary::List(items, line) => self.infer_list(items, line, env, scope),
+            Primary::Record(fields, _) => self.infer_record(fields, env, scope),
         }
     }
 
@@ -95,7 +119,7 @@ impl SoundnessCtx<'_> {
         op: UnaryOp,
         expr: &Expr,
         line: usize,
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         let inner = self.infer_expr(expr, env, scope);
@@ -106,14 +130,8 @@ impl SoundnessCtx<'_> {
                     inner,
                     SoundTy::Int(_, _) | SoundTy::Float(_) | SoundTy::Generic(_) | SoundTy::Unknown
                 ) {
-                    self.diags.push(Diagnostic::error(
-                        "E005",
-                        self.file,
-                        line,
-                        "unary minus requires a number",
-                        "Only int or float values can be negated.",
-                        "Use a numeric value with `-`.",
-                    ));
+                    self.diags
+                        .push(prpl_diag::expressions::unary_minus(self.file, line));
                     return SoundTy::Unknown;
                 }
                 if let SoundTy::Int(lo, hi) = inner {
@@ -129,7 +147,7 @@ impl SoundnessCtx<'_> {
         &mut self,
         items: &[(bool, Expr)],
         line: usize,
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         let mut elem_ty = SoundTy::Unknown;
@@ -153,14 +171,8 @@ impl SoundnessCtx<'_> {
                 && !is_type_compatible(&t, &elem_ty, false)
                 && !is_type_compatible(&elem_ty, &t, false)
             {
-                self.diags.push(Diagnostic::error(
-                    "E005",
-                    self.file,
-                    line,
-                    "list elements must have the same type",
-                    "Every item in a PRPL list shares one element type.",
-                    "Keep all list items the same type.",
-                ));
+                self.diags
+                    .push(prpl_diag::expressions::list_element_type(self.file, line));
             }
         }
         SoundTy::List(Box::new(elem_ty))
@@ -185,7 +197,7 @@ impl SoundnessCtx<'_> {
     fn infer_record(
         &mut self,
         fields: &[RecordFieldInit],
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         let mut map = BTreeMap::new();
@@ -218,20 +230,16 @@ impl SoundnessCtx<'_> {
         value: &Expr,
         field: &str,
         line: usize,
-        env: &BTreeMap<String, SoundTy>,
+        span: Option<prpl_diag::Span>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         if let Expr::Ident { name: mod_name, .. } = value
             && self.used_std.contains(mod_name)
             && !std_module_has_member(mod_name, field)
         {
-            self.diags.push(Diagnostic::error(
-                "E002",
-                self.file,
-                line,
-                format!("{mod_name}.{field} is not defined"),
-                format!("The standard module std/{mod_name} has no export named {field}."),
-                format!("Check the exported names of std/{mod_name}."),
+            self.diags.push(prpl_diag::expressions::unknown_std_export(
+                self.file, line, mod_name, field,
             ));
             return SoundTy::Unknown;
         }
@@ -242,14 +250,10 @@ impl SoundnessCtx<'_> {
             *result = Some(base_ty.clone());
         }
         if matches!(base_ty, SoundTy::Result(_, _)) {
-            self.diags.push(Diagnostic::error(
-                "E006",
-                self.file,
-                line,
-                "fallible result used without or or is",
-                "A T or E value must be handled before reading fields.",
-                "Handle the error with or return, or default, or if x is.",
-            ));
+            self.diags
+                .push(prpl_diag::expressions::unhandled_result_field(
+                    self.file, line,
+                ));
             return SoundTy::Unknown;
         }
         let record = match &base_ty {
@@ -258,36 +262,26 @@ impl SoundnessCtx<'_> {
         };
         if let SoundTy::Union(parts) = record {
             let mut types = parts.iter().map(|part| match part {
-                SoundTy::Record { fields, .. } => fields.get(field),
+                SoundTy::Record { fields, .. } => record_property(fields, field),
                 _ => None,
             });
             if let Some(Some(first)) = types.next()
-                && types.all(|ty| ty == Some(first))
+                && types.all(|ty| ty.as_ref() == Some(&first))
             {
-                return first.clone();
+                return first;
             }
-            self.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                format!("field {field} requires narrowing"),
-                "The union members do not share this field with one type.",
-                "Check the member with is before reading its fields.",
+            self.diags.push(prpl_diag::expressions::field_narrowing(
+                self.file, line, field,
             ));
             return SoundTy::Unknown;
         }
         if let SoundTy::Record { fields, name, .. } = record {
-            if let Some(ty) = fields.get(field) {
-                return ty.clone();
+            if let Some(ty) = record_property(fields, field) {
+                return ty;
             }
             if let Some(name) = name {
-                self.diags.push(Diagnostic::error(
-                    "E005",
-                    self.file,
-                    line,
-                    format!("record {name} has no field {field}"),
-                    "This field is absent from the declared record type.",
-                    "Read a declared field or add it to the type.",
+                self.diags.push(crate::missing_record_field(
+                    self.file, line, name, field, span,
                 ));
             }
         }
@@ -299,7 +293,7 @@ impl SoundnessCtx<'_> {
         value: &Expr,
         indices: &[IndexItem],
         line: usize,
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         let base_ty = self.infer_expr(value, env, scope);
@@ -327,13 +321,13 @@ impl SoundnessCtx<'_> {
             && let Some(ShapeDim::Fixed(dim_len)) = shape.dims.get(axis)
             && (*iv < 0 || usize::try_from(*iv).is_ok_and(|u| u >= *dim_len))
         {
-            self.diags.push(Diagnostic::error(
-                "E005",
+            self.diags.push(prpl_diag::expressions::axis_index(
                 self.file,
                 line,
-                format!("axis {axis} index {iv} is out of bounds for size {dim_len}"),
-                "Array dimensions are statically checked against constant indices.",
-                format!("Use an index between 0 and {}.", dim_len.saturating_sub(1)),
+                axis,
+                *iv,
+                *dim_len,
+                dim_len.saturating_sub(1),
             ));
         }
     }
@@ -342,40 +336,9 @@ impl SoundnessCtx<'_> {
         &mut self,
         left: &Expr,
         right: &Expr,
-        line: usize,
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
-        let left_ty = self.infer_expr(left, env, scope);
-        if let Expr::Call { callee, args, .. } = right
-            && let Expr::Ident { name, .. } = callee.as_ref()
-            && name == "filter"
-            && let Some((_, Expr::Lambda { params, body, .. })) = args.first()
-        {
-            let mut lam_env = env.clone();
-            let elem_ty = match &left_ty {
-                SoundTy::List(e) => e.as_ref().clone(),
-                _ => SoundTy::Unknown,
-            };
-            if let Some((Pattern::Ident(pname), _)) = params.first() {
-                lam_env.insert(pname.clone(), elem_ty);
-            }
-            let pred_ty = match body {
-                LambdaBody::Expr(e) => self.infer_expr(e, &lam_env, scope),
-                LambdaBody::Block(_) => SoundTy::Unknown,
-            };
-            if pred_ty != SoundTy::Unknown && pred_ty != SoundTy::Bool {
-                self.diags.push(Diagnostic::error(
-                    "E005",
-                    self.file,
-                    line,
-                    "filter predicate must return bool",
-                    "filter keeps items where the predicate returns true.",
-                    "Return a bool comparison from the filter lambda.",
-                ));
-            }
-            return left_ty;
-        }
         if let Expr::Call {
             callee,
             args,
@@ -387,6 +350,7 @@ impl SoundnessCtx<'_> {
             piped.extend(args.iter().cloned());
             return self.infer_call(callee, &piped, *cline, env, scope);
         }
+        self.infer_expr(left, env, scope);
         self.infer_expr(right, env, scope)
     }
 
@@ -395,7 +359,7 @@ impl SoundnessCtx<'_> {
         left: &Expr,
         action: &OrAction,
         line: usize,
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         let left_ty = self.infer_expr(left, env, scope);
@@ -404,13 +368,8 @@ impl SoundnessCtx<'_> {
                 if let OrAction::Default(_) = action
                     && self.enums.contains_key(err_name)
                 {
-                    self.diags.push(Diagnostic::warning(
-                        "W001",
-                        self.file,
-                        line,
-                        format!("the default after `or` hides the error {err_name}"),
-                        "A typed error says what went wrong. A default throws that away.",
-                        "Check it with `is`, or use `or return` to pass it on.",
+                    self.diags.push(prpl_diag::expressions::hidden_error(
+                        self.file, line, err_name,
                     ));
                 }
                 ok.as_ref().clone()
@@ -426,14 +385,8 @@ impl SoundnessCtx<'_> {
                 && !both_ints
                 && !is_type_compatible(&def_ty, &base, false)
             {
-                self.diags.push(Diagnostic::error(
-                    "E005",
-                    self.file,
-                    line,
-                    "default value after `or` has incompatible type",
-                    "Both sides of `or` give one value, so they need one type.",
-                    "Use a default of the same type.",
-                ));
+                self.diags
+                    .push(prpl_diag::expressions::fallback_type(self.file, line));
             }
         }
         base
@@ -443,7 +396,7 @@ impl SoundnessCtx<'_> {
         &mut self,
         kind: &ForKind,
         body: &Block,
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         let mut inner_env = env.clone();
@@ -481,7 +434,7 @@ impl SoundnessCtx<'_> {
         left: &Expr,
         right: &Expr,
         line: usize,
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         let lt = self.infer_expr(left, env, scope);
@@ -521,50 +474,28 @@ impl SoundnessCtx<'_> {
         if !is_null_cmp
             && (matches!(lt, SoundTy::Optional(_)) || matches!(rt, SoundTy::Optional(_)))
         {
-            self.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                "optional value used without null check",
-                "An optional T? must be checked before arithmetic or comparison.",
-                "Unwrap with or default or check with if x is null.",
-            ));
+            self.diags
+                .push(prpl_diag::expressions::unchecked_optional(self.file, line));
             return true;
         }
         if matches!(lt, SoundTy::Result(_, _)) || matches!(rt, SoundTy::Result(_, _)) {
-            self.diags.push(Diagnostic::error(
-                "E006",
-                self.file,
-                line,
-                "fallible result used without or or is",
-                "Handle a T or E value before using it in an expression.",
-                "Add or return or or default.",
-            ));
+            self.diags
+                .push(prpl_diag::expressions::unhandled_result(self.file, line));
             return true;
         }
         if matches!(lt, SoundTy::Data) || matches!(rt, SoundTy::Data) {
-            self.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                "opaque Data must be validated with as T",
-                "External untyped Data cannot be used directly in operations.",
-                "Validate the value using raw as T first.",
-            ));
+            self.diags
+                .push(prpl_diag::expressions::opaque_data(self.file, line));
             return true;
         }
         if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div)
             && matches!(lt, SoundTy::Int(..) | SoundTy::Float(_))
             && matches!(rt, SoundTy::Text | SoundTy::Bool)
         {
-            self.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                "arithmetic needs compatible numeric operands",
-                "A number cannot use a text or boolean operand.",
-                "Convert the operand to the expected number type.",
-            ));
+            self.diags
+                .push(prpl_diag::expressions::incompatible_operands(
+                    self.file, line,
+                ));
             return true;
         }
         false
@@ -580,13 +511,8 @@ impl SoundnessCtx<'_> {
         match s1.broadcast(s2) {
             Ok(shape) => SoundTy::Array(Box::new(elem.clone()), shape),
             Err(why) => {
-                self.diags.push(Diagnostic::error(
-                    "E005",
-                    self.file,
-                    line,
-                    "incompatible static array shapes",
-                    why,
-                    "Ensure array dimensions match or broadcast cleanly.",
+                self.diags.push(prpl_diag::expressions::static_array_shape(
+                    self.file, line, why,
                 ));
                 SoundTy::Unknown
             }
@@ -610,17 +536,11 @@ impl SoundnessCtx<'_> {
             | BinOp::Gt
             | BinOp::Ge => {
                 if u1 != u2 {
-                    self.diags.push(Diagnostic::error(
-                        "E012",
+                    self.diags.push(prpl_diag::expressions::unit_mismatch(
                         self.file,
                         line,
-                        format!(
-                            "physical units '{}' and '{}' do not match",
-                            u1.format_canonical(),
-                            u2.format_canonical()
-                        ),
-                        "Only identical physical units can be added or compared.",
-                        "Convert both operands to the same physical unit.",
+                        &u1.format_canonical(),
+                        &u2.format_canonical(),
                     ));
                 }
                 if matches!(op, BinOp::Add | BinOp::Sub) {
@@ -634,6 +554,15 @@ impl SoundnessCtx<'_> {
             _ => SoundTy::Float(u1.clone()),
         }
     }
+}
+
+fn record_property(fields: &BTreeMap<String, SoundTy>, field: &str) -> Option<SoundTy> {
+    fields.get(field).cloned().or_else(|| match field {
+        "len" => Some(SoundTy::Int(None, None)),
+        "keys" => Some(SoundTy::List(Box::new(SoundTy::Text))),
+        "values" => Some(SoundTy::List(Box::new(SoundTy::Unknown))),
+        _ => None,
+    })
 }
 
 fn widen_list_elem_ty(ty: SoundTy) -> SoundTy {

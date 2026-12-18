@@ -1,0 +1,54 @@
+[
+  {
+    "name": "qdrant-rest-sq8-m64-ef512",
+    "dataset": "dbpedia-openai-100K-1536-angular",
+    "parallel": 1,
+    "ef": 64,
+    "peakKiB": 2675516,
+    "upload": 16.02659983909689,
+    "mean_time": 0.0028016917147673666,
+    "p95_time": 0.003386159404180944,
+    "p99_time": 0.004223273240495474,
+    "rps": 355.26877100708896,
+    "recall": 0.99736
+  },
+  {
+    "name": "qdrant-rest-sq8-m64-ef512",
+    "dataset": "dbpedia-openai-100K-1536-angular",
+    "parallel": 1,
+    "ef": 128,
+    "peakKiB": 2675516,
+    "upload": 16.02659983909689,
+    "mean_time": 0.0033537556665949523,
+    "p95_time": 0.004057263035792858,
+    "p99_time": 0.004791484910529111,
+    "rps": 296.9206571797089,
+    "recall": 0.9993799999999999
+  },
+  {
+    "name": "qdrant-rest-sq8-m64-ef512",
+    "dataset": "dbpedia-openai-100K-1536-angular",
+    "parallel": 100,
+    "ef": 64,
+    "peakKiB": 2675516,
+    "upload": 16.02659983909689,
+    "mean_time": 0.01018277383474633,
+    "p95_time": 0.017588409793097528,
+    "p99_time": 0.02498313444899395,
+    "rps": 1153.3275640436398,
+    "recall": 0.99736
+  },
+  {
+    "name": "qdrant-rest-sq8-m64-ef512",
+    "dataset": "dbpedia-openai-100K-1536-angular",
+    "parallel": 100,
+    "ef": 128,
+    "peakKiB": 2675516,
+    "upload": 16.02659983909689,
+    "mean_time": 0.0873985678687226,
+    "p95_time": 0.13325818091398106,
+    "p99_time": 0.16148560888832436,
+    "rps": 748.1229297565613,
+    "recall": 0.9993799999999999
+  }
+]

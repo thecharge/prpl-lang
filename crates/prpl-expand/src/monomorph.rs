@@ -73,14 +73,7 @@ pub fn monomorphize_program(
     sorted_reqs.dedup();
 
     if sorted_reqs.len() > MAX_MONO_DEPTH * 8 {
-        diags.push(Diagnostic::error(
-            "E017",
-            file,
-            1,
-            "generic monomorphization limit exceeded",
-            "Too many generic instantiations were requested in one compilation unit.",
-            "Reduce recursive generic instantiations.",
-        ));
+        diags.push(prpl_diag::expansion::specialization_limit(file, 1));
     }
 
     for req in sorted_reqs {
@@ -108,18 +101,12 @@ fn specialize_request(
 ) -> Option<(Item, String)> {
     if let Some(fd) = generic_fns.get(&req.name) {
         if fd.tparams.len() != req.args.len() {
-            diags.push(Diagnostic::error(
-                "E005",
+            diags.push(prpl_diag::expansion::function_type_arguments(
                 file,
                 fd.line,
-                format!(
-                    "generic function '{}' expects {} type arguments, got {}",
-                    fd.name,
-                    fd.tparams.len(),
-                    req.args.len()
-                ),
-                "Generic specialization requires an exact type argument count.",
-                "Pass the exact number of generic type arguments.",
+                &fd.name,
+                fd.tparams.len(),
+                req.args.len(),
             ));
             return None;
         }
@@ -134,18 +121,12 @@ fn specialize_request(
     }
     if let Some(td) = generic_types.get(&req.name) {
         if td.tparams.len() != req.args.len() {
-            diags.push(Diagnostic::error(
-                "E005",
+            diags.push(prpl_diag::expansion::type_arguments(
                 file,
                 td.line,
-                format!(
-                    "generic type '{}' expects {} type arguments, got {}",
-                    td.name,
-                    td.tparams.len(),
-                    req.args.len()
-                ),
-                "Generic type specialization requires an exact argument count.",
-                "Pass the exact number of type parameters.",
+                &td.name,
+                td.tparams.len(),
+                req.args.len(),
             ));
             return None;
         }

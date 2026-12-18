@@ -24,8 +24,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+TOOLCHAIN_IMAGE = subprocess.check_output([ROOT / "docker/toolchain-image"], text=True).strip()
 COMPOSE_FILE = ROOT / "cluster" / "compose.yaml"
-PROJECT = f"prpl_chaos_{os.getpid()}"
+PROJECT = "prpl-chaos-" + os.environ.get("PRPL_RELEASE_ID", str(os.getpid()))
 NETWORK = f"{PROJECT}_prpl_cluster"
 
 
@@ -49,9 +50,10 @@ def docker_rpc(host: str, port: int, payload: dict[str, object], timeout: float 
             "docker",
             "run",
             "--rm",
+            "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"),
             "--network",
             NETWORK,
-            "prpl-ci-toolchain:local",
+            TOOLCHAIN_IMAGE,
             "python3",
             "-c",
             probe,
@@ -89,6 +91,7 @@ def run_chaos_suite() -> int:
 
     env = dict(os.environ)
     env["PRPL_BIN_PATH"] = str(prpl_bin.resolve())
+    env["PRPL_TOOLCHAIN_IMAGE"] = TOOLCHAIN_IMAGE
 
     def compose(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         return subprocess.run(

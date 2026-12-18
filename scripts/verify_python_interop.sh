@@ -9,7 +9,7 @@ cd "$ROOT_DIR"
 
 cargo build -q -p prpl-interop --features python
 
-TMP_DIR="$(mktemp -d /tmp/prpl_py_ext.XXXXXX)"
+TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 cp "$ROOT_DIR/target/debug/libprpl_interop.so" "$TMP_DIR/prpl_native.so"

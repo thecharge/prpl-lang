@@ -26,7 +26,7 @@ fn apply_cmd(st: DocState, cmd: EditCmd): DocState {
     return { body: "", applied: st.applied + 1 }
 }
 
-fn replay(cmds: list<EditCmd>): DocState {
+fn replay(cmds: list < EditCmd >): DocState {
     let mut state: DocState = { body: "", applied: 0 }
     for cmd in cmds {
         state = apply_cmd(state, cmd)
@@ -34,7 +34,7 @@ fn replay(cmds: list<EditCmd>): DocState {
     return state
 }
 
-fn undo_last(cmds: list<EditCmd>): DocState {
+fn undo_last(cmds: list < EditCmd >): DocState {
     if cmds.is_empty {
         return { body: "", applied: 0 }
     }

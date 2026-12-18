@@ -5,18 +5,13 @@ use crate::value::{Value, show_value};
 use indexmap::IndexMap;
 use prpl_stdlib::{data, json, unicode_scalar_len};
 use prpl_syntax::ast::{LimitBound, TypeArg, TypeExpr};
-use std::collections::BTreeMap;
+use prpl_syntax::bindings::Bindings;
 
 impl Vm<'_> {
     pub(crate) fn validate_as(&mut self, val: Value, ty: &TypeExpr, field_path: &str) -> Value {
         match (val, ty) {
             (err @ Value::Err { .. }, _) => err,
-            (Value::Data { format, raw }, target)
-                if matches!(
-                    format.as_str(),
-                    "csv" | "psv" | "tsv" | "json" | "jsonl" | "yaml" | "yml"
-                ) =>
-            {
+            (Value::Data { format, raw }, target) if data::supports_format(&format) => {
                 match data::decode(&raw, &format) {
                     Ok(value) => self.validate_as(json_to_value(value), target, field_path),
                     Err(error) => validation_err(field_path, &error),
@@ -28,17 +23,23 @@ impl Vm<'_> {
                     Err(e) => validation_err(field_path, &e),
                 }
             }
-            (Value::List(items), TypeExpr::List(elem)) => {
-                let mut out = Vec::with_capacity(items.len());
-                for (idx, item) in items.into_iter().enumerate() {
-                    let item_path = format!("{field_path}[{idx}]");
-                    let checked = self.validate_as(item, elem, &item_path);
-                    if matches!(checked, Value::Err { .. }) {
-                        return checked;
-                    }
-                    out.push(checked);
+            (value, target) => self.validate_value(value, target, field_path),
+        }
+    }
+
+    fn validate_value(&mut self, val: Value, ty: &TypeExpr, field_path: &str) -> Value {
+        match (val, ty) {
+            (row @ Value::InputList(_), _) => {
+                self.validate_value(row.materialize(), ty, field_path)
+            }
+            (row @ Value::FloatList(_), TypeExpr::List(elem)) => {
+                if plain_float(elem) {
+                    return row;
                 }
-                Value::List(out)
+                self.validate_value(row.materialize(), ty, field_path)
+            }
+            (Value::List(items), TypeExpr::List(elem)) => {
+                self.validate_items(items, elem, field_path)
             }
             (
                 v,
@@ -74,19 +75,36 @@ impl Vm<'_> {
             }
             (Value::Null, TypeExpr::Optional(_)) => Value::Null,
             (value, TypeExpr::Optional(inner)) => self.validate_as(value, inner, field_path),
-            (value, TypeExpr::Union(types)) => {
-                for candidate in types {
-                    let result = self.validate_as(value.clone(), candidate, field_path);
-                    if !matches!(result, Value::Err { .. }) {
-                        return result;
-                    }
-                }
-                validation_err(field_path, "no matching union member")
+            (value, TypeExpr::Union(types)) => self.validate_union(&value, types, field_path),
+            (_, TypeExpr::Record(_)) => {
+                validation_err(field_path, prpl_diag::native::EXPECTED_RECORD)
             }
-            (_, TypeExpr::Record(_)) => validation_err(field_path, "expected record"),
-            (_, TypeExpr::List(_)) => validation_err(field_path, "expected list"),
+            (_, TypeExpr::List(_)) => validation_err(field_path, prpl_diag::native::EXPECTED_LIST),
             (v, _) => v,
         }
+    }
+
+    fn validate_items(&mut self, items: Vec<Value>, elem: &TypeExpr, field_path: &str) -> Value {
+        let mut out = Vec::with_capacity(items.len());
+        for (idx, item) in items.into_iter().enumerate() {
+            let item_path = format!("{field_path}[{idx}]");
+            let checked = self.validate_as(item, elem, &item_path);
+            if matches!(checked, Value::Err { .. }) {
+                return checked;
+            }
+            out.push(checked);
+        }
+        Value::List(out)
+    }
+
+    fn validate_union(&mut self, value: &Value, types: &[TypeExpr], field_path: &str) -> Value {
+        for candidate in types {
+            let result = self.validate_as(value.clone(), candidate, field_path);
+            if !matches!(result, Value::Err { .. }) {
+                return result;
+            }
+        }
+        validation_err(field_path, prpl_diag::native::NO_MATCHING_UNION_MEMBER)
     }
 
     fn validate_named(
@@ -97,7 +115,7 @@ impl Vm<'_> {
         field_path: &str,
     ) -> Value {
         if let Some(td) = self.records.get(name).cloned() {
-            let mut type_env = BTreeMap::new();
+            let mut type_env = Bindings::default();
             for (tp, arg) in td.tparams.iter().zip(args.iter()) {
                 match arg {
                     TypeArg::Text(s) => {
@@ -138,7 +156,7 @@ impl Vm<'_> {
         if matches!(coerced, Value::Err { .. }) {
             return coerced;
         }
-        let mut scope = BTreeMap::new();
+        let mut scope = Bindings::default();
         scope.insert(param.to_owned(), coerced.clone());
         self.scopes.push(scope);
         let ok = matches!(self.eval_expr(cond), Ok(Value::Bool(true)));
@@ -189,8 +207,7 @@ impl Vm<'_> {
                 format!("{field_path}.{}", f.name)
             };
             let raw_field = map.shift_remove(&f.name);
-            let empty_str = matches!(&raw_field, Some(Value::Text(s)) if s.trim().is_empty())
-                && !matches!(&f.ty, TypeExpr::Named { path, .. } if path.last().is_some_and(|name| name == "text") && f.default.is_none() && !f.optional);
+            let empty_str = raw_field.as_ref().is_some_and(|v| missing_text_field(v, f));
             let val_to_check = match raw_field {
                 Some(v) if !empty_str => v,
                 _ => {
@@ -201,7 +218,7 @@ impl Vm<'_> {
                     } else if f.optional {
                         Value::Null
                     } else {
-                        return validation_err(&fpath, "missing required field");
+                        return validation_err(&fpath, prpl_diag::native::MISSING_REQUIRED_FIELD);
                     }
                 }
             };
@@ -231,20 +248,27 @@ impl Vm<'_> {
         if matches!(coerced, Value::Err { .. }) {
             return coerced;
         }
-        let lo_str = format_bound(lo);
-        let hi_str = format_bound(hi);
-        let default_range_msg = || format!("must be from {lo_str} to {hi_str}");
+        let reject = || match custom_msg {
+            Some(message) => validation_err(field_path, message),
+            None => validation_err(
+                field_path,
+                &prpl_diag::range::range_message(
+                    lo.map(format_bound).as_deref(),
+                    hi.map(format_bound).as_deref(),
+                ),
+            ),
+        };
         match &coerced {
             Value::Int(n) => {
                 if let Some(LimitBound::Int(min)) = lo
                     && *n < *min
                 {
-                    return validation_err(field_path, custom_msg.unwrap_or(&default_range_msg()));
+                    return reject();
                 }
                 if let Some(LimitBound::Int(max)) = hi
                     && *n > *max
                 {
-                    return validation_err(field_path, custom_msg.unwrap_or(&default_range_msg()));
+                    return reject();
                 }
             }
             Value::Text(s) => {
@@ -252,18 +276,27 @@ impl Vm<'_> {
                 if let Some(LimitBound::Int(min)) = lo
                     && len < *min
                 {
-                    return validation_err(field_path, custom_msg.unwrap_or(&default_range_msg()));
+                    return reject();
                 }
                 if let Some(LimitBound::Int(max)) = hi
                     && len > *max
                 {
-                    return validation_err(field_path, custom_msg.unwrap_or(&default_range_msg()));
+                    return reject();
                 }
             }
             _ => {}
         }
         coerced
     }
+}
+
+fn missing_text_field(value: &Value, field: &prpl_syntax::ast::RecordFieldDecl) -> bool {
+    if !matches!(value, Value::Text(s) if s.trim().is_empty()) {
+        return false;
+    }
+    field.optional
+        || field.default.is_some()
+        || !matches!(&field.ty, TypeExpr::Named { path, .. } if path.last().is_some_and(|name| name == "text"))
 }
 
 fn looks_like_json_target(raw: &str, target: &TypeExpr) -> bool {
@@ -274,43 +307,93 @@ fn looks_like_json_target(raw: &str, target: &TypeExpr) -> bool {
     !matches!(target, TypeExpr::Named { path, .. } if path.last().map(String::as_str) == Some("text"))
 }
 
-fn format_bound(b: Option<&LimitBound>) -> String {
+fn format_bound(b: &LimitBound) -> String {
     match b {
-        Some(LimitBound::Int(n)) => n.to_string(),
-        Some(LimitBound::Float(f)) => f.to_string(),
-        Some(LimitBound::Ident(s)) => s.clone(),
-        None => "any".to_owned(),
+        LimitBound::Int(n) => n.to_string(),
+        LimitBound::Float(f) => f.to_string(),
+        LimitBound::Ident(s) => s.clone(),
+    }
+}
+
+fn plain_float(elem: &TypeExpr) -> bool {
+    matches!(elem, TypeExpr::Named { path, args }
+        if path.as_slice() == [prpl_constants::types::FLOAT] && args.is_empty())
+}
+
+fn validate_int(v: Value, field_path: &str) -> Value {
+    match v {
+        Value::Int(i) => Value::Int(i),
+        Value::Text(s) | Value::Data { raw: s, .. } => s.trim().parse::<i64>().map_or_else(
+            |_| validation_err(field_path, prpl_diag::native::EXPECTED_INT),
+            Value::Int,
+        ),
+        _ => validation_err(field_path, prpl_diag::native::EXPECTED_INT),
     }
 }
 
 fn validate_primitive(v: Value, name: Option<&str>, field_path: &str) -> Value {
     match name {
-        Some("null") if !matches!(v, Value::Null) => validation_err(field_path, "expected null"),
-        Some("int") => match v {
-            Value::Int(i) => Value::Int(i),
-            Value::Text(s) | Value::Data { raw: s, .. } => s
-                .trim()
-                .parse::<i64>()
-                .map_or_else(|_| validation_err(field_path, "expected int"), Value::Int),
-            _ => validation_err(field_path, "expected int"),
+        Some("null") if !matches!(v, Value::Null) => {
+            validation_err(field_path, prpl_diag::native::EXPECTED_NULL)
+        }
+        Some(prpl_constants::types::UINT64) => match v {
+            Value::Unsigned(_) | Value::Int(0..) => v,
+            _ => validation_err(field_path, prpl_diag::native::EXPECTED_UINT64),
         },
+        Some("int") => validate_int(v, field_path),
         Some("float") => match v {
             Value::Float(f) => Value::Float(f),
             #[allow(clippy::cast_precision_loss)]
             Value::Int(i) => Value::Float(i as f64),
             Value::Text(s) | Value::Data { raw: s, .. } => s.trim().parse::<f64>().map_or_else(
-                |_| validation_err(field_path, "expected float"),
+                |_| validation_err(field_path, prpl_diag::native::EXPECTED_FLOAT),
                 Value::Float,
             ),
-            _ => validation_err(field_path, "expected float"),
+            _ => validation_err(field_path, prpl_diag::native::EXPECTED_FLOAT),
         },
         Some("text") => Value::Text(show_value(&v)),
         Some("bool") => match v {
-            Value::Bool(b) => Value::Bool(b),
-            Value::Text(s) if s == "true" => Value::Bool(true),
-            Value::Text(s) if s == "false" => Value::Bool(false),
-            _ => validation_err(field_path, "expected bool"),
+            Value::Bool(_) => v,
+            Value::Text(s) => s.parse::<bool>().map_or_else(
+                |_| validation_err(field_path, prpl_diag::native::EXPECTED_BOOL),
+                Value::Bool,
+            ),
+            _ => validation_err(field_path, prpl_diag::native::EXPECTED_BOOL),
         },
         _ => v,
     }
+}
+
+#[test]
+fn blank_cells_distinguish_required_text_optional_defaults_and_numbers() {
+    let mut field = prpl_syntax::ast::RecordFieldDecl {
+        name: "cell".into(),
+        optional: false,
+        ty: TypeExpr::Named {
+            path: vec!["text".into()],
+            args: vec![],
+        },
+        default: None,
+    };
+    let blank = Value::Text(" ".into());
+    assert!(!missing_text_field(&blank, &field));
+    field.optional = true;
+    assert!(missing_text_field(&blank, &field));
+    field.optional = false;
+    field.default = Some(prpl_syntax::ast::Expr::Int {
+        value: 1,
+        line: 1,
+        unit: None,
+    });
+    assert!(missing_text_field(&blank, &field));
+    field.default = None;
+    field.ty = TypeExpr::Named {
+        path: vec!["int".into()],
+        args: vec![],
+    };
+    assert!(missing_text_field(&blank, &field));
+    assert!(!missing_text_field(&Value::Text("0".into()), &field));
+    assert_eq!(format_bound(&LimitBound::Int(-3)), "-3");
+    assert_eq!(format_bound(&LimitBound::Float(1.5)), "1.5");
+    assert_eq!(format_bound(&LimitBound::Ident("max".into())), "max");
 }

@@ -190,17 +190,7 @@ fn check_stmt_security(
         }
         Stmt::Assign { target, value, .. } => {
             let mask = eval_expr_security(value, tainted, sec);
-            if let Expr::Ident { name, .. } = target {
-                if mask != 0 {
-                    tainted.insert(name.clone(), mask);
-                } else {
-                    tainted.remove(name);
-                }
-            } else if let Some(root) = target_root_ident(target)
-                && mask != 0
-            {
-                *tainted.entry(root.to_owned()).or_insert(0) |= mask;
-            }
+            assign_taint(tainted, target, mask);
         }
         Stmt::If {
             cond,
@@ -250,6 +240,20 @@ fn check_stmt_security(
     }
 }
 
+fn assign_taint(tainted: &mut BTreeMap<String, u8>, target: &Expr, mask: u8) {
+    if let Expr::Ident { name, .. } = target {
+        if mask != 0 {
+            tainted.insert(name.clone(), mask);
+        } else {
+            tainted.remove(name);
+        }
+    } else if let Some(root) = target_root_ident(target)
+        && mask != 0
+    {
+        *tainted.entry(root.to_owned()).or_insert(0) |= mask;
+    }
+}
+
 fn const_str_concat(expr: &Expr) -> Option<String> {
     match expr {
         Expr::Str { parts, .. } => {
@@ -274,6 +278,23 @@ fn const_str_concat(expr: &Expr) -> Option<String> {
         )),
         _ => None,
     }
+}
+
+// S-SEC-3 protects file paths. File contents retain their taint but are not paths.
+// A dynamic mode could select atomic_lines, which also reads paths from argument two.
+fn sink_arguments(name: &str, args: &[(bool, Expr)], masks: &[u8], combined: u8) -> u8 {
+    if name == "write" && !masks.is_empty() {
+        let mode = args.get(2).and_then(|(_, expr)| const_str_concat(expr));
+        if args.len() == 2
+            || matches!(
+                mode.as_deref(),
+                Some(prpl_constants::ATOMIC_WRITE | prpl_constants::REMOVE_WRITE)
+            )
+        {
+            return masks[0];
+        }
+    }
+    combined
 }
 
 fn eval_call_security(
@@ -301,14 +322,8 @@ fn eval_call_security(
             }
         }
         if is_weak_crypto_call(&name) || has_weak_crypto_arg(&name, args) {
-            sec.diags.push(Diagnostic::error(
-                "E036",
-                sec.file,
-                line,
-                format!("weak cryptography '{name}' is forbidden"),
-                "MD5, SHA-1, DES, RC4, and ECB are broken algorithms.",
-                "Use SHA-256, BLAKE3, or AES-GCM instead.",
-            ));
+            sec.diags
+                .push(prpl_diag::security::weak_crypto(sec.file, line, &name));
         }
         if is_taint_source(&name) {
             return TAINT_ALL;
@@ -318,20 +333,16 @@ fn eval_call_security(
             return combined_mask & !cleared;
         }
         let sink_req = taint_sink_mask(&name);
-        if sink_req != 0 && (combined_mask & sink_req) != 0 && sec.cfg.taint != "off" {
-            let diag = Diagnostic::error(
-                "E016",
+        if sink_req != 0
+            && (sink_arguments(&name, args, &arg_masks, combined_mask) & sink_req) != 0
+            && sec.cfg.taint != "off"
+        {
+            sec.diags.push(prpl_diag::security::tainted_sink(
                 sec.file,
                 line,
-                format!("tainted data reaches sensitive sink '{name}'"),
-                "External data stays tainted across as validation until sanitized.",
-                "Use a sink-specific sanitizer like db.query_with, os.run, fs.safe_path, or html.escape.",
-            );
-            sec.diags.push(if sec.cfg.taint == "warn" {
-                Diagnostic::warning("W001", sec.file, line, diag.message, diag.why, diag.fix)
-            } else {
-                diag
-            });
+                &name,
+                sec.cfg.taint == "warn",
+            ));
         }
         let fn_ret = sec.fn_returns.get(&name).copied().unwrap_or(0);
         return combined_mask | fn_ret;
@@ -406,25 +417,11 @@ fn eval_compound_expr_security(
         }),
         Expr::Index { value, indices, .. } => {
             let mut mask = eval_expr_security(value, tainted, sec);
-            for idx in indices {
-                match idx {
-                    prpl_syntax::ast::IndexItem::Single(e) => {
-                        mask |= eval_expr_security(e, tainted, sec);
-                    }
-                    prpl_syntax::ast::IndexItem::Slice {
-                        start, end, step, ..
-                    } => {
-                        if let Some(s) = start {
-                            mask |= eval_expr_security(s, tainted, sec);
-                        }
-                        if let Some(e) = end {
-                            mask |= eval_expr_security(e, tainted, sec);
-                        }
-                        if let Some(st) = step {
-                            mask |= eval_expr_security(st, tainted, sec);
-                        }
-                    }
-                }
+            for operand in indices
+                .iter()
+                .flat_map(prpl_syntax::ast::IndexItem::expressions)
+            {
+                mask |= eval_expr_security(operand, tainted, sec);
             }
             mask
         }
@@ -462,31 +459,8 @@ fn eval_compound_expr_security(
 }
 
 fn check_secret_literal(lit: &str, line: usize, file: &str, diags: &mut Vec<Diagnostic>) {
-    let prefixes = [
-        "sk_live_",
-        "sk_test_",
-        "AKIA",
-        "ASIA",
-        "ghp_",
-        "gho_",
-        "github_pat_",
-        "glpat-",
-        "xoxb-",
-        "AIza",
-        concat!("-----BEGIN ", "PRIVATE KEY-----"),
-        concat!("-----BEGIN ", "RSA PRIVATE KEY-----"),
-        concat!("-----BEGIN ", "EC PRIVATE KEY-----"),
-        concat!("-----BEGIN ", "OPENSSH PRIVATE KEY-----"),
-    ];
-    if prefixes.iter().any(|p| lit.contains(p)) {
-        diags.push(Diagnostic::error(
-            "E035",
-            file,
-            line,
-            "hardcoded secret detected in source",
-            "Secrets cannot appear in code and have no escape hatch.",
-            "Load the secret at runtime using env(\"...\").",
-        ));
+    if super::source_has_secret(lit) {
+        diags.push(prpl_diag::security::embedded_secret(file, line));
     }
 }
 
@@ -505,14 +479,7 @@ fn check_secret_binding(
         && let Some(lit) = const_str_concat(value)
         && lit.len() >= 12
     {
-        diags.push(Diagnostic::error(
-            "E035",
-            file,
-            line,
-            format!("hardcoded secret assigned to '{name}'"),
-            "Secret literals are banned with zero escape hatches.",
-            format!("Read '{name}' from env() instead of hardcoding it."),
-        ));
+        diags.push(prpl_diag::security::embedded_named_secret(file, line, name));
     }
 }
 
@@ -589,7 +556,17 @@ fn has_weak_crypto_arg(name: &str, args: &[(bool, Expr)]) -> bool {
 pub(super) fn is_io_or_wait_call(name: &str) -> bool {
     matches!(
         name,
-        "print" | "read" | "read_lines" | "read_chunks" | "write" | "sleep" | "open" | "create"
+        "print"
+            | "read"
+            | "read_line"
+            | "write_csv"
+            | "close"
+            | "read_lines"
+            | "read_chunks"
+            | "write"
+            | "sleep"
+            | "open"
+            | "create"
     ) || name.starts_with("http.")
         || name.starts_with("db.")
         || name.starts_with("fs.")

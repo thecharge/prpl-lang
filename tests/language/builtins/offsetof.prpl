@@ -1,0 +1,7 @@
+// reject: offsetof()
+// lesson: Find the byte offset of a field within its record.
+type Point = { x: u32, y: u32 }
+print(offsetof(Point, "y"))
+// expect: 4
+print(offsetof(Point, "x"))
+// expect: 0

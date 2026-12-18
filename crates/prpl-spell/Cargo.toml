@@ -7,10 +7,12 @@ repository.workspace = true
 
 [dependencies]
 prpl-config.workspace = true
-prpl-constants.workspace = true
 prpl-diag.workspace = true
 prpl-syntax.workspace = true
 serde.workspace = true
+
+[dev-dependencies]
+prpl-test-support.workspace = true
 
 [lints]
 workspace = true

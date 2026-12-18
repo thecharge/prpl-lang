@@ -1,0 +1,6 @@
+// reject: first()
+// lesson: Read the first item. An empty list returns null.
+print(first([3, 5]))
+// expect: 3
+print(first([0]))
+// expect: 0

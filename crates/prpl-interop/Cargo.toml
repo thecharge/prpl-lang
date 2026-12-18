@@ -15,6 +15,7 @@ default = []
 python = ["dep:pyo3"]
 
 [dependencies]
+prpl-diag.workspace = true
 arrow-array = { version = "58", default-features = false }
 arrow-schema = { version = "58", default-features = false }
 parquet = { version = "58", default-features = false, features = ["arrow"] }

@@ -1,0 +1,19 @@
+stage calls body_bytes socket_read_ns remaining_decode_ns
+http.decode_body 20000 659932244 539996840 2071224334
+http.decode_put 197 3289936000 2138320098 17052445758
+stage calls inclusive_ns mean_us
+ingest.http 196 4776264184 24368.695
+ingest.parse 196 869207704 4434.733
+ingest.quantize 6220 11850561119 1905.235
+ingest.slab_write 196 3807305624 19425.029
+index.plan_neighbors 6220 259176538148 41668.254
+index.publish_edges 6220 97081599041 15607.974
+search.parse_query 20000 76918223 3.846
+search.walk_layer 20000 151984739179 7599.237
+search.rerank 20000 3788284999 189.414
+index_active_ns 105396223354 plan_publish_overlap_ns 35618959641
+concurrent_index_spans 1 elapsed_ns 7389308045
+concurrent_index_spans 2 elapsed_ns 10666074291
+concurrent_index_spans 3 elapsed_ns 21826683510
+concurrent_index_spans 4 elapsed_ns 65514157508
+index_handler_overlap_ns 4526544750

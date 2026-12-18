@@ -1,0 +1,6 @@
+// reject: abs()
+// lesson: Find the distance from zero.
+print(abs(-2))
+// expect: 2
+print(abs(0))
+// expect: 0

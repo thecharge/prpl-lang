@@ -180,6 +180,24 @@ pub enum SsaInst {
         /// Exclusive end.
         end: ValueId,
     },
+    /// Preserve a numeric refinement and its source fault before the value is used.
+    CheckRange {
+        /// Evaluated operand.
+        val: ValueId,
+        /// Inclusive endpoints and optional source diagnostic.
+        limits: crate::PirLimits,
+        /// Source binding line.
+        line: usize,
+    },
+    /// Validate the final record after spread evaluation.
+    CheckRecord {
+        /// Record to return after validation.
+        val: ValueId,
+        /// Surviving field constraints.
+        ranges: Vec<prpl_syntax::record_ranges::MergedRange>,
+        /// Source binding line.
+        line: usize,
+    },
     /// Streaming `as T` validation cast.
     ValidateAs {
         /// Input value.
@@ -264,7 +282,7 @@ pub enum SsaTerminator {
     /// Normal return (executes active `defer` unwind edges in reverse order).
     Return(Option<ValueId>),
     /// Explicit program exit (`exit 1`).
-    Exit(Option<String>),
+    Exit(Option<ValueId>),
 }
 
 /// One basic block inside an [`SsaFn`].

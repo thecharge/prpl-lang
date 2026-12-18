@@ -23,6 +23,51 @@ static const char fx_missing[] =
 static const char fx_invalid[] =
     "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
 
+typedef struct {
+    bool host;
+    bool connection;
+} fx_headers;
+
+static bool fx_ascii(const char *begin, const char *end, char minimum) {
+    for (; begin < end; ++begin)
+        if (*begin < minimum || *begin > '~')
+            return false;
+    return true;
+}
+
+static bool fx_token(const char *p, size_t n, const char *token, size_t len) {
+    return n == len && strncasecmp(p, token, len) == 0;
+}
+
+static bool fx_accept_header(const char *p, const char *end, fx_headers *headers, bool *closing) {
+    const char *colon = memchr(p, ':', (size_t)(end - p));
+    if (!colon || colon == p)
+        return false;
+    const char *value = colon + 1;
+    while (value < end && *value == ' ')
+        ++value;
+    if (!fx_ascii(value, end, ' '))
+        return false;
+    size_t key = (size_t)(colon - p), n = (size_t)(end - value);
+    if (fx_token(p, key, "Host", 4)) {
+        if (headers->host || !n || memchr(value, ' ', n))
+            return false;
+        headers->host = true;
+        return true;
+    }
+    if (fx_token(p, key, "Connection", 10)) {
+        if (headers->connection)
+            return false;
+        headers->connection = true;
+        if (fx_token(value, n, "close", 5)) {
+            *closing = true;
+            return true;
+        }
+        return fx_token(value, n, "keep-alive", 10);
+    }
+    return fx_token(p, key, "Accept", 6) || fx_token(p, key, "User-Agent", 10);
+}
+
 // Only accept bodyless GET. Reject ambiguous framing, unknown extensions and folded lines.
 static int fx_parse(const char *p, const char *end, const fx_config *cfg, bool *closing) {
     const char *line = strstr(p, "\r\n");
@@ -30,41 +75,15 @@ static int fx_parse(const char *p, const char *end, const fx_config *cfg, bool *
         return 400;
     const char *path = p + 4;
     size_t len = (size_t)(line - 9 - path);
-    for (size_t i = 0; i < len; ++i)
-        if (path[i] <= ' ' || path[i] > '~')
-            return 400;
-    bool host = false, connection = false;
+    if (!fx_ascii(path, path + len, '!'))
+        return 400;
+    fx_headers headers = {0};
     for (p = line + 2; p < end; p = line + 2) {
         line = strstr(p, "\r\n");
-        if (!line || line > end)
-            return 400;
-        const char *colon = memchr(p, ':', (size_t)(line - p));
-        if (!colon || colon == p)
-            return 400;
-        const char *value = colon + 1;
-        while (value < line && *value == ' ')
-            ++value;
-        for (const char *q = value; q < line; ++q)
-            if (*q < ' ' || *q > '~')
-                return 400;
-        size_t key = (size_t)(colon - p), n = (size_t)(line - value);
-        if (key == 4 && !strncasecmp(p, "Host", 4)) {
-            if (host || n == 0 || memchr(value, ' ', n))
-                return 400;
-            host = true;
-        } else if (key == 10 && !strncasecmp(p, "Connection", 10)) {
-            if (connection)
-                return 400;
-            connection = true;
-            if (n == 5 && !strncasecmp(value, "close", 5))
-                *closing = true;
-            else if (n != 10 || strncasecmp(value, "keep-alive", 10))
-                return 400;
-        } else if (!(key == 6 && !strncasecmp(p, "Accept", 6)) &&
-                   !(key == 10 && !strncasecmp(p, "User-Agent", 10)))
+        if (!line || line > end || !fx_accept_header(p, line, &headers, closing))
             return 400;
     }
-    if (!host)
+    if (!headers.host)
         return 400;
     return len == cfg->path_len && !memcmp(path, cfg->path, len) ? 200 : 404;
 }
@@ -97,6 +116,23 @@ static void fx_batch(fx_conn *c, const fx_config *cfg) {
         memmove(c->input, c->input + offset, c->used);
 }
 
+static bool fx_flush(int fd, fx_conn *c, const fx_config *cfg, time_t now) {
+    ssize_t n = send(fd, c->output + c->sent, c->queued - c->sent, MSG_NOSIGNAL);
+    if (n < 0 && errno != EAGAIN && errno != EINTR)
+        return false;
+    if (n > 0)
+        c->sent += (size_t)n;
+    if (c->sent == c->queued) {
+        if (c->closing)
+            return false;
+        c->sent = c->queued = 0;
+        c->since = now;
+        if (c->used)
+            fx_batch(c, cfg);
+    }
+    return true;
+}
+
 static bool fx_step(struct pollfd *fd, fx_conn *c, const fx_config *cfg, time_t now) {
     if (now - c->since >= 5 || (fd->revents & (POLLERR | POLLNVAL | POLLHUP)))
         return false;
@@ -108,22 +144,40 @@ static bool fx_step(struct pollfd *fd, fx_conn *c, const fx_config *cfg, time_t 
         fx_batch(c, cfg);
     }
     if (c->queued && (fd->revents & (POLLIN | POLLOUT))) {
-        ssize_t n = send(fd->fd, c->output + c->sent, c->queued - c->sent, MSG_NOSIGNAL);
-        if (n < 0 && errno != EAGAIN && errno != EINTR)
+        if (!fx_flush(fd->fd, c, cfg, now))
             return false;
-        if (n > 0)
-            c->sent += (size_t)n;
-        if (c->sent == c->queued) {
-            if (c->closing)
-                return false;
-            c->sent = c->queued = 0;
-            c->since = now;
-            if (c->used)
-                fx_batch(c, cfg);
-        }
     }
     fd->events = c->queued ? POLLOUT : POLLIN;
     return true;
+}
+
+static bool fx_accept(const fx_config *cfg, struct pollfd *fd, fx_conn *slot, time_t now) {
+    int client = accept4(cfg->listener, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+    if (client < 0) {
+        return errno == EINTR || errno == EAGAIN || errno == ECONNABORTED;
+    }
+    int one = 1;
+    setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    *fd = (struct pollfd){.fd = client, .events = POLLIN};
+    *slot = (fx_conn){.since = now};
+    return true;
+}
+
+static int fx_free_slot(const struct pollfd *fds) {
+    for (int i = FX_SLOTS; i > 0; --i)
+        if (fds[i].fd < 0)
+            return i;
+    return 0;
+}
+
+static void fx_service_clients(struct pollfd *fds, fx_conn *slots, const fx_config *cfg,
+                               time_t now) {
+    for (int i = 1; i <= FX_SLOTS; ++i) {
+        if (fds[i].fd >= 0 && !fx_step(&fds[i], &slots[i - 1], cfg, now)) {
+            close(fds[i].fd);
+            fds[i].fd = -1;
+        }
+    }
 }
 
 static void *fx_worker(void *arg) {
@@ -133,10 +187,7 @@ static void *fx_worker(void *arg) {
     for (int i = 1; i <= FX_SLOTS; ++i)
         fds[i].fd = -1;
     while (slots && !atomic_load(&cfg->stop)) {
-        int free_slot = 0;
-        for (int i = 1; i <= FX_SLOTS; ++i)
-            if (fds[i].fd < 0)
-                free_slot = i;
+        int free_slot = fx_free_slot(fds);
         fds[0].events = free_slot ? POLLIN : 0;
         int ready = poll(fds, FX_SLOTS + 1, 500);
         if (ready < 0 && errno == EINTR)
@@ -146,23 +197,10 @@ static void *fx_worker(void *arg) {
         struct timespec ts;
         if (clock_gettime(CLOCK_MONOTONIC, &ts))
             break;
-        for (int i = 1; i <= FX_SLOTS; ++i) {
-            if (fds[i].fd >= 0 && !fx_step(&fds[i], &slots[i - 1], cfg, ts.tv_sec)) {
-                close(fds[i].fd);
-                fds[i].fd = -1;
-            }
-        }
+        fx_service_clients(fds, slots, cfg, ts.tv_sec);
         if (free_slot && (fds[0].revents & POLLIN)) {
-            int client = accept4(cfg->listener, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
-            if (client < 0) {
-                if (errno == EINTR || errno == EAGAIN || errno == ECONNABORTED)
-                    continue;
+            if (!fx_accept(cfg, &fds[free_slot], &slots[free_slot - 1], ts.tv_sec))
                 break;
-            }
-            int one = 1;
-            setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-            fds[free_slot] = (struct pollfd){.fd = client, .events = POLLIN};
-            slots[free_slot - 1] = (fx_conn){.since = ts.tv_sec};
         }
     }
     atomic_store(&cfg->stop, true);
@@ -177,9 +215,8 @@ static int fx_serve(int64_t port, const char *path, const char *body) {
     if (port < 1024 || port > 65535 || !path || path[0] != '/' || strlen(path) > 256 || !body ||
         strlen(body) > 384)
         return -1;
-    for (const char *q = path; *q; ++q)
-        if (*q <= ' ' || *q > '~')
-            return -1;
+    if (!fx_ascii(path, path + strlen(path), '!'))
+        return -1;
     fx_config cfg = {.path = path, .path_len = strlen(path)};
     atomic_init(&cfg.stop, false);
     int n = snprintf(cfg.reply, sizeof(cfg.reply),

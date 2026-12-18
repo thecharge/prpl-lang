@@ -143,27 +143,7 @@ sign_tags = true"#,
 
     // Invalid manifest fields produce E050.
     let broken = parse_manifest(
-        r#"
-[package]
-name = "Bad Name!"
-version = "not-semver"
-prpl = "???bad"
-level = 9
-description = "This sentence deliberately contains way more than twenty words so that the plain English validation rule rejects it with error E050 immediately."
-license = "NOT-A-VALID-SPDX-LICENSE"
-license_file = "MISSING_LICENSE"
-
-[[package.authors]]
-name = ""
-role = "wizard"
-
-[package.provenance]
-signing = "pgp-unknown"
-
-[release]
-tag_format = "no-placeholder"
-auto_version = "magic"
-"#,
+        include_str!("fixtures/manifests/invalid-package.toml"),
         "pkg.toml",
     )
     .expect("syntactically valid toml");
@@ -324,4 +304,137 @@ fn memory_contracts_and_capability_attenuation_emit_e049_w002_and_e015() {
     };
     let cap_diags = check_capability_attenuation("csv", &req, &granted, "pkg.toml");
     assert_eq!(cap_diags.iter().filter(|d| d.code == "E015").count(), 3);
+}
+
+#[test]
+fn spelling_settings_preserve_unset_fields_and_explicit_overrides() {
+    let parse = |settings: toml::Table| {
+        let source = toml::to_string(&settings).expect("valid TOML");
+        prpl_pkg::parse_manifest(&source, "pkg.toml")
+            .expect("valid manifest")
+            .spell
+    };
+    let defaults = parse(toml::Table::new());
+    assert!(defaults.enabled && defaults.scope.check_docs && defaults.scope.check_identifiers);
+    assert_eq!(parse(toml::toml! { [spell] }), defaults);
+
+    let partial = parse(toml::toml! {
+        [spell]
+        check_comments = false
+    });
+    assert!(!partial.scope.check_comments);
+    assert!(partial.scope.check_docs && partial.scope.check_identifiers);
+    assert_eq!(partial.exclude_paths, defaults.exclude_paths);
+
+    let explicit = parse(toml::toml! {
+        [spell]
+        enabled = false
+        check_docs = false
+        extra_words = ["prpl"]
+        max_depth = 4
+        exclude_paths = []
+    });
+    assert!(!explicit.enabled);
+    assert!(!explicit.scope.check_docs);
+    assert_eq!(explicit.extra_words, ["prpl"]);
+    assert_eq!(explicit.max_depth, 4);
+    assert!(explicit.exclude_paths.is_empty());
+}
+
+#[test]
+fn local_lookup_and_bundling_respect_package_boundaries() {
+    use prpl_pkg::bundle::{bundle_with_sources, local_import, use_environment_defaults};
+    let root = TempWorkspace::new("source-bundle");
+    root.write_manifest(&ManifestBuilder::new("demo", "0.1.0"));
+    let entry = root.write_prpl("tool.prpl", "print(42)\n");
+    root.write_prpl("main.prpl", "print(99)\n");
+    root.write_prpl(
+        "shared.prpl",
+        "use \"std/math\"\nuse \"vendor\"\nfn answer(): int { return 42 }\n",
+    );
+    root.write_prpl("lib/values.prpl", "let key = 123\n");
+    assert_eq!(
+        local_import(root.path(), "demo/lib"),
+        Some(root.path().join("lib").canonicalize().unwrap())
+    );
+    assert_eq!(
+        local_import(root.path(), "lib"),
+        Some(root.path().join("lib").canonicalize().unwrap())
+    );
+    assert_eq!(local_import(root.path(), "other/lib"), None);
+    assert_eq!(local_import(root.path(), "demo"), None);
+    let program = prpl_syntax::parse("print(42)", "tool.prpl").program;
+    let mut files = Vec::new();
+    let linked = bundle_with_sources(&program, root.path(), Some(&entry), None, &mut |source| {
+        files.push(source.path.to_owned());
+    });
+    assert_eq!(files, [root.path().join("shared.prpl")]);
+    assert_eq!(linked.items.len(), 3);
+    assert!(matches!(&linked.items[0],prpl_syntax::ast::Item::Use{path,..} if path=="std/math"));
+    let mut fallback =
+        prpl_syntax::parse("let name = env(\"DEMO\") or \"public\"", "demo.prpl").program;
+    use_environment_defaults(&mut fallback);
+    assert_eq!(
+        fallback,
+        prpl_syntax::parse("let name = \"public\"", "demo.prpl").program
+    );
+}
+
+#[test]
+fn credential_scrubbing_preserves_the_public_diagnostic() {
+    let clean = "registry at https://example.invalid/repo\n";
+    assert_eq!(prpl_pkg::fetch::scrub_credentials(clean), clean);
+    let scrubbed =
+        prpl_pkg::fetch::scrub_credentials("registry at https://demo:example@example.invalid/repo");
+    assert!(!scrubbed.contains("demo:example"));
+    assert!(scrubbed.contains("example.invalid/repo"));
+}
+
+#[test]
+fn disk_spill_is_only_rejected_when_forbidden() {
+    let mut contract = MemoryContract::default();
+    let app = AppMemoryConfig::default();
+    let check =
+        |contract: &MemoryContract| check_memory_compatibility("demo", contract, &app, "pkg.toml");
+    assert!(check(&contract).is_empty());
+    contract.spill_policy = "forbid".into();
+    assert!(!check(&contract).is_empty());
+}
+
+#[test]
+fn independent_registry_dependencies_keep_distinct_bindings() {
+    use prpl_syntax::ast::Item;
+    let ws = TempWorkspace::new("registry");
+    ws.write_manifest(
+        &prpl_test_support::ManifestBuilder::new("app", "1.0.0").raw_section(
+            r#"[dependencies]
+one = "1.0.0"
+two = "1.0.0"
+"#,
+        ),
+    );
+    for file in ["registry/one/1.0.0/lib.prpl", "registry/two/1.0.0/lib.prpl"] {
+        ws.write_file(file, "export fn answer(): int { return 7 }");
+    }
+    let entry = prpl_syntax::parse(
+        "use \"one\"\nuse \"two\"\nprint(one.answer(), two.answer())",
+        "main.prpl",
+    );
+    assert!(entry.diags.is_empty(), "{:?}", entry.diags);
+    let bundled = prpl_pkg::bundle_package_program_with_registry(
+        &entry.program,
+        ws.path(),
+        None,
+        Some(&ws.path().join("registry")),
+    );
+    let names: Vec<_> = bundled
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::FnDecl(f) => Some(f.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names.len(), 2, "{bundled:?}");
+    assert_ne!(names[0], names[1]);
 }

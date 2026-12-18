@@ -1,5 +1,9 @@
 # Specification: Memory And Execution Runtime
 
+## Purpose
+
+Define how runtimes manage memory and execute concurrent programs.
+
 ## Requirements
 
 ### Requirement: Three-tier zero-GC region and scope memory runtime

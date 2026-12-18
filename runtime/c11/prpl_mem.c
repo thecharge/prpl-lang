@@ -117,24 +117,12 @@ void prpl_board_init(prpl_board_t *b) {
 }
 
 static void board_upsert(prpl_board_kv_t row[PRPL_BOARD_MAX_KEYS], const char *key, int64_t val) {
-    if (!key) {
+    if (!key)
         return;
-    }
-    for (size_t i = 0; i < PRPL_BOARD_MAX_KEYS; ++i) {
-        if (row[i].occupied && strcmp(row[i].key, key) == 0) {
-            row[i].val = val;
-            return;
-        }
-    }
-    for (size_t i = 0; i < PRPL_BOARD_MAX_KEYS; ++i) {
-        if (!row[i].occupied) {
-            row[i].occupied = true;
-            strncpy(row[i].key, key, sizeof(row[i].key) - 1u);
-            row[i].key[sizeof(row[i].key) - 1u] = '\0';
-            row[i].val = val;
-            return;
-        }
-    }
+    prpl_board_map map = {.slots = row, .capacity = PRPL_BOARD_MAX_KEYS};
+    prpl_board_slot *slot = prpl_board_entry(&map, key);
+    if (slot)
+        slot->val = val;
 }
 
 static uint64_t board_put_unlocked(prpl_board_t *b, const char *key, int64_t val) {
@@ -157,16 +145,11 @@ static bool board_get_at_unlocked(const prpl_board_t *b, uint64_t ver, const cha
     if (v >= PRPL_BOARD_MAX_VERSIONS) {
         v = PRPL_BOARD_MAX_VERSIONS - 1u;
     }
-    const prpl_board_kv_t *row = b->snaps[v];
-    for (size_t i = 0; i < PRPL_BOARD_MAX_KEYS; ++i) {
-        if (row[i].occupied && strcmp(row[i].key, key) == 0) {
-            if (out) {
-                *out = row[i].val;
-            }
-            return true;
-        }
-    }
-    return false;
+    prpl_board_map map = {.slots = (prpl_board_slot *)b->snaps[v], .capacity = PRPL_BOARD_MAX_KEYS};
+    const prpl_board_slot *slot = prpl_board_find(&map, key);
+    if (slot && out)
+        *out = slot->val;
+    return slot != NULL;
 }
 
 uint64_t prpl_board_put(prpl_board_t *b, const char *key, int64_t val) {

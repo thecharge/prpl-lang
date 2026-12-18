@@ -140,13 +140,13 @@ fn apply_unit_term(
     let (name, exp) = if let Some((n, e)) = term.split_once('^') {
         let parsed = e
             .parse::<i32>()
-            .map_err(|_| format!("invalid exponent '{e}'"))?;
+            .map_err(|_| format!(prpl_diag::error_text!(invalid_exponent), e))?;
         (n, parsed)
     } else {
         (term, 1)
     };
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphabetic() || c == '_') {
-        return Err(format!("invalid unit name '{name}'"));
+        return Err(format!(prpl_diag::error_text!(invalid_unit_name), name));
     }
     let next = factors.get(name).copied().unwrap_or(0) + sign * exp;
     if next == 0 {
@@ -196,7 +196,10 @@ impl ArrayShape {
                 }
                 (Some(x), Some(y)) if x == y => x.clone(),
                 (Some(x), Some(y)) => {
-                    return Err(format!("incompatible broadcast dimensions {x:?} and {y:?}"));
+                    return Err(format!(
+                        prpl_diag::error_text!(incompatible_dimensions),
+                        x, y
+                    ));
                 }
                 (None, None) => unreachable!(),
             };
@@ -208,11 +211,11 @@ impl ArrayShape {
     /// Compute 2D matrix multiplication output shape `[M, K] x [K, N] -> [M, N]` (`S-TYP-34`).
     pub fn matmul(&self, other: &Self) -> Result<Self, String> {
         if self.dims.len() != 2 || other.dims.len() != 2 {
-            return Err("matmul requires 2D arrays".to_owned());
+            return Err(prpl_diag::error_text!(matmul_rank).to_owned());
         }
         if self.dims[1] != other.dims[0] {
             return Err(format!(
-                "matmul inner dimensions {:?} and {:?} do not match",
+                prpl_diag::error_text!(matmul_dimensions),
                 self.dims[1], other.dims[0]
             ));
         }

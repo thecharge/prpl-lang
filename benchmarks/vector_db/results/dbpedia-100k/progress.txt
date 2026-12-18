@@ -1,0 +1,24 @@
+Verified 78 upstream benchmark sources, SHA-256 1986fa4175a5a569091eac5c3f3739869888015f3060e759425164463dd88a84
+qdrant-rest-sq8-m64-ef512 elapsed seconds 0 live KiB 101416 peak KiB 101416
+Running experiment: qdrant-rest-sq8-m64-ef512 - dbpedia-openai-100K-1536-angular
+Upload time: 16.02659983909689
+qdrant-rest-sq8-m64-ef512 elapsed seconds 30 live KiB 1211860 peak KiB 2675516
+Total import time: 41.041665747063234
+qdrant-rest-sq8-m64-ef512 elapsed seconds 60 live KiB 1061908 peak KiB 2675516
+qdrant-rest-sq8-m64-ef512 elapsed seconds 90 live KiB 1061764 peak KiB 2675516
+qdrant-rest-sq8-m64-ef512 elapsed seconds 120 live KiB 1071180 peak KiB 2675516
+prpl-rest-sq8-m64-ef512 elapsed seconds 0 live KiB 452 peak KiB 452
+Running experiment: prpl-rest-sq8-m64-ef512 - dbpedia-openai-100K-1536-angular
+16384it [00:20, 7941.49it/s]prpl-rest-sq8-m64-ef512 elapsed seconds 30 live KiB 426744 peak KiB 851072
+Upload attempt 1 failed (timed out), retrying in 1s...
+Upload attempt 1 failed (timed out), retrying in 1s...
+Upload attempt 1 failed (timed out), retrying in 1s...
+Upload attempt 1 failed (timed out), retrying in 1s...
+prpl-rest-sq8-m64-ef512 elapsed seconds 60 live KiB 328532 peak KiB 1031840
+Upload attempt 1 failed (timed out), retrying in 1s...
+prpl-rest-sq8-m64-ef512 elapsed seconds 90 live KiB 986912 peak KiB 1031840
+prpl-rest-sq8-m64-ef512 elapsed seconds 120 live KiB 697712 peak KiB 1044944
+Upload attempt 1 failed (timed out), retrying in 1s...
+prpl-rest-sq8-m64-ef512 elapsed seconds 150 live KiB 343996 peak KiB 1052952
+Upload attempt 1 failed (timed out), retrying in 1s...
+prpl-rest-sq8-m64-ef512 elapsed seconds 180 live KiB 832036 peak KiB 1052952

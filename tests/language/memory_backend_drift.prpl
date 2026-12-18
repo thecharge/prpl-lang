@@ -1,0 +1,4 @@
+// Expose backend selection to the test harness. The command must reject different output.
+test "backend output must match" {
+    print(env("PRPL_MEMORY_BACKEND"))
+}

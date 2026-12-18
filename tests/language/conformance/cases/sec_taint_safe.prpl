@@ -1,0 +1,12 @@
+// covers: S-SEC-4
+// level: 2
+use "std/db"
+fn find(id_text: text): int {
+    let id = id_text as int(1, _) or 0
+    let rows = db.query_with("SELECT ? AS id", [id])
+    if rows is UnimplementedError { return -1 }
+    return len(rows or [])
+}
+let wanted = env("USER_ID") or "1"
+print(find(wanted))
+// expect: -1

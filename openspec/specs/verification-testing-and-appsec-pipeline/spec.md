@@ -1,5 +1,9 @@
 # Specification: Verification Testing And Appsec Pipeline
 
+## Purpose
+
+Define which tests, proofs, security checks, and development standards each delivery must pass.
+
 ## Requirements
 
 ### Requirement: Compiler and runtime coding guidelines and S-CNF-4 self-compliance

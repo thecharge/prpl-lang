@@ -7,37 +7,16 @@
 use prpl_test_support::{ManifestBuilder, TempWorkspace};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 fn prpl_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_prpl"))
 }
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .and_then(Path::parent)
-        .expect("workspace root")
-        .to_path_buf()
-}
-
-fn write_or_verify_doc(rel_path: &str, generated: &str) {
-    let full = repo_root().join(rel_path);
-    if std::env::var_os("PRPL_WRITE_DOCS").is_some() {
-        if let Some(p) = full.parent() {
-            fs::create_dir_all(p).expect("create docs parent");
-        }
-        fs::write(&full, generated).expect("write generated doc");
-        return;
-    }
-    let existing = fs::read_to_string(&full)
-        .unwrap_or_else(|_| panic!("missing generated doc {rel_path}; run with PRPL_WRITE_DOCS=1"));
-    assert_eq!(
-        existing, generated,
-        "generated doc drift in {rel_path}; rerun with PRPL_WRITE_DOCS=1"
-    );
-}
+#[path = "support/guide.rs"]
+mod guide;
+use guide::{repo_root, write_or_verify_doc};
 
 #[test]
 fn e2e_generates_diagnostics_and_config_manifest_docs() {
@@ -90,13 +69,14 @@ fn e2e_verifies_all_23_gof_patterns_and_generates_catalog_doc() {
 
     for (idx, dir) in entries.iter().enumerate() {
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
-        let pkg_toml = fs::read_to_string(dir.join("pkg.toml")).expect("read pattern pkg.toml");
-        let desc = pkg_toml
-            .lines()
-            .find_map(|l| l.strip_prefix("description = "))
-            .unwrap_or("\"Pattern package.\"")
-            .trim_matches('"')
-            .to_owned();
+        let package = prpl_pkg::manifest::load_manifest(dir)
+            .expect("valid pattern manifest")
+            .package
+            .expect("pattern package");
+        let desc = package.description.expect("documented pattern description");
+        let [cat] = package.categories.as_slice() else {
+            panic!("Missing or ambiguous category for {name}");
+        };
         let main_prpl = dir.join("main.prpl");
 
         let chk = Command::new(prpl_bin())
@@ -114,19 +94,32 @@ fn e2e_verifies_all_23_gof_patterns_and_generates_catalog_doc() {
             .output()
             .expect("prpl run --vm pattern");
         assert!(vm_run.status.success(), "prpl run --vm failed for {name}");
+        let tests = Command::new(prpl_bin())
+            .args(["test", "--vm"])
+            .arg(&main_prpl)
+            .output()
+            .expect("run pattern assertions");
+        assert!(tests.status.success(), "{name}: {tests:?}");
+        let native = Command::new(prpl_bin())
+            .arg("run")
+            .arg(&main_prpl)
+            .output()
+            .expect("run native pattern");
+        assert!(
+            native.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&native.stderr)
+        );
+        assert_eq!(
+            native.stdout, vm_run.stdout,
+            "{name} backend outputs differ"
+        );
         let first_line = String::from_utf8_lossy(&vm_run.stdout)
             .lines()
             .next()
-            .unwrap_or("ok")
+            .expect("pattern example prints its result")
             .replace('|', "/");
 
-        let cat = if idx < 5 {
-            "Creational"
-        } else if idx < 12 {
-            "Structural"
-        } else {
-            "Behavioral"
-        };
         let _ = writeln!(
             md,
             "| {:02} | {cat} | `examples/patterns/{name}` | {desc} | `{first_line}` |",
@@ -154,18 +147,20 @@ PRPL ships one built-in stdio Language Server (`prpl lsp`) and one Debug Adapter
 
 ## Workspace and Multi-File Discovery
 
-`prpl lsp` walks upward from any open `.prpl` file to find `pkg.toml` or `prpl.lock`.
-All sibling `.prpl` modules and workspace packages index together for hover, definitions, and rename.
+Open your package folder and a PRPL file.
+Request completion after a typed row and a dot to see its fields.
+Open the defining file when navigating between open documents.
 
 ## Visual Studio Code (LSP + DAP Debugging)
 
 Link the zero-dependency extension folder into VS Code and reload the window.
 
 ```bash
-ln -s \"$PWD/editors/vscode-prpl\" \"$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.4\"
+ln -s \"$PWD/editors/vscode-prpl\" \"$HOME/.vscode/extensions/prpl-lang\"
 ```
 
-Pin a custom binary path in `.vscode/settings.json` if needed:
+The extension searches absolute PATH entries outside open workspaces.
+To select a compiler for editing and debugging, set its absolute path in your user settings.
 
 ```json
 {
@@ -385,6 +380,29 @@ fn main() {
     );
 }
 
+fn read_response(socket: &mut impl std::io::Read) -> String {
+    let mut frame = Vec::new();
+    while !frame.ends_with(b"\r\n\r\n") {
+        assert!(frame.len() < 16384);
+        let mut byte = [0];
+        socket.read_exact(&mut byte).expect("HTTP response header");
+        frame.push(byte[0]);
+    }
+    let size = std::str::from_utf8(&frame)
+        .unwrap()
+        .lines()
+        .find_map(|s| s.strip_prefix("Content-Length: "))
+        .unwrap()
+        .parse::<usize>()
+        .unwrap();
+    let start = frame.len();
+    frame.resize(start + size, 0);
+    socket
+        .read_exact(&mut frame[start..])
+        .expect("HTTP response body");
+    String::from_utf8(frame).unwrap()
+}
+
 #[test]
 fn e2e_verifies_live_http_server() {
     use std::io::{Read, Write};
@@ -394,7 +412,8 @@ fn e2e_verifies_live_http_server() {
 
     let root = repo_root();
     let srv_prpl = root.join("examples/http_api_service/main.prpl");
-    let srv_bin = std::env::temp_dir().join(format!("prpl_http_e2e_{}", std::process::id()));
+    let server = tempfile::tempdir().unwrap();
+    let srv_bin = server.path().join("http");
     let bld = Command::new(prpl_bin())
         .args([
             "build",
@@ -422,18 +441,21 @@ fn e2e_verifies_live_http_server() {
         .spawn()
         .expect("spawn http server");
 
-    let send_http = |raw: &str| -> String {
-        for _ in 0..50 {
-            if let Ok(mut s) = TcpStream::connect(&addr) {
-                let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
-                s.write_all(raw.as_bytes()).expect("write http");
-                let mut resp = String::new();
-                s.read_to_string(&mut resp).expect("read http");
-                return resp;
+    let mut socket = (0..50)
+        .find_map(|_| {
+            let connection = TcpStream::connect(&addr).ok();
+            if connection.is_none() {
+                std::thread::sleep(Duration::from_millis(20));
             }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        panic!("could not connect to PRPL HTTP server at {addr}");
+            connection
+        })
+        .expect("connect to PRPL HTTP server");
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut send_http = |raw: &str| -> String {
+        socket.write_all(raw.as_bytes()).expect("write http");
+        read_response(&mut socket)
     };
 
     let r1 = send_http("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
@@ -458,6 +480,9 @@ fn e2e_verifies_live_http_server() {
         "r3={r3}"
     );
 
+    assert!(r1.contains("Connection: keep-alive") && r2.contains("Connection: keep-alive"));
+    assert!(r3.contains("Connection: close"));
+    assert_eq!(socket.read(&mut [0]).unwrap(), 0);
     let status = child.wait().expect("wait http server");
     let _ = fs::remove_file(&srv_bin);
     assert!(status.success(), "http server did not exit cleanly");
@@ -497,4 +522,29 @@ fn e2e_verifies_prpl_dap_stdio() {
             && dap_str.contains("\"event\":\"initialized\""),
         "unexpected DAP stdout: {dap_str}"
     );
+}
+
+#[test]
+fn spelling_check_requires_existing_input() {
+    let ws = TempWorkspace::new("spell_missing");
+    for name in ["notes.md", "guides"] {
+        let path = ws.path().join(name);
+        let check = || {
+            Command::new(prpl_bin())
+                .args(["spell", "--check"])
+                .arg(&path)
+                .output()
+                .unwrap()
+        };
+        let missing = check();
+        assert!(!missing.status.success());
+        assert!(String::from_utf8_lossy(&missing.stderr).contains(name));
+        if name == "guides" {
+            fs::create_dir(&path).unwrap();
+            fs::write(path.join("guide.md"), "Read the guide.").unwrap();
+        } else {
+            fs::write(&path, "Read the guide.").unwrap();
+        }
+        assert!(check().status.success());
+    }
 }

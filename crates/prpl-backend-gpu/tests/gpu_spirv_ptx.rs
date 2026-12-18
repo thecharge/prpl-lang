@@ -279,7 +279,7 @@ fn driver() {
     let tmp = tempdir().expect("tmp");
     fs::write(
         tmp.path().join("pkg.toml"),
-        "[package]\nname = \"gputest\"\nversion = \"0.1.0\"\n[capabilities]\n",
+        include_str!("fixtures/manifests/empty-capabilities.toml"),
     )
     .expect("pkg.toml");
     let entry = tmp.path().join("main.prpl");
@@ -308,13 +308,22 @@ fn run_lavapipe_vulkan_e2e(
     expected_affine: &str,
     expected_saxpy: &str,
 ) {
+    let config =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docker/toolchain-image");
+    let result = Command::new(config)
+        .output()
+        .expect("read toolchain configuration");
+    assert!(result.status.success());
+    let image = std::str::from_utf8(&result.stdout)
+        .expect("image name")
+        .trim();
     let has_img = Command::new("docker")
-        .args(["image", "inspect", "prpl-ci-toolchain:local"])
+        .args(["image", "inspect", image])
         .output()
         .is_ok_and(|o| o.status.success());
     assert!(
         has_img,
-        "prpl-ci-toolchain:local Docker image is required for spirv-val + Mesa Lavapipe Vulkan E2E (no silent skip)"
+        "{image} Docker image is required for spirv-val + Mesa Lavapipe Vulkan E2E (no silent skip)"
     );
     let dir = tempdir().expect("tmp");
     #[cfg(unix)]
@@ -347,16 +356,17 @@ fn run_lavapipe_vulkan_e2e(
             &format!("{}:/spv:ro", dir.path().display()),
             "-v",
             &format!("{}:/runner.c:ro", runner_c.display()),
-            "prpl-ci-toolchain:local",
+            image,
             "bash",
             "-c",
             "set -euo pipefail; \
              spirv-val /spv/affine_step.spv; \
              spirv-val /spv/saxpy.spv; \
-             clang-16 -std=c11 -O2 -Wall -Wextra -Werror /runner.c -lvulkan -o /tmp/vk_run; \
-             /tmp/vk_run /spv/affine_step.spv affine_step 16; \
+             cd \"$(mktemp -d)\"; \
+             clang-16 -std=c11 -O2 -Wall -Wextra -Werror /runner.c -lvulkan -o ./vk_run; \
+             ./vk_run /spv/affine_step.spv affine_step 16; \
              echo ---SAXPY---; \
-             /tmp/vk_run /spv/saxpy.spv saxpy 16 saxpy_f32 2.0",
+             ./vk_run /spv/saxpy.spv saxpy 16 saxpy_f32 2.0",
         ])
         .output()
         .expect("run spirv-val + lavapipe");

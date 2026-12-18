@@ -5,12 +5,12 @@
 # Usage:
 #   ./benchmarks/jq_1gb/download_public_dataset.sh [OUT_DIR] [HOURS]
 # Example (24 hours of public GitHub events -> ~5-8 GiB uncompressed NDJSON):
-#   ./benchmarks/jq_1gb/download_public_dataset.sh /tmp/gharchive 24
+#   ./benchmarks/jq_1gb/download_public_dataset.sh ./gharchive 24
 # Example (48 hours -> ~10+ GiB uncompressed NDJSON):
-#   ./benchmarks/jq_1gb/download_public_dataset.sh /tmp/gharchive 48
+#   ./benchmarks/jq_1gb/download_public_dataset.sh ./gharchive 48
 set -euo pipefail
 
-OUT_DIR="${1:-/tmp/prpl_gharchive}"
+OUT_DIR="${1:-$(mktemp -d)}"
 HOURS="${2:-24}"
 BASE_DATE="${GHARCHIVE_DATE:-2025-01-15}"
 

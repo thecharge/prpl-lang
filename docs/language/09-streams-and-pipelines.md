@@ -1,7 +1,7 @@
 # Chapter 9: Lazy Streams and Pipelines
 Functions with `: yield T` compile into stackless state machines that produce one item at a time.
-Chain streams with `|>` to filter, map, and take values in constant memory.
-This same streaming architecture lets PRPL search a 1.00 GiB JSON file under a 14 MB ceiling.
+Chain streams with `|>` to filter, map, and take values.
+Collecting all results can still consume memory proportional to the output size.
 
 ```prpl
 fn even_numbers(limit: int): yield int {

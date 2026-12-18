@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         --git https://github.com/ufmg-smite/carcara.git \
         --rev "${CARCARA_REV}" \
         --root /out \
-    && rm -rf /var/lib/apt/lists/* /tmp/*
+    && rm -rf /var/lib/apt/lists/*
 
 FROM ubuntu:24.04 AS alive2-builder
 
@@ -30,15 +30,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         g++ \
         libz3-dev \
         zlib1g-dev \
-    && git clone --depth 1 --branch "${ALIVE2_VERSION}" https://github.com/AliveToolkit/alive2.git /tmp/alive2 \
-    && cmake -S /tmp/alive2 -B /tmp/alive2/build -G Ninja \
+    && work="$(mktemp -d)" \
+    && git clone --depth 1 --branch "${ALIVE2_VERSION}" https://github.com/AliveToolkit/alive2.git "$work"/alive2 \
+    && cmake -S "$work"/alive2 -B "$work"/alive2/build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_TV=0 \
-    && cmake --build /tmp/alive2/build --target alive -j"$(nproc)" \
+    && cmake --build "$work"/alive2/build --target alive -j"$(nproc)" \
     && mkdir -p /out/bin /out/lib \
-    && install -m 0755 /tmp/alive2/build/alive /out/bin/alive \
+    && install -m 0755 "$work"/alive2/build/alive /out/bin/alive \
     && ldd /out/bin/alive | awk '/libz3/ {print $3}' | xargs -r -I{} cp -L {} /out/lib/ \
-    && rm -rf /var/lib/apt/lists/* /tmp/*
+    && rm -rf "$work" /var/lib/apt/lists/*
 
 FROM ubuntu:24.04 AS base
 
@@ -73,27 +74,29 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         vulkan-tools \
         nodejs \
         npm \
-    && curl -fsSL "https://github.com/mull-project/mull/releases/download/${MULL_VERSION}/Mull-16-${MULL_VERSION}-LLVM-16.0.6-ubuntu-amd64-24.04.deb" -o /tmp/mull.deb \
-    && apt-get install -y --no-install-recommends /tmp/mull.deb \
+    && work="$(mktemp -d)" \
+    && curl -fsSL "https://github.com/mull-project/mull/releases/download/${MULL_VERSION}/Mull-16-${MULL_VERSION}-LLVM-16.0.6-ubuntu-amd64-24.04.deb" -o "$work"/mull.deb \
+    && apt-get install -y --no-install-recommends "$work"/mull.deb \
     && ln -sf /usr/bin/clang-16 /usr/local/bin/clang \
     && ln -sf /usr/bin/clang++-16 /usr/local/bin/clang++ \
     && ln -sf /usr/bin/qemu-aarch64-static /usr/local/bin/qemu-aarch64 \
     && ln -sf /usr/bin/qemu-riscv64-static /usr/local/bin/qemu-riscv64 \
     && ln -sf /usr/bin/mull-runner-16 /usr/local/bin/mull-runner \
-    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+    && rm -rf "$work" /var/lib/apt/lists/*
 
 # Pinned standalone static binaries (MIT / BSD / Apache-2.0) + Quint
-RUN curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz" -o /tmp/zig.tar.xz \
-    && mkdir -p /opt/zig && tar -xJf /tmp/zig.tar.xz -C /opt/zig --strip-components=1 \
-    && curl -fsSL "https://github.com/Z3Prover/z3/releases/download/z3-${Z3_VERSION}/z3-${Z3_VERSION}-x64-glibc-2.35.zip" -o /tmp/z3.zip \
-    && unzip -q /tmp/z3.zip -d /tmp/z3 && install -m 0755 /tmp/z3/*/bin/z3 /usr/local/bin/z3 \
-    && curl -fsSL "https://github.com/cvc5/cvc5/releases/download/cvc5-${CVC5_VERSION}/cvc5-Linux-x86_64-static.zip" -o /tmp/cvc5.zip \
-    && unzip -q /tmp/cvc5.zip -d /tmp/cvc5 && install -m 0755 /tmp/cvc5/*/bin/cvc5 /usr/local/bin/cvc5 \
-    && curl -fsSL "https://github.com/bytecodealliance/wasmtime/releases/download/v${WASMTIME_VERSION}/wasmtime-v${WASMTIME_VERSION}-x86_64-linux.tar.xz" -o /tmp/wasmtime.tar.xz \
-    && tar -xJf /tmp/wasmtime.tar.xz -C /tmp && install -m 0755 /tmp/wasmtime-v${WASMTIME_VERSION}-x86_64-linux/wasmtime /usr/local/bin/wasmtime \
+RUN work="$(mktemp -d)" \
+    && curl -fsSL "https://ziglang.org/download/${ZIG_VERSION}/zig-linux-x86_64-${ZIG_VERSION}.tar.xz" -o "$work"/zig.tar.xz \
+    && mkdir -p /opt/zig && tar -xJf "$work"/zig.tar.xz -C /opt/zig --strip-components=1 \
+    && curl -fsSL "https://github.com/Z3Prover/z3/releases/download/z3-${Z3_VERSION}/z3-${Z3_VERSION}-x64-glibc-2.35.zip" -o "$work"/z3.zip \
+    && unzip -q "$work"/z3.zip -d "$work"/z3 && install -m 0755 "$work"/z3/*/bin/z3 /usr/local/bin/z3 \
+    && curl -fsSL "https://github.com/cvc5/cvc5/releases/download/cvc5-${CVC5_VERSION}/cvc5-Linux-x86_64-static.zip" -o "$work"/cvc5.zip \
+    && unzip -q "$work"/cvc5.zip -d "$work"/cvc5 && install -m 0755 "$work"/cvc5/*/bin/cvc5 /usr/local/bin/cvc5 \
+    && curl -fsSL "https://github.com/bytecodealliance/wasmtime/releases/download/v${WASMTIME_VERSION}/wasmtime-v${WASMTIME_VERSION}-x86_64-linux.tar.xz" -o "$work"/wasmtime.tar.xz \
+    && tar -xJf "$work"/wasmtime.tar.xz -C "$work" && install -m 0755 "$work"/wasmtime-v${WASMTIME_VERSION}-x86_64-linux/wasmtime /usr/local/bin/wasmtime \
     && npm install -g --no-audit --no-fund "@informalsystems/quint@${QUINT_VERSION}" \
     && npm cache clean --force \
-    && rm -rf /tmp/* /var/tmp/* /root/.npm
+    && rm -rf "$work" /root/.npm
 
 # Apache-2.0 Carcara Alethe proof checker compiled from pinned revision
 COPY --from=carcara-builder /out/bin/carcara /usr/local/bin/carcara
@@ -104,15 +107,16 @@ COPY --from=alive2-builder /out/lib/ /usr/local/lib/
 
 # Install Clang-16 sanitizer runtimes + SPIR-V validator + Vulkan dev headers + JRE-17 (for Apalache `quint verify`), refresh ldconfig, create UID 10001
 RUN apt-get update && apt-get install -y --no-install-recommends libclang-rt-16-dev spirv-tools libvulkan-dev openjdk-17-jre-headless \
-    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
+    && rm -rf /var/lib/apt/lists/* \
     && /usr/sbin/ldconfig && /usr/sbin/useradd -m -u 10001 -s /bin/bash prpl
 
 # Pre-install pinned Apache-2.0 Apalache 0.46.1 for offline `quint verify` as UID 10001
 USER 10001
-RUN mkdir -p /home/prpl/.quint/apalache-dist-0.46.1 \
-    && curl -fsSL "https://github.com/apalache-mc/apalache/releases/download/v0.46.1/apalache-0.46.1.tgz" -o /tmp/apalache.tgz \
-    && tar -xzf /tmp/apalache.tgz -C /home/prpl/.quint/apalache-dist-0.46.1 \
-    && rm -f /tmp/apalache.tgz
+RUN work="$(mktemp -d)" \
+    && mkdir -p /home/prpl/.quint/apalache-dist-0.46.1 \
+    && curl -fsSL "https://github.com/apalache-mc/apalache/releases/download/v0.46.1/apalache-0.46.1.tgz" -o "$work"/apalache.tgz \
+    && tar -xzf "$work"/apalache.tgz -C /home/prpl/.quint/apalache-dist-0.46.1 \
+    && rm -rf "$work"
 RUN ln -sfn apalache-0.46.1 /home/prpl/.quint/apalache-dist-0.46.1/apalache
 WORKDIR /workspace
 

@@ -1,0 +1,39 @@
+SIGKILL during upsert: 512 acknowledged, 1 deleted, 511/511 recovered. Exact Recall@10=1.0. No API key in logs or journal.
+SIGKILL during upsert: 512 acknowledged, 1 deleted, 511/511 recovered. Exact Recall@10=1.0. No API key in logs or journal.
+cores=1 parallel=16 RPS=2993.37 Recall@10=1.0
+cores=1 parallel=100 RPS=2876.64 Recall@10=1.0
+cores=4 parallel=16 RPS=5190.17 Recall@10=1.0
+cores=4 parallel=100 RPS=4878.29 Recall@10=1.0
+strace: Process 4056565 attached with 8 threads
+strace: Process 4056565 detached
+strace: Process 4056572 detached
+strace: Process 4056571 detached
+strace: Process 4056570 detached
+strace: Process 4056569 detached
+strace: Process 4056568 detached
+strace: Process 4056567 detached
+strace: Process 4056566 detached
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 51.97    0.355593          25     13929       410 futex
+ 42.58    0.291373         286      1017           poll
+  4.35    0.029785        7446         4           restart_syscall
+  0.61    0.004174           1      3000           recvfrom
+  0.49    0.003344           3      1000           sendmsg
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.684269          36     18950       410 total
+searches=1000 Recall@10=1.0 mmap+munmap=0
+qdrant-client REST 6333: lifecycle, UUID record, integer batch, wait=true, index, filtered search, universal query and delete passed.
+1536 signed integers stored in 1536 payload bytes. Promotion and overflow passed.
+Ring(16) 100000 pushes, VmRSS 2044 KiB
+Ring(16) 1000000 pushes, VmRSS 2044 KiB
+Upload 1 VmRSS KiB { peak: 39872, retained: 14832 }
+Upload 2 VmRSS KiB { peak: 39876, retained: 14896 }
+Upload 3 VmRSS KiB { peak: 39880, retained: 14900 }
+Upload 4 VmRSS KiB { peak: 39964, retained: 14924 }
+Upload 5 VmRSS KiB { peak: 40000, retained: 14988 }
+Upload 6 VmRSS KiB { peak: 40000, retained: 14988 }
+Upload 7 VmRSS KiB { peak: 39804, retained: 14988 }
+Upload 8 VmRSS KiB { peak: 40064, retained: 15068 }
+Upload 9 VmRSS KiB { peak: 39872, retained: 15068 }
+Upload 10 VmRSS KiB { peak: 39752, retained: 15068 }

@@ -6,6 +6,7 @@ pub mod lower;
 pub mod schemata;
 pub mod ssa;
 pub mod validator;
+pub mod visit;
 
 pub use lower::lower_program;
 pub use schemata::{
@@ -48,6 +49,18 @@ impl Default for PirBuildMeta {
     }
 }
 
+/// A numeric refinement endpoint with the precision of its source literal.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum PirBound {
+    /// An exact signed integer endpoint.
+    Int(i64),
+    /// An IEEE 754 binary64 endpoint.
+    Float(f64),
+}
+
+/// Lower and upper numeric endpoints with an optional validation message.
+pub type PirLimits = (Option<PirBound>, Option<PirBound>, Option<String>);
+
 /// Foreign C function declaration (`extern fn`).
 #[derive(Debug, Clone)]
 pub struct PirExternFn {
@@ -80,7 +93,7 @@ pub struct PirTypeCheck {
     /// Generic value parameter names (e.g. `["currency"]` in `Money<currency: text>`).
     pub type_params: Vec<String>,
     /// Optional numeric/length bounds `(lo, hi, custom_message)`.
-    pub limits: Option<(Option<f64>, Option<f64>, Option<String>)>,
+    pub limits: Option<PirLimits>,
     /// Record field validation rules (when `base == "record"`).
     pub fields: Vec<PirFieldCheck>,
     /// Optional `check(param => cond, "message")` predicate.
@@ -95,7 +108,7 @@ pub struct PirFieldCheck {
     /// Field base type (`"int"`, `"float"`, `"text"`, `"bool"`, or named type).
     pub base: String,
     /// Optional `(lo, hi, custom_message)` limit bounds.
-    pub limits: Option<(Option<f64>, Option<f64>, Option<String>)>,
+    pub limits: Option<PirLimits>,
 }
 
 /// A lowered, verified PIR module ready for any backend adapter.
@@ -143,6 +156,8 @@ pub struct PirFn {
     pub param_defaults: Vec<Option<PirExpr>>,
     /// True when the last parameter is a `...rest` variadic slice.
     pub has_rest_param: bool,
+    /// Unit-bearing floats require a tagged quantity across the call boundary.
+    pub has_quantity_signature: bool,
     /// Which parameters are declared `mut` (pass-by-reference writeback).
     pub mut_params: Vec<bool>,
     /// Return type.
@@ -434,7 +449,7 @@ pub enum PirStmt {
         line: usize,
     },
     /// Exit program (`exit` or `exit "msg"`).
-    Exit(Option<String>),
+    Exit(Option<PirExpr>),
     /// Standalone expression statement.
     Expr(PirExpr),
 }
@@ -478,6 +493,15 @@ pub enum PirExpr {
         fields: Vec<PirRecordField>,
         /// Result type.
         ty: Ty,
+    },
+    /// Validate surviving fields of a typed record after all its spreads.
+    CheckRecord {
+        /// Evaluate once before reading fields.
+        expr: Box<PirExpr>,
+        /// Bounds and diagnostic for each checked field.
+        ranges: Vec<prpl_syntax::record_ranges::MergedRange>,
+        /// Source binding line.
+        line: usize,
     },
     /// Integer range `start..end` (half-open) or `start..=end` (inclusive).
     Range {
@@ -530,6 +554,8 @@ pub enum PirExpr {
     },
     /// Direct function call `callee(args...)`.
     Call {
+        /// Source line of the call.
+        line: usize,
         /// Function name.
         callee: String,
         /// Arguments.
@@ -586,7 +612,7 @@ pub enum PirExpr {
         /// Generic value arguments (e.g. `["EUR"]` in `as Money<"EUR">`).
         type_args: Vec<String>,
         /// Optional inline limit bounds when casting to `int(lo, hi)` / `text(lo, hi)`.
-        limits: Option<(Option<f64>, Option<f64>, Option<String>)>,
+        limits: Option<PirLimits>,
     },
     /// Physical unit literal (`9.81<m/s^2>`).
     Quantity {
@@ -600,9 +626,11 @@ pub enum PirExpr {
         /// Inner expression.
         expr: Box<PirExpr>,
         /// Optional inclusive lower bound.
-        lo: Option<f64>,
+        lo: Option<PirBound>,
         /// Optional inclusive upper bound.
-        hi: Option<f64>,
+        hi: Option<PirBound>,
+        /// Optional diagnostic from the refinement declaration.
+        message: Option<String>,
         /// 1-based source line.
         line: usize,
     },
@@ -642,213 +670,57 @@ pub enum PirExpr {
 /// Structural PIR verifier ensuring record references, nested expressions/bodies,
 /// and lowered SSA invariants hold across the entire module.
 pub fn pir_verify(module: &PirModule) -> Result<(), String> {
-    for stmt in &module.main_stmts {
-        verify_stmt(stmt, &module.records)?;
+    use visit::Visitor;
+    let mut verifier = RecordVerifier(&module.records);
+    verifier.block(&module.main_stmts)?;
+    for function in &module.functions {
+        for expr in function.param_defaults.iter().flatten() {
+            verifier.expr(expr)?;
+        }
+        verifier.block(&function.body)?;
     }
-    for f in &module.functions {
-        for stmt in &f.body {
-            verify_stmt(stmt, &module.records)?;
+    for schema in module.type_checks.values() {
+        if let Some((_, expr, _)) = &schema.check {
+            verifier.expr(expr)?;
         }
     }
-    for t in &module.tests {
-        for stmt in &t.body {
-            verify_stmt(stmt, &module.records)?;
-        }
+    for test in &module.tests {
+        verifier.block(&test.body)?;
     }
-    for p in &module.proves {
-        for stmt in &p.body {
-            verify_stmt(stmt, &module.records)?;
-        }
+    for proof in &module.proves {
+        verifier.block(&proof.body)?;
     }
-    let ssa = lower_to_ssa(module);
-    verify_ssa_module(&ssa)
+    verify_ssa_module(&lower_to_ssa(module))
 }
 
-fn verify_stmt(stmt: &PirStmt, records: &BTreeMap<String, RecordSchema>) -> Result<(), String> {
-    match stmt {
-        PirStmt::LoadCsv { record_name, .. } if !records.contains_key(record_name) => {
-            Err(format!("PIR references unknown record '{record_name}'"))
+struct RecordVerifier<'a>(&'a BTreeMap<String, RecordSchema>);
+
+impl RecordVerifier<'_> {
+    fn require_record(&self, name: &str) -> Result<(), String> {
+        if self.0.contains_key(name) {
+            Ok(())
+        } else {
+            Err(format!(prpl_diag::error_text!(missing_pir_record), name))
         }
-        PirStmt::ForRecordList {
-            record_name, body, ..
-        } => {
-            if !records.contains_key(record_name) {
-                return Err(format!("PIR references unknown record '{record_name}'"));
-            }
-            verify_stmts(body, records)
-        }
-        PirStmt::Let { value, .. }
-        | PirStmt::LetPattern { value, .. }
-        | PirStmt::Assign { value, .. }
-        | PirStmt::Defer(value)
-        | PirStmt::Yield(value)
-        | PirStmt::Assert { cond: value, .. }
-        | PirStmt::Expr(value) => verify_expr(value, records),
-        PirStmt::AssignTarget { target, value, .. } => {
-            verify_expr(target, records)?;
-            verify_expr(value, records)
-        }
-        PirStmt::If {
-            cond,
-            then_body,
-            else_body,
-        } => {
-            verify_expr(cond, records)?;
-            verify_stmts(then_body, records)?;
-            verify_stmts(else_body, records)
-        }
-        PirStmt::ForRange {
-            start, end, body, ..
-        }
-        | PirStmt::CapFor {
-            start, end, body, ..
-        } => {
-            verify_expr(start, records)?;
-            verify_expr(end, records)?;
-            verify_stmts(body, records)
-        }
-        PirStmt::ForEach { iter, body, .. } => {
-            verify_expr(iter, records)?;
-            verify_stmts(body, records)
-        }
-        PirStmt::While { cond, body } => {
-            verify_expr(cond, records)?;
-            verify_stmts(body, records)
-        }
-        PirStmt::Forever { body } | PirStmt::MemLimit { body, .. } => verify_stmts(body, records),
-        PirStmt::Return(Some(e)) => verify_expr(e, records),
-        PirStmt::Print(parts) => verify_parts(parts, records),
-        PirStmt::LoadCsv { .. }
-        | PirStmt::Return(None)
-        | PirStmt::Skip
-        | PirStmt::Stop
-        | PirStmt::Exit(_) => Ok(()),
     }
 }
 
-fn verify_stmts(stmts: &[PirStmt], records: &BTreeMap<String, RecordSchema>) -> Result<(), String> {
-    for s in stmts {
-        verify_stmt(s, records)?;
-    }
-    Ok(())
-}
+impl visit::Visitor for RecordVerifier<'_> {
+    type Break = String;
 
-fn verify_parts(
-    parts: &[PirPrintPart],
-    records: &BTreeMap<String, RecordSchema>,
-) -> Result<(), String> {
-    for part in parts {
-        if let PirPrintPart::Expr(e, _) = part {
-            verify_expr(e, records)?;
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), String> {
+        if let PirStmt::LoadCsv { record_name, .. } | PirStmt::ForRecordList { record_name, .. } =
+            stmt
+        {
+            self.require_record(record_name)?;
         }
+        visit::walk_stmt(self, stmt)
     }
-    Ok(())
-}
 
-fn verify_expr(expr: &PirExpr, records: &BTreeMap<String, RecordSchema>) -> Result<(), String> {
-    match expr {
-        PirExpr::Field { record_name, .. } if !records.contains_key(record_name) => {
-            Err(format!("PIR references unknown record '{record_name}'"))
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), String> {
+        if let PirExpr::Field { record_name, .. } = expr {
+            self.require_record(record_name)?;
         }
-        PirExpr::Format(parts) => verify_parts(parts, records),
-        PirExpr::List { items, .. } => items.iter().try_for_each(|(_, e)| verify_expr(e, records)),
-        PirExpr::RecordLit { fields, .. } => fields.iter().try_for_each(|f| match f {
-            PirRecordField::Spread(e) | PirRecordField::Field { value: e, .. } => {
-                verify_expr(e, records)
-            }
-        }),
-        PirExpr::Range { start, end, .. }
-        | PirExpr::Binary {
-            left: start,
-            right: end,
-            ..
-        }
-        | PirExpr::Index {
-            base: start,
-            index: end,
-            ..
-        } => {
-            verify_expr(start, records)?;
-            verify_expr(end, records)
-        }
-        PirExpr::Unary { expr: inner, .. }
-        | PirExpr::FieldExpr { base: inner, .. }
-        | PirExpr::As { expr: inner, .. }
-        | PirExpr::Is { expr: inner, .. }
-        | PirExpr::CheckRange { expr: inner, .. }
-        | PirExpr::Spread(inner) => verify_expr(inner, records),
-        PirExpr::Call { args, .. } => args.iter().try_for_each(|a| verify_expr(a, records)),
-        PirExpr::MethodCall { receiver, args, .. } => {
-            verify_expr(receiver, records)?;
-            args.iter().try_for_each(|a| verify_expr(a, records))
-        }
-        PirExpr::IndirectCall { callee, args, .. } => {
-            verify_expr(callee, records)?;
-            args.iter().try_for_each(|a| verify_expr(a, records))
-        }
-        PirExpr::Slice { base, items, .. } => {
-            verify_expr(base, records)?;
-            verify_slice_items(items, records)
-        }
-        PirExpr::OrElse {
-            left,
-            fallback,
-            action,
-            ..
-        } => {
-            verify_expr(left, records)?;
-            verify_expr(fallback, records)?;
-            verify_or_action(action, records)
-        }
-        PirExpr::Lambda { body, .. } => verify_stmts(body, records),
-        PirExpr::ForExpr(stmt) => verify_stmt(stmt, records),
-        PirExpr::Int(_)
-        | PirExpr::Float(_)
-        | PirExpr::Quantity { .. }
-        | PirExpr::Bool(_)
-        | PirExpr::Null
-        | PirExpr::Text(_)
-        | PirExpr::Var(_, _)
-        | PirExpr::Field { .. }
-        | PirExpr::ListLen(_) => Ok(()),
-    }
-}
-
-fn verify_slice_items(
-    items: &[PirIndexItem],
-    records: &BTreeMap<String, RecordSchema>,
-) -> Result<(), String> {
-    for item in items {
-        match item {
-            PirIndexItem::Single(e) => verify_expr(e, records)?,
-            PirIndexItem::Slice {
-                start, end, step, ..
-            } => {
-                if let Some(s) = start {
-                    verify_expr(s, records)?;
-                }
-                if let Some(e) = end {
-                    verify_expr(e, records)?;
-                }
-                if let Some(st) = step {
-                    verify_expr(st, records)?;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-fn verify_or_action(
-    action: &PirOrAction,
-    records: &BTreeMap<String, RecordSchema>,
-) -> Result<(), String> {
-    match action {
-        PirOrAction::Return(Some(e)) | PirOrAction::Exit(Some(e)) => verify_expr(e, records),
-        PirOrAction::Default
-        | PirOrAction::Return(None)
-        | PirOrAction::Exit(None)
-        | PirOrAction::Skip
-        | PirOrAction::Stop => Ok(()),
+        visit::walk_expr(self, expr)
     }
 }

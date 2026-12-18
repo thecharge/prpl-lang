@@ -1,0 +1,16 @@
+# Scheduling only. All tests remain eligible, including slow integration tests.
+[[profile.default.overrides]]
+filter = 'test(/offline_flags_select_|frozen_build_rejects_|numeric_scans_consume_|disabled_spill_keeps_|resolves_forward_exports_/)'
+priority = 95
+
+[[profile.default.overrides]]
+filter = 'kind(lib) | kind(bin)'
+priority = 50
+
+[[profile.default.overrides]]
+filter = 'test(/permissions|rejects_|refuses_/)'
+priority = 25
+
+[[profile.default.overrides]]
+filter = 'test(/executable_builtin_catalog|embedded_catalog_matches_the_registered_profile|generates_catalog_doc|asan_ubsan|conformance|generated_trees|embedded_realloc|cross_compilation/)'
+priority = -50

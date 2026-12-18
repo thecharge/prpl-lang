@@ -52,6 +52,32 @@ The C11 runtime (`rt_builtins.c`) and VM (`methods.rs`) SHALL implement one cano
 - **WHEN** the surface parity suite imports all 24 modules and executes valid, boundary, and wrong-type probes across all 223 entries on VM and C11
 - **THEN** catalog, lookup, LSP completions, and generated docs agree on all 24 modules with zero unexplained missing or extra symbols, and every supported operation matches between VM and C11.
 
+### Requirement: Compiler fuzzing and sanitizer checks
+
+Local push and release checks SHALL run bounded AST fuzzing and both libFuzzer targets.
+Generated C11 SHALL run under AddressSanitizer and UndefinedBehaviorSanitizer with verified instrumentation.
+The Tier-0 VM and both native optimization modes SHALL match independent results for generated typed programs.
+
+#### Scenario: An invalid candidate fails closed
+
+- **WHEN** a result differs, instrumentation disappears, verification fails, a sanitizer reports, or a program times out
+- **THEN** delivery stops and identifies the failing seed or input
+- **AND** recovery requires a passing replay against the selected candidate
+
+### Requirement: Compiler-owned conformance and executable builtin documentation
+The compiler SHALL own the conformance sources independently of the retired prototype.
+Each registered builtin SHALL have executed examples covering every supported engine and an independent expected result.
+Unsupported targets SHALL reject the call explicitly. Missing cases and skipped executions SHALL block delivery.
+The reference SHALL derive signatures from the catalog and examples from passing tests.
+
+#### Scenario: An incomplete builtin cannot pass delivery
+- **WHEN** a builtin lacks an executed example or its documented result differs from the observed result
+- **THEN** delivery fails and identifies the builtin and affected engine
+
+#### Scenario: Verification rejects stale or replaced inputs
+- **WHEN** the candidate changes or the conformance run uses a cached native artifact
+- **THEN** the suite rejects the evidence and requires a fresh run
+
 ### Requirement: 100% reconciled frozen conformance suite (`Gap 10`)
 All 167 frozen conformance fixtures SHALL be explicitly reconciled and passing (`167/167`) with pinned resolutions for all 7 historical failures:
 1. `pkgs/private/main.prpl` — fix runtime visibility enforcement so `run`/`build` fail `E002` identically to `check`.

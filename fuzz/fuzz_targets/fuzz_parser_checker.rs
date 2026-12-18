@@ -28,6 +28,6 @@ fuzz_target!(|data: &[u8]| {
         );
         let fmt1 = format_source(src);
         let fmt2 = format_source(&fmt1);
-        debug_assert_eq!(fmt1, fmt2);
+        assert_eq!(fmt1, fmt2);
     }
 });

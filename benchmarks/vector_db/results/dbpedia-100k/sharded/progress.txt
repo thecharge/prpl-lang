@@ -1,0 +1,22 @@
+Verified 78 upstream benchmark sources, SHA-256 1986fa4175a5a569091eac5c3f3739869888015f3060e759425164463dd88a84
+qdrant-rest-sq8-m64-ef512 elapsed seconds 0 live KiB 99892 peak KiB 99892
+Running experiment: qdrant-rest-sq8-m64-ef512 - dbpedia-openai-100K-1536-angular
+Upload time: 13.34869464696385
+qdrant-rest-sq8-m64-ef512 elapsed seconds 30 live KiB 1533488 peak KiB 2999276
+Total import time: 38.39817928080447
+qdrant-rest-sq8-m64-ef512 elapsed seconds 60 live KiB 1064924 peak KiB 2999276
+qdrant-rest-sq8-m64-ef512 elapsed seconds 90 live KiB 1064132 peak KiB 2999276
+qdrant-rest-sq8-m64-ef512 elapsed seconds 120 live KiB 1088396 peak KiB 2999276
+prpl-rest-sq8-m64-ef512 elapsed seconds 0 live KiB 3680 peak KiB 3680
+Running experiment: prpl-rest-sq8-m64-ef512 - dbpedia-openai-100K-1536-angular
+Upload time: 14.88671788200736
+prpl-rest-sq8-m64-ef512 elapsed seconds 30 live KiB 1072224 peak KiB 1076668
+prpl-rest-sq8-m64-ef512 elapsed seconds 60 live KiB 1262696 peak KiB 1304088
+prpl-rest-sq8-m64-ef512 elapsed seconds 90 live KiB 1624532 peak KiB 1637064
+prpl-rest-sq8-m64-ef512 elapsed seconds 120 live KiB 1647020 peak KiB 1736128
+Total import time: 124.95083747897297
+prpl-rest-sq8-m64-ef512 elapsed seconds 150 live KiB 1625340 peak KiB 1736128
+prpl-rest-sq8-m64-ef512 elapsed seconds 180 live KiB 1626116 peak KiB 1736128
+prpl-rest-sq8-m64-ef512 elapsed seconds 210 live KiB 1633172 peak KiB 1736128
+prpl-rest-sq8-m64-ef512 elapsed seconds 240 live KiB 1633620 peak KiB 1736128
+263036b6cd58b953005c2e8fc2ad70675172d90c05cfef92826bc917729dab8f  target/gauntlet/sharded

@@ -1,0 +1,6 @@
+// reject: max()
+// lesson: Pass one list to find its largest item. An empty list returns null.
+print(max([7, -2, 4]))
+// expect: 7
+print(max([0]))
+// expect: 0

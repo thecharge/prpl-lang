@@ -7,7 +7,32 @@ use std::process::Command;
 use tempfile::tempdir;
 
 fn prpl_bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_prpl"))
+    std::env::var_os(prpl_constants::env::BIN)
+        .map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_prpl")), PathBuf::from)
+}
+
+#[test]
+fn resume_requires_both_parent_digest_length_and_hex_digits() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("checkpoint.json");
+    for (digest, status) in [
+        ("0".repeat(63), 3),
+        ("0".repeat(65), 3),
+        ("g".repeat(64), 3),
+        ("aB09".repeat(16), 0),
+    ] {
+        let checkpoint = serde_json::json!({"parent_sha256": digest});
+        fs::write(&path, checkpoint.to_string()).unwrap();
+        let output = Command::new(prpl_bin())
+            .arg("resume")
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(status), "{digest}: {output:?}");
+        if status != 0 {
+            assert!(String::from_utf8_lossy(&output.stderr).contains("CorruptCheckpoint"));
+        }
+    }
 }
 
 fn hex_encode(bytes: &[u8]) -> String {
@@ -111,12 +136,10 @@ fn task_12_3_pause_migrate_resume_matches_uninterrupted_execution_bit_for_bit() 
     assert!(String::from_utf8_lossy(&tampered.stderr).contains("parent_sha256 mismatch"));
 }
 
-#[test]
-fn task_12_3_prpl_resume_verifies_real_c11_binary_prck_checkpoint() {
-    let dir = tempdir().unwrap();
-    let ckpt_bin = dir.path().join("c11_task.prck");
-    let writer_c = dir.path().join("emit_ckpt.c");
-    let writer_exe = dir.path().join("emit_ckpt");
+fn write_c11_checkpoint(dir: &std::path::Path) -> PathBuf {
+    let ckpt_bin = dir.join("c11_task.prck");
+    let writer_c = dir.join("emit_ckpt.c");
+    let writer_exe = dir.join("emit_ckpt");
     let cluster_c =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../runtime/c11/prpl_cluster.c");
 
@@ -165,6 +188,13 @@ int main(int argc, char **argv) {{
         .unwrap();
     assert!(run_w.status.success());
 
+    ckpt_bin
+}
+
+#[test]
+fn task_12_3_prpl_resume_verifies_real_c11_binary_prck_checkpoint() {
+    let dir = tempdir().unwrap();
+    let ckpt_bin = write_c11_checkpoint(dir.path());
     let expected_bytes: Vec<u8> = (1u8..=32u8).collect();
     let expected_sha = hex_encode(&expected_bytes);
     let res = Command::new(prpl_bin())
@@ -182,14 +212,89 @@ int main(int argc, char **argv) {{
     let out = String::from_utf8_lossy(&res.stdout);
     assert!(out.contains("Resumed PRCK checkpoint fn_id=9 state_id=4 epoch=5"));
 
-    // Flip 1 byte in region payload -> CorruptCheckpoint (exit 3)
-    let mut raw = fs::read(&ckpt_bin).unwrap();
-    raw[92] ^= 0xFF;
-    fs::write(&ckpt_bin, &raw).unwrap();
-    let corrupt = Command::new(prpl_bin())
-        .args(["resume", ckpt_bin.to_str().unwrap(), "--min-epoch", "5"])
-        .output()
-        .unwrap();
-    assert_eq!(corrupt.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&corrupt.stderr).contains("CorruptCheckpoint"));
+    let original = fs::read(&ckpt_bin).unwrap();
+    let resume = |bytes: &[u8], epoch: &str, digest: &str| {
+        fs::write(&ckpt_bin, bytes).unwrap();
+        Command::new(prpl_bin())
+            .arg("resume")
+            .arg(&ckpt_bin)
+            .args(["--min-epoch", epoch, "--expect-sha256", digest])
+            .output()
+            .unwrap()
+    };
+    for size in [4, 19, 20, 91, 92, 99] {
+        let out = resume(&original[..size], "5", &expected_sha);
+        assert_eq!(out.status.code(), Some(3), "{size} {out:?}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("CorruptCheckpoint"));
+    }
+    let mut oversized = original.clone();
+    oversized.resize(92 + 4097, 0);
+    oversized[16..20].copy_from_slice(&4097_u32.to_le_bytes());
+    let out = resume(&oversized, "5", &expected_sha);
+    assert_eq!(out.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("invalid region_len"));
+    let mut full = oversized;
+    full.truncate(92 + 4096);
+    full[16..20].copy_from_slice(&4096_u32.to_le_bytes());
+    let checksum = fnv1a_32(&full[92..]) ^ 9 ^ 4 ^ 5;
+    full[88..92].copy_from_slice(&checksum.to_le_bytes());
+    assert!(resume(&full, "5", &expected_sha).status.success());
+    assert_eq!(resume(&original, "6", &expected_sha).status.code(), Some(2));
+    assert_eq!(
+        resume(&original, "4", &"0".repeat(64)).status.code(),
+        Some(3)
+    );
+    let mut corrupt = original.clone();
+    corrupt[92] ^= 0xFF;
+    let out = resume(&corrupt, "5", &expected_sha);
+    assert_eq!(out.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("CorruptCheckpoint"));
+    assert_eq!(resume(&original, "5", &expected_sha).stdout, res.stdout);
 }
+
+#[test]
+fn keyed_resume_uses_only_verified_state_and_never_falls_back_to_crc() {
+    let dir = tempdir().unwrap();
+    let source = "fn step(x: int): int { return x + 10 }\n";
+    fs::write(dir.path().join("step.prpl"), source).unwrap();
+    let path = dir.path().join("state.json");
+    // Independent HMAC-SHA256 vector for the canonical header and decimal region.
+    let original = serde_json::json!({
+        "fn_id": 9, "state_id": 4, "epoch": 5,
+        "parent_sha256": sha256_hex(source.as_bytes()),
+        "program_path": "step.prpl", "resume_fn": "step",
+        "region_pages": 42, "state_json": 42,
+        "checksum": fnv1a_32(b"42") ^ 9 ^ 4 ^ 5,
+        "integrity_sha256": "ef0b8acafdc280c298af4c98ad3180b22e7bb6ab7651fbc39f3c1356c88ab2e5"
+    });
+    let resume = |value: &serde_json::Value, key: &str| {
+        fs::write(&path, value.to_string()).unwrap();
+        Command::new(prpl_bin())
+            .arg("resume")
+            .arg(&path)
+            .env(prpl_constants::env::CHECKPOINT_KEY, key)
+            .output()
+            .unwrap()
+    };
+    for field in ["state_json", "region_pages", "integrity_sha256", "checksum"] {
+        let mut changed = original.clone();
+        changed[field] = 999.into();
+        let out = resume(&changed, "test-only");
+        assert_eq!(out.status.code(), Some(3), "{field} {out:?}");
+        assert!(out.stdout.is_empty());
+    }
+    let mut unsigned = original.clone();
+    unsigned.as_object_mut().unwrap().remove("integrity_sha256");
+    assert_eq!(resume(&unsigned, "test-only").status.code(), Some(3));
+    assert_eq!(resume(&original, "wrong").status.code(), Some(3));
+    let restored = resume(&original, "test-only");
+    assert!(restored.status.success(), "{restored:?}");
+    assert_eq!(restored.stdout, b"52\n");
+    let legacy = resume(&unsigned, "");
+    assert!(legacy.status.success(), "{legacy:?}");
+    assert_eq!(legacy.stdout, restored.stdout);
+}
+
+#[cfg(target_os = "linux")]
+#[path = "support/checkpoint_crash.rs"]
+mod checkpoint_crash;

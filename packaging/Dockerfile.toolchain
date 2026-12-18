@@ -1,4 +1,4 @@
-# Minimal rootless MIT OCI PRPL v1.0.0-alpha.4 toolchain image (`Tasks 12.5 & 17.7`)
+# Minimal rootless MIT OCI PRPL v1.0.0-alpha.5 toolchain image (`Tasks 12.5 & 17.7`)
 # Includes native C11 compiler (`gcc` + `libc6-dev`) in the runtime stage so
 # `prpl run` and `prpl build` work natively out-of-the-box with zero Rust/Python/Z3.
 FROM rust:1.93-slim AS builder
@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /src/target/release/prpl /usr/local/bin/prpl
 COPY man/prpl.1 /usr/local/share/man/man1/prpl.1
 LABEL org.opencontainers.image.title="PRPL Toolchain" \
-      org.opencontainers.image.version="1.0.0-alpha.4" \
+      org.opencontainers.image.version="1.0.0-alpha.5" \
       org.opencontainers.image.authors="Radoslav Sandov" \
       org.opencontainers.image.url="https://sndv.xyz" \
       org.opencontainers.image.source="https://github.com/thecharge/prpl-lang" \

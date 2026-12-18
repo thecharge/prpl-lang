@@ -3,7 +3,7 @@
 use super::{Control, StreamConsumer, StreamStage, Vm};
 use crate::value::{StreamOp, Value, size_deep_value, size_of_value};
 use prpl_syntax::ast::{Block, Expr, Pattern};
-use std::collections::BTreeMap;
+use prpl_syntax::bindings::Bindings;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
@@ -24,7 +24,7 @@ impl Vm<'_> {
         let yielded = self.yield_buf.take().unwrap_or_default();
         self.yield_buf = prev_yield;
         res?;
-        if yielded.is_empty() {
+        if yielded.is_empty() && !prpl_syntax::ast::block_has_yield(body) {
             Ok(Value::Void)
         } else {
             let val = Value::List(yielded);
@@ -39,18 +39,13 @@ impl Vm<'_> {
         for_loop: Option<(Pattern, Block, usize)>,
     ) -> Result<Vec<Value>, Control> {
         let mut stages = Vec::new();
-        let mut limit = None;
         let mut cur = op;
         loop {
             match cur {
                 StreamOp::Gen { fd, args, .. } => {
                     stages.reverse();
-                    if limit == Some(0) {
-                        return Ok(Vec::new());
-                    }
                     let prev = self.stream_consumer.replace(StreamConsumer {
                         stages,
-                        limit,
                         out: Vec::new(),
                         for_loop,
                     });
@@ -72,8 +67,9 @@ impl Vm<'_> {
                     stages.push(StreamStage::Map { func, line });
                     cur = *inner;
                 }
-                StreamOp::Take { inner, limit: lim } => {
-                    limit = Some(limit.map_or(lim, |prev: usize| prev.min(lim)));
+                StreamOp::Take { limit: 0, .. } => return Ok(Vec::new()),
+                StreamOp::Take { inner, limit } => {
+                    stages.push(StreamStage::Take { remaining: limit });
                     cur = *inner;
                 }
                 StreamOp::FileLines {
@@ -85,7 +81,6 @@ impl Vm<'_> {
                         path.as_deref(),
                         virtual_content.as_deref(),
                         stages,
-                        limit,
                         for_loop,
                     );
                 }
@@ -100,7 +95,6 @@ impl Vm<'_> {
                         virtual_content.as_deref(),
                         chunk_bytes,
                         stages,
-                        limit,
                         for_loop,
                     );
                 }
@@ -113,15 +107,10 @@ impl Vm<'_> {
         path: Option<&Path>,
         virtual_content: Option<&str>,
         stages: Vec<StreamStage>,
-        limit: Option<usize>,
         for_loop: Option<(Pattern, Block, usize)>,
     ) -> Result<Vec<Value>, Control> {
-        if limit == Some(0) {
-            return Ok(Vec::new());
-        }
         let prev = self.stream_consumer.replace(StreamConsumer {
             stages,
-            limit,
             out: Vec::new(),
             for_loop,
         });
@@ -179,15 +168,10 @@ impl Vm<'_> {
         virtual_content: Option<&str>,
         chunk_bytes: usize,
         stages: Vec<StreamStage>,
-        limit: Option<usize>,
         for_loop: Option<(Pattern, Block, usize)>,
     ) -> Result<Vec<Value>, Control> {
-        if limit == Some(0) {
-            return Ok(Vec::new());
-        }
         let prev = self.stream_consumer.replace(StreamConsumer {
             stages,
-            limit,
             out: Vec::new(),
             for_loop,
         });
@@ -284,80 +268,60 @@ impl Vm<'_> {
         Control::Next
     }
 
-    fn feed_stream_consumer(&mut self, mut val: Value) -> Control {
+    fn feed_stream_consumer(&mut self, value: Value) -> Control {
         let Some(mut consumer) = self.stream_consumer.take() else {
             return Control::Next;
         };
-        let mut keep = true;
-        for stage in &consumer.stages {
+        let result = self.feed_stream_value(&mut consumer, value);
+        self.stream_consumer = Some(consumer);
+        result
+    }
+
+    fn feed_stream_value(&mut self, consumer: &mut StreamConsumer, mut value: Value) -> Control {
+        let mut next = Control::Next;
+        for stage in &mut consumer.stages {
             match stage {
+                StreamStage::Take { remaining } => {
+                    *remaining -= 1;
+                    if *remaining == 0 {
+                        next = Control::StopGenerator;
+                    }
+                }
                 StreamStage::Filter { pred, line } => {
-                    match self.invoke_value(pred.clone(), vec![val.clone()], *line) {
+                    match self.invoke_value(pred.clone(), vec![value.clone()], *line) {
                         Ok(Value::Bool(true)) => {}
-                        Ok(_) => {
-                            keep = false;
-                            break;
-                        }
-                        Err(c) => {
-                            self.stream_consumer = Some(consumer);
-                            return c;
-                        }
+                        Ok(_) => return next,
+                        Err(control) => return control,
                     }
                 }
                 StreamStage::Map { func, line } => {
-                    match self.invoke_value(func.clone(), vec![val], *line) {
-                        Ok(mapped) => val = mapped,
-                        Err(c) => {
-                            self.stream_consumer = Some(consumer);
-                            return c;
-                        }
-                    }
+                    value = match self.invoke_value(func.clone(), vec![value], *line) {
+                        Ok(mapped) => mapped,
+                        Err(control) => return control,
+                    };
                 }
             }
         }
-        let mut done = false;
-        if keep {
-            if let Some((pat, body, line)) = consumer.for_loop.clone() {
-                if let Err(c) = self.step(line) {
-                    self.stream_consumer = Some(consumer);
-                    return c;
-                }
-                self.scopes.push(BTreeMap::new());
-                self.push_mem_scope();
-                self.bind_pattern(&pat, val);
-                let ctrl = self.exec_block(&body);
-                self.pop_mem_scope(0);
-                self.scopes.pop();
-                match ctrl {
-                    Control::Next | Control::Skip => {}
-                    Control::Stop => done = true,
-                    other => {
-                        self.stream_consumer = Some(consumer);
-                        return other;
-                    }
-                }
-            } else {
-                // Promote collected stream element bytes into the parent scope so `collect()` accounts for them.
-                let elem_bytes = size_deep_value(&val);
-                if self.scope_bytes.len() > 1 {
-                    let last = self.scope_bytes.len() - 1;
-                    let moved = elem_bytes.min(self.scope_bytes[last]);
-                    self.scope_bytes[last] -= moved;
-                    self.scope_bytes[last - 1] += moved;
-                }
-                consumer.out.push(val);
+        if let Some((pat, body, line)) = &consumer.for_loop {
+            if let Err(control) = self.step(*line) {
+                return control;
             }
-            if let Some(lim) = consumer.limit
-                && consumer.out.len() >= lim
-            {
-                done = true;
-            }
+            self.scopes.push(Bindings::default());
+            self.push_mem_scope();
+            self.bind_pattern(pat, value);
+            let result = self.exec_block(body);
+            self.pop_mem_scope(0);
+            self.scopes.pop();
+            return match result {
+                Control::Next | Control::Skip => next,
+                Control::Stop => Control::StopGenerator,
+                other => other,
+            };
         }
-        self.stream_consumer = Some(consumer);
-        if done {
-            Control::StopGenerator
-        } else {
-            Control::Next
-        }
+        // Transfer collected bytes to the parent scope before the generator resumes.
+        self.regions
+            .promote(self.live_bytes, 1, size_deep_value(&value));
+        consumer.out.push(value);
+        next
     }
 }

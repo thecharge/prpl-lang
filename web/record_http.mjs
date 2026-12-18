@@ -11,12 +11,11 @@ const root = path.dirname(SITE_DIR);
 const posterOnly = process.argv.includes("--poster");
 const out = path.join(root, "dist/alpha3-review", posterOnly ? "posters" : "");
 fs.mkdirSync(out, {recursive:true});
-execFileSync("python3", ["-B", "benchmarks/http_ping/verify_report.py"], {cwd:root});
+execFileSync("python3", ["-B", "benchmarks/http_ping/verify_report.py", "--archived-alpha3"], {cwd:root});
 const read = file => fs.readFileSync(path.join(root, file),"utf8");
 const asset = ext => read("scripts/pages_assets/http_ping." + ext);
 const report = read("benchmarks/http_ping/report.json");
-const css = execFileSync("python3", ["-B", "-c", "from build_pages import SITE_CSS; print(SITE_CSS)"],
-  {cwd:path.join(root, "scripts"), encoding:"utf8"});
+const css = read("scripts/pages_assets/site.css");
 const card = asset("html").replace('<a href="ide/index.html#example=http_ping">Try the route in the IDE</a>','<a href="main.prpl" download>Save the IDE example</a>')
   .replace("benchmarks/http_ping.json", "report.json").replace(' · <a href="examples/http_ping/main.prpl">PRPL source</a>',"");
 const replay = asset("js").replace('fetch("benchmarks/http_ping.json")',

@@ -41,6 +41,7 @@ pub fn lower_to_ssa(module: &PirModule) -> SsaModule {
             ret: Ty::Void,
             wait_kind: WaitKind::Sync,
             is_generator: false,
+            has_quantity_signature: false,
             is_isolated: false,
             is_gpu: false,
             is_checkpoint: false,
@@ -224,7 +225,10 @@ impl SsaBuilder {
                 let v = opt.as_ref().map(|e| self.lower_expr(e));
                 self.set_term(SsaTerminator::Return(v));
             }
-            PirStmt::Exit(msg) => self.set_term(SsaTerminator::Exit(msg.clone())),
+            PirStmt::Exit(msg) => {
+                let value = msg.as_ref().map(|e| self.lower_expr(e));
+                self.set_term(SsaTerminator::Exit(value));
+            }
             PirStmt::Assert {
                 cond,
                 message,

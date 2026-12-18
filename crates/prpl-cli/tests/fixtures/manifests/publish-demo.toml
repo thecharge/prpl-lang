@@ -1,0 +1,18 @@
+
+[package]
+name = "demo_pkg"
+version = "1.0.0"
+license = "MIT"
+owner = "PRPL Maintainers"
+authors = [{ name = "Alice", email = "alice@example.com" }]
+description = "Demo package for publish verification."
+
+[memory]
+preferred = "tree"
+supported = ["tree", "slab"]
+spill_policy = "allow"
+isolation = "shared"
+
+[release]
+default_branch = "main"
+release_branches = ["main"]

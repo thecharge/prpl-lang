@@ -1,0 +1,4 @@
+# Measure each crate independently, including owners of code moved out of the compiler.
+crates = ["prpl-syntax", "prpl-check", "prpl-pir", "prpl-diag", "prpl-config"]
+lines = 85
+branches = 80

@@ -6,6 +6,8 @@
 
 pub(crate) mod lower_expr;
 pub(crate) mod lower_pir;
+mod obligation;
+mod power;
 pub mod smtlib;
 pub mod solver;
 

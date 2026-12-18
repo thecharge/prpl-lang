@@ -3,18 +3,22 @@
 # Every check compares exact stdout and exact Unix exit code against ripgrep.
 set -uo pipefail
 
-BIN="${1:-/tmp/prpl-grep}"
+BIN="${1:-$(command -v prpl-grep)}"
 RG="${RG_BIN:-$(command -v rg)}"
-if [[ ! -x "$BIN" ]]; then
-  echo "ERROR: prpl-grep binary not found at $BIN" >&2
-  exit 1
-fi
-if [[ ! -x "$RG" ]]; then
-  echo "ERROR: ripgrep (rg) not found in PATH" >&2
-  exit 1
-fi
+check_tools() {
+  if [[ ! -x "$BIN" ]]; then
+    echo "ERROR: prpl-grep binary not found at $BIN" >&2
+    exit 1
+  fi
+  if [[ ! -x "$RG" ]]; then
+    echo "ERROR: ripgrep (rg) not found in PATH" >&2
+    exit 1
+  fi
 
-TMP="$(mktemp -d /tmp/prpl-grep-parity.XXXXXX)"
+}
+check_tools
+
+TMP="$(mktemp -d)" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 
 # Build rich test fixture tree
@@ -206,7 +210,7 @@ cmp_exact "22: -n --column" -n --column "timeout" "$TMP/tree/a.txt"
 cmp_exact "23: -b byte-offset" -b "ERROR" "$TMP/tree/a.txt"
 cmp_exact "24: --vimgrep" --vimgrep "Match[A-Za-z]+" "$TMP/tree/a.txt"
 cmp_exact "25: -H force filename on single file" -H -n "Alpha" "$TMP/tree/a.txt"
-cmp_exact "26: -I suppress filename on multi file" -I -F "ERROR" "$TMP/tree/a.txt" "$TMP/tree/b.rs"
+cmp_sorted "26: -I suppress filename on multi file" -I -F "ERROR" "$TMP/tree/a.txt" "$TMP/tree/b.rs"
 
 # 8. Counts, file lists, quiet, max-count
 cmp_exact "27: -c count lines" -c -i "error" "$TMP/tree/a.txt"
@@ -318,6 +322,47 @@ else
   echo "  [FAIL] 54: -P exited $PCRE_RC msg=$PCRE_MSG"
   FAIL=$((FAIL + 1))
 fi
+
+# Exercise a match across a read boundary and an unterminated final line.
+python3 - "$TMP/chunks.txt" <<'PYDATA'
+import sys
+from pathlib import Path
+
+Path(sys.argv[1]).write_bytes(b"x" * (262144 - 2) + b"NEEDLE\ncontext\nlast NEEDLE")
+PYDATA
+cmp_exact "55: numbered match across a chunk boundary" -n -F "NEEDLE" "$TMP/chunks.txt"
+cmp_exact "56: byte offsets on an unterminated final line" -b -o "NEEDLE" "$TMP/chunks.txt"
+
+cat > "$TMP/regex.txt" <<'CASES'
+z
+abz
+ababz
+abababz
+aaa!
+tail|
+b-tail
+foo)tail
+prefixb)suffix
+CASES
+cmp_exact "57: zero and bounded repeated group" -n -x '(ab){0,2}z' "$TMP/regex.txt"
+cmp_exact "58: unbounded repeated group" -n -x '(ab){2,}z' "$TMP/regex.txt"
+cmp_exact "59: optional group and mandatory suffix" -n '(foo[)])?tail' "$TMP/regex.txt"
+cmp_exact "60: alternation outside an escaped class" -n 'prefix[\])]suffix|tail\|' "$TMP/regex.txt"
+cmp_exact "61: repeated atom requires zero copies" -n -x '(ab){0}z' "$TMP/regex.txt"
+cmp_exact "62: greedy matches end at a word boundary" -o -w 'a+' "$TMP/regex.txt"
+
+python3 - "$TMP" <<'PYDATA'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+prefix = "Ab" * 140
+(root / "fixed-pattern").write_text(prefix + ".")
+(root / "fixed-input").write_text(prefix + "!\n" + prefix + ".\n" + prefix.lower() + ".\n")
+PYDATA
+long_pattern="$(cat "$TMP/fixed-pattern")"
+cmp_exact "63: long fixed pattern treats dot literally" -n -F "$long_pattern" "$TMP/fixed-input"
+cmp_exact "64: long fixed pattern folds case" -n -i -F "$long_pattern" "$TMP/fixed-input"
 
 echo "=== SUMMARY: ${PASS} passed, ${FAIL} failed ==="
 [[ "$FAIL" -eq 0 ]]

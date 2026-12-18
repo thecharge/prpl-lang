@@ -3,32 +3,23 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PROTO="$ROOT/prototype/PRPL-Draft-6-E2E-v7/PRPL"
+GRAMMAR="$ROOT/tests/grammar"
 
 MODE="${1:-all}"
 
 check_grammar() {
     local files=("$@")
     if [[ ${#files[@]} -eq 0 ]]; then
-        files=("$PROTO/SPEC.md" "$PROTO/PRPL-Syntax.md" "$PROTO/llms.txt")
+        files=("$GRAMMAR/SPEC.md" "$GRAMMAR/PRPL-Syntax.md" "$GRAMMAR/llms.txt")
     fi
-    python3 "$PROTO/prpl_conformance.py" "$PROTO/prpl.gbnf" "${files[@]}"
+    python3 -B "$GRAMMAR/prpl_conformance.py" "$GRAMMAR/prpl.gbnf" "${files[@]}"
     if python3 -c "import llguidance" 2>/dev/null; then
-        python3 "$PROTO/llg_check.py" "$PROTO/prpl.gbnf" "${files[@]}"
+        python3 -B "$GRAMMAR/llg_check.py" "$GRAMMAR/prpl.gbnf" "${files[@]}"
     fi
 }
 
 check_traceability() {
-    python3 -c '
-import pathlib, re, sys
-p = pathlib.Path(sys.argv[1])
-text = p.read_text(encoding="utf-8")
-m = re.search(r"Rules without a requirement:\*\*\s*(\d+)", text)
-if not m or int(m.group(1)) != 0:
-    print("FAIL: unmapped spec rules found in TRACEABILITY.md", file=sys.stderr)
-    sys.exit(1)
-print("Traceability baseline verified (0 unmapped rules).")
-' "$PROTO/TRACEABILITY.md"
+    python3 -B "$GRAMMAR/traceability.py"
 }
 
 check_tiers() {

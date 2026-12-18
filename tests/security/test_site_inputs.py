@@ -20,7 +20,7 @@ def main():
         for case in (ROOT / "tests/wasm").glob("*.prpl"):
             if case.stem != "bas_strings":
                 shutil.copyfile(case, base / "tests/wasm" / case.name)
-        (base / "prototype").symlink_to(ROOT / "prototype")
+        (base / "tests/language").symlink_to(ROOT / "tests/language")
         result = subprocess.run(
             ["bash", "scripts/verify_wasm_targets.sh"], cwd=base,
             env={**os.environ, "PRPL_BIN": sys.executable}, capture_output=True, text=True,

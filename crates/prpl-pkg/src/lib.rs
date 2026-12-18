@@ -11,13 +11,16 @@ pub mod licenses;
 pub mod loader;
 pub mod lockfile;
 pub mod manifest;
+pub mod project;
 pub mod resolver;
 pub mod versioning;
 
 /// Standard package-manager result returning a boxed normative [`prpl_diag::Diagnostic`].
 pub type PkgResult<T> = Result<T, Box<prpl_diag::Diagnostic>>;
 
-pub use bundle::{bundle_package_program, bundle_package_program_with_registry};
+pub use bundle::{
+    BundleSource, bundle_package_program, bundle_package_program_with_registry, bundle_with_sources,
+};
 pub use contracts::{
     AppMemoryConfig, check_capability_attenuation, check_memory_compatibility,
     validate_memory_contract,

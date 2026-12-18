@@ -33,14 +33,12 @@ impl<'a> Resolver<'a> {
         let td = self
             .types
             .get(name)
-            .ok_or_else(|| format!("unknown record {name}"))?;
+            .ok_or_else(|| prpl_diag::syntax::unknown_record(name))?;
         if !td.tparams.is_empty() {
-            return Err(format!("expected a concrete record, found generic {name}"));
+            return Err(prpl_diag::syntax::generic_record(name));
         }
         if self.visiting.len() >= MAX_PARSE_DEPTH || !self.visiting.insert(name) {
-            return Err(format!(
-                "cyclic or deeply nested record composition at {name}"
-            ));
+            return Err(prpl_diag::syntax::cyclic_record(name));
         }
         let result = self.fields(&td.ty);
         self.visiting.remove(name);
@@ -70,15 +68,15 @@ impl<'a> Resolver<'a> {
             TypeExpr::Named { path, args } => match path.as_slice() {
                 [name] if name == "Omit" => self.omit(args),
                 [name] if args.is_empty() => self.named(name),
-                _ => Err("expected a concrete record in this composition".into()),
+                _ => Err(prpl_diag::syntax::CONCRETE_RECORD_REQUIRED.into()),
             },
-            _ => Err("expected a record in this composition".into()),
+            _ => Err(prpl_diag::syntax::RECORD_REQUIRED.into()),
         }
     }
 
     fn omit(&mut self, args: &'a [TypeArg]) -> Result<Fields<'a>, String> {
         let [TypeArg::Type(base), TypeArg::Type(keys)] = args else {
-            return Err("Omit expects a record and one or more field names".into());
+            return Err(prpl_diag::syntax::OMIT_ARGUMENTS.into());
         };
         let mut fields = self.fields(base)?;
         let mut excluded = BTreeSet::new();
@@ -89,13 +87,13 @@ impl<'a> Resolver<'a> {
         let names: BTreeSet<_> = fields.iter().map(|field| field.name.as_str()).collect();
         for key in keys {
             let TypeExpr::Named { path, args } = key else {
-                return Err("Omit expects a plain field name".into());
+                return Err(prpl_diag::syntax::OMIT_KEY.into());
             };
             let [name] = path.as_slice() else {
-                return Err("Omit expects a plain field name".into());
+                return Err(prpl_diag::syntax::OMIT_KEY.into());
             };
             if !args.is_empty() || !names.contains(name.as_str()) {
-                return Err(format!("unknown Omit field {name}"));
+                return Err(prpl_diag::syntax::unknown_omit_field(name));
             }
             excluded.insert(name.as_str());
         }
@@ -130,14 +128,7 @@ pub(crate) fn expand(program: &mut Program, file: &str, diags: &mut Vec<Diagnost
             Ok(fields) => {
                 expanded.insert(td.name.clone(), fields.into_iter().cloned().collect());
             }
-            Err(msg) => diags.push(Diagnostic::error(
-                "E005",
-                file,
-                td.line,
-                msg,
-                "Record composition copies fields in source order.",
-                "Use concrete records and check the field names.",
-            )),
+            Err(msg) => diags.push(prpl_diag::syntax::record_composition(file, td.line, msg)),
         }
     }
     for item in &mut program.items {

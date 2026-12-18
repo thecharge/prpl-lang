@@ -5,9 +5,11 @@
 //! physical units (`E012`), static shapes, generic instantiation stacks, and
 //! `cap` outer-write guards (`E004`).
 
+mod builtins;
 mod calls;
 mod expr;
 mod layout;
+mod patterns;
 mod record_params;
 mod stmt;
 mod types;
@@ -27,6 +29,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum SoundTy {
     /// Whole number with optional refinement range `(lo, hi)`.
     Int(Option<i64>, Option<i64>),
+    /// Lossless unsigned JSON scalar without implicit signed arithmetic.
+    UInt64,
     /// Float with canonical compile-time physical unit (`1` = dimensionless).
     Float(UnitDim),
     /// UTF-8 text.
@@ -131,6 +135,33 @@ pub fn field_receiver_type(program: &Program, file: &str, field: &str) -> Option
     ctx.field_query.and_then(|(_, ty)| ty)
 }
 
+/// Cloning a branch also snapshots which variants have exited on that path.
+#[derive(Clone, Default)]
+struct LocalBindings {
+    bindings: prpl_syntax::bindings::Bindings<SoundTy>,
+    handled: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl std::ops::Deref for LocalBindings {
+    type Target = prpl_syntax::bindings::Bindings<SoundTy>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.bindings
+    }
+}
+
+impl LocalBindings {
+    fn insert(&mut self, name: String, ty: SoundTy) {
+        self.handled.remove(&name);
+        self.bindings.insert(name, ty);
+    }
+
+    fn insert_bounded(&mut self, name: String, ty: SoundTy, limits: &prpl_syntax::ast::TypeExpr) {
+        self.handled.remove(&name);
+        self.bindings.insert_bounded(name, ty, limits);
+    }
+}
+
 pub(super) type SoundFnSig = (Vec<(bool, SoundTy)>, SoundTy);
 
 #[derive(Debug, Clone)]
@@ -146,6 +177,7 @@ pub(super) struct SoundRecordDef {
 #[derive(Clone, Copy)]
 pub(super) struct EvalScope<'a> {
     pub(super) allow_any: bool,
+    pub(super) proof: bool,
     pub(super) cap_outer: Option<&'a BTreeSet<String>>,
 }
 
@@ -153,19 +185,18 @@ impl<'a> EvalScope<'a> {
     pub(super) const fn new(allow_any: bool) -> Self {
         Self {
             allow_any,
+            proof: false,
             cap_outer: None,
         }
     }
 
     pub(super) const fn with_cap(self, cap_outer: Option<&'a BTreeSet<String>>) -> Self {
-        Self {
-            allow_any: self.allow_any,
-            cap_outer,
-        }
+        Self { cap_outer, ..self }
     }
 }
 
 pub(super) struct SoundnessCtx<'a> {
+    declarations: BTreeMap<&'a str, &'a prpl_syntax::ast::TypeDecl>,
     pub(super) file: &'a str,
     pub(super) field_query: Option<(&'a str, Option<SoundTy>)>,
     pub(super) enums: BTreeMap<String, BTreeSet<String>>,
@@ -174,8 +205,7 @@ pub(super) struct SoundnessCtx<'a> {
     pub(super) fn_sigs: BTreeMap<String, Vec<SoundFnSig>>,
     pub(super) fn_decls: BTreeMap<String, Vec<FnDecl>>,
     pub(super) used_std: BTreeSet<String>,
-    pub(super) current_ret: Option<SoundTy>,
-    pub(super) handled_err_variants: BTreeMap<String, BTreeSet<String>>,
+    pub(super) current_ret: Option<(SoundTy, bool)>,
     pub(super) active_instantiations: BTreeSet<String>,
     pub(super) diags: Vec<Diagnostic>,
 }

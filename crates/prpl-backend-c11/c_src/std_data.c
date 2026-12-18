@@ -3,68 +3,104 @@ static prpl_val_t pv_qty_parse(double v, const char *u) {
     const char *p = u ? u : "";
     int sign = 1;
     while (*p) {
-        if (*p == ' ' || *p == '*') { p++; continue; }
-        if (*p == '/') { sign = -1; p++; continue; }
+        if (*p == ' ' || *p == '*') {
+            p++;
+            continue;
+        }
+        if (*p == '/') {
+            sign = -1;
+            p++;
+            continue;
+        }
         int8_t *slot = NULL;
-        if (p[0] == 'k' && p[1] == 'g') { slot = &kg; p += 2; }
-        else if (p[0] == 'm') { slot = &m; p++; }
-        else if (p[0] == 's') { slot = &s; p++; }
-        else if (p[0] == 'A') { slot = &a; p++; }
-        else { p++; continue; }
+        if (p[0] == 'k' && p[1] == 'g') {
+            slot = &kg;
+            p += 2;
+        } else if (p[0] == 'm') {
+            slot = &m;
+            p++;
+        } else if (p[0] == 's') {
+            slot = &s;
+            p++;
+        } else if (p[0] == 'A') {
+            slot = &a;
+            p++;
+        } else {
+            p++;
+            continue;
+        }
         int exp = 1;
         if (*p == '^') {
             p++;
             exp = (int)strtol(p, (char **)&p, 10);
         }
-        if (slot) *slot = (int8_t)(*slot + sign * exp);
+        if (slot)
+            *slot = (int8_t)(*slot + sign * exp);
     }
     return pv_qty(v, m, s, kg, a);
 }
 
-static prpl_val_t pv_check_range(prpl_val_t v, bool has_lo, double lo, bool has_hi, double hi, int line) {
-    double x = 0.0;
-    if (v.tag == PV_INT) x = (double)v.as.i;
-    else if (v.tag == PV_FLOAT) x = v.as.f;
-    else if (v.tag == PV_TEXT) x = (double)prpl_utf8_len(v.as.s);
-    else return v;
-    if ((has_lo && x < lo) || (has_hi && x > hi)) {
-        prpl_fault("F005", "value out of range", line);
-    }
-    return v;
+/* Compare without rounding the integer or converting an out-of-range double. */
+static int pv_compare_int_float(int64_t value, double bound) {
+    if (isnan(bound))
+        return 0;
+    if (bound >= 0x1p63)
+        return -1;
+    if (bound < -0x1p63)
+        return 1;
+    int64_t whole = (int64_t)bound;
+    if (value != whole)
+        return (value > whole) - (value < whole);
+    return ((double)whole > bound) - ((double)whole < bound);
 }
 
-static void pv_fmt_bound(char *buf, size_t cap, bool has, double val) {
-    if (!has) { snprintf(buf, cap, "any"); return; }
-    if (val == (double)(int64_t)val) snprintf(buf, cap, "%" PRId64, (int64_t)val);
-    else snprintf(buf, cap, "%.15g", val);
+static bool pv_numeric_less(prpl_val_t left, prpl_val_t right) {
+    if (left.tag == PV_INT && right.tag == PV_FLOAT)
+        return pv_compare_int_float(left.as.i, right.as.f) < 0;
+    if (left.tag == PV_FLOAT && right.tag == PV_INT)
+        return pv_compare_int_float(right.as.i, left.as.f) > 0;
+    return pv_cmp_raw(left, right) < 0;
 }
 
-static prpl_val_t pv_check_val_limits(prpl_val_t v, bool has_lo, double lo, bool has_hi, double hi, const char *custom_msg, const char *path) {
-    if (v.tag == PV_ERR) return v;
-    double x = 0.0;
-    if (v.tag == PV_INT) x = (double)v.as.i;
-    else if (v.tag == PV_FLOAT) x = v.as.f;
-    else if (v.tag == PV_TEXT) x = (double)prpl_utf8_len(v.as.s);
-    else return v;
-    if ((has_lo && x < lo) || (has_hi && x > hi)) {
-        if (custom_msg && custom_msg[0]) return pv_err_path("ValidationError", custom_msg, path);
-        char b_lo[32], b_hi[32], msg[128];
-        pv_fmt_bound(b_lo, sizeof(b_lo), has_lo, lo);
-        pv_fmt_bound(b_hi, sizeof(b_hi), has_hi, hi);
-        snprintf(msg, sizeof(msg), "must be from %s to %s", b_lo, b_hi);
-        return pv_err_path("ValidationError", msg, path);
-    }
-    return v;
+static bool pv_in_range(prpl_val_t value, prpl_val_t lo, prpl_val_t hi) {
+    if (value.tag == PV_TEXT)
+        value = pv_int((int64_t)prpl_utf8_len(value.as.s));
+    if (value.tag != PV_INT && value.tag != PV_FLOAT)
+        return true;
+    if (value.tag == PV_INT && lo.tag != PV_FLOAT && hi.tag != PV_FLOAT)
+        return prpl_i64_in_range(value.as.i, lo.tag == PV_INT, lo.tag == PV_INT ? lo.as.i : 0,
+                                 hi.tag == PV_INT, hi.tag == PV_INT ? hi.as.i : 0);
+    return !(lo.tag != PV_NULL && pv_numeric_less(value, lo)) &&
+           !(hi.tag != PV_NULL && pv_numeric_less(hi, value));
+}
+
+static prpl_val_t pv_check_range(prpl_val_t value, prpl_val_t lo, prpl_val_t hi,
+                                 const char *message, int line) {
+    if (!pv_in_range(value, lo, hi))
+        prpl_fault(PRPL_CODE_F005, message, line);
+    return value;
+}
+
+static prpl_val_t pv_check_val_limits(prpl_val_t value, prpl_val_t lo, prpl_val_t hi,
+                                      const char *message, const char *path) {
+    if (pv_in_range(value, lo, hi))
+        return value;
+    return pv_err_path("ValidationError", message, path);
 }
 
 static bool pv_rec_has_all(prpl_val_t v, int nkeys, const char *const *keys) {
-    if (v.tag != PV_REC || !v.as.rec) return false;
+    if (v.tag != PV_REC || !v.as.rec)
+        return false;
     for (int i = 0; i < nkeys; ++i) {
         bool ok = false;
         for (int64_t j = 0; j < v.as.rec->len; ++j) {
-            if (strcmp(v.as.rec->entries[j].key, keys[i]) == 0) { ok = true; break; }
+            if (strcmp(v.as.rec->entries[j].key, keys[i]) == 0) {
+                ok = true;
+                break;
+            }
         }
-        if (!ok) return false;
+        if (!ok)
+            return false;
     }
     return true;
 }
@@ -87,7 +123,8 @@ static prpl_val_t pv_index_error(prpl_val_t error, int64_t index) {
 }
 
 static void pv_json_skip_ws(const char **p) {
-    while (**p == ' ' || **p == '\t' || **p == '\n' || **p == '\r') (*p)++;
+    while (**p == ' ' || **p == '\t' || **p == '\n' || **p == '\r')
+        (*p)++;
 }
 
 static bool pv_json_hex4(const char **cursor, unsigned *n) {
@@ -228,257 +265,363 @@ static bool pv_json_number(const char **p, bool *fractional) {
     return true;
 }
 
-static bool pv_json_skip_val(const char **p, int depth) {
-    if (depth > PRPL_JSON_MAX_DEPTH) return false;
+static bool pv_json_skip_val(const char **p, int depth);
+
+static bool pv_json_consume(const char **p, char expected) {
     pv_json_skip_ws(p);
-    char ch = **p;
-    if (ch == '"') return pv_json_skip_str(p);
-    if (ch == '{') {
-        (*p)++;
-        pv_json_skip_ws(p);
-        if (**p == '}') { (*p)++; return true; }
-        while (**p) {
-            pv_json_skip_ws(p);
-            if (!pv_json_skip_str(p)) return false;
-            pv_json_skip_ws(p);
-            if (**p != ':') return false;
-            (*p)++;
-            if (!pv_json_skip_val(p, depth + 1)) return false;
-            pv_json_skip_ws(p);
-            if (**p == ',') { (*p)++; continue; }
-            if (**p == '}') { (*p)++; return true; }
-            return false;
-        }
+    if (**p != expected)
         return false;
-    }
-    if (ch == '[') {
-        (*p)++;
+    ++*p;
+    return true;
+}
+
+static bool pv_json_skip_container(const char **p, int depth, char close) {
+    ++*p;
+    if (pv_json_consume(p, close))
+        return true;
+    do {
         pv_json_skip_ws(p);
-        if (**p == ']') { (*p)++; return true; }
-        while (**p) {
-            if (!pv_json_skip_val(p, depth + 1)) return false;
-            pv_json_skip_ws(p);
-            if (**p == ',') { (*p)++; continue; }
-            if (**p == ']') { (*p)++; return true; }
+        if (close == '}' && (!pv_json_skip_str(p) || !pv_json_consume(p, ':')))
             return false;
-        }
+        if (!pv_json_skip_val(p, depth + 1))
+            return false;
+    } while (pv_json_consume(p, ','));
+    return pv_json_consume(p, close);
+}
+
+static bool pv_json_keyword(const char **p, const char *word, size_t size) {
+    if (strncmp(*p, word, size))
         return false;
-    }
-    if (strncmp(*p, "true", 4) == 0) { *p += 4; return true; }
-    if (strncmp(*p, "false", 5) == 0) { *p += 5; return true; }
-    if (strncmp(*p, "null", 4) == 0) { *p += 4; return true; }
-    if (ch == '-' || pv_json_digit(ch)) {
+    *p += size;
+    return true;
+}
+
+static bool pv_json_skip_val(const char **p, int depth) {
+    if (depth > PRPL_JSON_MAX_DEPTH)
+        return false;
+    pv_json_skip_ws(p);
+    switch (**p) {
+    case '"':
+        return pv_json_skip_str(p);
+    case '{':
+        return pv_json_skip_container(p, depth, '}');
+    case '[':
+        return pv_json_skip_container(p, depth, ']');
+    case 't':
+        return pv_json_keyword(p, "true", 4);
+    case 'f':
+        return pv_json_keyword(p, "false", 5);
+    case 'n':
+        return pv_json_keyword(p, "null", 4);
+    default: {
         bool fractional = false;
         return pv_json_number(p, &fractional);
     }
-    return false;
+    }
 }
 
 static prpl_val_t pv_json_parse_val_depth(const char **p, int depth);
+
+static const char *pv_json_projected_key(const char **cursor, const char *const *names, int nfields,
+                                         int *index) {
+    const char *p = *cursor;
+    if (*p != '"')
+        return PRPL_MSG_INVALID_JSON_KEY;
+    const char *kstart = p + 1;
+    const char *kscan = kstart;
+    bool k_esc = false;
+    while (*kscan && *kscan != '"') {
+        if ((unsigned char)*kscan < 0x20)
+            return PRPL_MSG_INVALID_JSON_OBJECT_KEY;
+        if (*kscan == '\\' && kscan[1]) {
+            k_esc = true;
+            kscan += 2;
+        } else
+            kscan++;
+    }
+    if (*kscan != '"')
+        return PRPL_MSG_UNTERMINATED_JSON_KEY;
+    size_t klen = (size_t)(kscan - kstart);
+    if (k_esc) {
+        kstart = pv_json_parse_str(cursor);
+        if (!kstart)
+            return PRPL_MSG_INVALID_JSON_KEY;
+        klen = strlen(kstart);
+    } else {
+        *cursor = kscan + 1;
+    }
+    *index = -1;
+    for (int i = 0; i < nfields; ++i) {
+        if (strlen(names[i]) == klen && memcmp(names[i], kstart, klen) == 0) {
+            *index = i;
+            break;
+        }
+    }
+    return NULL;
+}
+
+static prpl_val_t pv_project_record(prpl_val_t value, int nfields, const char *const *names) {
+    prpl_val_t rec = pv_rec_new();
+    for (int i = 0; i < nfields; ++i) {
+        const prpl_val_t *field = pv_record_lookup(value.as.rec, names[i]);
+        if (field)
+            pv_rec_set_mut(rec.as.rec, names[i], *field);
+    }
+    return rec;
+}
+
+static prpl_val_t pv_json_project_field(const char **p, prpl_val_t rec, int index,
+                                        const char *const *names) {
+    if (index < 0)
+        return pv_json_skip_val(p, 1) ? rec
+                                      : pv_err("ValidationError", PRPL_MSG_INVALID_JSON_VALUE);
+    prpl_val_t field = pv_json_parse_val_depth(p, 1);
+    if (field.tag == PV_ERR)
+        return field;
+    pv_rec_set_mut(rec.as.rec, names[index], field);
+    return rec;
+}
 
 /* Single-pass zero-DOM JSON schema projection parser (`Task 16.2`):
  * scans a JSON object once, compares raw key slices against `names[0..nfields]`,
  * parses ONLY requested schema fields, and skips unreferenced fields with zero allocations. */
 static prpl_val_t pv_json_extract_fields(prpl_val_t v, int nfields, const char *const *names) {
-    if (v.tag == PV_ERR) return v;
-    if (v.tag == PV_REC) {
-        prpl_val_t rec = pv_rec_new();
-        for (int i = 0; i < nfields; ++i)
-            if (pv_rec_has_all(v, 1, names + i))
-                pv_rec_set_mut(rec.as.rec, names[i], pv_rec_get_field(v, names[i]));
-        return rec;
-    }
-    if (v.tag != PV_TEXT || !v.as.s) return pv_err("ValidationError", "expected json text");
+    if (v.tag == PV_ERR)
+        return v;
+    if (v.tag == PV_REC)
+        return pv_project_record(v, nfields, names);
+    if (v.tag != PV_TEXT || !v.as.s)
+        return pv_err("ValidationError", PRPL_MSG_EXPECTED_JSON_TEXT);
     const char *p = v.as.s;
     pv_json_skip_ws(&p);
-    if (*p != '{') return pv_err("ValidationError", "expected json object");
+    if (*p != '{')
+        return pv_err("ValidationError", PRPL_MSG_EXPECTED_JSON_OBJECT);
     p++;
     prpl_val_t rec = pv_rec_new();
     pv_json_skip_ws(&p);
     if (*p == '}') {
         ++p;
         pv_json_skip_ws(&p);
-        return *p ? pv_err("ValidationError", "trailing JSON") : rec;
+        return *p ? pv_err("ValidationError", PRPL_MSG_TRAILING_JSON) : rec;
     }
     while (*p) {
         pv_json_skip_ws(&p);
-        if (*p != '"') return pv_err("ValidationError", "invalid json key");
-        const char *kstart = p + 1;
-        const char *kscan = kstart;
-        bool k_esc = false;
-        while (*kscan && *kscan != '"') {
-            if ((unsigned char)*kscan < 0x20)
-                return pv_err("ValidationError", "invalid JSON key");
-            if (*kscan == '\\' && kscan[1]) { k_esc = true; kscan += 2; }
-            else kscan++;
-        }
-        if (*kscan != '"') return pv_err("ValidationError", "unterminated json key");
-        size_t klen = (size_t)(kscan - kstart);
-        int match_idx = -1;
-        if (!k_esc) {
-            for (int i = 0; i < nfields; ++i) {
-                if (strlen(names[i]) == klen && memcmp(names[i], kstart, klen) == 0) {
-                    match_idx = i;
-                    break;
-                }
-            }
-            p = kscan + 1;
-        } else {
-            char *kdec = pv_json_parse_str(&p);
-            if (!kdec) return pv_err("ValidationError", "invalid json key");
-            for (int i = 0; i < nfields; ++i) {
-                if (strcmp(names[i], kdec) == 0) {
-                    match_idx = i;
-                    break;
-                }
-            }
-        }
+        int match_idx;
+        const char *error = pv_json_projected_key(&p, names, nfields, &match_idx);
+        if (error)
+            return pv_err("ValidationError", error);
         pv_json_skip_ws(&p);
-        if (*p != ':') return pv_err("ValidationError", "expected ':'");
+        if (*p != ':')
+            return pv_err("ValidationError", PRPL_MSG_EXPECTED_COLON);
         p++;
-        if (match_idx >= 0) {
-            prpl_val_t fv = pv_json_parse_val_depth(&p, 1);
-            if (fv.tag == PV_ERR) return fv;
-            pv_rec_set_mut(rec.as.rec, names[match_idx], fv);
-        } else {
-            if (!pv_json_skip_val(&p, 1)) {
-                return pv_err("ValidationError", "invalid json value");
-            }
-        }
+        prpl_val_t result = pv_json_project_field(&p, rec, match_idx, names);
+        if (result.tag == PV_ERR)
+            return result;
         pv_json_skip_ws(&p);
-        if (*p == ',') { p++; continue; }
+        if (*p == ',') {
+            p++;
+            continue;
+        }
         if (*p == '}') {
             ++p;
             pv_json_skip_ws(&p);
-            return *p ? pv_err("ValidationError", "trailing JSON") : rec;
+            return *p ? pv_err("ValidationError", PRPL_MSG_TRAILING_JSON) : rec;
         }
-        return pv_err("ValidationError", "expected '}'");
+        return pv_err("ValidationError", PRPL_MSG_EXPECTED_OBJECT_END);
     }
-    return pv_err("ValidationError", "unterminated json object");
+    return pv_err("ValidationError", PRPL_MSG_UNTERMINATED_JSON_OBJECT);
+}
+
+static prpl_val_t pv_json_parse_object(const char **p, int depth) {
+    (*p)++;
+    prpl_val_t rec = pv_rec_new();
+    pv_json_skip_ws(p);
+    if (**p == '}') {
+        (*p)++;
+        return rec;
+    }
+    while (**p) {
+        pv_json_skip_ws(p);
+        char *k = pv_json_parse_str(p);
+        if (!k)
+            return pv_err("ValidationError", PRPL_MSG_INVALID_JSON_KEY);
+        pv_json_skip_ws(p);
+        if (**p != ':')
+            return pv_err("ValidationError", PRPL_MSG_EXPECTED_COLON);
+        (*p)++;
+        prpl_val_t v = pv_json_parse_val_depth(p, depth + 1);
+        if (v.tag == PV_ERR)
+            return v;
+        pv_rec_set_mut(rec.as.rec, k, v);
+        pv_json_skip_ws(p);
+        if (**p == ',') {
+            (*p)++;
+            continue;
+        }
+        if (**p == '}') {
+            (*p)++;
+            return rec;
+        }
+        return pv_err("ValidationError", PRPL_MSG_EXPECTED_OBJECT_END);
+    }
+    return pv_err("ValidationError", PRPL_MSG_UNTERMINATED_JSON_OBJECT);
+}
+
+static prpl_val_t pv_json_parse_array(const char **p, int depth) {
+    (*p)++;
+    prpl_val_t lst = pv_list_new();
+    pv_json_skip_ws(p);
+    if (**p == ']') {
+        (*p)++;
+        return lst;
+    }
+    while (**p) {
+        prpl_val_t item = pv_json_parse_val_depth(p, depth + 1);
+        if (item.tag == PV_ERR)
+            return item;
+        pv_list_push_mut(lst.as.list, item);
+        pv_json_skip_ws(p);
+        if (**p == ',') {
+            (*p)++;
+            continue;
+        }
+        if (**p == ']') {
+            (*p)++;
+            return lst;
+        }
+        return pv_err("ValidationError", PRPL_MSG_EXPECTED_ARRAY_END);
+    }
+    return pv_err("ValidationError", PRPL_MSG_UNTERMINATED_JSON_ARRAY);
+}
+
+static prpl_val_t pv_json_numeric_value(const char **p) {
+    const char *start = *p;
+    bool fractional = false;
+    if (!pv_json_number(p, &fractional))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_NUMBER);
+    if (!fractional) {
+        /* A signed 64-bit decimal needs at most 20 bytes, including its sign. */
+        size_t length = (size_t)(*p - start);
+        if (length <= 20) {
+            char text[21];
+            memcpy(text, start, length);
+            text[length] = '\0';
+            prpl_val_t integer = pv_decimal_value(text, true);
+            if (integer.tag == PV_INT || integer.tag == PV_UINT)
+                return integer;
+        }
+    }
+    double n = pv_json_decimal(start, *p);
+    return (n - n) == 0.0 ? pv_float(n) : pv_err("ValidationError", PRPL_MSG_NUMBER_OUT_OF_RANGE);
 }
 
 static prpl_val_t pv_json_parse_val_depth(const char **p, int depth) {
     if (depth > PRPL_JSON_MAX_DEPTH) {
-        return pv_err("ValidationError", "json nesting depth exceeded");
+        return pv_err("ValidationError", PRPL_MSG_JSON_NESTING_DEPTH_EXCEEDED);
     }
     pv_json_skip_ws(p);
-    if (**p == '{') {
-        (*p)++;
-        prpl_val_t rec = pv_rec_new();
-        pv_json_skip_ws(p);
-        if (**p == '}') { (*p)++; return rec; }
-        while (**p) {
-            pv_json_skip_ws(p);
-            char *k = pv_json_parse_str(p);
-            if (!k) return pv_err("ValidationError", "invalid json key");
-            pv_json_skip_ws(p);
-            if (**p != ':') return pv_err("ValidationError", "expected ':'");
-            (*p)++;
-            prpl_val_t v = pv_json_parse_val_depth(p, depth + 1);
-            if (v.tag == PV_ERR) return v;
-            pv_rec_set_mut(rec.as.rec, k, v);
-            pv_json_skip_ws(p);
-            if (**p == ',') { (*p)++; continue; }
-            if (**p == '}') { (*p)++; return rec; }
-            return pv_err("ValidationError", "expected '}'");
-        }
-        return pv_err("ValidationError", "unterminated json object");
-    }
-    if (**p == '[') {
-        (*p)++;
-        prpl_val_t lst = pv_list_new();
-        pv_json_skip_ws(p);
-        if (**p == ']') { (*p)++; return lst; }
-        while (**p) {
-            prpl_val_t item = pv_json_parse_val_depth(p, depth + 1);
-            if (item.tag == PV_ERR) return item;
-            pv_list_push_mut(lst.as.list, item);
-            pv_json_skip_ws(p);
-            if (**p == ',') { (*p)++; continue; }
-            if (**p == ']') { (*p)++; return lst; }
-            return pv_err("ValidationError", "expected ']'");
-        }
-        return pv_err("ValidationError", "unterminated json array");
-    }
+    if (**p == '{')
+        return pv_json_parse_object(p, depth);
+    if (**p == '[')
+        return pv_json_parse_array(p, depth);
     if (**p == '"') {
         char *s = pv_json_parse_str(p);
-        return s ? pv_text(s) : pv_err("ValidationError", "invalid json string");
+        return s ? pv_text(s) : pv_err("ValidationError", PRPL_MSG_INVALID_JSON_STRING);
     }
-    if (strncmp(*p, "true", 4) == 0) { *p += 4; return pv_bool(true); }
-    if (strncmp(*p, "false", 5) == 0) { *p += 5; return pv_bool(false); }
-    if (strncmp(*p, "null", 4) == 0) { *p += 4; return pv_null(); }
-    if (**p == '-' || pv_json_digit(**p)) {
-        const char *start = *p;
-        bool fractional = false;
-        if (!pv_json_number(p, &fractional))
-            return pv_err("ValidationError", "invalid number");
-        if (!fractional) {
-            /* A signed 64-bit decimal needs at most 20 bytes, including its sign. */
-            size_t length = (size_t)(*p - start);
-            if (length <= 20) {
-                char text[21];
-                memcpy(text, start, length);
-                text[length] = '\0';
-                prpl_val_t integer = pv_parse_decimal_int(text);
-                if (integer.tag == PV_INT)
-                    return integer;
-            }
-        }
-        double n = strtod(start, NULL);
-        return (n - n) == 0.0 ? pv_float(n) : pv_err("ValidationError", "number out of range");
+    if (strncmp(*p, "true", 4) == 0) {
+        *p += 4;
+        return pv_bool(true);
     }
-    return pv_err("ValidationError", "invalid json");
+    if (strncmp(*p, "false", 5) == 0) {
+        *p += 5;
+        return pv_bool(false);
+    }
+    if (strncmp(*p, "null", 4) == 0) {
+        *p += 4;
+        return pv_null();
+    }
+    if (**p == '-' || pv_json_digit(**p))
+        return pv_json_numeric_value(p);
+    return pv_err("ValidationError", PRPL_MSG_INVALID_JSON);
+}
+
+static prpl_val_t data_table_decode(const char *p, char separator);
+
+static prpl_val_t pv_schema_fields(prpl_val_t v, const char *type, int n,
+                                   const char *const *names) {
+    if (v.tag == PV_REC && v.as.rec->wire_type && !strcmp(v.as.rec->wire_type, type)) {
+        v.as.rec->wire_type = NULL;
+        return v;
+    }
+    return pv_json_extract_fields(v, n, names);
 }
 
 static prpl_val_t pv_parse_json(prpl_val_t v) {
-    if (v.tag == PV_ERR) return v;
-    if (v.tag == PV_REC || v.tag == PV_LIST) return v;
-    if (v.tag != PV_TEXT) return pv_err("ValidationError", "expected json text");
+    if (v.tag == PV_CSV)
+        return data_table_decode(v.as.s, ',');
+    if (v.tag == PV_ERR)
+        return v;
+    if (v.tag == PV_REC || v.tag == PV_LIST)
+        return v;
+    if (v.tag != PV_TEXT)
+        return pv_err("ValidationError", PRPL_MSG_EXPECTED_JSON_TEXT);
     const char *p = v.as.s;
     return pv_json_parse_val_depth(&p, 0);
 }
 
-struct prpl_vring {
-    prpl_val_t *slots;
-    int64_t cap;
-    int64_t head;
-    int64_t len;
-};
+static prpl_val_t pv_ring_create(prpl_val_t capacity, int line) {
+    int64_t cap = capacity.tag == PV_INT ? capacity.as.i : 0;
+    if (cap <= 0)
+        prpl_fault(PRPL_CODE_F005, PRPL_MSG_RING_CAPACITY_MUST_BE_POSITIVE, line);
+    if ((uint64_t)cap > (uint64_t)(SIZE_MAX / sizeof(prpl_val_t))) {
+        prpl_fault(PRPL_CODE_F008, PRPL_MSG_RING_CAPACITY_OVERFLOW, line);
+        return pv_null();
+    }
+    prpl_vring_t *r = (prpl_vring_t *)prpl_rt_alloc(sizeof(prpl_vring_t));
+    r->depth = prpl_depth;
+    prpl_ring_storage(r, cap);
+    r->head = 0;
+    r->len = 0;
+    prpl_val_t out;
+    memset(&out, 0, sizeof(out));
+    out.tag = PV_RING;
+    out.as.ring = r;
+    return out;
+}
 
-struct prpl_vboard {
-    prpl_vrec_t *table;
-};
+static prpl_val_t pv_queue_push(prpl_val_t target, prpl_val_t value, bool keep_evicted) {
+    if (target.tag != PV_RING || !target.as.ring)
+        return pv_null();
+    prpl_vring_t *r = target.as.ring;
+    prpl_ring_write(r);
+    int64_t index = (r->head + r->len) % r->cap;
+    prpl_val_t old = pv_null();
+    if (keep_evicted && r->len == r->cap)
+        old = prpl_promote(r->slots[index]);
+    r->slots[index] = pv_store_owned(&r->storage[index], value);
+    if (r->len == r->cap)
+        r->head = (r->head + 1) % r->cap;
+    else
+        ++r->len;
+    return old;
+}
 
 static prpl_val_t pv_std_queue(const char *method, int argc, const prpl_val_t *argv, int line) {
     if (strcmp(method, "ring") == 0 && argc >= 1) {
-        int64_t cap = argv[0].tag == PV_INT ? argv[0].as.i : 0;
-        if (cap <= 0) prpl_fault("F005", "ring capacity must be positive", line);
-        if ((uint64_t)cap > (uint64_t)(SIZE_MAX / sizeof(prpl_val_t))) {
-            prpl_fault("F008", "ring capacity overflow", line);
-            return pv_null();
-        }
-        prpl_vring_t *r = (prpl_vring_t *)prpl_rt_alloc(sizeof(prpl_vring_t));
-        r->slots = (prpl_val_t *)prpl_rt_alloc((size_t)cap * sizeof(prpl_val_t));
-        r->cap = cap; r->head = 0; r->len = 0;
-        prpl_val_t out; memset(&out, 0, sizeof(out)); out.tag = PV_RING; out.as.ring = r;
-        return out;
+        return pv_ring_create(argv[0], line);
     }
-    if (argc < 1 || argv[0].tag != PV_RING || !argv[0].as.ring) return pv_null();
+    if (argc < 1 || argv[0].tag != PV_RING || !argv[0].as.ring)
+        return pv_null();
     prpl_vring_t *r = argv[0].as.ring;
-    if (strcmp(method, "push") == 0 && argc >= 2) {
-        if (r->len < r->cap) {
-            r->slots[(r->head + r->len) % r->cap] = argv[1];
-            r->len++;
-            return pv_null();
-        }
-        prpl_val_t evicted = r->slots[r->head];
-        r->slots[r->head] = argv[1];
-        r->head = (r->head + 1) % r->cap;
-        return evicted;
-    }
+    if (strcmp(method, "push") == 0 && argc >= 2)
+        return pv_queue_push(argv[0], argv[1], true);
     if (strcmp(method, "pop") == 0) {
-        if (r->len == 0) return pv_null();
-        prpl_val_t item = r->slots[r->head];
+        if (r->len == 0)
+            return pv_null();
+        prpl_ring_write(r);
+        prpl_val_t item = prpl_promote(r->slots[r->head]);
+        prpl_owner_reset(&r->storage[r->head]);
+        r->slots[r->head] = pv_null();
         r->head = (r->head + 1) % r->cap;
         r->len--;
         return item;
@@ -486,63 +629,12 @@ static prpl_val_t pv_std_queue(const char *method, int argc, const prpl_val_t *a
     if (strcmp(method, "items") == 0) {
         prpl_val_t out = pv_list_new();
         for (int64_t i = 0; i < r->len; ++i) {
-            pv_list_push_mut(out.as.list, r->slots[(r->head + i) % r->cap]);
+            pv_list_push_mut(out.as.list, prpl_promote(r->slots[(r->head + i) % r->cap]));
         }
         return out;
     }
-    if (strcmp(method, "len") == 0) return pv_int(r->len);
-    return pv_null();
-}
-
-static prpl_val_t pv_std_board(const char *method, int argc, const prpl_val_t *argv) {
-    if (strcmp(method, "open") == 0) {
-        prpl_vboard_t *b = (prpl_vboard_t *)prpl_rt_alloc(sizeof(prpl_vboard_t));
-        b->table = pv_rec_alloc(8);
-        prpl_val_t out; memset(&out, 0, sizeof(out)); out.tag = PV_BOARD; out.as.board = b;
-        return out;
-    }
-    if (argc < 1 || argv[0].tag != PV_BOARD || !argv[0].as.board) return pv_null();
-    prpl_vboard_t *b = argv[0].as.board;
-    if ((strcmp(method, "put") == 0 || strcmp(method, "set") == 0) && argc >= 3) {
-        pv_rec_set_mut(b->table, pv_to_str(argv[1]), argv[2]);
-        return pv_null();
-    }
-    if (strcmp(method, "get") == 0 && argc >= 2) {
-        prpl_val_t rec; memset(&rec, 0, sizeof(rec)); rec.tag = PV_REC; rec.as.rec = b->table;
-        return pv_rec_get_field(rec, pv_to_str(argv[1]));
-    }
-    if (strcmp(method, "get_or_make") == 0 && argc >= 3) {
-        const char *k = pv_to_str(argv[1]);
-        for (int64_t i = 0; i < b->table->len; ++i) {
-            if (strcmp(b->table->entries[i].key, k) == 0) return b->table->entries[i].val;
-        }
-        prpl_val_t made = pv_call_val(argv[2], 0, NULL);
-        pv_rec_set_mut(b->table, k, made);
-        return made;
-    }
-    if (strcmp(method, "len") == 0) {
-        return pv_int(b->table->len);
-    }
-    if (strcmp(method, "keys") == 0) {
-        prpl_val_t out = pv_list_new();
-        for (int64_t i = 0; i < b->table->len; ++i) {
-            pv_list_push_mut(out.as.list, pv_text(b->table->entries[i].key));
-        }
-        return out;
-    }
-    if (strcmp(method, "delete") == 0 && argc >= 2) {
-        const char *k = pv_to_str(argv[1]);
-        for (int64_t i = 0; i < b->table->len; ++i) {
-            if (strcmp(b->table->entries[i].key, k) == 0) {
-                for (int64_t j = i; j + 1 < b->table->len; ++j) {
-                    b->table->entries[j] = b->table->entries[j + 1];
-                }
-                b->table->len--;
-                return pv_bool(true);
-            }
-        }
-        return pv_bool(false);
-    }
+    if (strcmp(method, "len") == 0)
+        return pv_int(r->len);
     return pv_null();
 }
 
@@ -552,9 +644,9 @@ static prpl_val_t pv_std_bits(const char *method, int argc, const prpl_val_t *ar
         uint64_t b = (uint64_t)argv[1].as.i;
         uint64_t c = (uint64_t)argv[2].as.i;
         uint64_t s1 = a + b;
-        uint64_t c1 = (s1 < a) ? 1ULL : 0ULL;
+        uint64_t c1 = s1 < a;
         uint64_t s2 = s1 + c;
-        uint64_t c2 = (s2 < s1) ? 1ULL : 0ULL;
+        uint64_t c2 = s2 < s1;
         prpl_val_t out = pv_rec_new();
         pv_rec_set_mut(out.as.rec, "sum", pv_int((int64_t)s2));
         pv_rec_set_mut(out.as.rec, "carry", pv_int((int64_t)(c1 | c2)));
@@ -562,63 +654,87 @@ static prpl_val_t pv_std_bits(const char *method, int argc, const prpl_val_t *ar
     }
     if (argc >= 2) {
         uint64_t a = (uint64_t)argv[0].as.i, b = (uint64_t)argv[1].as.i;
-        if (strcmp(method, "and") == 0) return pv_int((int64_t)(a & b));
-        if (strcmp(method, "or") == 0) return pv_int((int64_t)(a | b));
-        if (strcmp(method, "xor") == 0) return pv_int((int64_t)(a ^ b));
-        if (strcmp(method, "shl") == 0) return pv_int((int64_t)(a << (b & 63U)));
-        if (strcmp(method, "shr") == 0) return pv_int((int64_t)(a >> (b & 63U)));
-        if (strcmp(method, "wrap_add") == 0) return pv_int((int64_t)(a + b));
-        if (strcmp(method, "wrap_sub") == 0) return pv_int((int64_t)(a - b));
-        if (strcmp(method, "wrap_mul") == 0) return pv_int((int64_t)(a * b));
+        if (strcmp(method, "and") == 0)
+            return pv_int((int64_t)(a & b));
+        if (strcmp(method, "or") == 0)
+            return pv_int((int64_t)(a | b));
+        if (strcmp(method, "xor") == 0)
+            return pv_int((int64_t)(a ^ b));
+        if (strcmp(method, "shl") == 0)
+            return pv_int((int64_t)(a << (b & 63U)));
+        if (strcmp(method, "shr") == 0)
+            return pv_int((int64_t)(a >> (b & 63U)));
+        if (strcmp(method, "wrap_add") == 0)
+            return pv_int((int64_t)(a + b));
+        if (strcmp(method, "wrap_sub") == 0)
+            return pv_int((int64_t)(a - b));
+        if (strcmp(method, "wrap_mul") == 0)
+            return pv_int((int64_t)(a * b));
     }
-    if (strcmp(method, "not") == 0 && argc >= 1) return pv_int((int64_t)(~(uint64_t)argv[0].as.i));
+    if (strcmp(method, "not") == 0 && argc >= 1)
+        return pv_int((int64_t)(~(uint64_t)argv[0].as.i));
     return pv_int(0);
 }
 
 static prpl_val_t pv_std_html(const char *method, int argc, const prpl_val_t *argv) {
     if (strcmp(method, "escape") == 0 && argc >= 1) {
         const char *s = pv_to_str(argv[0]);
-        prpl_sbuf_t sb = { NULL, 0, 0 };
+        prpl_sbuf_t sb = {NULL, 0, 0};
         for (const char *p = s; *p; ++p) {
-            if (*p == '&') sb_append(&sb, "&amp;");
-            else if (*p == '<') sb_append(&sb, "&lt;");
-            else if (*p == '>') sb_append(&sb, "&gt;");
-            else if (*p == '"') sb_append(&sb, "&quot;");
-            else if (*p == '\'') sb_append(&sb, "&#x27;");
-            else sb_append_n(&sb, p, 1);
+            if (*p == '&')
+                sb_append(&sb, "&amp;");
+            else if (*p == '<')
+                sb_append(&sb, "&lt;");
+            else if (*p == '>')
+                sb_append(&sb, "&gt;");
+            else if (*p == '"')
+                sb_append(&sb, "&quot;");
+            else if (*p == '\'')
+                sb_append(&sb, "&#x27;");
+            else
+                sb_append_n(&sb, p, 1);
         }
         return pv_text(sb.data ? sb.data : "");
     }
     return pv_null();
 }
 
+static prpl_val_t pv_text_digest(const char *text);
+
+static prpl_val_t pv_std_text_transform(const char *method, int argc, const prpl_val_t *argv,
+                                        prpl_val_t s) {
+    pv_method_args call = {s, argc - 1, argv + 1, 0};
+    if (!strcmp(method, "trim"))
+        return pv_member_text_trim(&call);
+    if (!strcmp(method, "upper"))
+        return pv_member_text_upper(&call);
+    if (!strcmp(method, "lower"))
+        return pv_member_text_lower(&call);
+    if (!strcmp(method, "split"))
+        return pv_member_text_split(&call);
+    if (!strcmp(method, "replace"))
+        return pv_member_text_replace(&call);
+    return pv_null();
+}
+
 static prpl_val_t pv_std_text(const char *method, int argc, const prpl_val_t *argv) {
-    if (argc < 1) return pv_null();
+    if (argc < 1)
+        return pv_null();
     if (strcmp(method, "join") == 0) {
         prpl_val_t sep = argc >= 2 ? argv[1] : pv_text("");
-        return pv_method(argv[0], "join", 1, &sep, 0);
+        return pv_method(&(pv_method_args){argv[0], 1, &sep, 0}, "join", pv_member_list_join, NULL);
     }
     prpl_val_t s = argv[0].tag == PV_TEXT ? argv[0] : pv_text(pv_to_str(argv[0]));
+    if (!strcmp(method, "sha256"))
+        return pv_text_digest(s.as.s);
     if (strcmp(method, "byte_len") == 0) {
         return pv_int(s.as.s ? (int64_t)strlen(s.as.s) : 0);
     }
     if (strcmp(method, "byte_at") == 0 && argc >= 2) {
-        if (!s.as.s || argv[1].tag != PV_INT) return pv_int(0);
-        int64_t idx = argv[1].as.i;
-        size_t slen = strlen(s.as.s);
-        if (idx < 0 || (size_t)idx >= slen) return pv_int(0);
-        return pv_int((int64_t)(unsigned char)s.as.s[idx]);
+        int64_t index = argv[1].tag == PV_INT ? argv[1].as.i : -1;
+        return pv_int(prpl_utext_byte_at(prpl_utext_from_cstr(s.as.s), index));
     }
-    if (strcmp(method, "trim") == 0 || strcmp(method, "upper") == 0 || strcmp(method, "lower") == 0) {
-        return pv_method_text(s, method, 0, NULL);
-    }
-    if (strcmp(method, "split") == 0 && argc >= 2) {
-        return pv_method_text(s, "split", 1, &argv[1]);
-    }
-    if (strcmp(method, "replace") == 0 && argc >= 3) {
-        return pv_method_text(s, "replace", 2, &argv[1]);
-    }
-    return pv_null();
+    return pv_std_text_transform(method, argc, argv, s);
 }
 
 static int pv_cmp_f64_total(const void *a, const void *b) {
@@ -626,9 +742,12 @@ static int pv_cmp_f64_total(const void *a, const void *b) {
     double db = *(const double *)b;
     bool na = (da != da);
     bool nb = (db != db);
-    if (na && nb) return 0;
-    if (na) return 1;
-    if (nb) return -1;
+    if (na && nb)
+        return 0;
+    if (na)
+        return 1;
+    if (nb)
+        return -1;
     return (da < db) ? -1 : ((da > db) ? 1 : 0);
 }
 
@@ -639,7 +758,7 @@ static prpl_val_t pv_std_stats(const char *method, int argc, const prpl_val_t *a
     int64_t n = argv[0].as.list->len;
     double *fs = (double *)prpl_rt_alloc((size_t)n * sizeof(double));
     for (int64_t i = 0; i < n; ++i) {
-        prpl_val_t it = argv[0].as.list->items[i];
+        prpl_val_t it = pv_at(argv[0].as.list, i);
         fs[i] = (it.tag == PV_FLOAT) ? it.as.f : ((it.tag == PV_INT) ? (double)it.as.i : 0.0);
     }
     if (strcmp(method, "mean") == 0) {
@@ -648,7 +767,8 @@ static prpl_val_t pv_std_stats(const char *method, int argc, const prpl_val_t *a
     if (strcmp(method, "median") == 0) {
         qsort(fs, (size_t)n, sizeof(double), pv_cmp_f64_total);
         int64_t mid = n / 2;
-        if ((n % 2) == 1) return pv_float(fs[mid]);
+        if ((n % 2) == 1)
+            return pv_float(fs[mid]);
         return pv_float(0.5 * (fs[mid - 1] + fs[mid]));
     }
     if (strcmp(method, "variance") == 0 || strcmp(method, "stddev") == 0) {
@@ -664,65 +784,98 @@ static prpl_val_t pv_std_stats(const char *method, int argc, const prpl_val_t *a
     return pv_null();
 }
 
+static void pv_json_fmt_into(prpl_sbuf_t *sb, prpl_val_t v);
+
+static void pv_json_fmt_string(prpl_sbuf_t *sb, prpl_val_t v) {
+    sb_append_n(sb, "\"", 1);
+    for (const char *p = v.as.s ? v.as.s : ""; *p; ++p) {
+        if (*p == '"')
+            sb_append(sb, "\\\"");
+        else if (*p == '\\')
+            sb_append(sb, "\\\\");
+        else if (*p == '\n')
+            sb_append(sb, "\\n");
+        else if (*p == '\r')
+            sb_append(sb, "\\r");
+        else if (*p == '\t')
+            sb_append(sb, "\\t");
+        else if ((unsigned char)*p < 0x20) {
+            char escaped[7];
+            snprintf(escaped, sizeof(escaped), "\\u%04x", (unsigned)(unsigned char)*p);
+            sb_append(sb, escaped);
+        } else
+            sb_append_n(sb, p, 1);
+    }
+    sb_append_n(sb, "\"", 1);
+}
+
+static void pv_json_fmt_array(prpl_sbuf_t *sb, prpl_val_t v) {
+    sb_append_n(sb, "[", 1);
+    if (v.as.list) {
+        for (int64_t i = 0; i < v.as.list->len; ++i) {
+            if (i > 0)
+                sb_append_n(sb, ",", 1);
+            pv_json_fmt_into(sb, pv_at(v.as.list, i));
+        }
+    }
+    sb_append_n(sb, "]", 1);
+}
+
+static void pv_json_fmt_object(prpl_sbuf_t *sb, prpl_val_t v) {
+    sb_append_n(sb, "{", 1);
+    if (v.as.rec) {
+        for (int64_t i = 0; i < v.as.rec->len; ++i) {
+            if (i > 0)
+                sb_append_n(sb, ",", 1);
+            pv_json_fmt_into(sb, pv_text(v.as.rec->entries[i].key));
+            sb_append_n(sb, ":", 1);
+            pv_json_fmt_into(sb, v.as.rec->entries[i].val);
+        }
+    }
+    sb_append_n(sb, "}", 1);
+}
+
 static void pv_json_fmt_into(prpl_sbuf_t *sb, prpl_val_t v) {
     switch (v.tag) {
-        case PV_NULL: sb_append(sb, "null"); break;
-        case PV_BOOL: sb_append(sb, v.as.b ? "true" : "false"); break;
-        case PV_INT: {
-            char buf[32];
-            snprintf(buf, sizeof(buf), "%" PRId64, v.as.i);
+    case PV_NULL:
+        sb_append(sb, "null");
+        break;
+    case PV_BOOL:
+        sb_append(sb, pv_bool_text(v.as.b));
+        break;
+    case PV_UINT: {
+        char buf[21];
+        sb_append(sb, pv_unsigned_decimal(buf + sizeof(buf), v.as.u));
+        break;
+    }
+    case PV_INT: {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%" PRId64, v.as.i);
+        sb_append(sb, buf);
+        break;
+    }
+    case PV_FLOAT: {
+        char buf[64];
+        if ((v.as.f != v.as.f) || ((v.as.f - v.as.f) != 0.0))
+            sb_append(sb, "null");
+        else {
+            snprintf(buf, sizeof(buf), "%.17g", v.as.f);
             sb_append(sb, buf);
-            break;
         }
-        case PV_FLOAT: {
-            char buf[64];
-            if ((v.as.f != v.as.f) || ((v.as.f - v.as.f) != 0.0)) sb_append(sb, "null");
-            else { snprintf(buf, sizeof(buf), "%.17g", v.as.f); sb_append(sb, buf); }
-            break;
-        }
-        case PV_TEXT: {
-            sb_append_n(sb, "\"", 1);
-            for (const char *p = v.as.s ? v.as.s : ""; *p; ++p) {
-                if (*p == '"') sb_append(sb, "\\\"");
-                else if (*p == '\\') sb_append(sb, "\\\\");
-                else if (*p == '\n') sb_append(sb, "\\n");
-                else if (*p == '\r') sb_append(sb, "\\r");
-                else if (*p == '\t') sb_append(sb, "\\t");
-                else if ((unsigned char)*p < 0x20) {
-                    char escaped[7];
-                    snprintf(escaped, sizeof(escaped), "\\u%04x", (unsigned)(unsigned char)*p);
-                    sb_append(sb, escaped);
-                } else
-                    sb_append_n(sb, p, 1);
-            }
-            sb_append_n(sb, "\"", 1);
-            break;
-        }
-        case PV_LIST: {
-            sb_append_n(sb, "[", 1);
-            if (v.as.list) {
-                for (int64_t i = 0; i < v.as.list->len; ++i) {
-                    if (i > 0) sb_append_n(sb, ",", 1);
-                    pv_json_fmt_into(sb, v.as.list->items[i]);
-                }
-            }
-            sb_append_n(sb, "]", 1);
-            break;
-        }
-        case PV_REC: {
-            sb_append_n(sb, "{", 1);
-            if (v.as.rec) {
-                for (int64_t i = 0; i < v.as.rec->len; ++i) {
-                    if (i > 0) sb_append_n(sb, ",", 1);
-                    pv_json_fmt_into(sb, pv_text(v.as.rec->entries[i].key));
-                    sb_append_n(sb, ":", 1);
-                    pv_json_fmt_into(sb, v.as.rec->entries[i].val);
-                }
-            }
-            sb_append_n(sb, "}", 1);
-            break;
-        }
-        default: sb_append(sb, "null"); break;
+        break;
+    }
+    case PV_TEXT:
+        pv_json_fmt_string(sb, v);
+        break;
+    case PV_LIST:
+        pv_json_fmt_array(sb, v);
+        break;
+    case PV_REC:
+        pv_json_fmt_object(sb, v);
+        break;
+    default:
+        sb_append(sb, "null");
+        break;
     }
 }
 
@@ -731,32 +884,28 @@ static prpl_val_t pv_std_json(const char *method, int argc, const prpl_val_t *ar
         const char *raw = pv_to_str(argv[0]);
         const char *p = raw;
         prpl_val_t parsed = pv_json_parse_val_depth(&p, 0);
-        if (parsed.tag == PV_ERR) return parsed;
+        if (parsed.tag == PV_ERR)
+            return parsed;
         pv_json_skip_ws(&p);
-        if (*p != '\0') return pv_err("ValidationError", "invalid JSON");
+        if (*p != '\0')
+            return pv_err("ValidationError", PRPL_MSG_INVALID_JSON_DOCUMENT);
         return pv_text(prpl_rt_strdup(raw));
     }
     if (strcmp(method, "decode") == 0 && argc >= 1) {
         const char *raw = pv_to_str(argv[0]);
         const char *p = raw;
         prpl_val_t parsed = pv_json_parse_val_depth(&p, 0);
-        if (parsed.tag == PV_ERR) return parsed;
+        if (parsed.tag == PV_ERR)
+            return parsed;
         pv_json_skip_ws(&p);
-        if (*p != '\0') return pv_err("ValidationError", "invalid JSON");
+        if (*p != '\0')
+            return pv_err("ValidationError", PRPL_MSG_INVALID_JSON_DOCUMENT);
         return parsed;
     }
     if (strcmp(method, "format") == 0 && argc >= 1) {
-        prpl_sbuf_t sb = { NULL, 0, 0 };
+        prpl_sbuf_t sb = {NULL, 0, 0};
         pv_json_fmt_into(&sb, argv[0]);
         return pv_text(sb.data ? sb.data : "null");
     }
     return pv_null();
 }
-
-static prpl_val_t pv_std_csv(const char *method, int argc, const prpl_val_t *argv) {
-    if (strcmp(method, "parse") == 0 && argc >= 1) {
-        return pv_text(prpl_rt_strdup(pv_to_str(argv[0])));
-    }
-    return pv_null();
-}
-

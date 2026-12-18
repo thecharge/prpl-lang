@@ -1,0 +1,22 @@
+{
+  "params": {
+    "experiment": "prpl-graph-small",
+    "engine": "qdrant",
+    "dataset": "prpl-cosine-7d",
+    "parallel": 1,
+    "batch_size": 1024,
+    "hnsw_config": {
+      "m": 8,
+      "ef_construct": 32,
+      "full_scan_threshold": 10
+    },
+    "optimizers_config": {
+      "max_optimization_threads": 0
+    }
+  },
+  "results": {
+    "post_upload": {},
+    "upload_time": 1.175643210997805,
+    "total_time": 11.179190369090065
+  }
+}

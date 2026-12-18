@@ -28,3 +28,112 @@ Every source push and release SHALL run the same compatibility and performance c
 #### Scenario: An alpha candidate changes an existing behavior
 - **WHEN** a candidate rejects a previously valid example, produces incorrect output, misses a hard budget, or falls below a required test floor
 - **THEN** the local push and release paths stop until a reproducing test, fix, and clean verification establish recovery.
+
+### Requirement: Qualify vector search independently of the editor demo
+The PRPL workspace SHALL expose executable vector search examples and independently checked benchmark inputs.
+Compatibility requires the collection, point, search, query, filter and index contracts in A5-168 through A5-185.
+A local fixture SHALL NOT qualify a production deployment or an upstream comparison.
+
+#### Scenario: Compare two servers
+- **WHEN** running the pinned benchmark against PRPL and Qdrant
+- **THEN** use separate disposable stores, identical REST transports, datasets, settings and resource limits.
+- **AND** reject missing samples, unverified rankings, unsupported hardware or incomplete recovery and soak evidence.
+
+### Requirement: Qualify production vector deployments in order
+
+Delivery SHALL require all three production gates before claiming readiness. Small regression fixtures SHALL NOT qualify a production deployment.
+
+#### Scenario: Concurrent snapshots
+
+- **WHEN** 16 and 100 clients search during updates
+- **THEN** readers overlap, see consistent versions and scale across cores
+- **AND** 1,000 searches cause fewer than 50 combined mmap and munmap calls
+- **AND** ten 25.5 MiB uploads stay below 45 MiB RSS with less than 5% retained drift
+
+#### Scenario: Recover acknowledged mutations
+
+- **WHEN** the official client tests collection lifecycle, both upsert formats, indexes, filters, both query routes and point deletion
+- **THEN** packed SQ8 traversal and exact reranking respect the filter and cardinality plan
+- **AND** SIGKILL recovery preserves every acknowledged durable mutation with perfect Recall@10 and no logged credentials
+
+#### Scenario: Compare production workloads
+
+- **WHEN** the unchanged runner compares both engines on the same host
+- **THEN** record DBpedia 100K results at both recall targets and concurrency levels from A5-215
+- **AND** enforce A5-216 through A5-219 for selectivity, memory, scale and latency
+
+#### Scenario: Distribute verified examples
+
+- **WHEN** assembling release assets
+- **THEN** validate the candidate against the pinned runner and reject missing or stale evidence
+- **AND** verify the offline source package, IDE, documentation, interactive HNSW trace and downloadable video
+
+### Requirement: Production data recovery and full language gauntlet
+The delivery process SHALL enforce A5-244 through A5-286 in order and retain measured evidence for the clean revision.
+
+#### Scenario: Serve concurrent authenticated reads and durable changes
+- **WHEN** readers retrieve, scroll, count or search during point and payload updates
+- **THEN** every response observes a consistent snapshot and all acknowledged changes survive restart
+- **AND** credentials stay out of output and logs
+
+#### Scenario: Restore a verified snapshot
+- **WHEN** an operator restores a collection or starts an empty node from a full backup
+- **THEN** check all records and indexes against the snapshot and reject corruption without changing live data
+
+#### Scenario: Exercise every language suite
+- **WHEN** the unified runner executes vector_db, gateway, redis_lite, etl_1brc and wasm_edge
+- **THEN** enforce all numeric and correctness gates with live memory samples
+- **AND** stop on missing evidence, unsupported behavior or any failed check
+
+### Requirement: Asynchronous write visibility
+The server SHALL distinguish committed points from indexed points. Search MUST include pending points while construction continues.
+
+#### Scenario: An import overlaps queries
+- **WHEN** a caller appends points with `wait=false`
+- **THEN** it can retrieve those points after acknowledgement
+- **AND** the collection reports pending indexing until its graph contains every active point
+- **AND** each background update has a separate memory scope and publishes a consistent graph
+- **AND** a failed callback stops service before it can incorrectly report success
+
+### Requirement: Exclusive storage ownership
+The database SHALL hold an exclusive directory lock before replay, recovery cleanup or cold restore.
+The lock SHALL cover the server lifetime and protect the directory across native and VM processes.
+
+#### Scenario: Another writer owns the same directory
+- **WHEN** another server starts on a different port with the same storage directory
+- **THEN** startup fails before writing any file or accepting requests
+- **AND** killing the owner allows a new server to recover all acknowledged writes
+
+### Requirement: Benchmark dataset identity
+The qualifier SHALL verify each required dataset before starting the first import and again before sealing evidence.
+
+#### Scenario: An upstream registry entry changes
+- **WHEN** a dataset definition is duplicated, redirected or uses a different metric
+- **THEN** qualification fails before either engine starts
+- **AND** changed vector or ground truth files invalidate the run
+
+### Requirement: Safe filter selection
+The database SHALL reject unsupported predicates and mismatched field types before evaluating a selection.
+
+#### Scenario: An invalid exclusion would select protected rows
+- **WHEN** a caller supplies a malformed must_not condition to a read or a write
+- **THEN** the server returns HTTP 400 and preserves every point, payload and index
+
+### Requirement: Bounded scratch retention
+Only an admitted reader SHALL expand an HTTP worker's reusable query cache beyond the normal arena allowance.
+A writer MAY reuse existing pages. Large uploads SHALL release used pages during rewind.
+
+#### Scenario: Growing snapshots overlap searches
+- **WHEN** workers alternate small requests with writes that scan an expanding journal
+- **THEN** writes cannot expand the warmed query cache
+- **AND** 1,000 warm searches use fewer than 50 mappings and unmaps combined
+- **AND** retained memory increases by at most 5% during the mixed soak
+
+### Requirement: Reachable base layer
+Every inserted vector SHALL retain a path from any HNSW entry through the base layer.
+The graph MUST respect the configured degree and use actual similarity scores.
+
+#### Scenario: An outlier follows identical vectors
+- **WHEN** a new vector ranks below every neighbor of its nearest cluster
+- **THEN** reverse pruning preserves a reciprocal path to the outlier
+- **AND** a full-width graph search agrees with exact ranking before and after a replacement

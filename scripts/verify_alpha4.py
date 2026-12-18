@@ -105,13 +105,35 @@ fn main(args: text[]): int {
             for command in ((binary,), (CLI, "run", "--vm", main, "--")):
                 output = run(root, *command, file.name, fmt, success=ok)
                 assert status in output, (fmt, command, status, output)
+    verify_nested_records(root, binary)
+    verify_yaml_tokens(root, binary, main)
+    print("Six format round trips, external documents, nested records and parse/schema failures passed on both engines.")
+
+
+def verify_yaml_tokens(root, binary, main):
+    run(root, CLI, "build", main, "-o", binary)
+    source = root / "quoted.yaml"
+    for text, expected, valid in (
+        ('- station: "north: #1"\n  count: 42\n', "north: #1=42", True),
+        ('- station: "unclosed\n', "parse failed", False),
+    ):
+        source.write_text(text)
+        for command in ((binary,), (CLI, "run", "--vm", main, "--")):
+            output = run(root, *command, source.name, "yaml", success=valid)
+            if valid:
+                assert output.splitlines() == [expected], output
+            else:
+                assert expected in output, output
+
+
+def verify_nested_records(root, binary):
     nested = root / "nested.prpl"
     nested.write_text('''use "std/data"
 type Reading = { count: int }
 type Station = { readings: Reading[] }
 fn main(args: text[]): int {
     let source = read(args[0]) or exit "read failed"
-    let doc = data.parse(source, "json") or exit "parse failed"
+    let doc = data.parse(source, args[1]) or exit "parse failed"
     let result = doc as Station[]
     if result is ValidationError { print(result.path) }
     let stations = result or exit "schema failed"
@@ -130,12 +152,21 @@ fn main(args: text[]): int {
     ):
         body.write_text(text)
         for command in ((binary,), (CLI, "run", "--vm", nested, "--")):
-            output = run(root, *command, body.name, success=ok)
+            output = run(root, *command, body.name, "json", success=ok)
             assert expected in output, output
             if expected == "schema failed":
                 path = "[0].readings" if '"readings":{}' in text else "[0].readings[0].count"
                 assert path in output.splitlines(), output
-    print("Six format round trips, external documents, nested records and parse/schema failures passed on both engines.")
+
+    body = root / "nested.yaml"
+    for text, expected, valid in (
+        ("- readings:\n  - count: 9007199254740993\n", "9007199254740993", True),
+        ("- readings: [}\n", "parse failed", False),
+    ):
+        body.write_text(text)
+        for command in ((binary,), (CLI, "run", "--vm", nested, "--")):
+            output = run(root, *command, body.name, "yaml", success=valid)
+            assert expected in output, output
 
 
 def packages(root):
@@ -148,12 +179,15 @@ def packages(root):
     ):
         pkg = root / "packages" / name
         pkg.mkdir(parents=True)
-        (pkg / "pkg.toml").write_text(f'[package]\nname = "{name}"\nversion = "1.0.0"\n[dependencies]\n{imports}\n')
+        level = 1 if name == "app" else 2
+        (pkg / "pkg.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "1.0.0"\nlevel = {level}\n[dependencies]\n{imports}\n'
+        )
         (pkg / ("main.prpl" if name == "app" else "lib.prpl")).write_text(code)
     main = root / "packages/app/main.prpl"
     for shake in (False, True):
         for optimize in (False, True):
-            flags = (["--tree-shake"] if shake else []) + (["--optimize"] if optimize else [])
+            flags = (["--tree-shake"] if shake else ["--no-tree-shake"]) + (["--optimize"] if optimize else [])
             run(root, CLI, "build", main, *flags, "-o", root / "app")
             assert run(root, root / "app").strip() == "42"
             run(root, CLI, "build", main, *flags, "--emit-c", "-o", root / "app.c")

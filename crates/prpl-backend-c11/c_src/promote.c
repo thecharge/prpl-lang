@@ -1,0 +1,259 @@
+// Copy only reachable values. Handles retain identity across repeated references.
+static prpl_val_t prpl_promote(prpl_val_t v);
+
+static prpl_vrec_t *prpl_promote_record(prpl_vrec_t *source) {
+    if (!source)
+        return NULL;
+    prpl_vrec_t *copy = pv_rec_alloc(source->len);
+    for (int64_t i = 0; i < source->len; ++i) {
+        prpl_kv_t field = source->entries[i];
+        pv_rec_set_mut(copy, field.key, prpl_promote(field.val));
+    }
+    return copy;
+}
+
+static prpl_vlist_t *prpl_promote_list(prpl_vlist_t *source) {
+    if (!source)
+        return NULL;
+    if (source->singles) {
+        prpl_vlist_t *packed = pv_list_alloc(0);
+        size_t bytes = (size_t)source->len * sizeof(float);
+        packed->singles = prpl_rt_alloc_raw(bytes);
+        memcpy(packed->singles, source->singles, bytes);
+        packed->len = source->len;
+        packed->shared = true;
+        return packed;
+    }
+    if (source->signed_bytes) {
+        prpl_vlist_t *packed = pv_list_alloc(0);
+        packed->signed_bytes = prpl_rt_alloc_raw((size_t)source->len);
+        memcpy(packed->signed_bytes, source->signed_bytes, (size_t)source->len);
+        packed->len = source->len;
+        packed->shared = true;
+        return packed;
+    }
+    if (source->numbers) {
+        prpl_vlist_t *packed = pv_list_alloc(0);
+        size_t bytes = (size_t)source->len * sizeof(double);
+        packed->numbers = prpl_rt_alloc_raw(bytes);
+        memcpy(packed->numbers, source->numbers, bytes);
+        packed->len = source->len;
+        packed->shared = true;
+        return packed;
+    }
+    prpl_vlist_t *copy = pv_list_alloc(source->len);
+    for (int64_t i = 0; i < source->len; ++i)
+        pv_list_push_mut(copy, prpl_promote(pv_at(source, i)));
+    return copy;
+}
+
+static void prpl_promote_ring(prpl_vring_t *dst, prpl_vring_t src) {
+    if (!dst->slots)
+        prpl_ring_storage(dst, src.cap);
+    for (int64_t i = 0; i < src.len; ++i)
+        dst->slots[i] = pv_store_owned(&dst->storage[i], src.slots[(src.head + i) % src.cap]);
+    for (int64_t i = src.len; i < dst->cap; ++i) {
+        prpl_owner_reset(&dst->storage[i]);
+        dst->slots[i] = pv_null();
+    }
+    dst->head = 0;
+    dst->len = src.len;
+    dst->cap = src.cap;
+}
+
+static prpl_val_t prpl_promote_stream(prpl_val_t v) {
+    prpl_vstream_t *st = v.as.stream;
+    void *frame = prpl_rt_alloc_raw(st->frame_bytes);
+    memcpy(frame, st->frame, st->frame_bytes);
+    if (st->promote_fields)
+        st->promote_fields(frame);
+    v = pv_stream_new(frame, st->frame_bytes, st->promote_fields, st->step);
+    for (prpl_stream_op_t *op = st->ops_head; op; op = op->next)
+        pv_stream_add_op(v, op->kind, prpl_promote(op->fn), op->remaining);
+    return v;
+}
+
+static prpl_val_t prpl_promote(prpl_val_t v) {
+    switch (v.tag) {
+    case PV_CSV:
+    case PV_TEXT:
+        v.as.s = prpl_rt_strdup(v.as.s);
+        return v;
+    case PV_LIST:
+        v.as.list = prpl_promote_list(v.as.list);
+        break;
+    case PV_REC:
+        v.as.rec = prpl_promote_record(v.as.rec);
+        break;
+    case PV_STREAM:
+        return prpl_promote_stream(v);
+    case PV_FN:
+        v.as.cl.env = prpl_promote_record(v.as.cl.env);
+        break;
+    case PV_ERR: {
+        prpl_verr_t *e = v.as.err;
+        v = pv_err_path(prpl_rt_strdup(e->kind), e->msg, e->path);
+        v.as.err->fields = prpl_promote_record(e->fields);
+        break;
+    }
+    case PV_ENUM: {
+        prpl_venum_t *e = v.as.en;
+        v.as.en = prpl_rt_alloc(sizeof(*e));
+        v.as.en->enum_name = prpl_rt_strdup(e->enum_name);
+        v.as.en->variant = prpl_rt_strdup(e->variant);
+        v.as.en->fields = prpl_promote_list(e->fields);
+        break;
+    }
+    case PV_BOARD: {
+        prpl_vboard_t *b = v.as.board;
+        if (b->depth <= prpl_depth)
+            break;
+        if (!b->forward) {
+            b->forward = prpl_rt_alloc(sizeof(*b));
+            b->forward->depth = prpl_depth;
+            b->forward->table = pv_board_copy(b->table, b->table->capacity, true);
+        }
+        v.as.board = b->forward;
+        break;
+    }
+    case PV_RING: {
+        prpl_vring_t *r = v.as.ring;
+        if (r->depth <= prpl_depth)
+            break;
+        if (!r->forward) {
+            r->forward = prpl_rt_alloc(sizeof(*r));
+            r->forward->depth = prpl_depth;
+            prpl_promote_ring(r->forward, *r);
+        }
+        v.as.ring = r->forward;
+        break;
+    }
+    default:
+        break;
+    }
+    return v;
+}
+
+static void prpl_restore_handles(prpl_change *changes) {
+    for (prpl_change *c = changes; c; c = c->next) {
+        if (c->handle.tag == PV_BOARD) {
+            prpl_vboard_t *board = c->handle.as.board;
+            prpl_vboard_t edited = *board;
+            *board = c->saved.board;
+            c->saved.board = edited;
+        } else {
+            prpl_vring_t *ring = c->handle.as.ring;
+            prpl_vring_t edited = *ring;
+            *ring = c->saved.ring;
+            c->saved.ring = edited;
+        }
+    }
+}
+
+static void prpl_commit_handles(prpl_change *changes) {
+    for (prpl_change *c = changes; c; c = c->next) {
+        if (c->handle.tag == PV_BOARD) {
+            prpl_vboard_t *board = c->handle.as.board;
+            prpl_board_write(board);
+            board->table = pv_board_commit(board->table, c->saved.board.table);
+        } else {
+            prpl_vring_t *ring = c->handle.as.ring;
+            prpl_ring_write(ring);
+            prpl_promote_ring(ring, c->saved.ring);
+        }
+    }
+}
+
+static prpl_val_t prpl_scope_end(prpl_scope *scope, prpl_val_t result, bool commit) {
+    prpl_current_scope = scope->outer;
+    --prpl_depth;
+    prpl_restore_handles(scope->changes);
+#ifdef PRPL_EMBEDDED_NO_STD
+    if (!commit)
+        prpl_arena_rewind(scope->parent.mark);
+    else
+        prpl_restore_handles(scope->changes);
+    return result;
+#else
+    prpl_storage child = prpl_storage_take();
+    prpl_storage_restore(scope->parent);
+    pv_mem_release(g_prpl_live_bytes - scope->parent.mark.live);
+    prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
+    g_prpl_unwind = &guard;
+    if (commit) {
+        if (setjmp(guard.jb) == 0) {
+            result = prpl_promote(result);
+            prpl_commit_handles(scope->changes);
+        }
+    }
+    g_prpl_unwind = guard.prev;
+    // The response borrows scratch bytes until the commit has succeeded.
+    if (commit && !g_prpl_in_fault && scope->committed)
+        scope->committed(scope->context);
+    prpl_storage_drop(child);
+    if (commit && g_prpl_in_fault)
+        prpl_rethrow_fault();
+    return result;
+#endif
+}
+
+// Keep the mutable budget and write log outside the function containing setjmp.
+static prpl_val_t prpl_protected_call(prpl_val_t action) {
+    prpl_unwind_frame_t guard = {.prev = g_prpl_unwind};
+    g_prpl_unwind = &guard;
+    if (setjmp(guard.jb) != 0) {
+        g_prpl_unwind = guard.prev;
+        return pv_null();
+    }
+    prpl_val_t result = pv_call_val(action, 0, NULL);
+    g_prpl_unwind = guard.prev;
+    return result;
+}
+
+static prpl_val_t prpl_limit_call(prpl_val_t limit, prpl_val_t action) {
+    prpl_mem_budget_t budget = {.limit = pv_parse_mem_bytes(limit), .prev = g_prpl_mem};
+    // MemoryError reports the configured ceiling. Admission also includes live parent storage.
+    int64_t ceiling = budget.limit;
+    if (g_prpl_global_budget >= 0 && ceiling > g_prpl_global_budget)
+        ceiling = g_prpl_global_budget;
+    if (g_prpl_global_budget >= 0 && budget.limit > g_prpl_global_budget - g_prpl_live_bytes)
+        budget.limit = g_prpl_global_budget - g_prpl_live_bytes;
+    prpl_scope scope;
+    prpl_scope_begin(&scope);
+    g_prpl_mem = &budget;
+    prpl_val_t result = prpl_protected_call(action);
+    g_prpl_mem = budget.prev;
+    result = prpl_scope_end(&scope, result, !g_prpl_in_fault);
+    if (budget.tripped) {
+        g_prpl_in_fault = false;
+        return pv_make_mem_full(budget.needed, ceiling);
+    }
+    if (g_prpl_in_fault)
+        prpl_rethrow_fault();
+    return result;
+}
+
+static bool pv_stream_next_scoped(prpl_vstream_t *st, prpl_val_t *item, prpl_arena_mark_t *mark) {
+    prpl_arena_rewind(*mark);
+    if (!st->promote_fields)
+        return pv_stream_next(st, item);
+#ifdef PRPL_EMBEDDED_NO_STD
+    bool ok = pv_stream_next(st, item);
+    if (ok)
+        *mark = prpl_arena_save();
+    return ok;
+#else
+    prpl_storage parent = prpl_storage_take();
+    bool ok = pv_stream_next(st, item);
+    prpl_storage child = prpl_storage_take();
+    prpl_storage_restore(parent);
+    pv_mem_release(g_prpl_live_bytes - parent.mark.live);
+    if (ok) {
+        st->promote_fields(st->frame);
+        *mark = prpl_arena_save();
+        *item = prpl_promote(*item);
+    }
+    prpl_storage_drop(child);
+    return ok;
+#endif
+}

@@ -1,0 +1,34 @@
+.prpl-lesson {
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  margin-block: 1.5rem;
+  padding: clamp(.75rem, 3vw, 1.5rem);
+}
+.prpl-lesson h2 { margin-top: 0; }
+.prpl-lesson textarea, .prpl-lesson output {
+  background: var(--c-paper);
+  color: var(--c-ink);
+  display: block;
+  font: inherit;
+  font-family: var(--font-mono);
+  padding: .5rem;
+  width: 100%;
+}
+.prpl-lesson textarea { border: 1px solid var(--c-line); resize: vertical; }
+.prpl-lesson output { min-height: 2.5rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.prpl-lesson[data-state="error"] output { color: var(--c-red); }
+.lesson-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+.reference-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .4rem 1rem;
+  padding: 0;
+  list-style: none;
+}
+.reference-list a {
+  display: block;
+  padding: .3rem .6rem;
+  background: var(--c-panel);
+  border-radius: var(--radius-sm);
+}

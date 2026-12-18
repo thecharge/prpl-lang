@@ -1,0 +1,68 @@
+type Request = { method: text, path: text, query: text, body: record, upload?: text }
+
+type Response = { status: int, content_type: text, body: text, download?: text, drain_maintenance?: bool, quiesce_workers?: bool, appended?: bool }
+
+type VectorParams = { size: int(1, 65536), distance: text(3, 16) }
+
+type HnswConfig = {
+    m: int(4, 128) = 16,
+    ef_construct: int(8, 2048) = 100,
+    full_scan_threshold: int(0, 1000000) = 10000,
+}
+
+type ScalarQuantConfig = {
+    type_name: text(4, 16) = "int8",
+    quantile: float = 0.99,
+    always_ram: bool = true,
+}
+
+type CreateCollectionReq = {
+    vectors: VectorParams,
+    hnsw_config?: HnswConfig,
+    shard_number: int(1, 64) = 1,
+}
+
+type PointId = uint64 | text(36, 36)
+type PointStruct = { id: PointId, vector: float[], payload: text = `{}` }
+
+type UpsertPointsReq = { points: PointStruct[] }
+
+type BatchPoints = { ids: PointId[], vectors: float[][], payloads?: text[] }
+
+type UpsertBatchReq = { batch: BatchPoints }
+
+type QuantizedSearch = { oversampling: float = 2.0 }
+
+type SearchParams = { hnsw_ef: int(1, 4096) = 128, exact: bool = false, quantization?: QuantizedSearch }
+
+type SearchReq = {
+    vector: float[],
+    limit: int(1, 10000) = 10,
+    offset: int(0, 100000) = 0,
+    params?: SearchParams,
+    with_payload: bool = false,
+    with_vector: bool = false,
+    score_threshold?: float,
+}
+
+type ScoredPoint = { id: PointId, version: int, score: float, payload: text }
+
+type ApiEnvelope = { status: text, time: float, result: ScoredPoint[] }
+
+type Collection = {
+    name: text,
+    vectors: VectorParams,
+    segments: Segment[],
+    identifiers: Board<text>,
+    fields: Board<text>,
+    scale: Board<float>,
+    quantile: float,
+    postings: Board<int[]>,
+    count: int,
+    active: int,
+    version: int,
+    graph: Board<int[]>,
+    settings: HnswConfig,
+}
+
+type DeletePoints = { points: PointId[] }

@@ -1,0 +1,37 @@
+use "std/http"
+
+@get("/items/new")
+@span("router.dispatch")
+fn new_item(req: record): record {
+    return http.text(200, "0 {req.path}")
+}
+
+@get("/items/:int")
+@span("router.dispatch")
+fn item_by_id(req: record): record {
+    return http.text(200, "1 {req.path}")
+}
+
+@get("/items/*")
+@span("router.dispatch")
+fn any_item(req: record): record {
+    return http.text(200, "2 {req.path}")
+}
+
+@get("/healthz")
+@span("router.dispatch")
+fn healthz(req: record): record {
+    return http.text(200, "3 {req.path}")
+}
+
+@get("/*")
+@span("router.dispatch")
+fn fallback(req: record): record {
+    return http.text(404, req.path)
+}
+
+export fn main(args: text[]) {
+    let addr = args.get(0) or "127.0.0.1:8080"
+    let served = http.serve(addr, http.app(), 0, { read_routes: ["GET /*"] }) or exit "listener failed"
+    print(served)
+}

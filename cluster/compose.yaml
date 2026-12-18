@@ -3,7 +3,9 @@
 # executing the native compiled `prpl` binary inside each node.
 services:
   node-1:
-    image: prpl-ci-toolchain:local
+    extends:
+      file: ../docker/ci-toolchain.json
+      service: toolchain
     command: ["python3", "/opt/cluster/node_worker.py"]
     environment:
       - PRPL_NODE_ID=1
@@ -12,6 +14,7 @@ services:
       - PRPL_PEERS=node-2:9102,node-3:9103
     volumes:
       - ./node_worker.py:/opt/cluster/node_worker.py:ro
+      - ./worker_config.py:/opt/cluster/worker_config.py:ro
       - ${PRPL_BIN_PATH:-../target/debug/prpl}:/opt/prpl/prpl:ro
     user: "10001:10001"
     read_only: true
@@ -22,7 +25,9 @@ services:
     networks: [prpl_cluster]
 
   node-2:
-    image: prpl-ci-toolchain:local
+    extends:
+      file: ../docker/ci-toolchain.json
+      service: toolchain
     command: ["python3", "/opt/cluster/node_worker.py"]
     environment:
       - PRPL_NODE_ID=2
@@ -31,6 +36,7 @@ services:
       - PRPL_PEERS=node-1:9101,node-3:9103
     volumes:
       - ./node_worker.py:/opt/cluster/node_worker.py:ro
+      - ./worker_config.py:/opt/cluster/worker_config.py:ro
       - ${PRPL_BIN_PATH:-../target/debug/prpl}:/opt/prpl/prpl:ro
     user: "10001:10001"
     read_only: true
@@ -41,7 +47,9 @@ services:
     networks: [prpl_cluster]
 
   node-3:
-    image: prpl-ci-toolchain:local
+    extends:
+      file: ../docker/ci-toolchain.json
+      service: toolchain
     command: ["python3", "/opt/cluster/node_worker.py"]
     environment:
       - PRPL_NODE_ID=3
@@ -50,6 +58,7 @@ services:
       - PRPL_PEERS=node-1:9101,node-2:9102
     volumes:
       - ./node_worker.py:/opt/cluster/node_worker.py:ro
+      - ./worker_config.py:/opt/cluster/worker_config.py:ro
       - ${PRPL_BIN_PATH:-../target/debug/prpl}:/opt/prpl/prpl:ro
     user: "10001:10001"
     read_only: true

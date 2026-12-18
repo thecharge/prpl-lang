@@ -1,0 +1,70 @@
+# What the formal checks cover
+
+Run these commands from the repository root with the project toolchain installed.
+Each result applies to the inputs and assumptions listed below.
+These checks cannot establish correctness for all programs or all hardware.
+
+## Compiler and language models
+
+```sh
+bash scripts/verify_formal.sh
+```
+
+The arithmetic test checks that queries include the possible faults.
+`Z3` and `cvc5` check each formula. A result of `unsat` rules out a counterexample under the stated assumptions.
+A negative control expects `sat`. It shows that the changed assumptions allow a counterexample.
+Carcara checks a proof certificate for each `unsat` result in the language suite.
+
+The models cover region lifetimes, generation checks, memory limits, wait effects, and both orders of two indexed writes.
+The core models cover local assignments, record offsets, loop indices, cleanup on exit, and page eviction.
+The formulas describe these operations separately. They do not model an entire application.
+
+{language}
+
+## Compiler rewrites
+
+```sh
+python3 -B formal/ir-val/validate_refinement.py
+```
+
+`Alive2` compares each listed input and output pair. The check excludes undefined inputs.
+The two negative controls must give a concrete counterexample.
+The checks cover the listed transformations, including integer overflow and array bounds.
+They cannot verify unrelated rewrites or every binary that the compiler emits.
+
+{rewrites}
+
+`Z3` and `cvc5` also check these formulas.
+`QF_LIA` uses mathematical integers. `QF_BV` uses fixed widths declared in the formula.
+
+{ir}
+
+## Runtime memory
+
+```sh
+bash scripts/verify_runtime_c11.sh
+```
+
+CBMC checks the C assertions, pointer access, array bounds, arithmetic overflow, and division by zero.
+Each harness limits the number of loop iterations. The check fails if a loop needs more iterations.
+
+{runtime}
+
+For the signed range check, run this command.
+
+```sh
+tooling/standards/run.sh formal/cbmc/verify_integer_range.py
+```
+
+The harness checks all signed 64-bit values and endpoints with each combination of optional bounds.
+It compares the runtime answer with the definition of an inclusive interval.
+
+## Concurrent programs
+
+```sh
+python3 -B formal/quint/verify_quint.py
+```
+
+The [model reference](../guides/concurrency-models.md) lists the exact invariants and step limits.
+The models cover scheduled work, board updates, and checkpoint recovery.
+Longer executions and actual operating system schedules remain outside those bounds.

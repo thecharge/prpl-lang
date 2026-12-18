@@ -1,0 +1,23 @@
+SHA256 81457a1a8b8bb0453508fb5aa2bff1c004c8e65b84f16abb1a800ac67da4bc4c
+schema_dedup rows=0 unique_types=0 ratio=N/A
+client_batch_encoding_ns 370513885
+rows=10000 upload=1.350730 upload_and_index=4.918073
+%CPU NLWP
+ 739   21
+queries=5000 ef=64 serial_rps=418.127 recall@10=0.999920 max_score_error=5.48024459e-09
+storage_writes cow=10000 intern=0 intern_hits=0 dedup_ratio=1.000000
+vector_storage rows=10000 distinct_inputs=10000 input_duplicate_ratio=1.000000
+stage calls body_bytes socket_read_ns remaining_decode_ns
+http.decode_body 5000 164907241 128525167 718285838
+http.decode_put 11 194259425 40017355 654720729
+stage calls inclusive_ns mean_us
+ingest.http 10 183269013 18326.901
+ingest.parse 10 13705591 1370.559
+ingest.quantize 620 902630550 1455.856
+ingest.slab_write 10 113021985 11302.199
+index.plan_neighbors 620 8883587251 14328.367
+index.publish_edges 620 3260608061 5259.045
+search.parse_query 5000 13032351 2.606
+search.walk_layer 5000 8366970643 1673.394
+search.rerank 5000 626210698 125.242
+index_active_ns 3340791565 plan_publish_overlap_ns 340241425

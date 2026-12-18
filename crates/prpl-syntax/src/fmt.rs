@@ -16,7 +16,6 @@ pub fn format_source(source: &str) -> String {
     let lines = split_into_lines(&tokens);
     let mut out = Vec::with_capacity(lines.len());
     let mut indent = 0usize;
-    let mut blank_run = 0usize;
     let mut prev_top_block_closed = false;
 
     for line_tokens in lines {
@@ -25,14 +24,11 @@ pub fn format_source(source: &str) -> String {
             .filter(|t| t.kind != SyntaxKind::Whitespace)
             .collect();
         if content.is_empty() {
-            blank_run += 1;
-            if !out.is_empty() && blank_run == 1 {
+            if out.last().is_some_and(|line: &String| !line.is_empty()) {
                 out.push(String::new());
             }
             continue;
         }
-        let had_blank = blank_run > 0;
-        blank_run = 0;
 
         let leading_close = content.first().is_some_and(|t| {
             matches!(
@@ -46,23 +42,13 @@ pub fn format_source(source: &str) -> String {
 
         if indent == 0
             && prev_top_block_closed
-            && !had_blank
             && is_top_decl_start(content.first().copied())
             && !out.last().is_some_and(String::is_empty)
         {
             out.push(String::new());
         }
 
-        let extra_cont = usize::from(content.first().is_some_and(|t| {
-            matches!(
-                t.kind,
-                SyntaxKind::PipeGt | SyntaxKind::Dot | SyntaxKind::KwOr
-            )
-        }));
-        let normalized = normalize_single_arg_lambdas(&content);
-        let rendered = format_line(&normalized);
-        let pad = "    ".repeat(indent + extra_cont);
-        out.push(format!("{pad}{rendered}"));
+        out.push(render_indented_line(&content, indent));
 
         let closed_top =
             indent == 0 && content.last().is_some_and(|t| t.kind == SyntaxKind::RBrace);
@@ -83,6 +69,19 @@ pub fn format_source(source: &str) -> String {
 /// True when `source` already matches canonical `prpl fmt` output (`S-SYN-2`).
 pub fn is_canonical(source: &str) -> bool {
     format_source(source) == source
+}
+
+fn render_indented_line(content: &[&Token], indent: usize) -> String {
+    let extra_cont = usize::from(content.first().is_some_and(|t| {
+        matches!(
+            t.kind,
+            SyntaxKind::PipeGt | SyntaxKind::Dot | SyntaxKind::KwOr
+        )
+    }));
+    let normalized = normalize_single_arg_lambdas(content);
+    let rendered = format_line(&normalized);
+    let pad = "    ".repeat(indent + extra_cont);
+    format!("{pad}{rendered}")
 }
 
 fn split_into_lines(tokens: &[Token]) -> Vec<Vec<Token>> {
@@ -171,14 +170,15 @@ fn format_line(tokens: &[&Token]) -> String {
         let opening_angle = idx > 0 && tok.kind == SyntaxKind::Lt && is_opening_angle(tokens, idx);
         let in_slice_brackets = delims.last().copied() == Some(SyntaxKind::LBracket);
         if idx > 0 {
-            let prev = tokens[idx - 1];
-            let prev2 = idx.checked_sub(2).map(|i| tokens[i]);
-            let tight_angle = opening_angle
-                || closing_angle
-                || (prev.kind == SyntaxKind::Lt && angle_depth > 0)
-                || (prev_closed_angle
-                    && matches!(tok.kind, SyntaxKind::LParen | SyntaxKind::LBracket));
-            if !tight_angle && needs_space(prev2, prev, tok, angle_depth > 0, in_slice_brackets) {
+            let tight_angle = opening_angle || closing_angle;
+            if spaced_token(
+                tokens,
+                idx,
+                angle_depth,
+                prev_closed_angle,
+                tight_angle,
+                in_slice_brackets,
+            ) {
                 out.push(' ');
             }
         }
@@ -200,6 +200,26 @@ fn format_line(tokens: &[&Token]) -> String {
         out.push_str(&tok.text);
     }
     out
+}
+
+fn spaced_token(
+    tokens: &[&Token],
+    index: usize,
+    depth: usize,
+    after_angle: bool,
+    at_angle: bool,
+    in_slice: bool,
+) -> bool {
+    let prev = tokens[index - 1];
+    let tok = tokens[index];
+    if at_angle
+        || (prev.kind == SyntaxKind::Lt && depth > 0)
+        || (after_angle && matches!(tok.kind, SyntaxKind::LParen | SyntaxKind::LBracket))
+    {
+        return false;
+    }
+    let prev2 = index.checked_sub(2).map(|i| tokens[i]);
+    needs_space(prev2, prev, tok, depth > 0, in_slice)
 }
 
 fn is_opening_angle(tokens: &[&Token], lt_idx: usize) -> bool {
@@ -279,6 +299,8 @@ fn has_type_arg_gt(tokens: &[&Token], lt_idx: usize) -> bool {
             | SyntaxKind::LBracket
             | SyntaxKind::RBracket
             | SyntaxKind::Question
+            | SyntaxKind::Pipe
+            | SyntaxKind::Amp
             | SyntaxKind::Dot
             | SyntaxKind::Minus => i += 1,
             _ => return false,
@@ -414,4 +436,19 @@ fn is_unary_minus_ctx(prev2: Option<&Token>) -> bool {
                 | K::KwOr,
         )
     )
+}
+
+#[test]
+fn closing_angle_must_balance_the_type_arguments() {
+    for (source, expected) in [
+        ("<T>", true),
+        ("<List<T>>", true),
+        ("<List<T>", false),
+        ("<>", false),
+        ("<b+c", false),
+    ] {
+        let (tokens, _) = crate::lexer::lex(source, "type.prpl");
+        let refs = tokens.iter().collect::<Vec<_>>();
+        assert_eq!(has_type_arg_gt(&refs, 0), expected, "{source}");
+    }
 }

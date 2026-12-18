@@ -1,14 +1,18 @@
 //! PRPL frontend syntax crate: UTF-8 longest-match lexer, lossless `rowan` CST,
 //! typed AST parser matching `prpl.gbnf`, and canonical formatter (`prpl fmt`).
 
+pub mod aliases;
 pub mod ast;
+pub mod bindings;
 pub mod cst;
 pub mod fmt;
 pub mod lexer;
 pub mod parser;
 mod parser_expr;
 mod parser_type;
+pub mod primary;
 mod record_composition;
+pub mod record_ranges;
 pub mod token;
 pub mod visitor;
 
@@ -17,6 +21,7 @@ pub use cst::SyntaxNode;
 pub use fmt::{format_source, is_canonical};
 pub use lexer::lex;
 pub use parser::{ParseOutput, parse};
+pub use parser_expr::interpolation_ranges;
 pub use token::{RESERVED_KEYWORDS, Span, SyntaxKind, Token};
 pub use visitor::{AstVisitor, walk_block, walk_expr, walk_item, walk_program, walk_stmt};
 
@@ -54,13 +59,12 @@ mod tests {
     }
 
     #[test]
-    fn parser_parses_all_prototype_examples_and_book_files() {
-        let proto =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL");
+    fn parser_parses_all_language_examples_and_book_files() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/language");
         let mut checked = 0usize;
         for dir in ["examples", "book"] {
-            let folder = proto.join(dir);
-            for entry in std::fs::read_dir(&folder).expect("read prototype dir") {
+            let folder = fixtures.join(dir);
+            for entry in std::fs::read_dir(&folder).expect("read fixture directory") {
                 let path = entry.expect("dir entry").path();
                 if path.extension().and_then(|s| s.to_str()) != Some("prpl") {
                     continue;
@@ -79,7 +83,7 @@ mod tests {
         }
         assert!(
             checked >= 15,
-            "expected at least 15 prototype files, got {checked}"
+            "expected at least 15 language fixtures, got {checked}"
         );
     }
 
@@ -469,6 +473,50 @@ fn demo(xs: int[]): int {
     }
 
     #[test]
+    fn interpolation_preserves_escaped_unicode() {
+        let out = parse(r#""\é\🙂\{1}""#, "unicode.prpl");
+        assert!(out.diags.is_empty(), "{:?}", out.diags);
+        assert!(matches!(&out.program.items[..],
+            [ast::Item::Stmt(ast::Stmt::Expr { expr: ast::Expr::Str { parts, .. }, .. })]
+            if matches!(parts.as_slice(), [ast::StrPart::Literal(text)] if text == "é🙂{1}")));
+    }
+
+    #[test]
+    fn interpolation_needs_exactly_one_expression() {
+        for source in [r#""{}""#, r#""a{ }b""#, r#""{let x = 1}""#, r#""{1; 2}""#] {
+            assert!(
+                parse(source, "bad.prpl")
+                    .diags
+                    .iter()
+                    .any(|d| d.code == "E001"),
+                "{source}"
+            );
+        }
+        for source in ["`{}`", r#""{null}""#, r#""{4 + 2}""#] {
+            assert!(parse(source, "good.prpl").diags.is_empty(), "{source}");
+        }
+    }
+
+    #[test]
+    fn unterminated_multiline_interpolation_reports_its_opening() {
+        let out = parse(
+            r#""""hello
+{é""""#,
+            "unicode.prpl",
+        );
+        assert!(out.diags.iter().any(|d| d.code == "E001" && d.line == 2));
+        assert!(
+            parse(
+                r#""""hello
+{1}é""""#,
+                "unicode.prpl"
+            )
+            .diags
+            .is_empty()
+        );
+    }
+
+    #[test]
     fn parser_ast_verifies_slices_and_patterns() {
         use ast::{Expr, IndexItem, Item, Pattern, Stmt};
         let src = r"fn pats(xs: int[]) {
@@ -561,7 +609,7 @@ fn demo(xs: int[]): int {
     }
 
     #[test]
-    fn parser_exercises_all_prototype_conformance_files() {
+    fn parser_exercises_all_language_conformance_files() {
         fn walk(dir: &Path, acc: &mut Vec<std::path::PathBuf>) {
             for entry in std::fs::read_dir(dir).expect("read dir") {
                 let path = entry.expect("entry").path();
@@ -572,8 +620,8 @@ fn demo(xs: int[]): int {
                 }
             }
         }
-        let conf_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance");
+        let conf_dir =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/language/conformance");
         let mut files = Vec::new();
         walk(&conf_dir, &mut files);
         assert!(files.len() >= 150, "expected >=150 conformance files");

@@ -8,13 +8,17 @@ either natively on PATH or offline inside `prpl-ci-toolchain:local` (`--network=
 from __future__ import annotations
 
 import shutil
+import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 
+from reference import check_reference
+
 DIR = Path(__file__).resolve().parent
 ROOT = DIR.parent.parent
+TOOLCHAIN_IMAGE = subprocess.check_output([ROOT / "docker/toolchain-image"], text=True).strip()
 
 SPECS: list[tuple[str, str, int]] = [
     ("scheduler_cap.qnt", "prpl_scheduler_cap", 8),
@@ -29,28 +33,29 @@ def run_in_toolchain(cmd: str) -> subprocess.CompletedProcess[str]:
     docker = shutil.which("docker")
     if not docker:
         raise RuntimeError(
-            "ERROR: quint+java not on PATH and docker is unavailable for prpl-ci-toolchain:local."
+            f"Quint and Java are missing. Docker is unavailable for {TOOLCHAIN_IMAGE}."
         )
     inspect = subprocess.run(
-        [docker, "image", "inspect", "prpl-ci-toolchain:local"],
+        [docker, "image", "inspect", TOOLCHAIN_IMAGE],
         capture_output=True,
         text=True,
         check=False,
     )
     if inspect.returncode != 0:
         raise RuntimeError(
-            "ERROR: prpl-ci-toolchain:local image not built. "
-            "Run: docker build --load -f docker/ci-toolchain.Dockerfile -t prpl-ci-toolchain:local ."
+            f"The {TOOLCHAIN_IMAGE} image is missing. "
+            f"Run docker build --load -f docker/ci-toolchain.Dockerfile -t {TOOLCHAIN_IMAGE} ."
         )
     return subprocess.run(
         [
             docker,
             "run",
             "--rm",
+            "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"),
             "--network=none",
             "-v",
             f"{ROOT}:/workspace:ro",
-            "prpl-ci-toolchain:local",
+            TOOLCHAIN_IMAGE,
             "bash",
             "-c",
             cmd,
@@ -90,9 +95,10 @@ def main() -> int:
         )
         return 1
 
+    check_reference(DIR, SPECS, "--write-docs" in sys.argv)
     print(
         f"Quint + Apalache formal verification passed: {len(SPECS)}/{len(SPECS)} specs "
-        f"(typecheck + test + quint verify --max-steps=8, 0 invariant violations) in {elapsed:.2f}s."
+        f"(typecheck, test, and bounded verification) in {elapsed:.2f}s."
     )
     return 0
 

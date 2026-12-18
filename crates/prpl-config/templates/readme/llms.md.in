@@ -1,0 +1,32 @@
+# PRPL {version} quick reference
+
+PRPL is a typed systems language by {author}. It uses the {license} license.
+
+## Core syntax
+
+- End each statement with a newline.
+- Use `let x = 1` for an immutable value. Use `let mut x = 1` for a mutable value.
+- Put the return type after the parameters. Example: `fn add(a: int, b: int): int {{ return a + b }}`.
+- Use `div(a, b)` for integer division. The `/` operator returns a float.
+- Use `"hello {{name}}"` for interpolation. Use triple quotes for multiline text.
+- Wrap raw text in backticks to preserve braces and backslashes.
+- Iterate through text with `for ch in s`, `s.chars()`, `s.lines()`, or `s.chunks(n)`.
+- Use `..` for a half-open range. Use `..=` when the end belongs to the range.
+- Slice arrays with `arr[1..=3]` or `arr[-2..]`.
+- Use `...` for a spread, a rest pattern, or a variadic parameter.
+- Use `let [head, ...tail] = xs` to take the first item and keep the rest.
+- Define types with `type` and variants with `enum`. Match a variant with `if x is Variant(v)`.
+- Use `or` to handle errors.
+- Import `"std/mem"` and use `mem.limit(14<MB>) {{ ... }} or fallback` to bound memory.
+- Read properties directly. Examples include `.len`, `.byte_len`, `.is_empty`, `.first`, `.last`, `.abs`, and `.keys`.
+- Call methods with parentheses. Examples include `.map()`, `.filter()`, `.reduce()`, `.contains()`, `.slice()`, `.join()`, and `.sum()`.
+
+## First project
+
+{quickstart}
+
+## CLI commands
+
+Square brackets mark optional arguments. Angle brackets mark values you supply.
+
+{commands}

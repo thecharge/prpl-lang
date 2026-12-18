@@ -1,0 +1,6 @@
+// reject: print(1 + true)
+// lesson: Show a value on its own line.
+print("hello")
+// expect: hello
+print(0, false)
+// expect: 0 false

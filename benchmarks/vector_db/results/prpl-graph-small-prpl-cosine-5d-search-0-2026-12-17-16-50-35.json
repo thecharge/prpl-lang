@@ -1,0 +1,24 @@
+{
+  "params": {
+    "dataset": "prpl-cosine-5d",
+    "experiment": "prpl-graph-small",
+    "engine": "qdrant",
+    "parallel": 1,
+    "top": 10,
+    "config": {
+      "hnsw_ef": 64,
+      "exact": false
+    }
+  },
+  "results": {
+    "total_time": 0.8511440141592175,
+    "mean_time": 0.026559487712802365,
+    "mean_precisions": 1.0,
+    "std_time": 0.003316401940194812,
+    "min_time": 0.0189490569755435,
+    "max_time": 0.03390654502436519,
+    "rps": 37.596457788181056,
+    "p95_time": 0.03297940221382305,
+    "p99_time": 0.03387903312686831
+  }
+}

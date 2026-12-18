@@ -1,0 +1,31 @@
+use "std/board"
+use "std/http"
+use "std/json"
+use "std/queue"
+
+type Response = { status: int, content_type: text, body: text }
+
+let state: Board<int> = board.open()
+let history: Ring<int> = queue.ring(4)
+
+fn handle(req: record): Response {
+    let before = board.get(state, "version") or 0
+    let start = now_ns()
+    if req.path == "/read/write" { board.put(state, "version", 999) }
+    if req.path == "/read/push" { queue.push(history, 999) }
+    if req.path == "/write" { board.put(state, "version", before + 1) }
+    if req.path == "/read/hold" {
+        for i in 0..10000000 {
+            if now_ns() - start > 20000000 { stop }
+        }
+    }
+    let after = board.get(state, "version") or 0
+    let body = json.format({ before: before, after: after, start: start, finish: now_ns(), count: queue.len(history) })
+    return { status: 200, content_type: "application/json", body: body }
+}
+
+fn main(args: text[]) {
+    let port = args.get(0) or exit "port required"
+    let served = http.serve("127.0.0.1:{port}", handle, 0, { read_routes: ["GET /read/*"] }) or exit "server failed"
+    print(served)
+}

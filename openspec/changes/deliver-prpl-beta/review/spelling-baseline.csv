@@ -1,0 +1,22 @@
+fixture,expected,observed,result
+check_comments_true,performace,performace,pass
+check_comments_false,clean,clean,pass
+check_docs_true,performace,performace,pass
+check_docs_false,clean,clean,pass
+check_identifiers_true,performace,performace,pass
+check_identifiers_false,clean,clean,pass
+markdown_regions,performace,performace,pass
+enabled,clean,clean,pass
+extra_words,clean,clean,pass
+ignore,clean,clean,pass
+forbidden,GPU,clean,fail
+dictionary,clean,performace,fail
+exclude,clean,performace,fail
+inline,clean,clean,pass
+technical,clean,"KiB,GiB",fail
+max_depth,clean,clean,pass
+missing_path,rejected,accepted,fail
+safe_fix,safe,safe,pass
+colliding_fix,safe,unsafe,fail
+native_package_dictionary,clean,warning,fail
+native_dictionary_reload,W010,no warning published,fail

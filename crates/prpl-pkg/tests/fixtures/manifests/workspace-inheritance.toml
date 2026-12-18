@@ -1,0 +1,15 @@
+
+[workspace]
+members = ["libs/core"]
+
+[workspace.compliance]
+format = "error"
+max_fn_lines = 50
+max_complexity = 10
+max_nesting = 3
+taint = "error"
+max_escape_hatches = 1
+
+[workspace.licenses]
+allow = ["MIT"]
+allow_unlicensed = false

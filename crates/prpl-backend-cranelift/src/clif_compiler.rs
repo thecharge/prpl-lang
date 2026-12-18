@@ -39,19 +39,19 @@ fn compile_fns_with_cranelift(functions: &[PirFn]) -> Result<CompiledCraneliftAr
     let mut flag_builder = settings::builder();
     flag_builder
         .set("opt_level", "speed")
-        .map_err(|e| format!("cranelift flag: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(cranelift_flags), e))?;
     let isa_builder =
-        cranelift_native::builder().map_err(|e| format!("cranelift host isa: {e}"))?;
+        cranelift_native::builder().map_err(|e| format!(prpl_diag::error_text!(host_isa), e))?;
     let isa = isa_builder
         .finish(settings::Flags::new(flag_builder))
-        .map_err(|e| format!("cranelift isa finish: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(finish_isa), e))?;
 
     let obj_builder = ObjectBuilder::new(
         isa,
         "prpl_cranelift_jit",
         cranelift_module::default_libcall_names(),
     )
-    .map_err(|e| format!("cranelift object builder: {e}"))?;
+    .map_err(|e| format!(prpl_diag::error_text!(object_builder), e))?;
     let mut obj_mod = ObjectModule::new(obj_builder);
 
     let mut func_ids: BTreeMap<String, FuncId> = BTreeMap::new();
@@ -68,7 +68,7 @@ fn compile_fns_with_cranelift(functions: &[PirFn]) -> Result<CompiledCraneliftAr
         sig.returns.push(AbiParam::new(types::I64));
         let id = obj_mod
             .declare_function(&format!("prpl_jit_{}", f.name), Linkage::Export, &sig)
-            .map_err(|e| format!("declare {}: {e}", f.name))?;
+            .map_err(|e| format!(prpl_diag::error_text!(declare_function), f.name, e))?;
         func_ids.insert(f.name.clone(), id);
     }
 
@@ -86,12 +86,12 @@ fn compile_fns_with_cranelift(functions: &[PirFn]) -> Result<CompiledCraneliftAr
             .clone();
         lower_fn_to_clif(&mut obj_mod, &mut ctx, &mut fb_ctx, f, &func_ids)?;
         verify_function(&ctx.func, obj_mod.isa())
-            .map_err(|e| format!("cranelift verify {}: {e}", f.name))?;
+            .map_err(|e| format!(prpl_diag::error_text!(verify_cranelift_function), f.name, e))?;
         clif_ir.push_str(&ctx.func.display().to_string());
         clif_ir.push('\n');
         obj_mod
             .define_function(id, &mut ctx)
-            .map_err(|e| format!("define {}: {e}", f.name))?;
+            .map_err(|e| format!(prpl_diag::error_text!(define_function), f.name, e))?;
         obj_mod.clear_context(&mut ctx);
         compiled_functions.push(f.name.clone());
     }
@@ -99,7 +99,7 @@ fn compile_fns_with_cranelift(functions: &[PirFn]) -> Result<CompiledCraneliftAr
     let product = obj_mod.finish();
     let object_bytes = product
         .emit()
-        .map_err(|e| format!("emit cranelift object: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(emit_cranelift_object), e))?;
     Ok(CompiledCraneliftArtifact {
         clif_ir,
         compiled_functions,
@@ -210,17 +210,7 @@ impl ClifLowerer<'_, '_> {
                 Ok(false)
             }
             PirStmt::Assign { name, op, value } => {
-                let rhs = self.lower_expr(value)?;
-                let var = self.var_for(name);
-                let cur = self.builder.use_var(var);
-                let next = match op {
-                    AssignOp::Set => rhs,
-                    AssignOp::Add => self.emit_checked_add(cur, rhs),
-                    AssignOp::Sub => self.emit_checked_sub(cur, rhs),
-                    AssignOp::Mul => self.emit_checked_mul(cur, rhs),
-                    AssignOp::Div => self.emit_checked_div(cur, rhs),
-                };
-                self.builder.def_var(var, next);
+                self.lower_assignment(name, *op, value)?;
                 Ok(false)
             }
             PirStmt::Return(opt) => {
@@ -249,6 +239,26 @@ impl ClifLowerer<'_, '_> {
             }
             _ => Ok(false),
         }
+    }
+
+    fn lower_assignment(
+        &mut self,
+        name: &str,
+        op: AssignOp,
+        value: &PirExpr,
+    ) -> Result<(), String> {
+        let rhs = self.lower_expr(value)?;
+        let var = self.var_for(name);
+        let cur = self.builder.use_var(var);
+        let next = match op {
+            AssignOp::Set => rhs,
+            AssignOp::Add => self.emit_checked_add(cur, rhs),
+            AssignOp::Sub => self.emit_checked_sub(cur, rhs),
+            AssignOp::Mul => self.emit_checked_mul(cur, rhs),
+            AssignOp::Div => self.emit_checked_div(cur, rhs),
+        };
+        self.builder.def_var(var, next);
+        Ok(())
     }
 
     fn lower_if(
@@ -377,7 +387,10 @@ impl ClifLowerer<'_, '_> {
             }
             PirExpr::Call { callee, args, .. } => {
                 let Some(&fid) = self.func_ids.get(callee) else {
-                    return Err(format!("cranelift callee not declared: {callee}"));
+                    return Err(format!(
+                        prpl_diag::error_text!(undeclared_cranelift_callee),
+                        callee
+                    ));
                 };
                 let mut vals = Vec::with_capacity(args.len());
                 for a in args {
@@ -387,7 +400,10 @@ impl ClifLowerer<'_, '_> {
                 let call = self.builder.ins().call(fref, &vals);
                 Ok(self.builder.inst_results(call)[0])
             }
-            other => Err(format!("unsupported PIR expr in Cranelift: {other:?}")),
+            other => Err(format!(
+                prpl_diag::error_text!(unsupported_cranelift_expr),
+                other
+            )),
         }
     }
 

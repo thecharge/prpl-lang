@@ -4,9 +4,10 @@
 // - Full PRPL CLI tools (`test`, `check`, `fix`, `fmt`, `mutate`, `shake`, `sec`, `profile`, `ast`)
 // - Stateful JSON-RPC 2.0 Rust LSP (`PrplWasmLsp`)
 // - Non-blocking Web Worker runner + Stop cancellation (`Task 15.5`)
+import { messages } from "./messages.js";
 import init, {
   PrplWasmLsp,
-  prpl_ast,
+  prpl_project_ast,
   prpl_check,
   prpl_compile_wasm_lite,
   prpl_fix,
@@ -16,7 +17,7 @@ import init, {
   prpl_prove,
   prpl_run_vm_with_flags,
   prpl_sec,
-  prpl_shake,
+  prpl_project_shake,
   prpl_test_vm,
 } from "./pkg/prpl_wasm_web.js";
 
@@ -41,6 +42,8 @@ export function runPrplVm(
     level = 2,
     files = {},
     args = [],
+    stdin = [],
+    environment = {},
     failStage = "",
     trace = false,
     treeShake = false,
@@ -54,7 +57,7 @@ export function runPrplVm(
         fileName,
         Number(level),
         JSON.stringify(files),
-        JSON.stringify(args),
+        JSON.stringify({args, stdin, environment}),
         failStage,
         Number(Boolean(trace)) | (Number(Boolean(treeShake)) << 1),
       ),
@@ -66,7 +69,7 @@ export function runPrplVm(
     return {
       exit_code: 2,
       stdout: "",
-      stderr: `WASM VM trap: ${err && err.message ? err.message : String(err)}\n`,
+      stderr: messages.vmTrap(err),
       diagnostics: [],
       written_files: {},
       steps: 0,
@@ -125,19 +128,20 @@ export async function runPrplWasmJit(
     });
     memory = inst.exports.memory;
     try {
-      inst.exports.main();
+      const status = inst.exports.main();
+      exitCode = BigInt.asIntN(32, status) === status ? Number(status) : 1;
     } catch (trap) {
       exitCode = 2;
       const fuel = inst.exports.fuel;
       if (fuel && BigInt(fuel.value) <= 0n) {
-        stderr = "F006: execution step/fuel limit exceeded (infinite loop trapped)\n";
+        stderr = messages.fuelExhausted;
       } else {
-        stderr = `F002/Trap: ${trap && trap.message ? trap.message : String(trap)}\n`;
+        stderr = messages.jitTrap(trap);
       }
     }
   } catch (err) {
     exitCode = 2;
-    stderr = `WASM-JIT error: ${err && err.message ? err.message : String(err)}\n`;
+    stderr = messages.jitError(err);
   }
   const execMs = Number((performance.now() - tExec0).toFixed(2));
   return {
@@ -153,6 +157,19 @@ export async function runPrplWasmJit(
   };
 }
 
+const wasmTools = new Map([
+  ["check", prpl_check],
+  ["fix", prpl_fix],
+  ["fmt", prpl_fmt],
+  ["ast", prpl_project_ast],
+  ["sec", prpl_sec],
+  ["shake", (src, file, _level, files) => prpl_project_shake(src, file, files)],
+  ["profile", (src, file, _level, files) => prpl_profile(src, file, files)],
+  ["test", (src, file, _level, files, tier, coverage) => prpl_test_vm(src, file, tier, coverage, files)],
+  ["mutate", (src, file, _level, files) => prpl_mutate(src, file, files)],
+  ["prove", (src, file, _level, files) => prpl_prove(src, file, files)],
+]);
+
 export function runPrplTool(
   cmd,
   source,
@@ -161,34 +178,13 @@ export function runPrplTool(
   const lvl = Number(level);
   const filesJson = JSON.stringify(files || {});
   try {
-    switch (cmd) {
-      case "check":
-        return JSON.parse(prpl_check(source, fileName, lvl, filesJson));
-      case "fix":
-        return JSON.parse(prpl_fix(source, fileName, lvl, filesJson));
-      case "fmt":
-        return JSON.parse(prpl_fmt(source));
-      case "ast":
-        return JSON.parse(prpl_ast(source, fileName, lvl));
-      case "sec":
-        return JSON.parse(prpl_sec(source, fileName));
-      case "shake":
-        return JSON.parse(prpl_shake(source, fileName));
-      case "profile":
-        return JSON.parse(prpl_profile(source, fileName, filesJson));
-      case "test":
-        return JSON.parse(prpl_test_vm(source, fileName, tier, Boolean(coverage), filesJson));
-      case "mutate":
-        return JSON.parse(prpl_mutate(source, fileName, filesJson));
-      case "prove":
-        return JSON.parse(prpl_prove(source, fileName, filesJson));
-      default:
-        return { exit_code: 3, output: `Unknown command: ${cmd}\n` };
-    }
+    const run = wasmTools.get(cmd);
+    if (!run) return { exit_code: 3, output: messages.unknownCommand(cmd) };
+    return JSON.parse(run(source, fileName, lvl, filesJson, tier, Boolean(coverage)));
   } catch (err) {
     return {
       exit_code: 2,
-      output: `WASM tool trap (${cmd}): ${err && err.message ? err.message : String(err)}\n`,
+      output: messages.toolTrap(cmd, err),
     };
   }
 }

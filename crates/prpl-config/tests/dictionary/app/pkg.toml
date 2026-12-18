@@ -1,0 +1,4 @@
+[spell]
+dictionary_file = "words.txt"
+extra_words = ["Rowan"]
+exclude_paths = ["./generated/**","vendor/","*.bin"]

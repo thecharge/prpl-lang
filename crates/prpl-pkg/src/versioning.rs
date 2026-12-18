@@ -4,7 +4,7 @@
 
 use crate::loader::{LoadedPackage, canonical_type_sig};
 use crate::manifest::{Capabilities, Manifest, MemoryContract};
-use prpl_diag::Diagnostic;
+use prpl_config::release::reason;
 use prpl_syntax::ast::{Decorator, FnDecl, Item, LimitBound, Stmt, TypeExpr};
 use semver::{Prerelease, Version};
 use serde::{Deserialize, Serialize};
@@ -283,13 +283,11 @@ pub fn diff_api_surface(old: &ApiSurface, new: &ApiSurface) -> SurfaceDiff {
 fn diff_functions(old: &ApiSurface, new: &ApiSurface, diff: &mut SurfaceDiff) {
     for (name, old_overloads) in &old.functions {
         let Some(new_overloads) = new.functions.get(name) else {
-            diff.breaking_reasons
-                .push(format!("Removed exported function {name}."));
+            diff.breaking_reasons.push(reason::removed_function(name));
             continue;
         };
         if old_overloads.len() > new_overloads.len() {
-            diff.breaking_reasons
-                .push(format!("Removed an overload of function {name}."));
+            diff.breaking_reasons.push(reason::removed_overload(name));
             continue;
         }
         for (idx, ofn) in old_overloads.iter().enumerate() {
@@ -297,59 +295,50 @@ fn diff_functions(old: &ApiSurface, new: &ApiSurface, diff: &mut SurfaceDiff) {
             compare_fn_sigs(name, ofn, nfn, diff);
         }
         if new_overloads.len() > old_overloads.len() {
-            diff.additive_reasons
-                .push(format!("Added a new overload for function {name}."));
+            diff.additive_reasons.push(reason::added_overload(name));
         }
     }
     for name in new.functions.keys() {
         if !old.functions.contains_key(name) {
-            diff.additive_reasons
-                .push(format!("Added exported function {name}."));
+            diff.additive_reasons.push(reason::added_function(name));
         }
     }
 }
 
 fn compare_fn_sigs(name: &str, old: &ExportedFnSig, new: &ExportedFnSig, diff: &mut SurfaceDiff) {
     if old.stage_name != new.stage_name {
-        diff.breaking_reasons
-            .push(format!("Changed stage schema on function {name}."));
+        diff.breaking_reasons.push(reason::changed_stage(name));
     }
     if old.ret_ok != new.ret_ok {
         diff.breaking_reasons
-            .push(format!("Changed return type of function {name}."));
+            .push(reason::changed_return_type(name));
     }
     if new.ret_errors.iter().any(|e| !old.ret_errors.contains(e)) {
-        diff.breaking_reasons
-            .push(format!("Widened error union returned by function {name}."));
+        diff.breaking_reasons.push(reason::widened_errors(name));
     } else if old.ret_errors.len() > new.ret_errors.len() {
-        diff.additive_reasons
-            .push(format!("Narrowed error union returned by function {name}."));
+        diff.additive_reasons.push(reason::narrowed_errors(name));
     }
     if new.params.len() < old.params.len() {
-        diff.breaking_reasons
-            .push(format!("Removed a parameter from function {name}."));
+        diff.breaking_reasons.push(reason::removed_parameter(name));
         return;
     }
     for (op, np) in old.params.iter().zip(&new.params) {
         if op.ty != np.ty || op.is_mut != np.is_mut {
             diff.breaking_reasons
-                .push(format!("Changed parameter type on function {name}."));
+                .push(reason::changed_parameter_type(name));
         } else if limits_narrowed(op.int_limits, np.int_limits) {
-            diff.breaking_reasons.push(format!(
-                "Narrowed input parameter limit on function {name}."
-            ));
+            diff.breaking_reasons.push(reason::narrowed_limit(name));
         } else if limits_widened(op.int_limits, np.int_limits) {
-            diff.additive_reasons
-                .push(format!("Widened input parameter limit on function {name}."));
+            diff.additive_reasons.push(reason::widened_limit(name));
         }
     }
     for extra in &new.params[old.params.len()..] {
         if extra.optional_or_default {
             diff.additive_reasons
-                .push(format!("Added optional parameter to function {name}."));
+                .push(reason::added_optional_parameter(name));
         } else {
             diff.breaking_reasons
-                .push(format!("Added required parameter to function {name}."));
+                .push(reason::added_required_parameter(name));
         }
     }
 }
@@ -387,36 +376,26 @@ fn limits_widened(
 fn diff_types_and_constants(old: &ApiSurface, new: &ApiSurface, diff: &mut SurfaceDiff) {
     for (name, oty) in &old.types {
         match new.types.get(name) {
-            None => diff
-                .breaking_reasons
-                .push(format!("Removed exported type {name}.")),
-            Some(nty) if nty != oty => diff
-                .breaking_reasons
-                .push(format!("Changed exported type or layout {name}.")),
+            None => diff.breaking_reasons.push(reason::removed_type(name)),
+            Some(nty) if nty != oty => diff.breaking_reasons.push(reason::changed_type(name)),
             _ => {}
         }
     }
     for name in new.types.keys() {
         if !old.types.contains_key(name) {
-            diff.additive_reasons
-                .push(format!("Added exported type {name}."));
+            diff.additive_reasons.push(reason::added_type(name));
         }
     }
     for (name, oconst) in &old.constants {
         match new.constants.get(name) {
-            None => diff
-                .breaking_reasons
-                .push(format!("Removed exported constant {name}.")),
-            Some(nc) if nc != oconst => diff
-                .breaking_reasons
-                .push(format!("Changed type of exported constant {name}.")),
+            None => diff.breaking_reasons.push(reason::removed_constant(name)),
+            Some(nc) if nc != oconst => diff.breaking_reasons.push(reason::changed_constant(name)),
             _ => {}
         }
     }
     for name in new.constants.keys() {
         if !old.constants.contains_key(name) {
-            diff.additive_reasons
-                .push(format!("Added exported constant {name}."));
+            diff.additive_reasons.push(reason::added_constant(name));
         }
     }
 }
@@ -429,7 +408,7 @@ fn diff_capabilities(old: &Capabilities, new: &Capabilities, diff: &mut SurfaceD
     };
     if fs_rank(&new.fs) > fs_rank(&old.fs) {
         diff.breaking_reasons
-            .push("Expanded required filesystem capability.".to_owned());
+            .push(reason::EXPANDED_FILESYSTEM.to_owned());
     }
     let checks = [
         ("net", old.net, new.net),
@@ -441,8 +420,7 @@ fn diff_capabilities(old: &Capabilities, new: &Capabilities, diff: &mut SurfaceD
     ];
     for (cap, o, n) in checks {
         if n && !o {
-            diff.breaking_reasons
-                .push(format!("Added required capability {cap}."));
+            diff.breaking_reasons.push(reason::added_capability(cap));
         }
     }
 }
@@ -450,23 +428,21 @@ fn diff_capabilities(old: &Capabilities, new: &Capabilities, diff: &mut SurfaceD
 fn diff_memory_contracts(old: &MemoryContract, new: &MemoryContract, diff: &mut SurfaceDiff) {
     for b in &old.supported {
         if !new.supported.contains(b) {
-            diff.breaking_reasons
-                .push(format!("Dropped supported memory backend {b}."));
+            diff.breaking_reasons.push(reason::removed_backend(b));
         }
     }
     for b in &new.supported {
         if !old.supported.contains(b) {
-            diff.additive_reasons
-                .push(format!("Added supported memory backend {b}."));
+            diff.additive_reasons.push(reason::added_backend(b));
         }
     }
     if old.zero_storage_safe && !new.zero_storage_safe {
         diff.breaking_reasons
-            .push("Weakened zero_storage_safe guarantee to false.".to_owned());
+            .push(reason::WEAKENED_STORAGE.to_owned());
     }
     if old.spill_policy == "forbid" && new.spill_policy != "forbid" {
         diff.breaking_reasons
-            .push("Weakened spill_policy from forbid.".to_owned());
+            .push(reason::WEAKENED_SPILL.to_owned());
     }
 }
 
@@ -515,13 +491,10 @@ pub fn compute_version_plan(
     commits: &[String],
 ) -> crate::PkgResult<VersionPlan> {
     let current = Version::parse(req.current).map_err(|_| {
-        Box::new(Diagnostic::error(
-            "E050",
+        Box::new(prpl_diag::version::current_version(
             req.file,
             1,
-            format!("invalid current version '{}'", req.current),
-            "Current package version must follow SemVer 2.0.0.",
-            "Set package.version to a valid SemVer version.",
+            req.current,
         ))
     })?;
 
@@ -534,14 +507,9 @@ pub fn compute_version_plan(
                 .first()
                 .or_else(|| surface_diff.additive_reasons.first())
                 .cloned()
-                .unwrap_or_else(|| "Changes require a higher SemVer bump.".to_owned());
-            return Err(Box::new(Diagnostic::error(
-                "E051",
-                req.file,
-                1,
-                format!("cannot force {forced:?} bump when {min_bump:?} is required"),
-                reason,
-                format!("Use prpl version --auto or bump {min_bump:?}."),
+                .unwrap_or_else(|| reason::HIGHER_BUMP.to_owned());
+            return Err(Box::new(prpl_diag::version::insufficient_version_bump(
+                req.file, 1, &forced, &min_bump, reason,
             )));
         }
         forced
@@ -549,17 +517,19 @@ pub fn compute_version_plan(
         min_bump
     };
 
-    let next = advance_version(&current, final_bump, req.pre_channel);
+    let prerelease = match req.pre_channel {
+        Some(channel) => Prerelease::new(&format!("{channel}.1"))
+            .map_err(|_| Box::new(prpl_diag::version::invalid_channel(req.file, channel)))?,
+        None => Prerelease::EMPTY,
+    };
+    let next = advance_version(&current, final_bump, prerelease);
     let next_str = next.to_string();
-    let tag = req
-        .tag_format
-        .replace("{name}", req.pkg_name)
-        .replace("{version}", &next_str);
+    let tag = prpl_config::release::render_tag(req.tag_format, req.pkg_name, &next_str);
 
     let mut reasons = surface_diff.breaking_reasons.clone();
     reasons.extend(surface_diff.additive_reasons.clone());
     if reasons.is_empty() {
-        reasons.push("Internal fixes with unchanged public API.".to_owned());
+        reasons.push(reason::INTERNAL_FIXES.to_owned());
     }
 
     Ok(VersionPlan {
@@ -573,7 +543,7 @@ pub fn compute_version_plan(
     })
 }
 
-fn advance_version(cur: &Version, bump: BumpKind, pre: Option<&str>) -> Version {
+fn advance_version(cur: &Version, bump: BumpKind, pre: Prerelease) -> Version {
     let mut next = cur.clone();
     match bump {
         BumpKind::Major => {
@@ -594,22 +564,14 @@ fn advance_version(cur: &Version, bump: BumpKind, pre: Option<&str>) -> Version 
             next.patch += 1;
         }
     }
-    next.pre = pre
-        .and_then(|ch| Prerelease::new(&format!("{ch}.1")).ok())
-        .unwrap_or(Prerelease::EMPTY);
+    next.pre = pre;
     next.build = semver::BuildMetadata::EMPTY;
     next
 }
 
 /// Render a deterministic ASD-STE100 / ISO 24495-1 `CHANGELOG.md` entry (<= 20 words/sentence).
 pub fn render_changelog_entry(plan: &VersionPlan) -> String {
-    use std::fmt::Write as _;
-    let mut out = format!("## {}\n\n", plan.tag);
-    for reason in &plan.reasons {
-        let _ = writeln!(out, "- {reason}");
-    }
-    out.push('\n');
-    out
+    prpl_config::release::changelog_entry(&plan.tag, &plan.reasons)
 }
 
 /// Apply `VersionPlan` to `repo_dir`: update `pkg.toml`, prepend `CHANGELOG.md`,
@@ -621,49 +583,42 @@ pub fn apply_version_plan(
     create_tag: bool,
     sign_tag: bool,
 ) -> crate::PkgResult<()> {
-    let manifest_path = repo_dir.join("pkg.toml");
+    let manifest_path = repo_dir.join(prpl_constants::MANIFEST_FILE);
     let raw = fs::read_to_string(&manifest_path).map_err(|_| {
-        Box::new(Diagnostic::error(
-            "E050",
+        Box::new(prpl_diag::version::read_version_manifest(
             manifest_path.display().to_string(),
             1,
-            "cannot read pkg.toml for version update",
-            "Expected pkg.toml in repository root.",
-            "Run prpl version from a package directory.",
         ))
     })?;
-    let needle = format!("version = \"{}\"", plan.current);
-    let replacement = format!("version = \"{}\"", plan.next);
-    let updated = raw.replacen(&needle, &replacement, 1);
+    let updated = prpl_config::manifest::update_package_version(raw, &plan.current, &plan.next)
+        .ok_or_else(|| {
+            Box::new(prpl_diag::version::version_plan_mismatch(
+                manifest_path.display().to_string(),
+                &plan.current,
+            ))
+        })?;
+    let cl_path = repo_dir.join(changelog_rel);
+    let existing = match fs::read_to_string(&cl_path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => {
+            return Err(Box::new(prpl_diag::version::read_changelog(
+                cl_path.display().to_string(),
+            )));
+        }
+    };
     fs::write(&manifest_path, updated).map_err(|_| {
-        Box::new(Diagnostic::error(
-            "E050",
+        Box::new(prpl_diag::version::write_version_manifest(
             manifest_path.display().to_string(),
             1,
-            "cannot write updated pkg.toml",
-            "Failed to save the new version in pkg.toml.",
-            "Check file write permissions.",
         ))
     })?;
 
-    let cl_path = repo_dir.join(changelog_rel);
-    let existing = fs::read_to_string(&cl_path).unwrap_or_else(|_| "# Changelog\n\n".to_owned());
     let entry = render_changelog_entry(plan);
-    let new_cl = if let Some(rest) = existing.strip_prefix("# Changelog\n\n") {
-        format!("# Changelog\n\n{entry}{rest}")
-    } else {
-        format!("# Changelog\n\n{entry}{existing}")
-    };
-    fs::write(&cl_path, new_cl).map_err(|_| {
-        Box::new(Diagnostic::error(
-            "E050",
-            cl_path.display().to_string(),
-            1,
-            "cannot write changelog",
-            "Failed to update CHANGELOG.md.",
-            "Check file write permissions.",
-        ))
-    })?;
+    if let Some(changelog) = prpl_config::release::prepend_entry(&existing, &entry) {
+        fs::write(&cl_path, changelog)
+            .map_err(|_| prpl_diag::version::write_changelog(cl_path.display().to_string(), 1))?;
+    }
 
     if create_tag {
         let mut args = vec!["tag"];
@@ -679,24 +634,10 @@ pub fn apply_version_plan(
             .current_dir(repo_dir)
             .args(&args)
             .status()
-            .map_err(|_| {
-                Box::new(Diagnostic::error(
-                    "E050",
-                    "pkg.toml",
-                    1,
-                    "failed to invoke git tag",
-                    "Git could not be started to create the release tag.",
-                    "Install git and retry prpl version --auto.",
-                ))
-            })?;
+            .map_err(|_| Box::new(prpl_diag::version::tag_invocation("pkg.toml", 1)))?;
         if !status.success() {
-            return Err(Box::new(Diagnostic::error(
-                "E050",
-                "pkg.toml",
-                1,
-                format!("git tag '{}' failed", plan.tag),
-                "Git could not create the release tag.",
-                "Ensure git user.name, user.email, and clean commits exist.",
+            return Err(Box::new(prpl_diag::version::tag_failure(
+                "pkg.toml", 1, &plan.tag,
             )));
         }
     }

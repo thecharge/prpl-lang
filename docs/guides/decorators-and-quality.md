@@ -19,7 +19,7 @@ Decorators transform functions at compile time inside a capability-free sandbox.
 | `@span("name")` | Emits an OpenTelemetry span with duration and peak RSS |
 | `@stage("name")` | Marks a distributed RPC boundary (`--serve-stage`) |
 | `@checkpoint` | Persists atomic stage checkpoints to disk |
-| `@retry(N)` | Retries fallible calls up to `N` times |
+| `@retry(N)` | Makes at most `N` attempts, including the first call. Stops on success. Requires `@idempotent`. |
 | `@gpu` | Compiles the kernel to SPIR-V, PTX, and WGSL |
 | `@allow_mutation("reason")` | Audits explicit local mutation in Level 2/3 code |
 
@@ -48,7 +48,8 @@ Violations report clear `E017` diagnostics in `prpl check`, `prpl build`, and th
 
 ## Built-In Offline Spell Checker (`prpl spell`)
 
-Check identifiers, comments, doc comments, and string literals offline with zero external services.
+Check identifiers, comments, documentation comments, and Markdown offline.
+See [package spelling](package-spelling.md) for dictionary examples.
 
 ```bash
 prpl spell --check .
@@ -67,7 +68,10 @@ ignore = ["todo", "ndjson"]
 exclude_paths = ["third_party/**", "generated/**"]
 ```
 
-Suppress a single line inline with `// prpl-spell:ignore`. The LSP surfaces typos live as `W010` quick-fixes.
+Use `// prpl-spell:ignore word` to accept that word in this file.
+The editor underlines spelling warnings and offers corrections.
+
+[Check a package dictionary and fix a typo](package-spelling.md).
 
 ## Native & VM Profiling (`prpl profile`)
 

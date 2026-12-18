@@ -1,0 +1,408 @@
+//! Strict HTTP length framing and incremental JSON input for the host VM.
+use crate::value::Value;
+use indexmap::IndexMap;
+use prpl_constants::memory::{MAX_BODY_BYTES, MAX_HEADER_BYTES, STREAM_CHUNK_BYTES};
+use std::io::{BufRead, BufReader, Read};
+
+#[derive(Clone, Copy)]
+pub(super) struct Limits<'a> {
+    pub(super) startup: Option<&'a Value>,
+    pub(super) maintenance: Option<&'a Value>,
+    uploads: Option<&'a str>,
+    pub(super) downloads: Option<&'a str>,
+    api_key: Option<&'a str>,
+    body: usize,
+    chunk: usize,
+    json: bool,
+}
+
+fn directory(value: Option<&Value>) -> Result<Option<&str>, ()> {
+    match value {
+        Some(Value::Text(root)) => Ok((!root.is_empty()).then_some(root.as_str())),
+        None | Some(Value::Null) => Ok(None),
+        _ => Err(()),
+    }
+}
+
+fn callback(value: Option<&Value>) -> Result<Option<&Value>, ()> {
+    match value {
+        Some(job @ (Value::Function(_) | Value::Closure { .. })) => Ok(Some(job)),
+        None | Some(Value::Null) => Ok(None),
+        _ => Err(()),
+    }
+}
+
+impl<'a> Limits<'a> {
+    fn jobs(&mut self, fields: &'a IndexMap<String, Value>) -> Option<()> {
+        self.startup = callback(fields.get("startup")).ok()?;
+        self.maintenance = callback(fields.get("maintenance")).ok()?;
+        let targets = callback(fields.get("maintenance_targets")).ok()?;
+        let worker = callback(fields.get("maintenance_worker")).ok()?;
+        if targets.is_some() != worker.is_some() || (worker.is_some() && self.maintenance.is_none())
+        {
+            return None;
+        }
+        Some(())
+    }
+
+    pub(super) fn parse(options: Option<&'a Value>) -> Option<Self> {
+        let mut limits = Self {
+            startup: None,
+            maintenance: None,
+            uploads: None,
+            downloads: None,
+            api_key: None,
+            body: MAX_BODY_BYTES,
+            chunk: STREAM_CHUNK_BYTES,
+            json: false,
+        };
+        let Some(options) = options else {
+            return Some(limits);
+        };
+        let Value::Record(fields) = options else {
+            return None;
+        };
+        limits.jobs(fields)?;
+        limits.downloads = directory(fields.get("download_dir")).ok()?;
+        limits.uploads = directory(fields.get("upload_dir")).ok()?;
+        limits.api_key = match fields.get("api_key") {
+            Some(Value::Text(key))
+                if !key.is_empty() && key.bytes().all(|c| c.is_ascii_graphic()) =>
+            {
+                Some(key.as_str())
+            }
+            None | Some(Value::Null) => None,
+            _ => return None,
+        };
+        limits.body = size(fields.get("max_body_bytes"), limits.body)?;
+        limits.chunk = size(fields.get("stream_chunk_bytes"), limits.chunk)?;
+        limits.json = match fields.get("stream_json") {
+            Some(Value::Bool(value)) => *value,
+            None => false,
+            _ => return None,
+        };
+        (limits.chunk <= STREAM_CHUNK_BYTES).then_some(limits)
+    }
+}
+
+fn size(field: Option<&Value>, default: usize) -> Option<usize> {
+    let n = match field {
+        None => default,
+        Some(Value::Int(n)) => usize::try_from(*n).ok()?,
+        _ => return None,
+    };
+    (n > 0 && n < usize::MAX).then_some(n)
+}
+
+pub(super) type Input<T> = Result<T, &'static str>;
+use prpl_constants::http::{BAD_REQUEST, TOO_LARGE, UNAUTHORIZED};
+
+pub(super) fn header_line(reader: &mut impl BufRead, remaining: &mut usize) -> Input<String> {
+    let mut line = String::new();
+    let n = reader
+        .take(*remaining as u64)
+        .read_line(&mut line)
+        .map_err(|_| BAD_REQUEST)?;
+    *remaining -= n;
+    if !line.ends_with("\r\n") || line.contains('\0') {
+        return Err(if *remaining == 0 {
+            TOO_LARGE
+        } else {
+            BAD_REQUEST
+        });
+    }
+    line.truncate(n - 2);
+    Ok(line)
+}
+
+fn credential_matches(expected: &str, supplied: &str) -> bool {
+    if expected.len() != supplied.len() {
+        return false;
+    }
+    let mut diff = 0;
+    for (a, b) in expected.bytes().zip(supplied.bytes()) {
+        diff |= std::hint::black_box(a ^ b);
+    }
+    diff == 0
+}
+
+fn update_length(
+    name: &str,
+    value: &str,
+    fields: &IndexMap<String, Value>,
+    length: &mut usize,
+) -> Input<()> {
+    if name == "transfer-encoding" || (name == "content-type" && fields.contains_key(name)) {
+        return Err(BAD_REQUEST);
+    }
+    if name == "content-length" {
+        if fields.contains_key(name)
+            || value.is_empty()
+            || !value.bytes().all(|n| n.is_ascii_digit())
+        {
+            return Err(BAD_REQUEST);
+        }
+        *length = value.parse().map_err(|_| TOO_LARGE)?;
+    }
+    Ok(())
+}
+
+fn headers(
+    reader: &mut impl BufRead,
+    remaining: &mut usize,
+    api_key: Option<&str>,
+) -> Input<(Value, usize)> {
+    let mut fields = IndexMap::new();
+    let mut length = 0;
+    loop {
+        let line = header_line(reader, remaining)?;
+        if line.is_empty() {
+            break;
+        }
+        let (key, raw) = line.split_once(':').ok_or(BAD_REQUEST)?;
+        if key.is_empty() || key.bytes().any(|b| b <= 32 || b == 127) {
+            return Err(BAD_REQUEST);
+        }
+        let name = key.to_ascii_lowercase();
+        let value = raw.trim_matches([' ', '\t']);
+        if name == "api-key"
+            && let Some(key) = api_key
+        {
+            if fields.contains_key(&name) || !credential_matches(key, value) {
+                return Err(UNAUTHORIZED);
+            }
+            fields.insert(name, Value::Text(String::new()));
+            continue;
+        }
+        update_length(&name, value, &fields, &mut length)?;
+        fields.insert(name, Value::Text(value.to_owned()));
+    }
+    if api_key.is_some() && fields.shift_remove("api-key").is_none() {
+        return Err(UNAUTHORIZED);
+    }
+    Ok((Value::Record(fields), length))
+}
+
+fn read_text(input: &mut impl Read, len: usize, available: u64) -> Input<Value> {
+    if len as u64 >= available {
+        return Err(TOO_LARGE);
+    }
+    let mut value = String::new();
+    value.try_reserve_exact(len).map_err(|_| TOO_LARGE)?;
+    input.read_to_string(&mut value).map_err(|_| BAD_REQUEST)?;
+    if value.contains('\0') {
+        return Err(BAD_REQUEST);
+    }
+    Ok(Value::Text(value))
+}
+
+fn start_line(line: &str) -> Input<(&str, &str)> {
+    let (method, rest) = line.split_once(' ').ok_or(BAD_REQUEST)?;
+    let (target, version) = rest.split_once(' ').ok_or(BAD_REQUEST)?;
+    if method.is_empty()
+        || method.len() > prpl_constants::http::MAX_METHOD
+        || target.is_empty()
+        || target.len() > prpl_constants::http::MAX_TARGET
+        || !matches!(version, "HTTP/1.1" | "HTTP/1.0")
+        || method
+            .bytes()
+            .chain(target.bytes())
+            .any(|b| !b.is_ascii_graphic())
+    {
+        return Err(BAD_REQUEST);
+    }
+    Ok((method, target))
+}
+
+fn read_body(
+    live: &mut crate::float_row::LiveRows,
+    input: &mut impl Read,
+    limits: Limits<'_>,
+    available: u64,
+    len: usize,
+    uploaded: bool,
+) -> Input<(Value, u64)> {
+    Ok(if uploaded {
+        (Value::Record(IndexMap::new()), 0)
+    } else if limits.json && len > 0 {
+        super::http_json::read(live, input, limits.chunk.min(len), len, available)?
+    } else {
+        (read_text(input, len, available)?, len as u64)
+    })
+}
+
+pub(super) fn request(
+    live: &mut crate::float_row::LiveRows,
+    stream: impl Read,
+    limits: Limits<'_>,
+    available: u64,
+) -> Input<(Value, u64, Option<tempfile::NamedTempFile>)> {
+    let mut reader = BufReader::with_capacity(limits.chunk.min(MAX_HEADER_BYTES), stream);
+    let mut remaining = MAX_HEADER_BYTES;
+    let head = header_line(&mut reader, &mut remaining)?;
+    let (method, target) = start_line(&head)?;
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let (headers, len) = headers(&mut reader, &mut remaining, limits.api_key)?;
+    if len > limits.body || len as u64 > available {
+        return Err(TOO_LARGE);
+    }
+    if reader.buffer().len() > len {
+        return Err(BAD_REQUEST);
+    }
+    let mut input = reader.take(len as u64);
+    let upload = super::http_upload::receive(&mut input, &headers, limits.uploads)?;
+    let (body, reserved) = read_body(live, &mut input, limits, available, len, upload.is_some())?;
+    if input.limit() != 0 {
+        return Err(BAD_REQUEST);
+    }
+    let mut query_params = IndexMap::new();
+    for pair in query.split('&').filter(|part| !part.is_empty()) {
+        let (key, val) = pair.split_once('=').unwrap_or((pair, ""));
+        if !key.is_empty() {
+            query_params.insert(key.to_owned(), Value::Text(val.to_owned()));
+        }
+    }
+    let mut request = IndexMap::from([
+        ("method".into(), Value::Text(method.into())),
+        ("path".into(), Value::Text(path.into())),
+        ("query".into(), Value::Text(query.into())),
+        ("query_params".into(), Value::Record(query_params)),
+        ("headers".into(), headers),
+        ("body".into(), body),
+    ]);
+    if let Some(file) = &upload {
+        request.insert(
+            "upload".into(),
+            Value::Text(file.path().to_str().ok_or(BAD_REQUEST)?.to_owned()),
+        );
+    }
+    Ok((Value::Record(request), reserved, upload))
+}
+
+// Send FIN before discarding already queued input. Never wait for more body bytes.
+pub(super) fn reject(mut stream: std::net::TcpStream, response: &str) {
+    use std::io::Write;
+    let _ = stream.write_all(response.as_bytes());
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    if stream.set_nonblocking(true).is_ok() {
+        let _ = std::io::copy(
+            &mut stream.take(STREAM_CHUNK_BYTES as u64),
+            &mut std::io::sink(),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authenticated_callback_receives_only_public_headers() {
+        let limits = Limits {
+            downloads: None,
+            startup: None,
+            maintenance: None,
+            uploads: None,
+            api_key: Some("example"),
+            body: 4,
+            chunk: 2,
+            json: false,
+        };
+        let raw = b"GET / HTTP/1.1\r\nApi-Key: example\r\nHost: local\r\n\r\n";
+        let (Value::Record(req), _, _) = request(
+            &mut crate::float_row::LiveRows::default(),
+            &raw[..],
+            limits,
+            5,
+        )
+        .unwrap() else {
+            panic!("missing request");
+        };
+        let Value::Record(fields) = &req["headers"] else {
+            panic!("missing headers")
+        };
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields["host"], Value::Text("local".into()));
+    }
+
+    #[test]
+    fn exact_boundary_and_truncation() {
+        let limits = Limits {
+            downloads: None,
+            startup: None,
+            maintenance: None,
+            uploads: None,
+            api_key: None,
+            body: 4,
+            chunk: 2,
+            json: false,
+        };
+        let raw = b"POST / HTTP/1.1\r\nContent-Length: 4\r\n\r\ntest";
+        assert!(
+            request(
+                &mut crate::float_row::LiveRows::default(),
+                &raw[..],
+                limits,
+                5
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            request(
+                &mut crate::float_row::LiveRows::default(),
+                &raw[..],
+                limits,
+                3
+            )
+            .unwrap_err(),
+            TOO_LARGE
+        );
+        assert_eq!(
+            request(
+                &mut crate::float_row::LiveRows::default(),
+                &raw[..raw.len() - 1],
+                limits,
+                10
+            )
+            .unwrap_err(),
+            BAD_REQUEST
+        );
+        assert!(
+            request(
+                &mut crate::float_row::LiveRows::default(),
+                &raw[..],
+                limits,
+                5
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn typed_json_handles_scalar_splits_and_duplicate_keys() {
+        let limits = Limits {
+            downloads: None,
+            startup: None,
+            maintenance: None,
+            uploads: None,
+            api_key: None,
+            body: 4096,
+            chunk: 1,
+            json: true,
+        };
+        let parse = |s: &str, budget| {
+            let frame = format!("POST / HTTP/1.1\r\nContent-Length: {}\r\n\r\n{s}", s.len());
+            request(
+                &mut crate::float_row::LiveRows::default(),
+                frame.as_bytes(),
+                limits,
+                budget,
+            )
+        };
+        let valid = r#"{"vector":[-3.1e-2,0.2],"label":"🌍\u00df"}"#;
+        assert!(parse(valid, 8192).is_ok());
+        assert_eq!(parse(valid, 1024).unwrap_err(), TOO_LARGE);
+        assert_eq!(parse(r#"{"x":1,"x":2}"#, 8192).unwrap_err(), BAD_REQUEST);
+        assert!(parse(valid, 8192).is_ok());
+    }
+}

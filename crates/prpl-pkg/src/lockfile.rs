@@ -14,6 +14,12 @@ use std::path::Path;
 /// Current lockfile format version.
 pub const LOCKFILE_VERSION: u32 = 1;
 
+/// Dependency cache shared by lock verification and frozen compilation.
+pub fn dependency_cache(dir: &Path) -> std::path::PathBuf {
+    dir.join(prpl_constants::CACHE_DIR_NAME)
+        .join(prpl_constants::DEPENDENCY_CACHE_NAME)
+}
+
 /// Complete `prpl.lock` v1 document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lockfile {
@@ -150,38 +156,19 @@ impl Lockfile {
         for p in &mut norm.package {
             p.deps.sort();
         }
-        toml::to_string_pretty(&norm).map_err(|err| {
-            Box::new(Diagnostic::error(
-                "E033",
-                "prpl.lock",
-                1,
-                "failed to serialize prpl.lock",
-                format!("TOML serialization failed: {err}."),
-                "Check lockfile fields and retry prpl lock.",
-            ))
-        })
+        toml::to_string_pretty(&norm)
+            .map_err(|err| Box::new(prpl_diag::lockfile::serialize_lock("prpl.lock", 1, &err)))
     }
 
     /// Parse and validate schema version from TOML text.
     pub fn from_toml(src: &str, file: &str) -> crate::PkgResult<Self> {
-        let parsed: Self = toml::from_str(src).map_err(|err| {
-            Box::new(Diagnostic::error(
-                "E033",
-                file,
-                1,
-                "invalid prpl.lock syntax",
-                format!("Could not parse lockfile: {err}."),
-                "Run prpl lock to regenerate prpl.lock.",
-            ))
-        })?;
+        let parsed: Self = toml::from_str(src)
+            .map_err(|err| Box::new(prpl_diag::lockfile::parse_lock(file, 1, &err)))?;
         if parsed.lockfile_version != LOCKFILE_VERSION {
-            return Err(Box::new(Diagnostic::error(
-                "E033",
+            return Err(Box::new(prpl_diag::lockfile::lock_version(
                 file,
                 1,
-                format!("unsupported lockfile_version {}", parsed.lockfile_version),
-                "This toolchain requires lockfile_version = 1.",
-                "Run prpl lock to upgrade prpl.lock.",
+                parsed.lockfile_version,
             )));
         }
         Ok(parsed)
@@ -297,21 +284,15 @@ pub fn verify_frozen_lockfile(
 
     for (id, exp_pkg) in &exp_map {
         match cur_map.get(id) {
-            None => diags.push(e033(
-                file,
-                format!("prpl.lock is missing dependency '{id}'"),
-                "Frozen builds forbid resolving new unlocked dependencies.",
-                "Run prpl lock locally and commit the updated prpl.lock.",
-            )),
-            Some(cur_pkg) if cur_pkg.version != exp_pkg.version => diags.push(e033(
-                file,
-                format!(
-                    "prpl.lock is stale for '{id}': locked {} vs expected {}",
-                    cur_pkg.version, exp_pkg.version
-                ),
-                "pkg.toml requirements differ from prpl.lock.",
-                "Run prpl lock to refresh prpl.lock.",
-            )),
+            None => diags.push(prpl_diag::lockfile::missing_dependency(file, id)),
+            Some(cur_pkg) if cur_pkg.version != exp_pkg.version => {
+                diags.push(prpl_diag::lockfile::stale_dependency(
+                    file,
+                    id,
+                    &cur_pkg.version,
+                    &exp_pkg.version,
+                ));
+            }
             _ => {}
         }
     }
@@ -319,12 +300,9 @@ pub fn verify_frozen_lockfile(
     for pkg in &lockfile.package {
         if let Some(dir) = cached_dirs.get(&pkg.identity) {
             match hash_tree_sha256(dir) {
-                Ok(actual) if actual != pkg.tree_sha256 => diags.push(e033(
-                    file,
-                    format!("tree_sha256 mismatch for '{}'", pkg.identity),
-                    "Cached dependency files differ from prpl.lock.",
-                    "Restore clean dependency files or re-verify source integrity.",
-                )),
+                Ok(actual) if actual != pkg.tree_sha256 => {
+                    diags.push(prpl_diag::lockfile::cached_tree(file, &pkg.identity));
+                }
                 Err(d) => diags.push(*d),
                 _ => {}
             }
@@ -366,19 +344,13 @@ pub fn upgrade_lockfile(
             pkg.frozen = true;
             pkg.freeze_reason = Some(frz.reason.clone());
             if let Some(fix_ver) = index.newer_security_fix(&name, &frz.version) {
-                diags.push(Diagnostic::warning(
-                    "W004",
+                diags.push(prpl_diag::lockfile::frozen_package(
                     file,
                     1,
-                    format!(
-                        "frozen package '{}' at {} has security fix in {fix_ver}",
-                        pkg.identity, frz.version
-                    ),
-                    format!("Freeze reason: {}", frz.reason),
-                    format!(
-                        "Audit and unfreeze '{}' to update to {fix_ver}.",
-                        pkg.identity
-                    ),
+                    &pkg.identity,
+                    &frz.version,
+                    &fix_ver,
+                    &frz.reason,
                 ));
             }
             continue;
@@ -396,13 +368,4 @@ pub fn upgrade_lockfile(
 
     let diff = diff_lockfiles(current, &next);
     (next, diff, diags)
-}
-
-fn e033(
-    file: &str,
-    msg: impl Into<String>,
-    why: impl Into<String>,
-    fix: impl Into<String>,
-) -> Diagnostic {
-    Diagnostic::error("E033", file, 1, msg, why, fix)
 }

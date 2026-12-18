@@ -16,11 +16,29 @@ pub fn build_completions_at(
     line: usize,
     character: usize,
 ) -> Vec<Value> {
+    build_in_package(
+        docs,
+        uri,
+        line,
+        character,
+        &crate::spelling::Workspace::default(),
+    )
+}
+
+pub(crate) fn build_in_package(
+    docs: &BTreeMap<String, String>,
+    uri: &str,
+    line: usize,
+    character: usize,
+    workspace: &crate::spelling::Workspace,
+) -> Vec<Value> {
     if let Some(text) = docs.get(uri)
         && let Some(line_str) = text.lines().nth(line)
     {
         let prefix = &line_str[..crate::features::byte_offset(line_str, character)];
-        if let Some(dot_items) = try_dot_completions(uri, text, line, prefix) {
+        if let Some(dot_items) =
+            try_dot_completions(uri, text, line, prefix, || workspace.scope(docs, uri))
+        {
             return dot_items;
         }
         if prefix.trim_end().ends_with('@')
@@ -32,19 +50,25 @@ pub fn build_completions_at(
             return decorator_completions();
         }
     }
-    let mut items = build_completions(docs);
+    let mut items = build_completions(&workspace.symbols(docs, uri));
     for ty in [
         "int", "float", "text", "bool", "void", "Data", "Ring", "Board",
     ] {
         items.push(json!({ "label": ty, "kind": 7, "detail": "PRPL core type" }));
     }
     if let Some(text) = docs.get(uri) {
-        append_local_var_completions(uri, text, &mut items);
+        append_local_var_completions(uri, text, line + 1, &mut items);
     }
     items
 }
 
-fn try_dot_completions(uri: &str, text: &str, line: usize, prefix: &str) -> Option<Vec<Value>> {
+fn try_dot_completions(
+    uri: &str,
+    text: &str,
+    line: usize,
+    prefix: &str,
+    scope: impl FnOnce() -> crate::project::Scope,
+) -> Option<Vec<Value>> {
     let access = prefix.trim_end_matches(is_identifier_char);
     let receiver = access.strip_suffix('.')?;
     let name = receiver
@@ -52,28 +76,80 @@ fn try_dot_completions(uri: &str, text: &str, line: usize, prefix: &str) -> Opti
         .next()
         .unwrap_or("");
     // Complete a partially written field so the normal checker can infer its receiver.
-    let mut field = "__prpl_completion".to_owned();
-    while text.contains(&field) {
-        field.push('_');
-    }
     let start = text
         .split_inclusive('\n')
         .take(line)
         .map(str::len)
         .sum::<usize>()
         + access.len();
-    let mut query = text.to_owned();
     let tail = &text[start..];
     let end = start + tail.len() - tail.trim_start_matches(is_identifier_char).len();
-    query.replace_range(start..end, &field);
-    let program = parse(&query, uri).program;
-    let ty = field_receiver_type(&program, uri, &field);
+    let scope = scope();
+    let exports = scope.exports(name, text);
+    if !exports.is_empty() {
+        return Some(
+            exports
+                .iter()
+                .filter_map(crate::features::item_symbol_info)
+                .map(|(label, kind, _)| json!({"label": label, "kind": kind.completion}))
+                .collect(),
+        );
+    }
+    let ty = receiver_at(uri, text, start..end, "", scope);
     match ty {
         None | Some(SoundTy::Unknown) => {
             Some(std_module_member_completions(name).unwrap_or_else(common_member_completions))
         }
         Some(ty) => Some(member_completions(&ty)),
     }
+}
+
+fn receiver_at(
+    uri: &str,
+    text: &str,
+    range: std::ops::Range<usize>,
+    prefix: &str,
+    scope: crate::project::Scope,
+) -> Option<SoundTy> {
+    let mut field = "__prpl_completion".to_owned();
+    while text.contains(&field) {
+        field.push('_');
+    }
+    let mut query = text.to_owned();
+    query.replace_range(range, &format!("{prefix}{field}"));
+    let mut program = parse(&query, uri).program;
+    scope.link(&mut program);
+    field_receiver_type(&program, uri, &field)
+}
+
+/// Return a semantic hover at a value use, with the original UTF-16 source range.
+pub(crate) fn value_hover(
+    uri: &str,
+    text: &str,
+    line: usize,
+    character: usize,
+    scope: crate::project::Scope,
+) -> Option<Value> {
+    let target = text.lines().nth(line)?;
+    let span = crate::features::identifier_span(target, character)?;
+    let offset = text
+        .split_inclusive('\n')
+        .take(line)
+        .map(str::len)
+        .sum::<usize>()
+        + span.end;
+    let ty = receiver_at(uri, text, offset..offset, ".", scope)?;
+    if ty == SoundTy::Unknown {
+        return None;
+    }
+    let name = &target[span.clone()];
+    Some(json!({
+        "contents": { "kind": "markdown", "value": format!("```prpl\n{name}: {}\n```", describe_sound_ty(&ty)) },
+        "range": {
+            "start": {"line": line, "character": target[..span.start].encode_utf16().count()},
+            "end": {"line": line, "character": target[..span.end].encode_utf16().count()}
+        }
+    }))
 }
 
 fn is_identifier_char(c: char) -> bool {
@@ -182,14 +258,14 @@ fn decorator_completions() -> Vec<Value> {
         .collect()
 }
 
-fn append_local_var_completions(uri: &str, text: &str, items: &mut Vec<Value>) {
+fn append_local_var_completions(uri: &str, text: &str, cursor: usize, items: &mut Vec<Value>) {
     let parsed = parse(text, uri);
     let mut seen = BTreeSet::new();
     let mut push_pat = |pat: &Pattern, out: &mut Vec<Value>| {
-        if let Pattern::Ident(name) = pat
-            && name != "_"
-            && seen.insert(name.clone())
-        {
+        for name in prpl_pkg::loader::pattern_names(pat) {
+            if name == "_" || !seen.insert(name.clone()) {
+                continue;
+            }
             out.push(json!({ "label": name, "kind": 6, "detail": "local variable" }));
         }
     };
@@ -199,13 +275,15 @@ fn append_local_var_completions(uri: &str, text: &str, items: &mut Vec<Value>) {
             other => other,
         };
         match inner {
-            Item::Stmt(Stmt::Let { pat, .. }) => push_pat(pat, items),
-            Item::FnDecl(fd) => {
+            Item::Stmt(Stmt::Let { pat, line, .. }) if *line <= cursor => push_pat(pat, items),
+            Item::FnDecl(fd) if (fd.line..=fd.end_line).contains(&cursor) => {
                 for p in &fd.params {
                     push_pat(&p.pat, items);
                 }
                 for stmt in &fd.body.stmts {
-                    if let Stmt::Let { pat, .. } = stmt {
+                    if let Stmt::Let { pat, line, .. } = stmt
+                        && *line <= cursor
+                    {
                         push_pat(pat, items);
                     }
                 }

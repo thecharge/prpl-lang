@@ -1,0 +1,8 @@
+// covers: S-MEM-21
+let xs = for i in 0..5_000 {
+    yield i
+}
+print(len(xs))
+// expect-fault: F008
+// vm-fault: F008: memory budget exceeded outside mem.limit (line 2)
+// native-fault: F008: memory budget exceeded outside mem.limit (line 0)

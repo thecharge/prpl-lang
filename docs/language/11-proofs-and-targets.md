@@ -1,7 +1,7 @@
 # Chapter 11: Formal Proofs, Packages, and Multi-Target Builds
 Pure functions support automated mathematical proofs using `prove` and the bundled Z3 SMT solver.
-Unlike unit tests that sample a few cases, `prpl prove` checks every possible 64-bit integer input.
-Build the same codebase for native Linux/macOS/Windows, WebAssembly WASI, Cortex-M4, GPU, or OCI containers.
+A proof covers the stated property under its assumptions. A timeout leaves the property unresolved.
+Run these commands from the source checkout. Install Zig for the container build.
 
 ```bash
 prpl prove examples/12_prove_smt.prpl

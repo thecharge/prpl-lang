@@ -8,18 +8,28 @@
 //! - `4`: internal toolchain error
 
 mod checkpoint;
-mod cli_spec;
+mod package_capabilities;
+mod package_check;
+use prpl_config::cli as cli_spec;
 mod commands_audit;
 mod commands_build;
 mod commands_core;
 mod commands_dev;
 mod commands_pkg_ops;
+mod commands_spell;
 mod commands_test_doc;
 
+use prpl_diag::cli_message;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some((command, options)) = args.split_first()
+        && let Some(flag) = cli_spec::invalid_option(command, options)
+    {
+        eprintln!(cli_message!(option_value), flag);
+        return ExitCode::from(3);
+    }
     if args.is_empty() || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
         if args.get(1).map(String::as_str) == Some("--man") {
             print!("{}", cli_spec::render_man_page());
@@ -32,41 +42,65 @@ fn main() -> ExitCode {
         println!("prpl {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
-    let code = match args[0].as_str() {
-        "init" => commands_dev::cmd_init(&args[1..]),
-        "run" => commands_core::cmd_run(&args[1..]),
-        "build" => commands_core::cmd_build(&args[1..]),
-        "check" => commands_core::cmd_check(&args[1..]),
-        "fix" => commands_core::cmd_fix(&args[1..]),
-        "fmt" => commands_core::cmd_fmt(&args[1..]),
-        "ast" => commands_core::cmd_ast(&args[1..]),
-        "sec" => commands_core::cmd_sec(&args[1..]),
-        "shake" => commands_core::cmd_shake(&args[1..]),
-        "test" => commands_test_doc::cmd_test(&args[1..]),
-        "prove" => commands_test_doc::cmd_prove(&args[1..]),
-        "mutate" => commands_test_doc::cmd_mutate(&args[1..]),
-        "doc" => commands_test_doc::cmd_doc(&args[1..]),
-        "lock" => commands_pkg_ops::cmd_lock(&args[1..]),
-        "version" => commands_pkg_ops::cmd_version(&args[1..]),
-        "profile" => commands_pkg_ops::cmd_profile(&args[1..]),
-        "completions" => commands_pkg_ops::cmd_completions(&args[1..]),
-        "lsp" => commands_dev::cmd_lsp(),
-        "dap" => commands_dev::cmd_dap(),
-        "repl" => commands_dev::cmd_repl(),
-        "resume" => commands_dev::cmd_resume(&args[1..]),
-        "sig" => commands_dev::cmd_sig(&args[1..]),
-        "learn" => commands_dev::cmd_learn(&args[1..]),
-        "publish" => commands_dev::cmd_publish(&args[1..]),
-        "audit" => commands_audit::cmd_audit(&args[1..]),
-        "spell" => commands_audit::cmd_spell(&args[1..]),
-        "config" => commands_audit::cmd_config(&args[1..]),
-        "diag" => commands_audit::cmd_diag(&args[1..]),
-        "about" => commands_audit::cmd_about(),
-        other => {
-            eprintln!("Unknown command: {other}");
-            print!("{}", cli_spec::render_help());
-            3
-        }
+    let Some((_, handler)) = HANDLERS.iter().find(|(name, _)| *name == args[0]) else {
+        eprintln!(cli_message!(unknown_command), args[0]);
+        print!("{}", cli_spec::render_help());
+        return ExitCode::from(3);
     };
-    ExitCode::from(code)
+    ExitCode::from(handler(&args[1..]))
+}
+
+type Handler = fn(&[String]) -> u8;
+
+const HANDLERS: &[(&str, Handler)] = &[
+    ("about", |_| commands_audit::cmd_about()),
+    ("ast", commands_core::cmd_ast),
+    ("audit", commands_audit::cmd_audit),
+    ("build", commands_core::cmd_build),
+    ("check", commands_core::cmd_check),
+    ("completions", commands_pkg_ops::cmd_completions),
+    ("config", commands_audit::cmd_config),
+    ("dap", |_| commands_dev::cmd_dap()),
+    ("diag", commands_audit::cmd_diag),
+    ("doc", commands_test_doc::cmd_doc),
+    ("fix", commands_core::cmd_fix),
+    ("fmt", commands_core::cmd_fmt),
+    ("init", commands_dev::cmd_init),
+    ("learn", commands_dev::cmd_learn),
+    ("lock", commands_pkg_ops::cmd_lock),
+    ("lsp", |_| commands_dev::cmd_lsp()),
+    ("mutate", commands_test_doc::cmd_mutate),
+    ("profile", commands_pkg_ops::cmd_profile),
+    ("prove", commands_test_doc::cmd_prove),
+    ("publish", commands_dev::cmd_publish),
+    ("repl", |_| commands_dev::cmd_repl()),
+    ("resume", commands_dev::cmd_resume),
+    ("run", commands_core::cmd_run),
+    ("sec", commands_core::cmd_sec),
+    ("shake", commands_core::cmd_shake),
+    ("sig", commands_dev::cmd_sig),
+    ("spell", commands_spell::cmd_spell),
+    ("test", commands_test_doc::cmd_test),
+    ("version", commands_pkg_ops::cmd_version),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn each_documented_command_has_one_handler() {
+        let expected = cli_spec::CLI_COMMANDS
+            .iter()
+            .map(|cmd| cmd.name)
+            .filter(|&name| name != "help")
+            .collect::<BTreeSet<_>>();
+        let names = HANDLERS
+            .iter()
+            .map(|(name, _)| *name)
+            .collect::<BTreeSet<_>>();
+        assert_eq!(names.len(), HANDLERS.len());
+        assert_eq!(names, expected);
+    }
 }

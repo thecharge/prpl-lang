@@ -6,7 +6,7 @@ use prpl_pir::PirModule;
 use prpl_syntax::ast::Program;
 use serde::{Deserialize, Serialize};
 use std::io::Write as _;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use z3::ast::{BV, Bool, Float};
 use z3::{Model, SatResult, Solver};
 
@@ -38,7 +38,7 @@ pub struct ProveOutcome {
     pub smt2: String,
 }
 
-enum Z3Check {
+enum Verdict {
     Unsat,
     Sat(Vec<(String, String)>),
     Unknown,
@@ -60,96 +60,79 @@ pub fn prove_program(program: &Program) -> Vec<ProveOutcome> {
         .collect()
 }
 
-/// Discharge one lowered `SmtObligation` using statically linked vendored Z3.
+/// Discharge each reachable fault and the assertion with vendored Z3.
 pub fn prove_obligation_with_z3(ob: &SmtObligation) -> ProveOutcome {
-    if let Some(ovf_smt) = &ob.overflow_check_smt2 {
-        match run_z3_body(ovf_smt, &ob.vars) {
-            Ok(Z3Check::Unsat) => {}
-            Ok(Z3Check::Sat(bindings)) => {
-                let refs: Vec<(&str, String)> = bindings
+    discharge(ob, SolverKind::VendoredZ3, |body| {
+        run_z3_body(body, &ob.vars)
+    })
+    .unwrap_or_else(|error| {
+        failed_outcome(
+            ob,
+            SolverKind::VendoredZ3,
+            format_counterexample(&error, &[]),
+        )
+    })
+}
+
+/// Check the same queries with the external cvc5 solver.
+pub fn prove_obligation_with_cvc5(ob: &SmtObligation) -> Result<ProveOutcome, String> {
+    let logic = if ob.uses_float { "QF_BVFP" } else { "QF_BV" };
+    discharge(ob, SolverKind::Cvc5, |body| {
+        let script = format!("(set-logic {logic})\n{body}(check-sat)\n");
+        let text = run_external_smt2(SolverKind::Cvc5, &script)?;
+        Ok(match text.trim() {
+            "unsat" => Verdict::Unsat,
+            "sat" => Verdict::Sat(Vec::new()),
+            _ => Verdict::Unknown,
+        })
+    })
+}
+
+fn discharge(
+    ob: &SmtObligation,
+    solver: SolverKind,
+    mut check: impl FnMut(&str) -> Result<Verdict, String>,
+) -> Result<ProveOutcome, String> {
+    if let Some(reason) = ob.unsupported {
+        return Ok(failed_outcome(ob, solver, reason.to_owned()));
+    }
+    let queries = [
+        (
+            ob.zero_check_smt2.as_deref(),
+            prpl_diag::error_text!(solver_zero),
+        ),
+        (
+            ob.overflow_check_smt2.as_deref(),
+            prpl_diag::error_text!(solver_overflow),
+        ),
+        (
+            Some(ob.assertion_check_smt2.as_str()),
+            prpl_diag::error_text!(solver_assertion),
+        ),
+    ];
+    for (body, reason) in queries {
+        let Some(body) = body else { continue };
+        let cx = match check(body)? {
+            Verdict::Unsat => continue,
+            Verdict::Sat(bindings) => {
+                let refs: Vec<_> = bindings
                     .iter()
                     .map(|(k, v)| (k.as_str(), v.clone()))
                     .collect();
-                let cx = format_counterexample("whole-number overflow (F002)", &refs);
-                return failed_outcome(ob, SolverKind::VendoredZ3, cx);
+                format_counterexample(reason, &refs)
             }
-            Ok(Z3Check::Unknown) => {
-                let cx = format_counterexample("overflow check inconclusive", &[]);
-                return failed_outcome(ob, SolverKind::VendoredZ3, cx);
-            }
-            Err(err) => {
-                let cx = format_counterexample(&err, &[]);
-                return failed_outcome(ob, SolverKind::VendoredZ3, cx);
-            }
-        }
+            Verdict::Unknown => format_counterexample(prpl_diag::error_text!(solver_unknown), &[]),
+        };
+        return Ok(failed_outcome(ob, solver, cx));
     }
-
-    match run_z3_body(&ob.assertion_check_smt2, &ob.vars) {
-        Ok(Z3Check::Unsat) => ProveOutcome {
-            name: ob.name.clone(),
-            proved: true,
-            obligations: ob.obligation_count,
-            solver: SolverKind::VendoredZ3,
-            counterexample: None,
-            smt2: ob.smt2.clone(),
-        },
-        Ok(Z3Check::Sat(bindings)) => {
-            let refs: Vec<(&str, String)> = bindings
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.clone()))
-                .collect();
-            let cx = format_counterexample("assertion failed", &refs);
-            failed_outcome(ob, SolverKind::VendoredZ3, cx)
-        }
-        Ok(Z3Check::Unknown) => {
-            let cx = format_counterexample("solver returned unknown", &[]);
-            failed_outcome(ob, SolverKind::VendoredZ3, cx)
-        }
-        Err(err) => {
-            let cx = format_counterexample(&err, &[]);
-            failed_outcome(ob, SolverKind::VendoredZ3, cx)
-        }
-    }
-}
-
-/// Discharge one lowered `SmtObligation` using optional external BSD `cvc5`.
-pub fn prove_obligation_with_cvc5(ob: &SmtObligation) -> Result<ProveOutcome, String> {
-    let logic = if ob.uses_float { "QF_BVFP" } else { "QF_BV" };
-    if let Some(ovf_smt) = &ob.overflow_check_smt2 {
-        let script = format!("(set-logic {logic})\n{ovf_smt}(check-sat)\n");
-        let out = run_external_smt2(SolverKind::Cvc5, &script)?;
-        let verdict = out.lines().next().unwrap_or("").trim();
-        if verdict == "sat" {
-            let cx = format_counterexample("whole-number overflow (F002)", &[]);
-            return Ok(failed_outcome(ob, SolverKind::Cvc5, cx));
-        }
-        if verdict != "unsat" {
-            let cx = format_counterexample("cvc5 overflow check inconclusive", &[]);
-            return Ok(failed_outcome(ob, SolverKind::Cvc5, cx));
-        }
-    }
-    let script = format!(
-        "(set-logic {logic})\n{}(check-sat)\n",
-        ob.assertion_check_smt2
-    );
-    let out = run_external_smt2(SolverKind::Cvc5, &script)?;
-    let verdict = out.lines().next().unwrap_or("").trim();
-    if verdict == "unsat" {
-        Ok(ProveOutcome {
-            name: ob.name.clone(),
-            proved: true,
-            obligations: ob.obligation_count,
-            solver: SolverKind::Cvc5,
-            counterexample: None,
-            smt2: ob.smt2.clone(),
-        })
-    } else if verdict == "sat" {
-        let cx = format_counterexample("assertion failed", &[]);
-        Ok(failed_outcome(ob, SolverKind::Cvc5, cx))
-    } else {
-        let cx = format_counterexample("cvc5 returned unknown", &[]);
-        Ok(failed_outcome(ob, SolverKind::Cvc5, cx))
-    }
+    Ok(ProveOutcome {
+        name: ob.name.clone(),
+        proved: true,
+        obligations: ob.obligation_count,
+        solver,
+        counterexample: None,
+        smt2: ob.smt2.clone(),
+    })
 }
 
 /// Format a plain-English counterexample sentence guaranteed to be ≤20 words (`S-VER-5`).
@@ -182,21 +165,31 @@ pub fn run_external_smt2(kind: SolverKind, smt2: &str) -> Result<String, String>
     let (cmd, args): (&str, &[&str]) = match kind {
         SolverKind::Z3 => ("z3", &["-in", "-smt2"]),
         SolverKind::Cvc5 => ("cvc5", &["--lang", "smt2", "--produce-models"]),
-        SolverKind::VendoredZ3 => return Err("use prove_obligation_with_z3 directly".to_owned()),
+        SolverKind::VendoredZ3 => return Err(prpl_diag::error_text!(solver_api).to_owned()),
     };
-    let mut child = Command::new(cmd)
+    let mut child = prpl_backend::toolchain::command(cmd)
+        .map_err(|e| format!(prpl_diag::error_text!(solver_unavailable), cmd, e))?
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("{cmd} unavailable: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(smt2.as_bytes());
-    }
+        .map_err(|e| format!(prpl_diag::error_text!(solver_unavailable), cmd, e))?;
+    let sent = child
+        .stdin
+        .take()
+        .expect("piped solver input")
+        .write_all(smt2.as_bytes());
     let out = child
         .wait_with_output()
-        .map_err(|e| format!("{cmd} wait failed: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(solver_wait), cmd, e))?;
+    if !out.status.success() {
+        return Err(format!(
+            prpl_diag::error_text!(solver_failed),
+            cmd, out.status
+        ));
+    }
+    sent.map_err(|e| format!(prpl_diag::error_text!(solver_input), cmd, e))?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
@@ -211,19 +204,19 @@ fn failed_outcome(ob: &SmtObligation, solver: SolverKind, cx: String) -> ProveOu
     }
 }
 
-fn run_z3_body(smt_body: &str, vars: &[SmtVarInfo]) -> Result<Z3Check, String> {
+fn run_z3_body(smt_body: &str, vars: &[SmtVarInfo]) -> Result<Verdict, String> {
     let solver = Solver::new();
     solver
         .load_smtlib2(smt_body)
-        .map_err(|e| format!("smt2 parse failed: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(parse_smt), e))?;
     match solver.check() {
-        SatResult::Unsat => Ok(Z3Check::Unsat),
-        SatResult::Unknown => Ok(Z3Check::Unknown),
+        SatResult::Unsat => Ok(Verdict::Unsat),
+        SatResult::Unknown => Ok(Verdict::Unknown),
         SatResult::Sat => {
             let bindings = solver
                 .get_model()
                 .map_or_else(Vec::new, |m| extract_model_bindings(&m, vars));
-            Ok(Z3Check::Sat(bindings))
+            Ok(Verdict::Sat(bindings))
         }
     }
 }

@@ -1,0 +1,57 @@
+//! Diagnostics for signed endpoints and runtime refinement failures.
+
+use crate::Diagnostic;
+
+/// Default message for text length refinements.
+pub const TEXT_LENGTH_OUTSIDE_BOUNDS: &str = "text length outside declared bounds";
+
+/// Report a literal outside the signed integer domain.
+pub fn integer_literal_overflow(file: &str, line: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        file,
+        line,
+        "invalid integer literal",
+        "Decimal integers must fit in a signed 64-bit value.",
+        format!(
+            "Use {} through {} or a valid 64-bit binary or hexadecimal pattern.",
+            i64::MIN,
+            i64::MAX
+        ),
+    )
+}
+
+/// Report a bound outside the signed integer domain.
+pub fn integer_bound_overflow(file: &str, line: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        file,
+        line,
+        "integer bound is out of range",
+        "PRPL integer bounds use signed 64-bit values.",
+        format!("Use an endpoint between {} and {}.", i64::MIN, i64::MAX),
+    )
+}
+
+/// Format the default refinement message for every execution target.
+pub fn range_message(lower: Option<&str>, upper: Option<&str>) -> String {
+    let lower = lower.unwrap_or("any");
+    let upper = upper.unwrap_or("any");
+    format!("must be from {lower} to {upper}")
+}
+
+/// Attach the full record path to a runtime refinement failure.
+pub fn field_failure(path: &[String], message: &str) -> String {
+    format!("{}: {message}", path.join("."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_range_has_one_label_per_missing_endpoint() {
+        assert_eq!(range_message(None, Some("5")), "must be from any to 5");
+        assert_eq!(range_message(Some("2"), None), "must be from 2 to any");
+    }
+}

@@ -5,13 +5,13 @@
 
 use crate::fetch::{FetchOptions, fetch_dependency_with_options};
 use crate::manifest::{AuthEnvConfig, DetailedDep, load_manifest};
-use prpl_syntax::ast::{
-    Block, ElseBranch, Expr, ForKind, IndexItem, Item, LambdaBody, OrAction, Pattern, Program,
-    RecordFieldInit, Stmt, StrPart,
-};
+mod rewrite;
+pub mod workspace;
+use prpl_syntax::ast::{Item, Program};
 use prpl_syntax::parse;
+use rewrite::{AliasMap, ModuleSymbols, Rewriter};
 use semver::Version;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -31,10 +31,25 @@ struct PkgFetchConfig {
     auth: BTreeMap<String, AuthEnvConfig>,
 }
 
-struct BundleCtx {
+/// A parsed source file and its physical text before package names are flattened.
+#[derive(Clone, Copy)]
+pub struct BundleSource<'a> {
+    /// File contributing declarations to the linked program.
+    pub path: &'a Path,
+    /// Original source text for file budgets.
+    pub text: &'a str,
+    /// Parsed declarations before package name rewriting.
+    pub program: &'a Program,
+    /// Parse errors from this exact source.
+    pub diagnostics: &'a [prpl_diag::Diagnostic],
+}
+
+type SourceVisitor<'a> = dyn FnMut(BundleSource<'_>) + 'a;
+
+struct BundleCtx<'a> {
+    visit: &'a mut SourceVisitor<'a>,
     mvs: BTreeMap<(String, u64), Version>,
-    dir_prefix: BTreeMap<PathBuf, String>,
-    dir_exports: BTreeMap<PathBuf, (BTreeSet<String>, BTreeSet<String>)>,
+    modules: BTreeMap<PathBuf, ModuleSymbols>,
     hydrated_deps: BTreeMap<(PathBuf, String), Option<PathBuf>>,
     emitted_items: Vec<Item>,
     next_id: usize,
@@ -62,17 +77,57 @@ pub fn bundle_package_program_with_registry(
     entry_file: Option<&Path>,
     registry_dir: Option<&Path>,
 ) -> Program {
+    bundle_with_sources(
+        entry_program,
+        entry_dir,
+        entry_file,
+        registry_dir,
+        &mut |_| {},
+    )
+}
+
+/// Visit each imported or sibling file once as it enters the linked program.
+/// The caller already owns the entry source and checks it separately.
+pub fn bundle_with_sources(
+    entry_program: &Program,
+    entry_dir: &Path,
+    entry_file: Option<&Path>,
+    registry_dir: Option<&Path>,
+    visit: &mut dyn FnMut(BundleSource<'_>),
+) -> Program {
+    bundle_with_cache(
+        entry_program,
+        entry_dir,
+        entry_file,
+        registry_dir,
+        None,
+        visit,
+    )
+}
+
+/// Bundle from a verified dependency cache without refreshing its contents.
+pub fn bundle_with_cache(
+    entry_program: &Program,
+    entry_dir: &Path,
+    entry_file: Option<&Path>,
+    registry_dir: Option<&Path>,
+    offline_cache: Option<&Path>,
+    visit: &mut dyn FnMut(BundleSource<'_>),
+) -> Program {
     let root_fetch_cfg = load_pkg_fetch_config(entry_dir);
     let mut ctx = BundleCtx {
+        visit,
         mvs: BTreeMap::new(),
-        dir_prefix: BTreeMap::new(),
-        dir_exports: BTreeMap::new(),
+        modules: BTreeMap::new(),
         hydrated_deps: BTreeMap::new(),
         emitted_items: Vec::new(),
         next_id: 0,
         registry_dir: registry_dir.map(Path::to_path_buf),
-        cache_dir: resolve_cache_dir(entry_dir),
-        offline: is_offline_env(),
+        cache_dir: offline_cache.map_or_else(|| resolve_cache_dir(entry_dir), Path::to_owned),
+        offline: offline_mode(
+            offline_cache,
+            std::env::var(prpl_constants::env::OFFLINE).ok().as_deref(),
+        ),
         root_registries: root_fetch_cfg.registries.clone(),
         root_mirrors: root_fetch_cfg.mirrors.clone(),
         root_auth: root_fetch_cfg.auth.clone(),
@@ -84,9 +139,9 @@ pub fn bundle_package_program_with_registry(
     let pkg_name = read_pkg_name(entry_dir);
     let deps = parse_pkg_deps(entry_dir);
 
-    let mut alias_map: BTreeMap<String, (String, BTreeSet<String>, BTreeSet<String>)> =
-        BTreeMap::new();
-    for item in &entry_program.items {
+    let siblings = sibling_items(entry_dir, entry_file, ctx.visit);
+    let mut alias_map = AliasMap::new();
+    for item in entry_program.items.iter().chain(&siblings) {
         if let Item::Use { path, .. } = item
             && !path.starts_with("std/")
         {
@@ -94,66 +149,89 @@ pub fn bundle_package_program_with_registry(
             if let Some(dir) =
                 ctx.resolve_import_dir(path, entry_dir, pkg_name.as_deref(), &deps, &root_fetch_cfg)
             {
-                let (pfx, fns, globs) = ctx.load_module_dir(&dir);
-                alias_map.insert(alias, (pfx, fns, globs));
+                alias_map.insert(alias, ctx.load_module_dir(&dir));
             }
         }
     }
 
     let mut out_items = ctx.emitted_items;
+    let entry = ModuleSymbols::default();
+    let rewrite = Rewriter::new(&entry, &alias_map);
 
-    // Merge sibling non-test `.prpl` files in `entry_dir` into current namespace
-    if has_manifest {
-        let entry_name = entry_file
-            .and_then(|p| p.file_name())
-            .and_then(|n| n.to_str())
-            .unwrap_or("");
-        for sibling in collect_pkg_prpl_files(entry_dir, true) {
-            let sname = sibling.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if sname == entry_name || sname == "main.prpl" {
-                continue;
-            }
-            if let Ok(src) = fs::read_to_string(&sibling) {
-                let parsed = parse(&src, &sibling.display().to_string());
-                if parsed.diags.is_empty() {
-                    for mut it in parsed.program.items {
-                        rewrite_item(&mut it, "", &BTreeSet::new(), &BTreeSet::new(), &alias_map);
-                        if !matches!(&it, Item::Use { path, .. } if !path.starts_with("std/")) {
-                            out_items.push(it);
-                        }
-                    }
-                }
-            }
+    for mut item in siblings {
+        if !matches!(&item, Item::Use { path, .. } if !path.starts_with("std/")) {
+            rewrite.item(&mut item);
+            out_items.push(item);
         }
     }
 
     for mut it in entry_program.items.clone() {
-        rewrite_item(&mut it, "", &BTreeSet::new(), &BTreeSet::new(), &alias_map);
+        rewrite.item(&mut it);
         out_items.push(it);
     }
 
     Program { items: out_items }
 }
 
-impl BundleCtx {
-    fn load_module_dir(&mut self, dir: &Path) -> (String, BTreeSet<String>, BTreeSet<String>) {
-        let canon = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-        if let Some(pfx) = self.dir_prefix.get(&canon) {
-            let (fns, globs) = self.dir_exports.get(&canon).cloned().unwrap_or_default();
-            return (pfx.clone(), fns, globs);
-        }
-        let pfx = format!("__m{}__", self.next_id);
-        self.next_id += 1;
-        self.dir_prefix.insert(canon.clone(), pfx.clone());
+/// Files linked beside the entry, excluding application entry points and dependencies.
+pub fn sibling_paths(entry_dir: &Path, entry_file: Option<&Path>) -> Vec<PathBuf> {
+    if !entry_dir.join("pkg.toml").is_file() {
+        return Vec::new();
+    }
+    let entry_name = entry_file.and_then(Path::file_name);
+    collect_pkg_prpl_files(entry_dir)
+        .into_iter()
+        .filter(|path| {
+            path.file_name() != entry_name && path.file_name() != Some("main.prpl".as_ref())
+        })
+        .collect()
+}
 
+fn sibling_items(
+    entry_dir: &Path,
+    entry_file: Option<&Path>,
+    visit: &mut SourceVisitor<'_>,
+) -> Vec<Item> {
+    let mut items = Vec::new();
+    for sibling in sibling_paths(entry_dir, entry_file) {
+        if let Ok(src) = fs::read_to_string(&sibling) {
+            let parsed = parse(&src, &sibling.display().to_string());
+            visit(BundleSource {
+                path: &sibling,
+                text: &src,
+                program: &parsed.program,
+                diagnostics: &parsed.diags,
+            });
+            if parsed.diags.is_empty() {
+                items.extend(parsed.program.items);
+            }
+        }
+    }
+    items
+}
+
+impl BundleCtx<'_> {
+    fn load_module_dir(&mut self, dir: &Path) -> ModuleSymbols {
+        let canon = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+        if let Some(symbols) = self.modules.get(&canon) {
+            return symbols.clone();
+        }
+        let prefix = format!("__m{}__", self.next_id);
+        self.next_id += 1;
         let pkg_name = read_pkg_name(dir);
         let deps = parse_pkg_deps(dir);
         let fetch_cfg = load_pkg_fetch_config(dir);
         let mut raw_items = Vec::new();
         let mut uses = Vec::new();
-        for f in collect_pkg_prpl_files(dir, false) {
+        for f in collect_pkg_prpl_files(dir) {
             if let Ok(src) = fs::read_to_string(&f) {
                 let parsed = parse(&src, &f.display().to_string());
+                (self.visit)(BundleSource {
+                    path: &f,
+                    text: &src,
+                    program: &parsed.program,
+                    diagnostics: &parsed.diags,
+                });
                 if parsed.diags.is_empty() {
                     for item in parsed.program.items {
                         if let Item::Use { path, .. } = &item {
@@ -168,6 +246,8 @@ impl BundleCtx {
             }
         }
 
+        let symbols = ModuleSymbols::collect(prefix, &raw_items);
+        self.modules.insert(canon, symbols.clone());
         let mut child_aliases = BTreeMap::new();
         for u in uses {
             let alias = u.rsplit('/').next().unwrap_or(&u).to_owned();
@@ -179,255 +259,23 @@ impl BundleCtx {
             }
         }
 
-        let mut mod_fns = BTreeSet::new();
-        let mut mod_globs = BTreeSet::new();
-        for item in &raw_items {
-            let inner = match item {
-                Item::Export { item, .. } => item.as_ref(),
-                other => other,
-            };
-            match inner {
-                Item::FnDecl(fd) => {
-                    mod_fns.insert(fd.name.clone());
-                }
-                Item::Stmt(Stmt::Let {
-                    pat: Pattern::Ident(n),
-                    ..
-                }) => {
-                    mod_globs.insert(n.clone());
-                }
-                _ => {}
-            }
-        }
-        self.dir_exports
-            .insert(canon, (mod_fns.clone(), mod_globs.clone()));
-
+        let rewrite = Rewriter::new(&symbols, &child_aliases);
         for item in raw_items {
             let mut inner = match item {
                 Item::Export { item, .. } => *item,
                 other => other,
             };
-            rewrite_item(&mut inner, &pfx, &mod_fns, &mod_globs, &child_aliases);
+            if matches!(inner, Item::TestDecl(_) | Item::ProveDecl(_)) {
+                continue;
+            }
+            rewrite.item(&mut inner);
             self.emitted_items.push(inner);
         }
-        (pfx, mod_fns, mod_globs)
+        symbols
     }
 }
 
-type AliasMap = BTreeMap<String, (String, BTreeSet<String>, BTreeSet<String>)>;
-
-fn rewrite_item(
-    item: &mut Item,
-    pfx: &str,
-    mod_fns: &BTreeSet<String>,
-    mod_globs: &BTreeSet<String>,
-    aliases: &AliasMap,
-) {
-    match item {
-        Item::Export { item: inner, .. } => {
-            rewrite_item(inner, pfx, mod_fns, mod_globs, aliases);
-        }
-        Item::FnDecl(fd) => {
-            if !pfx.is_empty() {
-                fd.name = format!("{pfx}{}", fd.name);
-            }
-            rewrite_block(&mut fd.body, pfx, mod_fns, mod_globs, aliases);
-        }
-        Item::TestDecl(td) => {
-            if let Some((_, iter)) = &mut td.for_each {
-                rewrite_expr(iter, pfx, mod_fns, mod_globs, aliases);
-            }
-            rewrite_block(&mut td.body, pfx, mod_fns, mod_globs, aliases);
-        }
-        Item::Stmt(s) => {
-            if !pfx.is_empty()
-                && let Stmt::Let {
-                    pat: Pattern::Ident(n),
-                    ..
-                } = s
-            {
-                *n = format!("{pfx}{n}");
-            }
-            rewrite_stmt(s, pfx, mod_fns, mod_globs, aliases);
-        }
-        _ => {}
-    }
-}
-
-fn rewrite_block(
-    block: &mut Block,
-    pfx: &str,
-    mod_fns: &BTreeSet<String>,
-    mod_globs: &BTreeSet<String>,
-    aliases: &AliasMap,
-) {
-    for s in &mut block.stmts {
-        rewrite_stmt(s, pfx, mod_fns, mod_globs, aliases);
-    }
-}
-
-fn rewrite_stmt(
-    stmt: &mut Stmt,
-    pfx: &str,
-    mod_fns: &BTreeSet<String>,
-    mod_globs: &BTreeSet<String>,
-    aliases: &AliasMap,
-) {
-    match stmt {
-        Stmt::Let { value, .. }
-        | Stmt::Return {
-            value: Some(value), ..
-        }
-        | Stmt::Defer { expr: value, .. }
-        | Stmt::Yield { value, .. }
-        | Stmt::Expr { expr: value, .. } => rewrite_expr(value, pfx, mod_fns, mod_globs, aliases),
-        Stmt::Assign { target, value, .. } => {
-            rewrite_expr(target, pfx, mod_fns, mod_globs, aliases);
-            rewrite_expr(value, pfx, mod_fns, mod_globs, aliases);
-        }
-        Stmt::If {
-            cond,
-            then_block,
-            else_branch,
-            ..
-        } => {
-            rewrite_expr(cond, pfx, mod_fns, mod_globs, aliases);
-            rewrite_block(then_block, pfx, mod_fns, mod_globs, aliases);
-            if let Some(eb) = else_branch {
-                match eb {
-                    ElseBranch::Block(b) => rewrite_block(b, pfx, mod_fns, mod_globs, aliases),
-                    ElseBranch::ElseIf(s) => rewrite_stmt(s, pfx, mod_fns, mod_globs, aliases),
-                }
-            }
-        }
-        _ => {}
-    }
-}
-
-fn rewrite_expr(
-    expr: &mut Expr,
-    pfx: &str,
-    mod_fns: &BTreeSet<String>,
-    mod_globs: &BTreeSet<String>,
-    aliases: &AliasMap,
-) {
-    match expr {
-        Expr::Ident { name, .. } => {
-            if !pfx.is_empty() && (mod_fns.contains(name) || mod_globs.contains(name)) {
-                *name = format!("{pfx}{name}");
-            }
-        }
-        Expr::Field { value, field, line } => {
-            if let Expr::Ident { name: alias, .. } = value.as_ref()
-                && let Some((mpfx, mfns, mglobs)) = aliases.get(alias)
-                && (mfns.contains(field) || mglobs.contains(field))
-            {
-                let line_v = *line;
-                let qualified = format!("{mpfx}{field}");
-                *expr = Expr::Ident {
-                    name: qualified,
-                    line: line_v,
-                };
-                return;
-            }
-            rewrite_expr(value, pfx, mod_fns, mod_globs, aliases);
-        }
-        Expr::Call { callee, args, .. } => {
-            rewrite_expr(callee, pfx, mod_fns, mod_globs, aliases);
-            for (_, a) in args {
-                rewrite_expr(a, pfx, mod_fns, mod_globs, aliases);
-            }
-        }
-        Expr::Str { parts, .. } => {
-            for p in parts {
-                if let StrPart::Interp(e) = p {
-                    rewrite_expr(e, pfx, mod_fns, mod_globs, aliases);
-                }
-            }
-        }
-        Expr::List { items, .. } => {
-            for (_, it) in items {
-                rewrite_expr(it, pfx, mod_fns, mod_globs, aliases);
-            }
-        }
-        Expr::Record { fields, .. } => {
-            for f in fields {
-                match f {
-                    RecordFieldInit::Field { value, .. } | RecordFieldInit::Spread(value) => {
-                        rewrite_expr(value, pfx, mod_fns, mod_globs, aliases);
-                    }
-                }
-            }
-        }
-        Expr::Binary { left, right, .. }
-        | Expr::Range {
-            start: left,
-            end: right,
-            ..
-        }
-        | Expr::Pipe { left, right, .. } => {
-            rewrite_expr(left, pfx, mod_fns, mod_globs, aliases);
-            rewrite_expr(right, pfx, mod_fns, mod_globs, aliases);
-        }
-        Expr::Unary { expr: inner, .. }
-        | Expr::As { expr: inner, .. }
-        | Expr::Is { expr: inner, .. } => {
-            rewrite_expr(inner, pfx, mod_fns, mod_globs, aliases);
-        }
-        other => rewrite_compound_expr(other, pfx, mod_fns, mod_globs, aliases),
-    }
-}
-
-fn rewrite_compound_expr(
-    expr: &mut Expr,
-    pfx: &str,
-    mod_fns: &BTreeSet<String>,
-    mod_globs: &BTreeSet<String>,
-    aliases: &AliasMap,
-) {
-    match expr {
-        Expr::Or { left, action, .. } => {
-            rewrite_expr(left, pfx, mod_fns, mod_globs, aliases);
-            match action {
-                OrAction::Default(e) | OrAction::Return(Some(e)) | OrAction::Exit(Some(e)) => {
-                    rewrite_expr(e, pfx, mod_fns, mod_globs, aliases);
-                }
-                _ => {}
-            }
-        }
-        Expr::Index { value, indices, .. } => {
-            rewrite_expr(value, pfx, mod_fns, mod_globs, aliases);
-            for it in indices {
-                match it {
-                    IndexItem::Single(e) => rewrite_expr(e, pfx, mod_fns, mod_globs, aliases),
-                    IndexItem::Slice { start, end, .. } => {
-                        if let Some(s) = start {
-                            rewrite_expr(s, pfx, mod_fns, mod_globs, aliases);
-                        }
-                        if let Some(e) = end {
-                            rewrite_expr(e, pfx, mod_fns, mod_globs, aliases);
-                        }
-                    }
-                }
-            }
-        }
-        Expr::Lambda { body, .. } => match body {
-            LambdaBody::Expr(e) => rewrite_expr(e, pfx, mod_fns, mod_globs, aliases),
-            LambdaBody::Block(b) => rewrite_block(b, pfx, mod_fns, mod_globs, aliases),
-        },
-        Expr::For { kind, body, .. } => {
-            match kind {
-                ForKind::Each { iter, .. } => rewrite_expr(iter, pfx, mod_fns, mod_globs, aliases),
-                ForKind::While(c) => rewrite_expr(c, pfx, mod_fns, mod_globs, aliases),
-                ForKind::Forever => {}
-            }
-            rewrite_block(body, pfx, mod_fns, mod_globs, aliases);
-        }
-        _ => {}
-    }
-}
-
-fn collect_pkg_prpl_files(dir: &Path, skip_tests: bool) -> Vec<PathBuf> {
+fn collect_pkg_prpl_files(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -436,11 +284,10 @@ fn collect_pkg_prpl_files(dir: &Path, skip_tests: bool) -> Vec<PathBuf> {
         .map(|e| e.path())
         .filter(|p| {
             p.extension().and_then(|e| e.to_str()) == Some("prpl")
-                && (!skip_tests
-                    || !p
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|s| s.ends_with("_test.prpl")))
+                && !p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|s| s.ends_with("_test.prpl"))
         })
         .collect();
     files.sort();
@@ -475,17 +322,17 @@ fn load_pkg_fetch_config(dir: &Path) -> PkgFetchConfig {
 }
 
 fn resolve_cache_dir(base_dir: &Path) -> PathBuf {
-    std::env::var("PRPL_CACHE_DIR")
+    std::env::var(prpl_constants::CACHE_DIR_ENV)
         .ok()
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
         .map_or_else(|| base_dir.join(".prpl-cache"), PathBuf::from)
 }
 
-fn is_offline_env() -> bool {
-    std::env::var("PRPL_OFFLINE")
-        .ok()
-        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+fn offline_mode(cache: Option<&Path>, flag: Option<&str>) -> bool {
+    cache.is_some()
+        || flag
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
 fn parse_pkg_deps(dir: &Path) -> BTreeMap<String, DepTarget> {
@@ -572,7 +419,7 @@ fn parse_loose_semver(s: &str) -> Option<Version> {
     }
 }
 
-impl BundleCtx {
+impl BundleCtx<'_> {
     fn resolve_import_dir(
         &mut self,
         use_path: &str,
@@ -685,10 +532,11 @@ impl BundleCtx {
     }
 
     fn resolve_legacy_registry_dir(&self, dep: &DepTarget) -> Option<PathBuf> {
-        let reg_root = self
-            .registry_dir
-            .clone()
-            .or_else(|| std::env::var("PRPL_REGISTRY").ok().map(PathBuf::from));
+        let reg_root = self.registry_dir.clone().or_else(|| {
+            std::env::var(prpl_constants::env::REGISTRY)
+                .ok()
+                .map(PathBuf::from)
+        });
         if let Some(vreq) = &dep.version_req
             && let Some(min_ver) = parse_loose_semver(vreq)
             && let Some(reg_root) = reg_root
@@ -759,4 +607,42 @@ fn find_workspace_member(start_dir: &Path, target_name: &str) -> Option<PathBuf>
         cur = dir.parent().map(Path::to_path_buf);
     }
     None
+}
+
+/// Resolve local source imports for tools that must never fetch remote code.
+pub fn local_import(dir: &Path, path: &str) -> Option<PathBuf> {
+    let (alias, rest) = path.split_once('/').unwrap_or((path, ""));
+    let deps = parse_pkg_deps(dir);
+    let base = if !rest.is_empty() && read_pkg_name(dir).as_deref() == Some(alias) {
+        dir.to_owned()
+    } else if let Some(dep) = deps.get(alias) {
+        dep.path.clone().or_else(|| {
+            dep.workspace
+                .then(|| find_workspace_member(dir, &dep.pkg_name))
+                .flatten()
+        })?
+    } else {
+        dir.join(alias)
+    };
+    base.join(rest)
+        .canonicalize()
+        .ok()
+        .filter(|path| path.is_dir())
+}
+
+/// Resolve literal environment reads with defaults without consulting the host.
+/// Other reads still require an explicit grant before code generation.
+pub fn use_environment_defaults(program: &mut Program) {
+    rewrite::environment_defaults(&mut program.items);
+}
+
+#[test]
+fn cache_and_environment_independently_forbid_network_access() {
+    for flag in [None, Some("false"), Some("0"), Some("no")] {
+        assert!(!offline_mode(None, flag));
+        assert!(offline_mode(Some(Path::new("vendor")), flag));
+    }
+    for flag in ["1", " TRUE ", "YeS"] {
+        assert!(offline_mode(None, Some(flag)));
+    }
 }

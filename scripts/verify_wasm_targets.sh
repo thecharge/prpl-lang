@@ -12,26 +12,27 @@ if [[ ! -x "$PRPL_BIN" ]]; then
   cargo build -q -p prpl-cli
 fi
 
-TMP_DIR="$(mktemp -d /tmp/prpl_wasm_gate.XXXXXX)"
+TMP_DIR="$(mktemp -d)"
 chmod 0755 "$TMP_DIR"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 CASES=(
   "tests/wasm/bas_arith.prpl"
   "tests/wasm/bas_strings.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/ctl_defer.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/con_cap_cancel.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/con_sum_determinism.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/mem_limit.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/mem_limit_nested.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/mem_result_moves.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/mem_yield_moves.prpl"
-  "prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/queue_ring.prpl"
+  "tests/language/conformance/cases/ctl_defer.prpl"
+  "tests/language/conformance/cases/con_cap_cancel.prpl"
+  "tests/language/conformance/cases/con_sum_determinism.prpl"
+  "tests/language/conformance/cases/mem_limit.prpl"
+  "tests/language/conformance/cases/mem_limit_nested.prpl"
+  "tests/language/conformance/cases/mem_result_moves.prpl"
+  "tests/language/conformance/cases/mem_yield_moves.prpl"
+  "tests/language/conformance/cases/queue_ring.prpl"
   "tests/wasm/board_cap.prpl"
   "tests/wasm/fn_closures.prpl"
 )
 
 python3 - "$ROOT_DIR" "$PRPL_BIN" "$TMP_DIR" "${CASES[@]}" <<'PY'
+import os
 import json, subprocess, sys
 from pathlib import Path
 
@@ -46,6 +47,7 @@ for case in cases:
     if not (root / case).is_file():
         raise SystemExit(f"Missing WASM fixture: {case}")
 
+toolchain_image = subprocess.check_output([root / "docker/toolchain-image"], text=True).strip()
 manifest = []
 wasi_passed = 0
 
@@ -72,7 +74,7 @@ for idx, rel in enumerate(cases):
         check=True, capture_output=True, text=True
     )
     wt = subprocess.run(
-        ["docker", "run", "--rm", "-v", f"{tmp}:{tmp}:ro", "prpl-ci-toolchain:local", "wasmtime", str(wasi_out)],
+        ["docker", "run", "--rm", "--label", "io.prpl.release=" + os.environ.get("PRPL_RELEASE_ID", "standalone"), "-v", f"{tmp}:{tmp}:ro", toolchain_image, "wasmtime", str(wasi_out)],
         capture_output=True, text=True, check=False
     )
     assert (wt.returncode == 0) == (vm.returncode == 0), (

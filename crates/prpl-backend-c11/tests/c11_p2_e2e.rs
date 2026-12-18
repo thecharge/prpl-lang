@@ -52,6 +52,23 @@ fn compile_and_run_parity(src: &str, sanitize: bool) {
 }
 
 #[test]
+fn capped_loops_reach_the_last_signed_integer_without_wraparound() {
+    compile_and_run_parity(
+        r"
+fn identity(value: int): int { return value }
+let ordered = for i in 9223372036854775805..9223372036854775807 cap 4 {
+    let n = identity(i)
+    yield n
+}
+let concurrent = for i in 9223372036854775805..9223372036854775807 cap 4 { yield identity(i) }
+print(ordered)
+print(concurrent)
+",
+        true,
+    );
+}
+
+#[test]
 fn sync_c11_matches_prpl_vm_and_is_asan_ubsan_clean() {
     let src = r#"
 fn compute(n: int): int {
@@ -241,8 +258,8 @@ fn deterministic_reproducible_sha256_and_cross_compilation() {
         CrossTarget::WindowsX86_64,
     ] {
         let (_, args) = build_compiler_args(
-            Path::new("/tmp/a.c"),
-            Path::new("/tmp/a"),
+            Path::new("a.c"),
+            Path::new("a"),
             &BuildOptions {
                 target,
                 ..BuildOptions::default()
@@ -255,8 +272,8 @@ fn deterministic_reproducible_sha256_and_cross_compilation() {
 
 #[test]
 fn c11_csv_loader_and_all_operators_and_control_flow_parity() {
-    let examples_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/examples");
+    let examples_dir =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/language/examples");
     let adults_src = fs::read_to_string(examples_dir.join("01_adults.prpl")).unwrap();
     let parsed = parse(&adults_src, "01_adults.prpl");
     let checked = check_program(&parsed.program, "01_adults.prpl");
@@ -322,17 +339,13 @@ fn c11_adapter_and_cross_compiler_args_assertions() {
         cfg!(target_os = "linux")
     );
 
-    let (_, musl_args) = build_compiler_args(
-        Path::new("/tmp/a.c"),
-        Path::new("/tmp/a"),
-        &BuildOptions::default(),
-    )
-    .unwrap();
+    let (_, musl_args) =
+        build_compiler_args(Path::new("a.c"), Path::new("a"), &BuildOptions::default()).unwrap();
     assert!(musl_args.iter().any(|a| a == "-Wl,--build-id=none"));
 
     let (_, san_args) = build_compiler_args(
-        Path::new("/tmp/a.c"),
-        Path::new("/tmp/a"),
+        Path::new("a.c"),
+        Path::new("a"),
         &BuildOptions {
             sanitize: true,
             ..BuildOptions::default()
@@ -343,8 +356,8 @@ fn c11_adapter_and_cross_compiler_args_assertions() {
     assert!(san_args.iter().any(|a| a.contains("fsanitize=address")));
 
     let (_, mac_args) = build_compiler_args(
-        Path::new("/tmp/a.c"),
-        Path::new("/tmp/a"),
+        Path::new("a.c"),
+        Path::new("a"),
         &BuildOptions {
             target: CrossTarget::MacosAarch64,
             ..BuildOptions::default()
@@ -379,8 +392,8 @@ fn c11_schemata_and_statemachine_assertions() {
 
 #[test]
 fn task_6_6_sync_conformance_suite_matches_vm_byte_for_byte_under_asan_ubsan() {
-    let cases_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases");
+    let cases_dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/language/conformance/cases");
     let sync_cases = [
         "ctl_assert",
         "ctl_exit",
@@ -492,7 +505,14 @@ fn assert_case_sanitized_parity(
     let bin = out_dir.join(format!("{name}_{tag}"));
     compile_c11_with_options(c_src, &bin, opts)
         .unwrap_or_else(|e| panic!("{name} {tag} compile: {e}"));
-    let out = run_cmd_retry(Command::new(&bin).current_dir(cases_dir));
+    let mut command = if opts.tsan && cfg!(target_os = "linux") {
+        let mut command = Command::new("setarch");
+        command.args([std::env::consts::ARCH, "-R", "--"]).arg(&bin);
+        command
+    } else {
+        Command::new(&bin)
+    };
+    let out = run_cmd_retry(command.current_dir(cases_dir));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         !stderr.contains("WARNING: ThreadSanitizer"),
@@ -513,8 +533,8 @@ fn assert_case_sanitized_parity(
 #[test]
 fn task_6_7_may_wait_defer_cap_generator_mem_limit_parity_under_asan_ubsan_tsan() {
     let (_, tsan_args) = build_compiler_args(
-        Path::new("/tmp/a.c"),
-        Path::new("/tmp/a"),
+        Path::new("a.c"),
+        Path::new("a"),
         &BuildOptions {
             tsan: true,
             ..BuildOptions::default()
@@ -524,8 +544,8 @@ fn task_6_7_may_wait_defer_cap_generator_mem_limit_parity_under_asan_ubsan_tsan(
     assert!(tsan_args.iter().any(|a| a == "-fsanitize=thread"));
     assert!(tsan_args.iter().any(|a| a == "-pthread"));
 
-    let cases_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases");
+    let cases_dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/language/conformance/cases");
     let may_wait_cases = [
         "ctl_defer",
         "con_cap_order",
@@ -729,4 +749,117 @@ if miss is ValidationError { print("{miss.path}: {miss.message}") }
         String::from_utf8_lossy(&native.stdout),
         "untitled=42\n42\n[0].rows[0].count\n[0]: no matching union member\n"
     );
+}
+
+#[test]
+fn value_loop_skips_one_item_and_stops_before_the_end() {
+    compile_and_run_parity(
+        r"
+let values = [11, 22, 33, 44]
+let mut n = 0
+for {
+    n += 1
+    if n == 2 { skip }
+    if n > 3 { stop }
+    print(values[n - 1])
+}
+print(n)
+",
+        true,
+    );
+}
+
+#[test]
+fn pooled_list_maps_preserve_order_and_field_captures() {
+    let source = r"
+type Inputs = { rows: int[], scale: int }
+fn scale(x: int, n: int): int { return x * n }
+let data: Inputs = { rows: [3, 5, 2, 1, 8, 7], scale: 4 }
+for iteration in 0..24 {
+    let mapped = for row in data.rows cap 4 { yield scale(row, data.scale) }
+    let incremented = for row in mapped cap 3 { yield row + iteration }
+    print(incremented)
+}
+";
+    let p = parse(source, "pool.prpl");
+    let checked = check_program(&p.program, "pool.prpl");
+    let c = emit_c11(&lower_program(&p.program, &checked), None).unwrap();
+    // Distinguish the two generated maps from the runtime's generic lane dispatcher.
+    assert_eq!(c.matches("prpl_cap_submit(&_capw").count(), 2);
+    assert_eq!(c.matches("prpl_cap_submit(&job, prpl_lane_run,").count(), 1);
+    assert_eq!(c.matches("static void prpl_cap_submit(").count(), 1);
+    assert_eq!(c.matches("prpl_cap_start(").count(), 2);
+    compile_and_run_parity(source, true);
+}
+
+#[test]
+fn unavailable_transports_never_fabricate_success_and_mocks_recover() {
+    compile_and_run_parity(
+        r#"
+use "std/http"
+use "std/testing"
+use "std/db"
+let url = "ftp://service.invalid"
+let missing = http.get(url)
+assert(missing is UnimplementedError)
+let rows = db.query("SELECT 1")
+assert(rows is UnimplementedError)
+let bound = db.query_with("SELECT ?", [42])
+assert(bound is UnimplementedError)
+testing.mock_down(url)
+let down = http.get(url)
+assert(down is HttpError)
+testing.mock(url, "created", 201)
+let page = http.get(url) or exit "mock failed"
+assert(page.status == 201)
+assert(page.body == "created")
+print(page.status, page.body)
+"#,
+        true,
+    );
+}
+
+#[test]
+fn retry_observes_early_errors_and_preserves_the_final_attempt() {
+    let source = include_str!("../../../tests/language/native_readers/retry_test.prpl");
+    let parsed = parse(source, "retry.prpl");
+    let run = run_program(&parsed.program, &VmConfig::default());
+    assert_eq!(run.exit_code, 0);
+    assert_eq!(run.stdout, "retry passed\n");
+    compile_and_run_parity(source, true);
+}
+
+#[test]
+fn signed_products_and_marked_skips_match_the_vm() {
+    compile_and_run_parity(
+        r#"
+use "std/mem"
+use "std/board"
+let rows: Board<int[]> = board.open({ storage: "exclusive" })
+let bytes = for i in 0..1537 { yield i % 256 - 128 }
+board.put(rows, 0, bytes)
+let packed = board.get(rows, 0) or []
+print(dot_i8(packed, packed))
+print(norm2_i8(packed))
+let mut seen = for i in 0..10 { yield false }
+for i in [3, 5, 3, -1, 9, 0] {
+    if seen[i] { skip }
+    seen[i] = true
+    print(i)
+}
+"#,
+        true,
+    );
+}
+
+#[test]
+fn signed_products_reject_length_and_range_errors_on_both_engines() {
+    for expr in ["dot_i8([1], [])", "norm2_i8([-129])", "dot_i8([1], [128])"] {
+        let source = format!("print({expr})");
+        let parsed = parse(&source, "bytes.prpl");
+        let vm = run_program(&parsed.program, &VmConfig::default());
+        assert_ne!(vm.exit_code, 0);
+        assert_eq!(vm.fault.unwrap().code, "F005");
+        compile_and_run_parity(&source, true);
+    }
 }

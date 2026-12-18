@@ -91,27 +91,27 @@ fn declare_ssbo_pair(b: &mut Builder, elem_ty: u32, stride: u32) -> (u32, u32, u
 fn emit_bounds_preamble(b: &mut Builder, c: &CommonIds, c0_u32: u32) -> Result<(u32, u32), String> {
     let gid_x_ptr = b
         .access_chain(c.ptr_in_u32, None, c.gid_var, [c0_u32])
-        .map_err(|e| format!("rspirv gid access: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_gid_access), e))?;
     let gid_x = b
         .load(c.u32_ty, None, gid_x_ptr, None, [])
-        .map_err(|e| format!("rspirv gid load: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_gid_load), e))?;
     let n_ptr = b
         .access_chain(c.ptr_pc_count, None, c.pc_var, [c0_u32])
-        .map_err(|e| format!("rspirv push-constant n access: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_length_access), e))?;
     let n_val = b
         .load(c.u32_ty, None, n_ptr, None, [])
-        .map_err(|e| format!("rspirv push-constant n load: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_length_load), e))?;
     let in_bounds = b
         .u_less_than(c.bool_ty, None, gid_x, n_val)
-        .map_err(|e| format!("rspirv bounds cmp: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_bounds_compare), e))?;
     let body_lbl = b.id();
     let merge_lbl = b.id();
     b.selection_merge(merge_lbl, SelectionControl::NONE)
-        .map_err(|e| format!("rspirv selection_merge: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_selection_merge), e))?;
     b.branch_conditional(in_bounds, body_lbl, merge_lbl, [])
-        .map_err(|e| format!("rspirv branch_conditional: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_branch_conditional), e))?;
     b.begin_block(Some(body_lbl))
-        .map_err(|e| format!("rspirv begin body block: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_body_block), e))?;
     Ok((gid_x, merge_lbl))
 }
 
@@ -123,12 +123,13 @@ fn finish_bounds_and_fn(
     kernel: &GpuKernelSpec,
 ) -> Result<Vec<u32>, String> {
     b.branch(merge_lbl)
-        .map_err(|e| format!("rspirv branch merge: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_branch_merge), e))?;
     b.begin_block(Some(merge_lbl))
-        .map_err(|e| format!("rspirv begin merge block: {e}"))?;
-    b.ret().map_err(|e| format!("rspirv ret: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_merge_block), e))?;
+    b.ret()
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_return), e))?;
     b.end_function()
-        .map_err(|e| format!("rspirv end_function: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_end_function), e))?;
 
     b.entry_point(ExecutionModel::GLCompute, func, &kernel.name, [gid_var]);
     b.execution_mode(func, ExecutionMode::LocalSize, [kernel.local_size_x, 1, 1]);
@@ -141,9 +142,7 @@ fn finish_bounds_and_fn(
 /// Emit an executable binary SPIR-V 1.3 compute shader via `rspirv` with `PushConstant`
 /// bounds checks (`gid.x < n`) and valid `OpEntryPoint` interface variables.
 pub fn emit_spirv_words(kernel: &GpuKernelSpec) -> Result<Vec<u32>, String> {
-    if kernel.name.is_empty() || kernel.local_size_x == 0 {
-        return Err("invalid GPU kernel specification".to_owned());
-    }
+    kernel.validate()?;
     let mut b = Builder::new();
     b.set_version(1, 3);
     b.capability(Capability::Shader);
@@ -180,28 +179,28 @@ fn emit_affine_i64_spirv(
 
     let func = b
         .begin_function(c.void, None, FunctionControl::NONE, c.fn_ty)
-        .map_err(|e| format!("rspirv begin_function: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_function), e))?;
     b.begin_block(None)
-        .map_err(|e| format!("rspirv begin_block: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_block), e))?;
 
     let (gid_x, merge_lbl) = emit_bounds_preamble(&mut b, c, c0_u32)?;
     let in_ptr = b
         .access_chain(ptr_elem, None, in_buf, [c0_u32, gid_x])
-        .map_err(|e| format!("rspirv in access: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_input_access), e))?;
     let val = b
         .load(i64_ty, None, in_ptr, None, [])
-        .map_err(|e| format!("rspirv in load: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_input_load), e))?;
     let scaled = b
         .i_mul(i64_ty, None, val, c_scale)
-        .map_err(|e| format!("rspirv imul: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_imul), e))?;
     let res = b
         .i_add(i64_ty, None, scaled, c_bias)
-        .map_err(|e| format!("rspirv iadd: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_iadd), e))?;
     let out_ptr = b
         .access_chain(ptr_elem, None, out_buf, [c0_u32, gid_x])
-        .map_err(|e| format!("rspirv out access: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_output_access), e))?;
     b.store(out_ptr, res, None, [])
-        .map_err(|e| format!("rspirv store: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_store), e))?;
 
     finish_bounds_and_fn(b, merge_lbl, func, c.gid_var, kernel)
 }
@@ -217,37 +216,37 @@ fn emit_saxpy_f32_spirv(
 
     let func = b
         .begin_function(c.void, None, FunctionControl::NONE, c.fn_ty)
-        .map_err(|e| format!("rspirv begin_function: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_function), e))?;
     b.begin_block(None)
-        .map_err(|e| format!("rspirv begin_block: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_block), e))?;
 
     let (gid_x, merge_lbl) = emit_bounds_preamble(&mut b, c, c0_u32)?;
     let a_ptr = b
         .access_chain(c.ptr_pc_scalar, None, c.pc_var, [c1_u32])
-        .map_err(|e| format!("rspirv pc a access: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_factor_access), e))?;
     let a_val = b
         .load(c.f32_ty, None, a_ptr, None, [])
-        .map_err(|e| format!("rspirv pc a load: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_factor_load), e))?;
     let x_ptr = b
         .access_chain(ptr_elem, None, x_buf, [c0_u32, gid_x])
-        .map_err(|e| format!("rspirv x access: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_x_access), e))?;
     let x_val = b
         .load(c.f32_ty, None, x_ptr, None, [])
-        .map_err(|e| format!("rspirv x load: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_x_load), e))?;
     let y_ptr = b
         .access_chain(ptr_elem, None, y_buf, [c0_u32, gid_x])
-        .map_err(|e| format!("rspirv y access: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_access), e))?;
     let y_val = b
         .load(c.f32_ty, None, y_ptr, None, [])
-        .map_err(|e| format!("rspirv y load: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_load), e))?;
     let prod = b
         .f_mul(c.f32_ty, None, a_val, x_val)
-        .map_err(|e| format!("rspirv fmul: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_fmul), e))?;
     let res = b
         .f_add(c.f32_ty, None, prod, y_val)
-        .map_err(|e| format!("rspirv fadd: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_fadd), e))?;
     b.store(y_ptr, res, None, [])
-        .map_err(|e| format!("rspirv y store: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_store), e))?;
 
     finish_bounds_and_fn(b, merge_lbl, func, c.gid_var, kernel)
 }
@@ -263,31 +262,31 @@ fn emit_bin_f32_spirv(
 
     let func = b
         .begin_function(c.void, None, FunctionControl::NONE, c.fn_ty)
-        .map_err(|e| format!("rspirv begin_function: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_function), e))?;
     b.begin_block(None)
-        .map_err(|e| format!("rspirv begin_block: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_begin_block), e))?;
 
     let (gid_x, merge_lbl) = emit_bounds_preamble(&mut b, c, c0_u32)?;
     let x_ptr = b
         .access_chain(ptr_elem, None, x_buf, [c0_u32, gid_x])
-        .map_err(|e| format!("rspirv x access: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_x_access), e))?;
     let x_val = b
         .load(c.f32_ty, None, x_ptr, None, [])
-        .map_err(|e| format!("rspirv x load: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_x_load), e))?;
     let y_ptr = b
         .access_chain(ptr_elem, None, y_buf, [c0_u32, gid_x])
-        .map_err(|e| format!("rspirv y access: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_access), e))?;
     let y_val = b
         .load(c.f32_ty, None, y_ptr, None, [])
-        .map_err(|e| format!("rspirv y load: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_load), e))?;
     let res = match op {
         GpuBinOp::Add => b.f_add(c.f32_ty, None, y_val, x_val),
         GpuBinOp::Sub => b.f_sub(c.f32_ty, None, y_val, x_val),
         GpuBinOp::Mul => b.f_mul(c.f32_ty, None, y_val, x_val),
     }
-    .map_err(|e| format!("rspirv fbinop: {e}"))?;
+    .map_err(|e| format!(prpl_diag::error_text!(spirv_fbinop), e))?;
     b.store(y_ptr, res, None, [])
-        .map_err(|e| format!("rspirv y store: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(spirv_y_store), e))?;
 
     finish_bounds_and_fn(b, merge_lbl, func, c.gid_var, kernel)
 }
@@ -306,63 +305,89 @@ pub fn emit_spirv_bytes(kernel: &GpuKernelSpec) -> Result<Vec<u8>, String> {
 /// instruction framing, required section opcodes, and entry-point ID bounds.
 pub fn validate_spirv_words(words: &[u32]) -> Result<(), String> {
     if words.len() < 5 || words[0] != SPIRV_MAGIC {
-        return Err("invalid SPIR-V magic header".to_owned());
+        return Err(prpl_diag::error_text!(invalid_spirv_header).to_owned());
     }
     let major = (words[1] >> 16) & 0xff;
     let minor = (words[1] >> 8) & 0xff;
     if major != 1 || minor > 6 {
-        return Err(format!("unsupported SPIR-V version {major}.{minor}"));
+        return Err(format!(prpl_diag::error_text!(spirv_version), major, minor));
     }
     let bound = words[3];
     if bound == 0 {
-        return Err("SPIR-V ID bound must be non-zero".to_owned());
+        return Err(prpl_diag::error_text!(spirv_id_bound).to_owned());
     }
     if words[4] != 0 {
-        return Err("SPIR-V reserved schema word must be 0".to_owned());
+        return Err(prpl_diag::error_text!(spirv_schema).to_owned());
     }
-    let (mut has_cap, mut has_mem, mut has_ep, mut has_exec_mode, mut has_fn, mut has_fn_end) =
-        (false, false, false, false, false, false);
+    validate_compute_instructions(&words[5..], bound)
+}
+
+fn validate_compute_instructions(mut stream: &[u32], bound: u32) -> Result<(), String> {
+    use rspirv::spirv::Op;
+    let mut sections = std::collections::BTreeSet::new();
     let mut pos = 5;
-    while pos < words.len() {
-        let word = words[pos];
-        let word_count = (word >> 16) as usize;
-        let opcode = word & 0xffff;
-        if word_count == 0 || pos + word_count > words.len() {
-            return Err(format!("malformed SPIR-V instruction at word {pos}"));
-        }
+    while let Some(&first) = stream.first() {
+        let count = (first >> 16) as usize;
+        let instruction = stream
+            .get(..count)
+            .filter(|words| !words.is_empty())
+            .ok_or_else(|| format!(prpl_diag::error_text!(spirv_instruction), pos))?;
+        let opcode = Op::from_u32(first & 0xffff);
         match opcode {
-            17 => has_cap = true, // OpCapability
-            14 => has_mem = true, // OpMemoryModel
-            15 => {
-                // OpEntryPoint: word 2 is entry-point function ID
-                if word_count < 4 || words[pos + 2] == 0 || words[pos + 2] >= bound {
-                    return Err("invalid OpEntryPoint function ID".to_owned());
-                }
-                has_ep = true;
-            }
-            16 => {
-                // OpExecutionMode: word 1 is entry-point function ID
-                if word_count < 3 || words[pos + 1] == 0 || words[pos + 1] >= bound {
-                    return Err("invalid OpExecutionMode entry-point ID".to_owned());
-                }
-                has_exec_mode = true;
-            }
-            54 => {
-                // OpFunction: word 2 is result ID
-                if word_count < 5 || words[pos + 2] == 0 || words[pos + 2] >= bound {
-                    return Err("invalid OpFunction result ID".to_owned());
-                }
-                has_fn = true;
-            }
-            56 => has_fn_end = true, // OpFunctionEnd
+            Some(Op::EntryPoint) => check_function_id(
+                instruction,
+                4,
+                2,
+                bound,
+                prpl_diag::error_text!(spirv_entry_function),
+            )?,
+            Some(Op::ExecutionMode) => check_function_id(
+                instruction,
+                3,
+                1,
+                bound,
+                prpl_diag::error_text!(spirv_execution_entry),
+            )?,
+            Some(Op::Function) => check_function_id(
+                instruction,
+                5,
+                2,
+                bound,
+                prpl_diag::error_text!(spirv_function_result),
+            )?,
             _ => {}
         }
-        pos += word_count;
+        if let Some(op) = opcode {
+            sections.insert(op);
+        }
+        stream = &stream[count..];
+        pos += count;
     }
-    if !(has_cap && has_mem && has_ep && has_exec_mode && has_fn && has_fn_end) {
-        return Err(
-            "SPIR-V module missing required capability/model/entry/function ops".to_owned(),
-        );
+    let required = [
+        Op::Capability,
+        Op::MemoryModel,
+        Op::EntryPoint,
+        Op::ExecutionMode,
+        Op::Function,
+        Op::FunctionEnd,
+    ];
+    if required.iter().all(|op| sections.contains(op)) {
+        Ok(())
+    } else {
+        Err(prpl_diag::error_text!(incomplete_spirv_module).to_owned())
     }
-    Ok(())
+}
+
+fn check_function_id(
+    words: &[u32],
+    minimum: usize,
+    index: usize,
+    bound: u32,
+    message: &str,
+) -> Result<(), String> {
+    if words.len() >= minimum && (1..bound).contains(&words[index]) {
+        Ok(())
+    } else {
+        Err(message.to_owned())
+    }
 }

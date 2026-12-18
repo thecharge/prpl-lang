@@ -4,12 +4,14 @@
 //! binaries with checked `F002` overflow traps, short-circuiting `and`/`or`, scoped locals,
 //! loop/call fuel metering (`F006`), deduplicated string pools, and single-pass WAT emission.
 
+mod control;
 pub mod encoder;
+use control::{emit_for_range, emit_loop, emit_print, emit_remainder};
 
 use encoder::{FuncBody, ValType, push_name, push_section, push_sleb128_i64, push_uleb128};
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
 use prpl_check::Ty;
-use prpl_pir::{PirExpr, PirFn, PirModule, PirPrintPart, PirStmt, pir_verify};
+use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt, pir_verify};
 use prpl_syntax::ast::{AssignOp, BinOp, UnaryOp};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -59,7 +61,7 @@ pub fn emit_wasm_and_wat(module: &PirModule) -> Result<(Vec<u8>, String), String
         compiled_bodies.push(bytes);
         fn_wats.push((f.name.clone(), wat_lines));
     }
-    let (main_bytes, main_wat) = compile_main(&module.main_stmts, &fn_indices, &mut data_pool)?;
+    let (main_bytes, main_wat) = compile_main(module, &fn_indices, &mut data_pool)?;
     compiled_bodies.push(main_bytes);
     fn_wats.push(("main".to_owned(), main_wat));
 
@@ -118,8 +120,8 @@ fn render_wat(
         let _ = writeln!(
             out,
             "  (func ${} (export \"{}\") {}{ret}",
-            f.name,
-            f.name,
+            function_export(&f.name),
+            function_export(&f.name),
             params.join(" ")
         );
         if let Some((_, lines)) = fn_wats.get(idx) {
@@ -254,7 +256,7 @@ fn compile_fn(
 ) -> Result<(Vec<u8>, Vec<String>), String> {
     if f.is_generator || f.is_isolated || f.has_rest_param || f.mut_params.iter().any(|m| *m) {
         return Err(format!(
-            "wasm-lite: function '{}' uses unsupported feature (generator/isolate/rest/mut)",
+            prpl_diag::error_text!(unsupported_wasm_function),
             f.name
         ));
     }
@@ -270,14 +272,27 @@ fn compile_fn(
 }
 
 fn compile_main(
-    stmts: &[PirStmt],
+    module: &PirModule,
     fn_indices: &BTreeMap<String, u32>,
     pool: &mut StringPool,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
     let mut ctx = CompileCtx::new(&[], true, fn_indices, pool);
     emit_consume_fuel(&mut ctx);
-    emit_stmts(&mut ctx, stmts)?;
-    ctx.body.i64_const(0);
+    emit_stmts(&mut ctx, &module.main_stmts)?;
+    if let Some(entry) = module.functions.iter().find(|f| f.name == "main") {
+        if !entry.params.is_empty() {
+            return Err(prpl_diag::error_text!(wasm_main_arguments).to_owned());
+        }
+        ctx.body.call(fn_indices["main"]);
+        if entry.ret != Ty::Void && entry.ret != Ty::Int {
+            ctx.body.drop_val();
+        }
+        if entry.ret != Ty::Int {
+            ctx.body.i64_const(0);
+        }
+    } else {
+        ctx.body.i64_const(0);
+    }
     let bytes = ctx.body.finish(ctx.extra_locals());
     Ok((bytes, ctx.body.wat))
 }
@@ -296,66 +311,76 @@ fn emit_stmt(ctx: &mut CompileCtx<'_>, stmt: &PirStmt) -> Result<(), String> {
             let idx = ctx.declare_local(name);
             ctx.body.local_set(idx);
         }
-        PirStmt::Assign { name, op, value } => emit_assign(ctx, name, *op, value)?,
+        PirStmt::Assign { name, op, value } => return emit_assign(ctx, name, *op, value),
         PirStmt::If {
             cond,
             then_body,
             else_body,
-        } => emit_if(ctx, cond, then_body, else_body)?,
+        } => return emit_if(ctx, cond, then_body, else_body),
         PirStmt::ForRange {
             var,
             start,
             end,
             body,
-        } => emit_for_range(ctx, var, start, end, body)?,
-        PirStmt::While { cond, body } => emit_while(ctx, cond, body)?,
-        PirStmt::Forever { body } => emit_forever(ctx, body)?,
-        PirStmt::Skip => {
-            let Some(&loop_blk) = ctx.loop_depths.last() else {
-                return Err("wasm-lite: skip outside loop".to_owned());
-            };
-            ctx.body.br(ctx.block_depth - loop_blk);
-        }
-        PirStmt::Stop => {
-            let Some(&loop_blk) = ctx.loop_depths.last() else {
-                return Err("wasm-lite: stop outside loop".to_owned());
-            };
-            ctx.body.br(ctx.block_depth - loop_blk + 1);
-        }
-        PirStmt::Return(opt) => {
-            if let Some(expr) = opt {
-                emit_expr_i64(ctx, expr)?;
-            } else if ctx.returns_i64 {
-                ctx.body.i64_const(0);
-            }
-            ctx.body.ret();
-        }
-        PirStmt::Print(parts) => emit_print(ctx, parts)?,
-        PirStmt::Assert { cond, .. } => {
-            emit_expr_i32_bool(ctx, cond)?;
-            ctx.body.op(0x45); // i32.eqz
-            ctx.body.if_void();
-            ctx.body.unreachable();
-            ctx.body.end();
-        }
-        PirStmt::Expr(expr) => {
-            emit_expr_i64(ctx, expr)?;
-            ctx.body.drop_val();
-        }
+        } => return emit_for_range(ctx, var, start, end, body),
+        PirStmt::While { cond, body } => return emit_loop(ctx, Some(cond), body),
+        PirStmt::Forever { body } => return emit_loop(ctx, None, body),
+        PirStmt::Skip | PirStmt::Stop => return emit_loop_jump(ctx, matches!(stmt, PirStmt::Stop)),
+        PirStmt::Return(opt) => return emit_return(ctx, opt.as_ref()),
+        PirStmt::Print(parts) => return emit_print(ctx, parts),
+        PirStmt::Assert { cond, .. } => return emit_assert(ctx, cond),
+        PirStmt::Expr(expr) => return emit_expr_i64(ctx, expr).map(|()| ctx.body.drop_val()),
         PirStmt::MemLimit { body, .. } => {
-            ctx.push_scope();
-            emit_stmts(ctx, body)?;
-            ctx.pop_scope();
+            return emit_scope(ctx, body);
         }
         PirStmt::Exit(_) => ctx.body.unreachable(),
         other => {
             return Err(format!(
-                "wasm-lite: unsupported statement {:?}",
+                prpl_diag::error_text!(unsupported_wasm_statement),
                 std::mem::discriminant(other)
             ));
         }
     }
     Ok(())
+}
+
+fn emit_assert(ctx: &mut CompileCtx<'_>, cond: &PirExpr) -> Result<(), String> {
+    emit_expr_i32_bool(ctx, cond)?;
+    ctx.body.op(0x45); // i32.eqz
+    ctx.body.if_void();
+    ctx.body.unreachable();
+    ctx.body.end();
+    Ok(())
+}
+
+fn emit_loop_jump(ctx: &mut CompileCtx<'_>, stop: bool) -> Result<(), String> {
+    let Some(&block) = ctx.loop_depths.last() else {
+        let message = if stop {
+            prpl_diag::error_text!(wasm_stop)
+        } else {
+            prpl_diag::error_text!(wasm_skip)
+        };
+        return Err(message.to_owned());
+    };
+    ctx.body.br(ctx.block_depth - block + u32::from(stop));
+    Ok(())
+}
+
+fn emit_return(ctx: &mut CompileCtx<'_>, value: Option<&PirExpr>) -> Result<(), String> {
+    if let Some(expr) = value {
+        emit_expr_i64(ctx, expr)?;
+    } else if ctx.returns_i64 {
+        ctx.body.i64_const(0);
+    }
+    ctx.body.ret();
+    Ok(())
+}
+
+fn emit_scope(ctx: &mut CompileCtx<'_>, body: &[PirStmt]) -> Result<(), String> {
+    ctx.push_scope();
+    let result = emit_stmts(ctx, body);
+    ctx.pop_scope();
+    result
 }
 
 fn emit_if(
@@ -367,14 +392,10 @@ fn emit_if(
     emit_expr_i32_bool(ctx, cond)?;
     ctx.body.if_void();
     ctx.block_depth += 1;
-    ctx.push_scope();
-    emit_stmts(ctx, then_body)?;
-    ctx.pop_scope();
+    emit_scope(ctx, then_body)?;
     if !else_body.is_empty() {
         ctx.body.else_op();
-        ctx.push_scope();
-        emit_stmts(ctx, else_body)?;
-        ctx.pop_scope();
+        emit_scope(ctx, else_body)?;
     }
     ctx.block_depth -= 1;
     ctx.body.end();
@@ -389,7 +410,7 @@ fn emit_assign(
 ) -> Result<(), String> {
     let idx = ctx
         .resolve_local(name)
-        .ok_or_else(|| format!("wasm-lite: undefined variable '{name}'"))?;
+        .ok_or_else(|| format!(prpl_diag::error_text!(undefined_wasm_variable), name))?;
     match op {
         AssignOp::Set => emit_expr_i64(ctx, value)?,
         AssignOp::Add => emit_checked_binop(
@@ -420,110 +441,6 @@ fn emit_assign(
     Ok(())
 }
 
-fn emit_for_range(
-    ctx: &mut CompileCtx<'_>,
-    var: &str,
-    start: &PirExpr,
-    end: &PirExpr,
-    body: &[PirStmt],
-) -> Result<(), String> {
-    ctx.push_scope();
-    let var_idx = ctx.declare_local(var);
-    let end_idx = ctx.alloc_temp();
-    emit_expr_i64(ctx, start)?;
-    ctx.body.local_set(var_idx);
-    emit_expr_i64(ctx, end)?;
-    ctx.body.local_set(end_idx);
-
-    ctx.body.block_void();
-    ctx.body.loop_void();
-    ctx.block_depth += 2;
-    let loop_depth = ctx.block_depth;
-    ctx.loop_depths.push(loop_depth);
-
-    emit_consume_fuel(ctx);
-    ctx.body.local_get(var_idx);
-    ctx.body.local_get(end_idx);
-    ctx.body.op(0x59); // i64.ge_s
-    ctx.body.br_if(1);
-    emit_stmts(ctx, body)?;
-    ctx.body.local_get(var_idx);
-    ctx.body.i64_const(1);
-    ctx.body.op(0x7C); // i64.add
-    ctx.body.local_set(var_idx);
-    ctx.body.br(0);
-
-    let _ = ctx.loop_depths.pop();
-    ctx.block_depth -= 2;
-    ctx.body.end();
-    ctx.body.end();
-    ctx.pop_scope();
-    Ok(())
-}
-
-fn emit_while(ctx: &mut CompileCtx<'_>, cond: &PirExpr, body: &[PirStmt]) -> Result<(), String> {
-    ctx.body.block_void();
-    ctx.body.loop_void();
-    ctx.block_depth += 2;
-    ctx.loop_depths.push(ctx.block_depth);
-
-    emit_consume_fuel(ctx);
-    emit_expr_i32_bool(ctx, cond)?;
-    ctx.body.op(0x45); // i32.eqz
-    ctx.body.br_if(1);
-    ctx.push_scope();
-    emit_stmts(ctx, body)?;
-    ctx.pop_scope();
-    ctx.body.br(0);
-
-    let _ = ctx.loop_depths.pop();
-    ctx.block_depth -= 2;
-    ctx.body.end();
-    ctx.body.end();
-    Ok(())
-}
-
-fn emit_forever(ctx: &mut CompileCtx<'_>, body: &[PirStmt]) -> Result<(), String> {
-    ctx.body.block_void();
-    ctx.body.loop_void();
-    ctx.block_depth += 2;
-    ctx.loop_depths.push(ctx.block_depth);
-
-    emit_consume_fuel(ctx);
-    ctx.push_scope();
-    emit_stmts(ctx, body)?;
-    ctx.pop_scope();
-    ctx.body.br(0);
-
-    let _ = ctx.loop_depths.pop();
-    ctx.block_depth -= 2;
-    ctx.body.end();
-    ctx.body.end();
-    Ok(())
-}
-
-fn emit_print(ctx: &mut CompileCtx<'_>, parts: &[PirPrintPart]) -> Result<(), String> {
-    for part in parts {
-        match part {
-            PirPrintPart::Lit(s) => {
-                let (off, len) = ctx.pool.intern(s);
-                ctx.body.i32_const(off);
-                ctx.body.i32_const(len);
-                ctx.body.call(IMP_PRINT_STR);
-            }
-            PirPrintPart::Expr(expr, ty) => {
-                if !matches!(ty, Ty::Int | Ty::Bool) {
-                    return Err(format!("wasm-lite: cannot print non-integer type {ty:?}"));
-                }
-                emit_expr_i64(ctx, expr)?;
-                ctx.body.call(IMP_PRINT_I64);
-            }
-        }
-    }
-    ctx.body.call(IMP_PRINT_NL);
-    Ok(())
-}
-
 fn emit_expr_i32_bool(ctx: &mut CompileCtx<'_>, expr: &PirExpr) -> Result<(), String> {
     emit_expr_i64(ctx, expr)?;
     ctx.body.i64_const(0);
@@ -538,7 +455,7 @@ fn emit_expr_i64(ctx: &mut CompileCtx<'_>, expr: &PirExpr) -> Result<(), String>
         PirExpr::Var(name, _) => {
             let idx = ctx
                 .resolve_local(name)
-                .ok_or_else(|| format!("wasm-lite: undefined variable '{name}'"))?;
+                .ok_or_else(|| format!(prpl_diag::error_text!(undefined_wasm_variable), name))?;
             ctx.body.local_get(idx);
         }
         PirExpr::Unary { op, expr } => emit_unary(ctx, *op, expr)?,
@@ -549,6 +466,7 @@ fn emit_expr_i64(ctx: &mut CompileCtx<'_>, expr: &PirExpr) -> Result<(), String>
             callee,
             args,
             ret_ty,
+            ..
         } => emit_call(ctx, callee, args, ret_ty)?,
         PirExpr::OrElse {
             left,
@@ -557,7 +475,10 @@ fn emit_expr_i64(ctx: &mut CompileCtx<'_>, expr: &PirExpr) -> Result<(), String>
             ty: Ty::Bool,
         } => emit_binary(ctx, BinOp::Or, left, fallback)?,
         other => {
-            return Err(format!("wasm-lite: unsupported expression {other:?}"));
+            return Err(format!(
+                prpl_diag::error_text!(unsupported_wasm_expr),
+                other
+            ));
         }
     }
     Ok(())
@@ -668,66 +589,60 @@ fn emit_checked_binop(
     Ok(())
 }
 
+fn emit_logical(
+    ctx: &mut CompileCtx<'_>,
+    op: BinOp,
+    left: &PirExpr,
+    right: &PirExpr,
+) -> Result<(), String> {
+    emit_expr_i32_bool(ctx, left)?;
+    ctx.body.if_i64();
+    if op == BinOp::Or {
+        ctx.body.i64_const(1);
+        ctx.body.else_op();
+    }
+    emit_expr_i32_bool(ctx, right)?;
+    ctx.body.op(0xAC); // i64.extend_i32_s
+    if op == BinOp::And {
+        ctx.body.else_op();
+        ctx.body.i64_const(0);
+    }
+    ctx.body.end();
+    Ok(())
+}
+
 fn emit_binary(
     ctx: &mut CompileCtx<'_>,
     op: BinOp,
     left: &PirExpr,
     right: &PirExpr,
 ) -> Result<(), String> {
-    if op == BinOp::And {
-        emit_expr_i32_bool(ctx, left)?;
-        ctx.body.if_i64();
-        emit_expr_i32_bool(ctx, right)?;
-        ctx.body.op(0xAC); // i64.extend_i32_s
-        ctx.body.else_op();
-        ctx.body.i64_const(0);
-        ctx.body.end();
-        return Ok(());
-    }
-    if op == BinOp::Or {
-        emit_expr_i32_bool(ctx, left)?;
-        ctx.body.if_i64();
-        ctx.body.i64_const(1);
-        ctx.body.else_op();
-        emit_expr_i32_bool(ctx, right)?;
-        ctx.body.op(0xAC);
-        ctx.body.end();
-        return Ok(());
+    if matches!(op, BinOp::And | BinOp::Or) {
+        return emit_logical(ctx, op, left, right);
     }
     if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul) {
         return emit_checked_binop(ctx, op, left, right);
     }
     emit_expr_i64(ctx, left)?;
     emit_expr_i64(ctx, right)?;
-    match op {
-        BinOp::Div => ctx.body.op(0x7F),
-        BinOp::Rem => ctx.body.op(0x81),
-        BinOp::Eq => {
-            ctx.body.op(0x51);
-            ctx.body.op(0xAC);
+    let opcode = match op {
+        BinOp::Div => 0x7F,
+        BinOp::Rem => {
+            emit_remainder(ctx);
+            return Ok(());
         }
-        BinOp::Ne => {
-            ctx.body.op(0x52);
-            ctx.body.op(0xAC);
-        }
-        BinOp::Lt => {
-            ctx.body.op(0x53);
-            ctx.body.op(0xAC);
-        }
-        BinOp::Gt => {
-            ctx.body.op(0x55);
-            ctx.body.op(0xAC);
-        }
-        BinOp::Le => {
-            ctx.body.op(0x57);
-            ctx.body.op(0xAC);
-        }
-        BinOp::Ge => {
-            ctx.body.op(0x59);
-            ctx.body.op(0xAC);
-        }
-        BinOp::Pow => return Err("pow not supported in wasm-lite integer mode".to_owned()),
+        BinOp::Eq => 0x51,
+        BinOp::Ne => 0x52,
+        BinOp::Lt => 0x53,
+        BinOp::Gt => 0x55,
+        BinOp::Le => 0x57,
+        BinOp::Ge => 0x59,
+        BinOp::Pow => return Err(prpl_diag::error_text!(wasm_integer_power).to_owned()),
         BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::And | BinOp::Or => unreachable!(),
+    };
+    ctx.body.op(opcode);
+    if op != BinOp::Div {
+        ctx.body.op(0xAC); // Widen the i32 comparison result.
     }
     Ok(())
 }
@@ -738,7 +653,7 @@ fn emit_call(
     args: &[PirExpr],
     ret_ty: &Ty,
 ) -> Result<(), String> {
-    if callee == "div" && args.len() == 2 {
+    if callee == "div" && !ctx.fn_indices.contains_key(callee) && args.len() == 2 {
         emit_expr_i64(ctx, &args[0])?;
         emit_expr_i64(ctx, &args[1])?;
         ctx.body.op(0x7F);
@@ -748,7 +663,10 @@ fn emit_call(
         emit_expr_i64(ctx, arg)?;
     }
     let Some(&idx) = ctx.fn_indices.get(callee) else {
-        return Err(format!("wasm-lite: unknown function '{callee}'"));
+        return Err(format!(
+            prpl_diag::error_text!(unknown_wasm_function),
+            callee
+        ));
     };
     ctx.body.call(idx);
     if *ret_ty == Ty::Void {
@@ -815,6 +733,16 @@ fn encode_global_section(wasm: &mut Vec<u8>) {
     push_section(wasm, 6, &payload);
 }
 
+// The host owns these export names. PRPL identifiers cannot contain a dot.
+fn function_export(name: &str) -> &str {
+    match name {
+        "main" => "prpl.main",
+        "memory" => "prpl.memory",
+        "fuel" => "prpl.fuel",
+        _ => name,
+    }
+}
+
 fn encode_export_section(wasm: &mut Vec<u8>, fns: &[PirFn], main_idx: u32) {
     let mut payload = Vec::new();
     let count = u32::try_from(fns.len() + 3).unwrap_or(3);
@@ -824,7 +752,7 @@ fn encode_export_section(wasm: &mut Vec<u8>, fns: &[PirFn], main_idx: u32) {
     push_name(&mut payload, "fuel");
     payload.extend_from_slice(&[0x03, 0x00]);
     for (i, f) in fns.iter().enumerate() {
-        push_name(&mut payload, &f.name);
+        push_name(&mut payload, function_export(&f.name));
         payload.push(0x00);
         push_uleb128(&mut payload, NUM_IMPORTS + u32::try_from(i).unwrap_or(0));
     }

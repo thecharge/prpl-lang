@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Bridge pattern separating remote control abstractions from device implementation drivers."
+categories = ["Structural"]

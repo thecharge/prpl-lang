@@ -74,11 +74,52 @@ pub enum TaintRole {
     Sanitizer,
 }
 
+/// Parameter categories checked before lowering a builtin call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Parameter {
+    /// Boolean argument.
+    Boolean,
+    /// Callback argument.
+    Callback,
+    /// Convertible argument.
+    Convertible,
+    /// Handle argument.
+    Handle,
+    /// A file handle, or standard input when omitted.
+    OptionalHandle,
+    /// Integer argument.
+    Integer,
+    /// An integer list or integer array.
+    Integers,
+    /// List argument.
+    List,
+    /// Number argument.
+    Number,
+    /// Numbers argument.
+    Numbers,
+    /// Optional text argument.
+    OptionalText,
+    /// Result argument.
+    Result,
+    /// Sequence argument.
+    Sequence,
+    /// Text argument.
+    Text,
+    /// Type argument.
+    Type,
+    /// Value argument.
+    Value,
+    /// Variadic argument.
+    Variadic,
+}
+
 /// Unified typed signature & metadata for one PRPL built-in function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BuiltinSpec {
     /// Canonical function identifier.
     pub name: &'static str,
+    /// Ordered argument constraints, including optional and variadic positions.
+    pub parameters: &'static [Parameter],
     /// Canonical PRPL signature string.
     pub signature: &'static str,
     /// Taint role (`S-SEC-1..4`).
@@ -95,14 +136,16 @@ pub struct BuiltinSpec {
 pub const BUILTINS: &[BuiltinSpec] = &[
     BuiltinSpec {
         name: "print",
+        parameters: &[Parameter::Variadic],
         signature: "fn(...args: any): void",
         taint: TaintRole::Neutral,
         capability: None,
-        targets: TargetSupport::HOSTED,
+        targets: TargetSupport::ALL,
         may_wait: false,
     },
     BuiltinSpec {
         name: "read",
+        parameters: &[Parameter::Text],
         signature: "fn(path: text): Data or IoError",
         taint: TaintRole::Source,
         capability: Some("fs:read"),
@@ -111,7 +154,8 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "read_line",
-        signature: "fn(): text or IoError",
+        parameters: &[Parameter::OptionalHandle],
+        signature: "fn(file?: File): text or IoError",
         taint: TaintRole::Source,
         capability: None,
         targets: TargetSupport::HOSTED,
@@ -119,6 +163,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "read_lines",
+        parameters: &[Parameter::Text],
         signature: "fn(path: text): stream<text> or IoError",
         taint: TaintRole::Source,
         capability: Some("fs:read"),
@@ -127,6 +172,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "read_chunks",
+        parameters: &[Parameter::Text, Parameter::Integer],
         signature: "fn(path: text, chunk_bytes: int): stream<text> or IoError",
         taint: TaintRole::Source,
         capability: Some("fs:read"),
@@ -135,7 +181,8 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "write",
-        signature: "fn(path: text, content: text): void or IoError",
+        parameters: &[Parameter::Text, Parameter::Text, Parameter::OptionalText],
+        signature: "fn(path: text, content: text | text[], mode?: text): void or IoError",
         taint: TaintRole::Sink,
         capability: Some("fs:write"),
         targets: TargetSupport::HOSTED,
@@ -143,6 +190,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "write_csv",
+        parameters: &[Parameter::List, Parameter::Text],
         signature: "fn(rows: T[], path: text): void or IoError",
         taint: TaintRole::Sink,
         capability: Some("fs:write"),
@@ -151,6 +199,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "open",
+        parameters: &[Parameter::Text],
         signature: "fn(path: text): File or IoError",
         taint: TaintRole::Source,
         capability: Some("fs:read"),
@@ -159,6 +208,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "create",
+        parameters: &[Parameter::Text],
         signature: "fn(path: text): File or IoError",
         taint: TaintRole::Sink,
         capability: Some("fs:write"),
@@ -167,6 +217,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "close",
+        parameters: &[Parameter::Handle],
         signature: "fn(file: File): void",
         taint: TaintRole::Neutral,
         capability: None,
@@ -175,6 +226,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "abs",
+        parameters: &[Parameter::Number],
         signature: "fn(x: int | float): int | float",
         taint: TaintRole::Neutral,
         capability: None,
@@ -182,7 +234,26 @@ pub const BUILTINS: &[BuiltinSpec] = &[
         may_wait: false,
     },
     BuiltinSpec {
+        name: "dot_i8",
+        parameters: &[Parameter::Integers, Parameter::Integers],
+        signature: "fn(a: int[], b: int[]): int",
+        taint: TaintRole::Neutral,
+        capability: None,
+        targets: TargetSupport::ALL,
+        may_wait: false,
+    },
+    BuiltinSpec {
+        name: "norm2_i8",
+        parameters: &[Parameter::Integers],
+        signature: "fn(a: int[]): int",
+        taint: TaintRole::Neutral,
+        capability: None,
+        targets: TargetSupport::ALL,
+        may_wait: false,
+    },
+    BuiltinSpec {
         name: "sqrt",
+        parameters: &[Parameter::Number],
         signature: "fn(x: float): float",
         taint: TaintRole::Neutral,
         capability: None,
@@ -191,6 +262,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "round",
+        parameters: &[Parameter::Number],
         signature: "fn(x: float): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -199,6 +271,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "floor",
+        parameters: &[Parameter::Number],
         signature: "fn(x: float): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -207,6 +280,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "min",
+        parameters: &[Parameter::List],
         signature: "fn(xs: T[]): T?",
         taint: TaintRole::Neutral,
         capability: None,
@@ -215,6 +289,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "max",
+        parameters: &[Parameter::List],
         signature: "fn(xs: T[]): T?",
         taint: TaintRole::Neutral,
         capability: None,
@@ -223,6 +298,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "div",
+        parameters: &[Parameter::Integer, Parameter::Integer],
         signature: "fn(a: int, b: int): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -231,6 +307,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "float",
+        parameters: &[Parameter::Number],
         signature: "fn(x: int | float): float",
         taint: TaintRole::Neutral,
         capability: None,
@@ -239,6 +316,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "int",
+        parameters: &[Parameter::Convertible],
         signature: "fn(x: float | text | bool): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -247,6 +325,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "len",
+        parameters: &[Parameter::Sequence],
         signature: "fn(x: text | T[]): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -255,6 +334,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "byte_len",
+        parameters: &[Parameter::Text],
         signature: "fn(s: text): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -263,6 +343,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "sum",
+        parameters: &[Parameter::Numbers],
         signature: "fn(xs: int[] | float[]): int | float",
         taint: TaintRole::Neutral,
         capability: None,
@@ -271,6 +352,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "mean",
+        parameters: &[Parameter::Numbers],
         signature: "fn(xs: float[]): float",
         taint: TaintRole::Neutral,
         capability: None,
@@ -279,6 +361,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "map",
+        parameters: &[Parameter::Sequence, Parameter::Callback],
         signature: "fn(xs: T[], f: fn(T): U): U[]",
         taint: TaintRole::Neutral,
         capability: None,
@@ -287,6 +370,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "filter",
+        parameters: &[Parameter::Sequence, Parameter::Callback],
         signature: "fn(xs: T[], f: fn(T): bool): T[]",
         taint: TaintRole::Neutral,
         capability: None,
@@ -295,6 +379,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "take",
+        parameters: &[Parameter::Sequence, Parameter::Integer],
         signature: "fn(xs: T[], n: int): T[]",
         taint: TaintRole::Neutral,
         capability: None,
@@ -303,6 +388,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "collect",
+        parameters: &[Parameter::Sequence],
         signature: "fn(xs: yield T): T[]",
         taint: TaintRole::Neutral,
         capability: None,
@@ -311,6 +397,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "first",
+        parameters: &[Parameter::Sequence],
         signature: "fn(xs: T[]): T?",
         taint: TaintRole::Neutral,
         capability: None,
@@ -319,6 +406,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "sort",
+        parameters: &[Parameter::List],
         signature: "fn(xs: T[]): T[]",
         taint: TaintRole::Neutral,
         capability: None,
@@ -327,6 +415,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "upper",
+        parameters: &[Parameter::Text],
         signature: "fn(s: text): text",
         taint: TaintRole::Neutral,
         capability: None,
@@ -335,6 +424,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "lower",
+        parameters: &[Parameter::Text],
         signature: "fn(s: text): text",
         taint: TaintRole::Neutral,
         capability: None,
@@ -343,6 +433,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "range",
+        parameters: &[Parameter::Integer, Parameter::Integer],
         signature: "fn(start: int, end: int): int[]",
         taint: TaintRole::Neutral,
         capability: None,
@@ -351,6 +442,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "is_ok",
+        parameters: &[Parameter::Result],
         signature: "fn(r: T or E): bool",
         taint: TaintRole::Neutral,
         capability: None,
@@ -359,6 +451,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "is_err",
+        parameters: &[Parameter::Result],
         signature: "fn(r: T or E): bool",
         taint: TaintRole::Neutral,
         capability: None,
@@ -367,6 +460,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "text",
+        parameters: &[Parameter::Value],
         signature: "fn(v: T): text",
         taint: TaintRole::Neutral,
         capability: None,
@@ -375,6 +469,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "assert",
+        parameters: &[Parameter::Boolean, Parameter::OptionalText],
         signature: "fn(cond: bool, msg?: text): void",
         taint: TaintRole::Neutral,
         capability: None,
@@ -383,6 +478,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "any",
+        parameters: &[],
         signature: "fn(): T",
         taint: TaintRole::Neutral,
         capability: None,
@@ -391,6 +487,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "assume",
+        parameters: &[Parameter::Boolean],
         signature: "fn(cond: bool): void",
         taint: TaintRole::Neutral,
         capability: None,
@@ -399,6 +496,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "env",
+        parameters: &[Parameter::Text],
         signature: "fn(key: text): text?",
         taint: TaintRole::Source,
         capability: Some("env"),
@@ -407,6 +505,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "now",
+        parameters: &[],
         signature: "fn(): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -415,6 +514,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "now_ms",
+        parameters: &[],
         signature: "fn(): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -423,6 +523,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "now_ns",
+        parameters: &[],
         signature: "fn(): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -431,6 +532,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "sleep",
+        parameters: &[Parameter::Integer],
         signature: "fn(ms: int): void",
         taint: TaintRole::Neutral,
         capability: None,
@@ -439,6 +541,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "sizeof",
+        parameters: &[Parameter::Type],
         signature: "fn(T): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -447,6 +550,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "offsetof",
+        parameters: &[Parameter::Type, Parameter::Text],
         signature: "fn(T, field): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -454,7 +558,26 @@ pub const BUILTINS: &[BuiltinSpec] = &[
         may_wait: false,
     },
     BuiltinSpec {
+        name: "crc32",
+        parameters: &[Parameter::Integer, Parameter::List, Parameter::Integer],
+        signature: "fn(seed: int, bytes: int[], size: int): int",
+        taint: TaintRole::Neutral,
+        capability: None,
+        targets: TargetSupport::ALL,
+        may_wait: false,
+    },
+    BuiltinSpec {
+        name: "fill",
+        parameters: &[Parameter::Integer, Parameter::Value],
+        signature: "fn(count: int, value: T): T[]",
+        taint: TaintRole::Neutral,
+        capability: None,
+        targets: TargetSupport::ALL,
+        may_wait: false,
+    },
+    BuiltinSpec {
         name: "alloc_bytes",
+        parameters: &[],
         signature: "fn(): int",
         taint: TaintRole::Neutral,
         capability: None,
@@ -463,6 +586,7 @@ pub const BUILTINS: &[BuiltinSpec] = &[
     },
     BuiltinSpec {
         name: "matmul",
+        parameters: &[Parameter::List, Parameter::List],
         signature: "fn(a: float[M, K], b: float[K, N]): float[M, N]",
         taint: TaintRole::Neutral,
         capability: None,
@@ -524,20 +648,32 @@ pub fn sort_f64(values: &[f64]) -> Vec<f64> {
 /// PRPL truncated whole-number division (`div(a, b)`), returning fault code `"F004"` or `"F002"`.
 pub fn checked_div_i64(a: i64, b: i64) -> Result<i64, &'static str> {
     if b == 0 {
-        return Err("F004");
+        return Err(prpl_diag::code::F004);
     }
-    a.checked_div(b).ok_or("F002")
+    a.checked_div(b).ok_or(prpl_diag::code::F002)
+}
+
+/// Raise a signed integer to a nonnegative exponent, checking every product.
+pub fn checked_pow_i64(base: i64, exponent: u64) -> Option<i64> {
+    if let Ok(exp) = u32::try_from(exponent) {
+        return base.checked_pow(exp);
+    }
+    match base {
+        -1 => Some(if exponent.is_multiple_of(2) { 1 } else { -1 }),
+        0 | 1 => Some(base),
+        _ => None,
+    }
 }
 
 /// Checked `float -> int` conversion returning `"F005"` on `NaN`, `Inf`, or out-of-range.
 #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 pub fn checked_float_to_i64(v: f64) -> Result<i64, &'static str> {
     if !v.is_finite() {
-        return Err("F005");
+        return Err(prpl_diag::code::F005);
     }
     let trunc = v.trunc();
     if trunc < (i64::MIN as f64) || trunc >= (i64::MAX as f64) {
-        return Err("F005");
+        return Err(prpl_diag::code::F005);
     }
     Ok(trunc as i64)
 }
@@ -564,8 +700,12 @@ pub const fn utf8_byte_len(s: &str) -> usize {
 
 /// Deterministic 2D matrix multiplication (`matmul`).
 pub fn matmul_f64(lhs: &[Vec<f64>], rhs: &[Vec<f64>]) -> Result<Vec<Vec<f64>>, &'static str> {
-    if lhs.is_empty() || rhs.is_empty() || lhs[0].len() != rhs.len() {
-        return Err("E005");
+    if lhs.is_empty()
+        || rhs.is_empty()
+        || lhs.iter().any(|row| row.len() != rhs.len())
+        || rhs.iter().any(|row| row.len() != rhs[0].len())
+    {
+        return Err(prpl_diag::code::E005);
     }
     let rows = lhs.len();
     let inner = rhs.len();

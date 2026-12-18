@@ -1,0 +1,38 @@
+Create a project in an empty directory.
+
+```bash
+prpl init hello
+```
+
+Run the new program.
+
+```bash
+prpl run --vm hello/main.prpl
+```
+
+```text
+{greeting}
+```
+
+Test the greeting.
+
+```bash
+prpl test --vm hello/main_test.prpl
+```
+
+```text
+{test_result}
+```
+
+The following source files come from the compiler built from this checkout.
+The program and its test call the same function in `greeting.prpl`.
+
+```prpl
+{implementation}
+```
+
+The unit test in `main_test.prpl` checks the greeting.
+
+```prpl
+{unit_test}
+```

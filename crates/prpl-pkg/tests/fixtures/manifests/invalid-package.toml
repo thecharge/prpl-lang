@@ -1,0 +1,20 @@
+
+[package]
+name = "Bad Name!"
+version = "not-semver"
+prpl = "???bad"
+level = 9
+description = "This sentence deliberately contains way more than twenty words so that the plain English validation rule rejects it with error E050 immediately."
+license = "NOT-A-VALID-SPDX-LICENSE"
+license_file = "MISSING_LICENSE"
+
+[[package.authors]]
+name = ""
+role = "wizard"
+
+[package.provenance]
+signing = "pgp-unknown"
+
+[release]
+tag_format = "no-placeholder"
+auto_version = "magic"

@@ -1,0 +1,16 @@
+[package]
+name = "mypkg"
+version = "1.0.0"
+license = "MIT"
+license_file = "LICENSE"
+owner = "acme"
+description = "Test package."
+authors = [{ name = "Ada" }]
+
+[release]
+release_branches = ["main"]
+
+[[freeze]]
+package = "dep@1"
+version = "1.0.0"
+reason = "Pinned for audit."

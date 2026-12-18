@@ -412,3 +412,73 @@ print(s)
     ];
     assert_eq!(lines, expected);
 }
+
+#[test]
+fn range_storage_tracks_empty_singleton_and_increasing_ranges() {
+    for (expr, bytes) in [("4..2", 16), ("4..=4", 24), ("2..5", 40)] {
+        let result = run(&format!("let values = {expr}\n"));
+        assert_eq!(result.exit_code, 0, "{expr}");
+        assert_eq!(result.probe.bytes, bytes, "{expr}");
+    }
+}
+
+#[test]
+fn text_and_number_properties_preserve_their_values_and_root_span() {
+    let source = "let n = 42\nlet f = 2.5\nprint(text(n), n.is_even, f.is_finite)\n";
+    let cfg = VmConfig {
+        telemetry_stream: true,
+        ..VmConfig::default()
+    };
+    let outcome = run_with_cfg(source, &cfg);
+    assert_eq!(outcome.exit_code, 0);
+    assert_eq!(outcome.stdout, "42 true true\n");
+    assert_eq!(outcome.span_count, 1);
+    assert_eq!(outcome.otel_spans.len(), 1);
+    assert_eq!(outcome.otel_spans[0].name, "program");
+}
+
+#[test]
+fn disk_package_reads_sibling_definitions_without_loading_test_sources() {
+    let workspace = prpl_test_support::TempWorkspace::new("vm-siblings");
+    workspace.write_manifest(&prpl_test_support::ManifestBuilder::new("demo", "0.1.0"));
+    workspace.write_prpl("answer.prpl", "fn answer(): int { return 42 }\n");
+    workspace.write_prpl("z_test.prpl", "fn answer(): int { return 99 }\n");
+    let cfg = VmConfig {
+        base_dir: workspace.path().to_path_buf(),
+        ..VmConfig::default()
+    };
+    let result = run_with_cfg("print(answer())", &cfg);
+    assert_eq!(result.stdout, "42\n");
+}
+
+#[test]
+fn extrema_and_range_use_list_values_and_exclude_the_end() {
+    let outcome = run("let xs = range(-2, 4)\nprint(min(xs), max(xs), len(xs))\n");
+    assert_eq!(outcome.exit_code, 0);
+    assert_eq!(outcome.stdout, "-2 3 6\n");
+}
+
+#[test]
+fn injected_host_inputs_preserve_units_order_and_unicode() {
+    let cfg = VmConfig {
+        clock_ns: Some(|| 2_345_678_912),
+        stdin_lines: Some(vec!["first".into(), "second".into()]),
+        sandbox_fs: true,
+        virtual_files: BTreeMap::from([("data.txt".into(), "hello".into())]),
+        ..VmConfig::default()
+    };
+    let result = run_with_cfg(
+        r#"
+print(now(), now_ms(), now_ns())
+print(read_line(), read_line())
+print(first("🌍ab"), len(take("🌍ab", 2)), text(17))
+print(first(collect(read_chunks("data.txt", 1024))))
+"#,
+        &cfg,
+    );
+    assert_eq!(
+        result.stdout,
+        "2 2345 2345678912\nfirst second\n🌍 2 17\nhello\n"
+    );
+    assert_eq!(result.exit_code, 0);
+}

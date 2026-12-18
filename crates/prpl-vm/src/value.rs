@@ -4,6 +4,7 @@
 use indexmap::IndexMap;
 use prpl_stdlib::canonicalize_nan;
 use prpl_syntax::ast::{FnDecl, LambdaBody, Pattern};
+use prpl_syntax::bindings::Bindings;
 use std::collections::BTreeMap;
 
 /// Lazy pull-based generator stream node (`04_streams.prpl`, `05_science.prpl`).
@@ -66,6 +67,8 @@ pub enum StreamOp {
 pub enum Value {
     /// 64-bit signed integer (`int`).
     Int(i64),
+    /// Unsigned JSON integer above the signed range.
+    Unsigned(u64),
     /// IEEE 754 64-bit float (`float`).
     Float(f64),
     /// Physical quantity (`float<unit>`).
@@ -87,6 +90,10 @@ pub enum Value {
     },
     /// Homogeneous list (`T[]`).
     List(Vec<Value>),
+    /// Immutable input array shared by request records until a consumer needs ownership.
+    InputList(std::sync::Arc<[Value]>),
+    /// Immutable float lane. Cloning a record or matrix shares its input rows.
+    FloatList(std::sync::Arc<crate::float_row::FloatRow>),
     /// Structural or nominal record (preserves insertion order matching P0 oracle).
     Record(IndexMap<String, Value>),
     /// Enum variant value (`Enum.Variant(fields...)`).
@@ -107,6 +114,8 @@ pub enum Value {
         /// Structured fields (e.g. `field`, `needed`, `limit`).
         fields: BTreeMap<String, Value>,
     },
+    /// A named function passed as a value, including its parameter and return types.
+    Function(Box<FnDecl>),
     /// First-class closure value.
     Closure {
         /// Parameter patterns.
@@ -114,19 +123,123 @@ pub enum Value {
         /// Lambda expression or block body.
         body: LambdaBody,
         /// Captured lexical environment.
-        env: BTreeMap<String, Value>,
+        env: Bindings<Value>,
     },
     /// Fixed-capacity `Ring<T>` handle ID in VM table.
     RingHandle(usize),
     /// MVCC `Board<T>` handle ID in VM table.
     BoardHandle(usize),
+    /// Opaque file identifier. The VM owns the descriptor.
+    FileHandle(usize),
     /// Lazy pull-based generator stream (`yield T`).
     Stream(Box<StreamOp>),
+}
+
+impl Value {
+    fn equal_list(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::List(a), Self::List(b)) => a == b,
+            (Self::InputList(a), Self::InputList(b)) => a == b,
+            (Self::FloatList(a), Self::FloatList(b)) => {
+                a.len() == b.len()
+                    && a.iter().zip(b.iter()).all(|(x, y)| {
+                        canonicalize_nan(*x).to_bits() == canonicalize_nan(*y).to_bits()
+                    })
+            }
+            (Self::InputList(_) | Self::FloatList(_), _)
+            | (_, Self::InputList(_) | Self::FloatList(_)) => {
+                self.clone().materialize() == other.clone().materialize()
+            }
+            _ => false,
+        }
+    }
+
+    /// Keep a transformed batch shared when a decoder returns records with packed columns.
+    pub(crate) fn share_batch(self) -> Self {
+        match self {
+            Self::List(rows) if rows.len() > 8 && rows.iter().all(|row| matches!(row,
+                Self::Record(fields) if fields.values().any(|v| matches!(v, Self::FloatList(_) | Self::InputList(_)))
+            )) => Self::InputList(rows.into()),
+            other => other,
+        }
+    }
+
+    /// Materialize only a list being operated on. Nested lists stay shared.
+    pub(crate) fn materialize(self) -> Self {
+        match self {
+            Self::InputList(values) => Self::List(values.to_vec()),
+            Self::FloatList(values) => {
+                Self::List(values.iter().copied().map(Self::Float).collect())
+            }
+            other => other,
+        }
+    }
+
+    fn primitive_name(&self) -> Option<&'static str> {
+        use prpl_constants::types;
+        match self {
+            Self::Int(_) => Some(types::INT),
+            Self::Unsigned(_) => Some(types::UINT64),
+            Self::Float(_) => Some(types::FLOAT),
+            Self::Text(_) => Some(types::TEXT),
+            Self::Bool(_) => Some(types::BOOL),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn matches_primitive(&self, name: &str) -> Option<bool> {
+        use prpl_constants::types;
+        if name == types::LIST {
+            return Some(matches!(
+                self,
+                Self::List(_) | Self::InputList(_) | Self::FloatList(_)
+            ));
+        }
+        if name == types::RECORD {
+            return Some(matches!(self, Self::Record(_)));
+        }
+        if name == types::UINT64 {
+            return Some(matches!(self, Self::Unsigned(_) | Self::Int(0..)));
+        }
+        matches!(name, types::INT | types::FLOAT | types::TEXT | types::BOOL)
+            .then(|| self.primitive_name() == Some(name))
+    }
+
+    /// Return the runtime type label shown by the debugger.
+    pub fn debugger_type(&self) -> &str {
+        match self {
+            Self::Quantity(_, _) => "quantity",
+            Self::Null => prpl_constants::types::NULL,
+            Self::Void => prpl_constants::types::VOID,
+            Self::Data { .. } => "data",
+            Self::List(_) | Self::InputList(_) | Self::FloatList(_) => "list",
+            Self::Record(_) => "record",
+            Self::Enum { enum_name, .. } if enum_name.is_empty() => "enum",
+            Self::Enum { enum_name, .. } => enum_name,
+            Self::Err { kind, .. } => kind,
+            Self::Unsigned(_) | Self::Int(_) | Self::Float(_) | Self::Bool(_) | Self::Text(_) => {
+                self.primitive_name().expect("primitive type")
+            }
+            resource => resource.resource_type(),
+        }
+    }
+
+    fn resource_type(&self) -> &'static str {
+        match self {
+            Self::Closure { .. } | Self::Function(_) => "fn",
+            Self::RingHandle(_) => "Ring",
+            Self::FileHandle(_) => "File",
+            Self::BoardHandle(_) => "Board",
+            Self::Stream(_) => "stream",
+            _ => unreachable!(),
+        }
+    }
 }
 
 impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
+            (Self::Unsigned(a), Self::Unsigned(b)) => a == b,
             (Self::Int(a), Self::Int(b)) => a == b,
             (Self::Float(a), Self::Float(b)) => {
                 canonicalize_nan(*a).to_bits() == canonicalize_nan(*b).to_bits()
@@ -137,7 +250,7 @@ impl PartialEq for Value {
             (Self::Bool(a), Self::Bool(b)) => a == b,
             (Self::Text(a), Self::Text(b)) => a == b,
             (Self::Null, Self::Null) | (Self::Void, Self::Void) => true,
-            (Self::List(a), Self::List(b)) => a == b,
+            (Self::List(_) | Self::FloatList(_) | Self::InputList(_), _) => self.equal_list(other),
             (Self::Record(a), Self::Record(b)) => a == b,
             (
                 Self::Enum {
@@ -150,7 +263,7 @@ impl PartialEq for Value {
                     variant: v2,
                     fields: f2,
                 },
-            ) => e1 == e2 && v1 == v2 && f1 == f2,
+            ) => (e1, v1, f1) == (e2, v2, f2),
             (
                 Self::Err {
                     kind: k1,
@@ -162,7 +275,7 @@ impl PartialEq for Value {
                     message: m2,
                     ..
                 },
-            ) => k1 == k2 && m1 == m2,
+            ) => (k1, m1) == (k2, m2),
             _ => false,
         }
     }
@@ -196,6 +309,8 @@ pub fn size_of_value(val: &Value) -> u64 {
         Value::Text(s) => 16 + u64::try_from(s.len()).unwrap_or(0),
         Value::Record(m) => 16 + 8 * u64::try_from(m.len()).unwrap_or(0),
         Value::List(xs) => 16 + 8 * u64::try_from(xs.len()).unwrap_or(0),
+        Value::InputList(xs) => 16 + 8 * u64::try_from(xs.len()).unwrap_or(0),
+        Value::FloatList(xs) => 16 + 8 * u64::try_from(xs.len()).unwrap_or(0),
         Value::Data { raw, .. } => 16 + u64::try_from(raw.len()).unwrap_or(0),
         _ => 0,
     }
@@ -205,6 +320,7 @@ pub fn size_of_value(val: &Value) -> u64 {
 pub fn size_deep_value(val: &Value) -> u64 {
     let mut n = size_of_value(val);
     match val {
+        Value::InputList(xs) => n += xs.iter().map(size_deep_value).sum::<u64>(),
         Value::List(xs) => {
             for x in xs {
                 n += size_deep_value(x);
@@ -220,52 +336,18 @@ pub fn size_deep_value(val: &Value) -> u64 {
     n
 }
 
-/// Format a PRPL runtime value canonically, matching the frozen P0 VM `show()`.
+/// Format a PRPL runtime value for display.
 pub fn show_value(val: &Value) -> String {
     match val {
+        Value::Unsigned(v) => v.to_string(),
         Value::Int(v) => v.to_string(),
         Value::Float(v) => format_float(*v),
-        Value::Quantity(v, dims) => {
-            let num = format_float(*v);
-            if dims.is_empty() {
-                num
-            } else {
-                let mut pos = Vec::new();
-                let mut neg = Vec::new();
-                for (k, p) in dims {
-                    if *p > 0 {
-                        pos.push(if *p == 1 {
-                            k.clone()
-                        } else {
-                            format!("{k}^{p}")
-                        });
-                    } else if *p < 0 {
-                        let ap = -*p;
-                        neg.push(if ap == 1 {
-                            k.clone()
-                        } else {
-                            format!("{k}^{ap}")
-                        });
-                    }
-                }
-                let unit_str = match (pos.is_empty(), neg.is_empty()) {
-                    (false, true) => pos.join("*"),
-                    (false, false) => format!("{}/{}", pos.join("*"), neg.join("*")),
-                    (true, false) => format!("1/{}", neg.join("*")),
-                    (true, true) => String::new(),
-                };
-                if unit_str.is_empty() {
-                    num
-                } else {
-                    format!("{num} {unit_str}")
-                }
-            }
-        }
-        Value::Bool(b) => if *b { "true" } else { "false" }.to_owned(),
-        Value::Text(s) => s.clone(),
+        Value::Quantity(v, dims) => format_quantity(*v, dims),
+        Value::Bool(b) => b.to_string(),
+        Value::Text(s) | Value::Data { raw: s, .. } => s.clone(),
         Value::Null => "null".to_owned(),
         Value::Void => String::new(),
-        Value::Data { raw, .. } => raw.clone(),
+        Value::InputList(_) | Value::FloatList(_) => show_value(&val.clone().materialize()),
         Value::List(items) => {
             let inner: Vec<String> = items.iter().map(show_quoted).collect();
             format!("[{}]", inner.join(", "))
@@ -281,19 +363,54 @@ pub fn show_value(val: &Value) -> String {
             enum_name,
             variant,
             fields,
-        } => {
-            if fields.is_empty() {
-                format!("{enum_name}.{variant}")
-            } else {
-                let fs: Vec<String> = fields.iter().map(show_quoted).collect();
-                format!("{enum_name}.{variant}({})", fs.join(", "))
-            }
-        }
+        } => format_enum(enum_name, variant, fields),
         Value::Err { kind, message, .. } => format!("{kind}({message})"),
-        Value::Closure { .. } => "<fn>".to_owned(),
+        resource => format_resource(resource),
+    }
+}
+
+fn format_resource(val: &Value) -> String {
+    match val {
+        Value::Closure { .. } | Value::Function(_) => "<fn>".to_owned(),
         Value::RingHandle(id) => format!("Ring#{id}"),
+        Value::FileHandle(_) => "<file>".to_owned(),
         Value::BoardHandle(id) => format!("Board#{id}"),
         Value::Stream(_) => "<stream>".to_owned(),
+        _ => unreachable!(),
+    }
+}
+
+fn format_enum(enum_name: &str, variant: &str, fields: &[Value]) -> String {
+    if fields.is_empty() {
+        format!("{enum_name}.{variant}")
+    } else {
+        let fs: Vec<String> = fields.iter().map(show_quoted).collect();
+        format!("{enum_name}.{variant}({})", fs.join(", "))
+    }
+}
+
+fn format_quantity(value: f64, dimensions: &BTreeMap<String, i32>) -> String {
+    let mut numerator = Vec::new();
+    let mut denominator = Vec::new();
+    for (name, power) in dimensions {
+        let terms = match power.cmp(&0) {
+            std::cmp::Ordering::Equal => continue,
+            std::cmp::Ordering::Greater => &mut numerator,
+            std::cmp::Ordering::Less => &mut denominator,
+        };
+        let magnitude = power.unsigned_abs();
+        terms.push(if magnitude == 1 {
+            name.clone()
+        } else {
+            format!("{name}^{magnitude}")
+        });
+    }
+    let number = format_float(value);
+    match (numerator.is_empty(), denominator.is_empty()) {
+        (true, true) => number,
+        (false, true) => format!("{number} {}", numerator.join("*")),
+        (true, false) => format!("{number} 1/{}", denominator.join("*")),
+        (false, false) => format!("{number} {}/{}", numerator.join("*"), denominator.join("*")),
     }
 }
 
@@ -321,4 +438,33 @@ fn format_float(v: f64) -> String {
     } else {
         format!("{s}.0")
     }
+}
+
+#[test]
+fn debugger_distinguishes_named_enums_handles_and_callable_values() {
+    assert_eq!(show_value(&Value::FileHandle(3)), "<file>");
+    assert_eq!(show_value(&Value::BoardHandle(9)), "Board#9");
+    assert_eq!(show_value(&Value::RingHandle(5)), "Ring#5");
+    let enumeration = |name: &str| Value::Enum {
+        enum_name: name.to_owned(),
+        variant: "Ready".into(),
+        fields: vec![],
+    };
+    assert_eq!(enumeration("").debugger_type(), "enum");
+    assert_eq!(enumeration("State").debugger_type(), "State");
+    assert_eq!(Value::RingHandle(1).debugger_type(), "Ring");
+    assert_eq!(Value::BoardHandle(2).debugger_type(), "Board");
+    assert_eq!(Value::FileHandle(3).debugger_type(), "File");
+    let parsed = prpl_syntax::parse("fn numbers(): yield int { yield 1 }", "debug.prpl");
+    let prpl_syntax::ast::Item::FnDecl(fd) = &parsed.program.items[0] else {
+        panic!("expected generator")
+    };
+    assert_eq!(Value::Function(Box::new(fd.clone())).debugger_type(), "fn");
+    assert_eq!(show_value(&Value::Function(Box::new(fd.clone()))), "<fn>");
+    let stream = StreamOp::Gen {
+        fd: Box::new(fd.clone()),
+        args: vec![],
+        line: 1,
+    };
+    assert_eq!(Value::Stream(Box::new(stream)).debugger_type(), "stream");
 }

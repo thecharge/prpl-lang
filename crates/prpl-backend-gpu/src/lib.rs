@@ -97,6 +97,13 @@ pub struct GpuKernelSpec {
 }
 
 impl GpuKernelSpec {
+    fn validate(&self) -> Result<(), String> {
+        if self.name.is_empty() || self.local_size_x == 0 {
+            return Err(prpl_diag::error_text!(invalid_kernel).to_owned());
+        }
+        Ok(())
+    }
+
     /// Construct an affine `i64` kernel specification.
     pub fn affine_i64(name: impl Into<String>, scale: i64, bias: i64, local_size_x: u32) -> Self {
         Self {
@@ -123,16 +130,12 @@ impl GpuKernelSpec {
 pub fn extract_gpu_kernels(module: &PirModule) -> Result<Vec<GpuKernelSpec>, String> {
     let gpu_fns: Vec<&PirFn> = module.functions.iter().filter(|f| f.is_gpu).collect();
     if gpu_fns.is_empty() {
-        return Err("no @gpu kernel functions found in module".to_owned());
+        return Err(prpl_diag::error_text!(no_gpu_kernel).to_owned());
     }
     let mut out = Vec::with_capacity(gpu_fns.len());
     for f in gpu_fns {
-        let kind = match_gpu_fn_kind(f).ok_or_else(|| {
-            format!(
-                "unsupported @gpu kernel '{}': v1.0 GPU codegen supports elementwise affine i64, f32 saxpy, and flat-array f32 binary kernels",
-                f.name
-            )
-        })?;
+        let kind = match_gpu_fn_kind(f)
+            .ok_or_else(|| format!(prpl_diag::error_text!(unsupported_gpu_kernel), f.name))?;
         out.push(GpuKernelSpec {
             name: f.name.clone(),
             kind,
@@ -224,29 +227,22 @@ fn match_binary_array_assign(
 ) -> Option<GpuBinOp> {
     let is_x = |e: &PirExpr| match_var_index(e).is_some_and(|(b, i)| i == idx_name && b != y_name);
     let is_y = |e: &PirExpr| match_var_index(e).is_some_and(|(b, i)| i == idx_name && b == y_name);
-    match op {
-        AssignOp::Add if is_x(value) => Some(GpuBinOp::Add),
-        AssignOp::Sub if is_x(value) => Some(GpuBinOp::Sub),
-        AssignOp::Mul if is_x(value) => Some(GpuBinOp::Mul),
-        AssignOp::Set => {
-            if let PirExpr::Binary {
-                op: bop,
-                left,
-                right,
-                ..
-            } = value
-                && is_y(left)
-                && is_x(right)
-            {
-                return match bop {
-                    BinOp::Add => Some(GpuBinOp::Add),
-                    BinOp::Sub => Some(GpuBinOp::Sub),
-                    BinOp::Mul => Some(GpuBinOp::Mul),
-                    _ => None,
-                };
-            }
-            None
-        }
+    let operation = match (op, value) {
+        (AssignOp::Add, x) if is_x(x) => BinOp::Add,
+        (AssignOp::Sub, x) if is_x(x) => BinOp::Sub,
+        (AssignOp::Mul, x) if is_x(x) => BinOp::Mul,
+        (
+            AssignOp::Set,
+            PirExpr::Binary {
+                op, left, right, ..
+            },
+        ) if is_y(left) && is_x(right) => *op,
+        _ => return None,
+    };
+    match operation {
+        BinOp::Add => Some(GpuBinOp::Add),
+        BinOp::Sub => Some(GpuBinOp::Sub),
+        BinOp::Mul => Some(GpuBinOp::Mul),
         _ => None,
     }
 }
@@ -336,16 +332,19 @@ pub fn execute_affine_software(
     input: &HostStagingBuffer<i64>,
 ) -> Result<HostStagingBuffer<i64>, String> {
     let GpuKernelKind::AffineI64 { scale, bias } = kernel.kind else {
-        return Err(format!("kernel '{}' is not AffineI64", kernel.name));
+        return Err(format!(
+            prpl_diag::error_text!(expected_affine_kernel),
+            kernel.name
+        ));
     };
     let mut out = Vec::with_capacity(input.as_slice().len());
     for &x in input.as_slice() {
         let scaled = x
             .checked_mul(scale)
-            .ok_or_else(|| "F002: kernel overflow".to_owned())?;
+            .ok_or_else(|| prpl_diag::error_text!(kernel_overflow).to_owned())?;
         let res = scaled
             .checked_add(bias)
-            .ok_or_else(|| "F002: kernel overflow".to_owned())?;
+            .ok_or_else(|| prpl_diag::error_text!(kernel_overflow).to_owned())?;
         out.push(res);
     }
     Ok(HostStagingBuffer::from_vec(out))
@@ -358,7 +357,7 @@ pub fn execute_saxpy_f32_software(
     y: &mut HostStagingBuffer<f32>,
 ) -> Result<(), String> {
     if x.as_slice().len() != y.as_slice().len() {
-        return Err("saxpy buffer length mismatch".to_owned());
+        return Err(prpl_diag::error_text!(saxpy_length).to_owned());
     }
     for (xv, yv) in x.as_slice().iter().zip(y.as_mut_slice().iter_mut()) {
         *yv += a * *xv;

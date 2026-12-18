@@ -25,6 +25,21 @@ def run(*cmd, exit_code=0, contains=""):
     return output
 
 
+def verify_mutations(source):
+    mutations = run(PRPL, "mutate", "--min", "90", EXAMPLE, contains="mutation score:")
+    for line in mutations.splitlines():
+        if line.startswith("SURVIVED"):
+            match = re.match(
+                r"SURVIVED main.prpl:(\d+): the statement was removed", line
+            )
+            if (
+                not match
+                or source.splitlines()[int(match[1]) - 1].strip()
+                != "print(start(args))"
+            ):
+                raise ValueError(line)
+
+
 def verify(tmp):
     source = EXAMPLE.read_text()
     audit = json.loads(run(PRPL, "sec", "--json", EXAMPLE.parent))
@@ -47,18 +62,7 @@ def verify(tmp):
     proof = run(PRPL, "prove", EXAMPLE, contains="3 proved, 0 not proved")
     if proof.count("1 obligation(s)") != 3:
         raise ValueError("expected three nonempty obligations")
-    mutations = run(PRPL, "mutate", "--min", "90", EXAMPLE, contains="mutation score:")
-    for line in mutations.splitlines():
-        if line.startswith("SURVIVED"):
-            match = re.match(
-                r"SURVIVED main.prpl:(\d+): the statement was removed", line
-            )
-            if (
-                not match
-                or source.splitlines()[int(match[1]) - 1].strip()
-                != "print(start(args))"
-            ):
-                raise ValueError(line)
+    verify_mutations(source)
     if run(PRPL, "run", "--vm", "--level", "2", EXAMPLE) != EXPECTED:
         raise ValueError("VM output")
     server = tmp / "server"

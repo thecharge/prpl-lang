@@ -1,0 +1,11 @@
+use "std/fs"
+
+fn main() {
+    let result = fs.safe_path("base", "a//./b") or exit "valid path rejected"
+    assert(result == "base/a/b")
+    for path in ["..", "../outside", "dir/../outside", "/absolute", "dir/.."] {
+        let rejected = fs.safe_path("base", path) or "rejected"
+        assert(rejected == "rejected")
+    }
+    print("Relative paths normalized. Parent and absolute paths rejected.")
+}

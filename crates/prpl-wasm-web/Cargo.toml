@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 prpl-backend-wasm-lite.workspace = true
 prpl-check.workspace = true
+prpl-constants.workspace = true
 prpl-diag.workspace = true
 prpl-expand.workspace = true
 prpl-lsp.workspace = true

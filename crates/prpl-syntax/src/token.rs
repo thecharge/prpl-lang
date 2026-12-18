@@ -2,21 +2,45 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Byte range in UTF-8 source text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct Span {
-    /// Inclusive start byte offset.
-    pub start: usize,
-    /// Exclusive end byte offset.
-    pub end: usize,
+pub use prpl_diag::Span;
+
+macro_rules! keywords {
+    ($($word:literal => $kind:ident),+ $(,)?) => {
+        /// Reserved spellings in lexical order for keyword lookup.
+        pub const RESERVED_KEYWORDS: &[&str] = &[$($word),+];
+        const KEYWORD_KINDS: &[SyntaxKind] = &[$(SyntaxKind::$kind),+];
+    };
 }
 
-/// All 27 reserved PRPL keywords (`S-LEX-3`).
-pub const RESERVED_KEYWORDS: &[&str] = &[
-    "as", "cap", "defer", "else", "enum", "exit", "export", "extern", "false", "fn", "for", "if",
-    "in", "is", "let", "mut", "null", "or", "prove", "return", "skip", "stop", "test", "true",
-    "type", "use", "yield",
-];
+keywords! {
+    "as" => KwAs,
+    "cap" => KwCap,
+    "defer" => KwDefer,
+    "else" => KwElse,
+    "enum" => KwEnum,
+    "exit" => KwExit,
+    "export" => KwExport,
+    "extern" => KwExtern,
+    "false" => KwFalse,
+    "fn" => KwFn,
+    "for" => KwFor,
+    "if" => KwIf,
+    "in" => KwIn,
+    "is" => KwIs,
+    "let" => KwLet,
+    "mut" => KwMut,
+    "null" => KwNull,
+    "or" => KwOr,
+    "prove" => KwProve,
+    "return" => KwReturn,
+    "skip" => KwSkip,
+    "stop" => KwStop,
+    "test" => KwTest,
+    "true" => KwTrue,
+    "type" => KwType,
+    "use" => KwUse,
+    "yield" => KwYield,
+}
 
 /// Token and CST syntax kinds for PRPL.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -196,36 +220,10 @@ pub enum SyntaxKind {
 impl SyntaxKind {
     /// Map a word to its reserved keyword kind, if any.
     pub fn keyword_from_str(word: &str) -> Option<Self> {
-        match word {
-            "as" => Some(Self::KwAs),
-            "cap" => Some(Self::KwCap),
-            "defer" => Some(Self::KwDefer),
-            "else" => Some(Self::KwElse),
-            "enum" => Some(Self::KwEnum),
-            "exit" => Some(Self::KwExit),
-            "export" => Some(Self::KwExport),
-            "extern" => Some(Self::KwExtern),
-            "false" => Some(Self::KwFalse),
-            "fn" => Some(Self::KwFn),
-            "for" => Some(Self::KwFor),
-            "if" => Some(Self::KwIf),
-            "in" => Some(Self::KwIn),
-            "is" => Some(Self::KwIs),
-            "let" => Some(Self::KwLet),
-            "mut" => Some(Self::KwMut),
-            "null" => Some(Self::KwNull),
-            "or" => Some(Self::KwOr),
-            "prove" => Some(Self::KwProve),
-            "return" => Some(Self::KwReturn),
-            "skip" => Some(Self::KwSkip),
-            "stop" => Some(Self::KwStop),
-            "test" => Some(Self::KwTest),
-            "true" => Some(Self::KwTrue),
-            "type" => Some(Self::KwType),
-            "use" => Some(Self::KwUse),
-            "yield" => Some(Self::KwYield),
-            _ => None,
-        }
+        RESERVED_KEYWORDS
+            .binary_search(&word)
+            .ok()
+            .map(|index| KEYWORD_KINDS[index])
     }
 
     /// True when this kind is a reserved PRPL keyword (`S-LEX-3`).

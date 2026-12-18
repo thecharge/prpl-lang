@@ -1,0 +1,8 @@
+// reject: sizeof()
+// lesson: Measure the storage size of a record in bytes.
+type Point = { x: u32, y: u32 }
+print(sizeof(Point))
+// expect: 8
+type Byte = { value: u8 }
+print(sizeof(Byte))
+// expect: 1

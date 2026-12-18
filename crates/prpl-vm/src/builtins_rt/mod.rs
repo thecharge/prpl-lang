@@ -1,11 +1,24 @@
 //! Runtime built-in and `std/*` execution helpers for `prpl-vm`.
 
 mod collections;
+mod durable;
 mod fs_regex;
+#[cfg(not(target_arch = "wasm32"))]
+mod http_client_vm;
+mod http_helpers;
+#[cfg(not(target_arch = "wasm32"))]
+mod http_input;
+#[cfg(not(target_arch = "wasm32"))]
+mod http_json;
+#[cfg(not(target_arch = "wasm32"))]
+mod http_upload;
 mod io;
+mod pure_calls;
+mod state_calls;
 mod std_calls;
+mod testing_calls;
 
-use crate::eval::{Control, Vm, as_i64};
+use crate::eval::{Control, Vm};
 use crate::value::{Value, VmFault, show_value};
 use prpl_stdlib::{RingBuf, unicode_scalar_len, utf8_byte_len};
 #[cfg(not(target_arch = "wasm32"))]
@@ -19,7 +32,7 @@ impl Vm<'_> {
         args: &[Value],
         line: usize,
     ) -> Result<Option<Value>, Control> {
-        if let Some(v) = std_calls::eval_std_pure_call(module, func, args) {
+        if let Some(v) = pure_calls::eval_std_pure_call(module, func, args) {
             return Ok(Some(v));
         }
         self.eval_std_state_call(module, func, args, line)
@@ -31,6 +44,13 @@ impl Vm<'_> {
         args: &[Value],
         line: usize,
     ) -> Result<Option<Value>, Control> {
+        if name == "assume" && self.cfg.proof_trial {
+            if matches!(args, [Value::Bool(false)]) {
+                self.excluded = true;
+                return Err(Control::Exit(None));
+            }
+            return Ok(Some(Value::Void));
+        }
         if let Some(v) = self.eval_io_and_core_builtin(name, args, line)? {
             return Ok(Some(v));
         }
@@ -58,28 +78,23 @@ impl Vm<'_> {
                     let msg = args
                         .get(1)
                         .map_or_else(|| "assertion failed".to_owned(), show_value);
-                    return Err(Control::Fault(VmFault::new("F001", line, msg)));
+                    return Err(Control::Fault(VmFault::new(
+                        prpl_diag::code::F001,
+                        line,
+                        msg,
+                    )));
                 }
                 Ok(Some(Value::Void))
             }
-            "len" => {
-                let n = match args.first() {
-                    Some(Value::List(xs)) => xs.len(),
-                    Some(Value::Text(s)) => unicode_scalar_len(s),
-                    Some(Value::Record(m)) => m.len(),
-                    Some(Value::RingHandle(id)) => self.rings.get(*id).map_or(0, RingBuf::len),
-                    _ => 0,
-                };
-                Ok(Some(Value::Int(i64::try_from(n).unwrap_or(0))))
-            }
+            "len" => Ok(Some(Value::Int(self.value_length(args.first())))),
             "byte_len" => {
-                let n = match args.first() {
+                let bytes = match args.first() {
                     Some(Value::Text(s)) => utf8_byte_len(s),
                     _ => 0,
                 };
-                Ok(Some(Value::Int(i64::try_from(n).unwrap_or(0))))
+                Ok(Some(Value::Int(i64::try_from(bytes).unwrap_or(0))))
             }
-            "fill" => Ok(Some(eval_fill_builtin(args))),
+            "fill" => self.eval_fill_builtin(args, line).map(Some),
             "is_ok" => Ok(Some(Value::Bool(!matches!(
                 args.first(),
                 Some(Value::Err { .. })
@@ -91,38 +106,24 @@ impl Vm<'_> {
             "text" => Ok(Some(Value::Text(show_value(
                 args.first().unwrap_or(&Value::Void),
             )))),
-            "read" => self.eval_read_builtin(args, line).map(Some),
-            "read_lines" => self.eval_read_lines_builtin(args, line).map(Some),
-            "read_chunks" => self.eval_read_chunks_builtin(args, line).map(Some),
-            "now_ms" => Ok(Some(Value::Int(monotonic_now_ns() / 1_000_000))),
-            "now_ns" => Ok(Some(Value::Int(monotonic_now_ns()))),
-            "write" => self.eval_write_builtin(args, line).map(Some),
-            "write_csv" => self.eval_write_csv_builtin(args, line).map(Some),
-            "sleep" => {
-                let ms = u64::try_from(as_i64(args.first()).max(0)).unwrap_or(0);
-                self.round_sleep_ms += ms;
-                Ok(Some(Value::Void))
-            }
-            "env" => {
-                let key = show_value(args.first().unwrap_or(&Value::Void));
-                let val = if self.cfg.sandbox_fs {
-                    self.cfg.env_vars.get(&key).cloned()
-                } else {
-                    self.cfg
-                        .env_vars
-                        .get(&key)
-                        .cloned()
-                        .or_else(|| std::env::var(&key).ok())
-                };
-                Ok(Some(val.map_or(Value::Null, Value::Text)))
-            }
             "alloc_bytes" => Ok(Some(Value::Int(
                 i64::try_from(self.probe.bytes).unwrap_or(i64::MAX),
             ))),
             "matmul" => collections::eval_matmul(args, line).map(Some),
             "crc32" => Ok(Some(collections::eval_crc32(args))),
-            _ => Ok(None),
+            _ => self.eval_host_builtin(name, args, line),
         }
+    }
+
+    fn value_length(&self, value: Option<&Value>) -> i64 {
+        let length = match value {
+            Some(Value::List(items)) => items.len(),
+            Some(Value::Text(text)) => unicode_scalar_len(text),
+            Some(Value::Record(fields)) => fields.len(),
+            Some(Value::RingHandle(id)) => self.rings.get(*id).map_or(0, RingBuf::len),
+            _ => 0,
+        };
+        i64::try_from(length).unwrap_or(0)
     }
 }
 
@@ -156,11 +157,61 @@ pub(super) fn read_process_rss_bytes(fallback_peak: u64) -> i64 {
     i64::try_from(fallback_peak).unwrap_or(i64::MAX)
 }
 
-fn eval_fill_builtin(args: &[Value]) -> Value {
-    let n = match args.first() {
-        Some(Value::Int(i)) => usize::try_from(*i).unwrap_or(0),
-        _ => 0,
-    };
-    let val = args.get(1).cloned().unwrap_or(Value::Int(0));
-    Value::List(vec![val; n])
+impl Vm<'_> {
+    fn eval_fill_builtin(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
+        let n = match args.first() {
+            Some(Value::Int(i)) => usize::try_from(*i).unwrap_or(0),
+            _ => 0,
+        };
+        let val = args.get(1).cloned().unwrap_or(Value::Int(0));
+        let mut list = self.reserve_values(n, line)?;
+        list.resize(n, val);
+        Ok(Value::List(list))
+    }
+
+    pub(crate) fn range_values(
+        &mut self,
+        lo: i64,
+        hi: i64,
+        inclusive: bool,
+        line: usize,
+    ) -> Result<Value, Control> {
+        let count = if hi < lo {
+            0
+        } else {
+            lo.abs_diff(hi).saturating_add(u64::from(inclusive))
+        };
+        let mut list = self.reserve_values(usize::try_from(count).unwrap_or(usize::MAX), line)?;
+        if inclusive {
+            list.extend((lo..=hi).map(Value::Int));
+        } else {
+            list.extend((lo..hi).map(Value::Int));
+        }
+        Ok(Value::List(list))
+    }
+
+    fn reserve_values(&mut self, n: usize, line: usize) -> Result<Vec<Value>, Control> {
+        let invalid_size = || {
+            Control::Fault(VmFault::new(
+                prpl_diag::code::F008,
+                line,
+                prpl_diag::native::ALLOCATION_SIZE_OVERFLOW,
+            ))
+        };
+        let bytes = u64::try_from(n)
+            .ok()
+            .and_then(|n| n.checked_mul(8))
+            .and_then(|n| n.checked_add(16))
+            .ok_or_else(invalid_size)?;
+        self.charge_alloc(bytes, line)?;
+        let mut list = Vec::new();
+        list.try_reserve_exact(n).map_err(|_| {
+            Control::Fault(VmFault::new(
+                prpl_diag::code::F008,
+                line,
+                prpl_diag::native::OUT_OF_MEMORY,
+            ))
+        })?;
+        Ok(list)
+    }
 }

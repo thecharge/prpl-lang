@@ -111,9 +111,15 @@ impl Parser<'_> {
         }
         let neg = self.eat(SyntaxKind::Minus);
         if self.at(SyntaxKind::IntLit) {
-            let raw = self.bump().text.replace('_', "");
-            let v = raw.parse::<i64>().unwrap_or(0);
-            return Some(LimitBound::Int(if neg { -v } else { v }));
+            let value = prpl_constants::integer::endpoint(&self.cur().text, neg);
+            if value.is_none() {
+                self.diags.push(prpl_diag::range::integer_bound_overflow(
+                    self.file,
+                    self.cur().line,
+                ));
+            }
+            self.bump();
+            return value.map(LimitBound::Int);
         }
         if self.at(SyntaxKind::FloatLit) {
             let raw = self.bump().text.replace('_', "");
@@ -276,5 +282,33 @@ impl Parser<'_> {
         }
         self.expect(SyntaxKind::Gt, "'>'");
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn signed_range_endpoints_reject_overflow() {
+        use crate::ast::{Item, LimitBound, Stmt, TypeExpr};
+        let parsed = crate::parse(
+            "let x: int(-9223372036854775808, 0x7fff_ffff_ffff_ffff) = 0",
+            "range.prpl",
+        );
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        assert!(matches!(
+            &parsed.program.items[0],
+            Item::Stmt(Stmt::Let {
+                ty: Some(TypeExpr::Limits {
+                    lo: Some(LimitBound::Int(i64::MIN)),
+                    hi: Some(LimitBound::Int(i64::MAX)),
+                    ..
+                }),
+                ..
+            })
+        ));
+        for bound in ["9223372036854775808", "-9223372036854775809"] {
+            let parsed = crate::parse(&format!("let x: int({bound}, _) = 0"), "range.prpl");
+            assert!(parsed.diags.iter().any(|d| d.code == "E001" && d.line == 1));
+        }
     }
 }

@@ -6,13 +6,13 @@ useDefault = true
 [[allowlists]]
 description = "Only the conformance test's synthetic sequential AWS identifier"
 condition = "AND"
-paths = ['''^prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/sec_scan\.prpl$''']
+paths = ['''^tests/language/conformance/cases/sec_scan\.prpl$''']
 regexTarget = "match"
 regexes = ['''^AKIAABCDEFGHIJKLMNOP$''']
 
 [[allowlists]]
 description = "Only the Mermaid renderer's atlas counter assignment"
 condition = "AND"
-paths = ['''^(prototype/PRPL-Draft-6-E2E-v7/PRPL/ide/web/static/vendor|web/vendor|site/ide/vendor|site/assets|assets|ide/vendor)/mermaid\.min\.js$''']
+paths = ['''^(web/vendor|site/ide/vendor|site/assets|assets|ide/vendor)/mermaid\.min\.js$''']
 regexTarget = "match"
 regexes = ['''^g\.keyCount,v=g\.atlasCount;$''']

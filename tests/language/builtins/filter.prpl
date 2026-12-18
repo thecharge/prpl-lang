@@ -1,0 +1,6 @@
+// reject: filter()
+// lesson: Keep only items that satisfy the condition.
+print(filter([1, 2], x => x > 1))
+// expect: [2]
+print(filter([0], x => x > 0))
+// expect: []

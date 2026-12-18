@@ -11,40 +11,9 @@ use std::process::Command;
 use tempfile::tempdir;
 
 fn run_in_node_wasm(wasm_bytes: &[u8]) -> String {
-    let dir = tempdir().expect("tmp");
-    let wasm_path = dir.path().join("prog.wasm");
-    fs::write(&wasm_path, wasm_bytes).expect("write wasm");
-
-    let js = r"
-const fs = require('fs');
-const bytes = fs.readFileSync(process.argv[1]);
-(async () => {
-  let mem;
-  let out = '';
-  const { instance } = await WebAssembly.instantiate(bytes, {
-    env: {
-      print_i64: (v) => { out += v.toString(); },
-      print_str: (ptr, len) => {
-        out += Buffer.from(mem.buffer, ptr, len).toString('utf8');
-      },
-      print_nl: () => { out += '\n'; },
-    },
-  });
-  mem = instance.exports.memory;
-  instance.exports.main();
-  process.stdout.write(out);
-})().catch((e) => { console.error(e); process.exit(1); });
-";
-    let out = Command::new("node")
-        .args(["-e", js, wasm_path.to_str().expect("path")])
-        .output()
-        .expect("run node");
-    assert!(
-        out.status.success(),
-        "node WebAssembly.instantiate failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8(out.stdout).expect("utf8")
+    let (ok, stdout, stderr) = run_in_node_wasm_status(wasm_bytes);
+    assert!(ok, "node WebAssembly execution failed: {stderr}");
+    stdout
 }
 
 #[test]
@@ -178,4 +147,170 @@ print("ok={x}")
         emit_wasm_bytes(&unsup_pir).is_err(),
         "unsupported list literal must fail explicitly"
     );
+}
+
+fn lower(source: &str) -> (prpl_syntax::ast::Program, prpl_pir::PirModule) {
+    let parsed = parse(source, "probe.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let checked = check_program(&parsed.program, "probe.prpl");
+    let module = lower_program(&parsed.program, &checked);
+    (parsed.program, module)
+}
+
+fn compare(source: &str, expected: &str) {
+    let (program, pir) = lower(source);
+    let vm = run_program(&program, &VmConfig::default());
+    assert_eq!(vm.stdout, expected);
+    let wasm = emit_wasm_bytes(&pir).unwrap();
+    assert_eq!(run_in_node_wasm(&wasm), expected);
+}
+
+#[test]
+fn range_skip_advances_and_nested_stop_only_leaves_the_inner_loop() {
+    compare(
+        r"
+let mut total = 0
+for i in 1..5 {
+    if i == 2 { skip }
+    for j in 1..6 {
+        if j == 3 { stop }
+        total += i * j
+    }
+}
+print(total)
+",
+        "24\n",
+    );
+    compare(
+        "let i = 3\nfor i in i..5 { print(i) }\nprint(i)",
+        "3\n4\n3\n",
+    );
+}
+
+#[test]
+fn while_and_forever_respect_conditional_branches() {
+    compare(
+        r"
+let mut n = 0
+for n < 4 {
+    n += 1
+    if n == 1 { skip }
+    if n > 2 { stop }
+    print(n)
+}
+for {
+    n -= 1
+    if n == 0 { stop }
+    if n == 2 { skip }
+    print(n)
+}
+",
+        "2\n1\n",
+    );
+}
+
+#[test]
+fn booleans_and_shadowed_calls_match_vm_output() {
+    compare("print(2 > 1)\nprint(false)", "true\nfalse\n");
+    compare(
+        "fn div(a: int, b: int): int { return a + b }\nprint(div(8, 2))",
+        "10\n",
+    );
+}
+
+#[test]
+fn signed_remainder_and_assertion_traps_are_observable_in_v8() {
+    for source in [
+        "print(-9223372036854775808 % -1)",
+        "print(10 % 0)",
+        "print(10 / 0)",
+        "assert(false)",
+    ] {
+        let (_, pir) = lower(source);
+        let wasm = emit_wasm_bytes(&pir).unwrap();
+        let (ok, _, err) = run_in_node_wasm_status(&wasm);
+        assert!(!ok && err.contains("RuntimeError"), "{source}: {err}");
+    }
+    compare("print(-9 % 4)\nprint(7 % -1)", "-1\n0\n");
+}
+
+#[test]
+fn unsupported_function_shapes_never_reach_the_encoder() {
+    let (_, valid) = lower("fn id(x: int): int { return x }\nprint(id(42))");
+    for flag in ["generator", "isolate", "rest", "mut"] {
+        let mut pir = valid.clone();
+        let f = &mut pir.functions[0];
+        match flag {
+            "generator" => f.is_generator = true,
+            "isolate" => f.is_isolated = true,
+            "rest" => f.has_rest_param = true,
+            "mut" => f.mut_params = vec![true],
+            _ => unreachable!(),
+        }
+        assert_eq!(
+            emit_wasm_bytes(&pir).unwrap_err(),
+            "wasm-lite: function 'id' uses unsupported feature (generator/isolate/rest/mut)"
+        );
+    }
+    assert_eq!(run_in_node_wasm(&emit_wasm_bytes(&valid).unwrap()), "42\n");
+}
+
+#[test]
+fn invalid_loop_jumps_and_references_report_the_original_name() {
+    use prpl_pir::{PirExpr, PirStmt};
+    for (stmt, error) in [
+        (PirStmt::Skip, "wasm-lite: skip outside loop"),
+        (PirStmt::Stop, "wasm-lite: stop outside loop"),
+        (
+            PirStmt::Expr(PirExpr::Var("missing".to_owned(), prpl_check::Ty::Int)),
+            "wasm-lite: undefined variable 'missing'",
+        ),
+    ] {
+        let (_, mut pir) = lower("");
+        pir.main_stmts.push(stmt);
+        assert_eq!(emit_wasm_bytes(&pir).unwrap_err(), error);
+    }
+    let (_, pir) = lower("div(1)");
+    assert_eq!(
+        emit_wasm_bytes(&pir).unwrap_err(),
+        "wasm-lite: unknown function 'div'"
+    );
+    compare("print(div(14, 2))", "7\n");
+}
+
+#[test]
+fn remainder_evaluates_operands_once_in_source_order() {
+    compare(
+        "fn mark(x: int): int { print(x)\nreturn x }\nprint(mark(11) % mark(4))",
+        "11\n4\n3\n",
+    );
+}
+
+#[test]
+fn jumps_in_a_conditional_loop_stay_inside_the_outer_if() {
+    compare(
+        r"
+if true {
+    for i in 1..6 {
+        if i == 2 { skip }
+        if i == 4 { stop }
+        print(i)
+    }
+    print(7)
+}
+print(9)
+",
+        "1\n3\n7\n9\n",
+    );
+}
+
+#[test]
+fn explicit_entry_runs_once_after_the_top_level_without_host_export_collisions() {
+    let source = "fn memory(): int { return 7 }\nfn main() { print(memory()) }\nprint(42)";
+    let parsed = parse(source, "entry.prpl");
+    assert!(parsed.diags.is_empty());
+    let checked = check_program(&parsed.program, "entry.prpl");
+    let module = lower_program(&parsed.program, &checked);
+    let bytes = emit_wasm_bytes(&module).expect("compile entry point");
+    assert_eq!(run_in_node_wasm(&bytes), "42\n7\n");
 }

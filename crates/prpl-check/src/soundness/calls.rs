@@ -1,10 +1,10 @@
+use super::LocalBindings;
 use super::types::{
     classify_type_mismatch, describe_sound_ty, is_type_compatible, std_module_has_member,
     substitute_sound_ty, unify_generic,
 };
 use super::{EvalScope, SoundFnSig, SoundTy, SoundnessCtx};
 use crate::units::ArrayShape;
-use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{Expr, FnDecl, Pattern, StrPart, UnaryOp};
 use std::collections::BTreeMap;
 
@@ -14,7 +14,7 @@ impl SoundnessCtx<'_> {
         callee: &Expr,
         args: &[(bool, Expr)],
         line: usize,
-        env: &BTreeMap<String, SoundTy>,
+        env: &LocalBindings,
         scope: EvalScope<'_>,
     ) -> SoundTy {
         let arg_tys: Vec<SoundTy> = args
@@ -27,10 +27,21 @@ impl SoundnessCtx<'_> {
         let Expr::Ident { name, .. } = callee else {
             return SoundTy::Unknown;
         };
-        if !self.fn_sigs.contains_key(name)
-            && let Some(ty) = self.infer_builtin_call(name, &arg_tys, line, scope.allow_any)
-        {
-            return ty;
+        if !self.fn_sigs.contains_key(name) {
+            if let Some(ty) = self.infer_builtin_call(
+                name,
+                &arg_tys,
+                args.get(2).map(|(_, arg)| arg),
+                line,
+                scope,
+            ) {
+                return ty;
+            }
+            if name == "filter"
+                && let [(_, _), (_, predicate)] = args
+            {
+                return self.infer_filter(&arg_tys[0], predicate, line, env, scope);
+            }
         }
         self.infer_user_fn_call(name, args, &arg_tys, line, scope)
     }
@@ -47,13 +58,8 @@ impl SoundnessCtx<'_> {
             return SoundTy::Unknown;
         };
         if self.used_std.contains(mod_name) && !std_module_has_member(mod_name, field) {
-            self.diags.push(Diagnostic::error(
-                "E002",
-                self.file,
-                line,
-                format!("{mod_name}.{field} is not defined"),
-                format!("The standard module std/{mod_name} has no export named {field}."),
-                format!("Check the exported names of std/{mod_name}."),
+            self.diags.push(prpl_diag::expressions::unknown_std_export(
+                self.file, line, mod_name, field,
             ));
             return SoundTy::Unknown;
         }
@@ -64,13 +70,8 @@ impl SoundnessCtx<'_> {
         {
             for (exp_ty, arg_ty) in payload_tys.iter().zip(arg_tys.iter()) {
                 if !is_type_compatible(arg_ty, exp_ty, false) {
-                    self.diags.push(Diagnostic::error(
-                        "E005",
-                        self.file,
-                        line,
-                        format!("wrong payload type for {mod_name}.{field}"),
-                        "Enum variant payload arguments must match the declared types.",
-                        "Pass a value of the declared payload type.",
+                    self.diags.push(prpl_diag::expressions::payload_type(
+                        self.file, line, mod_name, field,
                     ));
                 }
             }
@@ -91,51 +92,15 @@ impl SoundnessCtx<'_> {
             ("data", "parse" | "format") if self.used_std.contains(mod_name) => {
                 self.infer_data_codec(field, arg_tys, line)
             }
-            ("board", "put") => {
-                if let (Some(SoundTy::MutContainer(k, elem)), Some(val_ty)) =
-                    (arg_tys.first(), arg_tys.get(2))
-                    && k == "Board"
-                    && !is_type_compatible(val_ty, elem, false)
-                {
-                    self.diags.push(Diagnostic::error(
-                        "E005",
-                        self.file,
-                        line,
-                        "board.put value does not match Board element type",
-                        "A Board<T> only accepts values of type T.",
-                        "Store a value matching the Board element type.",
-                    ));
-                }
-                SoundTy::Void
-            }
-            ("queue", "pop") => {
-                if let Some(SoundTy::MutContainer(k, elem)) = arg_tys.first()
-                    && k == "Ring"
-                {
-                    return SoundTy::Optional(elem.clone());
-                }
-                SoundTy::Unknown
+            ("board", "put") => self.infer_board_put(arg_tys, line),
+            ("queue", "pop") => popped_type(arg_tys.first()),
+            ("http", "Router" | "route") if self.used_std.contains(mod_name) => {
+                self.infer_router(field, args, arg_tys, line)
             }
             ("http", "serve_fixed") if self.used_std.contains(mod_name) => {
-                let signature = [SoundTy::Int(None, None), SoundTy::Text, SoundTy::Text];
-                if arg_tys.len() != signature.len()
-                    || !arg_tys
-                        .iter()
-                        .zip(&signature)
-                        .all(|(a, e)| is_type_compatible(a, e, false))
-                {
-                    self.diags.push(Diagnostic::error(
-                        "E005",
-                        self.file,
-                        line,
-                        "invalid http.serve_fixed arguments",
-                        "The port must be an integer. The path and body must be text.",
-                        "Pass (port, path, body).",
-                    ));
-                }
-                SoundTy::Result(Box::new(SoundTy::Int(None, None)), "HttpError".to_owned())
+                self.infer_fixed_http(arg_tys, line)
             }
-            ("http", "get" | "post" | "put" | "delete" | "request") => {
+            ("http", "get" | "post" | "put" | "delete" | "request" | "serve_tls") => {
                 SoundTy::Result(Box::new(SoundTy::Unknown), "HttpError".to_owned())
             }
             ("db", "query" | "query_with") => SoundTy::Result(
@@ -155,6 +120,61 @@ impl SoundnessCtx<'_> {
         }
     }
 
+    fn infer_board_put(&mut self, arg_tys: &[SoundTy], line: usize) -> SoundTy {
+        if let (Some(SoundTy::MutContainer(k, elem)), Some(val_ty)) =
+            (arg_tys.first(), arg_tys.get(2))
+            && k == "Board"
+            && !is_type_compatible(val_ty, elem, false)
+        {
+            self.diags
+                .push(prpl_diag::expressions::board_element(self.file, line));
+        }
+        SoundTy::Void
+    }
+
+    fn infer_router(
+        &mut self,
+        field: &str,
+        args: &[(bool, Expr)],
+        types: &[SoundTy],
+        line: usize,
+    ) -> SoundTy {
+        let handle = SoundTy::MutContainer("Router".into(), Box::new(SoundTy::Void));
+        let valid = if field == "Router" {
+            valid_route_literals(args)
+        } else {
+            matches!(types, [ty, m, p]
+                if ty == &handle
+                    && is_type_compatible(m, &SoundTy::Text, false)
+                    && is_type_compatible(p, &SoundTy::Text, false))
+        };
+        if !valid {
+            self.diags
+                .push(prpl_diag::expressions::router_arguments(self.file, line));
+        }
+        if field == "Router" {
+            handle
+        } else {
+            SoundTy::Int(None, None)
+        }
+    }
+
+    fn infer_fixed_http(&mut self, arg_tys: &[SoundTy], line: usize) -> SoundTy {
+        let signature = [SoundTy::Int(None, None), SoundTy::Text, SoundTy::Text];
+        if arg_tys.len() != signature.len()
+            || !arg_tys
+                .iter()
+                .zip(&signature)
+                .all(|(a, e)| is_type_compatible(a, e, false))
+        {
+            self.diags
+                .push(prpl_diag::expressions::fixed_http_arguments(
+                    self.file, line,
+                ));
+        }
+        SoundTy::Result(Box::new(SoundTy::Int(None, None)), "HttpError".to_owned())
+    }
+
     fn infer_data_codec(&mut self, field: &str, arg_tys: &[SoundTy], line: usize) -> SoundTy {
         let input_ok = field == "format"
             || matches!(
@@ -162,10 +182,9 @@ impl SoundnessCtx<'_> {
                 Some(SoundTy::Text | SoundTy::Data | SoundTy::Unknown)
             );
         if !input_ok || !matches!(arg_tys, [_, SoundTy::Text | SoundTy::Unknown]) {
-            self.diags.push(Diagnostic::error("E005", self.file, line,
-                format!("invalid arguments to data.{field}"),
-                "The codec takes a value and a text format name. Parsing requires text or file contents.",
-                "Pass the document or value followed by the format name."));
+            self.diags.push(prpl_diag::expressions::data_arguments(
+                self.file, line, field,
+            ));
         }
         let output = if field == "format" {
             SoundTy::Text
@@ -179,24 +198,30 @@ impl SoundnessCtx<'_> {
         &mut self,
         name: &str,
         arg_tys: &[SoundTy],
+        third: Option<&Expr>,
         line: usize,
-        allow_any: bool,
+        scope: EvalScope<'_>,
     ) -> Option<SoundTy> {
-        if name == "any" && !allow_any {
-            self.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                "any() is only allowed inside test or prove blocks",
-                "Production code cannot call any() value generators.",
-                "Move any() into a test or prove block.",
-            ));
+        let copy_files = name == "write"
+            && matches!(third, Some(Expr::Str { parts, .. })
+            if matches!(parts.as_slice(), [StrPart::Literal(mode)] if mode == prpl_constants::ATOMIC_LINES));
+        self.check_builtin_parameters(name, arg_tys, line, copy_files);
+        if name == "assume" && !scope.proof {
+            self.diags
+                .push(prpl_diag::expressions::misplaced_assumption(
+                    self.file, line,
+                ));
+            return Some(SoundTy::Unknown);
+        }
+        if name == "any" && !scope.allow_any {
+            self.diags
+                .push(prpl_diag::expressions::misplaced_any(self.file, line));
             return Some(SoundTy::Unknown);
         }
         match name {
             "read" => Some(SoundTy::Data),
             "read_lines" | "read_chunks" => Some(SoundTy::List(Box::new(SoundTy::Text))),
-            "now_ms" | "now_ns" => Some(SoundTy::Int(None, None)),
+            "now_ms" | "now_ns" | "dot_i8" | "norm2_i8" => Some(SoundTy::Int(None, None)),
             "fill" => Some(SoundTy::List(Box::new(
                 arg_tys.get(1).cloned().unwrap_or(SoundTy::Int(None, None)),
             ))),
@@ -215,14 +240,8 @@ impl SoundnessCtx<'_> {
             return None;
         }
         if sa.dims[1] != sb.dims[0] {
-            self.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                "matmul inner array dimensions do not match",
-                "Matrix multiplication requires (M, K) x (K, N).",
-                "Transpose or reshape one of the matrices so inner dimensions match.",
-            ));
+            self.diags
+                .push(prpl_diag::expressions::matrix_dimensions(self.file, line));
         }
         Some(SoundTy::Array(
             el.clone(),
@@ -253,9 +272,14 @@ impl SoundnessCtx<'_> {
         let Some(((params, ret), decl)) = sigs.get(chosen_idx).zip(decls.get(chosen_idx)) else {
             return SoundTy::Unknown;
         };
-        let subst = self.check_call_arguments(name, params, args, arg_tys, line, scope);
+        let subst = self.check_call_arguments(decl, params, args, arg_tys, line, scope);
         self.instantiate_generic_fn_body(decl, params, ret, &subst, scope.allow_any);
-        substitute_sound_ty(ret, &subst)
+        let result = substitute_sound_ty(ret, &subst);
+        if decl.ret.as_ref().is_some_and(|ret| ret.is_yield) {
+            SoundTy::List(Box::new(result))
+        } else {
+            result
+        }
     }
 
     fn check_call_arity(
@@ -278,13 +302,8 @@ impl SoundnessCtx<'_> {
             args.len() >= min_args && (has_rest || args.len() <= d.params.len())
         });
         if !arity_ok {
-            self.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                format!("wrong number of arguments in call to '{name}'"),
-                "The call passes a different number of arguments than declared.",
-                "Pass the declared number of arguments.",
+            self.diags.push(prpl_diag::expressions::argument_count(
+                self.file, line, name,
             ));
         }
         arity_ok
@@ -292,7 +311,7 @@ impl SoundnessCtx<'_> {
 
     fn check_call_arguments(
         &mut self,
-        name: &str,
+        decl: &FnDecl,
         params: &[(bool, SoundTy)],
         args: &[(bool, Expr)],
         arg_tys: &[SoundTy],
@@ -300,43 +319,62 @@ impl SoundnessCtx<'_> {
         scope: EvalScope<'_>,
     ) -> BTreeMap<String, SoundTy> {
         let mut subst = BTreeMap::new();
-        for ((is_mut, exp_ty), (arg_ty, (_, arg_expr))) in
-            params.iter().zip(arg_tys.iter().zip(args))
+        let rest = decl.params.last().is_some_and(|p| p.is_rest);
+        let bindings = params.iter().enumerate().chain(
+            params
+                .iter()
+                .enumerate()
+                .next_back()
+                .filter(|_| rest)
+                .into_iter()
+                .cycle(),
+        );
+        for ((i, (is_mut, param)), (arg_ty, (spread, arg_expr))) in
+            bindings.zip(arg_tys.iter().zip(args))
         {
+            let param_decl = &decl.params[i];
+            let exp_ty = match param {
+                SoundTy::List(element) if param_decl.is_rest && !spread => element.as_ref(),
+                _ => param,
+            };
             if *is_mut
                 && let Expr::Ident { name: aname, .. } = arg_expr
                 && let Some(outer) = scope.cap_outer
                 && outer.contains(aname)
             {
-                self.diags.push(Diagnostic::error(
-                    "E004",
-                    self.file,
-                    line,
-                    format!("`cap` loop cannot pass outer '{aname}' as `mut`"),
-                    "Concurrent `cap` iterations cannot pass outside bindings as `mut`.",
-                    "Copy the value or collect results with `yield`.",
+                self.diags.push(prpl_diag::expressions::mutable_capture(
+                    self.file, line, aname,
                 ));
             }
             unify_generic(exp_ty, arg_ty, &mut subst);
             let resolved_exp = substitute_sound_ty(exp_ty, &subst);
-            let rest_compat = matches!(
-                &resolved_exp,
-                SoundTy::List(inner) if is_type_compatible(arg_ty, inner, false)
-            );
-            if !is_type_compatible(arg_ty, &resolved_exp, *is_mut) && !rest_compat {
-                let (code, msg) =
-                    classify_type_mismatch(arg_ty, &resolved_exp, &format!("call to '{name}'"));
-                self.diags.push(Diagnostic::error(
-                    code,
+            if !*is_mut
+                && super::stmt::computed_integer(
+                    arg_expr,
+                    arg_ty,
+                    &resolved_exp,
+                    prpl_syntax::ast::AssignOp::Set,
+                )
+                && prpl_syntax::aliases::parameter_limits(param_decl, |n| {
+                    self.declarations.get(n).copied()
+                })
+                .is_some()
+            {
+                continue;
+            }
+            if !is_type_compatible(arg_ty, &resolved_exp, *is_mut) {
+                let (code, msg) = classify_type_mismatch(
+                    arg_ty,
+                    &resolved_exp,
+                    &format!("call to '{}'", decl.name),
+                );
+                self.diags.push(prpl_diag::expressions::argument_type(
                     self.file,
                     line,
                     msg,
-                    format!(
-                        "Expected `{}`, got `{}` (check `Data` boundary or `mut` invariance).",
-                        describe_sound_ty(&resolved_exp),
-                        describe_sound_ty(arg_ty)
-                    ),
-                    "Pass a value matching the parameter type.",
+                    &describe_sound_ty(&resolved_exp),
+                    &describe_sound_ty(arg_ty),
+                    code,
                 ));
             }
         }
@@ -364,93 +402,56 @@ impl SoundnessCtx<'_> {
         if !self.active_instantiations.insert(key.clone()) {
             return;
         }
-        let mut inst_env = BTreeMap::new();
+        let mut inst_env = LocalBindings::default();
         for (p, (_, pty)) in decl.params.iter().zip(params.iter()) {
             if let Pattern::Ident(pname) = &p.pat {
                 inst_env.insert(pname.clone(), substitute_sound_ty(pty, subst));
             }
         }
-        let prev_ret = self.current_ret.replace(substitute_sound_ty(ret, subst));
+        let prev_ret = self.enter_function_result(decl, substitute_sound_ty(ret, subst));
         self.check_block(&decl.body, &mut inst_env, EvalScope::new(allow_any));
         self.current_ret = prev_ret;
         self.active_instantiations.remove(&key);
     }
 
-    fn emit_mem_budget_err(&mut self, code: &str, line: usize, msg: String, why: &str, fix: &str) {
-        self.diags
-            .push(Diagnostic::error(code, self.file, line, msg, why, fix));
-    }
-
     fn validate_mem_limit_budget(&mut self, expr: &Expr, line: usize) {
         match expr {
-            Expr::Int { value, .. } if *value <= 0 => self.emit_mem_budget_err(
-                "E045",
-                line,
-                "mem.limit budget must be greater than zero".to_owned(),
-                "A zero or negative memory budget cannot run any allocation.",
-                "Pass a positive unit literal such as 14<MB> or 64<KB>.",
-            ),
+            Expr::Int { value, .. } if *value <= 0 => self
+                .diags
+                .push(prpl_diag::budget::nonpositive_budget(self.file, line)),
             Expr::Int { unit: Some(u), .. }
                 if prpl_stdlib::parse_mem_unit_multiplier(u).is_none() =>
             {
-                self.emit_mem_budget_err(
-                    "E012",
-                    line,
-                    format!("invalid memory unit '<{u}>' in mem.limit"),
-                    "mem.limit requires a byte unit (B, KB, MB, GB, TB, KiB, MiB, GiB, TiB).",
-                    "Use a byte unit literal such as 14<MB> or 512<KB>.",
-                );
+                self.diags
+                    .push(prpl_diag::budget::unknown_byte_unit(self.file, line, u));
             }
-            Expr::Float { value, .. } if *value <= 0.0 => self.emit_mem_budget_err(
-                "E045",
-                line,
-                "mem.limit budget must be greater than zero".to_owned(),
-                "A zero or negative memory budget cannot run any allocation.",
-                "Pass a positive unit literal such as 14<MB> or 64<KB>.",
-            ),
+            Expr::Float { value, .. } if *value <= 0.0 => self
+                .diags
+                .push(prpl_diag::budget::nonpositive_budget(self.file, line)),
             Expr::Float { unit, .. }
                 if unit
                     .as_deref()
                     .is_none_or(|u| prpl_stdlib::parse_mem_unit_multiplier(u).is_none()) =>
             {
-                self.emit_mem_budget_err(
-                    "E012",
-                    line,
-                    "invalid memory unit in mem.limit".to_owned(),
-                    "mem.limit requires an integer or byte unit (B, KB, MB, GB, TB).",
-                    "Use a byte unit literal such as 14<MB> or 64<KB>.",
-                );
+                self.diags
+                    .push(prpl_diag::budget::missing_byte_unit(self.file, line));
             }
             Expr::Unary {
                 op: UnaryOp::Neg, ..
-            } => self.emit_mem_budget_err(
-                "E045",
-                line,
-                "mem.limit budget cannot be negative".to_owned(),
-                "Memory limits must be positive byte sizes.",
-                "Pass a positive unit literal such as 14<MB>.",
-            ),
+            } => self
+                .diags
+                .push(prpl_diag::budget::negative_budget(self.file, line)),
             Expr::Str { parts, .. } => {
                 if let [StrPart::Literal(raw)] = parts.as_slice()
                     && prpl_stdlib::parse_mem_size_str(raw).is_none()
                 {
-                    self.emit_mem_budget_err(
-                        "E045",
-                        line,
-                        format!("invalid mem.limit budget '{raw}'"),
-                        "Memory budget strings must be a positive number with B, KB, MB, GB, or TB.",
-                        "Use a unit literal like 14<MB> or a valid size like \"64MB\".",
-                    );
+                    self.diags
+                        .push(prpl_diag::budget::invalid_size(self.file, line, raw));
                 }
             }
             Expr::Bool { .. } | Expr::Null { .. } | Expr::List { .. } | Expr::Record { .. } => {
-                self.emit_mem_budget_err(
-                    "E005",
-                    line,
-                    "mem.limit budget must be a byte size".to_owned(),
-                    "mem.limit expects a byte unit literal (14<MB>), int, or size string.",
-                    "Pass a byte budget such as 14<MB>.",
-                );
+                self.diags
+                    .push(prpl_diag::budget::invalid_budget_type(self.file, line));
             }
             _ => {}
         }
@@ -474,4 +475,34 @@ fn select_overload_index(sigs: &[SoundFnSig], arg_tys: &[SoundTy]) -> usize {
                 })
         })
         .unwrap_or(0)
+}
+
+fn popped_type(queue: Option<&SoundTy>) -> SoundTy {
+    match queue {
+        Some(SoundTy::MutContainer(kind, elem)) if kind == "Ring" => {
+            SoundTy::Optional(elem.clone())
+        }
+        _ => SoundTy::Unknown,
+    }
+}
+
+fn valid_route_literals(args: &[(bool, Expr)]) -> bool {
+    let [(_, Expr::List { items, .. })] = args else {
+        return false;
+    };
+    let rules = items
+        .iter()
+        .map(|item| {
+            let (false, Expr::Str { parts, .. }) = item else {
+                return None;
+            };
+            let [StrPart::Literal(rule)] = parts.as_slice() else {
+                return None;
+            };
+            Some(rule.as_str())
+        })
+        .collect::<Option<Vec<_>>>();
+    rules
+        .and_then(prpl_stdlib::router::Router::compile)
+        .is_some()
 }

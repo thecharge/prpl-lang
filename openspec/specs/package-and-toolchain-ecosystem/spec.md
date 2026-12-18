@@ -1,5 +1,9 @@
 # Specification: Package And Toolchain Ecosystem
 
+## Purpose
+
+Define how developers build, resolve, test, and distribute PRPL packages.
+
 ## Requirements
 
 ### Requirement: Unified single-binary prpl CLI and verified multi-platform distribution

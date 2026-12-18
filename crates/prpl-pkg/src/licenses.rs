@@ -91,13 +91,10 @@ pub fn evaluate_license_policy(
     let mut valid_exceptions: BTreeMap<(&str, &str), &LicenseException> = BTreeMap::new();
     for exc in &policy.exceptions {
         if exc.reason.trim().is_empty() || check_plain_english_sentences(&exc.reason).is_err() {
-            diags.push(Diagnostic::error(
-                "E052",
+            diags.push(prpl_diag::licenses::license_exception(
                 file,
                 1,
-                format!("invalid license exception reason for '{}'", exc.package),
-                "Each license exception requires a plain-English reason of 20 words or fewer.",
-                "Write a clear reason under 20 words for this exception.",
+                &exc.package,
             ));
             continue;
         }
@@ -111,13 +108,11 @@ pub fn evaluate_license_policy(
         let chain_text = subj.chain.join(" -> ");
         let Some(raw_lic) = subj.license.as_deref().filter(|s| !s.trim().is_empty()) else {
             if !policy.allow_unlicensed {
-                diags.push(Diagnostic::error(
-                    "E052",
+                diags.push(prpl_diag::licenses::missing_license(
                     file,
                     1,
-                    format!("unlicensed dependency '{}' ({chain_text})", subj.identity),
-                    "This package omits license and allow_unlicensed is false.",
-                    "Replace the dependency or add an explicit SPDX license.",
+                    &subj.identity,
+                    &chain_text,
                 ));
             }
             continue;
@@ -133,13 +128,12 @@ pub fn evaluate_license_policy(
         }
 
         let Ok(expr) = spdx::Expression::parse(raw_lic) else {
-            diags.push(Diagnostic::error(
-                "E052",
+            diags.push(prpl_diag::licenses::invalid_license(
                 file,
                 1,
-                format!("invalid SPDX license '{raw_lic}' on '{}'", subj.identity),
-                format!("Dependency chain {chain_text} has an invalid SPDX expression."),
-                "Replace the dependency or fix its SPDX license field.",
+                raw_lic,
+                &subj.identity,
+                &chain_text,
             ));
             continue;
         };
@@ -147,16 +141,12 @@ pub fn evaluate_license_policy(
         let satisfied = evaluate_spdx_expr(&expr, &allow_set, &deny_set);
 
         if !satisfied {
-            diags.push(Diagnostic::error(
-                "E052",
+            diags.push(prpl_diag::licenses::disallowed_license(
                 file,
                 1,
-                format!(
-                    "disallowed license '{raw_lic}' on '{}' ({chain_text})",
-                    subj.identity
-                ),
-                "This license violates the active [licenses] allow or deny policy.",
-                "Replace the package or add an audited [licenses] exception with reason.",
+                raw_lic,
+                &subj.identity,
+                &chain_text,
             ));
         }
     }

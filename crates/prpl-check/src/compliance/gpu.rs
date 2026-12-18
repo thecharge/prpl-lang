@@ -347,13 +347,8 @@ fn check_gpu_run_calls_in_expr(expr: &Expr, ctx: &GpuCheckCtx<'_>, diags: &mut V
                 && ctx.fn_map.contains_key(name)
                 && !ctx.gpu_fns.contains(name)
             {
-                diags.push(Diagnostic::error(
-                    "E022",
-                    ctx.file,
-                    *line,
-                    format!("gpu.run needs a function marked @gpu (got '{name}')"),
-                    "Only pure @gpu functions can run on the GPU.",
-                    format!("Add @gpu above fn {name}."),
+                diags.push(prpl_diag::compliance::missing_gpu_annotation(
+                    ctx.file, *line, name,
                 ));
             }
             for (_, a) in args {
@@ -382,12 +377,5 @@ fn check_gpu_run_calls_in_expr(expr: &Expr, ctx: &GpuCheckCtx<'_>, diags: &mut V
 }
 
 fn e022(file: &str, line: usize, fn_name: &str, forbidden: &str) -> Diagnostic {
-    Diagnostic::error(
-        "E022",
-        file,
-        line,
-        format!("@gpu function '{fn_name}' cannot use {forbidden}"),
-        "GPU kernels must stay pure with fixed buffers and zero IO.",
-        "Move IO, allocation, or recursion outside the @gpu kernel.",
-    )
+    prpl_diag::compliance::forbidden_gpu_operation(file, line, fn_name, forbidden)
 }

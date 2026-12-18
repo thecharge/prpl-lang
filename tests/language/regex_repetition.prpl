@@ -1,0 +1,14 @@
+use "std/regex"
+
+fn main() {
+    let block = "0123456789abcdef"
+    let line = block + block + block + block
+    let token = line + line + line + line
+    assert(regex.is_match(`^[!-~]{65}$`, line + "x"))
+    assert(!regex.is_match(`^[!-~]{65}$`, line))
+    assert(regex.is_match(`^[!-~]{1,256}$`, token))
+    assert(!regex.is_match(`^[!-~]{1,256}$`, token + "a"))
+    assert(!regex.is_match(`^[!-~]{1,256}$`, ""))
+    assert(regex.is_match(`^[!-~]{1,256}$`, "x"))
+    print("Regex boundaries and recovery passed.")
+}

@@ -9,45 +9,41 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 DRY_RUN=0
+ALLOW_PAGES_WORKTREE=0
 TARGET="gh-pages"
 REMOTE="origin"
 BRANCH="gh-pages"
 CF_PROJECT="${PRPL_CF_PAGES_PROJECT:-prpl-lang}"
 
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --dry-run) DRY_RUN=1; shift ;;
-        --cloudflare) TARGET="cloudflare"; shift ;;
-        --project) CF_PROJECT="$2"; shift 2 ;;
-        --remote) REMOTE="$2"; shift 2 ;;
-        --branch) BRANCH="$2"; shift 2 ;;
-        -h|--help)
-            echo "Usage: $0 [--dry-run] [--cloudflare [--project prpl-lang]] [--remote origin] [--branch gh-pages]"
-            exit 0
-            ;;
-        *)
-            echo "Unknown option: $1" >&2
-            exit 2
-            ;;
-    esac
-done
+parse_options() {
+  while [[ $# -gt 0 ]]; do
+      case "$1" in
+          --dry-run) DRY_RUN=1; shift ;;
+          --allow-pages-worktree) ALLOW_PAGES_WORKTREE=1; shift ;;
+          --cloudflare) TARGET="cloudflare"; shift ;;
+          --project) CF_PROJECT="$2"; shift 2 ;;
+          --remote) REMOTE="$2"; shift 2 ;;
+          --branch) BRANCH="$2"; shift 2 ;;
+          -h|--help)
+              echo "Usage: $0 [--dry-run] [--allow-pages-worktree] [--cloudflare [--project prpl-lang]] [--remote origin] [--branch gh-pages]"
+              exit 0
+              ;;
+          *)
+              echo "Unknown option: $1" >&2
+              exit 2
+              ;;
+      esac
+  done
+}
 
-echo "==> Rebuilding and verifying site/ bundle for https://prpl.sndv.xyz"
-python3 scripts/generate_web_bundle_data.py
-python3 scripts/build_pages.py --check-links
-python3 scripts/check_docs_standards.py
-
-for req in ".nojekyll" "CNAME" "_headers" "robots.txt" "sitemap.xml" "benchmarks.html" "ide/index.html"; do
-    if [[ ! -f "$ROOT/site/$req" ]]; then
-        echo "FAIL: site/$req missing from built bundle" >&2
-        exit 1
-    fi
-done
-
-if [[ "$(tr -d '[:space:]' < "$ROOT/site/CNAME")" != "prpl.sndv.xyz" ]]; then
-    echo "FAIL: site/CNAME must equal prpl.sndv.xyz" >&2
-    exit 1
+parse_options "$@"
+if [[ "$DRY_RUN" == 0 && "$TARGET" == gh-pages && "$ALLOW_PAGES_WORKTREE" != 1 ]]; then
+    echo "GitHub Pages requires explicit permission for a temporary worktree (--allow-pages-worktree)." >&2
+    exit 2
 fi
+
+echo "==> Checking the committed site/ bundle for https://prpl.sndv.xyz"
+python3 -B scripts/verify_site_delivery.py
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
     FILE_COUNT="$(find "$ROOT/site" -type f | wc -l)"

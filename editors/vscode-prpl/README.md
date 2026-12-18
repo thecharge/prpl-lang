@@ -8,15 +8,15 @@ It provides TextMate syntax highlighting, diagnostics, spell checks, completions
 Link the extension folder into your VS Code extensions directory:
 
 ```bash
-ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.4"
+ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang"
 ```
 
 Reload VS Code (`Developer: Reload Window`) and open any `.prpl` file.
 
 ## Configure the `prpl` Binary Path
 
-The extension searches `target/release/prpl`, `target/debug/prpl`, and `prpl` on `PATH` automatically.
-To pin an explicit binary path, add this setting to `.vscode/settings.json`:
+The extension searches absolute PATH entries outside open workspaces.
+To select a compiler for editing and debugging, set its absolute path in your user settings.
 
 ```json
 {

@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.4</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -53,6 +53,7 @@
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
@@ -60,20 +61,28 @@
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
-<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -104,9 +113,40 @@
 <ol>
 <li><code>commit-msg</code> checks Conventional Commit syntax and keeps subjects to 20 words or fewer.</li>
 <li><code>pre-commit</code> checks staged files for formatting, clippy warnings, secrets, prose, grammar, licensing, and temporary files.</li>
-<li><code>pre-push</code> runs unit, integration, and E2E suites, diff mutation checks, <code>README.md</code> drift checks, and auto-cleans temp caches.</li>
+<li><code>pre-push</code> runs unit, integration, and E2E suites, diff mutation checks, <code>README.md</code> drift checks, and checks temporary files.</li>
 </ol>
+<p>The commit hook checks the staged ownership policy, source, and required skill.</p>
+<p>Push and release checks scan the full source tree.</p>
+<p>The native formatting gate reads first-party C and C++ sources, including new files.</p>
+<p>The commit hook reads both source and formatting rules from the Git index.</p>
+<p>These checks run after OpenSpec changes move into the archive.</p>
+<h3 id="compiler-integrity">Compiler integrity</h3>
+<p>Run the STRIDE suite with the candidate CLI. The suite also checks the actual release entry points.</p>
+<p>Open a project with an installed compiler or set its absolute path in VS Code user settings.</p>
+<p>Install native build tools outside the current package. Use absolute PATH entries for their directories.</p>
+<p>Remove compiler and wrapper overrides before packaging. The guard reports the rejected variable by name.</p>
+<p>Packaging compares the archived compiler with the digest from two matching local builds.</p>
+<p>The release command repeats this check before uploading assets.</p>
+<h3 id="regenerate-the-readme-from-tests">Regenerate the README from tests</h3>
+<p>Edit the README examples in <code>docs/readme_doc_test.prpl</code>.</p>
+<p>Edit introductory prose and links in <code>crates/prpl-config/templates/readme/</code>.</p>
+<p>The generator runs the examples, starter program, and starter unit test before writing both Markdown files.</p>
+<p>The quickstart check replays the documented commands in an empty directory.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/verify_quickstart.py target/debug/prpl <span class="tok-op">--write</span></code></pre></div>
 <h3 id="required-regression-checks">Required regression checks</h3>
+<p>The <a href="feature-tests.html">language feature tests</a> connect each listed feature to three test tiers.</p>
+<p>Run <code>python3 -B scripts/verify_feature_cases.py target/debug/prpl</code> to replay the named cases and check the page.</p>
+<p>The published lessons live in <code>docs/books_doc_test.prpl</code>.</p>
+<p>Their required targets live in <code>docs/books_doc_test.lessons.toml</code>.</p>
+<p>Edit the test and its fixture when a lesson changes.</p>
+<p>Run these commands from the repository root.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
+target/debug/prpl doc docs/books_doc_test.prpl
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/verify_language_book.py target/debug/prpl
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> tests/hooks/test_language_book.py target/debug/prpl</code></pre></div>
+<p>Pre-commit checks staged lessons, fixtures, and generated pages when these paths change.</p>
+<p>Push and release rebuild both books with their candidate CLI.</p>
 <p>Fix every discovered bug and add a test that reproduces it.</p>
 <p>Check the fix against the original failure and the working case.</p>
 <p>Keep each change within the <a href="../guidelines/CODING_GUIDELINES.html">coding guidelines</a>.</p>
@@ -114,14 +154,19 @@
 <p>The source pre-push hook and release verifier both run <code>scripts/verify_delivery.sh</code>.</p>
 <p>The hook builds the release CLI and tools with the packaging recipe.</p>
 <p>The release verifier extracts all three tools from the candidate archive.</p>
+<p>Regenerate the syntax reference and both books with <code>prpl doc docs/books_doc_test.prpl</code>.</p>
+<p>Run <code>python3 -B tests/hooks/test_language_book.py target/debug/prpl</code> to check missing lessons, native examples, and staged changes.</p>
 <p>Both compare the current examples at all three levels against the previous release.</p>
 <p>Both verify the previous archive checksum before running its tools.</p>
 <p>Both also check the original sources from the pinned release.</p>
 <p>The alpha.2 jq example promised a generic return type for six concrete values.</p>
 <p>The checker now reports each invalid return once.</p>
 <p>The corrected example declares the actual possible results and must pass the output checks.</p>
-<p>Run all 167 frozen cases in a temporary copy.</p>
-<p>Compare stdout and exit status on 127 VM and native replays.</p>
+<p>Run every case listed in <code>tests/language/conformance/inventory.csv</code> with the selected compiler.</p>
+<p>Use a fresh working directory and disable native cache reads and writes.</p>
+<p>Check the compiler digest before and after the suite.</p>
+<p>Keep test sources and expected results in the repository. Clean up generated files after each run.</p>
+<p>Compare stdout and exit status for every run case on both engines.</p>
 <p>Check runtime fault messages, scheduler traces, and span relationships separately when the engines use different formats.</p>
 <p>Any unexpected difference stops delivery.</p>
 <p>Check exact output on ten paired grep and JSON runs.</p>
@@ -136,23 +181,51 @@
 <p>Match the published replay to the compiler, server, reference, and load generator.</p>
 <p>Run the example, security, proof, coverage, and web mutation checks in the same chain.</p>
 <p>Each core crate must meet both coverage floors independently.</p>
-<p>Measure the workspace tests and frozen conformance cases together with fresh counters.</p>
+<p>Measure the workspace tests and language cases together with fresh counters.</p>
 <p>Measure at least 85 percent line coverage and 80 percent branch coverage in each core crate.</p>
-<p>Only the coverage build enables experimental Rust branch counters for syntax, checking and PIR.</p>
+<p>Coverage includes syntax, checking, PIR, diagnostics, and configuration.</p>
+<p>Only the coverage build enables experimental Rust branch counters.</p>
+<p>Each coverage run removes its private compiler outputs and intermediate objects after recording the results.</p>
 <p>Push checks mutate Rust changes since the common ancestor with <code>origin/main</code>.</p>
 <p>Release checks mutate the full increment since the previous tag, even after a source push.</p>
 <p>Use a fresh Cargo build directory for each mutation campaign.</p>
 <p>Integration tests must link the changed library, even after coverage or another checkout used the shared cache.</p>
 <p>Keep mutation reports under <code>target/delivery/</code> so they survive cleanup without polluting the source tree.</p>
+<p>Push and release checks run the SMT, IR refinement, and Quint suites.</p>
+<p>See the <a href="formal-checks.html">formal check reference</a> for proof inputs, commands, and runtime loop limits.</p>
+<p>A missing verifier blocks delivery.</p>
 <p>Check typed edits and corrections through native LSP notifications and the browser editor before running the program.</p>
 <p>Run both browser layouts and IDE recovery tests before delivery.</p>
 <p>Verify releases from a clean checkout and confirm the same revision after all checks.</p>
 <h2 id="3-deep-assurance-and-releases">3. Deep Assurance and Releases</h2>
-<ol>
-<li>Run <code>./scripts/verify_deep.sh</code> before finishing a milestone for runtime mutation, fuzzing, and formal proofs.</li>
-<li>Run <code>./scripts/verify_release.sh</code> before cutting a release tag or publishing GitHub Pages.</li>
-<li>Run <code>./scripts/clean.sh --verify</code> to confirm zero temporary scripts or cache files remain.</li>
-</ol>
+<p>Prepare Docker and vendored Z3 outside the release clock. Repeat preparation when their inputs change.</p>
+<p>Run the mutation command separately on clean local main. Wait for a passing result before starting the rehearsal.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/toolchain_cache.py prepare
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/native_dependency.py prepare
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/mutation_qualification.py qualify <span class="tok-op">--jobs</span> 4
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/mutation_qualification.py verify
+<span class="tok-kw">./scripts/measure_packaging.sh</span>
+<span class="tok-kw">./release.sh</span> <span class="tok-op">--dry-run</span></code></pre></div>
+<p>Preparation stores authenticated results under <code>target/qualification/</code>. Keep the private key in <code>~/.local/state/prpl/qualification/</code> on this machine.</p>
+<p>The key protects local reports against edits. Anyone controlling that account can replace both the key and reports.</p>
+<p>The gate rejects missing evidence and changed commits, tools, images or results.</p>
+<p>Workers build separate source copies and test every selected mutation after a passing baseline.</p>
+<p>Each worker keeps private incremental builds until its campaign ends.</p>
+<p>Mutation builds omit debug symbols. They keep assertions and integer overflow checks.</p>
+<p>Workers divide available CPUs between builds and tests. Quick tests run before costly catalog and sanitizer tests.</p>
+<p>Run <code>python3 -B scripts/measure_mutations.py</code> to compare the original and updated runners on the alpha.5 benchmark.</p>
+<p>Compare elapsed time, worker time, test names and mutation outcomes under <code>target/delivery/mutation-speed-*/</code>.</p>
+<p>This benchmark cannot approve a release.</p>
+<p>The release builds run concurrently in empty directories. Both link the same verified read-only Z3 archive.</p>
+<p>Their compiler bytes and SHA-256 values must match. Actual pushes still run their hooks.</p>
+<p>The 30-minute clock covers release checks, builds, publication and cleanup. A rehearsal never publishes.</p>
+<p>Keep the rehearsal files under <code>dist/rehearsals/</code>, <code>target/delivery/</code> and <code>target/qualification/</code> together.</p>
+<p>Only a clean, complete rehearsal without extra attachments can qualify for reuse.</p>
+<p>After separate publication approval, add <code>--reuse-rehearsal</code> to the full release command.</p>
+<p>This option checks the original commit, environment, tool versions, reports and release files before copying them.</p>
+<p>Changed or missing evidence stops publication. The command still checks prerequisites, provenance and checksums, and runs push hooks.</p>
+<p>Read stage times, disk usage and cleanup results under <code>target/delivery/</code>.</p>
+<p>Run <code>./scripts/clean.sh --verify</code> to check for stray files.</p>
 <h2 id="4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</h2>
 <p>GitHub Actions stays disabled under issue-only governance.</p>
 <p>Publish the verified static portal from your local machine instead:</p>
@@ -162,12 +235,12 @@
 <span class="tok-com"># Dry-run the GitHub Pages bundle check</span>
 <span class="tok-kw">./scripts/publish_pages.sh</span> <span class="tok-op">--dry-run</span>
 
-<span class="tok-com"># Publish verified site/ (with .nojekyll) to the gh-pages branch</span>
-<span class="tok-kw">./scripts/publish_pages.sh</span></code></pre></div>
-      
-      <footer class="site-footer">PRPL v1.0.0-alpha.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+<span class="tok-com"># Get explicit approval for publication and the temporary Pages worktree first.</span>
+<span class="tok-kw">./scripts/publish_pages.sh</span> <span class="tok-op">--allow-pages-worktree</span></code></pre></div>
+
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-daily-loop">1. Daily Loop</a></li><li class="lvl2"><a href="#2-what-each-hook-checks">2. What Each Hook Checks</a></li><li class="lvl3"><a href="#required-regression-checks">Required regression checks</a></li><li class="lvl2"><a href="#3-deep-assurance-and-releases">3. Deep Assurance and Releases</a></li><li class="lvl2"><a href="#4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-daily-loop">1. Daily Loop</a></li><li class="lvl2"><a href="#2-what-each-hook-checks">2. What Each Hook Checks</a></li><li class="lvl3"><a href="#compiler-integrity">Compiler integrity</a></li><li class="lvl3"><a href="#regenerate-the-readme-from-tests">Regenerate the README from tests</a></li><li class="lvl3"><a href="#required-regression-checks">Required regression checks</a></li><li class="lvl2"><a href="#3-deep-assurance-and-releases">3. Deep Assurance and Releases</a></li><li class="lvl2"><a href="#4-publishing-github-pages-locally">4. Publishing GitHub Pages Locally</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

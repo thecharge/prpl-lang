@@ -1,0 +1,6 @@
+// reject: map()
+// lesson: Add one to each item and return the new list.
+print(map([1, 2], x => x + 1))
+// expect: [2, 3]
+print(map([0], x => x + 1))
+// expect: [1]

@@ -4,17 +4,12 @@ use crate::{GpuBinOp, GpuKernelKind, GpuKernelSpec};
 
 /// Emit a portable WebGPU WGSL `@compute` shader for `spec`.
 pub fn emit_wgsl(spec: &GpuKernelSpec) -> Result<String, String> {
-    if spec.name.is_empty() || spec.local_size_x == 0 {
-        return Err("invalid GPU kernel specification".to_owned());
-    }
+    spec.validate()?;
     let wg = spec.local_size_x;
     let name = &spec.name;
     let body = match &spec.kind {
         GpuKernelKind::AffineI64 { .. } => {
-            return Err(
-                "WGSL 1.0 does not support 64-bit integer storage buffers for AffineI64; use --gpu-format spirv or ptx"
-                    .to_owned(),
-            );
+            return Err(prpl_diag::error_text!(wgsl_64bit_storage).to_owned());
         }
         GpuKernelKind::SaxpyF32 => format!(
             "struct Uniforms {{ a: f32 }}\n\

@@ -1,0 +1,7 @@
+// reject: now(1)
+// lesson: Read the monotonic clock in whole seconds.
+let start = now()
+print(start >= 0)
+print(now() >= start)
+// expect: true
+// expect: true

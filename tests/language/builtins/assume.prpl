@@ -1,0 +1,12 @@
+// reject: prove "invalid" { assume(1) }
+// lesson: Restrict the values the solver considers before checking the assertion.
+// command: prove
+prove "positive" {
+    let x: int = any()
+    assume(x > 0)
+    assert(x >= 1)
+    assume(x >= 1)
+    assert(x != 0)
+}
+// expect: PROVED positive: 2 obligation(s)
+// expect: 1 proved, 0 not proved

@@ -1,6 +1,0 @@
-// covers: S-MEM-21
-let xs = for i in 0..5_000 {
-    yield i
-}
-print(len(xs))
-// expect-fault: F008

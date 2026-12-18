@@ -295,3 +295,53 @@ fn email_field_diagnostics_preserve_the_schema_message_and_editor_range() {
             && d["range"] == json!({"start":{"line":index,"character":0},"end":{"line":index,"character":line.encode_utf16().count()}})));
     }
 }
+
+#[test]
+fn spelling_quick_fix_covers_only_the_typo_after_unicode() {
+    let uri = "file:///guide.prpl";
+    let source = "// 🌍 performace\n";
+    let mut server = LspServer::default();
+    let opened = server.handle_message(&json!({
+        "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "text": source}}
+    }));
+    let range = json!({"start": {"line": 0, "character": 6}, "end": {"line": 0, "character": 16}});
+    let issue = &opened[0]["params"]["diagnostics"][0];
+    assert_eq!(issue["code"], "W010");
+    assert_eq!(issue["range"], range);
+    let actions = server.handle_message(&json!({
+        "id": 1, "method": "textDocument/codeAction", "params": {"textDocument": {"uri": uri}, "range": range}
+    }));
+    let edit = &actions[0]["result"][0]["edit"]["changes"][uri][0];
+    assert_eq!(edit["range"], range);
+    assert_eq!(edit["newText"], "performance");
+}
+
+#[test]
+fn workspace_declarations_report_completion_and_outline_kinds() {
+    let source = "fn greet(): int { return 1 }\ntype Contact = { age: int }\nenum Status { Ready, Waiting }\n";
+    let uri = "file:///greeting.prpl";
+    let mut server = LspServer::with_kb_json(None);
+    server.handle_message(&json!({"jsonrpc":"2.0","method":"textDocument/didOpen",
+        "params":{"textDocument":{"uri":uri,"text":source}}}));
+    let request = |server: &mut LspServer, method: &str| {
+        let reply = server.handle_message(&json!({"jsonrpc":"2.0","id":1,"method": method,
+            "params":{"textDocument":{"uri":uri},"position":{"line":0,"character":0}}}));
+        reply[0]["result"].as_array().unwrap().clone()
+    };
+    let completions = request(&mut server, "textDocument/completion");
+    let symbols = request(&mut server, "textDocument/documentSymbol");
+    for (name, suggestion, outline) in [("greet", 3, 12), ("Contact", 22, 23), ("Status", 13, 10)] {
+        assert!(
+            completions
+                .iter()
+                .any(|entry| entry["label"] == name && entry["kind"] == suggestion),
+            "{name}"
+        );
+        assert!(
+            symbols
+                .iter()
+                .any(|entry| entry["name"] == name && entry["kind"] == outline),
+            "{name}"
+        );
+    }
+}

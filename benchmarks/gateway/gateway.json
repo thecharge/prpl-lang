@@ -1,0 +1,14 @@
+{
+  "suite": "gateway",
+  "concurrency": 50,
+  "requests": 5000,
+  "seconds": 0.4308,
+  "rps": 11606.24,
+  "failoverMs": 9.41,
+  "droppedDuringFailover": 0,
+  "recoveredToPrimary": true,
+  "primaryHits": 5000,
+  "backupHits": 12,
+  "failovers": 1,
+  "peakKiB": 4092
+}

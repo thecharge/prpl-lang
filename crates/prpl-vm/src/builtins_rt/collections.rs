@@ -2,9 +2,7 @@
 
 use crate::eval::{Control, Vm, as_f64, as_i64, as_u64, extract_floats};
 use crate::value::{StreamOp, Value, VmFault, show_value};
-use prpl_stdlib::{
-    checked_div_i64, checked_float_to_i64, floor_f64, round_f64, sort_f64, tree_sum_f64,
-};
+use prpl_stdlib::{checked_div_i64, checked_float_to_i64, floor_f64, round_f64, tree_sum_f64};
 
 impl Vm<'_> {
     pub(super) fn eval_collection_builtin(
@@ -20,61 +18,37 @@ impl Vm<'_> {
             "lower" => Ok(Some(Value::Text(
                 show_value(args.first().unwrap_or(&Value::Void)).to_lowercase(),
             ))),
-            "first" => match args.first() {
-                Some(Value::List(xs)) => Ok(Some(xs.first().cloned().unwrap_or(Value::Null))),
-                Some(Value::Text(s)) => Ok(Some(
-                    s.chars()
-                        .next()
-                        .map_or(Value::Null, |c| Value::Text(c.to_string())),
-                )),
+            "min" | "max" => Ok(Some(match args {
+                [Value::List(items)] => crate::methods::list_extremum(items, name == "min"),
+                _ => Value::Null,
+            })),
+            "range" => match args {
+                [Value::Int(start), Value::Int(end)] => {
+                    self.range_values(*start, *end, false, line).map(Some)
+                }
                 _ => Ok(Some(Value::Null)),
             },
-            "take" => {
-                let n = usize::try_from(as_i64(args.get(1))).unwrap_or(0);
-                match args.first().cloned() {
-                    Some(Value::Stream(inner)) => {
-                        Ok(Some(Value::Stream(Box::new(StreamOp::Take {
-                            inner,
-                            limit: n,
-                        }))))
-                    }
-                    Some(Value::List(xs)) => {
-                        Ok(Some(Value::List(xs.into_iter().take(n).collect())))
-                    }
-                    Some(Value::Text(s)) => Ok(Some(Value::List(
-                        s.chars()
-                            .take(n)
-                            .map(|c| Value::Text(c.to_string()))
-                            .collect(),
-                    ))),
-                    _ => Ok(Some(Value::List(Vec::new()))),
-                }
-            }
-            "collect" => match args.first().cloned() {
-                Some(Value::Stream(op)) => Ok(Some(Value::List(self.materialize_stream(*op)?))),
-                Some(Value::Text(s)) => Ok(Some(Value::List(
-                    s.chars().map(|c| Value::Text(c.to_string())).collect(),
-                ))),
-                Some(other) => Ok(Some(other)),
-                None => Ok(Some(Value::List(Vec::new()))),
-            },
-            "sort" => {
-                let Value::List(mut xs) = args.first().cloned().unwrap_or(Value::List(Vec::new()))
-                else {
-                    return Ok(Some(Value::List(Vec::new())));
-                };
-                if xs.first().is_some_and(|v| matches!(v, Value::Float(_))) {
-                    let fs = extract_floats(args.first());
-                    return Ok(Some(Value::List(
-                        sort_f64(&fs).into_iter().map(Value::Float).collect(),
-                    )));
-                }
-                xs.sort_by_key(show_value);
-                Ok(Some(Value::List(xs)))
-            }
+            "first" => Ok(Some(first_value(args.first()))),
+            "take" => Ok(Some(take_values(args))),
+            "collect" => self.collect_values(args),
+            "sort" => Ok(Some(match args {
+                [Value::List(items)] => crate::methods::list_sort(items),
+                _ => Value::List(Vec::new()),
+            })),
             "map" => self.eval_map_builtin(args, line).map(Some),
             "filter" => self.eval_filter_builtin(args, line).map(Some),
             _ => Ok(None),
+        }
+    }
+
+    fn collect_values(&mut self, args: &[Value]) -> Result<Option<Value>, Control> {
+        match args.first().cloned() {
+            Some(Value::Stream(op)) => Ok(Some(Value::List(self.materialize_stream(*op)?))),
+            Some(Value::Text(s)) => Ok(Some(Value::List(
+                s.chars().map(|c| Value::Text(c.to_string())).collect(),
+            ))),
+            Some(other) => Ok(Some(other)),
+            None => Ok(Some(Value::List(Vec::new()))),
         }
     }
 
@@ -140,6 +114,32 @@ impl Vm<'_> {
     }
 }
 
+fn first_value(value: Option<&Value>) -> Value {
+    match value {
+        Some(Value::List(items)) => items.first().cloned().unwrap_or(Value::Null),
+        Some(Value::Text(text)) => text
+            .chars()
+            .next()
+            .map_or(Value::Null, |c| Value::Text(c.to_string())),
+        _ => Value::Null,
+    }
+}
+
+fn take_values(args: &[Value]) -> Value {
+    let n = usize::try_from(as_i64(args.get(1))).unwrap_or(0);
+    match args.first().cloned() {
+        Some(Value::Stream(inner)) => Value::Stream(Box::new(StreamOp::Take { inner, limit: n })),
+        Some(Value::List(xs)) => Value::List(xs.into_iter().take(n).collect()),
+        Some(Value::Text(s)) => Value::List(
+            s.chars()
+                .take(n)
+                .map(|c| Value::Text(c.to_string()))
+                .collect(),
+        ),
+        _ => Value::List(Vec::new()),
+    }
+}
+
 pub(super) fn eval_math_builtin(
     name: &str,
     args: &[Value],
@@ -147,58 +147,70 @@ pub(super) fn eval_math_builtin(
 ) -> Result<Option<Value>, Control> {
     match name {
         "div" => {
-            let q = checked_div_i64(as_i64(args.first()), as_i64(args.get(1)))
-                .map_err(|code| Control::Fault(VmFault::new(code, line, "division error")))?;
+            let q = checked_div_i64(as_i64(args.first()), as_i64(args.get(1))).map_err(|code| {
+                Control::Fault(VmFault::new(
+                    code,
+                    line,
+                    prpl_diag::runtime::division_fault(code),
+                ))
+            })?;
             Ok(Some(Value::Int(q)))
         }
-        "abs" => match args.first() {
-            Some(Value::Int(v)) => v
-                .checked_abs()
-                .map(|x| Some(Value::Int(x)))
-                .ok_or_else(|| Control::Fault(VmFault::new("F002", line, "integer overflow"))),
-            Some(Value::Float(f)) => Ok(Some(Value::Float(f.abs()))),
-            _ => Ok(Some(Value::Int(0))),
-        },
+        "abs" => absolute(args, line),
+        "dot_i8" | "norm2_i8" => signed_product(name, args, line).map(Some),
         "sqrt" => Ok(Some(Value::Float(as_f64(args.first()).sqrt()))),
         "round" => {
-            let r = round_f64(as_f64(args.first()))
-                .map_err(|code| Control::Fault(VmFault::new(code, line, "invalid float")))?;
+            let r = round_f64(as_f64(args.first())).map_err(|code| {
+                Control::Fault(VmFault::new(code, line, prpl_diag::runtime::INVALID_FLOAT))
+            })?;
             Ok(Some(Value::Int(r)))
         }
         "floor" => {
-            let r = floor_f64(as_f64(args.first()))
-                .map_err(|code| Control::Fault(VmFault::new(code, line, "invalid float")))?;
+            let r = floor_f64(as_f64(args.first())).map_err(|code| {
+                Control::Fault(VmFault::new(code, line, prpl_diag::runtime::INVALID_FLOAT))
+            })?;
             Ok(Some(Value::Int(r)))
         }
         "int" => eval_int_cast(args.first(), line).map(Some),
-        "float" => match args.first() {
-            #[allow(clippy::cast_precision_loss)]
-            Some(Value::Int(i)) => Ok(Some(Value::Float(*i as f64))),
-            Some(Value::Float(f)) => Ok(Some(Value::Float(*f))),
-            _ => Ok(Some(Value::Float(0.0))),
-        },
+        "float" => Ok(Some(Value::Float(as_f64(args.first())))),
         "sum" => eval_sum(args.first(), line).map(Some),
-        "mean" => {
-            let fs = extract_floats(args.first());
-            if fs.is_empty() {
-                return Err(Control::Fault(VmFault::new(
-                    "F004",
-                    line,
-                    "mean of empty list",
-                )));
-            }
-            #[allow(clippy::cast_precision_loss)]
-            Ok(Some(Value::Float(tree_sum_f64(&fs) / (fs.len() as f64))))
-        }
+        "mean" => eval_mean(args.first(), line).map(Some),
         _ => Ok(None),
     }
 }
 
+fn absolute(args: &[Value], line: usize) -> Result<Option<Value>, Control> {
+    match args.first() {
+        Some(Value::Int(v)) => v.checked_abs().map(|x| Some(Value::Int(x))).ok_or_else(|| {
+            Control::Fault(VmFault::new(
+                prpl_diag::code::F002,
+                line,
+                prpl_diag::runtime::INTEGER_OVERFLOW,
+            ))
+        }),
+        Some(Value::Float(f)) => Ok(Some(Value::Float(f.abs()))),
+        _ => Ok(Some(Value::Int(0))),
+    }
+}
+
+fn eval_mean(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
+    let fs = extract_floats(arg);
+    if fs.is_empty() {
+        return Err(Control::Fault(VmFault::new(
+            prpl_diag::code::F004,
+            line,
+            prpl_diag::native::MEAN_OF_EMPTY_LIST,
+        )));
+    }
+    #[allow(clippy::cast_precision_loss)]
+    Ok(Value::Float(tree_sum_f64(&fs) / (fs.len() as f64)))
+}
+
 fn eval_int_cast(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
     match arg {
-        Some(Value::Float(f)) => checked_float_to_i64(*f)
-            .map(Value::Int)
-            .map_err(|code| Control::Fault(VmFault::new(code, line, "invalid float"))),
+        Some(Value::Float(f)) => checked_float_to_i64(*f).map(Value::Int).map_err(|code| {
+            Control::Fault(VmFault::new(code, line, prpl_diag::runtime::INVALID_FLOAT))
+        }),
         Some(Value::Int(i)) => Ok(Value::Int(*i)),
         Some(Value::Bool(b)) => Ok(Value::Int(i64::from(*b))),
         Some(Value::Text(s)) => Ok(Value::Int(s.trim().parse::<i64>().unwrap_or(0))),
@@ -217,9 +229,13 @@ fn eval_sum(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
     let mut total = 0i64;
     for v in xs {
         if let Value::Int(n) = v {
-            total = total
-                .checked_add(n)
-                .ok_or_else(|| Control::Fault(VmFault::new("F002", line, "integer overflow")))?;
+            total = total.checked_add(n).ok_or_else(|| {
+                Control::Fault(VmFault::new(
+                    prpl_diag::code::F002,
+                    line,
+                    prpl_diag::runtime::INTEGER_OVERFLOW,
+                ))
+            })?;
         }
     }
     Ok(Value::Int(total))
@@ -228,22 +244,22 @@ fn eval_sum(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
 pub(super) fn eval_matmul(args: &[Value], line: usize) -> Result<Value, Control> {
     let (Some(Value::List(a_rows)), Some(Value::List(b_rows))) = (args.first(), args.get(1)) else {
         return Err(Control::Fault(VmFault::new(
-            "F009",
+            prpl_diag::code::F009,
             line,
-            "matmul expects two 2D arrays",
+            prpl_diag::runtime::MATRIX_RANK,
         )));
     };
-    let mat_a = extract_matrix(a_rows, line)?;
-    let mat_b = extract_matrix(b_rows, line)?;
+    let mat_a = extract_matrix(a_rows, line, prpl_diag::native::MATMUL_JAGGED_LEFT_MATRIX)?;
+    let mat_b = extract_matrix(b_rows, line, prpl_diag::native::MATMUL_JAGGED_RIGHT_MATRIX)?;
     let rows_a = mat_a.len();
     let cols_a = mat_a.first().map_or(0, Vec::len);
     let rows_b = mat_b.len();
     let cols_b = mat_b.first().map_or(0, Vec::len);
     if cols_a != rows_b {
         return Err(Control::Fault(VmFault::new(
-            "F009",
+            prpl_diag::code::F009,
             line,
-            format!("matmul shape mismatch: ({rows_a}, {cols_a}) vs ({rows_b}, {cols_b})"),
+            prpl_diag::runtime::matrix_shape(rows_a, cols_a, rows_b, cols_b),
         )));
     }
     let mut out = Vec::with_capacity(rows_a);
@@ -262,16 +278,26 @@ pub(super) fn eval_matmul(args: &[Value], line: usize) -> Result<Value, Control>
     Ok(Value::List(out))
 }
 
-fn extract_matrix(rows: &[Value], line: usize) -> Result<Vec<Vec<f64>>, Control> {
+fn extract_matrix(rows: &[Value], line: usize, jagged: &str) -> Result<Vec<Vec<f64>>, Control> {
     let mut mat = Vec::with_capacity(rows.len());
     for r in rows {
         let Value::List(cols) = r else {
             return Err(Control::Fault(VmFault::new(
-                "F009",
+                prpl_diag::code::F009,
                 line,
-                "expected 2D matrix",
+                prpl_diag::runtime::EXPECTED_MATRIX,
             )));
         };
+        if mat
+            .first()
+            .is_some_and(|first: &Vec<f64>| first.len() != cols.len())
+        {
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F009,
+                line,
+                jagged,
+            )));
+        }
         let mut row = Vec::with_capacity(cols.len());
         for c in cols {
             row.push(as_f64(Some(c)));
@@ -298,4 +324,32 @@ pub(super) fn eval_crc32(args: &[Value]) -> Value {
         }
     }
     Value::Int(i64::from(crc ^ 0xFFFF_FFFF))
+}
+
+fn signed_product(name: &str, args: &[Value], line: usize) -> Result<Value, Control> {
+    let invalid = || {
+        Control::Fault(VmFault::new(
+            prpl_diag::code::F005,
+            line,
+            prpl_diag::native::INVALID_BYTE_VECTORS,
+        ))
+    };
+    let (a, b) = match (name, args) {
+        ("dot_i8", [Value::List(a), Value::List(b)]) => (a, b),
+        ("norm2_i8", [Value::List(a)]) => (a, a),
+        _ => return Err(invalid()),
+    };
+    if a.len() != b.len() || a.len() as u64 > (i64::MAX / 16384) as u64 {
+        return Err(invalid());
+    }
+    let mut total = 0_i64;
+    for (x, y) in a.iter().zip(b) {
+        let (Value::Int(x), Value::Int(y)) = (x, y) else {
+            return Err(invalid());
+        };
+        let left = i8::try_from(*x).map_err(|_| invalid())?;
+        let right = i8::try_from(*y).map_err(|_| invalid())?;
+        total += i64::from(left) * i64::from(right);
+    }
+    Ok(Value::Int(total))
 }

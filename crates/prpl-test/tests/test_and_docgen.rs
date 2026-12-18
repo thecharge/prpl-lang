@@ -192,7 +192,12 @@ test "pir recipe" {
     assert!(dir.path().join("docs/language/index.md").exists());
     assert!(dir.path().join("docs/language/book.md").exists());
     assert!(dir.path().join("docs/internals/01-pir.md").exists());
-    assert!(dir.path().join("docs/kb.json").exists());
+    let index: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join("docs/kb.json")).unwrap()).unwrap();
+    assert_eq!(
+        index[0]["summary"],
+        "## Basics\nPRPL prints values clearly."
+    );
     assert!(dir.path().join("man/prpl.1").exists());
 
     // Mutate 1 byte in generated doc -> drift check MUST fail
@@ -292,4 +297,32 @@ test "point distance" {
         rep.diagnostics
     );
     assert_eq!(rep.passed_count(), 1);
+}
+
+#[test]
+fn sibling_application_entry_is_not_a_test_hook() {
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join("pkg.toml"),
+        prpl_test_support::minimal_manifest("sample", "1.0.0"),
+    )
+    .unwrap();
+    let app = r#"
+export fn main() { exit "application entry called" }
+fn answer(): int { return 42 }
+"#;
+    fs::write(dir.path().join("app.prpl"), app).unwrap();
+    let config = TestRunConfig {
+        base_dir: dir.path().to_owned(),
+        ..TestRunConfig::default()
+    };
+    let tests = r#"test "calls only the helper" { assert(answer() == 42) }"#;
+    let report = run_test_source("helper_test.prpl", tests, &config);
+    assert_eq!(report.passed_count(), 1, "{report:?}");
+    let parsed = prpl_syntax::parse(app, "app.prpl");
+    let run = prpl_vm::run_program(&parsed.program, &prpl_vm::VmConfig::default());
+    assert_eq!(
+        run.exit_message.as_deref(),
+        Some("application entry called")
+    );
 }

@@ -1,17 +1,15 @@
 # Chapter 1: Hello World, Install, and First Program
-PRPL is a compiled language that reads like Python and runs at native C speed.
-It has no garbage collector, no hidden pauses, and one unified toolchain binary.
-Every code example in this book comes from a verified, runnable test.
+Run a PRPL program in the VM or compile it to a native executable.
+The book shows each lesson test and its recorded output.
 
-## Quick Install (Zero Rust, Python, or Z3 Needed)
+## Create your first project
+Install PRPL using the Linux instructions in the packaging guide.
+Open a terminal in a writable directory. Run `prpl --version` to check your installation.
+Choose a directory without an existing `hello` folder.
 ```bash
-# Install locally via the universal SHA-256 verified script
-./scripts/install.sh
-
-# Or launch a new project and run your first file
 prpl init hello
-prpl run examples/01_hello.prpl
-prpl build examples/01_hello.prpl -o ./hello_bin && ./hello_bin
+prpl run --vm hello/main.prpl
+prpl test --vm hello/main_test.prpl
 ```
 
 ## How the Toolchain Works
@@ -26,7 +24,7 @@ flowchart LR
 
 ## Your First 15-Minute Program
 Write a typed function with `fn`, loop with `for i in 1..6`, and print results clearly.
-Click **Try in Browser IDE** above any snippet to run or edit it immediately.
+Use the browser editor to try the starter project without installing PRPL.
 
 ```prpl
 fn square(n: int): int {

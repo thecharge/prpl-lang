@@ -209,7 +209,7 @@ try {
 
   // Step 17: Verify native `prpl lsp` JSON-RPC over /api/lsp (initialize, didOpen, completion, hover, documentSymbol)
   const lspCheck = await page.evaluate(async () => {
-    const uri = "file:///tmp/demo.prpl";
+    const uri = "file:///workspace/demo.prpl";
     const src = "let nums = [1, 2, 3]\nlet n = nums.\n";
     return window.__PRPL_IDE__.postNativeApi("/api/lsp", {
       messages: [

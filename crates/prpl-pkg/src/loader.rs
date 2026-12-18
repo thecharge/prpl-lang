@@ -94,22 +94,18 @@ impl LoadedPackage {
             return Ok(list.as_slice());
         }
         if self.symbols.contains_key(symbol) {
-            return Err(Box::new(Diagnostic::error(
-                "E002",
+            return Err(Box::new(prpl_diag::symbols::private_symbol(
                 caller_file,
                 line,
-                format!("'{symbol}' is private in package '{}'", self.name),
-                "Only exported declarations are visible outside a package.",
-                format!("Add export before {symbol} in package '{}'.", self.name),
+                symbol,
+                &self.name,
             )));
         }
-        Err(Box::new(Diagnostic::error(
-            "E002",
+        Err(Box::new(prpl_diag::symbols::unknown_symbol(
             caller_file,
             line,
-            format!("unknown name '{symbol}' in package '{}'", self.name),
-            format!("Package '{}' does not define '{symbol}'.", self.name),
-            "Check the spelling or export the missing declaration.",
+            symbol,
+            &self.name,
         )))
     }
 }
@@ -129,14 +125,7 @@ pub fn load_package(
     for name in filenames {
         let full = dir.join(&name);
         let Ok(src) = fs::read_to_string(&full) else {
-            diags.push(Diagnostic::error(
-                "E001",
-                &name,
-                1,
-                "cannot read source file",
-                "The package loader could not read this file.",
-                "Check file permissions and UTF-8 encoding.",
-            ));
+            diags.push(prpl_diag::symbols::unreadable_source(&name, 1));
             continue;
         };
         let parsed = parse(&src, &name);
@@ -229,14 +218,7 @@ fn dfs_cycles<'a>(
                         cycle.push(dep);
                         let key = cycle.join(" -> ");
                         if reported.insert(key.clone()) {
-                            diags.push(Diagnostic::error(
-                                "E013",
-                                file,
-                                1,
-                                format!("circular package import: {key}"),
-                                "Packages cannot depend on each other in a cycle.",
-                                "Move shared types into a third package.",
-                            ));
+                            diags.push(prpl_diag::symbols::circular_package(file, 1, &key));
                         }
                     }
                 }
@@ -251,13 +233,9 @@ fn dfs_cycles<'a>(
 
 fn collect_prpl_filenames(dir: &Path, diags: &mut Vec<Diagnostic>) -> Vec<String> {
     let Ok(entries) = fs::read_dir(dir) else {
-        diags.push(Diagnostic::error(
-            "E001",
+        diags.push(prpl_diag::symbols::unreadable_package(
             dir.display().to_string(),
             1,
-            "cannot open package directory",
-            "The package directory does not exist or cannot be read.",
-            "Check the package path in pkg.toml.",
         ));
         return Vec::new();
     };
@@ -390,33 +368,22 @@ fn insert_symbol(
     for existing in entry.iter() {
         if existing.kind == SymbolKind::Fn && sym.kind == SymbolKind::Fn {
             if existing.first_param_sig == sym.first_param_sig {
-                diags.push(Diagnostic::error(
-                    "E054",
+                diags.push(prpl_diag::symbols::duplicate_signature(
                     &sym.file,
                     sym.line,
-                    format!(
-                        "duplicate function '{}' with same first parameter",
-                        sym.name
-                    ),
-                    format!(
-                        "Already defined in {} on line {}.",
-                        existing.file, existing.line
-                    ),
-                    "Rename one function or use distinct first-parameter types.",
+                    &sym.name,
+                    &existing.file,
+                    existing.line,
                 ));
                 return;
             }
         } else {
-            diags.push(Diagnostic::error(
-                "E014",
+            diags.push(prpl_diag::symbols::duplicate_symbol(
                 &sym.file,
                 sym.line,
-                format!("duplicate name '{}' in package", sym.name),
-                format!(
-                    "Already defined in {} on line {}.",
-                    existing.file, existing.line
-                ),
-                "Rename one of the colliding declarations.",
+                &sym.name,
+                &existing.file,
+                existing.line,
             ));
             return;
         }
@@ -429,16 +396,12 @@ fn check_import_collisions(imports: &[ImportRef], diags: &mut Vec<Diagnostic>) {
     for imp in imports {
         if let Some(prev) = seen.get(imp.short_name.as_str()) {
             if prev.path != imp.path {
-                diags.push(Diagnostic::error(
-                    "E014",
+                diags.push(prpl_diag::symbols::import_collision(
                     &imp.file,
                     imp.line,
-                    format!("imported package name '{}' collides", imp.short_name),
-                    format!(
-                        "Both '{}' and '{}' share this short name.",
-                        prev.path, imp.path
-                    ),
-                    "Rename one dependency in pkg.toml.",
+                    &imp.short_name,
+                    &prev.path,
+                    &imp.path,
                 ));
             }
         } else {
@@ -452,7 +415,8 @@ fn short_import_name(path: &str) -> String {
     last.split('@').next().unwrap_or(last).to_owned()
 }
 
-fn pattern_names(pat: &Pattern) -> Vec<String> {
+/// Names introduced by a binding, including nested aliases and rest patterns.
+pub fn pattern_names(pat: &Pattern) -> Vec<String> {
     match pat {
         Pattern::Ident(n) if n != "_" => vec![n.clone()],
         Pattern::Ident(_) => Vec::new(),

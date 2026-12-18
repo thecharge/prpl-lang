@@ -1,0 +1,28 @@
+{
+  "params": {
+    "dataset": "dbpedia-openai-100K-1536-angular",
+    "experiment": "qdrant-rest-sq8-m64-ef512",
+    "engine": "qdrant_native",
+    "parallel": 100,
+    "top": 10,
+    "config": {
+      "exact": false,
+      "hnsw_ef": 128,
+      "quantization": {
+        "rescore": true,
+        "oversampling": 4
+      }
+    }
+  },
+  "results": {
+    "total_time": 7.027304779039696,
+    "mean_time": 0.05632127625052817,
+    "mean_precisions": 0.9994200000000001,
+    "std_time": 0.04316777664815602,
+    "min_time": 0.005162708926945925,
+    "max_time": 0.521538718836382,
+    "rps": 711.5103382044099,
+    "p95_time": 0.11732415411388501,
+    "p99_time": 0.14219744140049442
+  }
+}

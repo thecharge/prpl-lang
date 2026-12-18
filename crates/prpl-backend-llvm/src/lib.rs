@@ -4,8 +4,13 @@
 //! Uses `zig cc` (embedded LLVM 19) for portable, zero-system-LLVM-dev compilation
 //! alongside direct LLVM IR (`.ll`) emission.
 
+mod artifact;
+mod imports;
 pub mod wasm_freestanding;
 
+pub use imports::parse_wasm_imports;
+
+use prpl_backend::toolchain;
 use prpl_backend::{BackendAdapter, TargetCap, TargetCapabilities};
 use prpl_backend_c11::emit_c11;
 use prpl_check::Ty;
@@ -14,7 +19,6 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 /// WebAssembly target flavor (`R-BLD-2`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,135 +266,65 @@ pub fn compile_wasm_via_llvm(
         WasmTarget::WasiP1 | WasmTarget::WasiP2 => raw_c,
         WasmTarget::BrowserUnknown => wasm_freestanding::wrap_freestanding_c11(&raw_c),
     };
-    let c_path = out_wasm.with_extension("wasm.c");
-    fs::write(&c_path, &c_src).map_err(|e| format!("write c: {e}"))?;
+    artifact::build(out_wasm, |c_path, out_wasm| {
+        fs::write(c_path, &c_src)
+            .map_err(|e| format!(prpl_diag::error_text!(write_c_source), e))?;
 
-    let mut cmd = Command::new("zig");
-    cmd.arg("cc")
-        .arg("-target")
-        .arg(target.zig_target())
-        .arg("-std=c11")
-        .arg("-O2")
-        .arg("-ffunction-sections")
-        .arg("-fdata-sections")
-        .arg("-Wl,--gc-sections")
-        .arg("-DPRPL_MEM_BACKEND_TREE=1");
-    if target == WasmTarget::BrowserUnknown || !caps.has_fs() {
-        cmd.arg("-DPRPL_WASM_NO_FS=1");
-    }
-    if target == WasmTarget::BrowserUnknown {
-        cmd.arg("-DPRPL_WASM_FREESTANDING=1")
-            .arg("-nostdlib")
-            .arg("-Wl,--no-entry")
-            .arg("-Wl,--export=prpl_main")
-            .arg("-Wl,--export=prpl_stdout_ptr")
-            .arg("-Wl,--export=prpl_stdout_len")
-            .arg("-Wl,--export=prpl_stderr_ptr")
-            .arg("-Wl,--export=prpl_stderr_len")
-            .arg("-Wl,--export=prpl_exit_code");
-    }
-    cmd.arg(&c_path).arg("-o").arg(out_wasm);
-    let out = cmd.output().map_err(|e| format!("invoke zig cc: {e}"))?;
-    let _ = fs::remove_file(&c_path);
-    if !out.status.success() {
-        return Err(format!(
-            "LLVM wasm compile failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-
-    let bytes = fs::read(out_wasm).map_err(|e| format!("read wasm: {e}"))?;
-    if bytes.len() < 8 || &bytes[..4] != b"\0asm" {
-        return Err("emitted artifact is not a valid WebAssembly binary".to_owned());
-    }
-    let imports = parse_wasm_imports(&bytes);
-    let forbidden_imports = audit_wasi_imports(&imports, target, caps);
-    if !forbidden_imports.is_empty() {
-        return Err(format!(
-            "WASI capability violation: forbidden imports {forbidden_imports:?}"
-        ));
-    }
-    Ok(WasmBuildReport {
-        target: target.triple().to_owned(),
-        memory_backend: "tree",
-        wasm_bytes: bytes.len(),
-        sha256: hex_sha256(&bytes),
-        imports,
-        forbidden_imports,
-    })
-}
-
-/// Strictly parse the binary WebAssembly Import Section (section ID 2) into `"module::name"` entries.
-pub fn parse_wasm_imports(wasm: &[u8]) -> Vec<String> {
-    if wasm.len() < 8 || &wasm[..4] != b"\0asm" {
-        return Vec::new();
-    }
-    let mut pos = 8;
-    while pos < wasm.len() {
-        let sec_id = wasm[pos];
-        pos += 1;
-        let Some((sec_len, sec_start)) = read_uleb(wasm, pos) else {
-            break;
-        };
-        let sec_end = sec_start.saturating_add(sec_len as usize).min(wasm.len());
-        if sec_id == 2 {
-            return decode_import_section(&wasm[sec_start..sec_end]);
+        let mut cmd = toolchain::command("zig")
+            .map_err(|e| format!(prpl_diag::error_text!(invoke_zig), e))?;
+        cmd.arg("cc")
+            .arg("-target")
+            .arg(target.zig_target())
+            .arg("-std=c11")
+            .arg("-O2")
+            .arg("-ffunction-sections")
+            .arg("-fdata-sections")
+            .arg("-Wl,--gc-sections")
+            .arg("-DPRPL_MEM_BACKEND_TREE=1");
+        if target == WasmTarget::BrowserUnknown || !caps.has_fs() {
+            cmd.arg("-DPRPL_WASM_NO_FS=1");
         }
-        pos = sec_end;
-    }
-    Vec::new()
-}
+        if target == WasmTarget::BrowserUnknown {
+            cmd.arg("-DPRPL_WASM_FREESTANDING=1")
+                .arg("-nostdlib")
+                .arg("-Wl,--no-entry")
+                .arg("-Wl,--export=prpl_main")
+                .arg("-Wl,--export=prpl_stdout_ptr")
+                .arg("-Wl,--export=prpl_stdout_len")
+                .arg("-Wl,--export=prpl_stderr_ptr")
+                .arg("-Wl,--export=prpl_stderr_len")
+                .arg("-Wl,--export=prpl_exit_code");
+        }
+        cmd.arg(c_path).arg("-o").arg(out_wasm);
+        let out = cmd
+            .output()
+            .map_err(|e| format!(prpl_diag::error_text!(invoke_zig), e))?;
+        if !out.status.success() {
+            return Err(format!(
+                prpl_diag::error_text!(llvm_wasm_compile),
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
 
-fn decode_import_section(sec: &[u8]) -> Vec<String> {
-    let Some((count, mut p)) = read_uleb(sec, 0) else {
-        return Vec::new();
-    };
-    let mut out = Vec::with_capacity(count as usize);
-    for _ in 0..count {
-        let Some((module, p1)) = read_wasm_name(sec, p) else {
-            break;
-        };
-        let Some((field, p2)) = read_wasm_name(sec, p1) else {
-            break;
-        };
-        out.push(format!("{module}::{field}"));
-        let Some(p3) = skip_import_desc(sec, p2) else {
-            break;
-        };
-        p = p3;
-    }
-    out
-}
-
-fn read_wasm_name(sec: &[u8], pos: usize) -> Option<(String, usize)> {
-    let (len, start) = read_uleb(sec, pos)?;
-    let end = start.checked_add(len as usize)?;
-    if end > sec.len() {
-        return None;
-    }
-    Some((String::from_utf8_lossy(&sec[start..end]).into_owned(), end))
-}
-
-fn skip_import_desc(sec: &[u8], pos: usize) -> Option<usize> {
-    let kind = *sec.get(pos)?;
-    let p = pos + 1;
-    match kind {
-        0 => read_uleb(sec, p).map(|(_, next)| next), // func typeidx
-        1 => skip_limits(sec, p + 1),                 // table: reftype + limits
-        2 => skip_limits(sec, p),                     // memory: limits
-        3 => Some(p + 2),                             // global: valtype + mut
-        _ => None,
-    }
-}
-
-fn skip_limits(sec: &[u8], pos: usize) -> Option<usize> {
-    let flags = *sec.get(pos)?;
-    let (_, p1) = read_uleb(sec, pos + 1)?;
-    if (flags & 1) != 0 {
-        read_uleb(sec, p1).map(|(_, p2)| p2)
-    } else {
-        Some(p1)
-    }
+        let bytes =
+            fs::read(out_wasm).map_err(|e| format!(prpl_diag::error_text!(read_wasm), e))?;
+        let imports = parse_wasm_imports(&bytes)?;
+        let forbidden_imports = audit_wasi_imports(&imports, target, caps);
+        if !forbidden_imports.is_empty() {
+            return Err(format!(
+                prpl_diag::error_text!(wasi_forbidden_imports),
+                forbidden_imports
+            ));
+        }
+        Ok(WasmBuildReport {
+            target: target.triple().to_owned(),
+            memory_backend: "tree",
+            wasm_bytes: bytes.len(),
+            sha256: hex_sha256(&bytes),
+            imports,
+            forbidden_imports,
+        })
+    })
 }
 
 /// Audit parsed `"module::name"` imports against target & WASI capability policy.
@@ -416,19 +350,37 @@ pub fn audit_wasi_imports(
     bad
 }
 
-fn read_uleb(bytes: &[u8], mut pos: usize) -> Option<(u32, usize)> {
-    let mut result: u32 = 0;
-    let mut shift = 0;
-    while pos < bytes.len() && shift < 35 {
-        let b = bytes[pos];
-        pos += 1;
-        result |= u32::from(b & 0x7F) << shift;
-        if (b & 0x80) == 0 {
-            return Some((result, pos));
+impl LlvmOptConfig {
+    fn native_flags(&self) -> Vec<String> {
+        let mut flags = vec!["-std=c11".to_owned(), "-pthread".to_owned()];
+        match self.mem_engine.as_deref() {
+            Some("slab") => flags.push("-DPRPL_MEM_ENGINE_SLAB=1".to_owned()),
+            Some("heap") => flags.push("-DPRPL_MEM_ENGINE_HEAP=1".to_owned()),
+            _ => flags.push("-DPRPL_MEM_ENGINE_TREE=1".to_owned()),
         }
-        shift += 7;
+        if self.spill_forbid {
+            flags.push("-DPRPL_SPILL_FORBID=1".to_owned());
+        }
+        flags.extend(self.simd_isa.compiler_flags());
+        if self.simd_isa != SimdIsa::Auto {
+            flags.push("-static".to_owned());
+        }
+        flags.push(if self.opt_level_3 { "-O3" } else { "-O2" }.to_owned());
+        if self.lto {
+            flags.push("-flto".to_owned());
+        }
+        if self.simd_vectorize {
+            flags.push("-fvectorize".to_owned());
+            flags.push("-fslp-vectorize".to_owned());
+        }
+        if let Some(pgo_gen) = &self.pgo_generate {
+            flags.push(format!("-fprofile-instr-generate={pgo_gen}"));
+        }
+        if let Some(pgo) = &self.pgo_profile {
+            flags.push(format!("-fprofile-instr-use={pgo}"));
+        }
+        flags
     }
-    None
 }
 
 /// Compile a verified [`PirModule`] with PIR optimization + Tier-2 LLVM
@@ -440,65 +392,43 @@ pub fn compile_native_o3_simd(
 ) -> Result<NativeOptReport, String> {
     let (opt_pir, _) = prpl_opt::optimize_pir(module)?;
     let c_src = emit_c11(&opt_pir, None)?;
-    let c_path = out_bin.with_extension("opt.c");
-    fs::write(&c_path, &c_src).map_err(|e| format!("write opt c: {e}"))?;
+    artifact::build(out_bin, |c_path, out_bin| {
+        fs::write(c_path, &c_src)
+            .map_err(|e| format!(prpl_diag::error_text!(write_optimized_source), e))?;
 
-    let mut flags = vec!["-std=c11".to_owned(), "-pthread".to_owned()];
-    match opts.mem_engine.as_deref() {
-        Some("slab") => flags.push("-DPRPL_MEM_ENGINE_SLAB=1".to_owned()),
-        Some("heap") => flags.push("-DPRPL_MEM_ENGINE_HEAP=1".to_owned()),
-        _ => flags.push("-DPRPL_MEM_ENGINE_TREE=1".to_owned()),
-    }
-    if opts.spill_forbid {
-        flags.push("-DPRPL_SPILL_FORBID=1".to_owned());
-    }
-    flags.extend(opts.simd_isa.compiler_flags());
-    if opts.simd_isa != SimdIsa::Auto {
-        flags.push("-static".to_owned());
-    }
-    flags.push(if opts.opt_level_3 { "-O3" } else { "-O2" }.to_owned());
-    if opts.lto {
-        flags.push("-flto".to_owned());
-    }
-    if opts.simd_vectorize {
-        flags.push("-fvectorize".to_owned());
-        flags.push("-fslp-vectorize".to_owned());
-    }
-    if let Some(pgo_gen) = &opts.pgo_generate {
-        flags.push(format!("-fprofile-instr-generate={pgo_gen}"));
-    }
-    if let Some(pgo) = &opts.pgo_profile {
-        flags.push(format!("-fprofile-instr-use={pgo}"));
-    }
+        let flags = opts.native_flags();
+        let out = toolchain::command("zig")
+            .map_err(|e| format!(prpl_diag::error_text!(invoke_optimizing_compiler), e))?
+            .arg("cc")
+            .args(&flags)
+            .arg(c_path)
+            .arg("-o")
+            .arg(out_bin)
+            .arg("-lm")
+            .output()
+            .map_err(|e| format!(prpl_diag::error_text!(invoke_optimizing_compiler), e))?;
+        if !out.status.success() {
+            return Err(format!(
+                prpl_diag::error_text!(llvm_compile),
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
 
-    let out = Command::new("zig")
-        .arg("cc")
-        .args(&flags)
-        .arg(&c_path)
-        .arg("-o")
-        .arg(out_bin)
-        .arg("-lm")
-        .output()
-        .map_err(|e| format!("invoke zig cc -O3: {e}"))?;
-    let _ = fs::remove_file(&c_path);
-    if !out.status.success() {
-        return Err(format!(
-            "LLVM Tier-2 compile failed: {}",
-            String::from_utf8_lossy(&out.stderr)
-        ));
-    }
-
-    let bytes = fs::read(out_bin).map_err(|e| format!("read binary: {e}"))?;
-    Ok(NativeOptReport {
-        binary_bytes: bytes.len(),
-        sha256: hex_sha256(&bytes),
-        flags,
+        let bytes =
+            fs::read(out_bin).map_err(|e| format!(prpl_diag::error_text!(read_binary), e))?;
+        Ok(NativeOptReport {
+            binary_bytes: bytes.len(),
+            sha256: hex_sha256(&bytes),
+            flags,
+        })
     })
 }
 
 /// Emit vectorized assembly for a pure array-math C kernel targeting `isa`
 /// to verify AVX-512 / ARM NEON / ARM SVE instruction emission (`Task 11.3`).
 pub fn emit_simd_kernel_asm(isa: SimdIsa, tmp_dir: &Path) -> Result<String, String> {
+    let scratch = artifact::scratch(tmp_dir)?;
+    let tmp_dir = scratch.path();
     let c_path = tmp_dir.join("prpl_simd_kernel.c");
     let s_path = tmp_dir.join("prpl_simd_kernel.s");
     fs::write(
@@ -507,7 +437,7 @@ pub fn emit_simd_kernel_asm(isa: SimdIsa, tmp_dir: &Path) -> Result<String, Stri
          \x20   for (int i = 0; i < n; ++i) { out[i] = a[i] * 2.5 + b[i]; }\n\
          }\n",
     )
-    .map_err(|e| format!("write simd kernel: {e}"))?;
+    .map_err(|e| format!(prpl_diag::error_text!(write_simd_kernel), e))?;
 
     let mut flags = vec![
         "-std=c11".to_owned(),
@@ -517,23 +447,23 @@ pub fn emit_simd_kernel_asm(isa: SimdIsa, tmp_dir: &Path) -> Result<String, Stri
         "-S".to_owned(),
     ];
     flags.extend(isa.compiler_flags());
-    let out = Command::new("zig")
+    let out = toolchain::command("zig")
+        .map_err(|e| format!(prpl_diag::error_text!(emit_simd_assembly), e))?
         .arg("cc")
         .args(&flags)
         .arg(&c_path)
         .arg("-o")
         .arg(&s_path)
         .output()
-        .map_err(|e| format!("emit simd asm: {e}"))?;
-    let _ = fs::remove_file(&c_path);
+        .map_err(|e| format!(prpl_diag::error_text!(emit_simd_assembly), e))?;
     if !out.status.success() {
         return Err(format!(
-            "SIMD asm emission failed: {}",
+            prpl_diag::error_text!(simd_emit_failure),
             String::from_utf8_lossy(&out.stderr)
         ));
     }
-    let asm = fs::read_to_string(&s_path).map_err(|e| format!("read asm: {e}"))?;
-    let _ = fs::remove_file(&s_path);
+    let asm = fs::read_to_string(&s_path)
+        .map_err(|e| format!(prpl_diag::error_text!(read_assembly), e))?;
     Ok(asm)
 }
 

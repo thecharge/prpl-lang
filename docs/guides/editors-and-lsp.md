@@ -5,18 +5,20 @@ PRPL ships one built-in stdio Language Server (`prpl lsp`) and one Debug Adapter
 
 ## Workspace and Multi-File Discovery
 
-`prpl lsp` walks upward from any open `.prpl` file to find `pkg.toml` or `prpl.lock`.
-All sibling `.prpl` modules and workspace packages index together for hover, definitions, and rename.
+Open your package folder and a PRPL file.
+Request completion after a typed row and a dot to see its fields.
+Open the defining file when navigating between open documents.
 
 ## Visual Studio Code (LSP + DAP Debugging)
 
 Link the zero-dependency extension folder into VS Code and reload the window.
 
 ```bash
-ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang-1.0.0-alpha.4"
+ln -s "$PWD/editors/vscode-prpl" "$HOME/.vscode/extensions/prpl-lang"
 ```
 
-Pin a custom binary path in `.vscode/settings.json` if needed:
+The extension searches absolute PATH entries outside open workspaces.
+To select a compiler for editing and debugging, set its absolute path in your user settings.
 
 ```json
 {

@@ -3,16 +3,26 @@
 import json
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CRATES = ("prpl-syntax", "prpl-check", "prpl-pir")
+with (ROOT / "tooling/standards/coverage.toml").open("rb") as policy_file:
+    POLICY = tomllib.load(policy_file)
+CRATES = tuple(POLICY["crates"])
 
 
 def enforce(rows):
     failures = []
     for crate in CRATES:
-        for metric, minimum in (("lines", 85), ("branches", 80)):
+        if crate not in rows:
+            failures.append(f"missing coverage for {crate}")
+            continue
+        for metric in ("lines", "branches"):
+            minimum = POLICY[metric]
+            if metric not in rows[crate]:
+                failures.append(f"missing {crate} {metric} counters")
+                continue
             passed, total = rows[crate][metric]
             if not total or passed * 100 < minimum * total:
                 failures.append(f"{crate} {metric} below {minimum}%")
@@ -71,6 +81,9 @@ def report(work):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--rustc-crates"]:
+        print(" ".join(crate.replace("-", "_") for crate in CRATES))
+        raise SystemExit(0)
     directory = Path(sys.argv[1]).resolve()
     if sys.argv[2:] == ["--cli"]:
         print(instrumented_cli(directory / "log"))

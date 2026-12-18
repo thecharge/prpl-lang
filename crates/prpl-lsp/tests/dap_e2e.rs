@@ -3,32 +3,22 @@
 use prpl_lsp::dap::{read_dap_frame, serve_dap, write_dap_frame};
 use serde_json::{Value, json};
 use std::io::Cursor;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-struct TempPrplFile {
-    path: PathBuf,
-}
+struct TempPrplFile(tempfile::TempPath);
 
 impl TempPrplFile {
     fn new(prefix: &str, content: &str) -> Self {
-        let id = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let pid = std::process::id();
-        let path = std::env::temp_dir().join(format!("prpl_dap_e2e_{prefix}_{pid}_{id}.prpl"));
+        let path = tempfile::Builder::new()
+            .prefix(prefix)
+            .suffix(".prpl")
+            .tempfile()
+            .unwrap()
+            .into_temp_path();
         std::fs::write(&path, content).expect("write temporary .prpl file");
-        Self { path }
+        Self(path)
     }
 
     fn path_str(&self) -> String {
-        self.path.to_string_lossy().into_owned()
-    }
-}
-
-impl Drop for TempPrplFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        self.0.to_string_lossy().into_owned()
     }
 }
 

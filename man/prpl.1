@@ -1,4 +1,4 @@
-.TH PRPL 1 "2026-12-12" "prpl 1.0.0-alpha.4" "PRPL Manual"
+.TH PRPL 1 "2026-12-12" "prpl 1.0.0-alpha.5" "PRPL Manual"
 .SH NAME
 prpl \- compiled zero-GC systems language toolchain
 .SH SYNOPSIS
@@ -11,13 +11,13 @@ PRPL compiles readable code to fast native binaries without garbage collection.
 .B prpl init [--force] [dir]
 Scaffold a new runnable PRPL project with pkg.toml and tests
 .TP
-.B prpl run [--vm | --optimize] [--tree-shake] [--otel <mode>] <file.prpl>
+.B prpl run [--vm] [--optimize] [--tree-shake] [--otel <mode>] [--otel-out <path>] [--level N] <file.prpl>
 Run natively (C11) or on the Tier-0 reference VM
 .TP
-.B prpl build <file.prpl> [--tree-shake] [--optimize] [-o <out>]
+.B prpl build <file.prpl> [--level N] [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] [--gpu-format F] [--container] [-o <out>]
 Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets
 .TP
-.B prpl fmt [--check|--stdout] <file.prpl>
+.B prpl fmt [--check|--stdout] [--max-depth N] <path>
 Format PRPL source in-place to canonical prpl.gbnf form
 .TP
 .B prpl fix <file.prpl>
@@ -29,6 +29,9 @@ Start interactive stateful PRPL REPL
 .B prpl lsp
 Start stdio JSON-RPC Language Server
 .TP
+.B prpl dap
+Start stdio Debug Adapter Protocol (DAP) debugger
+.TP
 .B prpl learn [topic]
 Interactive PRPL quick lessons with verified snippets
 .TP
@@ -38,11 +41,17 @@ Resume an authenticated serialized PRPL checkpoint
 .B prpl check [--json] [--level N] <file>
 Run static type, soundness, level, and security checks
 .TP
-.B prpl test [--vm|--fuzz|--coverage|--update] <file>
+.B prpl test [--vm] [--tier unit|integration|e2e] [--fuzz] [--coverage] [--update] <file>
 Run @unit, @integration, and @e2e test suites
 .TP
+.B prpl config [--json|--markdown]
+Show compiler configuration and default settings
+.TP
+.B prpl diag [code|--json|--markdown]
+Look up a diagnostic or show the catalog
+.TP
 .B prpl prove <file.prpl>
-Run SMT formal proofs with vendored Z3 / cvc5
+Check prove blocks with the built-in Z3 solver
 .TP
 .B prpl mutate <file.prpl>
 Run mutation testing with E044 exclusion audit
@@ -50,7 +59,7 @@ Run mutation testing with E044 exclusion audit
 .B prpl sec <file.prpl>
 Run AppSec taint, secret, crypto, freeze, and license audit
 .TP
-.B prpl profile [--slots] [--otel-out <path>] <file>
+.B prpl profile [--native] [--flamegraph <out>] [--slots] [--otel <mode>] [--otel-out <path>] [--json] <file>
 Profile wall timings, allocations, slab slots, and OTel spans
 .TP
 .B prpl ast [--json] <file.prpl>
@@ -65,14 +74,23 @@ Generate or drift-check E2E-verified documentation
 .B prpl sig [dir]
 Emit compact <2,000-token API and memory signature
 .TP
-.B prpl lock [--check|--frozen|--upgrade]
+.B prpl lock [--check|--frozen|--upgrade|--offline]
 Resolve, verify, or upgrade prpl.lock
 .TP
-.B prpl version [--explain|--auto|--pre|--set|--json]
-Compute compiler-verified SemVer bump and changelog
+.B prpl audit [--json|--sbom|--licenses|--strict]
+Review packages, licenses, SBOM, escape hatches, and security
+.TP
+.B prpl spell [--check|--fix|--json] [--dict <file>] [--exclude <pattern>] [path]
+Built-in offline spell check for code, docs, and Markdown
+.TP
+.B prpl about
+Show PRPL version, author attribution, and license
+.TP
+.B prpl version [--explain] [--auto] [--pre <channel>] [--set <bump>] [--json]
+Plan the next package version from public API changes
 .TP
 .B prpl publish [--registry dir] [--branch b]
-Verify policies, run backend tests, and publish a release
+Check package rules and tests before writing to a local registry
 .TP
 .B prpl completions <bash|zsh|fish|powershell>
 Generate shell tab-completion scripts
@@ -81,3 +99,7 @@ Generate shell tab-completion scripts
 Show grouped help or roff man(1) page
 .SH EXIT STATUS
 0 success, 1 check/test failure, 2 runtime fault, 3 compile/usage error, 4 internal error.
+.SH AUTHOR
+PRPL by Radoslav Sandov (https://sndv.xyz).
+.SH COPYRIGHT
+Copyright (c) 2026 Radoslav Sandov. Licensed under the MIT License.

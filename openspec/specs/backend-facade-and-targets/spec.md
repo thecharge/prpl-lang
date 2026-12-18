@@ -1,5 +1,9 @@
 # Specification: Backend Facade And Targets
 
+## Purpose
+
+Define how compiler backends advertise target capabilities and match the reference VM.
+
 ## Requirements
 
 ### Requirement: Capability-advertising compiler backend facade

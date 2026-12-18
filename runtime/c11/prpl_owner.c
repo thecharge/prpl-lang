@@ -150,6 +150,13 @@ static double pow_exact_int(double base, int64_t n) {
     return neg ? (1.0 / acc) : acc;
 }
 
+/* Odd powers carry a negative base's sign into zero or infinity. */
+static double signed_pow_limit(double base, double exponent, bool infinite) {
+    double magnitude = infinite ? INFINITY : 0.0;
+    bool negative = (f64_to_bits(base) >> 63u) != 0u && is_odd_int_f64(exponent);
+    return negative ? -magnitude : magnitude;
+}
+
 double prpl_pow_f64(double base, double exp_val) {
     if (exp_val == 0.0 || base == 1.0) {
         return 1.0;
@@ -161,27 +168,13 @@ double prpl_pow_f64(double base, double exp_val) {
         return 1.0;
     }
     if (base == 0.0) {
-        bool neg_zero = (f64_to_bits(base) >> 63u) != 0u;
-        bool odd = is_odd_int_f64(exp_val);
-        if (exp_val < 0.0) {
-            return (neg_zero && odd) ? -INFINITY : INFINITY;
-        }
-        return (neg_zero && odd) ? -0.0 : 0.0;
+        return signed_pow_limit(base, exp_val, exp_val < 0.0);
     }
     if (isinf(base)) {
-        bool neg_inf = base < 0.0;
-        bool odd = is_odd_int_f64(exp_val);
-        if (exp_val > 0.0) {
-            return (neg_inf && odd) ? -INFINITY : INFINITY;
-        }
-        return (neg_inf && odd) ? -0.0 : 0.0;
+        return signed_pow_limit(base, exp_val, exp_val > 0.0);
     }
     if (isinf(exp_val)) {
-        double ab = fabs(base);
-        if (exp_val > 0.0) {
-            return (ab > 1.0) ? INFINITY : 0.0;
-        }
-        return (ab > 1.0) ? 0.0 : INFINITY;
+        return (fabs(base) > 1.0) == (exp_val > 0.0) ? INFINITY : 0.0;
     }
     if (exp_val == trunc(exp_val) && fabs(exp_val) <= 1048576.0) {
         return prpl_canon_nan(pow_exact_int(base, (int64_t)exp_val));

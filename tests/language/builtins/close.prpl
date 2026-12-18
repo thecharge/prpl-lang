@@ -1,0 +1,9 @@
+// reject: close()
+// lesson: Release an open file handle.
+// input: sample
+let handle = open("input.txt") or exit "cannot access file"
+close(handle)
+print("closed")
+// expect: closed
+let other = open("input.txt") or exit "open failed"
+close(other)

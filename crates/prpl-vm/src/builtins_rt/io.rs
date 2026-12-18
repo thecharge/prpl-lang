@@ -6,22 +6,199 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-enum ReadTarget {
+pub(super) enum ReadTarget {
     Path(PathBuf),
     Virtual(String),
     IoErr(Value),
 }
 
 impl Vm<'_> {
-    fn resolve_read_target(&self, rel: &str, line: usize) -> Result<ReadTarget, Control> {
+    pub(super) fn eval_host_builtin(
+        &mut self,
+        name: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        match name {
+            "open" | "create" => self.file_handle(name, args, line).map(Some),
+            "close" => {
+                if let [Value::FileHandle(id)] = args {
+                    self.files.remove(id);
+                }
+                Ok(Some(Value::Void))
+            }
+            "read_line" if !args.is_empty() => self.read_handle(args, line).map(Some),
+            "read_line" => self
+                .read_stdin_line(line, |input| std::io::stdin().read_line(input))
+                .map(Some),
+            "read" => self.eval_read_builtin(args, line).map(Some),
+            "read_lines" => self.eval_read_lines_builtin(args, line).map(Some),
+            "read_chunks" => self.eval_read_chunks_builtin(args, line).map(Some),
+            "write" => self.eval_write_builtin(args, line).map(Some),
+            "write_csv" => self.eval_write_csv_builtin(args, line).map(Some),
+            _ => Ok(self.process_builtin(name, args)),
+        }
+    }
+
+    fn process_builtin(&mut self, name: &str, args: &[Value]) -> Option<Value> {
+        match name {
+            "now" => Some(Value::Int(
+                self.cfg.clock_ns.unwrap_or(super::monotonic_now_ns)() / 1_000_000_000,
+            )),
+            "now_ms" => Some(Value::Int(
+                self.cfg.clock_ns.unwrap_or(super::monotonic_now_ns)() / 1_000_000,
+            )),
+            "now_ns" => Some(Value::Int(self
+                .cfg
+                .clock_ns
+                .unwrap_or(super::monotonic_now_ns)(
+            ))),
+            "sleep" => {
+                let ms = u64::try_from(as_i64(args.first()).max(0)).unwrap_or(0);
+                self.round_sleep_ms = self.round_sleep_ms.saturating_add(ms);
+                Some(Value::Void)
+            }
+            "env" => {
+                let key = show_value(args.first().unwrap_or(&Value::Void));
+                let val = self.cfg.environment(&key);
+                Some(val.map_or(Value::Null, Value::Text))
+            }
+            _ => None,
+        }
+    }
+
+    pub(crate) fn read_stdin_line(
+        &mut self,
+        line: usize,
+        read: impl FnOnce(&mut String) -> std::io::Result<usize>,
+    ) -> Result<Value, Control> {
+        if self.cfg.forbid_io {
+            let name = self.cfg.test_name.as_deref().unwrap_or("unit");
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F007,
+                line,
+                prpl_diag::runtime::unit_stdin(name),
+            )));
+        }
+        if let Some(lines) = &self.cfg.stdin_lines {
+            let Some(line) = lines.get(self.stdin_cursor) else {
+                return Ok(io_error(prpl_diag::native::CANNOT_READ_FILE));
+            };
+            self.stdin_cursor += 1;
+            return Ok(Value::Text(line.clone()));
+        }
+        let mut input = String::new();
+        if self.cfg.sandbox_fs || cfg!(target_arch = "wasm32") {
+            return Ok(io_error(prpl_diag::native::CANNOT_READ_FILE));
+        }
+        match read(&mut input) {
+            Ok(0) | Err(_) => Ok(io_error(prpl_diag::native::CANNOT_READ_FILE)),
+            Ok(_) => Ok(Value::Text(input.trim_end_matches(['\r', '\n']).to_owned())),
+        }
+    }
+
+    fn file_handle(&mut self, name: &str, args: &[Value], line: usize) -> Result<Value, Control> {
+        if self.cfg.forbid_io {
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F007,
+                line,
+                prpl_diag::runtime::UNIT_IO,
+            )));
+        }
+        let [Value::Text(path)] = args else {
+            return Ok(io_error(prpl_diag::native::MISSING_FILE_PATH));
+        };
+        let file = if name == "create" {
+            if self.cfg.uses_virtual_files() {
+                self.virtual_fs.insert(path.clone(), String::new());
+                self.written_files.insert(path.clone(), String::new());
+                None
+            } else {
+                let target = match self.write_target(path) {
+                    Ok(target) => target,
+                    Err(message) => return Ok(io_error(message)),
+                };
+                Some(fs::File::create(target))
+            }
+        } else {
+            match self.resolve_read_target(path, line)? {
+                ReadTarget::IoErr(error) => return Ok(error),
+                ReadTarget::Virtual(raw) => {
+                    return Ok(self
+                        .register_handle(Some(Box::new(std::io::Cursor::new(raw.into_bytes())))));
+                }
+                ReadTarget::Path(target) => Some(fs::File::open(target)),
+            }
+        };
+        let Ok(file) = file.transpose() else {
+            return Ok(io_error(if name == "create" {
+                prpl_diag::native::CANNOT_WRITE_FILE
+            } else {
+                prpl_diag::native::CANNOT_READ_FILE
+            }));
+        };
+        Ok(self
+            .register_handle(file.map(|input| Box::new(std::io::BufReader::new(input)) as Box<_>)))
+    }
+
+    fn read_handle(&mut self, args: &[Value], line: usize) -> Result<Value, Control> {
+        use std::io::{BufRead, Read};
+        let [Value::FileHandle(id)] = args else {
+            return Ok(io_error(prpl_diag::native::CANNOT_READ_FILE));
+        };
+        let available = self.boundaries.iter().fold(
+            self.cfg
+                .global_mem_budget
+                .unwrap_or(u64::MAX)
+                .saturating_sub(self.live_bytes),
+            |n, b| n.min(b.limit_bytes.saturating_sub(b.used_bytes)),
+        );
+        let Some(reader) = self.files.get_mut(id) else {
+            return Ok(io_error(prpl_diag::native::CANNOT_READ_FILE));
+        };
+        let mut text = String::new();
+        let size = reader
+            .take(available.saturating_add(1))
+            .read_line(&mut text);
+        if matches!(size, Ok(0) | Err(_)) || text.contains('\0') {
+            return Ok(io_error(prpl_diag::native::CANNOT_READ_FILE));
+        }
+        self.charge_alloc(text.len() as u64, line)?;
+        text.truncate(text.trim_end_matches(['\r', '\n']).len());
+        Ok(Value::Text(text))
+    }
+
+    fn register_handle(&mut self, file: Option<Box<dyn std::io::BufRead + Send + Sync>>) -> Value {
+        let id = self.next_handle;
+        let Some(next) = id.checked_add(1) else {
+            return io_error(prpl_diag::native::OUT_OF_MEMORY);
+        };
+        self.next_handle = next;
+        if let Some(file) = file {
+            self.files.insert(id, file);
+        }
+        Value::FileHandle(id)
+    }
+
+    pub(super) fn write_target(&self, path: &str) -> Result<PathBuf, String> {
+        if self.cfg.sandbox_fs {
+            resolve_sandbox_path(&self.cfg.base_dir, path)
+        } else {
+            Ok(self.cfg.base_dir.join(path))
+        }
+    }
+
+    pub(super) fn resolve_read_target(
+        &self,
+        rel: &str,
+        line: usize,
+    ) -> Result<ReadTarget, Control> {
         if self.cfg.forbid_io {
             let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
             return Err(Control::Fault(VmFault::new(
-                "F007",
+                prpl_diag::code::F007,
                 line,
-                format!(
-                    "E043: the unit test \"{tname}\" uses the file system. Mark it @integration or @e2e, or use testing.mock."
-                ),
+                prpl_diag::runtime::unit_filesystem(tname),
             )));
         }
         let norm = rel.strip_prefix("./").unwrap_or(rel);
@@ -32,6 +209,11 @@ impl Vm<'_> {
             .cloned()
         {
             return Ok(ReadTarget::Virtual(raw));
+        }
+        if self.cfg.uses_virtual_files() {
+            return Ok(ReadTarget::IoErr(io_error(
+                prpl_diag::runtime::cannot_read(rel),
+            )));
         }
         let full = if self.cfg.sandbox_fs {
             match resolve_sandbox_path(&self.cfg.base_dir, rel) {
@@ -52,7 +234,7 @@ impl Vm<'_> {
         if !full.is_file() {
             return Ok(ReadTarget::IoErr(Value::Err {
                 kind: "IoError".to_owned(),
-                message: format!("cannot read {rel}"),
+                message: prpl_diag::runtime::cannot_read(rel),
                 fields: BTreeMap::new(),
             }));
         }
@@ -69,11 +251,9 @@ impl Vm<'_> {
             if self.cfg.forbid_io {
                 let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
                 return Err(Control::Fault(VmFault::new(
-                    "F007",
+                    prpl_diag::code::F007,
                     line,
-                    format!(
-                        "E043: the unit test \"{tname}\" uses stdin. Mark it @integration or @e2e."
-                    ),
+                    prpl_diag::runtime::unit_stdin(tname),
                 )));
             }
             return Ok(Value::Stream(Box::new(StreamOp::FileLines {
@@ -123,11 +303,9 @@ impl Vm<'_> {
         if self.cfg.forbid_io {
             let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
             return Err(Control::Fault(VmFault::new(
-                "F007",
+                prpl_diag::code::F007,
                 line,
-                format!(
-                    "E043: the unit test \"{tname}\" uses the file system. Mark it @integration or @e2e, or use testing.mock."
-                ),
+                prpl_diag::runtime::unit_filesystem(tname),
             )));
         }
         let rel = show_value(args.first().unwrap_or(&Value::Void));
@@ -144,6 +322,9 @@ impl Vm<'_> {
                 format: format.to_owned(),
                 raw,
             });
+        }
+        if self.cfg.uses_virtual_files() {
+            return Ok(io_error(prpl_diag::runtime::cannot_read(&rel)));
         }
         let full = if self.cfg.sandbox_fs {
             match resolve_sandbox_path(&self.cfg.base_dir, &rel) {
@@ -186,47 +367,50 @@ impl Vm<'_> {
         if self.cfg.forbid_io {
             let tname = self.cfg.test_name.as_deref().unwrap_or("unit");
             return Err(Control::Fault(VmFault::new(
-                "F007",
+                prpl_diag::code::F007,
                 line,
-                format!(
-                    "E043: the unit test \"{tname}\" uses the file system. Mark it @integration or @e2e, or use testing.mock."
-                ),
+                prpl_diag::runtime::unit_filesystem(tname),
             )));
         }
         let rel = show_value(args.first().unwrap_or(&Value::Void));
         if let Some(error @ Value::Err { .. }) = args.get(1) {
             return Ok(error.clone());
         }
+        if matches!(args, [_, _, Value::Text(mode)] if mode == prpl_constants::ATOMIC_LINES) {
+            return self.write_lines(&rel, &args[1], line);
+        }
+        Ok(self.write_text(rel, args))
+    }
+
+    fn write_text(&mut self, rel: String, args: &[Value]) -> Value {
         let content = show_value(args.get(1).unwrap_or(&Value::Void));
-        if cfg!(target_arch = "wasm32") || !self.cfg.virtual_files.is_empty() {
-            self.virtual_fs.insert(rel.clone(), content.clone());
-            self.written_files.insert(rel, content);
-            return Ok(Value::Void);
+        let remove = matches!(args, [_, Value::Text(value), Value::Text(mode)] if value.is_empty() && mode == prpl_constants::REMOVE_WRITE);
+        if args.len() > 2
+            && !remove
+            && !matches!(args, [_, _, Value::Text(mode)] if mode == prpl_constants::ATOMIC_WRITE)
+        {
+            return io_error(prpl_diag::native::INVALID_WRITE_MODE);
         }
-        let full = if self.cfg.sandbox_fs {
-            match resolve_sandbox_path(&self.cfg.base_dir, &rel) {
-                Ok(p) => p,
-                Err(msg) => {
-                    return Ok(Value::Err {
-                        kind: "IoError".to_owned(),
-                        message: msg,
-                        fields: BTreeMap::new(),
-                    });
-                }
+        if self.cfg.uses_virtual_files() {
+            if remove {
+                self.virtual_fs.remove(&rel);
+                self.written_files.remove(&rel);
+            } else {
+                self.virtual_fs.insert(rel.clone(), content.clone());
+                self.written_files.insert(rel, content);
             }
-        } else if Path::new(&rel).is_absolute() {
-            Path::new(&rel).to_path_buf()
-        } else {
-            self.cfg.base_dir.join(&rel)
-        };
-        match fs::write(&full, content) {
-            Ok(()) => Ok(Value::Void),
-            Err(e) => Ok(Value::Err {
-                kind: "IoError".to_owned(),
-                message: e.to_string(),
-                fields: BTreeMap::new(),
-            }),
+            return Value::Void;
         }
+        let full = match self.write_target(&rel) {
+            Ok(full) => full,
+            Err(message) => return io_error(message),
+        };
+        let result = if args.len() > 2 {
+            super::durable::durable_replace(&full, (!remove).then_some(content.as_str()))
+        } else {
+            fs::write(&full, content)
+        };
+        result.map_or_else(|e| io_error(e.to_string()), |()| Value::Void)
     }
 
     pub(super) fn eval_write_csv_builtin(
@@ -236,9 +420,9 @@ impl Vm<'_> {
     ) -> Result<Value, Control> {
         if self.cfg.forbid_io {
             return Err(Control::Fault(VmFault::new(
-                "F007",
+                prpl_diag::code::F007,
                 line,
-                "IO forbidden in @unit test",
+                prpl_diag::runtime::UNIT_IO,
             )));
         }
         let rows = match args.first().cloned() {
@@ -246,93 +430,102 @@ impl Vm<'_> {
             Some(Value::List(xs)) => xs,
             _ => Vec::new(),
         };
-        let rel = show_value(args.get(1).unwrap_or(&Value::Void));
-        let full = if self.cfg.sandbox_fs {
-            match resolve_sandbox_path(&self.cfg.base_dir, &rel) {
-                Ok(p) => p,
-                Err(msg) => {
-                    return Ok(Value::Err {
-                        kind: "IoError".to_owned(),
-                        message: msg,
-                        fields: BTreeMap::new(),
-                    });
-                }
-            }
-        } else {
-            self.cfg.base_dir.join(&rel)
+        let Some(path @ Value::Text(_)) = args.get(1) else {
+            return Ok(io_error(prpl_diag::native::MISSING_FILE_PATH));
         };
-        let mut csv_out = String::new();
-        if let Some(Value::Record(first)) = rows.first() {
-            let headers: Vec<String> = first.keys().cloned().collect();
-            csv_out.push_str(&headers.join(","));
-            csv_out.push('\n');
-            for row in &rows {
-                if let Value::Record(rec) = row {
-                    let cols: Vec<String> = headers
-                        .iter()
-                        .map(|h| {
-                            rec.get(h).map_or_else(String::new, |v| match v {
-                                Value::Quantity(f, _) => show_value(&Value::Float(*f)),
-                                other => show_value(other),
-                            })
-                        })
-                        .collect();
-                    csv_out.push_str(&cols.join(","));
-                    csv_out.push('\n');
+        let mut rows = rows;
+        for row in &mut rows {
+            if let Value::Record(fields) = row {
+                for value in fields.values_mut() {
+                    if let Value::Quantity(amount, _) = value {
+                        *value = Value::Float(*amount);
+                    }
                 }
             }
         }
-        if cfg!(target_arch = "wasm32") || !self.cfg.virtual_files.is_empty() {
-            self.virtual_fs.insert(rel.clone(), csv_out.clone());
-            self.written_files.insert(rel, csv_out);
-            return Ok(Value::Void);
-        }
-        match fs::write(&full, csv_out) {
-            Ok(()) => Ok(Value::Void),
-            Err(e) => Ok(Value::Err {
-                kind: "IoError".to_owned(),
-                message: e.to_string(),
-                fields: BTreeMap::new(),
-            }),
-        }
+        let csv = super::pure_calls::eval_data_call(
+            "format",
+            &[Value::List(rows), Value::Text("csv".into())],
+        );
+        self.eval_write_builtin(&[path.clone(), csv], line)
+    }
+}
+
+pub(super) fn io_error(message: impl Into<String>) -> Value {
+    Value::Err {
+        kind: "IoError".into(),
+        message: message.into(),
+        fields: BTreeMap::new(),
     }
 }
 
 fn resolve_sandbox_path(base_dir: &Path, rel: &str) -> Result<PathBuf, String> {
     let rel_path = Path::new(rel);
     if rel.is_empty() || rel_path.is_absolute() {
-        return Err("path escapes sandbox".to_owned());
+        return Err(prpl_diag::error_text!(sandbox_escape).to_owned());
     }
     for comp in rel_path.components() {
         if matches!(
             comp,
             Component::ParentDir | Component::RootDir | Component::Prefix(_)
         ) {
-            return Err("path escapes sandbox".to_owned());
+            return Err(prpl_diag::error_text!(sandbox_escape).to_owned());
         }
     }
-    let canon_base = fs::canonicalize(base_dir).map_err(|_| "sandbox root invalid".to_owned())?;
+    let canon_base = fs::canonicalize(base_dir)
+        .map_err(|_| prpl_diag::error_text!(invalid_sandbox_root).to_owned())?;
     let candidate = canon_base.join(rel_path);
     if let Ok(meta) = fs::symlink_metadata(&candidate)
         && meta.file_type().is_symlink()
     {
-        return Err("symlink access denied in sandbox".to_owned());
+        return Err(prpl_diag::error_text!(sandbox_symlink).to_owned());
     }
     if candidate.exists() {
-        let canon = fs::canonicalize(&candidate).map_err(|_| "path escapes sandbox".to_owned())?;
+        let canon = fs::canonicalize(&candidate)
+            .map_err(|_| prpl_diag::error_text!(sandbox_escape).to_owned())?;
         if !canon.starts_with(&canon_base) {
-            return Err("path escapes sandbox".to_owned());
+            return Err(prpl_diag::error_text!(sandbox_escape).to_owned());
         }
         return Ok(canon);
     }
     if let Some(parent) = candidate.parent()
         && parent.exists()
     {
-        let canon_parent =
-            fs::canonicalize(parent).map_err(|_| "path escapes sandbox".to_owned())?;
+        let canon_parent = fs::canonicalize(parent)
+            .map_err(|_| prpl_diag::error_text!(sandbox_escape).to_owned())?;
         if !canon_parent.starts_with(&canon_base) {
-            return Err("path escapes sandbox".to_owned());
+            return Err(prpl_diag::error_text!(sandbox_escape).to_owned());
         }
     }
     Ok(candidate)
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn sandbox_rejects_symlink_escapes_for_reads_and_new_files() {
+    use std::os::unix::fs::symlink;
+    let ws = prpl_test_support::TempWorkspace::new("sandbox");
+    let file = ws.write_file("app/local.txt", "local");
+    let outside = ws.write_file("private/data.txt", "private");
+    let root = ws.path().join("app");
+    symlink(outside.parent().unwrap(), root.join("escape")).unwrap();
+    symlink(&outside, root.join("link")).unwrap();
+    for path in [
+        "",
+        "../private/data.txt",
+        "link",
+        "escape/data.txt",
+        "escape/new.txt",
+    ] {
+        assert!(resolve_sandbox_path(&root, path).is_err(), "{path}");
+    }
+    assert!(resolve_sandbox_path(&root, outside.to_str().unwrap()).is_err());
+    assert_eq!(
+        resolve_sandbox_path(&root, "local.txt").unwrap(),
+        file.canonicalize().unwrap()
+    );
+    assert_eq!(
+        resolve_sandbox_path(&root, "new.txt").unwrap(),
+        root.canonicalize().unwrap().join("new.txt")
+    );
 }

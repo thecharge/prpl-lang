@@ -8,23 +8,7 @@ use prpl_pir::{PirFn, PirStmt};
 use std::fmt::Write as _;
 
 /// Minimal strict-C11 stackless coroutine header and bootstrap trampoline.
-pub const STATE_MACHINE_RUNTIME: &str = r"typedef struct prpl_task_hdr_t {
-    uint32_t state;
-    uint64_t defer_mask;
-    int32_t fault_code;
-    uint8_t done;
-    uint8_t yielded;
-} prpl_task_hdr_t;
-
-typedef bool (*prpl_step_fn_t)(void *frame, int64_t *yield_out);
-
-static void prpl_trampoline_run(void *frame, prpl_step_fn_t step_fn) {
-    int64_t ignored = 0;
-    while (step_fn(frame, &ignored)) {
-    }
-}
-
-";
+pub const STATE_MACHINE_RUNTIME: &str = include_str!("../c_src/state_machine.c");
 
 /// Emit a stackless state-machine frame struct, MSB→LSB `defer_mask` unwinder,
 /// step function (`switch (frame->hdr.state)`), and synchronous wrapper for `func`.

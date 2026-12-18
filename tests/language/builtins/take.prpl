@@ -1,0 +1,6 @@
+// reject: take()
+// lesson: Keep up to the requested number of items from the start.
+print(take([1, 2], 1))
+// expect: [1]
+print(take([1], 0))
+// expect: []

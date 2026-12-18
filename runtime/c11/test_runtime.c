@@ -1,8 +1,10 @@
 /* Comprehensive C11 test & benchmark suite for libprpl_rt (Tasks 8.1–8.10). */
 #define _POSIX_C_SOURCE 200809L
 #include "prpl_rt.h"
+#include "test_config.h"
 
 #undef NDEBUG
+#include "test_workspace.h"
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -54,26 +56,21 @@ static void test_owner_math_and_stack_guard(void) {
     prpl_gptr_t gp = prpl_gptr_pack(77u, 1024u);
     assert(prpl_gptr_slot(gp) == 77u);
     assert(prpl_gptr_offset(gp) == 1024u);
-
     prpl_gptr32_t gp32 = prpl_gptr32_pack(513u, 4096u);
     assert(prpl_gptr32_slot(gp32) == 513u);
     assert(prpl_gptr32_offset(gp32) == 4096u);
-
     assert(prpl_owner_hash7(42u) <= 0x7Fu);
     assert(prpl_owner_get(0u) == NULL);
-
     uint16_t id0 = prpl_owner_register(PRPL_BACKEND_SLAB, PRPL_SPILL_ALLOW, PRPL_ISOLATION_SHARED);
     assert(prpl_owner_get(id0)->pkg_id == 0u);
     prpl_owner_add_bytes(id0, UINT64_MAX - 5u);
     prpl_owner_add_bytes(id0, 100u);
     assert(prpl_owner_get(id0)->allocated_bytes == UINT64_MAX);
-
     /* Portable IEEE 754 math + canonical NaN + total-order sort */
     uint64_t neg_nan_bits = UINT64_C(0xFFF8000000000042);
     double neg_nan = 0.0;
     memcpy(&neg_nan, &neg_nan_bits, sizeof(neg_nan));
     assert(f64_bits(prpl_canon_nan(neg_nan)) == UINT64_C(0x7FF8000000000000));
-
     double arr[5] = {3.0, 0.0, -0.0, neg_nan, -2.0};
     prpl_sort_f64(arr, 5u);
     assert(arr[0] == -2.0);
@@ -81,12 +78,10 @@ static void test_owner_math_and_stack_guard(void) {
     assert(f64_bits(arr[2]) == UINT64_C(0x0000000000000000)); /* +0.0 */
     assert(arr[3] == 3.0);
     assert(f64_bits(arr[4]) == UINT64_C(0x7FF8000000000000));
-
     assert(prpl_sqrt_f64(9.0) == 3.0);
     assert(f64_bits(prpl_sqrt_f64(-0.0)) == UINT64_C(0x8000000000000000));
     assert(f64_bits(prpl_sqrt_f64(-1.0)) == UINT64_C(0x7FF8000000000000));
     assert(f64_bits(prpl_sqrt_f64(neg_nan)) == UINT64_C(0x7FF8000000000000));
-
     assert(prpl_pow_f64(2.0, 10.0) == 1024.0);
     assert(prpl_pow_f64(2.0, -3.0) == 0.125);
     assert(prpl_pow_f64(-2.0, 3.0) == -8.0);
@@ -104,7 +99,6 @@ static void test_owner_math_and_stack_guard(void) {
     assert(prpl_pow_f64(2.0, -INFINITY) == 0.0);
     assert(prpl_pow_f64(0.5, -INFINITY) == INFINITY);
     assert(fabs(prpl_pow_f64(9.0, 0.5) - 3.0) < 1e-12);
-
     uint32_t depth = 0u;
     assert(prpl_stack_enter(&depth, 2u));
     assert(prpl_stack_enter(&depth, 2u));
@@ -200,7 +194,7 @@ static void test_slab_simd_clock_spill_and_compaction(void) {
         prpl_owner_register(PRPL_BACKEND_SLAB, PRPL_SPILL_FORBID, PRPL_ISOLATION_ARENA);
 
     char spill_path[128];
-    snprintf(spill_path, sizeof(spill_path), "/tmp/prpl_c11_spill_%d.bin", (int)getpid());
+    snprintf(spill_path, sizeof(spill_path), "prpl_c11_spill_%d.bin", (int)getpid());
     prpl_slab_t slab;
     /* Over-RAM test: 512-byte RAM budget holding 2x256B slots, allocate 6 regions -> 4x over RAM */
     assert(prpl_slab_init(&slab, 512u, spill_path));
@@ -352,7 +346,7 @@ static void test_schedulers_tree_sum_and_defer_unwind(void) {
 
 static void test_linux_landlock_and_seccomp_sandbox(void) {
 #if defined(__linux__) && !defined(PRPL_UNDER_TSAN)
-    if (getenv("PRPL_SKIP_SANDBOX_TEST") != NULL) {
+    if (getenv(PRPL_ENV_SKIP_SANDBOX_TEST) != NULL) {
         return;
     }
     pid_t pid = fork();
@@ -377,11 +371,11 @@ static void test_linux_landlock_and_seccomp_sandbox(void) {
         }
         /* 3. Unauthorized filesystem write blocked by Landlock LSM (EACCES/EPERM) */
         errno = 0;
-        int wfd = open("/tmp/prpl_sandbox_forbidden.tmp", O_WRONLY | O_CREAT, 0600);
+        int wfd = open("prpl_sandbox_forbidden.tmp", O_WRONLY | O_CREAT, 0600);
         if (wfd >= 0 || (errno != EACCES && errno != EPERM)) {
             if (wfd >= 0) {
                 close(wfd);
-                unlink("/tmp/prpl_sandbox_forbidden.tmp");
+                unlink("prpl_sandbox_forbidden.tmp");
             }
             _exit(5);
         }
@@ -426,7 +420,7 @@ static void test_hardware_speed_otel(void) {
     assert(wire[0] == 'O' && wire[1] == 'T' && wire[2] == 'L' && wire[3] == 'P');
 
     char otlp_path[128];
-    snprintf(otlp_path, sizeof(otlp_path), "/tmp/prpl_otel_%d.bin", (int)getpid());
+    snprintf(otlp_path, sizeof(otlp_path), "prpl_otel_%d.bin", (int)getpid());
     size_t flushed = prpl_otel_flush_file(&ring, otlp_path);
     assert(flushed == (PRPL_OTEL_RING_CAP - 16u));
     unlink(otlp_path);
@@ -448,7 +442,7 @@ static void test_hardware_speed_otel(void) {
     double ns_per_span = (double)dt / (double)iters;
     printf("otel off-path: %.2f ns/span, hot-path: %.2f ns/span\n", ns_off, ns_per_span);
 #if defined(__OPTIMIZE__) && !defined(PRPL_UNDER_SANITIZER)
-    if (getenv("PRPL_SKIP_TIMING_ASSERT") == NULL) {
+    if (getenv(PRPL_ENV_SKIP_TIMING_ASSERT) == NULL) {
         assert(ns_off < 5.0);
         assert(ns_per_span < 40.0);
     }
@@ -460,8 +454,9 @@ static double cap_identity_round(size_t r, void *ctx) {
     return (double)(r + 1u);
 }
 
-static void test_mutation_edge_cases(void) {
-    /* 1. Owner table capacity & exact boundary math */
+static const prpl_board_write_t eq_ws[2] = {{2u, "z", 11}, {2u, "z", 22}};
+
+static void test_owner_capacity_and_math(void) {
     prpl_owner_table_reset();
     for (uint16_t i = 0; i < PRPL_MAX_OWNERS; ++i) {
         assert(prpl_owner_register(PRPL_BACKEND_TREE, PRPL_SPILL_ALLOW, PRPL_ISOLATION_SHARED) ==
@@ -483,8 +478,9 @@ static void test_mutation_edge_cases(void) {
     double single_val[1] = {4.0};
     prpl_sort_f64(single_val, 1u);
     assert(single_val[0] == 4.0);
+}
 
-    /* 2. Tree exact page fill & pool second-slot release */
+static void test_exact_tree_and_pool_capacity(void) {
     prpl_owner_table_reset();
     uint16_t sec = prpl_owner_register(PRPL_BACKEND_TREE, PRPL_SPILL_FORBID, PRPL_ISOLATION_ARENA);
     prpl_tree_region_t exact_reg;
@@ -508,8 +504,11 @@ static void test_mutation_edge_cases(void) {
     assert(!prpl_pool_release(&p2, s1));
     assert(prpl_pool_acquire(&p2) == s1);
     prpl_pool_destroy(&p2);
+}
 
-    /* 3. Slab exact size-class boundaries, full 128-slot fill, compaction, and percentiles */
+static void test_slab_class_capacity_and_compaction(void) {
+    prpl_owner_table_reset();
+    uint16_t sec = prpl_owner_register(PRPL_BACKEND_TREE, PRPL_SPILL_FORBID, PRPL_ISOLATION_ARENA);
     assert(prpl_slab_size_class(16u) == 0u);
     assert(prpl_slab_size_class(32u) == 1u);
     assert(prpl_slab_size_class(64u) == 2u);
@@ -549,14 +548,16 @@ static void test_mutation_edge_cases(void) {
     assert(prpl_slab_compact_step(&cs, 0u) == 0u);
     size_t prev_samples = cs.pause_sample_count;
     assert(prpl_slab_compact_step(&cs, 2u) == 1u);
-    assert(cs.pause_sample_count == prev_samples + 1u);
-    assert((cs.ctrl[2] & 0xC0u) == PRPL_SLOT_EMPTY);
-    assert(cs.data[2][0] == 0u); /* NO_SPILL cleared source */
+    assert(cs.pause_sample_count == prev_samples + 1u && cs.max_pause_ns < 60000000000ULL);
+    assert((cs.ctrl[2] & 0xC0u) == PRPL_SLOT_EMPTY && cs.data[2][0] == 0u);
     uint8_t check_moved[16] = {0};
     assert(prpl_slab_read(&cs, 1, check_moved, 16u) && check_moved[0] == 0x33u);
-    /* Second compact moves nothing and does not record a pause sample */
+    cs.pause_samples_ns[1] = UINT64_MAX;
+    prpl_slab_free_region(&cs, 10u);
+    assert(prpl_slab_compact_step(&cs, 1u) == 1u && cs.pause_samples_ns[1] < 60000000000ULL);
+    /* Next compact moves nothing and does not record a pause sample */
     assert(prpl_slab_compact_step(&cs, 2u) == 0u);
-    assert(cs.pause_sample_count == prev_samples + 1u);
+    assert(cs.pause_sample_count == prev_samples + 2u);
 
     /* Fill all 128 slots and verify 129th returns -1 */
     prpl_slab_t full_slab;
@@ -585,8 +586,9 @@ static void test_mutation_edge_cases(void) {
     prpl_slab_free_region(&cs, 12u);
     assert(cs.live_ram_bytes == 0u);
     prpl_slab_destroy(&cs);
+}
 
-    /* 4. mem.limit exact cap, Ring wrap-around, and Board version/commit edge cases */
+static void test_memory_cap_and_ring_wrap(void) {
     prpl_mem_limit_t exact_lim = {100u, 0u, false};
     assert(prpl_mem_limit_charge(&exact_lim, 100u));
     assert(!prpl_mem_limit_charge(&exact_lim, 1u));
@@ -609,7 +611,9 @@ static void test_mutation_edge_cases(void) {
     assert(prpl_ring_pop(&r, &v) && v == 40);
     assert(!prpl_ring_pop(&r, &v));
     prpl_ring_destroy(&r);
+}
 
+static void test_board_commit_boundaries(void) {
     prpl_board_t b;
     prpl_board_init(&b);
     for (uint64_t i = 0; i < PRPL_BOARD_MAX_VERSIONS + 2u; ++i) {
@@ -622,11 +626,11 @@ static void test_mutation_edge_cases(void) {
     prpl_board_t board2;
     prpl_board_init(&board2);
     assert(prpl_board_commit_cap(&board2, NULL, 0u) == 1u);
-    prpl_board_write_t eq_ws[2] = {{2u, "z", 11}, {2u, "z", 22}};
     assert(prpl_board_commit_cap(&board2, eq_ws, 2u) == 2u);
     assert(prpl_board_get_at(&board2, 2u, "z", &bv) && (bv == 11 || bv == 22));
+}
 
-    /* 5. Scheduler exact sums, rounds==0, workers==0, workers>rounds, exact 4096/4097 */
+static void test_scheduler_sums(void) {
     double small_out[5] = {0};
     assert(prpl_cap_parallel_map(0u, 4u, PRPL_SCHED_WORK_STEALING, cap_identity_round, NULL,
                                  small_out));
@@ -653,8 +657,9 @@ static void test_mutation_edge_cases(void) {
     assert(prpl_tree_sum_f64(big, 4096u) == 4096.0);
     assert(prpl_tree_sum_f64(big, 4097u) == 4103.0);
     free(big);
+}
 
-    /* 6. OTel exact binary OTLP encoding, capacity boundaries, and intern cap */
+static void test_otel_encoding_and_intern_capacity(void) {
     prpl_otel_ring_t oring;
     prpl_otel_init(&oring, PRPL_OTEL_FILE);
     static const char *names[PRPL_OTEL_MAX_INTERNED];
@@ -689,12 +694,10 @@ static void test_mutation_edge_cases(void) {
     /* Intern lookup on non-first entry kills ++i -> --i */
     assert(prpl_otel_intern_span(&oring, names[3]) == 4u);
 
-    /* 7. Extra real coverage: pinned slab slots, spilled free, bad paths, 16-key board, pow edges
-     */
     prpl_otel_emit_fast(&oring, 1u, 10u, 20u);
     assert(prpl_otel_flush_file(&oring, "/nonexistent_prpl_dir_xyz/out.bin") == 0u);
     char valid_otlp[128];
-    snprintf(valid_otlp, sizeof(valid_otlp), "/tmp/prpl_otel_check_%d.bin", (int)getpid());
+    snprintf(valid_otlp, sizeof(valid_otlp), "prpl_otel_check_%d.bin", (int)getpid());
     prpl_otel_emit_fast(&oring, 1u, 10u, 20u);
     assert(prpl_otel_flush_file(&oring, valid_otlp) == 1u);
     FILE *fp = fopen(valid_otlp, "rb");
@@ -704,12 +707,14 @@ static void test_mutation_edge_cases(void) {
     fclose(fp);
     unlink(valid_otlp);
     assert(file_hdr[0] == 'O' && file_hdr[4] == 1u && file_hdr[8] == 1u);
+}
 
+static void test_pinned_slab_and_pause_wrap(void) {
     /* Pinned slab slot must never spill or compact, and freeing a spilled region keeps RAM exact */
     prpl_slab_t ps;
     assert(!prpl_slab_init(&ps, 512u, "/nonexistent_prpl_dir_xyz/spill.bin"));
     char pin_spill[128];
-    snprintf(pin_spill, sizeof(pin_spill), "/tmp/prpl_pin_spill_%d.bin", (int)getpid());
+    snprintf(pin_spill, sizeof(pin_spill), "prpl_pin_spill_%d.bin", (int)getpid());
     assert(prpl_slab_init(&ps, 512u, pin_spill));
     prpl_owner_table_reset();
     uint16_t sp_pkg =
@@ -738,9 +743,19 @@ static void test_mutation_edge_cases(void) {
     assert(prpl_slab_pause_percentile_ns(&ps, 500u) >= 600u);
     prpl_slab_destroy(&ps);
     unlink(pin_spill);
+}
 
-    /* Fill all PRPL_BOARD_MAX_KEYS (16), test 17th overflow key, lookup miss, and cap at max ver */
+static void test_board_key_capacity(void) {
+    /* Fill all PRPL_BOARD_MAX_KEYS (16), test key-length boundary, overflow key, and max ver */
     prpl_board_t full_b;
+    prpl_board_init(&full_b);
+    const char *k31 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const char *k32 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    (void)prpl_board_put(&full_b, k32, 77);
+    (void)prpl_board_put(&full_b, k31, 88);
+    int64_t last_val = 0;
+    assert(!prpl_board_get_at(&full_b, full_b.version, k32, &last_val));
+    assert(prpl_board_get_at(&full_b, full_b.version, k31, &last_val) && last_val == 88);
     prpl_board_init(&full_b);
     for (size_t i = 0; i < PRPL_BOARD_MAX_KEYS; ++i) {
         char kbuf[16];
@@ -748,7 +763,6 @@ static void test_mutation_edge_cases(void) {
         (void)prpl_board_put(&full_b, kbuf, (int64_t)(i * 10u));
     }
     (void)prpl_board_put(&full_b, "k_overflow_17", 999);
-    int64_t last_val = 0;
     assert(prpl_board_get_at(&full_b, full_b.version, "k15", &last_val) && last_val == 150);
     assert(!prpl_board_get_at(&full_b, full_b.version, "k_overflow_17", &last_val));
     assert(prpl_board_get_at(&full_b, full_b.version - 2u, "k15", &last_val) == false);
@@ -756,7 +770,12 @@ static void test_mutation_edge_cases(void) {
         (void)prpl_board_put(&full_b, "k0", 1);
     }
     assert(prpl_board_commit_cap(&full_b, eq_ws, 2u) == PRPL_BOARD_MAX_VERSIONS - 1u);
+}
 
+static void test_power_and_owner_overflow(void) {
+    prpl_owner_table_reset();
+    uint16_t sp_pkg =
+        prpl_owner_register(PRPL_BACKEND_SLAB, PRPL_SPILL_ALLOW, PRPL_ISOLATION_SHARED);
     /* Exact IEEE 754 pow edge cases & owner table max-bound write guard */
     assert(prpl_pow_f64(-0.0, -2.0) == INFINITY);
     assert(prpl_pow_f64(-INFINITY, 2.0) == INFINITY);
@@ -777,7 +796,9 @@ static void test_mutation_edge_cases(void) {
         (void)prpl_owner_register(PRPL_BACKEND_SLAB, PRPL_SPILL_ALLOW, PRPL_ISOLATION_SHARED);
     }
     prpl_owner_add_bytes(PRPL_MAX_OWNERS, 1u);
+}
 
+static void test_memory_and_probe_bounds(void) {
     /* Non-zero-storage mem.limit returns ERR_FULL even without handler */
     prpl_mem_limit_t non_zs = {32u, 0u, false};
     assert(prpl_mem_limit_charge_checked(&non_zs, 64u, false) == PRPL_MEM_ERR_FULL);
@@ -790,7 +811,9 @@ static void test_mutation_edge_cases(void) {
     edge_ctrl[15] = PRPL_SLOT_EMPTY;
     assert(prpl_slab_probe_scalar(edge_ctrl, PRPL_SLOT_EMPTY) == 0x8001u);
     assert(prpl_slab_probe_simd(edge_ctrl, PRPL_SLOT_EMPTY) == 0x8001u);
+}
 
+static void test_otel_json_and_flush(void) {
     /* OTel JSONL rich span encoding & file flush edge cases */
     prpl_otel_rich_span_t rspan = {
         .trace_hi = UINT64_C(0x1122334455667788),
@@ -834,13 +857,13 @@ static void test_mutation_edge_cases(void) {
     assert(prpl_otel_encode_otlp_json_line(&eq_span, jbuf, sizeof(jbuf)) > 0u);
     assert(strstr(jbuf, "\"duration_ns\":0") != NULL);
 
-    assert(!prpl_otel_flush_otlp_json_file(NULL, 1u, "/tmp/prpl_otel_test.jsonl", false));
-    assert(!prpl_otel_flush_otlp_json_file(&rspan, 0u, "/tmp/prpl_otel_test.jsonl", false));
+    assert(!prpl_otel_flush_otlp_json_file(NULL, 1u, "prpl_otel_test.jsonl", false));
+    assert(!prpl_otel_flush_otlp_json_file(&rspan, 0u, "prpl_otel_test.jsonl", false));
     assert(!prpl_otel_flush_otlp_json_file(&rspan, 1u, NULL, false));
     assert(!prpl_otel_flush_otlp_json_file(&rspan, 1u, "/nonexistent_dir_prpl/out.jsonl", false));
 
     prpl_otel_rich_span_t pair[2] = {rspan, rev_span};
-    const char *jpath = "/tmp/prpl_otel_test.jsonl";
+    const char *jpath = "prpl_otel_test.jsonl";
     assert(prpl_otel_flush_otlp_json_file(pair, 2u, jpath, false));
     assert(prpl_otel_flush_otlp_json_file(&rspan, 1u, jpath, true));
     FILE *jf = fopen(jpath, "rb");
@@ -857,7 +880,9 @@ static void test_mutation_edge_cases(void) {
         }
     }
     assert(nl_count == 3u && strstr(rbuf, "112233445566778899aabbccddeeff00") != NULL);
+}
 
+static void test_scheduler_worker_limits(void) {
     /* Scheduler worker clamping (>256, >rounds, ==0) & exact 4096-chunk boundary */
     double clamp_out[3] = {0.0, 0.0, 0.0};
     assert(prpl_cap_parallel_map(3u, 300u, PRPL_SCHED_WORK_STEALING, cap_identity_round, NULL,
@@ -873,12 +898,14 @@ static void test_mutation_edge_cases(void) {
     assert(prpl_tree_sum_f64(chunk_arr, 4096u) == 4096.0);
     assert(prpl_tree_sum_f64(chunk_arr, 4097u) == 4097.0);
     free(chunk_arr);
+}
 
+static void test_slab_spill_and_destroy(void) {
     /* Slab destroy zero-wipe + spill fd close + unlink assertions */
     prpl_owner_table_reset();
     prpl_slab_t *ds = (prpl_slab_t *)calloc(1u, sizeof(prpl_slab_t));
     assert(ds != NULL);
-    assert(prpl_slab_init(ds, 32u, "/tmp/prpl_slab_destroy_test.spill"));
+    assert(prpl_slab_init(ds, 32u, "prpl_slab_destroy_test.spill"));
     uint16_t dpkg = prpl_owner_register(PRPL_BACKEND_SLAB, PRPL_SPILL_ALLOW, PRPL_ISOLATION_SHARED);
     uint8_t payload_a[16];
     uint8_t payload_b[16];
@@ -900,7 +927,7 @@ static void test_mutation_edge_cases(void) {
     uint16_t forbid_pkg =
         prpl_owner_register(PRPL_BACKEND_SLAB, PRPL_SPILL_FORBID, PRPL_ISOLATION_SHARED);
     prpl_slab_t *ms = (prpl_slab_t *)calloc(1u, sizeof(prpl_slab_t));
-    assert(ms != NULL && prpl_slab_init(ms, 32u, "/tmp/prpl_mixed_forbid.spill"));
+    assert(ms != NULL && prpl_slab_init(ms, 32u, "prpl_mixed_forbid.spill"));
     int m0 = prpl_slab_alloc(ms, dpkg, 9u, payload_a, sizeof(payload_a), false);
     int m1 = prpl_slab_alloc(ms, forbid_pkg, 9u, payload_b, sizeof(payload_b), false);
     assert(m0 >= 0 && m1 >= 0);
@@ -933,7 +960,9 @@ static void test_mutation_edge_cases(void) {
     assert(ds->spill_fd == -1 && ds->spill_path[0] == '\0');
     assert(access(saved_path, F_OK) != 0);
     free(ds);
+}
 
+static void test_allocation_overflow(void) {
     /* Pool overflow & ring overflow bounds */
     prpl_pool_t bad_pool;
     assert(!prpl_pool_init(&bad_pool, 32u, (SIZE_MAX / 32u) + 1u));
@@ -942,6 +971,7 @@ static void test_mutation_edge_cases(void) {
 }
 
 int main(void) {
+    prpl_test_workspace workspace = prpl_test_enter();
     test_owner_math_and_stack_guard();
     test_tree_wipe_adoption_and_pool();
     test_slab_simd_clock_spill_and_compaction();
@@ -949,7 +979,22 @@ int main(void) {
     test_schedulers_tree_sum_and_defer_unwind();
     test_linux_landlock_and_seccomp_sandbox();
     test_hardware_speed_otel();
-    test_mutation_edge_cases();
+    test_owner_capacity_and_math();
+    test_exact_tree_and_pool_capacity();
+    test_slab_class_capacity_and_compaction();
+    test_memory_cap_and_ring_wrap();
+    test_board_commit_boundaries();
+    test_scheduler_sums();
+    test_otel_encoding_and_intern_capacity();
+    test_pinned_slab_and_pause_wrap();
+    test_board_key_capacity();
+    test_power_and_owner_overflow();
+    test_memory_and_probe_bounds();
+    test_otel_json_and_flush();
+    test_scheduler_worker_limits();
+    test_slab_spill_and_destroy();
+    test_allocation_overflow();
     printf("libprpl_rt C11 runtime suite: ALL PASS\n");
+    prpl_test_leave(workspace);
     return 0;
 }

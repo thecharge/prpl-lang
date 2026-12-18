@@ -7,6 +7,7 @@ Sources exclusively from real packages in `examples/` and E2E-generated `docs/`.
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -17,6 +18,8 @@ WEB = ROOT / "web"
 
 
 def read_opt(p: Path) -> str:
+    if p.suffix == ".prpl":
+        return p.read_text(encoding="utf-8")
     return p.read_text(encoding="utf-8") if p.is_file() else ""
 
 
@@ -44,7 +47,7 @@ def collect_dir_files(base: Path) -> dict[str, str]:
     return files
 
 
-def main() -> None:
+def build_projects() -> list[dict]:
     ex_dir = ROOT / "examples"
     pat_dir = ex_dir / "patterns"
     docs_dir = ROOT / "docs"
@@ -59,43 +62,21 @@ def main() -> None:
         ["13_", "14_", "15_", "16_", "17_", "18_", "19_", "20_", "21_", "22_", "23_"],
     )
 
+    csv_row_files = collect_dir_files(ex_dir / "typed_files/csv_rows")
+    for required in ("main.prpl", "readings.csv"):
+        if not csv_row_files.get(required):
+            raise ValueError(f"Missing tracked typed CSV lesson input: {required}")
+
     projects = [
         {
             "id": "examples",
             "name": "Core Language & Custom Types (L1–L3)",
             "default_file": "00_hello.prpl",
             "default_level": 2,
+            "file_levels": {"14_distributed_stage_checkpoint.prpl": 3},
             "files": {
-                "00_hello.prpl": (
-                    "// Welcome to PRPL v1.0.0-alpha.4! Press Run (Ctrl+Enter) to execute.\n"
-                    "fn greet(name: text): text {\n"
-                    "    return \"Hello, {name}!\"\n"
-                    "}\n"
-                    "\n"
-                    "let scores = [10, 20, 30, 40, 50]\n"
-                    "let top = scores[1..=3]\n"
-                    "let rev = scores[-1..=2]\n"
-                    "print(greet(\"PRPL\"))\n"
-                    "print(\"top = {top}, reverse = {rev}, sum = {top.sum()}\")\n"
-                ),
-                "01_adults.prpl": (
-                    "// One-pass CSV validation with typed schema limits & defaults\n"
-                    "type Person = {\n"
-                    "    name: text(1, 50)\n"
-                    "    age: int(0, 150)\n"
-                    "    city: text = \"unknown\"\n"
-                    "}\n"
-                    "\n"
-                    "let people = read(\"data/people.csv\") as Person[] or exit \"Cannot read data/people.csv\"\n"
-                    "let mut adults = 0\n"
-                    "for p in people {\n"
-                    "    if p.age >= 18 {\n"
-                    "        adults += 1\n"
-                    "        print(\"{p.name} ({p.city}) is {p.age}\")\n"
-                    "    }\n"
-                    "}\n"
-                    "print(\"{adults} adults out of {people.len} people\")\n"
-                ),
+                "00_hello.prpl": (ex_dir / "browser/examples/00_hello.prpl").read_text(),
+                "01_adults.prpl": (ex_dir / "browser/examples/01_adults.prpl").read_text(),
                 "data/people.csv": people_csv,
                 "02_types_strings_slices.prpl": read_opt(ex_dir / "02_types_strings_slices.prpl"),
                 "02b_custom_types.prpl": read_opt(ex_dir / "02b_custom_types.prpl"),
@@ -154,49 +135,15 @@ def main() -> None:
         },
         {
             "id": "prpl_grep",
-            "name": "prpl-grep (Full 54/54 ripgrep Clone)",
-            "default_file": "prpl_grep_demo.prpl",
+            "run_targets": {"cli": {"entry": "cli/main.prpl", "args": "timeout logs/checkout.log"}},
+            "name": "prpl-grep (ripgrep comparison)",
+            "default_file": "demo/prpl_grep_demo.prpl",
             "default_level": 3,
             "files": {
-                "prpl_grep_demo.prpl": (
-                    "// Interactive prpl-grep demo + full CLI source in main.prpl (click Test!)\n"
-                    "use \"std/fs\"\n"
-                    "use \"std/mem\"\n"
-                    "use \"std/meta\"\n"
-                    "use \"std/regex\"\n"
-                    "\n"
-                    "@span(\"grep_virtual_tree\")\n"
-                    "fn search_logs(pattern: text): int {\n"
-                    "    let files = fs.walk(\"logs\", \"*.log\", false, false)\n"
-                    "    let mut total = 0\n"
-                    "    for f in files {\n"
-                    "        let res = regex.search_file(pattern, f, {\n"
-                    "            fixed: false,\n"
-                    "            ignore_case: false,\n"
-                    "            invert: false,\n"
-                    "            line_numbers: true,\n"
-                    "            count_only: false,\n"
-                    "            files_only: false,\n"
-                    "            max_count: 0,\n"
-                    "            print_direct: true,\n"
-                    "            prefix: f,\n"
-                    "        })\n"
-                    "        total += res.matches\n"
-                    "    }\n"
-                    "    return total\n"
-                    "}\n"
-                    "\n"
-                    "print(\"prpl-grep {meta.version()} ({meta.about()})\")\n"
-                    "let hits = mem.limit(14<MB>) {\n"
-                    "    return search_logs(\"(ERROR|WARN).*timeout=[0-9]+\")\n"
-                    "} or 0\n"
-                    "assert(hits == 3, \"three timeout alerts matched\")\n"
-                    "let redos_safe = regex.is_match(\"(a+)+b\", \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaac\")\n"
-                    "assert(!redos_safe, \"Thompson NFA rejects ReDoS input in linear time\")\n"
-                    "print(\"matched_lines={hits} redos_blocked=true\")\n"
-                ),
-                "pkg.toml": read_opt(ex_dir / "prpl_grep" / "pkg.toml"),
-                "main.prpl": read_opt(ex_dir / "prpl_grep" / "main.prpl"),
+                "demo/prpl_grep_demo.prpl": (ex_dir / "browser/prpl_grep/prpl_grep_demo.prpl").read_text(),
+                "demo/pkg.toml": read_opt(ex_dir / "prpl_grep" / "pkg.toml"),
+                "cli/main.prpl": read_opt(ex_dir / "prpl_grep" / "main.prpl"),
+                "cli/pkg.toml": read_opt(ex_dir / "prpl_grep" / "pkg.toml"),
                 "logs/payments.log": (
                     "2026-12-12T10:00:00Z INFO service=payments status=200\n"
                     "2026-12-12T10:00:01Z ERROR service=payments timeout=950ms code=GATEWAY_TIMEOUT\n"
@@ -210,6 +157,7 @@ def main() -> None:
         },
         {
             "id": "prpl_jq",
+            "default_args": ".service sample.ndjson",
             "name": "prpl-jq (Query-Capable 40/40 jq Clone)",
             "default_file": "main.prpl",
             "default_level": 3,
@@ -224,6 +172,13 @@ def main() -> None:
             },
         },
         {
+            "id": "csv_rows",
+            "name": "Read and validate a CSV row",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": csv_row_files,
+        },
+        {
             "id": "typed_files",
             "name": "Typed file round trips",
             "default_file": "main.prpl",
@@ -231,8 +186,15 @@ def main() -> None:
             "files": {"main.prpl": read_opt(ex_dir / "typed_files/main.prpl")},
         },
         {
+            "id": "starter",
+            "name": "First project · two files",
+            "default_file": "main.prpl",
+            "default_level": 1,
+            "files": json.loads((ROOT / "scripts/pages_assets/lessons.json").read_text())["starter"]["files"],
+        },
+        {
             "id": "account_types",
-            "name": "Account types · Alpha 4 preview",
+            "name": "Account types · validation and tests",
             "default_file": "main.prpl",
             "default_level": 2,
             "files": {
@@ -252,6 +214,7 @@ def main() -> None:
         },
         {
             "id": "http_api_service",
+            "default_args": "--demo",
             "name": "HTTP/1.1 JSON API Service (std/http + std/log)",
             "default_file": "main.prpl",
             "default_level": 2,
@@ -266,86 +229,7 @@ def main() -> None:
             "default_file": "levenshtein_demo.prpl",
             "default_level": 3,
             "files": {
-                "levenshtein_demo.prpl": (
-                    "// 100% Pure PRPL Levenshtein: 2-Row Wagner-Fischer + 64-bit std/bits Myers\n"
-                    "// Zero C FFI. Compiles natively to 0.66 ms (16T cap16 + Tree Arena, 0.50 MB RSS).\n"
-                    "use \"std/bits\"\n"
-                    "use \"std/mem\"\n"
-                    "use \"std/text\"\n"
-                    "\n"
-                    "fn min3(a: int, b: int, c: int): int {\n"
-                    "    if a <= b && a <= c { return a }\n"
-                    "    if b <= c { return b }\n"
-                    "    return c\n"
-                    "}\n"
-                    "\n"
-                    "@allow_mutation(\"in-place 2-row Wagner-Fischer DP buffers\")\n"
-                    "fn lev_wf(a: text, b: text): int {\n"
-                    "    let l1 = text.byte_len(a)\n"
-                    "    let l2 = text.byte_len(b)\n"
-                    "    if l1 == 0 { return l2 }\n"
-                    "    let mut prev = fill(l1 + 1, 0)\n"
-                    "    let mut curr = fill(l1 + 1, 0)\n"
-                    "    for k in 0..=l1 { prev[k] = k }\n"
-                    "    for i in 1..=l2 {\n"
-                    "        curr[0] = i\n"
-                    "        let c2 = text.byte_at(b, i - 1)\n"
-                    "        for j in 1..=l1 {\n"
-                    "            let mut cost = 1\n"
-                    "            if text.byte_at(a, j - 1) == c2 { cost = 0 }\n"
-                    "            curr[j] = min3(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)\n"
-                    "        }\n"
-                    "        let tmp = prev\n"
-                    "        prev = curr\n"
-                    "        curr = tmp\n"
-                    "    }\n"
-                    "    return prev[l1]\n"
-                    "}\n"
-                    "\n"
-                    "@allow_mutation(\"64-bit Myers bit-parallel DP registers\")\n"
-                    "fn lev_myers64(a: text, b: text): int {\n"
-                    "    let n1 = text.byte_len(a)\n"
-                    "    let n2 = text.byte_len(b)\n"
-                    "    if n1 == 0 { return n2 }\n"
-                    "    let mut peq = fill(256, 0)\n"
-                    "    for i in 0..n1 {\n"
-                    "        let ch = text.byte_at(a, i)\n"
-                    "        peq[ch] = bits.or(peq[ch], bits.shl(1, i))\n"
-                    "    }\n"
-                    "    let mut pv = -1\n"
-                    "    let mut mv = 0\n"
-                    "    let mut score = n1\n"
-                    "    let last_mask = bits.shl(1, n1 - 1)\n"
-                    "    for j in 0..n2 {\n"
-                    "        let eq = peq[text.byte_at(b, j)]\n"
-                    "        let xv = bits.or(eq, mv)\n"
-                    "        let xh = bits.or(bits.xor(bits.wrap_add(bits.and(eq, pv), pv), pv), eq)\n"
-                    "        let ph0 = bits.or(mv, bits.not(bits.or(xh, pv)))\n"
-                    "        let mh0 = bits.and(pv, xh)\n"
-                    "        if bits.and(ph0, last_mask) != 0 { score = score + 1 }\n"
-                    "        if bits.and(mh0, last_mask) != 0 { score = score - 1 }\n"
-                    "        let ph = bits.or(bits.shl(ph0, 1), 1)\n"
-                    "        let mh = bits.shl(mh0, 1)\n"
-                    "        pv = bits.or(mh, bits.not(bits.or(xv, ph)))\n"
-                    "        mv = bits.and(ph, xv)\n"
-                    "    }\n"
-                    "    return score\n"
-                    "}\n"
-                    "\n"
-                    "mem.limit(14<MB>) {\n"
-                    "    let words = [\"kitten\", \"sitting\", \"saturday\", \"sunday\", \"prpl\", \"rust\", \"zig\"]\n"
-                    "    let d1 = lev_wf(\"kitten\", \"sitting\")\n"
-                    "    let d2 = lev_myers64(\"kitten\", \"sitting\")\n"
-                    "    assert(d1 == 3 && d2 == 3, \"WF and Myers64 must agree on kitten->sitting\")\n"
-                    "    let d3 = lev_myers64(\"saturday\", \"sunday\")\n"
-                    "    assert(d3 == 3, \"saturday->sunday == 3\")\n"
-                    "    let n = len(words)\n"
-                    "    let row_totals = for i in 0..n cap 4 {\n"
-                    "        yield lev_myers64(words[i], \"sitting\")\n"
-                    "    }\n"
-                    "    print(\"wf={d1} myers64={d2} sat_sun={d3} cap4_rows={row_totals}\")\n"
-                    "}\n"
-                ),
+                "levenshtein_demo.prpl": (ex_dir / "browser/levenshtein/levenshtein_demo.prpl").read_text(),
                 "wagner_fischer/pkg.toml": read_opt(ex_dir / "levenshtein" / "pkg.toml"),
                 "wagner_fischer/main.prpl": read_opt(ex_dir / "levenshtein" / "main.prpl"),
                 "myers64_cap16/pkg.toml": read_opt(ex_dir / "levenshtein_myers" / "pkg.toml"),
@@ -358,40 +242,7 @@ def main() -> None:
             "default_file": "streaming_jq.prpl",
             "default_level": 2,
             "files": {
-                "streaming_jq.prpl": (
-                    "// Bounded-memory streaming NDJSON filter with @span OpenTelemetry instrumentation\n"
-                    "use \"std/mem\"\n"
-                    "use \"std/json\"\n"
-                    "\n"
-                    "@span(\"scan_ndjson_batch\")\n"
-                    "fn scan_events(lines: text[]): int {\n"
-                    "    let mut matched = 0\n"
-                    "    for line in lines {\n"
-                    "        if line.contains(\"error\") && line.contains(\"billing\") {\n"
-                    "            matched += 1\n"
-                    "        }\n"
-                    "    }\n"
-                    "    return matched\n"
-                    "}\n"
-                    "\n"
-                    "@span(\"bounded_14mb_pipeline\")\n"
-                    "fn run_pipeline(): int {\n"
-                    "    let sample = [\n"
-                    "        `{\"svc\":\"billing\",\"level\":\"error\",\"ms\":420}`,\n"
-                    "        `{\"svc\":\"auth\",\"level\":\"info\",\"ms\":12}`,\n"
-                    "        `{\"svc\":\"billing\",\"level\":\"error\",\"ms\":815}`,\n"
-                    "        `{\"svc\":\"search\",\"level\":\"warn\",\"ms\":95}`,\n"
-                    "        `{\"svc\":\"billing\",\"level\":\"error\",\"ms\":610}`,\n"
-                    "    ]\n"
-                    "    return mem.limit(14<MB>) {\n"
-                    "        return scan_events(sample)\n"
-                    "    } or -1\n"
-                    "}\n"
-                    "\n"
-                    "let hits = run_pipeline()\n"
-                    "assert(hits == 3, \"three billing errors matched inside 14<MB> ceiling\")\n"
-                    "print(\"jq_streaming_hits={hits} peak_budget=14MB\")\n"
-                ),
+                "streaming_jq.prpl": (ex_dir / "browser/jq_streaming/streaming_jq.prpl").read_text(),
             },
         },
         {
@@ -408,7 +259,7 @@ def main() -> None:
             "id": "embedded_mcu",
             "name": "Embedded MCUs (ESP32, STM32, RP2040, WCH)",
             "default_file": "17_embedded_no_std.prpl",
-            "default_level": 3,
+            "default_level": 1,
             "files": {
                 "17_embedded_no_std.prpl": read_opt(ex_dir / "17_embedded_no_std.prpl"),
                 **collect_dir_files(ex_dir / "embedded_mcu"),
@@ -435,9 +286,59 @@ def main() -> None:
             },
         },
         {
+            "id": "gateway",
+            "name": "Gateway · route and select upstreams",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "default_args": "/items/12 /assets/logo /missing",
+            "files": {
+                k: v
+                for k, v in collect_dir_files(ex_dir / "gateway").items()
+                if k != "server.prpl"
+            },
+        },
+        {
+            "id": "redis_lite",
+            "name": "Redis-Lite · in-memory commands",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": {
+                k: v
+                for k, v in collect_dir_files(ex_dir / "redis_lite").items()
+                if k != "server.prpl"
+            },
+        },
+        {
+            "id": "etl_1brc",
+            "name": "Station temperatures · streaming ETL",
+            "default_file": "main.prpl",
+            "default_level": 3,
+            "default_args": "small.txt log.csv",
+            "files": collect_dir_files(ex_dir / "etl_1brc") | {"small.txt": read_opt(ex_dir / "etl_1brc/small.txt")},
+        },
+        {
+            "id": "wasm_edge",
+            "name": "Edge worker · JSON and quoted CSV",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "default_args": "readings.json",
+            "files": collect_dir_files(ex_dir / "wasm_edge") | {"readings.json": read_opt(ex_dir / "wasm_edge/readings.json")},
+        },
+        {
+            "id": "vector_db",
+            "run_targets": {
+                "server": {"entry": "server/mini_qdrant_server.prpl", "args": "--demo"},
+                "kernel": {"entry": "demo/main.prpl"},
+            },
+            "name": "Vector search · SQ8 and exact ranking",
+            "default_file": "demo/main.prpl",
+            "default_level": 2,
+            "files": collect_dir_files(ex_dir / "vector_db") | {"prpl.dict": read_opt(ex_dir / "vector_db/prpl.dict"), "config.json": read_opt(ex_dir / "vector_db/config.json")},
+        },
+        {
             "id": "payments_workspace",
-            "name": "Multi-File Workspace (21_payments_workspace)",
-            "default_file": "pkg.toml",
+            "name": "Payments · four local packages",
+            "default_file": "app/main.prpl",
             "default_level": 2,
             "files": collect_dir_files(ex_dir / "21_payments_workspace"),
         },
@@ -447,39 +348,8 @@ def main() -> None:
             "default_file": "shop_test.prpl",
             "default_level": 2,
             "files": {
-                "pkg.toml": (
-                    "[package]\n"
-                    "name = \"shop_demo\"\n"
-                    "version = \"1.0.0\"\n"
-                    "level = 2\n"
-                    "license = \"MIT\"\n"
-                ),
-                "shop_test.prpl": (
-                    "// Run with Test, Coverage, or Mutate!\n"
-                    "fn double(n: int): int {\n"
-                    "    return n * 2\n"
-                    "}\n"
-                    "\n"
-                    "fn grade(score: int): text {\n"
-                    "    if score >= 50 {\n"
-                    "        return \"pass\"\n"
-                    "    }\n"
-                    "    return \"fail\"\n"
-                    "}\n"
-                    "\n"
-                    "test \"double is always even\" {\n"
-                    "    let n: int(-1_000, 1_000) = any()\n"
-                    "    assert(double(n) % 2 == 0, \"result stays even\")\n"
-                    "}\n"
-                    "\n"
-                    "test \"grade {c.score} is {c.want}\" for c in [\n"
-                    "    { score: 50, want: \"pass\" },\n"
-                    "    { score: 49, want: \"fail\" },\n"
-                    "    { score: 95, want: \"pass\" },\n"
-                    "] {\n"
-                    "    assert(grade(c.score) == c.want)\n"
-                    "}\n"
-                ),
+                "pkg.toml": (ex_dir / "browser/shop/pkg.toml").read_text(),
+                "shop_test.prpl": (ex_dir / "browser/shop/shop_test.prpl").read_text(),
             },
         },
         {
@@ -489,32 +359,16 @@ def main() -> None:
             "default_level": 1,
             "default_engine": "wasm_jit",
             "files": {
-                "fib_jit.prpl": (
-                    "// Compiles via Rust prpl-pir -> prpl-backend-wasm-lite -> live WebAssembly.compile!\n"
-                    "fn fib(n: int): int {\n"
-                    "    if n <= 1 {\n"
-                    "        return n\n"
-                    "    }\n"
-                    "    return fib(n - 1) + fib(n - 2)\n"
-                    "}\n"
-                    "\n"
-                    "fn sum_squares(limit: int): int {\n"
-                    "    let mut acc = 0\n"
-                    "    let mut i = 1\n"
-                    "    for i <= limit {\n"
-                    "        acc += i * i\n"
-                    "        i += 1\n"
-                    "    }\n"
-                    "    return acc\n"
-                    "}\n"
-                    "\n"
-                    "print(\"fib(20) = \", fib(20))\n"
-                    "print(\"sum_squares(100) = \", sum_squares(100))\n"
-                ),
+                "fib_jit.prpl": (ex_dir / "browser/wasm_jit/fib_jit.prpl").read_text(),
             },
         },
     ]
 
+    return projects
+
+
+def build_docs() -> dict:
+    docs_dir = ROOT / "docs"
     internals_parts = []
     internals_dir = docs_dir / "internals"
     if internals_dir.is_dir():
@@ -528,25 +382,29 @@ def main() -> None:
     llms_txt = read_opt(docs_dir / "llms.txt")
     kb_json = read_opt(docs_dir / "kb.json") or "[]"
 
-    WEB.mkdir(parents=True, exist_ok=True)
-    (WEB / "projects.json").write_text(
-        json.dumps(projects, indent=2) + "\n", encoding="utf-8"
-    )
-    (WEB / "docs_data.json").write_text(
-        json.dumps(
-            {
-                "book": book_md,
-                "syntax": syntax_md,
-                "internals": internals_md,
-                "llms": llms_txt,
-                "kb_json": kb_json,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    print(f"Generated {WEB / 'projects.json'} ({len(projects)} projects) and {WEB / 'docs_data.json'}")
+    return {"book": book_md, "syntax": syntax_md, "internals": internals_md, "llms": llms_txt, "kb_json": kb_json}
+
+
+def bundle_file(destination: Path, contents: object, check: bool) -> None:
+    rendered = json.dumps(contents, indent=2) + "\n"
+    if check:
+        if not destination.is_file() or destination.read_bytes() != rendered.encode("utf-8"):
+            raise ValueError(f"Stale IDE bundle: {destination}")
+    else:
+        destination.write_text(rendered, encoding="utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    projects = build_projects()
+    for project in projects:
+        if not project["files"].get(project["default_file"]):
+            raise ValueError(f"Missing default file for {project['id']}")
+    bundle_file(WEB / "projects.json", projects, args.check)
+    bundle_file(WEB / "docs_data.json", build_docs(), args.check)
+    print(f"{len(projects)} IDE projects and their documentation {'verified' if args.check else 'generated'}.")
 
 
 if __name__ == "__main__":

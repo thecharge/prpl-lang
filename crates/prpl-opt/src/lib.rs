@@ -100,19 +100,8 @@ pub fn optimize_pir(module: &PirModule) -> Result<(PirModule, OptReport), String
 fn collect_inlineable_fns(fns: &[PirFn]) -> BTreeMap<String, (Vec<String>, PirExpr)> {
     let mut map = BTreeMap::new();
     for f in fns {
-        if f.wait_kind == WaitKind::Sync
-            && !f.is_generator
-            && f.params.len() <= 4
-            && f.body.len() == 1
-            && let PirStmt::Return(Some(expr)) = &f.body[0]
-            && !f.is_isolated
-            && !f.is_gpu
-            && !f.is_checkpoint
-            && !f.has_rest_param
-            && f.span_name.is_none()
-            && f.stage_name.is_none()
-            && f.decorators.is_empty()
-            && !f.mut_params.iter().any(|mutable| *mutable)
+        if supports_scalar_inlining(f)
+            && let [PirStmt::Return(Some(expr))] = f.body.as_slice()
             && scalar_body(expr, &f.params)
         {
             let param_names = f.params.iter().map(|(n, _)| n.clone()).collect();
@@ -120,6 +109,20 @@ fn collect_inlineable_fns(fns: &[PirFn]) -> BTreeMap<String, (Vec<String>, PirEx
         }
     }
     map
+}
+
+fn supports_scalar_inlining(f: &PirFn) -> bool {
+    f.wait_kind == WaitKind::Sync
+        && !f.is_generator
+        && f.params.len() <= 4
+        && !f.is_isolated
+        && !f.is_gpu
+        && !f.is_checkpoint
+        && !f.has_rest_param
+        && f.span_name.is_none()
+        && f.stage_name.is_none()
+        && f.decorators.is_empty()
+        && !f.mut_params.iter().any(|mutable| *mutable)
 }
 
 fn scalar_body(expr: &PirExpr, params: &[(String, prpl_check::Ty)]) -> bool {
@@ -156,7 +159,9 @@ fn substitute_vars(expr: &PirExpr, env: &BTreeMap<String, PirExpr>) -> PirExpr {
             callee,
             args,
             ret_ty,
+            line,
         } => PirExpr::Call {
+            line: *line,
             callee: callee.clone(),
             args: args.iter().map(|a| substitute_vars(a, env)).collect(),
             ret_ty: ret_ty.clone(),
@@ -418,20 +423,7 @@ fn fold_expr(expr: &mut PirExpr, report: &mut OptReport) {
 /// Strictly checked constant folding: refuses to fold overflowing or div-by-zero ops (`F002`).
 fn fold_bin_const(op: BinOp, left: &PirExpr, right: &PirExpr) -> Option<PirExpr> {
     match (left, right) {
-        (PirExpr::Int(a), PirExpr::Int(b)) => match op {
-            BinOp::Add => a.checked_add(*b).map(PirExpr::Int),
-            BinOp::Sub => a.checked_sub(*b).map(PirExpr::Int),
-            BinOp::Mul => a.checked_mul(*b).map(PirExpr::Int),
-            BinOp::Div => a.checked_div(*b).map(PirExpr::Int),
-            BinOp::Rem => a.checked_rem(*b).map(PirExpr::Int),
-            BinOp::Eq => Some(PirExpr::Bool(a == b)),
-            BinOp::Ne => Some(PirExpr::Bool(a != b)),
-            BinOp::Lt => Some(PirExpr::Bool(a < b)),
-            BinOp::Le => Some(PirExpr::Bool(a <= b)),
-            BinOp::Gt => Some(PirExpr::Bool(a > b)),
-            BinOp::Ge => Some(PirExpr::Bool(a >= b)),
-            _ => None,
-        },
+        (PirExpr::Int(a), PirExpr::Int(b)) => fold_integer_constant(op, *a, *b),
         (PirExpr::Bool(a), PirExpr::Bool(b)) => match op {
             BinOp::And => Some(PirExpr::Bool(*a && *b)),
             BinOp::Or => Some(PirExpr::Bool(*a || *b)),
@@ -442,6 +434,23 @@ fn fold_bin_const(op: BinOp, left: &PirExpr, right: &PirExpr) -> Option<PirExpr>
         // Algebraic identities (always overflow-safe)
         (lhs, PirExpr::Int(0)) if op == BinOp::Add || op == BinOp::Sub => Some(lhs.clone()),
         (lhs, PirExpr::Int(1)) if op == BinOp::Mul => Some(lhs.clone()),
+        _ => None,
+    }
+}
+
+fn fold_integer_constant(op: BinOp, a: i64, b: i64) -> Option<PirExpr> {
+    match op {
+        BinOp::Add => a.checked_add(b).map(PirExpr::Int),
+        BinOp::Sub => a.checked_sub(b).map(PirExpr::Int),
+        BinOp::Mul => a.checked_mul(b).map(PirExpr::Int),
+        BinOp::Div => a.checked_div(b).map(PirExpr::Int),
+        BinOp::Rem => a.checked_rem(b).map(PirExpr::Int),
+        BinOp::Eq => Some(PirExpr::Bool(a == b)),
+        BinOp::Ne => Some(PirExpr::Bool(a != b)),
+        BinOp::Lt => Some(PirExpr::Bool(a < b)),
+        BinOp::Le => Some(PirExpr::Bool(a <= b)),
+        BinOp::Gt => Some(PirExpr::Bool(a > b)),
+        BinOp::Ge => Some(PirExpr::Bool(a >= b)),
         _ => None,
     }
 }
@@ -525,4 +534,61 @@ fn count_index_hits(expr: &PirExpr, proven: &BTreeSet<String>) -> usize {
         PirExpr::Unary { expr, .. } => count_index_hits(expr, proven),
         _ => 0,
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folding_keeps_faulting_operations_for_the_runtime() {
+        for (op, a, b) in [
+            (BinOp::Add, i64::MAX, 1),
+            (BinOp::Sub, i64::MIN, 1),
+            (BinOp::Mul, i64::MIN, -1),
+            (BinOp::Div, i64::MIN, -1),
+            (BinOp::Rem, 3, 0),
+        ] {
+            assert!(fold_integer_constant(op, a, b).is_none());
+        }
+        assert!(matches!(
+            fold_integer_constant(BinOp::Add, i64::MAX - 1, 1),
+            Some(PirExpr::Int(i64::MAX))
+        ));
+    }
+}
+
+#[test]
+fn scalar_inlining_preserves_observable_function_boundaries() {
+    let source = prpl_syntax::parse("fn identity(x: int): int { return x }", "inline.prpl");
+    let checked = prpl_check::check_program(&source.program, "inline.prpl");
+    let module = prpl_pir::lower_program(&source.program, &checked);
+    let mut function = module.functions[0].clone();
+    assert!(supports_scalar_inlining(&function));
+    function.is_isolated = true;
+    assert!(!supports_scalar_inlining(&function));
+    function.is_isolated = false;
+    function.mut_params = vec![true];
+    assert!(!supports_scalar_inlining(&function));
+    function.mut_params = vec![false];
+    assert!(supports_scalar_inlining(&function));
+}
+
+#[test]
+fn inlining_substitutes_arguments_inside_nested_calls() {
+    let call = PirExpr::Call {
+        line: 7,
+        callee: "next".into(),
+        args: vec![PirExpr::Var("x".into(), prpl_check::Ty::Int)],
+        ret_ty: prpl_check::Ty::Int,
+    };
+    let bindings = BTreeMap::from([("x".to_owned(), PirExpr::Int(17))]);
+    let PirExpr::Call {
+        line, callee, args, ..
+    } = substitute_vars(&call, &bindings)
+    else {
+        panic!()
+    };
+    assert_eq!((line, callee.as_str()), (7, "next"));
+    assert!(matches!(args.as_slice(), [PirExpr::Int(17)]));
 }

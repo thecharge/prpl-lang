@@ -437,18 +437,14 @@ fn emit_control_stmt(out: &mut String, pad: &str, stmt: &PirStmt) {
         } => {
             let _ = writeln!(
                 out,
-                "{pad}if (!({})) prpl_fault(\"F001\", \"assert failed: {}\", {line});",
+                "{pad}if (!({})) prpl_fault(PRPL_CODE_F001, PRPL_MSG_ASSERT_FAILED_PREFIX \"{}\", {line});",
                 emit_expr(cond),
                 escape_c_str(message)
             );
         }
         PirStmt::Exit(msg) => {
             if let Some(m) = msg {
-                let _ = writeln!(
-                    out,
-                    "{pad}fprintf(stderr, \"%s\\n\", \"{}\");",
-                    escape_c_str(m)
-                );
+                let _ = writeln!(out, "{pad}fprintf(stderr, \"%s\\n\", {});", emit_expr(m));
                 let _ = writeln!(out, "{pad}exit(1);");
             } else {
                 let _ = writeln!(out, "{pad}exit(0);");
@@ -485,36 +481,35 @@ fn emit_load_csv(
 }
 
 fn emit_assign(out: &mut String, pad: &str, name: &str, op: AssignOp, value: &PirExpr) {
-    let rhs = emit_expr(value);
-    match op {
-        AssignOp::Set => {
-            let _ = writeln!(out, "{pad}prpl_v_{name} = {rhs};");
+    emit_scalar_assignment(
+        out,
+        pad,
+        &format!("prpl_v_{name}"),
+        op,
+        &emit_expr(value),
+        true,
+    );
+}
+
+pub(crate) fn emit_scalar_assignment(
+    out: &mut String,
+    pad: &str,
+    dest: &str,
+    op: AssignOp,
+    rhs: &str,
+    integer: bool,
+) {
+    if let Some(binary) = op.binary() {
+        if integer && let Some(expr) = checked_binary_i64(binary, dest, rhs) {
+            let _ = writeln!(out, "{pad}{dest} = {expr};");
+            return;
         }
-        AssignOp::Add => {
-            let _ = writeln!(
-                out,
-                "{pad}prpl_v_{name} = prpl_add_i64(prpl_v_{name}, {rhs}, 0);"
-            );
-        }
-        AssignOp::Sub => {
-            let _ = writeln!(
-                out,
-                "{pad}prpl_v_{name} = prpl_sub_i64(prpl_v_{name}, {rhs}, 0);"
-            );
-        }
-        AssignOp::Mul => {
-            let _ = writeln!(
-                out,
-                "{pad}prpl_v_{name} = prpl_mul_i64(prpl_v_{name}, {rhs}, 0);"
-            );
-        }
-        AssignOp::Div => {
-            let _ = writeln!(
-                out,
-                "{pad}prpl_v_{name} = prpl_div_i64(prpl_v_{name}, {rhs}, 0);"
-            );
+        if let Some(symbol) = c_infix_symbol(binary) {
+            let _ = writeln!(out, "{pad}{dest} {symbol}= {rhs};");
+            return;
         }
     }
+    let _ = writeln!(out, "{pad}{dest} = {rhs};");
 }
 
 #[derive(Clone, Copy)]
@@ -646,56 +641,38 @@ pub(crate) fn emit_expr(expr: &PirExpr) -> String {
 
 pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String {
     match expr {
-        PirExpr::Int(v) => format!("INT64_C({v})"),
-        PirExpr::Float(v) => format!("{v:?}"),
-        PirExpr::Bool(b) => if *b { "true" } else { "false" }.into(),
+        PirExpr::Int(v) => crate::emit_val_ext::integer_literal(*v),
+        PirExpr::Float(v) | PirExpr::Quantity { value: v, .. } => format!("{v:?}"),
+        PirExpr::Bool(b) => b.to_string(),
         PirExpr::Text(s) => format!("\"{}\"", escape_c_str(s)),
-        PirExpr::Var(name, _) => format!("{var_prefix}{name}"),
-        PirExpr::Field { base, field, .. } => format!("{var_prefix}{base}.{field}"),
-        PirExpr::ListLen(list_var) => format!("{var_prefix}{list_var}.len"),
-        PirExpr::Unary { op, expr } => match op {
-            UnaryOp::Neg => {
-                let inner = emit_expr_with_prefix(expr, var_prefix);
-                if matches!(
-                    &**expr,
-                    PirExpr::Float(_)
-                        | PirExpr::Quantity { .. }
-                        | PirExpr::Var(_, Ty::Float)
-                        | PirExpr::Binary { ty: Ty::Float, .. }
-                ) {
-                    format!("(-({inner}))")
-                } else {
-                    format!("prpl_neg_i64(({inner}), 0)")
-                }
-            }
-            UnaryOp::Not => format!("(!({}))", emit_expr_with_prefix(expr, var_prefix)),
-        },
+        PirExpr::Unary { op, expr } => emit_unary_with_prefix(*op, expr, var_prefix),
         PirExpr::Binary {
             op,
             left,
             right,
             ty,
         } => emit_binary_expr(*op, left, right, ty, var_prefix),
-        PirExpr::Call { callee, args, .. } => emit_call_expr(callee, args, var_prefix),
-        PirExpr::Index { base, index, .. } => format!(
-            "{}.items[prpl_check_idx({}, {}.len, 0)]",
-            emit_expr_with_prefix(base, var_prefix),
-            emit_expr_with_prefix(index, var_prefix),
-            emit_expr_with_prefix(base, var_prefix)
-        ),
-        PirExpr::OrElse { left, .. } => emit_expr_with_prefix(left, var_prefix),
-        PirExpr::FieldExpr { base, field, .. } => {
-            format!("({}).{field}", emit_expr_with_prefix(base, var_prefix))
-        }
-        PirExpr::Quantity { value, .. } => format!("{value:?}"),
-        PirExpr::As { expr, .. } | PirExpr::CheckRange { expr, .. } => {
-            emit_expr_with_prefix(expr, var_prefix)
-        }
+        PirExpr::Call {
+            callee, args, line, ..
+        } => emit_call_expr(callee, args, var_prefix, *line),
+        PirExpr::MethodCall {
+            method: callee,
+            args,
+            ..
+        } => emit_call_expr(callee, args, var_prefix, 0),
+        PirExpr::OrElse { left: expr, .. }
+        | PirExpr::As { expr, .. }
+        | PirExpr::CheckRange { expr, .. } => emit_expr_with_prefix(expr, var_prefix),
         PirExpr::Is { expr, .. } => format!("(({}) != 0)", emit_expr_with_prefix(expr, var_prefix)),
-        PirExpr::MethodCall { method, args, .. } => emit_call_expr(method, args, var_prefix),
+        PirExpr::Var(..)
+        | PirExpr::Field { .. }
+        | PirExpr::ListLen(_)
+        | PirExpr::Index { .. }
+        | PirExpr::FieldExpr { .. } => emit_access_expr(expr, var_prefix),
         PirExpr::Null
         | PirExpr::Format(_)
         | PirExpr::List { .. }
+        | PirExpr::CheckRecord { .. }
         | PirExpr::RecordLit { .. }
         | PirExpr::Range { .. }
         | PirExpr::IndirectCall { .. }
@@ -703,6 +680,25 @@ pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String 
         | PirExpr::Lambda { .. }
         | PirExpr::Spread(_)
         | PirExpr::ForExpr(_) => "INT64_C(0)".to_owned(),
+    }
+}
+
+fn emit_access_expr(expr: &PirExpr, var_prefix: &str) -> String {
+    match expr {
+        PirExpr::Var(name, _) => format!("{var_prefix}{name}"),
+        PirExpr::Field { base, field, .. } => format!("{var_prefix}{base}.{field}"),
+        PirExpr::ListLen(list_var) => format!("{var_prefix}{list_var}.len"),
+        PirExpr::Index { base, index, .. } => format!(
+            "{}.items[prpl_check_idx({}, {}.len, 0)]",
+            emit_expr_with_prefix(base, var_prefix),
+            emit_expr_with_prefix(index, var_prefix),
+            emit_expr_with_prefix(base, var_prefix)
+        ),
+
+        PirExpr::FieldExpr { base, field, .. } => {
+            format!("({}).{field}", emit_expr_with_prefix(base, var_prefix))
+        }
+        _ => unreachable!(),
     }
 }
 
@@ -733,28 +729,32 @@ fn emit_binary_expr(
         let cmp = if op == BinOp::Eq { "==" } else { "!=" };
         return format!("(strcmp({l}, {r}) {cmp} 0)");
     }
-    if *ty == Ty::Int {
-        return match op {
-            BinOp::Add => format!("prpl_add_i64({l}, {r}, 0)"),
-            BinOp::Sub => format!("prpl_sub_i64({l}, {r}, 0)"),
-            BinOp::Mul => format!("prpl_mul_i64({l}, {r}, 0)"),
-            BinOp::Div => format!("prpl_div_i64({l}, {r}, 0)"),
-            BinOp::Rem => format!("prpl_rem_i64({l}, {r}, 0)"),
-            BinOp::Pow => format!("prpl_pow_i64({l}, {r}, 0)"),
-            BinOp::Eq => format!("(({l}) == ({r}))"),
-            BinOp::Ne => format!("(({l}) != ({r}))"),
-            BinOp::Lt => format!("(({l}) < ({r}))"),
-            BinOp::Le => format!("(({l}) <= ({r}))"),
-            BinOp::Gt => format!("(({l}) > ({r}))"),
-            BinOp::Ge => format!("(({l}) >= ({r}))"),
-            BinOp::And => format!("(({l}) && ({r}))"),
-            BinOp::Or => format!("(({l}) || ({r}))"),
-        };
+    if *ty == Ty::Int
+        && let Some(expr) = checked_binary_i64(op, &l, &r)
+    {
+        return expr;
     }
-    if op == BinOp::Pow {
+    let Some(sym) = c_infix_symbol(op) else {
         return format!("pow((double)({l}), (double)({r}))");
-    }
-    let sym = match op {
+    };
+    format!("(({l}) {sym} ({r}))")
+}
+
+pub(crate) fn checked_binary_i64(op: BinOp, l: &str, r: &str) -> Option<String> {
+    let name = match op {
+        BinOp::Add => "prpl_add_i64",
+        BinOp::Sub => "prpl_sub_i64",
+        BinOp::Mul => "prpl_mul_i64",
+        BinOp::Div => "prpl_div_i64",
+        BinOp::Rem => "prpl_rem_i64",
+        BinOp::Pow => "prpl_pow_i64",
+        _ => return None,
+    };
+    Some(format!("{name}({l}, {r}, 0)"))
+}
+
+pub(crate) const fn c_infix_symbol(op: BinOp) -> Option<&'static str> {
+    Some(match op {
         BinOp::Eq => "==",
         BinOp::Ne => "!=",
         BinOp::Lt => "<",
@@ -768,22 +768,21 @@ fn emit_binary_expr(
         BinOp::Mul => "*",
         BinOp::Div => "/",
         BinOp::Rem => "%",
-        BinOp::Pow => unreachable!("handled above"),
-    };
-    format!("(({l}) {sym} ({r}))")
+        BinOp::Pow => return None,
+    })
 }
 
-fn emit_call_expr(callee: &str, args: &[PirExpr], var_prefix: &str) -> String {
+fn emit_call_expr(callee: &str, args: &[PirExpr], var_prefix: &str, line: usize) -> String {
     if callee == "div" && args.len() == 2 {
         return format!(
-            "prpl_div_i64({}, {}, 0)",
+            "prpl_div_i64({}, {}, {line})",
             emit_expr_with_prefix(&args[0], var_prefix),
             emit_expr_with_prefix(&args[1], var_prefix)
         );
     }
     if callee == "abs" && args.len() == 1 {
         return format!(
-            "prpl_abs_i64({}, 0)",
+            "prpl_abs_i64({}, {line})",
             emit_expr_with_prefix(&args[0], var_prefix)
         );
     }
@@ -799,3 +798,26 @@ fn emit_call_expr(callee: &str, args: &[PirExpr], var_prefix: &str) -> String {
         .join(", ");
     format!("prpl_fn_{callee}({rendered})")
 }
+
+fn emit_unary_with_prefix(op: UnaryOp, expr: &PirExpr, var_prefix: &str) -> String {
+    match op {
+        UnaryOp::Neg => {
+            let inner = emit_expr_with_prefix(expr, var_prefix);
+            if matches!(
+                expr,
+                PirExpr::Float(_)
+                    | PirExpr::Quantity { .. }
+                    | PirExpr::Var(_, Ty::Float)
+                    | PirExpr::Binary { ty: Ty::Float, .. }
+            ) {
+                format!("(-({inner}))")
+            } else {
+                format!("prpl_neg_i64(({inner}), 0)")
+            }
+        }
+        UnaryOp::Not => format!("(!({}))", emit_expr_with_prefix(expr, var_prefix)),
+    }
+}
+
+#[cfg(test)]
+mod tests;

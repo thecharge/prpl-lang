@@ -1,0 +1,19 @@
+syntax_reference = true
+lessons = [
+    "language/01-hello-and-install",
+    "language/02-bindings-and-math",
+    "language/03-strings-and-text",
+    "language/04-slices-and-destructuring",
+    "language/05-schemas-and-validation",
+    "language/06-errors-enums-and-is",
+    "language/07-memory-ring-and-board",
+    "language/08-cap-concurrency",
+    "language/09-streams-and-pipelines",
+    "language/10-physical-units",
+    "language/11-proofs-and-targets",
+    "language/12-http-services",
+    "internals/01-frontend-cst",
+    "internals/02-typed-ssa-pir",
+    "internals/03-c11-runtime",
+    "internals/04-smt-and-wasm",
+]

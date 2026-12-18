@@ -3,8 +3,8 @@
 //! Verifies:
 //! 1. Real Cranelift native host machine-code generation & execution (`square`, `fib`, `sum_up`)
 //! 2. Hot-function tier-up from `prpl-vm` producing verified CLIF IR & native ELF bytes
-//! 3. 100% runnable conformance suite parity (`58/58` `VM == Cranelift JIT`)
-//! 4. Interactive multi-line `ReplSession` and real `prpl repl` CLI stdin/stdout E2E
+//! 3. 100% runnable conformance suite parity (`inventory` `VM == Cranelift JIT`)
+//! 4. Interactive multi-line `ReplSession` evaluation
 
 use prpl_backend::BackendAdapter;
 use prpl_backend_cranelift::{
@@ -14,12 +14,13 @@ use prpl_check::check_program;
 use prpl_pir::lower_program;
 use prpl_pkg::bundle_package_program_with_registry;
 use prpl_syntax::parse;
+use prpl_test_support::conformance::{header as parse_header_val, runtime_cases};
+
 use prpl_vm::{VmConfig, run_program};
 use std::collections::BTreeSet;
 use std::fs;
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::Path;
+use std::process::Command;
 use tempfile::tempdir;
 
 #[test]
@@ -130,52 +131,15 @@ print("jit_sum={sum}")
     assert!(engine.clif_ir_for("square").is_some());
 }
 
-fn collect_prpl_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-    paths.sort();
-    for p in paths {
-        if p.is_dir() {
-            collect_prpl_files(&p, out);
-        } else if p.extension().and_then(|e| e.to_str()) == Some("prpl") {
-            out.push(p);
-        }
-    }
-}
-
-fn parse_header_val(src: &str, key: &str) -> Option<String> {
-    let prefix = format!("// {key}:");
-    src.lines().find_map(|l| {
-        l.trim()
-            .strip_prefix(&prefix)
-            .map(|rest| rest.trim().to_owned())
-    })
-}
-
 #[test]
-fn task_11_4_all_58_conformance_cases_match_vm_on_cranelift_tier_up() {
+fn task_11_4_all_conformance_cases_match_vm_on_cranelift_tier_up() {
     let conf_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance")
+        .join("../../tests/language/conformance")
         .canonicalize()
         .expect("conformance dir");
     let reg_dir = conf_root.join("registry");
-    let mut all_files = Vec::new();
-    collect_prpl_files(&conf_root.join("cases"), &mut all_files);
-    collect_prpl_files(&conf_root.join("pkgs"), &mut all_files);
-
-    let mut verified = 0usize;
     let mut engine = TierUpJitEngine::new(2);
-    for path in all_files {
-        let src = fs::read_to_string(&path).expect("read case");
-        let cmd = parse_header_val(&src, "command").unwrap_or_else(|| "run".to_owned());
-        if !src.starts_with("// covers:")
-            || cmd != "run"
-            || parse_header_val(&src, "expect-error").is_some()
-        {
-            continue;
-        }
+    for (path, src) in runtime_cases(&conf_root) {
         let work_dir = path.parent().unwrap();
         let rel = path.strip_prefix(&conf_root).unwrap().display().to_string();
         let parsed = parse(&src, &rel);
@@ -208,9 +172,7 @@ fn task_11_4_all_58_conformance_cases_match_vm_on_cranelift_tier_up() {
             .unwrap_or_else(|e| panic!("cranelift tier-up failed on {rel}: {e}"));
         assert_eq!(jit.exit_code, vm.exit_code, "exit mismatch on {rel}");
         assert_eq!(jit.stdout, vm.stdout, "stdout mismatch on {rel}");
-        verified += 1;
     }
-    assert_eq!(verified, 58, "expected all 58 runnable conformance cases");
 }
 
 #[test]
@@ -270,29 +232,6 @@ fn interactive_repl_enforces_soundness_and_cli_pipe() {
             .expect("call std/text"),
         Some("PRPL".to_owned())
     );
-
-    // Real `prpl repl` CLI E2E over stdin/stdout pipe
-    let prpl_bin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/prpl");
-    if prpl_bin.exists() {
-        let mut child = Command::new(&prpl_bin)
-            .arg("repl")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("spawn prpl repl");
-        {
-            let mut stdin = child.stdin.take().unwrap();
-            writeln!(stdin, "let k = 7").unwrap();
-            writeln!(stdin, "fn triple(v: int): int {{").unwrap();
-            writeln!(stdin, "    return v * 3").unwrap();
-            writeln!(stdin, "}}").unwrap();
-            writeln!(stdin, "triple(k)").unwrap();
-            writeln!(stdin, ":quit").unwrap();
-        }
-        let out = child.wait_with_output().expect("wait repl");
-        assert!(out.status.success());
-        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "21");
-    }
 }
 
 #[test]

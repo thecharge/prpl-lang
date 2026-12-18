@@ -3,7 +3,9 @@
 pub mod complete;
 pub mod dap;
 pub mod features;
+mod project;
 pub mod server;
+mod spelling;
 
 pub use dap::run_dap_stdio_server;
 pub use features::{KbHoverDoc, parse_kb_json};

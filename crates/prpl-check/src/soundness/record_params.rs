@@ -1,6 +1,5 @@
 //! Check type-only record arguments after declarations have been collected.
 use super::SoundnessCtx;
-use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{Item, Program, TypeArg, TypeExpr};
 
 impl SoundnessCtx<'_> {
@@ -37,13 +36,11 @@ impl SoundnessCtx<'_> {
                     && (params.len() != args.len()
                         || args.iter().any(|a| !matches!(a, TypeArg::Type(_))))
                 {
-                    self.diags.push(Diagnostic::error(
-                        "E005",
+                    self.diags.push(prpl_diag::soundness::type_argument_count(
                         self.file,
                         line,
-                        format!("{name} expects {} type argument(s)", params.len()),
-                        "The record declaration fixes the order and number of type arguments.",
-                        "Supply one type for each record parameter.",
+                        name,
+                        params.len(),
                     ));
                 }
                 for arg in args {

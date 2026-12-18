@@ -358,7 +358,7 @@ fn verify_wasm_case(
 #[test]
 fn task_10_1_all_os_applicable_conformance_cases_match_vm_on_wasi_and_browser_wasm() {
     let conf_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance")
+        .join("../../tests/language/conformance")
         .canonicalize()
         .expect("conformance dir");
     let reg_dir = conf_root.join("registry");
@@ -424,9 +424,10 @@ print("simd_acc={acc}")
     );
 
     // Pure cap float reduction (`con_sum_determinism.prpl`) bit-identical under -O3 + LTO + SIMD
-    let cap_src = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/cases/con_sum_determinism.prpl",
-    ))
+    let cap_src = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/language/conformance/cases/con_sum_determinism.prpl"),
+    )
     .expect("read con_sum_determinism");
     let cap_parsed = parse(&cap_src, "con_sum_determinism.prpl");
     let cap_chk = check_program(&cap_parsed.program, "con_sum_determinism.prpl");

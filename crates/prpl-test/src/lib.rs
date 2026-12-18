@@ -1,11 +1,15 @@
 //! PRPL test execution engine, mutation tester, type-driven fuzzer, and
 //! deterministic E2E documentation generator (`prpl-test`, Tasks 5.6 & 5.7).
 
+mod curriculum;
+mod doc_recipe;
+mod doc_render;
 pub mod docgen;
 pub mod kb_doc;
 mod kb_render;
 pub mod mutate;
 pub mod runner;
+mod starter_doc;
 
 pub use docgen::{
     DocBundle, DocEntry, DriftReport, KbEntry, check_doc_drift, doc_fingerprint,
@@ -17,6 +21,6 @@ pub use mutate::{
 };
 pub use runner::{
     CoverageReport, MockRegistry, SeededRng, SnapshotMode, TestCaseResult, TestRunConfig,
-    TestSuiteReport, TestTier, check_snapshot, run_property_factory, run_test_source, test_tier,
-    testing_run,
+    TestSuiteReport, TestTier, check_snapshot, run_package_tests, run_property_factory,
+    run_test_source, test_tier, testing_run,
 };

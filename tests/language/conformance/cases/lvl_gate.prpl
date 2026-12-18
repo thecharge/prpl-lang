@@ -1,0 +1,7 @@
+// covers: S-LVL-1, S-LVL-2, S-LVL-3, S-LVL-4
+enum Color {
+    Red
+    Blue
+}
+// level: 1
+// reject: controls/generic.prpl E030 1 2

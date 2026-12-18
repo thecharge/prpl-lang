@@ -1,0 +1,8 @@
+// reject: alloc_bytes(1)
+// lesson: Inspect the runtime allocation counter in bytes.
+let before = alloc_bytes()
+let items = range(1, 4)
+print(alloc_bytes() > before)
+print(len(items))
+// expect: true
+// expect: 3

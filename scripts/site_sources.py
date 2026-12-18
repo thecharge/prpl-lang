@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import subprocess
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 TRACKED = {
@@ -10,6 +11,10 @@ TRACKED = {
         ["git", "ls-files", "-z", "--", "examples", "docs", "web"], cwd=ROOT, text=True
     ).split("\0") if name
 }
+
+
+def workspace_version() -> str:
+    return tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
 
 
 def public_file(path: Path) -> bool:

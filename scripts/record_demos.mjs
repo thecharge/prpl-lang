@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Deterministic Playwright + Chromium VP9 .webm interactive demo recorder for PRPL v1.0.0-alpha.4.
 import fs from "node:fs";
+import { tmpdir } from "node:os";
 import http from "node:http";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -50,7 +51,15 @@ function startServer(rootDir) {
 }
 
 async function recordScenario(browser, name, fn) {
-  const tmpDir = fs.mkdtempSync("/tmp/prpl_demo_vid_");
+  const tmpDir = fs.mkdtempSync(path.join(tmpdir(), "prpl_demo_vid_"));
+  try {
+    await recordInDirectory(browser, name, fn, tmpDir);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+async function recordInDirectory(browser, name, fn, tmpDir) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 720 },
     recordVideo: { dir: tmpDir, size: { width: 1280, height: 720 } },
@@ -69,7 +78,6 @@ async function recordScenario(browser, name, fn) {
       const kb = (fs.statSync(dst).size / 1024).toFixed(1);
       console.log(`Recorded ${dst} (${kb} KiB) + poster ${posterPath}`);
     }
-    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }
 

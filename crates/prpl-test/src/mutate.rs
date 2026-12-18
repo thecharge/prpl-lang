@@ -2,9 +2,7 @@
 
 use crate::runner::{SeededRng, TestRunConfig, run_test_source};
 use prpl_diag::Diagnostic;
-use prpl_syntax::ast::{
-    BinOp, Block, ElseBranch, Expr, FnDecl, ForKind, Item, Stmt, StrPart, TypeExpr,
-};
+use prpl_syntax::ast::{BinOp, Block, ElseBranch, Expr, FnDecl, Item, Stmt, StrPart, TypeExpr};
 use prpl_syntax::{lex, parse};
 use prpl_vm::{VmConfig, run_program};
 use serde::{Deserialize, Serialize};
@@ -258,15 +256,8 @@ fn collect_line_exclusions(
             line_no
         };
         if reason.is_empty() {
-            diags.push(Diagnostic::error(
-                "E044",
-                file_base,
-                line_no,
-                format!(
-                    "{file_base}:{line_no}: a mutate skip needs a reason, like // mutate: skip \"same result when equal\""
-                ),
-                "Every mutation exclusion must explain why the line is excluded.",
-                "Add a quoted plain-English reason after // mutate: skip.",
+            diags.push(prpl_diag::testing::mutation_comment(
+                file_base, line_no, file_base, line_no,
             ));
         } else {
             by_line.insert((file_base.to_owned(), target_line), reason.to_owned());
@@ -276,14 +267,7 @@ fn collect_line_exclusions(
     if trimmed.starts_with("@mutate(") || trimmed == "@mutate" {
         let reason = extract_quoted_reason(trimmed).map_or("", str::trim);
         if reason.is_empty() {
-            diags.push(Diagnostic::error(
-                "E044",
-                file_base,
-                line_no,
-                "@mutate exclusion requires a non-empty reason",
-                "Every mutation exclusion must explain why the line is excluded.",
-                "Write @mutate(\"reason\") with a plain-English reason.",
-            ));
+            diags.push(prpl_diag::testing::exclusion_reason(file_base, line_no));
         } else {
             by_line.insert((file_base.to_owned(), line_no + 1), reason.to_owned());
         }
@@ -320,13 +304,8 @@ fn collect_fn_exclusions(
                 _ => String::new(),
             };
             if reason.trim().is_empty() {
-                diags.push(Diagnostic::error(
-                    "E044",
-                    file_base,
-                    d.line,
-                    format!("{file_base}:{}: @mutate_skip needs a reason", d.line),
-                    "Every mutation exclusion must explain why the function is excluded.",
-                    "Write @mutate_skip(\"reason\").",
+                diags.push(prpl_diag::testing::mutation_reason(
+                    file_base, d.line, file_base, d.line,
                 ));
             } else {
                 by_fn.insert(
@@ -375,13 +354,8 @@ fn collect_toml_exclusions(
             .trim()
             .to_owned();
         if reason.is_empty() {
-            diags.push(Diagnostic::error(
-                "E044",
-                "pkg.toml",
-                1,
-                format!("pkg.toml: the exclusion of {f}:{line} needs a reason"),
-                "Every [[mutation.exclude]] entry must state a reason.",
-                "Add reason = \"...\" to the exclusion entry.",
+            diags.push(prpl_diag::testing::manifest_exclusion_reason(
+                "pkg.toml", 1, &f, line,
             ));
         } else {
             by_line.insert((f, line), reason);
@@ -510,72 +484,65 @@ fn collect_expr_mutants(
     line_occ: &mut BTreeMap<(usize, String), usize>,
     out: &mut Vec<MutantSite>,
 ) {
-    let rec = |e: &Expr, occ: &mut BTreeMap<(usize, String), usize>, o: &mut Vec<MutantSite>| {
-        collect_expr_mutants(file_base, is_test_file, fn_name, e, occ, o);
-    };
-    match expr {
-        Expr::Binary {
-            op,
-            left,
-            right,
-            line,
-        } => {
-            if let Some((a, b)) = swap_bin_op(*op) {
-                let pair = (a.to_owned(), b.to_owned());
-                push_replace_mutant(file_base, is_test_file, fn_name, *line, pair, line_occ, out);
+    use prpl_syntax::visitor::AstVisitor;
+    MutantCollector {
+        file_base,
+        is_test_file,
+        fn_name,
+        line_occ,
+        out,
+    }
+    .visit_expr(expr);
+}
+
+struct MutantCollector<'a> {
+    file_base: &'a str,
+    is_test_file: bool,
+    fn_name: &'a str,
+    line_occ: &'a mut BTreeMap<(usize, String), usize>,
+    out: &'a mut Vec<MutantSite>,
+}
+
+impl prpl_syntax::visitor::AstVisitor for MutantCollector<'_> {
+    fn visit_expr(&mut self, expr: &Expr) {
+        let replacement = match expr {
+            Expr::Binary { op, line, .. } => {
+                swap_bin_op(*op).map(|(old, new)| (*line, (old.to_owned(), new.to_owned())))
             }
-            rec(left, line_occ, out);
-            rec(right, line_occ, out);
+            Expr::Bool { value, line } => Some((*line, (value.to_string(), (!value).to_string()))),
+            Expr::Int {
+                value,
+                line,
+                unit: None,
+            } => Some((
+                *line,
+                (value.to_string(), value.saturating_add(1).to_string()),
+            )),
+            _ => None,
+        };
+        if let Some((line, tokens)) = replacement {
+            push_replace_mutant(
+                self.file_base,
+                self.is_test_file,
+                self.fn_name,
+                line,
+                tokens,
+                self.line_occ,
+                self.out,
+            );
         }
-        Expr::Bool { value, line } => {
-            let pair = if *value {
-                ("true", "false")
-            } else {
-                ("false", "true")
-            };
-            let pair = (pair.0.to_owned(), pair.1.to_owned());
-            push_replace_mutant(file_base, is_test_file, fn_name, *line, pair, line_occ, out);
-        }
-        Expr::Int { value, line, unit } if unit.is_none() => {
-            let pair = (value.to_string(), value.saturating_add(1).to_string());
-            push_replace_mutant(file_base, is_test_file, fn_name, *line, pair, line_occ, out);
-        }
-        Expr::For { kind, body, .. } => {
-            match kind {
-                ForKind::While(cond) => rec(cond, line_occ, out),
-                ForKind::Each { iter, .. } => rec(iter, line_occ, out),
-                ForKind::Forever => {}
-            }
-            collect_block_mutants(file_base, is_test_file, fn_name, body, line_occ, out);
-        }
-        Expr::Call { callee, args, .. } => {
-            rec(callee, line_occ, out);
-            for (_, a) in args {
-                rec(a, line_occ, out);
-            }
-        }
-        Expr::Index { value, indices, .. } => {
-            rec(value, line_occ, out);
-            for idx in indices {
-                if let prpl_syntax::ast::IndexItem::Single(e) = idx {
-                    rec(e, line_occ, out);
-                }
-            }
-        }
-        Expr::Unary { expr: e, .. }
-        | Expr::Or { left: e, .. }
-        | Expr::As { expr: e, .. }
-        | Expr::Field { value: e, .. } => rec(e, line_occ, out),
-        Expr::Pipe { left, right, .. } => {
-            rec(left, line_occ, out);
-            rec(right, line_occ, out);
-        }
-        Expr::List { items, .. } => {
-            for (_, it) in items {
-                rec(it, line_occ, out);
-            }
-        }
-        _ => {}
+        prpl_syntax::visitor::walk_expr(self, expr);
+    }
+
+    fn visit_block(&mut self, block: &Block) {
+        collect_block_mutants(
+            self.file_base,
+            self.is_test_file,
+            self.fn_name,
+            block,
+            self.line_occ,
+            self.out,
+        );
     }
 }
 
@@ -664,6 +631,7 @@ pub fn run_type_fuzzer(file: &str, src: &str, seed: u64, iterations: usize) -> V
     if !parsed.diags.is_empty() {
         return Vec::new();
     }
+    let declarations = prpl_syntax::aliases::declarations(&parsed.program);
     let mut rng = SeededRng::new(seed);
     let mut crashes = Vec::new();
     for item in &parsed.program.items {
@@ -677,7 +645,12 @@ pub fn run_type_fuzzer(file: &str, src: &str, seed: u64, iterations: usize) -> V
             let args: Vec<String> = fd
                 .params
                 .iter()
-                .map(|p| fuzz_arg_literal(&p.ty, iter, &mut rng))
+                .map(|p| {
+                    let limits = prpl_syntax::aliases::integer_limits(&p.ty, |name| {
+                        declarations.get(name).copied()
+                    });
+                    fuzz_arg_literal(limits.unwrap_or(&p.ty), iter, &mut rng)
+                })
                 .collect();
             let call = format!("{}({})", fd.name, args.join(", "));
             let harness = format!("{src}\nlet _fuzz_out = {call}\n");
@@ -709,39 +682,52 @@ pub fn run_type_fuzzer(file: &str, src: &str, seed: u64, iterations: usize) -> V
 }
 
 fn fuzz_arg_literal(ty: &TypeExpr, iter: usize, rng: &mut SeededRng) -> String {
+    if let Some((lo, hi)) = prpl_syntax::aliases::integer_endpoints(ty) {
+        let sample = match iter {
+            0 => lo,
+            1 => hi,
+            _ => rng.integer_in(lo, hi),
+        };
+        // The positive magnitude of the minimum value cannot be an integer token.
+        return if sample == i64::MIN {
+            format!("(-{} - 1)", i64::MAX)
+        } else {
+            sample.to_string()
+        };
+    }
     match ty {
-        TypeExpr::Named { path, .. } => match path.last().map_or("", String::as_str) {
-            "int" | "i64" | "i32" | "u64" | "u32" => match iter {
-                0 => "0".to_owned(),
-                1 => "-1".to_owned(),
-                2 => "1".to_owned(),
-                3 => i64::MAX.to_string(),
-                _ => (i64::try_from(rng.next_u64() % 201).unwrap_or(0) - 100).to_string(),
-            },
-            "float" | "f64" | "f32" => match iter {
-                0 => "0.0".to_owned(),
-                1 => "-1.5".to_owned(),
-                _ => format!(
-                    "{}.5",
-                    i64::try_from(rng.next_u64() % 101).unwrap_or(0) - 50
-                ),
-            },
-            "bool" => {
-                if iter.is_multiple_of(2) {
-                    "true".to_owned()
-                } else {
-                    "false".to_owned()
-                }
-            }
-            "text" => match iter {
-                0 => "\"\"".to_owned(),
-                1 => "\"a\"".to_owned(),
-                _ => format!("\"s{}\"", rng.next_u64() % 1000),
-            },
-            _ => "0".to_owned(),
-        },
+        TypeExpr::Named { path, .. } => {
+            fuzz_scalar(path.last().map_or("", String::as_str), iter, rng)
+        }
         TypeExpr::Limits { base, .. } => fuzz_arg_literal(base, iter, rng),
         TypeExpr::List(_) => "[]".to_owned(),
+        _ => "0".to_owned(),
+    }
+}
+
+fn fuzz_scalar(name: &str, iter: usize, rng: &mut SeededRng) -> String {
+    match name {
+        "int" | "i64" | "i32" | "u64" | "u32" => match iter {
+            0 => "0".to_owned(),
+            1 => "-1".to_owned(),
+            2 => "1".to_owned(),
+            3 => i64::MAX.to_string(),
+            _ => (i64::try_from(rng.next_u64() % 201).unwrap_or(0) - 100).to_string(),
+        },
+        "float" | "f64" | "f32" => match iter {
+            0 => "0.0".to_owned(),
+            1 => "-1.5".to_owned(),
+            _ => format!(
+                "{}.5",
+                i64::try_from(rng.next_u64() % 101).unwrap_or(0) - 50
+            ),
+        },
+        "bool" => iter.is_multiple_of(2).to_string(),
+        "text" => match iter {
+            0 => "\"\"".to_owned(),
+            1 => "\"a\"".to_owned(),
+            _ => format!("\"s{}\"", rng.next_u64() % 1000),
+        },
         _ => "0".to_owned(),
     }
 }

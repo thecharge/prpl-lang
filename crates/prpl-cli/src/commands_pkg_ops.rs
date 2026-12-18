@@ -2,6 +2,7 @@
 //! `lock`, `version`, `profile`, and `completions`.
 
 use crate::commands_core::{find_flag_value, find_positional, print_diags, read_and_parse};
+use prpl_diag::cli_message;
 use prpl_pkg::{
     ApiSurface, BumpKind, FetchOptions, LOCKFILE_VERSION, LockedPackage, LockedRoot, LockedSource,
     Lockfile, Manifest, VersionRequest, compute_version_plan, diff_api_surface, diff_lockfiles,
@@ -38,7 +39,7 @@ pub(crate) fn cmd_lock(args: &[String]) -> u8 {
 
     if frozen {
         let Ok(raw) = std::fs::read_to_string(&lock_path) else {
-            eprintln!("E033: No prpl.lock found in {}", dir.display());
+            eprintln!(cli_message!(missing_lock), dir.display());
             return 3;
         };
         let lock = match Lockfile::from_toml(&raw, &lock_path.display().to_string()) {
@@ -75,7 +76,7 @@ pub(crate) fn cmd_lock(args: &[String]) -> u8 {
         }
     };
     if let Err(e) = std::fs::write(&lock_path, &toml_out) {
-        eprintln!("Failed to write {}: {e}", lock_path.display());
+        eprintln!(cli_message!(write_path), lock_path.display(), e);
         return 4;
     }
     if let Some(old) = prev {
@@ -108,7 +109,7 @@ fn resolve_local_lockfile(
     let mut locked_pkgs: BTreeMap<String, LockedPackage> = BTreeMap::new();
     let mut cached_paths: BTreeMap<String, PathBuf> = BTreeMap::new();
     let mut visited = BTreeSet::new();
-    let cache_dir = dir.join(".prpl-cache").join("deps");
+    let cache_dir = prpl_pkg::lockfile::dependency_cache(dir);
     let opts = FetchOptions {
         offline,
         mirrors: manifest.mirrors.clone(),
@@ -117,16 +118,10 @@ fn resolve_local_lockfile(
 
     if manifest.workspace.is_some() {
         let ws = load_workspace(dir).map_err(|mut ds| {
-            Box::new(ds.pop().unwrap_or_else(|| {
-                prpl_diag::Diagnostic::error(
-                    "E050",
-                    "pkg.toml",
-                    1,
-                    "failed to load workspace",
-                    "Workspace members could not be loaded.",
-                    "Check [workspace] members in pkg.toml.",
-                )
-            }))
+            Box::new(
+                ds.pop()
+                    .unwrap_or_else(|| prpl_diag::workspace::unreadable_members("pkg.toml")),
+            )
         })?;
         for member in ws.members.values() {
             if let Some(pkg) = &member.manifest.package {
@@ -262,7 +257,16 @@ fn collect_locked_deps(
 pub(crate) fn cmd_version(args: &[String]) -> u8 {
     let json = args.iter().any(|a| a == "--json");
     let pre = find_flag_value(args, "--pre");
-    let forced_bump = find_flag_value(args, "--set").and_then(parse_bump_kind);
+    let forced_bump = match find_flag_value(args, "--set") {
+        Some(value) => {
+            let Some(bump) = parse_bump_kind(value) else {
+                eprintln!(cli_message!(option_value), "--set");
+                return 3;
+            };
+            Some(bump)
+        }
+        None => None,
+    };
     let baseline_flag = find_flag_value(args, "--baseline");
     let dir = Path::new(find_positional(args).unwrap_or("."));
     let manifest = match load_manifest(dir) {
@@ -273,7 +277,7 @@ pub(crate) fn cmd_version(args: &[String]) -> u8 {
         }
     };
     let Some(pkg_meta) = manifest.package.as_ref() else {
-        eprintln!("pkg.toml has no [package] section");
+        eprintln!(cli_message!(missing_package_section));
         return 3;
     };
     let (loaded, _) = load_package(dir, &pkg_meta.name, false);
@@ -297,18 +301,26 @@ pub(crate) fn cmd_version(args: &[String]) -> u8 {
         }
     };
     if json {
-        let payload = serde_json::json!({
+        let mut payload = serde_json::json!({
             "current": plan.current,
             "next": plan.next,
             "bump": format!("{:?}", plan.final_bump),
             "tag": plan.tag,
         });
+        if args.iter().any(|arg| arg == "--explain") {
+            payload["reasons"] = serde_json::json!(plan.reasons);
+        }
         println!("{payload}");
     } else {
         println!(
             "{} -> {} ({:?}, tag {})",
             plan.current, plan.next, plan.final_bump, plan.tag
         );
+        if args.iter().any(|arg| arg == "--explain") {
+            for reason in plan.reasons {
+                println!(cli_message!(version_reason), reason);
+            }
+        }
     }
     0
 }
@@ -391,9 +403,7 @@ fn emit_profile_mem_warnings(out: &prpl_vm::VmOutcome, cluster: &prpl_check::Clu
             .get(pkg)
             .map_or(cluster.memory.backend.as_str(), String::as_str);
         if actual != hint {
-            eprintln!(
-                "W002: the package {pkg} hints the {hint} backend, but this program runs it with {actual}"
-            );
+            eprintln!(cli_message!(backend_hint), pkg, hint, actual);
         }
     }
 }
@@ -533,7 +543,7 @@ fn run_native_profile(path: &Path, args: &[String], work_dir: &Path) -> u8 {
     let tmp = match tempfile::tempdir() {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("Cannot create profile tempdir: {e}");
+            eprintln!(cli_message!(profile_directory), e);
             return 4;
         }
     };
@@ -555,12 +565,12 @@ fn run_native_profile(path: &Path, args: &[String], work_dir: &Path) -> u8 {
     let t0 = std::time::Instant::now();
     let run = Command::new(&bin)
         .current_dir(work_dir)
-        .env("PRPL_OTEL_MODE", "file")
-        .env("PRPL_OTEL_OUT", &spans_path)
+        .env(prpl_constants::env::OTEL_MODE, "file")
+        .env(prpl_constants::env::OTEL_OUT, &spans_path)
         .output();
     let wall_us = u64::try_from(t0.elapsed().as_micros()).unwrap_or(u64::MAX);
     let Ok(out) = run else {
-        eprintln!("Failed to execute native profile binary");
+        eprintln!(cli_message!(profile_execution));
         return 4;
     };
     if !quiet && !out.stdout.is_empty() {
@@ -613,9 +623,7 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
     let native_mode = args.iter().any(|a| a == "--native");
     let flamegraph_out = find_flag_value(args, "--flamegraph");
     let Some(file) = find_positional(args) else {
-        eprintln!(
-            "Usage: prpl profile [--native] [--slots] [--by-package] [--flamegraph out.folded] [--json] [--quiet] <file.prpl>"
-        );
+        eprintln!(cli_message!(profile_usage));
         return 3;
     };
     let path = Path::new(file);
@@ -623,6 +631,10 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    if native_mode && flamegraph_out.is_some() {
+        eprintln!(cli_message!(native_flamegraph));
+        return 3;
+    }
     if native_mode {
         return run_native_profile(path, args, work_dir);
     }
@@ -660,7 +672,7 @@ pub(crate) fn cmd_profile(args: &[String]) -> u8 {
     if let Some(fg_path) = flamegraph_out {
         let folded = build_folded_flamegraph(&out);
         if let Err(e) = std::fs::write(fg_path, folded) {
-            eprintln!("Failed to write flamegraph {fg_path}: {e}");
+            eprintln!(cli_message!(flamegraph_write), fg_path, e);
             return 4;
         }
     }
@@ -701,7 +713,7 @@ fn emit_vm_profile_json(out: &prpl_vm::VmOutcome, wall_us: u64, os_rss: u64) {
 
 pub(crate) fn cmd_completions(args: &[String]) -> u8 {
     let Some(shell) = args.first().map(String::as_str) else {
-        eprintln!("Usage: prpl completions <bash|zsh|fish|powershell>");
+        eprintln!(cli_message!(completions_usage));
         return 3;
     };
     let cmds = crate::cli_spec::completion_command_list();
@@ -715,7 +727,7 @@ pub(crate) fn cmd_completions(args: &[String]) -> u8 {
             "Register-ArgumentCompleter -Native -CommandName prpl -ScriptBlock {{\n    '{cmds}'.Split(' ') | ForEach-Object {{ [System.Management.Automation.CompletionResult]::new($_) }}\n}}"
         ),
         other => {
-            eprintln!("Unsupported shell: {other} (expected bash, zsh, fish, or powershell)");
+            eprintln!(cli_message!(unsupported_shell), other);
             return 3;
         }
     }

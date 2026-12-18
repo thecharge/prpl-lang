@@ -12,9 +12,7 @@ pub fn emit_ptx(kernel: &GpuKernelSpec) -> Result<String, String> {
 
 /// Emit a single PTX `.visible .entry` kernel definition without a module header.
 pub fn emit_ptx_entry(out: &mut String, kernel: &GpuKernelSpec) -> Result<(), String> {
-    if kernel.name.is_empty() || kernel.local_size_x == 0 {
-        return Err("invalid GPU kernel specification".to_owned());
-    }
+    kernel.validate()?;
     match &kernel.kind {
         GpuKernelKind::AffineI64 { scale, bias } => {
             emit_affine_i64_ptx(out, kernel, *scale, *bias);

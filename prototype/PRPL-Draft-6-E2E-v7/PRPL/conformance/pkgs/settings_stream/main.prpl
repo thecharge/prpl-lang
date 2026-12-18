@@ -1,8 +1,0 @@
-// covers: S-SET-7
-fn twice(n: int): int {
-    return n * 2
-}
-print(twice(21))
-// expect: 42
-// expect-stderr: "name": "fn twice"
-// expect-stderr: "name": "program"

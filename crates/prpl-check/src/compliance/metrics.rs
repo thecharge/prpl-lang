@@ -64,13 +64,8 @@ impl InspectCtx<'_> {
                 let has_allow = outer_decs.iter().any(|d| d.name == "allow_unsafe")
                     || ex.decorators.iter().any(|d| d.name == "allow_unsafe");
                 if !has_allow {
-                    self.diags.push(Diagnostic::error(
-                        "E015",
-                        self.file,
-                        ex.line,
-                        format!("extern fn {} needs @allow_unsafe", ex.name),
-                        "C code is outside the safety rules.",
-                        "Add @allow_unsafe(\"reason\") before it.",
+                    self.diags.push(prpl_diag::compliance::unsafe_extern(
+                        self.file, ex.line, &ex.name,
                     ));
                 }
             }
@@ -90,13 +85,8 @@ impl InspectCtx<'_> {
                     && *is_mut
                     && !decorators.iter().any(|d| d.name == "allow_mutation")
                 {
-                    self.diags.push(Diagnostic::error(
-                        "E018",
-                        self.file,
-                        *line,
-                        "this value changes without a reason",
-                        "The mutation gate is error at this level.",
-                        "Add @allow_mutation(\"reason\") on the line before.",
+                    self.diags.push(prpl_diag::compliance::unexplained_mutation(
+                        self.file, *line,
                     ));
                 }
             }
@@ -106,20 +96,13 @@ impl InspectCtx<'_> {
 
     fn collect_escape_hatches(&mut self, decs: &[Decorator]) {
         for d in decs {
-            if matches!(
-                d.name.as_str(),
-                "allow_mutation" | "allow_unsafe" | "ignore_metric"
-            ) {
+            if prpl_constants::ESCAPE_HATCH_DECORATORS.contains(&d.name.as_str()) {
                 let reason = extract_first_string_arg(&d.args).unwrap_or_default();
                 if reason.trim().is_empty() {
-                    self.diags.push(Diagnostic::error(
-                        "E018",
-                        self.file,
-                        d.line,
-                        format!("@{} requires a non-empty reason", d.name),
-                        "Every escape hatch must explain why it is necessary.",
-                        format!("Write @{}(\"brief reason\") on line {}.", d.name, d.line),
-                    ));
+                    self.diags
+                        .push(prpl_diag::compliance::empty_annotation_reason(
+                            self.file, d.line, &d.name, d.line,
+                        ));
                 }
                 self.hatches.push(EscapeHatchRecord {
                     kind: d.name.clone(),
@@ -142,7 +125,9 @@ impl InspectCtx<'_> {
         let mut dec_names: Vec<String> = outer_decs.iter().map(|d| d.name.clone()).collect();
         dec_names.extend(fd.decorators.iter().map(|d| d.name.clone()));
 
-        if !dec_names.iter().any(|n| n == "ignore_metric") {
+        let is_synthesized =
+            fd.name == "__prpl_http_app_dispatch" || fd.name.starts_with("__prpl_retry_");
+        if !is_synthesized && !dec_names.iter().any(|n| n == "ignore_metric") {
             self.check_fn_metric_thresholds(fd, lines, complexity, max_nesting);
         }
         self.check_fn_decorators_and_mutation(fd, &dec_names);
@@ -171,57 +156,39 @@ impl InspectCtx<'_> {
         max_nesting: usize,
     ) {
         if fd.params.len() > self.cfg.max_params {
-            self.diags.push(Diagnostic::error(
-                "E017",
+            self.diags.push(prpl_diag::compliance::parameter_limit(
                 self.file,
                 fd.line,
-                format!(
-                    "function '{}' has {} parameters (max {})",
-                    fd.name,
-                    fd.params.len(),
-                    self.cfg.max_params
-                ),
-                "Functions with too many parameters are hard to call safely.",
-                "Group related parameters into a typed record.",
+                &fd.name,
+                fd.params.len(),
+                self.cfg.max_params,
             ));
         }
         if lines > self.cfg.max_fn_lines {
-            self.diags.push(Diagnostic::error(
-                "E017",
+            self.diags.push(prpl_diag::compliance::function_length(
                 self.file,
                 fd.line,
-                format!(
-                    "function '{}' has {lines} lines (max {})",
-                    fd.name, self.cfg.max_fn_lines
-                ),
-                "Functions must stay short and readable.",
-                "Split this function into smaller helper functions.",
+                &fd.name,
+                lines,
+                self.cfg.max_fn_lines,
             ));
         }
         if complexity > self.cfg.max_complexity {
-            self.diags.push(Diagnostic::error(
-                "E017",
+            self.diags.push(prpl_diag::compliance::complexity_limit(
                 self.file,
                 fd.line,
-                format!(
-                    "function '{}' has complexity {complexity} (max {})",
-                    fd.name, self.cfg.max_complexity
-                ),
-                "High branching complexity makes code hard to verify.",
-                "Extract helper functions to reduce branches.",
+                &fd.name,
+                complexity,
+                self.cfg.max_complexity,
             ));
         }
         if max_nesting > self.cfg.max_nesting {
-            self.diags.push(Diagnostic::error(
-                "E017",
+            self.diags.push(prpl_diag::compliance::nesting_limit(
                 self.file,
                 fd.line,
-                format!(
-                    "function '{}' reaches nesting depth {max_nesting} (max {})",
-                    fd.name, self.cfg.max_nesting
-                ),
-                "Deeply nested blocks hide control flow.",
-                "Use early returns to flatten nested branches.",
+                &fd.name,
+                max_nesting,
+                self.cfg.max_nesting,
             ));
         }
     }
@@ -229,14 +196,10 @@ impl InspectCtx<'_> {
     fn check_fn_decorators_and_mutation(&mut self, fd: &FnDecl, dec_names: &[String]) {
         // @retry requires @idempotent (E021, S-DEC-7).
         if dec_names.iter().any(|n| n == "retry") && !dec_names.iter().any(|n| n == "idempotent") {
-            self.diags.push(Diagnostic::error(
-                "E021",
-                self.file,
-                fd.line,
-                format!("retrying decorator on '{}' requires @idempotent", fd.name),
-                "Only idempotent functions can safely retry on failure.",
-                "Add @idempotent above the function declaration.",
-            ));
+            self.diags
+                .push(prpl_diag::compliance::retry_requires_idempotence(
+                    self.file, fd.line, &fd.name,
+                ));
         }
 
         // Level 3 mutation gate (E018, S-CMP-4).
@@ -244,13 +207,8 @@ impl InspectCtx<'_> {
             && !dec_names.iter().any(|n| n == "allow_mutation")
             && let Some(mut_line) = first_mutation_line(fd)
         {
-            self.diags.push(Diagnostic::error(
-                "E018",
-                self.file,
-                mut_line,
-                format!("{} changes data without a reason", fd.name),
-                "The mutation gate is error at this level.",
-                format!("Add @allow_mutation(\"reason\") before fn {}.", fd.name),
+            self.diags.push(prpl_diag::compliance::mutable_function(
+                self.file, mut_line, &fd.name,
             ));
         }
     }

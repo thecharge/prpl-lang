@@ -2,8 +2,8 @@
 //! supports Linux/macOS/Windows × x86-64/ARM64/RISC-V 64 with deterministic
 //! `SOURCE_DATE_EPOCH`, `-ffile-prefix-map`, and optional ASan+UBSan sanitizers.
 
+use prpl_backend::toolchain;
 use std::path::Path;
-use std::process::Command;
 
 /// Supported cross-compilation targets for standalone MIT C11 binaries (`R-BLD-1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,7 +117,16 @@ impl Default for BuildOptions {
     }
 }
 
-fn safe_compiler_path(path: &Path) -> String {
+impl BuildOptions {
+    fn validate_sanitizer_target(&self) -> Result<(), String> {
+        if self.target != CrossTarget::HostNative && (self.sanitize || self.tsan) {
+            return Err(prpl_diag::error_text!(cross_sanitizer_unsupported).into());
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn safe_compiler_path(path: &Path) -> String {
     let s = path.display().to_string();
     if s.starts_with('-') {
         format!("./{s}")
@@ -132,33 +141,45 @@ pub fn compile_c11_with_options(
     out_bin: &Path,
     opts: &BuildOptions,
 ) -> Result<(), String> {
+    opts.validate_sanitizer_target()?;
     let parent = out_bin.parent().unwrap_or_else(|| Path::new("."));
-    std::fs::create_dir_all(parent).map_err(|e| format!("create output dir: {e}"))?;
-    let cas_key = crate::cas_cache::content_hash(c_source, opts);
-    if crate::cas_cache::try_restore_cached_binary(&cas_key, out_bin) {
-        return Ok(());
-    }
+    std::fs::create_dir_all(parent)
+        .map_err(|e| format!(prpl_diag::error_text!(create_output_dir), e))?;
     let c_dir = tempfile::Builder::new()
         .prefix("prpl_c11_")
         .tempdir()
-        .map_err(|e| format!("create private temp dir: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(create_temp_dir), e))?;
     let c_path = c_dir.path().join("unit.prpl.c");
-    std::fs::write(&c_path, c_source).map_err(|e| format!("write C11 source: {e}"))?;
+    std::fs::write(&c_path, c_source)
+        .map_err(|e| format!(prpl_diag::error_text!(write_c11_source), e))?;
 
     let (program, args) = build_compiler_args(&c_path, out_bin, opts)?;
 
-    let mut cmd = Command::new(program);
+    let mut cmd = toolchain::command(program)
+        .map_err(|e| format!(prpl_diag::error_text!(spawn_program), program, e))?;
+    let semantic = crate::cas_cache::content_hash(c_source, opts);
+    let cas_key = crate::cas_cache::tool_key(&semantic, Path::new(cmd.get_program())).ok();
+    if cas_key
+        .as_deref()
+        .is_some_and(|key| crate::cas_cache::try_restore_cached_binary(key, out_bin))
+    {
+        return Ok(());
+    }
     cmd.args(&args);
     if opts.deterministic {
-        cmd.env("SOURCE_DATE_EPOCH", "0");
+        cmd.env(prpl_constants::env::SOURCE_DATE_EPOCH, "0");
     }
-    let status = cmd.output().map_err(|e| format!("spawn {program}: {e}"))?;
+    let status = cmd
+        .output()
+        .map_err(|e| format!(prpl_diag::error_text!(spawn_program), program, e))?;
 
     if !status.status.success() {
         let stderr = String::from_utf8_lossy(&status.stderr);
-        return Err(format!("C11 compile failed:\n{stderr}"));
+        return Err(format!(prpl_diag::error_text!(c11_compile), stderr));
     }
-    crate::cas_cache::store_cached_binary(&cas_key, out_bin);
+    if let Some(key) = cas_key {
+        crate::cas_cache::store_cached_binary(&key, out_bin);
+    }
     Ok(())
 }
 
@@ -168,41 +189,22 @@ pub fn build_compiler_args(
     out_bin: &Path,
     opts: &BuildOptions,
 ) -> Result<(&'static str, Vec<String>), String> {
-    let use_zig = has_tool("zig", &["version"]);
+    let (program, mut args) = driver_flags(c_path, opts)?;
+    args.extend([
+        safe_compiler_path(c_path),
+        "-o".into(),
+        safe_compiler_path(out_bin),
+        "-lm".into(),
+    ]);
+    Ok((program, args))
+}
+
+pub(crate) fn driver_flags(
+    c_path: &Path,
+    opts: &BuildOptions,
+) -> Result<(&'static str, Vec<String>), String> {
     let any_san = opts.sanitize || opts.tsan;
-    let (program, mut args): (&str, Vec<String>) = if use_zig {
-        let mut zig_args = vec!["cc".into()];
-        if !any_san {
-            zig_args.extend(["-target".into(), opts.target.zig_triple().into()]);
-            if opts.target.is_linux_musl() {
-                zig_args.extend([
-                    "-static".into(),
-                    "-ffunction-sections".into(),
-                    "-fdata-sections".into(),
-                    "-Wl,--gc-sections".into(),
-                    "-Wl,-s".into(),
-                ]);
-            }
-        }
-        ("zig", zig_args)
-    } else if has_tool("gcc", &["--version"]) {
-        if opts.target != CrossTarget::HostNative {
-            return Err("cross-compilation requires 'zig' on PATH".into());
-        }
-        ("gcc", Vec::new())
-    } else if has_tool("clang", &["--version"]) {
-        if opts.target != CrossTarget::HostNative {
-            return Err("cross-compilation requires 'zig' on PATH".into());
-        }
-        ("clang", Vec::new())
-    } else if has_tool("cc", &["--version"]) {
-        if opts.target != CrossTarget::HostNative {
-            return Err("cross-compilation requires 'zig' on PATH".into());
-        }
-        ("cc", Vec::new())
-    } else {
-        return Err("neither 'zig', 'gcc', 'clang', nor 'cc' found on PATH".into());
-    };
+    let (program, mut args) = compiler_for(opts)?;
 
     let opt_flag = format!("-O{}", opts.opt_level.min(3));
     args.extend([
@@ -213,6 +215,9 @@ pub fn build_compiler_args(
         "-Werror".into(),
         "-Wno-unused-function".into(),
     ]);
+    if opts.opt_level >= 3 {
+        args.push("-fno-math-errno".into());
+    }
 
     if opts.tsan {
         args.extend([
@@ -225,6 +230,12 @@ pub fn build_compiler_args(
             "-fsanitize=address,undefined".into(),
             "-fno-omit-frame-pointer".into(),
         ]);
+    }
+    if any_san {
+        args.push("-fno-sanitize-recover=all".into());
+        if cfg!(target_os = "linux") {
+            args.extend(["-fno-pie".into(), "-no-pie".into()]);
+        }
     }
     if opts.deterministic {
         let dir = c_path
@@ -239,22 +250,50 @@ pub fn build_compiler_args(
         }
     }
 
-    args.extend([
-        safe_compiler_path(c_path),
-        "-o".into(),
-        safe_compiler_path(out_bin),
-        "-lm".into(),
-    ]);
     if !matches!(opts.target, CrossTarget::WindowsX86_64) && !opts.tsan {
         args.push("-pthread".into());
     }
     Ok((program, args))
 }
 
-pub(crate) fn has_tool(name: &str, probe_args: &[&str]) -> bool {
-    Command::new(name)
-        .args(probe_args)
-        .output()
+fn compiler_for(opts: &BuildOptions) -> Result<(&'static str, Vec<String>), String> {
+    if opts.sanitize || opts.tsan {
+        opts.validate_sanitizer_target()?;
+    } else if has_tool("zig", &["version"]) {
+        let mut args = vec![
+            "cc".into(),
+            "-target".into(),
+            opts.target.zig_triple().into(),
+        ];
+        if opts.target.is_linux_musl() {
+            args.extend([
+                "-static".into(),
+                "-ffunction-sections".into(),
+                "-fdata-sections".into(),
+                "-Wl,--gc-sections".into(),
+                "-Wl,-s".into(),
+            ]);
+        } else if cfg!(target_os = "linux") && opts.target == CrossTarget::HostNative {
+            args.extend([
+                "-ffunction-sections".into(),
+                "-fdata-sections".into(),
+                "-Wl,--gc-sections".into(),
+            ]);
+        }
+        return Ok(("zig", args));
+    } else if opts.target != CrossTarget::HostNative {
+        return Err(prpl_diag::error_text!(cross_compiler_missing).into());
+    }
+    let program = ["gcc", "clang", "cc"]
+        .into_iter()
+        .find(|name| has_tool(name, &["--version"]))
+        .ok_or_else(|| prpl_diag::error_text!(c_compiler_missing).to_owned())?;
+    Ok((program, Vec::new()))
+}
+
+pub(crate) fn has_tool(name: &'static str, probe_args: &[&str]) -> bool {
+    toolchain::command(name)
+        .and_then(|mut cmd| cmd.args(probe_args).output())
         .is_ok_and(|o| o.status.success())
 }
 
@@ -264,8 +303,8 @@ mod cross_pthread_tests {
 
     #[test]
     fn test_build_compiler_args_pthread_matrix() {
-        let c_path = Path::new("/tmp/test_prpl.c");
-        let out_bin = Path::new("/tmp/test_prpl");
+        let c_path = Path::new("test_prpl.c");
+        let out_bin = Path::new("test_prpl");
 
         let opts_native = BuildOptions::default();
         let (_, args_native) =

@@ -4,15 +4,19 @@
 //! `std/probe` exact counters, simulated slab control bytes & CLOCK spill
 //! (`T-R`/`S-R`), and deterministic multi-node `@stage` simulator (`B-DST-2`).
 
+mod board;
 mod builtins_rt;
 pub mod eval;
+pub mod float_row;
 mod methods;
 mod pkg_loader;
 pub mod sim;
 mod validate;
 pub mod value;
 
-pub use eval::{VmConfig, VmOtelSpan, VmOutcome, run_program, run_program_with_globals};
+pub use eval::{
+    VmConfig, VmOtelSpan, VmOutcome, run_bundle, run_program, run_program_with_globals,
+};
 pub use indexmap::IndexMap;
 pub use sim::{
     ClusterSimulator, NodeError, RegionMeta, RegionStatus, SimulatedAllocator, SlabSlot,

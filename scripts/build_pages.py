@@ -22,7 +22,6 @@ Security & UX features (`Tasks 18.4–18.6`):
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import html
 import json
@@ -30,1535 +29,77 @@ import re
 import shutil
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
-from site_sources import public_file
-
-ROOT = Path(__file__).resolve().parent.parent
-
-PRPL_KEYWORDS = {
-    "as", "cap", "defer", "else", "enum", "exit", "export", "extern", "false",
-    "fn", "for", "if", "in", "is", "let", "mut", "null", "or", "prove",
-    "return", "skip", "stop", "test", "true", "type", "use", "yield", "auto", "check",
-}
-PRPL_TYPES = {
-    "int", "float", "text", "bool", "bytes", "void",
-    "i8", "i16", "i32", "i64", "isize", "u8", "u16", "u32", "u64", "usize",
-    "f16", "bf16", "f32", "f64", "Data", "Board", "Ring", "Map", "Set", "Buf", "Pool",
-}
-PRPL_BUILTINS = {
-    "print", "len", "byte_len", "sum", "mean", "abs", "sqrt", "round", "floor",
-    "div", "upper", "lower", "map", "filter", "take", "collect", "first", "sort",
-    "range", "is_ok", "is_err", "assert", "assume", "any", "env", "now", "now_ms",
-    "sleep", "read", "read_line", "write", "write_csv", "open", "create", "close",
-    "write_to", "matmul", "alloc_bytes", "sizeof", "offsetof", "min", "max",
-}
-
-PRPL_TOKEN_RE = re.compile(
-    r'(?P<doc>///[^\n]*)'
-    r'|(?P<comment>//[^\n]*)'
-    r'|(?P<mlstr>"""[\s\S]*?""")'
-    r'|(?P<tpl>`[^`]*`)'
-    r'|(?P<str>"(?:\\.|[^"\\\n])*")'
-    r'|(?P<dec>@[A-Za-z_][A-Za-z0-9_]*)'
-    r'|(?P<num>\b(?:0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)\b)'
-    r'|(?P<ident>\b[A-Za-z_][A-Za-z0-9_]*\b)'
-    r'|(?P<op>\|>|=>|\.\.\.|\.\.=|\.\.|[=!<>]=|&&|\|\||[+\-*/%^=<>!?])'
-)
-
-CSP_META = (
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; "
-    "object-src 'none'; base-uri 'self'"
-)
-
-SITE_CSS = """\
-:root {
-  /* Strict sndv.xyz dark-only brand palette */
-  --c-paper: #242424;
-  --c-bg: #2b2b2b;
-  --c-surface: #333333;
-  --c-panel: #303337;
-  --c-raised: #3d3d3d;
-  --c-line: #666666;
-  --c-ink: #f3f5f6;
-  --c-muted: #d3d6d5;
-  --c-dim: #b9babb;
-  --c-accent: #f8bb5c;
-  --c-accent-fg: #2b2b2b;
-  --c-blue: #97c4cf;
-  --c-sage: #8caeaf;
-  --c-red: #ee8f7d;
-  --c-clay: #cf8e72;
-  --c-violet: #a79bc8;
-  --c-accent-tint: #3e392e;
-  --c-red-tint: #46332f;
-  --c-ring: rgb(248 187 92 / 0.7);
-
-  /* Typography (CSP-safe local/system stacks) */
-  --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "JetBrains Mono Variable", ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-
-  /* Fluid scale, quiet radii, calm motion */
-  --radius-xs: 0.125rem;
-  --radius-sm: 0.25rem;
-  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --duration-fast: 140ms;
-  --duration-base: 220ms;
-  --duration-slow: 360ms;
-
-  color-scheme: dark;
-}
-
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0;
-  font-family: var(--font-sans);
-  background: var(--c-bg);
-  color: var(--c-ink);
-  line-height: 1.68;
-  font-size: clamp(0.95rem, 0.92rem + 0.16vw, 1.02rem);
-  -webkit-font-smoothing: antialiased;
-}
-
-:focus-visible {
-  outline: 2px solid var(--c-accent);
-  outline-offset: 2px;
-}
-
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes bar-reveal {
-  from {
-    transform: scaleX(0);
-    opacity: 0.35;
-  }
-  to {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-}
-
-@keyframes dash-flow-fwd {
-  from { stroke-dashoffset: 20; }
-  to { stroke-dashoffset: 0; }
-}
-
-@keyframes dash-flow-rev {
-  from { stroke-dashoffset: 0; }
-  to { stroke-dashoffset: 20; }
-}
-
-.eyebrow {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  line-height: 1.6;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--c-dim);
-  margin: 0 0 0.5rem;
-}
-
-/* Sticky architectural top header */
-header.top {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.72rem 1.5rem;
-  background: var(--c-paper);
-  border-bottom: 1px solid var(--c-line);
-  flex-wrap: wrap;
-  gap: 0.85rem;
-}
-.brand-link {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.55rem;
-  color: var(--c-ink);
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 1.05rem;
-  letter-spacing: -0.025em;
-  text-decoration: none;
-}
-.brand-link .brand-ver {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--c-accent-fg);
-  background: var(--c-accent);
-  padding: 0.12rem 0.42rem;
-  border-radius: var(--radius-xs);
-  letter-spacing: 0.02em;
-}
-header.top nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.15rem;
-  align-items: center;
-}
-header.top nav a {
-  color: var(--c-muted);
-  text-decoration: none;
-  font-weight: 500;
-  font-size: 0.86rem;
-  transition: color var(--duration-fast) var(--ease-out-soft);
-}
-header.top nav a:hover {
-  color: var(--c-ink);
-  text-decoration: underline;
-  text-underline-offset: 6px;
-  text-decoration-thickness: 2px;
-  text-decoration-color: var(--c-accent);
-}
-header.top nav a.cta {
-  background: var(--c-accent);
-  color: var(--c-accent-fg);
-  padding: 0.38rem 0.82rem;
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  transition: transform var(--duration-fast) var(--ease-spring), filter var(--duration-fast) var(--ease-out-soft);
-}
-header.top nav a.cta:hover {
-  color: var(--c-accent-fg);
-  text-decoration: none;
-  filter: brightness(1.06);
-  transform: translateY(-1px);
-}
-
-/* 3-column architectural docs layout */
-.docs-shell {
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr) 220px;
-  min-height: calc(100vh - 54px);
-}
-
-aside.sidebar {
-  position: sticky;
-  top: 54px;
-  height: calc(100vh - 54px);
-  overflow-y: auto;
-  background: var(--c-paper);
-  border-right: 1px solid var(--c-line);
-  padding: 1rem 0.9rem 2.5rem;
-}
-
-.search-box { position: relative; margin-bottom: 1rem; }
-.search-box input {
-  width: 100%;
-  background: var(--c-surface);
-  color: var(--c-ink);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  padding: 0.48rem 0.65rem;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  transition: border-color var(--duration-fast) var(--ease-out-soft);
-}
-.search-box input::placeholder { color: var(--c-dim); }
-.search-box input:focus {
-  outline: none;
-  border-color: var(--c-accent);
-  box-shadow: 0 0 0 2px var(--c-accent-tint);
-}
-.search-results {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 50;
-  background: var(--c-surface);
-  border: 1px solid var(--c-accent);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
-  max-height: 300px;
-  overflow-y: auto;
-}
-.search-hit {
-  display: block;
-  padding: 0.5rem 0.7rem;
-  text-decoration: none;
-  color: var(--c-ink);
-  border-bottom: 1px solid var(--c-line);
-  font-size: 0.82rem;
-  transition: background var(--duration-fast) var(--ease-out-soft);
-}
-.search-hit:last-child { border-bottom: none; }
-.search-hit:hover { background: var(--c-accent-tint); }
-.search-hit strong { display: block; color: var(--c-accent); font-weight: 600; }
-.search-hit span { font-family: var(--font-mono); font-size: 0.72rem; color: var(--c-dim); }
-.search-empty { padding: 0.55rem 0.7rem; color: var(--c-dim); font-size: 0.82rem; }
-
-.nav-group { margin-bottom: 1.15rem; }
-.nav-group-title {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--c-dim);
-  padding: 0.25rem 0.6rem 0.4rem;
-}
-.nav-list { list-style: none; margin: 0; padding: 0; }
-.nav-list li { margin: 2px 0; }
-.nav-list a {
-  display: block;
-  padding: 0.36rem 0.6rem;
-  border-radius: var(--radius-xs);
-  border-left: 2px solid transparent;
-  color: var(--c-muted);
-  text-decoration: none;
-  font-size: 0.84rem;
-  line-height: 1.38;
-  transition: background var(--duration-fast) var(--ease-out-soft), color var(--duration-fast) var(--ease-out-soft);
-}
-.nav-list a:hover {
-  background: var(--c-surface);
-  color: var(--c-ink);
-}
-.nav-list a.active {
-  background: var(--c-accent-tint);
-  color: var(--c-accent);
-  border-left-color: var(--c-accent);
-  font-weight: 600;
-}
-
-main.content {
-  max-width: 960px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 1.85rem 2.35rem 4.5rem;
-  min-width: 0;
-  animation: rise-in var(--duration-slow) var(--ease-out-soft) both;
-}
-
-.breadcrumbs {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--c-dim);
-  margin-bottom: 1.1rem;
-  letter-spacing: 0.02em;
-}
-.breadcrumbs a { color: var(--c-blue); text-decoration: none; }
-.breadcrumbs a:hover { color: var(--c-accent); text-decoration: underline; }
-.breadcrumbs strong { color: var(--c-ink); font-weight: 600; }
-
-aside.toc {
-  position: sticky;
-  top: 54px;
-  height: calc(100vh - 54px);
-  overflow-y: auto;
-  padding: 1.5rem 0.95rem;
-  border-left: 1px solid var(--c-line);
-  background: var(--c-bg);
-  font-size: 0.8rem;
-}
-aside.toc h4 {
-  margin: 0 0 0.7rem;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--c-dim);
-}
-aside.toc ul { list-style: none; margin: 0; padding: 0; }
-aside.toc li { margin: 0.35rem 0; line-height: 1.38; }
-aside.toc li.lvl1 { font-weight: 600; margin-top: 0.55rem; }
-aside.toc li.lvl2 { padding-left: 0.3rem; }
-aside.toc li.lvl3 { padding-left: 0.85rem; }
-aside.toc a {
-  color: var(--c-dim);
-  text-decoration: none;
-  transition: color var(--duration-fast) var(--ease-out-soft);
-}
-aside.toc a:hover { color: var(--c-accent); }
-.toc-empty { color: var(--c-dim); margin: 0; font-family: var(--font-mono); font-size: 0.75rem; }
-
-/* Architectural warm-amber home hero slab inspired by sndv.xyz */
-.home-intro {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 1.75rem;
-  padding: 2rem;
-  background: var(--c-accent);
-  color: var(--c-accent-fg);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  margin-bottom: 2rem;
-}
-.home-intro :focus-visible { outline-color: var(--c-accent-fg); }
-.home-intro .eyebrow {
-  color: var(--c-accent-fg);
-  opacity: 0.82;
-  margin-bottom: 0.9rem;
-}
-.home-intro h1 {
-  font-family: var(--font-display);
-  font-size: clamp(2.15rem, 3.6vw, 3.35rem);
-  font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.04em;
-  color: var(--c-accent-fg);
-  margin: 0 0 1rem;
-}
-.home-intro .intro-copy p {
-  margin: 0 0 0.75rem;
-  font-size: 0.95rem;
-  line-height: 1.58;
-  color: var(--c-accent-fg);
-  max-width: 48ch;
-}
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  margin-top: 1.15rem;
-}
-
-.btn-primary,
-.btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.52rem 0.95rem;
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-weight: 700;
-  text-decoration: none;
-  font-size: 0.8rem;
-  letter-spacing: 0.01em;
-  transition: transform var(--duration-fast) var(--ease-spring), background var(--duration-fast) var(--ease-out-soft), border-color var(--duration-fast) var(--ease-out-soft);
-}
-.btn-primary {
-  background: var(--c-accent);
-  color: var(--c-accent-fg);
-  border: 1px solid var(--c-accent);
-}
-.btn-primary:hover {
-  transform: translateY(-1px);
-  color: var(--c-accent-fg);
-  filter: brightness(1.06);
-}
-.btn-secondary {
-  background: var(--c-surface);
-  color: var(--c-ink);
-  border: 1px solid var(--c-line);
-}
-.btn-secondary:hover {
-  border-color: var(--c-accent);
-  color: var(--c-accent);
-}
-
-/* High-contrast button overrides inside warm-amber hero slab */
-.home-intro .btn-primary {
-  background: var(--c-bg);
-  color: var(--c-ink);
-  border-color: var(--c-bg);
-}
-.home-intro .btn-primary:hover {
-  background: var(--c-paper);
-  color: var(--c-accent);
-  filter: none;
-}
-.home-intro .btn-secondary {
-  background: transparent;
-  color: var(--c-accent-fg);
-  border: 1px solid var(--c-accent-fg);
-}
-.home-intro .btn-secondary:hover {
-  background: var(--c-bg);
-  color: var(--c-ink);
-  border-color: var(--c-bg);
-}
-
-/* Dark lead card embedded in amber hero right column */
-.home-lead {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  background: var(--c-bg);
-  color: var(--c-ink);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  padding: 1.25rem;
-}
-.home-lead :focus-visible { outline-color: var(--c-accent); }
-.home-lead .eyebrow { color: var(--c-accent); opacity: 1; margin-bottom: 0.55rem; }
-.home-lead h2 {
-  font-family: var(--font-display);
-  font-size: 1.15rem;
-  color: var(--c-ink);
-  margin: 0 0 0.75rem;
-  padding: 0;
-  border: none;
-}
-.lead-metrics {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--c-line);
-}
-.lead-metrics li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.75rem;
-  padding: 0.48rem 0;
-  border-bottom: 1px solid var(--c-line);
-  font-size: 0.82rem;
-}
-.lead-metrics .m-key { color: var(--c-dim); }
-.lead-metrics .m-val {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  color: var(--c-accent);
-  text-align: right;
-}
-.lead-metrics .m-val.sage { color: var(--c-sage); }
-.lead-metrics .m-val.blue { color: var(--c-blue); }
-
-/* Editorial section headers and card grids */
-.section-head {
-  margin: 2.2rem 0 0.9rem;
-  padding-bottom: 0.45rem;
-  border-bottom: 1px solid var(--c-line);
-}
-.section-head h2 {
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 0.9rem;
-  margin: 1rem 0 1.6rem;
-}
-.card {
-  background: var(--c-surface);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  padding: 1.15rem 1.2rem;
-  text-decoration: none;
-  color: var(--c-ink);
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  transition: border-color var(--duration-base) var(--ease-out-soft), background var(--duration-base) var(--ease-out-soft), transform var(--duration-fast) var(--ease-out-soft);
-}
-.card:hover {
-  border-color: var(--c-accent);
-  background: var(--c-raised);
-  transform: translateY(-2px);
-}
-.card .eyebrow { margin: 0; color: var(--c-accent); }
-.card h3 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.04rem;
-  color: var(--c-ink);
-}
-.card p {
-  margin: 0;
-  color: var(--c-muted);
-  font-size: 0.86rem;
-  line-height: 1.5;
-}
-
-/* Prose typography */
-h1, h2, h3, h4 {
-  font-family: var(--font-display);
-  letter-spacing: -0.02em;
-  text-align: left;
-}
-h1 {
-  font-size: clamp(1.75rem, 1.45rem + 1.2vw, 2.35rem);
-  font-weight: 800;
-  color: var(--c-ink);
-  margin: 0 0 0.85rem;
-  line-height: 1.16;
-}
-h2 {
-  font-size: clamp(1.24rem, 1.1rem + 0.55vw, 1.52rem);
-  font-weight: 700;
-  color: var(--c-ink);
-  margin: 2.1rem 0 0.7rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--c-line);
-}
-h3 {
-  font-size: 1.04rem;
-  font-weight: 700;
-  color: var(--c-accent);
-  margin: 1.35rem 0 0.45rem;
-}
-p { margin: 0.65rem 0; color: var(--c-muted); }
-strong { color: var(--c-ink); }
-a {
-  color: var(--c-blue);
-  text-underline-offset: 4px;
-  transition: color var(--duration-fast) var(--ease-out-soft);
-}
-a:hover { color: var(--c-accent); }
-
-blockquote {
-  border-left: 3px solid var(--c-accent);
-  margin: 1rem 0;
-  padding: 0.6rem 1rem;
-  background: var(--c-accent-tint);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  color: var(--c-ink);
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 1rem 0 1.5rem;
-  font-size: 0.88rem;
-  background: var(--c-surface);
-  border: 1px solid var(--c-line);
-}
-th, td {
-  border: 1px solid var(--c-line);
-  padding: 0.55rem 0.78rem;
-  text-align: left;
-  vertical-align: top;
-}
-th {
-  background: var(--c-panel);
-  color: var(--c-ink);
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 700;
-}
-td { color: var(--c-muted); }
-
-/* Code blocks & PRPL syntax tokens strictly mapped to sndv.xyz */
-.code-block {
-  position: relative;
-  margin: 1rem 0 1.35rem;
-  background: var(--c-paper);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-.code-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.38rem 0.8rem;
-  background: var(--c-panel);
-  border-bottom: 1px solid var(--c-line);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  color: var(--c-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.code-bar a {
-  color: var(--c-accent);
-  text-decoration: none;
-  font-weight: 700;
-  text-transform: none;
-}
-.code-bar a:hover { text-decoration: underline; }
-pre {
-  margin: 0;
-  padding: 0.95rem 1.05rem;
-  overflow-x: auto;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  line-height: 1.58;
-  color: var(--c-ink);
-}
-code {
-  font-family: var(--font-mono);
-  background: var(--c-panel);
-  color: var(--c-ink);
-  border: 1px solid rgb(102 102 102 / 0.45);
-  padding: 0.1rem 0.34rem;
-  border-radius: var(--radius-xs);
-  font-size: 0.86em;
-}
-pre code {
-  background: transparent;
-  border: none;
-  padding: 0;
-  font-size: inherit;
-}
-
-/* PRPL Syntax Highlighting (sndv.xyz roles) */
-.tok-kw { color: var(--c-accent); font-weight: 600; }
-.tok-ty { color: var(--c-blue); }
-.tok-tyid { color: var(--c-blue); font-weight: 600; }
-.tok-bi { color: var(--c-blue); }
-.tok-dec { color: var(--c-violet); font-weight: 600; }
-.tok-str { color: var(--c-sage); }
-.tok-interp { color: var(--c-red); }
-.tok-esc { color: var(--c-accent); }
-.tok-num { color: var(--c-clay); }
-.tok-op { color: var(--c-muted); }
-.tok-com { color: var(--c-dim); font-style: italic; }
-.tok-doc { color: var(--c-sage); }
-
-.mermaid-wrap {
-  margin: 1.15rem 0 1.5rem;
-  padding: 1.1rem;
-  background: var(--c-paper);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  overflow-x: auto;
-  text-align: center;
-}
-.mermaid svg { max-width: 100%; height: auto; }
-
-/* Interactive Benchmark & OTel Explorer */
-.bench-callouts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 0.9rem;
-  margin: 1.1rem 0 1.6rem;
-}
-.callout {
-  background: var(--c-surface);
-  border: 1px solid var(--c-line);
-  border-top: 3px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  padding: 1rem 1.1rem;
-}
-.callout.callout-accent { border-top-color: var(--c-accent); }
-.callout.callout-signal { border-top-color: var(--c-blue); }
-.callout.callout-win { border-top-color: var(--c-sage); }
-.callout.callout-loss { border-top-color: var(--c-red); background: var(--c-red-tint); }
-.callout h3 {
-  margin: 0 0 0.45rem;
-  font-size: 0.98rem;
-  color: var(--c-ink);
-}
-.callout p {
-  margin: 0.4rem 0;
-  font-size: 0.86rem;
-  line-height: 1.55;
-  color: var(--c-muted);
-}
-.callout ul {
-  margin: 0.45rem 0 0;
-  padding-left: 1.1rem;
-  font-size: 0.85rem;
-  color: var(--c-muted);
-}
-.callout li { margin: 0.25rem 0; }
-
-.bench-kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
-  gap: 0.8rem;
-  margin: 1.1rem 0 1.5rem;
-}
-.kpi-card {
-  background: var(--c-surface);
-  border: 1px solid var(--c-line);
-  border-left: 3px solid var(--c-accent);
-  border-radius: var(--radius-sm);
-  padding: 0.9rem 1rem;
-}
-.kpi-card.kpi-focus { border-left-color: var(--c-accent); }
-.kpi-card.kpi-growth { border-left-color: var(--c-sage); }
-.kpi-card.kpi-signal { border-left-color: var(--c-blue); }
-.kpi-card.kpi-failure { border-left-color: var(--c-red); background: var(--c-red-tint); }
-.kpi-label {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--c-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.kpi-value {
-  font-family: var(--font-display);
-  font-size: 1.32rem;
-  font-weight: 800;
-  color: var(--c-ink);
-  margin: 0.25rem 0;
-}
-.kpi-card.kpi-focus .kpi-value { color: var(--c-accent); }
-.kpi-card.kpi-growth .kpi-value { color: var(--c-sage); }
-.kpi-card.kpi-signal .kpi-value { color: var(--c-blue); }
-.kpi-card.kpi-failure .kpi-value { color: var(--c-red); }
-.kpi-sub { font-size: 0.78rem; color: var(--c-muted); line-height: 1.45; }
-
-.bench-panel {
-  background: var(--c-surface);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  padding: 1.05rem 1.15rem;
-  margin: 0.9rem 0 1.4rem;
-}
-.bench-panel h3 { margin-top: 0; color: var(--c-ink); font-size: 0.98rem; }
-.bench-svg { width: 100%; height: auto; display: block; }
-
-/* Animated bar reveals & topology packet-flow pulses */
-.bench-bar {
-  transform-box: fill-box;
-  transform-origin: left center;
-  animation: bar-reveal var(--duration-slow) var(--ease-out-soft) both;
-}
-.bar-d0 { animation-delay: 0ms; }
-.bar-d1 { animation-delay: 45ms; }
-.bar-d2 { animation-delay: 90ms; }
-.bar-d3 { animation-delay: 135ms; }
-.bar-d4 { animation-delay: 180ms; }
-.bar-d5 { animation-delay: 225ms; }
-.bar-d6 { animation-delay: 270ms; }
-.bar-d7 { animation-delay: 315ms; }
-.bar-d8 { animation-delay: 360ms; }
-
-.topo-flow-fwd { animation: dash-flow-fwd 1.2s linear infinite; }
-.topo-flow-rev { animation: dash-flow-rev 1.2s linear infinite; }
-
-.timeline-controls {
-  display: flex;
-  gap: 0.75rem;
-  align-items: center;
-  margin-top: 0.75rem;
-  flex-wrap: wrap;
-}
-.timeline-controls input[type="range"] {
-  flex: 1;
-  min-width: 220px;
-  accent-color: var(--c-accent);
-}
-.timeline-controls button {
-  background: var(--c-accent);
-  color: var(--c-accent-fg);
-  border: 1px solid var(--c-accent);
-  border-radius: var(--radius-sm);
-  padding: 0.4rem 0.85rem;
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 700;
-  transition: transform var(--duration-fast) var(--ease-spring), filter var(--duration-fast) var(--ease-out-soft);
-}
-.timeline-controls button:hover {
-  filter: brightness(1.06);
-  transform: translateY(-1px);
-}
-.timeline-hud {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--c-blue);
-  margin-top: 0.65rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--c-paper);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-xs);
-}
-.otel-meta-header {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  color: var(--c-dim);
-  margin-bottom: 0.8rem;
-}
-
-.wf-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 360px;
-  overflow-y: auto;
-}
-.wf-row {
-  display: grid;
-  grid-template-columns: 124px 195px 1fr 78px 72px;
-  gap: 8px;
-  align-items: center;
-  width: 100%;
-  background: var(--c-panel);
-  color: var(--c-ink);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-xs);
-  padding: 5px 8px;
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  text-align: left;
-  transition: border-color var(--duration-fast) var(--ease-out-soft), background var(--duration-fast) var(--ease-out-soft);
-}
-.wf-row:hover,
-.wf-row.selected {
-  border-color: var(--c-accent);
-  background: var(--c-accent-tint);
-}
-.node-badge {
-  padding: 2px 6px;
-  border-radius: var(--radius-xs);
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-align: center;
-}
-.node-badge.coord { background: var(--c-accent-tint); color: var(--c-accent); border: 1px solid var(--c-accent); }
-.node-badge.worker { background: var(--c-paper); color: var(--c-sage); border: 1px solid var(--c-sage); }
-.wf-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wf-track {
-  position: relative;
-  height: 10px;
-  background: var(--c-paper);
-  border: 1px solid rgb(102 102 102 / 0.4);
-  border-radius: var(--radius-xs);
-  overflow: hidden;
-  display: block;
-}
-.wf-bar { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-xs); }
-.wf-bar.coord { background: var(--c-accent); }
-.wf-bar.worker { background: var(--c-sage); }
-.wf-dur, .wf-rss { text-align: right; color: var(--c-dim); }
-.otel-detail {
-  margin-top: 0.9rem;
-  background: var(--c-paper);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  padding: 0.85rem 1rem;
-}
-.otel-detail h4 {
-  margin: 0 0 0.5rem;
-  color: var(--c-accent);
-  font-family: var(--font-mono);
-  font-size: 0.84rem;
-}
-
-/* Prev / Next topic pager & footer */
-.pager {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.85rem;
-  margin-top: 2.6rem;
-  padding-top: 1.4rem;
-  border-top: 1px solid var(--c-line);
-}
-.pager a {
-  display: block;
-  padding: 0.8rem 1rem;
-  background: var(--c-surface);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  text-decoration: none;
-  color: var(--c-ink);
-  transition: border-color var(--duration-fast) var(--ease-out-soft), background var(--duration-fast) var(--ease-out-soft);
-}
-.pager a:hover { border-color: var(--c-accent); background: var(--c-raised); }
-.pager .dir {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--c-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.pager .title { font-family: var(--font-display); font-weight: 700; color: var(--c-accent); }
-.pager .next { text-align: right; }
-
-.site-footer {
-  margin-top: 2.2rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--c-line);
-  color: var(--c-dim);
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-}
-.site-footer a { color: var(--c-accent); }
-
-@media (max-width: 1120px) {
-  .docs-shell { grid-template-columns: 248px minmax(0, 1fr); }
-  aside.toc { display: none; }
-}
-@media (max-width: 860px) {
-  .home-intro { grid-template-columns: 1fr; padding: 1.4rem; }
-}
-@media (max-width: 780px) {
-  .docs-shell { grid-template-columns: 1fr; }
-  aside.sidebar {
-    position: static;
-    height: auto;
-    border-right: none;
-    border-bottom: 1px solid var(--c-line);
-  }
-  main.content { padding: 1.25rem 1.15rem 3rem; }
-  .wf-row { grid-template-columns: 96px 1fr 64px; }
-  .wf-track, .wf-rss { display: none; }
-}
-
-/* Allow wide data to scroll locally without hiding page content. */
-.skip-link {
-  position: fixed; top: .4rem; left: .4rem; z-index: 99; transform: translateY(-160%);
-  color: var(--c-accent-fg); background: var(--c-accent); padding: .6rem 1rem;
-}
-.skip-link:focus { transform: none; }
-main.content { overflow-wrap: anywhere; scroll-margin-top: 60px; }
-.nav-drawer > summary { display: none; }
-.table-scroll { max-width: 100%; overflow-x: auto; }
-main img, main canvas, main svg { max-width: 100%; }
-.code-bar { flex-wrap: wrap; }
-@media (max-width: 960px) {
-  header.top { padding: .6rem .9rem; gap: .45rem; }
-  header.top nav { flex-wrap: nowrap; overflow-x: auto; padding: .25rem; white-space: nowrap; gap: 1rem; }
-  header.top nav a { flex-shrink: 0; }
-}
-@media (max-width: 780px) {
-  header.top { position: static; }
-  .docs-shell, .home-intro { grid-template-columns: minmax(0, 1fr); }
-  aside.sidebar { padding: 0; min-width: 0; }
-  .nav-drawer > summary {
-    display: list-item; padding: .55rem 1rem; cursor: pointer; color: var(--c-accent);
-  }
-  .nav-drawer[open] { padding: 0 1rem; }
-  .breadcrumbs { display: none; }
-  main.content { padding: 1rem; }
-  .home-intro { padding: 1rem; }
-  .home-intro h1 { font-size: clamp(1.7rem, 7vw, 2.4rem); }
-  main.content * { min-width: 0; }
-  main pre { white-space: pre; overflow-x: auto; }
-  .cards { grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); }
-  .hero-actions, .pager { flex-wrap: wrap; }
-  .hero-actions a { white-space: normal; }
-}
-@media (max-width: 360px) {
-  .home-intro .eyebrow, main.content > .eyebrow, .brand-ver { display: none; }
-  main.content { padding: .75rem; }
-  .bench-panel { padding: .65rem; overflow-x: auto; }
-  .wf-row { grid-template-columns: minmax(0, 1fr); }
-  .timeline-controls button { white-space: normal; overflow-wrap: anywhere; }
-}
-
-/* Respect reduced motion globally */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-  .topo-packet { display: none; }
-}
-"""
-
-
-def slugify(text: str) -> str:
-    clean = re.sub(r"`([^`]*)`", r"\1", text)
-    slug = re.sub(r"[^a-z0-9]+", "-", clean.lower()).strip("-")
-    return slug or "section"
-
-
-def strip_backticks(text: str) -> str:
-    return re.sub(r"`([^`]*)`", r"\1", text)
-
-
-def encode_code_hash(code: str) -> str:
-    b64 = base64.urlsafe_b64encode(code.encode("utf-8")).decode("ascii").rstrip("=")
-    return f"#code={b64}"
-
-
-def sanitize_href(href: str, md_rel_dir: str = "") -> str:
-    cleaned = href.strip()
-    lower = cleaned.lower()
-    if lower.startswith(("javascript:", "data:", "vbscript:")):
-        return "#blocked-unsafe-link"
-    if cleaned.startswith(("http://", "https://", "#", "mailto:")):
-        return cleaned
-    # Rewrite repo-relative docs/ links cleanly for site/ root
-    if md_rel_dir == "":
-        cleaned = re.sub(r"^docs/", "", cleaned)
-    elif md_rel_dir == "guides":
-        cleaned = cleaned.replace("../../site/", "../")
-        cleaned = cleaned.replace("../../examples/", "../examples/")
-    if cleaned.endswith(".md"):
-        cleaned = cleaned[:-3] + ".html"
-    elif ".md#" in cleaned:
-        cleaned = cleaned.replace(".md#", ".html#", 1)
-    return cleaned
-
-
-def highlight_prpl_string(raw: str) -> str:
-    out: list[str] = []
-    i = 0
-    n = len(raw)
-    while i < n:
-        if raw[i] == "\\" and i + 1 < n:
-            out.append(f'<span class="tok-esc">{html.escape(raw[i:i+2])}</span>')
-            i += 2
-            continue
-        if raw[i] == "{":
-            depth = 1
-            j = i + 1
-            while j < n and depth > 0:
-                if raw[j] == "{":
-                    depth += 1
-                elif raw[j] == "}":
-                    depth -= 1
-                j += 1
-            out.append(f'<span class="tok-interp">{html.escape(raw[i:j])}</span>')
-            i = j
-            continue
-        out.append(html.escape(raw[i]))
-        i += 1
-    return f'<span class="tok-str">{"".join(out)}</span>'
-
-
-def highlight_prpl(code: str) -> str:
-    parts: list[str] = []
-    last = 0
-    for m in PRPL_TOKEN_RE.finditer(code):
-        if m.start() > last:
-            parts.append(html.escape(code[last:m.start()]))
-        kind = m.lastgroup
-        tok = m.group(0)
-        if kind == "doc":
-            parts.append(f'<span class="tok-doc">{html.escape(tok)}</span>')
-        elif kind == "comment":
-            parts.append(f'<span class="tok-com">{html.escape(tok)}</span>')
-        elif kind == "tpl":
-            parts.append(f'<span class="tok-str">{html.escape(tok)}</span>')
-        elif kind in ("str", "mlstr"):
-            parts.append(highlight_prpl_string(tok))
-        elif kind == "dec":
-            parts.append(f'<span class="tok-dec">{html.escape(tok)}</span>')
-        elif kind == "num":
-            parts.append(f'<span class="tok-num">{html.escape(tok)}</span>')
-        elif kind == "op":
-            parts.append(f'<span class="tok-op">{html.escape(tok)}</span>')
-        elif kind == "ident":
-            after = code[m.end():].lstrip(" \t")
-            is_call = after.startswith("(")
-            if tok in PRPL_KEYWORDS:
-                parts.append(f'<span class="tok-kw">{html.escape(tok)}</span>')
-            elif tok in PRPL_TYPES:
-                parts.append(f'<span class="tok-ty">{html.escape(tok)}</span>')
-            elif tok in PRPL_BUILTINS and is_call:
-                parts.append(f'<span class="tok-bi">{html.escape(tok)}</span>')
-            elif tok[0].isupper():
-                parts.append(f'<span class="tok-tyid">{html.escape(tok)}</span>')
-            else:
-                parts.append(html.escape(tok))
-        else:
-            parts.append(html.escape(tok))
-        last = m.end()
-    if last < len(code):
-        parts.append(html.escape(code[last:]))
-    return "".join(parts)
-
-
-def highlight_bash(code: str) -> str:
-    out_lines: list[str] = []
-    for line in code.splitlines():
-        if line.lstrip().startswith("#"):
-            out_lines.append(f'<span class="tok-com">{html.escape(line)}</span>')
-            continue
-        esc = html.escape(line)
-        esc = re.sub(
-            r"^(\s*)(\./\S+|cargo|prpl|python3|npm|git|vale|docker)\b",
-            r'\1<span class="tok-kw">\2</span>',
-            esc,
-        )
-        esc = re.sub(r"(\s)(--?[A-Za-z0-9_-]+)", r'\1<span class="tok-op">\2</span>', esc)
-        out_lines.append(esc)
-    return "\n".join(out_lines)
-
-
-def inline_md(text: str, md_rel_dir: str = "") -> str:
-    codes: list[str] = []
-
-    def stash_code(m: re.Match[str]) -> str:
-        inner = m.group(2)
-        codes.append(f"<code>{html.escape(inner)}</code>")
-        return f"\x00CODE{len(codes) - 1}\x00"
-
-    protected = re.sub(r"(``|`)([^\n]+?)\1", stash_code, text)
-    escaped = html.escape(protected)
-
-    def repl_link(m: re.Match[str]) -> str:
-        label = m.group(1)
-        href = sanitize_href(html.unescape(m.group(2)), md_rel_dir)
-        return f'<a href="{html.escape(href, quote=True)}">{label}</a>'
-
-    escaped = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", repl_link, escaped)
-    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
-    escaped = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", escaped)
-    for idx, snippet in enumerate(codes):
-        escaped = escaped.replace(f"\x00CODE{idx}\x00", snippet)
-    return escaped
-
-
-def split_table_row(line: str) -> list[str]:
-    stripped = line.strip().strip("|")
-    return [cell.strip() for cell in stripped.split("|")]
-
-
-def md_to_html(
-    md_text: str,
-    ide_href: str,
-    md_rel_dir: str = "",
-    include_h1_in_toc: bool = False,
-) -> tuple[str, list[tuple[int, str, str]]]:
-    lines = md_text.splitlines()
-    out: list[str] = []
-    toc: list[tuple[int, str, str]] = []
-    seen_ids: dict[str, int] = {}
-    in_code = False
-    code_lang = ""
-    code_buf: list[str] = []
-    list_tag: str | None = None
-    i = 0
-
-    def close_list() -> None:
-        nonlocal list_tag
-        if list_tag:
-            out.append(f"</{list_tag}>")
-            list_tag = None
-
-    def unique_id(title: str) -> str:
-        base = slugify(title)
-        cnt = seen_ids.get(base, 0)
-        seen_ids[base] = cnt + 1
-        return base if cnt == 0 else f"{base}-{cnt}"
-
-    while i < len(lines):
-        line = lines[i]
-        if line.startswith("```"):
-            close_list()
-            if not in_code:
-                in_code = True
-                code_lang = line[3:].strip().lower()
-                code_buf = []
-            else:
-                raw_code = "\n".join(code_buf)
-                if code_lang == "mermaid":
-                    out.append(f'<div class="mermaid-wrap"><div class="mermaid">{html.escape(raw_code)}</div></div>')
-                else:
-                    if code_lang == "prpl":
-                        rendered = highlight_prpl(raw_code)
-                        try_url = f"{ide_href}{encode_code_hash(raw_code)}"
-                        try_link = f'<a href="{try_url}">Try in Browser IDE →</a>'
-                    elif code_lang in ("bash", "sh", "shell"):
-                        rendered = highlight_bash(raw_code)
-                        try_link = ""
-                    else:
-                        rendered = html.escape(raw_code)
-                        try_link = ""
-                    label = html.escape(code_lang or "text")
-                    out.append(
-                        f'<div class="code-block">'
-                        f'<div class="code-bar"><span>{label}</span>{try_link}</div>'
-                        f'<pre><code class="lang-{label}">{rendered}</code></pre>'
-                        f'</div>'
-                    )
-                in_code = False
-            i += 1
-            continue
-        if in_code:
-            code_buf.append(line)
-            i += 1
-            continue
-
-        stripped = line.strip()
-        if not stripped:
-            close_list()
-            i += 1
-            continue
-
-        if stripped.startswith("|") and i + 1 < len(lines) and re.match(r"^\|[\s:\-|]+\|?$", lines[i + 1].strip()):
-            close_list()
-            headers = split_table_row(lines[i])
-            i += 2
-            rows: list[list[str]] = []
-            while i < len(lines) and lines[i].strip().startswith("|"):
-                rows.append(split_table_row(lines[i]))
-                i += 1
-            th_html = "".join(f"<th>{inline_md(h, md_rel_dir)}</th>" for h in headers)
-            tr_html = "".join(
-                "<tr>" + "".join(f"<td>{inline_md(c, md_rel_dir)}</td>" for c in r) + "</tr>"
-                for r in rows
-            )
-            out.append(f'<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr>{th_html}</tr></thead><tbody>{tr_html}</tbody></table></div>')
-            continue
-
-        if stripped.startswith("#"):
-            close_list()
-            level = min(6, len(stripped) - len(stripped.lstrip("#")))
-            title = stripped[level:].strip()
-            hid = unique_id(title)
-            clean_toc = strip_backticks(title)
-            if (include_h1_in_toc and level == 1 and clean_toc != "PRPL Language Book") or level in (2, 3):
-                toc.append((level, clean_toc, hid))
-            if include_h1_in_toc and clean_toc != "PRPL Language Book":
-                level = min(level + 1, 6)
-            out.append(f'<h{level} id="{hid}">{inline_md(title, md_rel_dir)}</h{level}>')
-        elif stripped.startswith("> "):
-            close_list()
-            out.append(f"<blockquote>{inline_md(stripped[2:], md_rel_dir)}</blockquote>")
-        elif stripped.startswith("- "):
-            if list_tag != "ul":
-                close_list()
-                out.append("<ul>")
-                list_tag = "ul"
-            out.append(f"<li>{inline_md(stripped[2:], md_rel_dir)}</li>")
-        elif re.match(r"^\d+\.\s+", stripped):
-            if list_tag != "ol":
-                close_list()
-                out.append("<ol>")
-                list_tag = "ol"
-            item_txt = re.sub(r"^\d+\.\s+", "", stripped)
-            out.append(f"<li>{inline_md(item_txt, md_rel_dir)}</li>")
-        else:
-            close_list()
-            out.append(f"<p>{inline_md(stripped, md_rel_dir)}</p>")
-        i += 1
-
-    close_list()
-    return "\n".join(out), toc
-
-
-def extract_md_title(md_path: Path) -> str:
-    for line in md_path.read_text(encoding="utf-8").splitlines():
-        s = line.strip()
-        if s.startswith("# "):
-            return strip_backticks(s[2:].strip())
-    return md_path.stem.replace("-", " ").title()
-
-
-def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tuple[str, str]]]:
-    lang_dir = ROOT / "docs" / "language"
-    int_dir = ROOT / "docs" / "internals"
-    guides_dir = ROOT / "docs" / "guides"
-
-    overview = [
-        ("Overview", "index.html"),
-        ("Quick Start & Install", "README.html"),
-        ("Benchmarks & OTel", "benchmarks.html"),
-        ("Syntax Reference", "PRPL-Syntax.html"),
-        ("Language Comparison", "guides/language-comparison.html"),
-        ("Runnable Examples", "examples/README.html"),
-    ]
-
-    lang_items: list[tuple[str, str]] = [("Language Book Index", "language/index.html")]
-    for md in sorted(lang_dir.glob("*.md")):
-        if not public_file(md):
-            continue
-        if md.stem in ("index", "book"):
-            continue
-        lang_items.append((extract_md_title(md), f"language/{md.stem}.html"))
-    if (lang_dir / "book.md").is_file():
-        lang_items.append(("Complete Single-Page Book", "language/book.html"))
-
-    guide_nav_titles = {
-        "diagnostics": "Diagnostics Catalog (E001–F009)",
-        "config-manifest": "Compiler Config Manifest",
-        "design-patterns": "All 23 GoF Design Patterns",
-        "editors-and-lsp": "Editors & LSP (VS Code, Neovim, Vim)",
-    }
-
-    guide_items: list[tuple[str, str]] = []
-    for md in sorted(guides_dir.glob("*.md")):
-        if not public_file(md):
-            continue
-        label = guide_nav_titles.get(md.stem, extract_md_title(md))
-        guide_items.append((label, f"guides/{md.stem}.html"))
-
-    int_items: list[tuple[str, str]] = [("Internals Index", "internals/index.html")]
-    for md in sorted(int_dir.glob("*.md")):
-        if not public_file(md):
-            continue
-        if md.stem == "index":
-            continue
-        int_items.append((extract_md_title(md), f"internals/{md.stem}.html"))
-
-    groups = [
-        ("Getting Started", overview),
-        ("PRPL Language Book", lang_items),
-        ("Capability Guides", guide_items),
-        ("Compiler Internals", int_items),
-    ]
-    flat: list[tuple[str, str]] = []
-    for _, items in groups:
-        for title, href in items:
-            flat.append((title, href))
-    return groups, flat
-
-
-def render_sidebar(
-    groups: list[tuple[str, list[tuple[str, str]]]],
-    current_rel: str,
-    prefix: str,
-) -> str:
-    parts: list[str] = [
-        '<div class="search-box">'
-        '<input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation">'
-        '<div id="doc-search-results" class="search-results" hidden></div>'
-        "</div>"
-    ]
-    for group_title, items in groups:
-        parts.append('<div class="nav-group">')
-        parts.append(f'<div class="nav-group-title">{html.escape(group_title)}</div>')
-        parts.append('<ul class="nav-list">')
-        for title, rel in items:
-            cls = ' class="active"' if rel == current_rel else ""
-            parts.append(f'<li><a href="{prefix}{rel}"{cls}>{html.escape(title)}</a></li>')
-        parts.append("</ul></div>")
-    parts.append(
-        '<div class="nav-group"><div class="nav-group-title">Interactive</div>'
-        f'<ul class="nav-list"><li><a href="{prefix}ide/index.html">Browser WASM-JIT IDE ↗</a></li>'
-        f'<li><a href="{prefix}ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li>'
-        f'<li><a href="{prefix}ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>'
-    )
-    return "\n".join(parts)
-
-
-def render_pager(flat: list[tuple[str, str]], current_rel: str, prefix: str) -> str:
-    idx = next((i for i, (_, rel) in enumerate(flat) if rel == current_rel), None)
-    if idx is None:
-        return ""
-    prev_html = "<div></div>"
-    next_html = "<div></div>"
-    if idx > 0:
-        pt, pr = flat[idx - 1]
-        prev_html = (
-            f'<a class="prev" href="{prefix}{pr}">'
-            f'<span class="dir">← Previous</span>'
-            f'<span class="title">{html.escape(pt)}</span></a>'
-        )
-    if idx + 1 < len(flat):
-        nt, nr = flat[idx + 1]
-        next_html = (
-            f'<a class="next" href="{prefix}{nr}">'
-            f'<span class="dir">Next →</span>'
-            f'<span class="title">{html.escape(nt)}</span></a>'
-        )
-    return f'<nav class="pager" aria-label="Topic navigation">{prev_html}{next_html}</nav>'
-
-
-def render_toc(toc: list[tuple[int, str, str]]) -> str:
-    if not toc:
-        return '<aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>'
-    lis = "".join(
-        f'<li class="lvl{lvl}"><a href="#{hid}">{html.escape(title)}</a></li>'
-        for lvl, title, hid in toc
-    )
-    return f'<aside class="toc"><h4>On this page</h4><ul>{lis}</ul></aside>'
-
-
-def page_shell(
-    title: str,
-    body_html: str,
-    prefix: str,
-    current_rel: str,
-    breadcrumb_section: str,
-    groups: list[tuple[str, list[tuple[str, str]]]],
-    flat: list[tuple[str, str]],
-    toc: list[tuple[int, str, str]],
-    extra_scripts: list[str] | None = None,
-) -> str:
-    sidebar_html = render_sidebar(groups, current_rel, prefix)
-    pager_html = render_pager(flat, current_rel, prefix)
-    toc_html = render_toc(toc)
-    crumbs = (
-        f'<div class="breadcrumbs"><a href="{prefix}index.html">PRPL Docs</a>'
-        + (f" / <span>{html.escape(breadcrumb_section)}</span>" if breadcrumb_section else "")
-        + f" / <strong>{html.escape(title)}</strong></div>"
-    )
-    scripts: list[str] = []
-    if 'class="mermaid"' in body_html:
-        scripts.append(f'<script src="{prefix}assets/mermaid.min.js" defer></script>')
-    scripts.append(f'<script src="{prefix}assets/site.js" defer></script>')
-    for s in extra_scripts or []:
-        scripts.append(f'<script src="{prefix}{s}" defer></script>')
-    script_block = "\n  ".join(scripts)
-
-    ver_m = re.search(r'^version\s*=\s*"([^"]+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M)
-    prpl_ver = ver_m.group(1) if ver_m else "1.0.0-alpha.4"
-
-    canonical_url = f"https://prpl.sndv.xyz/{current_rel}"
-    return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="{CSP_META}">
-  <title>{html.escape(title)} — PRPL Docs</title>
-  <link rel="canonical" href="{html.escape(canonical_url, quote=True)}">
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="{prefix}assets/site.css">
-</head>
-<body data-prefix="{prefix}">
-  <a class="skip-link" href="#main-content">Skip to main content</a>
-  <header class="top">
-    <a class="brand-link" href="{prefix}index.html">PRPL <span class="brand-ver">v{html.escape(prpl_ver)}</span></a>
-    <nav>
-      <a href="{prefix}docs.html">Documentation</a>
-      <a href="{prefix}language/index.html">Language Book</a>
-      <a href="{prefix}guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="{prefix}benchmarks.html">Benchmarks</a>
-      <a href="{prefix}guides/language-comparison.html">Comparison</a>
-      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
-      <a class="cta" href="{prefix}ide/index.html">Browser IDE ↗</a>
-    </nav>
-  </header>
-  <div class="docs-shell">
-    <aside class="sidebar" aria-label="Documentation hierarchy">
-      <details class="nav-drawer" open>
-        <summary>Browse documentation</summary>
-{sidebar_html}
-      </details>
-    </aside>
-    <main class="content" id="main-content" tabindex="-1">
-      {crumbs}
-{body_html}
-      {pager_html}
-      <footer class="site-footer">PRPL v{html.escape(prpl_ver)} (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v{html.escape(prpl_ver)}" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
-    </main>
-    {toc_html}
-  </div>
-  {script_block}
-</body>
-</html>
-"""
+from performance_lab import vector_charts, span_chart
+from gauntlet_lab import gauntlet_table
+from router_lab import router_table
+from vector_evidence import engine_rows
+from vector_reports import validate_soak
+from site_layout import build_nav_model, page_shell
+from site_lessons import lesson, reference_index
+from site_markdown import extract_md_title, md_to_html
+from site_sources import ROOT, public_file, workspace_version
+
+
+VECTOR_REFERENCE = ROOT / "benchmarks/vector_db/results/dbpedia-100k/scaled"
+
+
+def vector_section() -> str:
+    samples = validate_soak(ROOT / "benchmarks/vector_db/results/soak.txt")
+    elapsed, searches, writes, updates, backups, retained = samples[-1]
+    warm = next(row[-1] for row in samples if row[1] == 10000 and row[2] == row[3])
+    lines = (VECTOR_REFERENCE / "progress.txt").read_text().splitlines()
+    results = [engine_rows(VECTOR_REFERENCE, name + "-rest-sq8-m64-ef512", "dbpedia-openai-100K-1536-angular")
+               for name in ("qdrant", "prpl")]
+    reference, candidate = [rows[0]["upload"] for rows in results]
+    imports = [float(line.split()[-1]) for line in lines if line.startswith("Total import time:")]
+    if [float(line.split()[-1]) for line in lines if line.startswith("Upload time:")] != [reference, candidate]:
+        raise ValueError("Vector upload times differ from the runner reports")
+    if imports != [rows[0]["uploadAndIndex"] for rows in results]:
+        raise ValueError("Vector import times differ from raw reports")
+    source = (ROOT / "scripts/pages_assets/vector_db.html").read_text(encoding="utf-8")
+    receipt = ROOT / "benchmarks/vector_db/results/lab"
+    lab = vector_charts(results, imports, warm, retained, receipt)
+    profile = (VECTOR_REFERENCE / "stages.txt").read_text()
+    lab += span_chart(profile, "100K · inclusive worker time")
+    return source.format(lab=lab, elapsed=elapsed, searches=searches, writes=writes, updates=updates,
+                         backups=backups, warm=warm, retained=retained, reference=reference, candidate=candidate,
+                         import_reference=imports[0], import_candidate=imports[1],
+                         best=max(row["recall"] for row in results[1]))
 
 
 def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     body = """\
-    <h1>Performance lab</h1>
+    <header class="lab-hero">
+      <span class="lab-hero-eyebrow"><span class="lab-hero-dot" aria-hidden="true"></span>Verified Release Benchmarks</span>
+      <h1>Performance lab</h1>
+      <p class="lab-hero-lead">Pick a suite below to see what PRPL tests, the clear advantage, and the verified numbers.</p>
+    </header>
+    <nav class="lab-links" aria-label="Experiments">
+      <a href="#gauntlet">5-Suite Gauntlet</a>
+      <a href="#http-ping">HTTP Ping</a>
+      <a href="#router-lab">HTTP Router</a>
+      <a href="#vector-search">Graph Replay</a>
+      <a href="#vector-comparison">Vector 100K vs Qdrant</a>
+      <a href="#methodology">1 GiB Stream &amp; OTel</a>
+      <a href="#levenshtein-race">Levenshtein Race</a>
+    </nav>
+    """ + gauntlet_table(ROOT, VECTOR_REFERENCE).strip() + """
     """ + (ROOT / "scripts/pages_assets/http_ping.html").read_text(encoding="utf-8") + """
+    """ + router_table(ROOT / "benchmarks/router/routers.json") + """
+    """ + vector_section() + """
     <h2>Earlier measurements · Streaming JSON, grep and Levenshtein</h2>
     <p>The following charts use historical reports from their respective builds.</p>
     <p id="bench-status" class="otel-meta-header">Loading benchmark_report.json…</p>
 
-    <h2 id="methodology">Methodology, Topology &amp; Honest Trade-Offs</h2>
+    <h2 id="methodology">Workloads and hardware limits</h2>
     <div class="bench-callouts">
       <div class="callout callout-accent">
         <span class="eyebrow">01 · Methodology</span>
         <h3>What Was Tested</h3>
-        <p>The JSON suite scans 1,024 MiB of NDJSON (3.89M lines) inside strict Docker <code>--memory=14m</code> limits.</p>
+        <p>The JSON suite scans 1,024 MiB of newline-delimited JSON (NDJSON) (3.89M lines) inside strict Docker <code>--memory=14m</code> limits.</p>
         <p>The grep suite runs 5 workloads on a 128 MiB corpus against <code>ripgrep 14.1</code> and <code>GNU grep</code>.</p>
       </div>
       <div class="callout callout-signal">
@@ -1580,21 +121,21 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
         <p>Reproduce with <code>benchmarks/jq_1gb/download_public_dataset.sh</code> (<a href="benchmarks/gharchive_report.json">raw JSON</a>).</p>
       </div>
       <div class="callout callout-win">
-        <span class="eyebrow">04 · Where PRPL Wins</span>
+        <span class="eyebrow">04 · Memory and binary size</span>
         <h3>Bounded RAM, Small Binaries, Safe Regex</h3>
         <ul>
-          <li><strong>1.28 MB RSS</strong> on 1 GiB JSON (3.7× faster than <code>jq</code> NDJSON; <code>jq -s</code> OOMs).</li>
+          <li><strong>1.28 MB peak resident memory (RSS)</strong> on the 1 GiB JSON input. The limit stopped <code>jq -s</code>.</li>
           <li><strong>262 KiB static binary</strong> (19.6× smaller than <code>ripgrep</code>) with 0.64 MB RSS in W1/W2.</li>
-          <li><strong>2.07 ms ReDoS safety</strong> in W5 via linear-time Thompson NFA (34,000× faster than Python <code>re</code>).</li>
+          <li><strong>2.07 ms</strong> on the W5 regular expression input. This measures one pattern and file.</li>
         </ul>
       </div>
       <div class="callout callout-loss">
-        <span class="eyebrow">05 · Where ripgrep &amp; jq Win</span>
-        <h3>Honest Losses &amp; Intentional Limits</h3>
+        <span class="eyebrow">05 · Feature coverage</span>
+        <h3>Regex throughput and query support</h3>
         <ul>
           <li><strong>W3 regex alternation:</strong> <code>ripgrep</code> wins 2.7× (3,899 vs 1,456 MB/s) using multi-threaded SIMD DFA.</li>
           <li><strong>Query breadth:</strong> <code>jq</code> supports arbitrary nested JSON transforms and a mature plugin ecosystem.</li>
-          <li><strong>No PCRE2 backtracking:</strong> <code>prpl-grep</code> omits <code>-P/--pcre2</code> by design to guarantee linear time.</li>
+          <li><strong>No PCRE2 backtracking:</strong> <code>prpl-grep</code> omits <code>-P/--pcre2</code> and uses a regular expression engine without backtracking.</li>
         </ul>
       </div>
     </div>
@@ -1639,12 +180,11 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <p>Run the full 14 MB two-container Docker Compose cluster or link a container worker to your host machine.</p>
       <pre><code># Option A: 2-container Docker cluster (--memory=14m per container)
 ./benchmarks/jq_1gb/run_benchmark.sh
-docker compose -f benchmarks/jq_1gb/compose.yaml up
 
 # Option B: Host machine (Node 1) ↔ Container or remote TCP worker (Node 2)
-prpl build examples/cluster_pipeline/main.prpl -o /tmp/cluster_demo
-PRPL_STAGE_LISTEN=0.0.0.0:19401 PRPL_STAGE_ROLE=worker /tmp/cluster_demo &amp;
-PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream /tmp/cluster_demo</code></pre>
+prpl build examples/cluster_pipeline/main.prpl -o ./cluster_demo
+PRPL_STAGE_LISTEN=0.0.0.0:19401 PRPL_STAGE_ROLE=worker ./cluster_demo &amp;
+PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream ./cluster_demo</code></pre>
       <p>Source files: <a href="https://github.com/thecharge/prpl-lang/blob/main/benchmarks/jq_1gb/compose.yaml" target="_blank" rel="noopener">compose.yaml</a> · <a href="https://github.com/thecharge/prpl-lang/blob/main/examples/cluster_pipeline/main.prpl" target="_blank" rel="noopener">examples/cluster_pipeline/main.prpl</a> · <a href="guides/distributed-stages.html">Distributed Stages Guide</a>.</p>
     </div>
     <div class="hero-actions">
@@ -1654,7 +194,7 @@ PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream /tmp/cluster_demo</code>
 
     <h2 id="prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + Linear NFA)</h2>
     <p><code>prpl-grep</code> is a ripgrep clone written in PRPL. It uses AVX2/SSE2 SIMD prefiltering and a linear-time Thompson NFA.</p>
-    <p>It passes 54/54 parity tests against <code>rg</code> in <code>benchmarks/grep_rg/test_parity.sh</code> (<code>-P/--pcre2</code> is intentionally omitted for linear-time ReDoS safety).</p>
+    <p>The delivery tests compare output and exit codes against <code>rg</code>. Run <code>benchmarks/grep_rg/test_parity.sh</code> to repeat them.</p>
     <p>Run <code>benchmarks/grep_rg/run_benchmark.sh</code> to reproduce every metric below. Data loads live from <code>benchmarks/grep_report.json</code>.</p>
     <div id="grep-kpis" class="bench-kpis"></div>
     <div class="bench-panel">
@@ -1674,7 +214,7 @@ PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream /tmp/cluster_demo</code>
     <p><a class="btn-primary" href="ide/index.html#example=prpl_grep">Run prpl-grep Live in Browser IDE →</a></p>
 
     <h2 id="levenshtein-race">5. Levenshtein Distance: Pure PRPL vs. C, Go, Rust, Zig, Node.js &amp; Python</h2>
-    <p>Every PRPL row below is 100% pure <code>.prpl</code> source code. Zero C FFI, zero <code>extern fn</code>, and zero assembly hacks.</p>
+    <p>The PRPL implementations use <code>.prpl</code> source files. Compare matching algorithms and thread counts.</p>
     <p>All 14 implementations compute all 2,556 unique pairs from the official 72-word <code>bddicken/languages</code> dataset (word lengths 3–750 bytes).</p>
     <p>Every single run verifies the exact golden checksum <code>554324</code> and measures both execution latency and Peak RSS.</p>
 
@@ -1683,24 +223,24 @@ PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream /tmp/cluster_demo</code>
         <h3>Why Pure PRPL Hits 0.66 ms</h3>
         <ul>
           <li><strong>Unboxed Codegen:</strong> Typed functions compile directly to native <code>int64_t</code>, O(1) <code>text.byte_at</code>, and in-place <code>fill</code> buffers.</li>
-          <li><strong>Native <code>std/bits</code> Myers64:</strong> Bit-parallel operations lower to single 64-bit CPU instructions (2.71 ms on 1 core, 13.3× faster than C).</li>
-          <li><strong>POSIX <code>for ... cap 16</code>:</strong> Lock-free atomic work-stealing across 16 threads with deterministic input-order output.</li>
+          <li><strong>Native <code>std/bits</code> Myers64:</strong> This version processes multiple bits together. It took 2.71 ms on one core.</li>
+          <li><strong>POSIX <code>for ... cap 16</code>:</strong> The loop allows up to 16 concurrent iterations. Results follow input order.</li>
         </ul>
       </div>
       <div class="method-card">
         <h3>Memory Engines Compared (Same .prpl Code)</h3>
         <ul>
-          <li><strong>Tree Arena (<code>--mem-engine tree</code>):</strong> 0.663 ms and 0.50 MB RSS. Thread-local scoped pages eliminate cross-thread lock contention.</li>
-          <li><strong>Slab Engine (<code>--mem-engine slab</code>):</strong> 0.724 ms and 0.50 MB RSS. Single-instruction thread-local bump pointer with O(1) rewind.</li>
-          <li><strong>OS Heap (<code>--mem-engine heap</code>):</strong> 4.487 ms and 0.73 MB RSS. 6.8× slower on 16 threads due to libc <code>malloc</code> lock contention.</li>
+          <li><strong>Tree Arena (<code>--mem-engine tree</code>):</strong> 0.663 ms and 0.50 MB RSS. Each worker uses local pages.</li>
+          <li><strong>Slab Engine (<code>--mem-engine slab</code>):</strong> 0.724 ms and 0.50 MB RSS. The allocator reuses blocks of memory.</li>
+          <li><strong>OS Heap (<code>--mem-engine heap</code>):</strong> 4.487 ms and 0.73 MB RSS. This run used the system allocator.</li>
         </ul>
       </div>
       <div class="method-card">
-        <h3>Fair Single-Core &amp; Distributed Proof</h3>
+        <h3>Single-core and distributed measurements</h3>
         <ul>
-          <li><strong>Same Algorithm (1T WF):</strong> Pure PRPL 1T Wagner-Fischer runs in 49.25 ms at 0.26 MB RSS, beating Go (56.8 ms), Rust (57.7 ms), Zig (103 ms), Node (194 ms), and Python (6,137 ms).</li>
-          <li><strong>Smallest RSS in the Field:</strong> 0.26 MB beats Zig (0.29 MB), C (1.44 MB), Rust (1.97 MB), Go (6.87 MB), and Node (54.12 MB).</li>
-          <li><strong>2-Node <code>@stage</code> TCP Cluster:</strong> Live coordinator + TCP worker finish in 1.610 ms at 0.50 MB RSS (22.4× faster than C).</li>
+          <li><strong>Same Algorithm (1T WF):</strong> PRPL took 49.25 ms on one thread. Go took 56.8 ms, Rust 57.7 ms, and Zig 103 ms. Node took 194 ms and Python took 6,137 ms.</li>
+          <li><strong>Smallest RSS in the Field:</strong> PRPL used 0.26 MB. Zig used 0.29 MB, C 1.44 MB, and Rust 1.97 MB. Go used 6.87 MB and Node used 54.12 MB.</li>
+          <li><strong>2-Node <code>@stage</code> TCP Cluster:</strong> The coordinator and worker finished in 1.610 ms at 0.50 MB RSS.</li>
         </ul>
       </div>
     </div>
@@ -1717,7 +257,7 @@ PRPL_STAGE_WORKER=127.0.0.1:19401 PRPL_OTEL_MODE=stream /tmp/cluster_demo</code>
         <button class="lev-filter active" data-lev-filter="all" type="button">All 14</button>
         <button class="lev-filter" data-lev-filter="1t" type="button">Single-Core (1T)</button>
         <button class="lev-filter" data-lev-filter="prpl" type="button">PRPL Engines &amp; Cluster (8)</button>
-        <span id="lev-clock" style="margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--accent);">0.00 s</span>
+        <span id="lev-clock" style="margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--c-accent);">0.00 s</span>
       </div>
       <div style="width:100%;height:520px;background:#242424;border:1px solid #3d3d3d;border-radius:10px;overflow:hidden;">
         <canvas id="lev-race-canvas" style="display:block;width:100%;height:100%;"></canvas>
@@ -1732,9 +272,9 @@ prpl test examples/levenshtein/main.prpl
 prpl test examples/levenshtein_myers/main.prpl
 
 # Compile with Tree, Slab, or Heap memory engine (LLVM AVX-512)
-prpl build --backend llvm --simd avx512 --mem-engine tree examples/levenshtein_myers/main.prpl -o /tmp/lev_tree
-prpl build --backend llvm --simd avx512 --mem-engine slab examples/levenshtein_myers/main.prpl -o /tmp/lev_slab
-prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_myers/main.prpl -o /tmp/lev_heap</code></pre>
+prpl build --backend llvm --simd avx512 --mem-engine tree examples/levenshtein_myers/main.prpl -o ./lev_tree
+prpl build --backend llvm --simd avx512 --mem-engine slab examples/levenshtein_myers/main.prpl -o ./lev_slab
+prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_myers/main.prpl -o ./lev_heap</code></pre>
     </div>
 
     <div class="hero-actions">
@@ -1744,6 +284,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     """
     toc = [
         (2, "HTTP ping → pong", "http-ping"),
+        (2, "Search vectors", "vector-search"),
         (2, "Methodology, Topology & Trade-Offs", "methodology"),
         (2, "1. Head-to-Head Peak RSS & Throughput", "head-to-head"),
         (2, "2. Scrubbable Memory Watermark Timeline", "watermark-timeline"),
@@ -1760,31 +301,47 @@ def build_site(out_dir: Path) -> None:
     (out_dir / "assets").mkdir(parents=True, exist_ok=True)
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
     (out_dir / "assets" / "site.css").write_text(
-        SITE_CSS + (ROOT / "scripts/pages_assets/http_ping.css").read_text(encoding="utf-8"),
+        (ROOT / "scripts/pages_assets/site.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/lessons.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/vector_db.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/http_ping.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/benchmarks-lab.css").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
 
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
-    for js_name in ("site.js", "benchmarks.js", "http_ping.js"):
+    for js_name in (
+        "site.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
+        "benchmark-summary.js", "benchmark-trace.js", "benchmark-grep.js", "benchmark-levenshtein.js",
+    ):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
     mermaid_src = ROOT / "web" / "vendor" / "mermaid.min.js"
     if mermaid_src.is_file():
         shutil.copy2(mermaid_src, out_dir / "assets" / "mermaid.min.js")
 
     groups, flat = build_nav_model()
+    write_landing_pages(out_dir, groups, flat)
+    write_benchmark_page(out_dir, groups, flat)
+    write_docs(out_dir, groups, flat)
+    write_search_index(out_dir)
+    copy_ide(out_dir)
+    write_host_files(out_dir)
+
+
+def write_landing_pages(out_dir: Path, groups, flat) -> None:
 
     # 1. Plain-English Home page with architectural sndv.xyz warm-amber hero slab
-    home_body = """\
+    home_body = f"""\
     <section class="home-intro">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v1.0.0-alpha.4 · MIT License</span>
-        <h1>Readable Like Python. Fast Like C. Zero GC.</h1>
-        <p>PRPL is a compiled, zero-GC systems language. The compiler verifies types, physical units, memory caps, and secrets before execution.</p>
-        <p>Compiled binaries ship as static zero-dependency musl executables. Every code snippet on this portal passes automated tests.</p>
+        <span class="eyebrow">PRPL v{html.escape(workspace_version())} · MIT License</span>
+        <h1>Write and test your first PRPL program</h1>
+        <p>PRPL is a programming language for tools and data processing. You can try it in your browser.</p>
+        <p>Open the editor, change a program, and select Run to see its output.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
-          <a class="btn-secondary" href="docs.html">Documentation</a>
+          <a class="btn-secondary" href="README.html#install-and-hello-world">Run your first local project</a>
           <a class="btn-secondary" href="benchmarks.html#http-ping">Replay HTTP ping → pong</a>
           <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub Repo ↗</a>
         </div>
@@ -1871,17 +428,19 @@ def build_site(out_dir: Path) -> None:
 
     # 1b. Dedicated Documentation Hub (`site/docs.html`)
     docs_hub_body = """\
-    <span class="eyebrow">Official Documentation · E2E Verified · Simplified Technical English</span>
     <h1>PRPL Documentation</h1>
-    <p>Every snippet and command in this documentation passes automated end-to-end tests.</p>
-    <p>Source code and release binaries live on <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a>.</p>
-
+    <p>Choose Run. The program prints <code>Hello, PRPL!</code>.</p>
+    <p>Change <code>PRPL</code> to your name and run it again.</p>
+    <p><a href="ide/#project=starter">Open the starter in the editor</a>.
+    In <code>main.prpl</code>, click inside <code>greet</code> and press <kbd>F12</kbd>.
+    The editor opens <code>greeting.prpl</code> at the function that builds your message.</p>
+""" + lesson("starter", "Run your first program") + reference_index() + """
     <h2 id="getting-started">1. Getting Started</h2>
     <div class="cards">
       <a class="card" href="README.html">
         <span class="eyebrow">Install</span>
         <h3>Quick Start &amp; Install</h3>
-        <p>Install the static binary, run your first program, and verify checksums.</p>
+        <p>Verify the Linux archive, install the compiler, and run your first program.</p>
       </a>
       <a class="card" href="language/index.html">
         <span class="eyebrow">Book</span>
@@ -1911,6 +470,11 @@ def build_site(out_dir: Path) -> None:
         <span class="eyebrow">Stdlib</span>
         <h3>Standard Library Reference</h3>
         <p>All 22 std/* modules including std/http, std/json, std/log, std/regex, and std/board.</p>
+      </a>
+      <a class="card" href="guides/http-services.html">
+        <span class="eyebrow">HTTP APIs</span>
+        <h3>HTTP Services &amp; Production APIs</h3>
+        <p>Routes, @group, @validate, @middleware, SSE, TLS, JSON logs, OTel spans, and /metrics.</p>
       </a>
       <a class="card" href="guides/editors-and-lsp.html">
         <span class="eyebrow">Editors</span>
@@ -1958,17 +522,50 @@ def build_site(out_dir: Path) -> None:
       </a>
     </div>"""
     docs_hub_toc = [
+        (2, "Run your first program", "starter-heading"),
+        (2, "Learn the language", "learn"),
+        (2, "Syntax and types", "syntax"),
+        (2, "Built-in functions", "builtins"),
         (2, "1. Getting Started", "getting-started"),
         (2, "2. CLI, Standard Library & Tooling", "guides-and-reference"),
         (2, "3. Architecture, Patterns & Targets", "architecture-and-specs"),
     ]
     (out_dir / "docs.html").write_text(
-        page_shell("Documentation", docs_hub_body, "", "docs.html", "Documentation", groups, flat, docs_hub_toc),
+        page_shell("Documentation", docs_hub_body, "", "docs.html", "Documentation", groups, flat, docs_hub_toc, ["assets/lessons.js"]),
         encoding="utf-8",
     )
 
+
+def write_benchmark_page(out_dir: Path, groups, flat) -> None:
     # 2. Interactive Benchmarks & OTel Explorer (`site/benchmarks.html`)
     (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
+    workspace = ROOT / "examples/vector_db"
+    with zipfile.ZipFile(out_dir / "benchmarks/vector_db.zip", "w") as archive:
+        for path in sorted(workspace.rglob("*")):
+            if public_file(path) and (path.suffix in {".prpl", ".dict", ".toml", ".md"} or path == workspace / "config.json"):
+                entry = zipfile.ZipInfo(path.relative_to(workspace).as_posix())
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                archive.writestr(entry, path.read_bytes())
+    vector = ROOT / "benchmarks/vector_db"
+    shutil.copy2(vector / "media/hnsw.mp4", out_dir / "benchmarks/hnsw.mp4")
+    for name in ("traversal.jsonl", "scaling.txt", "soak.txt", "indexed.txt"):
+        shutil.copy2(vector / "results" / name, out_dir / "benchmarks" / name)
+    for name in ("prefix.txt", "native.txt", "vm.txt", "lock-wall.txt"):
+        shutil.copy2(vector / "results/lab" / name, out_dir / "benchmarks" / name)
+    shutil.copy2(ROOT / "benchmarks/router/routers.json", out_dir / "benchmarks/routers.json")
+    for suite, name in (
+        ("gateway", "gateway.json"),
+        ("redis_lite", "redis_lite.json"),
+        ("etl_1brc", "etl.json"),
+        ("wasm_edge", "edge.json"),
+    ):
+        shutil.copy2(ROOT / "benchmarks" / suite / name, out_dir / "benchmarks" / name)
+    reference = VECTOR_REFERENCE
+    shutil.copy2(reference / "stages.txt", out_dir / "benchmarks/stages.txt")
+    shutil.copy2(reference / "progress.txt", out_dir / "benchmarks/progress.txt")
+    shutil.copy2(reference / "qdrant-rest-sq8-m64-ef512.json", out_dir / "benchmarks/reference.json")
+    shutil.copy2(reference / "prpl-rest-sq8-m64-ef512.json", out_dir / "benchmarks/candidate.json")
     ping = ROOT / "benchmarks/http_ping"
     hashes = json.loads((ping / "media/media.json").read_text(encoding="utf-8"))
     report = ping / "report.json"
@@ -2004,11 +601,18 @@ def build_site(out_dir: Path) -> None:
             groups,
             flat,
             bench_toc,
-            extra_scripts=["assets/benchmarks.js", "assets/http_ping.js"],
+            extra_scripts=[
+                "assets/benchmarks.js",
+                "assets/benchmarks-motion.js",
+                "assets/http_ping.js",
+                "assets/vector_db.js",
+            ],
         ),
         encoding="utf-8",
     )
 
+
+def write_docs(out_dir: Path, groups, flat) -> None:
     # 3. Root README.md & PRPL-Syntax.md
     for src_md, out_rel, page_title, crumb in (
         (ROOT / "README.md", "README.html", "Quick Start & Install", "Getting Started"),
@@ -2016,8 +620,12 @@ def build_site(out_dir: Path) -> None:
     ):
         if src_md.is_file():
             body, toc = md_to_html(src_md.read_text(encoding="utf-8"), "ide/index.html", md_rel_dir="")
+            scripts = []
+            if out_rel == "README.html":
+                body += lesson("starter", "Run the starter") + lesson("csv", "Try typed CSV")
+                scripts.append("assets/lessons.js")
             (out_dir / out_rel).write_text(
-                page_shell(page_title, body, "", out_rel, crumb, groups, flat, toc),
+                page_shell(page_title, body, "", out_rel, crumb, groups, flat, toc, scripts),
                 encoding="utf-8",
             )
 
@@ -2047,8 +655,12 @@ def build_site(out_dir: Path) -> None:
             )
             title = extract_md_title(md_file)
             rel = f"{section_name}/{md_file.stem}.html"
+            scripts = []
+            if rel == "guides/typed-csv.html":
+                body += lesson("csv", "Edit the CSV row")
+                scripts.append("assets/lessons.js")
             (dst_dir / f"{md_file.stem}.html").write_text(
-                page_shell(title, body, "../", rel, section_label, groups, flat, toc),
+                page_shell(title, body, "../", rel, section_label, groups, flat, toc, scripts),
                 encoding="utf-8",
             )
 
@@ -2060,6 +672,13 @@ def build_site(out_dir: Path) -> None:
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ex_file, dst)
 
+
+def write_search_index(out_dir: Path) -> None:
+    for skill in sorted((ROOT / "docs/skills").glob("*/SKILL.md")):
+        if public_file(skill):
+            destination = out_dir / skill.relative_to(ROOT / "docs")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(skill, destination)
     # 5. Copy canonical docs/kb.json, LICENSE, llms.txt, and emit complete site-wide search index
     if (ROOT / "LICENSE").is_file():
         shutil.copy2(ROOT / "LICENSE", out_dir / "LICENSE")
@@ -2087,12 +706,18 @@ def build_site(out_dir: Path) -> None:
         json.dumps(search_index, indent=2) + "\n", encoding="utf-8"
     )
 
+
+def copy_ide(out_dir: Path) -> None:
     # 6. Copy client-side Real Rust-WASM + Monaco Web IDE (including prpl-worker.js!)
     ide_dst = out_dir / "ide"
     ide_dst.mkdir(parents=True, exist_ok=True)
     for fname in (
         "index.html",
         "app.js",
+        "commands.js",
+        "telemetry.js",
+        "monaco-lsp.js",
+        "messages.js",
         "prpl-lang.js",
         "wasm-bridge.js",
         "prpl-worker.js",
@@ -2112,6 +737,8 @@ def build_site(out_dir: Path) -> None:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, dst)
 
+
+def write_host_files(out_dir: Path) -> None:
     # 7. Custom domain & static-host config for https://prpl.sndv.xyz
     #    (supports both Cloudflare Pages via _headers and GitHub Pages via CNAME)
     (out_dir / "CNAME").write_text("prpl.sndv.xyz\n", encoding="utf-8")

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# The caller owns PACKAGE_WORK and removes it only after both workers exit.
+build_release_pair() {
+    local left="$1" right="$2" first second result=0
+    mkdir -m 700 -- "$left" "$right" || return 1
+    echo "==> Starting independent release builds 1 and 2 concurrently"
+    build_clean_release "$left" &
+    first=$!
+    build_clean_release "$right" &
+    second=$!
+    wait "$first" || result=$?
+    wait "$second" || result=$?
+    return "$result"
+}
+
+compare_release_pair() {
+    local first second
+    first="$(sha256sum -- "$1")" || return 1
+    second="$(sha256sum -- "$2")" || return 1
+    printf 'Release build 1: %s\nRelease build 2: %s\n' "$first" "$second"
+    if [[ "${first%% *}" != "${second%% *}" ]] || ! cmp -s -- "$1" "$2"; then
+        echo "Independent release builds produced different binaries" >&2
+        return 1
+    fi
+}

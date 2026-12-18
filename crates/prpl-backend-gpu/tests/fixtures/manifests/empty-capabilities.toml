@@ -1,0 +1,4 @@
+[package]
+name = "gputest"
+version = "0.1.0"
+[capabilities]

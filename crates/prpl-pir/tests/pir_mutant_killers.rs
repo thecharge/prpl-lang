@@ -301,6 +301,8 @@ fn assert_streaming_validator_branches() {
                 max_bound: Some(10),
                 default_text: None,
                 default_int: None,
+                default_bool: None,
+                default_float_bits: None,
             },
             FieldInfo {
                 guard_scalar: None,
@@ -311,6 +313,8 @@ fn assert_streaming_validator_branches() {
                 max_bound: None,
                 default_text: None,
                 default_int: None,
+                default_bool: None,
+                default_float_bits: None,
             },
             FieldInfo {
                 guard_scalar: None,
@@ -321,6 +325,8 @@ fn assert_streaming_validator_branches() {
                 max_bound: None,
                 default_text: None,
                 default_int: None,
+                default_bool: None,
+                default_float_bits: None,
             },
             FieldInfo {
                 guard_scalar: None,
@@ -331,6 +337,8 @@ fn assert_streaming_validator_branches() {
                 max_bound: Some(4),
                 default_text: None,
                 default_int: None,
+                default_bool: None,
+                default_float_bits: None,
             },
         ],
     };
@@ -424,18 +432,23 @@ let p: float(0.5, 9.5) = 2.0
 }
 
 fn assert_type_check_lowering(pir: &prpl_pir::PirModule) {
+    use prpl_pir::PirBound::{Float, Int};
     let even = &pir.type_checks["Even"];
     assert_eq!(even.base, "int");
     assert_eq!(even.check.as_ref().unwrap().2, "even");
     let pct = &pir.type_checks["Pct"];
     assert_eq!(
         pct.limits,
-        Some((Some(0.0), Some(100.0), Some("pct range".to_owned())))
+        Some((
+            Some(Float(0.0)),
+            Some(Float(100.0)),
+            Some("pct range".to_owned())
+        ))
     );
     let money = &pir.type_checks["Money"];
     assert_eq!(money.base, "record");
     assert_eq!(money.type_params, vec!["currency".to_owned()]);
-    assert_eq!(money.fields[0].limits, Some((Some(0.0), None, None)));
+    assert_eq!(money.fields[0].limits, Some((Some(Int(0)), None, None)));
     assert_type_check_main_stmts(&pir.main_stmts);
 }
 
@@ -458,14 +471,22 @@ fn assert_type_check_main_stmts(stmts: &[PirStmt]) {
     else {
         panic!("expected Let(OrElse) at main_stmts[2]");
     };
-    assert!(
-        matches!(left2.as_ref(), PirExpr::As { limits: Some((Some(lo), Some(hi), None)), .. } if (*lo - 1.0).abs() < 1e-9 && (*hi - 9.0).abs() < 1e-9)
-    );
+    assert!(matches!(
+        left2.as_ref(),
+        PirExpr::As {
+            limits: Some((
+                Some(prpl_pir::PirBound::Int(1)),
+                Some(prpl_pir::PirBound::Int(9)),
+                None
+            )),
+            ..
+        }
+    ));
 
     assert!(matches!(
         &stmts[3],
         PirStmt::Let {
-            value: PirExpr::CheckRange { lo: Some(lo), hi: Some(hi), .. },
+            value: PirExpr::CheckRange { lo: Some(prpl_pir::PirBound::Float(lo)), hi: Some(prpl_pir::PirBound::Float(hi)), .. },
             ..
         } if (*lo - 0.5).abs() < 1e-9 && (*hi - 9.5).abs() < 1e-9
     ));
@@ -536,6 +557,7 @@ fn assert_pattern_and_negative_verify_edges(pir: &PirModule) {
         record_name: "MissingRec".to_owned(),
         ty: Ty::Int,
     };
+    assert_defaults_reject_missing_fields(pir, &bad_field);
     let mut bad1 = pir.clone();
     bad1.main_stmts = vec![PirStmt::Print(vec![prpl_pir::PirPrintPart::Expr(
         bad_field.clone(),
@@ -702,4 +724,48 @@ let output = data.format(12, "json")
         &pir.main_stmts[1],
         PirStmt::Let { ty: Ty::Text, .. }
     ));
+}
+
+fn assert_defaults_reject_missing_fields(pir: &PirModule, bad_field: &PirExpr) {
+    let mut defaults = pir.clone();
+    defaults.functions[0].param_defaults = vec![Some(bad_field.clone())];
+    assert!(pir_verify(&defaults).unwrap_err().contains("MissingRec"));
+    defaults.functions[0]
+        .param_defaults
+        .clone_from(&pir.functions[0].param_defaults);
+    assert!(pir_verify(&defaults).is_ok());
+    let mut pattern = pir.clone();
+    let PirStmt::LetPattern {
+        pattern: prpl_pir::PirPattern::List(items),
+        ..
+    } = &mut pattern.main_stmts[0]
+    else {
+        panic!("expected list pattern");
+    };
+    let prpl_pir::PirListPatItem::Item { default, .. } = &mut items[0] else {
+        panic!("expected item");
+    };
+    *default = Some(bad_field.clone());
+    assert!(pir_verify(&pattern).unwrap_err().contains("MissingRec"));
+}
+
+#[test]
+fn list_length_shortcut_respects_named_and_local_functions() {
+    for declaration in [
+        "fn len(xs: int[]): int { return 7 }",
+        "fn count(xs: int[]): int { return 7 }\nlet len = count",
+    ] {
+        let source = format!("{declaration}\nlet xs = [1, 2]\nlet result = len(xs)");
+        let parsed = parse(&source, "list.prpl");
+        assert!(parsed.diags.is_empty());
+        let checked = check_program(&parsed.program, "list.prpl");
+        let pir = lower_program(&parsed.program, &checked);
+        assert!(
+            matches!(pir.main_stmts.last(), Some(PirStmt::Let {
+            value: PirExpr::Call { callee, .. }, ..
+        }) if callee=="len"),
+            "{:?}",
+            pir.main_stmts
+        );
+    }
 }

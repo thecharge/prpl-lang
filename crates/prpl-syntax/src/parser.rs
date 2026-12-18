@@ -10,6 +10,15 @@ use crate::lexer::lex;
 use crate::token::{Span, SyntaxKind, Token};
 use prpl_diag::Diagnostic;
 
+/// A local name introduced by a pattern and its exact UTF-8 byte range.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PatternBinding {
+    /// Local name after applying any field alias.
+    pub name: String,
+    /// Half-open range of the name in the original file.
+    pub span: Span,
+}
+
 /// Result of parsing a PRPL source file.
 #[derive(Debug, Clone)]
 pub struct ParseOutput {
@@ -28,24 +37,55 @@ pub const MAX_PARSE_DEPTH: usize = 96;
 
 /// Parse UTF-8 PRPL source text into CST, AST, and diagnostics.
 pub fn parse(source: &str, file: &str) -> ParseOutput {
+    parse_source(source, file, None, 0, 1)
+}
+
+/// Parse with source ranges for pattern bindings displayed by AST tools.
+pub fn parse_with_bindings(source: &str, file: &str) -> (ParseOutput, Vec<PatternBinding>) {
+    let mut bindings = Vec::new();
+    let output = parse_source(source, file, Some(&mut bindings), 0, 1);
+    (output, bindings)
+}
+
+/// Place sibling spans after the active buffer for file-local editor diagnostics.
+pub fn parse_after(source: &str, file: &str, active: &str) -> ParseOutput {
+    parse_source(
+        source,
+        file,
+        None,
+        active.len() + 1,
+        active.lines().count() + 2,
+    )
+}
+
+pub(crate) fn parse_source(
+    source: &str,
+    file: &str,
+    bindings: Option<&mut Vec<PatternBinding>>,
+    origin: usize,
+    line: usize,
+) -> ParseOutput {
     if source.len() > MAX_SOURCE_BYTES {
-        let diag = Diagnostic::error(
-            "E001",
-            file,
-            1,
-            format!("source file exceeds maximum size of {MAX_SOURCE_BYTES} bytes"),
-            "Large inputs are bounded to prevent compiler resource exhaustion.",
-            "Split the file into smaller PRPL modules.",
-        );
+        let diag = prpl_diag::syntax::source_length(file, 1, MAX_SOURCE_BYTES);
         return ParseOutput {
             cst: build_lossless_cst(&[]),
             program: Program { items: Vec::new() },
             diags: vec![diag],
         };
     }
-    let (raw_tokens, mut diags) = lex(source, file);
+    let (mut raw_tokens, mut diags) = lex(source, file);
     let cst = build_lossless_cst(&raw_tokens);
-    let mut parser = Parser::new(raw_tokens, file, &mut diags);
+    if origin != 0 {
+        for token in &mut raw_tokens {
+            token.span.start += origin;
+            token.span.end += origin;
+            token.line += line - 1;
+        }
+        for diagnostic in &mut diags {
+            diagnostic.line += line - 1;
+        }
+    }
+    let mut parser = Parser::new(raw_tokens, file, &mut diags, bindings);
     let mut program = parser.parse_program();
     if diags.is_empty() {
         crate::record_composition::expand(&mut program, file, &mut diags);
@@ -58,6 +98,7 @@ pub fn parse(source: &str, file: &str) -> ParseOutput {
 }
 
 pub(crate) struct Parser<'a> {
+    pub(crate) bindings: Option<&'a mut Vec<PatternBinding>>,
     pub(crate) tokens: Vec<Token>,
     pub(crate) pos: usize,
     pub(crate) file: &'a str,
@@ -68,7 +109,12 @@ pub(crate) struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(raw_tokens: Vec<Token>, file: &'a str, diags: &'a mut Vec<Diagnostic>) -> Self {
+    fn new(
+        raw_tokens: Vec<Token>,
+        file: &'a str,
+        diags: &'a mut Vec<Diagnostic>,
+        bindings: Option<&'a mut Vec<PatternBinding>>,
+    ) -> Self {
         let tokens: Vec<Token> = raw_tokens
             .into_iter()
             .filter(|t| !matches!(t.kind, SyntaxKind::Whitespace | SyntaxKind::Comment))
@@ -87,6 +133,7 @@ impl<'a> Parser<'a> {
             }
         }
         Self {
+            bindings,
             tokens,
             pos: 0,
             file,
@@ -103,13 +150,10 @@ impl<'a> Parser<'a> {
             if !self.depth_exceeded {
                 self.depth_exceeded = true;
                 let line = self.cur().line;
-                self.diags.push(Diagnostic::error(
-                    "E001",
+                self.diags.push(prpl_diag::syntax::nesting_depth(
                     self.file,
                     line,
-                    format!("nesting depth exceeds maximum of {MAX_PARSE_DEPTH}"),
-                    "Deeply nested syntax is bounded to prevent stack overflow.",
-                    "Flatten deeply nested blocks, types, or expressions.",
+                    MAX_PARSE_DEPTH,
                 ));
             }
             self.pos = self.tokens.len().saturating_sub(1);
@@ -188,21 +232,16 @@ impl<'a> Parser<'a> {
         docs
     }
 
-    pub(crate) fn error_here(&mut self, msg: &str, why: &str, fix: &str) {
-        let line = self.cur().line;
-        self.diags
-            .push(Diagnostic::error("E001", self.file, line, msg, why, fix));
-    }
-
     pub(crate) fn expect(&mut self, kind: SyntaxKind, what: &str) -> bool {
         if self.eat(kind) {
             true
         } else {
-            self.error_here(
-                &format!("expected {what}"),
-                &format!("Found '{}' instead of {what}.", self.cur().text),
-                &format!("Add {what} here."),
-            );
+            self.diags.push(prpl_diag::syntax::expected_token(
+                self.file,
+                self.cur().line,
+                what,
+                &self.cur().text,
+            ));
             false
         }
     }
@@ -213,18 +252,20 @@ impl<'a> Parser<'a> {
         }
         if self.cur().kind.is_keyword() {
             let word = self.bump().text;
-            self.error_here(
-                &format!("'{word}' is a reserved word"),
-                "Reserved words cannot be used as names in PRPL.",
-                &format!("Rename {context} to a non-reserved word."),
-            );
+            self.diags.push(prpl_diag::syntax::reserved_name(
+                self.file,
+                self.cur().line,
+                &word,
+                context,
+            ));
             return word;
         }
-        self.error_here(
-            &format!("expected {context}"),
-            &format!("Found '{}' instead of a name.", self.cur().text),
-            &format!("Write a valid {context} name."),
-        );
+        self.diags.push(prpl_diag::syntax::expected_name(
+            self.file,
+            self.cur().line,
+            context,
+            &self.cur().text,
+        ));
         String::new()
     }
 
@@ -237,11 +278,8 @@ impl<'a> Parser<'a> {
 
     pub(crate) fn expect_stmt_end(&mut self) {
         if self.at(SyntaxKind::Semicolon) {
-            self.error_here(
-                "semicolons are not allowed",
-                "PRPL puts one statement on each line without semicolons.",
-                "Remove the semicolon.",
-            );
+            self.diags
+                .push(prpl_diag::syntax::semicolon(self.file, self.cur().line));
             self.bump();
             return;
         }
@@ -251,11 +289,11 @@ impl<'a> Parser<'a> {
         ) {
             return;
         }
-        self.error_here(
-            "expected end of line",
-            &format!("Unexpected '{}' after statement.", self.cur().text),
-            "Put the next statement on a new line.",
-        );
+        self.diags.push(prpl_diag::syntax::expected_newline(
+            self.file,
+            self.cur().line,
+            &self.cur().text,
+        ));
         self.recover_line();
     }
 
@@ -346,11 +384,10 @@ impl<'a> Parser<'a> {
             SyntaxKind::KwFn => Item::FnDecl(self.parse_fn_decl(docs, Vec::new())),
             SyntaxKind::KwLet => Item::Stmt(self.parse_let_stmt(Vec::new())),
             _ => {
-                self.error_here(
-                    "expected declaration after export",
-                    "Only type, enum, fn, or let can be exported.",
-                    "Write export fn, export type, export enum, or export let.",
-                );
+                self.diags.push(prpl_diag::syntax::missing_export(
+                    self.file,
+                    self.cur().line,
+                ));
                 return Item::Use {
                     path: String::new(),
                     line,
@@ -759,11 +796,12 @@ impl<'a> Parser<'a> {
 
     pub(crate) fn expect_plain_string(&mut self, what: &str) -> String {
         if !self.at(SyntaxKind::StringLit) && !self.at(SyntaxKind::RawStringLit) {
-            self.error_here(
-                &format!("expected {what}"),
-                &format!("Found '{}' instead of text.", self.cur().text),
-                &format!("Write a quoted {what}."),
-            );
+            self.diags.push(prpl_diag::syntax::expected_text(
+                self.file,
+                self.cur().line,
+                what,
+                &self.cur().text,
+            ));
             return String::new();
         }
         let tok = self.bump();
@@ -803,4 +841,71 @@ pub(crate) fn unquote_plain(raw: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::parse_with_bindings;
+
+    #[test]
+    fn pattern_spans_select_only_bound_names_in_original_utf8_source() {
+        let source = "// Ω\r\nlet { station: [label, ...more], count, ...rest } = item\n";
+        let (parsed, bindings) = parse_with_bindings(source, "pattern.prpl");
+        assert!(parsed.diags.is_empty());
+        let names = bindings.iter().map(|b| b.name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names, ["label", "more", "count", "rest"]);
+        for binding in bindings {
+            assert_eq!(source[binding.span.start..binding.span.end], binding.name);
+        }
+    }
+}
+
+#[test]
+fn depth_budget_recovers_after_balanced_nested_expressions() {
+    let (tokens, mut diagnostics) = lex("42", "depth.prpl");
+    let mut parser = Parser::new(tokens, "depth.prpl", &mut diagnostics, None);
+    for _ in 0..MAX_PARSE_DEPTH {
+        assert!(parser.enter_depth());
+    }
+    parser.leave_depth();
+    assert!(parser.enter_depth());
+    assert!(!parser.enter_depth());
+    assert!(!parser.enter_depth());
+    assert_eq!(diagnostics.len(), 1);
+}
+
+#[test]
+fn plain_and_raw_import_names_and_signed_literals_are_distinct() {
+    use crate::ast::Expr;
+    for source in ["use \"std/math\"", "use `std/math`"] {
+        let result = parse(source, "use.prpl");
+        assert!(result.diags.is_empty(), "{:?}", result.diags);
+    }
+    assert!(!parse("use 1", "use.prpl").diags.is_empty());
+    let result = parse("let n = -9223372036854775808", "min.prpl");
+    assert!(result.diags.is_empty(), "{:?}", result.diags);
+    assert!(matches!(
+        &result.program.items[0],
+        Item::Stmt(Stmt::Let {
+            value: Expr::Int {
+                value: i64::MIN,
+                ..
+            },
+            ..
+        })
+    ));
+    for literal in ["-3", "-2^2", "-0x8000000000000000"] {
+        let result = parse(&format!("let n = {literal}"), "neg.prpl");
+        assert!(
+            matches!(
+                &result.program.items[0],
+                Item::Stmt(Stmt::Let {
+                    value: Expr::Unary { .. },
+                    ..
+                })
+            ),
+            "{literal} {:?}",
+            result.program
+        );
+    }
 }

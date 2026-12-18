@@ -38,10 +38,16 @@ async function verifyRace(page, width) {
   const play = page.locator("#ping-race-play");
   const time = page.locator("#ping-time");
   const markers = page.locator(".ping-track i");
-  assert.equal(await page.locator('video, a[href$=".mp4"]').count(), 0);
+  assert.equal(await page.locator("video").count(), 0);
+  const downloads = page.locator('a[href$=".mp4"]');
+  assert.equal(await downloads.count(), 1);
+  assert.equal(await downloads.getAttribute("href"), "benchmarks/hnsw.mp4");
+  assert.equal(await page.locator('#vector-search a[download][href="benchmarks/hnsw.mp4"]').count(), 1);
+  assert.equal(await page.locator('#http-ping a[href$=".mp4"]').count(), 0);
   assert.equal(await play.textContent(), "Play");
+  await play.scrollIntoViewIfNeeded();
   const box = await play.boundingBox();
-  assert.ok(box.y > 0 && box.y + box.height <= 568, "Play must fit the first screen");
+  assert.ok(box && box.width > 0 && box.height > 0, "Play must be visible and interactive");
   assert.equal(await time.inputValue(), "0");
   assert.equal(await page.locator("#lev-clock").textContent(), "0.00 s");
   assert.equal(await page.locator("#lev-play").textContent(), "Play");

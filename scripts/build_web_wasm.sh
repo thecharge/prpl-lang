@@ -17,7 +17,7 @@ if command -v wasm-opt >/dev/null 2>&1; then
   wasm-opt -Oz web/pkg/prpl_wasm_web_bg.wasm -o web/pkg/prpl_wasm_web_bg.wasm
 fi
 
-echo "==> Refreshing vendored Monaco + Marked + Mermaid assets"
+echo "==> Checking vendored Monaco + Marked + Mermaid assets"
 python3 scripts/vendor_web.py
 
 echo "==> Bundling projects and docs data"

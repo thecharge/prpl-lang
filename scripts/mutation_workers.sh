@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Only the mutation driver sources this policy. Cargo targets stay worker-relative.
+schedule_mutations() {
+    local requested="$1" cpus="$2"
+    [[ "$requested" =~ ^[1-9][0-9]*$ && "$cpus" =~ ^[1-9][0-9]*$ ]] || return 2
+    jobs=$((requested < cpus ? requested : cpus))
+    export CARGO_BUILD_JOBS=$((cpus / jobs))
+    export NEXTEST_TEST_THREADS="$CARGO_BUILD_JOBS"
+    export RAYON_NUM_THREADS="$CARGO_BUILD_JOBS"
+    options+=("--jobserver=true" "--jobserver-tasks=$cpus")
+}
+
+configure_mutation_builds() {
+    unset CARGO_BUILD_BUILD_DIR CARGO_INCREMENTAL RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER
+    export CARGO_TARGET_DIR=target CARGO_PROFILE_TEST_INCREMENTAL=true
+    # Keep test semantics while reducing incremental cache writes and linker input.
+    export CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true
+    export CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true
+    # Standalone Cargo fixtures without PRPL's policy use the standard test harness.
+    if [[ -f .cargo/mutants.toml ]]; then
+        options+=("--test-tool=nextest" "--cargo-test-arg=--tool-config-file=prpl:$1/mutation_nextest.toml")
+    fi
+}

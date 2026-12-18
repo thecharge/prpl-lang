@@ -40,3 +40,25 @@ Missing input files (`read_lines`/`read_chunks`) and unavailable or midstream-fa
 #### Scenario: Missing file and unreachable `@stage` worker fail fast within deadline (`B09a`, `B09b`)
 - **WHEN** the scanner runs against a nonexistent path, a TCP `@stage` with no listening worker, a midstream worker kill before checkpoint acknowledgement, and a real empty file
 - **THEN** only the real empty file exits `0` with zero rows; missing input and dead workers fail non-zero within the configured deadline instead of returning empty success after 177 s, and resuming a durable checkpoint twice produces exact deduplicated ledger totals.
+
+### Requirement: Select storage by ownership and reuse
+Native C11 and the reference VM SHALL preserve Board semantics under explicit storage policies.
+The options record selects storage, as in `board.open({ storage: "cow" })`.
+Both `board.open()` and `board.open("name")` SHALL preserve existing programs. Unknown policies SHALL fail explicitly.
+Numeric scratch buffers SHALL avoid hashing and shared ownership in exclusive mode.
+Shared blocks SHALL detach only on mutation. Deduplication SHALL compare contents before reusing a handle.
+All modes SHALL respect nested memory budgets, rollback and handle lifetimes.
+
+#### Scenario: Reusing a block after rollback
+- **WHEN** a child changes a value and its parent exceeds the allocation budget
+- **THEN** the original value and all existing views survive unchanged
+- **AND** later successful writes and deletions reclaim unreferenced blocks
+
+#### Scenario: Concurrent segment publication
+- **WHEN** independent segment workers build neighborhoods concurrently
+- **THEN** readers see complete published versions and failed jobs leave no partial edges
+- **AND** durable acknowledgments follow persistence and survive interruption
+
+#### Scenario: Qualification order
+- **WHEN** the 10K prefix misses its four-second deadline, recall, CPU, throughput or accuracy requirement
+- **THEN** the same-host 100K comparison SHALL remain blocked

@@ -174,7 +174,7 @@ fn task_14_6_and_14_7_parser_depth_cap_and_git_flag_injection_blocked() {
     let dir = tempdir().expect("tempdir");
     let regs = BTreeMap::new();
     let evil_dep = DetailedDep {
-        git: Some("--upload-pack=touch /tmp/pwned".to_owned()),
+        git: Some("--upload-pack=touch pwned".to_owned()),
         ..DetailedDep::default()
     };
     let err = fetch_dependency("evil", &evil_dep, dir.path(), &regs, dir.path())
@@ -199,7 +199,7 @@ fn task_14_8_lock_tamper_licenseref_and_capability_checks() {
     fs::write(dep_dir.join("LICENSE"), "Proprietary\n").expect("write dep LICENSE");
     fs::write(
         dep_dir.join("pkg.toml"),
-        "[package]\nname = \"dep_lib\"\nversion = \"1.0.0\"\nlicense = \"LicenseRef-Proprietary\"\nowner = \"acme\"\n",
+        include_str!("fixtures/manifests/proprietary-dependency.toml"),
     )
     .expect("write dep pkg.toml");
     fs::write(
@@ -211,7 +211,7 @@ fn task_14_8_lock_tamper_licenseref_and_capability_checks() {
     fs::write(dir.path().join("LICENSE"), "MIT\n").expect("write root LICENSE");
     fs::write(
         dir.path().join("pkg.toml"),
-        "[package]\nname = \"app\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nowner = \"acme\"\n\n[dependencies]\ndep_lib = { path = \"dep_lib\" }\n\n[licenses]\ndeny = [\"GPL-3.0-only\"]\n",
+        include_str!("fixtures/manifests/license-policy.toml"),
     )
     .expect("write root pkg.toml");
     let main_prpl = dir.path().join("main.prpl");
@@ -261,6 +261,43 @@ fn task_14_8_lock_tamper_licenseref_and_capability_checks() {
 }
 
 #[test]
+fn source_audits_report_exported_function_annotations_once() {
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join("pkg.toml"),
+        include_str!("fixtures/manifests/frozen-release.toml"),
+    )
+    .unwrap();
+    fs::write(dir.path().join("LICENSE"), "MIT\n").unwrap();
+    let source = dir.path().join("lib.prpl");
+    for (annotation, count) in [("@allow_mutation(\"local accumulator\")\n", 1), ("", 0)] {
+        fs::write(
+            &source,
+            format!("{annotation}export fn count(): int {{\n    return 1\n}}\n"),
+        )
+        .unwrap();
+        for (command, key) in [("audit", "escape_hatches"), ("sec", "hatches")] {
+            let result = Command::new(prpl_bin())
+                .args([command, "--json"])
+                .arg(dir.path())
+                .output()
+                .unwrap();
+            let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+            let hatches = report[key].as_array().unwrap();
+            assert_eq!(hatches.len(), count, "{command}: {report}");
+            for entry in hatches {
+                assert!(
+                    entry
+                        .as_str()
+                        .unwrap()
+                        .ends_with("lib.prpl:1: @allow_mutation on fn count")
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn task_14_8_version_git_baseline_publish_dirty_and_sec_audit() {
     let dir = tempdir().expect("tempdir");
     let pkg = dir.path().join("mypkg");
@@ -269,7 +306,7 @@ fn task_14_8_version_git_baseline_publish_dirty_and_sec_audit() {
     fs::write(pkg.join("LICENSE"), "MIT\n").expect("write LICENSE");
     fs::write(
         pkg.join("pkg.toml"),
-        "[package]\nname = \"mypkg\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nlicense_file = \"LICENSE\"\nowner = \"acme\"\ndescription = \"Test package.\"\nauthors = [{ name = \"Ada\" }]\n\n[release]\nrelease_branches = [\"main\"]\n\n[[freeze]]\npackage = \"dep@1\"\nversion = \"1.0.0\"\nreason = \"Pinned for audit.\"\n",
+        include_str!("fixtures/manifests/frozen-release.toml"),
     )
     .expect("write pkg.toml");
     fs::write(

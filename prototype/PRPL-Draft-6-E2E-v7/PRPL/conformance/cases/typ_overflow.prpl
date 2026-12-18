@@ -1,4 +1,0 @@
-// covers: S-ERR-7, S-ERR-9, S-TYP-2
-let big = 9_223_372_036_854_775_807
-print(big + 1)
-// expect-fault: F002

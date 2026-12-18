@@ -5,7 +5,7 @@
 use crate::emit_val::ValEmitter;
 use crate::escape_c_str;
 use prpl_check::Ty;
-use prpl_pir::{PirExpr, PirFn, PirTypeCheck};
+use prpl_pir::{PirBound, PirExpr, PirFn, PirLimits, PirTypeCheck};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
@@ -22,7 +22,7 @@ pub(crate) fn emit_as_validate(
     inner: &PirExpr,
     target_name: &str,
     type_args: &[String],
-    limits: Option<&(Option<f64>, Option<f64>, Option<String>)>,
+    limits: Option<&PirLimits>,
 ) -> String {
     let iv = em.emit_expr(out, inner, pad);
     if let Some(tc) = em.module.type_checks.get(target_name).cloned() {
@@ -43,7 +43,7 @@ pub(crate) fn emit_as_validate(
     res
 }
 
-fn schema_call(em: &mut ValEmitter<'_>, value: &str, ty: &str) -> String {
+pub(crate) fn schema_call(em: &mut ValEmitter<'_>, value: &str, ty: &str) -> String {
     if !ty.ends_with("[]") && !ty.ends_with('?') && !em.module.type_checks.contains_key(ty) {
         return format!("pv_as_cast({value}, \"{}\")", escape_c_str(ty));
     }
@@ -92,21 +92,36 @@ pub(crate) fn emit_nested_schemas(em: &mut ValEmitter<'_>) -> (String, String) {
 fn emit_checked_list(em: &mut ValEmitter<'_>, out: &mut String, elem: &str) -> String {
     let pad = "    ";
     let res = em.fresh("asv");
+    if let Some(field) = match elem {
+        "float" => Some("value.as.list->numbers || value.as.list->singles"),
+        "float[]" => Some("value.as.list->matrix"),
+        _ => None,
+    } {
+        let _ = writeln!(
+            out,
+            "{pad}if (value.tag == PV_LIST && ({field})) return value;"
+        );
+    }
     let index = em.fresh("idx");
     let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_parse_json(value);");
     let _ = writeln!(
         out,
-        "{pad}if ({res}.tag != PV_LIST && {res}.tag != PV_ERR) {res} = pv_err(\"ValidationError\", \"expected list\");"
+        "{pad}if ({res}.tag != PV_LIST && {res}.tag != PV_ERR) {res} = pv_err(\"ValidationError\", PRPL_MSG_EXPECTED_LIST);"
     );
     let _ = writeln!(out, "{pad}if ({res}.tag == PV_LIST) {{");
     let input = em.fresh("rows");
     let _ = writeln!(out, "{pad}    prpl_vlist_t *{input} = {res}.as.list;");
-    let _ = writeln!(out, "{pad}    {res} = pv_list_new();");
+    let _ = writeln!(
+        out,
+        "{pad}    bool direct = {input}->wire_items;
+{pad}    {input}->wire_items = false;
+{pad}    if (!direct) {res} = pv_list_new();"
+    );
     let _ = writeln!(
         out,
         "{pad}    for (int64_t {index}=0; {index} < {input}->len; ++{index}) {{"
     );
-    let item = format!("{input}->items[{index}]");
+    let item = format!("pv_at({input}, {index})");
     let checked = schema_call(em, &item, elem);
     let _ = writeln!(out, "{pad}        prpl_val_t item = {checked};");
     let _ = writeln!(
@@ -115,7 +130,8 @@ fn emit_checked_list(em: &mut ValEmitter<'_>, out: &mut String, elem: &str) -> S
     );
     let _ = writeln!(
         out,
-        "{pad}        pv_list_push_mut({res}.as.list, item);
+        "{pad}        if (direct) {input}->items[{index}] = item;
+{pad}        else pv_list_push_mut({res}.as.list, item);
 {pad}    }}
 {pad}}}"
     );
@@ -141,7 +157,7 @@ fn emit_type_check_as(
         } else {
             let _ = writeln!(
                 out,
-                "{pad}prpl_val_t {res} = pv_err(\"ValidationError\", \"no matching union member\");"
+                "{pad}prpl_val_t {res} = pv_err(\"ValidationError\", PRPL_MSG_NO_MATCHING_UNION_MEMBER);"
             );
             for member in &tc.alternatives {
                 let checked = schema_call(em, iv, member);
@@ -199,7 +215,7 @@ fn emit_record_type_check(
         let _ = writeln!(out, "{pad}prpl_val_t {res} = pv_parse_json({iv});");
         let _ = writeln!(
             out,
-            "{pad}if ({res}.tag != PV_ERR && {res}.tag != PV_REC) {res} = pv_err(\"ValidationError\", \"expected record\");"
+            "{pad}if ({res}.tag != PV_ERR && {res}.tag != PV_REC) {res} = pv_err(\"ValidationError\", PRPL_MSG_EXPECTED_RECORD);"
         );
     } else {
         let jf = em.fresh("jf");
@@ -216,7 +232,8 @@ fn emit_record_type_check(
         );
         let _ = writeln!(
             out,
-            "{pad}prpl_val_t {res} = pv_json_extract_fields({iv}, {nf}, {jf});"
+            "{pad}prpl_val_t {res} = pv_schema_fields({iv}, \"{}\", {nf}, {jf});",
+            escape_c_str(target_name)
         );
     }
     let _ = writeln!(out, "{pad}if ({res}.tag != PV_ERR) {{");
@@ -225,6 +242,22 @@ fn emit_record_type_check(
         emit_checked_field(em, out, &ip, res, target_name, f);
     }
     let _ = writeln!(out, "{pad}}}");
+}
+
+pub(crate) fn field_default(field: &prpl_check::FieldInfo) -> Option<String> {
+    if let Some(n) = field.default_int {
+        return Some(format!("pv_int({})", integer_literal(n)));
+    }
+    if let Some(b) = field.default_bool {
+        return Some(format!("pv_bool({b})"));
+    }
+    if let Some(bits) = field.default_float_bits {
+        return Some(format!("pv_float({:?})", f64::from_bits(bits)));
+    }
+    field
+        .default_text
+        .as_ref()
+        .map(|text| format!("pv_text(\"{}\")", escape_c_str(text)))
 }
 
 fn emit_checked_field(
@@ -248,17 +281,7 @@ fn emit_checked_field(
         .get(target_name)
         .and_then(|schema| schema.fields.iter().find(|field| field.name == f.name));
     let present = format!("pv_rec_has_all({res}, 1, (const char *const[]){{\"{fname}\"}})");
-    let default = info.and_then(|field| {
-        field
-            .default_int
-            .map(|n| format!("pv_int({n})"))
-            .or_else(|| {
-                field
-                    .default_text
-                    .as_ref()
-                    .map(|text| format!("pv_text(\"{}\")", escape_c_str(text)))
-            })
-    });
+    let default = info.and_then(field_default);
     let nullable = info.is_some_and(|field| field.optional);
     if let Some(value) = default {
         let _ = writeln!(
@@ -270,7 +293,7 @@ fn emit_checked_field(
     } else {
         let _ = writeln!(
             out,
-            "{ip}    if (!{present}) {fv} = pv_err(\"ValidationError\", \"missing required field\");"
+            "{ip}    if (!{present}) {fv} = pv_err(\"ValidationError\", PRPL_MSG_MISSING_REQUIRED_FIELD);"
         );
     }
     let guard = if nullable {
@@ -290,23 +313,89 @@ fn emit_checked_field(
     let _ = writeln!(out, "{ip}}}");
 }
 
+/// Render the shared diagnostic once while emitting the native program.
+pub(crate) fn emit_range_message(
+    lo: Option<PirBound>,
+    hi: Option<PirBound>,
+    message: Option<&str>,
+) -> String {
+    let label = |bound| match bound {
+        PirBound::Int(n) => n.to_string(),
+        PirBound::Float(n) => n.to_string(),
+    };
+    let default;
+    let message = if let Some(custom) = message {
+        custom
+    } else {
+        default =
+            prpl_diag::range::range_message(lo.map(label).as_deref(), hi.map(label).as_deref());
+        &default
+    };
+    format!("\"{}\"", escape_c_str(message))
+}
+
+/// Emit a tagged endpoint. Null represents an open endpoint.
+pub(crate) fn emit_bound(bound: Option<PirBound>) -> String {
+    match bound {
+        Some(PirBound::Int(n)) => format!("pv_int({})", integer_literal(n)),
+        Some(PirBound::Float(n)) => format!("pv_float({n:?})"),
+        None => "pv_null()".to_owned(),
+    }
+}
+
+pub(crate) fn integer_literal(n: i64) -> String {
+    if n == i64::MIN {
+        return "INT64_MIN".into();
+    }
+    format!("INT64_C({n})")
+}
+
 fn emit_limits_check_stmt(
     out: &mut String,
     pad: &str,
     var: &str,
-    lo: Option<f64>,
-    hi: Option<f64>,
+    lo: Option<PirBound>,
+    hi: Option<PirBound>,
     custom_msg: Option<&str>,
     path: &str,
 ) {
-    let (hlo, lv) = lo.map_or(("false", 0.0), |v| ("true", v));
-    let (hhi, hv) = hi.map_or(("false", 0.0), |v| ("true", v));
-    let cm = escape_c_str(custom_msg.unwrap_or(""));
+    let cm = emit_range_message(lo, hi, custom_msg);
+    let lo = emit_bound(lo);
+    let hi = emit_bound(hi);
     let ep = escape_c_str(path);
     let _ = writeln!(
         out,
-        "{pad}{var} = pv_check_val_limits({var}, {hlo}, {lv:?}, {hhi}, {hv:?}, \"{cm}\", \"{ep}\");"
+        "{pad}{var} = pv_check_val_limits({var}, {lo}, {hi}, {cm}, \"{ep}\");"
     );
+}
+
+fn overload_guard(em: &ValEmitter<'_>, index: usize, ty: &Ty) -> Option<String> {
+    let tag = match ty {
+        Ty::Int => "PV_INT",
+        Ty::Bool => "PV_BOOL",
+        Ty::Float => "PV_FLOAT",
+        Ty::Text => "PV_TEXT",
+        Ty::List(_) => "PV_LIST",
+        Ty::Record(name) => {
+            let schema = em.module.records.get(name)?;
+            let keys: Vec<_> = schema
+                .fields
+                .iter()
+                .filter(|f| !f.optional && !f.has_default())
+                .map(|f| format!("\"{}\"", escape_c_str(&f.name)))
+                .collect();
+            if !keys.is_empty() {
+                return Some(format!(
+                    "pv_rec_has_all(_argv[{index}], {}, (const char *[]){{ {} }})",
+                    keys.len(),
+                    keys.join(", ")
+                ));
+            }
+            "PV_REC"
+        }
+        _ => return None,
+    };
+    Some(format!("_argv[{index}].tag == {tag}"))
 }
 
 /// Emit overload dispatcher functions for any base name with 2+ overloads (e.g. `area(Circle)` / `area(Square)`).
@@ -326,23 +415,17 @@ pub(crate) fn emit_overload_dispatchers(em: &ValEmitter<'_>, out: &mut String) {
         );
         for ov in &overloads {
             let cid = c_fn_ident(&ov.name);
-            if let Some((_, Ty::Record(rname))) = ov.params.first()
-                && let Some(schema) = em.module.records.get(rname)
-            {
-                let keys: Vec<String> = schema
-                    .fields
-                    .iter()
-                    .map(|f| format!("\"{}\"", escape_c_str(&f.name)))
-                    .collect();
-                let nk = keys.len();
-                let _ = writeln!(
-                    out,
-                    "    if (_argc >= 1) {{ const char *_ks[{nk}] = {{ {} }}; if (pv_rec_has_all(_argv[0], {nk}, _ks)) return prpl_fn_{cid}__impl(_env, _argc, _argv); }}",
-                    keys.join(", ")
-                );
-                continue;
+            let mut guards = vec![format!("_argc == {}", ov.params.len())];
+            for (index, (_, ty)) in ov.params.iter().enumerate() {
+                if let Some(test) = overload_guard(em, index, ty) {
+                    guards.push(test);
+                }
             }
-            let _ = writeln!(out, "    return prpl_fn_{cid}__impl(_env, _argc, _argv);");
+            let condition = guards.join(" && ");
+            let _ = writeln!(
+                out,
+                "    if ({condition}) return prpl_fn_{cid}__impl(_env, _argc, _argv);"
+            );
         }
         let first_id = c_fn_ident(&overloads[0].name);
         let _ = writeln!(
@@ -363,14 +446,14 @@ pub(crate) fn emit_gpu_run(
     let Some(PirExpr::Var(kname, _)) = args.first() else {
         let _ = writeln!(
             out,
-            "{pad}prpl_fault(\"E022\", \"gpu.run expects a @gpu kernel function\", 0);"
+            "{pad}prpl_fault(PRPL_CODE_E022, PRPL_MSG_GPU_KERNEL_EXPECTED, 0);"
         );
         return "pv_null()".to_owned();
     };
     let Some(count_expr) = args.get(1) else {
         let _ = writeln!(
             out,
-            "{pad}prpl_fault(\"F002\", \"gpu.run requires a count argument\", 0);"
+            "{pad}prpl_fault(PRPL_CODE_F002, PRPL_MSG_GPU_COUNT_REQUIRED, 0);"
         );
         return "pv_null()".to_owned();
     };
@@ -403,7 +486,7 @@ pub(crate) fn emit_gpu_run(
     let _ = writeln!(out, "{pad}prpl_val_t {nv} = {nval};");
     let _ = writeln!(
         out,
-        "{pad}if ({nv}.tag != PV_INT || {nv}.as.i < 0) {{ prpl_fault(\"F002\", \"gpu.run count must be a non-negative int\", 0); }}"
+        "{pad}if ({nv}.tag != PV_INT || {nv}.as.i < 0) {{ prpl_fault(PRPL_CODE_F002, PRPL_MSG_GPU_COUNT_INVALID, 0); }}"
     );
     let _ = writeln!(out, "{pad}int64_t {gn} = {nv}.as.i;");
     let _ = writeln!(out, "{pad}for (int64_t {gi} = 0; {gi} < {gn}; ++{gi}) {{");

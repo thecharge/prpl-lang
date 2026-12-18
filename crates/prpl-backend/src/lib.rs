@@ -2,6 +2,8 @@
 
 use prpl_pir::PirModule;
 
+pub mod toolchain;
+
 /// Individual capability flag for a backend adapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -106,7 +108,7 @@ pub fn validate_adapter_capabilities(
     }
     let names: Vec<&str> = missing.into_iter().map(TargetCap::label).collect();
     Err(format!(
-        "backend '{}' does not support required capabilities: {}",
+        prpl_diag::error_text!(capability_mismatch),
         adapter.name(),
         names.join(", ")
     ))

@@ -1,0 +1,9 @@
+{
+  "x-repository": "prpl-ci-toolchain",
+  "services": {
+    "toolchain": {
+      "pull_policy": "never",
+      "image": "${PRPL_TOOLCHAIN_IMAGE:?Run the toolchain verifier}"
+    }
+  }
+}

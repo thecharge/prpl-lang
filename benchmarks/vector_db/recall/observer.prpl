@@ -1,0 +1,35 @@
+// This handler exists only in the diagnostic build. Normal requests use the server unchanged.
+export fn observe(req: Request): Response {
+    if req.path != "/collections/prefix/trace" { return handle_request(req) }
+    let start = now_ns()
+    let request = req.body as SearchReq or return failure(400, "invalid query", start)
+    let item = current_collections().get(0) or return failure(404, "missing collection", start)
+    if indexed_prefix(item) != item.count { return failure(409, "index incomplete", start) }
+    let params = request.params or return failure(400, "missing parameters", start)
+    let width = params.hnsw_ef
+    let query = scaled(item, request.vector)
+    let metric = item.vectors.distance
+    let mut visited: int[] = []
+    let mut groups: int[][] = []
+    for lane in 0..item.segments.len {
+        let segment = item.segments[lane]
+        let visits: Ring<int> = queue.ring(segment_size(segment))
+        let rows = trace_layer(segment.graph, query, metric, width, visits)
+        for row in queue.items(visits) { visited = visited.push(row * item.segments.len + lane) }
+        groups = groups.push(rows)
+    }
+    let beam = merge_hits(item, query, groups, width)
+    let shortlist = select_candidates(request, item, select_rows(item, null))
+    return success({ visited: visited, beam: beam[0..width], shortlist: shortlist }, start)
+}
+
+fn trace_layer(graph: Board<int[]>, query: float[], metric: text, width: int, visits: Ring<int>): int[] {
+    let [first, top] = board.get(graph, "entry") or exit "missing entry"
+    let mut entry = first
+    let upper: Ring<int> = queue.ring(1)
+    for depth in 0..top {
+        let [next] = kernel.layer_rows(graph, query, metric, top - depth, entry, 1, upper)
+        entry = next
+    }
+    return kernel.layer_rows(graph, query, metric, 0, entry, width, visits)
+}

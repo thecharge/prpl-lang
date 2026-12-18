@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-TMP_DIR="$(mktemp -d /tmp/prpl_examples_verify_XXXXXX)"
+TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 if [[ -n "${PRPL_BIN:-}" && -x "${PRPL_BIN}" ]]; then
@@ -27,6 +27,35 @@ fi
 
 echo "==> Verifying PRPL capability examples using $PRPL"
 
+# Resolve the compiler before entering an example with relative data paths.
+PRPL="$(realpath "$PRPL")"
+"$PRPL" fmt --check --max-depth 0 examples
+(
+  cd examples/typed_files/csv_rows
+  for engine in vm native; do
+    flags=()
+    if [[ "$engine" == vm ]]; then flags=(--vm); fi
+    actual="$("$PRPL" run "${flags[@]}" main.prpl)"
+    if [[ "$actual" != "North: 42, online=true" ]]; then
+      echo "Unexpected $engine CSV output: $actual" >&2
+      exit 1
+    fi
+    "$PRPL" test "${flags[@]}" main.prpl
+  done
+)
+
+verify_parity() {
+  local level="$1" source="$2" vm_out native_out
+  "$PRPL" check --level "$level" "$source"
+  vm_out="$("$PRPL" run --level "$level" --vm "$source")"
+  native_out="$("$PRPL" run --level "$level" "$source")"
+  if [[ "$vm_out" != "$native_out" ]]; then
+    echo "FAIL: VM != Native parity for $source" >&2
+    return 1
+  fi
+  echo "  [OK] $source (L$level VM == Native)"
+}
+
 # 01-04: Level 1 native + VM parity
 for f in \
   examples/01_hello.prpl \
@@ -34,14 +63,7 @@ for f in \
   examples/03_errors_enum_is.prpl \
   examples/04_validation_as.prpl
 do
-  "$PRPL" check --level 1 "$f"
-  VM_OUT="$("$PRPL" run --vm "$f")"
-  NAT_OUT="$("$PRPL" run "$f")"
-  if [[ "$VM_OUT" != "$NAT_OUT" ]]; then
-    echo "FAIL: VM != Native parity for $f" >&2
-    exit 1
-  fi
-  echo "  [OK] $f (L1 VM == Native)"
+  verify_parity 1 "$f"
 done
 
 # 05-11: Level 2 native + VM parity
@@ -58,14 +80,7 @@ for f in \
   examples/19_jq_streaming_json.prpl \
   examples/20_python_arrow_interop/schema.prpl
 do
-  "$PRPL" check --level 2 "$f"
-  VM_OUT="$("$PRPL" run --level 2 --vm "$f")"
-  NAT_OUT="$("$PRPL" run --level 2 "$f")"
-  if [[ "$VM_OUT" != "$NAT_OUT" ]]; then
-    echo "FAIL: VM != Native parity for $f" >&2
-    exit 1
-  fi
-  echo "  [OK] $f (L2 VM == Native)"
+  verify_parity 2 "$f"
 done
 
 # 12: Formal SMT proof (vendored Z3)
@@ -118,4 +133,5 @@ python3 examples/20_python_arrow_interop/demo_interop.py >/dev/null
 echo "  [OK] examples/20_python_arrow_interop/ (PyO3 + Arrow/Parquet)"
 
 python3 -B benchmarks/http_ping/verify_example.py "$PRPL"
+bash benchmarks/vector_db/verify.sh "$PRPL"
 echo "PRPL capability example checks passed."

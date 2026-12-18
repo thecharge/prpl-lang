@@ -10,7 +10,10 @@ fn llvm_tier2_spill_policy_flag_respects_manifest() {
         let td = tempfile::tempdir().expect("tempdir");
         std::fs::write(
             td.path().join("pkg.toml"),
-            format!("[package]\nname = \"t\"\nversion = \"0.1.0\"\n[memory]\nspill_policy = \"{policy}\"\n"),
+            format!(
+                include_str!("fixtures/manifests/spill-policy.toml.in"),
+                policy = policy
+            ),
         )
         .expect("write pkg.toml");
         let src = td.path().join("main.prpl");

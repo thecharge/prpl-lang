@@ -16,10 +16,12 @@ prpl-backend = { workspace = true }
 prpl-check = { workspace = true }
 prpl-diag = { workspace = true }
 prpl-pir = { workspace = true }
+prpl-stdlib.workspace = true
 prpl-syntax = { workspace = true }
 prpl-vm = { workspace = true }
 
 [dev-dependencies]
+prpl-test-support.workspace = true
 prpl-pkg = { workspace = true }
 tempfile = "3"
 

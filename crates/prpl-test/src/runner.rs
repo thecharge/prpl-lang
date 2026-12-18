@@ -101,6 +101,32 @@ pub struct TestCaseResult {
     pub fault_code: Option<String>,
 }
 
+impl TestCaseResult {
+    /// Render this case for both the CLI and the executable quickstart.
+    pub fn status_line(&self) -> String {
+        use prpl_diag::cli_message;
+        let tier = match self.tier {
+            TestTier::Unit => "",
+            TestTier::Integration => cli_message!(integration_label),
+            TestTier::E2e => cli_message!(e2e_label),
+        };
+        if !self.passed {
+            return format!(
+                cli_message!(failed_case),
+                self.name,
+                tier,
+                self.error.as_deref().unwrap_or("")
+            );
+        }
+        let runs = if self.runs > 1 {
+            format!(cli_message!(property_runs), self.runs)
+        } else {
+            String::new()
+        };
+        format!(cli_message!(passed_case), self.name, runs, tier)
+    }
+}
+
 /// Coverage summary for a test run (`E040`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CoverageReport {
@@ -170,58 +196,11 @@ pub fn run_test_source(file: &str, src: &str, cfg: &TestRunConfig) -> TestSuiteR
         return report;
     }
 
-    let (decls, tests) = split_decls_and_tests(&parsed.program);
-    let mut covered_set: BTreeSet<(String, usize)> = BTreeSet::new();
-    let mut pending_snaps: BTreeMap<String, String> = BTreeMap::new();
-
-    for t in &tests {
-        let tier = test_tier(&t.decorators);
-        if let Some(wanted) = cfg.tier_filter
-            && tier != wanted
-        {
-            continue;
-        }
-        match tier {
-            TestTier::Unit => report.unit_count += 1,
-            TestTier::Integration => report.integration_count += 1,
-            TestTier::E2e => report.e2e_count += 1,
-        }
-        if let Some((pat, iter_expr)) = &t.for_each {
-            let mut acc = SuiteAccum {
-                report: &mut report,
-                covered_set: &mut covered_set,
-                pending_snaps: &mut pending_snaps,
-            };
-            run_table_test(file, &decls, t, (pat, iter_expr), tier, cfg, &mut acc);
-        } else {
-            let (res, cov, snaps) =
-                run_single_test(file, &decls, &t.name, &t.body, tier, cfg, None);
-            covered_set.extend(cov);
-            if res.passed {
-                pending_snaps.extend(snaps);
-            }
-            report.cases.push(res);
-        }
-    }
-
-    if !pending_snaps.is_empty()
-        && let Some(src_path) = cfg.source_file.as_deref()
-    {
-        write_p0_snapshots(src_path, &pending_snaps);
-    }
-
-    let (cov_count, total_count, missed_by_file) =
-        compute_statement_coverage(file, &decls, cfg, &covered_set);
-    enforce_tier_and_coverage(
-        file,
-        cfg,
-        total_count,
-        cov_count,
-        missed_by_file,
-        &mut report,
-    );
-    report
+    run_package_tests(file, &parsed.program, &[], cfg)
 }
+
+mod package;
+pub use package::run_package_tests;
 
 fn split_decls_and_tests(program: &Program) -> (Vec<Item>, Vec<TestDecl>) {
     let mut decls = Vec::new();
@@ -255,14 +234,9 @@ fn run_table_test(
 ) {
     let cases_val = eval_cases_expr(decls, iter_expr, cfg);
     if cases_val.is_empty() {
-        acc.report.diagnostics.push(Diagnostic::error(
-            "E042",
-            file,
-            t.line,
-            format!("table test '{}' has no cases", t.name),
-            "A table test must have at least one case.",
-            "Add one or more entries to the case list.",
-        ));
+        acc.report
+            .diagnostics
+            .push(prpl_diag::testing::empty_table(file, t.line, &t.name));
         return;
     }
 
@@ -372,6 +346,7 @@ fn eval_cases_expr(decls: &[Item], iter_expr: &Expr, cfg: &TestRunConfig) -> Vec
     items.push(Item::Stmt(Stmt::Expr {
         expr: Expr::Call {
             callee: Box::new(Expr::Ident {
+                span: None,
                 name: "print".to_owned(),
                 line: 1,
             }),
@@ -379,6 +354,7 @@ fn eval_cases_expr(decls: &[Item], iter_expr: &Expr, cfg: &TestRunConfig) -> Vec
                 false,
                 Expr::Call {
                     callee: Box::new(Expr::Ident {
+                        span: None,
                         name: "len".to_owned(),
                         line: 1,
                     }),
@@ -507,7 +483,10 @@ fn build_test_vm_config(
 ) -> VmConfig {
     let mut env_vars = BTreeMap::new();
     if let Some(backend) = &cfg.memory_backend {
-        env_vars.insert("PRPL_MEMORY_BACKEND".to_owned(), backend.clone());
+        env_vars.insert(
+            prpl_constants::env::MEMORY_BACKEND.to_owned(),
+            backend.clone(),
+        );
     }
     VmConfig {
         base_dir: cfg.base_dir.clone(),
@@ -524,7 +503,7 @@ fn build_test_vm_config(
         global_mem_budget: cfg.global_mem_budget,
         env_vars,
         virtual_files: cfg.virtual_files.clone(),
-        sandbox_fs: std::env::var("PRPL_VM_SANDBOX").as_deref() == Ok("1"),
+        sandbox_fs: std::env::var(prpl_constants::env::VM_SANDBOX).as_deref() == Ok("1"),
         ..VmConfig::default()
     }
 }
@@ -782,14 +761,9 @@ fn enforce_tier_and_coverage(
     if cfg.require_all_tiers
         && (report.unit_count == 0 || report.integration_count == 0 || report.e2e_count == 0)
     {
-        report.diagnostics.push(Diagnostic::error(
-            "E043",
-            file,
-            1,
-            "missing required test tier coverage",
-            "All three tiers (@unit, @integration, @e2e) must be non-empty.",
-            "Add at least one test in each missing tier.",
-        ));
+        report
+            .diagnostics
+            .push(prpl_diag::testing::missing_tier(file, 1));
     }
     #[allow(clippy::cast_possible_truncation)]
     let pct = (covered_lines * 100)
@@ -804,14 +778,9 @@ fn enforce_tier_and_coverage(
     if let Some(min_pct) = cfg.min_coverage_pct
         && pct < min_pct
     {
-        report.diagnostics.push(Diagnostic::error(
-            "E040",
-            file,
-            1,
-            format!("test coverage {pct}% is below minimum {min_pct}%"),
-            "Coverage fell under the configured project gate.",
-            "Add tests covering the unexecuted branches.",
-        ));
+        report
+            .diagnostics
+            .push(prpl_diag::testing::coverage(file, 1, pct, min_pct));
     }
 }
 
@@ -837,8 +806,20 @@ impl SeededRng {
         x.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
 
+    /// Sample an inclusive signed range, including the full 64-bit domain.
+    pub(crate) fn integer_in(&mut self, lo: i64, hi: i64) -> i64 {
+        let width = lo.abs_diff(hi).wrapping_add(1);
+        let sample = self.next_u64();
+        // Width zero represents all 2^64 values. Every offset already fits.
+        let offset = sample.checked_rem(width).unwrap_or(sample);
+        lo.wrapping_add_unsigned(offset)
+    }
+
     /// Generate a deterministic value matching `ty` (`{ ...any(), ... }`).
     pub fn any_for_type(&mut self, ty: &TypeExpr) -> Value {
+        if let Some((lo, hi)) = prpl_syntax::aliases::integer_endpoints(ty) {
+            return Value::Int(self.integer_in(lo, hi));
+        }
         match ty {
             TypeExpr::Named { path, .. } => match path.last().map(String::as_str) {
                 Some("int") => Value::Int((self.next_u64() % 1_000).cast_signed() - 500),
@@ -904,7 +885,8 @@ pub fn check_snapshot(
                 Ok(())
             } else {
                 Err(format!(
-                    "snapshot mismatch for '{name}':\n  expected: {expected:?}\n  actual:   {actual:?}"
+                    prpl_diag::error_text!(snapshot_mismatch),
+                    name, expected, actual
                 ))
             }
         }

@@ -15,9 +15,9 @@ use prpl_syntax::parse;
 use std::fs;
 use std::path::PathBuf;
 
-fn proto_path(rel: &str) -> PathBuf {
+fn fixture_path(rel: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL")
+        .join("../../tests/language")
         .join(rel)
 }
 
@@ -31,8 +31,28 @@ fn assert_failed_cx(outcome: &prpl_backend_smt::ProveOutcome, name: &str, needle
 }
 
 #[test]
+fn signed_integer_proof_preserves_odd_bounds_above_binary64_precision() {
+    let parsed = parse(
+        r#"prove "odd endpoint is reachable" {
+    let x: int(9007199254740993, 9007199254740993) = any()
+    assert(x == 9007199254740993)
+}
+prove "rounded endpoint differs" {
+    let x: int(-9007199254740993, -9007199254740993) = any()
+    assert(x == -9007199254740992)
+}"#,
+        "range.prpl",
+    );
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let results = prove_program(&parsed.program);
+    assert_eq!(results.len(), 2);
+    assert!(results[0].proved, "{:?}", results[0]);
+    assert_failed_cx(&results[1], "rounded endpoint differs", "-9007199254740993");
+}
+
+#[test]
 fn ver_prove_conformance_matches_expected_proved_failed_and_f002_overflow() {
-    let src = fs::read_to_string(proto_path("conformance/cases/ver_prove.prpl")).unwrap();
+    let src = fs::read_to_string(fixture_path("conformance/cases/ver_prove.prpl")).unwrap();
     let parsed = parse(&src, "ver_prove.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
 
@@ -68,7 +88,7 @@ fn ver_prove_int256_and_example_06_proofs_are_proved_by_real_z3() {
         "conformance/cases/ver_prove_int256.prpl",
         "examples/06_proofs.prpl",
     ] {
-        let src = fs::read_to_string(proto_path(rel)).unwrap();
+        let src = fs::read_to_string(fixture_path(rel)).unwrap();
         let parsed = parse(&src, rel);
         assert!(parsed.diags.is_empty(), "{rel}: {:?}", parsed.diags);
         let outcomes = prove_program(&parsed.program);
@@ -134,7 +154,7 @@ prove "unguarded mul overflows" {
     assert(a * 2 == a * 2)
 }
 
-prove "div by zero overflows" {
+prove "divisor can be zero" {
     let a: int(1, 10) = any()
     let b: int(0, 10) = any()
     assert(a / b >= 0)
@@ -150,17 +170,18 @@ prove "neg i64 min overflows" {
     let outcomes = prove_program(&parsed.program);
     assert_eq!(outcomes.len(), 5);
     assert!(outcomes[0].proved, "bounded arith: {:?}", outcomes[0]);
-    for (idx, o) in outcomes[1..].iter().enumerate() {
-        assert!(!o.proved, "case {idx} must fail with F002: {o:?}");
-        assert!(
-            o.counterexample
-                .as_deref()
-                .unwrap_or("")
-                .contains("whole-number overflow (F002)"),
-            "case {idx} expected F002, got {:?}",
-            o.counterexample
+    for i in [1, 2, 4] {
+        assert_failed_cx(
+            &outcomes[i],
+            &outcomes[i].name,
+            "whole-number overflow (F002)",
         );
     }
+    assert_failed_cx(
+        &outcomes[3],
+        "divisor can be zero",
+        "division by zero (F004)",
+    );
 }
 
 #[test]
@@ -434,4 +455,167 @@ prove "non-zero range sequential calls concrete bits and math" {
     assert!(outcomes[1].proved, "float merges: {:?}", outcomes[1]);
     assert!(outcomes[2].proved, "unsigned MixedRec: {:?}", outcomes[2]);
     assert!(outcomes[3].proved, "bits/math/range: {:?}", outcomes[3]);
+}
+
+#[test]
+fn integer_power_checks_the_actual_result_and_each_overflow() {
+    let source = r#"
+prove "product differs" { assert(2 ^ 3 == 6) }
+prove "cube" { assert(2 ^ 3 == 8) }
+prove "empty product" { assert(0 ^ 0 == 1) }
+prove "overflow" { assert(2 ^ 63 > 0) }
+prove "minimum" { assert((-2) ^ 63 == -9223372036854775807 - 1) }
+prove "floating product differs" { assert(2.0 ^ 3.0 == 6.0) }
+prove "symbolic exponent" {
+    let n: int(2, 3) = any()
+    let x = 2 ^ n
+    assert(x == 4 || x == 8)
+}
+prove "odd exponent" {
+    let n: int(9223372036854775807, 9223372036854775807) = any()
+    assert((-1) ^ n == -1)
+}
+prove "negative exponent" { assert(1 ^ (-1) == 1) }
+"#;
+    let parsed = parse(source, "power.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let outcomes = prove_program(&parsed.program);
+    assert_eq!(outcomes.len(), 9);
+    assert_failed_cx(&outcomes[0], "product differs", "assertion failed");
+    assert!(outcomes[1].proved);
+    assert!(outcomes[2].proved);
+    assert_failed_cx(&outcomes[3], "overflow", "F002");
+    assert!(outcomes[4].proved);
+    assert!(!outcomes[5].proved);
+    assert!(outcomes[6].proved);
+    assert!(outcomes[7].proved);
+    assert_failed_cx(&outcomes[8], "negative exponent", "F002");
+}
+
+#[test]
+fn unknown_calls_and_invalid_indices_cannot_produce_a_proof() {
+    let source = r#"
+prove "wrong length" { assert(len([1]) == 0) }
+prove "invalid index" { let xs = [7, 9]
+    assert(xs[5] == 9) }
+prove "negative index" { let xs = [7, 9]
+    assert(xs[-2] == 7) }
+prove "valid index" { let xs = [7, 9]
+    let i: int(0, 1) = any()
+    assert(xs[i] == 7 || xs[i] == 9) }
+prove "valid length" { assert(len([1]) == 1) }
+prove "unmodeled builtin" { assert(abs(2) == 0) }
+"#;
+    let parsed = parse(source, "index.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let outcomes = prove_program(&parsed.program);
+    assert_eq!(outcomes.len(), 6);
+    assert!(!outcomes[0].proved, "{:?}", outcomes[0]);
+    assert!(!outcomes[1].proved, "{:?}", outcomes[1]);
+    assert!(outcomes[2].proved, "{:?}", outcomes[2]);
+    assert!(outcomes[3].proved, "{:?}", outcomes[3]);
+    assert!(outcomes[4].proved, "{:?}", outcomes[4]);
+    assert!(!outcomes[5].proved, "{:?}", outcomes[5]);
+}
+
+#[test]
+fn generic_record_projection_preserves_the_selected_field() {
+    let source = r#"
+type Route<T> = { path: text, payload: T }
+fn payload<T>(route: Route<T>): T { return route.payload }
+prove "integer payload" {
+    let n: int = any()
+    let route: Route<int> = { path: "/code", payload: n }
+    assert(payload(route) == n)
+}
+prove "wrong payload" {
+    let n: int = any()
+    let route: Route<int> = { path: "/code", payload: 42 }
+    assert(payload(route) == n)
+}
+prove "distinct text" {
+    let route: Route<text> = { path: "/code", payload: "route" }
+    assert(payload(route) != route.path)
+}
+prove "wrong text" {
+    let route: Route<text> = { path: "/code", payload: "route" }
+    assert(payload(route) == route.path)
+}
+"#;
+    let parsed = parse(source, "route.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let outcomes = prove_program(&parsed.program);
+    assert_eq!(outcomes.len(), 4);
+    assert!(outcomes[0].proved, "{:?}", outcomes[0]);
+    assert_failed_cx(&outcomes[1], "wrong payload", "assertion failed");
+    assert!(outcomes[2].proved, "{:?}", outcomes[2]);
+    assert_failed_cx(&outcomes[3], "wrong text", "assertion failed");
+}
+
+#[test]
+fn proofs_require_reachable_port_conversions_to_succeed() {
+    let source = r#"
+type Port = int(1, 65535)
+fn port(n: int): Port { return n }
+prove "below range" { assert(port(0) == 0) }
+prove "above range" { assert(port(65536) == 65536) }
+prove "endpoints" { assert(port(65535) == 65535 && port(1) == 1) }
+prove "guarded" {
+    let n: int = any()
+    if n >= 1 && n <= 65535 { assert(port(n) == n) }
+}
+prove "reachable invalid field" {
+    let n: int = any()
+    let listener: { port: Port } = { port: n }
+    assert(listener.port == n)
+}
+prove "short circuit" {
+    let n: int = any()
+    assert(n < 1 || n > 65535 || port(n) == n)
+    assert(!(n >= 1 && n <= 65535 && port(n) != n))
+}
+"#;
+    let parsed = parse(source, "port.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let outcomes = prove_program(&parsed.program);
+    assert_eq!(outcomes.len(), 6);
+    assert_failed_cx(&outcomes[0], "below range", "assertion failed");
+    assert_failed_cx(&outcomes[1], "above range", "assertion failed");
+    assert!(outcomes[2].proved, "{:?}", outcomes[2]);
+    assert!(outcomes[3].proved, "{:?}", outcomes[3]);
+    assert_failed_cx(&outcomes[4], "reachable invalid field", "assertion failed");
+    assert!(outcomes[5].proved, "{:?}", outcomes[5]);
+}
+
+#[test]
+fn proofs_check_the_winning_record_spread_value() {
+    let source = r#"
+type Config = { port: int(1, 65535) }
+type Node = { port: int(1, 65535), next?: Node }
+prove "invalid nested spread" {
+    let root: Node = { ...{ port: 1, next: { port: 0 } } }
+    assert(root.port == 1)
+}
+prove "valid nested spread" {
+    let root: Node = { ...{ port: 1, next: { port: 65535 } } }
+    assert(root.next.port == 65535)
+}
+prove "invalid spread" {
+    let n: int = any()
+    let config: Config = { ...{ port: n } }
+    assert(config.port == n)
+}
+prove "valid override" {
+    let config: Config = { port: 0, ...{ port: 42 } }
+    assert(config.port == 42)
+}
+"#;
+    let parsed = parse(source, "spread.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let outcomes = prove_program(&parsed.program);
+    assert_eq!(outcomes.len(), 4);
+    assert_failed_cx(&outcomes[0], "invalid nested spread", "assertion failed");
+    assert!(outcomes[1].proved, "{:?}", outcomes[1]);
+    assert_failed_cx(&outcomes[2], "invalid spread", "assertion failed");
+    assert!(outcomes[3].proved, "{:?}", outcomes[3]);
 }

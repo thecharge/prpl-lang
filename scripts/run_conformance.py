@@ -1,31 +1,25 @@
 #!/usr/bin/env python3
-"""Run ALL 167 frozen P0 prototype conformance cases against the Rust `prpl` CLI (`--vm`).
-
-Mirrors `prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance/run.py` without touching the
-frozen prototype directory. Reports exact pass/fail counts and categorizes failures.
-"""
+"""Run the maintained language cases with the selected PRPL compiler."""
 
 from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 from collections import Counter
 from pathlib import Path
 
-from conformance_contracts import check_effects, compare_engines, reconcile
+from conformance_contracts import check_effects, compare_engines, check_controls
+from conformance_inputs import Candidate, SUITE, digest, inventory, isolated_suite
+from conformance_reference import verify_reference
 
 ROOT = Path(__file__).resolve().parent.parent
-PROTO_CONF = ROOT / "prototype" / "PRPL-Draft-6-E2E-v7" / "PRPL" / "conformance"
-PRPL_BIN = Path(os.environ.get("PRPL_BIN", ROOT / "target/debug/prpl")).resolve()
-STATIC_CODES = {f"E{n:03d}" for n in range(1, 37)} | {"E043", "E045", "E046", "E047", "E048"}
+PRPL_BIN = Path(os.environ.get("PRPL_BIN", ROOT / "target/debug/prpl")).absolute()
 
 
 def parse_headers(src: str) -> dict:
-    h: dict = {"covers": [], "expect": [], "contains": [], "stderr": []}
+    h: dict = {"covers": [], "expect": [], "contains": [], "stderr": [], "canonical": []}
     for line in src.splitlines():
         m = re.match(r"//\s*([a-z-]+):\s?(.*)$", line.strip())
         if not m:
@@ -37,6 +31,8 @@ def parse_headers(src: str) -> dict:
             h["expect"].append(val)
         elif key == "expect-contains":
             h["contains"].append(val)
+        elif key == "canonical":
+            h["canonical"].append(val)
         elif key == "expect-stderr":
             h["stderr"].append(val)
         else:
@@ -44,20 +40,24 @@ def parse_headers(src: str) -> dict:
     return h
 
 
-def run_case(path: Path, tree: Path, differential: bool) -> dict:
+def run_case(path, tree, differential, candidate, environment, command) -> dict:
     src = path.read_text(encoding="utf-8")
     h = parse_headers(src)
     cmd = h.get("command", "run")
-    env = dict(os.environ, PRPL_REGISTRY=str(tree / "registry"))
+    if cmd != command:
+        raise ValueError(f"Expected {command}, got {cmd}")
+    env = environment.copy()
     for name in ("TRACEPARENT", "PRPL_TRACEPARENT", "PRPL_OTEL_MODE", "PRPL_OTEL_OUT",
                  "PRPL_NODE_ID", "PRPL_TRANSPORT"):
         env.pop(name, None)
 
     def invoke(*args):
-        return subprocess.run([PRPL_BIN, *args], capture_output=True, text=True,
+        candidate.check_identity()
+        return subprocess.run([candidate.path, *args], capture_output=True, text=True,
                               timeout=90, cwd=path.parent, env=env)
 
-    reconcile(path, h, invoke)
+    check_controls(tree, h, invoke)
+    h["contains"] = [line.replace("{package}", str(path.parent)) for line in h["contains"]]
     flags = ["--vm"] if cmd in ("run", "test") else []
     if cmd == "fmt":
         flags.append("--check")
@@ -67,15 +67,16 @@ def run_case(path: Path, tree: Path, differential: bool) -> dict:
     args += h.get("args", "").split()
     result = invoke(cmd, *flags, *args)
     problems = check_output(result, h, path, invoke)
-    check_effects(path, src, result, invoke)
+    check_effects(path, src, result, invoke, h)
     comparison = None
     if differential and cmd == "run":
-        comparison = compare_engines(path, result, invoke(cmd, *args))
+        comparison = compare_engines(path, result, invoke(cmd, *args), h)
     return {"file": str(path.relative_to(tree)), "command": cmd, "comparison": comparison,
+            "exit": result.returncode, "covers": h["covers"],
             "pass": not problems, "problems": problems}
 
 
-def check_output(result, h, path, invoke):
+def check_expected_error(result, h, path, invoke):
     out, err, code = result.stdout, result.stderr, result.returncode
     problems = []
     if "expect-error" in h:
@@ -84,15 +85,22 @@ def check_output(result, h, path, invoke):
             problems.append(
                 f"expected error {want} (exit 3), got exit {code}: {(err or out).strip()[:220]}"
             )
-        if want in STATIC_CODES:
-            cargv = [str(PRPL_BIN), "check", str(path)] + (
+        if h.get("command", "run") == "run":
+            cargv = ["check", str(path)] + (
                 ["--level", h["level"]] if h.get("level") else []
             )
-            c = invoke(*cargv[1:])
+            c = invoke(*cargv)
             if c.returncode != 3 or want not in (c.stdout + c.stderr):
                 problems.append(
                     f"prpl check missed {want} (exit {c.returncode}): {(c.stderr or c.stdout).strip()[:180]}"
                 )
+    return problems
+
+
+def check_output(result, h, path, invoke):
+    out, err, code = result.stdout, result.stderr, result.returncode
+    problems = []
+    problems.extend(check_expected_error(result, h, path, invoke))
     if "expect-fault" in h:
         want = h["expect-fault"]
         if code != 2 or want not in (out + err):
@@ -105,9 +113,15 @@ def check_output(result, h, path, invoke):
         )
     if not any(k in h for k in ("expect-error", "expect-fault", "expect-exit")) and code != 0:
         problems.append(f"expected exit 0, got {code}: {(err or out).strip()[:220]}")
+    problems.extend(check_text_output(out, err, h))
+    return problems
+
+
+def check_text_output(out, err, h):
+    problems = []
     if h["expect"]:
         got = out.rstrip("\n").split("\n") if out else []
-        if got[: len(h["expect"])] != h["expect"]:
+        if got != h["expect"]:
             problems.append(f"stdout differs: want={h['expect']!r} got={got!r}")
     for text in h["contains"]:
         if text not in (out + err):
@@ -119,28 +133,18 @@ def check_output(result, h, path, invoke):
     return problems
 
 
-def main() -> int:
-    if "PRPL_BIN" not in os.environ:
-        subprocess.run(["cargo", "build", "--locked", "-q", "-p", "prpl-cli"], cwd=ROOT, check=True)
-    differential = "--differential" in sys.argv
+def run_cases(differential, candidate):
     results = []
-    with tempfile.TemporaryDirectory(prefix="prpl-conformance-") as work:
-        tree = Path(work) / "conformance"
-        shutil.copytree(PROTO_CONF, tree)
-        # Discard the prototype's old trace only in the scratch copy.
-        (tree / "pkgs/settings_profile/spans.jsonl").unlink(missing_ok=True)
-        files = sorted((tree / "cases").glob("*.prpl")) + sorted((tree / "pkgs").rglob("*.prpl"))
-        for path in files:
-            if not path.read_text().startswith("// covers:"):
-                continue
+    with isolated_suite(candidate) as (tree, environment):
+        for name, command in inventory(tree).items():
             try:
-                results.append(run_case(path, tree, differential))
+                results.append(run_case(tree / name, tree, differential, candidate, environment, command))
             except (ValueError, KeyError, OSError, subprocess.TimeoutExpired) as exc:
-                results.append({"file": str(path.relative_to(tree)), "pass": False,
-                                "command": "contract", "problems": [str(exc)]})
-    compared = Counter(r["comparison"] for r in results if r.get("comparison"))
-    if differential:
-        print(f"VM/C11 comparisons: {compared.total()}/127", dict(compared))
+                results.append({"file": name, "pass": False, "command": command, "problems": [str(exc)]})
+    return results
+
+
+def report_outcomes(results):
     passed = [r for r in results if r["pass"]]
     failed = [r for r in results if not r["pass"]]
     by_cmd = Counter(r["command"] for r in failed)
@@ -155,7 +159,28 @@ def main() -> int:
     print(f"\n=== Rust prpl-vm Conformance Score: {len(passed)} / {len(results)} passed ({len(failed)} failed) ===")
     if by_cmd:
         print("Failures by command:", dict(by_cmd))
-    return int(bool(failed) or len(results) != 167 or (differential and compared.total() != 127))
+    return failed
+
+
+def main() -> int:
+    if "PRPL_BIN" not in os.environ:
+        subprocess.run(["cargo", "build", "--locked", "-q", "-p", "prpl-cli"], cwd=ROOT, check=True)
+    differential = "--differential" in sys.argv
+    expected = os.environ.get("PRPL_COMPILER_SHA256") or digest(PRPL_BIN)
+    cases = inventory(SUITE)
+    paired = sum(command == "run" for command in cases.values())
+    results = run_cases(differential, Candidate(PRPL_BIN, expected))
+    compared = Counter(r["comparison"] for r in results if r.get("comparison"))
+    if differential:
+        print(f"VM/C11 comparisons: {compared.total()}/{paired}", dict(compared))
+    failed = report_outcomes(results)
+    if failed or len(results) != len(cases) or (differential and compared.total() != paired):
+        return 1
+    if differential:
+        verify_reference(results, "--write-docs" in sys.argv)
+    elif "--write-docs" in sys.argv:
+        raise ValueError("Writing the conformance guide requires --differential.")
+    return 0
 
 
 if __name__ == "__main__":

@@ -4,12 +4,25 @@
 //! `pkg.toml` strings across compiler, package, spell-checker, and LSP tests.
 
 use prpl_constants::{MANIFEST_FILE, PRPL_AUTHOR, PRPL_LICENSE};
+pub mod conformance;
+pub mod expression_tree;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
+
+/// Render a package with only a name and a version to exercise omitted settings.
+pub fn minimal_manifest(name: &str, version: &str) -> String {
+    let manifest = toml::toml! {
+        [package]
+        name = (name)
+        version = (version)
+    };
+    toml::to_string(&manifest).expect("package names and versions serialize to TOML")
+}
 
 /// Managed temporary workspace with automatic cleanup on drop.
 pub struct TempWorkspace {
@@ -154,6 +167,13 @@ impl ManifestBuilder {
         self
     }
 
+    /// Declare the memory backends this test package supports.
+    #[must_use]
+    pub fn supported_memory(self, backends: &[&str]) -> Self {
+        let memory = toml::toml! { [memory] supported = (backends.to_vec()) };
+        self.raw_section(&toml::to_string(&memory).expect("serialize supported backends"))
+    }
+
     /// Render the canonical `pkg.toml` string.
     pub fn build_toml(&self) -> String {
         let mut out = String::new();
@@ -274,4 +294,72 @@ fn run_git(dir: &Path, args: &[&str]) {
         .status()
         .unwrap_or_else(|e| panic!("failed to spawn git {args:?}: {e}"));
     assert!(status.success(), "git {args:?} failed in {}", dir.display());
+}
+
+/// Check a source file, then compare native and VM exit status and both output streams.
+pub fn check_execution(
+    cli: &std::ffi::OsStr,
+    workspace: &TempWorkspace,
+    source: &str,
+    code: i32,
+    stdout: &str,
+    stderr: &str,
+) {
+    workspace.write_prpl("main.prpl", source);
+    let checked = Command::new(cli)
+        .args(["check", "main.prpl"])
+        .current_dir(workspace.path())
+        .output()
+        .expect("check PRPL");
+    assert!(checked.status.success(), "{source}: {checked:?}");
+    for args in [&["run"][..], &["run", "--vm"]] {
+        let result = Command::new(cli)
+            .args(args)
+            .arg("main.prpl")
+            .current_dir(workspace.path())
+            .env(
+                prpl_constants::CACHE_DIR_ENV,
+                workspace.path().join("cache"),
+            )
+            .output()
+            .expect("run PRPL");
+        assert_eq!(
+            result.status.code(),
+            Some(code),
+            "{args:?} {source}: {result:?}"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&result.stdout),
+            stdout,
+            "{args:?} {source}"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&result.stderr),
+            stderr,
+            "{args:?} {source}"
+        );
+    }
+}
+
+#[test]
+fn minimal_package_preserves_both_required_fields() {
+    let manifest = minimal_manifest("demo", "1.2.3")
+        .parse::<toml::Table>()
+        .unwrap();
+    assert_eq!(manifest["package"]["name"].as_str(), Some("demo"));
+    assert_eq!(manifest["package"]["version"].as_str(), Some("1.2.3"));
+}
+
+#[test]
+#[should_panic(expected = "check PRPL")]
+fn execution_requires_a_real_compiler() {
+    let ws = TempWorkspace::new("missing-compiler");
+    check_execution(
+        ws.path().join("missing").as_os_str(),
+        &ws,
+        "print(1)",
+        0,
+        "1\n",
+        "",
+    );
 }

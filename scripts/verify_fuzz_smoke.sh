@@ -1,21 +1,32 @@
 #!/usr/bin/env bash
-# Task 5.9 verification gate:
-# 1. Verifies `fuzz/` (`cargo-fuzz` targets `fuzz_parser_checker` & `fuzz_prpl_smith`) build cleanly.
-# 2. Runs grammar-aware parser/checker/PIR/formatter fuzzing + `prpl-smith` differential testing
-#    (`Python P0 VM == Rust prpl-vm`) for `PRPL_FUZZ_SECONDS` (default: 5s in deep gate, 1800s for 30-min soak).
+# Execute both coverage-guided fuzzers and the candidate differential suites.
 set -euo pipefail
-
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
-
-TMP_FUZZ="$(mktemp -d /tmp/prpl_fuzz_gate_XXXXXX)"
-trap 'rm -rf "$TMP_FUZZ" "$ROOT/fuzz/Cargo.lock"' EXIT
-
-echo "== Task 5.9 [1/2]: Verify cargo-fuzz targets compile cleanly =="
-cargo check --quiet --manifest-path "$ROOT/fuzz/Cargo.toml" --target-dir "$TMP_FUZZ"
-
-FUZZ_SECS="${PRPL_FUZZ_SECONDS:-5}"
-echo "== Task 5.9 [2/2]: Run prpl-smith differential & grammar-aware fuzz smoke (${FUZZ_SECS}s) =="
-PRPL_FUZZ_SECONDS="$FUZZ_SECS" cargo test --quiet -p prpl-vm --test prpl_smith_differential -- --nocapture
-
-echo "Task 5.9 fuzz & prpl-smith differential gate passed."
+cd "$(dirname "$0")/.."
+root=$PWD
+host="$(rustc -vV | sed -n 's/^host: //p')"
+mkdir -p target/delivery
+work="$(mktemp -d "$root/target/delivery/fuzz.XXXXXXXX")"
+trap 'rm -rf "$work/corpus"' EXIT
+build="$root/target/compiler-fuzz"
+coverage="-Cpasses=sancov-module -Cllvm-args=-sanitizer-coverage-level=3"
+coverage+=" -Cllvm-args=-sanitizer-coverage-inline-8bit-counters"
+coverage+=" -Cllvm-args=-sanitizer-coverage-pc-table -Cllvm-args=-sanitizer-coverage-trace-compares"
+RUSTFLAGS="$coverage" cargo build --locked --manifest-path fuzz/Cargo.toml \
+    --target "$host" --target-dir "$build" -j 4
+echo "Fuzz logs and failure inputs: $work"
+for target in fuzz_parser_checker fuzz_prpl_smith; do
+    corpus="$work/corpus/$target"
+    mkdir -p "$corpus"
+    cp tests/language/builtins/*.prpl "$corpus/"
+    log="$work/$target.log"
+    timeout 180s "$build/$host/debug/$target" "$corpus" -seed=151 -runs=1000 \
+        -timeout=5 -max_len=512 -artifact_prefix="$work/$target-" 2>&1 | tee "$log" | tail -6
+    grep -Eq '^#1000[[:space:]]+DONE[[:space:]]+cov: [1-9]' "$log"
+done
+export PRPL_FUZZ_SECONDS="${PRPL_FUZZ_SECONDS:-5}"
+run_case() {
+    cargo nextest run --locked -p prpl-cli --test "$1" --no-tests=fail -E "test(=$2)"
+}
+run_case prpl_smith_differential grammar_aware_parser_checker_fuzz_smoke_never_panics
+run_case prpl_smith_differential prpl_smith_differential_parity_native_vs_rust_vm
+run_case generated_c11 generated_trees_match_the_vm_native_and_instrumented_c

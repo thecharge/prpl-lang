@@ -1,0 +1,517 @@
+//! Package manifest schemas and defaults.
+
+pub use crate::compliance::{ComplianceConfig, ComplianceOverrides};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Complete parsed `pkg.toml` manifest.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Manifest {
+    /// Optional `[package]` metadata (omitted only in virtual workspaces).
+    pub package: Option<PackageMeta>,
+    /// Optional `[release]` branch, channel, tag, and changelog policy.
+    #[serde(default)]
+    pub release: ReleasePolicy,
+    /// Optional `[licenses]` transitive license allowance policy.
+    #[serde(default)]
+    pub licenses: LicensePolicy,
+    /// Optional `[memory]` package memory-approach contract.
+    #[serde(default)]
+    pub memory: MemoryContract,
+    /// Optional `[capabilities]` required OS/runtime capabilities.
+    #[serde(default)]
+    pub capabilities: Capabilities,
+    /// Optional `[compliance]` static gate configuration.
+    #[serde(default)]
+    pub compliance: ComplianceOverrides,
+    /// Direct dependencies declared under `[dependencies]`.
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, DepSpec>,
+    /// Audited direct or transitive version freezes under `[[freeze]]`.
+    #[serde(default)]
+    pub freeze: Vec<FreezeRule>,
+    /// Named private/public registry endpoints under `[registries]`.
+    #[serde(default)]
+    pub registries: BTreeMap<String, String>,
+    /// Optional air-gapped or enterprise URL mirror rewrites under `[mirrors]`.
+    #[serde(default)]
+    pub mirrors: BTreeMap<String, String>,
+    /// Safe environment-variable authentication bindings under `[auth.<name>]`
+    /// (stores env var NAMES only — raw tokens are rejected with `E035`).
+    #[serde(default)]
+    pub auth: BTreeMap<String, AuthEnvConfig>,
+    /// Optional `[build]` default backend and compilation settings.
+    #[serde(default)]
+    pub build: BuildConfig,
+    /// Optional `[spell]` built-in spell checker dictionary and exclusion settings.
+    #[serde(default)]
+    pub spell: crate::spell::SpellConfig,
+    /// Optional `[workspace]` monorepo configuration.
+    pub workspace: Option<WorkspaceConfig>,
+}
+
+/// Safe environment-variable authentication configuration (`[auth.<name>]`).
+///
+/// Only environment variable NAMES (`[A-Z_][A-Z0-9_]*`) are allowed here.
+/// Actual secrets must stay in process environment variables or OS keychains.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthEnvConfig {
+    /// Environment variable holding a Git/registry Bearer or HTTPS token (e.g. `"PRPL_GIT_TOKEN"`).
+    pub token_env: Option<String>,
+    /// Environment variable holding the path to a private SSH key file (e.g. `"PRPL_SSH_KEY"`).
+    pub ssh_key_env: Option<String>,
+    /// Environment variable holding an optional client mTLS certificate path.
+    pub tls_cert_env: Option<String>,
+    /// Environment variable holding an optional client mTLS private key path.
+    pub tls_key_env: Option<String>,
+    /// Environment variable holding an optional custom CA bundle path.
+    pub tls_ca_env: Option<String>,
+}
+
+/// Optional `[build]` manifest section for default backend selection.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildConfig {
+    /// Default backend adapter (`"c11"`, `"llvm"`, `"cranelift"`, `"gpu"`, or `"wasm-lite"`).
+    pub backend: Option<String>,
+}
+
+/// `[package]` metadata section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackageMeta {
+    /// Package name.
+    pub name: String,
+    /// Strict `SemVer` 2.0.0 version string.
+    pub version: String,
+    /// Compatible PRPL compiler/spec version range (e.g. `">=1.0, <2.0"`).
+    pub prpl: Option<String>,
+    /// Progressive language level (`1`, `2`, or `3`).
+    #[serde(default = "default_level")]
+    pub level: u8,
+    /// Explicit package owner (individual, team, or organization).
+    pub owner: Option<String>,
+    /// Plain-English description (<= 20 words per sentence).
+    pub description: Option<String>,
+    /// Exact package-root files to publish instead of the default source list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include: Option<Vec<String>>,
+    /// Exact package-root files to omit from publication.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
+    /// Optional README relative path.
+    pub readme: Option<String>,
+    /// Strict SPDX license expression (e.g. `"MIT"` or `"MIT OR Apache-2.0"`).
+    pub license: Option<String>,
+    /// Optional relative path to license text file inside package tree.
+    pub license_file: Option<String>,
+    /// Optional source repository URL.
+    pub repository: Option<String>,
+    /// Optional project homepage URL.
+    pub homepage: Option<String>,
+    /// Optional discovery keywords.
+    #[serde(default)]
+    pub keywords: Vec<String>,
+    /// Optional discovery categories.
+    #[serde(default)]
+    pub categories: Vec<String>,
+    /// Optional deprecation message surfaced by `prpl check`.
+    pub deprecated: Option<String>,
+    /// Structured authors list (`[[package.authors]]`).
+    #[serde(default)]
+    pub authors: Vec<Author>,
+    /// Structured maintainers list (`[[package.maintainers]]`).
+    #[serde(default)]
+    pub maintainers: Vec<Author>,
+    /// Cryptographic provenance settings (`[package.provenance]`).
+    pub provenance: Option<Provenance>,
+}
+
+/// Language level for scripts and packages without an explicit level.
+pub const fn default_level() -> u8 {
+    1
+}
+
+/// Read the package level even when a local manifest omits publishing metadata.
+pub fn package_level(source: &str) -> Option<u8> {
+    #[derive(Deserialize)]
+    struct Settings {
+        level: u8,
+    }
+    #[derive(Deserialize)]
+    struct Document {
+        package: Settings,
+    }
+    let level = toml::from_str::<Document>(source).ok()?.package.level;
+    valid_level(level).then_some(level)
+}
+
+/// Check the language level used by manifests and command-line overrides.
+pub fn valid_level(level: u8) -> bool {
+    (1..=3).contains(&level)
+}
+
+/// Structured author or maintainer entry.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Author {
+    /// Display name.
+    pub name: String,
+    /// Contact email.
+    pub email: Option<String>,
+    /// Optional website or profile URL.
+    pub url: Option<String>,
+    /// Role: `"owner"`, `"creator"`, `"maintainer"`, or `"contributor"`.
+    pub role: Option<String>,
+}
+
+/// `[package.provenance]` signing and clean-git requirements.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Provenance {
+    /// Signing provider: `"sigstore"`, `"ssh"`, or `"gpg"`.
+    pub signing: Option<String>,
+    /// Require clean git working tree when publishing or auto-versioning.
+    #[serde(default)]
+    pub require_clean_git: bool,
+}
+
+/// `[release]` branch, channel, tag, and auto-version policy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReleasePolicy {
+    /// Default primary branch for stable releases.
+    #[serde(default = "default_main_branch")]
+    pub default_branch: String,
+    /// Allowed stable/LTS release branch patterns (e.g. `["main", "release/*"]`).
+    #[serde(default = "default_release_branches")]
+    pub release_branches: Vec<String>,
+    /// Allowed prerelease branch patterns (e.g. `["next", "dev"]`).
+    #[serde(default)]
+    pub prerelease_branches: Vec<String>,
+    /// Permitted release channels.
+    #[serde(default = "default_channels")]
+    pub channels: Vec<String>,
+    /// Git tag template (`"v{version}"` or `"{name}@v{version}"`).
+    #[serde(default = "default_tag_format")]
+    pub tag_format: String,
+    /// Auto-versioning mode (`"compiler"` or `"manual"`).
+    #[serde(default = "default_auto_version")]
+    pub auto_version: String,
+    /// Path to generated changelog file.
+    #[serde(default = "default_changelog")]
+    pub changelog: String,
+    /// Whether git tags must be cryptographically signed.
+    #[serde(default)]
+    pub sign_tags: bool,
+}
+
+impl Default for ReleasePolicy {
+    fn default() -> Self {
+        Self {
+            default_branch: default_main_branch(),
+            release_branches: default_release_branches(),
+            prerelease_branches: Vec::new(),
+            channels: default_channels(),
+            tag_format: default_tag_format(),
+            auto_version: default_auto_version(),
+            changelog: default_changelog(),
+            sign_tags: false,
+        }
+    }
+}
+
+fn default_main_branch() -> String {
+    "main".to_owned()
+}
+fn default_release_branches() -> Vec<String> {
+    vec!["main".to_owned()]
+}
+fn default_channels() -> Vec<String> {
+    vec![
+        "stable".to_owned(),
+        "rc".to_owned(),
+        "beta".to_owned(),
+        "alpha".to_owned(),
+    ]
+}
+fn default_tag_format() -> String {
+    "v{version}".to_owned()
+}
+fn default_auto_version() -> String {
+    "compiler".to_owned()
+}
+fn default_changelog() -> String {
+    "CHANGELOG.md".to_owned()
+}
+
+/// `[licenses]` transitive dependency license policy.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LicensePolicy {
+    /// Allowed SPDX license identifiers/expressions.
+    #[serde(default)]
+    pub allow: Vec<String>,
+    /// Explicitly prohibited SPDX license identifiers.
+    #[serde(default)]
+    pub deny: Vec<String>,
+    /// Whether packages missing a valid `license` field are permitted (default `false`).
+    #[serde(default)]
+    pub allow_unlicensed: bool,
+    /// Explicit audited exceptions with mandatory reason.
+    #[serde(default)]
+    pub exceptions: Vec<LicenseException>,
+}
+
+/// One audited `[licenses]` exception entry.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LicenseException {
+    /// Package identity (e.g. `"legacy@1"`).
+    pub package: String,
+    /// SPDX license expression granted an exception.
+    pub license: String,
+    /// Mandatory plain-English reason (<= 20 words/sentence).
+    pub reason: String,
+}
+
+/// Package-level `[memory]` contract (`E049`, `W002`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryContract {
+    /// Advisory preferred backend (`"tree"`, `"slab"`, `"auto"`, `"fixed_slab"`).
+    pub preferred: Option<String>,
+    /// Explicit list of supported backends.
+    #[serde(default = "default_supported_backends")]
+    pub supported: Vec<String>,
+    /// Whether the package satisfies `S-MEM-20` zero-storage rules.
+    #[serde(default = "default_true")]
+    pub zero_storage_safe: bool,
+    /// Spill policy: `"allow"`, `"forbid"`, or `"pin_only"`.
+    #[serde(default = "default_spill_allow")]
+    pub spill_policy: String,
+    /// Required pointer width: `"32"`, `"64"`, or `"any"`.
+    #[serde(default = "default_pointer_any")]
+    pub pointer_bits: PointerBits,
+    /// Isolation mode: `"shared_owner_table"` or `"isolated_arena"`.
+    #[serde(default = "default_isolation")]
+    pub isolation: String,
+}
+
+impl Default for MemoryContract {
+    fn default() -> Self {
+        Self {
+            preferred: None,
+            supported: default_supported_backends(),
+            zero_storage_safe: true,
+            spill_policy: default_spill_allow(),
+            pointer_bits: default_pointer_any(),
+            isolation: default_isolation(),
+        }
+    }
+}
+
+/// Pointer width requirement accepting integer `32`/`64` or `"any"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PointerBits {
+    /// Numeric width (`32` or `64`).
+    Bits(u8),
+    /// String form (`"any"`, `"32"`, `"64"`).
+    Mode(String),
+}
+
+impl PointerBits {
+    /// Normalize to `Some(32)`, `Some(64)`, or `None` for `"any"`.
+    pub fn normalized(&self) -> Result<Option<u8>, String> {
+        match self {
+            Self::Bits(32) => Ok(Some(32)),
+            Self::Bits(64) => Ok(Some(64)),
+            Self::Bits(other) => Err(other.to_string()),
+            Self::Mode(s) if s == "any" => Ok(None),
+            Self::Mode(s) if s == "32" => Ok(Some(32)),
+            Self::Mode(s) if s == "64" => Ok(Some(64)),
+            Self::Mode(other) => Err(other.clone()),
+        }
+    }
+}
+
+fn default_supported_backends() -> Vec<String> {
+    vec!["tree".to_owned(), "slab".to_owned(), "auto".to_owned()]
+}
+const fn default_true() -> bool {
+    true
+}
+fn default_spill_allow() -> String {
+    "allow".to_owned()
+}
+fn default_pointer_any() -> PointerBits {
+    PointerBits::Mode("any".to_owned())
+}
+fn default_isolation() -> String {
+    "shared_owner_table".to_owned()
+}
+
+/// `[capabilities]` manifest declaration (`S-PKG-26..29`).
+#[allow(clippy::struct_excessive_bools)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Capabilities {
+    /// Filesystem level: `"none"`, `"read"`, or `"write"`.
+    #[serde(default = "default_fs_none")]
+    pub fs: String,
+    /// Network access permission.
+    #[serde(default)]
+    pub net: bool,
+    /// Subprocess execution permission.
+    #[serde(default)]
+    pub exec: bool,
+    /// Environment variable read permission.
+    #[serde(default)]
+    pub env: bool,
+    /// Foreign C FFI permission.
+    #[serde(default)]
+    pub ffi: bool,
+    /// GPU compute permission.
+    #[serde(default)]
+    pub gpu: bool,
+    /// Distributed `@stage` network permission.
+    #[serde(default)]
+    pub stage: bool,
+}
+
+impl Default for Capabilities {
+    fn default() -> Self {
+        Self {
+            fs: default_fs_none(),
+            net: false,
+            exec: false,
+            env: false,
+            ffi: false,
+            gpu: false,
+            stage: false,
+        }
+    }
+}
+
+fn default_fs_none() -> String {
+    "none".to_owned()
+}
+
+/// One entry in `[dependencies]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DepSpec {
+    /// Short version string (e.g. `csv = "1.4.0"`).
+    Simple(String),
+    /// Detailed dependency table.
+    Detailed(Box<DetailedDep>),
+}
+
+impl DepSpec {
+    /// Normalize into a `DetailedDep` view.
+    pub fn detailed(&self) -> DetailedDep {
+        match self {
+            Self::Simple(v) => DetailedDep {
+                version: Some(v.clone()),
+                ..DetailedDep::default()
+            },
+            Self::Detailed(d) => (**d).clone(),
+        }
+    }
+}
+
+/// Detailed dependency specification supporting registry, path, git, attenuation, and freeze.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DetailedDep {
+    /// Minimum `SemVer` version string.
+    pub version: Option<String>,
+    /// Local filesystem path.
+    pub path: Option<String>,
+    /// Named private/public registry key from `[registries]`.
+    pub registry: Option<String>,
+    /// Git repository URL (HTTPS/SSH/local path).
+    pub git: Option<String>,
+    /// Git branch name.
+    pub branch: Option<String>,
+    /// Git tag name.
+    pub tag: Option<String>,
+    /// Exact git commit SHA.
+    pub rev: Option<String>,
+    /// Git release selector (`"v2.1.0"`, `"latest-stable"`, `"rc"`).
+    pub release: Option<String>,
+    /// Monorepo subdirectory inside git repository.
+    pub subdir: Option<String>,
+    /// Attenuated capability grant for this dependency (`S-PKG-28`).
+    pub capabilities: Option<Capabilities>,
+    /// Whether this dependency is frozen to its exact `version` (`E053`).
+    #[serde(default)]
+    pub freeze: bool,
+    /// Mandatory plain-English reason when `freeze = true`.
+    pub reason: Option<String>,
+    /// Optional issue tracker reference for the freeze.
+    pub issue: Option<String>,
+}
+
+/// Audited version freeze rule (`[[freeze]]` or `[workspace.freeze]`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FreezeRule {
+    /// Package identity (e.g. `"tls@1"` or `"tls"`).
+    pub package: String,
+    /// Exact frozen `SemVer` version.
+    pub version: String,
+    /// Mandatory plain-English reason (<= 20 words/sentence).
+    pub reason: String,
+    /// Optional issue tracker link/number.
+    pub issue: Option<String>,
+}
+
+/// `[workspace]` monorepo configuration (`S-PKG-22..25`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceConfig {
+    /// Relative paths of workspace member packages.
+    #[serde(default)]
+    pub members: Vec<String>,
+    /// Non-loosening workspace compliance floor.
+    pub compliance: Option<ComplianceOverrides>,
+    /// Non-loosening workspace license policy.
+    pub licenses: Option<LicensePolicy>,
+    /// Workspace-wide audited version freezes.
+    #[serde(default)]
+    pub freeze: Vec<FreezeRule>,
+}
+/// Render the starter manifest, quoting the supplied directory name as TOML data.
+pub fn starter_manifest(package_name: &str) -> String {
+    let license = prpl_constants::PRPL_LICENSE;
+    let level = i64::from(default_level());
+    toml::toml! {
+        [package]
+        name = package_name
+        version = "0.1.0"
+        level = level
+        license = license
+        owner = "team@example.com"
+        description = "Starter PRPL application."
+    }
+    .to_string()
+}
+
+/// Update the parsed package version while preserving comments and unrelated tables.
+pub fn update_package_version(mut source: String, current: &str, next: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    struct VersionField {
+        version: toml::Spanned<String>,
+    }
+
+    #[derive(Deserialize)]
+    struct PackageField {
+        package: VersionField,
+    }
+
+    let version = toml::from_str::<PackageField>(&source)
+        .ok()?
+        .package
+        .version;
+    if version.get_ref() == next {
+        return Some(source);
+    }
+    if version.get_ref() != current {
+        return None;
+    }
+    source.replace_range(
+        version.span(),
+        &toml::Value::String(next.to_owned()).to_string(),
+    );
+    Some(source)
+}

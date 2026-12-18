@@ -1,0 +1,184 @@
+//! Exercise the same JSON entry points used by the browser.
+use super::*;
+
+const FILE: &str = "session.prpl";
+
+fn response(raw: &str) -> Value {
+    serde_json::from_str(raw).unwrap()
+}
+
+fn run(source: &str, files: &str, args: &str, flags: u8) -> Value {
+    response(&prpl_run_vm_with_flags(
+        source, FILE, 3, files, args, "", flags,
+    ))
+}
+
+#[test]
+fn explicit_inputs_are_per_invocation() {
+    let source = r#"fn main(args: text[]) {
+    let line = read_line() or exit "no input"
+    let raw = read("input.txt") or exit "no file"
+    print(args[0], line, env("COLOR"), raw)
+}"#;
+    let args = r#"{"args":["one"],"stdin":["two"],"environment":{"COLOR":"blue"}}"#;
+    for flags in 0..4 {
+        let reply = run(source, r#"{"input.txt":"three"}"#, args, flags);
+        assert_eq!(reply["stdout"], "one two blue three\n", "{reply}");
+        assert_eq!(reply["exit_code"], 0);
+        assert_eq!(inputs::tree_shaking(flags), flags >= 2);
+    }
+    let empty = run(source, "{}", "[]", 0);
+    assert_eq!(empty["exit_code"], 1);
+    assert!(empty["stderr"].as_str().unwrap().contains("no input"));
+    assert_eq!(inputs::Invocation::parse(r#"["one"]"#).args, ["one"]);
+    assert!(inputs::Invocation::parse("invalid").args.is_empty());
+}
+
+#[test]
+fn empty_filesystem_has_no_host_fallback() {
+    let source = r#"use "std/fs"
+print(is_err(read("Cargo.toml")), fs.exists("Cargo.toml"), fs.is_dir("src"))
+write("out/sample.txt", "hello") or exit "write"
+print(fs.exists("out"), fs.is_file("out/sample.txt"), fs.file_size("out/sample.txt"))
+print(fs.file_size("missing.txt"), len(fs.walk("out", "*.txt")))"#;
+    let result = run(source, "{}", "[]", 0);
+    assert_eq!(
+        result["stdout"], "true false false\ntrue true 5\n-1 1\n",
+        "{result}"
+    );
+    assert_eq!(result["written_files"], json!({"out/sample.txt":"hello"}));
+    let fresh = run(r#"print(is_err(read("out/sample.txt")))"#, "{}", "[]", 0);
+    assert_eq!(fresh["stdout"], "true\n");
+}
+
+#[test]
+fn ast_and_security_reports_recover_after_parse_errors() {
+    for reply in [prpl_ast("let =", FILE, 3), prpl_sec("let =", FILE)] {
+        assert_eq!(response(&reply)["exit_code"], 3);
+    }
+    let ast = response(&prpl_ast("let count = 2\nprint(count)", FILE, 3));
+    assert_eq!(ast["exit_code"], 0);
+    assert!(
+        ast["meta"]["bindings"].to_string().contains("count"),
+        "{ast}"
+    );
+    let scan = response(&prpl_sec("// md5\nprint(\"sha1\")", FILE));
+    assert_eq!(scan["findings"].as_array().unwrap().len(), 1, "{scan}");
+    assert_eq!(scan["findings"][0]["line"], 2, "{scan}");
+    assert_eq!(response(&prpl_sec("print(1)", FILE))["findings"], json!([]));
+}
+
+#[test]
+fn reports_include_test_output_and_coverage() {
+    let suite = r#"test "sample" { print(42) }"#;
+    let report = response(&prpl_test_vm(suite, FILE, "", true, "{}"));
+    assert_eq!(report["passed"], 1, "{report}");
+    let output = report["output"].as_str().unwrap();
+    assert!(output.contains("42\n"), "{output}");
+    assert!(output.contains("coverage:"));
+}
+
+#[test]
+fn browser_proof_distinguishes_invalid_excluded_false_and_accepted() {
+    for source in ["let =", "assume(1)"] {
+        assert_eq!(response(&prpl_prove(source, FILE, "{}"))["exit_code"], 3);
+        let rejected = run(source, "{}", "[]", 0);
+        assert_eq!(rejected["exit_code"], 3, "{rejected}");
+        assert_eq!(rejected["steps"], 0);
+    }
+    let source = r#"prove "excluded" {
+    assume(false)
+    assert(true)
+}
+prove "wrong" { assert(false) }
+prove "right" { assert(true) }"#;
+    let reply = response(&prpl_prove(source, FILE, "{}"));
+    assert_eq!(reply["failed"], 2, "{reply}");
+    assert_eq!(reply["proved"], 1);
+    for status in ["INCONCLUSIVE", "FAILED wrong", "PROVED right"] {
+        assert!(reply["output"].as_str().unwrap().contains(status));
+    }
+    let valid = parse("assert(true)", FILE);
+    assert_eq!(
+        bounded_trials(&valid.program, FILE, &BTreeMap::new()),
+        Ok(32)
+    );
+}
+
+#[test]
+fn proof_inputs_are_isolated_and_the_clock_uses_nanoseconds() {
+    let files = BTreeMap::from([("data.txt".into(), "data".into())]);
+    let first = inputs::proof_session(FILE, &files, 1);
+    let second = inputs::proof_session(FILE, &files, 2);
+    assert!(first.sandbox_fs && first.virtual_only && first.proof_trial);
+    assert_eq!(first.source_file, Some(FILE.into()));
+    assert_eq!(first.stdin_lines, Some(vec![]));
+    assert_eq!(first.virtual_files, files);
+    assert_ne!(first.seed, second.seed);
+    assert_eq!(inputs::nanos(1234.5), 1_234_500_000);
+    let clock = first.clock_ns.unwrap();
+    let start = clock();
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    assert!(clock() - start >= 1_000_000);
+}
+
+#[test]
+fn scheduling_traces_are_independent_of_tree_shaking() {
+    let source = "for i in 0..3 cap 2 { print(i) }";
+    for flags in 0..4 {
+        let reply = run(source, "{}", "[]", flags);
+        assert_eq!(reply["exit_code"], 0, "{reply}");
+        assert_eq!(
+            reply["stderr"].as_str().unwrap().contains("on worker"),
+            matches!(flags, 1 | 3),
+            "{reply}"
+        );
+        assert!(
+            reply["otel_spans"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|span| span["name"] == "program")
+        );
+    }
+    let report = response(&prpl_profile("print(7)", FILE, "{}"));
+    assert!(
+        report["output"]
+            .as_str()
+            .unwrap()
+            .starts_with("7\nprofile:")
+    );
+    let scan = response(&prpl_sec("let r = read(\"x\")\ndb.query(r)\n", FILE));
+    assert_eq!(scan["findings"][0]["code"], "E016", "{scan}");
+}
+
+#[test]
+fn project_inspection_honors_the_entry_directory_and_manifest() {
+    let files = json!({
+        "nested/pkg.toml": "",
+        "nested/model.prpl": "type Record = { name: text }\nfn used(): int { return 1 }\nfn dead(): int { return 2 }",
+        "nested/main.prpl": "broken !",
+        "nested/model_test.prpl": "broken !",
+        "other/model.prpl": "broken !",
+        "model.prpl": "broken !"
+    });
+    let text = "print(used())";
+    let name = "nested/main.prpl";
+    let ast = response(&prpl_project_ast(text, name, 1, &files.to_string()));
+    assert_eq!(ast["meta"]["types"], json!(["Record"]));
+    let shake = response(&prpl_project_shake(text, name, &files.to_string()));
+    let output = shake["output"].as_str().unwrap();
+    assert!(output.contains("removed main.dead "));
+    assert!(!output.contains("removed main.used "));
+    let mut broken = files;
+    broken["nested/model.prpl"] = json!("type Broken = {");
+    assert_eq!(
+        response(&prpl_project_ast(text, name, 1, &broken.to_string()))["exit_code"],
+        3
+    );
+    broken.as_object_mut().unwrap().remove("nested/pkg.toml");
+    assert_eq!(
+        response(&prpl_project_ast(text, name, 1, &broken.to_string()))["exit_code"],
+        0
+    );
+}

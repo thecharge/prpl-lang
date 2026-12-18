@@ -2,8 +2,9 @@
 //! `[registries]`, and `git` (`branch`/`tag`/`rev`/`release` + monorepo `subdir`)
 //! pinned to exact commit SHA, `tree_sha256`, and `artifact_sha256`.
 
+mod registry;
+
 use crate::manifest::{AuthEnvConfig, DetailedDep};
-use prpl_diag::Diagnostic;
 use semver::Version;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -81,11 +82,10 @@ fn scrub_credentials_with_opts(input: &str, opts: Option<&FetchOptions>) -> Stri
         }
         out.push_str(trailing);
     }
-    let mut keys: Vec<String> = vec![
-        "PRPL_GIT_TOKEN".to_owned(),
-        "PRPL_REGISTRY_TOKEN".to_owned(),
-        "GITHUB_TOKEN".to_owned(),
-    ];
+    let mut keys: Vec<String> = prpl_constants::DEFAULT_SECRET_ENV_KEYS
+        .iter()
+        .map(|key| (*key).to_owned())
+        .collect();
     if let Some(o) = opts {
         for a in o.auth.values() {
             if let Some(k) = &a.token_env {
@@ -158,13 +158,9 @@ pub struct FetchedDep {
 /// skipping `.git` and `target` directories.
 pub fn hash_tree_sha256(dir: &Path) -> crate::PkgResult<String> {
     if !dir.is_dir() {
-        return Err(Box::new(Diagnostic::error(
-            "E033",
+        return Err(Box::new(prpl_diag::dependencies::missing_hash_directory(
             dir.display().to_string(),
             1,
-            "package directory not found for hashing",
-            "The expected dependency directory does not exist.",
-            "Run prpl lock to refresh dependency trees.",
         )));
     }
     let mut files = Vec::new();
@@ -176,13 +172,9 @@ pub fn hash_tree_sha256(dir: &Path) -> crate::PkgResult<String> {
         hasher.update(rel.as_bytes());
         hasher.update([0u8]);
         let bytes = fs::read(dir.join(&rel)).map_err(|_| {
-            Box::new(Diagnostic::error(
-                "E033",
+            Box::new(prpl_diag::dependencies::unreadable_hash_file(
                 rel.clone(),
                 1,
-                "cannot read package file for hashing",
-                "Failed to read a file while verifying tree_sha256.",
-                "Check file permissions in the dependency cache.",
             ))
         })?;
         hasher.update((bytes.len() as u64).to_le_bytes());
@@ -268,13 +260,8 @@ pub fn fetch_dependency_with_options(
         return fetch_registry_dep(name, ver, spec, registries, cache_dir, opts);
     }
 
-    Err(Box::new(Diagnostic::error(
-        "E050",
-        "pkg.toml",
-        1,
-        format!("dependency '{name}' has no source"),
-        "A dependency must set version, path, or git.",
-        "Specify version, path, or git for this dependency.",
+    Err(Box::new(prpl_diag::dependencies::missing_source(
+        "pkg.toml", 1, name,
     )))
 }
 
@@ -290,24 +277,14 @@ fn fetch_registry_dep(
     validate_safe_semver(ver)?;
     let reg_name = spec.registry.as_deref().unwrap_or("default");
     let raw_reg = registries.get(reg_name).ok_or_else(|| {
-        Box::new(Diagnostic::error(
-            "E050",
-            "pkg.toml",
-            1,
-            format!("unknown registry '{reg_name}' for '{name}'"),
-            "This registry name is not configured under [registries].",
-            format!("Add {reg_name} = \"...\" under [registries] in pkg.toml."),
+        Box::new(prpl_diag::dependencies::unknown_registry(
+            "pkg.toml", 1, reg_name, name,
         ))
     })?;
     let reg_root = rewrite_mirror(raw_reg, &opts.mirrors);
     if has_embedded_url_credentials(&reg_root) {
-        return Err(Box::new(Diagnostic::error(
-            "E035",
-            "pkg.toml",
-            1,
-            format!("embedded credentials forbidden in registry '{reg_name}'"),
-            "Registry URLs must never embed credentials.",
-            "Set PRPL_REGISTRY_TOKEN or configure [auth] token_env in pkg.toml.",
+        return Err(Box::new(prpl_diag::dependencies::registry_credentials(
+            "pkg.toml", 1, reg_name,
         )));
     }
     if reg_root.starts_with("https://") || reg_root.starts_with("http://") {
@@ -339,16 +316,13 @@ fn fetch_https_registry_dep(
     let pkg_dir = cache_dir.join(format!("reg_{name}_{ver}_{key}"));
     if !(opts.offline && pkg_dir.is_dir()) {
         if opts.offline {
-            return Err(Box::new(Diagnostic::error(
-                "E033",
-                "pkg.toml",
-                1,
-                format!("offline cache miss for '{name}@{ver}'"),
-                "Offline mode is enabled and this registry package is not cached locally.",
-                "Run prpl lock while online or configure a local mirror under [mirrors].",
+            return Err(Box::new(prpl_diag::dependencies::offline_registry(
+                "pkg.toml", 1, name, ver,
             )));
         }
-        download_https_registry_tarball(name, ver, reg_name, reg_url, &pkg_dir, opts)?;
+        registry::stage(&pkg_dir, |dir| {
+            download_https_registry_tarball(name, ver, reg_name, reg_url, dir, opts)
+        })?;
     }
     let tree_sha256 = hash_tree_sha256(&pkg_dir)?;
     let artifact_sha256 = compute_registry_artifact_hash(&pkg_dir, &tree_sha256);
@@ -370,13 +344,8 @@ fn validate_safe_semver(ver: &str) -> crate::PkgResult<()> {
         || ver.contains('"')
         || Version::parse(ver).is_err()
     {
-        return Err(Box::new(Diagnostic::error(
-            "E050",
-            "pkg.toml",
-            1,
-            format!("invalid registry version '{ver}'"),
-            "Registry versions must be valid SemVer strings without path separators or quotes.",
-            "Use a valid SemVer version such as \"1.2.3\".",
+        return Err(Box::new(prpl_diag::dependencies::invalid_version(
+            "pkg.toml", 1, ver,
         )));
     }
     Ok(())
@@ -384,13 +353,8 @@ fn validate_safe_semver(ver: &str) -> crate::PkgResult<()> {
 
 fn escape_curl_value(raw: &str) -> crate::PkgResult<String> {
     if raw.bytes().any(|b| b == b'\n' || b == b'\r' || b == 0) {
-        return Err(Box::new(Diagnostic::error(
-            "E035",
-            "pkg.toml",
-            1,
-            "control characters forbidden in curl auth/URL configuration",
-            "Newlines and NUL bytes cannot appear in registry URLs or auth tokens.",
-            "Remove control characters from the registry URL and auth environment variables.",
+        return Err(Box::new(prpl_diag::dependencies::unsafe_curl_config(
+            "pkg.toml", 1,
         )));
     }
     Ok(raw.replace('\\', "\\\\").replace('"', "\\\""))
@@ -403,17 +367,11 @@ fn build_curl_config(url: &str, reg_name: &str, opts: &FetchOptions) -> crate::P
     let mut cfg = format!("url = \"{safe_url}\"\n");
     if let Some(tok) = resolve_secret_env(
         auth_cfg.and_then(|a| a.token_env.as_deref()),
-        "PRPL_REGISTRY_TOKEN",
+        prpl_constants::env::REGISTRY_TOKEN,
     ) {
-        let is_local = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
-        if url.starts_with("http://") && !is_local {
-            return Err(Box::new(Diagnostic::error(
-                "E035",
-                "pkg.toml",
-                1,
-                format!("refusing to send Bearer token over plaintext HTTP to '{reg_name}'"),
-                "Private registry authentication requires HTTPS transport.",
-                "Change the registry URL to https:// before sending credentials.",
+        if !url.starts_with("https://") && !registry::loopback_http(url) {
+            return Err(Box::new(prpl_diag::dependencies::insecure_registry(
+                "pkg.toml", 1, reg_name,
             )));
         }
         let safe_tok = escape_curl_value(&tok)?;
@@ -423,17 +381,17 @@ fn build_curl_config(url: &str, reg_name: &str, opts: &FetchOptions) -> crate::P
         (
             "cert",
             auth_cfg.and_then(|a| a.tls_cert_env.as_deref()),
-            "PRPL_TLS_CERT",
+            prpl_constants::env::TLS_CERT,
         ),
         (
             "key",
             auth_cfg.and_then(|a| a.tls_key_env.as_deref()),
-            "PRPL_TLS_KEY",
+            prpl_constants::env::TLS_KEY,
         ),
         (
             "cacert",
             auth_cfg.and_then(|a| a.tls_ca_env.as_deref()),
-            "PRPL_TLS_CA",
+            prpl_constants::env::TLS_CA,
         ),
     ] {
         if let Some(val) = resolve_secret_env(env_opt, fallback) {
@@ -452,19 +410,6 @@ fn download_https_registry_tarball(
     pkg_dir: &Path,
     opts: &FetchOptions,
 ) -> crate::PkgResult<()> {
-    if pkg_dir.exists() {
-        let _ = fs::remove_dir_all(pkg_dir);
-    }
-    fs::create_dir_all(pkg_dir).map_err(|_| {
-        Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            "cannot create registry cache directory",
-            "Failed to prepare local cache directory for registry download.",
-            "Check write permissions on the dependency cache folder.",
-        ))
-    })?;
     let archive_path = pkg_dir.join("artifact.tar.gz");
     let url = format!(
         "{}/{name}/{ver}/artifact.tar.gz",
@@ -476,7 +421,12 @@ fn download_https_registry_tarball(
     } else {
         "=https,http"
     };
-    let mut child = Command::new("curl")
+    let mut curl = Command::new("curl");
+    curl.args(["--disable", "--globoff"]);
+    if registry::loopback_http(&url) {
+        curl.args(["--noproxy", "*"]);
+    }
+    let mut child = curl
         .args([
             "--silent",
             "--show-error",
@@ -494,37 +444,26 @@ fn download_https_registry_tarball(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|_| {
-            Box::new(Diagnostic::error(
-                "E033",
-                "pkg.toml",
-                1,
-                format!("failed to invoke curl for registry '{reg_name}'"),
-                "The curl executable is required to download HTTPS registry packages.",
-                "Install curl or configure a local mirror under [mirrors].",
+            Box::new(prpl_diag::dependencies::curl_invocation(
+                "pkg.toml", 1, reg_name,
             ))
         })?;
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(cfg_stdin.as_bytes());
     }
     let out = child.wait_with_output().map_err(|_| {
-        Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("registry fetch aborted for '{name}@{ver}'"),
-            "The HTTPS registry download did not complete.",
-            "Check network access and registry authentication environment variables.",
+        Box::new(prpl_diag::dependencies::fetch_aborted(
+            "pkg.toml", 1, name, ver,
         ))
     })?;
     if !out.status.success() {
         let stderr = scrub_credentials_with_opts(&String::from_utf8_lossy(&out.stderr), Some(opts));
-        return Err(Box::new(Diagnostic::error(
-            "E033",
+        return Err(Box::new(prpl_diag::dependencies::private_fetch(
             "pkg.toml",
             1,
-            format!("private registry fetch failed for '{name}@{ver}'"),
-            format!("Registry download failed: {}", stderr.trim()),
-            "Verify the registry URL and PRPL_REGISTRY_TOKEN / [auth] env vars.",
+            name,
+            ver,
+            stderr.trim(),
         )));
     }
     extract_registry_tarball(name, ver, &archive_path, pkg_dir)
@@ -541,23 +480,13 @@ fn extract_registry_tarball(
         .args(["-tvzf", archive_path.to_str().unwrap_or("")])
         .output();
     let Ok(list_out) = listing else {
-        return Err(Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("cannot inspect registry archive for '{name}@{ver}'"),
-            "tar failed while validating registry archive entries.",
-            "Verify tar is installed and the archive is valid.",
+        return Err(Box::new(prpl_diag::dependencies::archive_inspection(
+            "pkg.toml", 1, name, ver,
         )));
     };
     if !list_out.status.success() {
-        return Err(Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("corrupt registry archive for '{name}@{ver}'"),
-            "Downloaded artifact.tar.gz could not be listed safely.",
-            "Re-publish the package archive or verify registry integrity.",
+        return Err(Box::new(prpl_diag::dependencies::archive_listing(
+            "pkg.toml", 1, name, ver,
         )));
     }
     for line in String::from_utf8_lossy(&list_out.stdout).lines() {
@@ -572,13 +501,8 @@ fn extract_registry_tarball(
             || entry_path.starts_with('/')
             || entry_path.split('/').any(|seg| seg == "..")
         {
-            return Err(Box::new(Diagnostic::error(
-                "E035",
-                "pkg.toml",
-                1,
-                format!("unsafe archive entry rejected for '{name}@{ver}': {entry_path}"),
-                "Registry tarballs must not contain symlinks, hardlinks, absolute paths, or '..'.",
-                "Inspect the package archive for path traversal before installing.",
+            return Err(Box::new(prpl_diag::dependencies::unsafe_archive_entry(
+                "pkg.toml", 1, name, ver, entry_path,
             )));
         }
     }
@@ -591,13 +515,8 @@ fn extract_registry_tarball(
         ])
         .output();
     if !untar.is_ok_and(|o| o.status.success()) {
-        return Err(Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("corrupt registry archive for '{name}@{ver}'"),
-            "Downloaded artifact.tar.gz could not be extracted safely.",
-            "Re-publish the package archive or verify registry integrity.",
+        return Err(Box::new(prpl_diag::dependencies::archive_extraction(
+            "pkg.toml", 1, name, ver,
         )));
     }
     Ok(())
@@ -635,13 +554,8 @@ fn validate_safe_dep_name(name: &str) -> crate::PkgResult<()> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
     {
-        return Err(Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("invalid dependency name '{name}'"),
-            "Dependency names cannot contain path traversal or option flags.",
-            "Use letters, digits, underscores, dots, or internal hyphens.",
+        return Err(Box::new(prpl_diag::dependencies::invalid_name(
+            "pkg.toml", 1, name,
         )));
     }
     Ok(())
@@ -649,13 +563,8 @@ fn validate_safe_dep_name(name: &str) -> crate::PkgResult<()> {
 
 fn validate_safe_git_arg(val: &str, label: &str) -> crate::PkgResult<()> {
     if val.is_empty() || val.starts_with('-') || val.chars().any(char::is_control) {
-        return Err(Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("unsafe git {label} '{val}'"),
-            "Git URLs and refs cannot start with '-' or contain control characters.",
-            "Provide a valid repository URL, branch, tag, or commit hash.",
+        return Err(Box::new(prpl_diag::dependencies::unsafe_git_argument(
+            "pkg.toml", 1, label, val,
         )));
     }
     Ok(())
@@ -671,26 +580,16 @@ fn resolve_safe_subdir(checkout_dir: &Path, subdir: Option<&str>) -> crate::PkgR
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
     {
-        return Err(Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("unsafe git subdir '{sub}'"),
-            "Subdir paths cannot escape the checked-out repository.",
-            "Use a relative path inside the repository without '..'.",
+        return Err(Box::new(prpl_diag::dependencies::unsafe_git_subdir(
+            "pkg.toml", 1, sub,
         )));
     }
     let joined = checkout_dir.join(sub_p);
     if let (Ok(base), Ok(target)) = (fs::canonicalize(checkout_dir), fs::canonicalize(&joined))
         && !target.starts_with(&base)
     {
-        return Err(Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("git subdir '{sub}' escapes checkout"),
-            "Symlink or path traversal left the dependency checkout.",
-            "Use a clean relative directory inside the repository.",
+        return Err(Box::new(prpl_diag::dependencies::escaping_subdir(
+            "pkg.toml", 1, sub,
         )));
     }
     Ok(joined)
@@ -705,13 +604,8 @@ fn ensure_git_checkout(
 ) -> crate::PkgResult<()> {
     if opts.offline {
         if !checkout_dir.join(".git").exists() {
-            return Err(Box::new(Diagnostic::error(
-                "E033",
-                "pkg.toml",
-                1,
-                format!("offline cache miss for git dependency '{name}'"),
-                "Offline mode is enabled and this repository is not present in the local cache.",
-                "Run prpl lock while online or configure a local mirror under [mirrors].",
+            return Err(Box::new(prpl_diag::dependencies::offline_git(
+                "pkg.toml", 1, name,
             )));
         }
         return Ok(());
@@ -719,16 +613,8 @@ fn ensure_git_checkout(
     if checkout_dir.exists() {
         let _ = fs::remove_dir_all(checkout_dir);
     }
-    fs::create_dir_all(cache_dir).map_err(|_| {
-        Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            "cannot create dependency cache directory",
-            "Failed to create local cache directory for git checkout.",
-            "Check write permissions for the cache directory.",
-        ))
-    })?;
+    fs::create_dir_all(cache_dir)
+        .map_err(|_| Box::new(prpl_diag::dependencies::dependency_cache("pkg.toml", 1)))?;
     run_git(
         cache_dir,
         &[
@@ -757,13 +643,8 @@ fn fetch_git_dep(
     validate_safe_dep_name(name)?;
     validate_safe_git_arg(git_url, "url")?;
     if has_embedded_url_credentials(git_url) {
-        return Err(Box::new(Diagnostic::error(
-            "E035",
-            "pkg.toml",
-            1,
-            format!("embedded credentials forbidden in git dependency '{name}'"),
-            "Git URLs must never embed usernames, passwords, or tokens.",
-            "Remove user:token@ from the git URL and set PRPL_GIT_TOKEN or PRPL_SSH_KEY.",
+        return Err(Box::new(prpl_diag::dependencies::git_credentials(
+            "pkg.toml", 1, name,
         )));
     }
     let effective_url = rewrite_mirror(git_url, &opts.mirrors);
@@ -850,13 +731,8 @@ fn resolve_git_release_tag(
     }
     candidates.sort_by(|a, b| a.0.cmp(&b.0));
     candidates.pop().map(|(_, tag)| tag).ok_or_else(|| {
-        Box::new(Diagnostic::error(
-            "E050",
-            "pkg.toml",
-            1,
-            format!("no git tag matches release '{selector}' for '{name}'"),
-            "The git repository has no matching SemVer release tag.",
-            "Publish a SemVer tag like v1.0.0 or pin tag/rev explicitly.",
+        Box::new(prpl_diag::dependencies::missing_release(
+            "pkg.toml", 1, selector, name,
         ))
     })
 }
@@ -869,34 +745,29 @@ fn run_git(
 ) -> crate::PkgResult<String> {
     let mut cmd = Command::new("git");
     cmd.current_dir(cwd)
-        .env("GIT_TERMINAL_PROMPT", "0")
+        .env(prpl_constants::env::GIT_TERMINAL_PROMPT, "0")
         .args(args);
 
     let auth_cfg = opts.auth.get(dep_name).or_else(|| opts.auth.get("git"));
     let askpass_guard = prepare_git_askpass(auth_cfg);
     if let Some((_, ref script_path, ref token_env_name)) = askpass_guard {
-        cmd.env("GIT_ASKPASS", script_path)
-            .env("PRPL_ACTIVE_GIT_TOKEN_ENV", token_env_name);
+        cmd.env(prpl_constants::env::GIT_ASKPASS, script_path)
+            .env(prpl_constants::env::ACTIVE_GIT_TOKEN_ENV, token_env_name);
     }
     if let Some(ssh_key) = resolve_secret_env(
         auth_cfg.and_then(|a| a.ssh_key_env.as_deref()),
-        "PRPL_SSH_KEY",
+        prpl_constants::env::SSH_KEY,
     ) {
         let safe_key = ssh_key.replace('\'', "'\\''");
         cmd.env(
-            "GIT_SSH_COMMAND",
+            prpl_constants::env::GIT_SSH_COMMAND,
             format!("ssh -i '{safe_key}' -o BatchMode=yes -o IdentitiesOnly=yes"),
         );
     }
 
     let out = cmd.output().map_err(|_| {
-        Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("failed to invoke git for '{dep_name}'"),
-            "The git executable could not be started.",
-            "Install git or use a local path dependency.",
+        Box::new(prpl_diag::dependencies::git_invocation(
+            "pkg.toml", 1, dep_name,
         ))
     })?;
     drop(askpass_guard);
@@ -908,13 +779,8 @@ fn run_git(
             .find(|a| !a.starts_with('-') && !a.contains('='))
             .copied()
             .unwrap_or("command");
-        return Err(Box::new(Diagnostic::error(
-            "E033",
-            "pkg.toml",
-            1,
-            format!("git {subcmd} failed for '{dep_name}'"),
-            format!("git {subcmd} failed: {stderr}"),
-            "Verify the repository URL, ref, and PRPL_GIT_TOKEN / PRPL_SSH_KEY env vars.",
+        return Err(Box::new(prpl_diag::dependencies::git_failure(
+            "pkg.toml", 1, subcmd, dep_name, &stderr,
         )));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
@@ -936,7 +802,7 @@ fn prepare_git_askpass(
 ) -> Option<(tempfile::TempDir, PathBuf, String)> {
     let env_name = auth_cfg
         .and_then(|a| a.token_env.as_deref())
-        .unwrap_or("PRPL_GIT_TOKEN");
+        .unwrap_or(prpl_constants::env::GIT_TOKEN);
     if !is_safe_env_var_name(env_name) {
         return None;
     }
@@ -965,3 +831,14 @@ fn hex_lower(bytes: &[u8]) -> String {
     }
     out
 }
+
+#[test]
+fn curl_settings_reject_line_boundaries_and_nul_before_escaping() {
+    for value in ["a\nb", "a\rb", "a\0b"] {
+        assert!(escape_curl_value(value).is_err());
+    }
+    assert_eq!(escape_curl_value(r#"a"b\c"#).unwrap(), r#"a\"b\\c"#);
+}
+
+#[cfg(test)]
+mod transport_tests;

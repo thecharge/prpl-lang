@@ -1,65 +1,1171 @@
 # Built-Ins & Standard Library Reference
 
-PRPL ships with zero-overhead built-in functions, rich core type methods, and 23 `std/*` modules.
+Use built-in functions directly. Import a module before calling its functions.
 
 ```mermaid
 flowchart LR
-  Core["Core Built-ins & Type Methods"] --> Pure["Pure std/* Modules (Zero Effects)"]
-  Core --> Eff["Effect std/* Modules (Capability Checked)"]
-  Pure --> Meta["std/meta, std/text, std/bits, std/stats, std/json"]
-  Eff --> Sys["std/fs, std/regex, std/mem, std/http, std/db, std/os, std/gpu"]
+  Source["PRPL file"] --> Call["Call a built-in function"]
+  Source --> Import["Import a standard module"]
+  Import --> Method["Call a module function"]
 ```
 
-## Core Built-In Functions
+## Run an example
 
-Call these functions in any PRPL file without an import.
+Save the example as `main.prpl`. Run these commands from its directory.
 
-| Built-In | Purpose |
-| --- | --- |
-| `print(x, ...)` | Writes formatted values to stdout |
-| `len(x)` / `byte_len(s)` | Returns element count or exact UTF-8 byte length |
-| `assert(cond, msg)` | Traps with `F001` when `cond` is false |
-| `div(a, b)` | Checked integer division (traps `F004` on zero) |
-| `int(x)` / `float(x)` / `text(x)` | Converts values to core scalar types |
-| `abs(x)` / `min(a, b)` / `max(a, b)` / `sqrt(x)` | Numeric helpers |
-| `sum(xs)` / `sort(xs)` / `matmul(a, b)` | Deterministic list and matrix operations |
-| `read(path)` / `write(path, s)` | Reads or writes files (`fs_read` / `fs_write`) |
-| `read_lines(path)` / `read_chunks(path, n)` | Streams files in bounded memory |
-| `now_ns()` / `env(name)` | Monotonic clock and safe environment lookup |
-| `any()` / `crc32(init, bytes)` | Property-test generator and IEEE CRC32 |
+```sh
+prpl check --level 3 main.prpl
+prpl run --level 3 main.prpl
+prpl run --vm --level 3 main.prpl
+prpl run --tree-shake --optimize --level 3 main.prpl
+```
 
-## Core Properties & Methods
+For proof blocks, use `prpl prove --level 3 main.prpl` instead of the run commands.
+Use a fresh directory for file examples. The comments describe each input and expected file.
+A `reject` comment shows an invalid call. The checker reports E005 if you run that line alone.
+An `input` comment gives the contents of `input.txt` without a final newline.
+A `stdin` comment gives one line to type. An `environment` comment lists a variable to set.
+A `contents` comment uses JSON escapes for the exact file contents.
 
-- `text`: properties `.len`, `.byte_len`, `.is_empty`; methods `.trim()`, `.upper()`, `.lower()`, `.contains(s)`, `.starts_with(s)`, `.ends_with(s)`, `.split(sep)`, `.replace(a, b)`, `.chars()`, `.lines()`, `.chunks(n)`.
-- `list<T>`: properties `.len`, `.is_empty`, `.first`, `.last`; methods `.push(v)`, `.map(f)`, `.filter(f)`, `.reduce(init, f)`, `.sum()`, `.contains(v)`, `.join(sep)`, `.take(n)`, `.slice(a, b)`, plus `xs[1..=3]` and `xs[-1]`.
-- `int` / `float`: properties `.abs`, `.floor`, `.ceil`, `.round`; methods `.min(b)`, `.max(b)`, `.clamp(lo, hi)`.
-- `record`: properties `.keys`, `.values`; destructuring (`let { a, b: { c } } = obj`) and spread (`{ ...obj, k: v }`).
+## Built-in functions
 
-## All 23 `std/*` Modules
+### `print`
 
-Import modules with `use "std/<name>"`.
+Show a value on its own line.
 
-| Module | Kind | Key Functions |
+Signature `fn(...args: any): void`
+
+```prpl
+// reject: print(1 + true)
+print("hello")
+print(0, false)
+```
+
+The command prints the following result.
+
+```text
+hello
+0 false
+```
+
+### `read`
+
+Load a file. Handle a missing file before using the data.
+
+Signature `fn(path: text): Data or IoError`
+
+```prpl
+// reject: read()
+// input: sample
+let raw = read("input.txt") or exit "read failed"
+print(raw)
+print(is_err(read("missing.txt")))
+```
+
+The command prints the following result.
+
+```text
+sample
+true
+```
+
+### `read_line`
+
+Read one line from standard input or an open file. The result excludes the line ending. Close files after reading.
+
+Signature `fn(file?: File): text or IoError`
+
+```prpl
+// reject: read_line(1)
+// input: archive
+// stdin: sample
+let line = read_line() or exit "read failed"
+print(line)
+print(is_err(read_line()))
+let file = open("input.txt") or exit "cannot open input"
+print(read_line(file) or exit "cannot read input")
+print(is_err(read_line(file)))
+close(file)
+print(is_err(read_line(file)))
+```
+
+The command prints the following result.
+
+```text
+sample
+true
+archive
+true
+true
+```
+
+### `read_lines`
+
+Visit each line in a text file.
+
+Signature `fn(path: text): stream<text> or IoError`
+
+```prpl
+// reject: read_lines()
+// input: sample
+let parts = read_lines("input.txt") or exit "read failed"
+for part in parts {
+    print(part)
+}
+let lines = read_lines("input.txt") or exit "read failed"
+print(len(collect(lines)))
+```
+
+The command prints the following result.
+
+```text
+sample
+1
+```
+
+### `read_chunks`
+
+Read a file in blocks. The minimum block size is 1024 bytes.
+
+Signature `fn(path: text, chunk_bytes: int): stream<text> or IoError`
+
+```prpl
+// reject: read_chunks()
+// input: sample
+let parts = read_chunks("input.txt", 1024) or exit "read failed"
+for part in parts {
+    print(part)
+}
+let single = read_chunks("input.txt", 1) or exit "read failed"
+print(len(collect(single)))
+```
+
+The command prints the following result.
+
+```text
+sample
+1
+```
+
+### `write`
+
+Save text. On Unix, atomic mode replaces the file and syncs its directory before returning. Use empty text and remove to delete a file. Use atomic_lines to copy files with one added newline each.
+
+Signature `fn(path: text, content: text | text[], mode?: text): void or IoError`
+
+```prpl
+// reject: write()
+// output-file: output.txt
+// contents: "sample"
+write("output.txt", "") or exit "write failed"
+write("output.txt", "", "remove") or exit "remove failed"
+write("output.txt", "sample", "atomic") or exit "write failed"
+write("output.txt", ["output.txt"], "atomic_lines") or exit "copy failed"
+assert(text(read("output.txt") or exit "read failed") == "sample\n")
+write("output.txt", "sample", "atomic") or exit "write failed"
+print("saved")
+```
+
+The command prints the following result.
+
+```text
+saved
+```
+
+### `write_csv`
+
+Use record fields as column names. Each record becomes one row.
+
+Signature `fn(rows: T[], path: text): void or IoError`
+
+```prpl
+// reject: write_csv()
+// output-file: output.csv
+// contents: "label,id\n\"red,blue\",7\n"
+write_csv([{ label: "", id: 0 }], "output.csv") or exit "write failed"
+write_csv([{ label: "red,blue", id: 7 }], "output.csv") or exit "write failed"
+print("saved")
+```
+
+The command prints the following result.
+
+```text
+saved
+```
+
+### `open`
+
+Open an existing file for reading. Close the handle when you finish.
+
+Signature `fn(path: text): File or IoError`
+
+```prpl
+// reject: open()
+// input: sample
+let handle = open("input.txt") or exit "cannot access file"
+close(handle)
+print("closed")
+let other = open("input.txt") or exit "open failed"
+close(other)
+```
+
+The command prints the following result.
+
+```text
+closed
+```
+
+### `create`
+
+Create an empty file. This operation replaces the contents of an existing file.
+
+Signature `fn(path: text): File or IoError`
+
+```prpl
+// reject: create()
+// output-file: output.txt
+// contents: ""
+let handle = create("output.txt") or exit "cannot access file"
+close(handle)
+print("closed")
+let other = create("output.txt") or exit "create failed"
+close(other)
+```
+
+The command prints the following result.
+
+```text
+closed
+```
+
+### `close`
+
+Release an open file handle.
+
+Signature `fn(file: File): void`
+
+```prpl
+// reject: close()
+// input: sample
+let handle = open("input.txt") or exit "cannot access file"
+close(handle)
+print("closed")
+let other = open("input.txt") or exit "open failed"
+close(other)
+```
+
+The command prints the following result.
+
+```text
+closed
+```
+
+### `abs`
+
+Find the distance from zero.
+
+Signature `fn(x: int | float): int | float`
+
+```prpl
+// reject: abs()
+print(abs(-2))
+print(abs(0))
+```
+
+The command prints the following result.
+
+```text
+2
+0
+```
+
+### `dot_i8`
+
+Multiply matching signed bytes and add their products. Both lists need the same length.
+
+Signature `fn(a: int[], b: int[]): int`
+
+```prpl
+// reject: dot_i8([true], [1])
+print(dot_i8([-128, 127, 2], [1, -1, 3]))
+print(dot_i8([], []))
+```
+
+The command prints the following result.
+
+```text
+-249
+0
+```
+
+### `norm2_i8`
+
+Add the squares of signed bytes. Each value must be between -128 and 127.
+
+Signature `fn(a: int[]): int`
+
+```prpl
+// reject: norm2_i8([true])
+print(norm2_i8([-128, 127]))
+print(norm2_i8([]))
+```
+
+The command prints the following result.
+
+```text
+32513
+0
+```
+
+### `sqrt`
+
+Find the positive square root of nine.
+
+Signature `fn(x: float): float`
+
+```prpl
+// reject: sqrt()
+print(sqrt(9.0))
+print(sqrt(0.0))
+```
+
+The command prints the following result.
+
+```text
+3.0
+0.0
+```
+
+### `round`
+
+Round to the nearest integer. A tie goes toward positive infinity.
+
+Signature `fn(x: float): int`
+
+```prpl
+// reject: round()
+print(round(-2.5))
+print(round(0.5))
+```
+
+The command prints the following result.
+
+```text
+-2
+1
+```
+
+### `floor`
+
+Find the largest integer no greater than the input.
+
+Signature `fn(x: float): int`
+
+```prpl
+// reject: floor()
+print(floor(-2.1))
+print(floor(0.0))
+```
+
+The command prints the following result.
+
+```text
+-3
+0
+```
+
+### `min`
+
+Pass one list to find its smallest item. An empty list returns null.
+
+Signature `fn(xs: T[]): T?`
+
+```prpl
+// reject: min()
+print(min([7, -2, 4]))
+print(min([0]))
+```
+
+The command prints the following result.
+
+```text
+-2
+0
+```
+
+### `max`
+
+Pass one list to find its largest item. An empty list returns null.
+
+Signature `fn(xs: T[]): T?`
+
+```prpl
+// reject: max()
+print(max([7, -2, 4]))
+print(max([0]))
+```
+
+The command prints the following result.
+
+```text
+7
+0
+```
+
+### `div`
+
+Divide integers and discard the fractional part.
+
+Signature `fn(a: int, b: int): int`
+
+```prpl
+// reject: div()
+print(div(7, 2))
+print(div(0, 1))
+```
+
+The command prints the following result.
+
+```text
+3
+0
+```
+
+### `float`
+
+Convert an integer to a floating-point value.
+
+Signature `fn(x: int | float): float`
+
+```prpl
+// reject: float()
+print(float(3))
+print(float(0))
+```
+
+The command prints the following result.
+
+```text
+3.0
+0.0
+```
+
+### `int`
+
+Convert a floating-point value to an integer by discarding the fractional part.
+
+Signature `fn(x: float | text | bool): int`
+
+```prpl
+// reject: int()
+print(int(3.2))
+print(int(0.0))
+```
+
+The command prints the following result.
+
+```text
+3
+0
+```
+
+### `len`
+
+Count Unicode scalar values in text or items in a list.
+
+Signature `fn(x: text | T[]): int`
+
+```prpl
+// reject: len()
+print(len("é"))
+print(len(""))
+```
+
+The command prints the following result.
+
+```text
+1
+0
+```
+
+### `byte_len`
+
+Count bytes in UTF-8 text. Compare this example with len.
+
+Signature `fn(s: text): int`
+
+```prpl
+// reject: byte_len()
+print(byte_len("é"))
+print(byte_len(""))
+```
+
+The command prints the following result.
+
+```text
+2
+0
+```
+
+### `sum`
+
+Add all the numbers in a list.
+
+Signature `fn(xs: int[] | float[]): int | float`
+
+```prpl
+// reject: sum()
+print(sum([1, 2]))
+print(sum([]))
+```
+
+The command prints the following result.
+
+```text
+3
+0
+```
+
+### `mean`
+
+Find the arithmetic mean of a nonempty list.
+
+Signature `fn(xs: float[]): float`
+
+```prpl
+// reject: mean()
+print(mean([1.0, 2.0]))
+print(mean([0.0]))
+```
+
+The command prints the following result.
+
+```text
+1.5
+0.0
+```
+
+### `map`
+
+Add one to each item and return the new list.
+
+Signature `fn(xs: T[], f: fn(T): U): U[]`
+
+```prpl
+// reject: map()
+print(map([1, 2], x => x + 1))
+print(map([0], x => x + 1))
+```
+
+The command prints the following result.
+
+```text
+[2, 3]
+[1]
+```
+
+### `filter`
+
+Keep only items that satisfy the condition.
+
+Signature `fn(xs: T[], f: fn(T): bool): T[]`
+
+```prpl
+// reject: filter()
+print(filter([1, 2], x => x > 1))
+print(filter([0], x => x > 0))
+```
+
+The command prints the following result.
+
+```text
+[2]
+[]
+```
+
+### `take`
+
+Keep up to the requested number of items from the start.
+
+Signature `fn(xs: T[], n: int): T[]`
+
+```prpl
+// reject: take()
+print(take([1, 2], 1))
+print(take([1], 0))
+```
+
+The command prints the following result.
+
+```text
+[1]
+[]
+```
+
+### `collect`
+
+Turn the values from a generator into a list.
+
+Signature `fn(xs: yield T): T[]`
+
+```prpl
+// reject: collect()
+fn numbers(): yield int {
+    yield 1
+    yield 2
+}
+print(collect(numbers()))
+print(collect([1]))
+```
+
+The command prints the following result.
+
+```text
+[1, 2]
+[1]
+```
+
+### `first`
+
+Read the first item. An empty list returns null.
+
+Signature `fn(xs: T[]): T?`
+
+```prpl
+// reject: first()
+print(first([3, 5]))
+print(first([0]))
+```
+
+The command prints the following result.
+
+```text
+3
+0
+```
+
+### `sort`
+
+Put the numbers in ascending order.
+
+Signature `fn(xs: T[]): T[]`
+
+```prpl
+// reject: sort()
+print(sort([10, 2, -1]))
+print(sort([0]))
+```
+
+The command prints the following result.
+
+```text
+[-1, 2, 10]
+[0]
+```
+
+### `upper`
+
+Convert letters to uppercase. A letter can expand into two letters.
+
+Signature `fn(s: text): text`
+
+```prpl
+// reject: upper()
+print(upper("Straße Abé αя"))
+print(len(upper("")))
+```
+
+The command prints the following result.
+
+```text
+STRASSE ABÉ ΑЯ
+0
+```
+
+### `lower`
+
+Convert letters to lowercase. Greek sigma changes at the end of a word.
+
+Signature `fn(s: text): text`
+
+```prpl
+// reject: lower()
+print(lower("İ ΟΣ ΟΣΑ Б"))
+print(len(lower("")))
+```
+
+The command prints the following result.
+
+```text
+i̇ ος οσα б
+0
+```
+
+### `range`
+
+Include the start and exclude the end.
+
+Signature `fn(start: int, end: int): int[]`
+
+```prpl
+// reject: range()
+print(range(1, 3))
+print(range(2, 2))
+```
+
+The command prints the following result.
+
+```text
+[1, 2]
+[]
+```
+
+### `is_ok`
+
+Check whether a value passes validation.
+
+Signature `fn(r: T or E): bool`
+
+```prpl
+// reject: is_ok()
+print(is_ok(42 as int))
+print(is_ok("bad" as int))
+```
+
+The command prints the following result.
+
+```text
+true
+false
+```
+
+### `is_err`
+
+Check whether a value fails validation.
+
+Signature `fn(r: T or E): bool`
+
+```prpl
+// reject: is_err()
+print(is_err("bad" as int))
+print(is_err(0 as int))
+```
+
+The command prints the following result.
+
+```text
+true
+false
+```
+
+### `text`
+
+Convert a value to text.
+
+Signature `fn(v: T): text`
+
+```prpl
+// reject: text()
+print(text(12))
+print(text(0))
+```
+
+The command prints the following result.
+
+```text
+12
+0
+```
+
+### `assert`
+
+Stop if the condition is false. This example continues because the sum is correct.
+
+Signature `fn(cond: bool, msg?: text): void`
+
+```prpl
+// reject: assert()
+assert(2 + 2 == 4, "wrong sum")
+print("passed")
+assert(true)
+```
+
+The command prints the following result.
+
+```text
+passed
+```
+
+### `any`
+
+Let the solver choose an arbitrary integer for the proof.
+
+Signature `fn(): T`
+
+```prpl
+// reject: prove "invalid" { any(1) }
+// command: prove
+prove "identity" {
+    let x: int = any()
+    assert(x == x)
+    let y: bool = any()
+    assert(y == y)
+}
+```
+
+The command prints the following result.
+
+```text
+PROVED identity: 2 obligation(s)
+1 proved, 0 not proved
+```
+
+### `assume`
+
+Restrict the values the solver considers before checking the assertion.
+
+Signature `fn(cond: bool): void`
+
+```prpl
+// reject: prove "invalid" { assume(1) }
+// command: prove
+prove "positive" {
+    let x: int = any()
+    assume(x > 0)
+    assert(x >= 1)
+    assume(x >= 1)
+    assert(x != 0)
+}
+```
+
+The command prints the following result.
+
+```text
+PROVED positive: 2 obligation(s)
+1 proved, 0 not proved
+```
+
+### `env`
+
+Read a named environment variable. A missing variable returns null.
+
+Signature `fn(key: text): text?`
+
+```prpl
+// reject: env()
+// environment: PRPL_EXAMPLE=sample
+print(env("PRPL_EXAMPLE"))
+print(len(env("PRPL_EXAMPLE")) > 0)
+```
+
+The command prints the following result.
+
+```text
+sample
+true
+```
+
+### `now`
+
+Read the monotonic clock in whole seconds.
+
+Signature `fn(): int`
+
+```prpl
+// reject: now(1)
+let start = now()
+print(start >= 0)
+print(now() >= start)
+```
+
+The command prints the following result.
+
+```text
+true
+true
+```
+
+### `now_ms`
+
+Read the monotonic clock in milliseconds.
+
+Signature `fn(): int`
+
+```prpl
+// reject: now_ms(1)
+let start = now_ms()
+print(start >= 0)
+print(now_ms() >= start)
+```
+
+The command prints the following result.
+
+```text
+true
+true
+```
+
+### `now_ns`
+
+Read the monotonic clock in nanoseconds.
+
+Signature `fn(): int`
+
+```prpl
+// reject: now_ns(1)
+let start = now_ns()
+print(start >= 0)
+print(now_ns() >= start)
+```
+
+The command prints the following result.
+
+```text
+true
+true
+```
+
+### `sleep`
+
+Request a delay in milliseconds. The VM simulates the delay.
+
+Signature `fn(ms: int): void`
+
+```prpl
+// reject: sleep()
+sleep(1)
+print("awake")
+sleep(0)
+```
+
+The command prints the following result.
+
+```text
+awake
+```
+
+### `sizeof`
+
+Measure the storage size of a record in bytes.
+
+Signature `fn(T): int`
+
+```prpl
+// reject: sizeof()
+type Point = { x: u32, y: u32 }
+print(sizeof(Point))
+type Byte = { value: u8 }
+print(sizeof(Byte))
+```
+
+The command prints the following result.
+
+```text
+8
+1
+```
+
+### `offsetof`
+
+Find the byte offset of a field within its record.
+
+Signature `fn(T, field): int`
+
+```prpl
+// reject: offsetof()
+type Point = { x: u32, y: u32 }
+print(offsetof(Point, "y"))
+print(offsetof(Point, "x"))
+```
+
+The command prints the following result.
+
+```text
+4
+0
+```
+
+### `crc32`
+
+Compute a CRC32 checksum over the first nine bytes.
+
+Signature `fn(seed: int, bytes: int[], size: int): int`
+
+```prpl
+// reject: crc32()
+print(crc32(0, [49, 50, 51, 52, 53, 54, 55, 56, 57], 9))
+print(crc32(0, [], 0))
+```
+
+The command prints the following result.
+
+```text
+3421780262
+0
+```
+
+### `fill`
+
+Repeat a value to create a list with the requested length.
+
+Signature `fn(count: int, value: T): T[]`
+
+```prpl
+// reject: fill()
+print(fill(3, 7))
+print(fill(0, 7))
+```
+
+The command prints the following result.
+
+```text
+[7, 7, 7]
+[]
+```
+
+### `alloc_bytes`
+
+Inspect the runtime allocation counter in bytes.
+
+Signature `fn(): int`
+
+```prpl
+// reject: alloc_bytes(1)
+let before = alloc_bytes()
+let items = range(1, 4)
+print(alloc_bytes() > before)
+print(len(items))
+```
+
+The command prints the following result.
+
+```text
+true
+3
+```
+
+### `matmul`
+
+Multiply a row by a column to get a one-cell matrix.
+
+Signature `fn(a: float[M, K], b: float[K, N]): float[M, N]`
+
+```prpl
+// reject: matmul()
+print(matmul([[1.0, 2.0]], [[3.0], [4.0]]))
+print(matmul([[0.0]], [[1.0]]))
+```
+
+The command prints the following result.
+
+```text
+[[11.0]]
+[[0.0]]
+```
+
+
+## Properties and methods
+
+Use a dot after a value to access a property or call a method.
+
+| Type | Properties | Methods |
 | --- | --- | --- |
-| `std/meta` | Pure | `meta.version()`, `meta.author()`, `meta.about()`, `meta.license()` |
-| `std/text` | Pure | `text.trim`, `text.upper`, `text.lower`, `text.replace`, `text.split`, `text.join` |
-| `std/bits` | Pure | `bits.and`, `bits.or`, `bits.xor`, `bits.shl`, `bits.shr`, `bits.wrap_add`, `bits.add_carry` |
-| `std/stats` | Pure | `stats.mean`, `stats.median`, `stats.variance`, `stats.stddev` |
-| `std/json` | Pure | `json.parse`, `json.format` |
-| `std/csv` | Pure | `csv.parse` |
-| `std/html` | Pure | `html.escape` |
-| `std/buf` | Pure | Fixed-capacity byte buffers for zero-GC protocols |
-| `std/map` / `std/set` | Pure | Deterministic insertion-ordered maps and sets |
-| `std/once` | Pure | One-time deterministic initialization |
-| `std/queue` | Stateful | `queue.ring(cap)`, `queue.push`, `queue.pop`, `queue.items`, `queue.len` |
-| `std/board` | Stateful | `board.open()`, `board.put`, `board.get`, `board.get_or_make` |
-| `std/pool` | Effect | Bounded worker pool helpers |
-| `std/fs` | Effect (`fs:read`) | `fs.exists`, `fs.is_dir`, `fs.is_file`, `fs.file_size`, `fs.walk` |
-| `std/regex` | Effect (`fs:read`) | `regex.is_match`, `regex.is_match_i`, `regex.find_all`, `regex.search_file` |
-| `std/mem` | Effect (`mem`) | `mem.limit(14<MB>) { ... }`, `mem.used()`, `mem.peak()`, `mem.rss_bytes()` |
-| `std/http` | Effect (`net`) | `http.get(url)` (taint-tracked, mockable in unit tests) |
-| `std/db` | Effect (`fs:write`) | `db.query_with(sql, params)` (rejects tainted SQL strings) |
-| `std/os` | Effect (`proc`) | `os.run` (safe argument array execution) |
-| `std/gpu` | Effect (`gpu`) | `gpu.run` (multi-kernel `@gpu` dispatch) |
-| `std/testing` | Test | `testing.mock`, `testing.mock_down`, `testing.tempdir`, `testing.snapshot`, `testing.run` |
-| `std/probe` | Effect | `probe.steps()`, `probe.bytes()` |
+| `text` | `len`, `byte_len`, `is_empty` | `chars`, `lines`, `chunks`, `upper`, `lower`, `trim`, `split`, `replace`, `contains`, `starts_with` |
+| `text` | | `ends_with`, `slice`, `repeat`, `reverse` |
+| `list` | `len`, `is_empty`, `first`, `last` | `get`, `slice`, `map`, `filter`, `reduce`, `find`, `some`, `every`, `contains`, `index_of` |
+| `list` | | `take`, `drop`, `chunk`, `reverse`, `sort`, `unique`, `flatten`, `push`, `concat`, `join` |
+| `list` | | `sum`, `min`, `max`, `enumerate`, `zip` |
+| `int` | `abs`, `is_even`, `is_odd`, `sign` | `min`, `max`, `clamp`, `to_float`, `to_text` |
+| `float` | `abs`, `floor`, `ceil`, `round`, `is_finite`, `is_nan` | `sqrt`, `clamp`, `to_int`, `to_text` |
+| `bool` |  | `to_int`, `to_text` |
+| `record` | `keys`, `values`, `len` | `entries`, `has`, `get`, `merge` |
+
+## Standard modules
+
+Use `use "std/text"` to import the text module.
+This table lists registered names. The executable examples above cover built-in functions.
+
+| Module | Capability | Registered members |
+| --- | --- | --- |
+| `std/bits` | None | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry`, `sub_borrow`, `wrap_add`, `wrap_sub`, `wrap_mul` |
+| `std/text` | None | `upper`, `lower`, `trim`, `split`, `byte_at`, `sha256`, `byte_len`, `replace`, `contains`, `starts_with`, `ends_with`, `slice`, `join` |
+| `std/map` | None |  |
+| `std/set` | None |  |
+| `std/buf` | None |  |
+| `std/csv` | None | `parse`, `write` |
+| `std/data` | None | `parse`, `format` |
+| `std/json` | None | `parse`, `decode`, `format` |
+| `std/stats` | None | `mean`, `median`, `variance`, `stddev` |
+| `std/html` | None | `escape` |
+| `std/queue` | None | `ring`, `push`, `pop`, `items`, `len`, `Ring` |
+| `std/meta` | None | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
+| `std/once` | None |  |
+| `std/regex` | fs:read | `is_match`, `is_match_i`, `find_all`, `search_file`, `search_files` |
+| `std/http` | net | `Router`, `route`, `app`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post`, `put`, `delete`, `request`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
+| `std/db` | fs:write | `query`, `query_with`, `exec`, `DbError` |
+| `std/fs` | fs:read | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds`, `sha256`, `safe_path` |
+| `std/os` | exec | `env`, `args` |
+| `std/board` | None | `open`, `get`, `put`, `get_or_make`, `delete`, `keys`, `len`, `Board` |
+| `std/mem` | None | `limit`, `used`, `peak`, `rss_bytes`, `MemoryError` |
+| `std/pool` | None |  |
+| `std/gpu` | gpu | `run` |
+| `std/testing` | None | `snapshot`, `tempdir`, `run`, `mock`, `mock_down` |
+| `std/probe` | None | `steps`, `bytes` |
+| `std/log` | None | `debug`, `info`, `warn`, `error`, `child`, `set_level` |
+
+## Module examples
+
+#### `std/bits`
+
+Shift bits and combine two masks.
+
+```prpl
+use "std/bits"
+print(bits.shl(1, 4))
+print(bits.xor(7, 3))
+```
+
+The program prints the following result.
+
+```text
+16
+4
+```
+
+#### `std/csv`
+
+Parse CSV text and validate each row before reading a field.
+
+```prpl
+use "std/csv"
+type Reading = { id: int }
+let rows = csv.parse("id\n42\n") as Reading[] or exit "invalid row"
+print(rows[0].id)
+```
+
+The program prints the following result.
+
+```text
+42
+```
+
+#### `std/text`
+
+Convert mixed scripts with the same rules as the built-in functions.
+
+```prpl
+use "std/text"
+print(text.upper("Straße αя"))
+print(text.lower("İ ΟΣ ΟΣΑ"))
+print("ß".upper())
+print("ΟΣ".lower())
+```
+
+The program prints the following result.
+
+```text
+STRASSE ΑЯ
+i̇ ος οσα
+SS
+ος
+```

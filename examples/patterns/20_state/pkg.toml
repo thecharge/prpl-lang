@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "State pattern modeling an exhaustive order fulfillment finite state machine."
+categories = ["Behavioral"]

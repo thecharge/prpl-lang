@@ -3,6 +3,29 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/scripts/release_toolchain.sh"
+check_release_compiler_environment
+# The host checkpoint gate injects failures at each native persistence barrier.
+command -v strace >/dev/null
+source "$ROOT/scripts/delivery_evidence.sh"
+delivery_head="$(delivery_revision)"
+python3 -B tests/hooks/test_fuzz_gate.py
+python3 -B tests/hooks/test_pipeline.py
+python3 -B tests/hooks/test_mutation_scheduling.py
+python3 -B tests/hooks/test_mutation_packages.py
+python3 -B tests/hooks/test_mutation_history.py
+python3 -B tests/hooks/test_qualification.py
+python3 -B tests/hooks/test_distribution_reuse.py
+python3 -B tests/hooks/test_stage_cache.py
+tooling/standards/run.sh tooling/standards/test_ownership.py
+tooling/standards/run.sh tooling/standards/test_complexity.py
+tooling/standards/run.sh tooling/standards/check.py
+tooling/standards/run.sh tooling/standards/readers.py
+python3 -B tests/hooks/test_service_settings.py
+tooling/standards/run.sh tooling/standards/complexity.py
+tooling/standards/run.sh tooling/standards/test_native_format.py
+tooling/standards/run.sh tooling/standards/native_format.py
+python3 -B scripts/verify_source_secrets.py
 mkdir -p target/delivery
 work="$(mktemp -d "$ROOT/target/delivery/run.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
@@ -12,66 +35,124 @@ export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
 if [[ $# == 0 ]]; then
     compat_options=(--preview)
     source "$ROOT/scripts/build_release_cli.sh"
-    build_clean_release "$ROOT/target/repro_release_1"
-    cp target/repro_release_1/release/prpl "$work/prpl"
+    build_clean_release "$work/candidate-build"
+    cp "$work/candidate-build/release/prpl" "$work/prpl"
     "$work/prpl" build --level 3 examples/prpl_jq/main.prpl -o "$work/prpl-jq"
     "$work/prpl" build --level 3 benchmarks/grep_rg/prpl_grep.prpl -o "$work/prpl-grep"
     candidate="$work/prpl"
 else
     compat_options=()
-    candidate="$(realpath "$1")"
+    candidate="$1"
 fi
-sha256sum "$candidate"
+check_candidate_identity "$candidate"
+candidate="$(realpath "$candidate")"
 command -v vale >/dev/null
-openspec validate deliver-prpl-beta --strict
+openspec validate --all --strict
+python3 -B tests/hooks/test_candidate_cli.py "$candidate"
+env -u PRPL_WRITE_DOCS PRPL_BIN="$candidate" cargo test --locked -p prpl-cli --test integer_ranges --test module_bindings --test runtime_parity --test runtime_environment --test delivery_e2e --test cli_options
+record_gate checkpoint env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 cargo test --locked -p prpl-cli --test cli_p7_checkpoint_resume
+record_gate catalog env -u PRPL_WRITE_DOCS PRPL_BIN="$candidate" cargo test --locked -p prpl-cli --test builtin_reference
+record_gate fuzz env PRPL_BIN="$candidate" scripts/verify_fuzz_smoke.sh
+check_candidate_identity "$candidate"
+python3 -B scripts/verify_native_units.py "$candidate"
+python3 -B tests/hooks/test_spelling_workspace.py "$candidate"
+python3 -B scripts/verify_spelling.py "$candidate"
+python3 -B scripts/spelling_inventory.py "$candidate"
+"$candidate" spell --check docs
+"$candidate" spell --check examples
+"$candidate" spell --check README.md
+python3 -B tests/hooks/test_published_prose.py
+tooling/standards/run.sh tests/hooks/test_script_prose.py
+python3 -B tests/hooks/test_lesson_generation.py "$candidate"
 "$candidate" doc --readme --check docs/readme_doc_test.prpl
 "$candidate" doc --check docs/books_doc_test.prpl
-python3 scripts/check_docs_standards.py
-python3 scripts/build_pages.py --check-drift
-clang-format --dry-run --Werror crates/prpl-backend-c11/c_src/{http_fixed,typed_data}.c benchmarks/http_ping/*.c
+python3 -B scripts/verify_language_book.py "$candidate"
+python3 -B tests/hooks/test_language_book.py "$candidate"
+python3 -B tests/hooks/test_site_verification.py
+record_gate site python3 -B scripts/verify_site_delivery.py "$ROOT/target/delivery/${work##*/}-site.json"
+python3 -B tests/hooks/test_ide_examples.py "$candidate"
 python3 scripts/check_prose.py docs/dev/*.md docs/guidelines/*.md benchmarks/http_ping/REVIEW.md
 python3 -B tests/hooks/test_delivery.py
+python3 -B tests/hooks/test_proof_results.py
+python3 -B scripts/verify_proof_reference.py
+python3 -B scripts/verify_feature_cases.py "$candidate"
+python3 -B tests/security/test_conformance_inputs.py
+cargo nextest run --locked -p prpl-check --lib --no-tests=fail \
+    -E 'test(=soundness::patterns::tests::nested_patterns_keep_the_unconsumed_fields_and_list_element_type)'
+for test_name in indexed_reading_preserves_its_fields checks_each_destructured_scalar renamed_field_binds_only_its_local_name \
+    field_diagnostics_preserve_distinct_accesses_on_one_line interpolated_names_keep_the_original_unicode_offsets_and_lines; do
+    cargo nextest run --locked -p prpl-check --test typed_csv --no-tests=fail -E "test(=$test_name)"
+done
+bash benchmarks/grep_rg/test_parity.sh "$(dirname "$candidate")/prpl-grep"
 python3 -B scripts/verify_compatibility.py "$candidate" "${compat_options[@]}"
-PRPL_BIN="$candidate" python3 -B scripts/run_conformance.py --differential
-PRPL_BIN="$candidate" scripts/verify_examples.sh
+record_gate differential env PRPL_BIN="$candidate" python3 -B scripts/run_conformance.py --differential
+record_gate examples python3 -B scripts/stage_cache.py run --stage examples --compiler "$candidate" \
+    --inputs examples benchmarks/vector_db benchmarks/gateway benchmarks/redis_lite benchmarks/etl_1brc benchmarks/wasm_edge scripts/verify_examples.sh -- \
+    env PRPL_BIN="$candidate" scripts/verify_examples.sh
 python3 -B scripts/verify_alpha4.py "$candidate"
 bash scripts/verify_http_fixed.sh
-PRPL_BIN="$candidate" python3 -B tests/security/run_stride_suite.py
+python3 -B benchmarks/http_ping/test_handler.py "$candidate"
+python3 -B benchmarks/http_ping/test_async_slowloris.py "$candidate"
+python3 -B benchmarks/http_ping/test_true_async_fiber.py "$candidate"
+python3 -B scripts/stage_cache.py run --stage security-stride --compiler "$candidate" \
+    --inputs tests/security crates/prpl-check crates/prpl-vm crates/prpl-backend-c11 -- \
+    bash -euo pipefail -c '
+        PRPL_BIN="$1" python3 -B tests/security/run_stride_suite.py
+        python3 -B tests/security/test_controls.py
+        PRPL_BIN="$1" python3 -B tests/security/test_ide_hardening.py
+    ' _ "$candidate"
+python3 -B cluster/test_worker_config.py
+python3 -B benchmarks/http_ping/test_cleanup.py
 
 # Rebuild the recorded executables and run every trial again, including the cap.
-review="target/delivery/http-${work##*/}-first.json"
-repeat="target/delivery/http-${work##*/}-repeat.json"
-for receipt in "$review" "$repeat"; do
-    python3 -B benchmarks/http_ping/run.py --prpl "$candidate" --compiler-source "$ROOT"
-    cp target/http-ping/report.json "$receipt"
-done
-python3 -B benchmarks/http_ping/verify_report.py "$review" --compiler-source "$ROOT" --prpl "$candidate" --repeat "$repeat"
+python3 -B scripts/stage_cache.py run --stage http-ping --compiler "$candidate" \
+    --inputs benchmarks/http_ping crates/prpl-backend-c11/c_src -- \
+    bash -euo pipefail -c '
+        review="target/delivery/http-first.json"
+        repeat="target/delivery/http-repeat.json"
+        for receipt in "$review" "$repeat"; do
+            python3 -B benchmarks/http_ping/run.py --prpl "$1" --compiler-source "$2"
+            cp target/http-ping/report.json "$receipt"
+        done
+        python3 -B benchmarks/http_ping/verify_report.py "$review" --compiler-source "$2" --prpl "$1" --repeat "$repeat"
+    ' _ "$candidate" "$ROOT"
 
 # Run after timing. Coverage builds must never supply the release binaries.
-scripts/verify_core_coverage.sh
-(cd web && npm run mutate)
+python3 -B scripts/stage_cache.py run --stage coverage \
+    --inputs crates tooling/standards/coverage.toml scripts/verify_core_coverage.sh scripts/check_core_coverage.py -- \
+    scripts/verify_core_coverage.sh
+tooling/standards/run.sh tests/hooks/test_editor_mutations.py
+python3 -B scripts/stage_cache.py run --stage stryker-web \
+    --inputs web/app.js web/commands.js web/messages.js web/monaco-lsp.js web/telemetry.js web/wasm-bridge.js web/test_web.mjs web/package.json web/stryker.config.json -- \
+    npm --prefix web run mutate
 node --test web/test_web.mjs
 node web/test_http_ping.mjs
-cargo test --locked -p prpl-lsp --test lsp_jsonrpc
+node web/test_vector_db.mjs
+node web/test_gauntlet.mjs
+cargo test --locked -p prpl-lsp --test lsp_jsonrpc --test package_fields
+record_gate editor node web/test_builtin_editor.mjs "$candidate"
+record_gate browser node web/test_builtin_runtime.mjs
+record_gate standalone python3 -B scripts/stage_cache.py run --stage wasm-catalog --compiler "$candidate" \
+    --inputs tests/language/builtins web/test_compiled_catalog.mjs web/builtin_cases.mjs -- \
+    node web/test_compiled_catalog.mjs "$candidate"
 node web/test_account_types.mjs
+(cd "$work" && "$candidate" init starter)
+node web/starter_editor_test.mjs "$candidate" "$work/starter"
+python3 -B tests/hooks/test_journey_results.py
+python3 -B scripts/stage_cache.py run --stage journeys --compiler "$candidate" \
+    --inputs web site docs scripts/verify_journeys.py -- \
+    python3 -B scripts/verify_journeys.py "$candidate"
+node web/test_spelling_editor.mjs
 node web/test_typed_files.mjs
 node web/test_portal.mjs
+node web/test_lessons.mjs
 node web/e2e_playwright.mjs
 
-# Test every changed Rust implementation. Release diffs must still cover the
-# full increment when origin/main already points at the release commit.
-if [[ $# == 0 ]]; then
-    base="$(git merge-base origin/main HEAD)"
+# Standalone pushes keep their own diff gate. Releases authenticate the complete increment.
+if [[ $# == 0 && -z "${PRPL_RELEASE_ID:-}" ]]; then
+    record_gate mutations python3 -B scripts/mutation_plan.py "$candidate" "$ROOT/target/delivery/${work##*/}-rust" push
 else
-    base="$(python3 -B -c 'from scripts.verify_compatibility import BASE_COMMIT; print(BASE_COMMIT)')"
+    record_gate mutations python3 -B scripts/mutation_qualification.py verify
 fi
-git clang-format --diff "$base" HEAD -- crates/prpl-backend-c11/c_src/
-# Include the working tree when running a local preview before the review commit.
-git diff --no-renames --no-ext-diff "$base" -- crates > "$work/changes.diff"
-while IFS= read -r -d '' source; do
-    git diff --no-index --no-ext-diff -- /dev/null "$source" >> "$work/changes.diff" || [[ $? == 1 ]]
-done < <(git ls-files --others --exclude-standard -z -- ':(glob)crates/*/src/**/*.rs')
-if grep -E '^\+\+\+ b/crates/.*/src/.*\.rs$' "$work/changes.diff" >/dev/null; then
-    command -v cargo-mutants >/dev/null
-    bash scripts/verify_rust_mutations.sh "$work" "$ROOT/target/delivery/${work##*/}-rust"
-fi
+check_candidate_identity "$candidate"
+seal_delivery

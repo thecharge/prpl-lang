@@ -86,7 +86,8 @@ pub fn to_apache_record_batch(batch: &ArrowRecordBatch) -> Result<RecordBatch, S
         }
     }
     let schema = Arc::new(Schema::new(fields));
-    RecordBatch::try_new(schema, arrays).map_err(|e| format!("arrow RecordBatch error: {e}"))
+    RecordBatch::try_new(schema, arrays)
+        .map_err(|e| format!(prpl_diag::error_text!(record_batch), e))
 }
 
 /// Write an [`ArrowRecordBatch`] to a real binary Apache Parquet file.
@@ -96,13 +97,16 @@ pub fn write_arrow_batch_to_parquet(
 ) -> Result<usize, String> {
     let rb = to_apache_record_batch(batch)?;
     let rows = rb.num_rows();
-    let file = File::create(path).map_err(|e| format!("create parquet {}: {e}", path.display()))?;
+    let file = File::create(path)
+        .map_err(|e| format!(prpl_diag::error_text!(create_parquet), path.display(), e))?;
     let mut writer = ArrowWriter::try_new(file, rb.schema(), None)
-        .map_err(|e| format!("parquet writer init: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(initialize_parquet_writer), e))?;
     writer
         .write(&rb)
-        .map_err(|e| format!("parquet write: {e}"))?;
-    writer.close().map_err(|e| format!("parquet close: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(write_parquet), e))?;
+    writer
+        .close()
+        .map_err(|e| format!(prpl_diag::error_text!(close_parquet), e))?;
     Ok(rows)
 }
 
@@ -115,13 +119,13 @@ pub fn validate_apache_record_batch(
     let arrow_schema = batch.schema();
     let mut defaulted_fields = Vec::new();
     for field in &schema.fields {
-        let has_default = field.default_text.is_some() || field.default_int.is_some();
+        let has_default = field.has_default();
         match arrow_schema.index_of(&field.name) {
             Ok(idx) => validate_arrow_array_for_field(field, batch.column(idx).as_ref())?,
             Err(_) if has_default => defaulted_fields.push(field.name.clone()),
             Err(_) => {
                 return Err(format!(
-                    "missing required column '{}' for PRPL schema '{}'",
+                    prpl_diag::error_text!(missing_schema_column),
                     field.name, schema.name
                 ));
             }
@@ -138,17 +142,19 @@ pub fn validate_parquet_file_as_record(
     schema: &RecordSchema,
     path: &Path,
 ) -> Result<ArrowValidationReport, String> {
-    let file = File::open(path).map_err(|e| format!("open parquet {}: {e}", path.display()))?;
+    let file = File::open(path)
+        .map_err(|e| format!(prpl_diag::error_text!(open_parquet), path.display(), e))?;
     let builder = ParquetRecordBatchReaderBuilder::try_new(file)
-        .map_err(|e| format!("parquet reader init: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(initialize_parquet_reader), e))?;
     let reader = builder
         .build()
-        .map_err(|e| format!("parquet reader build: {e}"))?;
+        .map_err(|e| format!(prpl_diag::error_text!(build_parquet_reader), e))?;
 
     let mut total_rows = 0usize;
     let mut defaulted_fields = Vec::new();
     for maybe_batch in reader {
-        let batch = maybe_batch.map_err(|e| format!("parquet batch read: {e}"))?;
+        let batch =
+            maybe_batch.map_err(|e| format!(prpl_diag::error_text!(read_parquet_batch), e))?;
         let rep = validate_apache_record_batch(schema, &batch)?;
         total_rows += rep.rows_validated;
         if defaulted_fields.is_empty() {
@@ -161,64 +167,80 @@ pub fn validate_parquet_file_as_record(
     })
 }
 
+fn check_integer_bounds(field: &FieldInfo, row: usize, value: i64) -> Result<(), String> {
+    if let Some(lo) = field.min_bound
+        && value < lo
+    {
+        return Err(format!(
+            prpl_diag::error_text!(minimum_value),
+            row, field.name, value, lo
+        ));
+    }
+    if let Some(hi) = field.max_bound
+        && value > hi
+    {
+        return Err(format!(
+            prpl_diag::error_text!(maximum_value),
+            row, field.name, value, hi
+        ));
+    }
+    Ok(())
+}
+
+fn check_text_length(field: &FieldInfo, row: usize, text: &str) -> Result<(), String> {
+    let n = i64::try_from(text.chars().count()).unwrap_or(i64::MAX);
+    if let Some(lo) = field.min_bound
+        && n < lo
+    {
+        return Err(format!(
+            prpl_diag::error_text!(minimum_length),
+            row, field.name, n, lo
+        ));
+    }
+    if let Some(hi) = field.max_bound
+        && n > hi
+    {
+        return Err(format!(
+            prpl_diag::error_text!(maximum_length),
+            row, field.name, n, hi
+        ));
+    }
+    Ok(())
+}
+
 fn validate_arrow_array_for_field(field: &FieldInfo, array: &dyn Array) -> Result<(), String> {
     match field.ty {
         Ty::Int => {
             let Some(arr) = array.as_any().downcast_ref::<Int64Array>() else {
                 return Err(format!(
-                    "Arrow column '{}' expected Int64, got {:?}",
+                    prpl_diag::error_text!(arrow_int64),
                     field.name,
                     array.data_type()
                 ));
             };
             for (row, &v) in arr.values().iter().enumerate() {
-                if let Some(lo) = field.min_bound
-                    && v < lo
-                {
-                    return Err(format!("row {row} field '{}' = {v} < min {lo}", field.name));
-                }
-                if let Some(hi) = field.max_bound
-                    && v > hi
-                {
-                    return Err(format!("row {row} field '{}' = {v} > max {hi}", field.name));
-                }
+                check_integer_bounds(field, row, v)?;
             }
             Ok(())
         }
         Ty::Text => {
             let Some(arr) = array.as_any().downcast_ref::<StringArray>() else {
                 return Err(format!(
-                    "Arrow column '{}' expected Utf8, got {:?}",
+                    prpl_diag::error_text!(arrow_utf8),
                     field.name,
                     array.data_type()
                 ));
             };
             for row in 0..arr.len() {
                 let s = arr.value(row);
-                let n = i64::try_from(s.chars().count()).unwrap_or(i64::MAX);
-                if let Some(lo) = field.min_bound
-                    && n < lo
-                {
-                    return Err(format!(
-                        "row {row} field '{}' len {n} < min {lo}",
-                        field.name
-                    ));
-                }
-                if let Some(hi) = field.max_bound
-                    && n > hi
-                {
-                    return Err(format!(
-                        "row {row} field '{}' len {n} > max {hi}",
-                        field.name
-                    ));
-                }
+                check_text_length(field, row, s)?;
             }
             Ok(())
         }
         Ty::Float => {
             if array.as_any().downcast_ref::<Float64Array>().is_none() {
                 return Err(format!(
-                    "Arrow column '{}' expected Float64, got {:?}",
+                    prpl_diag::error_text!(arrow_float64),
                     field.name,
                     array.data_type()
                 ));
@@ -228,7 +250,7 @@ fn validate_arrow_array_for_field(field: &FieldInfo, array: &dyn Array) -> Resul
         Ty::Bool => {
             if array.as_any().downcast_ref::<BooleanArray>().is_none() {
                 return Err(format!(
-                    "Arrow column '{}' expected Boolean, got {:?}",
+                    prpl_diag::error_text!(arrow_boolean),
                     field.name,
                     array.data_type()
                 ));
@@ -236,7 +258,7 @@ fn validate_arrow_array_for_field(field: &FieldInfo, array: &dyn Array) -> Resul
             Ok(())
         }
         _ => Err(format!(
-            "unsupported PRPL field type {:?} for Arrow column '{}'",
+            prpl_diag::error_text!(unsupported_arrow_field),
             field.ty, field.name
         )),
     }
@@ -251,21 +273,23 @@ pub fn validate_arrow_batch_as_record(
     for (col_name, col) in &batch.columns {
         if col.len() != row_count {
             return Err(format!(
-                "Arrow batch column '{col_name}' length {} does not match row count {row_count}",
-                col.len()
+                prpl_diag::error_text!(column_length),
+                col_name,
+                col.len(),
+                row_count
             ));
         }
     }
 
     let mut defaulted_fields = Vec::new();
     for field in &schema.fields {
-        let has_default = field.default_text.is_some() || field.default_int.is_some();
+        let has_default = field.has_default();
         match batch.columns.get(&field.name) {
             Some(col) => validate_column_for_field(field, col)?,
             None if has_default => defaulted_fields.push(field.name.clone()),
             None => {
                 return Err(format!(
-                    "missing required column '{}' for PRPL schema '{}'",
+                    prpl_diag::error_text!(missing_schema_column),
                     field.name, schema.name
                 ));
             }
@@ -281,44 +305,19 @@ fn validate_column_for_field(field: &FieldInfo, col: &ArrowColumn) -> Result<(),
     match (&field.ty, col) {
         (Ty::Int, ArrowColumn::Int64(vals)) => {
             for (row, &v) in vals.iter().enumerate() {
-                if let Some(lo) = field.min_bound
-                    && v < lo
-                {
-                    return Err(format!("row {row} field '{}' = {v} < min {lo}", field.name));
-                }
-                if let Some(hi) = field.max_bound
-                    && v > hi
-                {
-                    return Err(format!("row {row} field '{}' = {v} > max {hi}", field.name));
-                }
+                check_integer_bounds(field, row, v)?;
             }
             Ok(())
         }
         (Ty::Text, ArrowColumn::Utf8(vals)) => {
             for (row, s) in vals.iter().enumerate() {
-                let n = i64::try_from(s.chars().count()).unwrap_or(i64::MAX);
-                if let Some(lo) = field.min_bound
-                    && n < lo
-                {
-                    return Err(format!(
-                        "row {row} field '{}' len {n} < min {lo}",
-                        field.name
-                    ));
-                }
-                if let Some(hi) = field.max_bound
-                    && n > hi
-                {
-                    return Err(format!(
-                        "row {row} field '{}' len {n} > max {hi}",
-                        field.name
-                    ));
-                }
+                check_text_length(field, row, s)?;
             }
             Ok(())
         }
         (Ty::Float, ArrowColumn::Float64(_)) | (Ty::Bool, ArrowColumn::Bool(_)) => Ok(()),
         _ => Err(format!(
-            "Arrow column type mismatch for PRPL field '{}' (expected {:?})",
+            prpl_diag::error_text!(arrow_type_mismatch),
             field.name, field.ty
         )),
     }
@@ -335,16 +334,34 @@ pub fn parse_record_schema(schema_src: &str, record_name: &str) -> Result<Record
         .records
         .get(record_name)
         .cloned()
-        .ok_or_else(|| format!("PRPL record schema '{record_name}' not found"))
+        .ok_or_else(|| format!(prpl_diag::error_text!(missing_record_schema), record_name))
+}
+
+#[cfg(any(test, feature = "python"))]
+#[cfg_attr(feature = "python", pyo3::pyfunction)]
+fn check_prpl(source: &str) -> Vec<String> {
+    let parsed = parse(source, "<python>");
+    if !parsed.diags.is_empty() {
+        return parsed.diags.iter().map(ToString::to_string).collect();
+    }
+    let diags = prpl_check::check_program_with_soundness(&parsed.program, "<python>").diags;
+    diags.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn python_checker_reports_parse_and_type_errors() {
+    assert!(!check_prpl("let =").is_empty());
+    assert!(!check_prpl("let n: int = true").is_empty());
+    assert!(check_prpl("let n: int = 1").is_empty());
 }
 
 #[cfg(feature = "python")]
 mod py_bindings {
+    use super::check_prpl;
     use super::{
         ArrowRecordBatch, parse_record_schema, validate_arrow_batch_as_record,
         validate_parquet_file_as_record, write_arrow_batch_to_parquet,
     };
-    use prpl_check::{check_program, check_soundness_passes};
     use prpl_syntax::parse;
     use prpl_vm::{VmConfig, run_program};
     use pyo3::exceptions::PyValueError;
@@ -365,17 +382,6 @@ mod py_bindings {
             )));
         }
         Ok(vm.stdout)
-    }
-
-    #[pyfunction]
-    fn check_prpl(source: &str) -> Vec<String> {
-        let parsed = parse(source, "<python>");
-        if !parsed.diags.is_empty() {
-            return parsed.diags.iter().map(ToString::to_string).collect();
-        }
-        let mut diags = check_program(&parsed.program, "<python>").diags;
-        diags.extend(check_soundness_passes(&parsed.program, "<python>"));
-        diags.iter().map(ToString::to_string).collect()
     }
 
     #[pyfunction]
@@ -419,5 +425,28 @@ mod py_bindings {
         m.add_function(wrap_pyfunction!(validate_parquet_as, m)?)?;
         m.add_function(wrap_pyfunction!(validate_columns_as, m)?)?;
         Ok(())
+    }
+}
+
+#[test]
+fn column_bounds_include_endpoints_and_count_unicode_characters() {
+    let schema =
+        parse_record_schema("type Row = { size: int(1, 2), name: text(1, 2) }", "Row").unwrap();
+    let size = schema.fields.iter().find(|f| f.name == "size").unwrap();
+    let name = schema.fields.iter().find(|f| f.name == "name").unwrap();
+    for (n, s, valid) in [
+        (0, "", false),
+        (1, "🌍", true),
+        (2, "éé", true),
+        (3, "abc", false),
+    ] {
+        assert_eq!(
+            validate_column_for_field(size, &ArrowColumn::Int64(vec![n])).is_ok(),
+            valid
+        );
+        assert_eq!(
+            validate_column_for_field(name, &ArrowColumn::Utf8(vec![s.into()])).is_ok(),
+            valid
+        );
     }
 }

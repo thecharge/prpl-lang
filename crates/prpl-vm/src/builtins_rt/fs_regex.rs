@@ -6,6 +6,16 @@ use indexmap::IndexMap;
 use prpl_stdlib::{Regex, contains_bytes};
 use std::path::{Path, PathBuf};
 
+fn safe_path(args: &[Value]) -> Value {
+    let [Value::Text(base), Value::Text(relative)] = args else {
+        return super::io::io_error(prpl_diag::native::UNSAFE_RELATIVE_PATH);
+    };
+    prpl_stdlib::safe_path(Path::new(base), relative).map_or_else(
+        |_| super::io::io_error(prpl_diag::native::UNSAFE_RELATIVE_PATH),
+        |path| Value::Text(path.to_string_lossy().into_owned()),
+    )
+}
+
 impl Vm<'_> {
     fn resolve_fs_path(&self, raw: &str) -> PathBuf {
         let p = Path::new(raw);
@@ -18,11 +28,16 @@ impl Vm<'_> {
 
     pub(super) fn eval_std_fs(&self, func: &str, args: &[Value]) -> Option<Value> {
         let path_str = show_value(args.first().unwrap_or(&Value::Void));
+        if func == "safe_path" {
+            return Some(safe_path(args));
+        }
+        if self.cfg.uses_virtual_files()
+            && let Some(result) = self.virtual_metadata(func, &path_str)
+        {
+            return Some(result);
+        }
         match func {
             "exists" => {
-                if self.cfg.virtual_files.contains_key(&path_str) {
-                    return Some(Value::Bool(true));
-                }
                 let p = self.resolve_fs_path(&path_str);
                 Some(Value::Bool(p.exists()))
             }
@@ -31,16 +46,10 @@ impl Vm<'_> {
                 Some(Value::Bool(p.is_dir()))
             }
             "is_file" => {
-                if self.cfg.virtual_files.contains_key(&path_str) {
-                    return Some(Value::Bool(true));
-                }
                 let p = self.resolve_fs_path(&path_str);
                 Some(Value::Bool(p.is_file()))
             }
             "file_size" => {
-                if let Some(body) = self.cfg.virtual_files.get(&path_str) {
-                    return Some(Value::Int(i64::try_from(body.len()).unwrap_or(i64::MAX)));
-                }
                 let p = self.resolve_fs_path(&path_str);
                 let sz =
                     std::fs::metadata(p).map_or(-1, |m| i64::try_from(m.len()).unwrap_or(i64::MAX));
@@ -97,6 +106,26 @@ impl Vm<'_> {
         }
     }
 
+    fn virtual_metadata(&self, func: &str, path: &str) -> Option<Value> {
+        let key = path.strip_prefix("./").unwrap_or(path);
+        let file = self.virtual_fs.get(key);
+        let directory = || {
+            let prefix = format!("{}/", key.trim_end_matches('/'));
+            matches!(key, "." | "") || self.virtual_fs.keys().any(|name| name.starts_with(&prefix))
+        };
+        match func {
+            "exists" => Some(Value::Bool(file.is_some() || directory())),
+            "is_dir" => Some(Value::Bool(directory())),
+            "is_file" => Some(Value::Bool(file.is_some())),
+            "file_size" => {
+                Some(Value::Int(file.map_or(-1, |body| {
+                    i64::try_from(body.len()).unwrap_or(i64::MAX)
+                })))
+            }
+            _ => None,
+        }
+    }
+
     fn walk_files(
         &self,
         root: &str,
@@ -104,10 +133,9 @@ impl Vm<'_> {
         include_hidden: bool,
         no_ignore: bool,
     ) -> Vec<Value> {
-        if !self.cfg.virtual_files.is_empty() {
+        if self.cfg.uses_virtual_files() {
             let mut matched: Vec<String> = self
-                .cfg
-                .virtual_files
+                .virtual_fs
                 .keys()
                 .filter(|k| {
                     (root == "." || root.is_empty() || k.starts_with(root))
@@ -401,18 +429,21 @@ fn walk_dir_rec(
             if is_binary_file(&path) {
                 continue;
             }
-            let rel = path.strip_prefix(root).unwrap_or(&path);
-            let joined = if root_label == "." {
-                rel.to_string_lossy().replace('\\', "/")
-            } else {
-                format!(
-                    "{}/{}",
-                    root_label.trim_end_matches('/'),
-                    rel.to_string_lossy().replace('\\', "/")
-                )
-            };
-            out.push(joined);
+            out.push(display_walk_path(root, &path, root_label));
         }
+    }
+}
+
+fn display_walk_path(root: &Path, path: &Path, label: &str) -> String {
+    let relative = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    if label == "." {
+        relative
+    } else {
+        format!("{}/{relative}", label.trim_end_matches('/'))
     }
 }
 
@@ -450,4 +481,15 @@ fn simple_glob_match(pat: &str, text: &str) -> bool {
         pi += 1;
     }
     pi == p.len()
+}
+
+#[test]
+fn displayed_walk_paths_keep_the_requested_root_only() {
+    let root = Path::new("workspace");
+    let file = root.join("src/main.prpl");
+    assert_eq!(display_walk_path(root, &file, "."), "src/main.prpl");
+    assert_eq!(
+        display_walk_path(root, &file, "project/"),
+        "project/src/main.prpl"
+    );
 }

@@ -75,7 +75,6 @@ pub struct TierUpJitEngine {
     /// Number of calls before a function tiers up to Cranelift native compilation.
     pub hot_threshold: usize,
     call_counts: BTreeMap<String, usize>,
-    compiled_fns: BTreeMap<String, PirFn>,
     native_records: BTreeMap<String, TieredFunctionRecord>,
 }
 
@@ -91,7 +90,6 @@ impl TierUpJitEngine {
         Self {
             hot_threshold,
             call_counts: BTreeMap::new(),
-            compiled_fns: BTreeMap::new(),
             native_records: BTreeMap::new(),
         }
     }
@@ -133,22 +131,10 @@ impl TierUpJitEngine {
         pir_verify(module)?;
         let (vm, globals) = run_program_with_globals(program, vm_cfg);
         for (fname, &(count, _)) in &vm.fn_stats {
-            let entry = self.call_counts.entry(fname.clone()).or_insert(0);
-            *entry += count;
-            if *entry >= self.hot_threshold
-                && !self.native_records.contains_key(fname)
-                && let Some(pir_fn) = module.functions.iter().find(|f| f.name == *fname)
-                && is_cranelift_eligible(pir_fn)
-                && let Ok(art) = compile_single_fn_with_cranelift(pir_fn, &module.functions)
-            {
-                self.compiled_fns.insert(fname.clone(), pir_fn.clone());
-                self.native_records.insert(
-                    fname.clone(),
-                    TieredFunctionRecord {
-                        clif_ir: art.clif_ir,
-                        object_bytes: art.object_bytes.len(),
-                    },
-                );
+            if let Some(function) = module.functions.iter().find(|f| f.name == *fname) {
+                self.record_calls(function, count, &module.functions);
+            } else {
+                *self.call_counts.entry(fname.clone()).or_default() += count;
             }
         }
         let native_code_bytes = self.native_records.values().map(|r| r.object_bytes).sum();
@@ -169,17 +155,20 @@ impl TierUpJitEngine {
     /// Execute a verified [`PirModule`] directly with automatic Cranelift hot-function tier-up.
     pub fn run_module(&mut self, module: &PirModule) -> Result<JitRunResult, String> {
         pir_verify(module)?;
-        let fn_table: BTreeMap<String, PirFn> = module
-            .functions
-            .iter()
-            .map(|f| (f.name.clone(), f.clone()))
-            .collect();
-        let peers = module.functions.clone();
-        let mut env = BTreeMap::new();
-        let mut stdout = String::new();
-        self.exec_stmts(&module.main_stmts, &fn_table, &peers, &mut env, &mut stdout)?;
+        let mut runner = PirRunner {
+            engine: self,
+            functions: module
+                .functions
+                .iter()
+                .map(|f| (f.name.as_str(), f))
+                .collect(),
+            peers: &module.functions,
+            stdout: String::new(),
+        };
+        runner.exec_stmts(&module.main_stmts, &mut BTreeMap::new())?;
+        let stdout = runner.stdout;
         let total_calls = self.call_counts.values().sum();
-        let tiered_up_fns = self.compiled_fns.keys().cloned().collect();
+        let tiered_up_fns = self.native_records.keys().cloned().collect();
         let native_code_bytes = self.native_records.values().map(|r| r.object_bytes).sum();
         Ok(JitRunResult {
             stdout,
@@ -190,157 +179,199 @@ impl TierUpJitEngine {
         })
     }
 
-    fn exec_stmts(
-        &mut self,
-        stmts: &[PirStmt],
-        fns: &BTreeMap<String, PirFn>,
-        peers: &[PirFn],
-        env: &mut BTreeMap<String, i64>,
-        stdout: &mut String,
-    ) -> Result<Option<i64>, String> {
-        for s in stmts {
-            match s {
-                PirStmt::Let { name, value, .. } => {
-                    let v = self.eval_expr(value, fns, peers, env, stdout)?;
-                    env.insert(name.clone(), v);
-                }
-                PirStmt::Assign { name, op, value } => {
-                    let rhs = self.eval_expr(value, fns, peers, env, stdout)?;
-                    let cur = *env.get(name).unwrap_or(&0);
-                    env.insert(name.clone(), apply_assign(*op, cur, rhs)?);
-                }
-                PirStmt::If {
-                    cond,
-                    then_body,
-                    else_body,
-                } => {
-                    let c = self.eval_expr(cond, fns, peers, env, stdout)?;
-                    let branch = if c != 0 { then_body } else { else_body };
-                    if let Some(ret) = self.exec_stmts(branch, fns, peers, env, stdout)? {
-                        return Ok(Some(ret));
-                    }
-                }
-                PirStmt::ForRange {
-                    var,
-                    start,
-                    end,
-                    body,
-                } => {
-                    let a = self.eval_expr(start, fns, peers, env, stdout)?;
-                    let b = self.eval_expr(end, fns, peers, env, stdout)?;
-                    for i in a..b {
-                        env.insert(var.clone(), i);
-                        if let Some(ret) = self.exec_stmts(body, fns, peers, env, stdout)? {
-                            return Ok(Some(ret));
-                        }
-                    }
-                }
-                PirStmt::While { cond, body } => {
-                    while self.eval_expr(cond, fns, peers, env, stdout)? != 0 {
-                        if let Some(ret) = self.exec_stmts(body, fns, peers, env, stdout)? {
-                            return Ok(Some(ret));
-                        }
-                    }
-                }
-                PirStmt::Return(opt) => {
-                    let v = match opt {
-                        Some(e) => self.eval_expr(e, fns, peers, env, stdout)?,
-                        None => 0,
-                    };
-                    return Ok(Some(v));
-                }
-                PirStmt::Print(parts) => {
-                    for p in parts {
-                        match p {
-                            PirPrintPart::Lit(s) => stdout.push_str(s),
-                            PirPrintPart::Expr(e, _) => {
-                                let v = self.eval_expr(e, fns, peers, env, stdout)?;
-                                let _ = write!(stdout, "{v}");
-                            }
-                        }
-                    }
-                    stdout.push('\n');
-                }
-                PirStmt::Assert { cond, message, .. } => {
-                    if self.eval_expr(cond, fns, peers, env, stdout)? == 0 {
-                        return Err(format!("F001: {message}"));
-                    }
-                }
-                PirStmt::Expr(e) => {
-                    let _ = self.eval_expr(e, fns, peers, env, stdout)?;
-                }
-                _ => {}
+    fn record_calls(&mut self, function: &PirFn, count: usize, peers: &[PirFn]) {
+        let calls = self.call_counts.entry(function.name.clone()).or_default();
+        *calls += count;
+        if *calls >= self.hot_threshold
+            && !self.native_records.contains_key(&function.name)
+            && is_cranelift_eligible(function)
+            && let Ok(artifact) = compile_single_fn_with_cranelift(function, peers)
+        {
+            self.native_records.insert(
+                function.name.clone(),
+                TieredFunctionRecord {
+                    clif_ir: artifact.clif_ir,
+                    object_bytes: artifact.object_bytes.len(),
+                },
+            );
+        }
+    }
+}
+
+struct PirRunner<'a> {
+    engine: &'a mut TierUpJitEngine,
+    functions: BTreeMap<&'a str, &'a PirFn>,
+    peers: &'a [PirFn],
+    stdout: String,
+}
+
+type Locals = BTreeMap<String, i64>;
+
+impl PirRunner<'_> {
+    fn exec_stmts(&mut self, stmts: &[PirStmt], env: &mut Locals) -> Result<Option<i64>, String> {
+        for stmt in stmts {
+            if let Some(result) = self.exec_stmt(stmt, env)? {
+                return Ok(Some(result));
             }
         }
         Ok(None)
     }
 
-    fn eval_expr(
+    fn exec_stmt(&mut self, stmt: &PirStmt, env: &mut Locals) -> Result<Option<i64>, String> {
+        match stmt {
+            PirStmt::Let { name, value, .. } => {
+                let v = self.eval_expr(value, env)?;
+                env.insert(name.clone(), v);
+            }
+            PirStmt::Assign { name, op, value } => {
+                let rhs = self.eval_expr(value, env)?;
+                let cur = *env.get(name).unwrap_or(&0);
+                env.insert(name.clone(), apply_assign(*op, cur, rhs)?);
+            }
+            PirStmt::If {
+                cond,
+                then_body,
+                else_body,
+            } => {
+                let condition = self.eval_expr(cond, env)?;
+                return self.exec_stmts(if condition != 0 { then_body } else { else_body }, env);
+            }
+            PirStmt::ForRange {
+                var,
+                start,
+                end,
+                body,
+            } => {
+                return self.exec_range(var, start, end, body, env);
+            }
+            PirStmt::While { cond, body } => return self.exec_while(cond, body, env),
+            PirStmt::Return(opt) => {
+                return opt
+                    .as_ref()
+                    .map_or(Ok(0), |e| self.eval_expr(e, env))
+                    .map(Some);
+            }
+            PirStmt::Print(parts) => return self.print_parts(parts, env).map(|()| None),
+            PirStmt::Assert { cond, message, .. } => {
+                return self.check_assertion(cond, message, env).map(|()| None);
+            }
+            PirStmt::Expr(expr) => return self.eval_expr(expr, env).map(|_| None),
+            _ => {}
+        }
+        Ok(None)
+    }
+
+    fn exec_range(
         &mut self,
-        expr: &PirExpr,
-        fns: &BTreeMap<String, PirFn>,
-        peers: &[PirFn],
-        env: &BTreeMap<String, i64>,
-        stdout: &mut String,
-    ) -> Result<i64, String> {
+        var: &str,
+        start: &PirExpr,
+        end: &PirExpr,
+        body: &[PirStmt],
+        env: &mut Locals,
+    ) -> Result<Option<i64>, String> {
+        let range = self.eval_expr(start, env)?..self.eval_expr(end, env)?;
+        for index in range {
+            env.insert(var.to_owned(), index);
+            if let Some(result) = self.exec_stmts(body, env)? {
+                return Ok(Some(result));
+            }
+        }
+        Ok(None)
+    }
+
+    fn exec_while(
+        &mut self,
+        cond: &PirExpr,
+        body: &[PirStmt],
+        env: &mut Locals,
+    ) -> Result<Option<i64>, String> {
+        while self.eval_expr(cond, env)? != 0 {
+            if let Some(result) = self.exec_stmts(body, env)? {
+                return Ok(Some(result));
+            }
+        }
+        Ok(None)
+    }
+
+    fn check_assertion(
+        &mut self,
+        cond: &PirExpr,
+        message: &str,
+        env: &Locals,
+    ) -> Result<(), String> {
+        if self.eval_expr(cond, env)? == 0 {
+            return Err(format!(prpl_diag::error_text!(runtime_message), message));
+        }
+        Ok(())
+    }
+
+    fn print_parts(&mut self, parts: &[PirPrintPart], env: &Locals) -> Result<(), String> {
+        for part in parts {
+            match part {
+                PirPrintPart::Lit(s) => self.stdout.push_str(s),
+                PirPrintPart::Expr(expr, ty) => {
+                    let v = self.eval_expr(expr, env)?;
+                    if matches!(ty, prpl_check::Ty::Bool) {
+                        let _ = write!(self.stdout, "{}", v != 0);
+                    } else {
+                        let _ = write!(self.stdout, "{v}");
+                    }
+                }
+            }
+        }
+        self.stdout.push('\n');
+        Ok(())
+    }
+
+    fn eval_expr(&mut self, expr: &PirExpr, env: &Locals) -> Result<i64, String> {
         match expr {
             PirExpr::Int(n) => Ok(*n),
             PirExpr::Bool(b) => Ok(i64::from(*b)),
             PirExpr::Var(n, _) => Ok(*env.get(n).unwrap_or(&0)),
             PirExpr::Unary { op, expr } => {
-                let v = self.eval_expr(expr, fns, peers, env, stdout)?;
+                let v = self.eval_expr(expr, env)?;
                 match op {
-                    UnaryOp::Neg => v.checked_neg().ok_or_else(|| "F002: overflow".to_owned()),
+                    UnaryOp::Neg => v
+                        .checked_neg()
+                        .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned()),
                     UnaryOp::Not => Ok(i64::from(v == 0)),
                 }
             }
             PirExpr::Binary {
                 op, left, right, ..
             } => {
-                let l = self.eval_expr(left, fns, peers, env, stdout)?;
-                let r = self.eval_expr(right, fns, peers, env, stdout)?;
-                eval_bin(*op, l, r)
+                let l = self.eval_expr(left, env)?;
+                if *op == BinOp::And && l == 0 {
+                    return Ok(0);
+                }
+                if *op == BinOp::Or && l != 0 {
+                    return Ok(1);
+                }
+                eval_bin(*op, l, self.eval_expr(right, env)?)
             }
-            PirExpr::Call { callee, args, .. } => {
-                let mut eval_args = Vec::with_capacity(args.len());
-                for a in args {
-                    eval_args.push(self.eval_expr(a, fns, peers, env, stdout)?);
-                }
-                let count = self.call_counts.entry(callee.clone()).or_insert(0);
-                *count += 1;
-                if *count >= self.hot_threshold
-                    && !self.compiled_fns.contains_key(callee)
-                    && let Some(f) = fns.get(callee)
-                {
-                    if is_cranelift_eligible(f)
-                        && let Ok(art) = compile_single_fn_with_cranelift(f, peers)
-                    {
-                        self.native_records.insert(
-                            callee.clone(),
-                            TieredFunctionRecord {
-                                clif_ir: art.clif_ir,
-                                object_bytes: art.object_bytes.len(),
-                            },
-                        );
-                    }
-                    self.compiled_fns.insert(callee.clone(), f.clone());
-                }
-                let func = self
-                    .compiled_fns
-                    .get(callee)
-                    .or_else(|| fns.get(callee))
-                    .cloned()
-                    .ok_or_else(|| format!("unknown function '{callee}'"))?;
-                let mut local = BTreeMap::new();
-                for ((pname, _), val) in func.params.iter().zip(eval_args) {
-                    local.insert(pname.clone(), val);
-                }
-                Ok(self
-                    .exec_stmts(&func.body, fns, peers, &mut local, stdout)?
-                    .unwrap_or(0))
-            }
+            PirExpr::Call { callee, args, .. } => self.call(callee, args, env),
             _ => Ok(0),
         }
+    }
+
+    fn call(&mut self, callee: &str, args: &[PirExpr], env: &Locals) -> Result<i64, String> {
+        let values = args
+            .iter()
+            .map(|expr| self.eval_expr(expr, env))
+            .collect::<Result<Vec<_>, _>>()?;
+        let function = self
+            .functions
+            .get(callee)
+            .copied()
+            .ok_or_else(|| format!(prpl_diag::error_text!(unknown_function), callee))?;
+        self.engine.record_calls(function, 1, self.peers);
+        let mut local = function
+            .params
+            .iter()
+            .map(|(name, _)| name.clone())
+            .zip(values)
+            .collect();
+        Ok(self.exec_stmts(&function.body, &mut local)?.unwrap_or(0))
     }
 }
 
@@ -349,42 +380,44 @@ fn apply_assign(op: AssignOp, cur: i64, rhs: i64) -> Result<i64, String> {
         AssignOp::Set => Ok(rhs),
         AssignOp::Add => cur
             .checked_add(rhs)
-            .ok_or_else(|| "F002: overflow".to_owned()),
+            .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned()),
         AssignOp::Sub => cur
             .checked_sub(rhs)
-            .ok_or_else(|| "F002: overflow".to_owned()),
+            .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned()),
         AssignOp::Mul => cur
             .checked_mul(rhs)
-            .ok_or_else(|| "F002: overflow".to_owned()),
-        AssignOp::Div => cur
-            .checked_div(rhs)
-            .ok_or_else(|| "F002: div by zero".to_owned()),
+            .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned()),
+        AssignOp::Div => prpl_stdlib::builtins::checked_div_i64(cur, rhs)
+            .map_err(prpl_diag::runtime::division_error),
     }
 }
 
 fn eval_bin(op: BinOp, l: i64, r: i64) -> Result<i64, String> {
     match op {
-        BinOp::Add => l.checked_add(r).ok_or_else(|| "F002: overflow".to_owned()),
-        BinOp::Sub => l.checked_sub(r).ok_or_else(|| "F002: overflow".to_owned()),
-        BinOp::Mul => l.checked_mul(r).ok_or_else(|| "F002: overflow".to_owned()),
-        BinOp::Div => l
-            .checked_div(r)
-            .ok_or_else(|| "F002: div by zero".to_owned()),
-        BinOp::Rem => l
-            .checked_rem(r)
-            .ok_or_else(|| "F002: rem by zero".to_owned()),
+        BinOp::Add => apply_assign(AssignOp::Add, l, r),
+        BinOp::Sub => apply_assign(AssignOp::Sub, l, r),
+        BinOp::Mul => apply_assign(AssignOp::Mul, l, r),
+        BinOp::Div => apply_assign(AssignOp::Div, l, r),
+        BinOp::Rem => l.checked_rem(r).ok_or_else(|| {
+            let code = if r == 0 {
+                prpl_diag::code::F004
+            } else {
+                prpl_diag::code::F002
+            };
+            prpl_diag::runtime::division_error(code)
+        }),
         BinOp::Eq => Ok(i64::from(l == r)),
         BinOp::Ne => Ok(i64::from(l != r)),
         BinOp::Lt => Ok(i64::from(l < r)),
         BinOp::Le => Ok(i64::from(l <= r)),
         BinOp::Gt => Ok(i64::from(l > r)),
         BinOp::Ge => Ok(i64::from(l >= r)),
-        BinOp::And => Ok(i64::from(l != 0 && r != 0)),
-        BinOp::Or => Ok(i64::from(l != 0 || r != 0)),
+        BinOp::And | BinOp::Or => Ok(i64::from(r != 0)),
         BinOp::Pow => {
-            let exp = u32::try_from(r).map_err(|_| "F002: negative exponent".to_owned())?;
-            l.checked_pow(exp)
-                .ok_or_else(|| "F002: overflow".to_owned())
+            let exp = u64::try_from(r)
+                .map_err(|_| prpl_diag::error_text!(negative_exponent).to_owned())?;
+            prpl_stdlib::builtins::checked_pow_i64(l, exp)
+                .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned())
         }
     }
 }

@@ -1,0 +1,24 @@
+use "std/fs"
+use "std/text"
+
+fn main(args: text[]) {
+    let output = args[0]
+    let inputs = args[1..16]
+    for sample in args[16..] {
+        print(text.sha256(sample))
+    }
+    write(output, [inputs[3], inputs[10]], "atomic_lines") or exit "cannot copy files"
+    let before = fs.sha256(output) or exit "cannot read output"
+    assert(fs.modified_seconds(output) > 0)
+    assert(fs.modified_seconds(inputs[13]) == -1)
+    for invalid in inputs[11..14] {
+        let failed = write(output, [inputs[3], invalid], "atomic_lines") or "rejected"
+        assert(failed == "rejected")
+        let current = fs.sha256(output) or exit "lost output"
+        assert(current == before)
+    }
+    for path in inputs {
+        let digest = fs.sha256(path) or "rejected"
+        print(digest)
+    }
+}

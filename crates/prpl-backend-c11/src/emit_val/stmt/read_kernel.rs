@@ -1,0 +1,219 @@
+//! Check transitive effects before dispatching independent numeric list computations.
+use super::{BTreeSet, PirExpr, PirStmt, Ty, ValEmitter};
+use prpl_pir::{
+    PirModule,
+    visit::{Visitor, walk_expr, walk_stmt},
+};
+
+struct Reads<'a> {
+    module: &'a PirModule,
+    active: BTreeSet<String>,
+    checked: BTreeSet<(String, BTreeSet<String>)>,
+    rings: BTreeSet<String>,
+    writable: BTreeSet<String>,
+}
+
+impl Reads<'_> {
+    fn call(&mut self, callee: &str, args: &[PirExpr]) -> Result<(), ()> {
+        let Some(f) = self.module.functions.iter().find(|f| f.name == callee) else {
+            return match callee {
+                "int" | "float" | "sqrt" | "dot_i8" | "norm2_i8" | "abs" | "div" | "len" => Ok(()),
+                _ => Err(()),
+            };
+        };
+        Self::validate(f, args.len())?;
+        let mut writable = BTreeSet::new();
+        for ((name, _), (mutable, arg)) in f.params.iter().zip(f.mut_params.iter().zip(args)) {
+            if *mutable {
+                self.local(arg)?;
+                writable.insert(name.clone());
+            }
+        }
+        let rings: BTreeSet<_> = f
+            .params
+            .iter()
+            .zip(args)
+            .filter(|(_, arg)| self.private_ring(arg))
+            .map(|((name, _), _)| name.clone())
+            .collect();
+        let signature = (callee.to_owned(), rings.clone());
+        if self.checked.contains(&signature) {
+            return Ok(());
+        }
+        if !self.active.insert(callee.to_owned()) {
+            return Err(());
+        }
+        let parent = std::mem::replace(&mut self.writable, writable);
+        let outer = std::mem::replace(&mut self.rings, rings);
+        self.block(&f.body)?;
+        self.rings = outer;
+        self.writable = parent;
+        self.active.remove(callee);
+        self.checked.insert(signature);
+        Ok(())
+    }
+
+    fn validate(f: &prpl_pir::PirFn, arity: usize) -> Result<(), ()> {
+        if f.is_checkpoint
+            || f.is_generator
+            || f.is_gpu
+            || f.is_isolated
+            || f.stage_name.is_some()
+            || f.span_name.is_some()
+            || !f.decorators.is_empty()
+            || arity != f.params.len()
+        {
+            return Err(());
+        }
+        Ok(())
+    }
+
+    fn private_ring(&self, arg: &PirExpr) -> bool {
+        matches!(arg, PirExpr::Var(name, _) if self.rings.contains(name))
+    }
+
+    fn bind_local(&mut self, name: &str, value: &PirExpr) -> Result<(), ()> {
+        self.expr(value)?;
+        self.rings.remove(name);
+        if matches!(value, PirExpr::MethodCall { receiver, method, .. }
+                    if method == "ring" && matches!(receiver.as_ref(), PirExpr::Var(module, _) if module == "queue"))
+        {
+            self.rings.insert(name.to_owned());
+        }
+        self.writable.insert(name.to_owned());
+        Ok(())
+    }
+
+    fn local(&self, expr: &PirExpr) -> Result<(), ()> {
+        match expr {
+            PirExpr::Var(name, _) if self.writable.contains(name) => Ok(()),
+            _ => Err(()),
+        }
+    }
+}
+
+impl Visitor for Reads<'_> {
+    type Break = ();
+    fn block(&mut self, body: &[PirStmt]) -> Result<(), ()> {
+        let outer = self.writable.clone();
+        let rings = self.rings.clone();
+        for stmt in body {
+            self.stmt(stmt)?;
+        }
+        self.writable = outer;
+        self.rings = rings;
+        Ok(())
+    }
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        match stmt {
+            PirStmt::LetPattern { names, .. } => {
+                // Defaults can have effects. Extracted handles may alias shared inputs.
+                walk_stmt(self, stmt)?;
+                for name in names {
+                    self.rings.remove(name);
+                    self.writable.remove(name);
+                }
+                return Ok(());
+            }
+            PirStmt::Let { name, value, .. } => {
+                return self.bind_local(name, value);
+            }
+            PirStmt::Assign { name, .. }
+                if self.writable.contains(name) && !self.rings.contains(name) => {}
+            PirStmt::AssignTarget {
+                target: PirExpr::Index { base, .. },
+                ..
+            } => self.local(base)?,
+            PirStmt::If { .. }
+            | PirStmt::ForRange { .. }
+            | PirStmt::ForEach { cap: None, .. }
+            | PirStmt::ForRecordList { .. }
+            | PirStmt::Return(_)
+            | PirStmt::Assert { .. }
+            | PirStmt::Expr(_)
+            | PirStmt::Yield(_)
+            | PirStmt::Skip
+            | PirStmt::Stop => {}
+            _ => return Err(()),
+        }
+        walk_stmt(self, stmt)
+    }
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        match expr {
+            PirExpr::Call { callee, args, .. } => self.call(callee, args)?,
+            PirExpr::MethodCall {
+                receiver,
+                method,
+                args,
+                ..
+            } => {
+                let PirExpr::Var(name, _) = receiver.as_ref() else {
+                    return Err(());
+                };
+                if name == "queue"
+                    && method == "push"
+                    && !args.first().is_some_and(|arg| self.private_ring(arg))
+                {
+                    return Err(());
+                }
+                if !matches!(
+                    (name.as_str(), method.as_str()),
+                    ("board", "get")
+                        | ("queue", "ring" | "push")
+                        | ("regex", "is_match")
+                        | ("bits", "and" | "or" | "xor" | "not" | "shl" | "shr")
+                        | (_, "contains" | "push" | "split" | "replace")
+                ) {
+                    return Err(());
+                }
+            }
+            PirExpr::IndirectCall { .. } | PirExpr::Lambda { .. } | PirExpr::As { .. } => {
+                return Err(());
+            }
+            _ => {}
+        }
+        walk_expr(self, expr)
+    }
+}
+
+impl ValEmitter<'_> {
+    pub(super) fn read_kernel(&self, expr: &PirExpr) -> bool {
+        let PirExpr::Call { callee, args, .. } = expr else {
+            return false;
+        };
+        let Some(f) = self.module.functions.iter().find(|f| f.name == *callee) else {
+            return false;
+        };
+        let transferable = match &f.ret {
+            Ty::List(ty) => matches!(**ty, Ty::Int | Ty::Float),
+            Ty::Record(name) => self.module.records.get(name).is_some_and(|schema| {
+                schema
+                    .fields
+                    .iter()
+                    .all(|field| matches!(field.ty, Ty::Int | Ty::Float | Ty::Text | Ty::Bool))
+            }),
+            _ => false,
+        };
+        if !transferable
+            || f.mut_params.contains(&true)
+            || !args
+                .iter()
+                .all(|arg| matches!(arg, PirExpr::Var(..) | PirExpr::Int(_) | PirExpr::Float(_)))
+        {
+            return false;
+        }
+        self.independent_call(callee, args)
+    }
+
+    pub(super) fn independent_call(&self, callee: &str, args: &[PirExpr]) -> bool {
+        Reads {
+            rings: BTreeSet::new(),
+            module: self.module,
+            active: BTreeSet::new(),
+            checked: BTreeSet::new(),
+            writable: BTreeSet::new(),
+        }
+        .call(callee, args)
+        .is_ok()
+    }
+}

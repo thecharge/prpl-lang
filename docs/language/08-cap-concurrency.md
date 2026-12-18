@@ -1,7 +1,7 @@
 # Chapter 8: Structured Concurrency with `cap`
 Run parallel work safely using `for item in items cap N`.
-The `cap N` clause bounds concurrency so a spike in input size never explodes memory or threads.
-The compiler prevents shared mutable races statically before your binary ever runs.
+Use `cap N` to limit how many iterations can run together.
+The result still needs space for each square. Larger inputs can need more memory.
 
 ```prpl
 fn square(n: int): int {

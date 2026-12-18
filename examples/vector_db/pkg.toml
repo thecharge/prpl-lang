@@ -1,0 +1,6 @@
+[workspace]
+members = ["kernel", "demo", "server", "replay"]
+
+[spell]
+enabled = true
+dictionary_file = "prpl.dict"

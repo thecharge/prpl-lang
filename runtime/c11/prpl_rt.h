@@ -224,12 +224,9 @@ void prpl_ring_destroy(prpl_ring_i64_t *r);
 #define PRPL_BOARD_MAX_KEYS 16u
 #endif
 
-typedef struct prpl_board_kv_t {
-    char key[32];
-    int64_t val;
-    bool occupied;
-} prpl_board_kv_t;
+#include "prpl_board_core.h"
 
+typedef prpl_board_slot prpl_board_kv_t;
 typedef struct prpl_board_t {
     uint64_t version;
     prpl_board_kv_t snaps[PRPL_BOARD_MAX_VERSIONS][PRPL_BOARD_MAX_KEYS];

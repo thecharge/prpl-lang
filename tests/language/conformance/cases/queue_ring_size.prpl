@@ -1,0 +1,8 @@
+// covers: S-MEM-22
+// level: 2
+use "std/queue"
+let n = 0
+let r: Ring<int> = queue.ring(n)
+// expect-fault: F005
+// vm-fault: F005: ring capacity must be positive (line 5)
+// native-fault: F005: ring capacity must be positive (line 0)

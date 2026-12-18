@@ -1,0 +1,81 @@
+<section id="vector-search" class="bench-panel">
+  <h2>Find a nearby vector</h2>
+  <p>Each point has seven coordinates. Only the first coordinate changes, so one horizontal axis shows every distance.</p>
+  <p>HNSW starts with a few long links. Each lower layer adds more points and shorter links.</p>
+  <div id="graph-stage" class="bench-panel">
+    <h3>HNSW search · 48 points · 7 dimensions</h3>
+    <p id="graph-step">Loading the recorded search…</p>
+    <svg id="graph-map" viewBox="0 0 960 388" role="img" aria-label="Three graph layers. Gold marks the current point. Blue marks visited points."></svg>
+    <p id="graph-result"></p>
+  </div>
+  <div class="timeline-controls">
+    <button id="graph-play" type="button">Play</button>
+    <button id="graph-back" type="button">Back</button>
+    <button id="graph-next" type="button">Next</button>
+    <button id="graph-reset" type="button">Reset</button>
+    <input id="graph-seek" aria-label="Search step" type="range" min="0" value="0">
+    <output id="graph-position" for="graph-seek"></output>
+  </div>
+  <p>Gold marks the current point. Blue marks visited points. Arcs show the current point’s stored links.</p>
+  <p>The search uses rounded codes first. It compares the original coordinates of six candidates to choose three matches.</p>
+  <p>Playback shows search order. It does not measure elapsed time.</p>
+  <div class="hero-actions">
+    <a class="btn-primary" href="ide/index.html#project=vector_db">Edit the query in the IDE</a>
+    <a class="btn-secondary" href="benchmarks/vector_db.zip" download>Download the PRPL workspace</a>
+    <a class="btn-secondary" href="benchmarks/hnsw.mp4" download>Download the replay (MP4)</a>
+    <a href="benchmarks/traversal.jsonl">Inspect the recorded steps</a>
+  </div>
+  <h3>Try a different query</h3>
+  <p>The editor opens a smaller example with five coordinates. Change the first coordinate from 1.0 to -1.0.</p>
+  <p>Run it again. Row zero should replace row four as the nearest match.</p>
+  <p>Cosine compares directions. Dot also rewards longer vectors. Euclid measures straight-line distance. Manhattan adds the distance along each axis.</p>
+  <h3>Can more cores answer more searches?</h3>
+  <p>These local tests used 512 five-dimensional vectors. Each run checked 1,000 answers against an exhaustive search.</p>
+  <div class="table-scroll" tabindex="0"><table><caption>Native PRPL requests per second · Recall@10 = 1.0</caption>
+    <thead><tr><th>Clients</th><th>One CPU</th><th>Four CPUs</th></tr></thead>
+    <tbody id="graph-throughput"></tbody></table></div>
+  <p><a href="benchmarks/scaling.txt">Read the test output and memory measurements</a></p>
+  <p>The timed server keeps data in memory. The workspace explains how to enable local recovery. These results exclude DBpedia.</p>
+  <h3 id="vector-comparison">Vector search on DBpedia</h3>
+  <p>Each engine indexed 100,000 vectors with 1,536 coordinates. Both used cosine distance and eight-bit quantization.</p>
+  <div class="lab-summary">
+    <article><h4>PRPL</h4><strong>{import_candidate:,.2f} seconds</strong><p>Upload and indexing. Upload alone took {candidate:.3f} seconds.</p></article>
+    <article><h4>Qdrant</h4><strong>{import_reference:,.2f} seconds</strong><p>Upload and indexing. Upload alone took {reference:.3f} seconds.</p></article>
+  </div>
+  <p>Recall measures how many true neighbors appear in the first ten results.
+    PRPL’s highest recall was {best:.5f}. Compare the same search width and client count across engines.</p>
+  <p>PRPL used less peak memory. Qdrant built the graph faster and answered more queries per second at both widths.</p>
+  <p>The runner reports mean latency and two percentiles. It does not record median latency or executable sizes.</p>
+  <div class="table-scroll" tabindex="0"><table><caption>PRPL and Qdrant 1.16.0 · DBpedia 100K · 5,000 queries per run</caption>
+    <thead><tr><th>Engine</th><th>Clients</th><th>Width</th><th>RPS</th><th>Mean (ms)</th><th>P95 (ms)</th><th>P99 (ms)</th><th>Peak RSS (MiB)</th><th>Recall@10</th></tr></thead>
+    <tbody id="graph-reference"></tbody></table></div>
+  <p><a href="benchmarks/progress.txt">Import timings</a> · <a href="benchmarks/reference.json">Download Qdrant measurements</a> · <a href="benchmarks/candidate.json">Download PRPL measurements</a></p>
+  <h3>Can searches run during updates?</h3>
+  <p>This optimized native run measured a fixed collection. The same executable passed ten indexed uploads in a separate test.
+    Sixteen clients ran {searches:,} searches in {elapsed} seconds against 2,048 seven-dimensional points.
+    The server handled {writes:,} upserts and {updates:,} payload updates. The test downloaded and verified {backups} backups.</p>
+  <p>Each query checked its closest point. Resident memory measured {warm:,} KiB after warmup and {retained:,} KiB at completion.
+    This run does not establish long-term memory use.</p>
+  <p><a href="benchmarks/soak.txt">Inspect live memory samples</a> · <a href="benchmarks/indexed.txt">Read the recovery and filter checks</a></p>
+  <h3 id="vector-lab">Memory and pipeline timings</h3>
+  <p>The 100K comparison and the 10K pipeline profile use separate builds.</p>
+  <p>Search width (ef) controls how many candidates the graph keeps. Compare recall before comparing speed.</p>
+  {lab}
+  <p><a href="benchmarks/stages.txt">Download the 100K span timings</a></p>
+  <details><summary>Reproduce the 100K comparison and memory checks</summary>
+    <p>AMD Ryzen 7 PRO 8840HS, 8 cores, 16 threads. Linux 6.17.0-1033-oem, GCC 13.3.0.</p>
+    <p>Prepare the pinned runner using benchmarks/vector_db/README.md. Run from the repository root with a fresh trace path.</p>
+    <pre><code>runner=target/delivery/vector-runner
+target/release/prpl build --emit-c examples/vector_db/server/mini_qdrant_server.prpl -o target/vector.c
+python3 -B benchmarks/vector_db/check_workers.py target/vector.c
+gcc -O3 -march=native -std=c11 target/vector.c -lm -pthread -o target/vector
+node benchmarks/vector_db/compare.mjs target/vector "$runner" 100K target/vector-results
+node benchmarks/vector_db/index_memory.mjs "$PWD/target/vector"
+node benchmarks/vector_db/index_memory.mjs "$PWD/target/release/prpl" run --vm "$PWD/examples/vector_db/server/mini_qdrant_server.prpl" --</code></pre>
+    <p><a href="benchmarks/prefix.txt">Read the binary digest, storage counts and timing output</a>.</p>
+  </details>
+  <p>Bounded arenas limit scratch allocations. They cannot limit every resident page in the process.</p>
+  <p>The compiler can remove unused functions. Tests and proofs check specific properties. Neither predicts search accuracy.</p>
+  <p>One worker can run the pipeline. More workers can overlap graph construction with uploads.</p>
+  <p>This experiment measures one node. It establishes no distributed performance or recovery guarantees.</p>
+</section>

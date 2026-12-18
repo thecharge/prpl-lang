@@ -106,30 +106,33 @@ pub fn walk_stmt<V: AstVisitor + ?Sized>(v: &mut V, stmt: &Stmt) {
     }
 }
 
+fn walk_arguments<V: AstVisitor + ?Sized>(v: &mut V, args: &[(bool, Expr)]) {
+    for (_, expr) in args {
+        v.visit_expr(expr);
+    }
+}
+
+fn walk_record<V: AstVisitor + ?Sized>(v: &mut V, fields: &[RecordFieldInit]) {
+    for field in fields {
+        let (RecordFieldInit::Field { value, .. } | RecordFieldInit::Spread(value)) = field;
+        v.visit_expr(value);
+    }
+}
+
+fn walk_string<V: AstVisitor + ?Sized>(v: &mut V, parts: &[StrPart]) {
+    for part in parts {
+        if let StrPart::Interp(expr) = part {
+            v.visit_expr(expr);
+        }
+    }
+}
+
 /// Default recursive walk for [`Expr`].
 pub fn walk_expr<V: AstVisitor + ?Sized>(v: &mut V, expr: &Expr) {
     match expr {
-        Expr::Str { parts, .. } => {
-            for p in parts {
-                if let StrPart::Interp(e) = p {
-                    v.visit_expr(e);
-                }
-            }
-        }
-        Expr::List { items, .. } => {
-            for (_, it) in items {
-                v.visit_expr(it);
-            }
-        }
-        Expr::Record { fields, .. } => {
-            for f in fields {
-                match f {
-                    RecordFieldInit::Field { value, .. } | RecordFieldInit::Spread(value) => {
-                        v.visit_expr(value);
-                    }
-                }
-            }
-        }
+        Expr::Str { parts, .. } => walk_string(v, parts),
+        Expr::List { items, .. } => walk_arguments(v, items),
+        Expr::Record { fields, .. } => walk_record(v, fields),
         Expr::Unary { expr: inner, .. }
         | Expr::As { expr: inner, .. }
         | Expr::Is { expr: inner, .. }
@@ -156,9 +159,7 @@ pub fn walk_expr<V: AstVisitor + ?Sized>(v: &mut V, expr: &Expr) {
         }
         Expr::Call { callee, args, .. } => {
             v.visit_expr(callee);
-            for (_, a) in args {
-                v.visit_expr(a);
-            }
+            walk_arguments(v, args);
         }
         Expr::Index { value, indices, .. } => {
             v.visit_expr(value);
@@ -184,22 +185,7 @@ pub fn walk_expr<V: AstVisitor + ?Sized>(v: &mut V, expr: &Expr) {
 }
 
 fn walk_index_items<V: AstVisitor + ?Sized>(v: &mut V, indices: &[IndexItem]) {
-    for idx in indices {
-        match idx {
-            IndexItem::Single(e) => v.visit_expr(e),
-            IndexItem::Slice {
-                start, end, step, ..
-            } => {
-                if let Some(s) = start {
-                    v.visit_expr(s);
-                }
-                if let Some(e) = end {
-                    v.visit_expr(e);
-                }
-                if let Some(st) = step {
-                    v.visit_expr(st);
-                }
-            }
-        }
+    for expr in indices.iter().flat_map(IndexItem::expressions) {
+        v.visit_expr(expr);
     }
 }

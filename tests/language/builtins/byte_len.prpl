@@ -1,0 +1,6 @@
+// reject: byte_len()
+// lesson: Count bytes in UTF-8 text. Compare this example with len.
+print(byte_len("é"))
+// expect: 2
+print(byte_len(""))
+// expect: 0

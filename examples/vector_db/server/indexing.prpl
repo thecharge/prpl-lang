@@ -1,0 +1,270 @@
+// The graph covers a contiguous prefix. The point table owns the remaining vectors.
+fn indexed_prefix(item: Collection): int {
+    let mut total = 0
+    for segment in item.segments { total += segment_size(segment) }
+    return total
+}
+
+fn index_vector(item: Collection, index: int, row: PointStruct) {
+    // Commit graph changes after each row. Discard its scaling and neighbor scratch.
+    let indexed = mem.limit(128<MB>) {
+        let { graph } = segment_for(item, index)
+        let construction = segment_construction(item.settings.ef_construct, item.settings.m, item.segments.len)
+        kernel.put_row(graph, local_row(item, index), graph_scaled(item, row.vector), graph_metric(item.vectors.distance), item.settings.m, construction)
+        return true
+    } or exit "vector indexing budget exceeded"
+    assert(indexed)
+}
+
+fn advance_index(item: Collection, first: int, end: int) {
+    let batch_size = configured_limits().rows_per_segment * item.segments.len
+    for batch in 0..div(end - first + batch_size - 1, batch_size) {
+        let start = first + batch * batch_size
+        let mut until = start + batch_size
+        if until > end { until = end }
+        let done = mem.limit(256<MB>) {
+            index_group(item, start, until)
+            return true
+        } or exit "vector indexing budget exceeded"
+        assert(done)
+    }
+}
+
+fn index_group(item: Collection, first: int, end: int) {
+    for lane in 0..item.segments.len {
+        let start = first + lane
+        if start >= end { stop }
+        let { graph } = segment_for(item, start)
+        index_partition(item, graph, start, end)
+    }
+}
+
+fn index_partition(item: Collection, graph: Board<int[]>, start: int, end: int) {
+    let stride = item.segments.len
+    let count = div(end - start + stride - 1, stride)
+    let local = local_row(item, start)
+    let { settings, vectors: params } = item
+    let [deleted] = board.get(graph, "pending_deletes") or [0]
+    if deleted == 0 && local >= 2 * settings.m && count > 1 {
+        let vectors = for i in 0..count {
+            let point = lookup(item, start + i * stride) or exit "missing pending point"
+            yield graph_scaled(item, point.vector)
+        }
+        let construction = segment_construction(settings.ef_construct, settings.m, stride)
+        kernel.append_batch(graph, local, vectors, graph_metric(params.distance), settings.m, construction)
+        return
+    }
+    for i in 0..count {
+        let done = mem.limit(128<MB>) {
+            link_pending(item, graph, start + i * stride)
+            return true
+        } or exit "vector indexing budget exceeded"
+        assert(done)
+    }
+}
+
+// A replacement stays searchable by exact score until its new links are published.
+fn queue_replacement(item: Collection, index: int) {
+    let { graph } = segment_for(item, index)
+    let pending = board.get(graph, "updates") or []
+    if !pending.contains(index) { board.put(graph, "updates", pending.push(index)) }
+}
+
+fn replacement_count(item: Collection): int {
+    let mut total = 0
+    for segment in item.segments {
+        let pending = board.get(segment.graph, "updates") or []
+        total += pending.len
+    }
+    return total
+}
+
+fn refresh_one(item: Collection, graph: Board<int[]>): bool {
+    let pending = board.get(graph, "updates") or []
+    if pending.len == 0 { return false }
+    let index = pending[pending.len - 1]
+    board.put(graph, "updates", pending[0..pending.len - 1])
+    let point = lookup(item, index) or return true
+    let { settings, vectors } = item
+    let construction = segment_construction(settings.ef_construct, settings.m, item.segments.len)
+    kernel.put_row(graph, local_row(item, index), graph_scaled(item, point.vector), graph_metric(vectors.distance), settings.m, construction)
+    return true
+}
+
+// Every worker selects the same collection from the pinned reader view.
+export fn pending_graphs(): Board<int[]>[] {
+    for item in current_collections() {
+        let first = indexed_prefix(item)
+        let state = index_state(item, first)
+        if state is IndexState.Ready { skip }
+        let mut graphs: Board<int[]>[] = []
+        for lane in 0..item.segments.len {
+            let { graph } = item.segments[lane]
+            graphs = graphs.push(graph)
+        }
+        return graphs
+    }
+    return []
+}
+
+export fn build_partition(graph: Board<int[]>, lane: int): bool {
+    for item in current_collections() {
+        let first = indexed_prefix(item)
+        let state = index_state(item, first)
+        if state is IndexState.Refresh {
+            refresh_one(item, graph)
+            return true
+        }
+        if state is IndexState.Append {
+            let stride = item.segments.len
+            let start = segment_size(item.segments[lane]) * stride + lane
+            let mut end = start + configured_limits().rows_per_segment * stride
+            if end > item.count { end = item.count }
+            if start < end { index_partition(item, graph, start, end) }
+            return true
+        }
+    }
+    return false
+}
+
+// A cooperative listener returns to socket polling after each point.
+export fn maintain_graph(): bool {
+    for item in current_collections() {
+        for segment in item.segments {
+            if refresh_one(item, segment.graph) { return true }
+        }
+        let first = indexed_prefix(item)
+        if first < item.count {
+            let { graph } = segment_for(item, first)
+            link_pending(item, graph, first)
+            return true
+        }
+    }
+    return false
+}
+
+fn include_replacements(item: Collection, selection: Selection, ranked: int[]): int[] {
+    let mut rows = ranked
+    for segment in item.segments {
+        let pending = board.get(segment.graph, "updates") or []
+        for index in pending {
+            if removed(item, index) || rows.contains(index) { skip }
+            if !selection.filtered || selection.rows.contains(index) { rows = rows.push(index) }
+        }
+    }
+    return rows
+}
+
+fn include_pending(item: Collection, selection: Selection, ranked: int[]): int[] {
+    let mut rows = include_replacements(item, selection, ranked)
+    if indexed_prefix(item) == item.count { return rows }
+    if selection.filtered {
+        for index in selection.rows {
+            if local_row(item, index) >= segment_size(segment_for(item, index)) { rows = rows.push(index) }
+        }
+    } else {
+        let stride = item.segments.len
+        for lane in 0..stride {
+            let start = segment_size(item.segments[lane]) * stride + lane
+            let count = div(item.count - start + stride - 1, stride)
+            for step in 0..count {
+                let index = start + step * stride
+                if index < item.count && !removed(item, index) { rows = rows.push(index) }
+            }
+        }
+    }
+    return rows
+}
+
+fn link_pending(item: Collection, graph: Board<int[]>, index: int) {
+    let slot = local_row(item, index)
+    let { settings, vectors } = item
+    let construction = segment_construction(settings.ef_construct, settings.m, item.segments.len)
+    let code = board.get(graph, "removed:{slot}") or []
+    if code.len > 0 {
+        kernel.put_code(graph, slot, code, graph_metric(vectors.distance), settings.m, construction)
+        board.put(graph, "removed:{slot}", [slot])
+        change_pending(graph, -1)
+        return
+    }
+    let point = lookup(item, index) or exit "missing pending point"
+    kernel.put_row(graph, slot, graph_scaled(item, point.vector), graph_metric(vectors.distance), settings.m, construction)
+}
+
+// A segment consumes consecutive groups without waiting for other owners.
+// Its point slab holds the tail. The published graph size is the committed cursor.
+type IndexBatch = {
+    radius: float,
+    first: int,
+    vectors: float[][],
+    distance: text,
+    m: int,
+    construction: int,
+}
+
+type SegmentQueue = { batches: IndexBatch[] }
+
+fn segment_queue(item: Collection, start: int, limits: ServerLimits, radius: float): SegmentQueue {
+    let stride = item.segments.len
+    let mut batches: IndexBatch[] = []
+    for group in 0..limits.queue_depth {
+        let begin = start + group * limits.rows_per_segment * stride
+        if begin >= item.count { stop }
+        let mut rows: float[][] = []
+        for slot in 0..limits.rows_per_segment {
+            let index = begin + slot * stride
+            if index >= item.count { stop }
+            let point = lookup(item, index) or exit "missing pending point"
+            rows = rows.push(point.vector)
+        }
+        batches = batches.push({ radius: radius, first: local_row(item, begin), vectors: rows, distance: item.vectors.distance, m: item.settings.m, construction: segment_construction(item.settings.ef_construct, item.settings.m, stride) })
+    }
+    return { batches: batches }
+}
+
+export fn pending_batches(): SegmentQueue[] {
+    for item in current_collections() {
+        let first = indexed_prefix(item)
+        let state = index_state(item, first)
+        if state is IndexState.Ready { skip }
+        if state is IndexState.Refresh || pending_deletes(item) != 0 { return [] }
+        let stride = item.segments.len
+        let limits = configured_limits()
+        let radius = graph_radius(item)
+        let jobs = for lane in 0..stride {
+            let start = segment_size(item.segments[lane]) * stride + lane
+            yield segment_queue(item, start, limits, radius)
+        }
+        return jobs
+    }
+    return []
+}
+
+// The worker only reads its input batch and its own private graph.
+export fn consume_batch(graph: Board<int[]>, work: SegmentQueue): bool {
+    for job in work.batches {
+        let done = mem.limit(128<MB>) {
+            append_group(graph, job)
+            return true
+        } or exit "vector indexing budget exceeded"
+        assert(done)
+    }
+    return true
+}
+
+fn append_group(graph: Board<int[]>, job: IndexBatch) {
+    let { first, vectors: raw, distance, m, construction, radius } = job
+    let metric = graph_metric(distance)
+    if first >= 2 * m && raw.len > 1 {
+        kernel.append_batch_scaled(graph, first, raw, radius, metric, m, construction)
+    } else {
+        for i in 0..raw.len {
+            let done = mem.limit(128<MB>) {
+                let code = kernel.quantize_sq8(raw[i], -radius, radius)
+                kernel.put_code(graph, first + i, code, metric, m, construction)
+                return true
+            } or exit "vector indexing budget exceeded"
+            assert(done)
+        }
+    }
+}

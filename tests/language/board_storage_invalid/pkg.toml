@@ -1,0 +1,5 @@
+[package]
+name = "board_storage_invalid"
+version = "1.0.0-alpha.5"
+level = 2
+license = "MIT"

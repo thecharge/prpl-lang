@@ -46,7 +46,7 @@ builtin,builtin.read,fn(path: text): Data or IoError,crates/prpl-stdlib/src/buil
 builtin,builtin.read_line,fn(): text or IoError,crates/prpl-stdlib/src/builtins.rs#L113,B06,,,,supplement.csv#L47-L49
 builtin,builtin.read_lines,fn(path: text): stream<text> or IoError,crates/prpl-stdlib/src/builtins.rs#L121,B06,,,,supplement.csv#L50-L52
 builtin,builtin.read_chunks,"fn(path: text, chunk_bytes: int): stream<text> or IoError",crates/prpl-stdlib/src/builtins.rs#L129,B06,,,,supplement.csv#L44-L46
-builtin,builtin.write,"fn(path: text, content: text): void or IoError",crates/prpl-stdlib/src/builtins.rs#L137,B06,,,,supplement.csv#L59-L61
+builtin,builtin.write,"fn(path: text, content: text, mode?: text): void or IoError",crates/prpl-stdlib/src/builtins.rs#L137,B06,,,,supplement.csv#L59-L61
 builtin,builtin.write_csv,"fn(rows: T[], path: text): void or IoError",crates/prpl-stdlib/src/builtins.rs#L145,B06,,,,supplement.csv#L62-L64
 builtin,builtin.open,fn(path: text): File or IoError,crates/prpl-stdlib/src/builtins.rs#L153,B06,,,,supplement.csv#L35-L37
 builtin,builtin.create,fn(path: text): File or IoError,crates/prpl-stdlib/src/builtins.rs#L161,B06,,,,supplement.csv#L17-L19
@@ -129,7 +129,7 @@ member,std/queue.pop,queue.pop(mut r: Ring<T>): T?,crates/prpl-stdlib/src/catalo
 member,std/queue.items,queue.items(r: Ring<T>): T[],crates/prpl-stdlib/src/catalog.rs#L205,B06,219,0,same,
 member,std/queue.len,queue.len(r: Ring<T>): int,crates/prpl-stdlib/src/catalog.rs#L210,B06,218,0,same,
 member,std/queue.Ring,Ring<T>,crates/prpl-stdlib/src/catalog.rs#L215,B06,,,,supplement.csv#L185-L187
-member,std/board.open,board.open(): Board<T>,crates/prpl-stdlib/src/catalog.rs#L219,B06,,,,supplement.csv#L71-L73
+member,std/board.open,board.open(options?: text | { storage: text }): Board<T>,crates/prpl-stdlib/src/catalog.rs#L219,B06,,,,supplement.csv#L71-L73
 member,std/board.get,"board.get(b: Board<T>, key: text): T?",crates/prpl-stdlib/src/catalog.rs#L224,B06,223,0,same,
 member,std/board.put,"board.put(mut b: Board<T>, key: text, val: T): void",crates/prpl-stdlib/src/catalog.rs#L229,B06,,,,supplement.csv#L74-L76
 member,std/board.get_or_make,"board.get_or_make(mut b: Board<T>, key: text, make: fn(): T): T",crates/prpl-stdlib/src/catalog.rs#L234,B06,,,,supplement.csv#L68-L70

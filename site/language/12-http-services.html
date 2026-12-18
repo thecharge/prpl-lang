@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Chapter 12: HTTP Services, Validation, SSE, and Streams — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/language/12-http-services.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
+    <nav>
+      <a href="../docs.html">Documentation</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html" class="active">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 12: HTTP Services, Validation, SSE, and Streams</strong></div>
+<h1 id="chapter-12-http-services-validation-sse-and-streams">Chapter 12: HTTP Services, Validation, SSE, and Streams</h1>
+<p>Group routes with <code>@group</code>, <code>@get</code>, <code>@post</code>, <code>@sse</code>, <code>@stream</code>, and <code>@middleware</code>.</p>
+<p>Add <code>@validate(Schema)</code> to reject bad payloads with status 400 before handlers run.</p>
+<p>Call <code>http.app()</code> to build a static radix router with automatic OpenTelemetry spans.</p>
+<p>Native Linux builds use <code>epoll</code> persistent workers and support TLS with <code>http.serve_tls</code>.</p>
+<p>Read the full <a href="../guides/http-services.html">HTTP Services Guide</a> for logging, metrics, and error handling.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvaHR0cCIKCnR5cGUgQ3JlYXRlVXNlciA9IHsgbmFtZTogdGV4dCgxLCAzMiksIGFnZTogaW50KDE4LCAxMjApIH0KCkBncm91cCgiL2FwaS92MSIpCkBtaWRkbGV3YXJlCmZuIGJvb2tfcmVxdWlyZV90b2tlbihyZXE6IHJlY29yZCk6IHJlY29yZD8gewogICAgaWYgcmVxLnRva2VuICE9ICJvayIgewogICAgICAgIHJldHVybiBodHRwLmpzb24oNDAxLCB7IGVycm9yOiAidW5hdXRob3JpemVkIiB9KQogICAgfQogICAgcmV0dXJuIG51bGwKfQoKQGdyb3VwKCIvYXBpL3YxIikKQGdldCgiL3VzZXJzLzppZCIpCmZuIGJvb2tfZ2V0X3VzZXIocmVxOiByZWNvcmQpOiByZWNvcmQgewogICAgcmV0dXJuIGh0dHAuanNvbigyMDAsIHsgaWQ6IHJlcS5wYXJhbXMuaWQgfSkKfQoKQGdyb3VwKCIvYXBpL3YxIikKQHZhbGlkYXRlKENyZWF0ZVVzZXIpCkBwb3N0KCIvdXNlcnMiKQpmbiBib29rX2NyZWF0ZV91c2VyKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLmpzb24oMjAxLCB7IGNyZWF0ZWQ6IHJlcS5ib2R5Lm5hbWUgfSkKfQoKQHNzZSgiL2V2ZW50cyIpCmZuIGJvb2tfZXZlbnRzKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLnNzZShbeyBldmVudDogInRpY2siLCBkYXRhOiAiMSIgfV0pCn0KCkBzdHJlYW0oIi9jaHVua3MiKQpmbiBib29rX2NodW5rcyhyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5zdHJlYW0oWyJhIiwgImIiXSwgInRleHQvcGxhaW4iKQp9Cgp0ZXN0ICJIVFRQIFJvdXRlIERlY29yYXRvcnMsIFNTRSwgYW5kIFN0cmVhbXMiIHsKICAgIGxldCBhcHAgPSBodHRwLmFwcCgpCiAgICBsZXQgZGVuaWVkID0gYXBwKHsgbWV0aG9kOiAiR0VUIiwgcGF0aDogIi9hcGkvdjEvdXNlcnMvNDIiLCB0b2tlbjogIm5vIiB9KQogICAgbGV0IG9rID0gYXBwKHsgbWV0aG9kOiAiR0VUIiwgcGF0aDogIi9hcGkvdjEvdXNlcnMvNDIiLCB0b2tlbjogIm9rIiB9KQogICAgbGV0IGJhZCA9IGFwcCh7IG1ldGhvZDogIlBPU1QiLCBwYXRoOiAiL2FwaS92MS91c2VycyIsIHRva2VuOiAib2siLCBib2R5OiB7IG5hbWU6ICIiLCBhZ2U6IDEyIH0gfSkKICAgIGxldCBjcmVhdGVkID0gYXBwKHsgbWV0aG9kOiAiUE9TVCIsIHBhdGg6ICIvYXBpL3YxL3VzZXJzIiwgdG9rZW46ICJvayIsIGJvZHk6IHsgbmFtZTogIkFkYSIsIGFnZTogMzYgfSB9KQogICAgbGV0IGV2ID0gYXBwKHsgbWV0aG9kOiAiR0VUIiwgcGF0aDogIi9ldmVudHMiLCB0b2tlbjogIiIgfSkKICAgIGxldCBzdCA9IGFwcCh7IG1ldGhvZDogIkdFVCIsIHBhdGg6ICIvY2h1bmtzIiwgdG9rZW46ICIiIH0pCiAgICBhc3NlcnQoZGVuaWVkLnN0YXR1cyA9PSA0MDEsICJtaWRkbGV3YXJlIHJlamVjdHMgdW5hdXRob3JpemVkIHJlcXVlc3RzIikKICAgIGFzc2VydChvay5zdGF0dXMgPT0gMjAwICYmIG9rLmJvZHkgPT0gYHsiaWQiOiI0MiJ9YCwgIm5hbWVkIHJvdXRlIHBhcmFtcyByZXNvbHZlIikKICAgIGFzc2VydChiYWQuc3RhdHVzID09IDQwMCwgInNjaGVtYSB2YWxpZGF0aW9uIHJlamVjdHMgaW52YWxpZCBwYXlsb2FkIikKICAgIGFzc2VydChjcmVhdGVkLnN0YXR1cyA9PSAyMDEsICJ2YWxpZCBwYXlsb2FkIHJlYWNoZXMgaGFuZGxlciIpCiAgICBhc3NlcnQoZXYuY29udGVudF90eXBlID09ICJ0ZXh0L2V2ZW50LXN0cmVhbSIsICJTU0Ugc2V0cyBldmVudC1zdHJlYW0gY29udGVudCB0eXBlIikKICAgIGFzc2VydChzdC5jb250ZW50X3R5cGUgPT0gInRleHQvcGxhaW4iLCAiY2h1bmtlZCBzdHJlYW0gcHJlc2VydmVzIGNvbnRlbnQgdHlwZSIpCiAgICBwcmludCgiaHR0cCBhcHAgb2s6IHtvay5zdGF0dXN9IHtjcmVhdGVkLnN0YXR1c30ge2V2LmNvbnRlbnRfdHlwZX0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/http&quot;</span>
+
+<span class="tok-kw">type</span> <span class="tok-tyid">CreateUser</span> <span class="tok-op">=</span> { name: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">32</span>), age: <span class="tok-ty">int</span>(<span class="tok-num">18</span>, <span class="tok-num">120</span>) }
+
+<span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
+<span class="tok-dec">@middleware</span>
+<span class="tok-kw">fn</span> book_require_token(req: record): record<span class="tok-op">?</span> {
+    <span class="tok-kw">if</span> req.token <span class="tok-op">!=</span> <span class="tok-str">&quot;ok&quot;</span> {
+        <span class="tok-kw">return</span> http.json(<span class="tok-num">401</span>, { error: <span class="tok-str">&quot;unauthorized&quot;</span> })
+    }
+    <span class="tok-kw">return</span> <span class="tok-kw">null</span>
+}
+
+<span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
+<span class="tok-dec">@get</span>(<span class="tok-str">&quot;/users/:id&quot;</span>)
+<span class="tok-kw">fn</span> book_get_user(req: record): record {
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { id: req.params.id })
+}
+
+<span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
+<span class="tok-dec">@validate</span>(<span class="tok-tyid">CreateUser</span>)
+<span class="tok-dec">@post</span>(<span class="tok-str">&quot;/users&quot;</span>)
+<span class="tok-kw">fn</span> book_create_user(req: record): record {
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, { created: req.body.name })
+}
+
+<span class="tok-dec">@sse</span>(<span class="tok-str">&quot;/events&quot;</span>)
+<span class="tok-kw">fn</span> book_events(req: record): record {
+    <span class="tok-kw">return</span> http.sse([{ event: <span class="tok-str">&quot;tick&quot;</span>, data: <span class="tok-str">&quot;1&quot;</span> }])
+}
+
+<span class="tok-dec">@stream</span>(<span class="tok-str">&quot;/chunks&quot;</span>)
+<span class="tok-kw">fn</span> book_chunks(req: record): record {
+    <span class="tok-kw">return</span> http.stream([<span class="tok-str">&quot;a&quot;</span>, <span class="tok-str">&quot;b&quot;</span>], <span class="tok-str">&quot;text/plain&quot;</span>)
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">&quot;HTTP Route Decorators, SSE, and Streams&quot;</span> {
+    <span class="tok-kw">let</span> app <span class="tok-op">=</span> http.app()
+    <span class="tok-kw">let</span> denied <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;GET&quot;</span>, path: <span class="tok-str">&quot;/api/v1/users/42&quot;</span>, token: <span class="tok-str">&quot;no&quot;</span> })
+    <span class="tok-kw">let</span> ok <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;GET&quot;</span>, path: <span class="tok-str">&quot;/api/v1/users/42&quot;</span>, token: <span class="tok-str">&quot;ok&quot;</span> })
+    <span class="tok-kw">let</span> bad <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;POST&quot;</span>, path: <span class="tok-str">&quot;/api/v1/users&quot;</span>, token: <span class="tok-str">&quot;ok&quot;</span>, body: { name: <span class="tok-str">&quot;&quot;</span>, age: <span class="tok-num">12</span> } })
+    <span class="tok-kw">let</span> created <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;POST&quot;</span>, path: <span class="tok-str">&quot;/api/v1/users&quot;</span>, token: <span class="tok-str">&quot;ok&quot;</span>, body: { name: <span class="tok-str">&quot;Ada&quot;</span>, age: <span class="tok-num">36</span> } })
+    <span class="tok-kw">let</span> ev <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;GET&quot;</span>, path: <span class="tok-str">&quot;/events&quot;</span>, token: <span class="tok-str">&quot;&quot;</span> })
+    <span class="tok-kw">let</span> st <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;GET&quot;</span>, path: <span class="tok-str">&quot;/chunks&quot;</span>, token: <span class="tok-str">&quot;&quot;</span> })
+    <span class="tok-bi">assert</span>(denied.status <span class="tok-op">==</span> <span class="tok-num">401</span>, <span class="tok-str">&quot;middleware rejects unauthorized requests&quot;</span>)
+    <span class="tok-bi">assert</span>(ok.status <span class="tok-op">==</span> <span class="tok-num">200</span> <span class="tok-op">&amp;&amp;</span> ok.body <span class="tok-op">==</span> <span class="tok-str">`{&quot;id&quot;:&quot;42&quot;}`</span>, <span class="tok-str">&quot;named route params resolve&quot;</span>)
+    <span class="tok-bi">assert</span>(bad.status <span class="tok-op">==</span> <span class="tok-num">400</span>, <span class="tok-str">&quot;schema validation rejects invalid payload&quot;</span>)
+    <span class="tok-bi">assert</span>(created.status <span class="tok-op">==</span> <span class="tok-num">201</span>, <span class="tok-str">&quot;valid payload reaches handler&quot;</span>)
+    <span class="tok-bi">assert</span>(ev.content_type <span class="tok-op">==</span> <span class="tok-str">&quot;text/event-stream&quot;</span>, <span class="tok-str">&quot;SSE sets event-stream content type&quot;</span>)
+    <span class="tok-bi">assert</span>(st.content_type <span class="tok-op">==</span> <span class="tok-str">&quot;text/plain&quot;</span>, <span class="tok-str">&quot;chunked stream preserves content type&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;http app ok: <span class="tok-interp">{ok.status}</span> <span class="tok-interp">{created.status}</span> <span class="tok-interp">{ev.content_type}</span>&quot;</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">http app ok: 200 201 text/event-stream</code></pre></div>
+<p>Verified test: <code>HTTP Route Decorators, SSE, and Streams</code> (<code>434552efa930</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/11-proofs-and-targets.html"><span class="dir">← Previous</span><span class="title">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</span></a><a class="next" href="../language/book.html"><span class="dir">Next →</span><span class="title">Complete Single-Page Book</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

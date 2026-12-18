@@ -8,13 +8,14 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import os
 import socket
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+
+from worker_config import MAX_STAGE_ITEMS, STAGE_LIMIT_ERROR, WorkerSettings
 
 
 def _verify_auth(req: dict[str, object], token: str) -> bool:
@@ -31,8 +32,8 @@ def _verify_auth(req: dict[str, object], token: str) -> bool:
 
 
 def run_prpl_stage(prpl_bin: str, items: list[int]) -> int:
-    if len(items) > 100_000:
-        raise ValueError("stage batch exceeds 100,000 items")
+    if len(items) > MAX_STAGE_ITEMS:
+        raise ValueError(STAGE_LIMIT_ERROR)
     clean = [int(x) for x in items]
     arr = ", ".join(str(x) for x in clean)
     src = (
@@ -82,10 +83,9 @@ def run_prpl_resume(prpl_bin: str, ckpt: dict[str, object], min_epoch: int) -> t
 
 
 def main() -> int:
-    node_id = int(os.environ.get("PRPL_NODE_ID", "1"))
-    port = int(os.environ.get("PRPL_PORT", "9101"))
-    prpl_bin = os.environ.get("PRPL_BIN", "/opt/prpl/prpl")
-    auth_token = os.environ.get("PRPL_CLUSTER_TOKEN", "")
+    settings = WorkerSettings.from_env()
+    node_id, port = settings.node_id, settings.port
+    prpl_bin, auth_token = settings.compiler, settings.token
 
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

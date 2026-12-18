@@ -9,7 +9,7 @@ use "std/meta"
 use "std/regex"
 
 // Filters can change the input type. An empty sum or a null atom yields null.
-type JsonValue = (bool | int | float | text | {} | list<JsonValue>)?
+type JsonValue = (bool | int | float | text | {} | list < JsonValue >)?
 
 type JqOpts = {
     raw_output: bool,
@@ -20,10 +20,10 @@ type JqOpts = {
     help: bool,
     version: bool,
     filter: text,
-    paths: list<text>,
-    arg_keys: list<text>,
-    arg_vals: list<text>,
-    arg_is_json: list<bool>,
+    paths: list < text >,
+    arg_keys: list < text >,
+    arg_vals: list < text >,
+    arg_is_json: list < bool >,
 }
 
 type RunSummary = {
@@ -85,7 +85,7 @@ fn is_jq_flag(a: text): bool {
     return flags.contains(a)
 }
 
-fn parse_jq_step(args: list<text>, i: int, o: JqOpts, pos: list<text>): JqOpts {
+fn parse_jq_step(args: list < text >, i: int, o: JqOpts, pos: list < text >): JqOpts {
     if i >= args.len {
         if pos.len > 0 { return { ...o, filter: pos[0], paths: pos[1..] } }
         return o
@@ -107,7 +107,7 @@ fn parse_jq_step(args: list<text>, i: int, o: JqOpts, pos: list<text>): JqOpts {
     return parse_jq_step(args, i + 1, o, pos.push(a))
 }
 
-fn parse_jq_args(args: list<text>): JqOpts {
+fn parse_jq_args(args: list < text >): JqOpts {
     return parse_jq_step(args, 0, default_jq_opts(), [])
 }
 
@@ -163,7 +163,7 @@ fn update_depth(ch: text, depth: int): int {
     return depth
 }
 
-fn split_scan_str(s: text, sep: text, i: int, start: int, depth: int, esc: bool, parts: list<text>): list<text> {
+fn split_scan_str(s: text, sep: text, i: int, start: int, depth: int, esc: bool, parts: list < text >): list < text > {
     if i >= s.len { return parts.push(s.slice(start, s.len)) }
     let ch = s.slice(i, i + 1)
     if esc { return split_scan_str(s, sep, i + 1, start, depth, false, parts) }
@@ -172,7 +172,7 @@ fn split_scan_str(s: text, sep: text, i: int, start: int, depth: int, esc: bool,
     return split_scan_str(s, sep, i + 1, start, depth, false, parts)
 }
 
-fn split_scan_code(s: text, sep: text, i: int, start: int, depth: int, parts: list<text>): list<text> {
+fn split_scan_code(s: text, sep: text, i: int, start: int, depth: int, parts: list < text >): list < text > {
     if i >= s.len { return parts.push(s.slice(start, s.len)) }
     let ch = s.slice(i, i + 1)
     if ch == `"` { return split_scan_str(s, sep, i + 1, start, depth, false, parts) }
@@ -183,11 +183,11 @@ fn split_scan_code(s: text, sep: text, i: int, start: int, depth: int, parts: li
     return split_scan_code(s, sep, i + 1, start, update_depth(ch, depth), parts)
 }
 
-fn split_top_level(s: text, sep: text): list<text> {
+fn split_top_level(s: text, sep: text): list < text > {
     return split_scan_code(s, sep, 0, 0, 0, [])
 }
 
-fn append_all<T>(dst: list<T>, src: list<T>, i: int): list<T> {
+fn append_all<T>(dst: list < T >, src: list < T >, i: int): list < T > {
     if i >= src.len { return dst }
     return append_all(dst.push(src[i]), src, i + 1)
 }
@@ -206,7 +206,7 @@ fn resolve_path_step_val<T>(cur: T, seg: text): T {
     return cur.get(seg, null)
 }
 
-fn walk_dot_segs_val<T>(cur: T, segs: list<text>, i: int): T {
+fn walk_dot_segs_val<T>(cur: T, segs: list < text >, i: int): T {
     if i >= segs.len || cur == null { return cur }
     return walk_dot_segs_val(resolve_path_step_val(cur, segs[i]), segs, i + 1)
 }
@@ -292,7 +292,7 @@ fn jq_less_than<T>(a: T, b: T): bool {
     return json.format(a) < json.format(b)
 }
 
-fn insert_sorted_pair<T>(items: list<T>, keys: list<T>, item: T, key: T, pos: int): record {
+fn insert_sorted_pair<T>(items: list < T >, keys: list < T >, item: T, key: T, pos: int): record {
     if pos >= items.len {
         return { items: items.push(item), keys: keys.push(key) }
     }
@@ -307,26 +307,26 @@ fn insert_sorted_pair<T>(items: list<T>, keys: list<T>, item: T, key: T, pos: in
     return insert_sorted_pair(items, keys, item, key, pos + 1)
 }
 
-fn sort_pairs_step<T>(src_i: list<T>, src_k: list<T>, idx: int, acc_i: list<T>, acc_k: list<T>): record {
+fn sort_pairs_step<T>(src_i: list < T >, src_k: list < T >, idx: int, acc_i: list < T >, acc_k: list < T >): record {
     if idx >= src_i.len { return { items: acc_i, keys: acc_k } }
     let next = insert_sorted_pair(acc_i, acc_k, src_i[idx], src_k[idx], 0)
     return sort_pairs_step(src_i, src_k, idx + 1, next.items, next.keys)
 }
 
-fn sort_pairs_by_key<T>(items: list<T>, keys: list<T>): record {
+fn sort_pairs_by_key<T>(items: list < T >, keys: list < T >): record {
     return sort_pairs_step(items, keys, 0, [], [])
 }
 
-fn eval_sort_by<T, B>(val: list<T>, inner: text, vars: B): list<T> {
-    let keys = val.map((el) => {
-        let r = eval_filter_vals([el], inner, vars)
-        if r.len > 0 { return r[0] }
-        return null
-    })
+fn eval_sort_by<T, B>(val: list < T >, inner: text, vars: B): list < T > {
+    let keys = val.map(el => {
+            let r = eval_filter_vals([el], inner, vars)
+            if r.len > 0 { return r[0] }
+            return null
+        })
     return sort_pairs_by_key(val, keys).items
 }
 
-fn group_sorted_step<T>(items: list<T>, keys: list<T>, i: int, cur_k: text, cur_g: list<T>, acc: list<list<T>>): list<list<T>> {
+fn group_sorted_step<T>(items: list < T >, keys: list < T >, i: int, cur_k: text, cur_g: list < T >, acc: list < list < T > >): list < list < T > > {
     if i >= items.len { return acc.push(cur_g) }
     let k = json.format(keys[i])
     if k == cur_k {
@@ -335,20 +335,20 @@ fn group_sorted_step<T>(items: list<T>, keys: list<T>, i: int, cur_k: text, cur_
     return group_sorted_step(items, keys, i + 1, k, [items[i]], acc.push(cur_g))
 }
 
-fn eval_group_by<T, B>(val: list<T>, inner: text, vars: B): list<list<T>> {
+fn eval_group_by<T, B>(val: list < T >, inner: text, vars: B): list < list < T > > {
     if val.len == 0 { return [] }
-    let keys = val.map((el) => {
-        let r = eval_filter_vals([el], inner, vars)
-        if r.len > 0 { return r[0] }
-        return null
-    })
+    let keys = val.map(el => {
+            let r = eval_filter_vals([el], inner, vars)
+            if r.len > 0 { return r[0] }
+            return null
+        })
     let sorted = sort_pairs_by_key(val, keys)
     let sitems = sorted.items
     let skeys = sorted.keys
     return group_sorted_step(sitems, skeys, 1, json.format(skeys[0]), [sitems[0]], [])
 }
 
-fn dedup_sorted_step<T>(sorted: list<T>, i: int, prev: text, acc: list<T>): list<T> {
+fn dedup_sorted_step<T>(sorted: list < T >, i: int, prev: text, acc: list < T >): list < T > {
     if i >= sorted.len { return acc }
     let enc = json.format(sorted[i])
     if i == 0 || enc != prev {
@@ -357,12 +357,12 @@ fn dedup_sorted_step<T>(sorted: list<T>, i: int, prev: text, acc: list<T>): list
     return dedup_sorted_step(sorted, i + 1, prev, acc)
 }
 
-fn eval_unique<T>(val: list<T>): list<T> {
+fn eval_unique<T>(val: list < T >): list < T > {
     let sorted = sort_pairs_by_key(val, val).items
     return dedup_sorted_step(sorted, 0, "", [])
 }
 
-fn eval_add_list<T>(xs: list<T>): (int | float | text)? {
+fn eval_add_list<T>(xs: list < T >): (int | float | text)? {
     if xs.len == 0 { return null }
     let t = json_type_of(xs[0])
     if t == "string" { return xs.join("") }
@@ -373,38 +373,38 @@ fn eval_object_ctor<T, B>(val: T, stage: text, vars: B): {} {
     let inner = stage.slice(1, stage.len - 1).trim()
     if inner == "" { return {} }
     let fields = split_top_level(inner, ",")
-    let pairs = fields.map((raw_f) => {
-        let f = raw_f.trim()
-        let kv = split_top_level(f, ":")
-        if kv.len >= 2 {
-            let k = decode_str_lit(kv[0].trim())
-            let res = eval_filter_vals([val], kv[1].trim(), vars)
-            let v = res.get(0) or null
+    let pairs = fields.map(raw_f => {
+            let f = raw_f.trim()
+            let kv = split_top_level(f, ":")
+            if kv.len >= 2 {
+                let k = decode_str_lit(kv[0].trim())
+                let res = eval_filter_vals([val], kv[1].trim(), vars)
+                let v = res.get(0) or null
+                return "{json.format(k)}:{json.format(v)}"
+            }
+            let k = decode_str_lit(f)
+            let v = eval_dot_path_val(val, ".{k}")
             return "{json.format(k)}:{json.format(v)}"
-        }
-        let k = decode_str_lit(f)
-        let v = eval_dot_path_val(val, ".{k}")
-        return "{json.format(k)}:{json.format(v)}"
-    })
+        })
     let open_b = `{`
     let close_b = `}`
     let raw_obj = "{open_b}{pairs.join(",")}{close_b}"
     return json.decode(raw_obj) or {}
 }
 
-fn eval_array_ctor_step<T, B>(val: T, parts: list<text>, i: int, vars: B, acc: list<T>): list<T> {
+fn eval_array_ctor_step<T, B>(val: T, parts: list < text >, i: int, vars: B, acc: list < T >): list < T > {
     if i >= parts.len { return acc }
     let produced = eval_filter_vals([val], parts[i].trim(), vars)
     return eval_array_ctor_step(val, parts, i + 1, vars, append_all(acc, produced, 0))
 }
 
-fn eval_array_ctor<T, B>(val: T, stage: text, vars: B): list<T> {
+fn eval_array_ctor<T, B>(val: T, stage: text, vars: B): list < T > {
     let inner = stage.slice(1, stage.len - 1).trim()
     if inner == "" { return [] }
     return eval_array_ctor_step(val, split_top_level(inner, ","), 0, vars, [])
 }
 
-fn eval_try_catch<T, B>(val: T, stage: text, vars: B): list<T> {
+fn eval_try_catch<T, B>(val: T, stage: text, vars: B): list < T > {
     let body = stage.slice(4, stage.len).trim()
     let parts = split_top_level(body, " catch ")
     let inner = parts[0].trim()
@@ -420,17 +420,17 @@ fn eval_try_catch<T, B>(val: T, stage: text, vars: B): list<T> {
     return eval_filter_vals([val], inner, vars)
 }
 
-fn eval_map_step<T, B>(val: list<T>, i: int, inner: text, vars: B, acc: list<T>): list<T> {
+fn eval_map_step<T, B>(val: list < T >, i: int, inner: text, vars: B, acc: list < T >): list < T > {
     if i >= val.len { return acc }
     let sub = eval_filter_vals([val[i]], inner, vars)
     return eval_map_step(val, i + 1, inner, vars, append_all(acc, sub, 0))
 }
 
-fn eval_map_stage_val<T, B>(val: list<T>, inner: text, vars: B): list<T> {
+fn eval_map_stage_val<T, B>(val: list < T >, inner: text, vars: B): list < T > {
     return [eval_map_step(val, 0, inner, vars, [])]
 }
 
-fn eval_text_match_builtins<T>(val: T, stage: text): list<T> {
+fn eval_text_match_builtins<T>(val: T, stage: text): list < T > {
     if stage.starts_with("test(") && stage.ends_with(")") {
         let pat = decode_str_lit(stage.slice(5, stage.len - 1))
         return [regex.is_match(pat, text(val))]
@@ -450,7 +450,7 @@ fn eval_text_match_builtins<T>(val: T, stage: text): list<T> {
     return null
 }
 
-fn eval_text_builtins<T>(val: T, stage: text): list<T> {
+fn eval_text_builtins<T>(val: T, stage: text): list < T > {
     let matched = eval_text_match_builtins(val, stage)
     if matched != null { return matched }
     if stage == "ascii_upcase" { return [text(val).upper()] }
@@ -463,7 +463,7 @@ fn eval_text_builtins<T>(val: T, stage: text): list<T> {
     return null
 }
 
-fn eval_simple_builtins<T>(val: T, stage: text): list<T> {
+fn eval_simple_builtins<T>(val: T, stage: text): list < T > {
     if stage == "keys" { return [sort(val.keys)] }
     if stage == "length" {
         if val == null { return [0] }
@@ -477,7 +477,7 @@ fn eval_simple_builtins<T>(val: T, stage: text): list<T> {
     return null
 }
 
-fn eval_order_builtins<T>(val: T, stage: text): list<T> {
+fn eval_order_builtins<T>(val: T, stage: text): list < T > {
     if stage == "sort" { return [sort_pairs_by_key(val, val).items] }
     if stage == "unique" { return [eval_unique(val)] }
     if stage == "first" { return [val.get(0) or null] }
@@ -493,7 +493,7 @@ fn eval_order_builtins<T>(val: T, stage: text): list<T> {
     return null
 }
 
-fn eval_param_builtins<T, B>(val: T, stage: text, vars: B): list<T> {
+fn eval_param_builtins<T, B>(val: T, stage: text, vars: B): list < T > {
     if stage.starts_with("has(") && stage.ends_with(")") {
         let key = decode_str_lit(stage.slice(4, stage.len - 1))
         return [val.has(key)]
@@ -507,7 +507,7 @@ fn eval_param_builtins<T, B>(val: T, stage: text, vars: B): list<T> {
     return null
 }
 
-fn eval_collection_builtins<T, B>(val: T, stage: text, vars: B): list<T> {
+fn eval_collection_builtins<T, B>(val: T, stage: text, vars: B): list < T > {
     let a = eval_simple_builtins(val, stage)
     if a != null { return a }
     let b = eval_order_builtins(val, stage)
@@ -515,7 +515,7 @@ fn eval_collection_builtins<T, B>(val: T, stage: text, vars: B): list<T> {
     return eval_param_builtins(val, stage, vars)
 }
 
-fn eval_structural_stage<T, B>(val: T, stage: text, vars: B): list<T> {
+fn eval_structural_stage<T, B>(val: T, stage: text, vars: B): list < T > {
     if stage.starts_with("(") && stage.ends_with(")") {
         return eval_filter_vals([val], stage.slice(1, stage.len - 1), vars)
     }
@@ -529,7 +529,7 @@ fn eval_structural_stage<T, B>(val: T, stage: text, vars: B): list<T> {
     return null
 }
 
-fn eval_control_stage<T, B>(val: T, stage: text, vars: B): list<T> {
+fn eval_control_stage<T, B>(val: T, stage: text, vars: B): list < T > {
     if stage == ".[]" { return val }
     if stage.ends_with("[]") && stage.starts_with(".") {
         let base = eval_dot_path_val(val, stage.slice(0, stage.len - 2))
@@ -547,7 +547,7 @@ fn eval_control_stage<T, B>(val: T, stage: text, vars: B): list<T> {
     return null
 }
 
-fn eval_single_stage_val<T, B>(val: T, raw_stage: text, vars: B): list<T> {
+fn eval_single_stage_val<T, B>(val: T, raw_stage: text, vars: B): list < T > {
     let stage = raw_stage.trim()
     if stage == "" || stage == "." { return [val] }
     let st = eval_structural_stage(val, stage, vars)
@@ -561,19 +561,19 @@ fn eval_single_stage_val<T, B>(val: T, raw_stage: text, vars: B): list<T> {
     return [eval_atom_val(val, stage, vars)]
 }
 
-fn apply_stage_step<T, B>(items: list<T>, stage: text, i: int, vars: B, acc: list<T>): list<T> {
+fn apply_stage_step<T, B>(items: list < T >, stage: text, i: int, vars: B, acc: list < T >): list < T > {
     if i >= items.len { return acc }
     let produced = eval_single_stage_val(items[i], stage, vars)
     return apply_stage_step(items, stage, i + 1, vars, append_all(acc, produced, 0))
 }
 
-fn eval_stages_step<T, B>(cur: list<T>, stages: list<text>, i: int, vars: B): list<T> {
+fn eval_stages_step<T, B>(cur: list < T >, stages: list < text >, i: int, vars: B): list < T > {
     if i >= stages.len || cur.len == 0 { return cur }
     let next = apply_stage_step(cur, stages[i], 0, vars, [])
     return eval_stages_step(next, stages, i + 1, vars)
 }
 
-fn eval_filter_vals<T, B>(initial: list<T>, filter: text, vars: B): list<T> {
+fn eval_filter_vals<T, B>(initial: list < T >, filter: text, vars: B): list < T > {
     return eval_stages_step(initial, split_top_level(filter, "|"), 0, vars)
 }
 
@@ -607,15 +607,40 @@ fn pack_chunk_result(emitted: int, last_truthy: bool): int {
     return 0 - emitted
 }
 
+fn is_simple_dot_filter(filter: text): bool {
+    let t = filter.trim()
+    return regex.is_match(`^\.[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`, t)
+}
+
+fn emit_dot_line(line: text, segs: list < text >, raw_output: bool): int {
+    let trimmed = line.trim()
+    if trimmed == "" { return 0 }
+    let parsed = json.decode(trimmed) or return 0
+    let o = walk_dot_segs_val(parsed, segs, 0)
+    print(format_jq_output(o, raw_output))
+    if is_jq_truthy(o) { return 1 }
+    return -1
+}
+
 @span("jq_chunk")
 @stage("jq")
 @allow_mutation("count emitted NDJSON rows in bounded 256 KiB chunk")
 fn process_ndjson_chunk(chunk: text, filter: text, raw_output: bool): int {
+    let mut emitted = 0
+    let mut last_truthy = false
+    if is_simple_dot_filter(filter) {
+        let t = filter.trim()
+        let segs = t.slice(1, t.len).split(".")
+        for line in chunk.split("\n") {
+            let p = emit_dot_line(line, segs, raw_output)
+            emitted += packed_abs(p)
+            last_truthy = packed_truthy(p, last_truthy)
+        }
+        return pack_chunk_result(emitted, last_truthy)
+    }
     let stages = split_top_level(filter, "|")
     let needle = extract_prefilter_needle(filter)
     let vars: Board<text> = board.open()
-    let mut emitted = 0
-    let mut last_truthy = false
     for line in chunk.split("\n") {
         let trimmed = line.trim()
         if trimmed == "" { skip }
@@ -631,7 +656,7 @@ fn process_ndjson_chunk(chunk: text, filter: text, raw_output: bool): int {
     return pack_chunk_result(emitted, last_truthy)
 }
 
-fn emit_items_step<T>(outs: list<T>, i: int, raw_output: bool, last_t: bool): RunSummary {
+fn emit_items_step<T>(outs: list < T >, i: int, raw_output: bool, last_t: bool): RunSummary {
     if i >= outs.len { return { emitted: outs.len, last_truthy: last_t } }
     print(format_jq_output(outs[i], raw_output))
     return emit_items_step(outs, i + 1, raw_output, is_jq_truthy(outs[i]))
@@ -664,7 +689,7 @@ fn run_stream_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
             if r.emitted > 0 { last_truthy = r.last_truthy }
         }
     } else {
-        for chunk in read_chunks(path, 262144) {
+        for chunk in read_chunks(path, 65536) {
             let packed = process_ndjson_chunk(chunk, o.filter, o.raw_output)
             emitted += packed_abs(packed)
             last_truthy = packed_truthy(packed, last_truthy)
@@ -702,7 +727,7 @@ fn pick_truthy(r: RunSummary, prev: bool): bool {
     return prev
 }
 
-fn run_paths_step<B>(paths: list<text>, i: int, o: JqOpts, vars: B, emitted: int, last_t: bool): int {
+fn run_paths_step<B>(paths: list < text >, i: int, o: JqOpts, vars: B, emitted: int, last_t: bool): int {
     if i >= paths.len { return compute_exit_code(o.exit_status, emitted, last_t) }
     let p = paths[i]
     if p != "-" && !fs.exists(p) {
@@ -760,7 +785,7 @@ test "sort, unique, min, max, sort_by, group_by" {
     assert(json.format(uq[0]) == `["a","b"]`, "unique deduplicates sorted")
 }
 
-fn main(args: list<text>): int {
+fn main(args: list < text >): int {
     let o = parse_jq_args(args)
     if o.version {
         print("prpl-jq {meta.version()} ({meta.about()})")

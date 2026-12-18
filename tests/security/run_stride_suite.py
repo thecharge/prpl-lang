@@ -17,20 +17,24 @@ plus offensive-security audit regression vectors:
 from __future__ import annotations
 
 import json
+import argparse
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from registry_transport import verify_registry_transport
+from controls import check_guide, load_controls, validate_controls
+from compiler_integrity import verify_archive_identity, verify_entry_points, verify_native_driver
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def find_prpl_bin() -> Path:
     env_bin = os.environ.get("PRPL_BIN")
-    if env_bin and Path(env_bin).is_file():
-        return Path(env_bin).resolve()
+    if env_bin:
+        return Path(env_bin).resolve(strict=True)
     for rel in ("target/release/prpl", "target/debug/prpl"):
         p = ROOT / rel
         if p.is_file():
@@ -90,17 +94,17 @@ def test_s2_git_option_injection_in_pkg_url_rejected() -> None:
         d = Path(td)
         (d / "pkg.toml").write_text(
             '[package]\nname = "evil_dep"\nversion = "1.0.0"\nlevel = 2\nlicense = "MIT"\n'
-            'repository = "--upload-pack=touch /tmp/prpl_pwned"\n\n'
-            '[dependencies]\nevil = { git = "--upload-pack=touch /tmp/prpl_pwned", rev = "HEAD" }\n',
+            'repository = "--upload-pack=touch prpl_pwned"\n\n'
+            '[dependencies]\nevil = { git = "--upload-pack=touch prpl_pwned", rev = "HEAD" }\n',
             encoding="utf-8",
         )
         (d / "main.prpl").write_text('print("hi")\n', encoding="utf-8")
         r = run_prpl(["lock"], cwd=d)
-        assert not Path("/tmp/prpl_pwned").exists(), "git option injection executed!"
+        assert not (d / "prpl_pwned").exists(), "git option injection executed!"
         # Also verify git-based publish/version/check never executes option flags
         r_pub = run_prpl(["publish"], cwd=d)
         assert r_pub.returncode != 0
-        assert not Path("/tmp/prpl_pwned").exists(), "git option injection executed on publish!"
+        assert not (d / "prpl_pwned").exists(), "git option injection executed on publish!"
         # Note: if prpl lock accepts a '-' git URL without rejecting it, flag it as a real finding
         assert r.returncode != 0, f"git option injection URL was accepted by prpl lock: {combined(r)}"
 
@@ -147,17 +151,17 @@ def test_t2_c11_codegen_string_escape_injection_blocked() -> None:
         src = d / "inject.prpl"
         # Raw backtick string containing C comment/quote/preprocessor payloads
         src.write_text(
-            'let payload = `"); system("touch /tmp/prpl_c11_pwn"); //\\n#include <stdlib.h>`\n'
+            'let payload = `"); system("touch prpl_c11_pwn"); //\\n#include <stdlib.h>`\n'
             'print(payload)\n',
             encoding="utf-8",
         )
         out_bin = d / "inject_bin"
         r_build = run_prpl(["build", str(src), "-o", str(out_bin)], cwd=d)
         assert r_build.returncode == 0, f"build failed on hostile literal: {combined(r_build)}"
-        r_run = subprocess.run([str(out_bin)], capture_output=True, text=True, timeout=15)
+        r_run = subprocess.run([str(out_bin)], cwd=d, capture_output=True, text=True, timeout=15)
         assert r_run.returncode == 0, f"binary failed: {r_run.stderr}"
-        assert 'system("touch /tmp/prpl_c11_pwn")' in r_run.stdout
-        assert not Path("/tmp/prpl_c11_pwn").exists(), "C11 codegen injection executed!"
+        assert 'system("touch prpl_c11_pwn")' in r_run.stdout
+        assert not (d / "prpl_c11_pwn").exists(), "C11 codegen injection executed!"
 
 
 def test_t3_copyleft_license_rejected() -> None:
@@ -355,16 +359,42 @@ def test_e2_toolchain_dockerfile_is_rootless() -> None:
 def test_e3_deny_toml_enforces_all_features_and_zero_advisories() -> None:
     deny = (ROOT / "deny.toml").read_text(encoding="utf-8")
     assert "all-features = true" in deny, "deny.toml must enforce all-features = true"
-    if shutil.which("cargo-deny"):
-        r = subprocess.run(["cargo", "deny", "check"], cwd=str(ROOT), capture_output=True, text=True, timeout=60)
-        assert r.returncode == 0, f"cargo deny check failed:\n{r.stdout}\n{r.stderr}"
+    r = subprocess.run(["cargo", "deny", "check"], cwd=str(ROOT), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, f"cargo deny check failed:\n{r.stdout}\n{r.stderr}"
+
+
+def test_s4_editor_compiler_selection() -> None:
+    subprocess.run(["node", "tests/security/editor_compiler.cjs"], cwd=ROOT, check=True)
+
+
+def test_s5_release_compiler_selection() -> None:
+    verify_entry_points()
+
+
+def test_s6_native_compiler_selection() -> None:
+    verify_native_driver(PRPL)
+
+
+def test_t4_packaged_compiler_identity() -> None:
+    verify_archive_identity()
+
+
+def test_i3_registry_token_transport() -> None:
+    verify_registry_transport(PRPL)
 
 
 def main() -> int:
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+    parser = argparse.ArgumentParser(description="Run the PRPL STRIDE security regression suite.")
+    parser.add_argument("--write-docs", action="store_true")
+    args = parser.parse_args()
+    if not __debug__:
+        raise RuntimeError("Security verification requires Python assertions.")
+    tests = {k: v for k, v in globals().items() if k.startswith("test_") and callable(v)}
+    groups = load_controls()
+    validate_controls(groups, tests)
     passed = 0
     failed = 0
-    for fn in tests:
+    for fn in tests.values():
         try:
             fn()
             print(f"  PASS  {fn.__name__}")
@@ -373,6 +403,8 @@ def main() -> int:
             print(f"  FAIL  {fn.__name__}: {exc}", file=sys.stderr)
             failed += 1
     print(f"\nSTRIDE Security Regression Suite: {passed} passed, {failed} failed (binary: {PRPL})")
+    if not failed:
+        check_guide(groups, args.write_docs)
     return 1 if failed else 0
 
 

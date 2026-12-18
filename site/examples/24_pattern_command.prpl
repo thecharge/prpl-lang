@@ -15,7 +15,7 @@ fn apply_cmd(state: int, cmd: CounterCmd): int {
     return 0
 }
 
-fn replay(cmds: list<CounterCmd>): int {
+fn replay(cmds: list < CounterCmd >): int {
     let mut value = 0
     for c in cmds {
         value = apply_cmd(value, c)

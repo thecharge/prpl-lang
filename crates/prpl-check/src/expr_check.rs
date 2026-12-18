@@ -1,19 +1,14 @@
 use crate::Ty;
 use crate::checker::Checker;
-use prpl_diag::Diagnostic;
 use prpl_syntax::ast::{
     BinOp, Expr, IndexItem, LambdaBody, OrAction, Pattern, RecordFieldInit, StrPart, TypeExpr,
     UnaryOp,
 };
+use prpl_syntax::primary::Primary;
 
 impl Checker<'_> {
     pub(crate) fn check_expr(&mut self, expr: &Expr) -> Ty {
         match expr {
-            Expr::Int { .. } => Ty::Int,
-            Expr::Float { .. } => Ty::Float,
-            Expr::Bool { .. } => Ty::Bool,
-            Expr::Str { parts, .. } => self.check_str(parts),
-            Expr::Ident { name, line } => self.check_ident(name, *line),
             Expr::Unary { op, expr, .. } => self.check_unary(*op, expr),
             Expr::Binary {
                 op,
@@ -35,8 +30,6 @@ impl Checker<'_> {
                 Ty::Bool
             }
             Expr::Or { left, action, line } => self.check_or(left, action, *line),
-            Expr::List { items, .. } => self.check_list(items),
-            Expr::Record { fields, .. } => self.check_record(fields),
             Expr::Pipe { left, right, .. } => match right.as_ref() {
                 Expr::Call { callee, args, .. } => {
                     let mut piped = Vec::with_capacity(args.len() + 1);
@@ -52,9 +45,37 @@ impl Checker<'_> {
             Expr::Index { value, indices, .. } => self.check_index(value, indices),
             Expr::Lambda { params, body, line } => self.check_lambda(params, body, *line),
             Expr::Call { callee, args, .. } => self.check_call(callee, args),
-            Expr::Field { value, field, line } => self.check_field(value, field, *line),
+            Expr::Field {
+                value,
+                field,
+                line,
+                span,
+            } => self.check_field(value, field, *line, *span),
             Expr::For { kind, body, .. } => self.check_for(kind, body, true),
-            Expr::Null { .. } => Ty::Unknown,
+            Expr::Int { .. }
+            | Expr::Float { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. } => {
+                let value = expr.primary().expect("primary expression");
+                self.check_primary(value, expr.name_span())
+            }
+        }
+    }
+
+    fn check_primary(&mut self, value: Primary<'_>, span: Option<prpl_diag::Span>) -> Ty {
+        match value {
+            Primary::Int(_, _) => Ty::Int,
+            Primary::Float(_, _) => Ty::Float,
+            Primary::Bool(_) => Ty::Bool,
+            Primary::Text(parts, _) => self.check_str(parts),
+            Primary::Name(name, line) => self.check_ident(name, line, span),
+            Primary::List(items, _) => self.check_list(items),
+            Primary::Record(fields, _) => self.check_record(fields),
+            Primary::Null => Ty::Unknown,
         }
     }
 
@@ -77,10 +98,13 @@ impl Checker<'_> {
 
     fn check_list(&mut self, items: &[(bool, Expr)]) -> Ty {
         let mut elem_ty = Ty::Unknown;
-        for (_, item) in items {
+        for (spread, item) in items {
             let t = self.check_expr(item);
             if elem_ty == Ty::Unknown {
-                elem_ty = t;
+                elem_ty = match t {
+                    Ty::List(element) if *spread => *element,
+                    other => other,
+                };
             }
         }
         Ty::List(Box::new(elem_ty))
@@ -99,25 +123,8 @@ impl Checker<'_> {
 
     fn check_index(&mut self, value: &Expr, indices: &[IndexItem]) -> Ty {
         let base_ty = self.check_expr(value);
-        for idx in indices {
-            match idx {
-                IndexItem::Single(e) => {
-                    let _ = self.check_expr(e);
-                }
-                IndexItem::Slice {
-                    start, end, step, ..
-                } => {
-                    if let Some(s) = start {
-                        let _ = self.check_expr(s);
-                    }
-                    if let Some(e) = end {
-                        let _ = self.check_expr(e);
-                    }
-                    if let Some(st) = step {
-                        let _ = self.check_expr(st);
-                    }
-                }
-            }
+        for expr in indices.iter().flat_map(IndexItem::expressions) {
+            self.check_expr(expr);
         }
         let has_slice = indices
             .iter()
@@ -138,6 +145,8 @@ impl Checker<'_> {
     ) -> Ty {
         let prev_loop = self.loop_depth;
         let prev_val_loop = self.value_loop_depth;
+        let outer_return = self.current_ret.take();
+        let outer_generator = std::mem::take(&mut self.in_generator);
         self.lambda_depth += 1;
         self.loop_depth = 0;
         self.value_loop_depth = 0;
@@ -153,27 +162,24 @@ impl Checker<'_> {
             LambdaBody::Block(b) => self.check_block(b),
         }
         self.pop_scope();
+        self.current_ret = outer_return;
+        self.in_generator = outer_generator;
         self.lambda_depth -= 1;
         self.loop_depth = prev_loop;
         self.value_loop_depth = prev_val_loop;
         Ty::Unknown
     }
 
-    fn check_ident(&mut self, name: &str, line: usize) -> Ty {
+    fn check_ident(&mut self, name: &str, line: usize, span: Option<prpl_diag::Span>) -> Ty {
         if let Some(b) = self.lookup(name) {
             return b.ty.clone();
         }
         if self.result.functions.contains_key(name) {
             return Ty::Unknown;
         }
-        self.result.diags.push(Diagnostic::error(
-            "E002",
-            self.file,
-            line,
-            format!("unknown name '{name}'"),
-            "No value or function has this name in scope.",
-            "Declare it with let or check the spelling.",
-        ));
+        self.result
+            .diags
+            .push(prpl_diag::checking::unknown_name(self.file, line, name).with_span(span));
         Ty::Unknown
     }
 
@@ -192,14 +198,11 @@ impl Checker<'_> {
                 } else {
                     "stop"
                 };
-                self.result.diags.push(Diagnostic::error(
-                    "E031",
-                    self.file,
-                    line,
-                    format!("or {kw} is outside a loop"),
-                    format!("{kw} only works inside for."),
-                    "Use or return, or or exit.",
-                ));
+                self.result
+                    .diags
+                    .push(prpl_diag::checking::fallback_outside_loop(
+                        self.file, line, kw,
+                    ));
             }
             _ => {}
         }
@@ -213,25 +216,15 @@ impl Checker<'_> {
         let lt = self.check_expr(left);
         let rt = self.check_expr(right);
         if matches!((&lt, &rt), (Ty::Int, Ty::Float) | (Ty::Float, Ty::Int)) && op != BinOp::Pow {
-            self.result.diags.push(Diagnostic::error(
-                "E010",
-                self.file,
-                line,
-                "int and float cannot mix",
-                "PRPL never converts numbers silently.",
-                "Convert explicitly with float(n) or int(x).",
-            ));
+            self.result
+                .diags
+                .push(prpl_diag::checking::mixed_numbers(self.file, line));
             return Ty::Unknown;
         }
         if op == BinOp::Div && lt == Ty::Int && rt == Ty::Int {
-            self.result.diags.push(Diagnostic::error(
-                "E009",
-                self.file,
-                line,
-                "int / int is not allowed",
-                "Slash division is for float values only.",
-                "Use div(a, b) for whole-number division.",
-            ));
+            self.result
+                .diags
+                .push(prpl_diag::checking::integer_division(self.file, line));
             return Ty::Unknown;
         }
         match op {
@@ -248,41 +241,29 @@ impl Checker<'_> {
     }
 
     fn check_call(&mut self, callee: &Expr, args: &[(bool, Expr)]) -> Ty {
-        for (_, a) in args {
-            let _ = self.check_expr(a);
+        let mut second = Ty::Unknown;
+        for (index, (_, arg)) in args.iter().enumerate() {
+            let ty = self.check_expr(arg);
+            if index == 1 {
+                second = ty;
+            }
         }
-        if let Expr::Ident { name, line } = callee {
+        if let Expr::Ident { name, line, .. } = callee {
             if self.enum_variants.contains(name)
                 && self.lookup(name).is_none()
                 && !self.result.functions.contains_key(name)
             {
-                self.result.diags.push(Diagnostic::error(
-                    "E002",
-                    self.file,
-                    *line,
-                    format!("{name} is not defined"),
-                    "Enum variants must be written with their enum name.",
-                    format!("Write EnumName.{name}(...) instead."),
-                ));
+                self.result
+                    .diags
+                    .push(prpl_diag::checking::undefined_variant(
+                        self.file, *line, name,
+                    ));
                 return Ty::Unknown;
             }
             if let Some(sig) = self.result.functions.get(name) {
                 return sig.ret.clone();
             }
-            return match name.as_str() {
-                "print" | "assert" => Ty::Void,
-                "read" => Ty::Data,
-                "read_lines" | "read_chunks" => Ty::List(Box::new(Ty::Text)),
-                "len" | "byte_len" | "div" | "int" | "now_ms" | "now_ns" => Ty::Int,
-                "fill" => {
-                    let elem = args.get(1).map_or(Ty::Unknown, |(_, a)| self.check_expr(a));
-                    Ty::List(Box::new(elem))
-                }
-                "float" => Ty::Float,
-                "text" => Ty::Text,
-                "is_ok" | "is_err" => Ty::Bool,
-                _ => Ty::Unknown,
-            };
+            return Self::builtin_call_type(name, second);
         }
         if let Expr::Field { value, field, .. } = callee {
             let base_ty = self.check_expr(value);
@@ -291,7 +272,29 @@ impl Checker<'_> {
         Ty::Unknown
     }
 
-    fn check_field(&mut self, value: &Expr, field: &str, line: usize) -> Ty {
+    fn builtin_call_type(name: &str, second: Ty) -> Ty {
+        match name {
+            "print" | "assert" => Ty::Void,
+            "read" => Ty::Data,
+            "read_lines" | "read_chunks" => Ty::List(Box::new(Ty::Text)),
+            "len" | "byte_len" | "div" | "dot_i8" | "norm2_i8" | "int" | "now_ms" | "now_ns" => {
+                Ty::Int
+            }
+            "fill" => Ty::List(Box::new(second)),
+            "float" => Ty::Float,
+            "text" => Ty::Text,
+            "is_ok" | "is_err" => Ty::Bool,
+            _ => Ty::Unknown,
+        }
+    }
+
+    fn check_field(
+        &mut self,
+        value: &Expr,
+        field: &str,
+        line: usize,
+        span: Option<prpl_diag::Span>,
+    ) -> Ty {
         let base_ty = self.check_expr(value);
         if let Ty::Record(rec_name) = &base_ty
             && let Some(schema) = self.result.records.get(rec_name)
@@ -302,13 +305,8 @@ impl Checker<'_> {
             if matches!(field, "keys" | "values" | "len") {
                 return infer_value_attr_ty(&base_ty, field);
             }
-            self.result.diags.push(Diagnostic::error(
-                "E005",
-                self.file,
-                line,
-                format!("record '{rec_name}' has no field '{field}'"),
-                "Only declared fields can be read from a record.",
-                "Check the field name in the type declaration.",
+            self.result.diags.push(crate::missing_record_field(
+                self.file, line, rec_name, field, span,
             ));
             return Ty::Unknown;
         }

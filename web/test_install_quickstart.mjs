@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { checkStarterEditors } from "./starter_editor_test.mjs";
+import { preview } from "./preview_server.mjs";
+
+const archive = resolve(process.argv[2]);
+const release = dirname(archive);
+const { browser, server, baseUrl } = await preview();
+const work = mkdtempSync(join(tmpdir(), "prpl-install-guide-"));
+try {
+  const page = await browser.newPage();
+  await page.goto(baseUrl);
+  await page.getByRole("link", {name: "Run your first local project"}).click();
+  const blocks = await page.locator("#install-and-hello-world").evaluate(heading => {
+    const found = [];
+    for (let node = heading.nextElementSibling; node && node.tagName !== "H2"; node = node.nextElementSibling) {
+      const code = node.querySelector("pre code");
+      if (code) found.push(code.textContent.trim());
+    }
+    return found;
+  });
+  const [install, create, run, greeting, test, passed, implementation, unitTest] = blocks;
+  assert.equal(blocks.length, 8);
+  const filename = basename(archive);
+  assert.match(filename, /^prpl-v[0-9A-Za-z.-]+-linux-x86_64\.tar\.gz$/);
+  assert.equal(install, `bash install.sh --archive ${filename}\nexport PATH="$HOME/.local/bin:$PATH"`);
+  await page.goto(`${baseUrl}/guides/packaging-install.html`);
+  const guideInstall = await page.locator("main pre code").first().innerText();
+  assert.equal(guideInstall.trim(), install, "Both published installation paths must work from an empty directory");
+  const download = join(work, "download");
+  mkdirSync(download);
+  for (const asset of [filename, "SHA256SUMS.txt", "install.sh"]) {
+    copyFileSync(join(release, asset), join(download, asset));
+  }
+  const env = { HOME: work, PATH: "/usr/bin:/bin", TMPDIR: work };
+  const installLog = execFileSync("sh", ["-ec", install + "\ncommand -v prpl"], {
+    cwd: download, env, encoding: "utf8", timeout: 30000,
+  });
+  const cli = join(work, ".local/bin/prpl");
+  assert.equal(installLog.trim().split("\n").at(-1), cli);
+  const workspace = join(work, "vectors");
+  const zip = join(work, ".local/share/prpl/examples/vector_db.zip");
+  assert.deepEqual(readFileSync(zip), readFileSync("site/benchmarks/vector_db.zip"));
+  execFileSync("unzip", ["-q", zip, "-d", workspace], {env});
+  execFileSync("diff", ["-ru", "examples/vector_db", workspace], {env});
+  const trace = execFileSync(cli, ["run", "--vm", "replay/main.prpl"], {cwd: workspace, env, timeout: 30000});
+  assert.deepEqual(trace, readFileSync("benchmarks/vector_db/results/traversal.jsonl"));
+  console.log("The installed vector workspace matched every source file and replayed the recorded HNSW trace.");
+  const project = join(work, "project");
+  mkdirSync(project);
+  function replay(command, subcommand) {
+    const [tool, verb, ...args] = command.split(/\s+/);
+    assert.equal(tool, "prpl");
+    assert.equal(verb, subcommand);
+    return execFileSync(cli, [verb, ...args], {cwd: project, env, encoding: "utf8", timeout: 30000}).trim();
+  }
+  replay(create, "init");
+  assert.equal(greeting, "Hello, PRPL!");
+  assert.equal(replay(run, "run"), greeting);
+  assert.equal(passed, "PASS greet returns greeting");
+  assert.ok(replay(test, "test").split("\n").includes(passed));
+  assert.equal(readFileSync(join(project, "hello/greeting.prpl"), "utf8").trim(), implementation);
+  assert.equal(readFileSync(join(project, "hello/main_test.prpl"), "utf8").trim(), unitTest);
+  await checkStarterEditors(page, baseUrl, cli, join(project, "hello"));
+  console.log("The installer, published starter commands, native LSP, and browser autocomplete passed.");
+} finally {
+  rmSync(work, {recursive: true, force: true});
+  await browser.close();
+  server.close();
+}

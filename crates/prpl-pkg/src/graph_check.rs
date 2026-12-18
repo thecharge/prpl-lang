@@ -8,12 +8,42 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Default)]
-struct ImportedExports {
+#[derive(Debug, Default, Clone)]
+pub(crate) struct ImportedExports {
     exported_values: BTreeSet<String>,
     private_values: BTreeSet<String>,
     exported_types: BTreeSet<String>,
     private_types: BTreeSet<String>,
+}
+
+impl ImportedExports {
+    pub(crate) fn record_declaration(&mut self, item: &Item, exported: bool) -> bool {
+        let (values, types) = if exported {
+            (&mut self.exported_values, &mut self.exported_types)
+        } else {
+            (&mut self.private_values, &mut self.private_types)
+        };
+        match item {
+            Item::FnDecl(fd) => {
+                values.insert(fd.name.clone());
+            }
+            Item::TypeDecl(td) => {
+                types.insert(td.name.clone());
+            }
+            Item::EnumDecl(ed) => {
+                types.insert(ed.name.clone());
+                values.insert(ed.name.clone());
+            }
+            Item::Stmt(Stmt::Let {
+                pat: prpl_syntax::ast::Pattern::Ident(name),
+                ..
+            }) => {
+                values.insert(name.clone());
+            }
+            _ => return false,
+        }
+        true
+    }
 }
 
 /// Run static package-graph checks for a file inside a package folder (`pkg.toml`):
@@ -51,13 +81,8 @@ pub fn check_package_graph(entry_path: &Path, entry_program: &Program) -> Vec<Di
     for dep_alias in deps.keys() {
         let local_sub = entry_dir.join(dep_alias);
         if local_sub.is_dir() && dir_has_prpl_files(&local_sub) {
-            diags.push(Diagnostic::error(
-                "E014",
-                &file_str,
-                1,
-                format!("package name '{dep_alias}' collides with local folder '{dep_alias}/'"),
-                "A dependency and a local subpackage cannot share the same name.",
-                format!("Rename the dependency or the local folder '{dep_alias}'."),
+            diags.push(prpl_diag::dependencies::dependency_collision(
+                &file_str, 1, dep_alias,
             ));
         }
     }
@@ -102,7 +127,7 @@ pub fn check_package_graph(entry_path: &Path, entry_program: &Program) -> Vec<Di
 
     // 5. Check entry program references to private module values or types (E002)
     if !module_exports.is_empty() {
-        check_private_access_program(entry_program, &module_exports, &file_str, &mut diags);
+        check_private_access_program(&entry_program.items, &module_exports, &file_str, &mut diags);
     }
 
     diags
@@ -172,70 +197,70 @@ fn check_lockfile(entry_dir: &Path, file: &str, diags: &mut Vec<Diagnostic>) {
         return;
     };
     let Ok(val) = toml::from_str::<toml::Value>(&raw) else {
-        diags.push(Diagnostic::error(
-            "E033",
-            file,
-            1,
-            "invalid prpl.lock syntax",
-            "Could not parse prpl.lock as valid TOML.",
-            "Restore a valid prpl.lock or regenerate it with prpl lock.",
-        ));
+        diags.push(prpl_diag::imports::invalid_lock_syntax(file, 1));
         return;
     };
     let Some(pkgs) = val.get("package").and_then(toml::Value::as_array) else {
         return;
     };
     for entry in pkgs {
-        let Some(id) = entry.get("identity").and_then(toml::Value::as_str) else {
-            continue;
-        };
-        if let Some(expected_tree) = entry.get("tree_sha256").and_then(toml::Value::as_str) {
-            let rel = entry
-                .get("source")
-                .and_then(toml::Value::as_table)
-                .and_then(|t| t.get("path"))
-                .and_then(toml::Value::as_str)
-                .or_else(|| entry.get("source").and_then(toml::Value::as_str));
-            if let Some(src_path) = rel {
-                let dep_dir = entry_dir.join(src_path);
-                if dep_dir.is_dir() {
-                    match crate::fetch::hash_tree_sha256(&dep_dir) {
-                        Ok(actual) if actual != expected_tree => {
-                            diags.push(Diagnostic::error(
-                                "E033",
-                                file,
-                                1,
-                                format!("lockfile tree_sha256 mismatch for '{id}'"),
-                                format!("Expected tree_sha256 {expected_tree}, got {actual}."),
-                                "Restore the dependency source or update prpl.lock intentionally.",
-                            ));
-                        }
-                        Err(d) => diags.push(*d),
-                        _ => {}
+        check_locked_package(entry_dir, file, entry, diags);
+    }
+}
+
+fn check_locked_package(
+    entry_dir: &Path,
+    file: &str,
+    entry: &toml::Value,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let Some(id) = entry.get("identity").and_then(toml::Value::as_str) else {
+        return;
+    };
+    if let Some(expected_tree) = entry.get("tree_sha256").and_then(toml::Value::as_str) {
+        let rel = entry
+            .get("source")
+            .and_then(toml::Value::as_table)
+            .and_then(|t| t.get("path"))
+            .and_then(toml::Value::as_str)
+            .or_else(|| entry.get("source").and_then(toml::Value::as_str));
+        if let Some(src_path) = rel {
+            let dep_dir = entry_dir.join(src_path);
+            if dep_dir.is_dir() {
+                match crate::fetch::hash_tree_sha256(&dep_dir) {
+                    Ok(actual) if actual != expected_tree => {
+                        diags.push(prpl_diag::imports::tree_hash(
+                            file,
+                            1,
+                            id,
+                            expected_tree,
+                            &actual,
+                        ));
                     }
+                    Err(d) => diags.push(*d),
+                    _ => {}
                 }
             }
-            continue;
         }
-        let Some(expected_sha) = entry.get("sha256").and_then(toml::Value::as_str) else {
-            continue;
-        };
-        let Some(source) = entry.get("source").and_then(toml::Value::as_str) else {
-            continue;
-        };
-        let dep_dir = entry_dir.join(source);
-        if dep_dir.is_dir() {
-            let actual_sha = hash_package_dir(&dep_dir);
-            if actual_sha != expected_sha {
-                diags.push(Diagnostic::error(
-                    "E033",
-                    file,
-                    1,
-                    format!("lockfile checksum mismatch for '{id}'"),
-                    format!("Expected sha256 {expected_sha}, got {actual_sha}."),
-                    "Restore the dependency source or update prpl.lock intentionally.",
-                ));
-            }
+        return;
+    }
+    let Some(expected_sha) = entry.get("sha256").and_then(toml::Value::as_str) else {
+        return;
+    };
+    let Some(source) = entry.get("source").and_then(toml::Value::as_str) else {
+        return;
+    };
+    let dep_dir = entry_dir.join(source);
+    if dep_dir.is_dir() {
+        let actual_sha = hash_package_dir(&dep_dir);
+        if actual_sha != expected_sha {
+            diags.push(prpl_diag::imports::checksum(
+                file,
+                1,
+                id,
+                expected_sha,
+                &actual_sha,
+            ));
         }
     }
 }
@@ -319,13 +344,8 @@ fn check_capabilities(
             ),
         };
         if !granted {
-            diags.push(Diagnostic::error(
-                "E015",
-                file,
-                *line,
-                format!("capability '{cap}' is required for {path}"),
-                format!("This package does not declare {cap} in pkg.toml."),
-                fix_hint,
+            diags.push(prpl_diag::imports::missing_capability(
+                file, *line, cap, path, fix_hint,
             ));
         }
     }
@@ -496,13 +516,9 @@ fn walk_imported_dir(
     let mut exports = ImportedExports::default();
     let canon = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     if ctx.visiting.contains(&canon) {
-        ctx.diags.push(Diagnostic::error(
-            "E013",
+        ctx.diags.push(prpl_diag::imports::circular_import(
             caller_file,
             caller_line,
-            "circular package import detected",
-            "Two packages cannot import each other in a cycle.",
-            "Move shared definitions into a third package.",
         ));
         return exports;
     }
@@ -565,58 +581,19 @@ fn collect_module_file_symbols(
             Item::Use { path, line } if !path.starts_with("std/") => {
                 child_uses.push((path.clone(), f_str.clone(), *line));
             }
-            Item::Export { item: inner, .. } => match inner.as_ref() {
-                Item::FnDecl(fd) => {
-                    exports.exported_values.insert(fd.name.clone());
-                }
-                Item::TypeDecl(td) => {
-                    exports.exported_types.insert(td.name.clone());
-                }
-                Item::EnumDecl(ed) => {
-                    exports.exported_types.insert(ed.name.clone());
-                    exports.exported_values.insert(ed.name.clone());
-                }
-                Item::Stmt(Stmt::Let {
-                    pat: prpl_syntax::ast::Pattern::Ident(n),
-                    ..
-                }) => {
-                    exports.exported_values.insert(n.clone());
-                }
-                _ => {}
-            },
-            Item::FnDecl(fd) => {
-                exports.private_values.insert(fd.name.clone());
+            Item::Export { item, .. } => {
+                exports.record_declaration(item, true);
             }
-            Item::TypeDecl(td) => {
-                exports.private_types.insert(td.name.clone());
-            }
-            Item::EnumDecl(ed) => {
-                exports.private_types.insert(ed.name.clone());
-                exports.private_values.insert(ed.name.clone());
-            }
-            Item::Stmt(Stmt::Let {
-                pat: prpl_syntax::ast::Pattern::Ident(n),
-                ..
-            }) => {
-                exports.private_values.insert(n.clone());
-            }
-            Item::Stmt(stmt) if !already_walked => {
-                let line = stmt_line(stmt);
-                diags.push(Diagnostic::error(
-                    "E034",
-                    &f_str,
-                    line,
-                    "statements are only allowed in the entry file",
-                    "Importing a package must not execute top-level statements.",
-                    "Move this statement into a function or into the entry file.",
-                ));
-            }
+            item if exports.record_declaration(item, false) => {}
+            Item::Stmt(stmt) if !already_walked => diags.push(
+                prpl_diag::imports::non_entry_statement(&f_str, stmt_line(stmt)),
+            ),
             _ => {}
         }
     }
 }
 
-const fn stmt_line(stmt: &Stmt) -> usize {
+pub(crate) const fn stmt_line(stmt: &Stmt) -> usize {
     match stmt {
         Stmt::Let { line, .. }
         | Stmt::Assign { line, .. }
@@ -631,13 +608,13 @@ const fn stmt_line(stmt: &Stmt) -> usize {
     }
 }
 
-fn check_private_access_program(
-    program: &Program,
+pub(crate) fn check_private_access_program(
+    items: &[Item],
     mods: &BTreeMap<String, ImportedExports>,
     file: &str,
     diags: &mut Vec<Diagnostic>,
 ) {
-    for item in &program.items {
+    for item in items {
         let inner = match item {
             Item::Export { item, .. } => item.as_ref(),
             other => other,
@@ -727,19 +704,16 @@ fn check_private_expr(
     diags: &mut Vec<Diagnostic>,
 ) {
     match expr {
-        Expr::Field { value, field, line } => {
+        Expr::Field {
+            value, field, line, ..
+        } => {
             if let Expr::Ident { name: mod_name, .. } = value.as_ref()
                 && let Some(exp) = mods.get(mod_name)
                 && !exp.exported_values.contains(field)
                 && exp.private_values.contains(field)
             {
-                diags.push(Diagnostic::error(
-                    "E002",
-                    file,
-                    *line,
-                    format!("{mod_name}.{field} is private"),
-                    format!("{field} is not marked export in package {mod_name}."),
-                    format!("Add `export` before {field} in package {mod_name}."),
+                diags.push(prpl_diag::imports::private_member(
+                    file, *line, mod_name, field,
                 ));
             }
             check_private_expr(value, mods, file, diags);
@@ -781,16 +755,8 @@ fn check_private_type_expr(
                 && !exp.exported_types.contains(&path[1])
                 && exp.private_types.contains(&path[1])
             {
-                diags.push(Diagnostic::error(
-                    "E002",
-                    file,
-                    line,
-                    format!("{}.{} is private", path[0], path[1]),
-                    format!("{} is not marked export in package {}.", path[1], path[0]),
-                    format!(
-                        "Add `export` before type {} in package {}.",
-                        path[1], path[0]
-                    ),
+                diags.push(prpl_diag::imports::private_type(
+                    file, line, &path[0], &path[1],
                 ));
             }
             for a in args {
@@ -810,3 +776,6 @@ fn check_private_type_expr(
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod tests;

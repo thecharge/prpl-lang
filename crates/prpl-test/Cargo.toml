@@ -7,6 +7,8 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+prpl-config.workspace = true
+prpl-constants.workspace = true
 prpl-diag = { workspace = true }
 prpl-syntax = { workspace = true }
 prpl-vm = { workspace = true }
@@ -16,6 +18,7 @@ sha2 = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+prpl-test-support.workspace = true
 tempfile = { workspace = true }
 
 [lints]

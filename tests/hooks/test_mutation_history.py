@@ -1,0 +1,106 @@
+"""Verify that history changes scheduling only, including real misses and recovery."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from test_pipeline import plan, probe
+from mutation_history import MARKER, learn, outliers, sources
+from mutation_cargo import attempt, select, target_args
+
+
+class History(unittest.TestCase):
+    def test_baseline_marker_cannot_select_a_target(self):
+        source = "crates/probe/src/lib.rs"
+        diff = "+++ b/" + source
+        with patch.object(Path, "is_file", return_value=True), patch.object(Path, "read_bytes", return_value=MARKER):
+            self.assertEqual(sources({source: {}}, diff), {})
+
+    def test_learn_after_inconclusive_sibling(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work) / "probe"
+            diff = probe(root)
+            (root / "crates/probe/tests/lib.rs").write_text("#[test] fn unrelated() {}\n")
+            output = Path(work) / "campaign"
+            env = {"PROBE_RESULTS": work, "CARGO_MUTANTS_JOBS": "1"}
+            with patch.object(plan, "ROOT", root), patch.dict(os.environ, env):
+                plan.run_scope(diff, output)
+            report = output / "mutants.out"
+            plan.checked_report(report)
+            logs = [file.read_text() for file in (report / "log").glob("*.log")]
+            self.assertEqual(sum("Prediction inconclusive" in log for log in logs), 1)
+            self.assertEqual(sum("Confirmed mutation detector probe::flags linked" in log for log in logs), 11)
+            self.assertEqual(len(list(Path(work).glob("[0-9]*"))), 12)
+
+    def test_inconclusive_predictions_require_full_fallback(self):
+        predicted = ("probe::cases", "check", ["--test=cases"])
+        for args, code, output in [
+            (["--no-run"], 101, b"cannot compile target"),
+            ([], 4, b"missing target"),
+            ([], 0, b"passing test"),
+            ([], 100, b"FAIL [0.01s] (1/1) probe::cases other"),
+        ]:
+            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(args, code, output)):
+                self.assertIsNone(attempt("cargo", args, predicted))
+
+    def test_driver_errors_cannot_be_credited_as_detection(self):
+        phases = [{"phase": "Build", "process_status": "Success"},
+                  {"phase": "Test", "process_status": {"Failure": 1}}]
+        with self.assertRaises(ValueError):
+            plan.check_phases({"summary": "CaughtMutant", "phase_results": phases})
+        phases[-1]["process_status"] = {"Failure": 100}
+        plan.check_phases({"summary": "CaughtMutant", "phase_results": phases})
+
+    def test_hints_cannot_supply_arguments(self):
+        for binary in ("other::lib", "probe::../evil", "probe::--workspace", "probe::bin/--test"):
+            self.assertFalse(target_args("probe", binary))
+        self.assertIsNone(select(["metadata"], {}, Path("."))[0])
+        self.assertIsNone(select(["nextest", "run", "--package=probe"], {"../file": {}}, Path("."))[0])
+
+    def test_actual_detection_fallback_and_survival(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work) / "probe"
+            diff = probe(root)
+            tests = root / "crates/probe/tests"
+            (tests / "flags.rs").write_text("#[test] fn prior() { assert!(probe::flag0()); }\n")
+            (tests / "late.rs").write_text("#[test] fn late() { assert!(probe::flag1()); }\n")
+            history = root / "target/qualification/rust-mutations"
+            history.mkdir(parents=True)
+            first = history / "sample/campaign-first"
+            first.parent.mkdir()
+            with patch.object(plan, "ROOT", root), patch.dict(os.environ, {"CARGO_MUTANTS_JOBS": "2"}):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    plan.run_scope(diff, first)
+                self.assertEqual(len(learn(history)["crates/probe/src/lib.rs"]), 2)
+                (tests / "flags.rs").write_text("#[test] fn prior() { assert!(probe::flag1()); }\n")
+                (tests / "late.rs").write_text("#[test] fn late() { assert!(probe::flag0()); }\n")
+                second = first.with_name("campaign-second")
+                with self.assertRaises(subprocess.CalledProcessError):
+                    plan.run_scope(diff, second)
+                self.check_campaign(second, 10, "Prediction inconclusive")
+                third = first.with_name("campaign-third")
+                with self.assertRaises(subprocess.CalledProcessError):
+                    plan.run_scope(diff, third)
+                self.check_campaign(third, 10, "Confirmed mutation detector")
+
+    def check_campaign(self, folder, missed, message):
+        report = folder / "mutants.out"
+        result = json.loads((report / "outcomes.json").read_bytes())
+        self.assertEqual(result["missed"], missed)
+        self.assertEqual(result["caught"], 2)
+        with patch("mutation_history.SLOW_SECONDS", 0):
+            self.assertEqual(len(outliers(report)), 12)
+        self.assertNotIn(message, (report / "log/baseline.log").read_text())
+        logs = [log.read_text() for log in (report / "log").glob("*.log")]
+        self.assertTrue(any(message in log for log in logs))
+        self.assertFalse(any("failed to connect to jobserver" in log for log in logs))
+        with self.assertRaises(ValueError):
+            plan.checked_report(report)
+
+
+if __name__ == "__main__":
+    unittest.main()

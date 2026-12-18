@@ -163,27 +163,15 @@ impl<'a> Lexer<'a> {
                     return SyntaxKind::StringLit;
                 }
                 b'\n' if brace_depth == 0 => {
-                    self.diags.push(Diagnostic::error(
-                        "E001",
-                        self.file,
-                        start_line,
-                        "unterminated text literal",
-                        "Text literals must end before the end of the line.",
-                        "Add a closing double quote or use triple quotes.",
-                    ));
+                    self.diags
+                        .push(prpl_diag::syntax::text_crosses_line(self.file, start_line));
                     return SyntaxKind::Error;
                 }
                 _ => self.advance_char(),
             }
         }
-        self.diags.push(Diagnostic::error(
-            "E001",
-            self.file,
-            start_line,
-            "unterminated text literal",
-            "Reached end of file before closing quote.",
-            "Add a closing double quote.",
-        ));
+        self.diags
+            .push(prpl_diag::syntax::unterminated_text(self.file, start_line));
         SyntaxKind::Error
     }
 
@@ -196,13 +184,8 @@ impl<'a> Lexer<'a> {
             }
             self.advance_char();
         }
-        self.diags.push(Diagnostic::error(
-            "E001",
-            self.file,
-            start_line,
-            "unterminated raw text literal",
-            "Reached end of file before closing backtick.",
-            "Add a closing backtick ` to end the raw text literal.",
+        self.diags.push(prpl_diag::syntax::unterminated_raw_text(
+            self.file, start_line,
         ));
         SyntaxKind::Error
     }
@@ -225,42 +208,27 @@ impl<'a> Lexer<'a> {
             }
             self.advance_char();
         }
-        self.diags.push(Diagnostic::error(
-            "E001",
-            self.file,
-            start_line,
-            "unterminated multiline text literal",
-            "Reached end of file before closing triple quote.",
-            "Add closing triple quotes.",
-        ));
+        self.diags
+            .push(prpl_diag::syntax::unterminated_multiline_text(
+                self.file, start_line,
+            ));
         SyntaxKind::Error
     }
 
-    fn advance_while(&mut self, pred: fn(u8) -> bool) {
-        while self.peek_at(0).is_some_and(pred) {
+    fn advance_while(&mut self, pred: impl Fn(u8) -> bool) {
+        while self.peek_at(0).is_some_and(&pred) {
             self.advance_byte();
         }
     }
 
     fn try_scan_prefixed_int(&mut self) -> bool {
-        if self.bytes[self.pos] != b'0' {
+        let Some(prefix) = prpl_constants::integer::Prefix::read(&self.bytes[self.pos..]) else {
             return false;
-        }
-        match self.peek_at(1) {
-            Some(b'x' | b'X') => {
-                self.advance_byte();
-                self.advance_byte();
-                self.advance_while(|b| b.is_ascii_hexdigit() || b == b'_');
-                true
-            }
-            Some(b'b' | b'B') => {
-                self.advance_byte();
-                self.advance_byte();
-                self.advance_while(|b| matches!(b, b'0' | b'1' | b'_'));
-                true
-            }
-            _ => false,
-        }
+        };
+        self.advance_byte();
+        self.advance_byte();
+        self.advance_while(|byte| prefix.accepts(byte));
+        true
     }
 
     fn scan_float_exponent(&mut self) -> bool {
@@ -311,24 +279,16 @@ impl<'a> Lexer<'a> {
     fn scan_punct(&mut self, line: usize) -> SyntaxKind {
         let b0 = self.bytes[self.pos];
         let b1 = self.peek_at(1);
-        let b2 = self.peek_at(2);
-        let (kind, len) = match (b0, b1, b2) {
-            (b'.', Some(b'.'), Some(b'.')) => (SyntaxKind::DotDotDot, 3),
-            (b'.', Some(b'.'), Some(b'=')) => (SyntaxKind::DotDotEq, 3),
-            (b'.', Some(b'.'), _) => (SyntaxKind::DotDot, 2),
-            (b'=', Some(b'='), _) => (SyntaxKind::EqEq, 2),
-            (b'=', Some(b'>'), _) => (SyntaxKind::FatArrow, 2),
-            (b'!', Some(b'='), _) => (SyntaxKind::BangEq, 2),
-            (b'<', Some(b'='), _) => (SyntaxKind::LtEq, 2),
-            (b'>', Some(b'='), _) => (SyntaxKind::GtEq, 2),
-            (b'+', Some(b'='), _) => (SyntaxKind::PlusEq, 2),
-            (b'-', Some(b'='), _) => (SyntaxKind::MinusEq, 2),
-            (b'*', Some(b'='), _) => (SyntaxKind::StarEq, 2),
-            (b'/', Some(b'='), _) => (SyntaxKind::SlashEq, 2),
-            (b'&', Some(b'&'), _) => (SyntaxKind::AmpAmp, 2),
-            (b'|', Some(b'|'), _) => (SyntaxKind::PipePipe, 2),
-            (b'|', Some(b'>'), _) => (SyntaxKind::PipeGt, 2),
-            _ => return self.scan_single_punct(b0, line),
+        let (kind, len) = if (b0, b1) == (b'.', Some(b'.')) {
+            match self.peek_at(2) {
+                Some(b'.') => (SyntaxKind::DotDotDot, 3),
+                Some(b'=') => (SyntaxKind::DotDotEq, 3),
+                _ => (SyntaxKind::DotDot, 2),
+            }
+        } else if let Some(kind) = paired_punct(b0, b1) {
+            (kind, 2)
+        } else {
+            return self.scan_single_punct(b0, line);
         };
         for _ in 0..len {
             self.advance_byte();
@@ -337,45 +297,83 @@ impl<'a> Lexer<'a> {
     }
 
     fn scan_single_punct(&mut self, b0: u8, line: usize) -> SyntaxKind {
-        let kind = match b0 {
-            b'(' => SyntaxKind::LParen,
-            b')' => SyntaxKind::RParen,
-            b'[' => SyntaxKind::LBracket,
-            b']' => SyntaxKind::RBracket,
-            b'{' => SyntaxKind::LBrace,
-            b'}' => SyntaxKind::RBrace,
-            b',' => SyntaxKind::Comma,
-            b':' => SyntaxKind::Colon,
-            b'.' => SyntaxKind::Dot,
-            b'?' => SyntaxKind::Question,
-            b'@' => SyntaxKind::At,
-            b';' => SyntaxKind::Semicolon,
-            b'=' => SyntaxKind::Eq,
-            b'<' => SyntaxKind::Lt,
-            b'>' => SyntaxKind::Gt,
-            b'+' => SyntaxKind::Plus,
-            b'-' => SyntaxKind::Minus,
-            b'*' => SyntaxKind::Star,
-            b'/' => SyntaxKind::Slash,
-            b'%' => SyntaxKind::Percent,
-            b'^' => SyntaxKind::Caret,
-            b'!' => SyntaxKind::Bang,
-            b'&' => SyntaxKind::Amp,
-            b'|' => SyntaxKind::Pipe,
-            _ => {
-                self.advance_char();
-                self.diags.push(Diagnostic::error(
-                    "E001",
-                    self.file,
-                    line,
-                    "unexpected character",
-                    "This character is not valid in PRPL syntax.",
-                    "Remove or replace the invalid character.",
-                ));
-                return SyntaxKind::Error;
-            }
-        };
+        let kind = SINGLE_PUNCT[usize::from(b0)];
+        if kind == SyntaxKind::Error {
+            self.advance_char();
+            self.diags
+                .push(prpl_diag::syntax::unexpected_character(self.file, line));
+            return kind;
+        }
         self.advance_byte();
         kind
+    }
+}
+
+const SINGLE_PUNCT: [SyntaxKind; 256] = {
+    let mut table = [SyntaxKind::Error; 256];
+    table[b'(' as usize] = SyntaxKind::LParen;
+    table[b')' as usize] = SyntaxKind::RParen;
+    table[b'[' as usize] = SyntaxKind::LBracket;
+    table[b']' as usize] = SyntaxKind::RBracket;
+    table[b'{' as usize] = SyntaxKind::LBrace;
+    table[b'}' as usize] = SyntaxKind::RBrace;
+    table[b',' as usize] = SyntaxKind::Comma;
+    table[b':' as usize] = SyntaxKind::Colon;
+    table[b'.' as usize] = SyntaxKind::Dot;
+    table[b'?' as usize] = SyntaxKind::Question;
+    table[b'@' as usize] = SyntaxKind::At;
+    table[b';' as usize] = SyntaxKind::Semicolon;
+    table[b'=' as usize] = SyntaxKind::Eq;
+    table[b'<' as usize] = SyntaxKind::Lt;
+    table[b'>' as usize] = SyntaxKind::Gt;
+    table[b'+' as usize] = SyntaxKind::Plus;
+    table[b'-' as usize] = SyntaxKind::Minus;
+    table[b'*' as usize] = SyntaxKind::Star;
+    table[b'/' as usize] = SyntaxKind::Slash;
+    table[b'%' as usize] = SyntaxKind::Percent;
+    table[b'^' as usize] = SyntaxKind::Caret;
+    table[b'!' as usize] = SyntaxKind::Bang;
+    table[b'&' as usize] = SyntaxKind::Amp;
+    table[b'|' as usize] = SyntaxKind::Pipe;
+    table
+};
+
+fn paired_punct(first: u8, second: Option<u8>) -> Option<SyntaxKind> {
+    Some(match (first, second?) {
+        (b'=', b'=') => SyntaxKind::EqEq,
+        (b'=', b'>') => SyntaxKind::FatArrow,
+        (b'!', b'=') => SyntaxKind::BangEq,
+        (b'<', b'=') => SyntaxKind::LtEq,
+        (b'>', b'=') => SyntaxKind::GtEq,
+        (b'+', b'=') => SyntaxKind::PlusEq,
+        (b'-', b'=') => SyntaxKind::MinusEq,
+        (b'*', b'=') => SyntaxKind::StarEq,
+        (b'/', b'=') => SyntaxKind::SlashEq,
+        (b'&', b'&') => SyntaxKind::AmpAmp,
+        (b'|', b'|') => SyntaxKind::PipePipe,
+        (b'|', b'>') => SyntaxKind::PipeGt,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn numeric_scans_consume_digits_and_stop_at_the_next_token() {
+        for (raw, expected) in [("42+", 2), ("0b10_1;", 6), ("0XAf_", 5), ("3_4.5e-2,", 8)] {
+            let mut scanner = Lexer::new(raw, "numbers.prpl");
+            scanner.scan_number();
+            assert_eq!(scanner.pos, expected, "{raw}");
+        }
+    }
+
+    #[test]
+    fn only_interpolation_may_cross_a_line_in_quoted_text() {
+        let source = "\"{1 +\n2}\"";
+        let (tokens, errors) = lex(source, "text.prpl");
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(tokens[0].text, source);
+        assert!(!lex("\"one\ntwo\"", "text.prpl").1.is_empty());
     }
 }

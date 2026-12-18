@@ -1,0 +1,361 @@
+#if (defined(__unix__) || defined(__APPLE__)) && (defined(__x86_64__) || defined(__aarch64__)) &&  \
+    !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__SANITIZE_THREAD__) &&       \
+    !defined(__SANITIZE_MEMORY__)
+#define PRPL_ASYNC_FIBERS 1
+#ifdef __linux__
+#define PRPL_REACTOR_EPOLL 1
+#include <sys/epoll.h>
+#else
+#define PRPL_REACTOR_EPOLL 0
+#ifndef EPOLLIN
+#define EPOLLIN POLLIN
+#endif
+#ifndef EPOLLOUT
+#define EPOLLOUT POLLOUT
+#endif
+#endif
+#include <sys/mman.h>
+
+#if defined(__SANITIZE_ADDRESS__)
+void __sanitizer_start_switch_fiber(void **fake_stack_save, const void *bottom, size_t size);
+void __sanitizer_finish_switch_fiber(void *fake_stack_save, const void **bottom_old,
+                                     size_t *size_old);
+#define PRPL_ASAN_START_SWITCH(save, bot, sz) __sanitizer_start_switch_fiber((save), (bot), (sz))
+#define PRPL_ASAN_FINISH_SWITCH(save, bot, sz) __sanitizer_finish_switch_fiber((save), (bot), (sz))
+#define PRPL_FIBER_STACK_SIZE (512u * 1024u)
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+void __sanitizer_start_switch_fiber(void **fake_stack_save, const void *bottom, size_t size);
+void __sanitizer_finish_switch_fiber(void *fake_stack_save, const void **bottom_old,
+                                     size_t *size_old);
+#define PRPL_ASAN_START_SWITCH(save, bot, sz) __sanitizer_start_switch_fiber((save), (bot), (sz))
+#define PRPL_ASAN_FINISH_SWITCH(save, bot, sz) __sanitizer_finish_switch_fiber((save), (bot), (sz))
+#define PRPL_FIBER_STACK_SIZE (512u * 1024u)
+#else
+#define PRPL_ASAN_START_SWITCH(save, bot, sz) ((void)0)
+#define PRPL_ASAN_FINISH_SWITCH(save, bot, sz) ((void)0)
+#define PRPL_FIBER_STACK_SIZE (128u * 1024u)
+#endif
+#else
+#define PRPL_ASAN_START_SWITCH(save, bot, sz) ((void)0)
+#define PRPL_ASAN_FINISH_SWITCH(save, bot, sz) ((void)0)
+#define PRPL_FIBER_STACK_SIZE (128u * 1024u)
+#endif
+
+#define PRPL_FIBER_MAX 128u
+#define PRPL_FIBER_TAG (UINT64_C(1) << 63)
+
+enum {
+    PRPL_FIBER_FREE = 0,
+    PRPL_FIBER_READY = 1,
+    PRPL_FIBER_WAIT_TIMER = 2,
+    PRPL_FIBER_WAIT_FD = 3,
+    PRPL_FIBER_DONE = 4
+};
+
+typedef struct {
+    void *sp;
+} prpl_fiber_ctx;
+
+typedef struct prpl_fiber prpl_fiber;
+typedef struct prpl_reactor prpl_reactor;
+
+struct prpl_fiber {
+    prpl_fiber_ctx ctx;
+    uint8_t *stack;
+    void (*entry)(void *);
+    void *arg;
+    int state;
+    int wait_fd;
+    uint32_t wait_events;
+    int fd_ready;
+    int64_t wake_ns;
+    void *asan_fake;
+    prpl_unwind_frame_t *saved_unwind;
+    prpl_scope *saved_scope;
+    prpl_mem_budget_t *saved_mem;
+    unsigned saved_read_depth;
+    atomic_uint *saved_readers;
+    pthread_rwlock_t *held_rdlock;
+    bool holding_wrlock;
+};
+
+struct prpl_reactor {
+    int epfd;
+    prpl_fiber_ctx sched_ctx;
+    void *sched_asan_fake;
+    const void *sched_stack_bottom;
+    size_t sched_stack_size;
+    prpl_fiber *current;
+    size_t active;
+    prpl_fiber slots[PRPL_FIBER_MAX];
+};
+
+static _Thread_local prpl_reactor *g_prpl_reactor = NULL;
+
+#if defined(__APPLE__)
+#define PRPL_ASM_SYM(name) "_" #name
+#else
+#define PRPL_ASM_SYM(name) #name
+#endif
+
+#if defined(__x86_64__)
+__asm__(".text\n"
+        ".align 16\n" PRPL_ASM_SYM(prpl_ctx_swap) ":\n"
+                                                  "  pushq %rbp\n"
+                                                  "  pushq %rbx\n"
+                                                  "  pushq %r12\n"
+                                                  "  pushq %r13\n"
+                                                  "  pushq %r14\n"
+                                                  "  pushq %r15\n"
+                                                  "  movq %rsp, (%rdi)\n"
+                                                  "  movq (%rsi), %rsp\n"
+                                                  "  popq %r15\n"
+                                                  "  popq %r14\n"
+                                                  "  popq %r13\n"
+                                                  "  popq %r12\n"
+                                                  "  popq %rbx\n"
+                                                  "  popq %rbp\n"
+                                                  "  ret\n");
+extern void prpl_ctx_swap(prpl_fiber_ctx *from, prpl_fiber_ctx *to);
+#elif defined(__aarch64__)
+__asm__(".text\n"
+        ".align 4\n" PRPL_ASM_SYM(prpl_ctx_swap) ":\n"
+                                                 "  sub sp, sp, #160\n"
+                                                 "  stp x19, x20, [sp, #0]\n"
+                                                 "  stp x21, x22, [sp, #16]\n"
+                                                 "  stp x23, x24, [sp, #32]\n"
+                                                 "  stp x25, x26, [sp, #48]\n"
+                                                 "  stp x27, x28, [sp, #64]\n"
+                                                 "  stp x29, x30, [sp, #80]\n"
+                                                 "  stp d8, d9, [sp, #96]\n"
+                                                 "  stp d10, d11, [sp, #112]\n"
+                                                 "  stp d12, d13, [sp, #128]\n"
+                                                 "  stp d14, d15, [sp, #144]\n"
+                                                 "  mov x9, sp\n"
+                                                 "  str x9, [x0]\n"
+                                                 "  ldr x9, [x1]\n"
+                                                 "  mov sp, x9\n"
+                                                 "  ldp d14, d15, [sp, #144]\n"
+                                                 "  ldp d12, d13, [sp, #128]\n"
+                                                 "  ldp d10, d11, [sp, #112]\n"
+                                                 "  ldp d8, d9, [sp, #96]\n"
+                                                 "  ldp x29, x30, [sp, #80]\n"
+                                                 "  ldp x27, x28, [sp, #64]\n"
+                                                 "  ldp x25, x26, [sp, #48]\n"
+                                                 "  ldp x23, x24, [sp, #32]\n"
+                                                 "  ldp x21, x22, [sp, #16]\n"
+                                                 "  ldp x19, x20, [sp, #0]\n"
+                                                 "  add sp, sp, #160\n"
+                                                 "  ret\n");
+extern void prpl_ctx_swap(prpl_fiber_ctx *from, prpl_fiber_ctx *to);
+#endif
+
+static void prpl_fiber_yield_to_sched(prpl_reactor *r, prpl_fiber *f) {
+    pthread_rwlock_t *lock = f->held_rdlock;
+    if (lock)
+        pthread_rwlock_unlock(lock);
+    f->saved_unwind = g_prpl_unwind;
+    f->saved_scope = prpl_current_scope;
+    f->saved_mem = g_prpl_mem;
+    f->saved_read_depth = prpl_read_depth;
+    f->saved_readers = prpl_request_readers;
+    r->current = NULL;
+    PRPL_ASAN_START_SWITCH(&f->asan_fake, r->sched_stack_bottom, r->sched_stack_size);
+    prpl_ctx_swap(&f->ctx, &r->sched_ctx);
+    PRPL_ASAN_FINISH_SWITCH(f->asan_fake, &r->sched_stack_bottom, &r->sched_stack_size);
+    r->current = f;
+    g_prpl_unwind = f->saved_unwind;
+    prpl_current_scope = f->saved_scope;
+    g_prpl_mem = f->saved_mem;
+    prpl_read_depth = f->saved_read_depth;
+    prpl_request_readers = f->saved_readers;
+    if (lock)
+        pthread_rwlock_rdlock(lock);
+}
+
+static void prpl_fiber_trampoline(void) {
+    prpl_reactor *r = g_prpl_reactor;
+    prpl_fiber *f = r->current;
+    PRPL_ASAN_FINISH_SWITCH(NULL, &r->sched_stack_bottom, &r->sched_stack_size);
+    f->entry(f->arg);
+    f->state = PRPL_FIBER_DONE;
+    f->held_rdlock = NULL;
+    r->current = NULL;
+    PRPL_ASAN_START_SWITCH(NULL, r->sched_stack_bottom, r->sched_stack_size);
+    prpl_ctx_swap(&f->ctx, &r->sched_ctx);
+}
+
+static void prpl_fiber_init_ctx(prpl_fiber *f) {
+    uintptr_t top = ((uintptr_t)(f->stack + PRPL_FIBER_STACK_SIZE)) & ~(uintptr_t)15u;
+#if defined(__x86_64__)
+    // System V x86_64 ABI requires RSP % 16 == 8 on function entry (after ret).
+    uint64_t *sp = (uint64_t *)(top - 8u);
+    *(--sp) = (uint64_t)(uintptr_t)prpl_fiber_trampoline;
+    for (int i = 0; i < 6; ++i)
+        *(--sp) = 0;
+    f->ctx.sp = sp;
+#elif defined(__aarch64__)
+    uint64_t *sp = (uint64_t *)(top - 160u);
+    memset(sp, 0, 160u);
+    sp[11] = (uint64_t)(uintptr_t)prpl_fiber_trampoline;
+    f->ctx.sp = sp;
+#endif
+}
+
+static void prpl_reactor_resume(prpl_reactor *r, prpl_fiber *f) {
+    prpl_unwind_frame_t *su = g_prpl_unwind;
+    prpl_scope *ss = prpl_current_scope;
+    prpl_mem_budget_t *sm = g_prpl_mem;
+    unsigned sd = prpl_read_depth;
+    atomic_uint *sr = prpl_request_readers;
+    r->current = f;
+    g_prpl_unwind = f->saved_unwind;
+    prpl_current_scope = f->saved_scope;
+    g_prpl_mem = f->saved_mem;
+    prpl_read_depth = f->saved_read_depth;
+    prpl_request_readers = f->saved_readers;
+    PRPL_ASAN_START_SWITCH(&r->sched_asan_fake, f->stack, PRPL_FIBER_STACK_SIZE);
+    prpl_ctx_swap(&r->sched_ctx, &f->ctx);
+    PRPL_ASAN_FINISH_SWITCH(r->sched_asan_fake, NULL, NULL);
+    r->current = NULL;
+    g_prpl_unwind = su;
+    prpl_current_scope = ss;
+    g_prpl_mem = sm;
+    prpl_read_depth = sd;
+    prpl_request_readers = sr;
+    if (f->state == PRPL_FIBER_DONE) {
+        f->state = PRPL_FIBER_FREE;
+        if (r->active > 0)
+            --r->active;
+    }
+}
+
+static bool prpl_reactor_spawn(prpl_reactor *r, void (*entry)(void *), void *arg) {
+    for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
+        prpl_fiber *f = &r->slots[i];
+        if (f->state != PRPL_FIBER_FREE)
+            continue;
+        if (!f->stack) {
+            void *mem = mmap(NULL, PRPL_FIBER_STACK_SIZE, PROT_READ | PROT_WRITE,
+                             MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (mem == MAP_FAILED)
+                return false;
+            f->stack = (uint8_t *)mem;
+        }
+        f->entry = entry;
+        f->arg = arg;
+        f->state = PRPL_FIBER_READY;
+        f->wait_fd = -1;
+        f->fd_ready = 0;
+        f->wake_ns = 0;
+        f->asan_fake = NULL;
+        f->saved_unwind = NULL;
+        f->saved_scope = NULL;
+        f->saved_mem = g_prpl_mem;
+        f->saved_read_depth = 0;
+        f->saved_readers = NULL;
+        f->held_rdlock = NULL;
+        f->holding_wrlock = false;
+        prpl_fiber_init_ctx(f);
+        ++r->active;
+        prpl_reactor_resume(r, f);
+        return true;
+    }
+    return false;
+}
+
+static bool prpl_async_yield_timer(int64_t ms) {
+    prpl_reactor *r = g_prpl_reactor;
+    if (!r || !r->current || r->current->holding_wrlock || ms <= 0)
+        return false;
+    prpl_fiber *f = r->current;
+    f->wake_ns = pv_monotonic_now_ns() + ms * INT64_C(1000000);
+    f->state = PRPL_FIBER_WAIT_TIMER;
+    prpl_fiber_yield_to_sched(r, f);
+    return true;
+}
+
+static int prpl_async_wait_fd(int fd, uint32_t events, int64_t timeout_ms) {
+    prpl_reactor *r = g_prpl_reactor;
+    if (!r || !r->current || r->current->holding_wrlock) {
+        struct pollfd pfd = {.fd = fd, .events = (short)((events & EPOLLOUT) ? POLLOUT : POLLIN)};
+        return poll(&pfd, 1, (int)(timeout_ms > 0 ? timeout_ms : 2000)) > 0 ? 1 : 0;
+    }
+    prpl_fiber *f = r->current;
+#if PRPL_REACTOR_EPOLL
+    size_t idx = (size_t)(f - r->slots);
+    struct epoll_event ev = {.events = events | EPOLLONESHOT,
+                             .data = {.u64 = PRPL_FIBER_TAG | idx}};
+    if (epoll_ctl(r->epfd, EPOLL_CTL_ADD, fd, &ev) < 0 &&
+        (errno != EEXIST || epoll_ctl(r->epfd, EPOLL_CTL_MOD, fd, &ev) < 0))
+        return 0;
+#endif
+    f->wait_fd = fd;
+    f->wait_events = events;
+    f->fd_ready = 0;
+    f->wake_ns = pv_monotonic_now_ns() + (timeout_ms > 0 ? timeout_ms : 2000) * INT64_C(1000000);
+    f->state = PRPL_FIBER_WAIT_FD;
+    prpl_fiber_yield_to_sched(r, f);
+#if PRPL_REACTOR_EPOLL
+    epoll_ctl(r->epfd, EPOLL_CTL_DEL, fd, NULL);
+#endif
+    f->wait_fd = -1;
+    f->wait_events = 0;
+    return f->fd_ready;
+}
+
+static void prpl_reactor_wake_fd(prpl_reactor *r, size_t idx) {
+    if (idx >= PRPL_FIBER_MAX)
+        return;
+    prpl_fiber *f = &r->slots[idx];
+    if (f->state != PRPL_FIBER_WAIT_FD)
+        return;
+    f->fd_ready = 1;
+    f->state = PRPL_FIBER_READY;
+    prpl_reactor_resume(r, f);
+}
+
+static int prpl_reactor_tick(prpl_reactor *r) {
+    int64_t now = pv_monotonic_now_ns();
+    int wait_ms = 100;
+    for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
+        prpl_fiber *f = &r->slots[i];
+        if (f->state != PRPL_FIBER_WAIT_TIMER && f->state != PRPL_FIBER_WAIT_FD)
+            continue;
+        if (f->wake_ns <= now) {
+            f->fd_ready = 0;
+            f->state = PRPL_FIBER_READY;
+            prpl_reactor_resume(r, f);
+            now = pv_monotonic_now_ns();
+        } else {
+            int64_t rem = (f->wake_ns - now) / INT64_C(1000000) + 1;
+            if (rem < wait_ms)
+                wait_ms = (int)rem;
+        }
+    }
+    return wait_ms < 1 ? 1 : wait_ms;
+}
+
+static void prpl_reactor_release_idle(prpl_reactor *r) {
+    if (r->active > 0)
+        return;
+    for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
+        if (r->slots[i].state == PRPL_FIBER_FREE && r->slots[i].stack) {
+            munmap(r->slots[i].stack, PRPL_FIBER_STACK_SIZE);
+            r->slots[i].stack = NULL;
+        }
+    }
+}
+
+static void prpl_reactor_destroy(prpl_reactor *r) {
+    for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
+        if (r->slots[i].stack) {
+            munmap(r->slots[i].stack, PRPL_FIBER_STACK_SIZE);
+            r->slots[i].stack = NULL;
+        }
+    }
+}
+#else
+#define PRPL_ASYNC_FIBERS 0
+#endif

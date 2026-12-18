@@ -74,3 +74,5 @@ prpl build --mcu ch32v003 examples/embedded_mcu/wch_ch32v_pwm_control.prpl -o ou
 ```
 
 Link the emitted `.o` file with your vendor startup code (`pico-sdk`, `STM32Cube`, `ESP-IDF`, or `ch32v003fun`).
+
+Read-only Linux binaries need Landlock ABI 3 or later. They stop before running user code when enforcement fails.

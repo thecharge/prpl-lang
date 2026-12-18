@@ -7,11 +7,13 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+toolchain_image="$(docker/toolchain-image)"
 
+tooling/standards/run.sh formal/cbmc/verify_integer_range.py
 clang-format --dry-run --Werror runtime/c11/*.{c,h}
 gcc -std=c11 -Wall -Wextra -Werror -Wconversion -I runtime/c11 -fsyntax-only runtime/c11/*.c
 
-TMPDIR_RT="$(mktemp -d /tmp/prpl_rt_gate_XXXXXX)"
+TMPDIR_RT="$(mktemp -d)"
 trap 'rm -rf "$TMPDIR_RT"' EXIT
 
 SRCS="runtime/c11/prpl_owner.c runtime/c11/prpl_tree.c runtime/c11/prpl_slab.c runtime/c11/prpl_mem.c runtime/c11/prpl_sched.c runtime/c11/prpl_sandbox_linux.c runtime/c11/prpl_otel.c runtime/c11/test_runtime.c"
@@ -21,49 +23,48 @@ zig cc -std=c11 -O2 -Wall -Wextra -Werror -I runtime/c11 $SRCS -lm -lpthread -o 
 "$TMPDIR_RT/test_rt_rel"
 
 echo "== P3 Gate [2/7]: ASan + UBSan =="
-zig cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -I runtime/c11 $SRCS -lm -lpthread -o "$TMPDIR_RT/test_rt_asan"
-"$TMPDIR_RT/test_rt_asan"
+bash scripts/run_c11_sanitizer.sh address,undefined "$TMPDIR_RT/test_rt_asan" -I runtime/c11 $SRCS
 
 echo "== P3 Gate [3/7]: TSan =="
-zig cc -std=c11 -O1 -g -fsanitize=thread -fno-omit-frame-pointer -Wall -Wextra -Werror -I runtime/c11 $SRCS -lm -lpthread -o "$TMPDIR_RT/test_rt_tsan"
-"$TMPDIR_RT/test_rt_tsan"
+bash scripts/run_c11_sanitizer.sh thread "$TMPDIR_RT/test_rt_tsan" -I runtime/c11 $SRCS
 
-if command -v docker >/dev/null 2>&1 && docker image inspect prpl-ci-toolchain:local >/dev/null 2>&1; then
+if command -v docker >/dev/null 2>&1 && docker image inspect "$toolchain_image" >/dev/null 2>&1; then
     echo "== P3 Gate [4/7]: MSan (clang-16 -fsanitize=memory) =="
-    docker run --rm -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 -v "$ROOT:/workspace:ro" prpl-ci-toolchain:local bash -c '
+    docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 -v "$ROOT:/workspace:ro" "$toolchain_image" bash -c '
         set -euo pipefail
+        cd "$(mktemp -d)"
         CS="/workspace/runtime/c11/prpl_owner.c /workspace/runtime/c11/prpl_tree.c /workspace/runtime/c11/prpl_slab.c /workspace/runtime/c11/prpl_mem.c /workspace/runtime/c11/prpl_sched.c /workspace/runtime/c11/prpl_sandbox_linux.c /workspace/runtime/c11/prpl_otel.c /workspace/runtime/c11/test_runtime.c"
-        clang-16 -std=c11 -O1 -g -fPIE -pie -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -Wall -Wextra -Werror -I /workspace/runtime/c11 $CS -lm -lpthread -o /tmp/test_rt_msan
+        clang-16 -std=c11 -O1 -g -fPIE -pie -fsanitize=memory -fsanitize-memory-track-origins -fno-omit-frame-pointer -Wall -Wextra -Werror -I /workspace/runtime/c11 $CS -lm -lpthread -o ./test_rt_msan
         for _try in 1 2 3 4 5 6 7 8 9 10; do
             set +e
-            /tmp/test_rt_msan 2>/tmp/msan.err
+            ./test_rt_msan 2>./msan.err
             rc=$?
             set -e
             if [ "$rc" -eq 0 ]; then
-                cat /tmp/msan.err >&2
+                cat ./msan.err >&2
                 exit 0
             fi
             # Linux 6.6+ high-entropy ASLR occasionally collides with clang-16 MSan shadow mapping
             # (either reporting "out of application range" or crashing at startup with empty stderr).
             # Any real MSan diagnostic writes "MemorySanitizer:" to stderr and exits immediately.
-            if grep -q "out of application range" /tmp/msan.err || { [ "$rc" -eq 139 ] && [ ! -s /tmp/msan.err ]; }; then
+            if grep -q "out of application range" ./msan.err || { [ "$rc" -eq 139 ] && [ ! -s ./msan.err ]; }; then
                 continue
             fi
-            cat /tmp/msan.err >&2
+            cat ./msan.err >&2
             exit "$rc"
         done
-        cat /tmp/msan.err >&2
+        cat ./msan.err >&2
         exit 1
     '
 
     echo "== P3 Gate [5/7]: ARM64 NEON cross-parity (qemu-aarch64) =="
     zig cc -target aarch64-linux-musl -static -std=c11 -O2 -Wall -Wextra -Werror -I runtime/c11 $SRCS -lm -lpthread -o "$TMPDIR_RT/test_rt_arm64"
-    docker run --rm -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 \
-        -v "$TMPDIR_RT/test_rt_arm64:/tmp/test_rt_arm64:ro" \
-        prpl-ci-toolchain:local qemu-aarch64 /tmp/test_rt_arm64
+    docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 \
+        -v "$TMPDIR_RT/test_rt_arm64:/test_rt_arm64:ro" \
+        "$toolchain_image" qemu-aarch64 /test_rt_arm64
 
     echo "== P3 Gate [6/7]: CBMC formal verification harnesses (Tasks 8.1, 8.2, 8.3, 8.6) =="
-    docker run --rm -v "$ROOT:/workspace:ro" prpl-ci-toolchain:local bash -c '
+    docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -v "$ROOT:/workspace:ro" "$toolchain_image" bash -c '
         set -euo pipefail
         FLAGS="--bounds-check --pointer-check --signed-overflow-check --unsigned-overflow-check --div-by-zero-check --unwinding-assertions -DCBMC -I /workspace/runtime/c11"
         cbmc $FLAGS --unwind 10 /workspace/formal/cbmc/harness_owner.c /workspace/runtime/c11/prpl_owner.c | tail -n 2
@@ -73,16 +74,17 @@ if command -v docker >/dev/null 2>&1 && docker image inspect prpl-ci-toolchain:l
     '
 
     echo "== P3 Gate [7/7]: Mull-16 C11 mutation testing (>=80% required) =="
-    MULL_OUT="$(docker run --rm -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 -v "$ROOT:/workspace:ro" prpl-ci-toolchain:local bash -c '
+    MULL_OUT="$(docker run --rm --label "io.prpl.release=${PRPL_RELEASE_ID:-standalone}" -e PRPL_SKIP_SANDBOX_TEST=1 -e PRPL_SKIP_TIMING_ASSERT=1 -v "$ROOT:/workspace:ro" "$toolchain_image" bash -c '
         set -euo pipefail
-        mkdir -p /tmp/mull_rt
+        cd "$(mktemp -d)"
+        mkdir mull_rt
         for f in prpl_owner prpl_tree prpl_slab prpl_mem prpl_sched prpl_otel; do
-            clang-16 -std=c11 -O1 -g -fsanitize=bounds -fsanitize-trap=bounds -fpass-plugin=/usr/lib/mull-ir-frontend-16 -I /workspace/runtime/c11 -c "/workspace/runtime/c11/${f}.c" -o "/tmp/mull_rt/${f}.o" 2>/dev/null
+            clang-16 -std=c11 -O1 -g -fsanitize=bounds -fsanitize-trap=bounds -fpass-plugin=/usr/lib/mull-ir-frontend-16 -I /workspace/runtime/c11 -c "/workspace/runtime/c11/${f}.c" -o "./mull_rt/${f}.o" 2>/dev/null
         done
-        clang-16 -std=c11 -O1 -g -I /workspace/runtime/c11 -c /workspace/runtime/c11/prpl_sandbox_linux.c -o /tmp/mull_rt/prpl_sandbox_linux.o
-        clang-16 -std=c11 -O1 -g -I /workspace/runtime/c11 -c /workspace/runtime/c11/test_runtime.c -o /tmp/mull_rt/test_runtime.o
-        clang-16 /tmp/mull_rt/*.o -lm -lpthread -o /tmp/mull_rt/test_rt_mull
-        mull-runner --workers=4 /tmp/mull_rt/test_rt_mull 2>&1 || true
+        clang-16 -std=c11 -O1 -g -I /workspace/runtime/c11 -c /workspace/runtime/c11/prpl_sandbox_linux.c -o ./mull_rt/prpl_sandbox_linux.o
+        clang-16 -std=c11 -O1 -g -I /workspace/runtime/c11 -c /workspace/runtime/c11/test_runtime.c -o ./mull_rt/test_runtime.o
+        clang-16 ./mull_rt/*.o -lm -lpthread -o ./mull_rt/test_rt_mull
+        mull-runner --workers=4 ./mull_rt/test_rt_mull 2>&1 || true
     ')"
     SCORE="$(printf '%s\n' "$MULL_OUT" | sed -n 's/.*Mutation score: \([0-9]*\)%.*/\1/p' | tail -n 1)"
     echo "Mull-16 mutation score on libprpl_rt: ${SCORE:-0}%"
@@ -91,7 +93,7 @@ if command -v docker >/dev/null 2>&1 && docker image inspect prpl-ci-toolchain:l
         exit 1
     fi
 else
-    echo "ERROR: prpl-ci-toolchain:local image not found for CBMC + Mull-16 verification." >&2
+    echo "ERROR: ${toolchain_image} image not found for CBMC + Mull-16 verification." >&2
     exit 1
 fi
 

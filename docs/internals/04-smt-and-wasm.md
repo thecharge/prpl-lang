@@ -7,7 +7,7 @@ In the browser, `prpl-backend-wasm-lite` compiles PIR directly into executable W
 flowchart LR
     PIR["Verified PIR"] --> SMT["SMT-LIB2 Bit-Vectors & Floats"]
     SMT --> Z3["Vendored Z3 Solver"]
-    Z3 --> Result["PROVED or <=20-word Counterexample"]
+    Z3 --> Result["Proof, counterexample, or unresolved result"]
     PIR --> Wasm["prpl-backend-wasm-lite (.wasm + .wat)"]
     Wasm --> Browser["WebAssembly.compile in Web Worker"]
 ```

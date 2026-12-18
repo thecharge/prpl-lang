@@ -1,0 +1,14 @@
+// covers: S-TYP-35
+// level: 2
+fn row(n: int): float[] {
+    let xs = for i in 0..n {
+        yield float(i)
+    }
+    return xs
+}
+print(row(2) + row(2))
+print(row(2) + row(3))
+// expect: [0.0, 2.0]
+// expect-fault: F009
+// vm-fault: F009: array shape mismatch: 2 vs 3 (line 10)
+// native-fault: F009: shape mismatch (line 0)

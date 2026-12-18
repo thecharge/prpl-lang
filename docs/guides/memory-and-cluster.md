@@ -1,11 +1,12 @@
 # Memory Backends and `cluster.toml` Guide
 
 PRPL manages memory with scoped regions instead of a garbage collector.
-Every block frees its local region in O(1) time when execution leaves that scope.
+The runtime can release allocations in a region together.
 
 ## Bounded Memory with `mem.limit`
 
-Use `mem.limit` with a PRPL unit literal to enforce an exact byte ceiling.
+Use `mem.limit` to set a budget for managed allocations in a block.
+Process memory also includes code, stacks, and runtime overhead.
 You can pass a trailing block directly and handle overflow cleanly with `or`.
 
 ```prpl
@@ -36,7 +37,8 @@ Every package can declare its memory guarantees under `[memory]` in `pkg.toml`.
 | `zero_storage_safe` | `true` or `false` | Requires zero-storage streaming compliance |
 | `pointer_bits` | `"any"`, `32`, or `64` | Constrains target pointer width |
 
-Packages with `spill_policy = "forbid"` never spill secrets to disk and zero-wipe pages on exit.
+Use `spill_policy = "forbid"` to disallow runtime spill files.
+Protect operating system swap, logs, and crash dumps separately.
 
 ## Deployment Overrides (`cluster.toml`)
 

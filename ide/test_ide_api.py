@@ -4,14 +4,18 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
+import uuid
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -52,12 +56,7 @@ def find_free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def test_local_api() -> None:
-    prpl_bin = ROOT / "target" / "release" / "prpl"
-    if not prpl_bin.exists():
-        prpl_bin = ROOT / "target" / "debug" / "prpl"
-    if not prpl_bin.exists():
-        subprocess.run(["cargo", "build", "-q", "-p", "prpl-cli"], cwd=ROOT, check=True)
+def test_local_api(prpl_bin: Path) -> None:
     ide_server.PRPL_BIN = str(prpl_bin)
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), ide_server.IdeHandler)
@@ -88,6 +87,13 @@ def test_local_api() -> None:
         )
         assert fmt_res["exit_code"] == 0, fmt_res
         assert "    return x + 1" in str(fmt_res["formatted"]), fmt_res
+        assert fmt_res["canonical"] is False, fmt_res
+        repeated = post_json(
+            f"http://127.0.0.1:{port}/api/fmt",
+            {"source": fmt_res["formatted"]},
+        )
+        assert repeated["exit_code"] == 0 and repeated["canonical"] is True, repeated
+        assert repeated["formatted"] == fmt_res["formatted"], repeated
 
         lsp_res = post_json(
             f"http://127.0.0.1:{port}/api/lsp",
@@ -115,20 +121,18 @@ def _docker_exec(compose_cmd: list[str], service: str, py_code: str) -> subproce
     )
 
 
-def verify_live_docker_stack() -> None:
-    rel_bin = ROOT / "target" / "release" / "prpl"
-    if not rel_bin.exists():
-        subprocess.run(["cargo", "build", "--release", "-p", "prpl-cli"], cwd=ROOT, check=True)
-    subprocess.run(["python3", "scripts/build_pages.py", "--check-links"], cwd=ROOT, check=True)
+def verify_live_docker_stack(binary_dir: Path) -> None:
+    subprocess.run(["python3", "-B", "scripts/build_pages.py", "--check-drift"], cwd=ROOT, check=True)
 
     port = find_free_port()
-    project = f"prpl-ide-verify-{os.getpid()}"
+    project = "prpl-ide-" + os.environ.get("PRPL_RELEASE_ID", uuid.uuid4().hex)
     env = {
         **os.environ,
         "PRPL_IDE_HOST": "127.0.0.1",
+        "PRPL_IDE_BINARY_DIR": str(binary_dir),
         "PRPL_IDE_PORT": str(port),
     }
-    compose_cmd = ["docker", "compose", "-p", project, "-f", "ide/compose.yaml"]
+    compose_cmd = ["docker", "compose", "--env-file", os.devnull, "-p", project, "-f", "ide/compose.yaml"]
 
     try:
         print(f"Building and starting hardened Docker Compose stack on 127.0.0.1:{port}...")
@@ -138,6 +142,15 @@ def verify_live_docker_stack() -> None:
             env=env,
             check=True,
         )
+
+        with (binary_dir / "prpl").open("rb") as stream:
+            expected = hashlib.file_digest(stream, "sha256").hexdigest()
+        actual = subprocess.check_output(
+            [*compose_cmd, "exec", "-T", "vm-api", "sha256sum", "/usr/local/bin/prpl"],
+            cwd=ROOT, env=env, text=True,
+        ).split()[0]
+        if actual != expected:
+            raise ValueError("The live IDE compiler differs from the selected candidate")
 
         # Wait until /health is reachable through `web` -> `vm-api`
         deadline = time.monotonic() + 20.0
@@ -210,26 +223,39 @@ def verify_live_docker_stack() -> None:
             env=pw_env,
             check=True,
         )
-        print("All live Docker sandbox checks & 25 Playwright E2E steps passed!")
+        subprocess.run(
+            ["node", "web/test_csv_editor.mjs"], cwd=ROOT, check=True,
+            env={**pw_env, "PRPL_CSV_CONTAINER_URL": pw_env["PRPL_IDE_URL"]},
+        )
+        print("The container passed its sandbox, editor, and typed CSV checks.")
     finally:
         subprocess.run(
             [*compose_cmd, "down", "-v", "--remove-orphans", "--rmi", "local"],
             cwd=ROOT,
             env=env,
-            capture_output=True,
-            check=False,
+            check=True,
         )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--docker", action="store_true", help="Run live Docker Compose + 25-step Playwright E2E")
+    parser.add_argument("--candidate", type=Path, help="Verify this compiled PRPL executable")
     args = parser.parse_args()
 
     verify_compose_hardening()
-    test_local_api()
+    candidate = args.candidate
+    if candidate is None:
+        profile = "release" if args.docker or (ROOT / "target/release/prpl").is_file() else "debug"
+        candidate = ROOT / "target" / profile / "prpl"
+        if not candidate.is_file():
+            options = ["--release"] if profile == "release" else []
+            subprocess.run(["cargo", "build", "--locked", *options, "-p", "prpl-cli"], cwd=ROOT, check=True)
+    test_local_api(candidate.resolve(strict=True))
     if args.docker:
-        verify_live_docker_stack()
+        with tempfile.TemporaryDirectory(prefix="prpl-ide-build-") as work:
+            shutil.copy2(candidate, Path(work) / "prpl")
+            verify_live_docker_stack(Path(work))
     return 0
 
 

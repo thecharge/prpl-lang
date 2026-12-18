@@ -158,16 +158,23 @@ impl SimulatedAllocator {
         bytes: u64,
         pinned: bool,
     ) -> Result<usize, &'static str> {
-        while self.live_ram_bytes().saturating_add(bytes) > self.ram_budget_bytes {
-            if !self.allow_spill || !self.clock_evict_one_region() {
-                return Err("F008");
+        let remaining = self
+            .ram_budget_bytes
+            .checked_sub(bytes)
+            .ok_or(prpl_diag::code::F008)?;
+        while self.live_ram_bytes() > remaining {
+            if !self.allow_spill {
+                return Err(prpl_diag::code::F008);
+            }
+            if !self.clock_evict_one_region() {
+                return Err(prpl_diag::code::F008);
             }
         }
         let idx = self
             .slots
             .iter()
             .position(|s| s.state == SlotState::Empty)
-            .ok_or("F008")?;
+            .ok_or(prpl_diag::code::F008)?;
         #[allow(clippy::cast_possible_truncation)]
         let owner_hash = (region_id as u8) & 0x7F;
         self.slots[idx] = SlabSlot {
@@ -190,7 +197,7 @@ impl SimulatedAllocator {
     /// Touch a slot, reloading its whole region if currently `SPILLED` (`T-R` / `S-R`).
     pub fn touch_slot(&mut self, idx: usize) -> Result<(), &'static str> {
         let Some(slot) = self.slots.get(idx) else {
-            return Err("F003");
+            return Err(prpl_diag::code::F003);
         };
         let region_id = slot.region_id;
         if slot.state == SlotState::Spilled {

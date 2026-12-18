@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Language feature tests — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/dev/feature-tests.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
+    <nav>
+      <a href="../docs.html">Documentation</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Local Development</span> / <strong>Language feature tests</strong></div>
+<h1 id="language-feature-tests">Language feature tests</h1>
+<p>Run these commands from the repository root.</p>
+<p>The end-to-end tests use the compiler selected by delivery.</p>
+<p>The <a href="../guides/conformance-cases.html">conformance index</a> lists more language rules.</p>
+<h2 id="record-spreads-and-field-overrides">Record spreads and field overrides</h2>
+<p>Unit</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-syntax <span class="tok-op">--lib</span> <span class="tok-op">--</span> <span class="tok-op">--exact</span> record_composition::tests::override_preserves_field_order_and_replaces_the_whole_definition</code></pre></div>
+<p>Integration</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-syntax <span class="tok-op">--test</span> merged_ranges <span class="tok-op">--</span> <span class="tok-op">--exact</span> shared_and_recursive_records_keep_one_rule_per_declaration</code></pre></div>
+<p>End-to-end</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli <span class="tok-op">--test</span> integer_ranges <span class="tok-op">--</span> <span class="tok-op">--exact</span> record_spreads_check_the_surviving_port_in_both_engines</code></pre></div>
+<h2 id="integer-bounds-and-generated-checks">Integer bounds and generated checks</h2>
+<p>Unit</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-syntax <span class="tok-op">--lib</span> <span class="tok-op">--</span> <span class="tok-op">--exact</span> parser_type::tests::signed_range_endpoints_reject_overflow</code></pre></div>
+<p>Integration</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-pir <span class="tok-op">--test</span> port_guards <span class="tok-op">--</span> <span class="tok-op">--exact</span> ssa_keeps_scalar_and_spread_port_checks_before_use</code></pre></div>
+<p>End-to-end</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli <span class="tok-op">--test</span> integer_ranges <span class="tok-op">--</span> <span class="tok-op">--exact</span> port_alias_chain_checks_computed_values_in_both_engines</code></pre></div>
+<h2 id="canonical-source-and-parsed-bindings">Canonical source and parsed bindings</h2>
+<p>Unit</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-syntax <span class="tok-op">--lib</span> <span class="tok-op">--</span> <span class="tok-op">--exact</span> tests::formatter_canonicalizes_loose_spacing_and_preserves_comments</code></pre></div>
+<p>Integration</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-syntax <span class="tok-op">--test</span> format_records <span class="tok-op">--</span> <span class="tok-op">--exact</span> formatting_preserves_omit_keys_and_destructured_names</code></pre></div>
+<p>End-to-end</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli <span class="tok-op">--test</span> vertical_slice_e2e <span class="tok-op">--</span> <span class="tok-op">--exact</span> e2e_check_json_fix_and_fmt</code></pre></div>
+<h2 id="constant-folding-and-arithmetic-faults">Constant folding and arithmetic faults</h2>
+<p>Unit</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-opt <span class="tok-op">--lib</span> <span class="tok-op">--</span> <span class="tok-op">--exact</span> tests::folding_keeps_faulting_operations_for_the_runtime</code></pre></div>
+<p>Integration</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-opt <span class="tok-op">--test</span> opt_passes <span class="tok-op">--</span> <span class="tok-op">--exact</span> optimizer_preserves_overflow_and_div_by_zero_faults</code></pre></div>
+<p>End-to-end</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli <span class="tok-op">--test</span> integer_ranges <span class="tok-op">--</span> <span class="tok-op">--exact</span> optimization_keeps_scalar_return_values_and_overflow_faults</code></pre></div>
+
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#record-spreads-and-field-overrides">Record spreads and field overrides</a></li><li class="lvl2"><a href="#integer-bounds-and-generated-checks">Integer bounds and generated checks</a></li><li class="lvl2"><a href="#canonical-source-and-parsed-bindings">Canonical source and parsed bindings</a></li><li class="lvl2"><a href="#constant-folding-and-arithmetic-faults">Constant folding and arithmetic faults</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

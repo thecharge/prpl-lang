@@ -1,0 +1,6 @@
+// reject: floor()
+// lesson: Find the largest integer no greater than the input.
+print(floor(-2.1))
+// expect: -3
+print(floor(0.0))
+// expect: 0

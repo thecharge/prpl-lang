@@ -1,0 +1,6 @@
+// reject: div()
+// lesson: Divide integers and discard the fractional part.
+print(div(7, 2))
+// expect: 3
+print(div(0, 1))
+// expect: 0

@@ -23,6 +23,8 @@ flowchart LR
     n8 --> n9
     n10["Formal Invariants and Verified Clamping"]
     n9 --> n10
+    n11["HTTP Route Decorators, SSE, and Streams"]
+    n10 --> n11
 ```
 
 ## Chapters
@@ -38,3 +40,4 @@ flowchart LR
 - [Lazy Generators and Pull-Based Pipelines](09-streams-and-pipelines.md).
 - [Physical Unit Algebra](10-physical-units.md).
 - [Formal Invariants and Verified Clamping](11-proofs-and-targets.md).
+- [HTTP Route Decorators, SSE, and Streams](12-http-services.md).

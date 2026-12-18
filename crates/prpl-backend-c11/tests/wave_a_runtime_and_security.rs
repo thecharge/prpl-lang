@@ -19,27 +19,42 @@ use tempfile::tempdir;
 
 #[cfg(target_os = "linux")]
 #[test]
-fn busy_native_image_starts_after_writer_closes_and_preserves_exit_code() {
+fn read_only_sandbox_requires_kernel_enforcement_before_main() {
+    // Replace only the policy's syscall entry point and keep seccomp and prctl real.
+    let setup = r"
+#define _GNU_SOURCE
+#include <errno.h>
+#include <unistd.h>
+static long old_kernel(long nr, ...) { (void)nr; errno = ENOSYS; return -1; }
+#define syscall old_kernel
+";
     let dir = tempdir().unwrap();
-    let image = dir.path().join("busy");
-    std::fs::copy("/bin/sh", &image).unwrap();
-    let mut writer = Some(
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&image)
-            .unwrap(),
-    );
-    let mut attempts = 0;
-    let output = common::retry_busy(
-        || {
-            attempts += 1;
-            Command::new(&image).args(["-c", "exit 7"]).output()
-        },
-        || drop(writer.take().expect("only one busy start")),
-    )
-    .unwrap();
-    assert_eq!(attempts, 2);
-    assert_eq!(output.status.code(), Some(7));
+    let file = dir.path().join("policy.c");
+    let image = dir.path().join("policy");
+    for (allow_write, expected) in [(false, 2), (true, 0)] {
+        let policy = linux_sandbox_constructor_c(false, allow_write, false);
+        std::fs::write(
+            &file,
+            format!("{setup}{policy}\nint main(void) {{ return 0; }}\n"),
+        )
+        .unwrap();
+        let build = Command::new("cc")
+            .arg(&file)
+            .arg("-o")
+            .arg(&image)
+            .output()
+            .unwrap();
+        assert!(
+            build.status.success(),
+            "{}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        let out = run_cmd_retry(&mut Command::new(&image));
+        assert_eq!(out.status.code(), Some(expected));
+        if !allow_write {
+            assert_eq!(out.stderr, b"F009: Landlock LSM enforcement failed\n");
+        }
+    }
 }
 
 fn lower_src(src: &str) -> PirModule {
@@ -207,10 +222,8 @@ fn task_14_2_c11_abs_min_matmul_bounds_and_schemata_rejection() {
     let out = run_cmd_retry(&mut Command::new(&mm_bin));
     assert_eq!(out.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("F003"),
-        "expected F003, got stderr={stderr}"
-    );
+    // S-TYP-35 assigns F009 to incompatible runtime shapes.
+    assert_eq!(stderr.trim(), "F009: matmul jagged left matrix (line 4)");
 
     let val_only_src = "\nlet xs = [1, 2, 3]\nprint(xs[1])\n";
     let pir = lower_src(val_only_src);
@@ -296,6 +309,15 @@ print(s.replace("PRPL", "World"))
 print(s.slice(0, 5))
 print("ab".split(""))
 print("ab".chars())
+print("Aé界🙂".replace("", "|"))
+print("Aé界🙂".split(""))
+print("Aé界🙂".chars())
+print("Aé界🙂".slice(1, 3))
+let highest = 9223372036854775807
+assert(len(highest..=highest) == 1, "inclusive maximum occurs once")
+assert(len((highest - 1)..=highest) == 2, "both endpoints occur")
+assert(len(highest..highest) == 0, "exclusive singleton is empty")
+assert(len(highest..=(highest - 1)) == 0, "reversed range is empty")
 print("a\nb\n".lines())
 print("ha".repeat(3))
 print("abc".reverse())

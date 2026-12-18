@@ -45,25 +45,34 @@ pub(super) fn collect_type_meta(
     }
 }
 
+const C_SCALAR_NAMES: &[(&str, &str)] = &[
+    ("bool", "bool"),
+    ("f32", "float"),
+    ("f64", "double"),
+    ("float", "double"),
+    ("i16", "int16_t"),
+    ("i32", "int32_t"),
+    ("i64", "int64_t"),
+    ("i8", "int8_t"),
+    ("int", "int64_t"),
+    ("isize", "intptr_t"),
+    ("text", "const char *"),
+    ("u16", "uint16_t"),
+    ("u32", "uint32_t"),
+    ("u64", "uint64_t"),
+    ("u8", "uint8_t"),
+    ("usize", "size_t"),
+];
+
 fn type_expr_c_scalar(ty: &TypeExpr) -> Option<&'static str> {
     match ty {
-        TypeExpr::Named { path, .. } => match path.last().map(String::as_str)? {
-            "u8" => Some("uint8_t"),
-            "i8" => Some("int8_t"),
-            "u16" => Some("uint16_t"),
-            "i16" => Some("int16_t"),
-            "u32" => Some("uint32_t"),
-            "i32" => Some("int32_t"),
-            "u64" => Some("uint64_t"),
-            "i64" | "int" => Some("int64_t"),
-            "usize" => Some("size_t"),
-            "isize" => Some("intptr_t"),
-            "f32" => Some("float"),
-            "f64" | "float" => Some("double"),
-            "bool" => Some("bool"),
-            "text" => Some("const char *"),
-            _ => None,
-        },
+        TypeExpr::Named { path, .. } => {
+            let name = path.last()?.as_str();
+            C_SCALAR_NAMES
+                .binary_search_by_key(&name, |(key, _)| *key)
+                .ok()
+                .map(|index| C_SCALAR_NAMES[index].1)
+        }
         TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } => type_expr_c_scalar(base),
         _ => None,
     }
@@ -90,6 +99,18 @@ pub(super) fn lower_extern(ex: &ExternDecl) -> PirExternFn {
     }
 }
 
+fn is_quantity(ty: &TypeExpr) -> bool {
+    match ty {
+        TypeExpr::Named { args, .. } => {
+            matches!(args.as_slice(), [prpl_syntax::ast::TypeArg::Unit(_)])
+        }
+        TypeExpr::Limits { base, .. } | TypeExpr::Check { base, .. } | TypeExpr::Optional(base) => {
+            is_quantity(base)
+        }
+        _ => false,
+    }
+}
+
 impl LowerCtx<'_> {
     pub(super) fn lower_fn(
         &mut self,
@@ -100,28 +121,12 @@ impl LowerCtx<'_> {
         let sig = self.checked.functions.get(&fd.name);
         let mut params = Vec::new();
         let mut param_defaults = Vec::new();
+        let mut body = Vec::new();
         let mut mut_params = Vec::new();
         let has_rest_param = fd.params.last().is_some_and(|p| p.is_rest);
         for (idx, p) in fd.params.iter().enumerate() {
-            let explicit_ty = type_expr_to_ty(&p.ty);
-            let ty = if explicit_ty == Ty::Unknown {
-                sig.and_then(|s| s.params.get(idx))
-                    .cloned()
-                    .unwrap_or(Ty::Unknown)
-            } else {
-                explicit_ty
-            };
-            if let Pattern::Ident(name) = &p.pat {
-                self.vars.insert(name.clone(), ty.clone());
-                params.push((name.clone(), ty));
-            } else {
-                let mut names = Vec::new();
-                collect_pattern_names(&p.pat, &mut names);
-                for n in &names {
-                    self.vars.insert(n.clone(), Ty::Unknown);
-                }
-                params.push((format!("__pat{idx}"), ty));
-            }
+            let inferred = sig.and_then(|s| s.params.get(idx));
+            params.push(self.lower_parameter(idx, p, inferred, &mut body));
             param_defaults.push(p.default.as_ref().map(|d| self.lower_expr(d).0));
             mut_params.push(p.is_mut);
         }
@@ -138,7 +143,10 @@ impl LowerCtx<'_> {
         combined_decs.extend(fd.decorators.iter().cloned());
         let (is_isolated, is_gpu, is_checkpoint, is_decorator, stage_name, span_name, decorators) =
             extract_fn_decorators(&combined_decs, &fd.name);
-        let body = self.lower_block(&fd.body);
+        let limits =
+            prpl_syntax::aliases::return_limits(fd, |name| self.declarations.get(name).copied())
+                .and_then(extract_type_limits);
+        body.extend(self.lower_function_block(&fd.body, limits));
         let wait_kind = if is_generator || body_may_wait(&body) {
             WaitKind::MayWait
         } else {
@@ -150,6 +158,8 @@ impl LowerCtx<'_> {
             params,
             param_defaults,
             has_rest_param,
+            has_quantity_signature: fd.params.iter().any(|p| is_quantity(&p.ty))
+                || fd.ret.as_ref().is_some_and(|r| is_quantity(&r.ok_ty)),
             mut_params,
             ret,
             wait_kind,
@@ -162,6 +172,45 @@ impl LowerCtx<'_> {
             decorators,
             is_decorator,
             body,
+        }
+    }
+
+    fn lower_parameter(
+        &mut self,
+        idx: usize,
+        p: &prpl_syntax::ast::Param,
+        inferred: Option<&Ty>,
+        body: &mut Vec<PirStmt>,
+    ) -> (String, Ty) {
+        let limits =
+            prpl_syntax::aliases::parameter_limits(p, |name| self.declarations.get(name).copied());
+        let explicit_ty = type_expr_to_ty(limits.map_or(&p.ty, |(_, ty)| ty));
+        let ty = if explicit_ty == Ty::Unknown {
+            inferred.cloned().unwrap_or(Ty::Unknown)
+        } else {
+            explicit_ty
+        };
+        if let Pattern::Ident(name) = &p.pat {
+            if let Some((_, annotation)) = limits
+                && let Some(bounds) = extract_type_limits(annotation)
+            {
+                let parameter = PirExpr::Var(name.clone(), ty.clone());
+                body.push(PirStmt::Expr(super::stmt::checked_range(
+                    parameter, bounds, p.line,
+                )));
+                self.vars
+                    .insert_bounded(name.clone(), ty.clone(), annotation);
+            } else {
+                self.vars.insert(name.clone(), ty.clone());
+            }
+            (name.clone(), ty)
+        } else {
+            let mut names = Vec::new();
+            collect_pattern_names(&p.pat, &mut names);
+            for n in &names {
+                self.vars.insert(n.clone(), Ty::Unknown);
+            }
+            (format!("__pat{idx}"), ty)
         }
     }
 

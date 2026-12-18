@@ -57,15 +57,7 @@ def parse_spans(path: Path) -> list[dict[str, object]]:
     return out
 
 
-def sample_waterfall(
-    coord_spans: list[dict[str, object]], worker_spans: list[dict[str, object]]
-) -> tuple[str, int, list[dict[str, object]]]:
-    rpc_spans = [s for s in coord_spans if s.get("name") == "stage.scan.rpc"]
-    exec_spans = [s for s in worker_spans if s.get("name") == "stage.scan.exec"]
-    if not rpc_spans or not exec_spans:
-        raise SystemExit(
-            f"ERROR: missing distributed OTel spans (rpc={len(rpc_spans)}, exec={len(exec_spans)})"
-        )
+def linked_worker_peak(rpc_spans, exec_spans):
     trace_id = str(rpc_spans[0]["trace_id"])
     coord_id_set = {str(s["span_id"]) for s in rpc_spans}
     matched_links = 0
@@ -78,10 +70,23 @@ def sample_waterfall(
         if str(ws["parent_span_id"]) in coord_id_set:
             matched_links += 1
         rss = int(ws.get("attributes", {}).get("rss_peak_bytes", 0))
-        if rss > worker_peak_rss:
-            worker_peak_rss = rss
+        worker_peak_rss = max(rss, worker_peak_rss)
     if matched_links == 0:
         raise SystemExit("ERROR: zero parent->child span_id links between coord and worker!")
+
+    return trace_id, worker_peak_rss
+
+
+def sample_waterfall(
+    coord_spans: list[dict[str, object]], worker_spans: list[dict[str, object]]
+) -> tuple[str, int, list[dict[str, object]]]:
+    rpc_spans = [s for s in coord_spans if s.get("name") == "stage.scan.rpc"]
+    exec_spans = [s for s in worker_spans if s.get("name") == "stage.scan.exec"]
+    if not rpc_spans or not exec_spans:
+        raise SystemExit(
+            f"ERROR: missing distributed OTel spans (rpc={len(rpc_spans)}, exec={len(exec_spans)})"
+        )
+    trace_id, worker_peak_rss = linked_worker_peak(rpc_spans, exec_spans)
 
     # Build a compact representative waterfall (root + pipeline + 24 evenly spaced RPC/Worker pairs)
     selected: list[dict[str, object]] = []
@@ -93,16 +98,11 @@ def sample_waterfall(
     step = max(1, n // 24)
     for idx in range(0, n, step):
         rs = rpc_spans[idx]
-        rs_copy = dict(rs)
-        rs_copy["chunk_index"] = idx
-        rs_copy["chunk_offset_mb"] = round((idx * 262144) / (1024 * 1024), 2)
-        selected.append(rs_copy)
+        chunk = {"chunk_index": idx, "chunk_offset_mb": round(idx * 262144 / (1024 * 1024), 2)}
+        selected.append({**rs, **chunk})
         child = exec_by_parent.get(str(rs["span_id"]))
         if child:
-            ch_copy = dict(child)
-            ch_copy["chunk_index"] = idx
-            ch_copy["chunk_offset_mb"] = round((idx * 262144) / (1024 * 1024), 2)
-            selected.append(ch_copy)
+            selected.append({**child, **chunk})
         if len(selected) >= 52:
             break
     return trace_id, worker_peak_rss, selected

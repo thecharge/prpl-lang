@@ -373,20 +373,7 @@ impl MemWalkCtx<'_> {
                 line,
                 ..
             } => {
-                if scope.inside_loop
-                    && let Expr::Ident { name, .. } = target
-                    && outer_muts.contains(name)
-                    && matches!(value, Expr::List { .. })
-                {
-                    self.diags.push(Diagnostic::warning(
-                        "W003",
-                        self.file,
-                        *line,
-                        format!("loop replaces outer mutable container '{name}'"),
-                        "Reassigning an outer container in a loop allocates repeatedly.",
-                        "Use Ring<T> or Buf<T> for bounded loop accumulation.",
-                    ));
-                }
+                self.check_container_replacement(target, value, *line, scope, outer_muts);
                 self.check_expr(value, scope, outer_muts);
             }
             Stmt::Yield { value, line } => {
@@ -421,6 +408,25 @@ impl MemWalkCtx<'_> {
                 value: Some(expr), ..
             } => self.check_expr(expr, scope, outer_muts),
             _ => {}
+        }
+    }
+
+    fn check_container_replacement(
+        &mut self,
+        target: &Expr,
+        value: &Expr,
+        line: usize,
+        scope: WalkScope<'_>,
+        outer_muts: &BTreeSet<String>,
+    ) {
+        if scope.inside_loop
+            && let Expr::Ident { name, .. } = target
+            && outer_muts.contains(name)
+            && matches!(value, Expr::List { .. })
+        {
+            self.diags.push(prpl_diag::checking::replaced_container(
+                self.file, line, name,
+            ));
         }
     }
 
@@ -515,14 +521,7 @@ fn check_board_and_ring_decl(
         return;
     };
     if matches!(name.as_str(), "board.open" | "queue.ring") && ty.is_none() {
-        diags.push(Diagnostic::error(
-            "E047",
-            file,
-            line,
-            format!("'{name}' requires an explicit type annotation"),
-            "Boards and rings need a fixed element type at declaration.",
-            "Write let b: Board<T> = ... or let r: Ring<T> = ....",
-        ));
+        diags.push(prpl_diag::checking::annotation_required(file, line, &name));
     }
     if name == "queue.ring"
         && let Some(TypeExpr::Named { path, args }) = ty
@@ -530,14 +529,7 @@ fn check_board_and_ring_decl(
         && let Some(TypeArg::Type(elem_ty)) = args.first()
         && !is_fixed_size_ring_elem(elem_ty)
     {
-        diags.push(Diagnostic::error(
-            "E048",
-            file,
-            line,
-            "Ring<T> element type must be fixed-size",
-            "Rings store elements inline without dynamic heap growth.",
-            "Use int, float, bool, or a fixed-size record inside Ring<T>.",
-        ));
+        diags.push(prpl_diag::checking::ring_element_size(file, line));
     }
 }
 
@@ -557,14 +549,7 @@ fn is_fixed_size_ring_elem(ty: &TypeExpr) -> bool {
 }
 
 fn e046(file: &str, line: usize, fn_name: &str, kind: &str) -> Diagnostic {
-    Diagnostic::error(
-        "E046",
-        file,
-        line,
-        format!("growable {kind} in '{fn_name}' outside `mem.limit`"),
-        "Zero-storage mode requires `mem.limit` around growable work.",
-        "Wrap this call or loop inside `mem.limit(14<MB>) { ... }`.",
-    )
+    prpl_diag::checking::unbounded_container(file, line, kind, fn_name)
 }
 
 fn collect_stmt_limit_protection(

@@ -1,6 +1,6 @@
 //! Phase P2 Exit Gate (`Task 6.9`):
-//! verifies 100% of runnable conformance cases (58/58) and both books
-//! (`prototype/.../book/*`, `docs/books_doc_test.prpl`, `docs/readme_doc_test.prpl`)
+//! verifies 100% of runnable conformance cases (inventory) and both books
+//! (`tests/language/book/*`, `docs/books_doc_test.prpl`, `docs/readme_doc_test.prpl`)
 //! compile via strict ISO C11 (`-Wall -Wextra -Werror`) under ASan+UBSan and `TSan`
 //! and match `prpl-vm` byte-for-byte.
 
@@ -11,36 +11,14 @@ use prpl_check::check_program;
 use prpl_pir::lower_program;
 use prpl_pkg::{bundle_package_program, bundle_package_program_with_registry};
 use prpl_syntax::parse;
+use prpl_test_support::conformance::{header as parse_header_val, runtime_cases};
+
 use prpl_vm::{VmConfig, run_program};
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use tempfile::tempdir;
-
-fn collect_prpl_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
-    paths.sort();
-    for p in paths {
-        if p.is_dir() {
-            collect_prpl_files(&p, out);
-        } else if p.extension().and_then(|e| e.to_str()) == Some("prpl") {
-            out.push(p);
-        }
-    }
-}
-
-fn parse_header_val(src: &str, key: &str) -> Option<String> {
-    let prefix = format!("// {key}:");
-    src.lines().find_map(|l| {
-        l.trim()
-            .strip_prefix(&prefix)
-            .map(|rest| rest.trim().to_owned())
-    })
-}
 
 fn parse_cluster_budget(dir: &Path) -> Option<u64> {
     let raw = fs::read_to_string(dir.join("cluster.toml")).ok()?;
@@ -68,34 +46,13 @@ fn parse_cluster_budget(dir: &Path) -> Option<u64> {
 }
 
 #[test]
-fn task_6_9_all_58_runnable_conformance_cases_match_vm_byte_for_byte_under_asan_ubsan() {
+fn task_6_9_all_runnable_conformance_cases_match_vm_byte_for_byte_under_asan_ubsan() {
     let conf_root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL/conformance")
+        .join("../../tests/language/conformance")
         .canonicalize()
         .expect("conformance dir");
     let reg_dir = conf_root.join("registry");
-    let mut all_files = Vec::new();
-    collect_prpl_files(&conf_root.join("cases"), &mut all_files);
-    collect_prpl_files(&conf_root.join("pkgs"), &mut all_files);
-
-    let mut runnable = Vec::new();
-    for path in all_files {
-        let src = fs::read_to_string(&path).expect("read case");
-        if !src.starts_with("// covers:") {
-            continue;
-        }
-        let cmd = parse_header_val(&src, "command").unwrap_or_else(|| "run".to_owned());
-        if cmd != "run" || parse_header_val(&src, "expect-error").is_some() {
-            continue;
-        }
-        runnable.push((path, src));
-    }
-    assert_eq!(
-        runnable.len(),
-        58,
-        "expected all 58 runnable conformance cases"
-    );
-
+    let runnable = runtime_cases(&conf_root);
     let out_dir = tempdir().unwrap();
     let asan_opts = BuildOptions {
         sanitize: true,
@@ -191,7 +148,7 @@ fn task_6_9_both_books_compile_and_pass_natively_under_asan_ubsan() {
         .join("../..")
         .canonicalize()
         .expect("repo root");
-    let book_dir = repo_root.join("prototype/PRPL-Draft-6-E2E-v7/PRPL/book");
+    let book_dir = repo_root.join("tests/language/book");
     let out_dir = tempdir().unwrap();
     let asan_opts = BuildOptions {
         sanitize: true,

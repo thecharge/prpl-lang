@@ -1,0 +1,8 @@
+// reject: read()
+// lesson: Load a file. Handle a missing file before using the data.
+// input: sample
+let raw = read("input.txt") or exit "read failed"
+print(raw)
+// expect: sample
+print(is_err(read("missing.txt")))
+// expect: true

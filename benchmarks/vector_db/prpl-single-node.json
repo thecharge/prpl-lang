@@ -1,0 +1,13 @@
+[
+  {
+    "name": "prpl-graph-small",
+    "engine": "qdrant_native",
+    "connection_params": {"timeout": 60},
+    "collection_params": {
+      "vectors_config": {"on_disk": false},
+      "hnsw_config": {"m": 8, "ef_construct": 32, "full_scan_threshold": 10}
+    },
+    "upload_params": {"parallel": 1, "batch_size": 1024},
+    "search_params": [{"parallel": 1, "top": 10, "config": {"hnsw_ef": 64, "exact": false}}]
+  }
+]

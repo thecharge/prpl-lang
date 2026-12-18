@@ -1,0 +1,6 @@
+// reject: sum()
+// lesson: Add all the numbers in a list.
+print(sum([1, 2]))
+// expect: 3
+print(sum([]))
+// expect: 0

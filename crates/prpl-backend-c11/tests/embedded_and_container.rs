@@ -64,6 +64,8 @@ int main(void) {
         prpl_ring_event_t ev;
         if (prpl_telemetry_count() < 2u || !prpl_telemetry_read(0u, &ev) || ev.span_id != 1u) return 20;
         if (strstr(prpl_emb_stdout_ptr(), "len=19 sum=190") == NULL) return 30;
+        if (strstr(prpl_emb_stdout_ptr(), "int main(void) {") == NULL) return 31;
+        if (strstr(prpl_emb_stdout_ptr(), "int main(int _c_argc, char **_c_argv) {") == NULL) return 32;
     }
     puts("REPEAT_OK");
     return 0;
@@ -110,8 +112,81 @@ fn task_15_2_embedded_subset_rejection() {
 }
 
 #[test]
+fn embedded_rejects_lowered_csv_loading_and_accepts_local_records() {
+    let lower = |value: &str| {
+        let source =
+            format!("type Row = {{ amount: int }}\nlet rows = {value}\nprint(len(rows))\n");
+        let parsed = parse(&source, "rows.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let checked = check_program(&parsed.program, "rows.prpl");
+        assert!(
+            checked
+                .diags
+                .iter()
+                .all(|d| d.severity != prpl_diag::Severity::Error),
+            "{:?}",
+            checked.diags
+        );
+        lower_program(&parsed.program, &checked)
+    };
+    let hosted = lower(r#"read("rows.csv") as Row[] or exit "missing rows""#);
+    assert!(matches!(
+        hosted.main_stmts.first(),
+        Some(prpl_pir::PirStmt::LoadCsv { .. })
+    ));
+    assert_eq!(
+        prpl_backend_c11::check_embedded_subset(&hosted),
+        Err(vec![
+            "embedded target forbids filesystem CSV loading".to_owned()
+        ])
+    );
+    assert!(prpl_backend_c11::emit_embedded_c11(&hosted, 16_384).is_err());
+    let local = lower("[{ amount: 42 }]");
+    assert!(prpl_backend_c11::emit_embedded_c11(&local, 16_384).is_ok());
+}
+
+#[test]
+fn embedded_port_checks_preserve_the_hosted_clock_restriction() {
+    let check = |binding: &str| {
+        let source =
+            format!("type Port = int(1, 65535)\ntype Listener = {{ port: Port }}\n{binding}");
+        let parsed = parse(&source, "listener.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        let checked = check_program(&parsed.program, "listener.prpl");
+        assert!(
+            checked
+                .diags
+                .iter()
+                .all(|diag| diag.severity != prpl_diag::Severity::Error),
+            "{:?}",
+            checked.diags
+        );
+        prpl_backend_c11::check_embedded_subset(&lower_program(&parsed.program, &checked))
+    };
+    for binding in [
+        "let port: Port = now_ns()",
+        "fn configured(port: int = now_ns()): int { return port }\nprint(configured())",
+        "type Timestamp = int check(t => t < now_ns(), \"too late\")",
+        "let listener: Listener = { port: now_ns() }",
+        "let listener: Listener = { ...{ port: now_ns() } }",
+    ] {
+        assert_eq!(
+            check(binding),
+            Err(vec![
+                "embedded target forbids OS builtin 'now_ns'".to_owned()
+            ]),
+            "{binding}"
+        );
+    }
+    assert_eq!(
+        check("let listener: Listener = { ...{ port: 80 } }"),
+        Ok(())
+    );
+}
+
+#[test]
 fn task_15_1_embedded_realloc_repeat_run_and_fault_trap() {
-    let src = "let mut xs = [1]\nfor i in 2..20 {\n    xs = xs.push(i)\n}\nlet s = xs.join(\",\")\nprint(\"len={xs.len} sum={xs.sum()} s={s}\")\n";
+    let src = "print(`int main(void) {`)\nprint(`int main(int _c_argc, char **_c_argv) {`)\nlet mut xs = [1]\nfor i in 2..20 {\n    xs = xs.push(i)\n}\nlet s = xs.join(\",\")\nprint(\"len={xs.len} sum={xs.sum()} s={s}\")\n";
     let parsed = parse(src, "emb_realloc.prpl");
     let checked = check_program(&parsed.program, "emb_realloc.prpl");
     let emb_c =

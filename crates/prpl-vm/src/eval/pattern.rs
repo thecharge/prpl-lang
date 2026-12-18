@@ -128,12 +128,14 @@ impl Vm<'_> {
         &mut self,
         te: &TypeExpr,
         fields: &[RecordFieldInit],
+        guards: &prpl_syntax::record_ranges::FieldGuards,
+        line: usize,
     ) -> Result<Value, Control> {
         let mut map = match self.gen_any_for_type(te) {
             Value::Record(m) => m,
             _ => IndexMap::new(),
         };
-        for f in fields {
+        for (index, f) in fields.iter().enumerate() {
             match f {
                 RecordFieldInit::Spread(e) if is_any_call(e) => {}
                 RecordFieldInit::Spread(e) => {
@@ -144,7 +146,7 @@ impl Vm<'_> {
                     }
                 }
                 RecordFieldInit::Field { name, value } => {
-                    let v = self.eval_expr(value)?;
+                    let v = self.eval_record_field(value, guards.get(&index), line)?;
                     map.insert(name.clone(), v);
                 }
             }
@@ -166,7 +168,7 @@ impl Vm<'_> {
     }
 
     fn bind_list_pattern(&mut self, items: &[ListPatItem], val: Value) {
-        let elems = match val {
+        let elems = match val.materialize() {
             Value::List(xs) => xs,
             _ => Vec::new(),
         };
@@ -246,18 +248,11 @@ impl Vm<'_> {
         let promoted_bytes = size_deep_value(&val);
         let depth = self.scopes.len();
         for (rev_idx, scope) in self.scopes.iter_mut().rev().enumerate() {
-            if scope.contains_key(name) {
-                scope.insert(name.to_owned(), val);
+            if let Some(slot) = scope.get_mut(name) {
+                *slot = val;
                 // S-MEM-5: assigning into an older scope promotes the value's bytes out of the current scope
-                if rev_idx > 0 && self.scope_bytes.len() > 1 {
-                    let last = self.scope_bytes.len() - 1;
-                    let moved = promoted_bytes.min(self.scope_bytes[last]);
-                    self.scope_bytes[last] -= moved;
-                    let target_mem = last.saturating_sub(rev_idx.min(depth - 1));
-                    if let Some(slot) = self.scope_bytes.get_mut(target_mem) {
-                        *slot += moved;
-                    }
-                }
+                self.regions
+                    .promote(self.live_bytes, rev_idx.min(depth - 1), promoted_bytes);
                 return;
             }
         }
@@ -337,17 +332,14 @@ pub(super) fn match_is_target(
                 }
                 return false;
             }
-            match path.first().map(String::as_str) {
-                Some("int") => matches!(val, Value::Int(_)),
-                Some("float") => matches!(val, Value::Float(_)),
-                Some("text") => matches!(val, Value::Text(_)),
-                Some("bool") => matches!(val, Value::Bool(_)),
-                Some(kind) => matches!(
-                    val,
-                    Value::Err { kind: k, .. } | Value::Enum { enum_name: k, .. } if k == kind
-                ),
-                None => false,
-            }
+            let Some(name) = path.first() else {
+                return false;
+            };
+            val.matches_primitive(name).unwrap_or_else(|| {
+                matches!(val,
+                    Value::Err { kind, .. } | Value::Enum { enum_name: kind, .. } if kind == name
+                )
+            })
         }
     }
 }

@@ -216,23 +216,18 @@ pub fn check_module_target_support(
     line: usize,
 ) -> Result<(), Box<Diagnostic>> {
     let Some(spec) = lookup_std_module(module_path) else {
-        return Err(Box::new(Diagnostic::error(
-            "E002",
+        return Err(Box::new(prpl_diag::modules::unknown_module(
             file,
             line,
-            format!("unknown standard module '{module_path}'"),
-            "No built-in std/* module has this name.",
-            "Check the module name against the 22 PRPL std/* modules.",
+            module_path,
         )));
     };
     if !spec.targets.supports(target) {
-        return Err(Box::new(Diagnostic::error(
-            "E015",
+        return Err(Box::new(prpl_diag::modules::unsupported_target(
             file,
             line,
-            format!("module '{module_path}' is not supported on {target:?} target"),
-            "This target profile does not provide the required OS or runtime facility.",
-            "Remove this import or target a supported profile.",
+            module_path,
+            &target,
         )));
     }
     Ok(())
@@ -242,7 +237,7 @@ pub fn check_module_target_support(
 pub fn safe_path(base_dir: &Path, user_rel: &str) -> Result<PathBuf, &'static str> {
     let rel = Path::new(user_rel);
     if rel.is_absolute() {
-        return Err("path traversal: absolute path rejected");
+        return Err(prpl_diag::error_text!(absolute_sandbox_path));
     }
     let mut clean = PathBuf::new();
     for comp in rel.components() {
@@ -250,7 +245,7 @@ pub fn safe_path(base_dir: &Path, user_rel: &str) -> Result<PathBuf, &'static st
             Component::Normal(seg) => clean.push(seg),
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err("path traversal: parent or root component rejected");
+                return Err(prpl_diag::error_text!(parent_sandbox_path));
             }
         }
     }
@@ -371,14 +366,11 @@ impl<T: Clone> MvccBoard<T> {
 /// Return the byte multiplier for a PRPL memory-size unit (`B`, `KB`, `MB`, `GB`, `TB`,
 /// `KiB`, `MiB`, `GiB`, `TiB`). Returns `None` for non-memory units (e.g. `m`, `s`).
 pub fn parse_mem_unit_multiplier(unit: &str) -> Option<u64> {
-    match unit.trim() {
-        "B" => Some(1),
-        "KB" | "KiB" => Some(1_024),
-        "MB" | "MiB" => Some(1_024 * 1_024),
-        "GB" | "GiB" => Some(1_024 * 1_024 * 1_024),
-        "TB" | "TiB" => Some(1_024 * 1_024 * 1_024 * 1_024),
-        _ => None,
-    }
+    let trimmed = unit.trim();
+    prpl_constants::memory::UNITS
+        .iter()
+        .find(|(name, _)| *name == trimmed)
+        .map(|(_, mult)| *mult)
 }
 
 /// Parse a PRPL memory budget string such as `"64MB"`, `"512KB"`, `"1GB"`, or `"200B"`.

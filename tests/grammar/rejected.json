@@ -1,0 +1,22 @@
+{
+  "keyword as a name": "let mut = 5",
+  "no spaces around =": "x=1",
+  "no spaces around <": "let ok = a<b",
+  "space before a unit": "let d = 1.0 <m>",
+  "else on a new line": "if x {\n    a()\n}\nelse {\n    b()\n}",
+  "semicolons": "print(\"hi\");",
+  "async keyword": "async fn f() {\n    return\n}",
+  "await keyword": "let x = await f()",
+  "while loop": "while x < 5 {\n    x += 1\n}",
+  "var keyword": "var x = 1",
+  "match keyword": "match x {\n    0 => 1\n}",
+  "trait keyword": "trait Shape {\n}",
+  "C-style for loop": "for (let i = 0; i < 3; i++) {\n}",
+  "class keyword": "class A {\n}",
+  "impl block": "impl Shape for Circle {\n}",
+  "ternary": "let y = x ? 1 : 2",
+  "triple equals": "let same = a === b",
+  "comparison chain": "let ok = a < b < c",
+  "yield as a name": "let yield = 1",
+  "or at the start of a line": "let x = f()\n    or stop \"no\""
+}

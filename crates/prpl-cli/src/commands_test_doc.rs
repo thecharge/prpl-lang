@@ -2,15 +2,16 @@
 //! `test`, `mutate`, and `doc`.
 
 use crate::commands_core::{
-    find_flag_value, find_positional, print_diags, read_and_parse, read_checked_entry,
-    temp_bin_path,
+    compile_run_binary, find_flag_value, find_positional, print_diags, read_and_parse,
+    read_checked_entry,
 };
-use prpl_backend_c11::{compile_c11_to_binary, emit_c11};
+use prpl_backend_c11::emit_c11;
 use prpl_backend_smt::prove_program;
+use prpl_diag::cli_message;
 use prpl_pir::PirModule;
 use prpl_test::{
     SnapshotMode, TestRunConfig, TestTier, check_doc_drift, generate_docs_from_source, run_kb_doc,
-    run_mutation_suite, run_test_source, run_type_fuzzer, write_doc_bundle,
+    run_mutation_suite, run_package_tests, run_type_fuzzer, write_doc_bundle,
 };
 use std::path::Path;
 use std::process::Command;
@@ -27,7 +28,7 @@ pub(crate) fn cmd_test(args: &[String]) -> u8 {
         SnapshotMode::Check
     };
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl test [--vm|--fuzz|--coverage|--update|--ci] <file.prpl>");
+        eprintln!(cli_message!(test_usage));
         return 3;
     };
     let path = Path::new(file);
@@ -48,7 +49,7 @@ pub(crate) fn cmd_test(args: &[String]) -> u8 {
         _ => None,
     };
     if use_vm || show_cov || snap_mode != SnapshotMode::Check || tier_filter.is_some() {
-        return run_vm_test_cmd(path, file, &src, show_cov, snap_mode, tier_filter);
+        return run_vm_test_cmd(path, file, &prog, show_cov, snap_mode, tier_filter);
     }
     run_native_test_cmd(path, &prog)
 }
@@ -61,7 +62,7 @@ fn run_fuzz_cmd(file: &str, src: &str) -> u8 {
     }
     for c in &crashes {
         eprintln!(
-            "CRASH {} ({}): {} -> {}",
+            cli_message!(fuzz_crash),
             c.function, c.fault_code, c.repro_call, c.message
         );
     }
@@ -71,7 +72,7 @@ fn run_fuzz_cmd(file: &str, src: &str) -> u8 {
 fn run_vm_test_cmd(
     path: &Path,
     file: &str,
-    src: &str,
+    program: &prpl_syntax::ast::Program,
     show_cov: bool,
     snapshot_mode: SnapshotMode,
     tier_filter: Option<TestTier>,
@@ -81,6 +82,16 @@ fn run_vm_test_cmd(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."))
         .to_path_buf();
+    let mut siblings = Vec::new();
+    for sibling in prpl_pkg::bundle::sibling_paths(&base_dir, Some(path)) {
+        match read_and_parse(&sibling) {
+            Ok((_, parsed)) => siblings.push((sibling, parsed)),
+            Err(diags) => {
+                print_diags(&diags, false);
+                return 3;
+            }
+        }
+    }
     let cfg = TestRunConfig {
         base_dir,
         snapshot_mode,
@@ -88,31 +99,25 @@ fn run_vm_test_cmd(
         source_file: Some(path.to_path_buf()),
         ..TestRunConfig::default()
     };
-    let rep = run_test_source(file, src, &cfg);
+    let [tree, slab] = prpl_constants::memory::TEST_BACKENDS;
+    let mut cfg = cfg;
+    cfg.memory_backend = Some(tree.to_owned());
+    let rep = run_package_tests(file, program, &siblings, &cfg);
+    cfg.memory_backend = Some(slab.to_owned());
+    if cfg.snapshot_mode == SnapshotMode::Update {
+        cfg.snapshot_mode = SnapshotMode::Check;
+    }
+    let second = run_package_tests(file, program, &siblings, &cfg);
+    if rep.cases != second.cases || rep.diagnostics != second.diagnostics {
+        eprintln!(cli_message!(memory_test_drift), file);
+        return 2;
+    }
     if !rep.diagnostics.is_empty() {
         print_diags(&rep.diagnostics, false);
         return 3;
     }
-    for c in &rep.cases {
-        let runs_tag = if c.runs > 1 {
-            format!(" ({} runs)", c.runs)
-        } else {
-            String::new()
-        };
-        let tier_tag = match c.tier {
-            TestTier::Unit => "",
-            TestTier::Integration => " [integration]",
-            TestTier::E2e => " [e2e]",
-        };
-        if c.passed {
-            println!("PASS {}{runs_tag}{tier_tag}", c.name);
-        } else {
-            println!(
-                "FAIL {}{tier_tag}\n     {}",
-                c.name,
-                c.error.as_deref().unwrap_or("")
-            );
-        }
+    for case in &rep.cases {
+        println!("{}", case.status_line());
     }
     println!(
         "{} passed, {} failed, in both memory backends",
@@ -168,17 +173,17 @@ fn run_native_test_cmd(path: &Path, prog: &prpl_syntax::ast::Program) -> u8 {
     let mut failed = 0usize;
     for (idx, t) in pir.tests.iter().enumerate() {
         if has_duplicate_table_cases(&bundled, idx) {
-            eprintln!("FAIL {}\n     E042: duplicate table test case name", t.name);
+            eprintln!(cli_message!(duplicate_table_case), t.name);
             failed += 1;
             continue;
         }
         match run_native_test(&pir, idx, path, work_dir) {
             Ok(_) => {
-                println!("PASS {}", t.name);
+                println!(cli_message!(passed_case), t.name, "", "");
                 passed += 1;
             }
             Err(err) => {
-                eprintln!("FAIL {}\n     {err}", t.name);
+                eprintln!(cli_message!(test_failed), t.name, err);
                 failed += 1;
             }
         }
@@ -189,7 +194,7 @@ fn run_native_test_cmd(path: &Path, prog: &prpl_syntax::ast::Program) -> u8 {
 
 pub(crate) fn cmd_prove(args: &[String]) -> u8 {
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl prove <file.prpl>");
+        eprintln!(cli_message!(prove_usage));
         return 3;
     };
     let (_, prog) = match read_and_parse(Path::new(file)) {
@@ -199,6 +204,15 @@ pub(crate) fn cmd_prove(args: &[String]) -> u8 {
             return 3;
         }
     };
+    let checked = prpl_check::check_program_with_soundness(&prog, file);
+    if checked
+        .diags
+        .iter()
+        .any(|d| d.severity == prpl_diag::Severity::Error)
+    {
+        print_diags(&checked.diags, false);
+        return 3;
+    }
     let outcomes = prove_program(&prog);
     let mut proved = 0usize;
     let mut failed = 0usize;
@@ -221,12 +235,12 @@ pub(crate) fn cmd_prove(args: &[String]) -> u8 {
 pub(crate) fn cmd_mutate(args: &[String]) -> u8 {
     let min_score: Option<f64> = find_flag_value(args, "--min").and_then(|v| v.parse::<f64>().ok());
     let Some(file) = find_positional(args) else {
-        eprintln!("Usage: prpl mutate [--min <pct>] <file.prpl>");
+        eprintln!(cli_message!(mutate_usage));
         return 3;
     };
     let path = Path::new(file);
     let Ok(src) = std::fs::read_to_string(path) else {
-        eprintln!("Cannot read {file}");
+        eprintln!(cli_message!(cannot_read), file);
         return 3;
     };
     let cfg = TestRunConfig {
@@ -297,7 +311,7 @@ pub(crate) fn cmd_doc(args: &[String]) -> u8 {
     let file_str = find_positional(args).unwrap_or("docs/readme_doc_test.prpl");
     let doc_path = Path::new(file_str);
     let Ok(src) = std::fs::read_to_string(doc_path) else {
-        eprintln!("Cannot read {file_str}");
+        eprintln!(cli_message!(cannot_read), file_str);
         return 3;
     };
     let work_dir = doc_path
@@ -332,12 +346,12 @@ pub(crate) fn cmd_doc(args: &[String]) -> u8 {
             return 0;
         }
         for p in drift.out_of_date {
-            eprintln!("out of date: {}", p.display());
+            eprintln!(cli_message!(outdated_document), p.display());
         }
         return 1;
     }
     if let Err(e) = write_doc_bundle(&bundle, root) {
-        eprintln!("Failed to write docs: {e}");
+        eprintln!(cli_message!(document_write), e);
         return 1;
     }
     println!(
@@ -382,21 +396,55 @@ fn run_native_test(
     work_dir: &Path,
 ) -> Result<String, String> {
     let c_src = emit_c11(pir, Some(idx))?;
-    let tmp_bin = temp_bin_path(&format!("test_{idx}"));
-    compile_c11_to_binary(&c_src, &tmp_bin)?;
+    let [tree, slab] = prpl_constants::memory::TEST_BACKENDS;
+    let run = |engine: &str| {
+        let flags = ["--mem-engine".to_owned(), engine.to_owned()];
+        let source = crate::commands_build::apply_manifest_c11_hardening(
+            c_src.clone(),
+            work_dir,
+            &flags,
+            false,
+        );
+        run_native_backend(&source, pir, idx, source_path, work_dir, engine)
+    };
+    let first = run(tree);
+    let second = run(slab);
+    if first != second {
+        return Err(format!(
+            cli_message!(memory_test_drift),
+            source_path.display()
+        ));
+    }
+    first
+}
+
+fn run_native_backend(
+    c_src: &str,
+    pir: &PirModule,
+    idx: usize,
+    source_path: &Path,
+    work_dir: &Path,
+    engine: &str,
+) -> Result<String, String> {
+    let (tmp_bin, _workspace) = compile_run_binary(c_src)?;
     let mut cmd = Command::new(&tmp_bin);
     cmd.current_dir(work_dir);
+    cmd.env(prpl_constants::env::MEMORY_BACKEND, engine);
     if let Some(fname) = source_path.file_name().and_then(|n| n.to_str()) {
-        cmd.env("PRPL_SNAP_FILE", format!("__snapshots__/{fname}.snap"));
+        cmd.env(
+            prpl_constants::env::SNAP_FILE,
+            format!("__snapshots__/{fname}.snap"),
+        );
     }
     if let Some(t) = pir.tests.get(idx) {
-        cmd.env("PRPL_TEST_NAME", &t.name);
+        cmd.env(prpl_constants::env::TEST_NAME, &t.name);
     }
     if let Ok(exe) = std::env::current_exe() {
-        cmd.env("PRPL_BIN", exe);
+        cmd.env(prpl_constants::env::BIN, exe);
     }
-    let out = cmd.output().map_err(|e| format!("exec failed: {e}"))?;
-    let _ = std::fs::remove_file(&tmp_bin);
+    let out = cmd
+        .output()
+        .map_err(|e| format!(prpl_diag::error_text!(execute_command), e))?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         return Err(if stderr.is_empty() {

@@ -12,36 +12,11 @@ use prpl_syntax::ast::{
     BinOp, Expr, IndexItem, IsTarget, LambdaBody, OrAction, Pattern, RecordFieldInit, StrPart,
     TypeExpr, UnaryOp,
 };
+use prpl_syntax::primary::Primary;
 
 impl LowerCtx<'_> {
     pub(super) fn lower_expr(&mut self, expr: &Expr) -> (PirExpr, Ty) {
         match expr {
-            Expr::Int { value, unit, .. } => (
-                PirExpr::Int(scale_int_unit(*value, unit.as_deref())),
-                Ty::Int,
-            ),
-            Expr::Float { value, unit, .. } => {
-                if let Some(u) = unit {
-                    (
-                        PirExpr::Quantity {
-                            value: *value,
-                            unit: u.clone(),
-                        },
-                        Ty::Float,
-                    )
-                } else {
-                    (PirExpr::Float(*value), Ty::Float)
-                }
-            }
-            Expr::Bool { value, .. } => (PirExpr::Bool(*value), Ty::Bool),
-            Expr::Null { .. } => (PirExpr::Null, Ty::Unknown),
-            Expr::Str { parts, .. } => self.lower_str(parts),
-            Expr::Ident { name, .. } => {
-                let ty = self.vars.get(name).cloned().unwrap_or(Ty::Int);
-                (PirExpr::Var(name.clone(), ty.clone()), ty)
-            }
-            Expr::List { items, .. } => self.lower_list(items),
-            Expr::Record { fields, .. } => self.lower_record(fields),
             Expr::Unary { op, expr, .. } => {
                 let (inner, ty) = self.lower_expr(expr);
                 let out_ty = match op {
@@ -78,7 +53,7 @@ impl LowerCtx<'_> {
             }
             Expr::As { expr, ty, .. } => self.lower_as_expr(expr, ty),
             Expr::Is { expr, target, .. } => self.lower_is(expr, target),
-            Expr::Or { left, action, .. } => self.lower_or(left, action),
+            Expr::Or { left, action, line } => self.lower_or(left, action, *line),
             Expr::Pipe { left, right, .. } => self.lower_pipe(left, right),
             Expr::Call { callee, args, .. } => self.lower_call(callee, args),
             Expr::Field { value, field, .. } => self.lower_field(value, field),
@@ -86,11 +61,48 @@ impl LowerCtx<'_> {
             Expr::Lambda { params, body, .. } => self.lower_lambda(params, body),
             Expr::For { kind, body, .. } => {
                 let stmt = self.lower_for(kind, body);
-                (
-                    PirExpr::ForExpr(Box::new(stmt)),
-                    Ty::List(Box::new(Ty::Unknown)),
-                )
+                let item = yielded_type(&stmt);
+                (PirExpr::ForExpr(Box::new(stmt)), Ty::List(Box::new(item)))
             }
+            Expr::Int { .. }
+            | Expr::Float { .. }
+            | Expr::Bool { .. }
+            | Expr::Null { .. }
+            | Expr::Str { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Record { .. } => {
+                let value = expr.primary().expect("primary expression");
+                self.lower_primary(value)
+            }
+        }
+    }
+
+    fn lower_primary(&mut self, value: Primary<'_>) -> (PirExpr, Ty) {
+        match value {
+            Primary::Int(value, unit) => (PirExpr::Int(scale_int_unit(value, unit)), Ty::Int),
+            Primary::Float(value, unit) => {
+                if let Some(u) = unit {
+                    (
+                        PirExpr::Quantity {
+                            value,
+                            unit: u.to_owned(),
+                        },
+                        Ty::Float,
+                    )
+                } else {
+                    (PirExpr::Float(value), Ty::Float)
+                }
+            }
+            Primary::Bool(value) => (PirExpr::Bool(value), Ty::Bool),
+            Primary::Null => (PirExpr::Null, Ty::Unknown),
+            Primary::Text(parts, _) => self.lower_str(parts),
+            Primary::Name(name, _) => {
+                let ty = self.vars.get(name).cloned().unwrap_or(Ty::Int);
+                (PirExpr::Var(name.to_owned(), ty.clone()), ty)
+            }
+            Primary::List(items, _) => self.lower_list(items),
+            Primary::Record(fields, _) => self.lower_record(fields),
         }
     }
 
@@ -206,13 +218,16 @@ impl LowerCtx<'_> {
         )
     }
 
-    fn lower_or(&mut self, left: &Expr, action: &OrAction) -> (PirExpr, Ty) {
+    fn lower_or(&mut self, left: &Expr, action: &OrAction, line: usize) -> (PirExpr, Ty) {
         let (lv, lty) = self.lower_expr(left);
         let (fallback, pir_action) = match action {
             OrAction::Default(e) => (self.lower_expr(e).0, PirOrAction::Default),
             OrAction::Return(opt) => (
                 PirExpr::Null,
-                PirOrAction::Return(opt.as_ref().map(|e| Box::new(self.lower_expr(e).0))),
+                PirOrAction::Return(
+                    opt.as_ref()
+                        .map(|e| Box::new(self.lower_return_value(e, line))),
+                ),
             ),
             OrAction::Exit(opt) => (
                 PirExpr::Null,
@@ -346,7 +361,7 @@ impl LowerCtx<'_> {
                 let (le, lt) = self.lower_expr(e);
                 (vec![PirStmt::Return(Some(le))], lt)
             }
-            LambdaBody::Block(b) => (self.lower_block(b), Ty::Unknown),
+            LambdaBody::Block(b) => (self.lower_function_block(b, None), Ty::Unknown),
         };
         self.vars = saved;
         (
@@ -387,7 +402,10 @@ impl LowerCtx<'_> {
     fn lower_call(&mut self, callee: &Expr, args: &[(bool, Expr)]) -> (PirExpr, Ty) {
         if let Expr::Ident { name, .. } = callee
             && name == "len"
-            && let Some((_, Expr::Ident { name: list_var, .. })) = args.first()
+            && !self.checked.functions.contains_key(name)
+            && !self.vars.contains_key(name)
+            && let [(false, Expr::Ident { name: list_var, .. })] = args
+            && matches!(self.vars.get(list_var), Some(Ty::List(_)))
         {
             return (PirExpr::ListLen(list_var.clone()), Ty::Int);
         }
@@ -407,10 +425,11 @@ impl LowerCtx<'_> {
 
     fn build_call_with_lowered_args(&mut self, callee: &Expr, args: Vec<PirExpr>) -> (PirExpr, Ty) {
         match callee {
-            Expr::Ident { name, .. } => {
+            Expr::Ident { name, line, .. } => {
                 let ret_ty = self.infer_call_ret_ty(name);
                 (
                     PirExpr::Call {
+                        line: *line,
                         callee: name.clone(),
                         args,
                         ret_ty: ret_ty.clone(),
@@ -479,4 +498,28 @@ fn infer_method_ret_ty(receiver: &Expr, method: &str) -> Ty {
         }
     }
     Ty::Unknown
+}
+
+// Preserve a single yield's resolved type across chained list comprehensions.
+fn yielded_type(stmt: &PirStmt) -> Ty {
+    let (PirStmt::ForEach { body, .. }
+    | PirStmt::CapFor { body, .. }
+    | PirStmt::ForRange { body, .. }) = stmt
+    else {
+        return Ty::Unknown;
+    };
+    let [PirStmt::Yield(value)] = body.as_slice() else {
+        return Ty::Unknown;
+    };
+    match value {
+        PirExpr::Call { ret_ty: ty, .. }
+        | PirExpr::Var(_, ty)
+        | PirExpr::Binary { ty, .. }
+        | PirExpr::Field { ty, .. }
+        | PirExpr::FieldExpr { ty, .. } => ty.clone(),
+        PirExpr::Int(_) => Ty::Int,
+        PirExpr::Float(_) => Ty::Float,
+        PirExpr::Bool(_) => Ty::Bool,
+        _ => Ty::Unknown,
+    }
 }

@@ -3,8 +3,8 @@
 //! document outline, quick fixes, cross-file rename, and canonical formatting.
 
 use prpl_check::{
-    ClusterConfig, check_compliance_and_security_at_level, check_level_gates,
-    check_memory_boundaries, check_program, check_soundness_passes,
+    ClusterConfig, check_compliance_with_policy, check_level_gates, check_memory_boundaries,
+    check_program_with_soundness,
 };
 use prpl_diag::{Diagnostic, Severity};
 use prpl_pkg::ComplianceConfig;
@@ -69,15 +69,26 @@ pub fn analyze_document_at_level(
     text: &str,
     level: u8,
 ) -> (Vec<Diagnostic>, Vec<Value>) {
-    let parsed = parse(text, uri);
+    let issues = crate::spelling::Workspace::default().issues(uri, text);
+    analyze_with_spelling(uri, text, level, &issues, crate::project::Scope::default())
+}
+
+pub(crate) fn analyze_with_spelling(
+    uri: &str,
+    text: &str,
+    level: u8,
+    issues: &[prpl_spell::SpellIssue],
+    scope: crate::project::Scope,
+) -> (Vec<Diagnostic>, Vec<Value>) {
+    let mut parsed = parse(text, uri);
+    parsed.diags.extend(scope.link(&mut parsed.program));
     let mut diags = parsed.diags;
     if diags.is_empty() {
-        diags.extend(check_program(&parsed.program, uri).diags);
-        diags.extend(check_soundness_passes(&parsed.program, uri));
+        diags.extend(check_program_with_soundness(&parsed.program, uri).diags);
         diags.extend(check_level_gates(&parsed.program, level, uri));
-        let (_, sec) = check_compliance_and_security_at_level(
+        let (_, sec) = check_compliance_with_policy(
             &parsed.program,
-            &ComplianceConfig::default(),
+            &ComplianceConfig::for_level(level),
             level,
             uri,
         );
@@ -89,33 +100,59 @@ pub fn analyze_document_at_level(
             uri,
         );
         diags.extend(mem.diags);
+        let last = text.split('\n').count();
+        diags.retain(|d| d.line <= last && d.span.is_none_or(|span| span.end <= text.len()));
     }
-    let spell = prpl_spell::SpellChecker::new(prpl_spell::SpellConfig::default());
-    for issue in spell.check_prpl(uri, text) {
-        diags.push(issue.to_diagnostic());
-    }
-    let lines: Vec<_> = text.lines().collect();
-    let lsp_diags = diags
+    let mut starts = vec![0];
+    starts.extend(text.match_indices('\n').map(|(offset, _)| offset + 1));
+    let mut lsp_diags: Vec<_> = diags
         .iter()
-        .map(|d| {
-            let line = d.line.saturating_sub(1);
-            let sev = match d.severity {
-                Severity::Error | Severity::Fault => 1,
-                Severity::Warning => 2,
-            };
-            json!({
-                "range": {
-                    "start": { "line": line, "character": 0 },
-                    "end": { "line": line, "character": lines.get(line).map_or(0, |s| s.encode_utf16().count()) }
-                },
-                "severity": sev,
-                "code": d.code,
-                "source": "prpl",
-                "message": format!("{}: {} ({})", d.message, d.why, d.fix)
-            })
-        })
+        .map(|diag| diagnostic_json(diag, &diagnostic_range(text, &starts, diag)))
         .collect();
+    for issue in issues {
+        let diag = issue.to_diagnostic();
+        lsp_diags.push(diagnostic_json(&diag, &spelling_range(issue, text)));
+        diags.push(diag);
+    }
     (diags, lsp_diags)
+}
+
+fn diagnostic_range(text: &str, starts: &[usize], diagnostic: &Diagnostic) -> Value {
+    if let Some(span) = diagnostic.span
+        && let Some(token) = text.get(span.start..span.end)
+    {
+        let line = starts.partition_point(|offset| *offset <= span.start) - 1;
+        let column = text[starts[line]..span.start].encode_utf16().count();
+        return line_range(line, column, column + token.encode_utf16().count());
+    }
+    let line = diagnostic.line.saturating_sub(1);
+    let width = starts
+        .get(line)
+        .and_then(|offset| text[*offset..].lines().next())
+        .map_or(0, |content| content.encode_utf16().count());
+    line_range(line, 0, width)
+}
+
+fn line_range(line: usize, start: usize, end: usize) -> Value {
+    json!({ "start": { "line": line, "character": start }, "end": { "line": line, "character": end } })
+}
+
+fn spelling_range(issue: &prpl_spell::SpellIssue, text: &str) -> Value {
+    let line_start = issue.start - (issue.column - 1);
+    let start = text[line_start..issue.start].encode_utf16().count();
+    let width = text[issue.start..issue.end].encode_utf16().count();
+    line_range(issue.line - 1, start, start + width)
+}
+
+fn diagnostic_json(diag: &Diagnostic, range: &Value) -> Value {
+    let severity = match diag.severity {
+        Severity::Error | Severity::Fault => 1,
+        Severity::Warning => 2,
+    };
+    json!({
+        "range": range, "severity": severity, "code": diag.code, "source": "prpl",
+        "message": format!("{}: {} ({})", diag.message, diag.why, diag.fix)
+    })
 }
 
 /// Build completion items from keywords, built-ins, `std/*` modules, and workspace symbols.
@@ -146,7 +183,7 @@ pub fn build_completions(docs: &BTreeMap<String, String>) -> Vec<Value> {
         let parsed = parse(text, uri);
         for item in &parsed.program.items {
             if let Some((name, kind, _)) = item_symbol_info(item) {
-                items.push(json!({ "label": name, "kind": kind }));
+                items.push(json!({ "label": name, "kind": kind.completion }));
             }
         }
     }
@@ -168,6 +205,11 @@ pub(crate) fn byte_offset(text: &str, column: usize) -> usize {
 /// Extract the identifier under `(line, character)` (0-based LSP coordinates).
 pub fn word_at_position(text: &str, line: usize, character: usize) -> Option<String> {
     let target = text.lines().nth(line)?;
+    let span = identifier_span(target, character)?;
+    Some(target[span].to_owned())
+}
+
+pub(crate) fn identifier_span(target: &str, character: usize) -> Option<std::ops::Range<usize>> {
     let bytes = target.as_bytes();
     if bytes.is_empty() {
         return None;
@@ -185,7 +227,7 @@ pub fn word_at_position(text: &str, line: usize, character: usize) -> Option<Str
     while end < bytes.len() && is_ident(bytes[end]) {
         end += 1;
     }
-    Some(target[start..end].to_owned())
+    Some(start..end)
 }
 
 /// Compute `kb.json` + built-in + workspace hover markdown for `word`.
@@ -240,22 +282,35 @@ pub fn find_definition(word: &str, docs: &BTreeMap<String, String>) -> Option<Va
                 && name == word
             {
                 let l0 = line.saturating_sub(1);
-                return Some(json!({
-                    "uri": uri,
-                    "range": {
-                        "start": { "line": l0, "character": 0 },
-                        "end": { "line": l0, "character": name.len() }
-                    }
-                }));
+                let source = text.lines().nth(l0).unwrap_or_default();
+                return Some(json!({"uri":uri,"range":declaration_range(source,l0,&name)}));
             }
         }
     }
     None
 }
 
+fn declaration_range(source: &str, line: usize, name: &str) -> Value {
+    use prpl_syntax::SyntaxKind;
+    let offset = prpl_syntax::lex(source, "")
+        .0
+        .into_iter()
+        .find_map(|token| match token.kind {
+            SyntaxKind::Ident if token.text == name => Some(token.span.start),
+            SyntaxKind::StringLit | SyntaxKind::RawStringLit => {
+                token.text.find(name).map(|pos| token.span.start + pos)
+            }
+            _ => None,
+        })
+        .unwrap_or_default();
+    let start = source[..offset].encode_utf16().count();
+    line_range(line, start, start + name.encode_utf16().count())
+}
+
 /// Build document symbol outline (`textDocument/documentSymbol`).
 pub fn build_document_symbols(uri: &str, text: &str) -> Vec<Value> {
     let parsed = parse(text, uri);
+    let lines: Vec<_> = text.lines().collect();
     parsed
         .program
         .items
@@ -263,18 +318,9 @@ pub fn build_document_symbols(uri: &str, text: &str) -> Vec<Value> {
         .filter_map(|item| {
             let (name, kind, line) = item_symbol_info(item)?;
             let l0 = line.saturating_sub(1);
-            Some(json!({
-                "name": name,
-                "kind": kind,
-                "range": {
-                    "start": { "line": l0, "character": 0 },
-                    "end": { "line": l0, "character": name.len() }
-                },
-                "selectionRange": {
-                    "start": { "line": l0, "character": 0 },
-                    "end": { "line": l0, "character": name.len() }
-                }
-            }))
+            let source=lines.get(l0).copied().unwrap_or_default();
+            let selection=declaration_range(source,l0,&name);
+            Some(json!({"name":name,"kind":kind.symbol,"range":selection,"selectionRange":selection}))
         })
         .collect()
 }
@@ -289,6 +335,18 @@ pub fn build_code_actions_with_source(
     uri: &str,
     diags: &[Diagnostic],
     source: Option<&str>,
+) -> Vec<Value> {
+    let issues = source.map_or_else(Vec::new, |text| {
+        crate::spelling::Workspace::default().issues(uri, text)
+    });
+    actions_with_spelling(uri, diags, source, &issues)
+}
+
+pub(crate) fn actions_with_spelling(
+    uri: &str,
+    diags: &[Diagnostic],
+    source: Option<&str>,
+    issues: &[prpl_spell::SpellIssue],
 ) -> Vec<Value> {
     let mut actions = Vec::new();
     for d in diags {
@@ -316,28 +374,16 @@ pub fn build_code_actions_with_source(
         }));
     }
     if let Some(src) = source {
-        let spell = prpl_spell::SpellChecker::new(prpl_spell::SpellConfig::default());
-        for issue in spell.check_prpl(uri, src) {
-            if let Some(suggestion) = issue.suggestions.first() {
-                let l0 = issue.line.saturating_sub(1);
-                let c0 = issue.column.saturating_sub(1);
-                let c1 = c0 + issue.word.len();
-                actions.push(json!({
-                    "title": format!("PRPL Spell (W010): Replace '{}' with '{}'", issue.word, suggestion),
-                    "kind": "quickfix",
-                    "edit": {
-                        "changes": {
-                            uri: [{
-                                "range": {
-                                    "start": { "line": l0, "character": c0 },
-                                    "end": { "line": l0, "character": c1 }
-                                },
-                                "newText": suggestion
-                            }]
-                        }
-                    }
-                }));
-            }
+        for group in prpl_spell::editor_corrections(src, issues) {
+            let first = group[0];
+            let edits: Vec<_> = group.iter().map(|issue| {
+                json!({"range": spelling_range(issue, src), "newText": issue.replacement()})
+            }).collect();
+            actions.push(json!({
+                "title": prpl_diag::spelling::action_title(&first.word, edits[0]["newText"].as_str().unwrap_or_default()),
+                "kind": "quickfix",
+                "edit": { "changes": { uri: edits } }
+            }));
         }
     }
     actions
@@ -352,23 +398,16 @@ pub fn build_cross_file_rename(
     let mut changes = serde_json::Map::new();
     for (uri, text) in docs {
         let mut edits = Vec::new();
-        for (line_idx, line) in text.lines().enumerate() {
-            let mut offset = 0usize;
-            while let Some(rel) = line[offset..].find(old_name) {
-                let start = offset + rel;
-                let end = start + old_name.len();
-                let left_ok = start == 0 || !is_ident_char(line.as_bytes()[start - 1]);
-                let right_ok = end == line.len() || !is_ident_char(line.as_bytes()[end]);
-                if left_ok && right_ok {
-                    edits.push(json!({
-                        "range": {
-                            "start": { "line": line_idx, "character": start },
-                            "end": { "line": line_idx, "character": end }
-                        },
-                        "newText": new_name
-                    }));
-                }
-                offset = end;
+        let mut starts = vec![0];
+        starts.extend(text.match_indices('\n').map(|(offset, _)| offset + 1));
+        for token in prpl_syntax::lex(text, uri).0 {
+            if token.kind == prpl_syntax::SyntaxKind::Ident && token.text == old_name {
+                let line = token.line - 1;
+                let start = text[starts[line]..token.span.start].encode_utf16().count();
+                edits.push(json!({
+                    "range": line_range(line, start, start + old_name.encode_utf16().count()),
+                    "newText": new_name
+                }));
             }
         }
         if !edits.is_empty() {
@@ -394,21 +433,75 @@ pub fn build_format_edits(text: &str) -> Vec<Value> {
     })]
 }
 
-const fn is_ident_char(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
-
-fn item_symbol_info(item: &Item) -> Option<(String, u8, usize)> {
+pub(crate) fn item_symbol_info(
+    item: &Item,
+) -> Option<(String, prpl_constants::LspDeclarationKind, usize)> {
     let inner = match item {
         Item::Export { item, .. } => item.as_ref(),
         other => other,
     };
     match inner {
-        Item::FnDecl(fd) => Some((fd.name.clone(), 12, fd.line)),
-        Item::TypeDecl(td) => Some((td.name.clone(), 23, td.line)),
-        Item::EnumDecl(ed) => Some((ed.name.clone(), 10, ed.line)),
-        Item::TestDecl(td) => Some((td.name.clone(), 12, td.line)),
-        Item::ProveDecl(pd) => Some((pd.name.clone(), 12, pd.line)),
+        Item::FnDecl(fd) => Some((fd.name.clone(), prpl_constants::LSP_FUNCTION, fd.line)),
+        Item::TypeDecl(td) => Some((td.name.clone(), prpl_constants::LSP_STRUCT, td.line)),
+        Item::EnumDecl(ed) => Some((ed.name.clone(), prpl_constants::LSP_ENUM, ed.line)),
+        Item::TestDecl(td) => Some((td.name.clone(), prpl_constants::LSP_FUNCTION, td.line)),
+        Item::ProveDecl(pd) => Some((pd.name.clone(), prpl_constants::LSP_FUNCTION, pd.line)),
         _ => None,
+    }
+}
+
+#[test]
+fn diagnostics_and_workspace_edits_agree_on_utf16_columns() {
+    let source = "let other = 1\nprint(\"🌍\", count)";
+    let start = source.find("count").unwrap();
+    let diagnostic =
+        prpl_diag::range::integer_bound_overflow("a", 2).with_span(Some(prpl_diag::Span {
+            start,
+            end: start + 5,
+        }));
+    let range = line_range(1, 12, 17);
+    assert_eq!(diagnostic_range(source, &[0, 14], &diagnostic), range);
+    let docs = BTreeMap::from([
+        ("a".to_owned(), source.to_owned()),
+        ("b".to_owned(), "print(\"count\")".to_owned()),
+    ]);
+    assert_eq!(
+        build_cross_file_rename("count", "total", &docs),
+        json!({"changes":{"a":[{"range":range,"newText":"total"}]}})
+    );
+}
+
+#[test]
+fn definitions_and_spelling_actions_point_to_the_identifier() {
+    let uri = "file:///guide.prpl";
+    let docs = BTreeMap::from([(uri.to_owned(), "fn demo(): int { return 1 }".to_owned())]);
+    assert_eq!(
+        find_definition("demo", &docs).unwrap()["range"],
+        line_range(0, 3, 7)
+    );
+    let actions = build_code_actions_with_source(uri, &[], Some("// 🌍 performace\n"));
+    let edits = &actions[0]["edit"]["changes"][uri];
+    assert_eq!(edits[0]["range"], line_range(0, 6, 16));
+    assert_eq!(edits[0]["newText"], "performance");
+}
+
+#[test]
+fn outline_and_definitions_select_names_in_utf16_units() {
+    let source = "export fn demo(): int { return 1 }\ntest \"🌍 demo\" { assert(true) }\nprove \"limit\" { assert(true) }";
+    let docs = BTreeMap::from([("app".to_owned(), source.to_owned())]);
+    assert_eq!(
+        declaration_range("first second", 0, "second"),
+        line_range(0, 6, 12)
+    );
+    let symbols = build_document_symbols("app", source);
+    assert_eq!(symbols.len(), 3);
+    for (index, (name, start, end)) in [("demo", 10, 14), ("🌍 demo", 6, 13), ("limit", 7, 12)]
+        .into_iter()
+        .enumerate()
+    {
+        let expected = line_range(index, start, end);
+        assert_eq!(symbols[index]["name"], name);
+        assert_eq!(symbols[index]["selectionRange"], expected);
+        assert_eq!(find_definition(name, &docs).unwrap()["range"], expected);
     }
 }

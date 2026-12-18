@@ -17,6 +17,8 @@ type Person = {
     city: text = "unknown"
 }
 
+@e2e
+
 test "One-Pass CSV Schema Validation" {
     let people = read("data/people.csv") as Person[] or exit "missing data/people.csv"
     let mut adults = 0
@@ -40,4 +42,4 @@ Chen (Taipei) is 41
 adults = 2 / 4
 ```
 
-Verified test: `One-Pass CSV Schema Validation` (`bf2b1603d841`).
+Verified test: `One-Pass CSV Schema Validation` (`11761ed80ea1`).

@@ -4,4 +4,22 @@
 //! ASan/LSan/UBSan/TSan clean).
 
 /// Part 4 of the pure-MIT ISO C11 runtime: units, JSON/limits validation, and `std/*` modules.
-pub const PRPL_VAL_RUNTIME_PART4A: &str = include_str!("../../c_src/std_data.c");
+pub const PRPL_VAL_RUNTIME_PART4A: &str = concat!(
+    include_str!("../../c_src/range_i64.c"),
+    "\n",
+    include_str!("../../../../runtime/c11/prpl_board_core.h"),
+    include_str!("../../c_src/board_values.c"),
+    include_str!("../../c_src/board_storage.c"),
+    include_str!("../../c_src/board_map.c"),
+    include_str!("../../c_src/arena_scope.c"),
+    include_str!("../../c_src/promote.c"),
+    include_str!("../../c_src/json_decimal.c"),
+    "\n",
+    include_str!("../../c_src/std_data.c"),
+    include_str!("../../c_src/board_dispatch.c"),
+    "\n",
+    include_str!("../../c_src/table_encode.c"),
+    include_str!("../../c_src/table_decode.c"),
+    include_str!("../../c_src/host_files.c"),
+    include_str!("../../c_src/record_ranges.c")
+);

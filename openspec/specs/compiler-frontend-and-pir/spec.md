@@ -1,5 +1,9 @@
 # Specification: Compiler Frontend And Pir
 
+## Purpose
+
+Define how the compiler parses, checks, and lowers PRPL programs.
+
 ## Requirements
 
 ### Requirement: Canonical lexical and syntactic compliance with prpl.gbnf

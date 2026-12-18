@@ -1,0 +1,7 @@
+// covers: S-PKG-26, S-PKG-28
+use "std/http"
+let page = http.get("ftp://example.org")
+if page is UnimplementedError {
+    print("HTTP client unavailable")
+}
+// expect: HTTP client unavailable

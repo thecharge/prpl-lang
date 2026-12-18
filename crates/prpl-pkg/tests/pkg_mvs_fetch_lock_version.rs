@@ -99,22 +99,7 @@ fn workspace_enforces_non_loosening_compliance_and_license_inheritance() {
     let ws_dir = TempWorkspace::new("ws_compliance");
     ws_dir.write_file(
         "pkg.toml",
-        r#"
-[workspace]
-members = ["libs/core"]
-
-[workspace.compliance]
-format = "error"
-max_fn_lines = 50
-max_complexity = 10
-max_nesting = 3
-taint = "error"
-max_escape_hatches = 1
-
-[workspace.licenses]
-allow = ["MIT"]
-allow_unlicensed = false
-"#,
+        include_str!("fixtures/manifests/workspace-inheritance.toml"),
     );
     let core_manifest = ManifestBuilder::new("core", "1.0.0").raw_section(
         r#"[compliance]
@@ -464,6 +449,24 @@ fn auto_versioning_blocks_under_bumps_with_e051_and_supports_prerelease() {
 }
 
 #[test]
+fn malformed_current_version_reports_the_manifest_and_recovery() {
+    let request = VersionRequest {
+        pkg_name: "demo",
+        current: "1..2",
+        tag_format: "v{version}",
+        pre_channel: None,
+        forced_bump: None,
+        file: "packages/demo/pkg.toml",
+    };
+    let issue = compute_version_plan(&request, &prpl_pkg::SurfaceDiff::default(), &[]).unwrap_err();
+    assert_eq!(issue.code, "E050");
+    assert_eq!(issue.file, request.file);
+    assert_eq!(issue.line, 1);
+    assert_eq!(issue.message, "invalid current version '1..2'");
+    assert_eq!(issue.fix, "Set package.version to a valid SemVer version.");
+}
+
+#[test]
 fn auto_versioning_updates_manifest_ste_changelog_and_creates_git_tag() {
     let base = TempWorkspace::new("autover_base");
     base.write_prpl(
@@ -510,10 +513,22 @@ fn auto_versioning_updates_manifest_ste_changelog_and_creates_git_tag() {
     )
     .unwrap();
     assert_eq!(plan.next, "1.3.0");
+    let unchanged = fs::read_to_string(repo.path().join("pkg.toml")).unwrap();
+    check_missing_version_manifest(&plan);
+    let comment = "# Previous version = \"1.2.0\"\n";
+    repo.write_file("pkg.toml", &format!("{comment}{unchanged}"));
     apply_version_plan(repo.path(), &plan, "CHANGELOG.md", true, false).unwrap();
 
     let updated_toml = fs::read_to_string(repo.path().join("pkg.toml")).unwrap();
-    assert!(updated_toml.contains("version = \"1.3.0\""));
+    assert!(updated_toml.starts_with(comment));
+    assert_eq!(
+        parse_manifest(&updated_toml, "pkg.toml")
+            .unwrap()
+            .package
+            .unwrap()
+            .version,
+        "1.3.0"
+    );
     let changelog = fs::read_to_string(repo.path().join("CHANGELOG.md")).unwrap();
     assert!(changelog.contains("## v1.3.0"));
     for line in changelog.lines().filter(|l| l.starts_with("- ")) {
@@ -521,6 +536,50 @@ fn auto_versioning_updates_manifest_ste_changelog_and_creates_git_tag() {
     }
     let tags = git_cmd(repo.path(), &["tag", "--list"]);
     assert!(tags.lines().any(|t| t == "v1.3.0"));
+    check_stale_version_plan(&repo, &plan, &updated_toml, &changelog);
+}
+
+fn check_missing_version_manifest(plan: &prpl_pkg::VersionPlan) {
+    let absent = TempWorkspace::new("missing_version_manifest");
+    let error = apply_version_plan(absent.path(), plan, "CHANGELOG.md", false, false).unwrap_err();
+    assert_eq!(error.code, "E050");
+    assert_eq!(error.message, "cannot read pkg.toml for version update");
+    assert!(!absent.path().join("CHANGELOG.md").exists());
+    let original = prpl_test_support::minimal_manifest("pay", &plan.current);
+    absent.write_file("pkg.toml", &original);
+    fs::create_dir(absent.path().join("CHANGELOG.md")).unwrap();
+    let unreadable =
+        apply_version_plan(absent.path(), plan, "CHANGELOG.md", false, false).unwrap_err();
+    assert_eq!(unreadable.message, "cannot read changelog");
+    assert_eq!(
+        fs::read_to_string(absent.path().join("pkg.toml")).unwrap(),
+        original
+    );
+}
+
+fn check_stale_version_plan(
+    repo: &TempWorkspace,
+    plan: &prpl_pkg::VersionPlan,
+    updated_toml: &str,
+    changelog: &str,
+) {
+    apply_version_plan(repo.path(), plan, "CHANGELOG.md", false, false).unwrap();
+    let conflicting = prpl_pkg::VersionPlan {
+        next: "2.0.0".to_owned(),
+        ..plan.clone()
+    };
+    let stale =
+        apply_version_plan(repo.path(), &conflicting, "CHANGELOG.md", false, false).unwrap_err();
+    assert_eq!(stale.code, "E050");
+    assert_eq!(stale.message, "cannot apply version plan");
+    assert_eq!(
+        fs::read_to_string(repo.path().join("pkg.toml")).unwrap(),
+        updated_toml
+    );
+    assert_eq!(
+        fs::read_to_string(repo.path().join("CHANGELOG.md")).unwrap(),
+        changelog
+    );
 }
 
 #[test]

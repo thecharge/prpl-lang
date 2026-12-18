@@ -16,8 +16,9 @@ if [[ ! -x "$PRPL_BIN" ]]; then
     PRPL_BIN="$ROOT/target/release/prpl"
 fi
 
-WORK="/tmp/prpl_grep_bench"
-rm -rf "$WORK" && mkdir -p "$WORK/corpus/sub" "$WORK/cas"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/corpus/sub" "$WORK/cas"
 
 echo "=== 1. Compile prpl-grep (Cold vs Warm Unison CAS) ==="
 T0=$(date +%s%3N)
@@ -289,4 +290,3 @@ with open(out_json, "w") as f:
     json.dump(report, f, indent=2)
 print(json.dumps(report, indent=2))
 PY
-rm -rf "$WORK"

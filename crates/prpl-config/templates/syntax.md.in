@@ -1,0 +1,65 @@
+# PRPL v1.0 Syntax Reference
+
+PRPL uses the same syntax across three levels. End each statement with a newline.
+Each example includes the source and output from its passing test.
+
+## Progressive Levels
+
+| Level | Focus | Features |
+| :--- | :--- | :--- |
+| 1 | Scripts and apps | Bindings, functions, types, enums, errors, strings, slices, and destructuring |
+| 2 | Systems and concurrency | `cap`, `defer`, `yield`, pipelines, memory budgets, physical units, and proofs |
+| 3 | Distributed systems and hardware | Stages, checkpoints, GPU kernels, packed layouts, alignment, unsafe operations, and foreign functions |
+
+## Bindings and Types
+
+Use `let` to bind a value. Add `mut` when you need to change it.
+An integer range includes both endpoints. A type alias keeps those limits.
+
+@lesson language/02-bindings-and-math
+
+## Strings and Text
+
+Double quotes support interpolation and escapes. Triple quotes also span lines.
+Backticks preserve characters exactly. Iterate over text or use its character, line, and chunk methods.
+
+@lesson language/03-strings-and-text
+
+## Ranges, Slices, and Destructuring
+
+Use `..` to exclude the upper endpoint. Use `..=` to include it.
+Match record fields by name and list elements by position. Use `...rest` to collect the remaining elements.
+
+@lesson language/04-slices-and-destructuring
+
+## Schemas, Enums, and Errors
+
+Declare field types and defaults with `type`. Validate external data with `as` and handle failure with `or`.
+The CSV example reads `data/people.csv` from the documentation fixtures.
+
+@lesson language/05-schemas-and-validation
+
+An enum lists its variants. Use `is` to access the value carried by a variant.
+
+@lesson language/06-errors-enums-and-is
+
+## Memory and Concurrency
+
+Set a memory budget with `mem.limit`. Use a ring for bounded storage or a board for shared values.
+
+@lesson language/07-memory-ring-and-board
+
+Set the maximum number of concurrent iterations with `cap`.
+
+@lesson language/08-cap-concurrency
+
+## Streams and Proofs
+
+Use `yield` to produce values. Use `|>` to pass them through a pipeline.
+
+@lesson language/09-streams-and-pipelines
+
+Use `prove` to check a stated property. The example below tests a function at three inputs.
+Trace a program with `@span` and `prpl run --otel`.
+
+@lesson language/11-proofs-and-targets

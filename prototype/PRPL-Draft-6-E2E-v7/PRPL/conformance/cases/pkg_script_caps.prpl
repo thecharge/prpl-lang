@@ -1,6 +1,0 @@
-// covers: S-PKG-29
-// level: 2
-use "std/http"
-let page = http.get("https://example.org") or exit "down"
-print(page.status)
-// expect: 200

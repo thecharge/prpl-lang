@@ -7,6 +7,7 @@
 #include "prpl_os.h"
 #include "prpl_rt.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
@@ -139,6 +140,45 @@ bool prpl_slab_init(prpl_slab_t *slab, size_t ram_budget_bytes, const char *spil
     return true;
 }
 
+static bool live_in_region(const prpl_slab_t *slab, size_t i, uint32_t rid) {
+    return slab->region_id[i] == rid && (slab->ctrl[i] & 0xC0u) == PRPL_SLOT_LIVE;
+}
+
+static bool region_forbids_spill(const prpl_slab_t *slab, uint32_t rid) {
+    for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
+        if (live_in_region(slab, i, rid)) {
+            const prpl_owner_entry_t *owner = prpl_owner_get(slab->owner_pkg[i]);
+            if (owner && owner->spill_policy == PRPL_SPILL_FORBID)
+                return true;
+        }
+    }
+    return false;
+}
+
+static bool spill_region(prpl_slab_t *slab, uint32_t rid) {
+    uint64_t t0 = monotonic_ns();
+    for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
+        if (live_in_region(slab, i, rid)) {
+            off_t off = (off_t)(i * PRPL_SLAB_SLOT_BYTES);
+            if (pwrite(slab->spill_fd, slab->data[i], PRPL_SLAB_SLOT_BYTES, off) !=
+                (ssize_t)PRPL_SLAB_SLOT_BYTES) {
+                return false;
+            }
+            prpl_volatile_zero(slab->data[i], PRPL_SLAB_SLOT_BYTES);
+            slab->ctrl[i] = (uint8_t)(PRPL_SLOT_SPILLED | (slab->ctrl[i] & 0x3Fu));
+            size_t cls_bytes = prpl_slab_class_bytes(slab->size_class[i]);
+            if (slab->live_ram_bytes >= cls_bytes) {
+                slab->live_ram_bytes -= cls_bytes;
+            } else {
+                slab->live_ram_bytes = 0;
+            }
+        }
+    }
+    record_pause_sample(slab, monotonic_ns() - t0);
+    slab->spill_events++;
+    return true;
+}
+
 static bool clock_evict_one_region(prpl_slab_t *slab) {
     if (slab->spill_fd < 0) {
         return false;
@@ -161,41 +201,10 @@ static bool clock_evict_one_region(prpl_slab_t *slab) {
             continue;
         }
         uint32_t rid = slab->region_id[idx];
-        /* Never spill a region if ANY live slot in the region belongs to a forbid owner. */
-        bool region_forbids = false;
-        for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
-            if (slab->region_id[i] == rid && (slab->ctrl[i] & 0xC0u) == PRPL_SLOT_LIVE) {
-                const prpl_owner_entry_t *slot_owner = prpl_owner_get(slab->owner_pkg[i]);
-                if (slot_owner && slot_owner->spill_policy == PRPL_SPILL_FORBID) {
-                    region_forbids = true;
-                    break;
-                }
-            }
-        }
-        if (region_forbids) {
+        if (region_forbids_spill(slab, rid)) {
             continue;
         }
-        uint64_t t0 = monotonic_ns();
-        for (size_t i = 0; i < PRPL_SLAB_MAX_SLOTS; ++i) {
-            if (slab->region_id[i] == rid && (slab->ctrl[i] & 0xC0u) == PRPL_SLOT_LIVE) {
-                off_t off = (off_t)(i * PRPL_SLAB_SLOT_BYTES);
-                if (pwrite(slab->spill_fd, slab->data[i], PRPL_SLAB_SLOT_BYTES, off) !=
-                    (ssize_t)PRPL_SLAB_SLOT_BYTES) {
-                    return false;
-                }
-                prpl_volatile_zero(slab->data[i], PRPL_SLAB_SLOT_BYTES);
-                slab->ctrl[i] = (uint8_t)(PRPL_SLOT_SPILLED | (slab->ctrl[i] & 0x3Fu));
-                size_t cls_bytes = prpl_slab_class_bytes(slab->size_class[i]);
-                if (slab->live_ram_bytes >= cls_bytes) {
-                    slab->live_ram_bytes -= cls_bytes;
-                } else {
-                    slab->live_ram_bytes = 0;
-                }
-            }
-        }
-        record_pause_sample(slab, monotonic_ns() - t0);
-        slab->spill_events++;
-        return true;
+        return spill_region(slab, rid);
     }
     return false;
 }
@@ -403,7 +412,9 @@ void prpl_slab_destroy(prpl_slab_t *slab) {
         }
     }
     if (slab->spill_fd >= 0) {
-        (void)ftruncate(slab->spill_fd, 0);
+        while (ftruncate(slab->spill_fd, 0) < 0 && errno == EINTR) {
+            /* Finish truncating after an interrupted system call. */
+        }
         close(slab->spill_fd);
         slab->spill_fd = -1;
     }

@@ -6,7 +6,7 @@ services:
       context: ..
       dockerfile: ide/vm-api/Dockerfile
       additional_contexts:
-        prpl_bin: ../target/release
+        prpl_bin: ${PRPL_IDE_BINARY_DIR:-../target/release}
     user: "10001:10001"
     read_only: true
     cap_drop:

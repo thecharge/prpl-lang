@@ -486,7 +486,7 @@ export fn work(n: int(0, 100), flag: bool = false): int or ErrA { return n }
 #[test]
 fn manifest_defaults_are_canonical() {
     let m = parse_manifest(
-        "[package]\nname = \"a_b-1\"\nversion = \"1.0.0\"\n",
+        &prpl_test_support::minimal_manifest("a_b-1", "1.0.0"),
         "pkg.toml",
     )
     .unwrap();
@@ -504,14 +504,15 @@ fn manifest_defaults_are_canonical() {
     assert_eq!(m.release.release_branches, vec!["main"]);
     assert_eq!(m.release.channels, vec!["stable", "rc", "beta", "alpha"]);
     assert!(m.memory.zero_storage_safe);
+    let compliance = m.compliance.resolve(2);
     assert_eq!(
         (
             m.capabilities.fs.as_str(),
-            m.compliance.format.as_str(),
-            m.compliance.max_fn_lines,
-            m.compliance.max_escape_hatches,
+            compliance.format.as_str(),
+            compliance.max_fn_lines,
+            compliance.max_escape_hatches,
         ),
-        ("none", "error", 80, 5)
+        ("none", "error", 60, 10)
     );
     assert_eq!(
         PointerBits::Mode("64".to_owned()).normalized(),
@@ -522,7 +523,7 @@ fn manifest_defaults_are_canonical() {
 #[test]
 fn manifest_isolated_publish_checks() {
     let m = parse_manifest(
-        "[package]\nname = \"a_b-1\"\nversion = \"1.0.0\"\n",
+        &prpl_test_support::minimal_manifest("a_b-1", "1.0.0"),
         "pkg.toml",
     )
     .unwrap();
@@ -669,7 +670,7 @@ fn contracts_loader_and_lockfile_exact_field_assertions() {
 
 #[test]
 fn publish_manifest_distinguishes_defaults_from_an_empty_selection() {
-    let base = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n";
+    let base = prpl_test_support::minimal_manifest("demo", "0.1.0");
     let parse = |suffix: &str| {
         parse_manifest(&format!("{base}{suffix}"), "pkg.toml")
             .unwrap()

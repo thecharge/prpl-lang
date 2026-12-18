@@ -304,6 +304,25 @@ pub enum Stmt {
     },
 }
 
+/// Check for yields owned by this loop, excluding nested loops.
+pub fn block_has_yield(block: &Block) -> bool {
+    block.stmts.iter().any(|s| match s {
+        Stmt::Yield { .. } => true,
+        Stmt::If {
+            then_block,
+            else_branch,
+            ..
+        } => {
+            block_has_yield(then_block)
+                || match else_branch {
+                    Some(ElseBranch::Block(b)) => block_has_yield(b),
+                    _ => false,
+                }
+        }
+        _ => false,
+    })
+}
+
 /// Else branch of an `if` statement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ElseBranch {
@@ -326,6 +345,19 @@ pub enum AssignOp {
     Mul,
     /// `/=`
     Div,
+}
+
+impl AssignOp {
+    /// Map a compound assignment operator to its binary operator (`+=` → `+`).
+    pub const fn binary(self) -> Option<BinOp> {
+        match self {
+            AssignOp::Set => None,
+            AssignOp::Add => Some(BinOp::Add),
+            AssignOp::Sub => Some(BinOp::Sub),
+            AssignOp::Mul => Some(BinOp::Mul),
+            AssignOp::Div => Some(BinOp::Div),
+        }
+    }
 }
 
 /// Binary operator.
@@ -408,6 +440,20 @@ pub enum IsTarget {
     },
 }
 
+impl IndexItem {
+    /// Expressions evaluated for one axis, in source order.
+    pub fn expressions(&self) -> impl Iterator<Item = &Expr> {
+        match self {
+            Self::Single(expr) => [Some(expr), None, None],
+            Self::Slice {
+                start, end, step, ..
+            } => [start.as_deref(), end.as_deref(), step.as_deref()],
+        }
+        .into_iter()
+        .flatten()
+    }
+}
+
 /// Concurrency cap on a `for` loop.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CapSpec {
@@ -461,6 +507,9 @@ pub enum Expr {
     },
     /// Identifier reference.
     Ident {
+        /// Source token for diagnostics and editor selections.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<crate::Span>,
         /// Name.
         name: String,
         /// 1-based line.
@@ -559,6 +608,9 @@ pub enum Expr {
     },
     /// Field access `value.field`.
     Field {
+        /// Source token for diagnostics and editor selections.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        span: Option<crate::Span>,
         /// Base expression.
         value: Box<Expr>,
         /// Field name.

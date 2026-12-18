@@ -1,0 +1,6 @@
+// reject: int()
+// lesson: Convert a floating-point value to an integer by discarding the fractional part.
+print(int(3.2))
+// expect: 3
+print(int(0.0))
+// expect: 0

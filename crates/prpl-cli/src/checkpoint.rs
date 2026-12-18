@@ -2,6 +2,7 @@
 //! `prpl resume` (`S-EXE-5`), and live cross-node task migration (`Task 12.3`, `R-DST-2`).
 
 use crate::commands_core::{find_flag_value, find_positional};
+use prpl_diag::cli_message;
 use prpl_syntax::parse;
 use prpl_vm::{VmConfig, run_program};
 use sha2::{Digest, Sha256};
@@ -48,18 +49,16 @@ fn resume_binary_prck(bytes: &[u8], path: &str, min_epoch: u64, expect_sha: Opti
         read_u32_le(bytes, 12),
         read_u32_le(bytes, 16),
     ) else {
-        eprintln!("NodeError.CorruptCheckpoint: truncated PRCK header in {path}");
+        eprintln!(cli_message!(checkpoint_header), path);
         return 3;
     };
     let rlen = region_len as usize;
     if rlen > PRPL_CKPT_MAX_REGION || bytes.len() < 92 + rlen {
-        eprintln!("NodeError.CorruptCheckpoint: invalid region_len={rlen} in {path}");
+        eprintln!(cli_message!(checkpoint_region), rlen, path);
         return 3;
     }
     if u64::from(epoch) < min_epoch {
-        eprintln!(
-            "NodeError.Partitioned: checkpoint epoch {epoch} < required min_epoch {min_epoch}"
-        );
+        eprintln!(cli_message!(stale_epoch), epoch, min_epoch);
         return 2;
     }
     let parent_sha_bytes = &bytes[20..52];
@@ -71,18 +70,19 @@ fn resume_binary_prck(bytes: &[u8], path: &str, min_epoch: u64, expect_sha: Opti
     if let Some(want) = expect_sha
         && want != sha_hex
     {
-        eprintln!("NodeError.CorruptCheckpoint: frozen parent_sha256 mismatch in {path}");
+        eprintln!(cli_message!(checkpoint_parent), path);
         return 3;
     }
     let Some(stored_crc) = read_u32_le(bytes, 88) else {
-        eprintln!("NodeError.CorruptCheckpoint: missing checksum in {path}");
+        eprintln!(cli_message!(missing_checksum), path);
         return 3;
     };
     let region_data = &bytes[92..92 + rlen];
     let expected_crc = fnv1a_32(region_data) ^ fn_id ^ state_id ^ epoch;
     if stored_crc != expected_crc {
         eprintln!(
-            "NodeError.CorruptCheckpoint: checksum mismatch in {path} (got {stored_crc:#x}, expected {expected_crc:#x})"
+            cli_message!(checksum_mismatch),
+            path, stored_crc, expected_crc
         );
         return 3;
     }
@@ -95,7 +95,7 @@ fn resume_binary_prck(bytes: &[u8], path: &str, min_epoch: u64, expect_sha: Opti
 
 fn resume_json_checkpoint(raw: &str, path: &str, min_epoch: u64, expect_sha: Option<&str>) -> u8 {
     let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
-        eprintln!("NodeError.CorruptCheckpoint: invalid checkpoint JSON in {path}");
+        eprintln!(cli_message!(checkpoint_json), path);
         return 3;
     };
     let fn_id = val["fn_id"].as_u64().unwrap_or(0);
@@ -103,49 +103,23 @@ fn resume_json_checkpoint(raw: &str, path: &str, min_epoch: u64, expect_sha: Opt
     let epoch = val["epoch"].as_u64().unwrap_or(0);
     let sha = val["parent_sha256"].as_str().unwrap_or("");
     if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
-        eprintln!("NodeError.CorruptCheckpoint: {path} missing valid 64-hex frozen parent_sha256");
+        eprintln!(cli_message!(invalid_parent), path);
         return 3;
     }
     if epoch < min_epoch {
-        eprintln!(
-            "NodeError.Partitioned: checkpoint epoch {epoch} < required min_epoch {min_epoch}"
-        );
+        eprintln!(cli_message!(stale_epoch), epoch, min_epoch);
         return 2;
     }
     if let Some(want) = expect_sha
         && want != sha
     {
-        eprintln!("NodeError.CorruptCheckpoint: frozen parent_sha256 mismatch in {path}");
+        eprintln!(cli_message!(checkpoint_parent), path);
         return 3;
     }
-    let has_legacy_crc = val.get("checksum").and_then(serde_json::Value::as_u64);
-    let has_integrity = val
-        .get("integrity_sha256")
-        .and_then(serde_json::Value::as_str);
-    if let Some(stored_crc) = has_legacy_crc {
-        let region_canon = val["region_pages"].to_string();
-        #[allow(clippy::cast_possible_truncation)]
-        let calc = u64::from(
-            fnv1a_32(region_canon.as_bytes()) ^ (fn_id as u32) ^ (state_id as u32) ^ (epoch as u32),
-        );
-        if calc != stored_crc {
-            eprintln!("NodeError.CorruptCheckpoint: region_pages checksum mismatch in {path}");
-            return 3;
-        }
+    if !verified_region(&val, path, fn_id, state_id, epoch, sha) {
+        return 3;
     }
-    if let Some(stored_integrity) = has_integrity {
-        let calc = compute_checkpoint_integrity(fn_id, state_id, epoch, sha, &val);
-        if calc != stored_integrity {
-            eprintln!("NodeError.CorruptCheckpoint: integrity_sha256 mismatch in {path}");
-            return 3;
-        }
-    }
-
     if let Some(prog_rel) = val.get("program_path").and_then(serde_json::Value::as_str) {
-        if has_legacy_crc.is_none() && has_integrity.is_none() {
-            eprintln!("NodeError.CorruptCheckpoint: missing integrity digest in {path}");
-            return 3;
-        }
         return execute_resumed_program(path, prog_rel, &val, sha, state_id);
     }
 
@@ -154,6 +128,47 @@ fn resume_json_checkpoint(raw: &str, path: &str, min_epoch: u64, expect_sha: Opt
         &sha[..12]
     );
     0
+}
+
+fn verified_region(
+    val: &serde_json::Value,
+    path: &str,
+    fn_id: u64,
+    state_id: u64,
+    epoch: u64,
+    sha: &str,
+) -> bool {
+    if let Some(state) = val.get("state_json")
+        && val.get("region_pages") != Some(state)
+    {
+        eprintln!(cli_message!(checkpoint_state_mismatch), path);
+        return false;
+    }
+    if let Some(stored_crc) = val.get("checksum") {
+        let region_canon = val["region_pages"].to_string();
+        #[allow(clippy::cast_possible_truncation)]
+        let calc = u64::from(
+            fnv1a_32(region_canon.as_bytes()) ^ (fn_id as u32) ^ (state_id as u32) ^ (epoch as u32),
+        );
+        if Some(calc) != stored_crc.as_u64() {
+            eprintln!(cli_message!(region_checksum), path);
+            return false;
+        }
+    }
+    let key = std::env::var_os(prpl_constants::env::CHECKPOINT_KEY).filter(|k| !k.is_empty());
+    if let Some(digest) = val.get("integrity_sha256") {
+        let key = key.as_deref().map(std::ffi::OsStr::as_encoded_bytes);
+        let calc = compute_checkpoint_integrity(fn_id, state_id, epoch, sha, val, key);
+        if digest.as_str() != Some(calc.as_str()) {
+            eprintln!(cli_message!(integrity_checksum), path);
+            return false;
+        }
+    } else if val.get("program_path").is_some() && (key.is_some() || val.get("checksum").is_none())
+    {
+        eprintln!(cli_message!(missing_digest), path);
+        return false;
+    }
+    true
 }
 
 fn is_safe_prpl_ident(s: &str) -> bool {
@@ -202,6 +217,7 @@ fn compute_checkpoint_integrity(
     epoch: u64,
     parent_sha: &str,
     val: &serde_json::Value,
+    key: Option<&[u8]>,
 ) -> String {
     let prog = val
         .get("program_path")
@@ -215,10 +231,8 @@ fn compute_checkpoint_integrity(
         "{fn_id}:{state_id}:{epoch}:{parent_sha}:{prog}:{rfn}:{}",
         val["region_pages"]
     );
-    if let Ok(key) = std::env::var("PRPL_CHECKPOINT_KEY")
-        && !key.is_empty()
-    {
-        return hmac_sha256_hex(key.as_bytes(), canonical.as_bytes());
+    if let Some(key) = key {
+        return hmac_sha256_hex(key, canonical.as_bytes());
     }
     sha256_hex(canonical.as_bytes())
 }
@@ -270,9 +284,7 @@ fn load_verified_resume_source(
             .components()
             .any(|c| matches!(c, std::path::Component::ParentDir))
     {
-        eprintln!(
-            "NodeError.CorruptCheckpoint: unsafe program_path '{prog_rel}' outside checkpoint directory"
-        );
+        eprintln!(cli_message!(unsafe_program_path), prog_rel);
         return Err(3);
     }
     let prog_path = ckpt_dir.join(rel_p);
@@ -280,22 +292,17 @@ fn load_verified_resume_source(
         (fs::canonicalize(ckpt_dir), fs::canonicalize(&prog_path))
         && !canon_prog.starts_with(&canon_dir)
     {
-        eprintln!(
-            "NodeError.CorruptCheckpoint: program_path escapes checkpoint directory: {prog_rel}"
-        );
+        eprintln!(cli_message!(program_path_escape), prog_rel);
         return Err(3);
     }
     let Ok(src) = fs::read_to_string(&prog_path) else {
-        eprintln!(
-            "NodeError.CorruptCheckpoint: cannot read program {}",
-            prog_path.display()
-        );
+        eprintln!(cli_message!(checkpoint_program_read), prog_path.display());
         return Err(3);
     };
     let actual_sha = sha256_hex(src.as_bytes());
     if actual_sha != expected_sha {
         eprintln!(
-            "NodeError.CorruptCheckpoint: frozen parent_sha256 mismatch for {} (expected {}, got {})",
+            cli_message!(program_digest),
             prog_path.display(),
             &expected_sha[..12],
             &actual_sha[..12]
@@ -325,14 +332,12 @@ fn execute_resumed_program(
         .and_then(serde_json::Value::as_str)
         .unwrap_or("resume_stage");
     if !is_safe_prpl_ident(resume_fn) {
-        eprintln!(
-            "NodeError.CorruptCheckpoint: unsafe resume_fn identifier '{resume_fn}' in {ckpt_path}"
-        );
+        eprintln!(cli_message!(unsafe_resume_function), resume_fn, ckpt_path);
         return 3;
     }
-    let driver = if let Some(state_val) = val.get("state_json") {
-        let Some(state_expr) = json_val_to_prpl_expr(state_val) else {
-            eprintln!("NodeError.CorruptCheckpoint: non-serializable state_json in {ckpt_path}");
+    let driver = if val.get("state_json").is_some() {
+        let Some(state_expr) = json_val_to_prpl_expr(&val["region_pages"]) else {
+            eprintln!(cli_message!(checkpoint_state), ckpt_path);
             return 3;
         };
         format!("{src}\nprint({resume_fn}({state_expr}))\n")
@@ -354,7 +359,10 @@ fn execute_resumed_program(
     );
     if out.exit_code != 0 {
         if let Some(f) = out.fault {
-            eprintln!("{}: {}", f.code, f.message);
+            eprintln!(
+                prpl_diag::error_text!(error_with_context),
+                f.code, f.message
+            );
         }
         return u8::try_from(out.exit_code).unwrap_or(2);
     }
@@ -364,9 +372,7 @@ fn execute_resumed_program(
 
 pub(crate) fn cmd_resume(args: &[String]) -> u8 {
     let Some(path) = find_positional(args) else {
-        eprintln!(
-            "Usage: prpl resume <checkpoint.json|checkpoint.bin> [--min-epoch N] [--expect-sha256 HEX]"
-        );
+        eprintln!(cli_message!(resume_usage));
         return 3;
     };
     let min_epoch: u64 = find_flag_value(args, "--min-epoch")
@@ -375,14 +381,14 @@ pub(crate) fn cmd_resume(args: &[String]) -> u8 {
     let expect_sha = find_flag_value(args, "--expect-sha256");
 
     let Ok(bytes) = fs::read(path) else {
-        eprintln!("Cannot read checkpoint file {path}");
+        eprintln!(cli_message!(checkpoint_read), path);
         return 3;
     };
     if read_u32_le(&bytes, 0) == Some(PRPL_CKPT_MAGIC) {
         return resume_binary_prck(&bytes, path, min_epoch, expect_sha);
     }
     let Ok(raw) = String::from_utf8(bytes) else {
-        eprintln!("NodeError.CorruptCheckpoint: unrecognized binary checkpoint in {path}");
+        eprintln!(cli_message!(checkpoint_binary), path);
         return 3;
     };
     resume_json_checkpoint(&raw, path, min_epoch, expect_sha)

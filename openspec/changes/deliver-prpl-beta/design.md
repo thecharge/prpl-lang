@@ -148,3 +148,22 @@ Track the candidate and operational limits in `benchmarks/http_ping/REVIEW.md`.
 A reusable block would belong to a runtime memory boundary. Borrowers acquire a lease for a capacity and alignment. The runtime can return the storage to the pool after the last lease ends. A generation counter would reject stale leases after reuse. Clearing on acquisition would prevent observations of the previous contents. Reserved pool capacity must count toward the enclosing memory budget even between leases.
 
 Compare same-size reuse, mixed sizes, fragmentation, and repeated exhaustion against each existing allocator. Measure peak resident bytes, reserved and live bytes, allocation latency, and retained capacity after recovery. Test escaped references and isolated workers before deciding whether a block can cross a worker boundary. Alpha.4 keeps the allocator API stable while this design is evaluated.
+
+## Alpha.5 release preparation
+
+Prepare the Docker image and vendored Z3 outside the gate. Bind each dependency to its inputs and bytes.
+Use two empty Cargo directories concurrently. Compare both compiler hashes and archives before running the candidate.
+Prequalify the complete Rust diff on clean main. Authenticate the results with a dedicated local key outside the checkout.
+The release checks the exact commit and tree before accepting those results. Keep actual push hooks active.
+This supersedes inline release mutation execution and release-owned toolchain construction.
+Report preparation separately. Only a complete eleven-stage run qualifies the 30-minute objective.
+
+Keep Rust incremental data inside each worker's temporary target. Discard it when the campaign ends.
+Reduce debug information for mutation tests only. Preserve assertions, overflow checks and all test selectors.
+Bound nested jobs and prioritize quick checks before costly process tests. Keep the existing first-failure rule.
+Compare both runners on the same inputs. Require identical baseline tests, mutation names and classifications.
+
+Use prior failures to schedule one test target first. Run it against the current worker's mutated source.
+Only a current nextest failure for the exact predicted test can end that mutation early.
+Every other result returns to the ordinary package suite. Keep the unmodified baseline and native cache controls intact.
+Report long cases separately without removing them from the campaign.

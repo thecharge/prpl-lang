@@ -1,0 +1,5 @@
+[package]
+name = "dep_lib"
+version = "1.0.0"
+license = "LicenseRef-Proprietary"
+owner = "acme"

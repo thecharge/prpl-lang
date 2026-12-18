@@ -50,14 +50,14 @@ A public package registry is still in progress.
 
 ## Safe Private Repository Auth & Zero-Secrets Rule
 
-PRPL never stores tokens, passwords, or private keys in source or config files.
+Keep tokens, passwords, and private keys outside source files and manifests.
 
 - Put only environment variable names (`token_env`, `ssh_key_env`, `tls_cert_env`) inside `[auth.<name>]`.
 - PRPL rejects embedded URL credentials (`https://user:pass@host`) with compile error `E035`.
 - PRPL rejects hardcoded API keys and private key blocks with `E035`.
 - Git auth uses private `0700` `GIT_ASKPASS` temp directories and removes them automatically.
 - HTTPS registry calls pass Bearer headers to `curl --config -` over stdin.
-- `prpl.lock` and error logs always scrub query tokens and credentials.
+- Check lockfiles and logs for sensitive information before sharing them.
 
 ## Workspaces, Lockfiles & Offline Builds
 
@@ -68,7 +68,9 @@ Organize multi-package systems with `[workspace]` in the root `pkg.toml`.
 members = ["core_money", "risk_engine", "ledger_store", "payments_api"]
 ```
 
-Use deterministic lock commands in CI and production builds.
+See [incremental native builds](incremental-native-builds.md) for a working multi-package example.
+
+Use these commands from the workspace root.
 
 | Command | Action |
 | --- | --- |

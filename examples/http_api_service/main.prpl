@@ -29,11 +29,11 @@ export fn handle_request(req: HttpReq): HttpResp {
             status: 200,
             content_type: "application/json",
             body: json.format({
-                method: req.method,
-                path: req.path,
-                query: req.query,
-                body: req.body
-            })
+                    method: req.method,
+                    path: req.path,
+                    query: req.query,
+                    body: req.body
+                })
         }
     }
     return {
@@ -44,7 +44,12 @@ export fn handle_request(req: HttpReq): HttpResp {
 }
 
 @mutate_skip("CLI entrypoint binds live TCP socket; tested by live TCP E2E harness")
-export fn main(args: list<text>) {
+export fn main(args: list < text >) {
+    if (args.get(0) or "") == "--demo" {
+        let response = handle_request({ method: "POST", path: "/echo", query: "v=1", body: "hello" })
+        print(response.status, response.body)
+        return
+    }
     let addr = args.get(0) or "127.0.0.1:18080"
     let max_req_txt = args.get(1) or "0"
     let max_req = int(max_req_txt)

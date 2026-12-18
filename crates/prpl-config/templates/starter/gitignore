@@ -1,0 +1,29 @@
+# Build and runtime artifacts
+target/
+.prpl-cache/
+dist/
+*.out
+*.o
+*.a
+*.wasm
+*.spv
+*.ptx
+spans.jsonl
+*.folded
+*.checkpoint.json
+
+# Secrets and private keys (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.secret
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp

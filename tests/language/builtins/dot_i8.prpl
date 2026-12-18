@@ -1,0 +1,6 @@
+// reject: dot_i8([true], [1])
+// lesson: Multiply matching signed bytes and add their products. Both lists need the same length.
+print(dot_i8([-128, 127, 2], [1, -1, 3]))
+// expect: -249
+print(dot_i8([], []))
+// expect: 0

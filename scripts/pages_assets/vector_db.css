@@ -1,0 +1,82 @@
+:is(#vector-search, #router-lab) { scroll-margin-top: 5rem; }
+#graph-stage { background: var(--c-paper); padding: clamp(.6rem, 2vw, 1.5rem); }
+#graph-map { display: block; width: 100%; }
+#graph-map text { fill: var(--c-muted); font: 17px var(--font-mono); }
+#graph-map .rail { stroke: var(--c-line); }
+#graph-map .target { stroke: var(--c-accent); stroke-dasharray: 4 6; }
+#graph-map .link { stroke: var(--c-blue); fill: none; stroke-width: 2; }
+#graph-map .point { fill: var(--c-line); }
+#graph-map .seen { fill: var(--c-blue); }
+#graph-map .active { fill: var(--c-accent); font-weight: bold; }
+#graph-step, #graph-result, #graph-position { font: .94rem/1.5 var(--font-mono); }
+#graph-result { color: var(--c-blue); }
+#graph-seek { min-width: min(100%, 8rem); }
+@media (max-width: 600px) {
+  #graph-map text { font-size: 24px; }
+  #graph-step, #graph-result { min-height: 3em; }
+}
+
+/* Keep measurements intact. Only the data grid should pan on narrow screens. */
+:is(#vector-search, #router-lab) .table-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  margin-block: 1rem;
+}
+:is(#vector-search, #router-lab) .table-scroll table {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  border: 0;
+  font-variant-numeric: tabular-nums;
+}
+:is(#vector-search, #router-lab) .table-scroll :is(th, td) {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  vertical-align: middle;
+}
+:is(#vector-search, #router-lab) caption {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  padding: .7rem;
+  font-weight: 600;
+  overflow-wrap: normal;
+}
+:is(#vector-search, #router-lab) meter {
+  width: clamp(5rem, 14vw, 11rem);
+  margin-inline-end: .5rem;
+  accent-color: var(--c-blue);
+}
+:is(#vector-search, #router-lab) .table-scroll:focus-visible { outline: 2px solid var(--c-blue); }
+@media (max-width: 600px) {
+  :is(#vector-search, #router-lab) .table-scroll :is(th, td) { padding: .55rem .6rem; }
+  :is(#vector-search, #router-lab) caption { max-width: calc(100vw - 5rem); }
+  :is(#vector-search, #router-lab) details { min-inline-size: 0; }
+  :is(#vector-search, #router-lab) summary { cursor: pointer; line-height: 1.5; }
+}
+
+.lab-links { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: 1.2rem; }
+.lab-links a { border: 1px solid var(--c-line); border-radius: var(--radius-sm); padding: .5rem .75rem; }
+.lab-links a:is(:hover, :focus-visible) { border-color: var(--c-blue); }
+#router-lab, #vector-comparison { scroll-margin-top: 5rem; }
+#router-lab, #vector-search { min-inline-size: 0; overflow-wrap: normal; }
+:is(#router-lab, #vector-search) pre { overflow-x: auto; max-width: 100%; }
+.lab-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+.lab-summary article { border-inline-start: .2rem solid var(--c-blue); background: var(--c-paper); padding: 1rem; }
+.lab-summary article:last-child { border-color: var(--c-accent); }
+.lab-summary :is(h4, p) { margin: .25rem 0; }
+.lab-summary strong { font-size: clamp(1.3rem, 3vw, 2rem); font-variant-numeric: tabular-nums; }
+@media (max-width: 40rem) {
+  .lab-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-block: .5rem;
+    padding: .25rem;
+    scroll-snap-type: x proximity;
+  }
+  .lab-links a { flex: none; white-space: nowrap; scroll-snap-align: start; }
+}

@@ -27,7 +27,7 @@ fn myers_short(s1: text, s2: text, pre: int, n1: int, n2: int): int {
     let mut peq = fill(256, 0)
     for i in 0..n1 {
         let b = text.byte_at(s1, pre + i)
-        peq[b] = bits.or(peq[b], bits.shl(1, i))
+        peq[b] = bits.or (peq[b], bits.shl(1, i))
     }
     let mut pv = -1
     let mut mv = 0
@@ -35,15 +35,15 @@ fn myers_short(s1: text, s2: text, pre: int, n1: int, n2: int): int {
     let last_mask = bits.shl(1, n1 - 1)
     for j in 0..n2 {
         let eq = peq[text.byte_at(s2, pre + j)]
-        let xv = bits.or(eq, mv)
-        let xh = bits.or(bits.xor(bits.wrap_add(bits.and(eq, pv), pv), pv), eq)
-        let ph0 = bits.or(mv, bits.not(bits.or(xh, pv)))
+        let xv = bits.or (eq, mv)
+        let xh = bits.or (bits.xor(bits.wrap_add(bits.and(eq, pv), pv), pv), eq)
+        let ph0 = bits.or (mv, bits.not(bits.or (xh, pv)))
         let mh0 = bits.and(pv, xh)
         if bits.and(ph0, last_mask) != 0 { score = score + 1 }
         if bits.and(mh0, last_mask) != 0 { score = score - 1 }
-        let ph = bits.or(bits.shl(ph0, 1), 1)
+        let ph = bits.or (bits.shl(ph0, 1), 1)
         let mh = bits.shl(mh0, 1)
-        pv = bits.or(mh, bits.not(bits.or(xv, ph)))
+        pv = bits.or (mh, bits.not(bits.or (xv, ph)))
         mv = bits.and(ph, xv)
     }
     return score
@@ -55,7 +55,7 @@ fn myers_long(s1: text, s2: text, pre: int, n1: int, n2: int): int {
     let mut peq = fill(256 * w, 0)
     for i in 0..n1 {
         let idx = text.byte_at(s1, pre + i) * w + div(i, 64)
-        peq[idx] = bits.or(peq[idx], bits.shl(1, i % 64))
+        peq[idx] = bits.or (peq[idx], bits.shl(1, i % 64))
     }
     let mut pv = fill(w, -1)
     let mut mv = fill(w, 0)
@@ -70,18 +70,18 @@ fn myers_long(s1: text, s2: text, pre: int, n1: int, n2: int): int {
             let eq = peq[row_off + b]
             let p = pv[b]
             let m = mv[b]
-            let xv = bits.or(eq, m)
-            let eq_mh = bits.or(eq, mh_in)
-            let xh = bits.or(bits.xor(bits.wrap_add(bits.and(eq_mh, p), p), p), eq_mh)
-            let ph0 = bits.or(m, bits.not(bits.or(xh, p)))
+            let xv = bits.or (eq, m)
+            let eq_mh = bits.or (eq, mh_in)
+            let xh = bits.or (bits.xor(bits.wrap_add(bits.and(eq_mh, p), p), p), eq_mh)
+            let ph0 = bits.or (m, bits.not(bits.or (xh, p)))
             let mh0 = bits.and(p, xh)
             if b == last_blk && bits.and(ph0, last_mask) != 0 { score = score + 1 }
             if b == last_blk && bits.and(mh0, last_mask) != 0 { score = score - 1 }
             let ph_out = bits.shr(ph0, 63)
             let mh_out = bits.shr(mh0, 63)
-            let ph = bits.or(bits.shl(ph0, 1), ph_in)
-            let mh = bits.or(bits.shl(mh0, 1), mh_in)
-            pv[b] = bits.or(mh, bits.not(bits.or(xv, ph)))
+            let ph = bits.or (bits.shl(ph0, 1), ph_in)
+            let mh = bits.or (bits.shl(mh0, 1), mh_in)
+            pv[b] = bits.or (mh, bits.not(bits.or (xv, ph)))
             mv[b] = bits.and(ph, xv)
             ph_in = ph_out
             mh_in = mh_out
@@ -109,7 +109,7 @@ export fn levenshtein(a: text, b: text): int {
 }
 
 @allow_mutation("row distance accumulator")
-fn row_sum(words: list<text>, i: int, n: int): int {
+fn row_sum(words: list < text >, i: int, n: int): int {
     let wi = words[i]
     let mut total = 0
     for j in (i + 1)..n {
@@ -172,11 +172,11 @@ mem.limit(14<MB>) {
         }
         assert(checksum == 554324, "checksum mismatch")
         print(json.format({
-            min_ms: float(best_ns) / 1000000.0,
-            mean_ms: float(sum_ns) / float(runs) / 1000000.0,
-            checksum: checksum,
-            pairs: pairs,
-        }))
+                    min_ms: float(best_ns) / 1000000.0,
+                    mean_ms: float(sum_ns) / float(runs) / 1000000.0,
+                    checksum: checksum,
+                    pairs: pairs,
+                }))
     } else {
         let d = levenshtein("kitten", "sitting")
         assert(d == 3, "kitten -> sitting")

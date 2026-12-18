@@ -1,5 +1,5 @@
 //! Comprehensive tests for `prpl-pir` (Tasks 6.1–6.4):
-//! arena SSA IR, `pir_verify`, `insta` snapshot, prototype conformance lowering,
+//! arena SSA IR, `pir_verify`, `insta` snapshot, language conformance lowering,
 //! zero-extra-allocation streaming `as` validator, mutant schemata, and `OTel` pass spans.
 
 use prpl_check::{WaitKind, check_program};
@@ -121,7 +121,7 @@ fn ssa_verifier_rejects_corrupted_ir() {
 }
 
 #[test]
-fn lowering_covers_level2_and_level3_constructs_and_all_prototype_examples() {
+fn lowering_covers_level2_and_level3_constructs_and_all_language_examples() {
     let src = r#"
 @allow_unsafe("ffi")
 extern fn c_abs(x: int): int
@@ -162,13 +162,12 @@ fn parallel_work(): void {
             .any(|v| v.taint == TaintTag::Tainted)
     );
 
-    // Verify pir_verify passes on every prototype example and conformance case!
-    let proto_root =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../prototype/PRPL-Draft-6-E2E-v7/PRPL");
+    // Verify pir_verify passes on every language example and conformance case!
+    let fixture_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/language");
     let mut verified_count = 0usize;
     for dir in [
-        proto_root.join("examples"),
-        proto_root.join("conformance/cases"),
+        fixture_root.join("examples"),
+        fixture_root.join("conformance/cases"),
     ] {
         for entry in fs::read_dir(dir).unwrap().flatten() {
             let p = entry.path();
@@ -187,7 +186,7 @@ fn parallel_work(): void {
     }
     assert!(
         verified_count >= 50,
-        "expected >=50 verified prototype files, got {verified_count}"
+        "expected >=50 verified language fixtures, got {verified_count}"
     );
 }
 
@@ -527,11 +526,11 @@ fn task_6_2_pir_verify_passes_100_percent_conformance_examples_and_both_books() 
     }
 
     let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let proto_root = repo_root.join("prototype/PRPL-Draft-6-E2E-v7/PRPL");
+    let fixture_root = repo_root.join("tests/language");
     let mut files = Vec::new();
-    collect_prpl(&proto_root.join("conformance/cases"), &mut files);
-    collect_prpl(&proto_root.join("examples"), &mut files);
-    collect_prpl(&proto_root.join("book"), &mut files);
+    collect_prpl(&fixture_root.join("conformance/cases"), &mut files);
+    collect_prpl(&fixture_root.join("examples"), &mut files);
+    collect_prpl(&fixture_root.join("book"), &mut files);
     collect_prpl(&repo_root.join("docs"), &mut files);
     files.sort();
 
@@ -554,4 +553,41 @@ fn task_6_2_pir_verify_passes_100_percent_conformance_examples_and_both_books() 
         verified_total >= 140,
         "expected >=140 verified conformance/example/book files, got {verified_total}"
     );
+}
+
+#[test]
+fn streaming_csv_validates_required_fields_beyond_the_stack_index() {
+    use prpl_pir::{FieldCheckOp, StreamValidatorPlan};
+    let fields = (0..33).map(|i| format!("port_{i}")).collect::<Vec<_>>();
+    let plan = StreamValidatorPlan {
+        record_name: "Ports".into(),
+        format: StreamFormat::Csv,
+        ops: fields
+            .iter()
+            .map(|name| FieldCheckOp {
+                name: name.clone(),
+                ty: "int".into(),
+                min_bound: Some(1),
+                max_bound: Some(65535),
+                has_default: false,
+            })
+            .collect(),
+    };
+    let header = fields.join(",");
+    let prefix = ["1"; 32].join(",");
+    for value in ["65535", "1"] {
+        let csv = format!("{header}\n{prefix},{value}\n");
+        let stats = validate_csv_streaming_zero_alloc(&plan, &csv).unwrap();
+        assert_eq!((stats.rows_validated, stats.extra_allocations), (1, 0));
+    }
+    for (suffix, message) in [
+        ("", "missing required field"),
+        (",", "missing required field"),
+        (",65536", "above upper limit"),
+    ] {
+        let csv = format!("{header}\n{prefix}{suffix}\n");
+        let error = validate_csv_streaming_zero_alloc(&plan, &csv).unwrap_err();
+        assert_eq!(error.field_path, "[0].port_32");
+        assert_eq!(error.message, message);
+    }
 }

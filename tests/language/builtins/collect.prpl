@@ -1,0 +1,10 @@
+// reject: collect()
+// lesson: Turn the values from a generator into a list.
+fn numbers(): yield int {
+    yield 1
+    yield 2
+}
+print(collect(numbers()))
+// expect: [1, 2]
+print(collect([1]))
+// expect: [1]

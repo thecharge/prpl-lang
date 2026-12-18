@@ -9,7 +9,8 @@
 //!   REPL inputs.
 
 use crate::TierUpJitEngine;
-use prpl_check::{check_program, check_soundness_passes};
+use prpl_check::{check_program, check_program_with_soundness};
+use prpl_diag::cli_message;
 use prpl_pir::lower_program;
 use prpl_syntax::ast::{Item, Pattern, Stmt};
 use prpl_syntax::parse;
@@ -184,26 +185,11 @@ impl ReplSession {
                 self.pending_block.clear();
                 self.scanner.reset();
                 self.engine = TierUpJitEngine::default();
-                MetaResult::Handled(Some("REPL state cleared.".to_owned()))
+                MetaResult::Handled(Some(cli_message!(repl_reset).to_owned()))
             }
-            ":help" => MetaResult::Handled(Some(
-                "PRPL REPL commands: :help, :env, :type <expr>, :ast <expr>, :load <file>, :stats, :clif <fn>, :reset, :quit".to_owned(),
-            )),
+            ":help" => MetaResult::Handled(Some(cli_message!(repl_help).to_owned())),
             ":env" => {
-                let mut lines = Vec::new();
-                for d in &self.decls {
-                    if let Some(first) = d.lines().next() {
-                        lines.push(first.to_owned());
-                    }
-                }
-                for b in &self.bindings {
-                    lines.push(b.source.clone());
-                }
-                let msg = if lines.is_empty() {
-                    "(empty REPL environment)".to_owned()
-                } else {
-                    lines.join("\n")
-                };
+                let msg = self.environment_listing();
                 MetaResult::Handled(Some(msg))
             }
             _ if line.starts_with(":ast ") => {
@@ -217,19 +203,35 @@ impl ReplSession {
                 let bytes: usize = self.engine.total_native_bytes();
                 let history = self.decls.len() + self.bindings.len();
                 MetaResult::Handled(Some(format!(
-                    "history={history} tiered_fns={:?} native_bytes={bytes}",
-                    self.engine.tiered_fn_names()
+                    cli_message!(repl_stats),
+                    history,
+                    self.engine.tiered_fn_names(),
+                    bytes
                 )))
             }
             _ if line.starts_with(":clif ") => {
                 let target = line.trim_start_matches(":clif ").trim();
-                let out = self.engine.clif_ir_for(target).map_or_else(
-                    || format!("function '{target}' not tiered up yet"),
-                    str::to_owned,
-                );
+                let out = self
+                    .engine
+                    .clif_ir_for(target)
+                    .map_or_else(|| format!(cli_message!(repl_cold), target), str::to_owned);
                 MetaResult::Handled(Some(out))
             }
             _ => MetaResult::NotMeta,
+        }
+    }
+
+    fn environment_listing(&self) -> String {
+        let lines = self
+            .decls
+            .iter()
+            .filter_map(|decl| decl.lines().next())
+            .chain(self.bindings.iter().map(|binding| binding.source.as_str()))
+            .collect::<Vec<_>>();
+        if lines.is_empty() {
+            cli_message!(repl_empty).to_owned()
+        } else {
+            lines.join("\n")
         }
     }
 
@@ -252,7 +254,7 @@ impl ReplSession {
                 }
                 _ => None,
             })
-            .unwrap_or_else(|| "unknown".to_owned());
+            .unwrap_or_else(|| cli_message!(repl_unknown).to_owned());
         MetaResult::Handled(Some(ty))
     }
 
@@ -260,11 +262,13 @@ impl ReplSession {
         let path = line.trim_start_matches(":load ").trim();
         let out = match std::fs::read_to_string(path) {
             Ok(src) => match self.eval_complete_snippet(src.trim()) {
-                Ok(Some(s)) => format!("Loaded {path}\n{s}").trim().to_owned(),
-                Ok(None) => format!("Loaded {path}"),
+                Ok(Some(s)) => format!(cli_message!(repl_output), path, s)
+                    .trim()
+                    .to_owned(),
+                Ok(None) => format!(cli_message!(repl_loaded), path),
                 Err(e) => e,
             },
-            Err(e) => format!("Cannot read {path}: {e}"),
+            Err(e) => format!(cli_message!(file_read_error), path, e),
         };
         MetaResult::Handled(Some(out))
     }
@@ -304,39 +308,30 @@ impl ReplSession {
 
     fn eval_complete_snippet(&mut self, snippet: &str) -> Result<Option<String>, String> {
         let parsed_one = parse(snippet, "<repl>");
-        let is_pure_decl = parsed_one.diags.is_empty()
-            && parsed_one.program.items.len() == 1
-            && matches!(
-                &parsed_one.program.items[0],
-                Item::FnDecl(_) | Item::TypeDecl(_) | Item::EnumDecl(_) | Item::Use { .. }
-            );
-        let replaced_decl_name = if is_pure_decl {
-            repl_decl_name(&parsed_one.program.items[0])
-        } else {
-            None
+        if let Some(error) = parsed_one.diags.first() {
+            return Err(error.to_string());
+        }
+        let single = match parsed_one.program.items.as_slice() {
+            [item] => Some(item),
+            _ => None,
         };
-        let let_info = if parsed_one.diags.is_empty()
-            && parsed_one.program.items.len() == 1
-            && let Item::Stmt(Stmt::Let { is_mut, pat, .. }) = &parsed_one.program.items[0]
-        {
-            Some((*is_mut, pat.clone()))
-        } else {
-            None
+        let replaced_decl_name = single.and_then(repl_decl_name);
+        let is_pure_decl = replaced_decl_name.is_some() || matches!(single, Some(Item::Use { .. }));
+        let let_info = match single {
+            Some(Item::Stmt(Stmt::Let { is_mut, pat, .. })) => Some((*is_mut, pat)),
+            _ => None,
         };
-        let is_stmt_no_print = parsed_one.diags.is_empty()
-            && parsed_one.program.items.len() == 1
-            && matches!(
-                &parsed_one.program.items[0],
-                Item::Stmt(
-                    Stmt::Assign { .. }
-                        | Stmt::If { .. }
-                        | Stmt::Expr {
-                            expr: prpl_syntax::ast::Expr::For { .. },
-                            ..
-                        }
-                )
-            );
-
+        let is_stmt_no_print = matches!(
+            single,
+            Some(Item::Stmt(
+                Stmt::Assign { .. }
+                    | Stmt::If { .. }
+                    | Stmt::Expr {
+                        expr: prpl_syntax::ast::Expr::For { .. },
+                        ..
+                    }
+            ))
+        );
         let prefix = self.build_prefix_excluding(replaced_decl_name.as_deref());
         let probe = if is_pure_decl {
             format!("{prefix}{snippet}\n")
@@ -350,14 +345,30 @@ impl ReplSession {
             format!("{prefix}print(\"{REPL_SENTINEL}\")\nprint({snippet})\n")
         };
 
-        let parsed = parse(&probe, "<repl>");
+        let (fresh_stdout, globals) = self.run_probe(&probe)?;
+
+        if is_pure_decl {
+            self.replace_or_push_decl(replaced_decl_name.as_deref(), snippet);
+            return Ok(Some(String::new()));
+        }
+        if let Some((is_mut, pat)) = let_info {
+            self.record_let_binding(snippet, is_mut, pat, &globals);
+            return Ok(Some(fresh_stdout));
+        }
+        if is_stmt_no_print {
+            self.refresh_mut_bindings(&globals);
+        }
+        Ok(Some(fresh_stdout))
+    }
+
+    fn run_probe(&mut self, probe: &str) -> Result<(String, BTreeMap<String, Value>), String> {
+        let parsed = parse(probe, "<repl>");
         if !parsed.diags.is_empty() {
             return Err(parsed.diags[0].to_string());
         }
-        let checked = check_program(&parsed.program, "<repl>");
-        let mut all_diags = checked.diags.clone();
-        all_diags.extend(check_soundness_passes(&parsed.program, "<repl>"));
-        if let Some(err) = all_diags
+        let checked = check_program_with_soundness(&parsed.program, "<repl>");
+        if let Some(err) = checked
+            .diags
             .iter()
             .find(|d| d.severity == prpl_diag::Severity::Error)
         {
@@ -368,23 +379,10 @@ impl ReplSession {
             self.engine
                 .run_program_with_globals(&parsed.program, &pir, &VmConfig::default())?;
         if jit.exit_code != 0 {
-            return Err(format!("runtime fault (exit {})", jit.exit_code));
+            return Err(format!(prpl_diag::error_text!(runtime_exit), jit.exit_code));
         }
 
-        let fresh_stdout = slice_after_sentinel(&jit.stdout);
-
-        if is_pure_decl {
-            self.replace_or_push_decl(replaced_decl_name.as_deref(), snippet);
-            return Ok(Some(String::new()));
-        }
-        if let Some((is_mut, pat)) = let_info {
-            self.record_let_binding(snippet, is_mut, &pat, &globals);
-            return Ok(Some(fresh_stdout));
-        }
-        if is_stmt_no_print {
-            self.refresh_mut_bindings(&globals);
-        }
-        Ok(Some(fresh_stdout))
+        Ok((slice_after_sentinel(&jit.stdout), globals))
     }
 
     fn record_let_binding(
@@ -456,32 +454,15 @@ fn value_to_prpl_literal(v: &Value) -> Option<String> {
         Value::Int(n) => Some(n.to_string()),
         Value::Float(f) if f.is_finite() => {
             let s = format!("{f}");
-            if s.contains('.') || s.contains('e') || s.contains('E') {
+            if s.contains(['.', 'e', 'E']) {
                 Some(s)
             } else {
                 Some(format!("{s}.0"))
             }
         }
-        Value::Bool(b) => Some(if *b { "true" } else { "false" }.to_owned()),
+        Value::Bool(b) => Some(b.to_string()),
         Value::Null => Some("null".to_owned()),
-        Value::Text(s) => {
-            let mut out = String::with_capacity(s.len() + 2);
-            out.push('"');
-            for ch in s.chars() {
-                match ch {
-                    '\\' => out.push_str("\\\\"),
-                    '"' => out.push_str("\\\""),
-                    '\n' => out.push_str("\\n"),
-                    '\r' => out.push_str("\\r"),
-                    '\t' => out.push_str("\\t"),
-                    '{' => out.push_str("\\{"),
-                    '}' => out.push_str("\\}"),
-                    c => out.push(c),
-                }
-            }
-            out.push('"');
-            Some(out)
-        }
+        Value::Text(s) => Some(quoted_text(s)),
         Value::List(items) => {
             let mut parts = Vec::with_capacity(items.len());
             for item in items {
@@ -498,4 +479,23 @@ fn value_to_prpl_literal(v: &Value) -> Option<String> {
         }
         _ => None,
     }
+}
+
+fn quoted_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '{' => out.push_str("\\{"),
+            '}' => out.push_str("\\}"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }

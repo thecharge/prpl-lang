@@ -8,6 +8,7 @@
 use crate::eval::Vm;
 use crate::value::Value;
 use prpl_syntax::ast::{FnDecl, Item, Program, TypeDecl};
+use prpl_syntax::bindings::Bindings;
 use prpl_syntax::parse;
 use semver::Version;
 use std::collections::BTreeMap;
@@ -18,13 +19,13 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LoadedModule {
     /// Module functions (including overloads).
-    pub(crate) functions: BTreeMap<String, Vec<FnDecl>>,
+    pub(crate) functions: BTreeMap<String, Vec<std::sync::Arc<FnDecl>>>,
     /// Module record / alias type declarations.
     pub(crate) records: BTreeMap<String, TypeDecl>,
     /// Module enum declarations.
     pub(crate) enums: BTreeMap<String, Vec<String>>,
     /// Evaluated module-level `let` bindings (`export let answer = 42`).
-    pub(crate) globals: BTreeMap<String, Value>,
+    pub(crate) globals: Bindings<Value>,
     /// Nested imported sub-modules visible inside this module's functions.
     pub(crate) deps: BTreeMap<String, LoadedModule>,
 }
@@ -37,13 +38,22 @@ struct DepTarget {
     version_req: Option<String>,
 }
 
+fn external_imports(program: &Program) -> impl Iterator<Item = &str> {
+    program.items.iter().filter_map(|item| match item {
+        Item::Use { path, .. } if !path.starts_with("std/") => Some(path.as_str()),
+        _ => None,
+    })
+}
+
 impl Vm<'_> {
     /// Parse and register declarations + top-level statements from a sibling package source.
-    fn load_sibling_source(&mut self, src: &str, label: &str) {
+    fn load_sibling_source(&mut self, src: &str, label: &str, imports: &mut Vec<String>) {
         let parsed = parse(src, label);
         if parsed.diags.is_empty() {
-            self.register_decls(&parsed.program);
-            for item in &parsed.program.items {
+            let lowered = prpl_expand::decorators::lower_http_routes(&parsed.program);
+            imports.extend(external_imports(lowered.as_ref()).map(str::to_owned));
+            self.register_decls(lowered.as_ref());
+            for item in &lowered.items {
                 let inner = match item {
                     Item::Export { item, .. } => item.as_ref(),
                     other => other,
@@ -69,6 +79,7 @@ impl Vm<'_> {
                     .map(ToOwned::to_owned)
             });
 
+        let mut imports = Vec::new();
         if self.cfg.virtual_files.contains_key("pkg.toml") {
             let current_base = self.current_file.clone();
             let siblings: Vec<(String, String)> = self
@@ -85,23 +96,17 @@ impl Vm<'_> {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
             for (name, src) in siblings {
-                self.load_sibling_source(&src, &name);
+                self.load_sibling_source(&src, &name, &mut imports);
             }
         }
 
         // Resolve virtual `use` imports from `virtual_files` (e.g. `use "shop/tax"` or `use "tax"`).
-        for item in &entry_program.items {
-            let Item::Use { path, .. } = item else {
-                continue;
-            };
-            if path.starts_with("std/") {
-                continue;
-            }
+        for path in external_imports(entry_program).chain(imports.iter().map(String::as_str)) {
             let alias = path.rsplit('/').next().unwrap_or(path).to_owned();
             let stripped = pkg_name
                 .as_deref()
                 .and_then(|pn| path.strip_prefix(&format!("{pn}/")))
-                .unwrap_or(path.as_str());
+                .unwrap_or(path);
             let prefix = format!("{stripped}/");
             let single_file = format!("{stripped}.prpl");
             let mod_files: Vec<(String, String)> = self
@@ -130,32 +135,30 @@ impl Vm<'_> {
 
     /// Load sibling package `.prpl` files and recursively resolve all `use` imports.
     pub(crate) fn load_package_context(&mut self, entry_program: &Program, entry_dir: &Path) {
-        if !self.cfg.virtual_files.is_empty() {
+        if self.cfg.uses_virtual_files() {
             self.load_virtual_package_context(entry_program);
             return;
         }
-        if !entry_dir.join("pkg.toml").is_file() {
-            // Standalone file outside a package folder: only resolve explicit `use` imports if any.
-            let mut reg_versions: BTreeMap<(String, u64), Version> = BTreeMap::new();
-            let deps = BTreeMap::new();
-            for item in &entry_program.items {
-                if let Item::Use { path, .. } = item {
-                    if path.starts_with("std/") {
-                        continue;
-                    }
-                    if let Some((alias, loaded)) =
-                        self.resolve_and_load_import(path, entry_dir, None, &deps, &reg_versions)
-                    {
-                        self.modules.insert(alias, loaded);
-                    }
-                }
-            }
-            let _ = &mut reg_versions;
-            return;
+        let mut imports = Vec::new();
+        let mut reg_versions = BTreeMap::new();
+        let mut deps = BTreeMap::new();
+        let mut name = None;
+        if entry_dir.join("pkg.toml").is_file() {
+            collect_mvs_registry_versions(entry_dir, &mut reg_versions);
+            self.load_disk_siblings(entry_dir, &mut imports);
+            deps = parse_pkg_deps(entry_dir);
+            name = read_pkg_name(entry_dir);
         }
-        let mut reg_versions: BTreeMap<(String, u64), Version> = BTreeMap::new();
-        collect_mvs_registry_versions(entry_dir, &mut reg_versions);
+        for path in external_imports(entry_program).chain(imports.iter().map(String::as_str)) {
+            if let Some((alias, module)) =
+                self.resolve_and_load_import(path, entry_dir, name.as_deref(), &deps, &reg_versions)
+            {
+                self.modules.insert(alias, module);
+            }
+        }
+    }
 
+    fn load_disk_siblings(&mut self, entry_dir: &Path, imports: &mut Vec<String>) {
         // 1. Merge sibling non-test `.prpl` files in `entry_dir` into the current namespace
         if let Ok(entries) = fs::read_dir(entry_dir) {
             let mut files: Vec<PathBuf> = entries
@@ -183,27 +186,7 @@ impl Vm<'_> {
                     .cloned()
                     .or_else(|| fs::read_to_string(&sibling).ok());
                 if let Some(src) = src_opt {
-                    self.load_sibling_source(&src, &sibling.display().to_string());
-                }
-            }
-        }
-
-        // 2. Resolve every `use` item in entry program
-        let pkg_name = read_pkg_name(entry_dir);
-        let deps = parse_pkg_deps(entry_dir);
-        for item in &entry_program.items {
-            if let Item::Use { path, .. } = item {
-                if path.starts_with("std/") {
-                    continue;
-                }
-                if let Some((alias, loaded)) = self.resolve_and_load_import(
-                    path,
-                    entry_dir,
-                    pkg_name.as_deref(),
-                    &deps,
-                    &reg_versions,
-                ) {
-                    self.modules.insert(alias, loaded);
+                    self.load_sibling_source(&src, &sibling.display().to_string(), imports);
                 }
             }
         }
@@ -273,7 +256,7 @@ impl Vm<'_> {
             let saved_fns = std::mem::replace(&mut self.functions, mod_obj.functions.clone());
             let saved_recs = std::mem::replace(&mut self.records, mod_obj.records.clone());
             let saved_mods = std::mem::replace(&mut self.modules, mod_obj.deps.clone());
-            self.scopes.push(BTreeMap::new());
+            self.scopes.push(Bindings::default());
             for s in &stmts {
                 let _ = self.exec_stmt(s);
             }
@@ -324,7 +307,7 @@ fn collect_loaded_file_items(
                     .functions
                     .entry(fd.name.clone())
                     .or_default()
-                    .push(fd);
+                    .push(fd.into());
             }
             Item::TypeDecl(td) => {
                 mod_obj.records.insert(td.name.clone(), td);
@@ -466,9 +449,11 @@ fn resolve_dep_dir(
     if dep.workspace {
         return find_workspace_member(cur_dir, &dep.pkg_name);
     }
-    let reg_root = reg_override
-        .map(Path::to_path_buf)
-        .or_else(|| std::env::var("PRPL_REGISTRY").ok().map(PathBuf::from));
+    let reg_root = reg_override.map(Path::to_path_buf).or_else(|| {
+        std::env::var(prpl_constants::env::REGISTRY)
+            .ok()
+            .map(PathBuf::from)
+    });
     if let Some(vreq) = &dep.version_req
         && let Some(min_ver) = parse_loose_semver(vreq)
         && let Some(reg_root) = reg_root
@@ -541,7 +526,7 @@ fn collect_virtual_module_items(prog: &Program, loaded: &mut LoadedModule) {
                     .functions
                     .entry(fd.name.clone())
                     .or_default()
-                    .push(fd.clone());
+                    .push(fd.clone().into());
             }
             Item::TypeDecl(td) => {
                 loaded.records.insert(td.name.clone(), td.clone());
@@ -555,4 +540,15 @@ fn collect_virtual_module_items(prog: &Program, loaded: &mut LoadedModule) {
             _ => {}
         }
     }
+}
+
+#[test]
+fn standard_modules_never_enter_external_dependency_resolution() {
+    let source = "use \"std/math\"\nuse \"vendor/metrics\"\n";
+    let parsed = parse(source, "imports.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    assert_eq!(
+        external_imports(&parsed.program).collect::<Vec<_>>(),
+        ["vendor/metrics"]
+    );
 }

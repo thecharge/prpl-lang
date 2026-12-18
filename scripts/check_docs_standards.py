@@ -7,25 +7,30 @@ Enforces:
   2. Valid Mermaid diagrams present in README.md and all required capability guides.
   3. Zero broken links across built site/ HTML pages.
   4. Portal search_index.json covers all guides and reference pages.
-  5. Required attribution ("Radoslav Sandov") and version ("1.0.0-alpha.4") present.
+  5. Required attribution and workspace version present.
 """
 
 from __future__ import annotations
 
-import html
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+from site_sources import ROOT, workspace_version
+from site_verification import SiteVerification
+from published_prose import check_html, published_html
+from reviewed_pages import INVENTORY, review_errors
+from check_prose import check_text
+
 REQUIRED_GUIDES = [
     "building-from-source.md",
     "cli-reference.md",
     "decorators-and-quality.md",
     "distributed-stages.md",
     "glossary.md",
+    "http-services.md",
     "language-comparison.md",
     "memory-and-cluster.md",
     "observability-otel.md",
@@ -39,6 +44,7 @@ MERMAID_REQUIRED = [
     ROOT / "docs" / "guides" / "building-from-source.md",
     ROOT / "docs" / "guides" / "cli-reference.md",
     ROOT / "docs" / "guides" / "decorators-and-quality.md",
+    ROOT / "docs" / "guides" / "http-services.md",
     ROOT / "docs" / "guides" / "language-comparison.md",
     ROOT / "docs" / "guides" / "packages-and-deps.md",
     ROOT / "docs" / "guides" / "packaging-install.md",
@@ -75,28 +81,8 @@ def check_mermaid_blocks(errors: list[str]) -> None:
 
 
 def check_html_prose(errors: list[str]) -> None:
-    p_re = re.compile(r"<p(?:\s+[^>]*)?>(.*?)</p>", re.S)
-    tag_re = re.compile(r"<[^>]+>")
-    for rel in ("site/index.html", "site/benchmarks.html"):
-        p = ROOT / rel
-        if not p.is_file():
-            errors.append(f"Missing built portal page: {rel}")
-            continue
-        raw = p.read_text(encoding="utf-8")
-        for m in p_re.finditer(raw):
-            inner = m.group(1)
-            if "btn-primary" in inner or "btn-secondary" in inner or "bench-status" in m.group(0):
-                continue
-            cleaned = re.sub(r"<code>.*?</code>", "CODE", inner, flags=re.S)
-            cleaned = html.unescape(tag_re.sub(" ", cleaned))
-            cleaned = re.sub(r"\s+", " ", cleaned).strip()
-            if not cleaned:
-                continue
-            cleaned = re.sub(r"(?<=\d)\.(?=\d)", "_", cleaned)
-            for sent in re.split(r"(?<=[.!?])\s+", cleaned):
-                words = re.findall(r"[A-Za-z0-9_'-]+", sent)
-                if len(words) > 20:
-                    errors.append(f"{rel}: HTML sentence has {len(words)} words (max 20): \"{sent[:80]}\"")
+    for path in published_html(ROOT / "site"):
+        errors.extend(check_html(path))
 
 
 def check_site_and_attribution(errors: list[str]) -> None:
@@ -123,11 +109,32 @@ def check_site_and_attribution(errors: list[str]) -> None:
         txt = p.read_text(encoding="utf-8")
         if "Radoslav Sandov" not in txt:
             errors.append(f"{rel} missing author attribution 'Radoslav Sandov'")
-        if "1.0.0-alpha.4" not in txt:
-            errors.append(f"{rel} missing version '1.0.0-alpha.4'")
+        if workspace_version() not in txt:
+            errors.append(f"{rel} missing version '{workspace_version()}'")
 
 
-def main() -> int:
+def check_ide_prose(errors: list[str]) -> None:
+    ide = ROOT / "site" / "ide"
+    bundle = json.loads((ide / "docs_data.json").read_text())
+    for key in ("book", "syntax", "internals", "llms"):
+        errors.extend(check_text(f"ide/docs_data.json#{key}", bundle[key]))
+    for entry in json.loads(bundle["kb_json"]):
+        errors.extend(check_text(f"ide/docs_data.json#{entry['id']}", entry["summary"]))
+    for project in json.loads((ide / "projects.json").read_text()):
+        errors.extend(check_text(f"ide/projects.json#{project['id']}", project["name"]))
+        for file, text in project["files"].items():
+            if file.endswith(".md"):
+                errors.extend(check_text(f"ide/projects.json#{project['id']}/{file}", text))
+
+
+def check_fresh_site(site_gate, errors):
+    try:
+        (site_gate or SiteVerification(ROOT)).run()
+    except (ValueError, subprocess.CalledProcessError) as error:
+        errors.append(str(getattr(error, "stderr", "") or getattr(error, "stdout", "") or error))
+
+
+def main(site_gate: SiteVerification | None = None) -> int:
     errors: list[str] = []
     guides_dir = ROOT / "docs" / "guides"
     for g in REQUIRED_GUIDES:
@@ -135,7 +142,7 @@ def main() -> int:
             errors.append(f"Missing required guide: docs/guides/{g}")
 
     md_targets = [ROOT / "README.md", ROOT / "docs" / "llms.txt"]
-    md_targets.extend(sorted(guides_dir.glob("*.md")))
+    md_targets.extend(sorted((ROOT / "docs").rglob("*.md")))
     res = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "check_prose.py"), *[str(p) for p in md_targets]],
         cwd=ROOT,
@@ -151,17 +158,17 @@ def main() -> int:
 
     check_mermaid_blocks(errors)
     check_html_prose(errors)
+    errors.extend(review_errors(ROOT / "site", ROOT / INVENTORY))
+    check_ide_prose(errors)
+    scripts = subprocess.run(
+        ["tooling/standards/run.sh", "scripts/published_script_prose.py", "site"],
+        cwd=ROOT, capture_output=True, text=True, check=False,
+    )
+    if scripts.returncode:
+        errors.append(scripts.stderr.strip() or scripts.stdout.strip() or "Published JavaScript check failed")
     check_site_and_attribution(errors)
 
-    link_res = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "build_pages.py"), "--check-drift"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if link_res.returncode != 0:
-        errors.append(link_res.stderr.strip() or link_res.stdout.strip())
+    check_fresh_site(site_gate, errors)
 
     if errors:
         for e in errors:

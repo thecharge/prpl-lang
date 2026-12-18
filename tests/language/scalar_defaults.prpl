@@ -1,0 +1,10 @@
+type Options = { level: int, quantile: float = 0.99, enabled: bool = true, exact: bool = false }
+
+test "missing numeric and boolean fields use their declared defaults" {
+    let source = { level: 8 }
+    let options = source as Options or exit "scalar defaults failed"
+    assert(options.quantile == 0.99 && options.enabled && !options.exact)
+    let explicit = { level: 4, quantile: 0.5, enabled: false, exact: true }
+    let custom = explicit as Options or exit "explicit fields failed"
+    assert(custom.quantile == 0.5 && !custom.enabled && custom.exact)
+}

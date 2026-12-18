@@ -11,14 +11,14 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn prpl_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_prpl")
+fn prpl_bin() -> std::ffi::OsString {
+    std::env::var_os(prpl_constants::env::BIN).unwrap_or_else(|| env!("CARGO_BIN_EXE_prpl").into())
 }
 
 #[test]
 fn e2e_native_run_matches_p0_adults_example() {
     let root = repo_root();
-    let example = root.join("prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl");
+    let example = root.join("tests/language/examples/01_adults.prpl");
     let out = Command::new(prpl_bin())
         .arg("run")
         .arg(&example)
@@ -40,7 +40,7 @@ Chen from Taipei is an adult
 #[test]
 fn e2e_build_standalone_native_binary() {
     let root = repo_root();
-    let example = root.join("prototype/PRPL-Draft-6-E2E-v7/PRPL/examples/01_adults.prpl");
+    let example = root.join("tests/language/examples/01_adults.prpl");
     let dir = tempfile::tempdir().expect("tempdir");
     let out_bin = dir.path().join("adults_bin");
 
@@ -57,7 +57,7 @@ fn e2e_build_standalone_native_binary() {
     assert!(out_bin.exists());
 
     let run = Command::new(&out_bin)
-        .current_dir(root.join("prototype/PRPL-Draft-6-E2E-v7/PRPL/examples"))
+        .current_dir(root.join("tests/language/examples"))
         .output()
         .expect("exec compiled binary");
     assert!(run.status.success());
@@ -178,4 +178,48 @@ fn e2e_doc_readme_check_matches_repository_readme() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+#[test]
+fn readme_generation_requires_passing_examples_and_repairs_both_outputs() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let input = root.join("examples.prpl");
+    let readme = root.join("README.md");
+    let first_project = root.join("docs/generated/first-project.md");
+    let source = "/// A verified value.\n@doc(\"00-readme/value\")\ntest \"value\" {\n    assert(true, \"works\")\n    print(42)\n}\n";
+    let run = |check: bool| {
+        let mut cmd = Command::new(prpl_bin());
+        cmd.current_dir(root).args(["doc", "--readme"]).arg(&input);
+        if check {
+            cmd.arg("--check");
+        }
+        cmd.output().unwrap()
+    };
+    std::fs::write(&input, source).unwrap();
+    assert!(run(false).status.success());
+    let original = std::fs::read_to_string(&readme).unwrap();
+    let fragment = std::fs::read_to_string(&first_project).unwrap();
+    assert!(original.contains("```text\n42\n```"));
+    assert_eq!(original.matches(&fragment).count(), 1);
+    for bad in [source.replace("assert(true", "assert(false"), String::new()] {
+        std::fs::write(&input, bad).unwrap();
+        assert!(!run(false).status.success());
+        assert_eq!(std::fs::read_to_string(&readme).unwrap(), original);
+        assert_eq!(std::fs::read_to_string(&first_project).unwrap(), fragment);
+    }
+    std::fs::write(&input, source.replace("42", "43")).unwrap();
+    std::fs::write(&first_project, "outdated").unwrap();
+    let drift = run(true);
+    assert!(!drift.status.success());
+    let errors = String::from_utf8_lossy(&drift.stderr);
+    assert!(errors.contains("README.md") && errors.contains("first-project.md"));
+    assert!(run(false).status.success());
+    assert!(run(true).status.success());
+    assert!(
+        std::fs::read_to_string(&readme)
+            .unwrap()
+            .contains("```text\n43\n```")
+    );
+    assert_eq!(std::fs::read_to_string(&first_project).unwrap(), fragment);
 }

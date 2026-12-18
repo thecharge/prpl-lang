@@ -187,29 +187,33 @@ impl FuncBody {
         self.wat.push(format!("i64.const {v}"));
     }
 
+    const OPCODES: &[(u8, &str)] = &[
+        (0x45, "i32.eqz"),
+        (0x50, "i64.eqz"),
+        (0x51, "i64.eq"),
+        (0x52, "i64.ne"),
+        (0x53, "i64.lt_s"),
+        (0x55, "i64.gt_s"),
+        (0x57, "i64.le_s"),
+        (0x59, "i64.ge_s"),
+        (0x71, "i32.and"),
+        (0x7C, "i64.add"),
+        (0x7D, "i64.sub"),
+        (0x7E, "i64.mul"),
+        (0x7F, "i64.div_s"),
+        (0x81, "i64.rem_s"),
+        (0x83, "i64.and"),
+        (0x84, "i64.or"),
+        (0x85, "i64.xor"),
+        (0xAC, "i64.extend_i32_s"),
+    ];
+
     /// Emit single-byte opcode.
     pub fn op(&mut self, opcode: u8) {
         self.code.push(opcode);
-        let mnem = match opcode {
-            0x45 => "i32.eqz",
-            0x50 => "i64.eqz",
-            0x51 => "i64.eq",
-            0x52 => "i64.ne",
-            0x53 => "i64.lt_s",
-            0x55 => "i64.gt_s",
-            0x57 => "i64.le_s",
-            0x59 => "i64.ge_s",
-            0x7C => "i64.add",
-            0x7D => "i64.sub",
-            0x7E => "i64.mul",
-            0x7F => "i64.div_s",
-            0x81 => "i64.rem_s",
-            0x83 => "i64.and",
-            0x84 => "i64.or",
-            0x85 => "i64.xor",
-            0xAC => "i64.extend_i32_s",
-            _ => "op",
-        };
+        let mnem = Self::OPCODES
+            .binary_search_by_key(&opcode, |(byte, _)| *byte)
+            .map_or("op", |index| Self::OPCODES[index].1);
         self.wat.push(mnem.to_owned());
     }
 

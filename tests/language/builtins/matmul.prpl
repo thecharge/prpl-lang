@@ -1,0 +1,6 @@
+// reject: matmul()
+// lesson: Multiply a row by a column to get a one-cell matrix.
+print(matmul([[1.0, 2.0]], [[3.0], [4.0]]))
+// expect: [[11.0]]
+print(matmul([[0.0]], [[1.0]]))
+// expect: [[0.0]]

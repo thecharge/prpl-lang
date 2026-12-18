@@ -1,0 +1,6 @@
+// reject: norm2_i8([true])
+// lesson: Add the squares of signed bytes. Each value must be between -128 and 127.
+print(norm2_i8([-128, 127]))
+// expect: 32513
+print(norm2_i8([]))
+// expect: 0

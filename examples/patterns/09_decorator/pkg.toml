@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Decorator pattern combining PRPL @decorator macros with composable function wrappers."
+categories = ["Structural"]

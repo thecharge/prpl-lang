@@ -5,28 +5,12 @@ from __future__ import annotations
 
 import json
 import mimetypes
-import os
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-SITE_ROOT = Path(os.environ.get("PRPL_SITE_DIR", "/srv/site")).resolve()
-API_UPSTREAM = os.environ.get("PRPL_API_UPSTREAM", "http://vm-api:8081").rstrip("/")
-MAX_PROXY_BODY = 256 * 1024
-
-MIME_MAP = {
-    ".html": "text/html; charset=utf-8",
-    ".js": "application/javascript; charset=utf-8",
-    ".mjs": "application/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
-    ".json": "application/json; charset=utf-8",
-    ".wasm": "application/wasm",
-    ".svg": "image/svg+xml",
-    ".ttf": "font/ttf",
-    ".png": "image/png",
-}
+from proxy_config import API_UPSTREAM, MAX_PROXY_BODY, MIME_MAP, SITE_ROOT, listen_address
 
 
 class WebProxyHandler(BaseHTTPRequestHandler):
@@ -113,9 +97,7 @@ class WebProxyHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    host = os.environ.get("PRPL_WEB_HOST", "0.0.0.0")
-    port = int(os.environ.get("PRPL_WEB_PORT", "8080"))
-    ThreadingHTTPServer((host, port), WebProxyHandler).serve_forever()
+    ThreadingHTTPServer(listen_address(), WebProxyHandler).serve_forever()
 
 
 if __name__ == "__main__":

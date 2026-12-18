@@ -30,54 +30,87 @@ pub(crate) fn resolve_slice_bound(idx: i64, len: usize) -> usize {
 /// Evaluate a Day-1 property/attribute on a runtime value (`xs.len`, `s.upper`, `x.abs`, etc.).
 pub(crate) fn eval_value_attr(val: &Value, field: &str) -> Option<Value> {
     match val {
-        Value::List(xs) => match field {
+        Value::FloatList(xs) => match field {
             "len" => Some(Value::Int(i64::try_from(xs.len()).unwrap_or(0))),
-            "is_empty" => Some(Value::Bool(xs.is_empty())),
-            "first" => Some(xs.first().cloned().unwrap_or(Value::Null)),
-            "last" => Some(xs.last().cloned().unwrap_or(Value::Null)),
+            "is_empty" => Some(Value::Bool(xs.len() == 0)),
+            "first" => Some(xs.iter().next().copied().map_or(Value::Null, Value::Float)),
+            "last" => Some(
+                xs.iter()
+                    .next_back()
+                    .copied()
+                    .map_or(Value::Null, Value::Float),
+            ),
             _ => None,
         },
-        Value::Text(s) => match field {
-            "len" => Some(Value::Int(
-                i64::try_from(unicode_scalar_len(s)).unwrap_or(0),
-            )),
-            "byte_len" => Some(Value::Int(i64::try_from(s.len()).unwrap_or(0))),
-            "is_empty" => Some(Value::Bool(s.is_empty())),
-            "chars" => Some(Value::List(
-                s.chars().map(|c| Value::Text(c.to_string())).collect(),
-            )),
-            "lines" => Some(Value::List(
-                s.lines().map(|l| Value::Text(l.to_owned())).collect(),
-            )),
-            _ => None,
-        },
-        Value::Int(n) => match field {
-            "abs" => Some(Value::Int(n.saturating_abs())),
-            "is_even" => Some(Value::Bool(n % 2 == 0)),
-            "is_odd" => Some(Value::Bool(n % 2 != 0)),
-            "sign" => Some(Value::Int(n.signum())),
-            _ => None,
-        },
-        Value::Float(f) => match field {
-            "abs" => Some(Value::Float(f.abs())),
-            #[allow(clippy::cast_possible_truncation)]
-            "floor" => Some(Value::Int(f.floor() as i64)),
-            #[allow(clippy::cast_possible_truncation)]
-            "ceil" => Some(Value::Int(f.ceil() as i64)),
-            #[allow(clippy::cast_possible_truncation)]
-            "round" => Some(Value::Int(f.round() as i64)),
-            "is_finite" => Some(Value::Bool(f.is_finite())),
-            "is_nan" => Some(Value::Bool(f.is_nan())),
-            _ => None,
-        },
-        Value::Record(map) => match field {
-            "keys" => Some(Value::List(
-                map.keys().map(|k| Value::Text(k.clone())).collect(),
-            )),
-            "values" => Some(Value::List(map.values().cloned().collect())),
-            "len" => Some(Value::Int(i64::try_from(map.len()).unwrap_or(0))),
-            _ => None,
-        },
+        Value::InputList(xs) => list_attribute(xs, field),
+        Value::List(xs) => list_attribute(xs, field),
+        Value::Text(s) => text_attribute(s, field),
+        Value::Int(n) => int_attribute(*n, field),
+        Value::Float(f) => float_attribute(*f, field),
+        Value::Record(map) => record_attribute(map, field),
+        _ => None,
+    }
+}
+
+fn list_attribute(xs: &[Value], field: &str) -> Option<Value> {
+    match field {
+        "len" => Some(Value::Int(i64::try_from(xs.len()).unwrap_or(0))),
+        "is_empty" => Some(Value::Bool(xs.is_empty())),
+        "first" => Some(xs.first().cloned().unwrap_or(Value::Null)),
+        "last" => Some(xs.last().cloned().unwrap_or(Value::Null)),
+        _ => None,
+    }
+}
+
+fn text_attribute(s: &str, field: &str) -> Option<Value> {
+    match field {
+        "len" => Some(Value::Int(
+            i64::try_from(unicode_scalar_len(s)).unwrap_or(0),
+        )),
+        "byte_len" => Some(Value::Int(i64::try_from(s.len()).unwrap_or(0))),
+        "is_empty" => Some(Value::Bool(s.is_empty())),
+        "chars" => Some(Value::List(
+            s.chars().map(|c| Value::Text(c.to_string())).collect(),
+        )),
+        "lines" => Some(Value::List(
+            s.lines().map(|l| Value::Text(l.to_owned())).collect(),
+        )),
+        _ => None,
+    }
+}
+
+fn int_attribute(n: i64, field: &str) -> Option<Value> {
+    match field {
+        "abs" => Some(Value::Int(n.saturating_abs())),
+        "is_even" => Some(Value::Bool(n % 2 == 0)),
+        "is_odd" => Some(Value::Bool(n % 2 != 0)),
+        "sign" => Some(Value::Int(n.signum())),
+        _ => None,
+    }
+}
+
+fn float_attribute(f: f64, field: &str) -> Option<Value> {
+    match field {
+        "abs" => Some(Value::Float(f.abs())),
+        #[allow(clippy::cast_possible_truncation)]
+        "floor" => Some(Value::Int(f.floor() as i64)),
+        #[allow(clippy::cast_possible_truncation)]
+        "ceil" => Some(Value::Int(f.ceil() as i64)),
+        #[allow(clippy::cast_possible_truncation)]
+        "round" => Some(Value::Int(f.round() as i64)),
+        "is_finite" => Some(Value::Bool(f.is_finite())),
+        "is_nan" => Some(Value::Bool(f.is_nan())),
+        _ => None,
+    }
+}
+
+fn record_attribute(map: &IndexMap<String, Value>, field: &str) -> Option<Value> {
+    match field {
+        "keys" => Some(Value::List(
+            map.keys().map(|k| Value::Text(k.clone())).collect(),
+        )),
+        "values" => Some(Value::List(map.values().cloned().collect())),
+        "len" => Some(Value::Int(i64::try_from(map.len()).unwrap_or(0))),
         _ => None,
     }
 }
@@ -122,24 +155,19 @@ impl Vm<'_> {
             return Ok(Some(simple));
         }
         match method {
-            "map" => {
-                let Some(cb) = args.first().cloned() else {
-                    return Ok(Some(Value::List(Vec::new())));
-                };
-                let mut out = Vec::with_capacity(xs.len());
-                for item in xs {
-                    out.push(self.invoke_value(cb.clone(), vec![item], line)?);
-                }
-                Ok(Some(Value::List(out)))
-            }
-            "filter" => {
-                let Some(cb) = args.first().cloned() else {
+            "map" | "filter" => {
+                let Some(cb) = args.first() else {
                     return Ok(Some(Value::List(Vec::new())));
                 };
                 let mut out = Vec::new();
                 for item in xs {
-                    let keep = self.invoke_value(cb.clone(), vec![item.clone()], line)?;
-                    if is_truthy_val(&keep) {
+                    if method == "map" {
+                        out.push(self.invoke_value(cb.clone(), vec![item], line)?);
+                    } else if is_truthy_val(&self.invoke_value(
+                        cb.clone(),
+                        vec![item.clone()],
+                        line,
+                    )?) {
                         out.push(item);
                     }
                 }
@@ -157,6 +185,18 @@ impl Vm<'_> {
                 }
                 Ok(Some(acc))
             }
+            _ => self.eval_list_predicate(xs, method, args, line),
+        }
+    }
+
+    fn eval_list_predicate(
+        &mut self,
+        xs: Vec<Value>,
+        method: &str,
+        args: &[Value],
+        line: usize,
+    ) -> Result<Option<Value>, Control> {
+        match method {
             "find" => {
                 let Some(cb) = args.first().cloned() else {
                     return Ok(Some(Value::Null));
@@ -169,83 +209,46 @@ impl Vm<'_> {
                 }
                 Ok(Some(Value::Null))
             }
-            "some" => {
-                let Some(cb) = args.first().cloned() else {
-                    return Ok(Some(Value::Bool(false)));
-                };
-                for item in xs {
-                    if is_truthy_val(&self.invoke_value(cb.clone(), vec![item], line)?) {
-                        return Ok(Some(Value::Bool(true)));
+            "some" | "every" => {
+                let every = method == "every";
+                if let Some(cb) = args.first() {
+                    for item in xs {
+                        let hit = self.invoke_value(cb.clone(), vec![item], line)?;
+                        if is_truthy_val(&hit) != every {
+                            return Ok(Some(Value::Bool(!every)));
+                        }
                     }
                 }
-                Ok(Some(Value::Bool(false)))
-            }
-            "every" => {
-                let Some(cb) = args.first().cloned() else {
-                    return Ok(Some(Value::Bool(true)));
-                };
-                for item in xs {
-                    if !is_truthy_val(&self.invoke_value(cb.clone(), vec![item], line)?) {
-                        return Ok(Some(Value::Bool(false)));
-                    }
-                }
-                Ok(Some(Value::Bool(true)))
+                Ok(Some(Value::Bool(every)))
             }
             _ => Ok(None),
         }
     }
 }
 
+fn slice_bounds(args: &[Value], len: usize) -> std::ops::Range<usize> {
+    let bound = |arg: Option<&Value>, fallback| match arg {
+        Some(Value::Int(index)) => resolve_slice_bound(*index, len),
+        _ => fallback,
+    };
+    let start = bound(args.first(), 0);
+    start..bound(args.get(1), len).max(start)
+}
+
+fn positive_count(arg: Option<&Value>, fallback: usize) -> usize {
+    match arg {
+        Some(Value::Int(count)) if *count > 0 => usize::try_from(*count).unwrap_or(fallback),
+        _ => fallback,
+    }
+}
+
 fn eval_list_pure_method(xs: &[Value], method: &str, args: &[Value]) -> Option<Value> {
     match method {
-        "get" => {
-            let idx = match args.first() {
-                Some(Value::Int(i)) => *i,
-                _ => return Some(Value::Null),
-            };
-            let pos = resolve_signed_index(idx, xs.len());
-            Some(pos.and_then(|u| xs.get(u)).cloned().unwrap_or(Value::Null))
-        }
-        "slice" => {
-            let lo = match args.first() {
-                Some(Value::Int(i)) => resolve_slice_bound(*i, xs.len()),
-                _ => 0,
-            };
-            let hi = match args.get(1) {
-                Some(Value::Int(i)) => resolve_slice_bound(*i, xs.len()),
-                _ => xs.len(),
-            };
-            let end = hi.max(lo);
-            Some(Value::List(xs[lo..end].to_vec()))
-        }
-        "take" => {
-            let n = match args.first() {
-                Some(Value::Int(i)) if *i > 0 => usize::try_from(*i).unwrap_or(0),
-                _ => 0,
-            };
-            Some(Value::List(xs.iter().take(n).cloned().collect()))
-        }
-        "drop" => {
-            let n = match args.first() {
-                Some(Value::Int(i)) if *i > 0 => usize::try_from(*i).unwrap_or(0),
-                _ => 0,
-            };
-            Some(Value::List(xs.iter().skip(n).cloned().collect()))
-        }
         "chunk" => Some(list_chunk(xs, args.first())),
         "reverse" => Some(Value::List(xs.iter().rev().cloned().collect())),
         "sort" => Some(list_sort(xs)),
         "unique" => Some(list_unique(xs)),
         "flatten" => Some(list_flatten(xs)),
-        "contains" => Some(Value::Bool(args.first().is_some_and(|v| xs.contains(v)))),
-        "index_of" => {
-            let pos = args
-                .first()
-                .and_then(|target| xs.iter().position(|x| x == target))
-                .and_then(|u| i64::try_from(u).ok())
-                .unwrap_or(-1);
-            Some(Value::Int(pos))
-        }
         "push" => {
             let mut out = xs.to_vec();
             if let Some(v) = args.first() {
@@ -268,21 +271,48 @@ fn eval_list_pure_method(xs: &[Value], method: &str, args: &[Value]) -> Option<V
         "enumerate" => Some(list_enumerate(xs)),
         "zip" => Some(list_zip(xs, args.first())),
         "sum" => Some(list_sum(xs)),
-        "min" => Some(list_extremum(xs, true)),
-        "max" => Some(list_extremum(xs, false)),
+        "min" | "max" => Some(list_extremum(xs, method == "min")),
+        _ => list_selection(xs, method, args),
+    }
+}
+
+fn list_selection(xs: &[Value], method: &str, args: &[Value]) -> Option<Value> {
+    match method {
+        "contains" => Some(Value::Bool(args.first().is_some_and(|v| xs.contains(v)))),
+        "index_of" => {
+            let pos = args
+                .first()
+                .and_then(|target| xs.iter().position(|x| x == target))
+                .and_then(|u| i64::try_from(u).ok())
+                .unwrap_or(-1);
+            Some(Value::Int(pos))
+        }
+        "get" => {
+            let idx = match args.first() {
+                Some(Value::Int(i)) => *i,
+                _ => return Some(Value::Null),
+            };
+            let pos = resolve_signed_index(idx, xs.len());
+            Some(pos.and_then(|u| xs.get(u)).cloned().unwrap_or(Value::Null))
+        }
+        "slice" => Some(Value::List(xs[slice_bounds(args, xs.len())].to_vec())),
+        "take" | "drop" => {
+            let count = positive_count(args.first(), 0).min(xs.len());
+            let (taken, rest) = xs.split_at(count);
+            Some(Value::List(
+                if method == "take" { taken } else { rest }.to_vec(),
+            ))
+        }
         _ => None,
     }
 }
 
 fn list_chunk(xs: &[Value], size_arg: Option<&Value>) -> Value {
-    let sz = match size_arg {
-        Some(Value::Int(i)) if *i > 0 => usize::try_from(*i).unwrap_or(1),
-        _ => 1,
-    };
+    let sz = positive_count(size_arg, 1);
     Value::List(xs.chunks(sz).map(|c| Value::List(c.to_vec())).collect())
 }
 
-fn list_sort(xs: &[Value]) -> Value {
+pub(crate) fn list_sort(xs: &[Value]) -> Value {
     let mut out = xs.to_vec();
     out.sort_by(cmp_values);
     Value::List(out)
@@ -291,7 +321,7 @@ fn list_sort(xs: &[Value]) -> Value {
 fn cmp_values(a: &Value, b: &Value) -> std::cmp::Ordering {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => x.cmp(y),
-        (Value::Float(x), Value::Float(y)) => x.total_cmp(y),
+        (Value::Float(x), Value::Float(y)) => prpl_stdlib::total_cmp_f64(*x, *y),
         (Value::Text(x), Value::Text(y)) => x.cmp(y),
         (Value::Bool(x), Value::Bool(y)) => x.cmp(y),
         _ => show_value(a).cmp(&show_value(b)),
@@ -372,7 +402,7 @@ fn list_sum(xs: &[Value]) -> Value {
     Value::Int(total)
 }
 
-fn list_extremum(xs: &[Value], find_min: bool) -> Value {
+pub(crate) fn list_extremum(xs: &[Value], find_min: bool) -> Value {
     let mut iter = xs.iter();
     let Some(mut best) = iter.next().cloned() else {
         return Value::Null;
@@ -403,28 +433,12 @@ fn eval_text_method(s: &str, method: &str, args: &[Value]) -> Option<Value> {
         "starts_with" => Some(Value::Bool(s.starts_with(&arg_str(0)))),
         "ends_with" => Some(Value::Bool(s.ends_with(&arg_str(0)))),
         "slice" => {
-            let len = unicode_scalar_len(s);
-            let lo = match args.first() {
-                Some(Value::Int(i)) => resolve_slice_bound(*i, len),
-                _ => 0,
-            };
-            let hi = match args.get(1) {
-                Some(Value::Int(i)) => resolve_slice_bound(*i, len),
-                _ => len,
-            };
-            Some(Value::Text(text::slice_chars(s, lo, hi.max(lo))))
+            let bounds = slice_bounds(args, unicode_scalar_len(s));
+            Some(Value::Text(text::slice_chars(s, bounds.start, bounds.end)))
         }
-        "chars" => Some(Value::List(
-            s.chars().map(|c| Value::Text(c.to_string())).collect(),
-        )),
-        "lines" => Some(Value::List(
-            s.lines().map(|l| Value::Text(l.to_owned())).collect(),
-        )),
+        "chars" | "lines" => text_attribute(s, method),
         "chunks" => {
-            let n = match args.first() {
-                Some(Value::Int(i)) if *i > 0 => usize::try_from(*i).unwrap_or(1),
-                _ => 1,
-            };
+            let n = positive_count(args.first(), 1);
             let chars: Vec<char> = s.chars().collect();
             Some(Value::List(
                 chars
@@ -434,10 +448,7 @@ fn eval_text_method(s: &str, method: &str, args: &[Value]) -> Option<Value> {
             ))
         }
         "repeat" => {
-            let n = match args.first() {
-                Some(Value::Int(i)) if *i > 0 => usize::try_from(*i).unwrap_or(0).min(100_000),
-                _ => 0,
-            };
+            let n = positive_count(args.first(), 0).min(100_000);
             Some(Value::Text(s.repeat(n)))
         }
         "reverse" => Some(Value::Text(s.chars().rev().collect())),

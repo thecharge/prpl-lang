@@ -1,0 +1,282 @@
+//! Stateless standard library functions and document codecs.
+use crate::eval::{as_i64, as_u64, extract_floats, json_to_value, validation_err};
+use crate::value::{Value, show_value};
+use indexmap::IndexMap;
+use prpl_stdlib::{bits, html, json, stats, text};
+
+pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Option<Value> {
+    match (module, func) {
+        ("bits", f) => eval_bits_call(f, args),
+        ("html", "escape") => Some(Value::Text(html::escape(&show_value(
+            args.first().unwrap_or(&Value::Void),
+        )))),
+        ("text", f) => eval_std_text_call(f, args),
+        ("stats", f) => eval_std_stats_call(f, args),
+        ("json", "parse") => {
+            let raw = show_value(args.first().unwrap_or(&Value::Void));
+            if json::parse_json(&raw).is_ok() {
+                Some(Value::Data {
+                    format: "json".to_owned(),
+                    raw,
+                })
+            } else {
+                Some(validation_err("", prpl_diag::native::INVALID_JSON_DOCUMENT))
+            }
+        }
+        ("json", "decode") => {
+            let raw = show_value(args.first().unwrap_or(&Value::Void));
+            match json::parse_json(&raw) {
+                Ok(jv) => Some(json_to_value(jv)),
+                Err(_) => Some(validation_err("", prpl_diag::native::INVALID_JSON_DOCUMENT)),
+            }
+        }
+        ("json", "format") => {
+            let val = args.first().unwrap_or(&Value::Null);
+            Some(Value::Text(vm_val_to_raw_json(val).to_string()))
+        }
+        ("data", "parse" | "format") => Some(eval_data_call(func, args)),
+        ("csv", "parse") => Some(Value::Data {
+            format: "csv".to_owned(),
+            raw: show_value(args.first().unwrap_or(&Value::Void)),
+        }),
+        _ => None,
+    }
+}
+
+fn eval_std_text_call(func: &str, args: &[Value]) -> Option<Value> {
+    let first = show_value(args.first().unwrap_or(&Value::Void));
+    match func {
+        "trim" => Some(Value::Text(text::trim(&first))),
+        "upper" => Some(Value::Text(first.to_uppercase())),
+        "lower" => Some(Value::Text(first.to_lowercase())),
+        "replace" => {
+            let from = show_value(args.get(1).unwrap_or(&Value::Void));
+            let to = show_value(args.get(2).unwrap_or(&Value::Void));
+            Some(Value::Text(text::replace(&first, &from, &to)))
+        }
+        "join" => {
+            let items: Vec<String> = match args.first() {
+                Some(Value::List(xs)) => xs.iter().map(show_value).collect(),
+                _ => Vec::new(),
+            };
+            let sep = show_value(args.get(1).unwrap_or(&Value::Void));
+            Some(Value::Text(text::join(&items, &sep)))
+        }
+        "sha256" => {
+            use sha2::{Digest, Sha256};
+            Some(Value::Text(format!(
+                "{:x}",
+                Sha256::digest(first.as_bytes())
+            )))
+        }
+        "byte_len" => Some(Value::Int(i64::try_from(first.len()).unwrap_or(0))),
+        "byte_at" => {
+            let idx = match args.get(1) {
+                Some(Value::Int(i)) => *i,
+                _ => return Some(Value::Int(0)),
+            };
+            let bytes = first.as_bytes();
+            let b = usize::try_from(idx)
+                .ok()
+                .and_then(|u| bytes.get(u))
+                .copied()
+                .unwrap_or(0);
+            Some(Value::Int(i64::from(b)))
+        }
+        "split" => {
+            let d = show_value(args.get(1).unwrap_or(&Value::Void));
+            Some(Value::List(
+                text::split(&first, &d)
+                    .into_iter()
+                    .map(Value::Text)
+                    .collect(),
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn eval_std_stats_call(func: &str, args: &[Value]) -> Option<Value> {
+    let fs = extract_floats(args.first());
+    match func {
+        "mean" => Some(stats::mean(&fs).map_or(Value::Null, Value::Float)),
+        "median" => Some(stats::median(&fs).map_or(Value::Null, Value::Float)),
+        "variance" => Some(stats::variance(&fs).map_or(Value::Null, Value::Float)),
+        "stddev" => Some(stats::stddev(&fs).map_or(Value::Null, Value::Float)),
+        _ => None,
+    }
+}
+
+pub(super) fn eval_data_call(func: &str, args: &[Value]) -> Value {
+    match args {
+        [error @ Value::Err { .. }, _] => error.clone(),
+        [value, Value::Text(format)] if func == "format" => {
+            if !is_document_value(value) {
+                return validation_err(
+                    "",
+                    prpl_diag::native::EXPECTED_A_FINITE_SCALAR_RECORD_OR_LIST,
+                );
+            }
+            match prpl_stdlib::data::encode(&vm_val_to_raw_json(value), format) {
+                Ok(text) => Value::Text(text),
+                Err(message) => validation_err("", &message),
+            }
+        }
+        [
+            Value::Text(raw) | Value::Data { raw, .. },
+            Value::Text(format),
+        ] => match prpl_stdlib::data::decode(raw, format) {
+            Ok(value) => json_to_value(value),
+            Err(message) => validation_err("", &message),
+        },
+        _ => validation_err("", prpl_diag::native::EXPECTED_A_VALUE_AND_A_FORMAT_NAME),
+    }
+}
+
+fn is_document_value(value: &Value) -> bool {
+    match value {
+        Value::Text(_) | Value::Int(_) | Value::Null | Value::Bool(_) | Value::Unsigned(_) => true,
+        Value::FloatList(xs) => xs.iter().all(|x| x.is_finite()),
+        Value::Float(number) => number.is_finite(),
+        Value::Record(fields) => fields.values().all(is_document_value),
+        Value::InputList(items) => items.iter().all(is_document_value),
+        Value::List(items) => items.iter().all(is_document_value),
+        _ => false,
+    }
+}
+
+pub(super) fn vm_val_to_raw_json(v: &Value) -> serde_json::Value {
+    match v {
+        Value::InputList(xs) => {
+            serde_json::Value::Array(xs.iter().map(vm_val_to_raw_json).collect())
+        }
+        Value::FloatList(xs) => serde_json::json!(xs.as_ref()),
+        Value::Unsigned(i) => serde_json::json!(i),
+        Value::Int(i) => serde_json::json!(i),
+        Value::Float(f) => serde_json::json!(f),
+        Value::Bool(b) => serde_json::json!(b),
+        Value::Null | Value::Void => serde_json::Value::Null,
+        Value::Text(s) => serde_json::json!(s),
+        Value::List(xs) => serde_json::Value::Array(xs.iter().map(vm_val_to_raw_json).collect()),
+        Value::Record(m) => {
+            let mut obj = serde_json::Map::new();
+            for (k, val) in m {
+                obj.insert(k.clone(), vm_val_to_raw_json(val));
+            }
+            serde_json::Value::Object(obj)
+        }
+        other => serde_json::json!(show_value(other)),
+    }
+}
+
+fn eval_bits_call(func: &str, args: &[Value]) -> Option<Value> {
+    match func {
+        "and" => Some(Value::Int(
+            bits::and(as_u64(args.first()), as_u64(args.get(1))).cast_signed(),
+        )),
+        "or" => Some(Value::Int(
+            bits::or(as_u64(args.first()), as_u64(args.get(1))).cast_signed(),
+        )),
+        "xor" => Some(Value::Int(
+            bits::xor(as_u64(args.first()), as_u64(args.get(1))).cast_signed(),
+        )),
+        "not" => Some(Value::Int((!as_u64(args.first())).cast_signed())),
+        "shl" => {
+            let v = as_u64(args.first());
+            let s = u32::try_from(as_u64(args.get(1)) & 63).unwrap_or(0);
+            Some(Value::Int(v.wrapping_shl(s).cast_signed()))
+        }
+        "shr" => {
+            let v = as_u64(args.first());
+            let s = u32::try_from(as_u64(args.get(1)) & 63).unwrap_or(0);
+            Some(Value::Int(v.wrapping_shr(s).cast_signed()))
+        }
+        "wrap_add" => Some(Value::Int(bits::wrap_add(
+            as_i64(args.first()),
+            as_i64(args.get(1)),
+        ))),
+        "wrap_sub" => Some(Value::Int(
+            as_i64(args.first()).wrapping_sub(as_i64(args.get(1))),
+        )),
+        "wrap_mul" => Some(Value::Int(
+            as_i64(args.first()).wrapping_mul(as_i64(args.get(1))),
+        )),
+        "add_carry" => {
+            let a = u128::from(as_u64(args.first()));
+            let b = u128::from(as_u64(args.get(1)));
+            let c = u128::from(as_u64(args.get(2)));
+            let total = a + b + c;
+            let sum = u64::try_from(total & u128::from(u64::MAX)).unwrap_or(0);
+            let carry = u64::try_from(total >> 64).unwrap_or(0);
+            let mut rec = IndexMap::new();
+            rec.insert("sum".to_owned(), Value::Int(sum.cast_signed()));
+            rec.insert("carry".to_owned(), Value::Int(carry.cast_signed()));
+            Some(Value::Record(rec))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod document_tests {
+    use super::{Value, eval_std_pure_call, validation_err};
+
+    fn json_call(method: &str, value: Value) -> Value {
+        eval_std_pure_call("data", method, &[value, Value::Text("json".into())])
+            .expect("std/data method")
+    }
+
+    #[test]
+    fn codecs_preserve_nested_document_values_and_propagate_input_errors() {
+        let list = Value::List(vec![
+            Value::Null,
+            Value::Bool(true),
+            Value::Int(42),
+            Value::Float(1.25),
+            Value::Text("001".into()),
+        ]);
+        let record = Value::Record([("values".into(), list)].into_iter().collect());
+        let Value::Text(raw) = json_call("format", record.clone()) else {
+            panic!("expected encoded JSON")
+        };
+        assert_eq!(json_call("parse", Value::Text(raw.clone())), record);
+        assert_eq!(
+            json_call(
+                "parse",
+                Value::Data {
+                    raw,
+                    format: "json".into()
+                }
+            ),
+            record
+        );
+        let original = validation_err("rows[2]", "invalid input at source");
+        for method in ["parse", "format"] {
+            assert_eq!(json_call(method, original.clone()), original);
+        }
+    }
+
+    #[test]
+    fn formatting_rejects_non_document_values_at_any_depth() {
+        for value in [
+            Value::Float(f64::INFINITY),
+            Value::Void,
+            Value::List(vec![Value::Float(f64::NAN)]),
+            Value::Record([("value".into(), Value::Void)].into_iter().collect()),
+        ] {
+            assert_eq!(
+                json_call("format", value),
+                validation_err("", "expected a finite scalar, record or list")
+            );
+        }
+    }
+}
+
+#[test]
+fn json_module_decodes_and_formats_unicode_without_loss() {
+    let source = Value::Text(r#"{"name":"🌍"}"#.into());
+    let record = eval_std_pure_call("json", "decode", std::slice::from_ref(&source)).unwrap();
+    assert!(matches!(record, Value::Record(_)));
+    let formatted = eval_std_pure_call("json", "format", &[record]).unwrap();
+    assert_eq!(show_value(&formatted), show_value(&source));
+}

@@ -147,6 +147,8 @@ export fn api(u: UsedType): int {
 fn test_helper(): int {
     return 7
 }
+fn table_rows(): int[] { return [7] }
+test "table entry" for row in table_rows() { assert(row == 7, "entry") }
 test "uses test_helper" {
     assert(test_helper() == 7, "ok")
 }
@@ -160,9 +162,11 @@ test "uses test_helper" {
     assert!(prod.removed.contains("dead_fn"));
     assert!(prod.removed.contains("DeadType"));
     assert!(prod.removed.contains("test_helper"));
+    assert!(prod.removed.contains("table_rows"));
 
     let with_tests = shake_program(&ast_prog, true);
     assert!(with_tests.kept.contains("test_helper"));
+    assert!(with_tests.kept.contains("table_rows"));
     assert!(with_tests.removed.contains("dead_fn"));
     assert!(with_tests.removed.contains("DeadType"));
 }
@@ -405,4 +409,20 @@ let _ = f_top()
             .iter()
             .any(|it| matches!(it, Item::TypeDecl(t) if t.name == "TAs"))
     );
+}
+
+#[test]
+fn retry_expansion_avoids_existing_declarations_and_is_idempotent() {
+    let src = "@idempotent\n@retry(2)\nfn fetch(): int or HttpError { return 7 }\nfn __prpl_retry_fetch_3(): int { return 8 }";
+    let parsed = parse(src, "retry.prpl");
+    assert!(parsed.diags.is_empty());
+    let result = expand_decorators(&parsed.program, DecoratorBudget::default(), "retry.prpl");
+    assert!(result.diags.is_empty());
+    let lowered = prpl_expand::decorators::lower_retries(&parsed.program);
+    assert_eq!(lowered.as_ref(), &result.program);
+    assert_eq!(prpl_expand::decorators::lower_retries(&lowered), lowered);
+    let Item::FnDecl(attempt) = &lowered.items[2] else {
+        panic!("missing attempt")
+    };
+    assert_ne!(attempt.name, "__prpl_retry_fetch_3");
 }

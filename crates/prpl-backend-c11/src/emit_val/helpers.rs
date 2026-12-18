@@ -2,9 +2,9 @@
 
 use crate::emit_val_ext::c_fn_ident;
 use crate::escape_c_str;
-use prpl_check::{RecordSchema, Ty};
-use prpl_pir::{PirExpr, PirFn, PirIndexItem, PirModule, PirPrintPart, PirRecordField, PirStmt};
-use prpl_syntax::ast::AssignOp;
+use prpl_check::Ty;
+use prpl_pir::visit::{self, Visitor};
+use prpl_pir::{PirExpr, PirFn, PirModule, PirStmt};
 use std::fmt::Write as _;
 
 pub(super) fn expr_is_pure_scalar(e: &PirExpr) -> bool {
@@ -31,148 +31,126 @@ pub(super) fn expr_is_pure_scalar(e: &PirExpr) -> bool {
     }
 }
 
-fn expr_may_mutate_outer(module: &PirModule, e: &PirExpr) -> bool {
-    match e {
-        PirExpr::Call { callee, args, .. } => {
-            let fn_mutates = module
-                .functions
+struct OuterMutation<'a> {
+    module: &'a PirModule,
+    local_yield: bool,
+    in_callee: bool,
+    reachable: Vec<usize>,
+}
+
+impl OuterMutation<'_> {
+    fn is_isolated_scalar_call(&self, function: &PirFn) -> bool {
+        self.module.main_stmts.is_empty()
+            && matches!(function.ret, Ty::Int | Ty::Float | Ty::Bool)
+            && !function.mut_params.contains(&true)
+            && function.decorators.is_empty()
+            && function
+                .params
                 .iter()
-                .any(|f| f.name == *callee && f.mut_params.iter().any(|m| *m))
-                || module.externs.iter().any(|ex| ex.name == *callee);
-            fn_mutates || args.iter().any(|a| expr_may_mutate_outer(module, a))
-        }
-        PirExpr::MethodCall {
-            receiver,
-            method,
-            args,
-            ..
-        } => {
-            matches!(
-                method.as_str(),
-                "push" | "put" | "set" | "mock" | "mock_down" | "pop" | "run"
-            ) || expr_may_mutate_outer(module, receiver)
-                || args.iter().any(|a| expr_may_mutate_outer(module, a))
-        }
-        PirExpr::IndirectCall { .. } | PirExpr::Lambda { .. } => true,
-        PirExpr::Unary { expr, .. }
-        | PirExpr::As { expr, .. }
-        | PirExpr::CheckRange { expr, .. }
-        | PirExpr::Is { expr, .. }
-        | PirExpr::Spread(expr) => expr_may_mutate_outer(module, expr),
-        PirExpr::Binary { left, right, .. }
-        | PirExpr::Index {
-            base: left,
-            index: right,
-            ..
-        }
-        | PirExpr::Range {
-            start: left,
-            end: right,
-            ..
-        } => expr_may_mutate_outer(module, left) || expr_may_mutate_outer(module, right),
-        PirExpr::OrElse { left, fallback, .. } => {
-            expr_may_mutate_outer(module, left) || expr_may_mutate_outer(module, fallback)
-        }
-        PirExpr::List { items, .. } => items
-            .iter()
-            .any(|(_, it)| expr_may_mutate_outer(module, it)),
-        PirExpr::RecordLit { fields, .. } => fields.iter().any(|f| match f {
-            PirRecordField::Spread(ex) | PirRecordField::Field { value: ex, .. } => {
-                expr_may_mutate_outer(module, ex)
+                .all(|(_, ty)| matches!(ty, Ty::Int | Ty::Float | Ty::Bool | Ty::Text))
+    }
+
+    // Shared handles can escape without a mut parameter. Visit every reachable
+    // overload once, including cycles, without recursively walking the call stack.
+    fn call_retains(&mut self, callee: &str) -> bool {
+        for (index, function) in self.module.functions.iter().enumerate() {
+            if function.name != callee {
+                continue;
             }
-        }),
-        PirExpr::Format(parts) => parts.iter().any(|p| match p {
-            PirPrintPart::Expr(ex, _) => expr_may_mutate_outer(module, ex),
-            PirPrintPart::Lit(_) => false,
-        }),
-        PirExpr::FieldExpr { base, .. } => expr_may_mutate_outer(module, base),
-        PirExpr::Slice { base, items, .. } => {
-            expr_may_mutate_outer(module, base)
-                || items.iter().any(|it| match it {
-                    PirIndexItem::Single(ex) => expr_may_mutate_outer(module, ex),
-                    PirIndexItem::Slice {
-                        start, end, step, ..
-                    } => {
-                        start
-                            .as_deref()
-                            .is_some_and(|s| expr_may_mutate_outer(module, s))
-                            || end
-                                .as_deref()
-                                .is_some_and(|e| expr_may_mutate_outer(module, e))
-                            || step
-                                .as_deref()
-                                .is_some_and(|st| expr_may_mutate_outer(module, st))
-                    }
-                })
+            if self.is_isolated_scalar_call(function) {
+                continue;
+            }
+            if function.mut_params.contains(&true) || !function.decorators.is_empty() {
+                return true;
+            }
+            if !self.reachable.contains(&index) {
+                self.reachable.push(index);
+            }
         }
-        PirExpr::ForExpr(stmt) => stmt_may_mutate_outer(module, stmt),
-        _ => false,
+        self.module.externs.iter().any(|f| f.name == callee)
     }
 }
 
-fn stmt_may_mutate_outer(module: &PirModule, s: &PirStmt) -> bool {
-    match s {
-        PirStmt::Assign { .. } | PirStmt::AssignTarget { .. } | PirStmt::Defer(_) => true,
-        PirStmt::Let { value, .. }
-        | PirStmt::LetPattern { value, .. }
-        | PirStmt::Expr(value)
-        | PirStmt::Yield(value) => expr_may_mutate_outer(module, value),
-        PirStmt::Return(Some(v)) => expr_may_mutate_outer(module, v),
-        PirStmt::If {
-            cond,
-            then_body,
-            else_body,
-        } => {
-            expr_may_mutate_outer(module, cond)
-                || then_body.iter().any(|st| stmt_may_mutate_outer(module, st))
-                || else_body.iter().any(|st| stmt_may_mutate_outer(module, st))
+impl Visitor for OuterMutation<'_> {
+    type Break = ();
+
+    fn expr(&mut self, expr: &PirExpr) -> Result<(), ()> {
+        let mutates = match expr {
+            PirExpr::Call { callee, .. } => self.call_retains(callee),
+            PirExpr::MethodCall {
+                receiver, method, ..
+            } if method == "push"
+                && matches!(receiver.as_ref(), PirExpr::Var(module, _) if module == "queue") =>
+            {
+                false
+            }
+            PirExpr::MethodCall { method, .. } => matches!(
+                method.as_str(),
+                "push"
+                    | "put"
+                    | "set"
+                    | "get_or_make"
+                    | "delete"
+                    | "mock"
+                    | "mock_down"
+                    | "pop"
+                    | "run"
+            ),
+            PirExpr::IndirectCall { .. } | PirExpr::Lambda { .. } => true,
+            PirExpr::ForExpr(stmt) => {
+                // This expression collects its own yields. Their operands can still mutate outer state.
+                let previous = std::mem::replace(&mut self.local_yield, true);
+                let result = self.stmt(stmt);
+                self.local_yield = previous;
+                return result;
+            }
+            _ => false,
+        };
+        if mutates {
+            return Err(());
         }
-        PirStmt::ForRange { body, .. }
-        | PirStmt::ForEach { body, .. }
-        | PirStmt::ForRecordList { body, .. }
-        | PirStmt::While { body, .. }
-        | PirStmt::Forever { body }
-        | PirStmt::CapFor { body, .. }
-        | PirStmt::MemLimit { body, .. } => body.iter().any(|st| stmt_may_mutate_outer(module, st)),
-        _ => false,
+        visit::walk_expr(self, expr)
+    }
+
+    fn stmt(&mut self, stmt: &PirStmt) -> Result<(), ()> {
+        match stmt {
+            PirStmt::Assign { value, .. } if !expr_is_pure_scalar(value) => return Err(()),
+            PirStmt::Yield(_) if !self.local_yield => return Err(()),
+            PirStmt::Return(_) if !self.in_callee => return Err(()),
+            PirStmt::AssignTarget { .. } | PirStmt::Defer(_) => return Err(()),
+            _ => {}
+        }
+        visit::walk_stmt(self, stmt)
     }
 }
 
 pub(super) fn body_retains_loop_alloc(module: &PirModule, stmts: &[PirStmt]) -> bool {
-    stmts.iter().any(|s| match s {
-        PirStmt::Yield(_)
-        | PirStmt::Return(_)
-        | PirStmt::AssignTarget { .. }
-        | PirStmt::Defer(_) => true,
-        PirStmt::Assign { op, value, .. } => {
-            let scalar_arith = matches!(
-                op,
-                AssignOp::Add | AssignOp::Sub | AssignOp::Mul | AssignOp::Div
-            ) && expr_is_pure_scalar(value);
-            let scalar_set = *op == AssignOp::Set && expr_is_pure_scalar(value);
-            !(scalar_arith || scalar_set) || expr_may_mutate_outer(module, value)
+    !can_rewind_loop(module, None, stmts)
+}
+
+pub(super) fn can_rewind_loop(
+    module: &PirModule,
+    condition: Option<&PirExpr>,
+    body: &[PirStmt],
+) -> bool {
+    let mut effects = OuterMutation {
+        module,
+        local_yield: false,
+        in_callee: false,
+        reachable: Vec::new(),
+    };
+    if condition.is_some_and(|expr| effects.expr(expr).is_err()) || effects.block(body).is_err() {
+        return false;
+    }
+    effects.in_callee = true;
+    let mut next = 0;
+    while let Some(&index) = effects.reachable.get(next) {
+        if effects.block(&module.functions[index].body).is_err() {
+            return false;
         }
-        PirStmt::Let { value, .. } | PirStmt::LetPattern { value, .. } | PirStmt::Expr(value) => {
-            expr_may_mutate_outer(module, value)
-        }
-        PirStmt::If {
-            cond,
-            then_body,
-            else_body,
-        } => {
-            expr_may_mutate_outer(module, cond)
-                || body_retains_loop_alloc(module, then_body)
-                || body_retains_loop_alloc(module, else_body)
-        }
-        PirStmt::ForRange { body, .. }
-        | PirStmt::ForEach { body, .. }
-        | PirStmt::ForRecordList { body, .. }
-        | PirStmt::While { body, .. }
-        | PirStmt::Forever { body }
-        | PirStmt::CapFor { body, .. }
-        | PirStmt::MemLimit { body, .. } => body_retains_loop_alloc(module, body),
-        _ => false,
-    })
+        next += 1;
+    }
+    true
 }
 
 pub(super) fn fn_needs_wrapper(f: &PirFn) -> bool {
@@ -331,10 +309,10 @@ fn emit_stage_rpc_check(out: &mut String, stage_name: &str) {
     let _ = writeln!(
         out,
         "#if (defined(__unix__) || defined(__APPLE__)) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)\n\
-         \x20   const char *_fail_st = getenv(\"PRPL_FAIL_STAGE\");\n\
-         \x20   if (_fail_st && strcmp(_fail_st, \"{est}\") == 0) return prpl_stage_make_node_err(\"Disconnected\", \"stage failed\");\n\
-         \x20   const char *_st_addr = getenv(\"PRPL_STAGE_{upper}_ADDR\");\n\
-         \x20   if (!_st_addr || !_st_addr[0]) _st_addr = getenv(\"PRPL_STAGE_ADDR\");\n\
+         \x20   const char *_fail_st = getenv(PRPL_ENV_FAIL_STAGE);\n\
+         \x20   if (_fail_st && strcmp(_fail_st, \"{est}\") == 0) return prpl_stage_make_node_err(\"Disconnected\", PRPL_MSG_STAGE_FAILED);\n\
+         \x20   const char *_st_addr = getenv(PRPL_ENV_STAGE_ADDRESS(\"{upper}\"));\n\
+         \x20   if (!_st_addr || !_st_addr[0]) _st_addr = getenv(PRPL_ENV_STAGE_ADDR);\n\
          \x20   if (_st_addr && _st_addr[0]) return prpl_stage_client_call(\"{est}\", _st_addr, _argc, _argv);\n\
          #endif"
     );
@@ -388,128 +366,9 @@ pub(super) fn scalar_c_type(ty: &Ty) -> &'static str {
     }
 }
 
-pub(super) fn emit_val_csv_loader(out: &mut String, schema: &RecordSchema) {
-    let name = &schema.name;
-    let fc = schema.fields.len();
-    let _ = writeln!(
-        out,
-        "static prpl_val_t pv_load_csv_{name}(const char *path) {{"
-    );
-    out.push_str(
-        "#ifdef PRPL_WASM_NO_FS\n\
-         \x20   (void)path; return pv_err(\"ValidationError\", \"filesystem capability disabled\");\n\
-         #else\n\
-         \x20   FILE *fp = fopen(path, \"r\");\n\
-         \x20   if (!fp) return pv_err(\"ValidationError\", \"cannot open csv\");\n\
-         \x20   char buf[4096];\n\
-         \x20   if (!fgets(buf, (int)sizeof(buf), fp)) { fclose(fp); return pv_err(\"ValidationError\", \"empty csv\"); }\n\
-         \x20   prpl_chomp(buf);\n",
-    );
-    let _ = writeln!(out, "    int col_idx[{fc}];");
-    let _ = writeln!(out, "    for (int i = 0; i < {fc}; ++i) col_idx[i] = -1;");
-    out.push_str(
-        "    int c = 0; char *tok = buf;\n\
-         \x20   while (tok) { char *comma = strchr(tok, ','); if (comma) *comma = '\\0';\n",
-    );
-    for (idx, f) in schema.fields.iter().enumerate() {
-        let _ = writeln!(
-            out,
-            "        if (strcmp(tok, \"{}\") == 0) col_idx[{idx}] = c;",
-            f.name
-        );
-    }
-    out.push_str(
-        "        tok = comma ? comma + 1 : NULL; c++; }\n\
-         \x20   prpl_val_t rows = pv_list_new();\n\
-         \x20   while (fgets(buf, (int)sizeof(buf), fp)) {\n\
-         \x20       prpl_chomp(buf); if (buf[0] == '\\0') continue;\n\
-         \x20       char *cols[64]; int nc = 0; char *p = buf;\n\
-         \x20       while (p && nc < 64) { char *cm = strchr(p, ','); if (cm) *cm = '\\0'; cols[nc++] = p; p = cm ? cm + 1 : NULL; }\n\
-         \x20       prpl_val_t rec = pv_rec_new();\n",
-    );
-    for (idx, f) in schema.fields.iter().enumerate() {
-        emit_csv_field_assign(out, idx, f);
-    }
-    out.push_str("        pv_list_push_mut(rows.as.list, rec);\n    }\n    fclose(fp);\n    return rows;\n#endif\n}\n\n");
-}
-
-fn emit_csv_field_assign(out: &mut String, idx: usize, f: &prpl_check::FieldInfo) {
-    let _ = writeln!(
-        out,
-        "        const char *raw_{idx} = (col_idx[{idx}] >= 0 && col_idx[{idx}] < nc) ? cols[col_idx[{idx}]] : \"\";"
-    );
-    match f.ty {
-        Ty::Int => {
-            let def = f.default_int.unwrap_or(0);
-            let _ = writeln!(
-                out,
-                "        int64_t val_{idx} = raw_{idx}[0] ? strtoll(raw_{idx}, NULL, 10) : INT64_C({def});\n        pv_rec_set_mut(rec.as.rec, \"{}\", pv_int(val_{idx}));",
-                f.name
-            );
-        }
-        Ty::Float => {
-            let _ = writeln!(
-                out,
-                "        pv_rec_set_mut(rec.as.rec, \"{}\", pv_float(strtod(raw_{idx}, NULL)));",
-                f.name
-            );
-        }
-        Ty::Bool => {
-            let _ = writeln!(
-                out,
-                "        pv_rec_set_mut(rec.as.rec, \"{}\", pv_bool(strcmp(raw_{idx}, \"true\") == 0));",
-                f.name
-            );
-        }
-        _ => {
-            let def = f.default_text.as_deref().unwrap_or("");
-            let _ = writeln!(
-                out,
-                "        const char *str_{idx} = raw_{idx}[0] ? prpl_rt_strdup(raw_{idx}) : \"{}\";\n        pv_rec_set_mut(rec.as.rec, \"{}\", pv_text(str_{idx}));",
-                escape_c_str(def),
-                f.name
-            );
-        }
-    }
-}
-
 pub(super) fn is_known_c11_builtin(name: &str) -> bool {
-    matches!(
-        name,
-        "len"
-            | "byte_len"
-            | "div"
-            | "float"
-            | "int"
-            | "text"
-            | "is_ok"
-            | "is_err"
-            | "abs"
-            | "sqrt"
-            | "floor"
-            | "round"
-            | "sum"
-            | "mean"
-            | "sort"
-            | "filter"
-            | "map"
-            | "take"
-            | "collect"
-            | "sleep"
-            | "first"
-            | "range"
-            | "fill"
-            | "crc32"
-            | "matmul"
-            | "read"
-            | "read_lines"
-            | "read_chunks"
-            | "now_ns"
-            | "now_ms"
-            | "write"
-            | "env"
-            | "any"
-    )
+    prpl_stdlib::lookup_builtin(name).is_some()
+        && !matches!(name, "print" | "assert" | "sizeof" | "offsetof" | "assume")
 }
 
 const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
@@ -542,7 +401,27 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "wrap_mul",
         ],
     ),
-    ("http", &["get", "serve", "serve_fixed"]),
+    (
+        "http",
+        &[
+            "get",
+            "post",
+            "put",
+            "delete",
+            "request",
+            "serve",
+            "serve_tls",
+            "serve_fixed",
+            "Router",
+            "route",
+            "json",
+            "text",
+            "sse",
+            "stream",
+            "params",
+            "with_params",
+        ],
+    ),
     ("db", &["query", "query_with"]),
     (
         "testing",
@@ -552,7 +431,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     (
         "text",
         &[
-            "trim", "upper", "lower", "replace", "join", "split", "byte_at", "byte_len",
+            "trim", "upper", "lower", "replace", "join", "split", "byte_at", "byte_len", "sha256",
         ],
     ),
     ("stats", &["mean", "median", "variance", "stddev"]),
@@ -580,6 +459,10 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "file_size",
             "walk",
             "walk_opts",
+            "safe_path",
+            "sha256",
+            "lock_directory",
+            "modified_seconds",
             "is_stdin_pipe",
             "is_stdout_tty",
         ],
@@ -600,10 +483,11 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ),
 ];
 
-pub(super) fn is_known_std_method(module: &str, method: &str) -> bool {
+pub(super) fn native_module_methods(module: &str) -> Option<&'static [&'static str]> {
     KNOWN_STD_METHODS
         .iter()
-        .any(|(m, funcs)| *m == module && funcs.contains(&method))
+        .find(|(name, _)| *name == module)
+        .map(|(_, methods)| *methods)
 }
 
 #[cfg(test)]

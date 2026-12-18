@@ -4,7 +4,7 @@ use crate::ast::{
     BinOp, CapSpec, Expr, ForKind, IndexItem, IsTarget, LambdaBody, ListPatItem, OrAction, Pattern,
     RecPatField, RecordFieldInit, StrPart, UnaryOp,
 };
-use crate::parser::{Parser, parse};
+use crate::parser::{Parser, parse_source};
 use crate::token::SyntaxKind;
 
 impl Parser<'_> {
@@ -261,11 +261,10 @@ impl Parser<'_> {
         self.skip_blank_lines();
         let right = self.parse_comparison();
         if matches!(self.cur().kind, SyntaxKind::EqEq | SyntaxKind::BangEq) {
-            self.error_here(
-                "comparisons cannot chain",
-                "PRPL forbids chained equality comparisons.",
-                "Combine two comparisons with &&.",
-            );
+            self.diags.push(prpl_diag::syntax::chained_equality(
+                self.file,
+                self.cur().line,
+            ));
         }
         Expr::Binary {
             op,
@@ -300,11 +299,10 @@ impl Parser<'_> {
             self.cur().kind,
             SyntaxKind::Lt | SyntaxKind::LtEq | SyntaxKind::Gt | SyntaxKind::GtEq
         ) {
-            self.error_here(
-                "comparisons cannot chain",
-                "PRPL forbids chained comparisons like a < b < c.",
-                "Write a < b && b < c instead.",
-            );
+            self.diags.push(prpl_diag::syntax::chained_comparison(
+                self.file,
+                self.cur().line,
+            ));
         }
         Expr::Binary {
             op,
@@ -423,6 +421,20 @@ impl Parser<'_> {
                 UnaryOp::Not
             };
             let line = self.bump().line;
+            if matches!(op, UnaryOp::Neg)
+                && self.at(SyntaxKind::IntLit)
+                && self.peek_kind(1) != SyntaxKind::Caret
+                && prpl_constants::integer::endpoint(&self.cur().text, true) == Some(i64::MIN)
+                && prpl_constants::integer::Prefix::read(self.cur().text.as_bytes()).is_none()
+            {
+                let end = self.bump().span.end;
+                let unit = self.parse_opt_unit_suffix(end);
+                return Expr::Int {
+                    value: i64::MIN,
+                    unit,
+                    line,
+                };
+            }
             let expr = self.parse_unary();
             return Expr::Unary {
                 op,
@@ -458,8 +470,10 @@ impl Parser<'_> {
                 expr = self.parse_index_suffix(expr);
             } else if self.at(SyntaxKind::Dot) {
                 let line = self.bump().line;
+                let span = Some(self.cur().span);
                 let field = self.expect_field_name();
                 expr = Expr::Field {
+                    span,
                     value: Box::new(expr),
                     field,
                     line,
@@ -589,22 +603,18 @@ impl Parser<'_> {
             return self.make_slice(Some(first), true);
         }
         if self.at(SyntaxKind::DotDotDot) {
-            self.error_here(
-                "use '..' or '..=' for slices instead of '...'",
-                "PRPL reserves '...' strictly for spread, rest, and variadic arguments.",
-                "Write arr[a..b] for half-open slices or arr[a..=b] for inclusive slices.",
-            );
+            self.diags.push(prpl_diag::syntax::slice_ellipsis(
+                self.file,
+                self.cur().line,
+            ));
             self.bump();
             return self.make_slice(Some(first), true);
         }
         if self.at(SyntaxKind::Comma)
             && matches!(self.peek_kind(1), SyntaxKind::Comma | SyntaxKind::Eq)
         {
-            self.error_here(
-                "use '..' or '..=' for slices instead of ',,'",
-                "Commas separate multi-axis indices, not slice bounds.",
-                "Write arr[-1..=2] or arr[-1..=2:-1] for reverse slices.",
-            );
+            self.diags
+                .push(prpl_diag::syntax::slice_commas(self.file, self.cur().line));
             self.bump();
             let _ = self.eat(SyntaxKind::Comma);
             let inclusive = self.eat(SyntaxKind::Eq);
@@ -632,6 +642,7 @@ impl Parser<'_> {
             }
             SyntaxKind::StringLit | SyntaxKind::RawStringLit => self.parse_string_expr(),
             SyntaxKind::Ident => Expr::Ident {
+                span: Some(self.cur().span),
                 name: self.bump().text,
                 line,
             },
@@ -646,14 +657,11 @@ impl Parser<'_> {
                 inner
             }
             _ => {
-                self.error_here(
-                    "expected expression",
-                    &format!(
-                        "Found '{}' where an expression was needed.",
-                        self.cur().text
-                    ),
-                    "Write a value, name, call, or literal.",
-                );
+                self.diags.push(prpl_diag::syntax::expected_expression(
+                    self.file,
+                    self.cur().line,
+                    &self.cur().text,
+                ));
                 self.bump();
                 Expr::Null { line }
             }
@@ -663,19 +671,10 @@ impl Parser<'_> {
     fn parse_int_lit(&mut self) -> Expr {
         let tok = self.bump();
         let line = tok.line;
-        let clean = tok.text.replace('_', "");
-        let value = if let Some(hex) = clean
-            .strip_prefix("0x")
-            .or_else(|| clean.strip_prefix("0X"))
-        {
-            u64::from_str_radix(hex, 16).map_or(0, u64::cast_signed)
-        } else if let Some(bin) = clean
-            .strip_prefix("0b")
-            .or_else(|| clean.strip_prefix("0B"))
-        {
-            u64::from_str_radix(bin, 2).map_or(0, u64::cast_signed)
-        } else {
-            clean.parse::<i64>().unwrap_or(0)
+        let Some(value) = prpl_constants::integer::expression(&tok.text) else {
+            self.diags
+                .push(prpl_diag::range::integer_literal_overflow(self.file, line));
+            return Expr::Null { line };
         };
         let unit = self.parse_opt_unit_suffix(tok.span.end);
         Expr::Int { value, unit, line }
@@ -724,11 +723,13 @@ impl Parser<'_> {
                 fields.push(RecordFieldInit::Spread(self.parse_expr()));
             } else {
                 let fline = self.cur().line;
+                let span = Some(self.cur().span);
                 let name = self.expect_field_name();
                 let value = if self.eat(SyntaxKind::Colon) {
                     self.parse_expr()
                 } else {
                     Expr::Ident {
+                        span,
                         name: name.clone(),
                         line: fline,
                     }
@@ -775,7 +776,8 @@ impl Parser<'_> {
                 .unwrap_or(&tok.text);
             (s, false)
         };
-        let parts = self.split_interpolations(inner, line);
+        let parts =
+            self.split_interpolations(inner, line, tok.span.start + if multiline { 3 } else { 1 });
         Expr::Str {
             parts,
             multiline,
@@ -783,65 +785,75 @@ impl Parser<'_> {
         }
     }
 
-    fn split_interpolations(&mut self, inner: &str, line: usize) -> Vec<StrPart> {
+    fn split_interpolations(
+        &mut self,
+        inner: &str,
+        mut line: usize,
+        origin: usize,
+    ) -> Vec<StrPart> {
         let mut parts = Vec::new();
-        let mut lit = String::new();
-        let bytes = inner.as_bytes();
-        let mut i = 0usize;
-        while i < bytes.len() {
-            if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                let esc = match bytes[i + 1] {
-                    b'n' => '\n',
-                    b'r' => '\r',
-                    b't' => '\t',
-                    b'0' => '\0',
-                    other => other as char,
-                };
-                lit.push(esc);
-                i += 2;
-                continue;
-            }
-            if bytes[i] == b'{' {
-                if !lit.is_empty() {
-                    parts.push(StrPart::Literal(std::mem::take(&mut lit)));
+        let mut literal = String::new();
+        let mut chars = inner.char_indices();
+        while let Some((offset, ch)) = chars.next() {
+            match ch {
+                '\\' => {
+                    let escaped = chars.next().map_or('\\', |(_, next)| next);
+                    line += usize::from(escaped == '\n');
+                    literal.push(decode_escape(escaped));
                 }
-                let expr_start = i + 1;
-                let mut depth = 1usize;
-                i += 1;
-                while i < bytes.len() && depth > 0 {
-                    match bytes[i] {
-                        b'{' => depth += 1,
-                        b'}' => depth -= 1,
-                        _ => {}
+                '{' => {
+                    if !literal.is_empty() {
+                        parts.push(StrPart::Literal(std::mem::take(&mut literal)));
                     }
-                    i += 1;
-                }
-                let expr_src = &inner[expr_start..i.saturating_sub(1)];
-                let sub = parse(expr_src, self.file);
-                if let Some(crate::ast::Item::Stmt(crate::ast::Stmt::Expr { expr, .. })) =
-                    sub.program.items.into_iter().next()
-                {
+                    let opening_line = line;
+                    let Some(end) = interpolation_end(&mut chars, &mut line) else {
+                        self.diags
+                            .push(prpl_diag::syntax::unterminated_interpolation(
+                                self.file,
+                                opening_line,
+                            ));
+                        break;
+                    };
+                    let expr = self.interpolated_expr(
+                        &inner[offset + 1..end],
+                        opening_line,
+                        origin + offset + 1,
+                    );
                     parts.push(StrPart::Interp(expr));
-                } else {
-                    parts.push(StrPart::Interp(Expr::Null { line }));
                 }
-                for mut d in sub.diags {
-                    d.line = line;
-                    self.diags.push(d);
+                _ => {
+                    literal.push(ch);
+                    line += usize::from(ch == '\n');
                 }
-                continue;
-            }
-            if let Some(ch) = inner[i..].chars().next() {
-                lit.push(ch);
-                i += ch.len_utf8();
-            } else {
-                break;
             }
         }
-        if !lit.is_empty() || parts.is_empty() {
-            parts.push(StrPart::Literal(lit));
+        if !literal.is_empty() || parts.is_empty() {
+            parts.push(StrPart::Literal(literal));
         }
         parts
+    }
+
+    fn interpolated_expr(&mut self, source: &str, line: usize, origin: usize) -> Expr {
+        let sub = parse_source(
+            source,
+            self.file,
+            self.bindings.as_deref_mut(),
+            origin,
+            line,
+        );
+        let clean = sub.diags.is_empty();
+        self.diags.extend(sub.diags);
+        let mut items = sub.program.items.into_iter();
+        if let (Some(crate::ast::Item::Stmt(crate::ast::Stmt::Expr { expr, .. })), None) =
+            (items.next(), items.next())
+        {
+            return expr;
+        }
+        if clean {
+            self.diags
+                .push(prpl_diag::syntax::invalid_interpolation(self.file, line));
+        }
+        Expr::Null { line }
     }
 
     pub(crate) fn parse_pattern(&mut self) -> Pattern {
@@ -854,10 +866,28 @@ impl Parser<'_> {
         } else if self.at(SyntaxKind::LBracket) {
             self.parse_list_pattern()
         } else {
-            Pattern::Ident(self.expect_ident("name"))
+            Pattern::Ident(self.binding_name("name"))
         };
         self.leave_depth();
         res
+    }
+
+    fn record_binding(&mut self, name: &str, span: crate::Span) {
+        if let Some(bindings) = &mut self.bindings
+            && name != "_"
+        {
+            bindings.push(crate::parser::PatternBinding {
+                name: name.to_owned(),
+                span,
+            });
+        }
+    }
+
+    fn binding_name(&mut self, context: &str) -> String {
+        let span = self.cur().span;
+        let name = self.expect_ident(context);
+        self.record_binding(&name, span);
+        name
     }
 
     fn parse_rec_pattern(&mut self) -> Pattern {
@@ -866,12 +896,14 @@ impl Parser<'_> {
         let mut fields = Vec::new();
         while !self.at(SyntaxKind::RBrace) && !self.at(SyntaxKind::Eof) {
             if self.eat(SyntaxKind::DotDotDot) {
-                fields.push(RecPatField::Rest(self.expect_ident("rest name")));
+                fields.push(RecPatField::Rest(self.binding_name("rest name")));
             } else {
+                let span = self.cur().span;
                 let name = self.expect_field_name();
                 let pat = if self.eat(SyntaxKind::Colon) {
                     self.parse_pattern()
                 } else {
+                    self.record_binding(&name, span);
                     Pattern::Ident(name.clone())
                 };
                 let default = if self.eat(SyntaxKind::Eq) {
@@ -897,7 +929,7 @@ impl Parser<'_> {
         let mut items = Vec::new();
         while !self.at(SyntaxKind::RBracket) && !self.at(SyntaxKind::Eof) {
             if self.eat(SyntaxKind::DotDotDot) {
-                items.push(ListPatItem::Rest(self.expect_ident("rest name")));
+                items.push(ListPatItem::Rest(self.binding_name("rest name")));
             } else {
                 let pat = self.parse_pattern();
                 let default = if self.eat(SyntaxKind::Eq) {
@@ -915,5 +947,51 @@ impl Parser<'_> {
         }
         self.expect(SyntaxKind::RBracket, "']'");
         Pattern::List(items)
+    }
+}
+
+/// Byte ranges of embedded expressions in a double-quoted PRPL string token.
+pub fn interpolation_ranges(token: &str) -> Vec<std::ops::Range<usize>> {
+    let mut chars = token.char_indices();
+    let mut ranges = Vec::new();
+    let mut line = 1;
+    while let Some((offset, ch)) = chars.next() {
+        match ch {
+            '\\' => {
+                chars.next();
+            }
+            '{' => {
+                let Some(end) = interpolation_end(&mut chars, &mut line) else {
+                    break;
+                };
+                ranges.push(offset + 1..end);
+            }
+            _ => {}
+        }
+    }
+    ranges
+}
+
+fn interpolation_end(chars: &mut std::str::CharIndices<'_>, line: &mut usize) -> Option<usize> {
+    let mut depth = 1;
+    for (offset, ch) in chars {
+        match ch {
+            '{' => depth += 1,
+            '}' if depth == 1 => return Some(offset),
+            '}' => depth -= 1,
+            '\n' => *line += 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+const fn decode_escape(ch: char) -> char {
+    match ch {
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        '0' => '\0',
+        other => other,
     }
 }

@@ -1,0 +1,28 @@
+Indexed 512 live KiB 3848 sampled peak KiB 31776
+Indexed 1024 live KiB 7196 sampled peak KiB 37332
+Indexed 1536 live KiB 11532 sampled peak KiB 41352
+Indexed 512 live KiB 66476 sampled peak KiB 66476
+Indexed 1024 live KiB 114700 sampled peak KiB 114700
+Indexed 1536 live KiB 165652 sampled peak KiB 165652
+SIGKILL during upsert: 512 acknowledged, 1 deleted, 511/511 recovered. Exact Recall@10=1.0. No API key in logs or journal.
+SIGKILL during upsert: 512 acknowledged, 1 deleted, 511/511 recovered. Exact Recall@10=1.0. No API key in logs or journal.
+cores=1 parallel=16 RPS=3038.78 Recall@10=1.0
+cores=1 parallel=100 RPS=2935.30 Recall@10=1.0
+cores=4 parallel=16 RPS=4966.05 Recall@10=1.0
+cores=4 parallel=100 RPS=5362.30 Recall@10=1.0
+searches=1000 Recall@10=1.0 mmap+munmap=0
+qdrant-client REST 6333: lifecycle, UUID record, integer batch, wait=true, query and delete passed.
+  mean_precisions: 1,
+  rps: 1581.6261681857961,
+  mean_precisions: 1,
+  rps: 1503.7233681112857,
+Upload 1 VmRSS KiB { peak: 37992, retained: 14888 }
+Upload 2 VmRSS KiB { peak: 39952, retained: 14912 }
+Upload 3 VmRSS KiB { peak: 39988, retained: 14976 }
+Upload 4 VmRSS KiB { peak: 39928, retained: 14976 }
+Upload 5 VmRSS KiB { peak: 39988, retained: 14976 }
+Upload 6 VmRSS KiB { peak: 38844, retained: 14976 }
+Upload 7 VmRSS KiB { peak: 39776, retained: 14992 }
+Upload 8 VmRSS KiB { peak: 40008, retained: 14996 }
+Upload 9 VmRSS KiB { peak: 40060, retained: 15020 }
+Upload 10 VmRSS KiB { peak: 40068, retained: 15084 }

@@ -1,0 +1,6 @@
+// reject: min()
+// lesson: Pass one list to find its smallest item. An empty list returns null.
+print(min([7, -2, 4]))
+// expect: -2
+print(min([0]))
+// expect: 0

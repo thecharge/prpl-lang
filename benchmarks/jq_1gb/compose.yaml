@@ -19,7 +19,7 @@ services:
       PRPL_NODE_ID: "prpl-worker-2"
       PRPL_TRANSPORT: "tcp"
     volumes:
-      - "${PRPL_OTEL_DIR:-/tmp/prpl_jq_1gb/otel}:/otel:rw"
+      - "${PRPL_OTEL_DIR:?Run run_benchmark.sh to create a trace directory}:/otel:rw"
 
   coord:
     image: prpl-jq-1gb:local
@@ -41,5 +41,5 @@ services:
       PRPL_NODE_ID: "prpl-coord-1"
       PRPL_TRANSPORT: "tcp"
     volumes:
-      - "${PRPL_DATA_DIR:-/tmp/prpl_jq_1gb}:/data:ro"
-      - "${PRPL_OTEL_DIR:-/tmp/prpl_jq_1gb/otel}:/otel:rw"
+      - "${PRPL_DATA_DIR:?Run run_benchmark.sh to generate the dataset}:/data:ro"
+      - "${PRPL_OTEL_DIR:?Run run_benchmark.sh to create a trace directory}:/otel:rw"

@@ -1,0 +1,6 @@
+// reject: text()
+// lesson: Convert a value to text.
+print(text(12))
+// expect: 12
+print(text(0))
+// expect: 0

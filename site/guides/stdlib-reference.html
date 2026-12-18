@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.4</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -53,6 +53,7 @@
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
@@ -60,20 +61,28 @@
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
-<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-reference.html" class="active">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -90,29 +99,588 @@
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Built-Ins &amp; Standard Library Reference</strong></div>
 <h1 id="built-ins-standard-library-reference">Built-Ins &amp; Standard Library Reference</h1>
-<p>PRPL ships with zero-overhead built-in functions, rich core type methods, and 23 <code>std/*</code> modules.</p>
+<p>Use built-in functions directly. Import a module before calling its functions.</p>
 <div class="mermaid-wrap"><div class="mermaid">flowchart LR
-  Core[&quot;Core Built-ins &amp; Type Methods&quot;] --&gt; Pure[&quot;Pure std/* Modules (Zero Effects)&quot;]
-  Core --&gt; Eff[&quot;Effect std/* Modules (Capability Checked)&quot;]
-  Pure --&gt; Meta[&quot;std/meta, std/text, std/bits, std/stats, std/json&quot;]
-  Eff --&gt; Sys[&quot;std/fs, std/regex, std/mem, std/http, std/db, std/os, std/gpu&quot;]</div></div>
-<h2 id="core-built-in-functions">Core Built-In Functions</h2>
-<p>Call these functions in any PRPL file without an import.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Built-In</th><th>Purpose</th></tr></thead><tbody><tr><td><code>print(x, ...)</code></td><td>Writes formatted values to stdout</td></tr><tr><td><code>len(x)</code> / <code>byte_len(s)</code></td><td>Returns element count or exact UTF-8 byte length</td></tr><tr><td><code>assert(cond, msg)</code></td><td>Traps with <code>F001</code> when <code>cond</code> is false</td></tr><tr><td><code>div(a, b)</code></td><td>Checked integer division (traps <code>F004</code> on zero)</td></tr><tr><td><code>int(x)</code> / <code>float(x)</code> / <code>text(x)</code></td><td>Converts values to core scalar types</td></tr><tr><td><code>abs(x)</code> / <code>min(a, b)</code> / <code>max(a, b)</code> / <code>sqrt(x)</code></td><td>Numeric helpers</td></tr><tr><td><code>sum(xs)</code> / <code>sort(xs)</code> / <code>matmul(a, b)</code></td><td>Deterministic list and matrix operations</td></tr><tr><td><code>read(path)</code> / <code>write(path, s)</code></td><td>Reads or writes files (<code>fs_read</code> / <code>fs_write</code>)</td></tr><tr><td><code>read_lines(path)</code> / <code>read_chunks(path, n)</code></td><td>Streams files in bounded memory</td></tr><tr><td><code>now_ns()</code> / <code>env(name)</code></td><td>Monotonic clock and safe environment lookup</td></tr><tr><td><code>any()</code> / <code>crc32(init, bytes)</code></td><td>Property-test generator and IEEE CRC32</td></tr></tbody></table></div>
-<h2 id="core-properties-methods">Core Properties &amp; Methods</h2>
-<ul>
-<li><code>text</code>: properties <code>.len</code>, <code>.byte_len</code>, <code>.is_empty</code>; methods <code>.trim()</code>, <code>.upper()</code>, <code>.lower()</code>, <code>.contains(s)</code>, <code>.starts_with(s)</code>, <code>.ends_with(s)</code>, <code>.split(sep)</code>, <code>.replace(a, b)</code>, <code>.chars()</code>, <code>.lines()</code>, <code>.chunks(n)</code>.</li>
-<li><code>list&lt;T&gt;</code>: properties <code>.len</code>, <code>.is_empty</code>, <code>.first</code>, <code>.last</code>; methods <code>.push(v)</code>, <code>.map(f)</code>, <code>.filter(f)</code>, <code>.reduce(init, f)</code>, <code>.sum()</code>, <code>.contains(v)</code>, <code>.join(sep)</code>, <code>.take(n)</code>, <code>.slice(a, b)</code>, plus <code>xs[1..=3]</code> and <code>xs[-1]</code>.</li>
-<li><code>int</code> / <code>float</code>: properties <code>.abs</code>, <code>.floor</code>, <code>.ceil</code>, <code>.round</code>; methods <code>.min(b)</code>, <code>.max(b)</code>, <code>.clamp(lo, hi)</code>.</li>
-<li><code>record</code>: properties <code>.keys</code>, <code>.values</code>; destructuring (<code>let { a, b: { c } } = obj</code>) and spread (<code>{ ...obj, k: v }</code>).</li>
-</ul>
-<h2 id="all-23-std-modules">All 23 <code>std/*</code> Modules</h2>
-<p>Import modules with <code>use &quot;std/&lt;name&gt;&quot;</code>.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Module</th><th>Kind</th><th>Key Functions</th></tr></thead><tbody><tr><td><code>std/meta</code></td><td>Pure</td><td><code>meta.version()</code>, <code>meta.author()</code>, <code>meta.about()</code>, <code>meta.license()</code></td></tr><tr><td><code>std/text</code></td><td>Pure</td><td><code>text.trim</code>, <code>text.upper</code>, <code>text.lower</code>, <code>text.replace</code>, <code>text.split</code>, <code>text.join</code></td></tr><tr><td><code>std/bits</code></td><td>Pure</td><td><code>bits.and</code>, <code>bits.or</code>, <code>bits.xor</code>, <code>bits.shl</code>, <code>bits.shr</code>, <code>bits.wrap_add</code>, <code>bits.add_carry</code></td></tr><tr><td><code>std/stats</code></td><td>Pure</td><td><code>stats.mean</code>, <code>stats.median</code>, <code>stats.variance</code>, <code>stats.stddev</code></td></tr><tr><td><code>std/json</code></td><td>Pure</td><td><code>json.parse</code>, <code>json.format</code></td></tr><tr><td><code>std/csv</code></td><td>Pure</td><td><code>csv.parse</code></td></tr><tr><td><code>std/html</code></td><td>Pure</td><td><code>html.escape</code></td></tr><tr><td><code>std/buf</code></td><td>Pure</td><td>Fixed-capacity byte buffers for zero-GC protocols</td></tr><tr><td><code>std/map</code> / <code>std/set</code></td><td>Pure</td><td>Deterministic insertion-ordered maps and sets</td></tr><tr><td><code>std/once</code></td><td>Pure</td><td>One-time deterministic initialization</td></tr><tr><td><code>std/queue</code></td><td>Stateful</td><td><code>queue.ring(cap)</code>, <code>queue.push</code>, <code>queue.pop</code>, <code>queue.items</code>, <code>queue.len</code></td></tr><tr><td><code>std/board</code></td><td>Stateful</td><td><code>board.open()</code>, <code>board.put</code>, <code>board.get</code>, <code>board.get_or_make</code></td></tr><tr><td><code>std/pool</code></td><td>Effect</td><td>Bounded worker pool helpers</td></tr><tr><td><code>std/fs</code></td><td>Effect (<code>fs:read</code>)</td><td><code>fs.exists</code>, <code>fs.is_dir</code>, <code>fs.is_file</code>, <code>fs.file_size</code>, <code>fs.walk</code></td></tr><tr><td><code>std/regex</code></td><td>Effect (<code>fs:read</code>)</td><td><code>regex.is_match</code>, <code>regex.is_match_i</code>, <code>regex.find_all</code>, <code>regex.search_file</code></td></tr><tr><td><code>std/mem</code></td><td>Effect (<code>mem</code>)</td><td><code>mem.limit(14&lt;MB&gt;) { ... }</code>, <code>mem.used()</code>, <code>mem.peak()</code>, <code>mem.rss_bytes()</code></td></tr><tr><td><code>std/http</code></td><td>Effect (<code>net</code>)</td><td><code>http.get(url)</code> (taint-tracked, mockable in unit tests)</td></tr><tr><td><code>std/db</code></td><td>Effect (<code>fs:write</code>)</td><td><code>db.query_with(sql, params)</code> (rejects tainted SQL strings)</td></tr><tr><td><code>std/os</code></td><td>Effect (<code>proc</code>)</td><td><code>os.run</code> (safe argument array execution)</td></tr><tr><td><code>std/gpu</code></td><td>Effect (<code>gpu</code>)</td><td><code>gpu.run</code> (multi-kernel <code>@gpu</code> dispatch)</td></tr><tr><td><code>std/testing</code></td><td>Test</td><td><code>testing.mock</code>, <code>testing.mock_down</code>, <code>testing.tempdir</code>, <code>testing.snapshot</code>, <code>testing.run</code></td></tr><tr><td><code>std/probe</code></td><td>Effect</td><td><code>probe.steps()</code>, <code>probe.bytes()</code></td></tr></tbody></table></div>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packaging-install.html"><span class="dir">← Previous</span><span class="title">Packaging and Clean-Host Install Guide</span></a><a class="next" href="../guides/targets-and-os.html"><span class="dir">Next →</span><span class="title">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+  Source[&quot;PRPL file&quot;] --&gt; Call[&quot;Call a built-in function&quot;]
+  Source --&gt; Import[&quot;Import a standard module&quot;]
+  Import --&gt; Method[&quot;Call a module function&quot;]</div></div>
+<h2 id="run-an-example">Run an example</h2>
+<p>Save the example as <code>main.prpl</code>. Run these commands from its directory.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> check <span class="tok-op">--level</span> 3 main.prpl
+<span class="tok-kw">prpl</span> run <span class="tok-op">--level</span> 3 main.prpl
+<span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> <span class="tok-op">--level</span> 3 main.prpl
+<span class="tok-kw">prpl</span> run <span class="tok-op">--tree-shake</span> <span class="tok-op">--optimize</span> <span class="tok-op">--level</span> 3 main.prpl</code></pre></div>
+<p>For proof blocks, use <code>prpl prove --level 3 main.prpl</code> instead of the run commands.</p>
+<p>Use a fresh directory for file examples. The comments describe each input and expected file.</p>
+<p>A <code>reject</code> comment shows an invalid call. The checker reports E005 if you run that line alone.</p>
+<p>An <code>input</code> comment gives the contents of <code>input.txt</code> without a final newline.</p>
+<p>A <code>stdin</code> comment gives one line to type. An <code>environment</code> comment lists a variable to set.</p>
+<p>A <code>contents</code> comment uses JSON escapes for the exact file contents.</p>
+<h2 id="built-in-functions">Built-in functions</h2>
+<h3 id="print"><code>print</code></h3>
+<p>Show a value on its own line.</p>
+<p>Signature <code>fn(...args: any): void</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBwcmludCgxICsgdHJ1ZSkKcHJpbnQoImhlbGxvIikKcHJpbnQoMCwgZmFsc2Up">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: print(1 + true)</span>
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;hello&quot;</span>)
+<span class="tok-bi">print</span>(<span class="tok-num">0</span>, <span class="tok-kw">false</span>)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">hello
+0 false</code></pre></div>
+<h3 id="read"><code>read</code></h3>
+<p>Load a file. Handle a missing file before using the data.</p>
+<p>Signature <code>fn(path: text): Data or IoError</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiByZWFkKCkKLy8gaW5wdXQ6IHNhbXBsZQpsZXQgcmF3ID0gcmVhZCgiaW5wdXQudHh0Iikgb3IgZXhpdCAicmVhZCBmYWlsZWQiCnByaW50KHJhdykKcHJpbnQoaXNfZXJyKHJlYWQoIm1pc3NpbmcudHh0IikpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: read()</span>
+<span class="tok-com">// input: sample</span>
+<span class="tok-kw">let</span> raw <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;input.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;read failed&quot;</span>
+<span class="tok-bi">print</span>(raw)
+<span class="tok-bi">print</span>(<span class="tok-bi">is_err</span>(<span class="tok-bi">read</span>(<span class="tok-str">&quot;missing.txt&quot;</span>)))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">sample
+true</code></pre></div>
+<h3 id="read-line"><code>read_line</code></h3>
+<p>Read one line from standard input or an open file. The result excludes the line ending. Close files after reading.</p>
+<p>Signature <code>fn(file?: File): text or IoError</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiByZWFkX2xpbmUoMSkKLy8gaW5wdXQ6IGFyY2hpdmUKLy8gc3RkaW46IHNhbXBsZQpsZXQgbGluZSA9IHJlYWRfbGluZSgpIG9yIGV4aXQgInJlYWQgZmFpbGVkIgpwcmludChsaW5lKQpwcmludChpc19lcnIocmVhZF9saW5lKCkpKQpsZXQgZmlsZSA9IG9wZW4oImlucHV0LnR4dCIpIG9yIGV4aXQgImNhbm5vdCBvcGVuIGlucHV0IgpwcmludChyZWFkX2xpbmUoZmlsZSkgb3IgZXhpdCAiY2Fubm90IHJlYWQgaW5wdXQiKQpwcmludChpc19lcnIocmVhZF9saW5lKGZpbGUpKSkKY2xvc2UoZmlsZSkKcHJpbnQoaXNfZXJyKHJlYWRfbGluZShmaWxlKSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: read_line(1)</span>
+<span class="tok-com">// input: archive</span>
+<span class="tok-com">// stdin: sample</span>
+<span class="tok-kw">let</span> line <span class="tok-op">=</span> <span class="tok-bi">read_line</span>() <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;read failed&quot;</span>
+<span class="tok-bi">print</span>(line)
+<span class="tok-bi">print</span>(<span class="tok-bi">is_err</span>(<span class="tok-bi">read_line</span>()))
+<span class="tok-kw">let</span> file <span class="tok-op">=</span> <span class="tok-bi">open</span>(<span class="tok-str">&quot;input.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;cannot open input&quot;</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">read_line</span>(file) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;cannot read input&quot;</span>)
+<span class="tok-bi">print</span>(<span class="tok-bi">is_err</span>(<span class="tok-bi">read_line</span>(file)))
+<span class="tok-bi">close</span>(file)
+<span class="tok-bi">print</span>(<span class="tok-bi">is_err</span>(<span class="tok-bi">read_line</span>(file)))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">sample
+true
+archive
+true
+true</code></pre></div>
+<h3 id="read-lines"><code>read_lines</code></h3>
+<p>Visit each line in a text file.</p>
+<p>Signature <code>fn(path: text): stream&lt;text&gt; or IoError</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiByZWFkX2xpbmVzKCkKLy8gaW5wdXQ6IHNhbXBsZQpsZXQgcGFydHMgPSByZWFkX2xpbmVzKCJpbnB1dC50eHQiKSBvciBleGl0ICJyZWFkIGZhaWxlZCIKZm9yIHBhcnQgaW4gcGFydHMgewogICAgcHJpbnQocGFydCkKfQpsZXQgbGluZXMgPSByZWFkX2xpbmVzKCJpbnB1dC50eHQiKSBvciBleGl0ICJyZWFkIGZhaWxlZCIKcHJpbnQobGVuKGNvbGxlY3QobGluZXMpKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: read_lines()</span>
+<span class="tok-com">// input: sample</span>
+<span class="tok-kw">let</span> parts <span class="tok-op">=</span> read_lines(<span class="tok-str">&quot;input.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;read failed&quot;</span>
+<span class="tok-kw">for</span> part <span class="tok-kw">in</span> parts {
+    <span class="tok-bi">print</span>(part)
+}
+<span class="tok-kw">let</span> lines <span class="tok-op">=</span> read_lines(<span class="tok-str">&quot;input.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;read failed&quot;</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(<span class="tok-bi">collect</span>(lines)))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">sample
+1</code></pre></div>
+<h3 id="read-chunks"><code>read_chunks</code></h3>
+<p>Read a file in blocks. The minimum block size is 1024 bytes.</p>
+<p>Signature <code>fn(path: text, chunk_bytes: int): stream&lt;text&gt; or IoError</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiByZWFkX2NodW5rcygpCi8vIGlucHV0OiBzYW1wbGUKbGV0IHBhcnRzID0gcmVhZF9jaHVua3MoImlucHV0LnR4dCIsIDEwMjQpIG9yIGV4aXQgInJlYWQgZmFpbGVkIgpmb3IgcGFydCBpbiBwYXJ0cyB7CiAgICBwcmludChwYXJ0KQp9CmxldCBzaW5nbGUgPSByZWFkX2NodW5rcygiaW5wdXQudHh0IiwgMSkgb3IgZXhpdCAicmVhZCBmYWlsZWQiCnByaW50KGxlbihjb2xsZWN0KHNpbmdsZSkpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: read_chunks()</span>
+<span class="tok-com">// input: sample</span>
+<span class="tok-kw">let</span> parts <span class="tok-op">=</span> read_chunks(<span class="tok-str">&quot;input.txt&quot;</span>, <span class="tok-num">1024</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;read failed&quot;</span>
+<span class="tok-kw">for</span> part <span class="tok-kw">in</span> parts {
+    <span class="tok-bi">print</span>(part)
+}
+<span class="tok-kw">let</span> single <span class="tok-op">=</span> read_chunks(<span class="tok-str">&quot;input.txt&quot;</span>, <span class="tok-num">1</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;read failed&quot;</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(<span class="tok-bi">collect</span>(single)))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">sample
+1</code></pre></div>
+<h3 id="write"><code>write</code></h3>
+<p>Save text. On Unix, atomic mode replaces the file and syncs its directory before returning. Use empty text and remove to delete a file. Use atomic_lines to copy files with one added newline each.</p>
+<p>Signature <code>fn(path: text, content: text | text[], mode?: text): void or IoError</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiB3cml0ZSgpCi8vIG91dHB1dC1maWxlOiBvdXRwdXQudHh0Ci8vIGNvbnRlbnRzOiAic2FtcGxlIgp3cml0ZSgib3V0cHV0LnR4dCIsICIiKSBvciBleGl0ICJ3cml0ZSBmYWlsZWQiCndyaXRlKCJvdXRwdXQudHh0IiwgIiIsICJyZW1vdmUiKSBvciBleGl0ICJyZW1vdmUgZmFpbGVkIgp3cml0ZSgib3V0cHV0LnR4dCIsICJzYW1wbGUiLCAiYXRvbWljIikgb3IgZXhpdCAid3JpdGUgZmFpbGVkIgp3cml0ZSgib3V0cHV0LnR4dCIsIFsib3V0cHV0LnR4dCJdLCAiYXRvbWljX2xpbmVzIikgb3IgZXhpdCAiY29weSBmYWlsZWQiCmFzc2VydCh0ZXh0KHJlYWQoIm91dHB1dC50eHQiKSBvciBleGl0ICJyZWFkIGZhaWxlZCIpID09ICJzYW1wbGVcbiIpCndyaXRlKCJvdXRwdXQudHh0IiwgInNhbXBsZSIsICJhdG9taWMiKSBvciBleGl0ICJ3cml0ZSBmYWlsZWQiCnByaW50KCJzYXZlZCIp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: write()</span>
+<span class="tok-com">// output-file: output.txt</span>
+<span class="tok-com">// contents: &quot;sample&quot;</span>
+<span class="tok-bi">write</span>(<span class="tok-str">&quot;output.txt&quot;</span>, <span class="tok-str">&quot;&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;write failed&quot;</span>
+<span class="tok-bi">write</span>(<span class="tok-str">&quot;output.txt&quot;</span>, <span class="tok-str">&quot;&quot;</span>, <span class="tok-str">&quot;remove&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;remove failed&quot;</span>
+<span class="tok-bi">write</span>(<span class="tok-str">&quot;output.txt&quot;</span>, <span class="tok-str">&quot;sample&quot;</span>, <span class="tok-str">&quot;atomic&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;write failed&quot;</span>
+<span class="tok-bi">write</span>(<span class="tok-str">&quot;output.txt&quot;</span>, [<span class="tok-str">&quot;output.txt&quot;</span>], <span class="tok-str">&quot;atomic_lines&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;copy failed&quot;</span>
+<span class="tok-bi">assert</span>(<span class="tok-ty">text</span>(<span class="tok-bi">read</span>(<span class="tok-str">&quot;output.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;read failed&quot;</span>) <span class="tok-op">==</span> <span class="tok-str">&quot;sample<span class="tok-esc">\n</span>&quot;</span>)
+<span class="tok-bi">write</span>(<span class="tok-str">&quot;output.txt&quot;</span>, <span class="tok-str">&quot;sample&quot;</span>, <span class="tok-str">&quot;atomic&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;write failed&quot;</span>
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;saved&quot;</span>)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">saved</code></pre></div>
+<h3 id="write-csv"><code>write_csv</code></h3>
+<p>Use record fields as column names. Each record becomes one row.</p>
+<p>Signature <code>fn(rows: T[], path: text): void or IoError</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiB3cml0ZV9jc3YoKQovLyBvdXRwdXQtZmlsZTogb3V0cHV0LmNzdgovLyBjb250ZW50czogImxhYmVsLGlkXG5cInJlZCxibHVlXCIsN1xuIgp3cml0ZV9jc3YoW3sgbGFiZWw6ICIiLCBpZDogMCB9XSwgIm91dHB1dC5jc3YiKSBvciBleGl0ICJ3cml0ZSBmYWlsZWQiCndyaXRlX2NzdihbeyBsYWJlbDogInJlZCxibHVlIiwgaWQ6IDcgfV0sICJvdXRwdXQuY3N2Iikgb3IgZXhpdCAid3JpdGUgZmFpbGVkIgpwcmludCgic2F2ZWQiKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: write_csv()</span>
+<span class="tok-com">// output-file: output.csv</span>
+<span class="tok-com">// contents: &quot;label,id\n\&quot;red,blue\&quot;,7\n&quot;</span>
+<span class="tok-bi">write_csv</span>([{ label: <span class="tok-str">&quot;&quot;</span>, id: <span class="tok-num">0</span> }], <span class="tok-str">&quot;output.csv&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;write failed&quot;</span>
+<span class="tok-bi">write_csv</span>([{ label: <span class="tok-str">&quot;red,blue&quot;</span>, id: <span class="tok-num">7</span> }], <span class="tok-str">&quot;output.csv&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;write failed&quot;</span>
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;saved&quot;</span>)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">saved</code></pre></div>
+<h3 id="open"><code>open</code></h3>
+<p>Open an existing file for reading. Close the handle when you finish.</p>
+<p>Signature <code>fn(path: text): File or IoError</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBvcGVuKCkKLy8gaW5wdXQ6IHNhbXBsZQpsZXQgaGFuZGxlID0gb3BlbigiaW5wdXQudHh0Iikgb3IgZXhpdCAiY2Fubm90IGFjY2VzcyBmaWxlIgpjbG9zZShoYW5kbGUpCnByaW50KCJjbG9zZWQiKQpsZXQgb3RoZXIgPSBvcGVuKCJpbnB1dC50eHQiKSBvciBleGl0ICJvcGVuIGZhaWxlZCIKY2xvc2Uob3RoZXIp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: open()</span>
+<span class="tok-com">// input: sample</span>
+<span class="tok-kw">let</span> handle <span class="tok-op">=</span> <span class="tok-bi">open</span>(<span class="tok-str">&quot;input.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;cannot access file&quot;</span>
+<span class="tok-bi">close</span>(handle)
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;closed&quot;</span>)
+<span class="tok-kw">let</span> other <span class="tok-op">=</span> <span class="tok-bi">open</span>(<span class="tok-str">&quot;input.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;open failed&quot;</span>
+<span class="tok-bi">close</span>(other)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">closed</code></pre></div>
+<h3 id="create"><code>create</code></h3>
+<p>Create an empty file. This operation replaces the contents of an existing file.</p>
+<p>Signature <code>fn(path: text): File or IoError</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBjcmVhdGUoKQovLyBvdXRwdXQtZmlsZTogb3V0cHV0LnR4dAovLyBjb250ZW50czogIiIKbGV0IGhhbmRsZSA9IGNyZWF0ZSgib3V0cHV0LnR4dCIpIG9yIGV4aXQgImNhbm5vdCBhY2Nlc3MgZmlsZSIKY2xvc2UoaGFuZGxlKQpwcmludCgiY2xvc2VkIikKbGV0IG90aGVyID0gY3JlYXRlKCJvdXRwdXQudHh0Iikgb3IgZXhpdCAiY3JlYXRlIGZhaWxlZCIKY2xvc2Uob3RoZXIp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: create()</span>
+<span class="tok-com">// output-file: output.txt</span>
+<span class="tok-com">// contents: &quot;&quot;</span>
+<span class="tok-kw">let</span> handle <span class="tok-op">=</span> <span class="tok-bi">create</span>(<span class="tok-str">&quot;output.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;cannot access file&quot;</span>
+<span class="tok-bi">close</span>(handle)
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;closed&quot;</span>)
+<span class="tok-kw">let</span> other <span class="tok-op">=</span> <span class="tok-bi">create</span>(<span class="tok-str">&quot;output.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;create failed&quot;</span>
+<span class="tok-bi">close</span>(other)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">closed</code></pre></div>
+<h3 id="close"><code>close</code></h3>
+<p>Release an open file handle.</p>
+<p>Signature <code>fn(file: File): void</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBjbG9zZSgpCi8vIGlucHV0OiBzYW1wbGUKbGV0IGhhbmRsZSA9IG9wZW4oImlucHV0LnR4dCIpIG9yIGV4aXQgImNhbm5vdCBhY2Nlc3MgZmlsZSIKY2xvc2UoaGFuZGxlKQpwcmludCgiY2xvc2VkIikKbGV0IG90aGVyID0gb3BlbigiaW5wdXQudHh0Iikgb3IgZXhpdCAib3BlbiBmYWlsZWQiCmNsb3NlKG90aGVyKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: close()</span>
+<span class="tok-com">// input: sample</span>
+<span class="tok-kw">let</span> handle <span class="tok-op">=</span> <span class="tok-bi">open</span>(<span class="tok-str">&quot;input.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;cannot access file&quot;</span>
+<span class="tok-bi">close</span>(handle)
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;closed&quot;</span>)
+<span class="tok-kw">let</span> other <span class="tok-op">=</span> <span class="tok-bi">open</span>(<span class="tok-str">&quot;input.txt&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;open failed&quot;</span>
+<span class="tok-bi">close</span>(other)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">closed</code></pre></div>
+<h3 id="abs"><code>abs</code></h3>
+<p>Find the distance from zero.</p>
+<p>Signature <code>fn(x: int | float): int | float</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBhYnMoKQpwcmludChhYnMoLTIpKQpwcmludChhYnMoMCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: abs()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">abs</span>(<span class="tok-op">-</span><span class="tok-num">2</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">abs</span>(<span class="tok-num">0</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">2
+0</code></pre></div>
+<h3 id="dot-i8"><code>dot_i8</code></h3>
+<p>Multiply matching signed bytes and add their products. Both lists need the same length.</p>
+<p>Signature <code>fn(a: int[], b: int[]): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBkb3RfaTgoW3RydWVdLCBbMV0pCnByaW50KGRvdF9pOChbLTEyOCwgMTI3LCAyXSwgWzEsIC0xLCAzXSkpCnByaW50KGRvdF9pOChbXSwgW10pKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: dot_i8([true], [1])</span>
+<span class="tok-bi">print</span>(dot_i8([<span class="tok-op">-</span><span class="tok-num">128</span>, <span class="tok-num">127</span>, <span class="tok-num">2</span>], [<span class="tok-num">1</span>, <span class="tok-op">-</span><span class="tok-num">1</span>, <span class="tok-num">3</span>]))
+<span class="tok-bi">print</span>(dot_i8([], []))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">-249
+0</code></pre></div>
+<h3 id="norm2-i8"><code>norm2_i8</code></h3>
+<p>Add the squares of signed bytes. Each value must be between -128 and 127.</p>
+<p>Signature <code>fn(a: int[]): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBub3JtMl9pOChbdHJ1ZV0pCnByaW50KG5vcm0yX2k4KFstMTI4LCAxMjddKSkKcHJpbnQobm9ybTJfaTgoW10pKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: norm2_i8([true])</span>
+<span class="tok-bi">print</span>(norm2_i8([<span class="tok-op">-</span><span class="tok-num">128</span>, <span class="tok-num">127</span>]))
+<span class="tok-bi">print</span>(norm2_i8([]))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">32513
+0</code></pre></div>
+<h3 id="sqrt"><code>sqrt</code></h3>
+<p>Find the positive square root of nine.</p>
+<p>Signature <code>fn(x: float): float</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBzcXJ0KCkKcHJpbnQoc3FydCg5LjApKQpwcmludChzcXJ0KDAuMCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: sqrt()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">sqrt</span>(<span class="tok-num">9.0</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">sqrt</span>(<span class="tok-num">0.0</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">3.0
+0.0</code></pre></div>
+<h3 id="round"><code>round</code></h3>
+<p>Round to the nearest integer. A tie goes toward positive infinity.</p>
+<p>Signature <code>fn(x: float): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiByb3VuZCgpCnByaW50KHJvdW5kKC0yLjUpKQpwcmludChyb3VuZCgwLjUpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: round()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">round</span>(<span class="tok-op">-</span><span class="tok-num">2.5</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">round</span>(<span class="tok-num">0.5</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">-2
+1</code></pre></div>
+<h3 id="floor"><code>floor</code></h3>
+<p>Find the largest integer no greater than the input.</p>
+<p>Signature <code>fn(x: float): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBmbG9vcigpCnByaW50KGZsb29yKC0yLjEpKQpwcmludChmbG9vcigwLjApKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: floor()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">floor</span>(<span class="tok-op">-</span><span class="tok-num">2.1</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">floor</span>(<span class="tok-num">0.0</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">-3
+0</code></pre></div>
+<h3 id="min"><code>min</code></h3>
+<p>Pass one list to find its smallest item. An empty list returns null.</p>
+<p>Signature <code>fn(xs: T[]): T?</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBtaW4oKQpwcmludChtaW4oWzcsIC0yLCA0XSkpCnByaW50KG1pbihbMF0pKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: min()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">min</span>([<span class="tok-num">7</span>, <span class="tok-op">-</span><span class="tok-num">2</span>, <span class="tok-num">4</span>]))
+<span class="tok-bi">print</span>(<span class="tok-bi">min</span>([<span class="tok-num">0</span>]))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">-2
+0</code></pre></div>
+<h3 id="max"><code>max</code></h3>
+<p>Pass one list to find its largest item. An empty list returns null.</p>
+<p>Signature <code>fn(xs: T[]): T?</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBtYXgoKQpwcmludChtYXgoWzcsIC0yLCA0XSkpCnByaW50KG1heChbMF0pKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: max()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">max</span>([<span class="tok-num">7</span>, <span class="tok-op">-</span><span class="tok-num">2</span>, <span class="tok-num">4</span>]))
+<span class="tok-bi">print</span>(<span class="tok-bi">max</span>([<span class="tok-num">0</span>]))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">7
+0</code></pre></div>
+<h3 id="div"><code>div</code></h3>
+<p>Divide integers and discard the fractional part.</p>
+<p>Signature <code>fn(a: int, b: int): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBkaXYoKQpwcmludChkaXYoNywgMikpCnByaW50KGRpdigwLCAxKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: div()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">div</span>(<span class="tok-num">7</span>, <span class="tok-num">2</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">div</span>(<span class="tok-num">0</span>, <span class="tok-num">1</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">3
+0</code></pre></div>
+<h3 id="float"><code>float</code></h3>
+<p>Convert an integer to a floating-point value.</p>
+<p>Signature <code>fn(x: int | float): float</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBmbG9hdCgpCnByaW50KGZsb2F0KDMpKQpwcmludChmbG9hdCgwKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: float()</span>
+<span class="tok-bi">print</span>(<span class="tok-ty">float</span>(<span class="tok-num">3</span>))
+<span class="tok-bi">print</span>(<span class="tok-ty">float</span>(<span class="tok-num">0</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">3.0
+0.0</code></pre></div>
+<h3 id="int"><code>int</code></h3>
+<p>Convert a floating-point value to an integer by discarding the fractional part.</p>
+<p>Signature <code>fn(x: float | text | bool): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBpbnQoKQpwcmludChpbnQoMy4yKSkKcHJpbnQoaW50KDAuMCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: int()</span>
+<span class="tok-bi">print</span>(<span class="tok-ty">int</span>(<span class="tok-num">3.2</span>))
+<span class="tok-bi">print</span>(<span class="tok-ty">int</span>(<span class="tok-num">0.0</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">3
+0</code></pre></div>
+<h3 id="len"><code>len</code></h3>
+<p>Count Unicode scalar values in text or items in a list.</p>
+<p>Signature <code>fn(x: text | T[]): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBsZW4oKQpwcmludChsZW4oIsOpIikpCnByaW50KGxlbigiIikp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: len()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(<span class="tok-str">&quot;é&quot;</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(<span class="tok-str">&quot;&quot;</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">1
+0</code></pre></div>
+<h3 id="byte-len"><code>byte_len</code></h3>
+<p>Count bytes in UTF-8 text. Compare this example with len.</p>
+<p>Signature <code>fn(s: text): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBieXRlX2xlbigpCnByaW50KGJ5dGVfbGVuKCLDqSIpKQpwcmludChieXRlX2xlbigiIikp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: byte_len()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">byte_len</span>(<span class="tok-str">&quot;é&quot;</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">byte_len</span>(<span class="tok-str">&quot;&quot;</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">2
+0</code></pre></div>
+<h3 id="sum"><code>sum</code></h3>
+<p>Add all the numbers in a list.</p>
+<p>Signature <code>fn(xs: int[] | float[]): int | float</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBzdW0oKQpwcmludChzdW0oWzEsIDJdKSkKcHJpbnQoc3VtKFtdKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: sum()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">sum</span>([<span class="tok-num">1</span>, <span class="tok-num">2</span>]))
+<span class="tok-bi">print</span>(<span class="tok-bi">sum</span>([]))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">3
+0</code></pre></div>
+<h3 id="mean"><code>mean</code></h3>
+<p>Find the arithmetic mean of a nonempty list.</p>
+<p>Signature <code>fn(xs: float[]): float</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBtZWFuKCkKcHJpbnQobWVhbihbMS4wLCAyLjBdKSkKcHJpbnQobWVhbihbMC4wXSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: mean()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">mean</span>([<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>]))
+<span class="tok-bi">print</span>(<span class="tok-bi">mean</span>([<span class="tok-num">0.0</span>]))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">1.5
+0.0</code></pre></div>
+<h3 id="map"><code>map</code></h3>
+<p>Add one to each item and return the new list.</p>
+<p>Signature <code>fn(xs: T[], f: fn(T): U): U[]</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBtYXAoKQpwcmludChtYXAoWzEsIDJdLCB4ID0-IHggKyAxKSkKcHJpbnQobWFwKFswXSwgeCA9PiB4ICsgMSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: map()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">map</span>([<span class="tok-num">1</span>, <span class="tok-num">2</span>], x <span class="tok-op">=&gt;</span> x <span class="tok-op">+</span> <span class="tok-num">1</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">map</span>([<span class="tok-num">0</span>], x <span class="tok-op">=&gt;</span> x <span class="tok-op">+</span> <span class="tok-num">1</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[2, 3]
+[1]</code></pre></div>
+<h3 id="filter"><code>filter</code></h3>
+<p>Keep only items that satisfy the condition.</p>
+<p>Signature <code>fn(xs: T[], f: fn(T): bool): T[]</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBmaWx0ZXIoKQpwcmludChmaWx0ZXIoWzEsIDJdLCB4ID0-IHggPiAxKSkKcHJpbnQoZmlsdGVyKFswXSwgeCA9PiB4ID4gMCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: filter()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">filter</span>([<span class="tok-num">1</span>, <span class="tok-num">2</span>], x <span class="tok-op">=&gt;</span> x <span class="tok-op">&gt;</span> <span class="tok-num">1</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">filter</span>([<span class="tok-num">0</span>], x <span class="tok-op">=&gt;</span> x <span class="tok-op">&gt;</span> <span class="tok-num">0</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[2]
+[]</code></pre></div>
+<h3 id="take"><code>take</code></h3>
+<p>Keep up to the requested number of items from the start.</p>
+<p>Signature <code>fn(xs: T[], n: int): T[]</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiB0YWtlKCkKcHJpbnQodGFrZShbMSwgMl0sIDEpKQpwcmludCh0YWtlKFsxXSwgMCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: take()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">take</span>([<span class="tok-num">1</span>, <span class="tok-num">2</span>], <span class="tok-num">1</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">take</span>([<span class="tok-num">1</span>], <span class="tok-num">0</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[1]
+[]</code></pre></div>
+<h3 id="collect"><code>collect</code></h3>
+<p>Turn the values from a generator into a list.</p>
+<p>Signature <code>fn(xs: yield T): T[]</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBjb2xsZWN0KCkKZm4gbnVtYmVycygpOiB5aWVsZCBpbnQgewogICAgeWllbGQgMQogICAgeWllbGQgMgp9CnByaW50KGNvbGxlY3QobnVtYmVycygpKSkKcHJpbnQoY29sbGVjdChbMV0pKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: collect()</span>
+<span class="tok-kw">fn</span> numbers(): <span class="tok-kw">yield</span> <span class="tok-ty">int</span> {
+    <span class="tok-kw">yield</span> <span class="tok-num">1</span>
+    <span class="tok-kw">yield</span> <span class="tok-num">2</span>
+}
+<span class="tok-bi">print</span>(<span class="tok-bi">collect</span>(numbers()))
+<span class="tok-bi">print</span>(<span class="tok-bi">collect</span>([<span class="tok-num">1</span>]))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[1, 2]
+[1]</code></pre></div>
+<h3 id="first"><code>first</code></h3>
+<p>Read the first item. An empty list returns null.</p>
+<p>Signature <code>fn(xs: T[]): T?</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBmaXJzdCgpCnByaW50KGZpcnN0KFszLCA1XSkpCnByaW50KGZpcnN0KFswXSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: first()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">first</span>([<span class="tok-num">3</span>, <span class="tok-num">5</span>]))
+<span class="tok-bi">print</span>(<span class="tok-bi">first</span>([<span class="tok-num">0</span>]))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">3
+0</code></pre></div>
+<h3 id="sort"><code>sort</code></h3>
+<p>Put the numbers in ascending order.</p>
+<p>Signature <code>fn(xs: T[]): T[]</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBzb3J0KCkKcHJpbnQoc29ydChbMTAsIDIsIC0xXSkpCnByaW50KHNvcnQoWzBdKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: sort()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">sort</span>([<span class="tok-num">10</span>, <span class="tok-num">2</span>, <span class="tok-op">-</span><span class="tok-num">1</span>]))
+<span class="tok-bi">print</span>(<span class="tok-bi">sort</span>([<span class="tok-num">0</span>]))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[-1, 2, 10]
+[0]</code></pre></div>
+<h3 id="upper"><code>upper</code></h3>
+<p>Convert letters to uppercase. A letter can expand into two letters.</p>
+<p>Signature <code>fn(s: text): text</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiB1cHBlcigpCnByaW50KHVwcGVyKCJTdHJhw59lIEFiw6kgzrHRjyIpKQpwcmludChsZW4odXBwZXIoIiIpKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: upper()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">upper</span>(<span class="tok-str">&quot;Straße Abé αя&quot;</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(<span class="tok-bi">upper</span>(<span class="tok-str">&quot;&quot;</span>)))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">STRASSE ABÉ ΑЯ
+0</code></pre></div>
+<h3 id="lower"><code>lower</code></h3>
+<p>Convert letters to lowercase. Greek sigma changes at the end of a word.</p>
+<p>Signature <code>fn(s: text): text</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBsb3dlcigpCnByaW50KGxvd2VyKCLEsCDOn86jIM6fzqPOkSDQkSIpKQpwcmludChsZW4obG93ZXIoIiIpKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: lower()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">lower</span>(<span class="tok-str">&quot;İ ΟΣ ΟΣΑ Б&quot;</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(<span class="tok-bi">lower</span>(<span class="tok-str">&quot;&quot;</span>)))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">i̇ ος οσα б
+0</code></pre></div>
+<h3 id="range"><code>range</code></h3>
+<p>Include the start and exclude the end.</p>
+<p>Signature <code>fn(start: int, end: int): int[]</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiByYW5nZSgpCnByaW50KHJhbmdlKDEsIDMpKQpwcmludChyYW5nZSgyLCAyKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: range()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">range</span>(<span class="tok-num">1</span>, <span class="tok-num">3</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">range</span>(<span class="tok-num">2</span>, <span class="tok-num">2</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[1, 2]
+[]</code></pre></div>
+<h3 id="is-ok"><code>is_ok</code></h3>
+<p>Check whether a value passes validation.</p>
+<p>Signature <code>fn(r: T or E): bool</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBpc19vaygpCnByaW50KGlzX29rKDQyIGFzIGludCkpCnByaW50KGlzX29rKCJiYWQiIGFzIGludCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: is_ok()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">is_ok</span>(<span class="tok-num">42</span> <span class="tok-kw">as</span> <span class="tok-ty">int</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">is_ok</span>(<span class="tok-str">&quot;bad&quot;</span> <span class="tok-kw">as</span> <span class="tok-ty">int</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">true
+false</code></pre></div>
+<h3 id="is-err"><code>is_err</code></h3>
+<p>Check whether a value fails validation.</p>
+<p>Signature <code>fn(r: T or E): bool</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBpc19lcnIoKQpwcmludChpc19lcnIoImJhZCIgYXMgaW50KSkKcHJpbnQoaXNfZXJyKDAgYXMgaW50KSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: is_err()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">is_err</span>(<span class="tok-str">&quot;bad&quot;</span> <span class="tok-kw">as</span> <span class="tok-ty">int</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">is_err</span>(<span class="tok-num">0</span> <span class="tok-kw">as</span> <span class="tok-ty">int</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">true
+false</code></pre></div>
+<h3 id="text"><code>text</code></h3>
+<p>Convert a value to text.</p>
+<p>Signature <code>fn(v: T): text</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiB0ZXh0KCkKcHJpbnQodGV4dCgxMikpCnByaW50KHRleHQoMCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: text()</span>
+<span class="tok-bi">print</span>(<span class="tok-ty">text</span>(<span class="tok-num">12</span>))
+<span class="tok-bi">print</span>(<span class="tok-ty">text</span>(<span class="tok-num">0</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">12
+0</code></pre></div>
+<h3 id="assert"><code>assert</code></h3>
+<p>Stop if the condition is false. This example continues because the sum is correct.</p>
+<p>Signature <code>fn(cond: bool, msg?: text): void</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBhc3NlcnQoKQphc3NlcnQoMiArIDIgPT0gNCwgIndyb25nIHN1bSIpCnByaW50KCJwYXNzZWQiKQphc3NlcnQodHJ1ZSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: assert()</span>
+<span class="tok-bi">assert</span>(<span class="tok-num">2</span> <span class="tok-op">+</span> <span class="tok-num">2</span> <span class="tok-op">==</span> <span class="tok-num">4</span>, <span class="tok-str">&quot;wrong sum&quot;</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;passed&quot;</span>)
+<span class="tok-bi">assert</span>(<span class="tok-kw">true</span>)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">passed</code></pre></div>
+<h3 id="any"><code>any</code></h3>
+<p>Let the solver choose an arbitrary integer for the proof.</p>
+<p>Signature <code>fn(): T</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBwcm92ZSAiaW52YWxpZCIgeyBhbnkoMSkgfQovLyBjb21tYW5kOiBwcm92ZQpwcm92ZSAiaWRlbnRpdHkiIHsKICAgIGxldCB4OiBpbnQgPSBhbnkoKQogICAgYXNzZXJ0KHggPT0geCkKICAgIGxldCB5OiBib29sID0gYW55KCkKICAgIGFzc2VydCh5ID09IHkpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: prove &quot;invalid&quot; { any(1) }</span>
+<span class="tok-com">// command: prove</span>
+<span class="tok-kw">prove</span> <span class="tok-str">&quot;identity&quot;</span> {
+    <span class="tok-kw">let</span> x: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-bi">assert</span>(x <span class="tok-op">==</span> x)
+    <span class="tok-kw">let</span> y: <span class="tok-ty">bool</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-bi">assert</span>(y <span class="tok-op">==</span> y)
+}</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">PROVED identity: 2 obligation(s)
+1 proved, 0 not proved</code></pre></div>
+<h3 id="assume"><code>assume</code></h3>
+<p>Restrict the values the solver considers before checking the assertion.</p>
+<p>Signature <code>fn(cond: bool): void</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBwcm92ZSAiaW52YWxpZCIgeyBhc3N1bWUoMSkgfQovLyBjb21tYW5kOiBwcm92ZQpwcm92ZSAicG9zaXRpdmUiIHsKICAgIGxldCB4OiBpbnQgPSBhbnkoKQogICAgYXNzdW1lKHggPiAwKQogICAgYXNzZXJ0KHggPj0gMSkKICAgIGFzc3VtZSh4ID49IDEpCiAgICBhc3NlcnQoeCAhPSAwKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: prove &quot;invalid&quot; { assume(1) }</span>
+<span class="tok-com">// command: prove</span>
+<span class="tok-kw">prove</span> <span class="tok-str">&quot;positive&quot;</span> {
+    <span class="tok-kw">let</span> x: <span class="tok-ty">int</span> <span class="tok-op">=</span> <span class="tok-bi">any</span>()
+    <span class="tok-bi">assume</span>(x <span class="tok-op">&gt;</span> <span class="tok-num">0</span>)
+    <span class="tok-bi">assert</span>(x <span class="tok-op">&gt;=</span> <span class="tok-num">1</span>)
+    <span class="tok-bi">assume</span>(x <span class="tok-op">&gt;=</span> <span class="tok-num">1</span>)
+    <span class="tok-bi">assert</span>(x <span class="tok-op">!=</span> <span class="tok-num">0</span>)
+}</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">PROVED positive: 2 obligation(s)
+1 proved, 0 not proved</code></pre></div>
+<h3 id="env"><code>env</code></h3>
+<p>Read a named environment variable. A missing variable returns null.</p>
+<p>Signature <code>fn(key: text): text?</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBlbnYoKQovLyBlbnZpcm9ubWVudDogUFJQTF9FWEFNUExFPXNhbXBsZQpwcmludChlbnYoIlBSUExfRVhBTVBMRSIpKQpwcmludChsZW4oZW52KCJQUlBMX0VYQU1QTEUiKSkgPiAwKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: env()</span>
+<span class="tok-com">// environment: PRPL_EXAMPLE=sample</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">env</span>(<span class="tok-str">&quot;PRPL_EXAMPLE&quot;</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(<span class="tok-bi">env</span>(<span class="tok-str">&quot;PRPL_EXAMPLE&quot;</span>)) <span class="tok-op">&gt;</span> <span class="tok-num">0</span>)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">sample
+true</code></pre></div>
+<h3 id="now"><code>now</code></h3>
+<p>Read the monotonic clock in whole seconds.</p>
+<p>Signature <code>fn(): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBub3coMSkKbGV0IHN0YXJ0ID0gbm93KCkKcHJpbnQoc3RhcnQgPj0gMCkKcHJpbnQobm93KCkgPj0gc3RhcnQp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: now(1)</span>
+<span class="tok-kw">let</span> start <span class="tok-op">=</span> <span class="tok-bi">now</span>()
+<span class="tok-bi">print</span>(start <span class="tok-op">&gt;=</span> <span class="tok-num">0</span>)
+<span class="tok-bi">print</span>(<span class="tok-bi">now</span>() <span class="tok-op">&gt;=</span> start)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">true
+true</code></pre></div>
+<h3 id="now-ms"><code>now_ms</code></h3>
+<p>Read the monotonic clock in milliseconds.</p>
+<p>Signature <code>fn(): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBub3dfbXMoMSkKbGV0IHN0YXJ0ID0gbm93X21zKCkKcHJpbnQoc3RhcnQgPj0gMCkKcHJpbnQobm93X21zKCkgPj0gc3RhcnQp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: now_ms(1)</span>
+<span class="tok-kw">let</span> start <span class="tok-op">=</span> <span class="tok-bi">now_ms</span>()
+<span class="tok-bi">print</span>(start <span class="tok-op">&gt;=</span> <span class="tok-num">0</span>)
+<span class="tok-bi">print</span>(<span class="tok-bi">now_ms</span>() <span class="tok-op">&gt;=</span> start)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">true
+true</code></pre></div>
+<h3 id="now-ns"><code>now_ns</code></h3>
+<p>Read the monotonic clock in nanoseconds.</p>
+<p>Signature <code>fn(): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBub3dfbnMoMSkKbGV0IHN0YXJ0ID0gbm93X25zKCkKcHJpbnQoc3RhcnQgPj0gMCkKcHJpbnQobm93X25zKCkgPj0gc3RhcnQp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: now_ns(1)</span>
+<span class="tok-kw">let</span> start <span class="tok-op">=</span> now_ns()
+<span class="tok-bi">print</span>(start <span class="tok-op">&gt;=</span> <span class="tok-num">0</span>)
+<span class="tok-bi">print</span>(now_ns() <span class="tok-op">&gt;=</span> start)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">true
+true</code></pre></div>
+<h3 id="sleep"><code>sleep</code></h3>
+<p>Request a delay in milliseconds. The VM simulates the delay.</p>
+<p>Signature <code>fn(ms: int): void</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBzbGVlcCgpCnNsZWVwKDEpCnByaW50KCJhd2FrZSIpCnNsZWVwKDAp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: sleep()</span>
+<span class="tok-bi">sleep</span>(<span class="tok-num">1</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;awake&quot;</span>)
+<span class="tok-bi">sleep</span>(<span class="tok-num">0</span>)</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">awake</code></pre></div>
+<h3 id="sizeof"><code>sizeof</code></h3>
+<p>Measure the storage size of a record in bytes.</p>
+<p>Signature <code>fn(T): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBzaXplb2YoKQp0eXBlIFBvaW50ID0geyB4OiB1MzIsIHk6IHUzMiB9CnByaW50KHNpemVvZihQb2ludCkpCnR5cGUgQnl0ZSA9IHsgdmFsdWU6IHU4IH0KcHJpbnQoc2l6ZW9mKEJ5dGUpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: sizeof()</span>
+<span class="tok-kw">type</span> <span class="tok-tyid">Point</span> <span class="tok-op">=</span> { x: <span class="tok-ty">u32</span>, y: <span class="tok-ty">u32</span> }
+<span class="tok-bi">print</span>(<span class="tok-bi">sizeof</span>(<span class="tok-tyid">Point</span>))
+<span class="tok-kw">type</span> <span class="tok-tyid">Byte</span> <span class="tok-op">=</span> { value: <span class="tok-ty">u8</span> }
+<span class="tok-bi">print</span>(<span class="tok-bi">sizeof</span>(<span class="tok-tyid">Byte</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">8
+1</code></pre></div>
+<h3 id="offsetof"><code>offsetof</code></h3>
+<p>Find the byte offset of a field within its record.</p>
+<p>Signature <code>fn(T, field): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBvZmZzZXRvZigpCnR5cGUgUG9pbnQgPSB7IHg6IHUzMiwgeTogdTMyIH0KcHJpbnQob2Zmc2V0b2YoUG9pbnQsICJ5IikpCnByaW50KG9mZnNldG9mKFBvaW50LCAieCIpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: offsetof()</span>
+<span class="tok-kw">type</span> <span class="tok-tyid">Point</span> <span class="tok-op">=</span> { x: <span class="tok-ty">u32</span>, y: <span class="tok-ty">u32</span> }
+<span class="tok-bi">print</span>(<span class="tok-bi">offsetof</span>(<span class="tok-tyid">Point</span>, <span class="tok-str">&quot;y&quot;</span>))
+<span class="tok-bi">print</span>(<span class="tok-bi">offsetof</span>(<span class="tok-tyid">Point</span>, <span class="tok-str">&quot;x&quot;</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">4
+0</code></pre></div>
+<h3 id="crc32"><code>crc32</code></h3>
+<p>Compute a CRC32 checksum over the first nine bytes.</p>
+<p>Signature <code>fn(seed: int, bytes: int[], size: int): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBjcmMzMigpCnByaW50KGNyYzMyKDAsIFs0OSwgNTAsIDUxLCA1MiwgNTMsIDU0LCA1NSwgNTYsIDU3XSwgOSkpCnByaW50KGNyYzMyKDAsIFtdLCAwKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: crc32()</span>
+<span class="tok-bi">print</span>(crc32(<span class="tok-num">0</span>, [<span class="tok-num">49</span>, <span class="tok-num">50</span>, <span class="tok-num">51</span>, <span class="tok-num">52</span>, <span class="tok-num">53</span>, <span class="tok-num">54</span>, <span class="tok-num">55</span>, <span class="tok-num">56</span>, <span class="tok-num">57</span>], <span class="tok-num">9</span>))
+<span class="tok-bi">print</span>(crc32(<span class="tok-num">0</span>, [], <span class="tok-num">0</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">3421780262
+0</code></pre></div>
+<h3 id="fill"><code>fill</code></h3>
+<p>Repeat a value to create a list with the requested length.</p>
+<p>Signature <code>fn(count: int, value: T): T[]</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBmaWxsKCkKcHJpbnQoZmlsbCgzLCA3KSkKcHJpbnQoZmlsbCgwLCA3KSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: fill()</span>
+<span class="tok-bi">print</span>(fill(<span class="tok-num">3</span>, <span class="tok-num">7</span>))
+<span class="tok-bi">print</span>(fill(<span class="tok-num">0</span>, <span class="tok-num">7</span>))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[7, 7, 7]
+[]</code></pre></div>
+<h3 id="alloc-bytes"><code>alloc_bytes</code></h3>
+<p>Inspect the runtime allocation counter in bytes.</p>
+<p>Signature <code>fn(): int</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBhbGxvY19ieXRlcygxKQpsZXQgYmVmb3JlID0gYWxsb2NfYnl0ZXMoKQpsZXQgaXRlbXMgPSByYW5nZSgxLCA0KQpwcmludChhbGxvY19ieXRlcygpID4gYmVmb3JlKQpwcmludChsZW4oaXRlbXMpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: alloc_bytes(1)</span>
+<span class="tok-kw">let</span> before <span class="tok-op">=</span> <span class="tok-bi">alloc_bytes</span>()
+<span class="tok-kw">let</span> items <span class="tok-op">=</span> <span class="tok-bi">range</span>(<span class="tok-num">1</span>, <span class="tok-num">4</span>)
+<span class="tok-bi">print</span>(<span class="tok-bi">alloc_bytes</span>() <span class="tok-op">&gt;</span> before)
+<span class="tok-bi">print</span>(<span class="tok-bi">len</span>(items))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">true
+3</code></pre></div>
+<h3 id="matmul"><code>matmul</code></h3>
+<p>Multiply a row by a column to get a one-cell matrix.</p>
+<p>Signature <code>fn(a: float[M, K], b: float[K, N]): float[M, N]</code></p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gcmVqZWN0OiBtYXRtdWwoKQpwcmludChtYXRtdWwoW1sxLjAsIDIuMF1dLCBbWzMuMF0sIFs0LjBdXSkpCnByaW50KG1hdG11bChbWzAuMF1dLCBbWzEuMF1dKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// reject: matmul()</span>
+<span class="tok-bi">print</span>(<span class="tok-bi">matmul</span>([[<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>]], [[<span class="tok-num">3.0</span>], [<span class="tok-num">4.0</span>]]))
+<span class="tok-bi">print</span>(<span class="tok-bi">matmul</span>([[<span class="tok-num">0.0</span>]], [[<span class="tok-num">1.0</span>]]))</code></pre></div>
+<p>The command prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">[[11.0]]
+[[0.0]]</code></pre></div>
+<h2 id="properties-and-methods">Properties and methods</h2>
+<p>Use a dot after a value to access a property or call a method.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Type</th><th>Properties</th><th>Methods</th></tr></thead><tbody><tr><td><code>text</code></td><td><code>len</code>, <code>byte_len</code>, <code>is_empty</code></td><td><code>chars</code>, <code>lines</code>, <code>chunks</code>, <code>upper</code>, <code>lower</code>, <code>trim</code>, <code>split</code>, <code>replace</code>, <code>contains</code>, <code>starts_with</code></td></tr><tr><td><code>text</code></td><td></td><td><code>ends_with</code>, <code>slice</code>, <code>repeat</code>, <code>reverse</code></td></tr><tr><td><code>list</code></td><td><code>len</code>, <code>is_empty</code>, <code>first</code>, <code>last</code></td><td><code>get</code>, <code>slice</code>, <code>map</code>, <code>filter</code>, <code>reduce</code>, <code>find</code>, <code>some</code>, <code>every</code>, <code>contains</code>, <code>index_of</code></td></tr><tr><td><code>list</code></td><td></td><td><code>take</code>, <code>drop</code>, <code>chunk</code>, <code>reverse</code>, <code>sort</code>, <code>unique</code>, <code>flatten</code>, <code>push</code>, <code>concat</code>, <code>join</code></td></tr><tr><td><code>list</code></td><td></td><td><code>sum</code>, <code>min</code>, <code>max</code>, <code>enumerate</code>, <code>zip</code></td></tr><tr><td><code>int</code></td><td><code>abs</code>, <code>is_even</code>, <code>is_odd</code>, <code>sign</code></td><td><code>min</code>, <code>max</code>, <code>clamp</code>, <code>to_float</code>, <code>to_text</code></td></tr><tr><td><code>float</code></td><td><code>abs</code>, <code>floor</code>, <code>ceil</code>, <code>round</code>, <code>is_finite</code>, <code>is_nan</code></td><td><code>sqrt</code>, <code>clamp</code>, <code>to_int</code>, <code>to_text</code></td></tr><tr><td><code>bool</code></td><td></td><td><code>to_int</code>, <code>to_text</code></td></tr><tr><td><code>record</code></td><td><code>keys</code>, <code>values</code>, <code>len</code></td><td><code>entries</code>, <code>has</code>, <code>get</code>, <code>merge</code></td></tr></tbody></table></div>
+<h2 id="standard-modules">Standard modules</h2>
+<p>Use <code>use &quot;std/text&quot;</code> to import the text module.</p>
+<p>This table lists registered names. The executable examples above cover built-in functions.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Module</th><th>Capability</th><th>Registered members</th></tr></thead><tbody><tr><td><code>std/bits</code></td><td>None</td><td><code>and</code>, <code>or</code>, <code>xor</code>, <code>not</code>, <code>shl</code>, <code>shr</code>, <code>rotl</code>, <code>rotr</code>, <code>popcount</code>, <code>clz</code>, <code>ctz</code>, <code>add_carry</code>, <code>sub_borrow</code>, <code>wrap_add</code>, <code>wrap_sub</code>, <code>wrap_mul</code></td></tr><tr><td><code>std/text</code></td><td>None</td><td><code>upper</code>, <code>lower</code>, <code>trim</code>, <code>split</code>, <code>byte_at</code>, <code>sha256</code>, <code>byte_len</code>, <code>replace</code>, <code>contains</code>, <code>starts_with</code>, <code>ends_with</code>, <code>slice</code>, <code>join</code></td></tr><tr><td><code>std/map</code></td><td>None</td><td></td></tr><tr><td><code>std/set</code></td><td>None</td><td></td></tr><tr><td><code>std/buf</code></td><td>None</td><td></td></tr><tr><td><code>std/csv</code></td><td>None</td><td><code>parse</code>, <code>write</code></td></tr><tr><td><code>std/data</code></td><td>None</td><td><code>parse</code>, <code>format</code></td></tr><tr><td><code>std/json</code></td><td>None</td><td><code>parse</code>, <code>decode</code>, <code>format</code></td></tr><tr><td><code>std/stats</code></td><td>None</td><td><code>mean</code>, <code>median</code>, <code>variance</code>, <code>stddev</code></td></tr><tr><td><code>std/html</code></td><td>None</td><td><code>escape</code></td></tr><tr><td><code>std/queue</code></td><td>None</td><td><code>ring</code>, <code>push</code>, <code>pop</code>, <code>items</code>, <code>len</code>, <code>Ring</code></td></tr><tr><td><code>std/meta</code></td><td>None</td><td><code>version</code>, <code>author</code>, <code>about</code>, <code>license</code>, <code>git_rev</code>, <code>lock_sha256</code></td></tr><tr><td><code>std/once</code></td><td>None</td><td></td></tr><tr><td><code>std/regex</code></td><td>fs:read</td><td><code>is_match</code>, <code>is_match_i</code>, <code>find_all</code>, <code>search_file</code>, <code>search_files</code></td></tr><tr><td><code>std/http</code></td><td>net</td><td><code>Router</code>, <code>route</code>, <code>app</code>, <code>json</code>, <code>text</code>, <code>sse</code>, <code>stream</code>, <code>params</code>, <code>with_params</code>, <code>get</code>, <code>post</code>, <code>put</code>, <code>delete</code>, <code>request</code>, <code>serve</code>, <code>serve_tls</code>, <code>serve_fixed</code>, <code>HttpError</code>, <code>Response</code></td></tr><tr><td><code>std/db</code></td><td>fs:write</td><td><code>query</code>, <code>query_with</code>, <code>exec</code>, <code>DbError</code></td></tr><tr><td><code>std/fs</code></td><td>fs:read</td><td><code>read</code>, <code>write</code>, <code>exists</code>, <code>is_dir</code>, <code>is_file</code>, <code>file_size</code>, <code>walk</code>, <code>walk_opts</code>, <code>is_stdin_pipe</code>, <code>is_stdout_tty</code>, <code>lock_directory</code>, <code>modified_seconds</code>, <code>sha256</code>, <code>safe_path</code></td></tr><tr><td><code>std/os</code></td><td>exec</td><td><code>env</code>, <code>args</code></td></tr><tr><td><code>std/board</code></td><td>None</td><td><code>open</code>, <code>get</code>, <code>put</code>, <code>get_or_make</code>, <code>delete</code>, <code>keys</code>, <code>len</code>, <code>Board</code></td></tr><tr><td><code>std/mem</code></td><td>None</td><td><code>limit</code>, <code>used</code>, <code>peak</code>, <code>rss_bytes</code>, <code>MemoryError</code></td></tr><tr><td><code>std/pool</code></td><td>None</td><td></td></tr><tr><td><code>std/gpu</code></td><td>gpu</td><td><code>run</code></td></tr><tr><td><code>std/testing</code></td><td>None</td><td><code>snapshot</code>, <code>tempdir</code>, <code>run</code>, <code>mock</code>, <code>mock_down</code></td></tr><tr><td><code>std/probe</code></td><td>None</td><td><code>steps</code>, <code>bytes</code></td></tr><tr><td><code>std/log</code></td><td>None</td><td><code>debug</code>, <code>info</code>, <code>warn</code>, <code>error</code>, <code>child</code>, <code>set_level</code></td></tr></tbody></table></div>
+<h2 id="module-examples">Module examples</h2>
+<h4 id="std-bits"><code>std/bits</code></h4>
+<p>Shift bits and combine two masks.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvYml0cyIKcHJpbnQoYml0cy5zaGwoMSwgNCkpCnByaW50KGJpdHMueG9yKDcsIDMpKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/bits&quot;</span>
+<span class="tok-bi">print</span>(bits.shl(<span class="tok-num">1</span>, <span class="tok-num">4</span>))
+<span class="tok-bi">print</span>(bits.xor(<span class="tok-num">7</span>, <span class="tok-num">3</span>))</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">16
+4</code></pre></div>
+<h4 id="std-csv"><code>std/csv</code></h4>
+<p>Parse CSV text and validate each row before reading a field.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvY3N2Igp0eXBlIFJlYWRpbmcgPSB7IGlkOiBpbnQgfQpsZXQgcm93cyA9IGNzdi5wYXJzZSgiaWRcbjQyXG4iKSBhcyBSZWFkaW5nW10gb3IgZXhpdCAiaW52YWxpZCByb3ciCnByaW50KHJvd3NbMF0uaWQp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/csv&quot;</span>
+<span class="tok-kw">type</span> <span class="tok-tyid">Reading</span> <span class="tok-op">=</span> { id: <span class="tok-ty">int</span> }
+<span class="tok-kw">let</span> rows <span class="tok-op">=</span> csv.parse(<span class="tok-str">&quot;id<span class="tok-esc">\n</span>42<span class="tok-esc">\n</span>&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Reading</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;invalid row&quot;</span>
+<span class="tok-bi">print</span>(rows[<span class="tok-num">0</span>].id)</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">42</code></pre></div>
+<h4 id="std-text"><code>std/text</code></h4>
+<p>Convert mixed scripts with the same rules as the built-in functions.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvdGV4dCIKcHJpbnQodGV4dC51cHBlcigiU3RyYcOfZSDOsdGPIikpCnByaW50KHRleHQubG93ZXIoIsSwIM6fzqMgzp_Oo86RIikpCnByaW50KCLDnyIudXBwZXIoKSkKcHJpbnQoIs6fzqMiLmxvd2VyKCkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/text&quot;</span>
+<span class="tok-bi">print</span>(<span class="tok-ty">text</span>.<span class="tok-bi">upper</span>(<span class="tok-str">&quot;Straße αя&quot;</span>))
+<span class="tok-bi">print</span>(<span class="tok-ty">text</span>.<span class="tok-bi">lower</span>(<span class="tok-str">&quot;İ ΟΣ ΟΣΑ&quot;</span>))
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;ß&quot;</span>.<span class="tok-bi">upper</span>())
+<span class="tok-bi">print</span>(<span class="tok-str">&quot;ΟΣ&quot;</span>.<span class="tok-bi">lower</span>())</code></pre></div>
+<p>The program prints the following result.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">STRASSE ΑЯ
+i̇ ος οσα
+SS
+ος</code></pre></div>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/security-regression-tests.html"><span class="dir">← Previous</span><span class="title">Security regression tests</span></a><a class="next" href="../guides/targets-and-os.html"><span class="dir">Next →</span><span class="title">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#core-built-in-functions">Core Built-In Functions</a></li><li class="lvl2"><a href="#core-properties-methods">Core Properties &amp; Methods</a></li><li class="lvl2"><a href="#all-23-std-modules">All 23 std/* Modules</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#run-an-example">Run an example</a></li><li class="lvl2"><a href="#built-in-functions">Built-in functions</a></li><li class="lvl3"><a href="#print">print</a></li><li class="lvl3"><a href="#read">read</a></li><li class="lvl3"><a href="#read-line">read_line</a></li><li class="lvl3"><a href="#read-lines">read_lines</a></li><li class="lvl3"><a href="#read-chunks">read_chunks</a></li><li class="lvl3"><a href="#write">write</a></li><li class="lvl3"><a href="#write-csv">write_csv</a></li><li class="lvl3"><a href="#open">open</a></li><li class="lvl3"><a href="#create">create</a></li><li class="lvl3"><a href="#close">close</a></li><li class="lvl3"><a href="#abs">abs</a></li><li class="lvl3"><a href="#dot-i8">dot_i8</a></li><li class="lvl3"><a href="#norm2-i8">norm2_i8</a></li><li class="lvl3"><a href="#sqrt">sqrt</a></li><li class="lvl3"><a href="#round">round</a></li><li class="lvl3"><a href="#floor">floor</a></li><li class="lvl3"><a href="#min">min</a></li><li class="lvl3"><a href="#max">max</a></li><li class="lvl3"><a href="#div">div</a></li><li class="lvl3"><a href="#float">float</a></li><li class="lvl3"><a href="#int">int</a></li><li class="lvl3"><a href="#len">len</a></li><li class="lvl3"><a href="#byte-len">byte_len</a></li><li class="lvl3"><a href="#sum">sum</a></li><li class="lvl3"><a href="#mean">mean</a></li><li class="lvl3"><a href="#map">map</a></li><li class="lvl3"><a href="#filter">filter</a></li><li class="lvl3"><a href="#take">take</a></li><li class="lvl3"><a href="#collect">collect</a></li><li class="lvl3"><a href="#first">first</a></li><li class="lvl3"><a href="#sort">sort</a></li><li class="lvl3"><a href="#upper">upper</a></li><li class="lvl3"><a href="#lower">lower</a></li><li class="lvl3"><a href="#range">range</a></li><li class="lvl3"><a href="#is-ok">is_ok</a></li><li class="lvl3"><a href="#is-err">is_err</a></li><li class="lvl3"><a href="#text">text</a></li><li class="lvl3"><a href="#assert">assert</a></li><li class="lvl3"><a href="#any">any</a></li><li class="lvl3"><a href="#assume">assume</a></li><li class="lvl3"><a href="#env">env</a></li><li class="lvl3"><a href="#now">now</a></li><li class="lvl3"><a href="#now-ms">now_ms</a></li><li class="lvl3"><a href="#now-ns">now_ns</a></li><li class="lvl3"><a href="#sleep">sleep</a></li><li class="lvl3"><a href="#sizeof">sizeof</a></li><li class="lvl3"><a href="#offsetof">offsetof</a></li><li class="lvl3"><a href="#crc32">crc32</a></li><li class="lvl3"><a href="#fill">fill</a></li><li class="lvl3"><a href="#alloc-bytes">alloc_bytes</a></li><li class="lvl3"><a href="#matmul">matmul</a></li><li class="lvl2"><a href="#properties-and-methods">Properties and methods</a></li><li class="lvl2"><a href="#standard-modules">Standard modules</a></li><li class="lvl2"><a href="#module-examples">Module examples</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>

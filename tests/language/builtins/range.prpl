@@ -1,0 +1,6 @@
+// reject: range()
+// lesson: Include the start and exclude the end.
+print(range(1, 3))
+// expect: [1, 2]
+print(range(2, 2))
+// expect: []

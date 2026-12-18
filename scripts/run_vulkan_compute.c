@@ -40,35 +40,130 @@ static uint32_t find_mem_type(VkPhysicalDevice phys, uint32_t type_bits,
     return UINT32_MAX;
 }
 
-int main(int argc, char **argv) {
+static uint32_t *read_shader(const char *path, size_t *size) {
+    FILE *file = fopen(path, "rb");
+    if (!file)
+        return NULL;
+    long bytes = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : -1;
+    uint32_t *code = NULL;
+    if (bytes > 0 && bytes % 4 == 0 && fseek(file, 0, SEEK_SET) == 0) {
+        *size = (size_t)bytes;
+        code = malloc(*size);
+        if (code && fread(code, 1, *size, file) != *size) {
+            free(code);
+            code = NULL;
+        }
+    }
+    fclose(file);
+    return code;
+}
+
+static uint32_t find_compute_queue(VkPhysicalDevice phys) {
+    uint32_t qf_cnt = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(phys, &qf_cnt, NULL);
+    VkQueueFamilyProperties *qfs = (VkQueueFamilyProperties *)calloc(qf_cnt, sizeof(*qfs));
+    if (!qfs)
+        return UINT32_MAX;
+    vkGetPhysicalDeviceQueueFamilyProperties(phys, &qf_cnt, qfs);
+    uint32_t compute_qf = UINT32_MAX;
+    for (uint32_t i = 0; i < qf_cnt; ++i) {
+        if (qfs[i].queueFlags & VK_QUEUE_COMPUTE_BIT) {
+            compute_qf = i;
+            break;
+        }
+    }
+    free(qfs);
+    return compute_qf;
+}
+
+static int first_device(VkInstance inst, VkPhysicalDevice *phys) {
+    uint32_t pdev_cnt = 0;
+    VK_CHECK(vkEnumeratePhysicalDevices(inst, &pdev_cnt, NULL));
+    if (pdev_cnt == 0) {
+        fprintf(stderr, "No Vulkan physical devices\n");
+        return 1;
+    }
+    VkPhysicalDevice *pdevs = (VkPhysicalDevice *)calloc(pdev_cnt, sizeof(VkPhysicalDevice));
+    if (!pdevs)
+        return 1;
+    VkResult status = vkEnumeratePhysicalDevices(inst, &pdev_cnt, pdevs);
+    if (status == VK_SUCCESS && pdev_cnt)
+        *phys = pdevs[0];
+    free(pdevs);
+    return status == VK_SUCCESS && pdev_cnt ? 0 : 1;
+}
+
+static int write_inputs(VkDevice dev, VkDeviceMemory mems[2], VkDeviceSize buf_bytes,
+                        uint32_t count, int saxpy_mode) {
+    if (saxpy_mode) {
+        float *x_ptr = NULL;
+        float *y_ptr = NULL;
+        VK_CHECK(vkMapMemory(dev, mems[0], 0, buf_bytes, 0, (void **)&x_ptr));
+        VK_CHECK(vkMapMemory(dev, mems[1], 0, buf_bytes, 0, (void **)&y_ptr));
+        for (uint32_t i = 0; i < count; ++i) {
+            x_ptr[i] = (float)(i + 1);
+            y_ptr[i] = 1.0f;
+        }
+        vkUnmapMemory(dev, mems[0]);
+        vkUnmapMemory(dev, mems[1]);
+    } else {
+        int64_t *in_ptr = NULL;
+        VK_CHECK(vkMapMemory(dev, mems[0], 0, buf_bytes, 0, (void **)&in_ptr));
+        for (uint32_t i = 0; i < count; ++i)
+            in_ptr[i] = (int64_t)(i + 1);
+        vkUnmapMemory(dev, mems[0]);
+    }
+
+    return 0;
+}
+
+static int print_results(VkDevice dev, VkDeviceMemory output, VkDeviceSize bytes, uint32_t count,
+                         int saxpy_mode) {
+    void *values = NULL;
+    VK_CHECK(vkMapMemory(dev, output, 0, bytes, 0, &values));
+    for (uint32_t i = 0; i < count; ++i) {
+        if (saxpy_mode)
+            printf("%.1f\n", (double)((float *)values)[i]);
+        else
+            printf("%lld\n", (long long)((int64_t *)values)[i]);
+    }
+    vkUnmapMemory(dev, output);
+    return 0;
+}
+
+static int read_params(int argc, char **argv, PushParams *params, int *saxpy_mode) {
     if (argc < 4) {
         fprintf(stderr, "Usage: %s <shader.spv> <entry_name> <count> [saxpy_f32 <a>]\n", argv[0]);
         return 2;
     }
+    char *end;
+    unsigned long requested = strtoul(argv[3], &end, 10);
+    if (*end || requested == 0 || requested > 4096)
+        return 2;
+    params->count = (uint32_t)requested;
+    *saxpy_mode = (argc == 6 && strcmp(argv[4], "saxpy_f32") == 0);
+    if (argc != 4 && !*saxpy_mode)
+        return 2;
+    params->a = *saxpy_mode ? strtof(argv[5], &end) : 0.0f;
+    if (*saxpy_mode && (end == argv[5] || *end))
+        return 2;
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    PushParams pc;
+    int saxpy_mode;
+    if (read_params(argc, argv, &pc, &saxpy_mode))
+        return 2;
+    uint32_t count = pc.count;
     const char *spv_path = argv[1];
     const char *entry = argv[2];
-    uint32_t count = (uint32_t)strtoul(argv[3], NULL, 10);
-    if (count == 0 || count > 4096)
-        return 2;
-    int saxpy_mode = (argc >= 6 && strcmp(argv[4], "saxpy_f32") == 0);
-    float saxpy_a = saxpy_mode ? strtof(argv[5], NULL) : 0.0f;
     uint32_t local_size = 64;
 
-    FILE *fp = fopen(spv_path, "rb");
-    if (!fp) {
-        fprintf(stderr, "Cannot open %s\n", spv_path);
+    size_t spv_sz;
+    uint32_t *spv_code = read_shader(spv_path, &spv_sz);
+    if (!spv_code)
         return 2;
-    }
-    fseek(fp, 0, SEEK_END);
-    long spv_sz = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    uint8_t *spv_code = (uint8_t *)malloc((size_t)spv_sz);
-    if (!spv_code || fread(spv_code, 1, (size_t)spv_sz, fp) != (size_t)spv_sz) {
-        fclose(fp);
-        free(spv_code);
-        return 2;
-    }
-    fclose(fp);
 
     VkApplicationInfo app = {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
@@ -82,33 +177,14 @@ int main(int argc, char **argv) {
     VkInstance inst = VK_NULL_HANDLE;
     VK_CHECK(vkCreateInstance(&ici, NULL, &inst));
 
-    uint32_t pdev_cnt = 0;
-    VK_CHECK(vkEnumeratePhysicalDevices(inst, &pdev_cnt, NULL));
-    if (pdev_cnt == 0) {
-        fprintf(stderr, "No Vulkan physical devices\n");
+    VkPhysicalDevice phys;
+    if (first_device(inst, &phys) != 0)
         return 1;
-    }
-    VkPhysicalDevice *pdevs = (VkPhysicalDevice *)calloc(pdev_cnt, sizeof(VkPhysicalDevice));
-    VK_CHECK(vkEnumeratePhysicalDevices(inst, &pdev_cnt, pdevs));
-    VkPhysicalDevice phys = pdevs[0];
-    free(pdevs);
-
     VkPhysicalDeviceProperties props;
     vkGetPhysicalDeviceProperties(phys, &props);
     fprintf(stderr, "Vulkan device: %s\n", props.deviceName);
 
-    uint32_t qf_cnt = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(phys, &qf_cnt, NULL);
-    VkQueueFamilyProperties *qfs = (VkQueueFamilyProperties *)calloc(qf_cnt, sizeof(*qfs));
-    vkGetPhysicalDeviceQueueFamilyProperties(phys, &qf_cnt, qfs);
-    uint32_t compute_qf = UINT32_MAX;
-    for (uint32_t i = 0; i < qf_cnt; ++i) {
-        if (qfs[i].queueFlags & VK_QUEUE_COMPUTE_BIT) {
-            compute_qf = i;
-            break;
-        }
-    }
-    free(qfs);
+    uint32_t compute_qf = find_compute_queue(phys);
     if (compute_qf == UINT32_MAX)
         return 1;
 
@@ -162,24 +238,8 @@ int main(int argc, char **argv) {
         VK_CHECK(vkBindBufferMemory(dev, bufs[i], mems[i], 0));
     }
 
-    if (saxpy_mode) {
-        float *x_ptr = NULL;
-        float *y_ptr = NULL;
-        VK_CHECK(vkMapMemory(dev, mems[0], 0, buf_bytes, 0, (void **)&x_ptr));
-        VK_CHECK(vkMapMemory(dev, mems[1], 0, buf_bytes, 0, (void **)&y_ptr));
-        for (uint32_t i = 0; i < count; ++i) {
-            x_ptr[i] = (float)(i + 1);
-            y_ptr[i] = 1.0f;
-        }
-        vkUnmapMemory(dev, mems[0]);
-        vkUnmapMemory(dev, mems[1]);
-    } else {
-        int64_t *in_ptr = NULL;
-        VK_CHECK(vkMapMemory(dev, mems[0], 0, buf_bytes, 0, (void **)&in_ptr));
-        for (uint32_t i = 0; i < count; ++i)
-            in_ptr[i] = (int64_t)(i + 1);
-        vkUnmapMemory(dev, mems[0]);
-    }
+    if (write_inputs(dev, mems, buf_bytes, count, saxpy_mode))
+        return 1;
 
     VkDescriptorSetLayoutBinding bindings[2] = {
         {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL},
@@ -281,7 +341,6 @@ int main(int argc, char **argv) {
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     VK_CHECK(vkAllocateCommandBuffers(dev, &cbai, &cmd));
 
-    PushParams pc = {.count = count, .a = saxpy_a};
     uint32_t groups_x = (count + local_size - 1) / local_size;
 
     VkCommandBufferBeginInfo cbbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -309,21 +368,7 @@ int main(int argc, char **argv) {
     VK_CHECK(vkQueueSubmit(queue, 1, &si, VK_NULL_HANDLE));
     VK_CHECK(vkQueueWaitIdle(queue));
 
-    if (saxpy_mode) {
-        float *out_ptr = NULL;
-        VK_CHECK(vkMapMemory(dev, mems[1], 0, buf_bytes, 0, (void **)&out_ptr));
-        for (uint32_t i = 0; i < count; ++i) {
-            printf("%.1f\n", (double)out_ptr[i]);
-        }
-        vkUnmapMemory(dev, mems[1]);
-    } else {
-        int64_t *out_ptr = NULL;
-        VK_CHECK(vkMapMemory(dev, mems[1], 0, buf_bytes, 0, (void **)&out_ptr));
-        for (uint32_t i = 0; i < count; ++i) {
-            printf("%lld\n", (long long)out_ptr[i]);
-        }
-        vkUnmapMemory(dev, mems[1]);
-    }
+    int result = print_results(dev, mems[1], buf_bytes, count, saxpy_mode);
 
     vkDestroyCommandPool(dev, cmdpool, NULL);
     vkDestroyDescriptorPool(dev, dpool, NULL);
@@ -337,5 +382,5 @@ int main(int argc, char **argv) {
     }
     vkDestroyDevice(dev, NULL);
     vkDestroyInstance(inst, NULL);
-    return 0;
+    return result;
 }

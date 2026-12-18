@@ -11,7 +11,10 @@ pub fn verify_ssa_module(module: &SsaModule) -> Result<(), String> {
     let mut seen_fns = BTreeSet::new();
     for f in &module.functions {
         if !seen_fns.insert(f.name.clone()) {
-            return Err(format!("duplicate SSA function '{}'", f.name));
+            return Err(format!(
+                prpl_diag::error_text!(duplicate_ssa_function),
+                f.name
+            ));
         }
         verify_ssa_fn(f)?;
     }
@@ -20,11 +23,11 @@ pub fn verify_ssa_module(module: &SsaModule) -> Result<(), String> {
 
 fn verify_ssa_fn(f: &SsaFn) -> Result<(), String> {
     if f.blocks.is_empty() {
-        return Err(format!("SSA function '{}' has zero basic blocks", f.name));
+        return Err(format!(prpl_diag::error_text!(empty_ssa_function), f.name));
     }
     if f.defer_count > 64 {
         return Err(format!(
-            "SSA function '{}' exceeds 64 defer slots ({})",
+            prpl_diag::error_text!(excessive_defer_slots),
             f.name, f.defer_count
         ));
     }
@@ -34,23 +37,26 @@ fn verify_ssa_fn(f: &SsaFn) -> Result<(), String> {
 
     for (idx, bb) in f.blocks.iter().enumerate() {
         if bb.id.0 as usize != idx {
-            return Err(format!("SSA block ID mismatch in '{}'", f.name));
+            return Err(format!(prpl_diag::error_text!(ssa_block_id), f.name));
         }
         if !f.region_parents.contains_key(&bb.region) {
-            return Err(format!("SSA block bb{} references unknown region", bb.id.0));
+            return Err(format!(prpl_diag::error_text!(unknown_ssa_region), bb.id.0));
         }
         for &vid in &bb.insts {
             if vid.0 as usize >= val_count {
-                return Err(format!("SSA value v{} out of arena bounds", vid.0));
+                return Err(format!(prpl_diag::error_text!(ssa_value_bounds), vid.0));
             }
             if !defined_once.insert(vid) {
-                return Err(format!("SSA value v{} defined more than once", vid.0));
+                return Err(format!(prpl_diag::error_text!(duplicate_ssa_value), vid.0));
             }
             verify_inst_operands(f, vid, val_count)?;
         }
         for &edge in &bb.defer_unwind_edges {
             if edge.0 as usize >= block_count {
-                return Err(format!("invalid defer unwind block bb{}", edge.0));
+                return Err(format!(
+                    prpl_diag::error_text!(invalid_unwind_block),
+                    edge.0
+                ));
             }
         }
         verify_terminator(&bb.term, block_count, val_count)?;
@@ -63,7 +69,7 @@ fn verify_inst_operands(f: &SsaFn, vid: ValueId, val_count: usize) -> Result<(),
     let check_ref = |r: ValueId| -> Result<(), String> {
         if r.0 as usize >= val_count || r.0 >= vid.0 {
             return Err(format!(
-                "SSA dominance violation in '{}': v{} uses v{}",
+                prpl_diag::error_text!(ssa_dominance),
                 f.name, vid.0, r.0
             ));
         }
@@ -75,6 +81,8 @@ fn verify_inst_operands(f: &SsaFn, vid: ValueId, val_count: usize) -> Result<(),
         | SsaInst::Assert { cond: val, .. }
         | SsaInst::RegisterDefer { action: val, .. }
         | SsaInst::Yield(val)
+        | SsaInst::CheckRange { val, .. }
+        | SsaInst::CheckRecord { val, .. }
         | SsaInst::ValidateAs { val, .. }
         | SsaInst::TypeIs { val, .. }
         | SsaInst::FieldAccess { base: val, .. } => check_ref(*val),
@@ -141,7 +149,7 @@ fn verify_terminator(
 ) -> Result<(), String> {
     match term {
         SsaTerminator::Jump(t) if t.0 as usize >= block_count => {
-            Err(format!("jump target bb{} out of range", t.0))
+            Err(format!(prpl_diag::error_text!(jump_target), t.0))
         }
         SsaTerminator::Branch {
             cond,
@@ -149,15 +157,18 @@ fn verify_terminator(
             else_bb,
         } => {
             if cond.0 as usize >= val_count {
-                return Err(format!("branch condition v{} out of range", cond.0));
+                return Err(format!(prpl_diag::error_text!(branch_condition), cond.0));
             }
             if then_bb.0 as usize >= block_count || else_bb.0 as usize >= block_count {
-                return Err("branch target block out of range".to_owned());
+                return Err(prpl_diag::error_text!(branch_target).to_owned());
             }
             Ok(())
         }
         SsaTerminator::Return(Some(v)) if v.0 as usize >= val_count => {
-            Err(format!("return value v{} out of range", v.0))
+            Err(format!(prpl_diag::error_text!(return_value), v.0))
+        }
+        SsaTerminator::Exit(Some(v)) if v.0 as usize >= val_count => {
+            Err(format!(prpl_diag::error_text!(exit_value), v.0))
         }
         _ => Ok(()),
     }

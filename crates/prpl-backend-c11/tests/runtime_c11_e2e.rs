@@ -4,12 +4,11 @@
 
 mod common;
 use common::run_cmd_retry;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::tempdir;
 
-fn runtime_sources() -> Vec<PathBuf> {
-    let rt_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../runtime/c11");
+fn runtime_sources(rt_dir: &Path) -> Vec<PathBuf> {
     [
         "prpl_owner.c",
         "prpl_tree.c",
@@ -24,47 +23,36 @@ fn runtime_sources() -> Vec<PathBuf> {
     .collect()
 }
 
+fn verify_sanitizer(mode: &str, rt_dir: &Path, binary: &Path) {
+    let output = Command::new("bash")
+        .arg(rt_dir.join("../../scripts/run_c11_sanitizer.sh"))
+        .arg(mode)
+        .arg(binary)
+        .arg("-I")
+        .arg(rt_dir)
+        .arg(rt_dir.join("test_runtime.c"))
+        .args(runtime_sources(rt_dir))
+        .output()
+        .expect("run native sanitizer gate");
+    assert!(
+        output.status.success(),
+        "{mode}: {}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("ALL PASS"));
+}
+
 #[test]
 fn libprpl_rt_passes_strict_c11_asan_ubsan_and_cbmc_harness() {
     let rt_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../runtime/c11");
     let dir = tempdir().unwrap();
-
-    // 1. Compile and run full C11 runtime test suite under ASan + UBSan
-    let bin_asan = dir.path().join("test_rt_asan");
-    let mut cmd = Command::new("zig");
-    cmd.args([
-        "cc",
-        "-std=c11",
-        "-O2",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-fsanitize=address,undefined",
-        "-fno-omit-frame-pointer",
-        "-I",
-        rt_dir.to_str().unwrap(),
-    ]);
-    cmd.arg(rt_dir.join("test_runtime.c"));
-    for src in runtime_sources() {
-        cmd.arg(src);
-    }
-    cmd.args(["-o", bin_asan.to_str().unwrap(), "-lm", "-lpthread"]);
-    let compile = cmd.output().expect("spawn zig cc");
-    assert!(
-        compile.status.success(),
-        "ASan+UBSan compile failed:\n{}",
-        String::from_utf8_lossy(&compile.stderr)
+    verify_sanitizer(
+        "address,undefined",
+        &rt_dir,
+        &dir.path().join("test_rt_asan"),
     );
-    let run = run_cmd_retry(&mut Command::new(&bin_asan));
-    assert!(
-        run.status.success(),
-        "ASan+UBSan run failed:\nstdout: {}\nstderr: {}",
-        String::from_utf8_lossy(&run.stdout),
-        String::from_utf8_lossy(&run.stderr)
-    );
-    assert!(String::from_utf8_lossy(&run.stdout).contains("ALL PASS"));
 
-    // 2. Compile and run CBMC formal harness natively as sanity check
     let bin_cbmc = dir.path().join("test_cbmc_harness");
     let cbmc_compile = Command::new("zig")
         .args([
@@ -97,36 +85,5 @@ fn libprpl_rt_passes_strict_c11_asan_ubsan_and_cbmc_harness() {
 fn libprpl_rt_passes_tsan_on_multi_worker_schedulers() {
     let rt_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../runtime/c11");
     let dir = tempdir().unwrap();
-    let bin_tsan = dir.path().join("test_rt_tsan");
-    let mut cmd = Command::new("zig");
-    cmd.args([
-        "cc",
-        "-std=c11",
-        "-O1",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-fsanitize=thread",
-        "-D__SANITIZE_THREAD__",
-        "-I",
-        rt_dir.to_str().unwrap(),
-    ]);
-    cmd.arg(rt_dir.join("test_runtime.c"));
-    for src in runtime_sources() {
-        cmd.arg(src);
-    }
-    cmd.args(["-o", bin_tsan.to_str().unwrap(), "-lm", "-lpthread"]);
-    let compile = cmd.output().expect("spawn zig cc tsan");
-    assert!(
-        compile.status.success(),
-        "TSan compile failed:\n{}",
-        String::from_utf8_lossy(&compile.stderr)
-    );
-    let run = run_cmd_retry(&mut Command::new(&bin_tsan));
-    assert!(
-        run.status.success(),
-        "TSan run failed:\nstdout: {}\nstderr: {}",
-        String::from_utf8_lossy(&run.stdout),
-        String::from_utf8_lossy(&run.stderr)
-    );
+    verify_sanitizer("thread", &rt_dir, &dir.path().join("test_rt_tsan"));
 }

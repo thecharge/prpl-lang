@@ -7,9 +7,12 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+prpl-constants.workspace = true
+prpl-diag.workspace = true
 prpl-check.workspace = true
 prpl-stdlib.workspace = true
 prpl-syntax.workspace = true
+prpl-expand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

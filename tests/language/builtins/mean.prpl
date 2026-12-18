@@ -1,0 +1,6 @@
+// reject: mean()
+// lesson: Find the arithmetic mean of a nonempty list.
+print(mean([1.0, 2.0]))
+// expect: 1.5
+print(mean([0.0]))
+// expect: 0.0

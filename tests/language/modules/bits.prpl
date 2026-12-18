@@ -1,0 +1,6 @@
+// lesson: Shift bits and combine two masks.
+use "std/bits"
+print(bits.shl(1, 4))
+print(bits.xor(7, 3))
+// expect: 16
+// expect: 4

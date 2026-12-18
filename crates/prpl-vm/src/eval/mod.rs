@@ -3,18 +3,24 @@
 //! `as` validation, `Ring<T>`, `Board<T>`, `mem.limit`, `std/probe`, and `F001`–`F009`.
 
 mod call;
+mod environment;
 mod expr;
+mod iteration;
 mod ops;
 mod pattern;
+mod regions;
 mod stmt;
 mod stream;
+mod transactions;
 
 pub(crate) use ops::{as_f64, as_i64, as_u64, extract_floats, json_to_value, validation_err};
+use prpl_syntax::bindings::Bindings;
 
 use crate::pkg_loader::LoadedModule;
 use crate::value::{Value, VmFault};
-use prpl_stdlib::{MemBoundary, MvccBoard, ProbeCounter, RingBuf};
+use prpl_stdlib::{MemBoundary, ProbeCounter, RingBuf};
 use prpl_syntax::ast::{Block, FnDecl, Item, Pattern, Program, TypeDecl};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -27,9 +33,14 @@ pub struct VmConfig {
     /// Optional explicit registry root (overrides `PRPL_REGISTRY` env var).
     pub registry_dir: Option<PathBuf>,
     /// Maximum VM evaluation steps before faulting with `F006`.
+    /// Unbounded listeners exclude completed requests. Probe totals remain cumulative.
     pub max_steps: u64,
     /// Optional global memory budget in bytes (`F008` outside `mem.limit`).
     pub global_mem_budget: Option<u64>,
+    /// Explicit input lines for a sandboxed invocation.
+    pub stdin_lines: Option<Vec<String>>,
+    /// Optional host monotonic clock for virtual runtimes.
+    pub clock_ns: Option<fn() -> i64>,
     /// Environment variable overrides for deterministic testing.
     pub env_vars: BTreeMap<String, String>,
     /// True when executing inside a `@unit` test (forbids real FS/net IO with `F007`).
@@ -64,14 +75,24 @@ pub struct VmConfig {
     pub snapshot_update: bool,
     /// Deterministic PRNG seed for `any()`.
     pub seed: u64,
+    /// Discard trials that violate a proof assumption.
+    pub proof_trial: bool,
     /// Optional active mutant index passed into child `testing.run` runs.
     pub active_mutant: Option<usize>,
     /// Optional mutated child source override `(file_basename, mutated_source)` for E2E mutation testing.
     pub mutated_files: BTreeMap<String, String>,
     /// Optional in-memory virtual filesystem (`filename -> content`) for browser WASM execution.
     pub virtual_files: BTreeMap<String, String>,
+    /// Keep a virtual session isolated even when it starts with no files.
+    pub virtual_only: bool,
     /// Confine `read`/`write`/`write_csv` to `base_dir` and block host `env()` access (`Task 14.10`).
     pub sandbox_fs: bool,
+}
+
+impl VmConfig {
+    pub(crate) fn uses_virtual_files(&self) -> bool {
+        self.virtual_only || !self.virtual_files.is_empty()
+    }
 }
 
 impl Default for VmConfig {
@@ -81,6 +102,8 @@ impl Default for VmConfig {
             registry_dir: None,
             max_steps: 1_000_000,
             global_mem_budget: None,
+            stdin_lines: None,
+            clock_ns: None,
             env_vars: BTreeMap::new(),
             forbid_io: false,
             failed_stages: BTreeSet::new(),
@@ -98,9 +121,11 @@ impl Default for VmConfig {
             snapshot_ci: false,
             snapshot_update: false,
             seed: 1,
+            proof_trial: false,
             active_mutant: None,
             mutated_files: BTreeMap::new(),
             virtual_files: BTreeMap::new(),
+            virtual_only: cfg!(target_arch = "wasm32"),
             sandbox_fs: false,
         }
     }
@@ -159,6 +184,8 @@ pub struct VmOutcome {
     pub fault: Option<VmFault>,
     /// Exact `std/probe` step and byte telemetry.
     pub probe: ProbeCounter,
+    /// A bounded proof trial did not satisfy its assumptions.
+    pub excluded: bool,
     /// Peak live bytes observed during execution (tree backend).
     pub peak_bytes: u64,
     /// Per-function call count and total bytes allocated.
@@ -184,7 +211,7 @@ pub struct VmOutcome {
 #[derive(Debug)]
 pub(crate) enum Control {
     Next,
-    Return(Value),
+    Return(Value, usize),
     MemFull(Value),
     Skip,
     Stop,
@@ -194,34 +221,42 @@ pub(crate) enum Control {
 }
 
 pub(crate) enum StreamStage {
+    Take { remaining: usize },
     Filter { pred: Value, line: usize },
     Map { func: Value, line: usize },
 }
 
 pub(crate) struct StreamConsumer {
     pub(crate) stages: Vec<StreamStage>,
-    pub(crate) limit: Option<usize>,
     pub(crate) out: Vec<Value>,
     pub(crate) for_loop: Option<(Pattern, Block, usize)>,
 }
 
 pub(crate) struct Vm<'a> {
     pub(crate) cfg: &'a VmConfig,
-    pub(crate) functions: BTreeMap<String, Vec<FnDecl>>,
+    pub(crate) functions: BTreeMap<String, Vec<std::sync::Arc<FnDecl>>>,
     pub(crate) records: BTreeMap<String, TypeDecl>,
     pub(crate) enums: BTreeMap<String, Vec<String>>,
     pub(crate) modules: BTreeMap<String, LoadedModule>,
-    pub(crate) scopes: Vec<BTreeMap<String, Value>>,
+    pub(crate) scopes: Vec<Bindings<Value>>,
     pub(crate) yield_buf: Option<Vec<Value>>,
     pub(crate) stream_consumer: Option<StreamConsumer>,
     pub(crate) rings: Vec<RingBuf<Value>>,
-    pub(crate) boards: Vec<MvccBoard<Value>>,
+    pub(crate) boards: Vec<crate::board::Board>,
+    savepoints: Vec<transactions::Savepoint>,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    pub(crate) directory_lock: Option<std::fs::File>,
+    pub(crate) files: BTreeMap<usize, Box<dyn std::io::BufRead + Send + Sync>>,
+    pub(crate) stdin_cursor: usize,
+    pub(crate) next_handle: usize,
     pub(crate) stdout: String,
     pub(crate) stderr: String,
     pub(crate) round_sleep_ms: u64,
     pub(crate) probe: ProbeCounter,
+    completed_request_steps: u64,
+    pub(crate) excluded: bool,
     pub(crate) boundaries: Vec<MemBoundary>,
-    pub(crate) scope_bytes: Vec<u64>,
+    regions: regions::Regions,
     pub(crate) live_bytes: u64,
     pub(crate) peak_bytes: u64,
     pub(crate) fn_stats: BTreeMap<String, (usize, u64)>,
@@ -230,13 +265,18 @@ pub(crate) struct Vm<'a> {
     pub(crate) pkg_mem_hints: BTreeMap<String, String>,
     pub(crate) span_count: usize,
     pub(crate) otel_trace_id: String,
+    otel_root_parent: String,
     pub(crate) otel_span_seq: u64,
     pub(crate) otel_stack: Vec<String>,
     pub(crate) otel_spans: Vec<VmOtelSpan>,
     pub(crate) rng_state: u64,
+    pub(crate) http_routers: Vec<prpl_stdlib::router::Router>,
     pub(crate) http_mocks: BTreeMap<String, HttpMockEntry>,
     pub(crate) snap_count: usize,
     pub(crate) snapshot_writes: BTreeMap<String, String>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) temp_dirs: Vec<tempfile::TempDir>,
+    #[cfg(target_arch = "wasm32")]
     pub(crate) temp_dirs: Vec<PathBuf>,
     pub(crate) current_file: String,
     pub(crate) in_fn_depth: usize,
@@ -263,13 +303,32 @@ pub fn run_program_with_globals(
     program: &Program,
     cfg: &VmConfig,
 ) -> (VmOutcome, BTreeMap<String, Value>) {
+    execute_program(Cow::Borrowed(program), cfg)
+}
+
+/// Run the already linked package. Do not reopen sibling files after checking them.
+pub fn run_bundle(program: Program, cfg: &VmConfig) -> VmOutcome {
+    execute_program(Cow::Owned(program), cfg).0
+}
+
+fn execute_program(
+    program: Cow<'_, Program>,
+    cfg: &VmConfig,
+) -> (VmOutcome, BTreeMap<String, Value>) {
+    let was_borrowed = matches!(&program, Cow::Borrowed(_));
+    let lowered = prpl_expand::decorators::lower_http_routes(&program);
+    let program: Cow<'_, Program> = match lowered {
+        Cow::Borrowed(_) => program,
+        Cow::Owned(p) => Cow::Owned(p),
+    };
     let mut vm = Vm::new(cfg);
     let root_span_id = vm.enter_vm_span("program");
     let prog_start_mono = vm_mono_ns();
     let prog_start_unix = vm_unix_ns();
-    vm.register_decls(program);
-    let base_dir = cfg.base_dir.clone();
-    vm.load_package_context(program, &base_dir);
+    vm.register_decls(&program);
+    if was_borrowed {
+        vm.load_package_context(&program, &cfg.base_dir);
+    }
 
     for item in &program.items {
         let ctrl = match item {
@@ -288,8 +347,11 @@ pub fn run_program_with_globals(
         }
     }
 
+    drop(program);
     let mut exit_code: i32 = 0;
-    if let Some(mains) = vm.functions.get("main").cloned()
+    // Resolving package siblings may register an application entry point during a test.
+    if cfg.test_name.is_none()
+        && let Some(mains) = vm.functions.get("main").cloned()
         && let Some(main_fn) = mains.first()
     {
         let main_args = if main_fn.params.is_empty() {
@@ -312,11 +374,10 @@ pub fn run_program_with_globals(
         }
     }
 
-    vm.cleanup_temp_dirs();
     vm.span_count += 1;
     vm.exit_vm_span("program", &root_span_id, prog_start_mono, prog_start_unix);
     vm.flush_otel_outputs();
-    let globals = vm.scopes.first().cloned().unwrap_or_default();
+    let globals = vm.scopes.first().cloned().unwrap_or_default().into_values();
     let outcome = VmOutcome {
         stdout: vm.stdout,
         stderr: vm.stderr,
@@ -324,6 +385,7 @@ pub fn run_program_with_globals(
         exit_message: None,
         fault: None,
         probe: vm.probe,
+        excluded: vm.excluded,
         peak_bytes: vm.peak_bytes,
         fn_stats: vm.fn_stats,
         fn_timings_ns: vm.fn_timings_ns,
@@ -340,6 +402,7 @@ pub fn run_program_with_globals(
 
 impl<'a> Vm<'a> {
     fn new(cfg: &'a VmConfig) -> Self {
+        let (otel_trace_id, otel_root_parent) = cfg.trace_context();
         let current_file = cfg
             .source_file
             .as_ref()
@@ -353,17 +416,25 @@ impl<'a> Vm<'a> {
             records: BTreeMap::new(),
             enums: BTreeMap::new(),
             modules: BTreeMap::new(),
-            scopes: vec![BTreeMap::new()],
+            scopes: vec![Bindings::default()],
             yield_buf: None,
             stream_consumer: None,
             rings: Vec::new(),
             boards: Vec::new(),
+            savepoints: Vec::new(),
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            directory_lock: None,
+            files: BTreeMap::new(),
+            stdin_cursor: 0,
+            next_handle: 0,
             stdout: String::new(),
             stderr: String::new(),
             round_sleep_ms: 0,
             probe: ProbeCounter::default(),
+            completed_request_steps: 0,
+            excluded: false,
             boundaries: Vec::new(),
-            scope_bytes: vec![0],
+            regions: regions::Regions::new(cfg.env_vars.get(prpl_constants::env::MEMORY_BACKEND)),
             live_bytes: 0,
             peak_bytes: 0,
             fn_stats: BTreeMap::new(),
@@ -371,11 +442,14 @@ impl<'a> Vm<'a> {
             pkg_bytes: BTreeMap::new(),
             pkg_mem_hints: BTreeMap::new(),
             span_count: 0,
-            otel_trace_id: vm_make_trace_id(cfg),
+            otel_trace_id,
+            otel_root_parent,
             otel_span_seq: 1,
             otel_stack: Vec::new(),
             otel_spans: Vec::new(),
-            rng_state: cfg.seed.max(1) ^ 0x9E37_79B9_7F4A_7C15,
+            // Xorshift cannot escape zero when the seed equals the mixing constant.
+            rng_state: (cfg.seed.max(1) ^ 0x9E37_79B9_7F4A_7C15).max(1),
+            http_routers: Vec::new(),
             http_mocks: BTreeMap::new(),
             snap_count: 0,
             snapshot_writes: BTreeMap::new(),
@@ -386,30 +460,22 @@ impl<'a> Vm<'a> {
             virtual_fs: cfg.virtual_files.clone(),
             written_files: BTreeMap::new(),
             log_level: parse_log_level(
-                cfg.env_vars
-                    .get("PRPL_LOG_LEVEL")
-                    .map(String::as_str)
-                    .or(std::option_env!("PRPL_LOG_LEVEL"))
+                cfg.environment(prpl_constants::env::LOG_LEVEL)
+                    .as_deref()
                     .unwrap_or("info"),
             ),
         }
     }
 
-    fn cleanup_temp_dirs(&self) {
-        for d in &self.temp_dirs {
-            let _ = std::fs::remove_dir_all(d);
-        }
-    }
-
     fn exit_outcome(&self, msg: Option<String>) -> VmOutcome {
-        self.cleanup_temp_dirs();
         VmOutcome {
             stdout: self.stdout.clone(),
             stderr: self.stderr.clone(),
-            exit_code: 1,
+            exit_code: i32::from(msg.is_some()),
             exit_message: msg,
             fault: None,
             probe: self.probe.clone(),
+            excluded: self.excluded,
             peak_bytes: self.peak_bytes,
             fn_stats: self.fn_stats.clone(),
             fn_timings_ns: self.fn_timings_ns.clone(),
@@ -424,7 +490,6 @@ impl<'a> Vm<'a> {
     }
 
     fn fault_outcome(&self, f: VmFault) -> VmOutcome {
-        self.cleanup_temp_dirs();
         VmOutcome {
             stdout: self.stdout.clone(),
             stderr: self.stderr.clone(),
@@ -432,6 +497,7 @@ impl<'a> Vm<'a> {
             exit_message: None,
             fault: Some(f),
             probe: self.probe.clone(),
+            excluded: self.excluded,
             peak_bytes: self.peak_bytes,
             fn_stats: self.fn_stats.clone(),
             fn_timings_ns: self.fn_timings_ns.clone(),
@@ -477,7 +543,7 @@ impl<'a> Vm<'a> {
             .otel_stack
             .last()
             .cloned()
-            .unwrap_or_else(|| "0000000000000000".to_owned());
+            .unwrap_or_else(|| self.otel_root_parent.clone());
         let end_mono = vm_mono_ns();
         let end_unix = vm_unix_ns();
         let sp = VmOtelSpan {
@@ -520,6 +586,7 @@ impl<'a> Vm<'a> {
     }
 
     pub(crate) fn register_decls(&mut self, program: &Program) {
+        let program = prpl_expand::decorators::lower_retries(program);
         for item in &program.items {
             let (outer_decs, inner) = match item {
                 Item::Export {
@@ -538,7 +605,7 @@ impl<'a> Vm<'a> {
                     self.functions
                         .entry(fd.name.clone())
                         .or_default()
-                        .push(decl);
+                        .push(decl.into());
                 }
                 Item::TypeDecl(td) => {
                     self.records.insert(td.name.clone(), td.clone());
@@ -554,32 +621,37 @@ impl<'a> Vm<'a> {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn complete_request(&mut self, start: u64, max_requests: i64) {
+        if max_requests <= 0 {
+            self.completed_request_steps = self.probe.steps.saturating_sub(start);
+        }
+    }
+
+    pub(crate) fn active_steps(&self) -> u64 {
+        self.probe
+            .steps
+            .saturating_sub(self.completed_request_steps)
+    }
+
     pub(super) fn step(&mut self, line: usize) -> Result<(), Control> {
         self.probe.add_steps(1);
-        if self.probe.steps > self.cfg.max_steps {
+        if self.active_steps() > self.cfg.max_steps {
             return Err(Control::Fault(VmFault::new(
-                "F006",
+                prpl_diag::code::F006,
                 line,
-                "step limit exceeded",
+                prpl_diag::runtime::STEP_LIMIT,
             )));
         }
         Ok(())
     }
 
     pub(super) fn push_mem_scope(&mut self) {
-        self.scope_bytes.push(0);
+        self.regions.enter(self.live_bytes);
     }
 
     pub(super) fn pop_mem_scope(&mut self, keep_bytes: u64) {
-        if self.scope_bytes.len() <= 1 {
-            return;
-        }
-        let scope_used = self.scope_bytes.pop().unwrap_or(0);
-        let promoted = keep_bytes.min(scope_used);
-        let freed = scope_used.saturating_sub(promoted);
-        if let Some(parent) = self.scope_bytes.last_mut() {
-            *parent += promoted;
-        }
+        let freed = self.regions.leave(self.live_bytes, keep_bytes);
         self.live_bytes = self.live_bytes.saturating_sub(freed);
         for b in &mut self.boundaries {
             b.release(freed);
@@ -600,17 +672,15 @@ impl<'a> Vm<'a> {
         if self.live_bytes > self.peak_bytes {
             self.peak_bytes = self.live_bytes;
         }
-        if let Some(cur) = self.scope_bytes.last_mut() {
-            *cur += bytes;
-        }
+        self.regions.charge(bytes);
         if let Some(budget) = self.cfg.global_mem_budget
             && self.live_bytes > budget
             && self.boundaries.is_empty()
         {
             return Err(Control::Fault(VmFault::new(
-                "F008",
+                prpl_diag::code::F008,
                 line,
-                "memory budget exceeded outside mem.limit",
+                prpl_diag::native::MEMORY_BUDGET_EXCEEDED_OUTSIDE_MEM_LIMIT,
             )));
         }
         Ok(())
@@ -629,9 +699,7 @@ fn make_memory_error(needed: u64, limit: u64) -> Value {
     );
     Value::Err {
         kind: "MemoryError".to_owned(),
-        message: format!(
-            "memory is full: {needed} more bytes were needed, and the limit is {limit}"
-        ),
+        message: prpl_diag::runtime::memory_full(needed, limit),
         fields,
     }
 }
@@ -676,19 +744,5 @@ pub(crate) fn parse_log_level(raw: &str) -> u8 {
     }
 }
 
-fn vm_make_trace_id(cfg: &VmConfig) -> String {
-    let tp = cfg
-        .env_vars
-        .get("TRACEPARENT")
-        .cloned()
-        .or_else(|| std::env::var("TRACEPARENT").ok());
-    if let Some(hdr) = tp {
-        let parts: Vec<&str> = hdr.split('-').collect();
-        if parts.len() == 4 && parts[1].len() == 32 {
-            return parts[1].to_ascii_lowercase();
-        }
-    }
-    let hi = vm_unix_ns() ^ 0x9e37_79b9_7f4a_7c15;
-    let lo = cfg.seed.wrapping_mul(0x517c_c1b7_2722_0a95) ^ vm_mono_ns();
-    format!("{hi:016x}{lo:016x}")
-}
+#[cfg(test)]
+mod tests;
