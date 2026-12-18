@@ -14,6 +14,6 @@ fn discount_10(cents: int): int {
 fn main() {
     let std_total = apply_pricing(1000, standard_price)
     let disc_total = apply_pricing(1000, discount_10)
-    let vip_total = apply_pricing(1000, (c) => c - div(c, 4))
+    let vip_total = apply_pricing(1000, c => c - div(c, 4))
     print("standard={std_total} discount={disc_total} vip={vip_total}")
 }

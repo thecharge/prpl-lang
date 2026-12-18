@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Flyweight pattern sharing intrinsic tree species data on an MVCC Board."
+categories = ["Structural"]

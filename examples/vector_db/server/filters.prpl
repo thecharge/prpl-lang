@@ -1,0 +1,104 @@
+type Selection = { valid: bool, rows: int[], filtered: bool }
+
+type Bounds = { gt?: float, gte?: float, lt?: float, lte?: float }
+
+fn within(value: float, limits: Bounds): bool {
+    if limits.gt != null && value <= (limits.gt or 0.0) { return false }
+    if limits.gte != null && value < (limits.gte or 0.0) { return false }
+    return below_upper(value, limits)
+}
+
+fn below_upper(value: float, limits: Bounds): bool {
+    if limits.lt != null && value >= (limits.lt or 0.0) { return false }
+    if limits.lte != null && value > (limits.lte or 0.0) { return false }
+    return true
+}
+
+fn valid_bounds<T>(raw: T): bool {
+    for key in raw.keys {
+        if !["gt", "gte", "lt", "lte"].contains(key) { return false }
+        if raw.get(key, null) == null { return false }
+    }
+    return raw.keys.len > 0
+}
+
+fn range_rows<T>(item: Collection, field: text, raw: T): int[] {
+    let limits = raw as Bounds or return [-1]
+    if !valid_bounds(raw) { return [-1] }
+    let mut rows: int[] = []
+    for key in board.keys(item.postings) {
+        if !key.starts_with(field + ":") { skip }
+        let number = json.decode(key.slice(field.len + 1, key.len)) or return [-1]
+        let value = float(number)
+        if within(value, limits) {
+            let group = board.get(item.postings, key) or []
+            for row in group { rows = rows.push(row) }
+        }
+    }
+    return rows
+}
+
+fn matches_for<T>(item: Collection, condition: T): int[] {
+    if !json.format(condition).starts_with(`{`) { return [-1] }
+    if condition.keys.len != 2 { return [-1] }
+    let field = condition.get("key", "")
+    let kind = board.get(item.fields, field) or return [-1]
+    let equal = condition.get("match", null)
+    let interval = condition.get("range", null)
+    if interval != null {
+        if equal != null || kind == "keyword" { return [-1] }
+        return range_rows(item, field, interval)
+    }
+    if equal == null || !json.format(equal).starts_with(`{`) { return [-1] }
+    if equal.keys.len != 1 { return [-1] }
+    let value = equal.get("value", null)
+    let key = index_key(field, kind, value)
+    if key == "" { return [-1] }
+    return board.get(item.postings, key) or []
+}
+
+fn collect_hits<T>(item: Collection, clauses: T, counts: Board<int>): bool {
+    if !json.format(clauses).starts_with("[") { return false }
+    for condition in clauses {
+        let group = matches_for(item, condition)
+        for row in group {
+            if row < 0 { return false }
+            let key = text(row)
+            let count = board.get(counts, key) or 0
+            board.put(counts, key, count + 1)
+        }
+    }
+    return true
+}
+
+fn select_rows<T>(item: Collection, raw: T): Selection {
+    let invalid: Selection = { valid: false, rows: [], filtered: true }
+    if raw == null { return { valid: true, rows: [], filtered: false } }
+    if !json.format(raw).starts_with(`{`) { return invalid }
+    for field in raw.keys {
+        if !["must", "should", "must_not"].contains(field) { return invalid }
+    }
+    let must = raw.get("must", [])
+    let should = raw.get("should", [])
+    let excluded = raw.get("must_not", [])
+    let required: Board<int> = board.open()
+    let preferred: Board<int> = board.open()
+    let denied: Board<int> = board.open()
+    if !collect_hits(item, must, required) { return invalid }
+    if !collect_hits(item, should, preferred) { return invalid }
+    if !collect_hits(item, excluded, denied) { return invalid }
+    let rows = combine_hits(item, must.len, should.len, required, preferred, denied)
+    return { valid: true, rows: rows, filtered: true }
+}
+
+fn combine_hits(item: Collection, count: int, choices: int, required: Board<int>, preferred: Board<int>, denied: Board<int>): int[] {
+    let mut rows: int[] = []
+    for row in 0..item.count {
+        let key = text(row)
+        if count > 0 && (board.get(required, key) or 0) != count { skip }
+        if choices > 0 && board.get(preferred, key) == null { skip }
+        if board.get(denied, key) != null { skip }
+        if !removed(item, row) { rows = rows.push(row) }
+    }
+    return rows
+}

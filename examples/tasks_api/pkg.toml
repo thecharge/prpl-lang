@@ -1,0 +1,12 @@
+[package]
+name = "tasks_api"
+version = "0.1.0"
+edition = "2026"
+level = 2
+description = "Production-style typed CRUD API with auth, pagination, LRU cache, and SSE."
+license = "MIT"
+
+[capabilities]
+net = true
+fs = true
+env = true

@@ -41,7 +41,7 @@ fn main() {
     let box: Parcel = { weight_kg: 12, distance_km: 300, fragile: true }
     let std_q = quote_shipping(box, standard_rate)
     let exp_q = quote_shipping(box, express_rate)
-    let promo_q = quote_shipping(box, (p) => p.distance_km * 2)
+    let promo_q = quote_shipping(box, p => p.distance_km * 2)
     print("strategy: standard={std_q}c express={exp_q}c promo={promo_q}c")
 }
 
@@ -49,7 +49,7 @@ test "swapping rate strategies computes distinct quotes for identical parcel" {
     let p: Parcel = { weight_kg: 10, distance_km: 100, fragile: false }
     assert(quote_shipping(p, standard_rate) == 1200, "standard formula")
     assert(quote_shipping(p, express_rate) == 2900, "express formula")
-    assert(quote_shipping(p, (x) => x.weight_kg * 10) == 100, "inline lambda strategy")
+    assert(quote_shipping(p, x => x.weight_kg * 10) == 100, "inline lambda strategy")
 }
 
 test "strategy handles bulk discount threshold and zero-weight edge cases" {

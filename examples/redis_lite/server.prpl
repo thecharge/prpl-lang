@@ -1,0 +1,85 @@
+use "std/board"
+use "std/http"
+use "std/mem"
+use "std/regex"
+
+type RespRequest = { method: text, words: text[] }
+
+type RespReply = { body: text }
+
+let store: Board<text> = board.open()
+
+fn bulk(value: text): text {
+    let size = value.len
+    return "${size}\r\n{value}\r\n"
+}
+
+fn lookup(key: text): text {
+    let value = board.get(store, key) or return "$-1\r\n"
+    return bulk(value)
+}
+
+fn increment(key: text): text {
+    let current = board.get(store, key) or "0"
+    if !regex.is_match(`^-?[0-9]+$`, current) { return "-ERR expected integer\r\n" }
+    let next = int(current) + 1
+    board.put(store, key, text(next))
+    return ":{next}\r\n"
+}
+
+fn remove_key(key: text): text {
+    if board.delete(store, key) { return ":1\r\n" }
+    return ":0\r\n"
+}
+
+fn check_exists(key: text): text {
+    if board.get(store, key) != null { return ":1\r\n" }
+    return ":0\r\n"
+}
+
+fn dispatch_single(command: text, key: text): text {
+    if command == "GET" { return lookup(key) }
+    if command == "INCR" { return increment(key) }
+    if command == "DEL" { return remove_key(key) }
+    if command == "EXISTS" { return check_exists(key) }
+    return "-ERR unknown command\r\n"
+}
+
+@span("kv.execute")
+fn execute(words: text[]): text {
+    if words.len == 0 { return "-ERR empty command\r\n" }
+    let command = words[0].upper()
+    if command == "PING" { return "+PONG\r\n" }
+    if command == "DBSIZE" {
+        let count = board.len(store)
+        return ":{count}\r\n"
+    }
+    if words.len < 2 { return "-ERR missing key\r\n" }
+    let key = words[1]
+    if command == "SET" && words.len == 3 {
+        board.put(store, key, words[2])
+        return "+OK\r\n"
+    }
+    if words.len > 2 { return "-ERR unexpected arguments\r\n" }
+    return dispatch_single(command, key)
+}
+
+fn handle_resp(req: RespRequest): RespReply {
+    return { body: execute(req.words) }
+}
+
+fn env_or(name: text, fallback: text): text {
+    let value = env(name) or ""
+    if value != "" { return value }
+    return fallback
+}
+
+export fn main(args: text[]) {
+    let listen = env_or("REDIS_LISTEN", args.get(0) or "127.0.0.1:6379")
+    let max_raw = env_or("REDIS_MAX_REQUESTS", args.get(1) or "0")
+    let max_requests = int(max_raw)
+    let served = mem.limit(64<MB>) {
+        return http.serve(listen, handle_resp, max_requests, { protocol: "resp" })
+    } or exit "redis_lite failed to listen"
+    print("redis_lite served {served}")
+}

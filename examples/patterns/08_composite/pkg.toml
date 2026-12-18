@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Composite pattern modeling uniform recursive file trees with tagged enums."
+categories = ["Structural"]

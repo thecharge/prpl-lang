@@ -1,0 +1,106 @@
+fn heap_width(width: int, count: int): int {
+    if width > count { return count }
+    return width
+}
+
+fn stronger(a: int, x: float, b: int, y: float): bool {
+    return x > y || (x == y && a < b)
+}
+
+fn ahead(a: int, x: float, b: int, y: float, strongest: bool): bool {
+    if strongest { return stronger(a, x, b, y) }
+    return stronger(b, y, a, x)
+}
+
+// Parallel arrays keep comparisons independent of record allocation.
+fn rise(mut ids: int[], mut scores: float[], end: int, row: int, gain: float, strongest: bool) {
+    let mut slot = end
+    for step in 0..end {
+        if slot == 0 { stop }
+        let parent = div(slot - 1, 2)
+        if !ahead(row, gain, ids[parent], scores[parent], strongest) { stop }
+        ids[slot] = ids[parent]
+        scores[slot] = scores[parent]
+        slot = parent
+    }
+    ids[slot] = row
+    scores[slot] = gain
+}
+
+fn sink(mut ids: int[], mut scores: float[], start: int, length: int, row: int, gain: float, strongest: bool) {
+    let mut slot = start
+    for step in 0..length {
+        let mut child = slot * 2 + 1
+        if child >= length { stop }
+        let right = child + 1
+        if right < length && ahead(ids[right], scores[right], ids[child], scores[child], strongest) {
+            child = right
+        }
+        if !ahead(ids[child], scores[child], row, gain, strongest) { stop }
+        ids[slot] = ids[child]
+        scores[slot] = scores[child]
+        slot = child
+    }
+    ids[slot] = row
+    scores[slot] = gain
+}
+
+// Fill the result heap, then replace only its weakest hit.
+fn offer(mut ids: int[], mut scores: float[], mut size: int, row: int, gain: float): bool {
+    if size < ids.len {
+        rise(ids, scores, size, row, gain, false)
+        size += 1
+        return true
+    }
+    if !stronger(row, gain, ids[0], scores[0]) { return false }
+    sink(ids, scores, 0, size, row, gain, false)
+    return true
+}
+
+// Discard stale entries only when the frontier fills.
+fn compact(mut ids: int[], mut scores: float[], row: int, cutoff: float): int {
+    let mut end = 0
+    for i in 0..ids.len {
+        if !stronger(row, cutoff, ids[i], scores[i]) {
+            ids[end] = ids[i]
+            scores[end] = scores[i]
+            end += 1
+        }
+    }
+    let parents = div(end, 2)
+    for i in 0..parents {
+        let slot = parents - i - 1
+        sink(ids, scores, slot, end, ids[slot], scores[slot], true)
+    }
+    return end
+}
+
+type RankedLayer = { ids: int[], scores: float[], count: int }
+
+fn ordered_hits(mut ids: int[], mut scores: float[], count: int): RankedLayer {
+    for step in 1..count {
+        let end = count - step
+        let row = ids[0]
+        let gain = scores[0]
+        sink(ids, scores, 0, end, ids[end], scores[end], false)
+        ids[end] = row
+        scores[end] = gain
+    }
+    return { ids: ids, scores: scores, count: count }
+}
+
+fn initial_ids(count: int, entry: int): int[] {
+    let ids = for i in 0..count { yield entry }
+    return ids
+}
+
+fn initial_scores(count: int, first: float): float[] {
+    let scores = for i in 0..count { yield first }
+    return scores
+}
+
+fn enqueue(mut pending: int[], mut gains: float[], mut queued: int, other: int, gain: float, row: int, cutoff: float) {
+    if queued == pending.len { queued = compact(pending, gains, row, cutoff) }
+    rise(pending, gains, queued, other, gain, true)
+    queued += 1
+}

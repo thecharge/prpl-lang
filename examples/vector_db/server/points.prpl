@@ -1,0 +1,171 @@
+fn valid_id(id: PointId): bool {
+    if id is uint64 { return true }
+    return regex.is_match(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`, text(id))
+}
+
+@span("ingest.parse")
+fn decode_points(body: record): PointStruct[] {
+    let doc = body
+    let batch = doc.get("batch", null)
+    let records = doc.get("points", null)
+    if batch != null && records != null { return [] }
+    if batch != null { return decode_columns(batch) }
+    if !(records is list) { return [] }
+    let mut rows: PointStruct[] = []
+    for record in records {
+        let row = checked_row(record.get("id", null), record.get("vector", null), record.get("payload", null))
+        if row.len == 0 { return [] }
+        rows = rows.push(row[0])
+    }
+    return rows
+}
+
+fn decode_columns<T>(batch: T): PointStruct[] {
+    let ids = batch.get("ids", [])
+    let vectors = batch.get("vectors", [])
+    let payloads = batch.get("payloads", null)
+    if ids.len != vectors.len || ids.len > 1024 { return [] }
+    if payloads != null && payloads.len != ids.len { return [] }
+    let mut rows: PointStruct[] = []
+    for i in 0..ids.len {
+        let row = checked_row(ids[i], vectors[i], payloads.get(i) or null)
+        if row.len == 0 { return [] }
+        rows = rows.push(row[0])
+    }
+    return rows
+}
+
+fn checked_row<I, V, P>(id: I, vector: V, payload: P): PointStruct[] {
+    let data = { id: id, vector: vector }
+    let row = data as PointStruct or return []
+    let mut encoded = "null"
+    if payload != null {
+        encoded = json.format(payload)
+        if !encoded.starts_with(`{`) { return [] }
+    }
+    if !(id is uint64) && json.format(id) != json.format(row.id) { return [] }
+    return [{ id: row.id, vector: row.vector, payload: encoded }]
+}
+
+fn store_record(item: Collection, index: int, row: PointStruct) {
+    unindex(item, index)
+    let { points } = segment_for(item, index)
+    board.put(points, local_row(item, index), row)
+    reindex(item, index, row)
+}
+
+// Equal coordinates preserve graph links. Only a payload change needs new postings.
+fn reuse_vector(item: Collection, index: int, row: PointStruct): bool {
+    let unchanged = mem.limit(14<MB>) {
+        return compare_record(item, index, row)
+    } or exit "point comparison budget exceeded"
+    return unchanged
+}
+
+fn compare_record(item: Collection, index: int, row: PointStruct): bool {
+    let previous = lookup(item, index) or return false
+    if previous.vector != row.vector { return false }
+    if previous.payload != row.payload { store_record(item, index, row) }
+    return true
+}
+
+fn upsert(body: record, item: Collection, others: Collection[], start: int): Response {
+    return apply_points(body, item, others, start, false)
+}
+
+@span("ingest.http")
+fn apply_points(body: record, item: Collection, others: Collection[], start: int, deferred: bool): Response {
+    let rows = decode_points(body)
+    if rows.len == 0 || rows.len > 1024 { return failure(400, "invalid batch", start) }
+    for row in rows {
+        if !valid_id(row.id) || row.vector.len != item.vectors.size {
+            return failure(400, "invalid point", start)
+        }
+    }
+    if !deferred { advance_index(item, indexed_prefix(item), item.count) }
+    calibrate(item, rows)
+    return store_points(rows, item, others, start, deferred)
+}
+
+@span("ingest.slab_write")
+fn store_points(rows: PointStruct[], item: Collection, others: Collection[], start: int, deferred: bool): Response {
+    let prefix = indexed_prefix(item)
+    let mut count = item.count
+    let mut active = item.active
+    for row in rows {
+        let key = "id:" + text(row.id)
+        let position = board.get(item.graph, key) or [count]
+        let index = position[0]
+        let is_new = index == count
+        if is_new {
+            board.put(item.graph, key, position)
+            count += 1
+            active += 1
+        } else if restore_slot(item, index) {
+            active += 1
+        } else if reuse_vector(item, index, row) {
+            skip
+        }
+        if !deferred {
+            index_vector(item, index, row)
+        } else if index < prefix {
+            queue_replacement(item, index)
+        }
+        if is_new {
+            let { points } = segment_for(item, index)
+            board.put(points, local_row(item, index), row)
+            if row.payload != "null" { reindex(item, index, row) }
+        } else {
+            store_record(item, index, row)
+        }
+        board.put(item.identifiers, index, identifier_key(row.id))
+    }
+    let response = save_change(item, others, count, active, start)
+    let { status, content_type, body } = response
+    return { status: status, content_type: content_type, body: body, appended: count == item.count + rows.len }
+}
+
+fn delete_points(body: record, item: Collection, others: Collection[], start: int, deferred: bool): Response {
+    let selection = selected_points(body, item)
+    if !selection.valid { return failure(400, "invalid selector", start) }
+    if !deferred { advance_index(item, indexed_prefix(item), item.count) }
+    let mut active = item.active
+    unindex_batch(item, selection.rows)
+    for index in selection.rows {
+        if delete_slot(item, index) {
+            board.delete(item.identifiers, index)
+            active -= 1
+        }
+    }
+    return save_change(item, others, item.count, active, start)
+}
+
+fn save_change(item: Collection, others: Collection[], count: int, active: int, start: int): Response {
+    let version = item.version + 1
+    let updated: Collection = {
+        name: item.name, vectors: item.vectors, segments: item.segments, identifiers: item.identifiers, count: count, active: active, version: version,
+        graph: item.graph, fields: item.fields, scale: item.scale, quantile: item.quantile, postings: item.postings, settings: item.settings,
+    }
+    save(others.push(updated))
+    return success({ operation_id: version, status: "completed" }, start)
+}
+
+test "retries preserve graph revisions" {
+    let metric: VectorParams = { size: 5, distance: "Cosine" }
+    let settings: HnswConfig = { m: 4, ef_construct: 8, full_scan_threshold: 1 }
+    let item = empty_collection("retry", metric, settings, 0.0)
+    let original = { points: [{ id: 7, vector: [1.0, 0.0, 0.0, 0.0, 0.0] }] }
+    let changed = { points: [{ id: 7, vector: [1.0, 0.0, 0.0, 0.0, 0.1] }] }
+    assert(upsert(original, item, [], now_ns()).status == 200)
+    let saved = current_collections()[0]
+    assert(upsert(original, saved, [], now_ns()).status == 200)
+    assert(board.get(segment_for(saved, 0).graph, "revision") == null)
+    let edited = { points: [{ id: 7, vector: [1.0, 0.0, 0.0, 0.0, 0.0], payload: { count: 42 } }] }
+    assert(upsert(edited, saved, [], now_ns()).status == 200)
+    assert(board.get(segment_for(saved, 0).graph, "revision") == null)
+    let stored = lookup(saved, 0) or exit "missing saved point"
+    assert(stored.payload == `{"count":42}`)
+    assert(upsert(changed, saved, [], now_ns()).status == 200)
+    let revision = board.get(segment_for(saved, 0).graph, "revision") or [0]
+    assert(revision[0] == 1)
+}

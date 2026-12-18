@@ -1,0 +1,20 @@
+// Compiles via Rust prpl-pir -> prpl-backend-wasm-lite -> live WebAssembly.compile!
+fn fib(n: int): int {
+    if n <= 1 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn sum_squares(limit: int): int {
+    let mut acc = 0
+    let mut i = 1
+    for i <= limit {
+        acc += i * i
+        i += 1
+    }
+    return acc
+}
+
+print("fib(20) = ", fib(20))
+print("sum_squares(100) = ", sum_squares(100))

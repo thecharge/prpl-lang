@@ -1,0 +1,16 @@
+// One-pass CSV validation with typed schema limits & defaults
+type Person = {
+    name: text(1, 50)
+    age: int(0, 150)
+    city: text = "unknown"
+}
+
+let people = read("data/people.csv") as Person[] or exit "Cannot read data/people.csv"
+let mut adults = 0
+for p in people {
+    if p.age >= 18 {
+        adults += 1
+        print("{p.name} ({p.city}) is {p.age}")
+    }
+}
+print("{adults} adults out of {people.len} people")

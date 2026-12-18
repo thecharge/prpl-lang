@@ -1,7 +1,7 @@
 // Pattern 5: Sandboxed Custom @decorator + @idempotent + @retry + @span.
 @decorator
 fn double_result(f: fn(int): int): fn(int): int {
-    return (x) => f(x) * 2
+    return x => f(x) * 2
 }
 
 @double_result

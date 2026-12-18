@@ -3,7 +3,7 @@
 
 @decorator
 fn add_tax_10(f: fn(int): int): fn(int): int {
-    return (x) => {
+    return x => {
         let base = f(x)
         return base + div(base, 10)
     }
@@ -11,7 +11,7 @@ fn add_tax_10(f: fn(int): int): fn(int): int {
 
 @decorator
 fn add_handling_fee(f: fn(int): int): fn(int): int {
-    return (x) => f(x) + 250
+    return x => f(x) + 250
 }
 
 @add_handling_fee
@@ -21,11 +21,11 @@ fn checkout_total(subtotal_cents: int): int {
 }
 
 fn with_prefix(prefix: text, inner: fn(text): text): fn(text): text {
-    return (msg) => "{prefix}{inner(msg)}"
+    return msg => "{prefix}{inner(msg)}"
 }
 
 fn with_upper(inner: fn(text): text): fn(text): text {
-    return (msg) => inner(msg).upper()
+    return msg => inner(msg).upper()
 }
 
 fn base_format(msg: text): text {

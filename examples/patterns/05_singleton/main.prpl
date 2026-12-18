@@ -11,8 +11,8 @@ type AppConfig = {
 
 fn get_instance(mut store: Board<AppConfig>, env: text, boot_token: int): AppConfig {
     return board.get_or_make(store, "app_config", () => {
-        return { env: env, pool_size: 16, boot_token: boot_token }
-    })
+            return { env: env, pool_size: 16, boot_token: boot_token }
+        })
 }
 
 fn main() {

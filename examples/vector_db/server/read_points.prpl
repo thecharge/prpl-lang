@@ -1,0 +1,95 @@
+type Retrieve = { ids: PointId[], with_payload: bool = true, with_vector: bool = false }
+
+type Page = { offset?: PointId, limit: int(1, 10000) = 10, with_payload: bool = true, with_vector: bool = false }
+
+fn point_view(point: PointStruct, include_data: bool, include_vector: bool): record {
+    let mut payload = null
+    let mut vector: float[]? = null
+    if include_data { payload = json.decode(point.payload) or null }
+    if include_vector { vector = point.vector }
+    return { id: point.id, payload: payload, vector: vector }
+}
+
+fn retrieve_one(item: Collection, id: text, start: int): Response {
+    let position = board.get(item.graph, "id:" + id) or return failure(404, "point missing", start)
+    let point = lookup(item, position[0]) or return failure(404, "point missing", start)
+    return success(point_view(point, true, true), start)
+}
+
+fn retrieve_many(item: Collection, body: record, start: int): Response {
+    let request = body as Retrieve or return failure(400, "invalid retrieve request", start)
+    let mut points = []
+    for id in request.ids {
+        if !valid_id(id) { return failure(400, "invalid point identifier", start) }
+        let position = board.get(item.graph, "id:" + text(id)) or skip
+        let point = lookup(item, position[0]) or skip
+        points = points.push(point_view(point, request.with_payload, request.with_vector))
+    }
+    return success(points, start)
+}
+
+// Integer identifiers come before UUIDs. Fixed width preserves numeric order without float conversion.
+fn identifier_key(id: PointId): text {
+    let value = text(id)
+    if id is uint64 { return "0" + "00000000000000000000".slice(0, 20 - value.len) + value }
+    return "1" + value
+}
+
+fn ordered_rows(item: Collection, selection: Selection, first: text): int[] {
+    let index: Board<int> = board.open()
+    let mut size = item.count
+    if selection.filtered { size = selection.rows.len }
+    for i in 0..size {
+        let mut row = i
+        if selection.filtered { row = selection.rows[i] }
+        let key = board.get(item.identifiers, row) or skip
+        if key >= first { board.put(index, key, row) }
+    }
+    let mut rows: int[] = []
+    for key in sort(board.keys(index)) {
+        let row = board.get(index, key) or exit "missing identifier"
+        rows = rows.push(row)
+    }
+    return rows
+}
+
+fn scroll(item: Collection, body: record, selection: Selection, start: int): Response {
+    let page = body as Page or return failure(400, "invalid scroll request", start)
+    let mut first = ""
+    if page.offset != null {
+        let offset = page.offset or return failure(400, "invalid offset", start)
+        if !valid_id(offset) { return failure(400, "invalid offset", start) }
+        first = identifier_key(offset)
+    }
+    let rows = ordered_rows(item, selection, first)
+    let mut points = []
+    let mut next: PointId? = null
+    for row in rows {
+        let point = lookup(item, row) or exit "missing point"
+        if points.len == page.limit {
+            next = point.id
+            stop
+        }
+        points = points.push(point_view(point, page.with_payload, page.with_vector))
+    }
+    return success({ points: points, next_page_offset: next }, start)
+}
+
+fn point_read(req: Request, name: text, item: Collection, start: int): Response {
+    let base = "/collections/{name}/points"
+    if req.method == "GET" && req.path.starts_with(base + "/") {
+        return retrieve_one(item, req.path.slice(base.len + 1, req.path.len), start)
+    }
+    if req.method != "POST" { return failure(404, "unknown route", start) }
+    if req.path == base { return retrieve_many(item, req.body, start) }
+    let body = req.body
+    let selection = select_rows(item, body.get("filter", null))
+    if !selection.valid { return failure(400, "invalid or unindexed filter", start) }
+    if req.path == base + "/scroll" { return scroll(item, body, selection, start) }
+    if req.path == base + "/count" {
+        let mut count = item.active
+        if selection.filtered { count = selection.rows.len }
+        return success({ count: count }, start)
+    }
+    return failure(404, "unknown route", start)
+}

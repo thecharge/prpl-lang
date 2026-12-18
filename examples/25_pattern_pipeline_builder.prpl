@@ -25,7 +25,7 @@ fn numbers(limit: int): yield int {
 
 fn main() {
     let cfg = default_config() |> with_port(9090) |> with_retries(5)
-    let evens = numbers(11) |> filter((x) => x % 2 == 0) |> map((x) => x * 10)
+    let evens = numbers(11) |> filter(x => x % 2 == 0) |> map(x => x * 10)
     let mut total = 0
     for n in evens {
         total = total + n

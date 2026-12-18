@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Command pattern encapsulating text edits as replayable, undoable tagged enums."
+categories = ["Behavioral"]

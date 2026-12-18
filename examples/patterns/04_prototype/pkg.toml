@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Prototype pattern cloning typed unit templates with structural record spread."
+categories = ["Creational"]

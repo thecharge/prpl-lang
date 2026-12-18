@@ -1,0 +1,10 @@
+[package]
+name = "redis_lite"
+version = "1.0.0-alpha.5"
+level = 2
+license = "MIT"
+
+[capabilities]
+fs = "read"
+net = true
+env = true

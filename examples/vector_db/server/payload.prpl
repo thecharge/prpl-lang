@@ -1,0 +1,82 @@
+type PayloadKeys = { keys: text[] }
+
+fn selected_points(body: record, item: Collection): Selection {
+    let doc = body
+    let ids = doc.get("points", null)
+    let filter = doc.get("filter", null)
+    let invalid: Selection = { valid: false, filtered: true, rows: [] }
+    if filter != null {
+        if ids != null { return invalid }
+        return select_rows(item, filter)
+    }
+    let request = body as DeletePoints or return invalid
+    let mut rows: int[] = []
+    let seen: Board<bool> = board.open()
+    for id in request.points {
+        if !valid_id(id) { return invalid }
+        let key = text(id)
+        if board.get(seen, key) != null { skip }
+        board.put(seen, key, true)
+        let position = board.get(item.graph, "id:" + key) or skip
+        if !removed(item, position[0]) { rows = rows.push(position[0]) }
+    }
+    return { valid: true, filtered: true, rows: rows }
+}
+
+fn payload_entries<T>(data: T, omit: text[]): text {
+    let mut entries = ""
+    if data == null { return entries }
+    for key in data.keys {
+        if omit.contains(key) { skip }
+        if entries.len > 0 { entries = entries + "," }
+        entries = entries + json.format(key) + ":" + json.format(data.get(key, null))
+    }
+    return entries
+}
+
+fn edited_payload<T>(previous: text, action: text, patch: T, keys: text[]): text {
+    if action == "clear" { return `{}` }
+    if action == "replace" { return json.format(patch) }
+    let original = json.decode(previous) or null
+    if action == "remove" { return `{` + payload_entries(original, keys) + `}` }
+    let old = payload_entries(original, patch.keys)
+    let added = payload_entries(patch, [])
+    if old.len > 0 && added.len > 0 { return `{` + old + "," + added + `}` }
+    return `{` + old + added + `}`
+}
+
+fn mutate_payload(body: record, action: text, item: Collection, others: Collection[], start: int): Response {
+    let selected = selected_points(body, item)
+    if !selected.valid { return failure(400, "invalid selector", start) }
+    let doc = body
+    if doc.get("key", null) != null { return failure(400, "nested payload paths unavailable", start) }
+    let patch = doc.get("payload", null)
+    let mut keys: text[] = []
+    if action == "remove" {
+        let request = body as PayloadKeys or return failure(400, "invalid keys", start)
+        keys = request.keys
+    } else if action != "clear" {
+        if !json.format(patch).starts_with(`{`) { return failure(400, "invalid payload", start) }
+    }
+    unindex_batch(item, selected.rows)
+    for row in selected.rows {
+        let point = lookup(item, row) or exit "missing point"
+        let data = edited_payload(point.payload, action, patch, keys)
+        let updated: PointStruct = { id: point.id, vector: point.vector, payload: data }
+        let { points } = segment_for(item, row)
+        board.put(points, local_row(item, row), updated)
+        reindex(item, row, updated)
+    }
+    return save_change(item, others, item.count, item.active, start)
+}
+
+fn payload_route(req: Request, name: text, item: Collection, others: Collection[], start: int): Response {
+    if !["", "wait=false", "wait=true"].contains(req.query) { return failure(400, "invalid options", start) }
+    let base = "/collections/{name}/points/payload"
+    if req.path == base && req.method == "PUT" { return mutate_payload(req.body, "replace", item, others, start) }
+    if req.method != "POST" { return failure(404, "unknown route", start) }
+    if req.path == base { return mutate_payload(req.body, "merge", item, others, start) }
+    if req.path == base + "/delete" { return mutate_payload(req.body, "remove", item, others, start) }
+    if req.path == base + "/clear" { return mutate_payload(req.body, "clear", item, others, start) }
+    return failure(404, "unknown route", start)
+}

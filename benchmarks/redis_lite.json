@@ -1,0 +1,11 @@
+{
+  "suite": "redis_lite",
+  "clients": 50,
+  "pipeline": 16,
+  "subscribers": 10,
+  "commands": 100000,
+  "seconds": 0.4585,
+  "rps": 218092.34,
+  "pubsubVerified": true,
+  "peakKiB": 4664
+}

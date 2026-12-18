@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Memento pattern capturing and restoring immutable editor snapshots via a caretaker."
+categories = ["Behavioral"]

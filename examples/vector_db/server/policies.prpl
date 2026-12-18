@@ -1,0 +1,58 @@
+// Keep wire names at the boundary. All validated metrics have a ranking direction.
+enum Distance {
+    Cosine,
+    Dot,
+    Euclid,
+    Manhattan,
+}
+
+fn distance_from_name(name: text): Distance? {
+    if name == "Cosine" { return Distance.Cosine }
+    if name == "Dot" { return Distance.Dot }
+    if name == "Euclid" { return Distance.Euclid }
+    if name == "Manhattan" { return Distance.Manhattan }
+    return null
+}
+
+fn smaller_first(distance: Distance): bool {
+    if distance is Distance.Euclid { return true }
+    return distance is Distance.Manhattan
+}
+
+enum StorageMode {
+    Exclusive,
+    Shared,
+    Interned,
+}
+
+fn storage_options(mode: StorageMode): record {
+    if mode is StorageMode.Exclusive { return { storage: "exclusive" } }
+    if mode is StorageMode.Shared { return { storage: "cow" } }
+    return { storage: "dedup" }
+}
+
+fn new_segment(): Segment {
+    let graph: Board<int[]> = board.open(storage_options(StorageMode.Exclusive))
+    let points: Board<PointStruct> = board.open(storage_options(StorageMode.Shared))
+    return { graph: graph, points: points }
+}
+
+enum IndexState {
+    Refresh,
+    Append,
+    Ready,
+}
+
+fn index_state(item: Collection, first: int): IndexState {
+    if replacement_count(item) > 0 { return IndexState.Refresh }
+    if first < item.count { return IndexState.Append }
+    return IndexState.Ready
+}
+
+test "metric direction and invalid names" {
+    assert(smaller_first(Distance.Manhattan))
+    assert(smaller_first(Distance.Euclid))
+    assert(!smaller_first(Distance.Cosine))
+    assert(!smaller_first(Distance.Dot))
+    assert(distance_from_name("unknown") == null)
+}

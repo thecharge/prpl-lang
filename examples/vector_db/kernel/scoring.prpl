@@ -1,0 +1,166 @@
+use "std/bits"
+
+// Stored codes own their scaled inverse norm. Queries compute their inverse norm once.
+fn stored_norm(graph: Board<int[]>, row: int, metric: text): float {
+    if metric != "Cosine" { return 0.0 }
+    let meta = board.get(graph, code_slot(row) + 1) or exit "missing squared norm"
+    return float(meta[0]) / 1152921504606846976.0
+}
+
+// Score two neighbors with the same signed query into scores[0..2].
+fn score_two(graph: Board<int[]>, query: int[], norm: float, a: int, b: int, mut scores: float[]) {
+    let sa = a * 4
+    let sb = b * 4
+    let left = board.get(graph, sa) or exit "missing code"
+    let right = board.get(graph, sb) or exit "missing code"
+    let x = dot_i8(query, left)
+    let y = dot_i8(query, right)
+    if norm == 0.0 {
+        scores[0] = float(x)
+        scores[1] = float(y)
+        return
+    }
+    if x == 0 {
+        scores[0] = 0.0
+    } else {
+        let ma = board.get(graph, sa + 1) or exit "missing squared norm"
+        scores[0] = float(x) * float(ma[0]) * norm
+    }
+    if y == 0 {
+        scores[1] = 0.0
+    } else {
+        let mb = board.get(graph, sb + 1) or exit "missing squared norm"
+        scores[1] = float(y) * float(mb[0]) * norm
+    }
+}
+
+// Score both neighbors with the same signed query.
+fn score_pair(graph: Board<int[]>, query: int[], norm: float, ids: int[], mut scores: float[], at: int) {
+    let a = ids[at]
+    let b = ids[at + 1]
+    let sa = a * 4
+    let sb = b * 4
+    let left = board.get(graph, sa) or exit "missing code"
+    let right = board.get(graph, sb) or exit "missing code"
+    let x = dot_i8(query, left)
+    let y = dot_i8(query, right)
+    if norm == 0.0 {
+        scores[at] = float(x)
+        scores[at + 1] = float(y)
+        return
+    }
+    if x == 0 {
+        scores[at] = 0.0
+    } else {
+        let ma = board.get(graph, sa + 1) or exit "missing squared norm"
+        scores[at] = float(x) * float(ma[0]) * norm
+    }
+    if y == 0 {
+        scores[at + 1] = 0.0
+    } else {
+        let mb = board.get(graph, sb + 1) or exit "missing squared norm"
+        scores[at + 1] = float(y) * float(mb[0]) * norm
+    }
+}
+
+fn score_group(graph: Board<int[]>, query: int[], metric: text, norm: float, ids: int[], mut scores: float[], count: int) {
+    if metric == "Dot" || metric == "Cosine" {
+        for pair in 0..div(count, 2) {
+            score_pair(graph, query, norm, ids, scores, pair * 2)
+        }
+        if count % 2 == 1 {
+            scores[count - 1] = estimate_gain(graph, ids[count - 1], query, metric, norm)
+        }
+        return
+    }
+    for i in 0..count {
+        scores[i] = estimate_gain(graph, ids[i], query, metric, norm)
+    }
+}
+
+fn gather(edges: int[], mut seen: bool[], mut ids: int[]): int {
+    let mut collected = 0
+    for other in edges {
+        if seen[other] { skip }
+        seen[other] = true
+        ids[collected] = other
+        collected += 1
+    }
+    return collected
+}
+
+// Asymmetric float query x signed-byte code scoring (lowers to AVX-512 pv_float_signed_pair).
+export fn float_query_norm(query: float[], metric: text): float {
+    if metric != "Cosine" { return 0.0 }
+    let total = product(query, query)
+    if total == 0.0 { return 0.0 }
+    return 1.0 / (1073741824.0 * sqrt(total))
+}
+
+export fn estimate_gain_float(graph: Board<int[]>, row: int, query: float[], metric: text, norm: float): float {
+    let code = board.get(graph, code_slot(row)) or exit "missing code"
+    if metric == "Dot" || metric == "Cosine" {
+        let mut gain = 0.0
+        for i in 0..query.len {
+            gain += query[i] * float(code[i])
+        }
+        if metric == "Cosine" && gain != 0.0 {
+            let meta = board.get(graph, code_slot(row) + 1) or exit "missing squared norm"
+            gain = gain * float(meta[0]) * norm
+        }
+        return gain
+    }
+    let mut gain = 0.0
+    for i in 0..code.len {
+        let delta = float(code[i]) - query[i] * 127.0
+        if metric == "Euclid" { gain -= delta * delta } else { gain -= abs(delta) }
+    }
+    return gain
+}
+
+fn score_pair_float(graph: Board<int[]>, query: float[], norm: float, ids: int[], mut scores: float[], at: int) {
+    let a = ids[at]
+    let b = ids[at + 1]
+    let sa = a * 4
+    let sb = b * 4
+    let left = board.get(graph, sa) or exit "missing code"
+    let right = board.get(graph, sb) or exit "missing code"
+    let mut x = 0.0
+    let mut y = 0.0
+    for i in 0..query.len {
+        x += query[i] * float(left[i])
+        y += query[i] * float(right[i])
+    }
+    if norm == 0.0 {
+        scores[at] = x
+        scores[at + 1] = y
+        return
+    }
+    if x == 0.0 {
+        scores[at] = 0.0
+    } else {
+        let ma = board.get(graph, sa + 1) or exit "missing squared norm"
+        scores[at] = x * float(ma[0]) * norm
+    }
+    if y == 0.0 {
+        scores[at + 1] = 0.0
+    } else {
+        let mb = board.get(graph, sb + 1) or exit "missing squared norm"
+        scores[at + 1] = y * float(mb[0]) * norm
+    }
+}
+
+fn score_group_float(graph: Board<int[]>, query: float[], metric: text, norm: float, ids: int[], mut scores: float[], count: int) {
+    if metric == "Dot" || metric == "Cosine" {
+        for pair in 0..div(count, 2) {
+            score_pair_float(graph, query, norm, ids, scores, pair * 2)
+        }
+        if count % 2 == 1 {
+            scores[count - 1] = estimate_gain_float(graph, ids[count - 1], query, metric, norm)
+        }
+        return
+    }
+    for i in 0..count {
+        scores[i] = estimate_gain_float(graph, ids[i], query, metric, norm)
+    }
+}

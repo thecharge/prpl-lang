@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Chain of Responsibility pattern routing expense approvals across tiered handlers."
+categories = ["Behavioral"]

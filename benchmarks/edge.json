@@ -1,0 +1,30 @@
+{
+  "inputBytes": 1048576,
+  "expected": "7,4096,353402\n",
+  "results": [
+    {
+      "name": "C11",
+      "requests": 100,
+      "elapsed_ms": 1108.719334,
+      "peakKiB": 10184,
+      "firstDecileKiB": 3508,
+      "finalKiB": 3684
+    },
+    {
+      "name": "VM",
+      "requests": 100,
+      "elapsed_ms": 1094.0380969999999,
+      "peakKiB": 44984,
+      "firstDecileKiB": 44460,
+      "finalKiB": 44984
+    },
+    {
+      "name": "Browser WASM VM",
+      "requests": 100,
+      "elapsed_ms": 2302.262215,
+      "warmPages": 240,
+      "finalPages": 240,
+      "maxPages": 240
+    }
+  ]
+}

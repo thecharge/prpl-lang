@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Honest Language Comparison: PRPL vs. Production Languages — PRPL Docs</title>
+  <title>Choosing PRPL for a data tool — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/language-comparison.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.4</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -53,6 +53,7 @@
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
@@ -60,20 +61,28 @@
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
-<li><a href="../guides/language-comparison.html" class="active">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html" class="active">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -88,42 +97,29 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Honest Language Comparison: PRPL vs. Production Languages</strong></div>
-<h1 id="honest-language-comparison-prpl-vs-production-languages">Honest Language Comparison: PRPL vs. Production Languages</h1>
-<p>This guide compares PRPL <code>v1.0.0-alpha.4</code> honestly against Rust, Go, Zig, Python, and TypeScript.</p>
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Choosing PRPL for a data tool</strong></div>
+<h1 id="choosing-prpl-for-a-data-tool">Choosing PRPL for a data tool</h1>
+<p>PRPL is in alpha. Try a small input before you port a tool or change a production workflow.</p>
 <div class="mermaid-wrap"><div class="mermaid">flowchart LR
-  Ease[&quot;Python / TS Ergonomics&quot;] --&gt; PRPL[&quot;PRPL v1.0.0-alpha.4&quot;]
-  Speed[&quot;C / Rust / Zig Speed &amp; Zero GC&quot;] --&gt; PRPL
-  Verify[&quot;Built-in Z3 Proofs, Units &amp; Budgets&quot;] --&gt; PRPL</div></div>
-<h2 id="end-to-end-capability-matrix">End-to-End Capability Matrix</h2>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Capability</th><th>PRPL v1.0.0-alpha.4</th><th>Rust</th><th>Go</th><th>Zig</th><th>Python</th><th>TypeScript</th></tr></thead><tbody><tr><td>Memory model</td><td>Zero-GC scoped arenas + <code>mem.limit</code></td><td>Ownership / borrow checker</td><td>Tracing GC</td><td>Manual allocators</td><td>Refcount + GC</td><td>V8 GC</td></tr><tr><td>Static user binary size</td><td>~56–170 KiB (static musl)</td><td>~400 KiB–5 MB</td><td>~2–10 MB</td><td>~20–200 KiB</td><td>Runtime required</td><td>Runtime required</td></tr><tr><td>Compile speed (warm)</td><td>~19 ms (Unison CAS)</td><td>Seconds–minutes</td><td>Fast (~0.3–2 s)</td><td>Fast (~0.2–2 s)</td><td>Interpreted</td><td>Fast (tsc/esbuild)</td></tr><tr><td>Physical units at compile time</td><td><strong>Built-in</strong> (<code>10&lt;m&gt; / 2&lt;s&gt;</code>)</td><td>Crate (<code>uom</code>)</td><td>None</td><td>Comptime lib</td><td>Runtime lib</td><td>None</td></tr><tr><td>SMT formal proofs (<code>prove</code>)</td><td><strong>Built-in</strong> (vendored Z3)</td><td>External (<code>kani</code>)</td><td>None</td><td>None</td><td>External</td><td>None</td></tr><tr><td>Taint &amp; secret checks (<code>E035</code>)</td><td><strong>Built-in</strong></td><td>External</td><td>External</td><td>None</td><td>External</td><td>External</td></tr><tr><td>Built-in OTel <code>@span</code> &amp; <code>@stage</code></td><td><strong>Built-in</strong></td><td>External crates</td><td>External SDK</td><td>External</td><td>External SDK</td><td>External SDK</td></tr><tr><td>Built-in spell check &amp; mutation</td><td><strong>Built-in</strong> (<code>spell</code>, <code>mutate</code>)</td><td>External tools</td><td>External tools</td><td>External</td><td>External</td><td>External</td></tr><tr><td>ReDoS-safe SIMD <code>std/regex</code></td><td><strong>Built-in</strong> (Thompson NFA)</td><td><code>regex</code> crate</td><td><code>regexp</code> stdlib</td><td>Third-party</td><td>Backtracking <code>re</code></td><td>Backtracking <code>RegExp</code></td></tr><tr><td>Ecosystem maturity</td><td><strong>Alpha (v1.0.0-alpha.4)</strong></td><td>Huge (crates.io)</td><td>Huge</td><td>Growing</td><td>Massive (PyPI)</td><td>Massive (npm)</td></tr></tbody></table></div>
-<h2 id="measured-benchmark-highlights-host-hardware">Measured Benchmark Highlights (Host Hardware)</h2>
-<ul>
-<li><strong>1.00 GiB NDJSON (<code>14 MB</code> cap)</strong>: PRPL runs at <strong>1.28 MB RSS</strong> and <strong>366+ MB/s</strong>. <code>jq -s</code> dies with OOM (<code>exit 137</code>).</li>
-<li><strong><code>prpl-grep</code> binary size</strong>: <code>prpl-grep</code> builds a <strong>165 KiB</strong> static musl binary. That is <strong>31x smaller</strong> than <code>ripgrep</code> (5.01 MiB).</li>
-<li><strong><code>prpl-grep</code> speed and RAM</strong>: It scans <code>-F</code> at <strong>5.9 GB/s</strong> and <code>-i</code> at <strong>5.1 GB/s</strong>. Peak RSS stays at <strong>0.50 MB</strong> (<code>ripgrep</code> mmaps 134 MB).</li>
-<li><strong>ReDoS safety</strong>: <code>prpl-grep</code> finishes <code>(a+)+b</code> in <strong>1.7 ms</strong>. Python <code>re</code> stalls for <strong>69.5 seconds</strong> on the same file.</li>
-</ul>
-<h2 id="where-prpl-wins-today">Where PRPL Wins Today</h2>
-<ul>
-<li>One toolchain replaces linter, formatter, spell checker, mutation tester, profiler, packager, and OTel tracer.</li>
-<li>Hard <code>mem.limit(14&lt;MB&gt;)</code> caps and scoped arena resets prevent silent memory leaks and OOM kills.</li>
-<li>Progressive levels (<code>--level 1</code>, <code>2</code>, <code>3</code>) let you prototype like Python and harden like Rust.</li>
-</ul>
-<h2 id="honest-alpha-gaps-what-still-needs-work">Honest Alpha Gaps (What Still Needs Work)</h2>
-<p>PRPL <code>v1.0.0-alpha.4</code> is an early alpha release. Review these real limits before production adoption.</p>
-<ul>
-<li><strong>Compiler runtime deps</strong>: User binaries are 100% static musl. <code>prpl</code> itself links <code>libstdc++</code> for Z3 and calls <code>zig cc</code> or <code>gcc</code>.</li>
-<li><strong>Public package registry</strong>: Private Git, HTTPS registries, and workspaces work today. A public package registry is still in progress.</li>
-<li><strong>MCU vendor linking</strong>: <code>--mcu</code> outputs verified freestanding ARM and RISC-V <code>.o</code> files. Link them with vendor startup code (<code>pico-sdk</code>, <code>STM32Cube</code>, <code>ESP-IDF</code>).</li>
-<li><strong>GPU host dispatch</strong>: <code>--backend gpu</code> emits validated SPIR-V, PTX, and WGSL kernels. Vulkan, CUDA, and WebGPU host wrappers arrive in beta.</li>
-<li><strong>Step-through debugger</strong>: Full LSP hover, completion, diagnostics, and spell fixes ship today. DWARF and DAP step debugging arrive in beta.</li>
-<li><strong>Regex backreferences</strong>: <code>std/regex</code> uses a linear-time Thompson NFA. It omits PCRE backreferences (<code>\1</code>) and lookaround to prevent ReDoS.</li>
-</ul>
+  Input[&quot;Same input file&quot;] --&gt; Reference[&quot;Existing program&quot;]
+  Input --&gt; Candidate[&quot;PRPL program&quot;]
+  Reference --&gt; Compare[&quot;Compare output and exit codes&quot;]
+  Candidate --&gt; Compare
+  Compare --&gt; Measure[&quot;Measure time and memory&quot;]</div></div>
+<h2 id="from-another-language">From another language</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>If you use</th><th>Try this in PRPL</th><th>Check before porting</th></tr></thead><tbody><tr><td>Python</td><td>Run a script with <code>prpl run --vm</code>.</td><td>Declare the fields you expect from each input row.</td></tr><tr><td>TypeScript</td><td>Compose record types with spreads and intersections.</td><td>Validate imported data before you use its fields.</td></tr><tr><td>Go</td><td>Limit parallel loop iterations with <code>cap</code>.</td><td>Check output order and memory use with large inputs.</td></tr><tr><td>Rust</td><td>Use <code>or</code> to handle a failed operation.</td><td>Check which errors your function handles or passes on.</td></tr><tr><td>Zig</td><td>Compile a native program with <code>prpl build</code>.</td><td>Choose a supported target and install a C compiler.</td></tr></tbody></table></div>
+<h2 id="compare-results">Compare results</h2>
+<p>Start with the <a href="typed-csv.html">typed CSV example</a>. Compare a valid row and a row with an invalid count.</p>
+<p>Check the output, error location, and exit status before you measure speed.</p>
+<p>The <a href="../benchmarks.html">benchmark reports</a> describe specific inputs, programs, and machines.</p>
+<p>Peak resident memory measures the physical memory a process used at its busiest point.</p>
+<p>A PRPL allocation limit covers the selected region. The operating system also counts code, stacks, and other memory.</p>
+<p>Compare programs with the same algorithm and thread count. Record cold and repeated runs separately.</p>
+<p>Use the <a href="incremental-native-builds.html">native build guide</a> to check which compiled objects PRPL reused.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../PRPL-Syntax.html"><span class="dir">← Previous</span><span class="title">Syntax Reference</span></a><a class="next" href="../examples/README.html"><span class="dir">Next →</span><span class="title">Runnable Examples</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#end-to-end-capability-matrix">End-to-End Capability Matrix</a></li><li class="lvl2"><a href="#measured-benchmark-highlights-host-hardware">Measured Benchmark Highlights (Host Hardware)</a></li><li class="lvl2"><a href="#where-prpl-wins-today">Where PRPL Wins Today</a></li><li class="lvl2"><a href="#honest-alpha-gaps-what-still-needs-work">Honest Alpha Gaps (What Still Needs Work)</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#from-another-language">From another language</a></li><li class="lvl2"><a href="#compare-results">Compare results</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>

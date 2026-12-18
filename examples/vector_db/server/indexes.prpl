@@ -1,0 +1,118 @@
+type FieldIndex = { field_name: text(1, 128), field_schema: text(1, 16) }
+
+fn term(field: text, kind: text, point: PointStruct): text {
+    let payload = json.decode(point.payload) or return ""
+    let value = payload.get(field, null)
+    return index_key(field, kind, value)
+}
+
+fn index_key<T>(field: text, kind: text, value: T): text {
+    if value == null { return "" }
+    if kind == "keyword" && value is text { return field + ":" + json.format(value) }
+    if kind == "integer" && value is int { return field + ":" + text(value) }
+    if kind == "float" && (value is float || value is int) { return field + ":" + text(float(value)) }
+    return ""
+}
+
+fn add_term(item: Collection, row: int, key: text) {
+    if key == "" { return }
+    let indices = board.get(item.postings, key) or []
+    board.put(item.postings, key, indices.push(row))
+}
+
+fn remove_term(item: Collection, row: int, key: text) {
+    if key == "" { return }
+    let indices = board.get(item.postings, key) or []
+    let mut keep: int[] = []
+    for index in indices {
+        if index != row { keep = keep.push(index) }
+    }
+    if keep.len == 0 { board.delete(item.postings, key) } else { board.put(item.postings, key, keep) }
+}
+
+fn unindex(item: Collection, row: int) {
+    let fields = board.keys(item.fields)
+    if fields.len == 0 { return }
+    let old = lookup(item, row) or return
+    for field in fields {
+        let kind = board.get(item.fields, field) or exit "unknown index"
+        remove_term(item, row, term(field, kind, old))
+    }
+}
+
+fn reindex(item: Collection, row: int, point: PointStruct) {
+    for field in board.keys(item.fields) {
+        let kind = board.get(item.fields, field) or exit "unknown index"
+        add_term(item, row, term(field, kind, point))
+    }
+}
+
+fn add_index(body: record, item: Collection, others: Collection[], start: int): Response {
+    let request = body as FieldIndex or return failure(400, "invalid field index", start)
+    let field = request.field_name
+    let kind = request.field_schema
+    if !regex.is_match(`^[a-zA-Z0-9_-]+$`, field) { return failure(400, "invalid field name", start) }
+    if !["keyword", "integer", "float"].contains(kind) { return failure(400, "invalid field type", start) }
+    let existing = board.get(item.fields, field) or ""
+    if existing != "" && existing != kind { return failure(409, "index conflict", start) }
+    if existing == "" {
+        board.put(item.fields, field, kind)
+        for row in 0..item.count {
+            let point = lookup(item, row) or skip
+            add_term(item, row, term(field, kind, point))
+        }
+    }
+    return save_change(item, others, item.count, item.active, start)
+}
+
+fn schema_info(item: Collection): record {
+    let mut encoded = `{`
+    for field in board.keys(item.fields) {
+        let kind = board.get(item.fields, field) or exit "unknown index"
+        let mut count = 0
+        for key in board.keys(item.postings) {
+            if key.starts_with(field + ":") {
+                let rows = board.get(item.postings, key) or []
+                count += rows.len
+            }
+        }
+        if encoded.len > 1 { encoded = encoded + "," }
+        encoded = encoded + json.format(field) + ":" + json.format({ data_type: kind, points: count })
+    }
+    return json.decode(encoded + `}`) or exit "invalid field metadata"
+}
+
+fn drop_index(path: text, item: Collection, others: Collection[], start: int): Response {
+    let prefix = "/collections/{item.name}/index/"
+    let field = path.slice(prefix.len, path.len)
+    if !board.delete(item.fields, field) { return failure(404, "missing index", start) }
+    for key in board.keys(item.postings) {
+        if key.starts_with(field + ":") { board.delete(item.postings, key) }
+    }
+    return save_change(item, others, item.count, item.active, start)
+}
+
+// Remove all selected rows from each affected posting in a single pass.
+fn unindex_batch(item: Collection, rows: int[]) {
+    let fields = board.keys(item.fields)
+    if fields.len == 0 { return }
+    let affected: Board<bool> = board.open()
+    let excluded: Board<bool> = board.open()
+    for row in rows {
+        let point = lookup(item, row) or skip
+        board.put(excluded, row, true)
+        for field in fields {
+            let kind = board.get(item.fields, field) or exit "unknown index"
+            let key = term(field, kind, point)
+            if key != "" { board.put(affected, key, true) }
+        }
+    }
+    for key in board.keys(affected) {
+        let indices = board.get(item.postings, key) or []
+        let keep = for index in indices {
+            if board.get(excluded, index) != null { skip }
+            yield index
+        }
+        if keep.len == 0 { board.delete(item.postings, key) } else { board.put(item.postings, key, keep) }
+    }
+}

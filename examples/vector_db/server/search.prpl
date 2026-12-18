@@ -1,0 +1,146 @@
+@span("search.parse_query")
+fn parse_query(raw: record): SearchReq? {
+    let query = raw as SearchReq or return null
+    return query
+}
+
+fn search(body: record, item: Collection, universal: bool, start: int): Response {
+    let doc = body
+    let selection = select_rows(item, doc.get("filter", null))
+    if !selection.valid { return failure(400, "invalid or unindexed filter", start) }
+    let mut raw = body
+    if universal {
+        raw = {
+            vector: nearest_query(doc.get("query", null)),
+            params: doc.get("params", null),
+            limit: doc.get("limit", 10),
+            offset: doc.get("offset", 0),
+            with_payload: doc.get("with_payload", false),
+            with_vector: doc.get("with_vector", false),
+            score_threshold: doc.get("score_threshold", null)
+        }
+    }
+    let request = parse_query(raw) or return failure(400, "invalid query", start)
+    if request.vector.len != item.vectors.size { return failure(400, "wrong dimensions", start) }
+    let params = request.params or { hnsw_ef: 128, exact: false, quantization: null }
+    let quant = params.quantization or { oversampling: 2.0 }
+    if quant.oversampling < 1.0 || quant.oversampling > 64.0 { return failure(400, "invalid oversampling", start) }
+    if item.active == 0 { return empty_hits(universal, start) }
+    return find_hits(request, item, universal, start, selection)
+}
+
+fn find_hits(request: SearchReq, item: Collection, universal: bool, start: int, selection: Selection): Response {
+    let rows = mem.limit(14<MB>) {
+        return select_candidates(request, item, selection)
+    } or return failure(503, "search budget exceeded", start)
+    return rerank_hits(request, item, universal, start, rows)
+}
+
+@span("search.rerank")
+fn rerank_hits(request: SearchReq, item: Collection, universal: bool, start: int, rows: int[]): Response {
+    let metric = item.vectors.distance
+    let scores = score_rows(item, rows, request.vector)
+    let distance = distance_from_name(metric) or exit "invalid stored metric"
+    let nearest = smaller_first(distance)
+    let mut indices: int[] = []
+    for i in 0..rows.len {
+        if request.score_threshold != null {
+            let threshold = request.score_threshold or 0.0
+            if nearest && scores[i] > threshold { skip }
+            if !nearest && scores[i] < threshold { skip }
+        }
+        indices = indices.push(i)
+    }
+    let order = kernel.rank(scores, indices, request.limit + request.offset, nearest)
+    return project_hits(request, item, universal, start, order, scores, rows)
+}
+
+@span("search.walk_layer")
+fn select_candidates(request: SearchReq, item: Collection, selection: Selection): int[] {
+    let params = request.params or { hnsw_ef: 128, exact: false, quantization: null }
+    if selection.filtered && (params.exact || selection.rows.len < item.settings.full_scan_threshold) { return selection.rows }
+    if params.exact {
+        let mut all: int[] = []
+        for i in 0..item.count {
+            if !removed(item, i) { all = all.push(i) }
+        }
+        return all
+    }
+    return include_pending(item, selection, graph_rows(request, item, selection, params))
+}
+
+fn graph_rows(request: SearchReq, item: Collection, selection: Selection, params: SearchParams): int[] {
+    let mut width = params.hnsw_ef
+    let required = request.offset + request.limit
+    let quant = params.quantization or { oversampling: 2.0 }
+    let target = float(required) * quant.oversampling
+    let mut budget = int(target)
+    if float(budget) < target { budget += 1 }
+    if width < budget { width = budget }
+    let candidates = beam_rows(request, item, selection, width, budget)
+    if params.quantization != null && candidates.len > budget { return candidates[0..budget] }
+    return candidates
+}
+
+fn beam_rows(request: SearchReq, item: Collection, selection: Selection, requested: int, budget: int): int[] {
+    let metric = graph_metric(item.vectors.distance)
+    if selection.filtered {
+        let query = graph_scaled(item, request.vector)
+        let filtered = for lane in 0..item.segments.len {
+            yield filtered_hits(item, lane, query, requested, budget, selection.rows)
+        }
+        return merge_hits(item, query, filtered, budget)
+    }
+    let width = segment_width(requested, budget, item.segments.len) + item.count - item.active
+    let shard_budget = segment_budget(budget, item.segments.len)
+    let radius = graph_radius(item)
+    let code = kernel.quantize_sq8(request.vector, -radius, radius)
+    let groups = for segment in item.segments cap 0 {
+        yield segment_hits_coded(segment, code, metric, width, shard_budget)
+    }
+    return merge_hits_coded(item, code, groups, budget)
+}
+
+fn project_hits(request: SearchReq, item: Collection, universal: bool, start: int, order: int[], scores: float[], rows: int[]): Response {
+    let mut hits = []
+    for pos in request.offset..order.len {
+        let index = order[pos]
+        let point = lookup(item, rows[index]) or exit "missing point"
+        let mut payload = null
+        let mut vector: float[]? = null
+        if request.with_payload { payload = json.decode(point.payload) or null }
+        if request.with_vector { vector = point.vector }
+        hits = hits.push({ id: point.id, version: item.version, score: scores[index], payload: payload, vector: vector })
+    }
+    if universal { return success({ points: hits }, start) }
+    return success(hits, start)
+}
+
+fn empty_hits(universal: bool, start: int): Response {
+    if universal { return success({ points: [] }, start) }
+    return success([], start)
+}
+
+fn nearest_query<T>(query: T): T {
+    if query is record { return query.get("nearest", null) }
+    return query
+}
+
+fn score_rows(item: Collection, rows: int[], query: float[]): float[] {
+    let metric = item.vectors.distance
+    let vectors = for row in rows {
+        let point = lookup(item, row) or exit "missing point"
+        yield point.vector
+    }
+    if metric == "Cosine" {
+        let query_sq = kernel.vector_norm_sq(query)
+        let scores = for vector in vectors cap 4 {
+            yield kernel.score_cosine_norm(vector, query, query_sq)
+        }
+        return scores
+    }
+    let scores = for vector in vectors cap 4 {
+        yield kernel.score(vector, query, metric)
+    }
+    return scores
+}

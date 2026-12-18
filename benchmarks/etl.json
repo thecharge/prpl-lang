@@ -1,0 +1,26 @@
+[
+  {
+    "name": "C11",
+    "rows": 100000,
+    "seconds": 0.11926993999999999,
+    "peakKiB": 11320,
+    "finalKiB": 5888,
+    "sha256": "9e98f26e7bff985946925fe086ff1a77aa909f19c51247cab796735224e4e387"
+  },
+  {
+    "name": "VM",
+    "rows": 100000,
+    "seconds": 0.6702618969999999,
+    "peakKiB": 41248,
+    "finalKiB": 41248,
+    "sha256": "9e98f26e7bff985946925fe086ff1a77aa909f19c51247cab796735224e4e387"
+  },
+  {
+    "name": "C11",
+    "rows": 10000000,
+    "seconds": 11.775538203,
+    "peakKiB": 11780,
+    "finalKiB": 9616,
+    "sha256": "a4438684c4d0c405cb9190618d4b547c29e9be66dead5a0027003f4ebffd030a"
+  }
+]

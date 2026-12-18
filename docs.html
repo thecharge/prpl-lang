@@ -12,7 +12,7 @@
 <body data-prefix="">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.4</span></a>
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
     <nav>
       <a href="docs.html">Documentation</a>
       <a href="language/index.html">Language Book</a>
@@ -53,6 +53,7 @@
 <li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
 <li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
 <li><a href="language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
 <li><a href="language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
@@ -60,20 +61,28 @@
 <ul class="nav-list">
 <li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="guides/glossary.html">Plain-English Glossary</a></li>
-<li><a href="guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -89,17 +98,108 @@
     </aside>
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Documentation</span> / <strong>Documentation</strong></div>
-    <span class="eyebrow">Official Documentation · E2E Verified · Simplified Technical English</span>
     <h1>PRPL Documentation</h1>
-    <p>Every snippet and command in this documentation passes automated end-to-end tests.</p>
-    <p>Source code and release binaries live on <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a>.</p>
+    <p>Choose Run. The program prints <code>Hello, PRPL!</code>.</p>
+    <p>Change <code>PRPL</code> to your name and run it again.</p>
+    <p><a href="ide/#project=starter">Open the starter in the editor</a>.
+    In <code>main.prpl</code>, click inside <code>greet</code> and press <kbd>F12</kbd>.
+    The editor opens <code>greeting.prpl</code> at the function that builds your message.</p>
 
+    <section class="prpl-lesson" data-lesson="starter" aria-labelledby="starter-heading">
+      <h2 id="starter-heading">Run your first program</h2>
+      <label for="starter-input">main.prpl</label>
+      <textarea id="starter-input" rows="3" spellcheck="false">print(greet(&quot;PRPL&quot;))
+</textarea>
+      <div class="lesson-actions">
+        <button type="button" class="btn-primary" data-run>Run</button>
+        <button type="button" class="btn-secondary" data-reset>Reset</button>
+      </div>
+      <output aria-label="Program output" aria-live="polite" tabindex="0"></output>
+    </section>
+    <h2 id="learn">Learn the language</h2>
+    <p>Start with <a href="language/02-bindings-and-math.html">variables and functions</a>.
+    Then <a href="language/05-schemas-and-validation.html">validate a record</a>.</p>
+    <p>Open the <a href="ide/#project=account_types">Account example</a>.
+    Find <code>let user: Account</code>. Add <code>print(user.username)</code> below it.
+    Run the program and look for <code>ada</code>.</p>
+    <p>Replace <code>username</code> in that line with <code>missing</code>.
+    Check Problems. Delete <code>.missing</code> and type a dot after <code>user</code> to see available fields.</p>
+    <p><a href="ide/#project=csv_rows">Read typed CSV rows</a> or
+    <a href="ide/#project=typed_files">try CSV, PSV, TSV, JSON, JSONL and YAML</a>.</p>
+    <p>Open the <a href="ide/#project=payments_workspace">Payments workspace</a> and choose Run.
+    The app calls three packages. Check that the last line contains <code>net=124737</code>.</p>
+    <p>In <code>app/main.prpl</code>, remove <code>to_minor_units</code> after <code>money.</code>.
+    Press Ctrl+Space to see exported functions. Undo the edit before running again.</p>
+    <h2 id="syntax">Syntax and types</h2>
+    <p>Each section pairs a test with its output. Follow the links to read the code.</p>
+    <ul class="reference-list"><li><a href="PRPL-Syntax.html#progressive-levels">Progressive Levels</a></li>
+<li><a href="PRPL-Syntax.html#bindings-and-types">Bindings and Types</a></li>
+<li><a href="PRPL-Syntax.html#strings-and-text">Strings and Text</a></li>
+<li><a href="PRPL-Syntax.html#ranges-slices-and-destructuring">Ranges, Slices, and Destructuring</a></li>
+<li><a href="PRPL-Syntax.html#schemas-enums-and-errors">Schemas, Enums, and Errors</a></li>
+<li><a href="PRPL-Syntax.html#memory-and-concurrency">Memory and Concurrency</a></li>
+<li><a href="PRPL-Syntax.html#streams-and-proofs">Streams and Proofs</a></li></ul>
+    <h2 id="builtins">Built-in functions</h2>
+    <p>Choose a function to see its signature, example and expected result.
+    Lines starting with <code>// reject:</code> show invalid calls.</p>
+    <ul class="reference-list"><li><a href="guides/stdlib-reference.html#print">print</a></li>
+<li><a href="guides/stdlib-reference.html#read">read</a></li>
+<li><a href="guides/stdlib-reference.html#read-line">read_line</a></li>
+<li><a href="guides/stdlib-reference.html#read-lines">read_lines</a></li>
+<li><a href="guides/stdlib-reference.html#read-chunks">read_chunks</a></li>
+<li><a href="guides/stdlib-reference.html#write">write</a></li>
+<li><a href="guides/stdlib-reference.html#write-csv">write_csv</a></li>
+<li><a href="guides/stdlib-reference.html#open">open</a></li>
+<li><a href="guides/stdlib-reference.html#create">create</a></li>
+<li><a href="guides/stdlib-reference.html#close">close</a></li>
+<li><a href="guides/stdlib-reference.html#abs">abs</a></li>
+<li><a href="guides/stdlib-reference.html#dot-i8">dot_i8</a></li>
+<li><a href="guides/stdlib-reference.html#norm2-i8">norm2_i8</a></li>
+<li><a href="guides/stdlib-reference.html#sqrt">sqrt</a></li>
+<li><a href="guides/stdlib-reference.html#round">round</a></li>
+<li><a href="guides/stdlib-reference.html#floor">floor</a></li>
+<li><a href="guides/stdlib-reference.html#min">min</a></li>
+<li><a href="guides/stdlib-reference.html#max">max</a></li>
+<li><a href="guides/stdlib-reference.html#div">div</a></li>
+<li><a href="guides/stdlib-reference.html#float">float</a></li>
+<li><a href="guides/stdlib-reference.html#int">int</a></li>
+<li><a href="guides/stdlib-reference.html#len">len</a></li>
+<li><a href="guides/stdlib-reference.html#byte-len">byte_len</a></li>
+<li><a href="guides/stdlib-reference.html#sum">sum</a></li>
+<li><a href="guides/stdlib-reference.html#mean">mean</a></li>
+<li><a href="guides/stdlib-reference.html#map">map</a></li>
+<li><a href="guides/stdlib-reference.html#filter">filter</a></li>
+<li><a href="guides/stdlib-reference.html#take">take</a></li>
+<li><a href="guides/stdlib-reference.html#collect">collect</a></li>
+<li><a href="guides/stdlib-reference.html#first">first</a></li>
+<li><a href="guides/stdlib-reference.html#sort">sort</a></li>
+<li><a href="guides/stdlib-reference.html#upper">upper</a></li>
+<li><a href="guides/stdlib-reference.html#lower">lower</a></li>
+<li><a href="guides/stdlib-reference.html#range">range</a></li>
+<li><a href="guides/stdlib-reference.html#is-ok">is_ok</a></li>
+<li><a href="guides/stdlib-reference.html#is-err">is_err</a></li>
+<li><a href="guides/stdlib-reference.html#text">text</a></li>
+<li><a href="guides/stdlib-reference.html#assert">assert</a></li>
+<li><a href="guides/stdlib-reference.html#any">any</a></li>
+<li><a href="guides/stdlib-reference.html#assume">assume</a></li>
+<li><a href="guides/stdlib-reference.html#env">env</a></li>
+<li><a href="guides/stdlib-reference.html#now">now</a></li>
+<li><a href="guides/stdlib-reference.html#now-ms">now_ms</a></li>
+<li><a href="guides/stdlib-reference.html#now-ns">now_ns</a></li>
+<li><a href="guides/stdlib-reference.html#sleep">sleep</a></li>
+<li><a href="guides/stdlib-reference.html#sizeof">sizeof</a></li>
+<li><a href="guides/stdlib-reference.html#offsetof">offsetof</a></li>
+<li><a href="guides/stdlib-reference.html#crc32">crc32</a></li>
+<li><a href="guides/stdlib-reference.html#fill">fill</a></li>
+<li><a href="guides/stdlib-reference.html#alloc-bytes">alloc_bytes</a></li>
+<li><a href="guides/stdlib-reference.html#matmul">matmul</a></li></ul>
+    <p>For coding assistants, use <a href="llms.txt">llms.txt</a> and the <a href="docs/kb.json">JSON knowledge base</a>.</p>
     <h2 id="getting-started">1. Getting Started</h2>
     <div class="cards">
       <a class="card" href="README.html">
         <span class="eyebrow">Install</span>
         <h3>Quick Start &amp; Install</h3>
-        <p>Install the static binary, run your first program, and verify checksums.</p>
+        <p>Verify the Linux archive, install the compiler, and run your first program.</p>
       </a>
       <a class="card" href="language/index.html">
         <span class="eyebrow">Book</span>
@@ -129,6 +229,11 @@
         <span class="eyebrow">Stdlib</span>
         <h3>Standard Library Reference</h3>
         <p>All 22 std/* modules including std/http, std/json, std/log, std/regex, and std/board.</p>
+      </a>
+      <a class="card" href="guides/http-services.html">
+        <span class="eyebrow">HTTP APIs</span>
+        <h3>HTTP Services &amp; Production APIs</h3>
+        <p>Routes, @group, @validate, @middleware, SSE, TLS, JSON logs, OTel spans, and /metrics.</p>
       </a>
       <a class="card" href="guides/editors-and-lsp.html">
         <span class="eyebrow">Editors</span>
@@ -175,11 +280,12 @@
         <p>PIR lowering, arena rewind, Z3 refinement proofs, and backend architecture.</p>
       </a>
     </div>
-      
-      <footer class="site-footer">PRPL v1.0.0-alpha.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#getting-started">1. Getting Started</a></li><li class="lvl2"><a href="#guides-and-reference">2. CLI, Standard Library &amp; Tooling</a></li><li class="lvl2"><a href="#architecture-and-specs">3. Architecture, Patterns &amp; Targets</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#starter-heading">Run your first program</a></li><li class="lvl2"><a href="#learn">Learn the language</a></li><li class="lvl2"><a href="#syntax">Syntax and types</a></li><li class="lvl2"><a href="#builtins">Built-in functions</a></li><li class="lvl2"><a href="#getting-started">1. Getting Started</a></li><li class="lvl2"><a href="#guides-and-reference">2. CLI, Standard Library &amp; Tooling</a></li><li class="lvl2"><a href="#architecture-and-specs">3. Architecture, Patterns &amp; Targets</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
+  <script type="module" src="assets/lessons.js"></script>
 </body>
 </html>

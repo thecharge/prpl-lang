@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Builder pattern using immutable record spread, pipelines, and final validation."
+categories = ["Creational"]

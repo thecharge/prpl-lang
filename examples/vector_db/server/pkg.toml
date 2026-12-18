@@ -1,0 +1,13 @@
+[package]
+name = "vector_server"
+version = "1.0.0-alpha.5"
+level = 2
+license = "MIT"
+description = "Vector search server"
+
+[dependencies]
+kernel = { path = "../kernel" }
+
+[capabilities]
+net = true
+fs = "write"

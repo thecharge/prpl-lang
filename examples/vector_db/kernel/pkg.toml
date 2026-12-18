@@ -1,0 +1,6 @@
+[package]
+name = "vector_kernel"
+version = "1.0.0-alpha.5"
+level = 2
+license = "MIT"
+description = "Vector search kernel"

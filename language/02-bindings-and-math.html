@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.4</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -53,6 +53,7 @@
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
@@ -60,20 +61,28 @@
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
-<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -92,13 +101,38 @@
 <h1 id="chapter-2-bindings-functions-and-checked-math">Chapter 2: Bindings, Functions, and Checked Math</h1>
 <p>PRPL uses <code>let</code> for immutable bindings by default.</p>
 <p>There is no <code>const</code> keyword because <code>let</code> values never change unless you add <code>mut</code>.</p>
-<p>Every statement ends with a newline and never uses semicolons.</p>
+<p>Write each statement on its own line.</p>
 <h2 id="checked-arithmetic">Checked Arithmetic</h2>
 <p>Whole-number math checks overflow on every step and traps <code>F002</code> instead of wrapping silently.</p>
 <p>Use <code>div(a, b)</code> for integer division because <code>/</code> always performs floating-point division.</p>
+<p>Use <code>0b</code> for binary and <code>0x</code> for hexadecimal. Uppercase prefixes also work.</p>
+<p>An underscore can separate digits. A range includes both endpoints.</p>
+<p>Reassigning a bounded integer checks the new value. A compound assignment checks its result.</p>
 <h2 id="function-declarations">Function Declarations</h2>
 <p>Declare parameter types and return types with a colon, as in <code>fn add(a: int, b: int): int</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiQmluZGluZ3MsIEZ1bmN0aW9ucywgYW5kIENoZWNrZWQgTWF0aCIgewogICAgbGV0IGJhc2UgPSAxMAogICAgbGV0IG11dCBhY2MgPSBiYXNlCiAgICBmb3Igc3RlcCBpbiAxLi49NCB7CiAgICAgICAgYWNjICs9IHN0ZXAKICAgIH0KICAgIGxldCBoYWxmID0gZGl2KGFjYywgMikKICAgIGFzc2VydChhY2MgPT0gMjAgJiYgaGFsZiA9PSAxMCwgImNoZWNrZWQgaW50ZWdlciBtYXRoIGFuZCBkaXYiKQogICAgcHJpbnQoImFjYz17YWNjfSBoYWxmPXtoYWxmfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Bindings, Functions, and Checked Math&quot;</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQb3J0ID0gaW50KDEsIDY1NTM1LCAiY2hvb3NlIGEgcG9ydCIpCgp0eXBlIFRjcFBvcnQgPSBQb3J0CgpmbiBzZXJ2aWNlX3BvcnQoKTogaW50IHsKICAgIHJldHVybiA0NDMKfQoKZm4gbmV4dF9wb3J0KHBvcnQ6IFRjcFBvcnQpOiBUY3BQb3J0IHsKICAgIHJldHVybiBwb3J0ICsgMQp9Cgp0ZXN0ICJCaW5kaW5ncywgRnVuY3Rpb25zLCBhbmQgQ2hlY2tlZCBNYXRoIiB7CiAgICBsZXQgbXV0IHBvcnQ6IFRjcFBvcnQgPSBzZXJ2aWNlX3BvcnQoKQogICAgYXNzZXJ0KHBvcnQgPT0gNDQzLCAidGhlIGNvbXB1dGVkIHBvcnQgZml0cyBpdHMgZGVjbGFyZWQgcmFuZ2UiKQogICAgcHJpbnQoIlBvcnQ6IHtwb3J0fSIpCiAgICBwb3J0ID0gbmV4dF9wb3J0KHBvcnQpCiAgICBwb3J0ICs9IDEKICAgIGFzc2VydChwb3J0ID09IDQ0NSwgInRoZSBuZXh0IHBvcnQgZml0cyB0aGUgc2FtZSByYW5nZSIpCiAgICBwcmludCgiTmV4dCBwb3J0OiB7cG9ydH0iKQogICAgbGV0IGNoYW5uZWxzOiBpbnQoMGIwMDAxLCAweDEwKSA9IDBCMTBfMTAKICAgIGFzc2VydChjaGFubmVscyA9PSAxMCwgImJpbmFyeSBhbmQgaGV4YWRlY2ltYWwgYm91bmRzIGFjY2VwdCB0ZW4iKQogICAgcHJpbnQoIlNlbGVjdGVkIGNoYW5uZWxzOiB7Y2hhbm5lbHN9IikKICAgIGxldCBiYXNlID0gMTAKICAgIGxldCBtdXQgYWNjID0gYmFzZQogICAgZm9yIHN0ZXAgaW4gMS4uPTQgewogICAgICAgIGFjYyArPSBzdGVwCiAgICB9CiAgICBsZXQgaGFsZiA9IGRpdihhY2MsIDIpCiAgICBhc3NlcnQoYWNjID09IDIwICYmIGhhbGYgPT0gMTAsICJjaGVja2VkIGludGVnZXIgbWF0aCBhbmQgZGl2IikKICAgIHByaW50KCJhY2M9e2FjY30gaGFsZj17aGFsZn0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>, <span class="tok-str">&quot;choose a port&quot;</span>)
+
+<span class="tok-kw">type</span> <span class="tok-tyid">TcpPort</span> <span class="tok-op">=</span> <span class="tok-tyid">Port</span>
+
+<span class="tok-kw">fn</span> service_port(): <span class="tok-ty">int</span> {
+    <span class="tok-kw">return</span> <span class="tok-num">443</span>
+}
+
+<span class="tok-kw">fn</span> next_port(port: <span class="tok-tyid">TcpPort</span>): <span class="tok-tyid">TcpPort</span> {
+    <span class="tok-kw">return</span> port <span class="tok-op">+</span> <span class="tok-num">1</span>
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">&quot;Bindings, Functions, and Checked Math&quot;</span> {
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> port: <span class="tok-tyid">TcpPort</span> <span class="tok-op">=</span> service_port()
+    <span class="tok-bi">assert</span>(port <span class="tok-op">==</span> <span class="tok-num">443</span>, <span class="tok-str">&quot;the computed port fits its declared range&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;Port: <span class="tok-interp">{port}</span>&quot;</span>)
+    port <span class="tok-op">=</span> next_port(port)
+    port <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
+    <span class="tok-bi">assert</span>(port <span class="tok-op">==</span> <span class="tok-num">445</span>, <span class="tok-str">&quot;the next port fits the same range&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;Next port: <span class="tok-interp">{port}</span>&quot;</span>)
+    <span class="tok-kw">let</span> channels: <span class="tok-ty">int</span>(<span class="tok-num">0b0001</span>, <span class="tok-num">0x10</span>) <span class="tok-op">=</span> 0B10_10
+    <span class="tok-bi">assert</span>(channels <span class="tok-op">==</span> <span class="tok-num">10</span>, <span class="tok-str">&quot;binary and hexadecimal bounds accept ten&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;Selected channels: <span class="tok-interp">{channels}</span>&quot;</span>)
     <span class="tok-kw">let</span> base <span class="tok-op">=</span> <span class="tok-num">10</span>
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc <span class="tok-op">=</span> base
     <span class="tok-kw">for</span> step <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">4</span> {
@@ -109,10 +143,13 @@
     <span class="tok-bi">print</span>(<span class="tok-str">&quot;acc=<span class="tok-interp">{acc}</span> half=<span class="tok-interp">{half}</span>&quot;</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">acc=20 half=10</code></pre></div>
-<p>Verified test: <code>Bindings, Functions, and Checked Math</code> (<code>fb5d735de086</code>).</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Port: 443
+Next port: 445
+Selected channels: 10
+acc=20 half=10</code></pre></div>
+<p>Verified test: <code>Bindings, Functions, and Checked Math</code> (<code>cd2c31309062</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/01-hello-and-install.html"><span class="dir">← Previous</span><span class="title">Chapter 1: Hello World, Install, and First Program</span></a><a class="next" href="../language/03-strings-and-text.html"><span class="dir">Next →</span><span class="title">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#checked-arithmetic">Checked Arithmetic</a></li><li class="lvl2"><a href="#function-declarations">Function Declarations</a></li></ul></aside>
   </div>

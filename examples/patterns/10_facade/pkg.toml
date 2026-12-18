@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Facade pattern unifying inventory, billing, and shipping subsystems behind one entry point."
+categories = ["Structural"]

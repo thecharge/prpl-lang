@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Template Method pattern fixing an export pipeline skeleton with pluggable hook functions."
+categories = ["Behavioral"]

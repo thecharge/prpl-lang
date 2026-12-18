@@ -1,0 +1,7 @@
+{
+  "memory_bytes": 25000000000,
+  "body_bytes": 33554432,
+  "segment_count": 4,
+  "rows_per_segment": 64,
+  "queue_depth": 2
+}

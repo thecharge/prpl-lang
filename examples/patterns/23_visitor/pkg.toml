@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Visitor pattern applying independent word-count and HTML visitors over document nodes."
+categories = ["Behavioral"]

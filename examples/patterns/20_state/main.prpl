@@ -75,7 +75,7 @@ fn label(st: OrderState): text {
     return "Unknown"
 }
 
-fn run_lifecycle(events: list<OrderEvent>): OrderState or StateError {
+fn run_lifecycle(events: list < OrderEvent >): OrderState or StateError {
     let mut state = OrderState.Draft(4900)
     for ev in events {
         state = transition(state, ev) or return
@@ -83,7 +83,7 @@ fn run_lifecycle(events: list<OrderEvent>): OrderState or StateError {
     return state
 }
 
-fn format_lifecycle(events: list<OrderEvent>): text {
+fn format_lifecycle(events: list < OrderEvent >): text {
     let ok = run_lifecycle(events)
     if ok is StateError.IllegalTransition(msg) {
         return "error({msg})"

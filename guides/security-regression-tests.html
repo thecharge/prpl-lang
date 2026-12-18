@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Security regression tests — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/security-regression-tests.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
+    <nav>
+      <a href="../docs.html">Documentation</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html" class="active">Security regression tests</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Security regression tests</strong></div>
+<h1 id="security-regression-tests">Security regression tests</h1>
+<p>Run these checks from a source checkout with Python 3.11 or later.</p>
+<p>Build the compiler first, or set <code>PRPL_BIN</code> to an existing compiler.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
+PRPL_BIN=target/debug/prpl python3 <span class="tok-op">-B</span> tests/security/run_stride_suite.py</code></pre></div>
+<h2 id="spoofing">Spoofing</h2>
+<ul>
+<li>Changing a locked dependency invalidates its integrity check. Test <code>test_s1_lockfile_tampering_rejected</code>.</li>
+<li>Package operations reject unsafe repository arguments. Test <code>test_s2_git_option_injection_in_pkg_url_rejected</code>.</li>
+<li>Publication fails outside a qualified release repository. Test <code>test_s3_publish_rejects_unclean_or_unsigned_repo</code>.</li>
+<li>Workspace settings and project executables cannot select the editor compiler automatically. Test <code>test_s4_editor_compiler_selection</code>.</li>
+<li>Release entry points reject compiler overrides before building. Test <code>test_s5_release_compiler_selection</code>.</li>
+<li>Native builds reject project-local compiler paths and recover with an installed driver. Test <code>test_s6_native_compiler_selection</code>.</li>
+</ul>
+<h2 id="tampering">Tampering</h2>
+<ul>
+<li>Restoring a changed checkpoint fails its integrity check. Test <code>test_t1_checkpoint_tampering_rejected</code>.</li>
+<li>The C compiler preserves PRPL string data. Test <code>test_t2_c11_codegen_string_escape_injection_blocked</code>.</li>
+<li>Package checks enforce the license policy. Test <code>test_t3_copyleft_license_rejected</code>.</li>
+<li>The packaged compiler must match the independent build digest. Test <code>test_t4_packaged_compiler_identity</code>.</li>
+</ul>
+<h2 id="repudiation">Repudiation</h2>
+<ul>
+<li>The security checker reports embedded secrets. Test <code>test_r1_hardcoded_secret_e035_cannot_be_bypassed</code>.</li>
+<li>The security checker reports weak cryptography. Test <code>test_r2_weak_crypto_e036_cannot_be_bypassed</code>.</li>
+</ul>
+<h2 id="information-disclosure">Information disclosure</h2>
+<ul>
+<li>The checker follows untrusted data into a restricted operation. Test <code>test_i1_taint_laundering_blocked_e016</code>.</li>
+<li>Documentation output stays inside its target directory. Test <code>test_i2_doc_target_path_traversal_rejected_e039</code>.</li>
+<li>Registry downloads block credentials on HTTP hosts that only resemble loopback addresses. Test <code>test_i3_registry_token_transport</code>.</li>
+</ul>
+<h2 id="denial-of-service">Denial of service</h2>
+<ul>
+<li>The compiler handles the tested expression depth without a panic. Test <code>test_d1_deeply_nested_expressions_bounded_no_crash</code>.</li>
+<li>The VM handles the tested JSON depth without a panic. Test <code>test_d2_deeply_nested_json_bounded_no_crash</code>.</li>
+<li>The VM and native runtime report memory exhaustion at a declared limit. Test <code>test_d3_mem_limit_enforced_with_memory_error_vm_and_native</code>.</li>
+</ul>
+<h2 id="elevation-of-privilege">Elevation of privilege</h2>
+<ul>
+<li>Package checking rejects capabilities outside the parent package limit. Test <code>test_e1_native_sandbox_and_capability_enforcement</code>.</li>
+<li>The toolchain container declares an unprivileged user. Test <code>test_e2_toolchain_dockerfile_is_rootless</code>.</li>
+<li>Dependency checks cover all configured features and enforce the advisory policy. Test <code>test_e3_deny_toml_enforces_all_features_and_zero_advisories</code>.</li>
+</ul>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/production-readiness.html"><span class="dir">← Previous</span><span class="title">Production Readiness: Resilient, Idempotent, and Continuous Services</span></a><a class="next" href="../guides/stdlib-reference.html"><span class="dir">Next →</span><span class="title">Built-Ins &amp; Standard Library Reference</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#spoofing">Spoofing</a></li><li class="lvl2"><a href="#tampering">Tampering</a></li><li class="lvl2"><a href="#repudiation">Repudiation</a></li><li class="lvl2"><a href="#information-disclosure">Information disclosure</a></li><li class="lvl2"><a href="#denial-of-service">Denial of service</a></li><li class="lvl2"><a href="#elevation-of-privilege">Elevation of privilege</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

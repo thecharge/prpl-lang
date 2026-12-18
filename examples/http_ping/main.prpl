@@ -30,7 +30,7 @@ fn ping(): Route<text> {
 
 type Listener = { port: int, preview: bool, valid: bool }
 
-fn configure(args: list<text>): Listener {
+fn configure(args: list < text >): Listener {
     let count = len(args)
     if count == 0 { return { port: 0, preview: true, valid: true } }
     let raw = args[0]
@@ -45,7 +45,7 @@ fn preview(route: Route<text>): text {
     return "{hit}\n{miss}"
 }
 
-fn start(args: list<text>): text {
+fn start(args: list < text >): text {
     let route = ping()
     let config = configure(args)
     if config.preview {
@@ -56,7 +56,7 @@ fn start(args: list<text>): text {
     return "stopped"
 }
 
-export fn main(args: list<text>) {
+export fn main(args: list < text >) {
     print(start(args))
 }
 

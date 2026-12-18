@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.4</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -53,6 +53,7 @@
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
@@ -60,20 +61,28 @@
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English Glossary</a></li>
-<li><a href="../guides/language-comparison.html">Honest Language Comparison: PRPL vs. Production Languages</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -92,18 +101,25 @@
 <h1 id="prpl-stride-threat-model">PRPL STRIDE Threat Model</h1>
 <p>This document lists the core security threats against the PRPL compiler, package manager, runtime, and web tools.</p>
 <p>Every control maps to an automated gate in local hooks or verification scripts.</p>
+<p>The security runner generates its <a href="../guides/security-regression-tests.html">test index</a> after every case passes.</p>
 <h2 id="1-spoofing">1. Spoofing</h2>
 <ul>
 <li><strong>Threat:</strong> An attacker publishes a fake package or tampers with git history.</li>
 <li><strong>Control:</strong> <code>prpl.lock</code> pins exact commit SHAs, SHA-256 tree hashes, and publisher signatures (<code>E033</code>).</li>
 <li><strong>Control:</strong> <code>prpl publish</code> requires a clean git tree, approved release branch, and verified author signing (<code>E050</code>).</li>
+<li>VS Code takes compiler overrides from user settings. Both the language server and debugger use the same resolver.</li>
+<li>Native builds skip relative PATH entries and tools inside the current package. This includes version probes.</li>
 </ul>
 <h2 id="2-tampering">2. Tampering</h2>
 <ul>
 <li><strong>Threat:</strong> A compromised dependency adds hidden capabilities, copyleft code, or silent breaking changes.</li>
 <li><strong>Control:</strong> <code>pkg.toml</code> checks transitive <code>[licenses]</code> allowlists (<code>E052</code>), capability attenuation (<code>E015</code>), and <code>[memory]</code> contracts (<code>E049</code>).</li>
 <li><strong>Control:</strong> <code>prpl version</code> proves SemVer bumps from the typed API surface (<code>E051</code>).</li>
-<li><strong>Control:</strong> Dual-host reproducible builds verify identical SHA-256 outputs.</li>
+<li>Packaging compares two local builds and checks the archived compiler against their digest before installation.</li>
+<li>Release compilers receive a fresh environment with fixed tool directories. Packaging disables PRPL&#x27;s native binary cache.</li>
+<li>Release checks reject inherited compiler wrappers, compiler paths, and target linker overrides.</li>
+<li>These controls trust the host, installed toolchains, repository configuration, and user settings.</li>
+<li>Reproducing the build on another host remains optional.</li>
 </ul>
 <h2 id="3-repudiation">3. Repudiation</h2>
 <ul>
@@ -133,8 +149,8 @@
 <li><strong>Control:</strong> The Docker web IDE runs as non-root user 10001 with read-only files and no internet.</li>
 <li><strong>Control:</strong> The client-side WASM demo runs inside the browser sandbox with no host access.</li>
 </ul>
-      
-      <footer class="site-footer">PRPL v1.0.0-alpha.4 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.4" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-spoofing">1. Spoofing</a></li><li class="lvl2"><a href="#2-tampering">2. Tampering</a></li><li class="lvl2"><a href="#3-repudiation">3. Repudiation</a></li><li class="lvl2"><a href="#4-information-disclosure">4. Information Disclosure</a></li><li class="lvl2"><a href="#5-denial-of-service">5. Denial of Service</a></li><li class="lvl2"><a href="#6-elevation-of-privilege">6. Elevation of Privilege</a></li></ul></aside>
   </div>

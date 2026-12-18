@@ -1,0 +1,59 @@
+Both engines rejected altered JSON, a removed checksum and a missing segment before serving.
+Legacy journal: VM upgraded the first new operation. Native recovered all three IDs.
+Exclusive storage: four competing writers rejected. Both engines recovered after SIGKILL. Symlinks rejected.
+Both engines rejected altered JSON, a removed checksum and a missing segment before serving.
+Legacy journal: VM upgraded the first new operation. Native recovered all three IDs.
+Exclusive storage: four competing writers rejected. Both engines recovered after SIGKILL. Symlinks rejected.
+SIGKILL during indexing. Restored all 512 points, payloads and vectors.
+SIGKILL during indexing. Restored all 512 points, payloads and vectors.
+Durable upserts: 2500
+Durable upserts: 5000
+Durable upserts: 7500
+Durable upserts: 10000
+Snapshot #1 SHA-256: 2dc0d4bcb7a72ecc4c74ebfae3cbee41153fae1719efdd4e76169ef3f2170b7e
+Snapshot download bytes=2248461 VmRSS KiB baseline=62536 peak=62540 retained=62540
+Restored 10000 vectors and payloads, reversed 1000 deletes and 500 overwrites, removed 500 additions. Exact Recall@10=1.0 (60/60).
+One-byte corruption: HTTP 400. All 10000 rows and index unchanged.
+Snapshot download bytes=2249246 VmRSS KiB baseline=65356 peak=65360 retained=65360
+Cold restore after data directory removal: both collections, 10001 points and integer index recovered.
+File restore bytes=38416344 VmRSS KiB baseline=2120 peak=18552 retained=3628
+Snapshot SIGKILL: 18/18 fsync boundaries recovered with verified downloads and a new backup.
+Snapshot SIGKILL: 5/5 linkat boundaries recovered with verified downloads and a new backup.
+Snapshot SIGKILL: 5/5 rename boundaries recovered with verified downloads and a new backup.
+Unsigned ID boundaries: three distinct integers preserved, four invalid IDs rejected.
+Concurrent retrieve, scroll and count: 64 reads, four writes, no torn batches.
+Unsigned ID boundaries: three distinct integers preserved, four invalid IDs rejected.
+Concurrent retrieve, scroll and count: 64 reads, four writes, no torn batches.
+Unsigned ID boundaries: three distinct integers preserved, four invalid IDs rejected.
+Concurrent retrieve, scroll and count: 64 reads, four writes, no torn batches.
+Indexed filters matched exhaustive rankings before and after updates. Threshold 100
+Indexed filters matched exhaustive rankings before and after updates. Threshold 1
+Indexed filters matched exhaustive rankings before and after updates. Threshold 100
+Indexed filters matched exhaustive rankings before and after updates. Threshold 1
+Indexed filters matched exhaustive rankings before and after updates. Threshold 100
+Indexed filters matched exhaustive rankings before and after updates. Threshold 1
+Indexed 512 live KiB 5512 sampled peak KiB 37748
+Indexed 1024 live KiB 9360 sampled peak KiB 43920
+Indexed 1536 live KiB 13476 sampled peak KiB 45528
+Indexed 512 live KiB 76140 sampled peak KiB 76140
+Indexed 1024 live KiB 141884 sampled peak KiB 141884
+Indexed 1536 live KiB 207836 sampled peak KiB 207836
+SIGKILL during upsert: 512 acknowledged, 1 deleted, 511/511 recovered. Exact Recall@10=1.0. No API key in logs or journal.
+SIGKILL during upsert: 512 acknowledged, 1 deleted, 511/511 recovered. Exact Recall@10=1.0. No API key in logs or journal.
+qdrant-client: merge, remove, overwrite, clear, index recreation and filter deletion passed.
+qdrant-client: retrieve, filtered count, scroll, mixed IDs and deletion passed.
+qdrant-client: collection snapshot, checksum, multipart recovery and full snapshot lifecycle passed.
+qdrant-client: unsigned 64-bit batch, record, replacement, payload, scroll, search and delete passed.
+qdrant-client REST 6333: lifecycle, UUID record, integer batch, wait=true, index, filtered search, universal query and delete passed.
+Upload time: 0.017969595966860652
+Upload time: 0.12123120413161814
+Upload 1 VmRSS KiB { peak: 39956, retained: 14992 }
+Upload 2 VmRSS KiB { peak: 40008, retained: 15012 }
+Upload 3 VmRSS KiB { peak: 40052, retained: 15016 }
+Upload 4 VmRSS KiB { peak: 40056, retained: 15016 }
+Upload 5 VmRSS KiB { peak: 40056, retained: 15016 }
+Upload 6 VmRSS KiB { peak: 39500, retained: 15036 }
+Upload 7 VmRSS KiB { peak: 40080, retained: 15040 }
+Upload 8 VmRSS KiB { peak: 40024, retained: 15044 }
+Upload 9 VmRSS KiB { peak: 40024, retained: 15044 }
+Upload 10 VmRSS KiB { peak: 40084, retained: 15044 }

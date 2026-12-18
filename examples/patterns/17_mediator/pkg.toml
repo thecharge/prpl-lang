@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Mediator pattern routing peer chat messages through Board status and Ring history."
+categories = ["Behavioral"]

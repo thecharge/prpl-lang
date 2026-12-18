@@ -12,7 +12,8 @@
 <body>
 <a class="skip-link" href="#layout">Skip to main content</a>
 <header id="top">
-  <h1 class="brand" aria-label="PRPL Browser IDE"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.4</span></h1>
+  <h1 class="brand" aria-label="PRPL Browser IDE"><span class="logo">PRPL</span><span class="sub">v1.0.0-alpha.5</span></h1>
+  <button id="toggle-side" type="button" class="mobile-only" title="Toggle files and projects sidebar">Files</button>
   <label class="field">Project
     <select id="project"></select>
   </label>
@@ -95,7 +96,7 @@
       <h3>Outline</h3>
       <ul id="outline" class="tree"></ul>
     </section>
-    <div class="ide-attr">PRPL v1.0.0-alpha.4 · MIT<br>created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a></div>
+    <div class="ide-attr">PRPL v1.0.0-alpha.5 · MIT<br>created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a></div>
   </aside>
   <section id="center">
     <div id="tabs"></div>
@@ -110,7 +111,7 @@
       </nav>
       <div id="panel-output" class="panel on"><pre id="output">Loading compiled Rust WASM toolchain…</pre></div>
       <div id="panel-problems" class="panel"><ul id="problems"></ul></div>
-      <div id="panel-otel" class="panel"><div id="otel-view" class="otel-view">Run a program to capture live OpenTelemetry spans and cluster/thread-lane topology (try the "1 GB Streaming jq + OTel Spans" project).</div></div>
+      <div id="panel-otel" class="panel"><div id="otel-view" class="otel-view">Run a program to see its trace. The streaming jq example also shows which worker ran each stage.</div></div>
       <div id="panel-ast" class="panel"><pre id="ast"></pre></div>
       <div id="panel-wat" class="panel"><pre id="wat-view">Switch Engine to Browser WASM-JIT and press Run to inspect live compiled WebAssembly.</pre></div>
     </div>

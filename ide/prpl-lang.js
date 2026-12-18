@@ -15,7 +15,7 @@ window.PRPL_LANG = {
     "Data", "Board", "Ring", "Map", "Set", "Buf", "Pool",
   ],
   builtins: [
-    "print", "len", "byte_len", "sum", "mean", "abs", "sqrt", "round", "floor",
+    "print", "len", "byte_len", "sum", "mean", "abs", "dot_i8", "norm2_i8", "sqrt", "round", "floor",
     "div", "upper", "lower", "map", "filter", "take", "collect", "first", "sort",
     "range", "is_ok", "assert", "assume", "any", "env", "now", "now_ms", "sleep",
     "read", "read_line", "write", "write_csv", "open", "create", "close",

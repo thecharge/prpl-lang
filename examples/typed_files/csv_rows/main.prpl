@@ -1,0 +1,22 @@
+use "std/data"
+type Reading = { station: text, count: int, online: bool }
+
+let contents = read("readings.csv") or exit "cannot read readings.csv"
+let document = data.parse(contents, "csv") or exit "cannot parse readings"
+let checked = document as Reading[]
+if checked is ValidationError { exit "{checked.path}: {checked.message}" }
+let rows = checked or exit "invalid reading"
+let row = rows[0]
+let { station, count, online } = row
+let name: text = station
+let total: int = count
+let active: bool = online
+print("{name}: {total}, online={active}")
+
+@integration
+test "reject a count that contains text" {
+    let bad = data.parse("station,count,online\nNorth,bad,true\n", "csv") or exit "cannot parse row"
+    let result = bad as Reading[]
+    assert(result is ValidationError, "reject invalid count with a validation error")
+    if result is ValidationError { assert(result.path == "[0].count", "locate the rejected field") }
+}

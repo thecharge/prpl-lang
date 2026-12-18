@@ -1,0 +1,82 @@
+fn scalar_quantile<T>(raw: T): float {
+    if raw == null { return 0.0 }
+    let scalar = raw.get("scalar", null)
+    if scalar == null { return -1.0 }
+    if scalar.get("type", "") != "int8" { return -1.0 }
+    let options = scalar as ScalarQuantConfig or return -1.0
+    if options.quantile < 0.5 || options.quantile > 1.0 || !options.always_ram { return -1.0 }
+    return options.quantile
+}
+
+// Choose one coordinate per interval. A fixed stride can miss entire columns in a matrix.
+fn sample_offset(i: int, size: int, count: int): int {
+    let start = div(i * size, count)
+    let end = div((i + 1) * size, count)
+    let seed = ((i + 1) * 48271 * 48271) % 2147483647
+    return start + seed % (end - start)
+}
+
+fn graph_metric(metric: text): text {
+    return metric
+}
+
+fn graph_radius(item: Collection): float {
+    return board.get(item.scale, "radius") or 1.0
+}
+
+// Keep the first batch's scale for all later batches and queries.
+fn calibrate(item: Collection, points: PointStruct[]) {
+    if item.count != 0 { return }
+    let width = item.vectors.size
+    let size = points.len * width
+    let mut count = size
+    if count > 4096 { count = 4096 }
+    let sample = for i in 0..count {
+        let offset = sample_offset(i, size, count)
+        let row = div(offset, width)
+        yield abs(points[row].vector[offset % width])
+    }
+    let ordered = sort(sample)
+    let mut index = count - 1
+    if item.quantile > 0.0 { index = int(item.quantile * float(count - 1)) }
+    let radius = ordered[index]
+    if radius > 0.0 { board.put(item.scale, "radius", radius) }
+}
+
+fn scaled(item: Collection, values: float[]): float[] {
+    let radius = board.get(item.scale, "radius") or 1.0
+    return scale_values(values, radius)
+}
+
+fn graph_scaled(item: Collection, values: float[]): float[] {
+    return scaled(item, values)
+}
+
+fn scale_values(values: float[], radius: float): float[] {
+    if radius == 1.0 { return values }
+    let adjusted = for value in values {
+        yield value / radius
+    }
+    return adjusted
+}
+
+fn scale_for_graph(values: float[], radius: float, metric: text): float[] {
+    return scale_values(values, radius)
+}
+
+fn scalar_settings(item: Collection): record? {
+    if item.quantile == 0.0 { return null }
+    let key = `{"scalar":{"type":"int8","always_ram":true,"quantile":`
+    return json.decode(key + text(item.quantile) + `}}`) or null
+}
+
+test "calibration includes alternating coordinates" {
+    let metric: VectorParams = { size: 8192, distance: "Cosine" }
+    let settings: HnswConfig = { m: 4, ef_construct: 8, full_scan_threshold: 1 }
+    let item = empty_collection("scale", metric, settings, 0.99)
+    let values = for i in 0..8192 {
+        yield float(i % 2) / 4.0
+    }
+    calibrate(item, checked_row(1, values, {}))
+    assert((board.get(item.scale, "radius") or 0.0) == 0.25)
+}

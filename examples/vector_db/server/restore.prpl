@@ -1,0 +1,159 @@
+type Manifest = { format: int, collection: text, sequence: int, operations: int, hashes: text[] }
+
+type Recover = { location: text, priority?: text, checksum?: text }
+
+// Finish concurrent rebuilds before serving another request. Cooperative jobs already yield between requests.
+fn restored_response(start: int): Response {
+    let { status, content_type, body } = success(true, start)
+    return { status: status, content_type: content_type, body: body, quiesce_workers: true }
+}
+
+// Only the private storage directory can supply local restore files.
+fn recover_snapshot(req: Request, root: text, name: text, start: int): Response {
+    let source = req.body as Recover or return failure(400, "invalid recovery request", start)
+    let priority = source.priority or "snapshot"
+    if priority != "snapshot" { return failure(400, "unsupported recovery priority", start) }
+    let prefix = "file://{root}/"
+    if !source.location.starts_with(prefix) { return failure(400, "invalid snapshot location", start) }
+    let leaf = source.location[prefix.len..]
+    if !regex.is_match(`^[a-zA-Z0-9_-]+[.]snapshot$`, leaf) { return failure(400, "invalid snapshot name", start) }
+    let path = fs.safe_path(root, leaf) or return failure(400, "invalid snapshot name", start)
+    let digest = fs.sha256(path) or return failure(404, "snapshot file unavailable", start)
+    let expected = source.checksum or digest
+    if expected != digest { return failure(400, "snapshot checksum mismatch", start) }
+    if !restore_archive(root, path, name, digest) { return failure(400, "invalid snapshot data", start) }
+    return restored_response(start)
+}
+
+fn allowed_operation(op: Operation, name: text): bool {
+    let parts = op.path.split("/")
+    if parts.len < 3 || parts[0] != "" || parts[1] != "collections" { return false }
+    if name != "" && parts[2] != name { return false }
+    if op.method == "POST" { return op.path.ends_with("/points/delete") || op.path.contains("/points/payload") }
+    if op.method == "DELETE" { return parts.len == 5 && parts[3] == "index" }
+    return op.method == "PUT"
+}
+
+fn valid_stage(op: Operation, name: text, previous: int): bool {
+    return op.sequence > previous && allowed_operation(op, name) && intact(op, false)
+}
+
+fn stage_operation(root: text, raw: text, name: text, digest: text, index: int, previous: int): int {
+    let path = fs.safe_path(root, "{index}.json") or exit "invalid segment name"
+    write(path, raw, "atomic") or exit "cannot stage segment"
+    let actual = fs.sha256(path) or exit "cannot read staged segment"
+    if actual != digest { return -1 }
+    let record = json.decode(raw) or return -1
+    let op = record as Operation or return -1
+    if !valid_stage(op, name, previous) { return -1 }
+    let body = json.decode(op.document) or return -1
+    let replay: Request = { method: op.method, path: op.path, query: "wait=false", body: body }
+    let response = dispatch(replay)
+    if response.status != 200 { return -1 }
+    let saved = sealed_operation(index, op.method, op.path, op.document)
+    write(path, json.format(saved), "atomic") or exit "cannot write staged journal"
+    return op.sequence
+}
+
+fn valid_manifest(root: text, raw: text, name: text, seal: text): Manifest? {
+    let path = "{root}/restore-header"
+    write(path, raw, "atomic") or exit "cannot stage manifest"
+    let checksum = fs.sha256(path) or exit "cannot read staged manifest"
+    write(path, "", "remove") or exit "cannot remove staged manifest"
+    if checksum != seal { return null }
+    let record = json.decode(raw) or return null
+    let data = record as Manifest or return null
+    if data.format != 1 || data.collection != name || data.operations != data.hashes.len { return null }
+    if name != "" && data.operations == 0 { return null }
+    return data
+}
+
+fn stage_archive(root: text, path: text, name: text, base: int): int {
+    let input = open(path) or return -1
+    let count = replay_archive(input, root, name, base, fs.file_size(path))
+    close(input)
+    return count
+}
+
+fn replay_archive<T>(input: T, root: text, name: text, base: int, size: int): int {
+    let seal = read_line(input) or return -1
+    let header = read_line(input) or return -1
+    let info = valid_manifest(root, header, name, seal) or return -1
+    let mut bytes = text.byte_len(header) + text.byte_len(seal) + 2
+    let mut previous = 0
+    for i in 0..info.operations {
+        let staged = mem.limit(1<GB>) {
+            let raw = read_line(input) or return { sequence: -1, length: 0 }
+            let sequence = stage_operation(root, raw, name, info.hashes[i], base + i + 1, previous)
+            return { sequence: sequence, length: text.byte_len(raw) + 1 }
+        } or exit "restore memory exhausted"
+        if staged.length == 0 { return -1 - i }
+        if staged.sequence < 0 || staged.sequence > info.sequence { return -2 - i }
+        bytes += staged.length
+        previous = staged.sequence
+    }
+    if bytes != size { return -1 - info.operations }
+    return info.operations
+}
+
+fn restore_archive(root: text, path: text, name: text, expected: text): bool {
+    let old = current_collections()
+    let raw = board.get(journal, "head") or exit "missing journal head"
+    let head = read_head(raw)
+    let mut keep: Collection[] = []
+    for item in old {
+        if name != "" && item.name != name { keep = keep.push(item) }
+    }
+    save(keep)
+    let count = stage_archive(root, path, name, head.sequence)
+    let after = fs.sha256(path) or ""
+    if count >= 0 && after != expected {
+        rollback_restore(root, old, name, head.sequence, count)
+        return false
+    }
+    if count < 0 {
+        rollback_restore(root, old, name, head.sequence, -1 - count)
+        return false
+    }
+    replace_segments(root, "/collections/{name}", head, count)
+    for item in old {
+        if name == "" || item.name == name { recycle_collection(item) }
+    }
+    return true
+}
+
+fn rollback_restore(root: text, old: Collection[], name: text, base: int, count: int) {
+    let staged = current_collections()
+    save(old)
+    for item in staged {
+        if name == "" || item.name == name { recycle_collection(item) }
+    }
+    for i in 0..count {
+        let file = fs.safe_path(root, "{base + i + 1}.json") or exit "invalid segment name"
+        write(file, "", "remove") or exit "cannot remove staged segment"
+    }
+}
+
+// A cold restore never replaces an existing storage root.
+fn cold_start(root: text, path: text) {
+    assert(fs.is_dir(root), "missing storage directory")
+    let contents = fs.walk_opts(root, { no_ignore: true, hidden: true })
+    assert(contents.len == 0 && !fs.exists("{root}/head"), "cold restore requires empty storage")
+    let checksum = fs.sha256(path) or exit "cannot verify storage snapshot"
+    board.put(journal, "head", "0")
+    assert(restore_archive(root, path, "", checksum), "invalid storage snapshot")
+    board.put(journal, "root", root)
+}
+
+fn upload_snapshot(req: Request, root: text, name: text, start: int): Response {
+    let path = req.upload or return failure(400, "missing snapshot file", start)
+    let digest = fs.sha256(path) or return failure(400, "invalid snapshot file", start)
+    let mut checked = false
+    for option in req.query.split("&") {
+        if ["", "wait=true", "priority=snapshot"].contains(option) { skip }
+        if checked || option != "checksum={digest}" { return failure(400, "invalid snapshot options or checksum", start) }
+        checked = true
+    }
+    if !restore_archive(root, path, name, digest) { return failure(400, "invalid snapshot data", start) }
+    return restored_response(start)
+}
