@@ -1,0 +1,283 @@
+// Plan each base neighborhood against the same immutable prefix.
+fn plan_links(graph: Board<int[]>, code: int[], metric: text, m: int, construction: int): int[] {
+    let bounds = board.get(graph, "entry") or exit "missing entry"
+    let norm = squared_norm(code, metric)
+    let mut entry = bounds[0]
+    let mut trace: Ring<int> = queue.ring(1)
+    for depth in 0..bounds[1] {
+        entry = descend(graph, code, metric, { level: bounds[1] - depth, width: 1, capture: false }, entry, norm, trace)
+    }
+    let { ids, scores, count } = traverse(graph, code, metric, { level: 0, width: construction, capture: false }, entry, trace)
+    let mut chosen: int[] = []
+    for i in 0..count {
+        let neighbor = ids[i]
+        if covered_by(graph, neighbor, scores[i], chosen, metric) { skip }
+        chosen = chosen.push(neighbor)
+        if chosen.len == m { stop }
+    }
+    return chosen
+}
+
+fn publish_links(graph: Board<int[]>, row: int, code: int[], metric: text, degree: int, neighbors: int[]) {
+    save_code(graph, row, code, metric)
+    board.put(graph, "size", [row + 1])
+    reserve_edge(graph, row, neighbors, degree)
+    let forward = ensure_edges(graph, row, neighbors, degree, metric)
+    publish_reverse(graph, forward, row, degree, metric)
+    board.put(graph, edge_slot(0, row), forward)
+}
+
+export fn append_batch(graph: Board<int[]>, first: int, vectors: float[][], metric: text, m: int, construction: int) {
+    append_batch_scaled(graph, first, vectors, 1.0, metric, m, construction)
+}
+
+export fn append_batch_scaled(graph: Board<int[]>, first: int, vectors: float[][], radius: float, metric: text, m: int, construction: int) {
+    let size = board.get(graph, "size") or [0]
+    assert(first == size[0] && first > 0, "invalid graph prefix")
+    let codes = encode_batch(vectors, radius)
+    let plans = plan_batch(graph, codes, metric, m, construction)
+    publish_batch(graph, first, codes, plans, { metric: metric, m: m, construction: construction })
+}
+
+@span("ingest.quantize")
+fn encode_batch(vectors: float[][], radius: float): int[][] {
+    let low = -radius
+    let codes = for vector in vectors cap 0 {
+        yield quantize_sq8(vector, low, radius)
+    }
+    return codes
+}
+
+@span("index.plan_neighbors")
+fn plan_batch(graph: Board<int[]>, codes: int[][], metric: text, m: int, construction: int): int[][] {
+    let plans = for code in codes cap 0 {
+        yield plan_links(graph, code, metric, m, construction)
+    }
+    return plans
+}
+
+type BuildSettings = { metric: text, m: int, construction: int }
+
+fn score_reverse_pair(graph: Board<int[]>, code: int[], norm: float, row: int, last: int, metric: text, mut pair: float[]) {
+    if metric == "Dot" || metric == "Cosine" {
+        score_two(graph, code, norm, row, last, pair)
+        return
+    }
+    pair[0] = estimate_gain(graph, row, code, metric, norm)
+    pair[1] = estimate_gain(graph, last, code, metric, norm)
+}
+
+fn trim_reverse(graph: Board<int[]>, other: int, edges: int[], degree: int): int[] {
+    if edges.len <= degree { return edges }
+    let keep = board.get(graph, tree_slot(other)) or []
+    return limit_edges(edges, keep, degree)
+}
+
+fn compute_reverse(graph: Board<int[]>, group: int[], degree: int, metric: text): int[] {
+    let other = group[0]
+    let mut edges = board.get(graph, edge_slot(0, other)) or []
+    let meta = board.get(graph, code_slot(other) + 1) or [0]
+    let mut sorted = meta.len >= 2
+    let mut changed = false
+    let mut marked = 0
+    let mut loaded = false
+    let mut code: int[] = []
+    let mut norm = 0.0
+    let mut pair = [0.0, 0.0]
+    for pos in 1..group.len {
+        let row = group[pos]
+        if edges.len < degree {
+            edges = edges.push(row)
+            changed = true
+            skip
+        }
+        if !loaded {
+            code = board.get(graph, code_slot(other)) or exit "missing neighbor"
+            norm = stored_norm(graph, other, metric)
+            loaded = true
+        }
+        if !sorted {
+            edges = trim_reverse(graph, other, reorder(graph, edges, other, row, degree + 1, metric), degree)
+            sorted = true
+            marked = 1
+            changed = true
+            skip
+        }
+        let last = edges[degree - 1]
+        score_reverse_pair(graph, code, norm, row, last, metric, pair)
+        if reject_reverse(graph, other, row, last, pair[0], pair[1]) { skip }
+        edges = trim_reverse(graph, other, prune_scored(graph, edges, code, norm, { row: row, gain: pair[0] }, degree + 1, metric), degree)
+        changed = true
+    }
+    if !changed { return [] }
+    return [marked, meta[0], ...edges]
+}
+
+fn sink_pairs(mut keys: int[], mut vals: int[], start: int, limit: int) {
+    let mut pos = start
+    for step in 0..limit {
+        let mut child = pos * 2 + 1
+        if child >= limit { stop }
+        let right = child + 1
+        if right < limit && (keys[right] > keys[child] || (keys[right] == keys[child] && vals[right] > vals[child])) {
+            child = right
+        }
+        if keys[pos] > keys[child] || (keys[pos] == keys[child] && vals[pos] >= vals[child]) { stop }
+        let tk = keys[pos]
+        let tv = vals[pos]
+        keys[pos] = keys[child]
+        vals[pos] = vals[child]
+        keys[child] = tk
+        vals[child] = tv
+        pos = child
+    }
+}
+
+fn group_reverse(mut keys: int[], mut vals: int[]): int[][] {
+    let n = keys.len
+    if n == 0 { return [] }
+    let half = div(n, 2)
+    for step in 0..half {
+        sink_pairs(keys, vals, half - 1 - step, n)
+    }
+    for step in 0..(n - 1) {
+        let end = n - 1 - step
+        let tk = keys[0]
+        let tv = vals[0]
+        keys[0] = keys[end]
+        vals[0] = vals[end]
+        keys[end] = tk
+        vals[end] = tv
+        sink_pairs(keys, vals, 0, end)
+    }
+    let mut groups: int[][] = []
+    let mut current = keys[0]
+    let mut rows: int[] = [current, vals[0]]
+    for i in 1..n {
+        if keys[i] == current {
+            rows = rows.push(vals[i])
+        } else {
+            groups = groups.push(rows)
+            current = keys[i]
+            rows = [current, vals[i]]
+        }
+    }
+    return groups.push(rows)
+}
+
+fn compute_reverse_batch(graph: Board<int[]>, groups: int[][], degree: int, metric: text): int[][] {
+    let patches = for group in groups cap 0 {
+        yield compute_reverse(graph, group, degree, metric)
+    }
+    return patches
+}
+
+fn publish_base_run(graph: Board<int[]>, first: int, start: int, end: int, codes: int[][], plans: int[][], settings: BuildSettings) {
+    let { metric, m } = settings
+    let degree = 2 * m
+    let mut keys: int[] = []
+    let mut vals: int[] = []
+    for i in start..end {
+        let row = first + i
+        save_code(graph, row, codes[i], metric)
+        board.put(graph, "size", [row + 1])
+        reserve_edge(graph, row, plans[i], degree)
+        let forward = ensure_edges(graph, row, plans[i], degree, metric)
+        board.put(graph, edge_slot(0, row), forward)
+        for other in forward {
+            keys = keys.push(other)
+            vals = vals.push(row)
+        }
+    }
+    let groups = group_reverse(keys, vals)
+    let patches = compute_reverse_batch(graph, groups, degree, metric)
+    for idx in 0..patches.len {
+        let patch = patches[idx]
+        if patch.len == 0 { skip }
+        let other = groups[idx][0]
+        if patch[0] == 1 {
+            board.put(graph, code_slot(other) + 1, [patch[1], 1])
+        }
+        board.put(graph, edge_slot(0, other), patch[2..patch.len])
+    }
+}
+
+@span("index.publish_edges")
+fn publish_batch(graph: Board<int[]>, first: int, codes: int[][], plans: int[][], settings: BuildSettings) {
+    let { metric, m, construction } = settings
+    if board.get(graph, "revision") != null || codes.len < 4 {
+        for i in 0..codes.len {
+            let row = first + i
+            if height(row, m) > 0 {
+                put_code(graph, row, codes[i], metric, m, construction)
+            } else {
+                publish_links(graph, row, codes[i], metric, 2 * m, plans[i])
+            }
+        }
+        return
+    }
+    let mut start = 0
+    for i in 0..codes.len {
+        let row = first + i
+        if height(row, m) > 0 {
+            if i > start {
+                publish_base_run(graph, first, start, i, codes, plans, settings)
+            }
+            put_code(graph, row, codes[i], metric, m, construction)
+            start = i + 1
+        }
+    }
+    if codes.len > start {
+        publish_base_run(graph, first, start, codes.len, codes, plans, settings)
+    }
+}
+
+fn reject_reverse(graph: Board<int[]>, other: int, row: int, last: int, gain: float, cutoff: float): bool {
+    if gain > cutoff || (gain == cutoff && row <= last) { return false }
+    let protected = board.get(graph, tree_slot(other)) or []
+    return !protected.contains(row)
+}
+
+// Each destination occurs once. Defer sorting until an edge list reaches full degree,
+// storing the sorted flag in the dense metadata slot code_slot(other) + 1.
+fn replacement(graph: Board<int[]>, other: int, row: int, degree: int, metric: text): int[] {
+    let reverse = board.get(graph, edge_slot(0, other)) or []
+    if reverse.len < degree { return reverse.push(row) }
+    let code = board.get(graph, code_slot(other)) or exit "missing neighbor"
+    let norm = stored_norm(graph, other, metric)
+    let meta = board.get(graph, code_slot(other) + 1) or [0]
+    if meta.len < 2 {
+        board.put(graph, code_slot(other) + 1, [meta[0], 1])
+        return reorder(graph, reverse, other, row, degree + 1, metric)
+    }
+    let mut pair = [0.0, 0.0]
+    let last = reverse[degree - 1]
+    if metric == "Dot" || metric == "Cosine" {
+        score_two(graph, code, norm, row, last, pair)
+    } else {
+        pair[0] = estimate_gain(graph, row, code, metric, norm)
+        pair[1] = estimate_gain(graph, last, code, metric, norm)
+    }
+    let gain = pair[0]
+    let cutoff = pair[1]
+    if reject_reverse(graph, other, row, last, gain, cutoff) { return [] }
+    return prune_scored(graph, reverse, code, norm, { row: row, gain: gain }, degree + 1, metric)
+}
+
+fn publish_reverse(graph: Board<int[]>, forward: int[], row: int, degree: int, metric: text) {
+    // Replacements can change the score order. Check their revision stamps before pruning.
+    if board.get(graph, "revision") != null {
+        for other in forward { reverse_link(graph, 0, other, row, degree, metric) }
+        return
+    }
+    for other in forward {
+        let edges = replacement(graph, other, row, degree, metric)
+        if edges.len == 0 { skip }
+        if edges.len <= degree {
+            board.put(graph, edge_slot(0, other), edges)
+            skip
+        }
+        let keep = board.get(graph, tree_slot(other)) or []
+        board.put(graph, edge_slot(0, other), limit_edges(edges, keep, degree))
+    }
+}

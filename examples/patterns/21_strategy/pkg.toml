@@ -5,3 +5,4 @@ level = 2
 license = "MIT"
 owner = "Radoslav Sandov"
 description = "Strategy pattern swapping shipping rate calculators via first-class PRPL functions."
+categories = ["Behavioral"]

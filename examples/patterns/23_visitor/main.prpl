@@ -50,7 +50,7 @@ fn visit_html(node: DocNode): text {
     return ""
 }
 
-fn total_words(nodes: list<DocNode>): int {
+fn total_words(nodes: list < DocNode >): int {
     let mut sum = 0
     for node in nodes {
         sum = sum + visit_word_count(node)
@@ -58,7 +58,7 @@ fn total_words(nodes: list<DocNode>): int {
     return sum
 }
 
-fn render_all(nodes: list<DocNode>, visitor: fn(DocNode): text): text {
+fn render_all(nodes: list < DocNode >, visitor: fn(DocNode): text): text {
     let mut parts: text[] = []
     for node in nodes {
         parts = parts.push(visitor(node))
@@ -66,7 +66,7 @@ fn render_all(nodes: list<DocNode>, visitor: fn(DocNode): text): text {
     return parts.join("")
 }
 
-fn sample_doc(): list<DocNode> {
+fn sample_doc(): list < DocNode > {
     return [
         DocNode.Heading(1, "PRPL Guide"),
         DocNode.Paragraph("Zero GC systems safety"),

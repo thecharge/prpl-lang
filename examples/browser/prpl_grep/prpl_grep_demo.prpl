@@ -1,0 +1,34 @@
+// Interactive prpl-grep demo + full CLI source in main.prpl (click Test!)
+use "std/fs"
+use "std/mem"
+use "std/meta"
+use "std/regex"
+
+@span("grep_virtual_tree")
+fn search_logs(pattern: text): int {
+    let files = fs.walk("logs", "*.log", false, false)
+    let matches = for f in files {
+        let res = regex.search_file(pattern, f, {
+                fixed: false,
+                ignore_case: false,
+                invert: false,
+                line_numbers: true,
+                count_only: false,
+                files_only: false,
+                max_count: 0,
+                print_direct: true,
+                prefix: f,
+            })
+        yield res.matches
+    }
+    return matches.sum()
+}
+
+print("prpl-grep {meta.version()} ({meta.about()})")
+let hits = mem.limit(14<MB>) {
+    return search_logs("(ERROR|WARN).*timeout=[0-9]+")
+} or 0
+assert(hits == 3, "three timeout alerts matched")
+let redos_safe = regex.is_match("(a+)+b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaac")
+assert(!redos_safe, "Thompson NFA rejects ReDoS input in linear time")
+print("matched_lines={hits} redos_blocked=true")

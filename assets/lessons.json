@@ -1,0 +1,19 @@
+{
+  "starter": {
+    "entry": "main.prpl",
+    "edit": "main.prpl",
+    "files": {
+      "main.prpl": "print(greet(\"PRPL\"))\n",
+      "greeting.prpl": "fn greet(name: text): text {\n    return \"Hello, {name}!\"\n}\n",
+      "pkg.toml": "[package]\ndescription = \"Starter PRPL application.\"\nlevel = 1\nlicense = \"MIT\"\nname = \"hello\"\nowner = \"team@example.com\"\nversion = \"0.1.0\"\n"
+    }
+  },
+  "csv": {
+    "entry": "main.prpl",
+    "edit": "readings.csv",
+    "files": {
+      "main.prpl": "use \"std/data\"\ntype Reading = { station: text, count: int, online: bool }\n\nlet contents = read(\"readings.csv\") or exit \"cannot read readings.csv\"\nlet document = data.parse(contents, \"csv\") or exit \"cannot parse readings\"\nlet checked = document as Reading[]\nif checked is ValidationError { exit \"{checked.path}: {checked.message}\" }\nlet rows = checked or exit \"invalid reading\"\nlet row = rows[0]\nlet { station, count, online } = row\nlet name: text = station\nlet total: int = count\nlet active: bool = online\nprint(\"{name}: {total}, online={active}\")\n\n@integration\ntest \"reject a count that contains text\" {\n    let bad = data.parse(\"station,count,online\\nNorth,bad,true\\n\", \"csv\") or exit \"cannot parse row\"\n    let result = bad as Reading[]\n    assert(result is ValidationError, \"reject invalid count with a validation error\")\n    if result is ValidationError { assert(result.path == \"[0].count\", \"locate the rejected field\") }\n}\n",
+      "readings.csv": "station,count,online\nNorth,42,true\n"
+    }
+  }
+}

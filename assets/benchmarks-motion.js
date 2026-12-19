@@ -1,0 +1,193 @@
+/* sndv.xyz motion-data choreography: axis first, bars+numbers second, focus marker last. */
+
+const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function formatVal(v, decimals, unit) {
+  const txt = decimals > 0
+    ? v.toFixed(decimals)
+    : Math.round(v).toLocaleString("en-US");
+  return unit ? `${txt} ${unit}` : txt;
+}
+
+function animateBarNumber(el, from, to, decimals, unit) {
+  if (REDUCED) {
+    el.textContent = formatVal(to, decimals, unit);
+    return;
+  }
+  const duration = 640;
+  const start = performance.now();
+  function tick(now) {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = formatVal(from + (to - from) * eased, decimals, unit);
+    if (t < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function wireStoryStage() {
+  const dataEl = document.getElementById("gauntlet-story-data");
+  const stage = document.getElementById("gauntlet-stage");
+  if (!dataEl || !stage) return;
+
+  const suites = JSON.parse(dataEl.textContent || "[]");
+  if (!suites.length) return;
+
+  const tabs = Array.from(document.querySelectorAll(".story-tab[data-suite]"));
+  const rows = Array.from(document.querySelectorAll("tr[data-suite-row]"));
+  const titleEl = document.getElementById("story-title");
+  const kickerEl = document.getElementById("story-kicker");
+  const summaryEl = document.getElementById("story-summary");
+  const winLabelEl = document.getElementById("story-win-label");
+  const winValEl = document.getElementById("story-win-value");
+  const winSubEl = document.getElementById("story-win-sub");
+  const axisEl = document.getElementById("story-axis-label");
+  const barsEl = document.getElementById("story-bars");
+  const ideLink = document.getElementById("story-ide-link");
+  const jsonLink = document.getElementById("story-json-link");
+  const sourceEl = document.getElementById("story-source");
+  const replayBtn = document.getElementById("lab-replay-btn");
+
+  let activeId = suites[0].id;
+
+  function renderSuite(id, forceFromZero = false) {
+    const suite = suites.find((s) => s.id === id) || suites[0];
+    activeId = suite.id;
+
+    for (const tab of tabs) {
+      tab.setAttribute("aria-selected", tab.dataset.suite === suite.id ? "true" : "false");
+    }
+    for (const row of rows) {
+      row.classList.toggle("is-highlighted", row.dataset.suiteRow === suite.id);
+    }
+
+    kickerEl.textContent = suite.kicker;
+    titleEl.textContent = suite.title;
+    summaryEl.textContent = suite.summary;
+    winLabelEl.textContent = suite.winLabel;
+    winValEl.textContent = suite.winValue;
+    winSubEl.textContent = suite.winSub;
+    axisEl.textContent = suite.axis;
+    ideLink.href = suite.ideHref;
+    jsonLink.href = suite.jsonHref;
+    sourceEl.textContent = suite.source;
+
+    const maxVal = Math.max(...suite.bars.map((b) => b.value), 1);
+    stage.classList.remove("is-animated");
+
+    barsEl.innerHTML = "";
+    const barNodes = suite.bars.map((bar) => {
+      const row = document.createElement("div");
+      row.className = "story-bar-row";
+      row.dataset.focus = bar.focus ? "true" : "false";
+
+      const label = document.createElement("span");
+      label.className = "story-bar-label";
+      label.textContent = bar.label;
+
+      const track = document.createElement("div");
+      track.className = "story-bar-track";
+      const fill = document.createElement("div");
+      fill.className = "story-bar-fill";
+      track.appendChild(fill);
+
+      const num = document.createElement("span");
+      num.className = "story-bar-num";
+      num.textContent = formatVal(REDUCED ? bar.value : 0, bar.decimals || 0, bar.unit || "");
+
+      row.append(label, track, num);
+      barsEl.appendChild(row);
+      return { bar, fill, num, pct: Math.min(100, (100 * bar.value) / maxVal) };
+    });
+
+    if (REDUCED) {
+      for (const n of barNodes) n.fill.style.width = `${n.pct.toFixed(1)}%`;
+      stage.classList.add("is-animated");
+      return;
+    }
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        for (const n of barNodes) {
+          n.fill.style.width = `${n.pct.toFixed(1)}%`;
+          animateBarNumber(n.num, forceFromZero ? 0 : 0, n.bar.value, n.bar.decimals || 0, n.bar.unit || "");
+        }
+        stage.classList.add("is-animated");
+      });
+    });
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => renderSuite(tab.dataset.suite));
+  }
+  for (const row of rows) {
+    row.addEventListener("click", (ev) => {
+      if (ev.target.closest("a")) return;
+      renderSuite(row.dataset.suiteRow);
+    });
+  }
+  if (replayBtn) {
+    replayBtn.addEventListener("click", () => renderSuite(activeId, true));
+  }
+
+  renderSuite(activeId);
+}
+
+function wireTableBars() {
+  const bars = Array.from(document.querySelectorAll(".perf-bar-row"));
+  if (!bars.length) return;
+  if (REDUCED || typeof IntersectionObserver === "undefined") {
+    bars.forEach((b) => b.classList.add("is-visible"));
+    return;
+  }
+  const obs = new IntersectionObserver((entries) => {
+    let delay = 0;
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const el = entry.target;
+      setTimeout(() => el.classList.add("is-visible"), delay);
+      delay = Math.min(delay + 40, 280);
+      obs.unobserve(el);
+    }
+  }, { threshold: 0.1 });
+  bars.forEach((b) => obs.observe(b));
+}
+
+function wireStickyNav() {
+  const links = Array.from(document.querySelectorAll(".lab-links a[href^='#']"));
+  if (!links.length) return;
+  const targets = links
+    .map((a) => ({ link: a, el: document.querySelector(a.getAttribute("href")) }))
+    .filter((item) => item.el);
+
+  for (const item of targets) {
+    item.link.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      item.el.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" });
+      history.replaceState(null, "", item.link.getAttribute("href"));
+    });
+  }
+  if (typeof IntersectionObserver === "undefined") return;
+  const navObs = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      for (const item of targets) {
+        item.link.classList.toggle("lab-link-active", item.el === entry.target);
+      }
+    }
+  }, { rootMargin: "-18% 0px -65% 0px", threshold: 0 });
+  targets.forEach((item) => navObs.observe(item.el));
+  if (targets[0]) targets[0].link.classList.add("lab-link-active");
+}
+
+function initLabMotion() {
+  wireStickyNav();
+  wireStoryStage();
+  wireTableBars();
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initLabMotion);
+} else {
+  initLabMotion();
+}

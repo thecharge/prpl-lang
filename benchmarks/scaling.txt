@@ -1,0 +1,33 @@
+cores=1 parallel=16 RPS=1715.35 Recall@10=1.0
+cores=1 parallel=100 RPS=1730.89 Recall@10=1.0
+cores=4 parallel=16 RPS=3371.88 Recall@10=1.0
+cores=4 parallel=100 RPS=4286.79 Recall@10=1.0
+strace: Process 4039498 attached with 8 threads
+strace: Process 4039498 detached
+strace: Process 4039505 detached
+strace: Process 4039504 detached
+strace: Process 4039503 detached
+strace: Process 4039502 detached
+strace: Process 4039501 detached
+strace: Process 4039500 detached
+strace: Process 4039499 detached
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 49.92    0.398253          25     15785       625 futex
+ 43.38    0.346083         340      1017           poll
+  5.73    0.045725       11431         4           restart_syscall
+  0.56    0.004486           1      3000           recvfrom
+  0.41    0.003264           3      1000           sendmsg
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.797811          38     20806       625 total
+searches=1000 Recall@10=1.0 mmap+munmap=0
+Upload 1 VmRSS KiB { peak: 39128, retained: 14984 }
+Upload 2 VmRSS KiB { peak: 40028, retained: 14988 }
+Upload 3 VmRSS KiB { peak: 40052, retained: 15004 }
+Upload 4 VmRSS KiB { peak: 39988, retained: 15012 }
+Upload 5 VmRSS KiB { peak: 39996, retained: 15016 }
+Upload 6 VmRSS KiB { peak: 40000, retained: 15036 }
+Upload 7 VmRSS KiB { peak: 40080, retained: 15040 }
+Upload 8 VmRSS KiB { peak: 40116, retained: 15104 }
+Upload 9 VmRSS KiB { peak: 40116, retained: 15104 }
+Upload 10 VmRSS KiB { peak: 39596, retained: 15108 }

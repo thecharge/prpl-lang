@@ -9,7 +9,7 @@ use "std/queue"
 type Shard = {
     id: int,
     node: text,
-    values: list<int>,
+    values: list < int >,
 }
 
 type ShardSummary = {
@@ -32,11 +32,11 @@ fn process_shard(s: Shard): ShardSummary {
         }
     }
     let _ = log.info("shard processed", {
-        shard: s.id,
-        node: s.node,
-        total: total,
-        api_key: env("PRPL_DEMO_KEY") or "runtime-token-example",
-    })
+            shard: s.id,
+            node: s.node,
+            total: total,
+            api_key: env("PRPL_DEMO_KEY") or "runtime-token-example",
+        })
     return {
         shard_id: s.id,
         count: s.values.len,
@@ -47,7 +47,7 @@ fn process_shard(s: Shard): ShardSummary {
 
 @span("cluster_reduce")
 @allow_mutation("collect ring window and MVCC board totals across workers")
-fn run_cluster(shards: list<Shard>): int {
+fn run_cluster(shards: list < Shard >): int {
     let mut window: Ring<int> = queue.ring(4)
     let mut totals: Board<int> = board.open()
     let mut grand_total = 0
@@ -66,14 +66,14 @@ fn run_cluster(shards: list<Shard>): int {
     }
 
     let _ = log.info("cluster pipeline complete", {
-        shards: shards.len,
-        ring_len: queue.len(window),
-        grand_total: grand_total,
-    })
+            shards: shards.len,
+            ring_len: queue.len(window),
+            grand_total: grand_total,
+        })
     return grand_total
 }
 
-fn sample_shards(): list<Shard> {
+fn sample_shards(): list < Shard > {
     return [
         { id: 1, node: "worker-a", values: [10, 25, 40, 15] },
         { id: 2, node: "worker-b", values: [30, 50, 20, 60] },

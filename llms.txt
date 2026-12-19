@@ -1,33 +1,103 @@
-# PRPL v1.0.0-alpha.4 Quick Reference for LLMs and Developers
+# PRPL 1.0.0-alpha.5 quick reference
 
-> PRPL by Radoslav Sandov (MIT). Strictly typed, zero-GC compiled systems language.
+PRPL is a typed systems language by Radoslav Sandov. It uses the MIT license.
 
-## Core Syntax Rules
-- Write one statement per line without semicolons (`;`).
-- Use `let x = 1` for immutable values and `let mut x = 1` for mutable values.
-- Declare return types with a colon: `fn add(a: int, b: int): int { return a + b }`.
-- Use `div(a, b)` for integer division; `/` always returns a `float`.
-- Use `"hello {name}"` for single-line interpolation and `"""..."""` for multiline interpolation.
-- Use backticks `` `C:\raw\{literal}` `` for pure raw strings with zero interpolation and zero escapes.
-- Iterate or stream `text` directly: `for ch in s`, `s.chars()`, `s.lines()`, `s.chunks(n)`.
-- Use `..` (half-open) and `..=` (inclusive) for ranges and slices: `arr[1..=3]`, `arr[-2..]`.
-- Use `...` only for spread, rest, and variadic patterns: `let [head, ...tail] = xs`.
-- Use `type`, `enum`, `if x is Variant(v)`, and explicit `or` error handling at every level.
-- Bound memory with PRPL units: `use "std/mem"` and `mem.limit(14<MB>) { ... } or fallback`.
-- Read canonical properties without parentheses: `.len`, `.byte_len`, `.is_empty`, `.first`, `.last`, `.abs`, `.keys`.
-- Call canonical methods: `.map()`, `.filter()`, `.reduce()`, `.contains()`, `.slice()`, `.join()`, `.sum()`.
+## Core syntax
 
-## Essential CLI Commands
-- `prpl init <dir>` — scaffold a new PRPL package.
-- `prpl run [--vm] [--tree-shake] [--optimize] [--otel <mode>] [--level 1|2|3] <file.prpl>` — run natively or on the Tier-0 VM.
-- `prpl build [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] <file.prpl> -o <out>` — compile standalone artifacts.
-- `prpl check [--json] <file.prpl>` — run static type, unit, memory, capability, and compliance checks.
-- `prpl fmt [--check] <file.prpl>` — format source files to canonical style.
-- `prpl spell [--check|--fix] <path>` — run offline spell check with custom dictionaries and exclusions.
-- `prpl audit [--strict|--sbom|--licenses]` — verify lockfiles, licenses, secrets, and transitive SBOM.
-- `prpl test [--tier unit|integration|e2e] [--coverage] <file.prpl>` — run test suites.
-- `prpl prove <file.prpl>` — verify `prove` blocks with the vendored Z3 SMT solver.
-- `prpl sec <file.prpl>` — audit taint flows, secrets (`E035`), weak crypto, and escape hatches.
-- `prpl profile [--native] [--flamegraph <out>] <file.prpl>` — measure wall time, peak RSS, and allocations.
-- `prpl about` — print version, author (`PRPL by Radoslav Sandov`), and MIT license.
-- `prpl repl` / `prpl lsp` — start the Cranelift JIT REPL or JSON-RPC Language Server.
+- End each statement with a newline.
+- Use `let x = 1` for an immutable value. Use `let mut x = 1` for a mutable value.
+- Put the return type after the parameters. Example: `fn add(a: int, b: int): int { return a + b }`.
+- Use `div(a, b)` for integer division. The `/` operator returns a float.
+- Use `"hello {name}"` for interpolation. Use triple quotes for multiline text.
+- Wrap raw text in backticks to preserve braces and backslashes.
+- Iterate through text with `for ch in s`, `s.chars()`, `s.lines()`, or `s.chunks(n)`.
+- Use `..` for a half-open range. Use `..=` when the end belongs to the range.
+- Slice arrays with `arr[1..=3]` or `arr[-2..]`.
+- Use `...` for a spread, a rest pattern, or a variadic parameter.
+- Use `let [head, ...tail] = xs` to take the first item and keep the rest.
+- Define types with `type` and variants with `enum`. Match a variant with `if x is Variant(v)`.
+- Use `or` to handle errors.
+- Import `"std/mem"` and use `mem.limit(14<MB>) { ... } or fallback` to bound memory.
+- Read properties directly. Examples include `.len`, `.byte_len`, `.is_empty`, `.first`, `.last`, `.abs`, and `.keys`.
+- Call methods with parentheses. Examples include `.map()`, `.filter()`, `.reduce()`, `.contains()`, `.slice()`, `.join()`, and `.sum()`.
+
+## First project
+
+Create a project in an empty directory.
+
+```bash
+prpl init hello
+```
+
+Run the new program.
+
+```bash
+prpl run --vm hello/main.prpl
+```
+
+```text
+Hello, PRPL!
+```
+
+Test the greeting.
+
+```bash
+prpl test --vm hello/main_test.prpl
+```
+
+```text
+PASS greet returns greeting
+```
+
+The following source files come from the compiler built from this checkout.
+The program and its test call the same function in `greeting.prpl`.
+
+```prpl
+fn greet(name: text): text {
+    return "Hello, {name}!"
+}
+```
+
+The unit test in `main_test.prpl` checks the greeting.
+
+```prpl
+@unit
+test "greet returns greeting" {
+    assert(greet("PRPL") == "Hello, PRPL!", "greets caller")
+}
+```
+
+## CLI commands
+
+Square brackets mark optional arguments. Angle brackets mark values you supply.
+
+- `prpl init [--force] [dir]` — Scaffold a new runnable PRPL project with pkg.toml and tests.
+- `prpl run [--vm] [--optimize] [--tree-shake] [--otel <mode>] [--otel-out <path>] [--level N] <file.prpl>` — Run natively (C11) or on the Tier-0 reference VM.
+- `prpl build <file.prpl> [--level N] [--tree-shake] [--optimize] [--target T] [--mcu M] [--backend B] [--gpu-format F] [--container] [-o <out>]` — Compile native, LLVM SIMD, WASM, embedded, GPU, or OCI targets.
+- `prpl fmt [--check|--stdout] [--max-depth N] <path>` — Format PRPL source in-place to canonical prpl.gbnf form.
+- `prpl fix <file.prpl>` — Apply automated diagnostic fix patches.
+- `prpl repl` — Start interactive stateful PRPL REPL.
+- `prpl lsp` — Start stdio JSON-RPC Language Server.
+- `prpl dap` — Start stdio Debug Adapter Protocol (DAP) debugger.
+- `prpl learn [topic]` — Interactive PRPL quick lessons with verified snippets.
+- `prpl resume <checkpoint.json>` — Resume an authenticated serialized PRPL checkpoint.
+- `prpl check [--json] [--level N] <file>` — Run static type, soundness, level, and security checks.
+- `prpl test [--vm] [--tier unit|integration|e2e] [--fuzz] [--coverage] [--update] <file>` — Run @unit, @integration, and @e2e test suites.
+- `prpl config [--json|--markdown]` — Show compiler configuration and default settings.
+- `prpl diag [code|--json|--markdown]` — Look up a diagnostic or show the catalog.
+- `prpl prove <file.prpl>` — Check prove blocks with the built-in Z3 solver.
+- `prpl mutate <file.prpl>` — Run mutation testing with E044 exclusion audit.
+- `prpl sec <file.prpl>` — Run AppSec taint, secret, crypto, freeze, and license audit.
+- `prpl profile [--native] [--flamegraph <out>] [--slots] [--otel <mode>] [--otel-out <path>] [--json] <file>` — Profile wall timings, allocations, slab slots, and OTel spans.
+- `prpl ast [--json] <file.prpl>` — Inspect AST structure and compliance metrics.
+- `prpl shake <file.prpl>` — Report reachable and pruned symbols.
+- `prpl doc [--readme] [--check] [file]` — Generate or drift-check E2E-verified documentation.
+- `prpl sig [dir]` — Emit compact <2,000-token API and memory signature.
+- `prpl lock [--check|--frozen|--upgrade|--offline]` — Resolve, verify, or upgrade prpl.lock.
+- `prpl audit [--json|--sbom|--licenses|--strict]` — Review packages, licenses, SBOM, escape hatches, and security.
+- `prpl spell [--check|--fix|--json] [--dict <file>] [--exclude <pattern>] [path]` — Built-in offline spell check for code, docs, and Markdown.
+- `prpl about` — Show PRPL version, author attribution, and license.
+- `prpl version [--explain] [--auto] [--pre <channel>] [--set <bump>] [--json]` — Plan the next package version from public API changes.
+- `prpl publish [--registry dir] [--branch b]` — Check package rules and tests before writing to a local registry.
+- `prpl completions <bash|zsh|fish|powershell>` — Generate shell tab-completion scripts.
+- `prpl help [--man]` — Show grouped help or roff man(1) page.

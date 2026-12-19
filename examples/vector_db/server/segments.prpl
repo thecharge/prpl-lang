@@ -1,0 +1,89 @@
+// Distribute rows across segments. Each segment has its own local IDs.
+type Segment = { graph: Board<int[]>, points: Board<PointStruct> }
+
+fn new_segments(count: int): Segment[] {
+    let mut segments: Segment[] = []
+    for i in 0..count {
+        segments = segments.push(new_segment())
+    }
+    return segments
+}
+
+fn segment_for(item: Collection, row: int): Segment {
+    return item.segments[row % item.segments.len]
+}
+
+fn local_row(item: Collection, row: int): int {
+    return div(row, item.segments.len)
+}
+
+fn lookup(item: Collection, row: int): PointStruct? {
+    let { points } = segment_for(item, row)
+    let point = board.get(points, local_row(item, row)) or return null
+    return point
+}
+
+fn removed(item: Collection, row: int): bool {
+    let { graph } = segment_for(item, row)
+    let slot = local_row(item, row)
+    return board.get(graph, "removed:{slot}") != null
+}
+
+fn restore_slot(item: Collection, row: int): bool {
+    let { graph } = segment_for(item, row)
+    let slot = local_row(item, row)
+    if !board.delete(graph, "removed:{slot}") { return false }
+    if slot >= segment_size(segment_for(item, row)) { change_pending(graph, -1) }
+    return true
+}
+
+fn delete_slot(item: Collection, row: int): bool {
+    let { graph, points } = segment_for(item, row)
+    let slot = local_row(item, row)
+    let point = board.get(points, slot) or return false
+    board.delete(points, slot)
+    if slot >= segment_size(segment_for(item, row)) {
+        // Preserve only the routing code until this gap reaches the graph frontier.
+        let code = kernel.quantize_sq8(graph_scaled(item, point.vector), -1.0, 1.0)
+        board.put(graph, "removed:{slot}", code)
+        change_pending(graph, 1)
+    } else {
+        let pending = board.get(graph, "updates") or []
+        if pending.contains(row) {
+            let remaining: int[] = for index in pending {
+                if index == row { skip }
+                yield index
+            }
+            board.put(graph, "updates", remaining)
+        }
+        board.put(graph, "removed:{slot}", [slot])
+    }
+    return true
+}
+
+fn segment_size(segment: Segment): int {
+    let [size] = board.get(segment.graph, "size") or [0]
+    return size
+}
+
+fn segment_count(item: Collection): int {
+    let mut count = 0
+    for segment in item.segments {
+        if segment_size(segment) > 0 { count += 1 }
+    }
+    return count
+}
+
+fn change_pending(graph: Board<int[]>, delta: int) {
+    let [pending] = board.get(graph, "pending_deletes") or [0]
+    board.put(graph, "pending_deletes", [pending + delta])
+}
+
+fn pending_deletes(item: Collection): int {
+    let mut total = 0
+    for segment in item.segments {
+        let [pending] = board.get(segment.graph, "pending_deletes") or [0]
+        total += pending
+    }
+    return total
+}

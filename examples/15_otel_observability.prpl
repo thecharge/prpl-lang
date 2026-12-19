@@ -1,5 +1,5 @@
 // 15: End-to-End OpenTelemetry (`@span` + `--otel file --otel-out spans.jsonl`)
-// Run: prpl run --otel file --otel-out /tmp/prpl_otel_example.jsonl examples/15_otel_observability.prpl
+// Run: prpl run --otel file --otel-out ./prpl_otel_example.jsonl examples/15_otel_observability.prpl
 
 @span("compute_step")
 fn compute_step(n: int): int {

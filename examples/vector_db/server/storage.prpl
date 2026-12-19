@@ -1,0 +1,36 @@
+// Keep at most 8 sets of empty tables. Deleting keys releases their owned storage.
+let empty_tables: Board<Collection> = board.open()
+
+fn erase_keys<T>(table: Board<T>) {
+    for key in board.keys(table) {
+        assert(board.delete(table, key), "missing storage key")
+    }
+}
+
+fn recycle_collection(item: Collection) {
+    for segment in item.segments {
+        erase_keys(segment.points)
+        erase_keys(segment.graph)
+    }
+    erase_keys(item.identifiers)
+    erase_keys(item.fields)
+    erase_keys(item.scale)
+    erase_keys(item.postings)
+    erase_keys(item.graph)
+    board.put(empty_tables, text(board.keys(empty_tables).len), item)
+}
+
+fn empty_collection(name: text, vectors: VectorParams, settings: HnswConfig, quantile: float): Collection {
+    let count = board.keys(empty_tables).len
+    if count > 0 {
+        let key = text(count - 1)
+        let old = board.get(empty_tables, key) or exit "missing empty tables"
+        board.delete(empty_tables, key)
+        return {
+            name: name, vectors: vectors, segments: old.segments, identifiers: old.identifiers, fields: old.fields,
+            quantile: quantile, scale: old.scale, postings: old.postings, count: 0, active: 0, version: 0,
+            graph: old.graph, settings: settings
+        }
+    }
+    return { name: name, vectors: vectors, segments: new_segments(configured_limits().segment_count), identifiers: board.open(storage_options(StorageMode.Dense)), fields: board.open(storage_options(StorageMode.Interned)), quantile: quantile, scale: board.open(), postings: board.open(), count: 0, active: 0, version: 0, graph: board.open(), settings: settings }
+}

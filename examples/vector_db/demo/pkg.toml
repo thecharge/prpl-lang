@@ -1,0 +1,9 @@
+[package]
+name = "vector_demo"
+version = "1.0.0-alpha.5"
+level = 2
+license = "MIT"
+description = "Vector search demo"
+
+[dependencies]
+kernel = { path = "../kernel" }

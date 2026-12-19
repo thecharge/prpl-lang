@@ -2,12 +2,16 @@
 use "std/data"
 use "std/regex"
 type Address = { city: text, verified: bool }
+
 type EmailAddress = text(6, 254, "email must have 6 to 254 characters") check(value => regex.is_match("^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$", value), "use an address such as name@example.org")
 type EmailContact = { email: EmailAddress, verified: bool }
+
 type ContactAddress = Address | EmailContact
 
 type UserAccount = { id: int }
+
 type Human = { name: text }
+
 type Account = {
     ...UserAccount,
     ...Human,
@@ -26,6 +30,7 @@ type PrivateAccount = UserAccount & {
 
 // Keep the numeric account id. Leave both directory fields out of this spread.
 type DirectoryEntry = { ...Human, id: text, phone: text }
+
 type PublicAccount = UserAccount & {
     ...Omit<DirectoryEntry, id | phone>,
     username: text,
@@ -33,6 +38,7 @@ type PublicAccount = UserAccount & {
 }
 
 fn display(h: Human): text { return h.name }
+
 fn account_id(u: UserAccount): int { return u.id }
 
 fn describe(entry: ContactAddress): text {
@@ -58,6 +64,7 @@ print("{public_user.name} #{account_id(public_user)}")
 // Import an external document. Schema rules belong to the types that own them.
 type SeatCount = int(1, 100)
 fn opens_before_close(start: int, finish: int): bool { return start < finish }
+
 type AccessWindow = {
     start: int(0, 23),
     finish: int(1, 24),
@@ -71,6 +78,7 @@ type Registration = Account & {
 }
 
 type Receipt<T> = { batch: int, value: T }
+
 fn contents<T>(receipt: Receipt<T>): T { return receipt.value }
 
 fn sample_batch(): text {
