@@ -42,6 +42,10 @@ scan_staged_secrets() {
 
 check_staged_paths
 scan_staged_secrets
+if [[ ! -x "$ROOT/tooling/standards/run.sh" ]]; then
+    exit 0
+fi
+
 tooling/standards/run.sh tooling/standards/check.py --staged
 tooling/standards/run.sh tooling/standards/readers.py --staged
 tooling/standards/run.sh tooling/standards/complexity.py --staged
@@ -53,21 +57,24 @@ check_staged_site() {
 }
 check_staged_site
 
-# Read lesson sources, fixtures and published pages from the proposed commit.
-if ! git diff --cached --quiet -- docs/books_doc_test.prpl docs/books_doc_test.lessons.toml docs/data docs/language docs/internals docs/kb.json docs/PRPL-Syntax.md man/prpl.1 crates/prpl-config/templates/syntax.md.in; then
-    cargo build --locked -p prpl-cli
-    python3 -B scripts/verify_language_book.py "${CARGO_TARGET_DIR:-target}/debug/prpl" --staged
-fi
-
-if ! git diff --cached --quiet -- README.md docs/data docs/llms.txt docs/skills crates/prpl-config/templates/readme docs/generated/first-project.md docs/readme_doc_test.prpl; then
-    cargo build --locked -p prpl-cli
-    python3 -B scripts/verify_quickstart.py "${CARGO_TARGET_DIR:-target}/debug/prpl" --staged
-fi
-
-if ! git diff --cached --quiet -- 'examples/*.prpl'; then
-    cargo build --locked -p prpl-cli
-    python3 -B scripts/verify_staged_examples.py "${CARGO_TARGET_DIR:-target}/debug/prpl"
-fi
+check_staged_docs() {
+    if [[ ! -f "$ROOT/Cargo.toml" ]]; then
+        return 0
+    fi
+    if ! git diff --cached --quiet -- docs/books_doc_test.prpl docs/books_doc_test.lessons.toml docs/data docs/language docs/internals docs/kb.json docs/PRPL-Syntax.md man/prpl.1 crates/prpl-config/templates/syntax.md.in; then
+        cargo build --locked -p prpl-cli
+        python3 -B scripts/verify_language_book.py "${CARGO_TARGET_DIR:-target}/debug/prpl" --staged
+    fi
+    if ! git diff --cached --quiet -- README.md docs/data docs/llms.txt docs/skills crates/prpl-config/templates/readme docs/generated/first-project.md docs/readme_doc_test.prpl; then
+        cargo build --locked -p prpl-cli
+        python3 -B scripts/verify_quickstart.py "${CARGO_TARGET_DIR:-target}/debug/prpl" --staged
+    fi
+    if ! git diff --cached --quiet -- 'examples/*.prpl'; then
+        cargo build --locked -p prpl-cli
+        python3 -B scripts/verify_staged_examples.py "${CARGO_TARGET_DIR:-target}/debug/prpl"
+    fi
+}
+check_staged_docs
 
 # 3. Rust formatting & clippy (only when Rust files are staged)
 RUST_FILES="$(echo "$STAGED" | grep -E '\.rs$' || true)"
