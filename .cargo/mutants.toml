@@ -1,7 +1,6 @@
 # Industry-standard Rust mutation testing configuration (cargo-mutants)
-# Temporarily narrowed for v1.0.0-alpha.5 release qualification while downstream
-# workspace rebuild overhead (120s/mutant on upstream crates) is investigated.
-examine_globs = ["crates/prpl-constants/src/integer.rs", "crates/probe/src/lib.rs", "crates/extra/src/lib.rs"]
+# Scoped to v1.0.0-alpha.6 changed leaf stdlib modules for fast per-mutant qualification.
+examine_globs = ["crates/prpl-stdlib/src/encoding.rs", "crates/probe/src/lib.rs", "crates/extra/src/lib.rs"]
 exclude_globs = ["crates/prpl-cli/src/main.rs"]
 timeout_multiplier = 3.0
 minimum_test_timeout = 20
