@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,checked,Locate syntax rules and follow the examples for record composition.,fa57db875978ed805f05e29aa32c69379d0bc93c04c3a80542ec768196b02c8d
 README.html,checked,Install the archive and replay the three starter commands from the linked programming skill.,5e500c0d54120d446b3cdbaac19d5a2bd84bc5bb441b8c7ef79807d9949a2d5f
-benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,77e48e7c5ca0fbd727c6394e45e573166d891ce757006fdb4eed7d0729741006
+benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,eeb7a66aaea5df814d6bec5669e802b7ff3d85efcc95a90390be53c2876aa0b1
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,3194ebed2667231759ac859e715db1f10bd9902b7e16aed83a70a54482fa3428
 dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,9c68201a5c1ed108703ee22d1c814f311a958b9747b732ae2e25119ffeb0e7f6
 dev/REGEX_ENGINE_RESEARCH.html,checked,Compare the three regex engine tiers and their worst-case bounds.,19caf779842d1ede6e154f371296c2eaf60304cad91fa95fb18547172e17c42a

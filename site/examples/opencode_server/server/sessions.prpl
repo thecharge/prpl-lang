@@ -406,6 +406,41 @@ fn get_session_message(req: record): record {
     return protocol.not_found("message_not_found", "message does not exist in session", req_id)
 }
 
+fn parse_max_steps(payload: record): int {
+    let raw_max_steps = map.get(payload, "max_steps")
+    if raw_max_steps == null {
+        return 8
+    }
+    let parsed_steps = int("{raw_max_steps}") or 8
+    if parsed_steps >= 1 && parsed_steps <= 16 {
+        return parsed_steps
+    }
+    return 8
+}
+
+fn finalize_assistant_message(sid: text, req_id: text, mp: record, now_ms: int, agent_res: record, history: list < record >): record {
+    let asst_entry = {
+        info: {
+            id: iso.uuid_v7(),
+            sessionID: sid,
+            role: "assistant",
+            providerID: mp.provider_id,
+            modelID: mp.model_id,
+            request_id: req_id,
+            steps: agent_res.steps,
+            time: { created: now_ms, completed: time.utc_now_ms() },
+        },
+        parts: agent_res.parts,
+    }
+    let _ = append_bounded_history(sid, history, asst_entry)
+    let resp_json = json.format(asst_entry)
+    put_idempotency("msg:{sid}:{req_id}", resp_json)
+    persist_state_to_disk()
+    emit_event("message.updated", { info: asst_entry.info })
+    emit_event("session.idle", { sessionID: sid })
+    return protocol.json_ok(req_id, resp_json, "false")
+}
+
 @span("session_message_post")
 @post("/session/:id/message")
 fn post_session_message(req: record): record {
@@ -435,30 +470,14 @@ fn post_session_message(req: record): record {
         return protocol.json_ok(req_id, out, "false")
     }
     board.put(session_status, sid, "busy")
-    let llm = provider.complete(sid, req_id, prompt_text, mp.provider_id, mp.model_id)
+    let stream_flag = map.get(payload, "stream")
+    let stream_mode = stream_flag != null && "{stream_flag}" == "true"
+    let agent_res = run_agent_loop(sid, req_id, prompt_text, mp.provider_id, mp.model_id, stream_mode, parse_max_steps(payload))
     board.put(session_status, sid, "idle")
-    if !llm.ok {
-        return protocol.provider_error("upstream provider returned HTTP {llm.status}: {llm.body}", req_id)
+    if !agent_res.ok {
+        return protocol.provider_error("upstream provider returned HTTP {agent_res.status}: {agent_res.text}", req_id)
     }
-    let asst_entry = {
-        info: {
-            id: iso.uuid_v7(),
-            sessionID: sid,
-            role: "assistant",
-            providerID: mp.provider_id,
-            modelID: mp.model_id,
-            request_id: req_id,
-            time: { created: now_ms, completed: time.utc_now_ms() },
-        },
-        parts: [{ id: iso.uuid_v7(), type: "text", text: llm.body }],
-    }
-    let _ = append_bounded_history(sid, history, asst_entry)
-    let resp_json = json.format(asst_entry)
-    put_idempotency("msg:{sid}:{req_id}", resp_json)
-    persist_state_to_disk()
-    emit_event("message.updated", { info: asst_entry.info })
-    emit_event("session.idle", { sessionID: sid })
-    return protocol.json_ok(req_id, resp_json, "false")
+    return finalize_assistant_message(sid, req_id, mp, now_ms, agent_res, history)
 }
 
 @span("session_prompt_async")

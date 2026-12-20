@@ -501,3 +501,164 @@ fn opencode_server_1_to_1_drop_in_substitute_e2e() {
     assert!(restored_msgs.starts_with("HTTP/1.1 200") && restored_msgs.contains("refactor router"));
     assert!(child2.wait().expect("wait restored").success());
 }
+
+fn mock_agentic_reply(turn: usize, raw: &str) -> (&'static str, &'static str) {
+    if raw.contains("\"stream\":true") {
+        let sse = concat!(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"Hello \"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"PRPL!\"}}]}\n\n",
+            "data: [DONE]\n\n"
+        );
+        return ("text/event-stream", sse);
+    }
+    match turn {
+        0 => (
+            "application/json",
+            r#"{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call_1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"seed.txt\"}"}}]}}]}"#,
+        ),
+        1 => {
+            assert!(
+                raw.contains("seed-token-99"),
+                "turn 2 must receive read_file tool result: {raw}"
+            );
+            (
+                "application/json",
+                r#"{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call_2","type":"function","function":{"name":"write_file","arguments":"{\"path\":\"agent_out.txt\",\"content\":\"verified-by-prpl-agent\"}"}}]}}]}"#,
+            )
+        }
+        _ => {
+            assert!(
+                raw.contains("agent_out.txt"),
+                "turn 3 must receive write_file tool result: {raw}"
+            );
+            (
+                "application/json",
+                r#"{"choices":[{"message":{"role":"assistant","content":"Read seed.txt and wrote agent_out.txt"}}]}"#,
+            )
+        }
+    }
+}
+
+fn spawn_agentic_mock_llm(expected_requests: usize) -> (u16, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind agentic mock llm");
+    let port = listener.local_addr().unwrap().port();
+    let handle = thread::spawn(move || {
+        for turn in 0..expected_requests {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut buf = vec![0_u8; 16384];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let raw = String::from_utf8_lossy(&buf[..n]);
+            let (ctype, body) = mock_agentic_reply(turn, &raw);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes());
+        }
+    });
+    (port, handle)
+}
+
+fn verify_agentic_and_stream_turns(port: u16, auth_hdr: &[(&str, &str)], ws_dir: &Path) {
+    let created = send_http(port, "POST", "/session", auth_hdr, r#"{"title":"Agentic"}"#);
+    assert!(
+        created.starts_with("HTTP/1.1 200"),
+        "create failed: {created}"
+    );
+    let body_start = created.find("\r\n\r\n").unwrap() + 4;
+    let sid = created[body_start..]
+        .split("\"id\":\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+
+    let r1 = send_http(
+        port,
+        "POST",
+        &format!("/session/{sid}/message"),
+        auth_hdr,
+        r#"{"content":"Inspect seed.txt and write agent_out.txt"}"#,
+    );
+    assert!(
+        r1.starts_with("HTTP/1.1 200")
+            && r1.contains("\"steps\":3")
+            && r1.contains("Read seed.txt and wrote agent_out.txt")
+            && r1.contains("read_file")
+            && r1.contains("write_file"),
+        "agentic turn failed: {r1}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(ws_dir.join("agent_out.txt")).unwrap(),
+        "verified-by-prpl-agent"
+    );
+
+    let r2 = send_http(
+        port,
+        "POST",
+        &format!("/session/{sid}/message"),
+        auth_hdr,
+        r#"{"content":"Stream hello","stream":true}"#,
+    );
+    assert!(
+        r2.starts_with("HTTP/1.1 200") && r2.contains("Hello PRPL!"),
+        "stream turn failed: {r2}"
+    );
+
+    let evts = send_http(port, "GET", "/event", auth_hdr, "");
+    assert!(
+        evts.contains("tool.call")
+            && evts.contains("tool.result")
+            && evts.contains("message.part.delta"),
+        "SSE events missing: {evts}"
+    );
+}
+
+#[test]
+fn opencode_server_multi_turn_tool_loop_and_sse_streaming_e2e() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let example_dir = root.join("examples/opencode_server");
+    let (llm_port, llm_thread) = spawn_agentic_mock_llm(4);
+    let port = free_port();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let ws_dir = dir.path().join("ws");
+    std::fs::create_dir_all(&ws_dir).expect("mkdir ws");
+    std::fs::write(ws_dir.join("seed.txt"), "seed-token-99").expect("write seed");
+    let bin = dir.path().join("opencode_server");
+
+    let build = Command::new(prpl_bin())
+        .args(["build", "--optimize", "--tree-shake"])
+        .arg(example_dir.join("server/main.prpl"))
+        .arg("-o")
+        .arg(&bin)
+        .output()
+        .expect("build opencode_server");
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+
+    let auth_hdr = [("authorization", "Basic b3BlbmNvZGU6cHJwbC1wYXNz")];
+    let mut child = Command::new(&bin)
+        .env("OPENCODE_ADDR", format!("127.0.0.1:{port}"))
+        .env("OPENCODE_CONFIG", example_dir.join("opencode.json"))
+        .env("OPENCODE_WORKSPACE", &ws_dir)
+        .env("OPENCODE_SERVER_PASSWORD", "prpl-pass")
+        .env(
+            "OPENCODE_PROVIDER_URL",
+            format!("http://127.0.0.1:{llm_port}/v1/chat/completions"),
+        )
+        .env("OPENCODE_MAX_REQS", "4")
+        .spawn()
+        .expect("spawn opencode_server");
+
+    verify_agentic_and_stream_turns(port, &auth_hdr, &ws_dir);
+    assert!(child.wait().expect("wait").success());
+    llm_thread.join().expect("join agentic llm");
+}

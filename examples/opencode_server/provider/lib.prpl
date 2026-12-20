@@ -60,9 +60,16 @@ export fn build_headers(req_id: text, provider_id: text): record {
     return base
 }
 
-/// Send an OpenAI-compatible chat completion request via WHATWG Fetch.
+/// Send an OpenAI-compatible multi-turn chat completion request (with tool schemas) via WHATWG Fetch.
 @span("llm_provider_fetch")
-export fn complete(sid: text, req_id: text, prompt_text: text, provider_id: text, model_id: text): CompletionResult {
+export fn complete_messages(
+    sid: text,
+    req_id: text,
+    messages: list < record >,
+    provider_id: text,
+    model_id: text,
+    tools: list < record >,
+): CompletionResult {
     let url = config.provider_url(provider_id)
     if len(url) == 0 {
         return { ok: false, status: 502, body: "provider '{provider_id}' is not configured in opencode.json" }
@@ -72,13 +79,50 @@ export fn complete(sid: text, req_id: text, prompt_text: text, provider_id: text
             provider: provider_id,
             session_id: sid,
             request_id: req_id,
-            messages: [{ role: "user", content: prompt_text }],
+            messages: messages,
+            tools: tools,
         })
     let resp = http.fetch(url, {
             method: "POST",
             headers: build_headers(req_id, provider_id),
             body: body,
-            timeout_ms: 4000,
+            timeout_ms: 8000,
         }) or return { ok: false, status: 502, body: "provider connection failed" }
     return { ok: resp.ok, status: resp.status, body: resp.body }
+}
+
+/// Send an OpenAI-compatible streaming chat completion request via `http.fetch_stream`.
+@span("llm_provider_stream")
+export fn complete_stream(
+    sid: text,
+    req_id: text,
+    messages: list < record >,
+    provider_id: text,
+    model_id: text,
+): record {
+    let url = config.provider_url(provider_id)
+    if len(url) == 0 {
+        return { ok: false, status: 502, lines: [], error: "provider '{provider_id}' is not configured" }
+    }
+    let body = json.format({
+            model: model_id,
+            provider: provider_id,
+            session_id: sid,
+            request_id: req_id,
+            stream: true,
+            messages: messages,
+        })
+    let lines = http.fetch_stream(url, {
+            method: "POST",
+            headers: build_headers(req_id, provider_id),
+            body: body,
+            timeout_ms: 8000,
+        }) or return { ok: false, status: 502, lines: [], error: "provider stream failed" }
+    return { ok: true, status: 200, lines: lines, error: "" }
+}
+
+/// Send a single-turn OpenAI-compatible chat completion request via WHATWG Fetch.
+@span("llm_provider_fetch")
+export fn complete(sid: text, req_id: text, prompt_text: text, provider_id: text, model_id: text): CompletionResult {
+    return complete_messages(sid, req_id, [{ role: "user", content: prompt_text }], provider_id, model_id, [])
 }

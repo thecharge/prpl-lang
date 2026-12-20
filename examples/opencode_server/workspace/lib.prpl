@@ -111,6 +111,13 @@ export fn read_file_safe(rel: text): record {
     return { ok: true, content: "{raw}" }
 }
 
+/// Write a workspace file safely (rejecting path traversal).
+export fn write_file_safe(rel: text, content: text): record {
+    let safe = fs.safe_path(root_dir(), rel) or return { ok: false, status: 400, code: "invalid_path", msg: "path escapes workspace root" }
+    let ok = write(safe, content) or return { ok: false, status: 500, code: "write_failed", msg: "unable to write file" }
+    return { ok: true, path: rel, bytes: len(content), written: ok }
+}
+
 /// Return workspace file inventory status (path, size, modified timestamp).
 export fn file_status(max_entries: int): list < record > {
     let files = fs.walk_opts(root_dir(), { no_ignore: false, hidden: false })
