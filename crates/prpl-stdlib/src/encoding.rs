@@ -466,10 +466,12 @@ mod tests {
                 EncodingError::InvalidLength
             );
         }
-        assert_eq!(
-            base64url_decode("AB=").unwrap_err(),
-            EncodingError::InvalidLength
-        );
+        for bad_url in ["=", "A", "AB="] {
+            assert_eq!(
+                base64url_decode(bad_url).unwrap_err(),
+                EncodingError::InvalidLength
+            );
+        }
         assert_eq!(base64_encode_bytes(b"\xff\x00\xab"), "/wCr");
         assert_eq!(
             base64_decode_bytes("/wCr").expect("raw b64"),
