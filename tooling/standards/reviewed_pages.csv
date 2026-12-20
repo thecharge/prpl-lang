@@ -31,7 +31,7 @@ guides/observability-otel.html,checked,Locate the trace example and its output f
 guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,0b8e30c8b4abfc1300558f0e723284c0f7cabc0167d94b80f28528792f6b377e
 guides/package-spelling.html,checked,Match the dictionary and warning with the replayed fixture.,907988797552fe1ac915f540b3356b41bb733baa987f0059055f307767ce691b
 guides/packages-and-deps.html,checked,Explain secret handling and link the working workspace example.,9f3f5b0fc219cefca6030f83152f00ea65b7e2f886d8f594c7268636a8dd8b91
-guides/packaging-install.html,checked,Identify the three matching Linux downloads and verify the installation path.,a8b3b5037b7ca225b50805a19ba894711e7a34542896a523a6ac46c6afc28ea3
+guides/packaging-install.html,checked,Identify the three matching Linux downloads and verify the installation path.,9eda687f51d0ae67e2766dd5893070ecd38619c51e08f9d095a67119727774d7
 guides/production-readiness.html,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries.",4c21d23b0b9b56fa39f3d59325540f741f5ec2fb47acb6d500e0a9bea2a58304
 guides/security-regression-tests.html,checked,Build the selected compiler before running the security suite.,fd6f5fa53b6bbd631500311549a5eb0c6f5c9960d817d26b270b76849f89a76d
 guides/stdlib-reference.html,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.,bd165168220c334a604410d14d07db916196131bf79b7780d68642e19dee00cd

@@ -13,7 +13,7 @@ const work = mkdtempSync(join(tmpdir(), "prpl-install-guide-"));
 try {
   const page = await browser.newPage();
   await page.goto(baseUrl);
-  await page.getByRole("link", {name: "Run your first local project"}).click();
+  await page.locator('a[href="README.html#install-and-hello-world"]').first().click();
   const blocks = await page.locator("#install-and-hello-world").evaluate(heading => {
     const found = [];
     for (let node = heading.nextElementSibling; node && node.tagName !== "H2"; node = node.nextElementSibling) {

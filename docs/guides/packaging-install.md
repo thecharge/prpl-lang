@@ -19,7 +19,7 @@ Download the Linux archive, `install.sh`, and `SHA256SUMS.txt` from the same rel
 Open a shell in the download directory.
 
 ```bash
-bash install.sh --archive prpl-v1.0.0-alpha.5-linux-x86_64.tar.gz
+bash install.sh --archive prpl-v1.0.0-alpha.6-linux-x86_64.tar.gz
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
