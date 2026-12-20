@@ -177,12 +177,19 @@ pub fn emit_sync_val_module(
     emit_with_headers(module, test_index, crate::HOSTED_HEADERS)
 }
 
+/// Emit C11 source for a shared library (emits `prpl_lib_main_init` instead of `main`).
+pub fn emit_c11_library(module: &PirModule) -> Result<String, crate::shared_abi::SharedAbiError> {
+    ValEmitter::new(module)
+        .emit_all(None, crate::HOSTED_HEADERS, true)
+        .map_err(crate::shared_abi::SharedAbiError::Emit)
+}
+
 pub(crate) fn emit_with_headers(
     module: &PirModule,
     test_index: Option<usize>,
     headers: &str,
 ) -> Result<String, String> {
-    ValEmitter::new(module).emit_all(test_index, headers)
+    ValEmitter::new(module).emit_all(test_index, headers, false)
 }
 
 pub(crate) struct ValEmitter<'a> {
@@ -257,7 +264,12 @@ impl<'a> ValEmitter<'a> {
         format!("_{prefix}{id}")
     }
 
-    fn emit_all(&mut self, test_index: Option<usize>, headers: &str) -> Result<String, String> {
+    fn emit_all(
+        &mut self,
+        test_index: Option<usize>,
+        headers: &str,
+        library_mode: bool,
+    ) -> Result<String, String> {
         let mut head = self.emit_preamble_and_decls(headers);
         let captured = module_bindings::captured(self.module);
         for name in &captured {
@@ -271,11 +283,14 @@ impl<'a> ValEmitter<'a> {
         }
         emit_overload_dispatchers(self, &mut fns_buf);
 
-        // Emit main()
+        // Emit main() or shared library initializer
         let mut main_buf = String::new();
-        main_buf.push_str(
-            "int main(int _c_argc, char **_c_argv) {\n    (void)_c_argc; (void)_c_argv;\n    g_prpl_fault_hook = prpl_unwind_raise;\n    pv_init_global_budget();\n    prpl_otel_rt_init();\n",
-        );
+        let entry_sig = if library_mode {
+            "static int prpl_lib_main_init(int _c_argc, char **_c_argv) {\n    (void)_c_argc; (void)_c_argv;\n    g_prpl_fault_hook = prpl_unwind_raise;\n    pv_init_global_budget();\n    prpl_otel_rt_init();\n"
+        } else {
+            "int main(int _c_argc, char **_c_argv) {\n    (void)_c_argc; (void)_c_argv;\n    g_prpl_fault_hook = prpl_unwind_raise;\n    pv_init_global_budget();\n    prpl_otel_rt_init();\n"
+        };
+        main_buf.push_str(entry_sig);
         let startup = main_buf.len();
         emit_stage_server_dispatch(&mut main_buf, self.module);
         main_buf.push_str("    prpl_otel_span_t _root_span = prpl_otel_span_enter(\"program\");\n");

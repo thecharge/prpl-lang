@@ -194,7 +194,6 @@ fn prepare_native_build(
 
 pub(crate) fn cmd_build(args: &[String]) -> u8 {
     let emit_c = args.iter().any(|a| a == "--emit-c");
-    let container = args.iter().any(|a| a == "--container");
     let profile = find_flag_value(args, "--profile");
     let target = find_flag_value(args, "--target");
     let out_path = find_flag_value(args, "-o").map(PathBuf::from);
@@ -252,7 +251,7 @@ pub(crate) fn cmd_build(args: &[String]) -> u8 {
         }
         return build_embedded_profile(&pir, path, args, emit_c, out_path);
     }
-    if container {
+    if args.iter().any(|a| a == "--container") {
         return build_container_target(&pir, path, work_dir, args, out_path);
     }
     finish_c11_build(
@@ -276,6 +275,11 @@ fn dispatch_non_c11_backend(
     args: &[String],
     out_path: Option<PathBuf>,
 ) -> Option<u8> {
+    if let Some(c) =
+        crate::commands_build_shared::maybe_build_shared(prog, pir, path, args, out_path.as_ref())
+    {
+        return Some(c);
+    }
     let build_backend = prpl_pkg::load_manifest(work_dir)
         .ok()
         .and_then(|m| m.build.backend);
@@ -889,27 +893,7 @@ pub(crate) fn resolve_otel_settings(
     (mode, out_path)
 }
 
-fn flush_build_otel_spans(tracer: &prpl_pir::PassTracer, mode: &str, out_path: Option<&Path>) {
-    if mode == "off" || tracer.spans().is_empty() {
-        return;
-    }
-    let mut buf = String::new();
-    for (idx, sp) in tracer.spans().iter().enumerate() {
-        let dur_ns = sp.duration_us.saturating_mul(1000);
-        let line = format!(
-            "{{\"trace_id\":\"00000000000000000000000000000001\",\"span_id\":\"{:016x}\",\"parent_span_id\":\"0000000000000000\",\"name\":\"build.{}\",\"node_id\":\"compiler\",\"transport\":\"local\",\"duration_ns\":{dur_ns}}}\n",
-            idx + 1,
-            sp.name.replace('"', "\\\"")
-        );
-        buf.push_str(&line);
-    }
-    if mode == "stream" {
-        eprint!("{buf}");
-    } else if mode == "file" {
-        let dest = out_path.unwrap_or_else(|| Path::new("spans.jsonl"));
-        let _ = std::fs::write(dest, buf);
-    }
-}
+use crate::commands_build_shared::flush_build_otel_spans;
 
 #[cfg(test)]
 mod mem_engine_and_llvm_tests {

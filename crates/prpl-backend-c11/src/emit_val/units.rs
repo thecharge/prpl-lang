@@ -79,7 +79,7 @@ pub(crate) fn emit_units(module: &PirModule) -> Result<NativeUnits, String> {
         unboxed::emit_native_body(&mut source, function, sig, &emitter.unboxed_sigs, true);
         functions.push((function.name.clone(), source));
     }
-    let mut entry = emitter.emit_all(None, HOSTED_HEADERS)?;
+    let mut entry = emitter.emit_all(None, HOSTED_HEADERS, false)?;
     if !functions.is_empty() {
         entry.insert_str(0, "#define PRPL_NATIVE_ROOT 1\n");
     }

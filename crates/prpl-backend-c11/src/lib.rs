@@ -13,6 +13,7 @@ pub mod emit_coro;
 mod emit_sync;
 pub mod emit_val;
 pub mod emit_val_ext;
+pub mod shared_abi;
 pub mod statemachine;
 
 pub use container::{

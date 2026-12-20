@@ -13,6 +13,7 @@ mod package_check;
 use prpl_config::cli as cli_spec;
 mod commands_audit;
 mod commands_build;
+mod commands_build_shared;
 mod commands_core;
 mod commands_dev;
 mod commands_pkg_ops;
