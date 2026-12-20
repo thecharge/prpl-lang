@@ -6,6 +6,7 @@ amt
 argv
 asst
 atm
+atom
 avg
 beam
 bic
@@ -45,6 +46,7 @@ fischer
 fnum
 fpath
 gof
+grpc
 gte
 healthy
 hist
@@ -126,6 +128,7 @@ uuidv
 varint
 vat
 vault
+vcs
 ver
 vimgrep
 wasmlite
