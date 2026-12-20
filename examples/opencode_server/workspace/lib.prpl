@@ -1,0 +1,226 @@
+use "config"
+use "std/fs"
+use "std/map"
+use "std/os"
+use "std/regex"
+use "std/text"
+use "std/time"
+
+/// Resolve active workspace root directory.
+export fn root_dir(): text {
+    let env_dir = env("OPENCODE_WORKSPACE") or ""
+    if len(env_dir) > 0 {
+        return env_dir
+    }
+    let ws = map.get(config.active(), "workspace")
+    if ws != null {
+        let d = map.get(ws, "directory")
+        if d != null {
+            return "{d}"
+        }
+    }
+    return "."
+}
+
+/// Resolve workspace project ID from config.
+export fn project_id(): text {
+    let ws = map.get(config.active(), "workspace")
+    if ws != null {
+        let pid = map.get(ws, "project_id")
+        if pid != null {
+            return "{pid}"
+        }
+    }
+    return "proj-prpl-default"
+}
+
+/// Parse git branch from .git/HEAD content ("ref: refs/heads/<branch>").
+export fn parse_git_head(raw: text): text {
+    let trimmed = text.trim(raw)
+    if trimmed.starts_with("ref: refs/heads/") {
+        return trimmed[16..len(trimmed)]
+    }
+    if len(trimmed) >= 7 {
+        return trimmed[0..7]
+    }
+    return ""
+}
+
+fn read_git_head_branch(head_path: text): text {
+    let raw = read(head_path) or return ""
+    return parse_git_head("{raw}")
+}
+
+/// Detect active VCS branch from workspace .git/HEAD with config fallback.
+export fn vcs_branch(): text {
+    let head_path = fs.safe_path(root_dir(), ".git/HEAD") or ""
+    if len(head_path) > 0 && fs.exists(head_path) {
+        let parsed = read_git_head_branch(head_path)
+        if len(parsed) > 0 {
+            return parsed
+        }
+    }
+    let ws = map.get(config.active(), "workspace")
+    if ws != null {
+        let b = map.get(ws, "vcs_branch")
+        if b != null {
+            return "{b}"
+        }
+    }
+    return "main"
+}
+
+/// Build OpenCode Project metadata object.
+export fn current_project(): record {
+    let now_ms = time.utc_now_ms()
+    return {
+        id: project_id(),
+        worktree: root_dir(),
+        vcs: "git",
+        time: { created: now_ms, initialized: now_ms },
+    }
+}
+
+/// List workspace files up to max_entries using safe_path validation.
+export fn list_files(rel: text, max_entries: int): record {
+    let root = root_dir()
+    let mut target = root
+    if len(rel) > 0 && rel != "." {
+        let safe = fs.safe_path(root, rel) or return { ok: false, code: "invalid_path", msg: "path escapes workspace root" }
+        target = safe
+    }
+    if !fs.exists(target) {
+        return { ok: false, code: "path_not_found", msg: "requested path does not exist" }
+    }
+    let files = fs.walk_opts(target, { no_ignore: false, hidden: false })
+    let mut out = []
+    for f in files {
+        if len(out) < max_entries {
+            out = out.push({ name: f, path: f, type: "file", ignored: false })
+        }
+    }
+    return { ok: true, items: out }
+}
+
+/// Read a workspace file safely (rejecting path traversal).
+export fn read_file_safe(rel: text): record {
+    let safe = fs.safe_path(root_dir(), rel) or return { ok: false, status: 400, code: "invalid_path", msg: "path escapes workspace root" }
+    if !fs.exists(safe) || !fs.is_file(safe) {
+        return { ok: false, status: 404, code: "file_not_found", msg: "requested file does not exist" }
+    }
+    let raw = read(safe) or return { ok: false, status: 404, code: "file_unreadable", msg: "unable to read file" }
+    return { ok: true, content: "{raw}" }
+}
+
+/// Write a workspace file safely (rejecting path traversal).
+export fn write_file_safe(rel: text, content: text): record {
+    let safe = fs.safe_path(root_dir(), rel) or return { ok: false, status: 400, code: "invalid_path", msg: "path escapes workspace root" }
+    let ok = write(safe, content) or return { ok: false, status: 500, code: "write_failed", msg: "unable to write file" }
+    return { ok: true, path: rel, bytes: len(content), written: ok }
+}
+
+fn is_allowed_cmd(cmd: text): bool {
+    let allowed = ["echo", "git", "ls", "wc", "pwd", "prpl"]
+    for a in allowed {
+        if cmd == a {
+            return true
+        }
+    }
+    return false
+}
+
+/// Run an allowlisted command directly without a shell (`os.run`, zero shell injection).
+export fn run_command_safe(cmd: text, args: list < text >): record {
+    if !is_allowed_cmd(cmd) {
+        return { ok: false, exit: -1, stdout: "", error: "command '{cmd}' is not in the sandbox allowlist" }
+    }
+    let res = os.run(cmd, args)
+    return { ok: res.exit == 0, exit: res.exit, stdout: res.stdout }
+}
+
+/// Return workspace file inventory status (path, size, modified timestamp).
+export fn file_status(max_entries: int): list < record > {
+    let files = fs.walk_opts(root_dir(), { no_ignore: false, hidden: false })
+    let mut out = []
+    for f in files {
+        if len(out) < max_entries {
+            out = out.push({
+                    path: f,
+                    status: "tracked",
+                    size_bytes: fs.file_size(f),
+                    modified_s: fs.modified_seconds(f),
+                })
+        }
+    }
+    return out
+}
+
+fn search_one_file(f: text, pattern: text, limit: int): list < record > {
+    let raw = read(f) or return []
+    let body = "{raw}"
+    if len(body) == 0 || !regex.is_match(pattern, body) {
+        return []
+    }
+    let mut out = []
+    let mut line_no = 1
+    for line in text.split(body, "\n") {
+        if len(out) < limit && regex.is_match(pattern, line) {
+            out = out.push({
+                    path: { text: f },
+                    lines: { text: line },
+                    line_number: line_no,
+                    absolute_offset: 0,
+                    submatches: [],
+                })
+        }
+        line_no = line_no + 1
+    }
+    return out
+}
+
+/// Search workspace files with the hybrid lazy-DFA regex engine.
+export fn find_text(pattern: text, max_matches: int): list < record > {
+    let files = fs.walk_opts(root_dir(), { no_ignore: false, hidden: false })
+    let mut matches = []
+    for f in files {
+        let rem = max_matches - len(matches)
+        if rem > 0 {
+            for h in search_one_file(f, pattern, rem) {
+                matches = matches.push(h)
+            }
+        }
+    }
+    return matches
+}
+
+/// Find workspace file paths matching a substring query.
+export fn find_files(query: text, max_results: int): list < text > {
+    let files = fs.walk_opts(root_dir(), { no_ignore: false, hidden: false })
+    let mut found = []
+    for f in files {
+        if len(found) < max_results && f.contains(query) {
+            found = found.push(f)
+        }
+    }
+    return found
+}
+
+/// Find symbol declarations (fn/type/class/def/struct) matching query across workspace files.
+export fn find_symbols(query: text, max_results: int): list < record > {
+    let hits = find_text("(fn|type|struct|class|def) ", max_results)
+    let mut symbols = []
+    for h in hits {
+        let line_text = "{h.lines.text}"
+        if len(query) == 0 || line_text.contains(query) {
+            symbols = symbols.push({
+                    name: text.trim(line_text),
+                    kind: "symbol",
+                    location: {
+                        uri: "{h.path.text}",
+                        range: { start: { line: h.line_number, character: 0 } },
+                    },
+                })
+        }
+    }
+    return symbols
+}

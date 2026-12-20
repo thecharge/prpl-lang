@@ -3,7 +3,9 @@
   <url><loc>https://prpl.sndv.xyz/PRPL-Syntax.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/README.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/benchmarks.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/dev/ARCHITECTURE_AND_DELIVERY.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/LOCAL_SETUP.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/dev/REGEX_ENGINE_RESEARCH.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/WORKFLOW.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/feature-tests.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/formal-checks.html</loc></url>
@@ -27,6 +29,7 @@
   <url><loc>https://prpl.sndv.xyz/guides/language-comparison.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/memory-and-cluster.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/observability-otel.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/opencode-server.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/package-spelling.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/packages-and-deps.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/packaging-install.html</loc></url>
@@ -35,6 +38,7 @@
   <url><loc>https://prpl.sndv.xyz/guides/stdlib-reference.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/targets-and-os.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/typed-csv.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/types-and-conversions.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/ide/index.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/index.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/internals/01-frontend-cst.html</loc></url>

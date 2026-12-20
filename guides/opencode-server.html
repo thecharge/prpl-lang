@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>1:1 OpenCode HTTP and SSE Server in PRPL — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/opencode-server.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
+    <nav>
+      <a href="../docs.html">Documentation</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Cheat Sheet</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard Library (31 Modules)</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">Performance Lab (11 Suites)</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/opencode-server.html" class="active">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Conversions, and Validation Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>1:1 OpenCode HTTP and SSE Server in PRPL</strong></div>
+<h1 id="1-1-opencode-http-and-sse-server-in-prpl">1:1 OpenCode HTTP and SSE Server in PRPL</h1>
+<p><code>examples/opencode_server</code> is a five-package PRPL monorepo. It implements the OpenCode HTTP and SSE server API inside a <code>4&lt;MB&gt;</code> budget.</p>
+<h2 id="monorepo-architecture">Monorepo Architecture</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Package</th><th>Responsibility</th><th>Native Tests</th></tr></thead><tbody><tr><td><code>protocol</code></td><td>Typed OpenCode models, RFC 9562 UUIDv7 IDs, RFC 7617/9110 headers, error envelopes</td><td><code>protocol/protocol_test.prpl</code></td></tr><tr><td><code>config</code></td><td>External <code>opencode.json</code> loader, <code>encoding.basic_auth</code>, AEAD credential vault, MCP store</td><td><code>config/config_test.prpl</code></td></tr><tr><td><code>workspace</code></td><td><code>.git/HEAD</code> branch detection, <code>fs.safe_path</code> file reader, lazy-DFA regex search</td><td><code>workspace/workspace_test.prpl</code></td></tr><tr><td><code>provider</code></td><td>WHATWG Fetch LLM client with <code>x-request-id</code>, W3C <code>traceparent</code>, Bearer auth</td><td><code>provider/provider_test.prpl</code></td></tr><tr><td><code>server</code></td><td>Declarative <code>@middleware</code>, <code>@get</code>/<code>@post</code>/<code>@patch</code>/<code>@delete</code>/<code>@put</code>/<code>@sse</code> router, disk restore</td><td><code>server/server_test.prpl</code></td></tr></tbody></table></div>
+<h2 id="quick-start">Quick Start</h2>
+<p>Build the static native binary with tree shaking and optimizations:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--optimize</span> <span class="tok-op">--tree-shake</span> examples/opencode_server/server/main.prpl <span class="tok-op">-o</span> opencode-prpl</code></pre></div>
+<p>Start the server with your external <code>opencode.json</code> configuration:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">OPENCODE_CONFIG=examples/opencode_server/opencode.json \
+OPENCODE_WORKSPACE=. \
+OPENCODE_DATA_DIR=/tmp/opencode-state \
+OPENCODE_SERVER_PASSWORD=&quot;${OPENCODE_SERVER_PASSWORD}&quot; \
+<span class="tok-kw">./opencode-prpl</span></code></pre></div>
+<h2 id="real-world-usage">Real-World Usage</h2>
+<p>Connect the official <code>opencode</code> v2.5.1 CLI directly to the PRPL server:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">opencode <span class="tok-op">--server</span> http://127.0.0.1:4096 session list
+opencode <span class="tok-op">--server</span> http://127.0.0.1:4096 api get_health</code></pre></div>
+<p><code>opencode</code> validates <code>/api/info</code>, resolves <code>/api/location</code>, and fetches <code>/openapi.json</code> (generated by <code>http.openapi(...)</code>). It then runs operations against the PRPL binary.</p>
+<p>Or connect from TypeScript with <code>@opencode-ai/sdk</code>:</p>
+<div class="code-block"><div class="code-bar"><span>ts</span></div><pre><code class="lang-ts">import { createOpencodeClient } from &quot;@opencode-ai/sdk&quot;
+
+const client = createOpencodeClient({ baseUrl: &quot;http://127.0.0.1:4096&quot; })
+const session = await client.session.create({ body: { title: &quot;Refactor Router&quot; } })
+const reply = await client.session.prompt({
+  path: { id: session.data.id },
+  body: { parts: [{ type: &quot;text&quot;, text: &quot;Add unit tests for the HTTP router&quot; }] },
+})</code></pre></div>
+<p>Inspect the compiler-generated OpenAPI 3.1.0 specification at <code>/doc</code> (produced automatically by built-in <code>http.openapi(...)</code>):</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">curl <span class="tok-op">-u</span> &quot;opencode:${OPENCODE_SERVER_PASSWORD}&quot; http://127.0.0.1:4096/doc | jq .paths</code></pre></div>
+<p>Or drive the REST API directly with <code>curl</code>:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># 1. Inspect health and live memory telemetry</span>
+curl <span class="tok-op">-u</span> &quot;opencode:${OPENCODE_SERVER_PASSWORD}&quot; http://127.0.0.1:4096/global/health
+
+<span class="tok-com"># 2. Seal a provider credential in memory with AEAD encryption</span>
+curl <span class="tok-op">-u</span> &quot;opencode:${OPENCODE_SERVER_PASSWORD}&quot; <span class="tok-op">-X</span> PUT http://127.0.0.1:4096/auth/openai-compatible \
+  <span class="tok-op">-H</span> &#x27;Content-Type: application/json&#x27; \
+  <span class="tok-op">-d</span> &quot;{\&quot;type\&quot;:\&quot;api\&quot;,\&quot;key\&quot;:\&quot;${OPENAI_API_KEY}\&quot;}&quot;
+
+<span class="tok-com"># 3. Create a session and send an idempotent prompt with UUIDv7 tracing</span>
+SID=$(curl <span class="tok-op">-s</span> <span class="tok-op">-u</span> &quot;opencode:${OPENCODE_SERVER_PASSWORD}&quot; <span class="tok-op">-X</span> POST http://127.0.0.1:4096/session \
+  <span class="tok-op">-H</span> &#x27;Content-Type: application/json&#x27; \
+  <span class="tok-op">-d</span> &#x27;{&quot;title&quot;:&quot;Refactor Router&quot;}&#x27; | jq <span class="tok-op">-r</span> .id)
+
+curl <span class="tok-op">-u</span> &quot;opencode:${OPENCODE_SERVER_PASSWORD}&quot; <span class="tok-op">-X</span> POST &quot;http://127.0.0.1:4096/session/${SID}/message&quot; \
+  <span class="tok-op">-H</span> &#x27;Content-Type: application/json&#x27; \
+  <span class="tok-op">-H</span> &#x27;x-request-id: 550e8400-e29b-41d4-a716-446655440099&#x27; \
+  <span class="tok-op">-d</span> &#x27;{&quot;parts&quot;:[{&quot;type&quot;:&quot;text&quot;,&quot;text&quot;:&quot;Add unit tests for the HTTP router&quot;}]}&#x27;</code></pre></div>
+<p>Every outbound LLM call forwards the exact <code>x-request-id</code> UUIDv7 and a deterministic W3C <code>traceparent</code> header. Retries with the same <code>x-request-id</code> return the cached reply with <code>x-idempotent-replay: true</code> without calling the provider twice.</p>
+<h2 id="verified-head-to-head-benchmark">Verified Head-to-Head Benchmark</h2>
+<p>Run the reproducible 500-request benchmark (<code>examples/opencode_server/bench_memory.py</code>):</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> examples/opencode_server/bench_memory.py</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Metric (500 OpenCode API Requests)</th><th>PRPL (<code>opencode-prpl</code>)</th><th>Bun</th><th>Node.js v24</th></tr></thead><tbody><tr><td>Peak OS RSS (<code>VmHWM</code>)</td><td><strong>1.65 MiB</strong></td><td>70.58 MiB</td><td>97.22 MiB</td></tr><tr><td>Steady OS RSS (<code>VmRSS</code>)</td><td><strong>1.27 MiB</strong></td><td>70.58 MiB</td><td>97.22 MiB</td></tr><tr><td>Cold Startup</td><td><strong>1.00 ms</strong></td><td>49.34 ms</td><td>31.23 ms</td></tr><tr><td>p50 Latency</td><td><strong>0.244 ms</strong></td><td>0.276 ms</td><td>0.317 ms</td></tr><tr><td>p99 Latency</td><td><strong>1.277 ms</strong></td><td>1.033 ms</td><td>2.055 ms</td></tr><tr><td>Throughput</td><td><strong>2,240 req/s</strong></td><td>2,710 req/s</td><td>1,753 req/s</td></tr><tr><td>Binary Size</td><td><strong>959 KB</strong></td><td>~95 MB runtime</td><td>~105 MB runtime</td></tr></tbody></table></div>
+<p>The full JSON receipt is stored at <code>benchmarks/opencode_server_receipt.json</code>.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/observability-otel.html"><span class="dir">← Previous</span><span class="title">OpenTelemetry Observability Guide</span></a><a class="next" href="../guides/package-spelling.html"><span class="dir">Next →</span><span class="title">Configure package spelling</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#monorepo-architecture">Monorepo Architecture</a></li><li class="lvl2"><a href="#quick-start">Quick Start</a></li><li class="lvl2"><a href="#real-world-usage">Real-World Usage</a></li><li class="lvl2"><a href="#verified-head-to-head-benchmark">Verified Head-to-Head Benchmark</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>

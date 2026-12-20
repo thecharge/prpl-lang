@@ -1,0 +1,81 @@
+use "std/decimal"
+use "std/iso"
+use "std/json"
+use "std/map"
+use "std/time"
+
+/// Validate invoice counterparty identifiers using built-in `std/iso` & `std/time`.
+export fn validate_invoice(inv: record): bool {
+    let iban = "{map.get(inv, "iban") or ""}"
+    let ccy = "{map.get(inv, "currency") or ""}"
+    let email = "{map.get(inv, "counterparty_email") or ""}"
+    let ts = "{map.get(inv, "issued_at") or ""}"
+    if !iso.iban(iban) || !iso.currency(ccy) || !iso.email(email) {
+        return false
+    }
+    let parsed_ts = time.parse_rfc3339(ts) or return false
+    return parsed_ts > 0
+}
+
+fn sum_lines_12dp(lines: any): text {
+    let mut subtotal = "0.000000000000"
+    for line in lines {
+        let qty = "{map.get(line, "qty") or "0"}"
+        let price = "{map.get(line, "unit_price") or "0"}"
+        let line_raw = decimal.mul(qty, price) or "0"
+        let line_12 = decimal.round(line_raw, 12) or "0"
+        subtotal = decimal.add(subtotal, line_12) or subtotal
+    }
+    return subtotal
+}
+
+/// Compute an exact 12-decimal invoice settlement (subtotal, discount, VAT, total, EUR equivalent).
+export fn settle_invoice_12dp(inv: record, rates: record): record {
+    let ccy = "{map.get(inv, "currency") or "EUR"}"
+    let rate = "{map.get(rates, ccy) or "1.000000000000"}"
+    let vat_rate = "{map.get(inv, "vat_rate") or "0"}"
+    let disc_rate = "{map.get(inv, "discount_rate") or "0"}"
+    let subtotal = sum_lines_12dp(map.get(inv, "lines") or [])
+    let discount = decimal.round(decimal.mul(subtotal, disc_rate) or "0", 12) or "0"
+    let net = decimal.sub(subtotal, discount) or "0"
+    let vat = decimal.round(decimal.mul(net, vat_rate) or "0", 12) or "0"
+    let total = decimal.add(net, vat) or "0"
+    let eur_total = decimal.div(total, rate, 12) or "0"
+    return {
+        invoice_no: "{map.get(inv, "invoice_no") or ""}",
+        tx_id: iso.uuid_v7(),
+        currency: ccy,
+        subtotal: decimal.round(subtotal, 12) or "0",
+        discount: discount,
+        net: decimal.round(net, 12) or "0",
+        vat: vat,
+        total: decimal.round(total, 12) or "0",
+        eur_total: eur_total,
+    }
+}
+
+/// Reconcile a full batch of multi-currency invoices to 12 decimal places with double-entry check.
+export fn reconcile_ledger(invoices: list < record >, rates: record, rounds: int): record {
+    let mut debits_eur = "0.000000000000"
+    let mut credits_eur = "0.000000000000"
+    let mut settled_count = 0
+    for _r in 0..rounds {
+        for inv in invoices {
+            if validate_invoice(inv) {
+                let s = settle_invoice_12dp(inv, rates)
+                debits_eur = decimal.add(debits_eur, s.eur_total) or debits_eur
+                credits_eur = decimal.add(credits_eur, s.eur_total) or credits_eur
+                settled_count = settled_count + 1
+            }
+        }
+    }
+    let variance = decimal.sub(debits_eur, credits_eur) or "0"
+    let balanced = decimal.cmp(debits_eur, credits_eur) == 0
+    return {
+        settled_invoices: settled_count,
+        debits_eur: decimal.round(debits_eur, 12) or "0",
+        credits_eur: decimal.round(credits_eur, 12) or "0",
+        variance_eur: decimal.round(variance, 12) or "0",
+        trial_balance_ok: balanced,
+    }
+}

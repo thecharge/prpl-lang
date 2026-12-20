@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -32,9 +32,11 @@
 <div class="nav-group-title">Getting Started</div>
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Cheat Sheet</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard Library (31 Modules)</a></li>
 <li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
-<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../benchmarks.html">Performance Lab (11 Suites)</a></li>
 <li><a href="../guides/language-comparison.html">Language Comparison</a></li>
 <li><a href="../examples/README.html">Runnable Examples</a></li>
 </ul></div>
@@ -75,6 +77,7 @@
 <li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
@@ -83,6 +86,7 @@
 <li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Conversions, and Validation Guide</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -147,7 +151,7 @@ exclude_paths = [&quot;third_party/**&quot;, &quot;generated/**&quot;]</code></p
 <span class="tok-kw">prpl</span> profile <span class="tok-op">--native</span> <span class="tok-op">--json</span> examples/05_mem_limit.prpl
 <span class="tok-kw">prpl</span> profile <span class="tok-op">--flamegraph</span> out.folded examples/05_mem_limit.prpl</code></pre></div>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/conformance-cases.html"><span class="dir">← Previous</span><span class="title">Language conformance examples</span></a><a class="next" href="../guides/design-patterns.html"><span class="dir">Next →</span><span class="title">All 23 GoF Design Patterns</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#built-in-custom-decorator-sandbox">Built-In &amp; Custom @decorator Sandbox</a></li><li class="lvl2"><a href="#code-quality-standards-compliance">Code Quality Standards ([compliance])</a></li><li class="lvl2"><a href="#built-in-offline-spell-checker-prpl-spell">Built-In Offline Spell Checker (prpl spell)</a></li><li class="lvl2"><a href="#native-vm-profiling-prpl-profile">Native &amp; VM Profiling (prpl profile)</a></li></ul></aside>
   </div>

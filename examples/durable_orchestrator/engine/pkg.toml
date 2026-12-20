@@ -1,0 +1,16 @@
+[package]
+name = "durable_engine"
+version = "1.0.0"
+level = 2
+license = "MIT"
+description = "PostgreSQL-backed durable workflow execution engine with deterministic event replay and Saga rollback."
+
+[capabilities]
+fs = "write"
+net = true
+env = true
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"

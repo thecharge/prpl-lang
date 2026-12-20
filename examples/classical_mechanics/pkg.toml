@@ -1,0 +1,14 @@
+[package]
+name = "classical_mechanics"
+version = "1.0.0"
+level = 2
+license = "MIT"
+description = "Compile-time dimensionally checked classical mechanics calculators and SI physical unit conversions."
+
+[capabilities]
+env = true
+
+[memory]
+supported = ["tree", "slab"]
+preferred = "tree"
+spill_policy = "forbid"

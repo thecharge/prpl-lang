@@ -1,0 +1,499 @@
+use "std/board"
+use "std/bytes"
+use "std/fs"
+use "std/json"
+use "std/map"
+use "std/text"
+use "std/time"
+
+let series_store: Board<text> = board.open("tsdb_series")
+let logs_store: Board<text> = board.open("otlp_logs")
+let traces_store: Board<text> = board.open("otlp_traces")
+let stats_store: Board<int> = board.open("otlp_stats")
+
+fn bump_stat(key: text, delta: int) {
+    let cur = board.get(stats_store, key) or 0
+    board.put(stats_store, key, cur + delta)
+}
+
+/// Append a single (timestamp_ms, value) sample to a named metric series (compact O(1) append).
+export fn write_sample(metric: text, ts_ms: int, val: float) {
+    let raw = board.get(series_store, metric) or ""
+    let mut next = "{ts_ms} {val}"
+    if len(raw) > 0 {
+        next = "{raw}\n{ts_ms} {val}"
+    }
+    board.put(series_store, metric, next)
+    bump_stat("samples_ingested", 1)
+}
+
+fn parse_num(s: text): float {
+    let v = json.decode(s) or return 0.0
+    if v is float {
+        return v
+    }
+    if v is int {
+        return float(v)
+    }
+    return 0.0
+}
+
+/// Ingest Prometheus text / Influx-style line payload (`metric_name value [ts_ms]\n...`).
+export fn ingest_lines(body: text): int {
+    let now_ms = time.utc_now_ms()
+    let mut count = 0
+    for line in text.split(body, "\n") {
+        let trimmed = text.trim(line)
+        if len(trimmed) > 0 && !trimmed.starts_with("#") {
+            let parts = text.split(trimmed, " ")
+            if len(parts) >= 2 {
+                let val = parse_num(parts[1])
+                let mut ts = now_ms
+                if len(parts) >= 3 {
+                    ts = int(parts[2]) or now_ms
+                }
+                write_sample(parts[0], ts, val)
+                count = count + 1
+            }
+        }
+    }
+    return count
+}
+
+fn ingest_one_metric(m: record, now_ms: int): int {
+    let name = "{map.get(m, "name") or "unnamed"}"
+    let gauge = map.get(m, "gauge")
+    let sum_obj = map.get(m, "sum")
+    let mut dps = []
+    if gauge != null {
+        dps = map.get(gauge, "dataPoints") or []
+    } else if sum_obj != null {
+        dps = map.get(sum_obj, "dataPoints") or []
+    }
+    let mut count = 0
+    for dp in dps {
+        let raw_v = map.get(dp, "asDouble") or map.get(dp, "asInt") or 0
+        write_sample(name, now_ms, parse_num("{raw_v}"))
+        count = count + 1
+    }
+    return count
+}
+
+fn pb_read_varint(bs: list < int >, pos: int, n: int): record {
+    let mut val = 0
+    let mut shift = 1
+    let mut i = pos
+    for _step in 0..10 {
+        if i < n {
+            let b = bs[i]
+            i = i + 1
+            val = val + (b % 128) * shift
+            if b < 128 {
+                return { val: val, next: i }
+            }
+            shift = shift * 128
+        }
+    }
+    return { val: val, next: i }
+}
+
+fn pb_skip_field(bs: list < int >, pos: int, n: int, wire: int): int {
+    if wire == 0 {
+        return pb_read_varint(bs, pos, n).next
+    }
+    if wire == 1 {
+        return pos + 8
+    }
+    if wire == 2 {
+        let lr = pb_read_varint(bs, pos, n)
+        return lr.next + lr.val
+    }
+    if wire == 5 {
+        return pos + 4
+    }
+    return n
+}
+
+fn pb_slice_text(bs: list < int >, start: int, end: int): text {
+    let mut sub = []
+    for i in start..end {
+        if i < len(bs) {
+            sub = sub.push(bs[i])
+        }
+    }
+    return bytes.to_text(sub)
+}
+
+fn pb_decode_i64_le(bs: list < int >, pos: int): float {
+    let mut acc = 0.0
+    let mut factor = 1.0
+    for i in 0..7 {
+        if pos + i < len(bs) {
+            acc = acc + float(bs[pos + i]) * factor
+            factor = factor * 256.0
+        }
+    }
+    if pos + 7 < len(bs) {
+        let hi = bs[pos + 7]
+        if hi >= 128 {
+            acc = acc + float(hi - 256) * factor
+        } else {
+            acc = acc + float(hi) * factor
+        }
+    }
+    return acc
+}
+
+fn pb_decode_f64_le(bs: list < int >, pos: int): float {
+    if pos + 7 >= len(bs) {
+        return 0.0
+    }
+    let b7 = bs[pos + 7]
+    let b6 = bs[pos + 6]
+    let mut sign = 1.0
+    if b7 >= 128 {
+        sign = -1.0
+    }
+    let exp_raw = (b7 % 128) * 16 + div(b6, 16)
+    let mut frac = float(b6 % 16) / 16.0
+    let mut scale = 1.0 / 4096.0
+    for k in 0..6 {
+        let byte_val = bs[pos + 5 - k]
+        frac = frac + float(byte_val) * scale
+        scale = scale / 256.0
+    }
+    if exp_raw == 0 {
+        return 0.0
+    }
+    let exp = exp_raw - 1023
+    let mut mantissa = 1.0 + frac
+    if exp > 0 {
+        for _i in 0..exp {
+            mantissa = mantissa * 2.0
+        }
+    } else if exp < 0 {
+        for _i in 0..(0 - exp) {
+            mantissa = mantissa / 2.0
+        }
+    }
+    return sign * mantissa
+}
+
+fn pb_parse_number_datapoint(bs: list < int >, start: int, end: int): record {
+    let mut pos = start
+    let mut found = false
+    let mut val = 0.0
+    for _step in 0..32 {
+        if pos >= end {
+            return { ok: found, val: val }
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 4 && wire == 1 {
+            val = pb_decode_f64_le(bs, pos)
+            found = true
+            pos = pos + 8
+        } else if fnum == 6 && wire == 1 {
+            val = pb_decode_i64_le(bs, pos)
+            found = true
+            pos = pos + 8
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return { ok: found, val: val }
+}
+
+fn pb_parse_metric_data(bs: list < int >, start: int, end: int, metric_name: text, now_ms: int): int {
+    let mut pos = start
+    let mut count = 0
+    for _step in 0..64 {
+        if pos >= end {
+            return count
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 1 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            let dp = pb_parse_number_datapoint(bs, lr.next, lr.next + lr.val)
+            if len(metric_name) > 0 {
+                let mut v = 0.0
+                if dp.ok {
+                    v = dp.val
+                }
+                write_sample(metric_name, now_ms, v)
+                count = count + 1
+            }
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return count
+}
+
+fn pb_parse_metric_msg(bs: list < int >, start: int, end: int, now_ms: int): int {
+    let mut pos = start
+    let mut metric_name = ""
+    let mut dp_count = 0
+    for _step in 0..64 {
+        if pos >= end {
+            return dp_count
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 1 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            metric_name = pb_slice_text(bs, lr.next, lr.next + lr.val)
+            pos = lr.next + lr.val
+        } else if (fnum == 5 || fnum == 7) && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            let n_dp = pb_parse_metric_data(bs, lr.next, lr.next + lr.val, metric_name, now_ms)
+            if n_dp > 0 {
+                dp_count = dp_count + n_dp
+            } else if len(metric_name) > 0 {
+                write_sample(metric_name, now_ms, 0.0)
+                dp_count = dp_count + 1
+            }
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return dp_count
+}
+
+fn pb_walk_scope_metrics(bs: list < int >, start: int, end: int, now_ms: int): int {
+    let mut pos = start
+    let mut count = 0
+    for _step in 0..128 {
+        if pos >= end {
+            return count
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 2 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            count = count + pb_parse_metric_msg(bs, lr.next, lr.next + lr.val, now_ms)
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return count
+}
+
+fn pb_walk_resource_metrics(bs: list < int >, start: int, end: int, now_ms: int): int {
+    let mut pos = start
+    let mut count = 0
+    for _step in 0..64 {
+        if pos >= end {
+            return count
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 2 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            count = count + pb_walk_scope_metrics(bs, lr.next, lr.next + lr.val, now_ms)
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return count
+}
+
+fn b64_char_val(b: int): int {
+    if b >= 65 && b <= 90 {
+        return b - 65
+    }
+    if b >= 97 && b <= 122 {
+        return b - 97 + 26
+    }
+    if b >= 48 && b <= 57 {
+        return b - 48 + 52
+    }
+    if b == 43 {
+        return 62
+    }
+    if b == 47 {
+        return 63
+    }
+    return -1
+}
+
+fn b64_decode_raw_bytes(b64: text): list < int > {
+    let raw = bytes.from_text(b64)
+    let n = len(raw)
+    let mut out = []
+    let mut i = 0
+    for _step in 0..n {
+        if i + 3 < n {
+            let v0 = b64_char_val(raw[i])
+            let v1 = b64_char_val(raw[i + 1])
+            let v2 = b64_char_val(raw[i + 2])
+            let v3 = b64_char_val(raw[i + 3])
+            if v0 >= 0 && v1 >= 0 {
+                out = out.push((v0 * 4) + div(v1, 16))
+            }
+            if v0 >= 0 && v1 >= 0 && v2 >= 0 {
+                out = out.push(((v1 % 16) * 16) + div(v2, 4))
+            }
+            if v0 >= 0 && v1 >= 0 && v2 >= 0 && v3 >= 0 {
+                out = out.push(((v2 % 4) * 64) + v3)
+            }
+            i = i + 4
+        }
+    }
+    return out
+}
+
+/// Decode real OTLP `ExportMetricsServiceRequest` wire-format protobuf (Base64-transported).
+export fn ingest_otlp_protobuf(b64_body: text): int {
+    let bs = b64_decode_raw_bytes(b64_body)
+    let n = len(bs)
+    let now_ms = time.utc_now_ms()
+    let mut pos = 0
+    let mut count = 0
+    for _step in 0..64 {
+        if pos >= n {
+            return count
+        }
+        let tr = pb_read_varint(bs, pos, n)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 1 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, n)
+            count = count + pb_walk_resource_metrics(bs, lr.next, lr.next + lr.val, now_ms)
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, n, wire)
+        }
+    }
+    return count
+}
+
+/// Ingest OTLP/HTTP JSON metrics (`resourceMetrics[].scopeMetrics[].metrics[]`).
+export fn ingest_otlp_metrics(doc: record): int {
+    let now_ms = time.utc_now_ms()
+    let mut count = 0
+    for rm in map.get(doc, "resourceMetrics") or [] {
+        for sm in map.get(rm, "scopeMetrics") or [] {
+            for m in map.get(sm, "metrics") or [] {
+                count = count + ingest_one_metric(m, now_ms)
+            }
+        }
+    }
+    return count
+}
+
+/// Ingest OTLP/HTTP JSON logs (`resourceLogs[]`).
+export fn ingest_otlp_logs(doc: record): int {
+    let rls = map.get(doc, "resourceLogs") or []
+    let mut count = 0
+    for rl in rls {
+        for sl in map.get(rl, "scopeLogs") or [] {
+            for lr in map.get(sl, "logRecords") or [] {
+                let seq = board.get(stats_store, "logs_ingested") or 0
+                board.put(logs_store, "{seq % 256}", json.format(lr))
+                bump_stat("logs_ingested", 1)
+                count = count + 1
+            }
+        }
+    }
+    return count
+}
+
+/// Ingest OTLP/HTTP JSON traces (`resourceSpans[]`).
+export fn ingest_otlp_traces(doc: record): int {
+    let rss = map.get(doc, "resourceSpans") or []
+    let mut count = 0
+    for rs in rss {
+        for ss in map.get(rs, "scopeSpans") or [] {
+            for sp in map.get(ss, "spans") or [] {
+                let seq = board.get(stats_store, "traces_ingested") or 0
+                board.put(traces_store, "{seq % 256}", json.format(sp))
+                bump_stat("traces_ingested", 1)
+                count = count + 1
+            }
+        }
+    }
+    return count
+}
+
+/// Return decoded sample list `[{ t, v }]` for a metric series.
+export fn get_series(metric: text): list < record > {
+    let raw = board.get(series_store, metric) or ""
+    if len(raw) == 0 {
+        return []
+    }
+    let mut out = []
+    for line in text.split(raw, "\n") {
+        let parts = text.split(line, " ")
+        if len(parts) >= 2 {
+            out = out.push({ t: int(parts[0]) or 0, v: parse_num(parts[1]) })
+        }
+    }
+    return out
+}
+
+/// Return all stored metric series names.
+export fn list_series(): list < text > {
+    return board.keys(series_store)
+}
+
+/// Return engine telemetry counters.
+export fn stats(): record {
+    return {
+        series_count: len(board.keys(series_store)),
+        samples_ingested: board.get(stats_store, "samples_ingested") or 0,
+        logs_ingested: board.get(stats_store, "logs_ingested") or 0,
+        traces_ingested: board.get(stats_store, "traces_ingested") or 0,
+    }
+}
+
+/// Persist full TSDB state snapshot to disk for DR / cold-restart recovery.
+export fn save_snapshot(dir: text): bool {
+    let path = fs.safe_path(dir, "tsdb_snapshot.json") or return false
+    let mut s_map = map.new()
+    for k in board.keys(series_store) {
+        let v = board.get(series_store, k)
+        if v != null {
+            s_map = map.set(s_map, k, v)
+        }
+    }
+    let snap = json.format({ series: s_map, stats: stats() })
+    let _ = write(path, snap) or return false
+    return true
+}
+
+/// Restore full TSDB state snapshot from disk.
+export fn load_snapshot(dir: text): int {
+    let path = fs.safe_path(dir, "tsdb_snapshot.json") or return 0
+    let raw = read(path) or return 0
+    let doc = json.decode(raw) or return 0
+    let sm = map.get(doc, "series")
+    if sm == null {
+        return 0
+    }
+    let mut restored = 0
+    for k in map.keys(sm) {
+        let v = map.get(sm, k)
+        if v != null {
+            board.put(series_store, k, "{v}")
+            restored = restored + 1
+        }
+    }
+    return restored
+}

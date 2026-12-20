@@ -1,0 +1,249 @@
+use "provider"
+use "std/iso"
+use "std/json"
+use "std/map"
+use "std/text"
+use "workspace"
+
+/// OpenAI-compatible function-calling tool schemas exposed to the upstream LLM.
+fn agent_tool_schemas(): list < record > {
+    return [
+        {
+            type: "function",
+            function: {
+                name: "read_file",
+                description: "Read a UTF-8 file inside the sandboxed workspace",
+                parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+            },
+        },
+        {
+            type: "function",
+            function: {
+                name: "list_files",
+                description: "List files inside a workspace directory",
+                parameters: { type: "object", properties: { path: { type: "string" } } },
+            },
+        },
+        {
+            type: "function",
+            function: {
+                name: "find_text",
+                description: "Search workspace files with a regex pattern",
+                parameters: { type: "object", properties: { pattern: { type: "string" } }, required: ["pattern"] },
+            },
+        },
+        {
+            type: "function",
+            function: {
+                name: "find_files",
+                description: "Find workspace file paths matching a substring query",
+                parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+            },
+        },
+        {
+            type: "function",
+            function: {
+                name: "write_file",
+                description: "Write a file safely inside the workspace root",
+                parameters: {
+                    type: "object",
+                    properties: { path: { type: "string" }, content: { type: "string" } },
+                    required: ["path", "content"],
+                },
+            },
+        },
+        {
+            type: "function",
+            function: {
+                name: "run_command",
+                description: "Run an allowlisted command directly without a shell (echo, git, ls, cat, wc, grep, prpl, cargo, python3, pwd)",
+                parameters: {
+                    type: "object",
+                    properties: { cmd: { type: "string" }, args: { type: "array", items: { type: "string" } } },
+                    required: ["cmd"],
+                },
+            },
+        },
+    ]
+}
+
+fn parse_tool_args(raw_args: any): record {
+    if raw_args == null {
+        return {}
+    }
+    let s = "{raw_args}"
+    if len(s) > 0 && s[0..1] == `{` {
+        return json.decode(s) or {}
+    }
+    return raw_args
+}
+
+/// Safely execute a workspace tool call requested by the upstream LLM.
+fn execute_workspace_tool(tool_name: text, raw_args: any): text {
+    let args = parse_tool_args(raw_args)
+    if tool_name == "read_file" {
+        let rel = "{map.get(args, "path") or ""}"
+        return json.format(workspace.read_file_safe(rel))
+    }
+    if tool_name == "list_files" {
+        let rel = "{map.get(args, "path") or ""}"
+        return json.format(workspace.list_files(rel, 50))
+    }
+    if tool_name == "find_text" {
+        let pat = "{map.get(args, "pattern") or ""}"
+        return json.format(workspace.find_text(pat, 25))
+    }
+    if tool_name == "find_files" {
+        let q = "{map.get(args, "query") or ""}"
+        return json.format(workspace.find_files(q, 50))
+    }
+    if tool_name == "write_file" {
+        let rel = "{map.get(args, "path") or ""}"
+        let content = "{map.get(args, "content") or ""}"
+        return json.format(workspace.write_file_safe(rel, content))
+    }
+    if tool_name == "run_command" {
+        let cmd = "{map.get(args, "cmd") or ""}"
+        let raw_args_list = map.get(args, "args") or []
+        let mut argv = []
+        for a in raw_args_list {
+            argv = argv.push("{a}")
+        }
+        return json.format(workspace.run_command_safe(cmd, argv))
+    }
+    return json.format({ ok: false, error: "unknown_tool", tool: tool_name })
+}
+
+fn extract_tool_calls(body: text): list < record > {
+    let doc = json.decode(body) or return []
+    let choices = map.get(doc, "choices")
+    if choices != null && len(choices) > 0 {
+        let msg = map.get(choices[0], "message")
+        if msg != null {
+            let tcs = map.get(msg, "tool_calls")
+            if tcs != null {
+                return tcs
+            }
+        }
+    }
+    let top_tcs = map.get(doc, "tool_calls")
+    if top_tcs != null {
+        return top_tcs
+    }
+    return []
+}
+
+fn extract_assistant_text(body: text): text {
+    let doc = json.decode(body) or return body
+    let choices = map.get(doc, "choices")
+    if choices != null && len(choices) > 0 {
+        let msg = map.get(choices[0], "message")
+        if msg != null {
+            let content = map.get(msg, "content")
+            if content != null {
+                return "{content}"
+            }
+        }
+    }
+    return body
+}
+
+fn extract_stream_delta(line: text): text {
+    let trimmed = text.trim(line)
+    if len(trimmed) < 6 {
+        return ""
+    }
+    let mut payload = trimmed
+    if trimmed[0..5] == "data:" {
+        payload = text.trim(trimmed[5..len(trimmed)])
+    }
+    if payload == "[DONE]" || len(payload) == 0 {
+        return ""
+    }
+    let doc = json.decode(payload) or return ""
+    let choices = map.get(doc, "choices")
+    if choices != null && len(choices) > 0 {
+        let delta = map.get(choices[0], "delta")
+        if delta != null {
+            let c = map.get(delta, "content")
+            if c != null {
+                return "{c}"
+            }
+        }
+    }
+    return ""
+}
+
+fn run_stream_turn(sid: text, req_id: text, conv: list < record >, provider_id: text, model_id: text): record {
+    let res = provider.complete_stream(sid, req_id, conv, provider_id, model_id)
+    if !res.ok {
+        return { ok: false, status: res.status, text: "{res.error}", steps: 1, parts: [] }
+    }
+    let mut chunks = []
+    for line in res.lines {
+        let delta = extract_stream_delta("{line}")
+        if len(delta) > 0 {
+            chunks = chunks.push(delta)
+            emit_event("message.part.delta", { sessionID: sid, request_id: req_id, delta: delta })
+        }
+    }
+    let full_text = text.join(chunks, "")
+    return {
+        ok: true,
+        status: 200,
+        text: full_text,
+        steps: 1,
+        parts: [{ id: iso.uuid_v7(), type: "text", text: full_text }],
+    }
+}
+
+/// Execute a bounded multi-turn agentic loop (LLM -> tool_calls -> sandboxed workspace tools -> LLM).
+fn run_agent_loop(
+    sid: text,
+    req_id: text,
+    prompt_text: text,
+    provider_id: text,
+    model_id: text,
+    stream_mode: bool,
+    max_steps: int,
+): record {
+    let mut conv = [{ role: "user", content: prompt_text }]
+    if stream_mode {
+        return run_stream_turn(sid, req_id, conv, provider_id, model_id)
+    }
+    let tools = agent_tool_schemas()
+    let mut parts = []
+    for step in 0..max_steps {
+        let llm = provider.complete_messages(sid, req_id, conv, provider_id, model_id, tools)
+        if !llm.ok {
+            return { ok: false, status: llm.status, text: llm.body, steps: step + 1, parts: parts }
+        }
+        let tool_calls = extract_tool_calls(llm.body)
+        if len(tool_calls) == 0 {
+            let final_text = extract_assistant_text(llm.body)
+            parts = parts.push({ id: iso.uuid_v7(), type: "text", text: final_text })
+            return { ok: true, status: llm.status, text: final_text, steps: step + 1, parts: parts }
+        }
+        conv = conv.push({ role: "assistant", content: "", tool_calls: tool_calls })
+        for tc in tool_calls {
+            let tc_id = "{map.get(tc, "id") or iso.uuid_v7()}"
+            let fn_obj = map.get(tc, "function") or tc
+            let tname = "{map.get(fn_obj, "name") or ""}"
+            let targs = map.get(fn_obj, "arguments")
+            emit_event("tool.call", { sessionID: sid, tool: tname, callID: tc_id })
+            let result_json = execute_workspace_tool(tname, targs)
+            emit_event("tool.result", { sessionID: sid, tool: tname, callID: tc_id })
+            parts = parts.push({
+                    id: iso.uuid_v7(),
+                    type: "tool",
+                    tool: tname,
+                    callID: tc_id,
+                    output: result_json,
+                })
+            conv = conv.push({ role: "tool", tool_call_id: tc_id, name: tname, content: result_json })
+        }
+    }
+    let fallback = "agent reached max_steps ({max_steps}) without final text response"
+    parts = parts.push({ id: iso.uuid_v7(), type: "text", text: fallback })
+    return { ok: true, status: 200, text: fallback, steps: max_steps, parts: parts }
+}

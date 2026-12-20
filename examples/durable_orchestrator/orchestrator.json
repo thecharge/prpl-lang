@@ -1,0 +1,15 @@
+{
+  "server": {
+    "hostname": "127.0.0.1",
+    "port": 7233,
+    "memory_limit_mb": 64
+  },
+  "database": {
+    "dsn_env": "ORCHESTRATOR_PG_DSN",
+    "namespace": "default"
+  },
+  "saga": {
+    "max_retries": 3,
+    "auto_compensate": true
+  }
+}

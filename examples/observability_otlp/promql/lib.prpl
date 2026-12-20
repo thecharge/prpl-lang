@@ -1,0 +1,352 @@
+use "std/board"
+use "std/json"
+use "std/text"
+use "std/time"
+use "storage"
+
+let RULES_BOARD: Board<text> = board.open()
+
+fn to_f64(val: any): float {
+    if val is float {
+        return val
+    }
+    if val is int {
+        return float(val)
+    }
+    let decoded = json.decode("{val}") or return 0.0
+    if decoded is float {
+        return decoded
+    }
+    if decoded is int {
+        return float(decoded)
+    }
+    return 0.0
+}
+
+fn latest_value(pts: list < record >): float {
+    if len(pts) == 0 {
+        return 0.0
+    }
+    let last = pts[len(pts) - 1]
+    return to_f64(last.v)
+}
+
+fn rate_value(pts: list < record >): float {
+    let n = len(pts)
+    if n < 2 {
+        return 0.0
+    }
+    let dv = to_f64(pts[n - 1].v) - to_f64(pts[0].v)
+    let dt_ms = (int("{pts[n - 1].t}") or 1) - (int("{pts[0].t}") or 0)
+    if dt_ms <= 0 {
+        return 0.0
+    }
+    return dv / (float(dt_ms) / 1000.0)
+}
+
+fn strip_label_selector(raw: text): text {
+    let idx_parts = text.split(raw, `{`)
+    return text.trim(idx_parts[0])
+}
+
+fn series_matches_selector(series_key: text, raw_selector: text): bool {
+    let q = text.trim(raw_selector)
+    if series_key == q {
+        return true
+    }
+    let parts = text.split(q, `{`)
+    let base = text.trim(parts[0])
+    let open_brace = `{`
+    let base_lbl = "{base}{open_brace}"
+    if len(parts) < 2 {
+        return series_key == base || series_key.starts_with(base_lbl)
+    }
+    if !series_key.starts_with(base_lbl) {
+        return false
+    }
+    let close_parts = text.split(parts[1], `}`)
+    let label_expr = text.trim(close_parts[0])
+    if len(label_expr) == 0 {
+        return true
+    }
+    for cond in text.split(label_expr, ",") {
+        let c = text.trim(cond)
+        if len(c) > 0 && !series_key.contains(c) {
+            return false
+        }
+    }
+    return true
+}
+
+fn select_series_points(raw_selector: text): list < record > {
+    let direct = storage.get_series(text.trim(raw_selector))
+    if len(direct) > 0 {
+        return direct
+    }
+    let mut out = []
+    for k in storage.list_series() {
+        if series_matches_selector(k, raw_selector) {
+            for p in storage.get_series(k) {
+                out = out.push(p)
+            }
+        }
+    }
+    return out
+}
+
+fn irate_value(pts: list < record >): float {
+    let n = len(pts)
+    if n < 2 {
+        return 0.0
+    }
+    let dv = to_f64(pts[n - 1].v) - to_f64(pts[n - 2].v)
+    let dt_ms = (int("{pts[n - 1].t}") or 1) - (int("{pts[n - 2].t}") or 0)
+    if dt_ms <= 0 {
+        return 0.0
+    }
+    return dv / (float(dt_ms) / 1000.0)
+}
+
+fn stddev_value(pts: list < record >): float {
+    let n = len(pts)
+    if n == 0 {
+        return 0.0
+    }
+    let mut sum = 0.0
+    for p in pts {
+        sum = sum + to_f64(p.v)
+    }
+    let mean = sum / float(n)
+    let mut var_acc = 0.0
+    for p in pts {
+        let d = to_f64(p.v) - mean
+        var_acc = var_acc + d * d
+    }
+    return sqrt(var_acc / float(n))
+}
+
+fn quantile_value(q: float, metric: text): float {
+    let pts = select_series_points(metric)
+    let n = len(pts)
+    if n == 0 {
+        return 0.0
+    }
+    let mut vals = []
+    for p in pts {
+        vals = vals.push(to_f64(p.v))
+    }
+    let ordered = sort(vals)
+    let mut idx = int(q * float(n - 1))
+    if idx < 0 {
+        idx = 0
+    }
+    if idx >= n {
+        idx = n - 1
+    }
+    return ordered[idx]
+}
+
+fn agg_sum_avg_extrema(op: text, pts: list < record >): float {
+    let n = len(pts)
+    let mut acc = 0.0
+    let mut lo = to_f64(pts[0].v)
+    let mut hi = lo
+    for p in pts {
+        let v = to_f64(p.v)
+        acc = acc + v
+        if v < lo {
+            lo = v
+        }
+        if v > hi {
+            hi = v
+        }
+    }
+    if op == "sum" {
+        return acc
+    }
+    if op == "avg" {
+        return acc / float(n)
+    }
+    if op == "min" {
+        return lo
+    }
+    if op == "max" {
+        return hi
+    }
+    return latest_value(pts)
+}
+
+fn agg_values(op: text, raw_metric: text): float {
+    let pts = select_series_points(raw_metric)
+    let n = len(pts)
+    if n == 0 {
+        return 0.0
+    }
+    if op == "count" {
+        return float(n)
+    }
+    if op == "rate" {
+        return rate_value(pts)
+    }
+    if op == "irate" {
+        return irate_value(pts)
+    }
+    if op == "increase" {
+        return to_f64(pts[n - 1].v) - to_f64(pts[0].v)
+    }
+    if op == "stddev" {
+        return stddev_value(pts)
+    }
+    return agg_sum_avg_extrema(op, pts)
+}
+
+fn eval_two_arg_fn(q: text, now_s: int): record {
+    for op in ["histogram_quantile", "quantile"] {
+        let prefix = "{op}("
+        if q.starts_with(prefix) && q.ends_with(")") {
+            let inner = q[len(prefix)..(len(q) - 1)]
+            let parts = text.split(inner, ",")
+            if len(parts) >= 2 {
+                let phi = to_f64(text.trim(parts[0]))
+                let metric = strip_label_selector(text.trim(parts[1]))
+                let val = quantile_value(phi, metric)
+                return {
+                    matched: true,
+                    resp: {
+                        status: "success",
+                        data: {
+                            resultType: "vector",
+                            result: [{ metric: { "__name__": metric, op: op, quantile: "{phi}" }, value: ["{now_s}", "{val}"] }],
+                        },
+                    },
+                }
+            }
+        }
+    }
+    return { matched: false, resp: {} }
+}
+
+fn strip_subquery_window(raw: text): text {
+    let parts = text.split(raw, "[")
+    return text.trim(parts[0])
+}
+
+fn eval_over_time_subquery(q: text, now_s: int): record {
+    for op in ["max_over_time", "min_over_time", "avg_over_time", "sum_over_time"] {
+        let prefix = "{op}("
+        if q.starts_with(prefix) && q.ends_with(")") {
+            let inner = text.trim(q[len(prefix)..(len(q) - 1)])
+            let base = strip_subquery_window(inner)
+            let agg_op = text.split(op, "_")[0]
+            let sub = eval_instant(base)
+            let res_list = sub.data.result
+            let mut val = 0.0
+            if len(res_list) > 0 {
+                val = to_f64(res_list[0].value[1])
+            } else {
+                val = agg_values(agg_op, base)
+            }
+            return {
+                matched: true,
+                resp: {
+                    status: "success",
+                    data: {
+                        resultType: "vector",
+                        result: [{ metric: { "__name__": base, op: op, subquery: "true" }, value: ["{now_s}", "{val}"] }],
+                    },
+                },
+            }
+        }
+    }
+    return { matched: false, resp: {} }
+}
+
+/// Evaluate a PromQL instant query (`sum`, `avg`, `max`, `min`, `count`, `rate`, `irate`, `increase`, `stddev`, `quantile`, `histogram_quantile`, subqueries, label selectors).
+export fn eval_instant(expr: text): record {
+    let q = text.trim(expr)
+    let now_s = div(time.utc_now_ms(), 1000)
+    let subq = eval_over_time_subquery(q, now_s)
+    if subq.matched {
+        return subq.resp
+    }
+    let two_arg = eval_two_arg_fn(q, now_s)
+    if two_arg.matched {
+        return two_arg.resp
+    }
+    for op in ["sum", "avg", "max", "min", "count", "rate", "irate", "increase", "stddev"] {
+        let prefix = "{op}("
+        if q.starts_with(prefix) && q.ends_with(")") {
+            let selector = strip_subquery_window(q[len(prefix)..(len(q) - 1)])
+            let metric = strip_label_selector(selector)
+            let val = agg_values(op, selector)
+            return {
+                status: "success",
+                data: {
+                    resultType: "vector",
+                    result: [{ metric: { "__name__": metric, op: op }, value: [now_s, "{val}"] }],
+                },
+            }
+        }
+    }
+    let selector = strip_subquery_window(q)
+    let clean = strip_label_selector(selector)
+    let pts = select_series_points(selector)
+    if len(pts) == 0 {
+        return { status: "success", data: { resultType: "vector", result: [] } }
+    }
+    let val = latest_value(pts)
+    return {
+        status: "success",
+        data: {
+            resultType: "vector",
+            result: [{ metric: { "__name__": clean }, value: [now_s, "{val}"] }],
+        },
+    }
+}
+
+/// Register a Prometheus recording rule `{ record, expr }` and evaluate it immediately into TSDB storage.
+export fn add_recording_rule(record_name: text, expr: text): record {
+    let rule = { record: record_name, expr: expr, kind: "recording" }
+    board.put(RULES_BOARD, record_name, json.format(rule))
+    let res = eval_instant(expr)
+    let items = res.data.result
+    let mut val = 0.0
+    if len(items) > 0 {
+        val = to_f64(items[0].value[1])
+    }
+    storage.ingest_lines("{record_name} {val}")
+    return { record: record_name, expr: expr, last_value: val }
+}
+
+/// Return all registered Prometheus recording rules in `/api/v1/rules` format.
+export fn list_recording_rules(): record {
+    let keys = board.keys(RULES_BOARD)
+    let mut rules = []
+    for k in keys {
+        let raw = board.get(RULES_BOARD, k) or ""
+        let doc = json.decode(raw) or {}
+        rules = rules.push({ name: k, query: "{doc.expr}", type: "recording", health: "ok" })
+    }
+    return {
+        status: "success",
+        data: { groups: [{ name: "prpl_recording_rules", rules: rules }] },
+    }
+}
+
+/// Evaluate a PromQL range query returning a Prometheus-compatible matrix.
+export fn eval_range(expr: text): record {
+    let q = text.trim(expr)
+    let pts = storage.get_series(q)
+    let mut pairs = []
+    for p in pts {
+        let ts_s = div(int("{p.t}") or 0, 1000)
+        pairs = pairs.push([ts_s, "{p.v}"])
+    }
+    return {
+        status: "success",
+        data: {
+            resultType: "matrix",
+            result: [{ metric: { "__name__": q }, values: pairs }],
+        },
+    }
+}

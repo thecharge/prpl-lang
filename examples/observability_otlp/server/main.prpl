@@ -1,0 +1,208 @@
+use "promql"
+use "std/http"
+use "std/json"
+use "std/mem"
+use "storage"
+
+fn ok_json(body: text): record {
+    return {
+        status: 200,
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+        body: body,
+    }
+}
+
+fn err_json(status: int, code: text, msg: text): record {
+    return {
+        status: status,
+        headers: { "content-type": "application/json" },
+        body: json.format({ status: "error", errorType: code, error: msg }),
+    }
+}
+
+@span("health")
+@get("/-/healthy")
+fn get_healthy(req: record): record {
+    let body = json.format({
+            status: "healthy",
+            memory_used_bytes: mem.used(),
+            memory_peak_bytes: mem.peak(),
+            memory_limit_bytes: 67108864,
+            stats: storage.stats(),
+        })
+    return ok_json(body)
+}
+
+@span("ready")
+@get("/-/ready")
+fn get_ready(req: record): record {
+    return ok_json(json.format({ ready: true }))
+}
+
+@span("openapi_doc")
+@get("/doc")
+fn get_doc(req: record): record {
+    return ok_json(http.openapi("PRPL OTLP + PromQL Observability Engine", "1.0.0"))
+}
+
+fn handle_otlp_metrics_body(req: record): record {
+    let ctype = req.headers.get("content-type", req.headers.get("Content-Type", ""))
+    if ctype.contains("protobuf") || (len(req.body) > 0 && req.body[0..1] != `{`) {
+        let _ = storage.ingest_otlp_protobuf(req.body)
+        return {
+            status: 200,
+            headers: { "content-type": "application/x-protobuf" },
+            body: "",
+        }
+    }
+    let doc = json.decode(req.body) or return err_json(400, "bad_data", "invalid OTLP metrics JSON")
+    let accepted = storage.ingest_otlp_metrics(doc)
+    return ok_json(json.format({ partialSuccess: {}, accepted: accepted }))
+}
+
+@span("otlp_metrics_ingest")
+@post("/v1/metrics")
+fn post_otlp_metrics(req: record): record {
+    return handle_otlp_metrics_body(req)
+}
+
+@span("prom_otlp_metrics_ingest")
+@post("/api/v1/otlp/v1/metrics")
+fn post_prom_otlp_metrics(req: record): record {
+    return handle_otlp_metrics_body(req)
+}
+
+@span("otlp_grpc_metrics_export")
+@post("/opentelemetry.proto.collector.metrics.v1.MetricsService/Export")
+fn post_otlp_grpc_metrics(req: record): record {
+    // Strip 5-byte gRPC length-prefixed framing header [compressed:1][len:4] when present.
+    let mut payload = req.body
+    if len(payload) > 5 {
+        payload = payload[5..len(payload)]
+    }
+    let _ = storage.ingest_otlp_protobuf(payload)
+    return {
+        status: 200,
+        headers: {
+            "content-type": "application/grpc",
+            "grpc-status": "0",
+        },
+        body: "",
+    }
+}
+
+@span("prom_rules_list")
+@get("/api/v1/rules")
+fn get_prom_rules(req: record): record {
+    return ok_json(json.format(promql.list_recording_rules()))
+}
+
+@span("prom_rules_create")
+@post("/api/v1/rules")
+fn post_prom_rules(req: record): record {
+    let doc = json.decode(req.body) or return err_json(400, "bad_data", "invalid recording rule JSON")
+    let rec_name = "{doc.record}"
+    let expr = "{doc.expr}"
+    if len(rec_name) == 0 || len(expr) == 0 {
+        return err_json(400, "bad_data", "fields 'record' and 'expr' are required")
+    }
+    let evaluated = promql.add_recording_rule(rec_name, expr)
+    return ok_json(json.format({ status: "success", data: evaluated }))
+}
+
+@span("otlp_logs_ingest")
+@post("/v1/logs")
+fn post_otlp_logs(req: record): record {
+    let doc = json.decode(req.body) or return err_json(400, "bad_data", "invalid OTLP logs JSON")
+    let accepted = storage.ingest_otlp_logs(doc)
+    return ok_json(json.format({ partialSuccess: {}, accepted: accepted }))
+}
+
+@span("otlp_traces_ingest")
+@post("/v1/traces")
+fn post_otlp_traces(req: record): record {
+    let doc = json.decode(req.body) or return err_json(400, "bad_data", "invalid OTLP traces JSON")
+    let accepted = storage.ingest_otlp_traces(doc)
+    return ok_json(json.format({ partialSuccess: {}, accepted: accepted }))
+}
+
+@span("prom_line_write")
+@post("/api/v1/import/prometheus")
+fn post_prom_import(req: record): record {
+    let n = storage.ingest_lines(req.body)
+    return ok_json(json.format({ status: "success", ingested: n }))
+}
+
+@span("promql_query")
+@get("/api/v1/query")
+fn get_promql_query(req: record): record {
+    let expr = req.query_params.get("query", "")
+    if len(expr) == 0 {
+        return err_json(400, "bad_data", "query parameter 'query' is required")
+    }
+    return ok_json(json.format(promql.eval_instant(expr)))
+}
+
+@span("promql_query_range")
+@get("/api/v1/query_range")
+fn get_promql_query_range(req: record): record {
+    let expr = req.query_params.get("query", "")
+    if len(expr) == 0 {
+        return err_json(400, "bad_data", "query parameter 'query' is required")
+    }
+    return ok_json(json.format(promql.eval_range(expr)))
+}
+
+@span("promql_series")
+@get("/api/v1/series")
+fn get_series_list(req: record): record {
+    let names = storage.list_series()
+    let mut out = []
+    for n in names {
+        out = out.push({ "__name__": n })
+    }
+    return ok_json(json.format({ status: "success", data: out }))
+}
+
+@span("promql_labels")
+@get("/api/v1/label/__name__/values")
+fn get_label_values(req: record): record {
+    return ok_json(json.format({ status: "success", data: storage.list_series() }))
+}
+
+@span("admin_snapshot")
+@post("/api/v1/admin/tsdb/snapshot")
+fn post_snapshot(req: record): record {
+    let dir = env("OTLP_DATA_DIR") or ""
+    if len(dir) == 0 {
+        return err_json(400, "config_error", "OTLP_DATA_DIR is not set")
+    }
+    if !storage.save_snapshot(dir) {
+        return err_json(500, "snapshot_failed", "unable to write snapshot")
+    }
+    return ok_json(json.format({ status: "success", data: { name: "tsdb_snapshot.json" } }))
+}
+
+@span("admin_restore")
+@post("/api/v1/admin/tsdb/restore")
+fn post_restore(req: record): record {
+    let dir = env("OTLP_DATA_DIR") or ""
+    if len(dir) == 0 {
+        return err_json(400, "config_error", "OTLP_DATA_DIR is not set")
+    }
+    let restored = storage.load_snapshot(dir)
+    return ok_json(json.format({ status: "success", restored_series: restored }))
+}
+
+fn main() {
+    let served = mem.limit(64<MB>) {
+        let dir = env("OTLP_DATA_DIR") or ""
+        if len(dir) > 0 {
+            let _ = storage.load_snapshot(dir)
+        }
+        let listen = env("OTLP_ADDR") or "127.0.0.1:9090"
+        let max_reqs = int(env("OTLP_MAX_REQS") or "0") or 0
+        return http.serve(listen, http.app(), max_reqs) or exit "otlp serve failed"
+    } or exit "otlp server exceeded 64 MB memory budget"
+    print("served={served}")
+}

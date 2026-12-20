@@ -1,0 +1,791 @@
+use "config"
+use "protocol"
+use "provider"
+use "std/board"
+use "std/fs"
+use "std/http"
+use "std/iso"
+use "std/json"
+use "std/map"
+use "std/text"
+use "std/time"
+use "workspace"
+
+let sessions: Board<text> = board.open("opencode_sessions")
+let session_status: Board<text> = board.open("opencode_session_status")
+let messages: Board<text> = board.open("opencode_messages")
+let todos: Board<text> = board.open("opencode_todos")
+let reverted: Board<text> = board.open("opencode_reverted")
+let permissions: Board<text> = board.open("opencode_permissions")
+let idempotency: Board<text> = board.open("opencode_idempotency")
+let events_log: Board<text> = board.open("opencode_events")
+let event_seq: Board<int> = board.open("opencode_event_seq")
+
+fn persist_state_to_disk() {
+    let dir = env("OPENCODE_DATA_DIR") or ""
+    if len(dir) == 0 {
+        return
+    }
+    let mut sess_map = map.new()
+    let mut msg_map = map.new()
+    for k in board.keys(sessions) {
+        let s = board.get(sessions, k)
+        if s != null {
+            sess_map = map.set(sess_map, k, s)
+        }
+        let m = board.get(messages, k)
+        if m != null {
+            msg_map = map.set(msg_map, k, m)
+        }
+    }
+    let snapshot = json.format({ sessions: sess_map, messages: msg_map })
+    let state_path = fs.safe_path(dir, "state.json") or return
+    let _ = write(state_path, snapshot)
+}
+
+fn restore_state_from_disk() {
+    let dir = env("OPENCODE_DATA_DIR") or ""
+    if len(dir) == 0 {
+        return
+    }
+    let state_path = fs.safe_path(dir, "state.json") or return
+    let raw = read(state_path) or return
+    let doc = json.decode(raw) or return
+    let sm = map.get(doc, "sessions")
+    if sm != null {
+        for k in map.keys(sm) {
+            let v = map.get(sm, k)
+            if v != null {
+                board.put(sessions, k, "{v}")
+                board.put(session_status, k, "idle")
+            }
+        }
+    }
+    let mm = map.get(doc, "messages")
+    if mm != null {
+        for k in map.keys(mm) {
+            let v = map.get(mm, k)
+            if v != null {
+                board.put(messages, k, "{v}")
+            }
+        }
+    }
+}
+
+fn put_idempotency(key: text, val: text) {
+    let keys = board.keys(idempotency)
+    if len(keys) >= 64 {
+        board.delete(idempotency, keys[0])
+    }
+    board.put(idempotency, key, val)
+}
+
+fn append_ndjson_log(sid: text, entry: record) {
+    let dir = env("OPENCODE_DATA_DIR") or ""
+    if len(dir) == 0 {
+        return
+    }
+    let log_path = fs.safe_path(dir, "history_{sid}.ndjson") or return
+    let key = "ndjson:{sid}"
+    let prev = board.get(events_log, key) or ""
+    let line = json.format(entry)
+    let mut next = "{line}\n"
+    if len(prev) > 0 && len(prev) < 65536 {
+        next = "{prev}{line}\n"
+    }
+    board.put(events_log, key, next)
+    let _ = write(log_path, next)
+}
+
+fn read_full_ndjson_log(sid: text): text {
+    let dir = env("OPENCODE_DATA_DIR") or ""
+    if len(dir) == 0 {
+        return ""
+    }
+    let log_path = fs.safe_path(dir, "history_{sid}.ndjson") or return ""
+    let raw = read(log_path) or return ""
+    let mut items = []
+    for line in text.split("{raw}", "\n") {
+        if len(line) > 0 {
+            let dec = json.decode(line)
+            if dec != null {
+                items = items.push(dec)
+            }
+        }
+    }
+    return json.format(items)
+}
+
+fn append_bounded_history(sid: text, history: list < record >, entry: record): list < record > {
+    append_ndjson_log(sid, entry)
+    let mut next = history.push(entry)
+    if len(next) > 32 {
+        let mut trimmed = []
+        let start = len(next) - 32
+        for i in start..len(next) {
+            trimmed = trimmed.push(next[i])
+        }
+        next = trimmed
+    }
+    board.put(messages, sid, json.format(next))
+    return next
+}
+
+fn emit_event(kind: text, props: record) {
+    let cur = board.get(event_seq, "n") or 0
+    let slot = cur % 64
+    let evt = json.format({
+            type: kind,
+            properties: props,
+            ts_ms: time.utc_now_ms(),
+        })
+    board.put(events_log, "{slot}", evt)
+    board.put(event_seq, "n", cur + 1)
+}
+
+fn extract_prompt_text(payload: record): text {
+    let parts = map.get(payload, "parts")
+    if parts != null {
+        let mut combined = ""
+        for p in parts {
+            let t = map.get(p, "text")
+            if t != null {
+                let s = "{t}"
+                if len(combined) > 0 {
+                    combined = "{combined}\n{s}"
+                } else {
+                    combined = s
+                }
+            }
+        }
+        return combined
+    }
+    let content = map.get(payload, "content")
+    if content != null {
+        return "{content}"
+    }
+    return ""
+}
+
+fn make_user_entry(sid: text, req_id: text, prompt_text: text, now_ms: int): record {
+    return {
+        info: {
+            id: iso.uuid_v7(),
+            sessionID: sid,
+            role: "user",
+            request_id: req_id,
+            time: { created: now_ms },
+        },
+        parts: [{ id: iso.uuid_v7(), type: "text", text: prompt_text }],
+    }
+}
+
+@span("session_list")
+@get("/session")
+fn list_sessions(req: record): record {
+    let mut out = []
+    for k in board.keys(sessions) {
+        let raw = board.get(sessions, k)
+        if raw != null {
+            out = out.push(json.decode(raw) or {})
+        }
+    }
+    return protocol.json_ok(protocol.request_id(req), json.format(out), "false")
+}
+
+@span("api_session_list")
+@get("/api/session")
+fn api_list_sessions(req: record): record {
+    let mut out = []
+    for k in board.keys(sessions) {
+        let raw = board.get(sessions, k)
+        if raw != null {
+            out = out.push(json.decode(raw) or {})
+        }
+    }
+    let body = json.format({ data: out, nextCursor: null })
+    return protocol.json_ok(protocol.request_id(req), body, "false")
+}
+
+@span("session_status_all")
+@get("/session/status")
+fn get_session_status(req: record): record {
+    let mut out = map.new()
+    for k in board.keys(session_status) {
+        out = map.set(out, k, { type: board.get(session_status, k) or "idle" })
+    }
+    return protocol.json_ok(protocol.request_id(req), json.format(out), "false")
+}
+
+@span("session_create")
+@post("/session")
+fn create_session(req: record): record {
+    let req_id = protocol.request_id(req)
+    let cached = board.get(idempotency, "sess:{req_id}")
+    if cached != null {
+        return protocol.json_ok(req_id, cached, "true")
+    }
+    let mut payload = {}
+    if len(req.body) > 0 {
+        payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "session body must be valid JSON", req_id)
+    }
+    let title = "{map.get(payload, "title") or "New Session"}"
+    let mut parent_id = ""
+    let raw_parent = map.get(payload, "parentID")
+    if raw_parent != null {
+        parent_id = "{raw_parent}"
+        if len(parent_id) > 0 && board.get(sessions, parent_id) == null {
+            return protocol.not_found("parent_not_found", "parentID session does not exist", req_id)
+        }
+    }
+    let sid = iso.uuid_v7()
+    let now_ms = time.utc_now_ms()
+    let sess = {
+        id: sid,
+        projectID: workspace.project_id(),
+        directory: workspace.root_dir(),
+        parentID: parent_id,
+        title: title,
+        version: "1.0.0-prpl",
+        time: { created: now_ms, updated: now_ms },
+    }
+    let sess_json = json.format(sess)
+    board.put(sessions, sid, sess_json)
+    board.put(session_status, sid, "idle")
+    board.put(messages, sid, "[]")
+    board.put(todos, sid, "[]")
+    put_idempotency("sess:{req_id}", sess_json)
+    persist_state_to_disk()
+    emit_event("session.created", { info: sess })
+    return protocol.json_ok(req_id, sess_json, "false")
+}
+
+@span("session_get")
+@get("/session/:id")
+fn get_session(req: record): record {
+    let req_id = protocol.request_id(req)
+    let s = board.get(sessions, req.params.id)
+    if s == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    return protocol.json_ok(req_id, s, "false")
+}
+
+@span("session_patch")
+@patch("/session/:id")
+fn patch_session(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    let existing_raw = board.get(sessions, sid)
+    if existing_raw == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let patch = json.decode(req.body) or return protocol.bad_request("invalid_json", "patch body must be valid JSON", req_id)
+    let existing = json.decode(existing_raw) or {}
+    let title = "{map.get(patch, "title") or map.get(existing, "title") or "New Session"}"
+    let old_time = map.get(existing, "time") or { created: time.utc_now_ms() }
+    let updated = {
+        id: sid,
+        projectID: map.get(existing, "projectID") or workspace.project_id(),
+        directory: map.get(existing, "directory") or workspace.root_dir(),
+        parentID: map.get(existing, "parentID") or "",
+        title: title,
+        version: "1.0.0-prpl",
+        time: { created: map.get(old_time, "created") or time.utc_now_ms(), updated: time.utc_now_ms() },
+    }
+    let encoded = json.format(updated)
+    board.put(sessions, sid, encoded)
+    emit_event("session.updated", { info: updated })
+    return protocol.json_ok(req_id, encoded, "false")
+}
+
+@span("session_delete")
+@delete("/session/:id")
+fn delete_session(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    board.delete(sessions, sid)
+    board.delete(session_status, sid)
+    board.delete(messages, sid)
+    board.delete(todos, sid)
+    emit_event("session.deleted", { id: sid })
+    return protocol.json_ok(req_id, "true", "false")
+}
+
+@span("session_children")
+@get("/session/:id/children")
+fn get_session_children(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let mut children = []
+    for k in board.keys(sessions) {
+        let raw = board.get(sessions, k)
+        if raw != null {
+            let item = json.decode(raw) or {}
+            let pid = map.get(item, "parentID")
+            if pid != null && "{pid}" == sid {
+                children = children.push(item)
+            }
+        }
+    }
+    return protocol.json_ok(req_id, json.format(children), "false")
+}
+
+@span("session_fork")
+@post("/session/:id/fork")
+fn fork_session(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    let parent_raw = board.get(sessions, sid)
+    if parent_raw == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let mut stop_msg_id = ""
+    if len(req.body) > 0 {
+        let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "fork body must be valid JSON", req_id)
+        let mid = map.get(payload, "messageID")
+        if mid != null {
+            stop_msg_id = "{mid}"
+        }
+    }
+    let parent = json.decode(parent_raw) or {}
+    let new_sid = iso.uuid_v7()
+    let now_ms = time.utc_now_ms()
+    let child = {
+        id: new_sid,
+        projectID: map.get(parent, "projectID") or workspace.project_id(),
+        directory: map.get(parent, "directory") or workspace.root_dir(),
+        parentID: sid,
+        title: "{map.get(parent, "title") or "Session"} (fork)",
+        version: "1.0.0-prpl",
+        time: { created: now_ms, updated: now_ms },
+    }
+    let parent_hist = json.decode(board.get(messages, sid) or "[]") or []
+    let mut copied = []
+    let mut done = false
+    for entry in parent_hist {
+        if !done {
+            copied = copied.push(entry)
+            if len(stop_msg_id) > 0 {
+                let info = map.get(entry, "info")
+                if info != null && "{map.get(info, "id") or ""}" == stop_msg_id {
+                    done = true
+                }
+            }
+        }
+    }
+    let child_json = json.format(child)
+    board.put(sessions, new_sid, child_json)
+    board.put(session_status, new_sid, "idle")
+    board.put(messages, new_sid, json.format(copied))
+    board.put(todos, new_sid, "[]")
+    emit_event("session.created", { info: child })
+    return protocol.json_ok(req_id, child_json, "false")
+}
+
+@span("session_todo_get")
+@get("/session/:id/todo")
+fn get_session_todo(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    return protocol.json_ok(req_id, board.get(todos, sid) or "[]", "false")
+}
+
+@span("session_todo_post")
+@post("/session/:id/todo")
+fn post_session_todo(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let items = json.decode(req.body) or return protocol.bad_request("invalid_json", "todo body must be valid JSON", req_id)
+    let encoded = json.format(items)
+    board.put(todos, sid, encoded)
+    emit_event("todo.updated", { sessionID: sid })
+    return protocol.json_ok(req_id, encoded, "false")
+}
+
+@span("session_messages_list")
+@get("/session/:id/message")
+fn list_session_messages(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    let hist = board.get(messages, sid)
+    if hist == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    if req.query_params.get("all", "") == "true" {
+        let full = read_full_ndjson_log(sid)
+        if len(full) > 0 {
+            return protocol.json_ok(req_id, full, "false")
+        }
+    }
+    return protocol.json_ok(req_id, hist, "false")
+}
+
+@span("session_message_get")
+@get("/session/:id/message/:messageID")
+fn get_session_message(req: record): record {
+    let req_id = protocol.request_id(req)
+    let hist_raw = board.get(messages, req.params.id)
+    if hist_raw == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let msg_id = req.params.messageID
+    for entry in json.decode(hist_raw) or [] {
+        let info = map.get(entry, "info")
+        if info != null && "{map.get(info, "id") or ""}" == msg_id {
+            return protocol.json_ok(req_id, json.format(entry), "false")
+        }
+    }
+    return protocol.not_found("message_not_found", "message does not exist in session", req_id)
+}
+
+fn parse_max_steps(payload: record): int {
+    let raw_max_steps = map.get(payload, "max_steps")
+    if raw_max_steps == null {
+        return 8
+    }
+    let parsed_steps = int("{raw_max_steps}") or 8
+    if parsed_steps >= 1 && parsed_steps <= 16 {
+        return parsed_steps
+    }
+    return 8
+}
+
+fn finalize_assistant_message(sid: text, req_id: text, mp: record, now_ms: int, agent_res: record, history: list < record >): record {
+    let asst_entry = {
+        info: {
+            id: iso.uuid_v7(),
+            sessionID: sid,
+            role: "assistant",
+            providerID: mp.provider_id,
+            modelID: mp.model_id,
+            request_id: req_id,
+            steps: agent_res.steps,
+            time: { created: now_ms, completed: time.utc_now_ms() },
+        },
+        parts: agent_res.parts,
+    }
+    let _ = append_bounded_history(sid, history, asst_entry)
+    let resp_json = json.format(asst_entry)
+    put_idempotency("msg:{sid}:{req_id}", resp_json)
+    persist_state_to_disk()
+    emit_event("message.updated", { info: asst_entry.info })
+    emit_event("session.idle", { sessionID: sid })
+    return protocol.json_ok(req_id, resp_json, "false")
+}
+
+@span("session_message_post")
+@post("/session/:id/message")
+fn post_session_message(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let cached = board.get(idempotency, "msg:{sid}:{req_id}")
+    if cached != null {
+        return protocol.json_ok(req_id, cached, "true")
+    }
+    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "message body must be valid JSON", req_id)
+    let prompt_text = extract_prompt_text(payload)
+    if len(prompt_text) == 0 {
+        return protocol.bad_request("missing_parts", "message requires non-empty 'parts' text or 'content'", req_id)
+    }
+    let mp = provider.resolve_model(payload)
+    let now_ms = time.utc_now_ms()
+    let user_entry = make_user_entry(sid, req_id, prompt_text, now_ms)
+    let history = append_bounded_history(sid, json.decode(board.get(messages, sid) or "[]") or [], user_entry)
+    let no_reply = map.get(payload, "noReply")
+    if no_reply != null && "{no_reply}" == "true" {
+        let out = json.format(user_entry)
+        put_idempotency("msg:{sid}:{req_id}", out)
+        emit_event("message.updated", { info: user_entry.info })
+        return protocol.json_ok(req_id, out, "false")
+    }
+    board.put(session_status, sid, "busy")
+    let stream_flag = map.get(payload, "stream")
+    let stream_mode = stream_flag != null && "{stream_flag}" == "true"
+    let agent_res = run_agent_loop(sid, req_id, prompt_text, mp.provider_id, mp.model_id, stream_mode, parse_max_steps(payload))
+    board.put(session_status, sid, "idle")
+    if !agent_res.ok {
+        return protocol.provider_error("upstream provider returned HTTP {agent_res.status}: {agent_res.text}", req_id)
+    }
+    return finalize_assistant_message(sid, req_id, mp, now_ms, agent_res, history)
+}
+
+@span("session_prompt_async")
+@post("/session/:id/prompt_async")
+fn post_prompt_async(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "prompt body must be valid JSON", req_id)
+    let prompt_text = extract_prompt_text(payload)
+    if len(prompt_text) == 0 {
+        return protocol.bad_request("missing_parts", "prompt_async requires non-empty 'parts' text or 'content'", req_id)
+    }
+    let now_ms = time.utc_now_ms()
+    let user_entry = make_user_entry(sid, req_id, prompt_text, now_ms)
+    let history = append_bounded_history(sid, json.decode(board.get(messages, sid) or "[]") or [], user_entry)
+    board.put(session_status, sid, "busy")
+    emit_event("session.status", { sessionID: sid, status: { type: "busy" } })
+    let mp = provider.resolve_model(payload)
+    let agent_res = run_agent_loop(sid, req_id, prompt_text, mp.provider_id, mp.model_id, false, parse_max_steps(payload))
+    board.put(session_status, sid, "idle")
+    if agent_res.ok {
+        let _ = finalize_assistant_message(sid, req_id, mp, now_ms, agent_res, history)
+    } else {
+        emit_event("session.idle", { sessionID: sid })
+    }
+    return { status: 204, headers: protocol.response_headers(req_id, "false"), body: "" }
+}
+
+@span("session_command")
+@post("/session/:id/command")
+fn post_session_command(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "command body must be valid JSON", req_id)
+    let raw_cmd = map.get(payload, "command")
+    if raw_cmd == null {
+        return protocol.bad_request("missing_command", "command payload requires 'command'", req_id)
+    }
+    let cmd_name = "{raw_cmd}"
+    let cmd_def = config.find_command(cmd_name)
+    if cmd_def == null {
+        return protocol.not_found("unknown_command", "command '/{cmd_name}' is not configured in opencode.json", req_id)
+    }
+    let args = "{map.get(payload, "arguments") or ""}"
+    let now_ms = time.utc_now_ms()
+    let mut history = json.decode(board.get(messages, sid) or "[]") or []
+    let mut reply_text = ""
+    if cmd_name == "compact" {
+        let prev_len = len(history)
+        history = []
+        reply_text = "compacted {prev_len} messages from session {sid}"
+    } else if cmd_name == "init" {
+        let tracked = workspace.file_status(100)
+        reply_text = "indexed {len(tracked)} workspace files on branch {workspace.vcs_branch()}"
+    } else {
+        let mp = provider.resolve_model(payload)
+        let desc = "{map.get(cmd_def, "description") or cmd_name}"
+        let llm = provider.complete(sid, req_id, "/{cmd_name} {args} ({desc})", mp.provider_id, mp.model_id)
+        if !llm.ok {
+            return protocol.provider_error("command '/{cmd_name}' provider failed: HTTP {llm.status}", req_id)
+        }
+        reply_text = llm.body
+    }
+    let entry = {
+        info: {
+            id: iso.uuid_v7(),
+            sessionID: sid,
+            role: "assistant",
+            request_id: req_id,
+            time: { created: now_ms, completed: time.utc_now_ms() },
+        },
+        parts: [{ id: iso.uuid_v7(), type: "text", text: reply_text }],
+    }
+    history = history.push(entry)
+    board.put(messages, sid, json.format(history))
+    emit_event("command.executed", { sessionID: sid, command: cmd_name })
+    return protocol.json_ok(req_id, json.format(entry), "false")
+}
+
+@span("session_abort")
+@post("/session/:id/abort")
+fn post_session_abort(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    board.put(session_status, sid, "idle")
+    emit_event("session.idle", { sessionID: sid })
+    return protocol.json_ok(req_id, "true", "false")
+}
+
+@span("session_permission")
+@post("/session/:id/permissions/:permissionID")
+fn post_session_permission(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    let pid = req.params.permissionID
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "permission body must be valid JSON", req_id)
+    let raw_resp = map.get(payload, "response")
+    if raw_resp == null {
+        return protocol.bad_request("missing_response", "permission payload requires 'response' ('once', 'always', or 'reject')", req_id)
+    }
+    let decision = "{raw_resp}"
+    if decision != "once" && decision != "always" && decision != "reject" {
+        return protocol.bad_request("invalid_response", "response must be 'once', 'always', or 'reject'", req_id)
+    }
+    board.put(permissions, "{sid}:{pid}", decision)
+    emit_event("permission.replied", { sessionID: sid, permissionID: pid, response: decision })
+    return protocol.json_ok(req_id, "true", "false")
+}
+
+fn collect_event_frames(): list < text > {
+    let total = board.get(event_seq, "n") or 0
+    let mut frames = [json.format({ type: "server.connected", properties: {} })]
+    let mut count = total
+    if count > 64 {
+        count = 64
+    }
+    for i in 0..count {
+        let item = board.get(events_log, "{i}")
+        if item != null {
+            frames = frames.push(item)
+        }
+    }
+    return frames
+}
+
+@span("session_share")
+@post("/session/:id/share")
+fn post_session_share(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    let raw = board.get(sessions, sid)
+    if raw == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let existing = json.decode(raw) or {}
+    let updated = map.set(existing, "share", { url: "https://opencode.local/s/{sid}" })
+    let encoded = json.format(updated)
+    board.put(sessions, sid, encoded)
+    persist_state_to_disk()
+    emit_event("session.updated", { info: updated })
+    return protocol.json_ok(req_id, encoded, "false")
+}
+
+@span("session_unshare")
+@delete("/session/:id/share")
+fn delete_session_share(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    let raw = board.get(sessions, sid)
+    if raw == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let existing = json.decode(raw) or {}
+    let updated = map.remove(existing, "share")
+    let encoded = json.format(updated)
+    board.put(sessions, sid, encoded)
+    persist_state_to_disk()
+    emit_event("session.updated", { info: updated })
+    return protocol.json_ok(req_id, encoded, "false")
+}
+
+@span("session_revert")
+@post("/session/:id/revert")
+fn post_session_revert(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "revert body must be valid JSON", req_id)
+    let target = "{map.get(payload, "messageID") or ""}"
+    if len(target) == 0 {
+        return protocol.bad_request("missing_message_id", "revert requires 'messageID'", req_id)
+    }
+    let hist_raw = board.get(messages, sid) or "[]"
+    board.put(reverted, sid, hist_raw)
+    let mut kept = []
+    let mut stopped = false
+    for entry in json.decode(hist_raw) or [] {
+        if !stopped {
+            let info = map.get(entry, "info")
+            if info != null && "{map.get(info, "id") or ""}" == target {
+                stopped = true
+            } else {
+                kept = kept.push(entry)
+            }
+        }
+    }
+    board.put(messages, sid, json.format(kept))
+    persist_state_to_disk()
+    emit_event("session.updated", { id: sid, reverted_to: target })
+    return protocol.json_ok(req_id, board.get(sessions, sid) or `{}`, "false")
+}
+
+@span("session_unrevert")
+@post("/session/:id/unrevert")
+fn post_session_unrevert(req: record): record {
+    let req_id = protocol.request_id(req)
+    let sid = req.params.id
+    if board.get(sessions, sid) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    let prev = board.get(reverted, sid)
+    if prev != null {
+        board.put(messages, sid, prev)
+        board.delete(reverted, sid)
+        persist_state_to_disk()
+    }
+    return protocol.json_ok(req_id, board.get(sessions, sid) or `{}`, "false")
+}
+
+@span("session_diff")
+@get("/session/:id/diff")
+fn get_session_diff(req: record): record {
+    let req_id = protocol.request_id(req)
+    if board.get(sessions, req.params.id) == null {
+        return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    return protocol.json_ok(req_id, json.format(workspace.file_status(50)), "false")
+}
+
+@span("sse_message_stream")
+@sse("/session/:id/message/stream")
+fn stream_session_message(req: record): list < text > {
+    let sid = req.params.id
+    let req_id = protocol.request_id(req)
+    let prompt_text = req.query_params.get("prompt", "hello")
+    let mp = provider.resolve_model({})
+    let conv = [{ role: "user", content: prompt_text }]
+    let res = provider.complete_stream(sid, req_id, conv, mp.provider_id, mp.model_id)
+    let mut frames = []
+    if res.ok {
+        for line in res.lines {
+            let delta = extract_stream_delta("{line}")
+            if len(delta) > 0 {
+                frames = frames.push(json.format({ type: "message.part.delta", sessionID: sid, delta: delta }))
+            }
+        }
+    }
+    frames = frames.push(json.format({ type: "message.done", sessionID: sid }))
+    return frames
+}
+
+@span("sse_events")
+@sse("/event")
+fn stream_events(req: record): list < text > {
+    return collect_event_frames()
+}
+
+@span("sse_global_events")
+@sse("/global/event")
+fn stream_global_events(req: record): list < text > {
+    return collect_event_frames()
+}

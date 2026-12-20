@@ -1,0 +1,18 @@
+use "storage"
+
+test "PromQL evaluates instant, sum, avg, max, min, count, rate, and label selectors" {
+    storage.write_sample("http_requests_total", 1000, 10.0)
+    storage.write_sample("http_requests_total", 2000, 30.0)
+    let r_sum = eval_instant("sum(http_requests_total)")
+    assert(r_sum.status == "success", "sum status")
+    let r_rate = eval_instant("rate(http_requests_total)")
+    assert(r_rate.status == "success", "rate status")
+    let r_range = eval_range("http_requests_total")
+    assert(r_range.data.resultType == "matrix", "range must return matrix")
+    storage.write_sample(`api_latency{env="prod"}`, 1000, 12.0)
+    storage.write_sample(`api_latency{env="dev"}`, 1000, 99.0)
+    let r_prod = eval_instant(`avg(api_latency{env="prod"})`)
+    assert(to_f64(r_prod.data.result[0].value[1]) == 12.0, "label selector must filter to env=prod")
+    let r_qa = eval_instant(`avg(api_latency{env="qa"})`)
+    assert(to_f64(r_qa.data.result[0].value[1]) == 0.0, "non-matching label selector must return 0")
+}

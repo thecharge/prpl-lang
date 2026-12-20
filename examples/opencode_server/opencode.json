@@ -1,0 +1,65 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "openai-compatible/prpl-coder",
+  "server": {
+    "hostname": "127.0.0.1",
+    "port": 4096,
+    "memory_limit_mb": 4,
+    "max_body_bytes": 1048576,
+    "auth_username": "opencode",
+    "auth_password_env": "OPENCODE_SERVER_PASSWORD"
+  },
+  "workspace": {
+    "project_id": "proj-prpl-default",
+    "directory": ".",
+    "vcs_branch": "main"
+  },
+  "providers": [
+    {
+      "id": "openai-compatible",
+      "name": "OpenAI-Compatible Provider",
+      "base_url": "http://127.0.0.1:8089/v1/chat/completions",
+      "api_key_env": "OPENAI_API_KEY",
+      "models": [
+        {
+          "id": "prpl-coder",
+          "name": "PRPL Default Coder",
+          "tools": true,
+          "reasoning": true,
+          "context_limit": 128000,
+          "output_limit": 8192
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "name": "build",
+      "description": "Default full-access coding agent",
+      "mode": "primary"
+    },
+    {
+      "name": "plan",
+      "description": "Read-only planning and architecture agent",
+      "mode": "primary"
+    },
+    {
+      "name": "general",
+      "description": "General-purpose subagent for research and multi-step tasks",
+      "mode": "subagent"
+    }
+  ],
+  "commands": [
+    { "name": "init", "description": "Analyze project and create AGENTS.md" },
+    { "name": "review", "description": "Review uncommitted changes and report bugs" },
+    { "name": "test", "description": "Run project test suite and fix failures" },
+    { "name": "compact", "description": "Summarize current session context" }
+  ],
+  "mcp": [],
+  "otel": {
+    "enabled": true,
+    "service_name": "opencode-prpl",
+    "propagate_request_id": true,
+    "propagate_traceparent": true
+  }
+}

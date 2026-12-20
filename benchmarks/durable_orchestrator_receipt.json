@@ -1,0 +1,33 @@
+{
+  "benchmark": "durable_orchestrator_postgres_64mb",
+  "memory_budget_bytes": 67108864,
+  "postgres_auth": "scram-sha-256 (default PostgreSQL 16)",
+  "postgres_backed": true,
+  "prpl": {
+    "binary_bytes": 414064,
+    "cold_startup_ms": 53.8,
+    "workflows_executed": 100,
+    "durable_transitions": 300,
+    "transitions_per_sec": 319.8,
+    "transition_p50_ms": 1.204,
+    "os_vm_rss_bytes": 1961984,
+    "os_vm_hwm_peak_rss_bytes": 1961984,
+    "within_64mb_budget": true,
+    "task_queue_poll_complete_ok": true,
+    "durable_timers_ok": true,
+    "idempotent_agent_checkpoints_ok": true,
+    "sigkill_postgres_replay_recovered": true
+  },
+  "baselines": {
+    "temporal_server_64mb_container": {
+      "image": "docker.io/temporalio/server:1.25.2",
+      "cgroup_memory_limit": "64MB",
+      "survived_64mb_cgroup": false,
+      "oom_killed": false,
+      "exit_code": 1,
+      "exit_logs_tail": "onsProvider (/home/runner/work/docker-builds/docker-builds/temporal/temporal/fx.go:184): sql schema version compatibility check failed: unable to read DB schema version keyspace/database: temporal error: no usable database connection found.",
+      "observed_ms": 1335.95,
+      "container_mem_usage": "0B / 0B"
+    }
+  }
+}

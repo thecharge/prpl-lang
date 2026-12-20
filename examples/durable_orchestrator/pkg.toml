@@ -1,0 +1,14 @@
+[workspace]
+members = ["engine", "server"]
+
+[licenses]
+allow = ["MIT", "Apache-2.0"]
+deny = ["GPL-3.0-only"]
+allow_unlicensed = false
+
+[compliance]
+max_fn_lines = 60
+max_complexity = 12
+max_nesting = 4
+secrets = "error"
+weak_crypto = "error"

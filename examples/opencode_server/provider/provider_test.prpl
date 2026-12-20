@@ -1,0 +1,12 @@
+test "make_traceparent produces valid 55-char W3C traceparent" {
+    let tp = make_traceparent("550e8400-e29b-41d4-a716-446655440099")
+    assert(len(tp) == 55, "W3C traceparent must be 55 chars")
+    assert(tp.starts_with("00-"), "must start with version 00-")
+    assert(tp.ends_with("-01"), "must end with sampled flag -01")
+}
+
+test "resolve_model honors explicit payload override" {
+    let pair = resolve_model({ model: { providerID: "anthropic", modelID: "claude-sonnet" } })
+    assert(pair.provider_id == "anthropic", "provider override failed")
+    assert(pair.model_id == "claude-sonnet", "model override failed")
+}
