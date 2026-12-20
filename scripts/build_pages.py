@@ -414,6 +414,11 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
         <h3>Complete Syntax Reference</h3>
         <p>Language grammar, types, operators, patterns, decorators, units, and proofs.</p>
       </a>
+      <a class="card" href="guides/types-and-conversions.html">
+        <span class="eyebrow">Types &amp; Units</span>
+        <h3>Types, Conversions &amp; Validation</h3>
+        <p>Zero-loss Decimal invoices, N-to-kg and C-to-F unit conversions, RFC 3339 dates, and ISO checks.</p>
+      </a>
       <a class="card" href="language/index.html">
         <span class="eyebrow">Book</span>
         <h3>12-Chapter Language Book</h3>

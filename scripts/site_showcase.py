@@ -16,7 +16,7 @@ type Order = { email: text, total: text }
 
 @post("/orders")
 @span("orders.create")
-fn create(req: Request) -> Response {
+fn create(req: Request): Response {
     let body  = req.json() as Order or exit
     let email = iso.email(body.email) or exit
     let total = decimal.add(body.total, "0.50")
@@ -35,14 +35,14 @@ fn create(req: Request) -> Response {
         """\
 use "std/iso"
 
-fn valid_ibans(lines: stream<text>) -> stream<text> {
+fn valid_ibans(lines: stream<text>): stream<text> {
     for line in lines {
         let iban = iso.iban(line) or continue
         yield iban
     }
 }
 
-fn squares(xs: int[]) -> int[] {
+fn squares(xs: int[]): int[] {
     return [for x in xs cap 0 { x * x }]
 }
 
@@ -63,11 +63,11 @@ fn main() {
         """\
 type Port = int(1, 65535)
 
-fn speed(d: float<m>, t: float<s>) -> float<m/s> {
+fn speed(d: float<m>, t: float<s>): float<m/s> {
     return d / t
 }
 
-fn clamp_port(p: int) -> Port {
+fn clamp_port(p: int): Port {
     if p < 1 { return 1 }
     if p > 65535 { return 65535 }
     return p

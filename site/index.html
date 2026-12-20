@@ -83,6 +83,7 @@
 <li><a href="guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="guides/typed-csv.html">Validate a CSV field</a></li>
+<li><a href="guides/types-and-conversions.html">Types, Conversions, and Validation Guide</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -136,7 +137,7 @@
 
 <span class="tok-dec">@post</span>(<span class="tok-str">&quot;/orders&quot;</span>)
 <span class="tok-dec">@span</span>(<span class="tok-str">&quot;orders.create&quot;</span>)
-<span class="tok-kw">fn</span> create(req: <span class="tok-ty">Request</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Response</span> {
+<span class="tok-kw">fn</span> create(req: <span class="tok-ty">Request</span>): <span class="tok-ty">Response</span> {
     <span class="tok-kw">let</span> body  = req.json() <span class="tok-kw">as</span> <span class="tok-ty">Order</span> <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
     <span class="tok-kw">let</span> email = iso.email(body.email) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
     <span class="tok-kw">let</span> total = decimal.add(body.total, <span class="tok-str">&quot;0.50&quot;</span>)
@@ -154,14 +155,14 @@
           <div class="poster-code-wrap">
             <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/iso&quot;</span>
 
-<span class="tok-kw">fn</span> valid_ibans(lines: <span class="tok-ty">stream</span><span class="tok-unit">&lt;text&gt;</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">stream</span><span class="tok-unit">&lt;text&gt;</span> {
+<span class="tok-kw">fn</span> valid_ibans(lines: <span class="tok-ty">stream</span><span class="tok-unit">&lt;text&gt;</span>): <span class="tok-ty">stream</span><span class="tok-unit">&lt;text&gt;</span> {
     <span class="tok-kw">for</span> line <span class="tok-kw">in</span> lines {
         <span class="tok-kw">let</span> iban = iso.iban(line) <span class="tok-kw">or</span> <span class="tok-kw">continue</span>
         <span class="tok-kw">yield</span> iban
     }
 }
 
-<span class="tok-kw">fn</span> squares(xs: <span class="tok-ty">int</span>[]) <span class="tok-op">-&gt;</span> <span class="tok-ty">int</span>[] {
+<span class="tok-kw">fn</span> squares(xs: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span>[] {
     <span class="tok-kw">return</span> [<span class="tok-kw">for</span> x <span class="tok-kw">in</span> xs <span class="tok-kw">cap</span> <span class="tok-num">0</span> { x * x }]
 }
 
@@ -181,11 +182,11 @@
           <div class="poster-code-wrap">
             <pre><code class="language-prpl"><span class="tok-kw">type</span> <span class="tok-ty">Port</span> = <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>)
 
-<span class="tok-kw">fn</span> speed(d: <span class="tok-ty">float</span><span class="tok-unit">&lt;m&gt;</span>, t: <span class="tok-ty">float</span><span class="tok-unit">&lt;s&gt;</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">float</span><span class="tok-unit">&lt;m/s&gt;</span> {
+<span class="tok-kw">fn</span> speed(d: <span class="tok-ty">float</span><span class="tok-unit">&lt;m&gt;</span>, t: <span class="tok-ty">float</span><span class="tok-unit">&lt;s&gt;</span>): <span class="tok-ty">float</span><span class="tok-unit">&lt;m/s&gt;</span> {
     <span class="tok-kw">return</span> d / t
 }
 
-<span class="tok-kw">fn</span> clamp_port(p: <span class="tok-ty">int</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Port</span> {
+<span class="tok-kw">fn</span> clamp_port(p: <span class="tok-ty">int</span>): <span class="tok-ty">Port</span> {
     <span class="tok-kw">if</span> p &lt; <span class="tok-num">1</span> { <span class="tok-kw">return</span> <span class="tok-num">1</span> }
     <span class="tok-kw">if</span> p &gt; <span class="tok-num">65535</span> { <span class="tok-kw">return</span> <span class="tok-num">65535</span> }
     <span class="tok-kw">return</span> p

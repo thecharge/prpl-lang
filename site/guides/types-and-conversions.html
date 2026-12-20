@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Types, Conversions, and Validation Guide — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/types-and-conversions.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.5</span></a>
+    <nav>
+      <a href="../docs.html">Documentation</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Getting Started</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../benchmarks.html">Benchmarks &amp; OTel</a></li>
+<li><a href="../PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Capability Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
+<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
+<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+<li><a href="../guides/types-and-conversions.html" class="active">Types, Conversions, and Validation Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Types, Conversions, and Validation Guide</strong></div>
+<h1 id="types-conversions-and-validation-guide">Types, Conversions, and Validation Guide</h1>
+<p>PRPL separates exact numbers, physical units, dates, and ISO strings so bugs fail early.</p>
+<p>All examples below run identically on the VM, native C11, LLVM, and embedded backends.</p>
+<p>See the full runnable source in <code>examples/types_and_conversions/main.prpl</code>.</p>
+<h2 id="1-exact-base-10-money-calculations-std-decimal">1. Exact Base-10 Money Calculations (<code>std/decimal</code>)</h2>
+<p>Binary floats lose precision on base-10 decimals (<code>0.1 + 0.2 != 0.3</code>).</p>
+<p>Use <code>std/decimal</code> for invoices, taxes, and penny-exact splits.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvZGVjaW1hbCIKCmxldCB1bml0X3ByaWNlID0gZGVjaW1hbC5wYXJzZSgiMTkuOTkiKSBvciBleGl0CmxldCBzdWJ0b3RhbCAgID0gZGVjaW1hbC5tdWwodW5pdF9wcmljZSwgZGVjaW1hbC5mcm9tX2ludCgzKSkgb3IgZXhpdApsZXQgdmF0ICAgICAgICA9IGRlY2ltYWwucm91bmQoZGVjaW1hbC5tdWwoc3VidG90YWwsICIwLjIwIikgb3IgZXhpdCwgMikgb3IgZXhpdApsZXQgdG90YWwgICAgICA9IGRlY2ltYWwuYWRkKHN1YnRvdGFsLCB2YXQpIG9yIGV4aXQKCi8vIFNwbGl0ICQxMDAuMDAgdGhyZWUgd2F5cyB3aXRoIHplcm8gbG9zdCBjZW50cy4KbGV0IHNoYXJlICAgICAgPSBkZWNpbWFsLmRpdigiMTAwLjAwIiwgIjMiLCAyKSBvciBleGl0CmxldCB0d29fc2hhcmVzID0gZGVjaW1hbC5tdWwoc2hhcmUsICIyIikgb3IgZXhpdApsZXQgbGFzdF9zaGFyZSA9IGRlY2ltYWwuc3ViKCIxMDAuMDAiLCB0d29fc2hhcmVzKSBvciBleGl0Ci8vIHN1YnRvdGFsPTU5Ljk3LCB2YXQ9MTEuOTksIHRvdGFsPTcxLjk2LCBzcGxpdD0zMy4zMyArIDMzLjMzICsgMzMuMzQgPSAxMDAuMDA">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/decimal&quot;</span>
+
+<span class="tok-kw">let</span> unit_price <span class="tok-op">=</span> decimal.parse(<span class="tok-str">&quot;19.99&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> subtotal   <span class="tok-op">=</span> decimal.mul(unit_price, decimal.from_int(<span class="tok-num">3</span>)) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> vat        <span class="tok-op">=</span> decimal.<span class="tok-bi">round</span>(decimal.mul(subtotal, <span class="tok-str">&quot;0.20&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>, <span class="tok-num">2</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> total      <span class="tok-op">=</span> decimal.add(subtotal, vat) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+
+<span class="tok-com">// Split $100.00 three ways with zero lost cents.</span>
+<span class="tok-kw">let</span> share      <span class="tok-op">=</span> decimal.<span class="tok-bi">div</span>(<span class="tok-str">&quot;100.00&quot;</span>, <span class="tok-str">&quot;3&quot;</span>, <span class="tok-num">2</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> two_shares <span class="tok-op">=</span> decimal.mul(share, <span class="tok-str">&quot;2&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> last_share <span class="tok-op">=</span> decimal.sub(<span class="tok-str">&quot;100.00&quot;</span>, two_shares) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-com">// subtotal=59.97, vat=11.99, total=71.96, split=33.33 + 33.33 + 33.34 = 100.00</span></code></pre></div>
+<h2 id="2-physical-unit-conversions-n-to-kg-c-to-f-km-to-m">2. Physical Unit Conversions (<code>N</code> to <code>kg</code>, <code>°C</code> to <code>°F</code>, <code>km</code> to <code>m</code>)</h2>
+<p>PRPL checks physical units at compile time (<code>E012</code>) and erases them to native floats at runtime.</p>
+<p>Write explicit conversion functions so every scale factor is visible and checked.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gQ29udmVydCBDZWxzaXVzIHRvIEZhaHJlbmhlaXQgYW5kIEtlbHZpbi4KZm4gY2Vsc2l1c190b19mYWhyZW5oZWl0KGM6IGZsb2F0KTogZmxvYXQgeyByZXR1cm4gYyAqIDkuMCAvIDUuMCArIDMyLjAgfQpmbiBjZWxzaXVzX3RvX2tlbHZpbihjOiBmbG9hdCk6IGZsb2F0ICAgICB7IHJldHVybiBjICsgMjczLjE1IH0KCi8vIENvbnZlcnQgTmV3dG9ucyAoa2cqbS9zXjIpIHRvIG1hc3MgaW4ga2cgdW5kZXIgc3RhbmRhcmQgZ3Jhdml0eS4KZm4gbmV3dG9uc190b19rZyhmb3JjZTogZmxvYXQ8a2cqbS9zXjI-KTogZmxvYXQ8a2c-IHsKICAgIGxldCBnID0gOS44MDY2NTxtL3NeMj4KICAgIHJldHVybiBmb3JjZSAvIGcKfQoKLy8gQ29udmVydCBraWxvbWV0ZXJzIHRvIG1ldGVycyBleHBsaWNpdGx5LgpmbiBrbV90b19tKGttOiBmbG9hdDxrbT4pOiBmbG9hdDxtPiB7CiAgICByZXR1cm4ga20gKiAxMDAwLjA8bS9rbT4KfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// Convert Celsius to Fahrenheit and Kelvin.</span>
+<span class="tok-kw">fn</span> celsius_to_fahrenheit(c: <span class="tok-ty">float</span>): <span class="tok-ty">float</span> { <span class="tok-kw">return</span> c <span class="tok-op">*</span> <span class="tok-num">9.0</span> <span class="tok-op">/</span> <span class="tok-num">5.0</span> <span class="tok-op">+</span> <span class="tok-num">32.0</span> }
+<span class="tok-kw">fn</span> celsius_to_kelvin(c: <span class="tok-ty">float</span>): <span class="tok-ty">float</span>     { <span class="tok-kw">return</span> c <span class="tok-op">+</span> <span class="tok-num">273.15</span> }
+
+<span class="tok-com">// Convert Newtons (kg*m/s^2) to mass in kg under standard gravity.</span>
+<span class="tok-kw">fn</span> newtons_to_kg(force: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">*</span>m<span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>kg<span class="tok-op">&gt;</span> {
+    <span class="tok-kw">let</span> g <span class="tok-op">=</span> <span class="tok-num">9.80665</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">^</span><span class="tok-num">2</span><span class="tok-op">&gt;</span>
+    <span class="tok-kw">return</span> force <span class="tok-op">/</span> g
+}
+
+<span class="tok-com">// Convert kilometers to meters explicitly.</span>
+<span class="tok-kw">fn</span> km_to_m(km: <span class="tok-ty">float</span><span class="tok-op">&lt;</span>km<span class="tok-op">&gt;</span>): <span class="tok-ty">float</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span> {
+    <span class="tok-kw">return</span> km <span class="tok-op">*</span> <span class="tok-num">1000.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>km<span class="tok-op">&gt;</span>
+}</code></pre></div>
+<h2 id="3-temporal-conversions-and-validation-std-time">3. Temporal Conversions and Validation (<code>std/time</code>)</h2>
+<p><code>std/time</code> separates monotonic clocks (<code>monotonic_ns</code>) from UTC wall clocks (<code>utc_now_ms</code>).</p>
+<p>Invalid calendar dates such as <code>&quot;2023-02-29&quot;</code> return <code>ValidationError</code> and recover with <code>or</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvdGltZSIKCmxldCB0c19tcyAgID0gdGltZS5wYXJzZV9yZmMzMzM5KCIyMDI2LTEyLTIwVDA5OjMwOjAwKzAyOjAwIikgb3IgZXhpdApsZXQgdW5peF9zICA9IHRpbWUudG9fdW5peF9zZWNzKHRzX21zKQpsZXQgdXRjICAgICA9IHRpbWUuZm9ybWF0X3JmYzMzMzkodGltZS5mcm9tX3VuaXhfc2Vjcyh1bml4X3MpKQpsZXQgaXNvX2RheSA9IHRpbWUuZm9ybWF0X2RhdGUodHNfbXMpCi8vIHV0YyA9ICIyMDI2LTEyLTIwVDA3OjMwOjAwWiIsIGlzb19kYXkgPSAiMjAyNi0xMi0yMCI">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/time&quot;</span>
+
+<span class="tok-kw">let</span> ts_ms   <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">&quot;2026-12-20T09:30:00+02:00&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> unix_s  <span class="tok-op">=</span> time.to_unix_secs(ts_ms)
+<span class="tok-kw">let</span> utc     <span class="tok-op">=</span> time.format_rfc3339(time.from_unix_secs(unix_s))
+<span class="tok-kw">let</span> iso_day <span class="tok-op">=</span> time.format_date(ts_ms)
+<span class="tok-com">// utc = &quot;2026-12-20T07:30:00Z&quot;, iso_day = &quot;2026-12-20&quot;</span></code></pre></div>
+<h2 id="4-built-in-iso-domain-validation-std-iso">4. Built-in ISO Domain Validation (<code>std/iso</code>)</h2>
+<p>Use <code>std/iso</code> instead of hand-written regexes for everyday business identifiers.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvaXNvIgoKbGV0IGVtYWlsID0gaXNvLmVtYWlsKCJCaWxsaW5nQFNORFYueHl6Iikgb3IgZXhpdApsZXQgcGhvbmUgPSBpc28uZTE2NCgiKzQ5MzAxMjM0NTYiKSBvciBleGl0CmxldCBpYmFuICA9IGlzby5pYmFuKCJERTg5IDM3MDQgMDA0NCAwNTMyIDAxMzAgMDAiKSBvciBleGl0CmxldCBiYWQgICA9IGlzby5pYmFuKCJERTg5MzcwNDAwNDQwNTMyMDEzMDAxIikgb3IgIlJFSkVDVEVEIgovLyBlbWFpbD0iQmlsbGluZ0BzbmR2Lnh5eiIsIGliYW49IkRFODkzNzA0MDA0NDA1MzIwMTMwMDAiLCBiYWQ9IlJFSkVDVEVEIg">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/iso&quot;</span>
+
+<span class="tok-kw">let</span> email <span class="tok-op">=</span> iso.email(<span class="tok-str">&quot;Billing@SNDV.xyz&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> phone <span class="tok-op">=</span> iso.e164(<span class="tok-str">&quot;+4930123456&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> iban  <span class="tok-op">=</span> iso.iban(<span class="tok-str">&quot;DE89 3704 0044 0532 0130 00&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+<span class="tok-kw">let</span> bad   <span class="tok-op">=</span> iso.iban(<span class="tok-str">&quot;DE89370400440532013001&quot;</span>) <span class="tok-kw">or</span> <span class="tok-str">&quot;REJECTED&quot;</span>
+<span class="tok-com">// email=&quot;Billing@sndv.xyz&quot;, iban=&quot;DE89370400440532013000&quot;, bad=&quot;REJECTED&quot;</span></code></pre></div>
+<h2 id="5-collection-and-json-conversions-std-set-std-map-std-json">5. Collection and JSON Conversions (<code>std/set</code>, <code>std/map</code>, <code>std/json</code>)</h2>
+<p>Convert lists to deduplicated sets, build ordered maps, and serialize directly to JSON.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvc2V0Igp1c2UgInN0ZC9tYXAiCnVzZSAic3RkL2pzb24iCgpsZXQgdGFncyAgICA9IHNldC5mcm9tX2xpc3QoWyJldSIsICJzZXBhIiwgImV1IiwgImZhc3QiXSkKbGV0IHN1bW1hcnkgPSBtYXAuc2V0KG1hcC5zZXQobWFwLm5ldygpLCAiY3VycmVuY3kiLCAiRVVSIiksICJ0YWdzIiwgdGFncykKcHJpbnQoanNvbi5mb3JtYXQoc3VtbWFyeSkpCi8vIHsiY3VycmVuY3kiOiJFVVIiLCJ0YWdzIjpbImV1Iiwic2VwYSIsImZhc3QiXX0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/set&quot;</span>
+<span class="tok-kw">use</span> <span class="tok-str">&quot;std/map&quot;</span>
+<span class="tok-kw">use</span> <span class="tok-str">&quot;std/json&quot;</span>
+
+<span class="tok-kw">let</span> tags    <span class="tok-op">=</span> set.from_list([<span class="tok-str">&quot;eu&quot;</span>, <span class="tok-str">&quot;sepa&quot;</span>, <span class="tok-str">&quot;eu&quot;</span>, <span class="tok-str">&quot;fast&quot;</span>])
+<span class="tok-kw">let</span> summary <span class="tok-op">=</span> map.set(map.set(map.new(), <span class="tok-str">&quot;currency&quot;</span>, <span class="tok-str">&quot;EUR&quot;</span>), <span class="tok-str">&quot;tags&quot;</span>, tags)
+<span class="tok-bi">print</span>(json.format(summary))
+<span class="tok-com">// {&quot;currency&quot;:&quot;EUR&quot;,&quot;tags&quot;:[&quot;eu&quot;,&quot;sepa&quot;,&quot;fast&quot;]}</span></code></pre></div>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/typed-csv.html"><span class="dir">← Previous</span><span class="title">Validate a CSV field</span></a><a class="next" href="../internals/index.html"><span class="dir">Next →</span><span class="title">Internals Index</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-exact-base-10-money-calculations-std-decimal">1. Exact Base-10 Money Calculations (std/decimal)</a></li><li class="lvl2"><a href="#2-physical-unit-conversions-n-to-kg-c-to-f-km-to-m">2. Physical Unit Conversions (N to kg, °C to °F, km to m)</a></li><li class="lvl2"><a href="#3-temporal-conversions-and-validation-std-time">3. Temporal Conversions and Validation (std/time)</a></li><li class="lvl2"><a href="#4-built-in-iso-domain-validation-std-iso">4. Built-in ISO Domain Validation (std/iso)</a></li><li class="lvl2"><a href="#5-collection-and-json-conversions-std-set-std-map-std-json">5. Collection and JSON Conversions (std/set, std/map, std/json)</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>
