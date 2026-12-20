@@ -181,9 +181,21 @@ static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *ar
 #endif
 
 static prpl_val_t pv_std_db(const char *method, int argc, const prpl_val_t *argv) {
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+    if (strcmp(method, "redis") == 0 && argc >= 2 && argv[1].tag == PV_LIST)
+        return prpl_redis_run(pv_to_str(argv[0]), argv[1].as.list);
+    if ((strcmp(method, "query") == 0 || strcmp(method, "query_with") == 0 ||
+         strcmp(method, "exec") == 0) &&
+        argc >= 2) {
+        const prpl_vlist_t *params = (argc >= 3 && argv[2].tag == PV_LIST) ? argv[2].as.list : NULL;
+        return prpl_pg_run(pv_to_str(argv[0]), pv_to_str(argv[1]), params,
+                           strcmp(method, "exec") != 0);
+    }
+#else
     (void)method;
     (void)argc;
     (void)argv;
+#endif
     return pv_err(PRPL_MSG_UNIMPLEMENTED_ERROR, PRPL_MSG_DB_DRIVER_UNAVAILABLE);
 }
 

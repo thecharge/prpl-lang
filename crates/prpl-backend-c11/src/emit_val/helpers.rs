@@ -424,7 +424,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "with_params",
         ],
     ),
-    ("db", &["query", "query_with"]),
+    ("db", &["query", "query_with", "exec", "redis"]),
     (
         "testing",
         &["mock", "mock_down", "tempdir", "run", "snapshot"],

@@ -112,8 +112,8 @@ impl Vm<'_> {
 
     fn eval_std_host_call(&mut self, module: &str, func: &str, args: &[Value]) -> Option<Value> {
         match (module, func) {
-            ("db", "query_with" | "query") => {
-                Some(unavailable(prpl_diag::native::DB_DRIVER_UNAVAILABLE))
+            ("db", "query" | "query_with" | "exec" | "redis") => {
+                Some(Self::eval_std_db(func, args))
             }
             ("probe", "steps") => Some(Value::Int(
                 i64::try_from(self.probe.steps).unwrap_or(i64::MAX),
@@ -236,6 +236,35 @@ impl Vm<'_> {
         {
             let _ = method;
             Ok(unavailable(prpl_diag::native::HTTP_CLIENT_UNAVAILABLE))
+        }
+    }
+
+    fn eval_std_db(func: &str, args: &[Value]) -> Value {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (func, args);
+            unavailable(prpl_diag::native::DB_DRIVER_UNAVAILABLE)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if func == "redis" {
+                let addr = show_value(args.first().unwrap_or(&Value::Void));
+                let cmd = match args.get(1) {
+                    Some(Value::List(xs)) => xs.as_slice(),
+                    _ => &[],
+                };
+                return super::db_client_vm::redis_cmd(&addr, cmd);
+            }
+            if args.len() < 2 {
+                return unavailable(prpl_diag::native::DB_DRIVER_UNAVAILABLE);
+            }
+            let dsn = show_value(&args[0]);
+            let sql = show_value(&args[1]);
+            let params = match args.get(2) {
+                Some(Value::List(xs)) => Some(xs.as_slice()),
+                _ => None,
+            };
+            super::db_client_vm::pg_run(&dsn, &sql, params, func != "exec")
         }
     }
 

@@ -77,6 +77,7 @@ crates/prpl-cli/tests/runtime_parity.rs,environment,12
 crates/prpl-cli/tests/std_bytes_buf_e2e.rs,environment,1
 crates/prpl-cli/tests/std_collections_e2e.rs,environment,1
 crates/prpl-cli/tests/std_crypto_e2e.rs,environment,1
+crates/prpl-cli/tests/std_db_e2e.rs,environment,1
 crates/prpl-cli/tests/std_decimal_iso_e2e.rs,environment,1
 crates/prpl-cli/tests/std_regex_e2e.rs,environment,1
 crates/prpl-cli/tests/std_time_e2e.rs,environment,1

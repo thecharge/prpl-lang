@@ -485,18 +485,23 @@ const HTTP_MEMBERS: &[StdMemberSpec] = &[
 const DB_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "query",
-        "db.query(sql: text): record[] or DbError",
-        "Return UnimplementedError because this release provides no SQL driver.",
+        "db.query(dsn: text, sql: text): record[] or DbError",
+        "Run a PostgreSQL v3 query over a native TCP socket and return typed row records.",
     ),
     std_m(
         "query_with",
-        "db.query_with(sql: text, params: any[]): record[] or DbError",
-        "Accept bound parameters. This release returns UnimplementedError without a SQL driver.",
+        "db.query_with(dsn: text, sql: text, params: any[]): record[] or DbError",
+        "Run a parameterized PostgreSQL v3 extended query (`$1, $2, ...`) over a native TCP socket.",
     ),
     std_m(
         "exec",
-        "db.exec(sql: text): int or DbError",
-        "Execute a SQL statement.",
+        "db.exec(dsn: text, sql: text, params?: any[]): int or DbError",
+        "Execute a PostgreSQL v3 DDL/DML statement and return affected row count.",
+    ),
+    std_m(
+        "redis",
+        "db.redis(addr: text, cmd: text[]): any or DbError",
+        "Execute a Redis RESP2 command array over a native TCP socket.",
     ),
     std_m("DbError", "DbError", "Database error type."),
 ];

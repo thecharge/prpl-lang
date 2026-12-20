@@ -2,6 +2,8 @@
 
 mod collections;
 mod collections_calls;
+#[cfg(not(target_arch = "wasm32"))]
+mod db_client_vm;
 mod durable;
 mod fs_regex;
 #[cfg(not(target_arch = "wasm32"))]

@@ -32,7 +32,10 @@ pub const PRPL_VAL_RUNTIME_PART4B_HTTP: &str = concat!(
 );
 
 /// Core Part 4B of the pure-MIT ISO C11 runtime: system and `OTel`.
-pub const PRPL_VAL_RUNTIME_PART4B_CORE: &str = include_str!("../../c_src/std_system.c");
+pub const PRPL_VAL_RUNTIME_PART4B_CORE: &str = concat!(
+    include_str!("../../c_src/std_db.c"),
+    include_str!("../../c_src/std_system.c"),
+);
 
 /// Optional checkpoint, stage RPC, and structured logging runtime.
 pub const PRPL_VAL_RUNTIME_STAGE_RPC: &str = concat!(
@@ -67,6 +70,7 @@ pub const PRPL_VAL_RUNTIME_PART4B: &str = concat!(
     include_str!("../../c_src/http_async_lanes.c"),
     include_str!("../../c_src/http_epoll.c"),
     include_str!("../../c_src/resp_server.c"),
+    include_str!("../../c_src/std_db.c"),
     include_str!("../../c_src/std_system.c"),
     "\n",
     include_str!("../../c_src/checkpoint_io.c"),
