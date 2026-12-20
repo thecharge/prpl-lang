@@ -185,3 +185,161 @@ pub(crate) const SET_MEMBERS: &[StdMemberSpec] = &[
         "Return items present in `a` and not in `b`.",
     ),
 ];
+
+pub(crate) const BUF_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "new",
+        "buf.new(): any[]",
+        "Create an empty growable list buffer.",
+    ),
+    std_m(
+        "push",
+        "buf.push(b: any[], item: any): any[]",
+        "Append `item` to `b` and return the updated buffer.",
+    ),
+    std_m(
+        "extend",
+        "buf.extend(b: any[], items: any[]): any[]",
+        "Append all elements of `items` to `b`.",
+    ),
+    std_m(
+        "len",
+        "buf.len(b: any[]): int",
+        "Return the number of buffered items.",
+    ),
+    std_m(
+        "is_empty",
+        "buf.is_empty(b: any[]): bool",
+        "Return `true` when the buffer has zero items.",
+    ),
+    std_m(
+        "freeze",
+        "buf.freeze(b: any[]): any[]",
+        "Freeze the buffer into an immutable list value.",
+    ),
+    std_m(
+        "text_new",
+        "buf.text_new(): text[]",
+        "Create an empty arena-backed text builder.",
+    ),
+    std_m(
+        "text_push",
+        "buf.text_push(b: text[], part: text): text[]",
+        "Append a text chunk to the text builder.",
+    ),
+    std_m(
+        "text_finish",
+        "buf.text_finish(b: text[]): text",
+        "Join all buffered chunks into one text string in a single pass.",
+    ),
+];
+
+pub(crate) const ONCE_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "new",
+        "once.new(): record",
+        "Create an uninitialized single-assignment cell.",
+    ),
+    std_m(
+        "is_set",
+        "once.is_set(cell: record): bool",
+        "Return `true` when `cell` has been initialized.",
+    ),
+    std_m(
+        "set",
+        "once.set(cell: record, val: any): record",
+        "Initialize `cell` with `val` if unset; subsequent calls keep the first value.",
+    ),
+    std_m(
+        "get",
+        "once.get(cell: record): any?",
+        "Return the initialized value, or `null` if unset.",
+    ),
+    std_m(
+        "get_or",
+        "once.get_or(cell: record, fallback: any): any",
+        "Return the initialized value, or `fallback` if unset.",
+    ),
+];
+
+pub(crate) const POOL_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "new",
+        "pool.new(capacity: int): record",
+        "Create a bounded reusable object pool with maximum `capacity`.",
+    ),
+    std_m(
+        "release",
+        "pool.release(p: record, item: any): record",
+        "Return `item` to `p` when below capacity; drops excess safely.",
+    ),
+    std_m(
+        "acquire",
+        "pool.acquire(p: record): record",
+        "Pop an idle item from `p`, returning `{ hit, value, pool }`.",
+    ),
+    std_m(
+        "len",
+        "pool.len(p: record): int",
+        "Return the number of idle items currently stored in `p`.",
+    ),
+    std_m(
+        "capacity",
+        "pool.capacity(p: record): int",
+        "Return the maximum capacity configured for `p`.",
+    ),
+];
+
+pub(crate) const BYTES_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "from_text",
+        "bytes.from_text(s: text): int[]",
+        "Convert UTF-8 text into a list of byte values (`0..255`).",
+    ),
+    std_m(
+        "to_text",
+        "bytes.to_text(bs: int[]): text",
+        "Decode a list of byte values into UTF-8 text.",
+    ),
+    std_m(
+        "to_hex",
+        "bytes.to_hex(bs: int[]): text",
+        "Encode a byte list as lowercase hexadecimal text.",
+    ),
+    std_m(
+        "from_hex",
+        "bytes.from_hex(hex: text): int[] or ValidationError",
+        "Decode a hexadecimal string into a byte list.",
+    ),
+    std_m("len", "bytes.len(bs: int[]): int", "Return the byte count."),
+    std_m(
+        "slice",
+        "bytes.slice(bs: int[], start: int, end: int): int[]",
+        "Return a clamped byte subslice `[start, end)`.",
+    ),
+    std_m(
+        "concat",
+        "bytes.concat(a: int[], b: int[]): int[]",
+        "Concatenate two byte lists.",
+    ),
+    std_m(
+        "eq",
+        "bytes.eq(a: int[], b: int[]): bool",
+        "Return `true` when two byte lists have identical lengths and bytes.",
+    ),
+    std_m(
+        "crc32",
+        "bytes.crc32(bs: int[]): int",
+        "Compute the IEEE 802.3 CRC-32 checksum over a byte list.",
+    ),
+    std_m(
+        "char_code",
+        "bytes.char_code(s: text): int",
+        "Return the Unicode scalar code point of the first character, or `-1` if empty.",
+    ),
+    std_m(
+        "from_char_code",
+        "bytes.from_char_code(cp: int): text",
+        "Encode a Unicode scalar code point to single-character UTF-8 text.",
+    ),
+];

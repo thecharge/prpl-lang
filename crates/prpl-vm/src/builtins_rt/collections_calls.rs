@@ -1,0 +1,278 @@
+//! Stateless `std/buf`, `std/once`, `std/pool`, and `std/bytes` runtime calls for `prpl-vm`.
+
+use crate::eval::{as_i64, validation_err};
+use crate::value::{Value, show_value};
+use indexmap::IndexMap;
+
+fn extract_list(val: Option<&Value>) -> Vec<Value> {
+    match val {
+        Some(Value::List(items)) => items.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn extract_bytes(val: Option<&Value>) -> Vec<u8> {
+    extract_list(val)
+        .into_iter()
+        .map(|v| u8::try_from(as_i64(Some(&v)).rem_euclid(256)).unwrap_or(0))
+        .collect()
+}
+
+pub(super) fn eval_std_buf_call(func: &str, args: &[Value]) -> Option<Value> {
+    match func {
+        "new" | "text_new" => Some(Value::List(Vec::new())),
+        "push" => {
+            let mut out = extract_list(args.first());
+            out.push(args.get(1).cloned().unwrap_or(Value::Null));
+            Some(Value::List(out))
+        }
+        "extend" => {
+            let mut out = extract_list(args.first());
+            out.extend(extract_list(args.get(1)));
+            Some(Value::List(out))
+        }
+        "len" => Some(Value::Int(
+            i64::try_from(extract_list(args.first()).len()).unwrap_or(0),
+        )),
+        "is_empty" => Some(Value::Bool(extract_list(args.first()).is_empty())),
+        "freeze" => Some(Value::List(extract_list(args.first()))),
+        "text_push" => {
+            let mut out = extract_list(args.first());
+            let part = show_value(args.get(1).unwrap_or(&Value::Void));
+            out.push(Value::Text(part));
+            Some(Value::List(out))
+        }
+        "text_finish" => {
+            let parts = extract_list(args.first());
+            let mut joined = String::new();
+            for item in &parts {
+                joined.push_str(&show_value(item));
+            }
+            Some(Value::Text(joined))
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn eval_std_once_call(func: &str, args: &[Value]) -> Option<Value> {
+    if func == "new" {
+        let mut rec = IndexMap::new();
+        rec.insert("init".to_owned(), Value::Bool(false));
+        rec.insert("value".to_owned(), Value::Null);
+        return Some(Value::Record(rec));
+    }
+    let rec = match args.first() {
+        Some(Value::Record(r)) => r.clone(),
+        _ => IndexMap::new(),
+    };
+    let is_set = matches!(rec.get("init"), Some(Value::Bool(true)));
+    match func {
+        "is_set" => Some(Value::Bool(is_set)),
+        "get" => Some(if is_set {
+            rec.get("value").cloned().unwrap_or(Value::Null)
+        } else {
+            Value::Null
+        }),
+        "get_or" => Some(if is_set {
+            rec.get("value").cloned().unwrap_or(Value::Null)
+        } else {
+            args.get(1).cloned().unwrap_or(Value::Null)
+        }),
+        "set" => {
+            if is_set {
+                return Some(Value::Record(rec));
+            }
+            let mut out = IndexMap::new();
+            out.insert("init".to_owned(), Value::Bool(true));
+            out.insert(
+                "value".to_owned(),
+                args.get(1).cloned().unwrap_or(Value::Null),
+            );
+            Some(Value::Record(out))
+        }
+        _ => None,
+    }
+}
+
+fn pool_parts(val: Option<&Value>) -> (i64, Vec<Value>) {
+    let Some(Value::Record(rec)) = val else {
+        return (0, Vec::new());
+    };
+    let cap = as_i64(rec.get("cap")).max(0);
+    let items = extract_list(rec.get("items"));
+    (cap, items)
+}
+
+fn make_pool(cap: i64, items: Vec<Value>) -> Value {
+    let mut rec = IndexMap::new();
+    rec.insert("cap".to_owned(), Value::Int(cap.max(0)));
+    rec.insert("items".to_owned(), Value::List(items));
+    Value::Record(rec)
+}
+
+pub(super) fn eval_std_pool_call(func: &str, args: &[Value]) -> Option<Value> {
+    if func == "new" {
+        let cap = as_i64(args.first()).max(0);
+        return Some(make_pool(cap, Vec::new()));
+    }
+    let (cap, mut items) = pool_parts(args.first());
+    match func {
+        "len" => Some(Value::Int(i64::try_from(items.len()).unwrap_or(0))),
+        "capacity" => Some(Value::Int(cap)),
+        "release" => {
+            let cap_usize = usize::try_from(cap).unwrap_or(0);
+            if items.len() < cap_usize {
+                items.push(args.get(1).cloned().unwrap_or(Value::Null));
+            }
+            Some(make_pool(cap, items))
+        }
+        "acquire" => {
+            let popped = items.pop();
+            let mut res = IndexMap::new();
+            res.insert("hit".to_owned(), Value::Bool(popped.is_some()));
+            res.insert("value".to_owned(), popped.unwrap_or(Value::Null));
+            res.insert("pool".to_owned(), make_pool(cap, items));
+            Some(Value::Record(res))
+        }
+        _ => None,
+    }
+}
+
+fn crc32_ieee(data: &[u8]) -> i64 {
+    let mut crc: u32 = 0xFFFF_FFFF;
+    for &b in data {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if (crc & 1) != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    i64::from(!crc)
+}
+
+fn decode_hex_bytes(raw: &str) -> Result<Vec<Value>, Value> {
+    let trimmed = raw.trim();
+    if !trimmed.len().is_multiple_of(2) {
+        return Err(validation_err("", prpl_diag::native::INVALID_HEX_STRING));
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.chunks_exact(2) {
+        let hi = hex_nibble(pair[0]);
+        let lo = hex_nibble(pair[1]);
+        match (hi, lo) {
+            (Some(h), Some(l)) => out.push(Value::Int(i64::from((h << 4) | l))),
+            _ => return Err(validation_err("", prpl_diag::native::INVALID_HEX_STRING)),
+        }
+    }
+    Ok(out)
+}
+
+const fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn bytes_to_hex(bs: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bs.len() * 2);
+    for &b in bs {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0F) as usize] as char);
+    }
+    out
+}
+
+fn eval_bytes_transform(func: &str, args: &[Value]) -> Option<Value> {
+    match func {
+        "from_text" => {
+            let s = show_value(args.first().unwrap_or(&Value::Void));
+            Some(Value::List(
+                s.as_bytes()
+                    .iter()
+                    .map(|&b| Value::Int(i64::from(b)))
+                    .collect(),
+            ))
+        }
+        "to_text" => {
+            let bs = extract_bytes(args.first());
+            let text = String::from_utf8(bs).unwrap_or_else(|e| {
+                e.into_bytes()
+                    .into_iter()
+                    .map(|b| if b < 0x80 { b as char } else { '?' })
+                    .collect()
+            });
+            Some(Value::Text(text))
+        }
+        "to_hex" => Some(Value::Text(bytes_to_hex(&extract_bytes(args.first())))),
+        "from_hex" => {
+            let raw = show_value(args.first().unwrap_or(&Value::Void));
+            Some(match decode_hex_bytes(&raw) {
+                Ok(list) => Value::List(list),
+                Err(err) => err,
+            })
+        }
+        "char_code" => {
+            let s = show_value(args.first().unwrap_or(&Value::Void));
+            let cp = s.chars().next().map_or(-1_i64, |c| i64::from(u32::from(c)));
+            Some(Value::Int(cp))
+        }
+        "from_char_code" => {
+            let cp = u32::try_from(as_i64(args.first())).ok();
+            let text = cp
+                .and_then(char::from_u32)
+                .map_or_else(String::new, |c| c.to_string());
+            Some(Value::Text(text))
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn eval_std_bytes_call(func: &str, args: &[Value]) -> Option<Value> {
+    if let Some(v) = eval_bytes_transform(func, args) {
+        return Some(v);
+    }
+    match func {
+        "len" => Some(Value::Int(
+            i64::try_from(extract_bytes(args.first()).len()).unwrap_or(0),
+        )),
+        "slice" => {
+            let bs = extract_bytes(args.first());
+            let len = bs.len();
+            let start = usize::try_from(as_i64(args.get(1)).max(0))
+                .unwrap_or(len)
+                .min(len);
+            let end = usize::try_from(as_i64(args.get(2)).max(0))
+                .unwrap_or(len)
+                .min(len);
+            let out = if start < end {
+                bs[start..end]
+                    .iter()
+                    .map(|&b| Value::Int(i64::from(b)))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            Some(Value::List(out))
+        }
+        "concat" => {
+            let mut out = extract_bytes(args.first());
+            out.extend(extract_bytes(args.get(1)));
+            Some(Value::List(
+                out.into_iter().map(|b| Value::Int(i64::from(b))).collect(),
+            ))
+        }
+        "eq" => Some(Value::Bool(
+            extract_bytes(args.first()) == extract_bytes(args.get(1)),
+        )),
+        "crc32" => Some(Value::Int(crc32_ieee(&extract_bytes(args.first())))),
+        _ => None,
+    }
+}

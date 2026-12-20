@@ -32,7 +32,22 @@ fn eval_std_json_call(func: &str, args: &[Value]) -> Option<Value> {
     }
 }
 
+fn eval_std_collections_call(module: &str, func: &str, args: &[Value]) -> Option<Value> {
+    match module {
+        "map" => eval_std_map_call(func, args),
+        "set" => eval_std_set_call(func, args),
+        "buf" => super::collections_calls::eval_std_buf_call(func, args),
+        "once" => super::collections_calls::eval_std_once_call(func, args),
+        "pool" => super::collections_calls::eval_std_pool_call(func, args),
+        "bytes" => super::collections_calls::eval_std_bytes_call(func, args),
+        _ => None,
+    }
+}
+
 pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Option<Value> {
+    if let Some(v) = eval_std_collections_call(module, func, args) {
+        return Some(v);
+    }
     match (module, func) {
         ("bits", f) => eval_bits_call(f, args),
         ("html", "escape") => Some(Value::Text(html::escape(&show_value(
@@ -42,8 +57,6 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
         ("time", f) => eval_std_time_call(f, args),
         ("decimal", f) => eval_std_decimal_call(f, args),
         ("iso", f) => eval_std_iso_call(f, args),
-        ("map", f) => eval_std_map_call(f, args),
-        ("set", f) => eval_std_set_call(f, args),
         ("stats", f) => eval_std_stats_call(f, args),
         ("json", f) => eval_std_json_call(f, args),
         ("data", "parse" | "format") => Some(eval_data_call(func, args)),

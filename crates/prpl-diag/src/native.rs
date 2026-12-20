@@ -153,6 +153,7 @@ runtime_messages! {
     INVALID_DECIMAL => "invalid decimal number",
     INVALID_E164 => "invalid ITU-T E.164 phone number",
     INVALID_EMAIL => "invalid RFC 5322 email address",
+    INVALID_HEX_STRING => "invalid hexadecimal byte string",
     INVALID_IBAN => "invalid ISO 13616 IBAN",
     INVALID_IP_ADDR => "invalid IP address",
     INVALID_ISO8601_DATE => "invalid ISO 8601 date",

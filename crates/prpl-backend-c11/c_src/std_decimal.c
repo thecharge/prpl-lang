@@ -1,12 +1,20 @@
-/* Pure-MIT ISO C11 std/decimal runtime: exact 128-bit base-10 fixed-point arithmetic. */
+/* Pure-MIT ISO C11 std/decimal runtime: exact base-10 fixed-point arithmetic. */
+
+#ifdef __SIZEOF_INT128__
+typedef __int128 pv_dec_i128_t;
+typedef unsigned __int128 pv_dec_u128_t;
+#else
+typedef int64_t pv_dec_i128_t;
+typedef uint64_t pv_dec_u128_t;
+#endif
 
 typedef struct {
-    __int128 mantissa;
+    pv_dec_i128_t mantissa;
     int scale;
 } pv_dec_t;
 
-static __int128 pv_dec_pow10(int exp) {
-    __int128 p = 1;
+static pv_dec_i128_t pv_dec_pow10(int exp) {
+    pv_dec_i128_t p = 1;
     for (int i = 0; i < exp; i++)
         p *= 10;
     return p;
@@ -14,8 +22,8 @@ static __int128 pv_dec_pow10(int exp) {
 
 static int pv_dec_is_space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
 
-static int pv_dec_parse_body(const char *raw, size_t len, __int128 *out_acc, int *out_scale) {
-    __int128 acc = 0;
+static int pv_dec_parse_body(const char *raw, size_t len, pv_dec_i128_t *out_acc, int *out_scale) {
+    pv_dec_i128_t acc = 0;
     int scale = 0, seen_dot = 0, seen_digit = 0;
     for (size_t i = 0; i < len; i++) {
         char c = raw[i];
@@ -51,7 +59,7 @@ static int pv_dec_parse_str(const char *raw, pv_dec_t *out) {
         raw++;
         len--;
     }
-    __int128 acc = 0;
+    pv_dec_i128_t acc = 0;
     int scale = 0;
     if (!pv_dec_parse_body(raw, len, &acc, &scale))
         return 0;
@@ -63,7 +71,7 @@ static int pv_dec_parse_str(const char *raw, pv_dec_t *out) {
 static prpl_val_t pv_dec_format(pv_dec_t d) {
     char buf[96];
     int neg = d.mantissa < 0;
-    unsigned __int128 abs = neg ? (unsigned __int128)(-d.mantissa) : (unsigned __int128)d.mantissa;
+    pv_dec_u128_t abs = neg ? (pv_dec_u128_t)(-d.mantissa) : (pv_dec_u128_t)d.mantissa;
     char digits[64];
     int n = 0;
     if (abs == 0) {
@@ -104,13 +112,13 @@ static prpl_val_t pv_dec_div_op(pv_dec_t a, pv_dec_t b, int scale) {
     if (b.mantissa == 0)
         return pv_err("ValidationError", PRPL_MSG_DECIMAL_DIV_ZERO);
     int shift = scale + b.scale - a.scale;
-    __int128 num = (shift >= 0) ? a.mantissa * pv_dec_pow10(shift) : a.mantissa;
-    __int128 den = (shift < 0) ? b.mantissa * pv_dec_pow10(-shift) : b.mantissa;
-    __int128 q = num / den;
-    __int128 r = num % den;
+    pv_dec_i128_t num = (shift >= 0) ? a.mantissa * pv_dec_pow10(shift) : a.mantissa;
+    pv_dec_i128_t den = (shift < 0) ? b.mantissa * pv_dec_pow10(-shift) : b.mantissa;
+    pv_dec_i128_t q = num / den;
+    pv_dec_i128_t r = num % den;
     if (r < 0)
         r = -r;
-    __int128 aden = den < 0 ? -den : den;
+    pv_dec_i128_t aden = den < 0 ? -den : den;
     if (r * 2 >= aden)
         q += ((num < 0) ^ (den < 0)) ? -1 : 1;
     pv_dec_t out = {q, scale};
@@ -124,9 +132,9 @@ static prpl_val_t pv_dec_round_op(pv_dec_t d, int scale) {
         pv_dec_t out = {d.mantissa * pv_dec_pow10(scale - d.scale), scale};
         return pv_dec_format(out);
     }
-    __int128 f = pv_dec_pow10(d.scale - scale);
-    __int128 q = d.mantissa / f;
-    __int128 r = d.mantissa % f;
+    pv_dec_i128_t f = pv_dec_pow10(d.scale - scale);
+    pv_dec_i128_t q = d.mantissa / f;
+    pv_dec_i128_t r = d.mantissa % f;
     if (r < 0)
         r = -r;
     if (r * 2 >= f)
@@ -145,8 +153,8 @@ static prpl_val_t pv_dec_binary(const char *method, pv_dec_t da, pv_dec_t db, in
         return pv_dec_format(out);
     }
     int s = da.scale > db.scale ? da.scale : db.scale;
-    __int128 ma = da.mantissa * pv_dec_pow10(s - da.scale);
-    __int128 mb = db.mantissa * pv_dec_pow10(s - db.scale);
+    pv_dec_i128_t ma = da.mantissa * pv_dec_pow10(s - da.scale);
+    pv_dec_i128_t mb = db.mantissa * pv_dec_pow10(s - db.scale);
     if (strcmp(method, "add") == 0) {
         pv_dec_t out = {ma + mb, s};
         return pv_dec_format(out);
@@ -162,7 +170,7 @@ static prpl_val_t pv_dec_binary(const char *method, pv_dec_t da, pv_dec_t db, in
 
 static prpl_val_t pv_std_decimal(const char *method, int argc, const prpl_val_t *argv) {
     if (strcmp(method, "from_int") == 0) {
-        pv_dec_t d = {argc > 0 ? (__int128)argv[0].as.i : 0, 0};
+        pv_dec_t d = {argc > 0 ? (pv_dec_i128_t)argv[0].as.i : 0, 0};
         return pv_dec_format(d);
     }
     const char *sa = argc > 0 ? pv_to_str(argv[0]) : "";

@@ -1094,7 +1094,8 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/iso` | None | `email`, `e164`, `country_code`, `currency`, `iban`, `uuid`, `url`, `ip_addr`, `semver` |
 | `std/map` | None | `new`, `set`, `get`, `has`, `remove`, `keys`, `values`, `len`, `merge` |
 | `std/set` | None | `new`, `from_list`, `add`, `remove`, `has`, `len`, `union`, `intersection`, `difference` |
-| `std/buf` | None |  |
+| `std/buf` | None | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
+| `std/bytes` | None | `from_text`, `to_text`, `to_hex`, `from_hex`, `len`, `slice`, `concat`, `eq`, `crc32`, `char_code`, `from_char_code` |
 | `std/csv` | None | `parse`, `write` |
 | `std/data` | None | `parse`, `format` |
 | `std/json` | None | `parse`, `decode`, `format` |
@@ -1102,7 +1103,7 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/html` | None | `escape` |
 | `std/queue` | None | `ring`, `push`, `pop`, `items`, `len`, `Ring` |
 | `std/meta` | None | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
-| `std/once` | None |  |
+| `std/once` | None | `new`, `is_set`, `set`, `get`, `get_or` |
 | `std/regex` | fs:read | `is_match`, `is_match_i`, `find_all`, `search_file`, `search_files` |
 | `std/http` | net | `Router`, `route`, `app`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post`, `put`, `delete`, `request`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
 | `std/db` | fs:write | `query`, `query_with`, `exec`, `DbError` |
@@ -1110,7 +1111,7 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/os` | exec | `env`, `args` |
 | `std/board` | None | `open`, `get`, `put`, `get_or_make`, `delete`, `keys`, `len`, `Board` |
 | `std/mem` | None | `limit`, `used`, `peak`, `rss_bytes`, `MemoryError` |
-| `std/pool` | None |  |
+| `std/pool` | None | `new`, `release`, `acquire`, `len`, `capacity` |
 | `std/gpu` | gpu | `run` |
 | `std/testing` | None | `snapshot`, `tempdir`, `run`, `mock`, `mock_down` |
 | `std/probe` | None | `steps`, `bytes` |

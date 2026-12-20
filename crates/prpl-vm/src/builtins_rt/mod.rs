@@ -1,6 +1,7 @@
 //! Runtime built-in and `std/*` execution helpers for `prpl-vm`.
 
 mod collections;
+mod collections_calls;
 mod durable;
 mod fs_regex;
 #[cfg(not(target_arch = "wasm32"))]

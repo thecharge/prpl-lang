@@ -693,6 +693,8 @@ const LOG_MEMBERS: &[StdMemberSpec] = &[
 const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("bits", BITS_MEMBERS),
     ("board", BOARD_MEMBERS),
+    ("buf", crate::catalog_types::BUF_MEMBERS),
+    ("bytes", crate::catalog_types::BYTES_MEMBERS),
     ("csv", CSV_MEMBERS),
     ("data", DATA_MEMBERS),
     ("db", DB_MEMBERS),
@@ -707,7 +709,9 @@ const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("map", crate::catalog_types::MAP_MEMBERS),
     ("mem", MEM_MEMBERS),
     ("meta", META_MEMBERS),
+    ("once", crate::catalog_types::ONCE_MEMBERS),
     ("os", OS_MEMBERS),
+    ("pool", crate::catalog_types::POOL_MEMBERS),
     ("probe", PROBE_MEMBERS),
     ("queue", QUEUE_MEMBERS),
     ("regex", REGEX_MEMBERS),

@@ -469,6 +469,38 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "buf",
+        &[
+            "new",
+            "push",
+            "extend",
+            "len",
+            "is_empty",
+            "freeze",
+            "text_new",
+            "text_push",
+            "text_finish",
+        ],
+    ),
+    ("once", &["new", "is_set", "set", "get", "get_or"]),
+    ("pool", &["new", "release", "acquire", "len", "capacity"]),
+    (
+        "bytes",
+        &[
+            "from_text",
+            "to_text",
+            "to_hex",
+            "from_hex",
+            "len",
+            "slice",
+            "concat",
+            "eq",
+            "crc32",
+            "char_code",
+            "from_char_code",
+        ],
+    ),
+    (
         "time",
         &[
             "parse_rfc3339",
