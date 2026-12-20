@@ -148,10 +148,7 @@ fn validate_b64_len(raw: &[u8], require_pad: bool) -> Result<usize, EncodingErro
     if raw.is_empty() {
         return Ok(0);
     }
-    let mut pad_count = 0usize;
-    while pad_count < raw.len() && raw[raw.len() - 1 - pad_count] == b'=' {
-        pad_count += 1;
-    }
+    let pad_count = raw.iter().rev().take_while(|&&b| b == b'=').count();
     if pad_count > 2 {
         return Err(EncodingError::InvalidLength);
     }
@@ -159,10 +156,7 @@ fn validate_b64_len(raw: &[u8], require_pad: bool) -> Result<usize, EncodingErro
     if data_len == 0 || data_len % 4 == 1 {
         return Err(EncodingError::InvalidLength);
     }
-    if pad_count > 0 && !raw.len().is_multiple_of(4) {
-        return Err(EncodingError::InvalidLength);
-    }
-    if require_pad && !raw.len().is_multiple_of(4) {
+    if (pad_count > 0 || require_pad) && !raw.len().is_multiple_of(4) {
         return Err(EncodingError::InvalidLength);
     }
     Ok(data_len)
@@ -178,22 +172,20 @@ fn b64_decode_bytes_impl(
     let lut = if url_safe { &B64_URL_LUT } else { &B64_STD_LUT };
     let bytes = &raw[..data_len];
     let mut out = Vec::with_capacity(data_len * 3 / 4);
-    let full = (data_len / 4) * 4;
-    let mut i = 0usize;
-    while i < full {
-        let v0 = lut[bytes[i] as usize];
-        let v1 = lut[bytes[i + 1] as usize];
-        let v2 = lut[bytes[i + 2] as usize];
-        let v3 = lut[bytes[i + 3] as usize];
+    let mut chunks = bytes.chunks_exact(4);
+    for c in &mut chunks {
+        let v0 = lut[c[0] as usize];
+        let v1 = lut[c[1] as usize];
+        let v2 = lut[c[2] as usize];
+        let v3 = lut[c[3] as usize];
         if ((v0 | v1 | v2 | v3) & 0x80) != 0 {
             return Err(EncodingError::InvalidChar);
         }
         out.push((v0 << 2) + (v1 >> 4));
         out.push((v1 << 4) + (v2 >> 2));
         out.push((v2 << 6) + v3);
-        i += 4;
     }
-    let rem = &bytes[full..];
+    let rem = chunks.remainder();
     if rem.len() == 2 {
         let v0 = lut[rem[0] as usize];
         let v1 = lut[rem[1] as usize];
@@ -281,10 +273,7 @@ pub fn base32_decode(input: &str) -> Result<String, EncodingError> {
     if raw.is_empty() {
         return Ok(String::new());
     }
-    let mut pad = 0usize;
-    while pad < raw.len() && raw[raw.len() - 1 - pad] == b'=' {
-        pad += 1;
-    }
+    let pad = raw.iter().rev().take_while(|&&b| b == b'=').count();
     let data_len = raw.len() - pad;
     let rem = data_len % 8;
     if data_len == 0 || matches!(rem, 1 | 3 | 6) || (pad > 0 && !raw.len().is_multiple_of(8)) {
@@ -457,5 +446,49 @@ mod tests {
             EncodingError::InvalidUtf8.message(),
             "decoded bytes are not valid UTF-8"
         );
+    }
+
+    #[test]
+    fn lut_boundaries_and_bitmask_invalid_positions() {
+        for bad in [
+            "[AAA", "{AAA", "!AAA", "A!AA", "AA!A", "AAA!", "!!AA", "AA!!", "!A!A", "!!!!", "!A==",
+            "A!==", "!!==", "!AA=", "A!A=", "AA!=", "!!A=", "A!!=",
+        ] {
+            assert_eq!(base64_decode(bad).unwrap_err(), EncodingError::InvalidChar);
+        }
+        for bad_len in ["=", "==", "A", "AB=", "AB===", "ABC=="] {
+            assert_eq!(
+                base64_decode(bad_len).unwrap_err(),
+                EncodingError::InvalidLength
+            );
+        }
+        assert_eq!(
+            base64url_decode("A").unwrap_err(),
+            EncodingError::InvalidLength
+        );
+        assert_eq!(base64_encode_bytes(b"\xff\x00\xab"), "/wCr");
+        assert_eq!(
+            base64_decode_bytes("/wCr").expect("raw b64"),
+            vec![0xff, 0x00, 0xab]
+        );
+    }
+
+    #[test]
+    fn base32_and_hex_boundary_mutants() {
+        for bad in ["[A======", "{A======", "8A======", "M=YY===="] {
+            assert_eq!(base32_decode(bad).unwrap_err(), EncodingError::InvalidChar);
+        }
+        for bad_len in ["========", "MY=====", "MZX====="] {
+            assert_eq!(
+                base32_decode(bad_len).unwrap_err(),
+                EncodingError::InvalidLength
+            );
+        }
+        assert_eq!(base32_decode("MZXW6===").expect("3b"), "foo");
+        assert_eq!(base32_decode("MY======").expect("1b"), "f");
+        assert_eq!(hex_decode("616263646566").expect("lower hex"), "abcdef");
+        for bad_hex in [":0", "0:", "g0", "0g", "G0", "0G", "z0", "0z"] {
+            assert_eq!(hex_decode(bad_hex).unwrap_err(), EncodingError::InvalidChar);
+        }
     }
 }
