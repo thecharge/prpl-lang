@@ -91,18 +91,9 @@ impl EncodingError {
 
 fn b64_encode_impl(bytes: &[u8], alpha: &[u8; 64], pad: bool) -> String {
     let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
-    let mut i = 0usize;
-    while i + 6 <= bytes.len() {
-        let w = u64::from_be_bytes([
-            bytes[i],
-            bytes[i + 1],
-            bytes[i + 2],
-            bytes[i + 3],
-            bytes[i + 4],
-            bytes[i + 5],
-            0,
-            0,
-        ]);
+    let mut chunks = bytes.chunks_exact(6);
+    for c in &mut chunks {
+        let w = u64::from_be_bytes([c[0], c[1], c[2], c[3], c[4], c[5], 0, 0]);
         out.extend_from_slice(&[
             alpha[((w >> 58) & 0x3f) as usize],
             alpha[((w >> 52) & 0x3f) as usize],
@@ -113,9 +104,8 @@ fn b64_encode_impl(bytes: &[u8], alpha: &[u8; 64], pad: bool) -> String {
             alpha[((w >> 22) & 0x3f) as usize],
             alpha[((w >> 16) & 0x3f) as usize],
         ]);
-        i += 6;
     }
-    for chunk in bytes[i..].chunks(3) {
+    for chunk in chunks.remainder().chunks(3) {
         let b0 = u32::from(chunk[0]);
         let b1 = if chunk.len() > 1 {
             u32::from(chunk[1])
