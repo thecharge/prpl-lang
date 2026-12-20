@@ -100,84 +100,59 @@
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <strong>Home</strong></div>
     <section class="home-intro home-intro-code">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v1.0.0-alpha.5 · MIT License · Named after purple</span>
-        <h1>Predictable speed. Zero garbage collector.</h1>
-        <p>PRPL compiles clean, typed code into fast native binaries with bounded memory.</p>
-        <p>Write APIs, streams, and proofs in one language—with built-in tests and OpenTelemetry.</p>
+        <span class="eyebrow">PRPL v1.0.0-alpha.5 · MIT License</span>
+        <h1>Fast, safe software without a garbage collector.</h1>
+        <p>PRPL reads like a modern scripting language and compiles to a single native binary—with predictable memory, built-in tests, and zero GC pauses.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
           <a class="btn-secondary" href="README.html#install-and-hello-world">Run your first local project</a>
           <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
         </div>
+        <div class="hero-install" aria-label="Quick Linux install command">
+          <span class="install-label">Install prebuilt Linux x86_64 binary (5 seconds):</span>
+          <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh</code></pre>
+        </div>
       </div>
-      <div class="code-poster" aria-label="Interactive PRPL syntax showcase">
-        <input class="poster-radio" type="radio" name="hero-tab" id="tab-http" checked>
-        <input class="poster-radio" type="radio" name="hero-tab" id="tab-types">
-        <input class="poster-radio" type="radio" name="hero-tab" id="tab-stream">
+      <div class="code-poster" aria-label="PRPL code examples">
+        <input class="poster-radio" type="radio" name="hero-tab" id="tab-api" checked>
+        <input class="poster-radio" type="radio" name="hero-tab" id="tab-data">
+        <input class="poster-radio" type="radio" name="hero-tab" id="tab-safe">
         <div class="poster-bar">
           <span class="poster-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <div class="poster-tabs" role="tablist">
-            <label class="poster-tab" for="tab-http">HTTP + OTel + Spread</label>
-            <label class="poster-tab" for="tab-types">Types + Units + Proofs</label>
-            <label class="poster-tab" for="tab-stream">Streams + Parallel + Tests</label>
+            <label class="poster-tab" for="tab-api">Web API</label>
+            <label class="poster-tab" for="tab-data">Fast Data</label>
+            <label class="poster-tab" for="tab-safe">Safe Math & Tests</label>
           </div>
         </div>
         <div class="poster-pane pane-0">
+          <div class="poster-caption">Validate input, add money safely, and auto-trace every request.</div>
           <div class="poster-code-wrap">
             <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/http&quot;</span>
 <span class="tok-kw">use</span> <span class="tok-str">&quot;std/iso&quot;</span>
 <span class="tok-kw">use</span> <span class="tok-str">&quot;std/decimal&quot;</span>
 
-<span class="tok-kw">type</span> <span class="tok-ty">Order</span>   = { email: <span class="tok-ty">text</span>(<span class="tok-num">3</span>, <span class="tok-num">254</span>), total: <span class="tok-ty">text</span> }
-<span class="tok-kw">type</span> <span class="tok-ty">Receipt</span> = <span class="tok-ty">Order</span> | { error: <span class="tok-ty">text</span> }
+<span class="tok-kw">type</span> <span class="tok-ty">Order</span> = { email: <span class="tok-ty">text</span>, total: <span class="tok-ty">text</span> }
 
 <span class="tok-dec">@post</span>(<span class="tok-str">&quot;/orders&quot;</span>)
 <span class="tok-dec">@span</span>(<span class="tok-str">&quot;orders.create&quot;</span>)
 <span class="tok-kw">fn</span> create(req: <span class="tok-ty">Request</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Response</span> {
-    <span class="tok-kw">let</span> body  = req.json() <span class="tok-kw">as</span> <span class="tok-ty">Order</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> http.json(<span class="tok-num">400</span>, { error: <span class="tok-str">&quot;bad body&quot;</span> })
-    <span class="tok-kw">let</span> email = iso.email(body.email) <span class="tok-kw">or</span> <span class="tok-kw">return</span> http.json(<span class="tok-num">400</span>, { error: <span class="tok-str">&quot;bad email&quot;</span> })
-    <span class="tok-kw">let</span> total = decimal.add(body.total, <span class="tok-str">&quot;0.50&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
-    <span class="tok-com">// Record spread builds a new arena value with O(1) reset on return</span>
-    <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, { <span class="tok-op">...</span>body, email: email, total: total })
+    <span class="tok-kw">let</span> body  = req.json() <span class="tok-kw">as</span> <span class="tok-ty">Order</span> <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+    <span class="tok-kw">let</span> email = iso.email(body.email) <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
+    <span class="tok-kw">let</span> total = decimal.add(body.total, <span class="tok-str">&quot;0.50&quot;</span>)
+    <span class="tok-kw">let</span> out   = { <span class="tok-op">...</span>body, email: email, total: total }
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, out)
 }</code></pre>
           </div>
           <div class="poster-foot">
-            <span class="poster-status">Static radix router · O(1) arena reset · Auto OTel span · Zero GC</span>
-            <a class="poster-link" href="guides/http-services.html">HTTP Guide →</a>
+            <a class="poster-link" href="ide/index.html">Open in Browser IDE →</a>
+            <a class="poster-doc" href="guides/http-services.html">Web API Guide</a>
           </div>
         </div>
         <div class="poster-pane pane-1">
+          <div class="poster-caption">Stream large files in 14 MB of RAM and run across all CPU cores.</div>
           <div class="poster-code-wrap">
-            <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/time&quot;</span>
-
-<span class="tok-kw">type</span> <span class="tok-ty">Port</span> = <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>)
-
-<span class="tok-kw">fn</span> speed(dist: <span class="tok-ty">float</span><span class="tok-unit">&lt;m&gt;</span>, dt: <span class="tok-ty">float</span><span class="tok-unit">&lt;s&gt;</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">float</span><span class="tok-unit">&lt;m/s&gt;</span> {
-    <span class="tok-kw">return</span> dist / dt
-}
-
-<span class="tok-kw">fn</span> clamp_port(p: <span class="tok-ty">int</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Port</span> {
-    <span class="tok-kw">if</span> p &lt; <span class="tok-num">1</span> { <span class="tok-kw">return</span> <span class="tok-num">1</span> }
-    <span class="tok-kw">if</span> p &gt; <span class="tok-num">65535</span> { <span class="tok-kw">return</span> <span class="tok-num">65535</span> }
-    <span class="tok-kw">return</span> p
-}
-
-<span class="tok-com">// Vendored Z3 verifies this property at compile time</span>
-<span class="tok-kw">prove</span> <span class="tok-str">&quot;clamp_port always returns a valid Port&quot;</span> {
-    <span class="tok-kw">requires</span> p <span class="tok-op">&gt;=</span> -<span class="tok-num">1000</span> <span class="tok-kw">and</span> p <span class="tok-op">&lt;=</span> <span class="tok-num">100000</span>
-    <span class="tok-kw">let</span> out = clamp_port(p)
-    <span class="tok-kw">ensures</span> out <span class="tok-op">&gt;=</span> <span class="tok-num">1</span> <span class="tok-kw">and</span> out <span class="tok-op">&lt;=</span> <span class="tok-num">65535</span>
-}</code></pre>
-          </div>
-          <div class="poster-foot">
-            <span class="poster-status">Refined bounds · Zero-cost <m/s> units · Vendored Z3 SMT proofs</span>
-            <a class="poster-link" href="PRPL-Syntax.html">Syntax & Types →</a>
-          </div>
-        </div>
-        <div class="poster-pane pane-2">
-          <div class="poster-code-wrap">
-            <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/time&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/iso&quot;</span>
+            <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/iso&quot;</span>
 
 <span class="tok-kw">fn</span> valid_ibans(lines: <span class="tok-ty">stream</span><span class="tok-unit">&lt;text&gt;</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">stream</span><span class="tok-unit">&lt;text&gt;</span> {
     <span class="tok-kw">for</span> line <span class="tok-kw">in</span> lines {
@@ -186,21 +161,45 @@
     }
 }
 
-<span class="tok-kw">fn</span> score_all(xs: <span class="tok-ty">int</span>[]) <span class="tok-op">-&gt;</span> <span class="tok-ty">int</span>[] {
+<span class="tok-kw">fn</span> squares(xs: <span class="tok-ty">int</span>[]) <span class="tok-op">-&gt;</span> <span class="tok-ty">int</span>[] {
     <span class="tok-kw">return</span> [<span class="tok-kw">for</span> x <span class="tok-kw">in</span> xs <span class="tok-kw">cap</span> <span class="tok-num">0</span> { x * x }]
 }
 
-<span class="tok-dec">@unit</span>
-<span class="tok-kw">test</span> <span class="tok-str">&quot;bounded stream and parallel cap&quot;</span> {
+<span class="tok-kw">fn</span> main() {
     <span class="tok-kw">mem</span>.limit(<span class="tok-num">14</span><span class="tok-unit">&lt;MB&gt;</span>) {
-        <span class="tok-kw">let</span> out = score_all([<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>])
-        <span class="tok-kw">assert</span>(out <span class="tok-op">==</span> [<span class="tok-num">4</span>, <span class="tok-num">9</span>, <span class="tok-num">16</span>])
+        print(squares([<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>]))
     } <span class="tok-kw">or</span> <span class="tok-kw">exit</span>
 }</code></pre>
           </div>
           <div class="poster-foot">
-            <span class="poster-status">Hard 14 MB cap · Lazy yield |> · cgroup-aware cap 0 · Built-in @unit tests</span>
-            <a class="poster-link" href="benchmarks.html">Performance Lab →</a>
+            <a class="poster-link" href="ide/index.html">Open in Browser IDE →</a>
+            <a class="poster-doc" href="benchmarks.html">See Benchmarks</a>
+          </div>
+        </div>
+        <div class="poster-pane pane-2">
+          <div class="poster-caption">Catch unit mismatches and range bugs before your code runs.</div>
+          <div class="poster-code-wrap">
+            <pre><code class="language-prpl"><span class="tok-kw">type</span> <span class="tok-ty">Port</span> = <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>)
+
+<span class="tok-kw">fn</span> speed(d: <span class="tok-ty">float</span><span class="tok-unit">&lt;m&gt;</span>, t: <span class="tok-ty">float</span><span class="tok-unit">&lt;s&gt;</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">float</span><span class="tok-unit">&lt;m/s&gt;</span> {
+    <span class="tok-kw">return</span> d / t
+}
+
+<span class="tok-kw">fn</span> clamp_port(p: <span class="tok-ty">int</span>) <span class="tok-op">-&gt;</span> <span class="tok-ty">Port</span> {
+    <span class="tok-kw">if</span> p &lt; <span class="tok-num">1</span> { <span class="tok-kw">return</span> <span class="tok-num">1</span> }
+    <span class="tok-kw">if</span> p &gt; <span class="tok-num">65535</span> { <span class="tok-kw">return</span> <span class="tok-num">65535</span> }
+    <span class="tok-kw">return</span> p
+}
+
+<span class="tok-dec">@unit</span>
+<span class="tok-kw">test</span> <span class="tok-str">&quot;speed and port stay valid&quot;</span> {
+    <span class="tok-kw">assert</span>(clamp_port(<span class="tok-num">0</span>) <span class="tok-op">==</span> <span class="tok-num">1</span>)
+    <span class="tok-kw">assert</span>(speed(<span class="tok-num">10.0</span><span class="tok-unit">&lt;m&gt;</span>, <span class="tok-num">2.0</span><span class="tok-unit">&lt;s&gt;</span>) <span class="tok-op">==</span> <span class="tok-num">5.0</span><span class="tok-unit">&lt;m/s&gt;</span>)
+}</code></pre>
+          </div>
+          <div class="poster-foot">
+            <a class="poster-link" href="ide/index.html">Open in Browser IDE →</a>
+            <a class="poster-doc" href="PRPL-Syntax.html">Syntax Guide</a>
           </div>
         </div>
       </div>

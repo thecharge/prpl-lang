@@ -990,7 +990,13 @@ main img, main canvas, main svg { max-width: 100%; }
 }
 
 /* Hero 3-Tab Syntax-Highlighted PRPL Code Poster (Zero-JS, Strict-CSP) */
-.home-intro-code { align-items: stretch; }
+.home-intro-code {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+}
+@media (max-width: 960px) {
+  .home-intro-code { grid-template-columns: minmax(0, 1fr); }
+}
 .code-poster {
   position: relative;
   display: flex;
@@ -1041,26 +1047,33 @@ main img, main canvas, main svg { max-width: 100%; }
   transition: background var(--duration-fast), color var(--duration-fast), border-color var(--duration-fast);
 }
 .poster-tab:hover { color: var(--c-ink); background: var(--c-raised); }
-#tab-http:checked ~ .poster-bar label[for="tab-http"],
-#tab-types:checked ~ .poster-bar label[for="tab-types"],
-#tab-stream:checked ~ .poster-bar label[for="tab-stream"] {
+#tab-api:checked ~ .poster-bar label[for="tab-api"],
+#tab-data:checked ~ .poster-bar label[for="tab-data"],
+#tab-safe:checked ~ .poster-bar label[for="tab-safe"] {
   background: var(--c-accent-tint);
   color: var(--c-accent);
   border-color: var(--c-accent);
 }
 .poster-pane { display: none; flex-direction: column; flex: 1; min-width: 0; }
-#tab-http:checked ~ .pane-0,
-#tab-types:checked ~ .pane-1,
-#tab-stream:checked ~ .pane-2 { display: flex; }
-.poster-code-wrap { flex: 1; padding: 0.9rem 1rem; overflow-x: auto; background: var(--c-paper); }
+#tab-api:checked ~ .pane-0,
+#tab-data:checked ~ .pane-1,
+#tab-safe:checked ~ .pane-2 { display: flex; }
+.poster-caption {
+  padding: 0.55rem 0.95rem;
+  font-size: 0.82rem;
+  color: var(--c-muted);
+  background: var(--c-surface);
+  border-bottom: 1px solid var(--c-line);
+}
+.poster-code-wrap { flex: 1; padding: 0.85rem 0.95rem; overflow-x: auto; background: var(--c-paper); }
 .poster-code-wrap pre {
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
   font-family: var(--font-mono);
-  font-size: 0.8rem;
-  line-height: 1.55;
+  font-size: 0.78rem;
+  line-height: 1.5;
   color: var(--c-ink);
 }
 .poster-foot {
@@ -1072,11 +1085,36 @@ main img, main canvas, main svg { max-width: 100%; }
   padding: 0.55rem 0.95rem;
   background: var(--c-panel);
   border-top: 1px solid var(--c-line);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--c-muted);
 }
 .poster-link { color: var(--c-accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .poster-link:hover { text-decoration: underline; }
+.poster-doc { color: var(--c-blue); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.poster-doc:hover { text-decoration: underline; }
+
+.hero-install {
+  margin-top: 1.15rem;
+  max-width: 100%;
+}
+.install-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--c-accent-fg);
+  opacity: 0.85;
+  margin-bottom: 0.35rem;
+}
+.hero-install pre {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.76rem;
+  background: var(--c-paper);
+  border: 1px solid var(--c-line);
+  border-radius: 6px;
+  overflow-x: auto;
+  color: var(--c-sage);
+}
 
 /* Static PRPL Syntax Highlighting Tokens (sndv.xyz dark palette) */
 .tok-kw { color: var(--c-violet); font-weight: 600; }

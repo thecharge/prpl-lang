@@ -1,68 +1,38 @@
-"""Sleek 3-tab syntax-highlighted PRPL code poster for the hero right column."""
+"""Clean, newcomer-friendly 3-tab syntax-highlighted PRPL code poster (zero overflow)."""
 
 from prpl_highlight import highlight_prpl
 
 EXAMPLES = (
     (
-        "tab-http",
-        "HTTP + OTel + Spread",
-        "api.prpl",
+        "tab-api",
+        "Web API",
+        "Validate input, add money safely, and auto-trace every request.",
         """\
 use "std/http"
 use "std/iso"
 use "std/decimal"
 
-type Order   = { email: text(3, 254), total: text }
-type Receipt = Order | { error: text }
+type Order = { email: text, total: text }
 
 @post("/orders")
 @span("orders.create")
 fn create(req: Request) -> Response {
-    let body  = req.json() as Order or return http.json(400, { error: "bad body" })
-    let email = iso.email(body.email) or return http.json(400, { error: "bad email" })
-    let total = decimal.add(body.total, "0.50") or exit
-    // Record spread builds a new arena value with O(1) reset on return
-    return http.json(201, { ...body, email: email, total: total })
+    let body  = req.json() as Order or exit
+    let email = iso.email(body.email) or exit
+    let total = decimal.add(body.total, "0.50")
+    let out   = { ...body, email: email, total: total }
+    return http.json(201, out)
 }""",
-        "Static radix router · O(1) arena reset · Auto OTel span · Zero GC",
+        "ide/index.html",
+        "Open in Browser IDE →",
         "guides/http-services.html",
-        "HTTP Guide →",
+        "Web API Guide",
     ),
     (
-        "tab-types",
-        "Types + Units + Proofs",
-        "verify.prpl",
+        "tab-data",
+        "Fast Data",
+        "Stream large files in 14 MB of RAM and run across all CPU cores.",
         """\
-use "std/time"
-
-type Port = int(1, 65535)
-
-fn speed(dist: float<m>, dt: float<s>) -> float<m/s> {
-    return dist / dt
-}
-
-fn clamp_port(p: int) -> Port {
-    if p < 1 { return 1 }
-    if p > 65535 { return 65535 }
-    return p
-}
-
-// Vendored Z3 verifies this property at compile time
-prove "clamp_port always returns a valid Port" {
-    requires p >= -1000 and p <= 100000
-    let out = clamp_port(p)
-    ensures out >= 1 and out <= 65535
-}""",
-        "Refined bounds · Zero-cost <m/s> units · Vendored Z3 SMT proofs",
-        "PRPL-Syntax.html",
-        "Syntax & Types →",
-    ),
-    (
-        "tab-stream",
-        "Streams + Parallel + Tests",
-        "pipeline.prpl",
-        """\
-use "std/time"
 use "std/iso"
 
 fn valid_ibans(lines: stream<text>) -> stream<text> {
@@ -72,20 +42,46 @@ fn valid_ibans(lines: stream<text>) -> stream<text> {
     }
 }
 
-fn score_all(xs: int[]) -> int[] {
+fn squares(xs: int[]) -> int[] {
     return [for x in xs cap 0 { x * x }]
 }
 
-@unit
-test "bounded stream and parallel cap" {
+fn main() {
     mem.limit(14<MB>) {
-        let out = score_all([2, 3, 4])
-        assert(out == [4, 9, 16])
+        print(squares([2, 3, 4]))
     } or exit
 }""",
-        "Hard 14 MB cap · Lazy yield |> · cgroup-aware cap 0 · Built-in @unit tests",
+        "ide/index.html",
+        "Open in Browser IDE →",
         "benchmarks.html",
-        "Performance Lab →",
+        "See Benchmarks",
+    ),
+    (
+        "tab-safe",
+        "Safe Math & Tests",
+        "Catch unit mismatches and range bugs before your code runs.",
+        """\
+type Port = int(1, 65535)
+
+fn speed(d: float<m>, t: float<s>) -> float<m/s> {
+    return d / t
+}
+
+fn clamp_port(p: int) -> Port {
+    if p < 1 { return 1 }
+    if p > 65535 { return 65535 }
+    return p
+}
+
+@unit
+test "speed and port stay valid" {
+    assert(clamp_port(0) == 1)
+    assert(speed(10.0<m>, 2.0<s>) == 5.0<m/s>)
+}""",
+        "ide/index.html",
+        "Open in Browser IDE →",
+        "PRPL-Syntax.html",
+        "Syntax Guide",
     ),
 )
 
@@ -94,7 +90,9 @@ def render_hero_code_poster() -> str:
     radios = []
     labels = []
     panes = []
-    for idx, (tid, tab_label, filename, code, footer, href, link_text) in enumerate(EXAMPLES):
+    for idx, (tid, tab_label, caption, code, ide_href, ide_text, doc_href, doc_text) in enumerate(
+        EXAMPLES
+    ):
         checked = " checked" if idx == 0 else ""
         radios.append(
             f'<input class="poster-radio" type="radio" name="hero-tab" id="{tid}"{checked}>'
@@ -104,17 +102,18 @@ def render_hero_code_poster() -> str:
         panes.append(
             f"""\
         <div class="poster-pane pane-{idx}">
+          <div class="poster-caption">{caption}</div>
           <div class="poster-code-wrap">
             <pre><code class="language-prpl">{highlighted}</code></pre>
           </div>
           <div class="poster-foot">
-            <span class="poster-status">{footer}</span>
-            <a class="poster-link" href="{href}">{link_text}</a>
+            <a class="poster-link" href="{ide_href}">{ide_text}</a>
+            <a class="poster-doc" href="{doc_href}">{doc_text}</a>
           </div>
         </div>"""
         )
     return (
-        '      <div class="code-poster" aria-label="Interactive PRPL syntax showcase">\n'
+        '      <div class="code-poster" aria-label="PRPL code examples">\n'
         + "\n".join(f"        {r}" for r in radios)
         + '\n        <div class="poster-bar">\n'
         + '          <span class="poster-dots" aria-hidden="true"><i></i><i></i><i></i></span>\n'

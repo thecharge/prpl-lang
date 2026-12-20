@@ -336,14 +336,17 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
     home_body = f"""\
     <section class="home-intro home-intro-code">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v{html.escape(workspace_version())} · MIT License · Named after purple</span>
-        <h1>Predictable speed. Zero garbage collector.</h1>
-        <p>PRPL compiles clean, typed code into fast native binaries with bounded memory.</p>
-        <p>Write APIs, streams, and proofs in one language—with built-in tests and OpenTelemetry.</p>
+        <span class="eyebrow">PRPL v{html.escape(workspace_version())} · MIT License</span>
+        <h1>Fast, safe software without a garbage collector.</h1>
+        <p>PRPL reads like a modern scripting language and compiles to a single native binary—with predictable memory, built-in tests, and zero GC pauses.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
           <a class="btn-secondary" href="README.html#install-and-hello-world">Run your first local project</a>
           <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
+        </div>
+        <div class="hero-install" aria-label="Quick Linux install command">
+          <span class="install-label">Install prebuilt Linux x86_64 binary (5 seconds):</span>
+          <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh</code></pre>
         </div>
       </div>
 {render_hero_code_poster()}
