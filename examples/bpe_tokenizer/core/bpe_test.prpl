@@ -1,0 +1,12 @@
+test "BPE loads external vocab.json and round-trips text" {
+    let mut n = load_vocab_file("examples/bpe_tokenizer/vocab.json")
+    if n < 0 {
+        n = load_vocab_file("../vocab.json")
+    }
+    assert(n > 50, "vocab must load > 50 tokens")
+    let sample = "prpl compiles typed code into fast native binaries"
+    let ids = encode(sample)
+    assert(len(ids) > 0 && len(ids) < len(sample), "BPE must compress text into fewer tokens than bytes")
+    let back = decode(ids)
+    assert(back == sample, "decode(encode(s)) must equal original text")
+}
