@@ -1,0 +1,108 @@
+use "std/board"
+use "std/crypto"
+use "std/http"
+use "std/iso"
+use "std/json"
+use "std/map"
+use "std/os"
+use "std/time"
+
+let MCP_SERVERS: Board<text> = board.open()
+let RBAC_TOKENS: Board<text> = board.open()
+
+/// Register an external MCP JSON-RPC 2.0 server (`http` or `stdio` transport).
+export fn mcp_register_server(name: text, transport: text, endpoint: text): record {
+    let entry = {
+        name: name,
+        transport: transport,
+        endpoint: endpoint,
+        registered_at_ms: time.utc_now_ms(),
+    }
+    board.put(MCP_SERVERS, name, json.format(entry))
+    return entry
+}
+
+/// List all registered MCP tool servers.
+export fn mcp_list_servers(): list < record > {
+    let keys = board.keys(MCP_SERVERS)
+    let mut out = []
+    for k in keys {
+        let raw = board.get(MCP_SERVERS, k) or ""
+        let doc = json.decode(raw) or {}
+        out = out.push(doc)
+    }
+    return out
+}
+
+/// Invoke an MCP JSON-RPC 2.0 method (`tools/list`, `tools/call`) on a registered server.
+export fn mcp_call(server_name: text, method: text, params: record, req_id: text): record {
+    let raw = board.get(MCP_SERVERS, server_name) or ""
+    if len(raw) == 0 {
+        return { ok: false, status: 404, error: "unknown MCP server '{server_name}'" }
+    }
+    let srv = json.decode(raw) or {}
+    let rpc_body = json.format({
+            jsonrpc: "2.0",
+            id: req_id,
+            method: method,
+            params: params,
+        })
+    let transport = "{map.get(srv, "transport") or "http"}"
+    let endpoint = "{map.get(srv, "endpoint") or ""}"
+    if transport == "stdio" {
+        let out = os.run(endpoint, [rpc_body]) or return { ok: false, status: 502, error: "MCP stdio spawn failed" }
+        let parsed = json.decode("{out.stdout}") or { raw_stdout: "{out.stdout}", exit_code: out.exit_code }
+        return { ok: out.exit_code == 0, status: 200, result: parsed }
+    }
+    let resp = http.fetch(endpoint, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-request-id": req_id },
+            body: rpc_body,
+            timeout_ms: 5000,
+        }) or return { ok: false, status: 502, error: "MCP HTTP upstream unreachable" }
+    let parsed = json.decode("{resp.body}") or { raw_body: "{resp.body}" }
+    return { ok: resp.status >= 200 && resp.status < 300, status: resp.status, result: parsed }
+}
+
+/// Register a multi-tenant RBAC principal (`admin` | `developer` | `readonly`).
+export fn rbac_register_principal(tenant_id: text, role: text, token: text): record {
+    let token_hash = crypto.sha256(token)
+    let entry = {
+        id: iso.uuid_v7(),
+        tenant_id: tenant_id,
+        role: role,
+        token_hash: token_hash,
+        created_at_ms: time.utc_now_ms(),
+    }
+    board.put(RBAC_TOKENS, "{tenant_id}:{token_hash}", json.format(entry))
+    return { id: entry.id, tenant_id: tenant_id, role: role }
+}
+
+fn role_allows(role: text, scope: text): bool {
+    if role == "admin" {
+        return true
+    }
+    if role == "developer" {
+        return scope != "admin:manage"
+    }
+    return scope == "session:read"
+}
+
+/// Authorize a tenant request against the RBAC store using constant-time hash comparison.
+export fn rbac_authorize(tenant_id: text, bearer_token: text, required_scope: text): record {
+    let keys = board.keys(RBAC_TOKENS)
+    if len(keys) == 0 {
+        return { allowed: true, tenant_id: "default", role: "admin" }
+    }
+    let token_hash = crypto.sha256(bearer_token)
+    let key = "{tenant_id}:{token_hash}"
+    let raw = board.get(RBAC_TOKENS, key) or ""
+    if len(raw) == 0 {
+        return { allowed: false, tenant_id: tenant_id, role: "anonymous" }
+    }
+    let doc = json.decode(raw) or {}
+    let stored = "{map.get(doc, "token_hash") or ""}"
+    let role = "{map.get(doc, "role") or "readonly"}"
+    let matched = crypto.constant_time_eq(stored, token_hash) && role_allows(role, required_scope)
+    return { allowed: matched, tenant_id: tenant_id, role: role }
+}

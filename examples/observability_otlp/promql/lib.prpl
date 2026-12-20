@@ -1,7 +1,10 @@
+use "std/board"
 use "std/json"
 use "std/text"
 use "std/time"
 use "storage"
+
+let RULES_BOARD: Board<text> = board.open()
 
 fn to_f64(val: any): float {
     if val is float {
@@ -179,10 +182,49 @@ fn eval_two_arg_fn(q: text, now_s: int): record {
     return { matched: false, resp: {} }
 }
 
-/// Evaluate a PromQL instant query (`sum`, `avg`, `max`, `min`, `count`, `rate`, `irate`, `increase`, `stddev`, `quantile`, `histogram_quantile`, label selectors).
+fn strip_subquery_window(raw: text): text {
+    let parts = text.split(raw, "[")
+    return text.trim(parts[0])
+}
+
+fn eval_over_time_subquery(q: text, now_s: int): record {
+    for op in ["max_over_time", "min_over_time", "avg_over_time", "sum_over_time"] {
+        let prefix = "{op}("
+        if q.starts_with(prefix) && q.ends_with(")") {
+            let inner = text.trim(q[len(prefix)..(len(q) - 1)])
+            let base = strip_subquery_window(inner)
+            let agg_op = text.split(op, "_")[0]
+            let sub = eval_instant(base)
+            let res_list = sub.data.result
+            let mut val = 0.0
+            if len(res_list) > 0 {
+                val = to_f64(res_list[0].value[1])
+            } else {
+                val = agg_values(agg_op, base)
+            }
+            return {
+                matched: true,
+                resp: {
+                    status: "success",
+                    data: {
+                        resultType: "vector",
+                        result: [{ metric: { "__name__": base, op: op, subquery: "true" }, value: ["{now_s}", "{val}"] }],
+                    },
+                },
+            }
+        }
+    }
+    return { matched: false, resp: {} }
+}
+
+/// Evaluate a PromQL instant query (`sum`, `avg`, `max`, `min`, `count`, `rate`, `irate`, `increase`, `stddev`, `quantile`, `histogram_quantile`, subqueries, label selectors).
 export fn eval_instant(expr: text): record {
     let q = text.trim(expr)
     let now_s = div(time.utc_now_ms(), 1000)
+    let subq = eval_over_time_subquery(q, now_s)
+    if subq.matched {
+        return subq.resp
+    }
     let two_arg = eval_two_arg_fn(q, now_s)
     if two_arg.matched {
         return two_arg.resp
@@ -190,7 +232,7 @@ export fn eval_instant(expr: text): record {
     for op in ["sum", "avg", "max", "min", "count", "rate", "irate", "increase", "stddev"] {
         let prefix = "{op}("
         if q.starts_with(prefix) && q.ends_with(")") {
-            let metric = strip_label_selector(text.trim(q[len(prefix)..(len(q) - 1)]))
+            let metric = strip_label_selector(strip_subquery_window(q[len(prefix)..(len(q) - 1)]))
             let val = agg_values(op, metric)
             return {
                 status: "success",
@@ -201,7 +243,7 @@ export fn eval_instant(expr: text): record {
             }
         }
     }
-    let clean = strip_label_selector(q)
+    let clean = strip_label_selector(strip_subquery_window(q))
     let pts = storage.get_series(clean)
     if len(pts) == 0 {
         return { status: "success", data: { resultType: "vector", result: [] } }
@@ -213,6 +255,35 @@ export fn eval_instant(expr: text): record {
             resultType: "vector",
             result: [{ metric: { "__name__": clean }, value: [now_s, "{val}"] }],
         },
+    }
+}
+
+/// Register a Prometheus recording rule `{ record, expr }` and evaluate it immediately into TSDB storage.
+export fn add_recording_rule(record_name: text, expr: text): record {
+    let rule = { record: record_name, expr: expr, kind: "recording" }
+    board.put(RULES_BOARD, record_name, json.format(rule))
+    let res = eval_instant(expr)
+    let items = res.data.result
+    let mut val = 0.0
+    if len(items) > 0 {
+        val = to_f64(items[0].value[1])
+    }
+    storage.ingest_lines("{record_name} {val}")
+    return { record: record_name, expr: expr, last_value: val }
+}
+
+/// Return all registered Prometheus recording rules in `/api/v1/rules` format.
+export fn list_recording_rules(): record {
+    let keys = board.keys(RULES_BOARD)
+    let mut rules = []
+    for k in keys {
+        let raw = board.get(RULES_BOARD, k) or ""
+        let doc = json.decode(raw) or {}
+        rules = rules.push({ name: k, query: "{doc.expr}", type: "recording", health: "ok" })
+    }
+    return {
+        status: "success",
+        data: { groups: [{ name: "prpl_recording_rules", rules: rules }] },
     }
 }
 

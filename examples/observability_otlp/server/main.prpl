@@ -72,6 +72,44 @@ fn post_prom_otlp_metrics(req: record): record {
     return handle_otlp_metrics_body(req)
 }
 
+@span("otlp_grpc_metrics_export")
+@post("/opentelemetry.proto.collector.metrics.v1.MetricsService/Export")
+fn post_otlp_grpc_metrics(req: record): record {
+    // Strip 5-byte gRPC length-prefixed framing header [compressed:1][len:4] when present.
+    let mut payload = req.body
+    if len(payload) > 5 {
+        payload = payload[5..len(payload)]
+    }
+    let _ = storage.ingest_otlp_protobuf(payload)
+    return {
+        status: 200,
+        headers: {
+            "content-type": "application/grpc",
+            "grpc-status": "0",
+        },
+        body: "",
+    }
+}
+
+@span("prom_rules_list")
+@get("/api/v1/rules")
+fn get_prom_rules(req: record): record {
+    return ok_json(json.format(promql.list_recording_rules()))
+}
+
+@span("prom_rules_create")
+@post("/api/v1/rules")
+fn post_prom_rules(req: record): record {
+    let doc = json.decode(req.body) or return err_json(400, "bad_data", "invalid recording rule JSON")
+    let rec_name = "{doc.record}"
+    let expr = "{doc.expr}"
+    if len(rec_name) == 0 || len(expr) == 0 {
+        return err_json(400, "bad_data", "fields 'record' and 'expr' are required")
+    }
+    let evaluated = promql.add_recording_rule(rec_name, expr)
+    return ok_json(json.format({ status: "success", data: evaluated }))
+}
+
 @span("otlp_logs_ingest")
 @post("/v1/logs")
 fn post_otlp_logs(req: record): record {
