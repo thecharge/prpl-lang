@@ -36,7 +36,7 @@ guides/stdlib-reference.html,6f7207b950cac8b57f902eb613acaa05a9deb0f47db094e26ff
 guides/targets-and-os.html,3ab2f4dea02cbd741934861edf918062af8f3bfeee72784204904630966bce83,fixed,Distinguish target flags from host requirements.
 guides/typed-csv.html,cb5ee3e175035884b72b409b5577bb95d00f889d5e4392ef0ff74e8d8578c4b6,fixed,Change a count and verify field completion and binding spans after edits and undo.
 ide/index.html,80f5ad8ed309f37a0668d1863ada7e8426b0a4bc18669528123e707b7ada5ac3,fixed,Locate the example chooser and run control.
-index.html,e4e3c7d03f29f64f46310e5c5372a200cea5f9506c152a30d5d05ada3a2766cb,checked,Replace a universal speed claim and correct the compiler installation description.
+index.html,b562345e8ec700d586c24fb581aa9e0c13d0fbdb01eadc8750e3cd86a57401fd,checked,Replace a universal speed claim and correct the compiler installation description.
 internals/01-frontend-cst.html,53a41ae6416f5e1f2d3d436cabb8e333e70437c99ca0a7b903e6fb229ed7d304,fixed,Follow the source through parsing and checking.
 internals/02-typed-ssa-pir.html,776f29fb1f1ae36740238516ea933c2d2721efb2003a94563fc1842905674a32,fixed,Identify the intermediate form before optimization.
 internals/03-c11-runtime.html,78cb134ec09193dc2f2e8716cadc423e1a0769abb387914779f109e8adddcb0d,fixed,Compare page count and size in the lesson.

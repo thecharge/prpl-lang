@@ -989,17 +989,137 @@ main img, main canvas, main svg { max-width: 100%; }
   .topo-packet { display: none; }
 }
 
-/* 0-Click Front-Door 3-Script Visual Showcase */
-.showcase-section { margin: 2.2rem 0 2.6rem; max-width: 100%; }
-.showcase-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 1.2rem; margin-top: 1rem; }
-.showcase-card { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 1.15rem; gap: 0.75rem; }
-.showcase-card h3 { margin: 0.25rem 0 0.45rem; font-size: 1.08rem; overflow-wrap: anywhere; }
-.showcase-why { margin: 0; font-size: 0.88rem; color: var(--muted); line-height: 1.5; }
-.showcase-card pre { margin: 0; font-size: 0.78rem; line-height: 1.45; max-width: 100%; overflow-x: auto; border-radius: 8px; }
-.showcase-nits { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.nit-pill { font-size: 0.74rem; padding: 0.18rem 0.55rem; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-family: var(--mono); }
-.showcase-foot { display: flex; gap: 0.5rem; flex-wrap: wrap; padding-top: 0.25rem; }
-.ref-collapse { margin-top: 1.5rem; border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem 1.1rem; background: var(--surface); }
+/* Hero 3-Tab Syntax-Highlighted PRPL Code Poster (Zero-JS, Strict-CSP) */
+.home-intro-code { align-items: stretch; }
+.code-poster {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--c-paper);
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+}
+.poster-radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.poster-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.85rem;
+  background: var(--c-panel);
+  border-bottom: 1px solid var(--c-line);
+}
+.poster-dots { display: inline-flex; gap: 0.35rem; align-items: center; }
+.poster-dots i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--c-line);
+}
+.poster-dots i:nth-child(1) { background: var(--c-red); }
+.poster-dots i:nth-child(2) { background: var(--c-accent); }
+.poster-dots i:nth-child(3) { background: var(--c-sage); }
+.poster-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.poster-tab {
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.28rem 0.65rem;
+  border-radius: 6px;
+  color: var(--c-muted);
+  border: 1px solid transparent;
+  transition: background var(--duration-fast), color var(--duration-fast), border-color var(--duration-fast);
+}
+.poster-tab:hover { color: var(--c-ink); background: var(--c-raised); }
+#tab-http:checked ~ .poster-bar label[for="tab-http"],
+#tab-types:checked ~ .poster-bar label[for="tab-types"],
+#tab-stream:checked ~ .poster-bar label[for="tab-stream"] {
+  background: var(--c-accent-tint);
+  color: var(--c-accent);
+  border-color: var(--c-accent);
+}
+.poster-pane { display: none; flex-direction: column; flex: 1; min-width: 0; }
+#tab-http:checked ~ .pane-0,
+#tab-types:checked ~ .pane-1,
+#tab-stream:checked ~ .pane-2 { display: flex; }
+.poster-code-wrap { flex: 1; padding: 0.9rem 1rem; overflow-x: auto; background: var(--c-paper); }
+.poster-code-wrap pre {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--c-ink);
+}
+.poster-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.95rem;
+  background: var(--c-panel);
+  border-top: 1px solid var(--c-line);
+  font-size: 0.78rem;
+  color: var(--c-muted);
+}
+.poster-link { color: var(--c-accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.poster-link:hover { text-decoration: underline; }
+
+/* Static PRPL Syntax Highlighting Tokens (sndv.xyz dark palette) */
+.tok-kw { color: var(--c-violet); font-weight: 600; }
+.tok-dec { color: var(--c-accent); font-weight: 600; }
+.tok-ty { color: var(--c-blue); }
+.tok-unit { color: var(--c-blue); font-weight: 600; }
+.tok-str { color: var(--c-sage); }
+.tok-num { color: var(--c-clay); }
+.tok-op { color: var(--c-red); }
+.tok-com { color: var(--c-dim); font-style: italic; }
+
+/* Calm 4-Metric Proof Strip */
+.proof-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 0.85rem;
+  margin: 1.6rem 0 2.2rem;
+}
+.proof-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--c-ink);
+  min-width: 0;
+}
+.proof-item:hover { border-color: var(--c-accent); }
+.proof-val { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; color: var(--c-accent); }
+.proof-val.sage { color: var(--c-sage); }
+.proof-val.blue { color: var(--c-blue); }
+.proof-label { font-size: 0.8rem; color: var(--c-muted); }
+
+.ref-collapse {
+  margin-top: 1.5rem;
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  padding: 0.85rem 1.1rem;
+  background: var(--c-surface);
+}
 .ref-collapse summary { cursor: pointer; }
 .prpl-lesson {
   background: var(--c-panel);

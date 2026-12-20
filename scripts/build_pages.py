@@ -33,7 +33,7 @@ import zipfile
 from pathlib import Path
 
 from performance_lab import vector_charts, span_chart
-from site_showcase import SHOWCASE_HTML
+from site_showcase import render_hero_code_poster
 from gauntlet_lab import gauntlet_table
 from router_lab import router_table
 from vector_evidence import engine_rows
@@ -332,97 +332,66 @@ def build_site(out_dir: Path) -> None:
 
 def write_landing_pages(out_dir: Path, groups, flat) -> None:
 
-    # 1. Plain-English Home page with architectural sndv.xyz warm-amber hero slab
+    # 1. Plain-English Home page with clean hero copy + 3-tab syntax-highlighted code poster
     home_body = f"""\
-    <section class="home-intro">
+    <section class="home-intro home-intro-code">
       <div class="intro-copy">
         <span class="eyebrow">PRPL v{html.escape(workspace_version())} · MIT License · Named after purple</span>
-        <h1>Zero-GC systems &amp; data language that reads like clean web code</h1>
-        <p>Write typed HTTP APIs, streaming pipelines, and vector servers with scoped arenas (O(1) reset), built-in <code>std/time</code>, <code>std/decimal</code>, <code>std/iso</code>, and vendored Z3 proofs.</p>
-        <p>Compile one <code>.prpl</code> file to native C11/LLVM, WebAssembly, or freestanding embedded targets.</p>
+        <h1>Predictable speed. Zero garbage collector.</h1>
+        <p>PRPL compiles clean, typed code into fast native binaries with bounded memory.</p>
+        <p>Write APIs, streams, and proofs in one language—with built-in tests and OpenTelemetry.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
           <a class="btn-secondary" href="README.html#install-and-hello-world">Run your first local project</a>
-          <a class="btn-secondary" href="PRPL-Syntax.html">Syntax &amp; Types Reference</a>
-          <a class="btn-secondary" href="benchmarks.html">Performance Lab</a>
-          <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub Repo ↗</a>
+          <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
         </div>
       </div>
-      <div class="home-lead">
-        <div>
-          <span class="eyebrow">Verified E2E Snapshot</span>
-          <h2>Production Benchmarks</h2>
-        </div>
-        <ul class="lead-metrics">
-          <li><span class="m-key">100K Vector DB vs Qdrant</span><span class="m-val sage">+20% RPS · -40% RAM</span></li>
-          <li><span class="m-key">HTTP ping (32 conns)</span><span class="m-val">5.5M req/s · 184 KiB</span></li>
-          <li><span class="m-key">1 GiB NDJSON RSS</span><span class="m-val blue">1.28 MB</span></li>
-          <li><span class="m-key">Runtime GC &amp; Proofs</span><span class="m-val">Zero GC · Z3 SMT</span></li>
-        </ul>
-      </div>
+{render_hero_code_poster()}
     </section>
 
-{SHOWCASE_HTML}
-
-    <div class="mermaid-wrap"><div class="mermaid">flowchart LR
-      Src["PRPL Source (.prpl)"] --> Check["prpl check / fmt / spell / lsp"]
-      Check --> VM["prpl run --vm (Tier-0 VM)"]
-      Check --> Native["prpl build (C11 / Cross-OS / GPU / MCU)"]
-      Check --> Prove["prpl prove (Vendored Z3 SMT)"]
-      Check --> Wasm["Browser WASM-JIT IDE"]
-    </div></div>
+    <section class="proof-strip" aria-label="Verified benchmark highlights">
+      <a class="proof-item" href="benchmarks.html">
+        <span class="proof-val sage">1,487 req/s</span>
+        <span class="proof-label">100K Vector DB (+20% vs Qdrant)</span>
+      </a>
+      <a class="proof-item" href="benchmarks.html">
+        <span class="proof-val">-40% RAM</span>
+        <span class="proof-label">1,605 MiB vs Qdrant 2,685 MiB</span>
+      </a>
+      <a class="proof-item" href="benchmarks.html#http-ping">
+        <span class="proof-val blue">5.5M req/s</span>
+        <span class="proof-label">HTTP ping in 184 KiB RSS</span>
+      </a>
+      <a class="proof-item" href="benchmarks.html">
+        <span class="proof-val">1.28 MB</span>
+        <span class="proof-label">Peak RSS streaming 1 GiB NDJSON</span>
+      </a>
+    </section>
 
     <div class="section-head">
       <span class="eyebrow">Start Exploring</span>
-      <h2>Core Documentation &amp; Interactive Tools</h2>
+      <h2>Documentation, Playground &amp; Benchmarks</h2>
     </div>
     <div class="cards">
-      <a class="card" href="ide/index.html">
-        <span class="eyebrow">Interactive</span>
-        <h3>Browser WASM-JIT IDE</h3>
-        <p>Zero-install Monaco editor with live Rust WASM LSP, Tier-0 VM, WebAssembly JIT, Prove, and OTel Spans.</p>
-      </a>
-      <a class="card" href="benchmarks.html">
-        <span class="eyebrow">Telemetry</span>
-        <h3>1 GB jq &amp; prpl-grep Benchmarks</h3>
-        <p>Live SVG charts, scrubbable memory timeline, and clickable distributed OTel waterfalls from real captured runs.</p>
+      <a class="card" href="PRPL-Syntax.html">
+        <span class="eyebrow">Syntax</span>
+        <h3>Syntax &amp; Types Reference</h3>
+        <p>Keywords, numeric/temporal/ISO types, spreading, units, decorators, and Z3 proofs.</p>
       </a>
       <a class="card" href="language/01-hello-and-install.html">
         <span class="eyebrow">Book</span>
         <h3>12-Chapter Language Book</h3>
-        <p>Step-by-step guide covering syntax, slices, schemas, 14 MB memory caps, streams, physical units, Z3 proofs, and HTTP services.</p>
+        <p>Step-by-step guide from hello world to 14 MB memory caps, streams, units, and HTTP APIs.</p>
+      </a>
+      <a class="card" href="benchmarks.html">
+        <span class="eyebrow">Telemetry</span>
+        <h3>Performance Lab</h3>
+        <p>Live charts vs Qdrant, Go, jq, and ripgrep, plus captured OpenTelemetry span waterfalls.</p>
       </a>
       <a class="card" href="guides/targets-and-os.html">
         <span class="eyebrow">Targets</span>
-        <h3>Cross-OS, GPU &amp; Embedded MCUs</h3>
-        <p>Compile for Linux, macOS, Windows, BSD, SPIR-V/PTX/WGSL GPUs, and RP2040, STM32, ESP32, and WCH chips.</p>
-      </a>
-    </div>
-
-    <div class="section-head">
-      <span class="eyebrow">E2E-Generated Reference Guides</span>
-      <h2>Compiler Catalogs, Patterns &amp; Editor Integration</h2>
-    </div>
-    <div class="cards">
-      <a class="card" href="guides/diagnostics.html">
-        <span class="eyebrow">Diagnostics</span>
-        <h3>Diagnostics Catalog (E001–F009)</h3>
-        <p>Normative compiler error, lint, and fatal code catalog generated directly from <code>prpl-diag</code>.</p>
-      </a>
-      <a class="card" href="guides/config-manifest.html">
-        <span class="eyebrow">Configuration</span>
-        <h3>Compiler Config Manifest</h3>
-        <p>Every compiler and runtime default exported from <code>prpl-config</code> via <code>prpl config</code>.</p>
-      </a>
-      <a class="card" href="guides/design-patterns.html">
-        <span class="eyebrow">Architecture</span>
-        <h3>All 23 GoF Design Patterns</h3>
-        <p>All 23 Gang of Four patterns implemented and verified in both native C11 and VM modes.</p>
-      </a>
-      <a class="card" href="guides/editors-and-lsp.html">
-        <span class="eyebrow">Tooling</span>
-        <h3>Editors &amp; LSP (VS Code, Neovim, Vim)</h3>
-        <p>Setup guide for the built-in <code>prpl lsp</code> server across VS Code, Neovim, and Vim.</p>
+        <h3>Native, WASM, GPU &amp; Embedded</h3>
+        <p>Compile one file for Linux, macOS, Windows, WebAssembly, SPIR-V/WGSL GPUs, and MCUs.</p>
       </a>
     </div>"""
     (out_dir / "index.html").write_text(
