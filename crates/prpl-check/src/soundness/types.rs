@@ -420,12 +420,41 @@ pub(super) fn check_record_literal_compat(
     })
 }
 
+fn format_shape_dims(shape: &crate::units::ArrayShape) -> String {
+    shape
+        .dims
+        .iter()
+        .map(|d| match d {
+            crate::units::ShapeDim::Fixed(n) => n.to_string(),
+            crate::units::ShapeDim::Named(name) => name.clone(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn format_record_shape(name: Option<&str>, fields: &BTreeMap<String, SoundTy>) -> String {
+    if let Some(n) = name {
+        return n.to_owned();
+    }
+    if fields.is_empty() {
+        return prpl_constants::types::RECORD.to_owned();
+    }
+    let body = fields
+        .iter()
+        .map(|(k, v)| format!("{k}: {}", describe_sound_ty(v)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{{ {body} }}")
+}
+
 /// Render a checked type using PRPL notation for diagnostics and editor hints.
 pub fn describe_sound_ty(ty: &SoundTy) -> String {
     match ty {
         SoundTy::Int(Some(lo), Some(hi)) => format!("int({lo}, {hi})"),
+        SoundTy::Int(Some(lo), None) => format!("int({lo}, _)"),
+        SoundTy::Int(None, Some(hi)) => format!("int(_, {hi})"),
         SoundTy::Float(u) if !u.is_dimensionless() => format!("float<{}>", u.format_canonical()),
-        SoundTy::Int(_, _)
+        SoundTy::Int(None, None)
         | SoundTy::UInt64
         | SoundTy::Float(_)
         | SoundTy::Text
@@ -440,10 +469,12 @@ pub fn describe_sound_ty(ty: &SoundTy) -> String {
             .collect::<Vec<_>>()
             .join(" | "),
         SoundTy::List(inner) => format!("{}[]", describe_sound_ty(inner)),
-        SoundTy::Array(inner, _) => format!("{}[..]", describe_sound_ty(inner)),
+        SoundTy::Array(inner, shape) => {
+            format!("{}[{}]", describe_sound_ty(inner), format_shape_dims(shape))
+        }
         SoundTy::Optional(inner) => format!("{}?", describe_sound_ty(inner)),
         SoundTy::Result(ok, err) => format!("{} or {err}", describe_sound_ty(ok)),
-        SoundTy::Record { name, .. } => name.clone().unwrap_or_else(|| "record".to_owned()),
+        SoundTy::Record { name, fields, .. } => format_record_shape(name.as_deref(), fields),
         SoundTy::AppliedRecord(record, args) => format!(
             "{}<{}>",
             describe_sound_ty(record),
@@ -600,16 +631,68 @@ pub(super) fn substitute_sound_ty(ty: &SoundTy, subst: &BTreeMap<String, SoundTy
     }
 }
 
-pub(super) fn named_scalar_ty(name: &str, enums: &BTreeMap<String, BTreeSet<String>>) -> SoundTy {
+fn named_int_ty(name: &str) -> Option<SoundTy> {
+    use prpl_constants::types;
     match name {
-        "int" | "i64" | "i32" | "u64" | "u32" | "usize" => SoundTy::Int(None, None),
-        "float" | "f64" | "f32" => SoundTy::Float(UnitDim::default()),
-        "text" => SoundTy::Text,
-        "bool" => SoundTy::Bool,
-        "void" => SoundTy::Void,
-        "null" => SoundTy::Null,
-        prpl_constants::types::DATA => SoundTy::Data,
-        prpl_constants::types::UINT64 => SoundTy::UInt64,
+        types::I8 => Some(SoundTy::Int(
+            Some(i64::from(i8::MIN)),
+            Some(i64::from(i8::MAX)),
+        )),
+        types::I16 => Some(SoundTy::Int(
+            Some(i64::from(i16::MIN)),
+            Some(i64::from(i16::MAX)),
+        )),
+        types::I32 => Some(SoundTy::Int(
+            Some(i64::from(i32::MIN)),
+            Some(i64::from(i32::MAX)),
+        )),
+        types::U8 => Some(SoundTy::Int(Some(0), Some(i64::from(u8::MAX)))),
+        types::U16 => Some(SoundTy::Int(Some(0), Some(i64::from(u16::MAX)))),
+        types::U32 => Some(SoundTy::Int(Some(0), Some(i64::from(u32::MAX)))),
+        types::INT
+        | types::I64
+        | types::I128
+        | types::I256
+        | types::U64
+        | types::U128
+        | types::U256
+        | types::USIZE => Some(SoundTy::Int(None, None)),
+        types::UINT64 => Some(SoundTy::UInt64),
+        _ => None,
+    }
+}
+
+pub(super) fn named_scalar_ty(name: &str, enums: &BTreeMap<String, BTreeSet<String>>) -> SoundTy {
+    use prpl_constants::types;
+    if let Some(ty) = named_int_ty(name) {
+        return ty;
+    }
+    match name {
+        types::FLOAT | types::F16 | types::BF16 | types::F32 | types::F64 | types::F128 => {
+            SoundTy::Float(UnitDim::default())
+        }
+        types::TEXT
+        | types::CHAR
+        | types::EMAIL
+        | types::E164
+        | types::COUNTRY_CODE
+        | types::LANGUAGE_TAG
+        | types::CURRENCY
+        | types::IBAN
+        | types::BIC
+        | types::UUID
+        | types::ULID
+        | types::URL
+        | types::IP_ADDR
+        | types::CIDR
+        | types::MAC_ADDR
+        | types::HOSTNAME
+        | types::SEMVER
+        | types::MIME_TYPE => SoundTy::Text,
+        types::BOOL => SoundTy::Bool,
+        types::VOID => SoundTy::Void,
+        types::NULL => SoundTy::Null,
+        types::DATA => SoundTy::Data,
         other if enums.contains_key(other) => SoundTy::Enum(other.to_owned()),
         _ => SoundTy::Unknown,
     }

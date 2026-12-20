@@ -1,5 +1,39 @@
+typedef struct {
+    const char *name;
+    double factor;
+    int8_t m, s, kg, a;
+} pv_si_unit_t;
+
+static const pv_si_unit_t PV_SI_UNITS[] = {
+    {"kg", 1.0, 0, 0, 1, 0},  {"g", 1e-3, 0, 0, 1, 0},  {"mg", 1e-6, 0, 0, 1, 0},
+    {"km", 1e3, 1, 0, 0, 0},  {"cm", 1e-2, 1, 0, 0, 0}, {"mm", 1e-3, 1, 0, 0, 0},
+    {"m", 1.0, 1, 0, 0, 0},   {"ms", 1e-3, 0, 1, 0, 0}, {"us", 1e-6, 0, 1, 0, 0},
+    {"ns", 1e-9, 0, 1, 0, 0}, {"s", 1.0, 0, 1, 0, 0},   {"A", 1.0, 0, 0, 0, 1},
+    {"Hz", 1.0, 0, -1, 0, 0}, {"N", 1.0, 1, -2, 1, 0},  {"J", 1.0, 2, -2, 1, 0},
+    {"W", 1.0, 2, -3, 1, 0},
+};
+
+static int pv_qty_apply_token(const char *tok, size_t n, int exp, double *scale, int8_t *m,
+                              int8_t *s, int8_t *kg, int8_t *a) {
+    size_t count = sizeof(PV_SI_UNITS) / sizeof(PV_SI_UNITS[0]);
+    for (size_t i = 0; i < count; i++) {
+        const pv_si_unit_t *u = &PV_SI_UNITS[i];
+        if (strlen(u->name) == n && memcmp(tok, u->name, n) == 0) {
+            if (u->factor != 1.0)
+                *scale *= pow(u->factor, (double)exp);
+            *m = (int8_t)(*m + u->m * exp);
+            *s = (int8_t)(*s + u->s * exp);
+            *kg = (int8_t)(*kg + u->kg * exp);
+            *a = (int8_t)(*a + u->a * exp);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static prpl_val_t pv_qty_parse(double v, const char *u) {
     int8_t m = 0, s = 0, kg = 0, a = 0;
+    double scale = 1.0;
     const char *p = u ? u : "";
     int sign = 1;
     while (*p) {
@@ -12,20 +46,11 @@ static prpl_val_t pv_qty_parse(double v, const char *u) {
             p++;
             continue;
         }
-        int8_t *slot = NULL;
-        if (p[0] == 'k' && p[1] == 'g') {
-            slot = &kg;
-            p += 2;
-        } else if (p[0] == 'm') {
-            slot = &m;
+        const char *start = p;
+        while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || *p == '_')
             p++;
-        } else if (p[0] == 's') {
-            slot = &s;
-            p++;
-        } else if (p[0] == 'A') {
-            slot = &a;
-            p++;
-        } else {
+        size_t n = (size_t)(p - start);
+        if (n == 0) {
             p++;
             continue;
         }
@@ -34,10 +59,9 @@ static prpl_val_t pv_qty_parse(double v, const char *u) {
             p++;
             exp = (int)strtol(p, (char **)&p, 10);
         }
-        if (slot)
-            *slot = (int8_t)(*slot + sign * exp);
+        pv_qty_apply_token(start, n, sign * exp, &scale, &m, &s, &kg, &a);
     }
-    return pv_qty(v, m, s, kg, a);
+    return pv_qty(v * scale, m, s, kg, a);
 }
 
 /* Compare without rounding the integer or converting an out-of-range double. */

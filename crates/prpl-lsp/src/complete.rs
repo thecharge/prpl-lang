@@ -51,10 +51,15 @@ pub(crate) fn build_in_package(
         }
     }
     let mut items = build_completions(&workspace.symbols(docs, uri));
-    for ty in [
-        "int", "float", "text", "bool", "void", "Data", "Ring", "Board",
-    ] {
-        items.push(json!({ "label": ty, "kind": 7, "detail": "PRPL core type" }));
+    for doc in prpl_constants::types::PRIMITIVE_TYPE_DOCS {
+        items.push(json!({
+            "label": doc.name,
+            "kind": 7,
+            "detail": format!("{} — {}", doc.category, doc.layout)
+        }));
+    }
+    for container in ["Ring", "Board", "Map", "Set", "Buf", "Once", "Pool", "void"] {
+        items.push(json!({ "label": container, "kind": 7, "detail": "PRPL core container/type" }));
     }
     if let Some(text) = docs.get(uri) {
         append_local_var_completions(uri, text, line + 1, &mut items);

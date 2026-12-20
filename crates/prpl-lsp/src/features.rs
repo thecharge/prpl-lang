@@ -230,7 +230,21 @@ pub(crate) fn identifier_span(target: &str, character: usize) -> Option<std::ops
     Some(start..end)
 }
 
-/// Compute `kb.json` + built-in + workspace hover markdown for `word`.
+fn kb_matches_word(doc: &KbHoverDoc, word: &str) -> bool {
+    let needle = word.to_lowercase();
+    if doc.title.to_lowercase() == needle {
+        return true;
+    }
+    if needle.len() < 4 {
+        return false;
+    }
+    doc.title
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .any(|token| token == needle)
+}
+
+/// Compute `TypeDoc` + built-in + workspace + exact `kb.json` hover markdown for `word`.
 pub fn build_hover(
     word: &str,
     docs: &BTreeMap<String, String>,
@@ -244,14 +258,14 @@ pub fn build_hover(
             }
         }));
     }
-    if let Some(doc) = kb.iter().find(|k| {
-        k.title.to_lowercase().contains(&word.to_lowercase())
-            || k.summary.to_lowercase().contains(&word.to_lowercase())
-    }) {
+    if let Some(t) = prpl_constants::types::lookup_type_doc(word) {
         return Some(json!({
             "contents": {
                 "kind": "markdown",
-                "value": format!("**{}**\n\n{}", doc.title, doc.summary)
+                "value": format!(
+                    "**`{}`** ({})\n\n{}\n\n- **Layout:** {}\n- **Range / Standard:** {}\n\n```prpl\n{}\n```",
+                    t.name, t.category, t.summary, t.layout, t.range_or_standard, t.example
+                )
             }
         }));
     }
@@ -269,6 +283,14 @@ pub fn build_hover(
                 }));
             }
         }
+    }
+    if let Some(doc) = kb.iter().find(|k| kb_matches_word(k, word)) {
+        return Some(json!({
+            "contents": {
+                "kind": "markdown",
+                "value": format!("**{}**\n\n{}", doc.title, doc.summary)
+            }
+        }));
     }
     None
 }

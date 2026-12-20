@@ -26,7 +26,7 @@
 
 ## 4. High-Fidelity Type Explanations, Auto-Doc Generation & Front-Door Showcase UX
 
-- [ ] 4.1 Create a single-source-of-truth `TypeDoc` registry (bit width, min/max range, arena layout, zero-GC semantics, idiomatic example) consumed by `prpl-lsp`, `scripts/build_pages.py`, `docs/PRPL-Syntax.md`, and `docs/guides/stdlib-reference.md`.
+- [x] 4.1 Create a single-source-of-truth `TypeDoc` registry (bit width, min/max range, arena layout, zero-GC semantics, idiomatic example) consumed by `prpl-lsp`, `scripts/build_pages.py`, `docs/PRPL-Syntax.md`, and `docs/guides/stdlib-reference.md`.
 - [ ] 4.2 Fix the auto-documentation generation and testing pipeline so every example on the site is verified via `prpl test` while automatically stripping `test "..." { ... }` wrapper boilerplate from rendered docs, with zero drift between compiler, LSP, and HTML.
 - [ ] 4.3 Fix the `kb.json` substring-match hover bug in `crates/prpl-lsp/src/features.rs`, add structured hover for primitives/stdlib members/record fields/docstrings, upgrade `describe_sound_ty` (half-open bounds, exact `ArrayShape`, anonymous record fields), include both `expected` and `actual` in `return_mismatch`/`forwarded_result`, and remove the silent `std_module_has_member` fallback.
 - [ ] 4.4 Overhaul `site/index.html` (`scripts/build_pages.py`) with a sharp value-prop hero and an interactive, 0-click **3-Script Annotated Showcase** (1: `@get`/`@post`/`@validate` HTTP API + visual `O(1)` arena reset & auto OTel; 2: bounded-RAM `yield |>` streaming with `mem.limit`, `Timestamp`, `Decimal`; 3: multi-core `cap` + `Board` + physical units + real Z3 `prove`) with 1-click "Run in Browser IDE" actions.
