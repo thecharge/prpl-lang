@@ -3,34 +3,34 @@
   "requests": 500,
   "memory_limit_bytes": 4194304,
   "prpl": {
-    "binary_bytes": 920352,
-    "cold_startup_ms": 6.63,
-    "os_vm_rss_bytes": 1253376,
-    "os_vm_hwm_peak_rss_bytes": 1531904,
-    "reported_peak_bytes": 1253376,
-    "throughput_req_per_sec": 2574.9,
-    "p50_latency_ms": 0.186,
-    "p99_latency_ms": 1.045,
+    "binary_bytes": 982112,
+    "cold_startup_ms": 1.0,
+    "os_vm_rss_bytes": 1335296,
+    "os_vm_hwm_peak_rss_bytes": 1732608,
+    "reported_peak_bytes": 1335296,
+    "throughput_req_per_sec": 2239.8,
+    "p50_latency_ms": 0.244,
+    "p99_latency_ms": 1.277,
     "within_4mb_os_rss": true
   },
   "baselines": {
     "bun": {
-      "cold_startup_ms": 43.1,
-      "os_vm_rss_bytes": 75329536,
-      "os_vm_hwm_peak_rss_bytes": 75329536,
-      "reported_peak_bytes": 74260480,
-      "throughput_req_per_sec": 2559.3,
-      "p50_latency_ms": 0.28,
-      "p99_latency_ms": 1.232
+      "cold_startup_ms": 49.34,
+      "os_vm_rss_bytes": 74006528,
+      "os_vm_hwm_peak_rss_bytes": 74006528,
+      "reported_peak_bytes": 73113600,
+      "throughput_req_per_sec": 2709.7,
+      "p50_latency_ms": 0.276,
+      "p99_latency_ms": 1.033
     },
     "node": {
-      "cold_startup_ms": 31.4,
-      "os_vm_rss_bytes": 100503552,
-      "os_vm_hwm_peak_rss_bytes": 100503552,
-      "reported_peak_bytes": 99209216,
-      "throughput_req_per_sec": 1381.7,
-      "p50_latency_ms": 0.451,
-      "p99_latency_ms": 2.5
+      "cold_startup_ms": 31.23,
+      "os_vm_rss_bytes": 101945344,
+      "os_vm_hwm_peak_rss_bytes": 101945344,
+      "reported_peak_bytes": 100896768,
+      "throughput_req_per_sec": 1752.9,
+      "p50_latency_ms": 0.317,
+      "p99_latency_ms": 2.055
     }
   }
 }

@@ -6,7 +6,7 @@ license = "MIT"
 description = "Safe OpenCode workspace inspection: .git/HEAD VCS reader, traversal-guarded file reader, and lazy-DFA regex search."
 
 [capabilities]
-fs = "read"
+fs = "write"
 env = true
 
 [dependencies]
