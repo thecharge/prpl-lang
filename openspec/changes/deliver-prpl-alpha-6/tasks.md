@@ -70,7 +70,7 @@
 
 ## 10. Release Qualification & `v1.0.0-alpha.6` Publication
 
-- [ ] 10.1 Run `./release.sh --dry-run` rehearsal and verify all sealed receipts pass cleanly.
+- [x] 10.1 Run `./release.sh --dry-run` rehearsal and verify all sealed receipts pass cleanly.
 - [ ] 10.2 Publish `v1.0.0-alpha.6` ONLY upon explicit user approval (no premature push to `origin/main`).
 
 ## 11. Whole-Language Audit Remediation (Zero-Mercy Hardening)
