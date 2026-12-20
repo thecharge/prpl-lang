@@ -352,7 +352,7 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
       <div class="intro-copy">
         <span class="eyebrow">PRPL v{html.escape(workspace_version())} · MIT License</span>
         <h1>Fast, safe software without a garbage collector.</h1>
-        <p>PRPL reads like a modern scripting language and compiles to a single native binary—with predictable memory, built-in tests, and zero GC pauses.</p>
+        <p>PRPL reads like a scripting language and compiles to a single native binary. Enjoy predictable memory, built-in tests, and zero GC pauses.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
           <a class="btn-secondary" href="guides/types-and-conversions.html">Explore Types &amp; Units</a>

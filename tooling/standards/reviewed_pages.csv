@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,checked,Locate syntax rules and follow the examples for record composition.,98d26f5a2ba205eee82108b7b50028353b5aa3314e8680853664d84ac7fd7c09
 README.html,checked,Install the archive and replay the three starter commands from the linked programming skill.,334e753d2c3b3b1b52ff96c4e449e8cda38799e4cfa26a9edf85f593d1dd5c69
-benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,b0ff652fb3cb45b54c78109429d9ff6509ef3f215e6182c94d35b5f34e9d6524
+benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,513b8bc85388d70c8290ee0b63f07925b6949fe57b698f3285bb38610f0e2460
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,4e83040ab90fedfbe955b7a53fe3b2f0c8ac1e33a0124a5b1ea26ad0ff91831c
 dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,c5c4166ed055861c81ec9f84f3fd865b2c2b5c7a21f02f48e5a4fad7c2c6f70f
 dev/REGEX_ENGINE_RESEARCH.html,checked,Compare the three regex engine tiers and their worst-case bounds.,7d42ce89d5e63b1014c37cb3171cb821d9ec32bc14f947beefcd561b6f9a1b65
@@ -38,8 +38,8 @@ guides/stdlib-reference.html,checked,Check both SHA-256 methods and directory lo
 guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,f7f0d906dfce311ee509fc7ad760dc586d07bea6b6acd4645eea18ce0243fe48
 guides/typed-csv.html,checked,Change a count and verify field completion and binding spans after edits and undo.,16b98e5fa0ede32c925128d9ff63c6d88894b331974a2d3d44af8e6ce9f6a80d
 guides/types-and-conversions.html,checked,Reviewed generated types and conversions guide,13771a6d978e5c12d57a9926f140ad740da6b41bebaa57190ceec1efa0eddac3
-ide/index.html,checked,Locate the example chooser and run control.,80f5ad8ed309f37a0668d1863ada7e8426b0a4bc18669528123e707b7ada5ac3
-index.html,checked,Replace a universal speed claim and correct the compiler installation description.,3da87dde38a1fad5aca1ed98caaa74d6d1f6c03a75a52c5772f4c414acdeb1c8
+ide/index.html,checked,Locate the example chooser and run control.,c89f1ca0ef51e434f4e731f1262cea25a9ef22b5a1491719e58dbb87511d7adb
+index.html,checked,Replace a universal speed claim and correct the compiler installation description.,6f71c1af31486ba7e445114e9780b96abb8849b8e17f9bcc066f710dbb659337
 internals/01-frontend-cst.html,checked,Follow the source through parsing and checking.,8a531b54a68031880ecc552d807c7e3364dc1f07300f6651eb6e044eb54c60bc
 internals/02-typed-ssa-pir.html,checked,Identify the intermediate form before optimization.,0bc392d43f62ebab179c1725eaa17dc490a166351e64f9fc5487f8492c3192b8
 internals/03-c11-runtime.html,checked,Compare page count and size in the lesson.,86877178e01f9a0cde8d4f0d877842afe02b95b95f0dc6296e0ee7dba2186f46

@@ -218,7 +218,7 @@ def gauntlet_table(root, reference):
         {extra_rows}
         </tbody></table>
       </div>
-      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify live proxying, failover, PUB/SUB, vector search, 10M-row ETL, 4 MB OpenCode, 64 MB OTLP/PromQL, PostgreSQL SIGKILL replay, and Python FFI BPE.</p>
+      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify all 11 suites including vector search, OTLP, PostgreSQL replay, BPE, finance, and mechanics.</p>
       <details class="bench-disclosure"><summary>Repeat all nine unified benchmark suites</summary>
       <p>Run the 5-suite gauntlet and the 4 Alpha.6 production monorepo suites from the repository root.</p>
       <pre><code>./benchmarks/run_gauntlet.sh
