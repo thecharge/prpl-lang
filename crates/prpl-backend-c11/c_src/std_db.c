@@ -98,8 +98,13 @@ static bool prpl_db_recv_exact(int fd, uint8_t *buf, size_t n) {
 
 static bool prpl_db_send_all(int fd, const uint8_t *buf, size_t n) {
     size_t sent = 0;
+#ifdef MSG_NOSIGNAL
+    const int flags = MSG_NOSIGNAL;
+#else
+    const int flags = 0;
+#endif
     while (sent < n) {
-        ssize_t w = send(fd, buf + sent, n - sent, 0);
+        ssize_t w = send(fd, buf + sent, n - sent, flags);
         if (w < 0 && errno == EINTR)
             continue;
         if (w <= 0)
