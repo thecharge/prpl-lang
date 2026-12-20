@@ -281,3 +281,126 @@ impl BoardDefinition {
         None
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VALID_BOARD: &str = r#"
+[board]
+name = "esp32c3-devkit"
+mcu = "esp32c3"
+arch = "riscv32"
+clock_hz = 160000000
+ram_bytes = 409600
+flash_bytes = 4194304
+
+[pins.led]
+pin = 8
+mode = "output"
+active_low = true
+description = "Status LED"
+
+[pins.btn]
+pin = 9
+mode = "input_pullup"
+
+[ports.uart0]
+kind = "uart"
+tx = 21
+rx = 20
+baud = 115200
+
+[ports.i2c0]
+kind = "i2c"
+sda = 4
+scl = 5
+freq_hz = 400000
+
+[ports.spi0]
+kind = "spi"
+sck = 6
+mosi = 7
+miso = 2
+cs = 10
+"#;
+
+    #[test]
+    fn parse_summary_and_hover_cover_pins_and_ports() {
+        let def = BoardDefinition::parse(VALID_BOARD).expect("valid board");
+        assert!(def.ports["uart0"].summary().contains("115200 baud"));
+        assert!(def.ports["i2c0"].summary().contains("400000 Hz"));
+        assert!(def.ports["spi0"].summary().contains("sck=GPIO6"));
+        assert!(
+            def.hover_markdown("led")
+                .expect("led")
+                .contains("active-low")
+        );
+        assert!(
+            def.hover_markdown("btn")
+                .expect("btn")
+                .contains("active-high")
+        );
+        assert!(def.hover_markdown("uart0").expect("uart0").contains("UART"));
+        assert!(def.hover_markdown("missing").is_none());
+    }
+
+    #[test]
+    fn parse_rejects_invalid_toml_mcu_bounds_and_pin_conflicts() {
+        let err = BoardDefinition::parse("not = [valid").unwrap_err();
+        assert!(err.to_string().contains("invalid board TOML"));
+
+        let bad_mcu = VALID_BOARD.replace("esp32c3", "unknown-mcu");
+        assert!(
+            BoardDefinition::parse(&bad_mcu)
+                .unwrap_err()
+                .to_string()
+                .contains("unsupported MCU")
+        );
+
+        let zero_ram = VALID_BOARD.replace("ram_bytes = 409600", "ram_bytes = 0");
+        assert!(
+            BoardDefinition::parse(&zero_ram)
+                .unwrap_err()
+                .to_string()
+                .contains("positive")
+        );
+
+        let pin_dup = VALID_BOARD.replace("pin = 9", "pin = 8");
+        assert!(
+            BoardDefinition::parse(&pin_dup)
+                .unwrap_err()
+                .to_string()
+                .contains("pin conflict")
+        );
+
+        let port_dup = VALID_BOARD.replace("tx = 21", "tx = 8");
+        assert!(
+            BoardDefinition::parse(&port_dup)
+                .unwrap_err()
+                .to_string()
+                .contains("pin conflict")
+        );
+    }
+
+    #[test]
+    fn discover_for_file_finds_pkg_manifest_and_local_board() {
+        let tmp = std::env::temp_dir().join(format!("prpl_board_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("sub/nested")).expect("mkdir");
+        std::fs::write(tmp.join("board.toml"), VALID_BOARD).expect("write board");
+        let (_, found_local) =
+            BoardDefinition::discover_for_file(&tmp.join("sub/nested/main.prpl")).expect("local");
+        assert_eq!(found_local.board.name, "esp32c3-devkit");
+
+        std::fs::write(
+            tmp.join("sub/pkg.toml"),
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[build]\nboard = \"../board.toml\"\n",
+        )
+        .expect("write pkg");
+        let (_, found_pkg) =
+            BoardDefinition::discover_for_file(&tmp.join("sub")).expect("from dir pkg");
+        assert_eq!(found_pkg.board.mcu, "esp32c3");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
