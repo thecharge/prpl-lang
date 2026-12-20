@@ -22,13 +22,17 @@ use "std/json"
 
 fn main() {{
     let n = bpe.load("{}")
+    let h1 = bpe.load_handle("{}")
     let sample = `fn main() {{ print("Hello, PRPL! 🚀") }}`
     let ids = bpe.encode(sample)
+    let ids_h1 = bpe.encode_with(h1, sample)
     let back = bpe.decode(ids)
+    let back_h1 = bpe.decode_with(h1, ids_h1)
     let flat = bpe.encode_flat("alpha|beta", "|")
-    print("{{n}}|{{len(ids)}}|{{back == sample}}|{{len(flat) > 2}}|{{json.format(ids[0..4])}}")
+    print("{{n}}|{{h1 >= 1}}|{{len(ids)}}|{{back == sample && back_h1 == sample}}|{{len(flat) > 2}}|{{json.format(ids[0..4])}}")
 }}
 "#,
+        tok_path.display(),
         tok_path.display()
     );
     let dir = tempfile::tempdir().expect("tempdir");

@@ -359,10 +359,20 @@ pub(super) fn eval_std_bpe_call(func: &str, args: &[Value]) -> Option<Value> {
             let path = show_value(args.first().unwrap_or(&Value::Void));
             Some(Value::Int(prpl_stdlib::bpe::load_file(&path)))
         }
+        "load_handle" => {
+            let path = show_value(args.first().unwrap_or(&Value::Void));
+            Some(Value::Int(prpl_stdlib::bpe::load_handle(&path)))
+        }
         "vocab_size" => Some(Value::Int(prpl_stdlib::bpe::vocab_size())),
         "encode" => {
             let s = show_value(args.first().unwrap_or(&Value::Void));
             let ids = prpl_stdlib::bpe::encode(&s);
+            Some(Value::List(ids.into_iter().map(Value::Int).collect()))
+        }
+        "encode_with" => {
+            let h = as_i64(args.first());
+            let s = show_value(args.get(1).unwrap_or(&Value::Void));
+            let ids = prpl_stdlib::bpe::encode_with(h, &s);
             Some(Value::List(ids.into_iter().map(Value::Int).collect()))
         }
         "encode_flat" => {
@@ -371,8 +381,13 @@ pub(super) fn eval_std_bpe_call(func: &str, args: &[Value]) -> Option<Value> {
             let ids = prpl_stdlib::bpe::encode_flat(&joined, &sep);
             Some(Value::List(ids.into_iter().map(Value::Int).collect()))
         }
-        "decode" => {
-            let ids = match args.first() {
+        "decode" | "decode_with" => {
+            let (h, arg_idx) = if func == "decode_with" {
+                (as_i64(args.first()), 1)
+            } else {
+                (0, 0)
+            };
+            let ids = match args.get(arg_idx) {
                 Some(Value::List(items)) => items
                     .iter()
                     .filter_map(|v| match v {
@@ -382,7 +397,7 @@ pub(super) fn eval_std_bpe_call(func: &str, args: &[Value]) -> Option<Value> {
                     .collect::<Vec<_>>(),
                 _ => Vec::new(),
             };
-            Some(Value::Text(prpl_stdlib::bpe::decode(&ids)))
+            Some(Value::Text(prpl_stdlib::bpe::decode_with(h, &ids)))
         }
         _ => None,
     }

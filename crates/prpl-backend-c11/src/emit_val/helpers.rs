@@ -518,7 +518,16 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ),
     (
         "bpe",
-        &["load", "vocab_size", "encode", "encode_flat", "decode"],
+        &[
+            "load",
+            "load_handle",
+            "vocab_size",
+            "encode",
+            "encode_with",
+            "encode_flat",
+            "decode",
+            "decode_with",
+        ],
     ),
     (
         "encoding",

@@ -30,20 +30,28 @@ static uint8_t g_bpe_cp2b[512];
 static uint8_t g_bpe_cls[256];
 static uint8_t g_bpe_cont[5][256];
 
-static prpl_bpe_kv *g_bpe_vocab = NULL;
-static prpl_bpe_kv *g_bpe_merges = NULL;
-static char **g_bpe_id_to_tok = NULL;
-static uint32_t g_bpe_vocab_size = 0u;
-static uint32_t g_bpe_max_id = 0u;
+#define PRPL_BPE_MAX_HANDLES 16
 
-static prpl_bpe_cache_slot *g_bpe_cache = NULL;
-static uint32_t g_bpe_cache_used = 0u;
-static int32_t *g_bpe_ids_pool = NULL;
-static size_t g_bpe_ids_len = 0u;
-static size_t g_bpe_ids_cap = 0u;
-static uint8_t *g_bpe_key_pool = NULL;
-static size_t g_bpe_key_len = 0u;
-static size_t g_bpe_key_cap = 0u;
+typedef struct {
+    prpl_bpe_kv *vocab;
+    prpl_bpe_kv *merges;
+    char **id_to_tok;
+    uint32_t vocab_size;
+    uint32_t max_id;
+    prpl_bpe_cache_slot *cache;
+    uint32_t cache_used;
+    int32_t *ids_pool;
+    size_t ids_len;
+    size_t ids_cap;
+    uint8_t *key_pool;
+    size_t key_len;
+    size_t key_cap;
+    uint8_t gpt2_contractions;
+    uint8_t active;
+} prpl_bpe_model;
+
+static prpl_bpe_model g_bpe_models[PRPL_BPE_MAX_HANDLES];
+static int g_bpe_handle_count = 1;
 
 static uint32_t prpl_bpe_fnv1a(const uint8_t *p, size_t n) {
     uint32_t h = 2166136261u;
@@ -136,60 +144,62 @@ static int32_t prpl_bpe_kv_get(const prpl_bpe_kv *tbl, uint32_t mask, const char
     return -1;
 }
 
-static void prpl_bpe_reset(void) {
-    if (g_bpe_vocab) {
+static void prpl_bpe_reset(prpl_bpe_model *m) {
+    if (m->vocab) {
         for (uint32_t i = 0u; i < PRPL_BPE_VOCAB_CAP; i++)
-            free((void *)g_bpe_vocab[i].key);
-        free(g_bpe_vocab);
+            free((void *)m->vocab[i].key);
+        free(m->vocab);
     }
-    if (g_bpe_merges) {
+    if (m->merges) {
         for (uint32_t i = 0u; i < PRPL_BPE_MERGE_CAP; i++)
-            free((void *)g_bpe_merges[i].key);
-        free(g_bpe_merges);
+            free((void *)m->merges[i].key);
+        free(m->merges);
     }
-    if (g_bpe_id_to_tok) {
-        for (uint32_t i = 0u; i <= g_bpe_max_id; i++)
-            free(g_bpe_id_to_tok[i]);
-        free(g_bpe_id_to_tok);
+    if (m->id_to_tok) {
+        for (uint32_t i = 0u; i <= m->max_id; i++)
+            free(m->id_to_tok[i]);
+        free(m->id_to_tok);
     }
-    free(g_bpe_cache);
-    g_bpe_vocab = (prpl_bpe_kv *)calloc(PRPL_BPE_VOCAB_CAP, sizeof(prpl_bpe_kv));
-    g_bpe_merges = (prpl_bpe_kv *)calloc(PRPL_BPE_MERGE_CAP, sizeof(prpl_bpe_kv));
-    g_bpe_cache = (prpl_bpe_cache_slot *)calloc(PRPL_BPE_CACHE_CAP, sizeof(prpl_bpe_cache_slot));
-    g_bpe_id_to_tok = NULL;
-    g_bpe_vocab_size = 0u;
-    g_bpe_max_id = 0u;
-    g_bpe_cache_used = 0u;
-    g_bpe_ids_len = 0u;
-    g_bpe_key_len = 0u;
+    free(m->cache);
+    m->vocab = (prpl_bpe_kv *)calloc(PRPL_BPE_VOCAB_CAP, sizeof(prpl_bpe_kv));
+    m->merges = (prpl_bpe_kv *)calloc(PRPL_BPE_MERGE_CAP, sizeof(prpl_bpe_kv));
+    m->cache = (prpl_bpe_cache_slot *)calloc(PRPL_BPE_CACHE_CAP, sizeof(prpl_bpe_cache_slot));
+    m->id_to_tok = NULL;
+    m->vocab_size = 0u;
+    m->max_id = 0u;
+    m->cache_used = 0u;
+    m->ids_len = 0u;
+    m->key_len = 0u;
+    m->gpt2_contractions = 0u;
+    m->active = 1u;
 }
 
-static void prpl_bpe_load_vocab_rec(const prpl_vrec_t *vrec) {
+static void prpl_bpe_load_vocab_rec(prpl_bpe_model *m, const prpl_vrec_t *vrec) {
     uint32_t max_id = 0u;
     for (int64_t i = 0; i < vrec->len; i++) {
         int64_t id = vrec->entries[i].val.tag == PV_INT ? vrec->entries[i].val.as.i : 0;
         if (id >= 0 && (uint32_t)id > max_id)
             max_id = (uint32_t)id;
     }
-    g_bpe_max_id = max_id;
-    g_bpe_id_to_tok = (char **)calloc((size_t)max_id + 1u, sizeof(char *));
+    m->max_id = max_id;
+    m->id_to_tok = (char **)calloc((size_t)max_id + 1u, sizeof(char *));
     for (int64_t i = 0; i < vrec->len; i++) {
         const char *k = vrec->entries[i].key;
         int64_t id = vrec->entries[i].val.tag == PV_INT ? vrec->entries[i].val.as.i : 0;
         uint32_t klen = (uint32_t)strlen(k);
-        prpl_bpe_kv_put(g_bpe_vocab, PRPL_BPE_VOCAB_CAP - 1u, k, klen, (int32_t)id);
-        if (g_bpe_id_to_tok && id >= 0 && (uint32_t)id <= max_id) {
+        prpl_bpe_kv_put(m->vocab, PRPL_BPE_VOCAB_CAP - 1u, k, klen, (int32_t)id);
+        if (m->id_to_tok && id >= 0 && (uint32_t)id <= max_id) {
             char *dup = (char *)malloc(klen + 1u);
             if (dup) {
                 memcpy(dup, k, klen + 1u);
-                g_bpe_id_to_tok[(uint32_t)id] = dup;
+                m->id_to_tok[(uint32_t)id] = dup;
             }
         }
-        g_bpe_vocab_size++;
+        m->vocab_size++;
     }
 }
 
-static void prpl_bpe_load_merges_list(const prpl_vlist_t *mlist) {
+static void prpl_bpe_load_merges_list(prpl_bpe_model *m, const prpl_vlist_t *mlist) {
     char pair[256];
     for (int64_t r = 0; r < mlist->len; r++) {
         prpl_val_t item = pv_coll_item(mlist, r);
@@ -202,81 +212,112 @@ static void prpl_bpe_load_merges_list(const prpl_vlist_t *mlist) {
             plen = snprintf(pair, sizeof(pair), "%s", item.as.s);
         }
         if (plen > 0 && (size_t)plen < sizeof(pair))
-            prpl_bpe_kv_put(g_bpe_merges, PRPL_BPE_MERGE_CAP - 1u, pair, (uint32_t)plen,
-                            (int32_t)r);
+            prpl_bpe_kv_put(m->merges, PRPL_BPE_MERGE_CAP - 1u, pair, (uint32_t)plen, (int32_t)r);
     }
 }
 
-static prpl_val_t pv_bpe_load(const char *path) {
-    prpl_bpe_init_tables();
+static prpl_val_t prpl_bpe_read_json_file(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f)
-        return pv_int(-1);
+        return pv_null();
     fseek(f, 0, SEEK_END);
     long sz = ftell(f);
     fseek(f, 0, SEEK_SET);
     if (sz <= 0 || sz > 64 * 1024 * 1024) {
         fclose(f);
-        return pv_int(-1);
+        return pv_null();
     }
     char *raw = (char *)malloc((size_t)sz + 1u);
     if (!raw || fread(raw, 1u, (size_t)sz, f) != (size_t)sz) {
         free(raw);
         fclose(f);
-        return pv_int(-1);
+        return pv_null();
     }
     fclose(f);
     raw[sz] = '\0';
     prpl_val_t raw_arg = pv_text(raw);
     prpl_val_t doc = pv_std_json("decode", 1, &raw_arg);
     free(raw);
+    return doc;
+}
+
+static int64_t prpl_bpe_load_into(prpl_bpe_model *m, const char *path) {
+    prpl_bpe_init_tables();
+    prpl_val_t doc = prpl_bpe_read_json_file(path);
     if (doc.tag != PV_REC || !doc.as.rec)
-        return pv_int(-1);
+        return -1;
     prpl_val_t model = pv_rec_get_field(doc, "model");
     prpl_val_t root = (model.tag == PV_REC && model.as.rec) ? model : doc;
     prpl_val_t vocab = pv_rec_get_field(root, "vocab");
     prpl_val_t merges = pv_rec_get_field(root, "merges");
     if (vocab.tag != PV_REC || !vocab.as.rec || merges.tag != PV_LIST || !merges.as.list)
+        return -1;
+    prpl_bpe_reset(m);
+    prpl_val_t pt = pv_rec_get_field(doc, "pre_tokenizer");
+    if (pt.tag == PV_REC && pt.as.rec) {
+        const char *pt_type = pv_to_str(pv_rec_get_field(pt, "type"));
+        prpl_val_t ur = pv_rec_get_field(pt, "use_regex");
+        if (strcmp(pt_type, "ByteLevel") == 0 && ur.tag == PV_BOOL && ur.as.b)
+            m->gpt2_contractions = 1u;
+    }
+    prpl_bpe_load_vocab_rec(m, vocab.as.rec);
+    prpl_bpe_load_merges_list(m, merges.as.list);
+    return (int64_t)m->vocab_size;
+}
+
+static prpl_bpe_model *prpl_bpe_get_model(int64_t handle) {
+    if (handle < 0 || handle >= g_bpe_handle_count || handle >= PRPL_BPE_MAX_HANDLES)
+        return NULL;
+    return &g_bpe_models[handle];
+}
+
+static prpl_val_t pv_bpe_load(const char *path) {
+    return pv_int(prpl_bpe_load_into(&g_bpe_models[0], path));
+}
+
+static prpl_val_t pv_bpe_load_handle(const char *path) {
+    if (g_bpe_handle_count >= PRPL_BPE_MAX_HANDLES)
         return pv_int(-1);
-    prpl_bpe_reset();
-    prpl_bpe_load_vocab_rec(vocab.as.rec);
-    prpl_bpe_load_merges_list(merges.as.list);
-    return pv_int((int64_t)g_bpe_vocab_size);
+    int h = g_bpe_handle_count;
+    if (prpl_bpe_load_into(&g_bpe_models[h], path) < 0)
+        return pv_int(-1);
+    g_bpe_handle_count++;
+    return pv_int((int64_t)h);
 }
 
-static prpl_val_t pv_bpe_vocab_size(void) { return pv_int((int64_t)g_bpe_vocab_size); }
+static prpl_val_t pv_bpe_vocab_size(void) { return pv_int((int64_t)g_bpe_models[0].vocab_size); }
 
-static void prpl_bpe_ensure_pools(size_t need_keys, size_t need_ids) {
-    if (g_bpe_key_len + need_keys > g_bpe_key_cap) {
-        size_t ncap = g_bpe_key_cap ? g_bpe_key_cap * 2u : 262144u;
-        while (ncap < g_bpe_key_len + need_keys)
+static void prpl_bpe_ensure_pools(prpl_bpe_model *m, size_t need_keys, size_t need_ids) {
+    if (m->key_len + need_keys > m->key_cap) {
+        size_t ncap = m->key_cap ? m->key_cap * 2u : 262144u;
+        while (ncap < m->key_len + need_keys)
             ncap *= 2u;
-        uint8_t *np = (uint8_t *)realloc(g_bpe_key_pool, ncap);
+        uint8_t *np = (uint8_t *)realloc(m->key_pool, ncap);
         if (np) {
-            if (g_bpe_key_pool && np != g_bpe_key_pool && g_bpe_cache) {
-                ptrdiff_t diff = np - g_bpe_key_pool;
+            if (m->key_pool && np != m->key_pool && m->cache) {
+                ptrdiff_t diff = np - m->key_pool;
                 for (uint32_t i = 0u; i < PRPL_BPE_CACHE_CAP; i++)
-                    if (g_bpe_cache[i].used)
-                        g_bpe_cache[i].key += diff;
+                    if (m->cache[i].used)
+                        m->cache[i].key += diff;
             }
-            g_bpe_key_pool = np;
-            g_bpe_key_cap = ncap;
+            m->key_pool = np;
+            m->key_cap = ncap;
         }
     }
-    if (g_bpe_ids_len + need_ids > g_bpe_ids_cap) {
-        size_t ncap = g_bpe_ids_cap ? g_bpe_ids_cap * 2u : 262144u;
-        while (ncap < g_bpe_ids_len + need_ids)
+    if (m->ids_len + need_ids > m->ids_cap) {
+        size_t ncap = m->ids_cap ? m->ids_cap * 2u : 262144u;
+        while (ncap < m->ids_len + need_ids)
             ncap *= 2u;
-        int32_t *np = (int32_t *)realloc(g_bpe_ids_pool, ncap * sizeof(int32_t));
+        int32_t *np = (int32_t *)realloc(m->ids_pool, ncap * sizeof(int32_t));
         if (np) {
-            g_bpe_ids_pool = np;
-            g_bpe_ids_cap = ncap;
+            m->ids_pool = np;
+            m->ids_cap = ncap;
         }
     }
 }
 
-static size_t prpl_bpe_merge_piece(const uint8_t *piece, size_t plen, int32_t *ids_out,
-                                   size_t ids_cap) {
+static size_t prpl_bpe_merge_piece(const prpl_bpe_model *m, const uint8_t *piece, size_t plen,
+                                   int32_t *ids_out, size_t ids_cap) {
     char *syms[512];
     uint16_t slens[512];
     size_t count = plen < 512u ? plen : 512u;
@@ -298,7 +339,7 @@ static size_t prpl_bpe_merge_piece(const uint8_t *piece, size_t plen, int32_t *i
                 pair[slens[i]] = ' ';
                 memcpy(pair + slens[i] + 1u, syms[i + 1u], slens[i + 1u]);
                 int32_t r =
-                    prpl_bpe_kv_get(g_bpe_merges, PRPL_BPE_MERGE_CAP - 1u, pair, (uint32_t)tot);
+                    prpl_bpe_kv_get(m->merges, PRPL_BPE_MERGE_CAP - 1u, pair, (uint32_t)tot);
                 if (r >= 0 && r < best_r) {
                     best_r = r;
                     best_i = i;
@@ -308,13 +349,13 @@ static size_t prpl_bpe_merge_piece(const uint8_t *piece, size_t plen, int32_t *i
         if (best_i == count)
             break;
         uint16_t nl = (uint16_t)(slens[best_i] + slens[best_i + 1u]);
-        char *m = (char *)malloc((size_t)nl + 1u);
-        memcpy(m, syms[best_i], slens[best_i]);
-        memcpy(m + slens[best_i], syms[best_i + 1u], slens[best_i + 1u]);
-        m[nl] = '\0';
+        char *merged = (char *)malloc((size_t)nl + 1u);
+        memcpy(merged, syms[best_i], slens[best_i]);
+        memcpy(merged + slens[best_i], syms[best_i + 1u], slens[best_i + 1u]);
+        merged[nl] = '\0';
         free(syms[best_i]);
         free(syms[best_i + 1u]);
-        syms[best_i] = m;
+        syms[best_i] = merged;
         slens[best_i] = nl;
         for (size_t k = best_i + 1u; k + 1u < count; k++) {
             syms[k] = syms[k + 1u];
@@ -326,7 +367,7 @@ static size_t prpl_bpe_merge_piece(const uint8_t *piece, size_t plen, int32_t *i
     for (size_t i = 0u; i < count; i++) {
         if (i < out_n) {
             int32_t id =
-                prpl_bpe_kv_get(g_bpe_vocab, PRPL_BPE_VOCAB_CAP - 1u, syms[i], (uint32_t)slens[i]);
+                prpl_bpe_kv_get(m->vocab, PRPL_BPE_VOCAB_CAP - 1u, syms[i], (uint32_t)slens[i]);
             ids_out[i] = id >= 0 ? id : 0;
         }
         free(syms[i]);
@@ -334,58 +375,75 @@ static size_t prpl_bpe_merge_piece(const uint8_t *piece, size_t plen, int32_t *i
     return out_n;
 }
 
-static const int32_t *prpl_bpe_lookup_or_cache(const uint8_t *piece, size_t plen, int32_t *tmp_ids,
-                                               size_t *out_n) {
+static const int32_t *prpl_bpe_lookup_or_cache(prpl_bpe_model *m, const uint8_t *piece, size_t plen,
+                                               int32_t *tmp_ids, size_t *out_n) {
     const uint32_t mask = PRPL_BPE_CACHE_CAP - 1u;
     uint32_t h = prpl_bpe_fnv1a(piece, plen);
     uint32_t idx = h & mask;
-    if (g_bpe_cache) {
-        while (g_bpe_cache[idx].used) {
-            if (g_bpe_cache[idx].hash == h && g_bpe_cache[idx].len == (uint32_t)plen &&
-                memcmp(g_bpe_cache[idx].key, piece, plen) == 0) {
-                *out_n = g_bpe_cache[idx].ids_len;
-                return g_bpe_ids_pool + g_bpe_cache[idx].ids_off;
+    if (m->cache) {
+        while (m->cache[idx].used) {
+            if (m->cache[idx].hash == h && m->cache[idx].len == (uint32_t)plen &&
+                memcmp(m->cache[idx].key, piece, plen) == 0) {
+                *out_n = m->cache[idx].ids_len;
+                return m->ids_pool + m->cache[idx].ids_off;
             }
             idx = (idx + 1u) & mask;
         }
     }
-    size_t n = prpl_bpe_merge_piece(piece, plen, tmp_ids, 512u);
+    size_t n = prpl_bpe_merge_piece(m, piece, plen, tmp_ids, 512u);
     *out_n = n;
-    if (!g_bpe_cache || g_bpe_cache_used >= (PRPL_BPE_CACHE_CAP * 3u) / 4u || plen > 256u)
+    if (!m->cache || m->cache_used >= (PRPL_BPE_CACHE_CAP * 3u) / 4u || plen > 256u)
         return tmp_ids;
-    prpl_bpe_ensure_pools(plen, n);
-    if (!g_bpe_key_pool || !g_bpe_ids_pool)
+    prpl_bpe_ensure_pools(m, plen, n);
+    if (!m->key_pool || !m->ids_pool)
         return tmp_ids;
-    uint8_t *kp = g_bpe_key_pool + g_bpe_key_len;
+    uint8_t *kp = m->key_pool + m->key_len;
     memcpy(kp, piece, plen);
-    g_bpe_key_len += plen;
-    uint32_t ioff = (uint32_t)g_bpe_ids_len;
-    memcpy(g_bpe_ids_pool + ioff, tmp_ids, n * sizeof(int32_t));
-    g_bpe_ids_len += n;
-    g_bpe_cache[idx].key = kp;
-    g_bpe_cache[idx].len = (uint32_t)plen;
-    g_bpe_cache[idx].hash = h;
-    g_bpe_cache[idx].ids_off = ioff;
-    g_bpe_cache[idx].ids_len = (uint16_t)n;
-    g_bpe_cache[idx].used = 1u;
-    g_bpe_cache_used++;
-    return g_bpe_ids_pool + ioff;
+    m->key_len += plen;
+    uint32_t ioff = (uint32_t)m->ids_len;
+    memcpy(m->ids_pool + ioff, tmp_ids, n * sizeof(int32_t));
+    m->ids_len += n;
+    m->cache[idx].key = kp;
+    m->cache[idx].len = (uint32_t)plen;
+    m->cache[idx].hash = h;
+    m->cache[idx].ids_off = ioff;
+    m->cache[idx].ids_len = (uint16_t)n;
+    m->cache[idx].used = 1u;
+    m->cache_used++;
+    return m->ids_pool + ioff;
 }
 
-static void prpl_bpe_encode_span(const uint8_t *bs, size_t n, int32_t **out_buf, size_t *out_len,
-                                 size_t *out_cap) {
+static size_t prpl_bpe_gpt2_contraction(const uint8_t *bs, size_t pos, size_t n) {
+    if (bs[pos] != '\'' || pos + 1u >= n)
+        return 0u;
+    uint8_t c1 = (uint8_t)(bs[pos + 1u] | 32u);
+    if (c1 == 's' || c1 == 't' || c1 == 'm' || c1 == 'd')
+        return pos + 2u;
+    if (pos + 2u < n) {
+        uint8_t c2 = (uint8_t)(bs[pos + 2u] | 32u);
+        if ((c1 == 'r' && c2 == 'e') || (c1 == 'v' && c2 == 'e') || (c1 == 'l' && c2 == 'l'))
+            return pos + 3u;
+    }
+    return 0u;
+}
+
+static void prpl_bpe_encode_span(prpl_bpe_model *m, const uint8_t *bs, size_t n, int32_t **out_buf,
+                                 size_t *out_len, size_t *out_cap) {
     size_t pos = 0u;
     int32_t tmp_ids[512];
     while (pos < n) {
-        size_t body =
-            (bs[pos] == 32u && pos + 1u < n && g_bpe_cls[bs[pos + 1u]] != 4u) ? pos + 1u : pos;
-        uint8_t cls = g_bpe_cls[bs[body]];
-        size_t end = body + 1u;
-        const uint8_t *cont = g_bpe_cont[cls];
-        while (end < n && cont[bs[end]])
-            end++;
+        size_t end = m->gpt2_contractions ? prpl_bpe_gpt2_contraction(bs, pos, n) : 0u;
+        if (end == 0u) {
+            size_t body =
+                (bs[pos] == 32u && pos + 1u < n && g_bpe_cls[bs[pos + 1u]] != 4u) ? pos + 1u : pos;
+            uint8_t cls = g_bpe_cls[bs[body]];
+            end = body + 1u;
+            const uint8_t *cont = g_bpe_cont[cls];
+            while (end < n && cont[bs[end]])
+                end++;
+        }
         size_t src_n = 0u;
-        const int32_t *src_ids = prpl_bpe_lookup_or_cache(bs + pos, end - pos, tmp_ids, &src_n);
+        const int32_t *src_ids = prpl_bpe_lookup_or_cache(m, bs + pos, end - pos, tmp_ids, &src_n);
         if (*out_len + src_n + 2u > *out_cap) {
             size_t ncap = *out_cap ? *out_cap * 2u : 1024u;
             while (ncap < *out_len + src_n + 2u)
@@ -412,15 +470,16 @@ static prpl_val_t prpl_bpe_ids_to_vlist(const int32_t *ids, size_t n) {
     return out;
 }
 
-static prpl_val_t pv_bpe_encode(const char *input) {
+static prpl_val_t pv_bpe_encode_with(int64_t handle, const char *input) {
     prpl_bpe_init_tables();
+    prpl_bpe_model *m = prpl_bpe_get_model(handle);
     size_t n = input ? strlen(input) : 0u;
-    if (n == 0u)
+    if (!m || !m->active || n == 0u)
         return pv_list_new();
     size_t cap = n / 2u + 64u;
     size_t len = 0u;
     int32_t *buf = (int32_t *)malloc(cap * sizeof(int32_t));
-    prpl_bpe_encode_span((const uint8_t *)input, n, &buf, &len, &cap);
+    prpl_bpe_encode_span(m, (const uint8_t *)input, n, &buf, &len, &cap);
     prpl_val_t res = prpl_bpe_ids_to_vlist(buf, len);
     free(buf);
     return res;
@@ -428,8 +487,9 @@ static prpl_val_t pv_bpe_encode(const char *input) {
 
 static prpl_val_t pv_bpe_encode_flat(const char *joined, const char *sep) {
     prpl_bpe_init_tables();
+    prpl_bpe_model *m = &g_bpe_models[0];
     size_t n = joined ? strlen(joined) : 0u;
-    if (n == 0u)
+    if (!m->active || n == 0u)
         return pv_list_new();
     uint8_t sbyte = (sep && sep[0]) ? (uint8_t)sep[0] : 0u;
     size_t cap = n / 2u + 256u;
@@ -447,7 +507,7 @@ static prpl_val_t pv_bpe_encode_flat(const char *joined, const char *sep) {
                 buf[len++] = -1;
             }
             if (i > start)
-                prpl_bpe_encode_span(p + start, i - start, &buf, &len, &cap);
+                prpl_bpe_encode_span(m, p + start, i - start, &buf, &len, &cap);
             start = i + 1u;
         }
     }
@@ -456,9 +516,10 @@ static prpl_val_t pv_bpe_encode_flat(const char *joined, const char *sep) {
     return res;
 }
 
-static prpl_val_t pv_bpe_decode(prpl_val_t ids_val) {
+static prpl_val_t pv_bpe_decode_with(int64_t handle, prpl_val_t ids_val) {
     prpl_bpe_init_tables();
-    if (ids_val.tag != PV_LIST || !ids_val.as.list || !g_bpe_id_to_tok)
+    prpl_bpe_model *m = prpl_bpe_get_model(handle);
+    if (!m || !m->id_to_tok || ids_val.tag != PV_LIST || !ids_val.as.list)
         return pv_text("");
     const prpl_vlist_t *l = ids_val.as.list;
     size_t cap = (size_t)l->len * 4u + 64u;
@@ -467,9 +528,9 @@ static prpl_val_t pv_bpe_decode(prpl_val_t ids_val) {
     for (int64_t i = 0; i < l->len; i++) {
         prpl_val_t v = pv_coll_item(l, i);
         int64_t id = v.tag == PV_INT ? v.as.i : -1;
-        if (id < 0 || (uint32_t)id > g_bpe_max_id || !g_bpe_id_to_tok[(uint32_t)id])
+        if (id < 0 || (uint32_t)id > m->max_id || !m->id_to_tok[(uint32_t)id])
             continue;
-        const uint8_t *tok = (const uint8_t *)g_bpe_id_to_tok[(uint32_t)id];
+        const uint8_t *tok = (const uint8_t *)m->id_to_tok[(uint32_t)id];
         for (size_t j = 0u; tok[j];) {
             if (olen + 4u >= cap) {
                 size_t ncap = cap * 2u;
@@ -495,16 +556,27 @@ static prpl_val_t pv_bpe_decode(prpl_val_t ids_val) {
     return pv_text((char *)out);
 }
 
+static prpl_val_t pv_std_bpe_with(const char *func, int argc, const prpl_val_t *argv) {
+    int64_t h = (argc >= 1 && argv[0].tag == PV_INT) ? argv[0].as.i : 0;
+    if (strcmp(func, "encode_with") == 0 && argc >= 2)
+        return pv_bpe_encode_with(h, pv_to_str(argv[1]));
+    if (strcmp(func, "decode_with") == 0 && argc >= 2)
+        return pv_bpe_decode_with(h, argv[1]);
+    return pv_null();
+}
+
 static prpl_val_t pv_std_bpe(const char *func, int argc, const prpl_val_t *argv) {
     if (strcmp(func, "load") == 0 && argc >= 1)
         return pv_bpe_load(pv_to_str(argv[0]));
+    if (strcmp(func, "load_handle") == 0 && argc >= 1)
+        return pv_bpe_load_handle(pv_to_str(argv[0]));
     if (strcmp(func, "vocab_size") == 0)
         return pv_bpe_vocab_size();
     if (strcmp(func, "encode") == 0 && argc >= 1)
-        return pv_bpe_encode(pv_to_str(argv[0]));
+        return pv_bpe_encode_with(0, pv_to_str(argv[0]));
     if (strcmp(func, "encode_flat") == 0 && argc >= 2)
         return pv_bpe_encode_flat(pv_to_str(argv[0]), pv_to_str(argv[1]));
     if (strcmp(func, "decode") == 0 && argc >= 1)
-        return pv_bpe_decode(argv[0]);
-    return pv_null();
+        return pv_bpe_decode_with(0, argv[0]);
+    return pv_std_bpe_with(func, argc, argv);
 }

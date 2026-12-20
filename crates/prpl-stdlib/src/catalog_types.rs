@@ -396,17 +396,27 @@ pub(crate) const BPE_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "load",
         "bpe.load(path: text): int",
-        "Load a Hugging Face tokenizer.json or flat { vocab, merges } file and return vocab size.",
+        "Load a Hugging Face tokenizer.json or flat { vocab, merges } file into slot 0 and return vocab size.",
+    ),
+    std_m(
+        "load_handle",
+        "bpe.load_handle(path: text): int",
+        "Load a Hugging Face tokenizer.json into a new multi-model slot and return its handle ID (>= 0).",
     ),
     std_m(
         "vocab_size",
         "bpe.vocab_size(): int",
-        "Return the number of tokens in the loaded BPE vocabulary.",
+        "Return the number of tokens in the loaded default BPE vocabulary.",
     ),
     std_m(
         "encode",
         "bpe.encode(input: text): list<int>",
         "Encode arbitrary UTF-8 text into Hugging Face Byte-Level BPE token IDs.",
+    ),
+    std_m(
+        "encode_with",
+        "bpe.encode_with(handle: int, input: text): list<int>",
+        "Encode UTF-8 text using a specific multi-model BPE tokenizer handle.",
     ),
     std_m(
         "encode_flat",
@@ -417,6 +427,11 @@ pub(crate) const BPE_MEMBERS: &[StdMemberSpec] = &[
         "decode",
         "bpe.decode(ids: list<int>): text",
         "Decode BPE token IDs back into exact original UTF-8 text.",
+    ),
+    std_m(
+        "decode_with",
+        "bpe.decode_with(handle: int, ids: list<int>): text",
+        "Decode BPE token IDs using a specific multi-model BPE tokenizer handle.",
     ),
 ];
 
