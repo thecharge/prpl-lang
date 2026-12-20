@@ -1,0 +1,12 @@
+{
+  "model": "prpl/default-coder",
+  "provider": "openai-compatible",
+  "max_tokens": 4096,
+  "temperature": 0.2,
+  "memory_limit_mb": 4,
+  "otel": {
+    "enabled": true,
+    "propagate_request_id": true,
+    "propagate_traceparent": true
+  }
+}

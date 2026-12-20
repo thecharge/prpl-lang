@@ -1,0 +1,12 @@
+[package]
+name = "opencode-server"
+version = "1.0.0"
+level = 2
+description = "1:1 OpenCode HTTP and SSE server substitute in PRPL with OpenTelemetry tracing, UUID idempotency, and a strict 4 MB memory cap."
+
+[capabilities]
+net = true
+env = true
+
+[memory]
+limit = "4MB"
