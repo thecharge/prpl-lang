@@ -2,6 +2,7 @@
  * Uses 256-byte LUT pre-tokenization, FNV-1a open-addressed vocab/merge/piece tables,
  * and zero-copy byte-slice caching. Zero external dependencies. */
 
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
 #define PRPL_BPE_VOCAB_CAP 16384u
 #define PRPL_BPE_MERGE_CAP 32768u
 #define PRPL_BPE_CACHE_CAP 65536u
@@ -580,3 +581,11 @@ static prpl_val_t pv_std_bpe(const char *func, int argc, const prpl_val_t *argv)
         return pv_bpe_decode_with(0, argv[0]);
     return pv_std_bpe_with(func, argc, argv);
 }
+#else
+static prpl_val_t pv_std_bpe(const char *func, int argc, const prpl_val_t *argv) {
+    (void)func;
+    (void)argc;
+    (void)argv;
+    return pv_null();
+}
+#endif

@@ -181,7 +181,7 @@ static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *ar
 #endif
 
 static prpl_val_t pv_std_db(const char *method, int argc, const prpl_val_t *argv) {
-#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+#if defined(PRPL_ENABLE_DB)
     if (strcmp(method, "redis") == 0 && argc >= 2 && argv[1].tag == PV_LIST)
         return prpl_redis_run(pv_to_str(argv[0]), argv[1].as.list);
     if ((strcmp(method, "query") == 0 || strcmp(method, "query_with") == 0 ||
@@ -397,6 +397,7 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
 static prpl_val_t pv_std_os(const char *method, int argc, const prpl_val_t *argv) {
     if (!strcmp(method, "run") && argc >= 1) {
 #if defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD) || defined(_WIN32)
+        (void)argv;
         prpl_val_t rec = pv_rec_new();
         pv_rec_set_mut(rec.as.rec, "exit", pv_int(-1));
         pv_rec_set_mut(rec.as.rec, "stdout", pv_text(""));

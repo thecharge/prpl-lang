@@ -2,6 +2,7 @@
  * and Redis RESP2 client. Zero external C DB library dependencies. */
 
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+#define PRPL_ENABLE_DB 1
 
 typedef struct {
     char user[128];

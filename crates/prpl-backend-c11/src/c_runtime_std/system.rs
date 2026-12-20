@@ -32,10 +32,10 @@ pub const PRPL_VAL_RUNTIME_PART4B_HTTP: &str = concat!(
 );
 
 /// Core Part 4B of the pure-MIT ISO C11 runtime: system and `OTel`.
-pub const PRPL_VAL_RUNTIME_PART4B_CORE: &str = concat!(
-    include_str!("../../c_src/std_db.c"),
-    include_str!("../../c_src/std_system.c"),
-);
+pub const PRPL_VAL_RUNTIME_PART4B_CORE: &str = include_str!("../../c_src/std_system.c");
+
+/// Native-socket `std/db` (`PostgreSQL` v3 SCRAM-SHA-256 + TLS + pool, Redis RESP2).
+pub const PRPL_VAL_RUNTIME_DB: &str = include_str!("../../c_src/std_db.c");
 
 /// Optional checkpoint, stage RPC, and structured logging runtime.
 pub const PRPL_VAL_RUNTIME_STAGE_RPC: &str = concat!(

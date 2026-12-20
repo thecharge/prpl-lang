@@ -354,7 +354,7 @@ let { sum: bs, carry: bc } = bits.add_carry(1, 2, 0)
 testing.mock("https://example.org", "fixture", 200)
 let hp = http.get("https://example.org") or exit "h"
 let dr = db.query_with("SELECT ?", [5])
-assert(dr is UnimplementedError)
+assert(dr is DbError || dr is UnimplementedError)
 let cap_out = for i in 0..4 cap 2 { yield i * 2 }
 let cap_auto = for i in 0..4 cap auto { yield i }
 let m_ok = mem.limit(5000, () => {
@@ -395,7 +395,7 @@ let off = offsetof(Pkt, "b")
 let st = train()
 let iso_ok = risky(5) or 0
 let iso_bad = risky(-1)
-print(base_five(), mv, gy, h, mid, last, ra, rc, rest_o, acc, ev, bv, bs, bc, hp.status, dr is UnimplementedError, cap_out, cap_auto, m_ok, m_bad is MemoryError, e_ok, e_bad is ValidationError, s_ok.age, s_bad.path, q, narrow, mat, ch_v, is_n, is_i, is_f, is_b, is_t, short_and, short_or, sz, off, st is NodeError, iso_ok, iso_bad is Fault, area({ r: 1.0 }), area({ side: 2.0 }), var_add(), var_add(1, ...[2, 3]), or_ret("bad"), defer_ret(), csv_rows[0].k, csv_rows[0].n, csv_rows[0].f, csv_rows[0].b, p1, m2, s1, s2, all_o.z, rg, fn_call, gen_multi(2) |> collect(), gen_endless() |> take(2) |> collect())
+print(base_five(), mv, gy, h, mid, last, ra, rc, rest_o, acc, ev, bv, bs, bc, hp.status, dr is DbError || dr is UnimplementedError, cap_out, cap_auto, m_ok, m_bad is MemoryError, e_ok, e_bad is ValidationError, s_ok.age, s_bad.path, q, narrow, mat, ch_v, is_n, is_i, is_f, is_b, is_t, short_and, short_or, sz, off, st is NodeError, iso_ok, iso_bad is Fault, area({ r: 1.0 }), area({ side: 2.0 }), var_add(), var_add(1, ...[2, 3]), or_ret("bad"), defer_ret(), csv_rows[0].k, csv_rows[0].n, csv_rows[0].f, csv_rows[0].b, p1, m2, s1, s2, all_o.z, rg, fn_call, gen_multi(2) |> collect(), gen_endless() |> take(2) |> collect())
 "#;
 
 #[test]
