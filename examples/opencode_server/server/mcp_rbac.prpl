@@ -102,7 +102,7 @@ fn role_allows(role: text, scope: text): bool {
     return scope == "session:read"
 }
 
-/// Return true once at least one RBAC principal has been registered.
+/// Return true once at least one RBAC principal is registered.
 export fn rbac_is_active(): bool {
     return len(board.keys(RBAC_TOKENS)) > 0
 }

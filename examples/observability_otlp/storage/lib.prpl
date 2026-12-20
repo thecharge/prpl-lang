@@ -126,19 +126,19 @@ fn pb_slice_text(bs: list < int >, start: int, end: int): text {
 
 fn pb_decode_i64_le(bs: list < int >, pos: int): float {
     let mut acc = 0.0
-    let mut mult = 1.0
+    let mut factor = 1.0
     for i in 0..7 {
         if pos + i < len(bs) {
-            acc = acc + float(bs[pos + i]) * mult
-            mult = mult * 256.0
+            acc = acc + float(bs[pos + i]) * factor
+            factor = factor * 256.0
         }
     }
     if pos + 7 < len(bs) {
         let hi = bs[pos + 7]
         if hi >= 128 {
-            acc = acc + float(hi - 256) * mult
+            acc = acc + float(hi - 256) * factor
         } else {
-            acc = acc + float(hi) * mult
+            acc = acc + float(hi) * factor
         }
     }
     return acc
@@ -166,17 +166,17 @@ fn pb_decode_f64_le(bs: list < int >, pos: int): float {
         return 0.0
     }
     let exp = exp_raw - 1023
-    let mut mag = 1.0 + frac
+    let mut mantissa = 1.0 + frac
     if exp > 0 {
         for _i in 0..exp {
-            mag = mag * 2.0
+            mantissa = mantissa * 2.0
         }
     } else if exp < 0 {
         for _i in 0..(0 - exp) {
-            mag = mag / 2.0
+            mantissa = mantissa / 2.0
         }
     }
-    return sign * mag
+    return sign * mantissa
 }
 
 fn pb_parse_number_datapoint(bs: list < int >, start: int, end: int): record {

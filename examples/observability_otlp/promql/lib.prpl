@@ -56,8 +56,8 @@ fn series_matches_selector(series_key: text, raw_selector: text): bool {
     }
     let parts = text.split(q, `{`)
     let base = text.trim(parts[0])
-    let lbrace = `{`
-    let base_lbl = "{base}{lbrace}"
+    let open_brace = `{`
+    let base_lbl = "{base}{open_brace}"
     if len(parts) < 2 {
         return series_key == base || series_key.starts_with(base_lbl)
     }
