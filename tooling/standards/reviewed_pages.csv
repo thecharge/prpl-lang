@@ -28,7 +28,7 @@ guides/incremental-native-builds.html,fixed,Change the risk score and inspect ob
 guides/language-comparison.html,fixed,Replace unsupported speed rankings with repeatable comparison steps.,6a5a9404c2f514e673133a3d8b5b71522b95f6af564e741de8e4be734bb727de
 guides/memory-and-cluster.html,fixed,Distinguish managed allocations from process memory and operating system swap.,b5328e2ddfb6e68f22baa7739ef4af0f864060bfed52dcc64f6201a6a85c07d8
 guides/observability-otel.html,fixed,Locate the trace example and its output file.,35656f22538bda0642c63c95f0375e7cc091ecf14d2ee3a1cfdbce56d561c99c
-guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,cdd928effcbc17ea662d881e89716009863eb8f0e44347171cd6df4580612fe2
+guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,e6944189b011959fc079a50656f66f10b024e8b7f48b63ecab72a10588ea555d
 guides/package-spelling.html,fixed,Match the dictionary and warning with the replayed fixture.,773d55fab63716265e5c7a5e6eeb21163a67fa09d3279e376c26c3b94a983b79
 guides/packages-and-deps.html,fixed,Explain secret handling and link the working workspace example.,d1fdac3850d41313f54ded33c6ff53d19b6c83974ff377adb84fdd9fc6b849f8
 guides/packaging-install.html,fixed,Identify the three matching Linux downloads and verify the installation path.,e26a217753da1cffc6522fff26ca26948131a44e1b8e6b30fe21a4a58b57a298

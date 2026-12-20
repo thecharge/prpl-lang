@@ -131,7 +131,7 @@ export fn file_status(max_entries: int): list < record > {
 fn search_one_file(f: text, pattern: text, limit: int): list < record > {
     let raw = read(f) or return []
     let body = "{raw}"
-    if len(body) == 0 {
+    if len(body) == 0 || !regex.is_match(pattern, body) {
         return []
     }
     let mut out = []
