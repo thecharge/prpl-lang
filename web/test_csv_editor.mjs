@@ -142,6 +142,10 @@ try {
   }, null, { timeout: 5000 });
   assert.equal(await page.locator(".file.on").textContent(), "greeting.prpl");
   await page.goto(url + "/docs.html");
+  const refToggle = page.locator("details.ref-collapse > summary");
+  if (await refToggle.count()) {
+    await refToggle.first().click();
+  }
   await page.locator('main a[href="ide/#project=payments_workspace"]').click();
   await page.waitForFunction(() => document.querySelector("#output").textContent.includes("net=124737"));
   const app = await page.evaluate(() => window.monaco.editor.getEditors()[0].getValue());
