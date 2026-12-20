@@ -434,6 +434,7 @@ impl<'a> SoundnessCtx<'a> {
                     self.file,
                     line,
                     &describe_sound_ty(exp_ok),
+                    &describe_sound_ty(&got),
                 ));
             }
             if let (SoundTy::Float(u1), SoundTy::Float(u2)) = (&got, exp_ok)
@@ -789,6 +790,7 @@ fn success_return_type<'a>(
                     file,
                     line,
                     &describe_sound_ty(expected),
+                    &describe_sound_ty(got),
                 ));
             }
             None

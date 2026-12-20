@@ -68,12 +68,13 @@ pub fn forwarded_result(
     source: impl Into<String>,
     source_line: usize,
     expected: &str,
+    actual: &str,
 ) -> Diagnostic {
     Diagnostic::error(
         crate::code::E005,
         source,
         source_line,
-        format!("return does not match {expected}"),
+        format!("return does not match {expected}; got {actual}"),
         "Both parts of a forwarded result must match the declared return type.",
         "Handle the error or return a compatible result.",
     )
@@ -101,12 +102,13 @@ pub fn return_mismatch(
     source: impl Into<String>,
     source_line: usize,
     expected: &str,
+    actual: &str,
 ) -> Diagnostic {
     Diagnostic::error(
         crate::code::E005,
         source,
         source_line,
-        format!("return does not match {expected}"),
+        format!("return does not match {expected}; got {actual}"),
         "The returned value must match the declared result type.",
         "Return a value of the declared type.",
     )

@@ -58,6 +58,7 @@ crates/prpl-cli/src/package_capabilities.rs,configuration,1
 crates/prpl-cli/src/package_check.rs,configuration,1
 crates/prpl-cli/tests/builtin_reference.rs,environment,4
 crates/prpl-cli/tests/builtin_reference.rs,configuration,2
+crates/prpl-cli/tests/checker_parity_e2e.rs,environment,1
 crates/prpl-cli/tests/cli_options.rs,environment,3
 crates/prpl-cli/tests/cli_options.rs,configuration,2
 crates/prpl-cli/tests/cli_p1_e2e.rs,environment,5

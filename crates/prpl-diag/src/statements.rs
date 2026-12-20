@@ -88,6 +88,23 @@ pub fn return_type(source: impl Into<String>, source_line: usize) -> Diagnostic 
     )
 }
 
+/// Return type mismatch showing both expected and actual type names.
+pub fn return_type_mismatch(
+    source: impl Into<String>,
+    source_line: usize,
+    expected: &str,
+    actual: &str,
+) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E005,
+        source,
+        source_line,
+        format!("return does not match {expected}; got {actual}"),
+        "The returned value does not match the function return type.",
+        "Return a value of the declared type.",
+    )
+}
+
 /// Loop allocation.
 pub fn loop_allocation(
     source: impl Into<String>,

@@ -224,7 +224,12 @@ impl Checker<'_> {
         {
             self.result
                 .diags
-                .push(prpl_diag::statements::return_type(self.file, line));
+                .push(prpl_diag::statements::return_type_mismatch(
+                    self.file,
+                    line,
+                    &describe_ty(expected),
+                    &describe_ty(&got),
+                ));
         }
     }
 
@@ -263,5 +268,20 @@ impl Checker<'_> {
         } else {
             Ty::Void
         }
+    }
+}
+
+fn describe_ty(ty: &Ty) -> String {
+    match ty {
+        Ty::Int => "int".to_owned(),
+        Ty::Float => "float".to_owned(),
+        Ty::Text => "text".to_owned(),
+        Ty::Bool => "bool".to_owned(),
+        Ty::Void => "void".to_owned(),
+        Ty::Data => "Data".to_owned(),
+        Ty::Record(name) => name.clone(),
+        Ty::List(inner) => format!("{}[]", describe_ty(inner)),
+        Ty::Result(ok) => format!("{} or Error", describe_ty(ok)),
+        Ty::Unknown => "any".to_owned(),
     }
 }

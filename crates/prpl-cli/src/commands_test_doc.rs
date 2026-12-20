@@ -42,6 +42,17 @@ pub(crate) fn cmd_test(args: &[String]) -> u8 {
     if fuzz_mode {
         return run_fuzz_cmd(file, &src);
     }
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let level = crate::commands_core::resolve_effective_level(args, dir);
+    if let Err(diags) = crate::package_check::check_package(path, level, false)
+        .and_then(crate::package_check::CheckedPackage::into_valid)
+    {
+        print_diags(&diags, false);
+        return 3;
+    }
     let tier_filter = match find_flag_value(args, "--tier") {
         Some("unit") => Some(TestTier::Unit),
         Some("integration") => Some(TestTier::Integration),
