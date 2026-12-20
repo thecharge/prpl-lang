@@ -467,6 +467,28 @@ static int64_t pv_process_rss_bytes(void) {
     return g_prpl_mem ? g_prpl_mem->used : 0;
 }
 
+static int64_t pv_process_peak_rss_bytes(void) {
+#if defined(__linux__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+    FILE *fp = fopen("/proc/self/status", "r");
+    if (fp) {
+        char line[256];
+        int64_t kb = -1;
+        while (fgets(line, sizeof(line), fp)) {
+            if (strncmp(line, "VmHWM:", 6) == 0) {
+                long long v = 0;
+                if (sscanf(line + 6, "%lld", &v) == 1 && v >= 0)
+                    kb = (int64_t)v;
+                break;
+            }
+        }
+        fclose(fp);
+        if (kb >= 0)
+            return kb * 1024LL;
+    }
+#endif
+    return pv_process_rss_bytes();
+}
+
 static prpl_val_t pv_std_mem(const char *method, int argc, const prpl_val_t *argv) {
     (void)argc;
     (void)argv;
@@ -475,7 +497,7 @@ static prpl_val_t pv_std_mem(const char *method, int argc, const prpl_val_t *arg
     if (strcmp(method, "used") == 0)
         return pv_int(g_prpl_mem ? g_prpl_mem->used : 0);
     if (strcmp(method, "peak") == 0)
-        return pv_int(pv_process_rss_bytes());
+        return pv_int(pv_process_peak_rss_bytes());
     return pv_null();
 }
 
@@ -707,6 +729,27 @@ static prpl_otel_span_t prpl_otel_span_enter(const char *name) {
     return sp;
 }
 
+#if !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+static void prpl_otel_json_esc(const char *src, char *dst, size_t cap) {
+    if (!dst || cap == 0u)
+        return;
+    size_t w = 0u;
+    if (src) {
+        for (const unsigned char *p = (const unsigned char *)src; *p && w + 2u < cap; ++p) {
+            if (*p == '"' || *p == '\\') {
+                dst[w++] = '\\';
+                dst[w++] = (char)*p;
+            } else if (*p < 0x20u) {
+                dst[w++] = ' ';
+            } else {
+                dst[w++] = (char)*p;
+            }
+        }
+    }
+    dst[w] = '\0';
+}
+#endif
+
 static void prpl_otel_span_exit(prpl_otel_span_t *sp) {
     if (__builtin_expect(!sp || !sp->active || g_prpl_otel_mode == PRPL_OTEL_RT_OFF, 1)) {
         return;
@@ -719,6 +762,10 @@ static void prpl_otel_span_exit(prpl_otel_span_t *sp) {
     uint64_t end_unix = prpl_otel_wall_unix_ns();
     uint64_t dur_ns = (end_mono >= sp->start_mono_ns) ? (end_mono - sp->start_mono_ns) : 0u;
     int64_t rss = pv_process_rss_bytes();
+    char esc_name[192], esc_node[128], esc_tr[64];
+    prpl_otel_json_esc(sp->name, esc_name, sizeof(esc_name));
+    prpl_otel_json_esc(g_prpl_otel_node_id, esc_node, sizeof(esc_node));
+    prpl_otel_json_esc(g_prpl_otel_transport, esc_tr, sizeof(esc_tr));
     prpl_otel_lock();
     if (rss > g_prpl_otel_rss_peak)
         g_prpl_otel_rss_peak = rss;
@@ -732,10 +779,10 @@ static void prpl_otel_span_exit(prpl_otel_span_t *sp) {
         ",\"socket_read_ns\":%" PRIu64 ",\"rss_bytes\":%" PRId64 ",\"rss_peak_bytes\":%" PRId64
         ",\"arena_resets\":%" PRIu64 ",\"cow_writes\":%" PRIu64 ",\"intern_writes\":%" PRIu64
         ",\"intern_hits\":%" PRIu64 "}}\n",
-        g_prpl_otel_trace_hi, g_prpl_otel_trace_lo, sp->span_id, sp->parent_span_id, sp->name,
-        g_prpl_otel_node_id, g_prpl_otel_transport, sp->start_unix_ns, end_unix, dur_ns,
-        sp->bytes_in, sp->matches, sp->socket_read_ns, rss, g_prpl_otel_rss_peak,
-        g_prpl_arena_resets, prpl_cow_writes, prpl_intern_writes, prpl_intern_hits);
+        g_prpl_otel_trace_hi, g_prpl_otel_trace_lo, sp->span_id, sp->parent_span_id, esc_name,
+        esc_node, esc_tr, sp->start_unix_ns, end_unix, dur_ns, sp->bytes_in, sp->matches,
+        sp->socket_read_ns, rss, g_prpl_otel_rss_peak, g_prpl_arena_resets, prpl_cow_writes,
+        prpl_intern_writes, prpl_intern_hits);
     if (n > 0 && (size_t)n < sizeof(line) && g_prpl_otel_buf) {
         if (g_prpl_otel_buf_len + (size_t)n > PRPL_OTEL_FLUSH_BUF_BYTES) {
             prpl_otel_flush_locked();

@@ -2,6 +2,10 @@
 
 #if defined(PRPL_ENABLE_DB)
 
+#if !defined(_WIN32) && !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
+#include <poll.h>
+#endif
+
 static bool prpl_pg_valid_ident(const char *s) {
     if (!s || !s[0])
         return false;
@@ -81,14 +85,10 @@ static prpl_val_t prpl_pg_parse_notify(const uint8_t *body, size_t len) {
 }
 
 static void prpl_pg_poll_notifies(prpl_pg_conn *conn, prpl_val_t out, int64_t timeout_ms) {
-    int64_t ms = timeout_ms > 0 ? (timeout_ms > 30000 ? 30000 : timeout_ms) : 1;
+    int wait_ms = (int)(timeout_ms > 0 ? (timeout_ms > 30000 ? 30000 : timeout_ms) : 1);
     for (;;) {
-        fd_set rfds;
-        FD_ZERO(&rfds);
-        FD_SET(conn->fd, &rfds);
-        struct timeval tv = {.tv_sec = (time_t)(ms / 1000),
-                             .tv_usec = (suseconds_t)((ms % 1000) * 1000)};
-        if (select(conn->fd + 1, &rfds, NULL, NULL, &tv) <= 0)
+        struct pollfd pfd = {.fd = conn->fd, .events = POLLIN, .revents = 0};
+        if (poll(&pfd, 1, wait_ms) <= 0 || !(pfd.revents & POLLIN))
             break;
         uint8_t tag = 0;
         size_t len = 0;
@@ -98,7 +98,7 @@ static void prpl_pg_poll_notifies(prpl_pg_conn *conn, prpl_val_t out, int64_t ti
         if (tag == 'A')
             pv_list_push_mut(out.as.list, prpl_pg_parse_notify(body, len));
         free(body);
-        ms = 10;
+        wait_ms = 10;
     }
 }
 

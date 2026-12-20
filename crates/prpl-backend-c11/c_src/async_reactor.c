@@ -249,11 +249,13 @@ static bool prpl_reactor_spawn(prpl_reactor *r, void (*entry)(void *), void *arg
         if (f->state != PRPL_FIBER_FREE)
             continue;
         if (!f->stack) {
-            void *mem = mmap(NULL, PRPL_FIBER_STACK_SIZE, PROT_READ | PROT_WRITE,
+            size_t page_sz = 4096u;
+            void *mem = mmap(NULL, PRPL_FIBER_STACK_SIZE + page_sz, PROT_READ | PROT_WRITE,
                              MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
             if (mem == MAP_FAILED)
                 return false;
-            f->stack = (uint8_t *)mem;
+            (void)mprotect(mem, page_sz, PROT_NONE);
+            f->stack = (uint8_t *)mem + page_sz;
         }
         f->entry = entry;
         f->arg = arg;
@@ -387,7 +389,7 @@ static void prpl_reactor_release_idle(prpl_reactor *r) {
         return;
     for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
         if (r->slots[i].state == PRPL_FIBER_FREE && r->slots[i].stack) {
-            munmap(r->slots[i].stack, PRPL_FIBER_STACK_SIZE);
+            munmap(r->slots[i].stack - 4096u, PRPL_FIBER_STACK_SIZE + 4096u);
             r->slots[i].stack = NULL;
         }
     }
@@ -396,7 +398,7 @@ static void prpl_reactor_release_idle(prpl_reactor *r) {
 static void prpl_reactor_destroy(prpl_reactor *r) {
     for (size_t i = 0; i < PRPL_FIBER_MAX; ++i) {
         if (r->slots[i].stack) {
-            munmap(r->slots[i].stack, PRPL_FIBER_STACK_SIZE);
+            munmap(r->slots[i].stack - 4096u, PRPL_FIBER_STACK_SIZE + 4096u);
             r->slots[i].stack = NULL;
         }
     }

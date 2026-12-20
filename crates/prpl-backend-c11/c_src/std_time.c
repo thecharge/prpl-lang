@@ -150,7 +150,13 @@ static int pv_parse_rfc3339_ms(const char *s, size_t len, int64_t *out_ms) {
 }
 
 static int64_t pv_utc_now_ns(void) {
-#if defined(_WIN32) || defined(PRPL_EMBEDDED_NO_STD) || defined(__wasm__)
+#if defined(_WIN32)
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);
+    uint64_t t100ns = (((uint64_t)ft.dwHighDateTime) << 32u) | (uint64_t)ft.dwLowDateTime;
+    const uint64_t EPOCH_DIFF = UINT64_C(116444736000000000);
+    return t100ns >= EPOCH_DIFF ? (int64_t)((t100ns - EPOCH_DIFF) * 100u) : 0;
+#elif defined(PRPL_EMBEDDED_NO_STD) || defined(__wasm__)
     return 0;
 #else
     struct timespec ts;

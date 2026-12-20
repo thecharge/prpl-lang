@@ -283,7 +283,7 @@ fn lower_named_ty(
             Box::new(lower_sound_ty_ctx(t, enums, records, tparams)),
         );
     }
-    if matches!(name, "float" | "f64" | "f32" | "f16" | "bf16") {
+    if matches!(name, "float" | "f64" | "f32" | "f16" | "bf16" | "f128") {
         let dim = args
             .first()
             .and_then(|a| match a {

@@ -3,17 +3,21 @@
 #ifdef __SIZEOF_INT128__
 typedef __int128 pv_dec_i128_t;
 typedef unsigned __int128 pv_dec_u128_t;
+#define PRPL_DEC_MAX_SCALE 28
+#define PRPL_DEC_FAST_DIGITS 36
 #else
 typedef int64_t pv_dec_i128_t;
 typedef uint64_t pv_dec_u128_t;
+#define PRPL_DEC_MAX_SCALE 12
+#define PRPL_DEC_FAST_DIGITS 16
 #endif
-
-#define PRPL_DEC_MAX_SCALE 28
 
 typedef struct {
     pv_dec_i128_t mantissa;
     int scale;
 } pv_dec_t;
+
+static prpl_val_t pv_big_op(const char *method, const char *sa, const char *sb);
 
 static pv_dec_i128_t pv_dec_pow10(int exp) {
     pv_dec_i128_t p = 1;
@@ -36,7 +40,7 @@ static int pv_dec_parse_body(const char *raw, size_t len, pv_dec_i128_t *out_acc
         if (c < '0' || c > '9')
             return 0;
         seen_digit = 1;
-        if (++total_digits > 36)
+        if (++total_digits > PRPL_DEC_FAST_DIGITS)
             return 0;
         if (seen_dot && ++scale > PRPL_DEC_MAX_SCALE)
             return 0;
@@ -147,24 +151,35 @@ static prpl_val_t pv_dec_round_op(pv_dec_t d, int scale) {
     return pv_dec_format(out);
 }
 
-static prpl_val_t pv_dec_binary(const char *method, pv_dec_t da, pv_dec_t db, int scale_arg) {
+static prpl_val_t pv_dec_binary(const char *method, pv_dec_t da, pv_dec_t db, int scale_arg,
+                                const char *sa, const char *sb) {
     if (strcmp(method, "div") == 0)
         return pv_dec_div_op(da, db, scale_arg);
     if (strcmp(method, "mul") == 0) {
-        if (da.scale + db.scale > PRPL_DEC_MAX_SCALE)
-            return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
-        pv_dec_t out = {da.mantissa * db.mantissa, da.scale + db.scale};
+        pv_dec_i128_t prod = 0;
+        if (da.scale + db.scale > PRPL_DEC_MAX_SCALE ||
+            __builtin_mul_overflow(da.mantissa, db.mantissa, &prod))
+            return pv_big_op(method, sa, sb);
+        pv_dec_t out = {prod, da.scale + db.scale};
         return pv_dec_format(out);
     }
     int s = da.scale > db.scale ? da.scale : db.scale;
-    pv_dec_i128_t ma = da.mantissa * pv_dec_pow10(s - da.scale);
-    pv_dec_i128_t mb = db.mantissa * pv_dec_pow10(s - db.scale);
+    pv_dec_i128_t ma = 0, mb = 0;
+    if (__builtin_mul_overflow(da.mantissa, pv_dec_pow10(s - da.scale), &ma) ||
+        __builtin_mul_overflow(db.mantissa, pv_dec_pow10(s - db.scale), &mb))
+        return pv_big_op(method, sa, sb);
     if (strcmp(method, "add") == 0) {
-        pv_dec_t out = {ma + mb, s};
+        pv_dec_i128_t sum = 0;
+        if (__builtin_add_overflow(ma, mb, &sum))
+            return pv_big_op(method, sa, sb);
+        pv_dec_t out = {sum, s};
         return pv_dec_format(out);
     }
     if (strcmp(method, "sub") == 0) {
-        pv_dec_t out = {ma - mb, s};
+        pv_dec_i128_t diff = 0;
+        if (__builtin_sub_overflow(ma, mb, &diff))
+            return pv_big_op(method, sa, sb);
+        pv_dec_t out = {diff, s};
         return pv_dec_format(out);
     }
     if (strcmp(method, "cmp") == 0)
@@ -303,6 +318,15 @@ static prpl_val_t pv_big_sub_diff(int neg, const char *hi, size_t hi_n, const ch
 
 static int pv_big_cmp_norm(int raw) { return raw < 0 ? -1 : (raw > 0 ? 1 : 0); }
 
+static char *pv_big_pad_digits(const char *d, size_t len, size_t extra, size_t *out_n) {
+    size_t pn = (len == 1u && d[0] == 0) ? 1u : (len + extra);
+    char *p = (char *)prpl_rt_alloc(pn + 1u);
+    memset(p, 0, pn);
+    memcpy(p, d, len);
+    *out_n = pn;
+    return p;
+}
+
 static prpl_val_t pv_big_op(const char *method, const char *sa, const char *sb) {
     int na = 0, nb = 0;
     char *da = NULL, *db = NULL;
@@ -313,13 +337,9 @@ static prpl_val_t pv_big_op(const char *method, const char *sa, const char *sb) 
         return pv_big_mul(na ^ nb, da, la, db, lb, sca + scb);
     if (strcmp(method, "sub") == 0)
         nb = !nb;
-    size_t sc = sca > scb ? sca : scb;
-    size_t pa_n = la + (sc - sca), pb_n = lb + (sc - scb);
-    char *pa = (char *)prpl_rt_alloc(pa_n + 1u), *pb = (char *)prpl_rt_alloc(pb_n + 1u);
-    memset(pa, 0, pa_n);
-    memset(pb, 0, pb_n);
-    memcpy(pa, da, la);
-    memcpy(pb, db, lb);
+    size_t sc = sca > scb ? sca : scb, pa_n = 0u, pb_n = 0u;
+    char *pa = pv_big_pad_digits(da, la, sc - sca, &pa_n);
+    char *pb = pv_big_pad_digits(db, lb, sc - scb, &pb_n);
     int cmp = pv_big_cmp_norm(pa_n != pb_n ? (pa_n < pb_n ? -1 : 1) : memcmp(pa, pb, pa_n));
     if (strcmp(method, "cmp") == 0)
         return pv_int(na != nb ? (na ? -1 : 1) : (na ? -cmp : cmp));
@@ -330,6 +350,14 @@ static prpl_val_t pv_big_op(const char *method, const char *sa, const char *sb) 
 }
 
 static prpl_val_t pv_big_or_err(const char *m, const char *sa, const char *sb) {
+    if (strcmp(m, "parse") == 0) {
+        int n = 0;
+        char *d = NULL;
+        size_t dl = 0, sc = 0;
+        return pv_big_parse(sa, &n, &d, &dl, &sc)
+                   ? pv_big_format(n, d, dl, sc)
+                   : pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
+    }
     if (strcmp(m, "add") == 0 || strcmp(m, "sub") == 0 || strcmp(m, "mul") == 0 ||
         strcmp(m, "cmp") == 0)
         return pv_big_op(m, sa, sb);
@@ -356,5 +384,5 @@ static prpl_val_t pv_std_decimal(const char *method, int argc, const prpl_val_t 
     if (!pv_dec_parse_str(sb, &db) ||
         (strcmp(method, "mul") == 0 && da.scale + db.scale > PRPL_DEC_MAX_SCALE))
         return pv_big_or_err(method, sa, sb);
-    return pv_dec_binary(method, da, db, argc > 2 ? (int)argv[2].as.i : 0);
+    return pv_dec_binary(method, da, db, argc > 2 ? (int)argv[2].as.i : 0, sa, sb);
 }

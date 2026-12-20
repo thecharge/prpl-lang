@@ -175,7 +175,7 @@ pub fn emit_shared_c_and_header(
 ) -> Result<(String, String), SharedAbiError> {
     let mut c_out = crate::emit_val::emit_c11_library(module)?;
     c_out.push_str(
-        "\n#if defined(_WIN32)\n#define PRPL_EXPORT __declspec(dllexport)\n#else\n#define PRPL_EXPORT __attribute__((visibility(\"default\")))\n#endif\n\nstatic int g_prpl_shared_inited = 0;\n\nPRPL_EXPORT void prpl_init(void) {\n    if (g_prpl_shared_inited)\n        return;\n    g_prpl_shared_inited = 1;\n    char *_arg0 = (char *)\"prpl_shared\";\n    char *_argv[2] = {_arg0, NULL};\n    (void)prpl_lib_main_init(1, _argv);\n}\n\nPRPL_EXPORT void prpl_free(char *ptr) {\n    free(ptr);\n}\n\n",
+        "\n#if defined(_WIN32)\n#define PRPL_EXPORT __declspec(dllexport)\n#else\n#define PRPL_EXPORT __attribute__((visibility(\"default\")))\n#endif\n#include <stdatomic.h>\n\nstatic _Atomic int g_prpl_shared_inited = 0;\n\nPRPL_EXPORT void prpl_init(void) {\n    if (atomic_exchange(&g_prpl_shared_inited, 1) != 0)\n        return;\n    char *_arg0 = (char *)\"prpl_shared\";\n    char *_argv[2] = {_arg0, NULL};\n    (void)prpl_lib_main_init(1, _argv);\n}\n\nPRPL_EXPORT void prpl_free(char *ptr) {\n    free(ptr);\n}\n\n",
     );
 
     let mut hdr = String::new();

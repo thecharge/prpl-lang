@@ -2,6 +2,21 @@
  * RFC 5869 HKDF-SHA256, RFC 8439 ChaCha20-Poly1305 AEAD, constant-time eq, CSPRNG.
  * Freestanding-safe (zero libc heap leaks, zero 128-bit integer requirement). */
 
+static bool pv_enc_valid_utf8_no_nul(const uint8_t *b, size_t n);
+
+static void pv_crypto_zeroize(void *p, size_t n) {
+    volatile uint8_t *vp = (volatile uint8_t *)p;
+    for (size_t i = 0u; i < n; i++)
+        vp[i] = 0u;
+}
+
+static bool pv_crypto_ct_bytes_eq(const uint8_t *a, const uint8_t *b, size_t n) {
+    volatile uint8_t diff = 0u;
+    for (size_t i = 0u; i < n; i++)
+        diff |= a[i] ^ b[i];
+    return diff == 0u;
+}
+
 static const uint32_t PV_SHA256_K[64] = {
     0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u,
     0xab1c5ed5u, 0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu,
@@ -370,13 +385,17 @@ static prpl_val_t pv_crypto_aead_op(int is_encrypt, int argc, const prpl_val_t *
     size_t clen = raw_len - 16u;
     uint8_t expected[16];
     pv_aead_tag(key, nonce, (const uint8_t *)aad, alen, raw, clen, expected);
-    uint8_t diff = 0u;
-    for (int i = 0; i < 16; i++)
-        diff |= raw[clen + (size_t)i] ^ expected[i];
-    if (diff != 0u)
+    bool tag_ok = pv_crypto_ct_bytes_eq(raw + clen, expected, 16u);
+    pv_crypto_zeroize(expected, sizeof(expected));
+    if (!tag_ok) {
+        pv_crypto_zeroize(key, sizeof(key));
         return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
+    }
     char *pt = (char *)prpl_rt_alloc(clen + 1u);
     pv_chacha20_xor(key, 1u, nonce, raw, (uint8_t *)pt, clen);
+    pv_crypto_zeroize(key, sizeof(key));
+    if (!pv_enc_valid_utf8_no_nul((const uint8_t *)pt, clen))
+        return pv_err("ValidationError", PRPL_MSG_CRYPTO_AUTH_FAILED);
     pt[clen] = '\0';
     return pv_text(pt);
 }
@@ -401,10 +420,9 @@ static prpl_val_t pv_crypto_random_hex(int64_t n) {
 
 static prpl_val_t pv_crypto_ct_eq(const char *a, const char *b) {
     size_t la = strlen(a), lb = strlen(b);
-    if (la != lb)
-        return pv_bool(0);
-    uint8_t diff = 0u;
-    for (size_t i = 0; i < la; i++)
+    size_t n = la < lb ? la : lb;
+    volatile uint8_t diff = (uint8_t)(la != lb);
+    for (size_t i = 0; i < n; i++)
         diff |= (uint8_t)a[i] ^ (uint8_t)b[i];
     return pv_bool(diff == 0u);
 }

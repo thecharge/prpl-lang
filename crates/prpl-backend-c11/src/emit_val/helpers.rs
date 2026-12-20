@@ -537,6 +537,8 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "base64_decode",
             "base64url_encode",
             "base64url_decode",
+            "base32_encode",
+            "base32_decode",
             "hex_encode",
             "hex_decode",
             "basic_auth",

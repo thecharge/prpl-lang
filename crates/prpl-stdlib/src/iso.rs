@@ -179,7 +179,7 @@ pub fn uuid(raw: &str) -> Result<String, &'static str> {
 pub fn url(raw: &str) -> Result<String, &'static str> {
     let err = prpl_diag::native::INVALID_URL;
     let s = raw.trim();
-    if s.contains(' ') {
+    if s.bytes().any(|b| b <= 0x20 || b == 0x7f) {
         return Err(err);
     }
     let rest = s

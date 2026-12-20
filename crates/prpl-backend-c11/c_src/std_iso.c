@@ -1,6 +1,11 @@
 /* Pure-MIT ISO C11 std/iso runtime: freestanding-safe validators for Email, E.164,
  * ISO 3166-1 country codes, ISO 4217 currencies, ISO 13616 IBAN (Mod-97), UUID, URL, IP, SemVer. */
 
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(PRPL_EMBEDDED_NO_STD) &&                 \
+    !defined(__wasm__)
+#include <arpa/inet.h>
+#endif
+
 static void pv_iso_trim(const char *raw, const char **start, size_t *len) {
     const char *s = raw ? raw : "";
     while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r')
@@ -129,8 +134,8 @@ static prpl_val_t pv_iso_iban(const char *raw) {
 
 static void pv_iso_fill_rand(uint8_t *buf, size_t n) {
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
-    static uint8_t s_pool[4096];
-    static size_t s_pos = sizeof(s_pool);
+    static _Thread_local uint8_t s_pool[4096];
+    static _Thread_local size_t s_pos = sizeof(s_pool);
     size_t out_off = 0;
     while (out_off < n) {
         if (s_pos >= sizeof(s_pool)) {
@@ -152,7 +157,7 @@ static void pv_iso_fill_rand(uint8_t *buf, size_t n) {
     if (out_off == n)
         return;
 #endif
-    static uint64_t s_seed = UINT64_C(0x9E3779B97F4A7C15);
+    static _Thread_local uint64_t s_seed = UINT64_C(0x9E3779B97F4A7C15);
     s_seed ^= (uint64_t)pv_monotonic_now_ns();
     for (size_t i = 0; i < n; i++) {
         s_seed = s_seed * UINT64_C(6364136223846793005) + 1u;
@@ -220,11 +225,20 @@ static prpl_val_t pv_iso_uuid(const char *raw) {
     return pv_text(prpl_rt_strdup(buf));
 }
 
+static int pv_iso_has_ctrl(const char *s, size_t n) {
+    for (size_t i = 0u; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c <= 0x20u || c == 0x7fu)
+            return 1;
+    }
+    return 0;
+}
+
 static prpl_val_t pv_iso_url(const char *raw) {
     const char *s;
     size_t n;
     pv_iso_trim(raw, &s, &n);
-    if (pv_iso_find_char(s, n, ' '))
+    if (pv_iso_has_ctrl(s, n))
         return pv_err("ValidationError", PRPL_MSG_INVALID_URL);
     size_t off = (n >= 8 && memcmp(s, "https://", 8) == 0)
                      ? 8
@@ -253,7 +267,7 @@ static int pv_iso_parse_ipv4(const char *s, size_t n) {
             digits = 0;
             continue;
         }
-        if (s[i] < '0' || s[i] > '9' || (digits > 0 && val == 0))
+        if (s[i] < '0' || s[i] > '9' || (digits > 0 && val == 0) || digits >= 3)
             return 0;
         val = val * 10 + (s[i] - '0');
         digits++;
@@ -261,17 +275,53 @@ static int pv_iso_parse_ipv4(const char *s, size_t n) {
     return parts == 4;
 }
 
+#if !((defined(__unix__) || defined(__APPLE__)) && !defined(PRPL_EMBEDDED_NO_STD) &&               \
+      !defined(__wasm__))
+static int pv_iso_parse_ipv6_fallback(const char *s, size_t n) {
+    int groups = 0, d = 0, dbl = 0;
+    for (size_t i = 0u; i <= n; i++) {
+        if (i < n && s[i] != ':') {
+            if (!pv_iso_is_hex(s[i]) || ++d > 4)
+                return 0;
+            continue;
+        }
+        if (i + 1u < n && s[i] == ':' && s[i + 1u] == ':') {
+            if (++dbl > 1)
+                return 0;
+            groups += (d > 0);
+            d = 0;
+            i++;
+            continue;
+        }
+        if (d == 0 || d > 4)
+            return 0;
+        groups++;
+        d = 0;
+    }
+    return dbl ? (groups <= 7) : (groups == 8);
+}
+#endif
+
+static int pv_iso_parse_ipv6(const char *s, size_t n) {
+    if (n < 2u || n > 45u)
+        return 0;
+#if (defined(__unix__) || defined(__APPLE__)) && !defined(PRPL_EMBEDDED_NO_STD) &&                 \
+    !defined(__wasm__)
+    char buf[48];
+    memcpy(buf, s, n);
+    buf[n] = '\0';
+    unsigned char addr[16];
+    return inet_pton(AF_INET6, buf, addr) == 1;
+#else
+    return pv_iso_parse_ipv6_fallback(s, n);
+#endif
+}
+
 static prpl_val_t pv_iso_ip_addr(const char *raw) {
     const char *s;
     size_t n;
     pv_iso_trim(raw, &s, &n);
-    int ok = pv_iso_parse_ipv4(s, n);
-    if (!ok && pv_iso_find_char(s, n, ':') && n >= 2 && n <= 45) {
-        ok = 1;
-        for (size_t i = 0; i < n; i++)
-            if (!pv_iso_is_hex(s[i]) && s[i] != ':')
-                ok = 0;
-    }
+    int ok = pv_iso_parse_ipv4(s, n) || pv_iso_parse_ipv6(s, n);
     if (!ok)
         return pv_err("ValidationError", PRPL_MSG_INVALID_IP_ADDR);
     char *copy = (char *)prpl_rt_alloc(n + 1);

@@ -16,12 +16,19 @@ pub(crate) fn emit_generator_fn(em: &mut ValEmitter<'_>, out: &mut String, func:
     let mut locals = BTreeSet::new();
     let mut defers = Vec::new();
     let mut cursors = 0;
-    collect_gen_vars(&func.body, &mut locals, &mut defers, &mut cursors);
+    let mut ranges = 0;
+    collect_gen_vars(
+        &func.body,
+        &mut locals,
+        &mut defers,
+        &mut cursors,
+        &mut ranges,
+    );
     for (p, _) in &func.params {
         locals.remove(p);
     }
 
-    emit_frame_struct(out, func, &locals, cursors);
+    emit_frame_struct(out, func, &locals, cursors, ranges);
 
     let saved_frame = em.frame_prefix.take();
     em.frame_prefix = Some("f->".to_owned());
@@ -54,7 +61,13 @@ pub(crate) fn emit_generator_fn(em: &mut ValEmitter<'_>, out: &mut String, func:
     emit_ctor_fn(out, func);
 }
 
-fn emit_frame_struct(out: &mut String, func: &PirFn, locals: &BTreeSet<String>, cursors: usize) {
+fn emit_frame_struct(
+    out: &mut String,
+    func: &PirFn,
+    locals: &BTreeSet<String>,
+    cursors: usize,
+    ranges: usize,
+) {
     let fname = &func.name;
     let _ = writeln!(out, "typedef struct prpl_frame_{fname} {{");
     out.push_str("    prpl_task_hdr_t hdr;\n");
@@ -67,7 +80,10 @@ fn emit_frame_struct(out: &mut String, func: &PirFn, locals: &BTreeSet<String>, 
     if cursors > 0 {
         let _ = writeln!(out, "    prpl_generator_cursor cursor[{cursors}];");
     }
-    out.push_str("    int64_t _loop_cur;\n    int64_t _loop_end;\n");
+    if ranges > 0 {
+        let _ = writeln!(out, "    int64_t _loop_cur[{ranges}];");
+        let _ = writeln!(out, "    int64_t _loop_end[{ranges}];");
+    }
     let _ = writeln!(out, "}} prpl_frame_{fname};\n");
 }
 
@@ -119,6 +135,7 @@ fn emit_step_fn(em: &mut ValEmitter<'_>, out: &mut String, func: &PirFn, has_def
         fname,
         next_state: 1,
         next_cursor: 0,
+        next_range: 0,
         defer_idx: 0,
         has_defers,
     };
@@ -165,6 +182,7 @@ struct GenCtx<'a, 'b> {
     fname: &'a str,
     next_state: u32,
     next_cursor: usize,
+    next_range: usize,
     defer_idx: usize,
     has_defers: bool,
 }
@@ -339,6 +357,8 @@ impl GenCtx<'_, '_> {
 
     fn emit_for_range(&mut self, var: &str, start: &PirExpr, end: &PirExpr, body: &[PirStmt]) {
         let pad = "            ";
+        let slot = self.next_range;
+        self.next_range += 1;
         let sv = self.em.emit_expr(self.out, start, pad);
         let ev = self.em.emit_expr(self.out, end, pad);
         let head_st = self.alloc_state();
@@ -347,16 +367,16 @@ impl GenCtx<'_, '_> {
         let exit_st = self.alloc_state();
         let _ = writeln!(
             self.out,
-            "{pad}f->_loop_cur = ({sv}).as.i;\n{pad}f->_loop_end = ({ev}).as.i;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
+            "{pad}f->_loop_cur[{slot}] = ({sv}).as.i;\n{pad}f->_loop_end[{slot}] = ({ev}).as.i;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
         );
         let _ = writeln!(
             self.out,
-            "        case {head_st}: {{\n{pad}if (f->_loop_cur >= f->_loop_end) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->prpl_v_{var} = pv_int(f->_loop_cur);\n{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
+            "        case {head_st}: {{\n{pad}if (f->_loop_cur[{slot}] >= f->_loop_end[{slot}]) {{ f->hdr.state = {exit_st}; continue; }}\n{pad}f->prpl_v_{var} = pv_int(f->_loop_cur[{slot}]);\n{pad}f->hdr.state = {body_st};\n{pad}continue;\n        }}"
         );
         self.emit_stmts(body, body_st, Some(step_st));
         let _ = writeln!(
             self.out,
-            "        case {step_st}: {{\n{pad}f->_loop_cur += 1;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
+            "        case {step_st}: {{\n{pad}f->_loop_cur[{slot}] += 1;\n{pad}f->hdr.state = {head_st};\n{pad}continue;\n        }}"
         );
         let _ = writeln!(self.out, "        case {exit_st}: {{");
     }
@@ -367,6 +387,7 @@ fn collect_gen_vars<'a>(
     locals: &mut BTreeSet<String>,
     defers: &mut Vec<&'a PirExpr>,
     cursors: &mut usize,
+    ranges: &mut usize,
 ) {
     for s in stmts {
         match s {
@@ -377,29 +398,30 @@ fn collect_gen_vars<'a>(
             PirStmt::ForRecordList { var, body, .. } => {
                 *cursors += 1;
                 locals.insert(var.clone());
-                collect_gen_vars(body, locals, defers, cursors);
+                collect_gen_vars(body, locals, defers, cursors, ranges);
             }
             PirStmt::ForEach {
                 pat_names, body, ..
             } => {
                 *cursors += 1;
                 locals.extend(pat_names.iter().cloned());
-                collect_gen_vars(body, locals, defers, cursors);
+                collect_gen_vars(body, locals, defers, cursors, ranges);
             }
             PirStmt::ForRange { var, body, .. } => {
+                *ranges += 1;
                 locals.insert(var.clone());
-                collect_gen_vars(body, locals, defers, cursors);
+                collect_gen_vars(body, locals, defers, cursors, ranges);
             }
             PirStmt::While { body, .. } | PirStmt::Forever { body } => {
-                collect_gen_vars(body, locals, defers, cursors);
+                collect_gen_vars(body, locals, defers, cursors, ranges);
             }
             PirStmt::If {
                 then_body,
                 else_body,
                 ..
             } => {
-                collect_gen_vars(then_body, locals, defers, cursors);
-                collect_gen_vars(else_body, locals, defers, cursors);
+                collect_gen_vars(then_body, locals, defers, cursors, ranges);
+                collect_gen_vars(else_body, locals, defers, cursors, ranges);
             }
             _ => {}
         }

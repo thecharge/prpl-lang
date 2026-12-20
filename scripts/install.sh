@@ -123,29 +123,39 @@ trap 'rm -rf "$STAGE"; cleanup' EXIT
 tar -xzf "$ARCHIVE" -C "$STAGE"
 
 TOP_DIR="$(find "$STAGE" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-if [[ -z "$TOP_DIR" || ! -f "$TOP_DIR/prpl" ]]; then
+PRPL_BIN_SRC=""
+if [[ -n "$TOP_DIR" && -f "$TOP_DIR/prpl" ]]; then
+  PRPL_BIN_SRC="$TOP_DIR/prpl"
+  PRPL_BIN_NAME="prpl"
+elif [[ -n "$TOP_DIR" && -f "$TOP_DIR/prpl.exe" ]]; then
+  PRPL_BIN_SRC="$TOP_DIR/prpl.exe"
+  PRPL_BIN_NAME="prpl.exe"
+else
   echo "ERROR: archive does not contain expected prpl binary" >&2
   exit 1
 fi
 
 mkdir -p "$PREFIX/bin" "$PREFIX/share/man/man1"
-cp "$TOP_DIR/prpl" "$PREFIX/bin/prpl"
-chmod 0755 "$PREFIX/bin/prpl"
+cp "$PRPL_BIN_SRC" "$PREFIX/bin/$PRPL_BIN_NAME"
+chmod 0755 "$PREFIX/bin/$PRPL_BIN_NAME"
 for tool in prpl-grep prpl-jq; do
   if [[ -f "$TOP_DIR/$tool" ]]; then
-    install -m 0755 "$TOP_DIR/$tool" "$PREFIX/bin/$tool"
+    cp "$TOP_DIR/$tool" "$PREFIX/bin/$tool"
+    chmod 0755 "$PREFIX/bin/$tool"
   fi
 done
 if [[ -f "$TOP_DIR/vector_db.zip" ]]; then
-  install -Dm0644 "$TOP_DIR/vector_db.zip" "$PREFIX/share/prpl/examples/vector_db.zip"
+  mkdir -p "$PREFIX/share/prpl/examples"
+  cp "$TOP_DIR/vector_db.zip" "$PREFIX/share/prpl/examples/vector_db.zip"
+  chmod 0644 "$PREFIX/share/prpl/examples/vector_db.zip"
 fi
 if [[ -f "$TOP_DIR/man/prpl.1" ]]; then
   cp "$TOP_DIR/man/prpl.1" "$PREFIX/share/man/man1/prpl.1"
 fi
 
-echo "Installed verified PRPL binary to $PREFIX/bin/prpl"
+echo "Installed verified PRPL binary to $PREFIX/bin/$PRPL_BIN_NAME"
 case ":$PATH:" in
   *":$PREFIX/bin:"*) ;;
   *) echo "Note: add $PREFIX/bin to your PATH to invoke 'prpl' directly." ;;
 esac
-"$PREFIX/bin/prpl" --version
+"$PREFIX/bin/$PRPL_BIN_NAME" --version

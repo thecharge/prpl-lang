@@ -457,6 +457,16 @@ pub(crate) const ENCODING_MEMBERS: &[StdMemberSpec] = &[
         "Decode RFC 4648 Section 5 URL-safe Base64 into UTF-8 text.",
     ),
     std_m(
+        "base32_encode",
+        "encoding.base32_encode(s: text): text",
+        "Encode UTF-8 text as RFC 4648 Base32.",
+    ),
+    std_m(
+        "base32_decode",
+        "encoding.base32_decode(s: text): text or ValidationError",
+        "Decode RFC 4648 Base32 into UTF-8 text.",
+    ),
+    std_m(
         "hex_encode",
         "encoding.hex_encode(s: text): text",
         "Encode UTF-8 text as lowercase hexadecimal.",

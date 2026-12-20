@@ -174,9 +174,35 @@ fn emit_csv_field_parse(out: &mut String, idx: usize, f: &FieldInfo) {
             }
             let _ = writeln!(out, "        row.{fname} = val_{idx};");
         }
+        Ty::Float | Ty::Bool => emit_csv_scalar_parse(out, idx, f),
         _ => {
             let _ = writeln!(out, "        row.{fname} = 0;");
         }
+    }
+}
+
+fn emit_csv_scalar_parse(out: &mut String, idx: usize, f: &FieldInfo) {
+    let fname = &f.name;
+    match f.ty {
+        Ty::Float => {
+            let _ = writeln!(
+                out,
+                "        if (col_idx[{idx}] < 0 || col_idx[{idx}] >= ncol) {{ fclose(fp); return false; }}\n\
+                 \x20       char *endp_{idx} = NULL;\n\
+                 \x20       double val_{idx} = strtod(cols[col_idx[{idx}]], &endp_{idx});\n\
+                 \x20       if (!endp_{idx} || *endp_{idx} != '\\0' || cols[col_idx[{idx}]][0] == '\\0') {{ fclose(fp); return false; }}\n\
+                 \x20       row.{fname} = val_{idx};"
+            );
+        }
+        Ty::Bool => {
+            let _ = writeln!(
+                out,
+                "        if (col_idx[{idx}] < 0 || col_idx[{idx}] >= ncol) {{ fclose(fp); return false; }}\n\
+                 \x20       const char *bs_{idx} = cols[col_idx[{idx}]];\n\
+                 \x20       row.{fname} = (strcmp(bs_{idx}, \"true\") == 0 || strcmp(bs_{idx}, \"1\") == 0);"
+            );
+        }
+        _ => {}
     }
 }
 

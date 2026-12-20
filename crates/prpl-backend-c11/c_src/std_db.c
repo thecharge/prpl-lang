@@ -81,7 +81,7 @@ static bool prpl_pg_parse_dsn(const char *raw, prpl_pg_dsn *out) {
 static int prpl_db_connect_tcp(const char *host, const char *port) {
     struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_INET;
+    hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     struct addrinfo *res = NULL;
     if (getaddrinfo(host, port, &hints, &res) != 0 || !res)
@@ -388,7 +388,8 @@ static bool prpl_pg_scram_parse(const char *sf, const char *c_nonce, char *r_ful
         }
         p = comma ? comma + 1 : p + flen;
     }
-    return strncmp(r_full, c_nonce, strlen(c_nonce)) == 0 && s_b64[0] != '\0' && *iters_out > 0u;
+    return strncmp(r_full, c_nonce, strlen(c_nonce)) == 0 && s_b64[0] != '\0' && *iters_out > 0u &&
+           *iters_out <= 600000u;
 }
 
 static bool prpl_pg_scram_continue(const prpl_pg_conn *c, const char *pass, const char *c_nonce,

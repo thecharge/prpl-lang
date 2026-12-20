@@ -192,7 +192,7 @@ scripts/dev_ide.sh,configuration,1
 scripts/dev_pages.sh,environment,2
 scripts/dev_pages.sh,configuration,1
 scripts/distribution_reuse.py,environment,1
-scripts/install.sh,environment,5
+scripts/install.sh,environment,10
 scripts/measure_mutations.py,environment,1
 scripts/measure_packaging.sh,environment,3
 scripts/measure_packaging.sh,configuration,3

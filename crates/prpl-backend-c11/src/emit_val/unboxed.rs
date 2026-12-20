@@ -124,7 +124,7 @@ fn candidate_signature(f: &PirFn, overloaded_bases: &BTreeSet<String>) -> Option
         return None;
     }
     let ret = UTy::from_ty(&f.ret)?;
-    if matches!(ret, UTy::IntList | UTy::TextList) {
+    if matches!(ret, UTy::IntList | UTy::FloatList | UTy::TextList) {
         return None;
     }
     let params = f
@@ -405,7 +405,7 @@ fn check_call(
         .map(|arg| check_expr(arg, env, sigs, allocs))
         .collect::<Option<Vec<_>>>()?;
     match (callee, types.as_slice()) {
-        ("len", [UTy::IntList | UTy::TextList | UTy::Text])
+        ("len", [UTy::IntList | UTy::FloatList | UTy::TextList | UTy::Text])
         | ("div", [UTy::Int, UTy::Int])
         | ("int", [UTy::Int | UTy::Float])
         | ("abs", [UTy::Int]) => Some(UTy::Int),

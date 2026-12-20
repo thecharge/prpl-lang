@@ -343,6 +343,11 @@ pub(super) fn eval_std_encoding_call(func: &str, args: &[Value]) -> Option<Value
             Ok(s) => Value::Text(s),
             Err(err) => validation_err("", err.message()),
         }),
+        "base32_encode" => Some(Value::Text(prpl_stdlib::encoding::base32_encode(&a0))),
+        "base32_decode" => Some(match prpl_stdlib::encoding::base32_decode(&a0) {
+            Ok(s) => Value::Text(s),
+            Err(err) => validation_err("", err.message()),
+        }),
         "hex_encode" => Some(Value::Text(prpl_stdlib::encoding::hex_encode(&a0))),
         "hex_decode" => Some(match prpl_stdlib::encoding::hex_decode(&a0) {
             Ok(s) => Value::Text(s),

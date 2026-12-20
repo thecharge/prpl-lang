@@ -176,26 +176,30 @@ pub fn div(a: &str, b: &str, scale: u8) -> Result<String, &'static str> {
 /// Round a decimal string half-away-from-zero to `scale` fractional digits.
 pub fn round(raw: &str, scale: u8) -> Result<String, &'static str> {
     let err = prpl_diag::native::INVALID_DECIMAL;
-    if scale > MAX_SCALE {
-        return Err(err);
+    if scale <= MAX_SCALE
+        && let Ok(d) = parse(raw)
+    {
+        if d.scale <= scale
+            && let Some(f) = pow10(scale - d.scale)
+            && let Some(m) = d.mantissa.checked_mul(f)
+        {
+            return Ok(format(Decimal { mantissa: m, scale }));
+        }
+        if d.scale > scale
+            && let Some(f) = pow10(d.scale - scale)
+        {
+            let q = d.mantissa / f;
+            let r = (d.mantissa % f).abs();
+            let mantissa = if r.saturating_mul(2) >= f {
+                if d.mantissa < 0 { q - 1 } else { q + 1 }
+            } else {
+                q
+            };
+            return Ok(format(Decimal { mantissa, scale }));
+        }
     }
-    let d = parse(raw)?;
-    if d.scale <= scale {
-        let f = pow10(scale - d.scale).ok_or(err)?;
-        return Ok(format(Decimal {
-            mantissa: d.mantissa.checked_mul(f).ok_or(err)?,
-            scale,
-        }));
-    }
-    let f = pow10(d.scale - scale).ok_or(err)?;
-    let q = d.mantissa / f;
-    let r = (d.mantissa % f).abs();
-    let mantissa = if r.saturating_mul(2) >= f {
-        if d.mantissa < 0 { q - 1 } else { q + 1 }
-    } else {
-        q
-    };
-    Ok(format(Decimal { mantissa, scale }))
+    let _ = err;
+    big::big_round(raw, usize::from(scale))
 }
 
 /// Compare two decimal strings numerically (`-1`, `0`, `1`).

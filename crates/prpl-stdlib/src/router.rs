@@ -116,7 +116,8 @@ impl Router {
         let mut cursor = self.edge(0, method)?;
         let tail = path.strip_prefix('/')?;
         if !tail.is_empty() {
-            for part in tail.split('/') {
+            let mut parts = tail.split('/');
+            while let Some(part) = parts.next() {
                 if !valid_literal(part) {
                     return None;
                 }
@@ -132,6 +133,9 @@ impl Router {
                 {
                     cursor = next;
                 } else if let Some(catchall) = self.edge(cursor, "**") {
+                    if !parts.all(valid_literal) {
+                        return None;
+                    }
                     return self.nodes[catchall].route;
                 } else {
                     return None;

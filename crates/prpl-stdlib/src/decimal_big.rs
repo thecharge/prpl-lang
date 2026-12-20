@@ -211,6 +211,37 @@ pub(super) fn big_mul(a: &str, b: &str) -> Result<String, &'static str> {
     }))
 }
 
+pub(super) fn big_round(raw: &str, target_scale: usize) -> Result<String, &'static str> {
+    let mut d = parse_big(raw)?;
+    if d.scale <= target_scale {
+        let extra = target_scale - d.scale;
+        d.digits = pad_scale(d.digits, extra);
+        d.scale = target_scale;
+        return Ok(fmt_big(&d));
+    }
+    let drop = d.scale - target_scale;
+    if drop >= d.digits.len() {
+        let round_up = drop == d.digits.len() && d.digits[0] >= 5;
+        let digits = if round_up { vec![1] } else { vec![0] };
+        return Ok(fmt_big(&BigDec {
+            neg: d.neg && round_up,
+            digits,
+            scale: target_scale,
+        }));
+    }
+    let keep = d.digits.len() - drop;
+    let round_up = d.digits[keep] >= 5;
+    let mut kept = d.digits[..keep].to_vec();
+    if round_up {
+        kept = add_mag(&kept, &[1]);
+    }
+    Ok(fmt_big(&BigDec {
+        neg: d.neg,
+        digits: strip_leading(kept),
+        scale: target_scale,
+    }))
+}
+
 pub(super) fn big_cmp(a: &str, b: &str) -> Result<i64, &'static str> {
     let da = parse_big(a)?;
     let db = parse_big(b)?;
