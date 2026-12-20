@@ -8,6 +8,8 @@ typedef int64_t pv_dec_i128_t;
 typedef uint64_t pv_dec_u128_t;
 #endif
 
+#define PRPL_DEC_MAX_SCALE 28
+
 typedef struct {
     pv_dec_i128_t mantissa;
     int scale;
@@ -34,7 +36,7 @@ static int pv_dec_parse_body(const char *raw, size_t len, pv_dec_i128_t *out_acc
         if (c < '0' || c > '9')
             return 0;
         seen_digit = 1;
-        if (seen_dot && ++scale > 18)
+        if (seen_dot && ++scale > PRPL_DEC_MAX_SCALE)
             return 0;
         acc = acc * 10 + (c - '0');
     }
@@ -107,7 +109,7 @@ static prpl_val_t pv_dec_format(pv_dec_t d) {
 }
 
 static prpl_val_t pv_dec_div_op(pv_dec_t a, pv_dec_t b, int scale) {
-    if (scale < 0 || scale > 18)
+    if (scale < 0 || scale > PRPL_DEC_MAX_SCALE)
         return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
     if (b.mantissa == 0)
         return pv_err("ValidationError", PRPL_MSG_DECIMAL_DIV_ZERO);
@@ -126,7 +128,7 @@ static prpl_val_t pv_dec_div_op(pv_dec_t a, pv_dec_t b, int scale) {
 }
 
 static prpl_val_t pv_dec_round_op(pv_dec_t d, int scale) {
-    if (scale < 0 || scale > 18)
+    if (scale < 0 || scale > PRPL_DEC_MAX_SCALE)
         return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
     if (d.scale <= scale) {
         pv_dec_t out = {d.mantissa * pv_dec_pow10(scale - d.scale), scale};
@@ -147,7 +149,7 @@ static prpl_val_t pv_dec_binary(const char *method, pv_dec_t da, pv_dec_t db, in
     if (strcmp(method, "div") == 0)
         return pv_dec_div_op(da, db, scale_arg);
     if (strcmp(method, "mul") == 0) {
-        if (da.scale + db.scale > 18)
+        if (da.scale + db.scale > PRPL_DEC_MAX_SCALE)
             return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
         pv_dec_t out = {da.mantissa * db.mantissa, da.scale + db.scale};
         return pv_dec_format(out);

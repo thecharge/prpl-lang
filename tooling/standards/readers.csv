@@ -145,9 +145,13 @@ crates/prpl-vm/tests/vm_oracle_parity.rs,environment,1
 editors/vscode-prpl/compiler-path.js,environment,1
 editors/vscode-prpl/extension.js,configuration,3
 editors/vscode-prpl/tests/extension-host.cjs,environment,1
+examples/classical_mechanics/bench_mechanics.py,environment,1
+examples/classical_mechanics/main.prpl,environment,1
 examples/cluster_pipeline/main.prpl,environment,1
 examples/durable_orchestrator/bench_durable_64mb.py,environment,1
 examples/durable_orchestrator/server/main.prpl,environment,3
+examples/finance_ledger/bench_finance.py,environment,1
+examples/finance_ledger/main.prpl,environment,3
 examples/gateway/server.prpl,environment,1
 examples/levenshtein/main.prpl,environment,1
 examples/levenshtein_myers/main.prpl,environment,2

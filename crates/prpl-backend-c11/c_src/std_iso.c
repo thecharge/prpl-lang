@@ -129,13 +129,28 @@ static prpl_val_t pv_iso_iban(const char *raw) {
 
 static void pv_iso_fill_rand(uint8_t *buf, size_t n) {
 #if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
-    FILE *f = fopen("/dev/urandom", "rb");
-    if (f) {
-        size_t got = fread(buf, 1u, n, f);
-        fclose(f);
-        if (got == n)
-            return;
+    static uint8_t s_pool[4096];
+    static size_t s_pos = sizeof(s_pool);
+    size_t out_off = 0;
+    while (out_off < n) {
+        if (s_pos >= sizeof(s_pool)) {
+            FILE *f = fopen("/dev/urandom", "rb");
+            if (!f)
+                break;
+            size_t got = fread(s_pool, 1u, sizeof(s_pool), f);
+            fclose(f);
+            if (got < sizeof(s_pool))
+                break;
+            s_pos = 0;
+        }
+        size_t avail = sizeof(s_pool) - s_pos;
+        size_t take = (n - out_off) < avail ? (n - out_off) : avail;
+        memcpy(buf + out_off, s_pool + s_pos, take);
+        s_pos += take;
+        out_off += take;
     }
+    if (out_off == n)
+        return;
 #endif
     static uint64_t s_seed = UINT64_C(0x9E3779B97F4A7C15);
     s_seed ^= (uint64_t)pv_monotonic_now_ns();

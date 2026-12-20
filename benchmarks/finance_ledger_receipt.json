@@ -1,0 +1,20 @@
+{
+  "benchmark": "finance_ledger_12dp",
+  "decimal_places": 12,
+  "invoices_settled": 10000,
+  "exact_12dp_parity_with_python_decimal": true,
+  "reconciled_debits_eur": "73453296.335611382500",
+  "variance_eur": "0.000000000000",
+  "ieee754_f64_debits_eur": "73453296.335604697466",
+  "ieee754_f64_abs_drift_eur": "0.000006685034",
+  "prpl": {
+    "binary_bytes": 125696,
+    "elapsed_ms": 61.09,
+    "invoices_per_sec": 163689.1
+  },
+  "python_decimal": {
+    "elapsed_ms": 143.63,
+    "invoices_per_sec": 69621.2
+  },
+  "speedup_vs_python_decimal": 2.35
+}

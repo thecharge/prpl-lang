@@ -1,0 +1,58 @@
+[
+  {
+    "invoice_no": "INV-2026-0001",
+    "issued_at": "2026-03-15T09:30:00Z",
+    "counterparty_email": "treasury@nordic-grid.de",
+    "iban": "DE89370400440532013000",
+    "bic": "COBADEFFXXX",
+    "currency": "EUR",
+    "vat_rate": "0.190000000000",
+    "discount_rate": "0.025000000000",
+    "lines": [
+      { "sku": "COMPUTE-H100-HR", "qty": "133.333333333333", "unit_price": "3.142857142857" },
+      { "sku": "EGRESS-TB", "qty": "47.125000000000", "unit_price": "0.089123456789" }
+    ]
+  },
+  {
+    "invoice_no": "INV-2026-0002",
+    "issued_at": "2026-03-15T11:15:42Z",
+    "counterparty_email": "ap@thames-clearing.co.uk",
+    "iban": "GB29NWBK60161331926819",
+    "bic": "NWBKGB2LXXX",
+    "currency": "GBP",
+    "vat_rate": "0.200000000000",
+    "discount_rate": "0.012500000000",
+    "lines": [
+      { "sku": "SETTLEMENT-TX", "qty": "25000.000000000000", "unit_price": "0.004123456789" },
+      { "sku": "CUSTODY-BPS", "qty": "12.500000000000", "unit_price": "19.999999999999" }
+    ]
+  },
+  {
+    "invoice_no": "INV-2026-0003",
+    "issued_at": "2026-03-15T14:05:10Z",
+    "counterparty_email": "finance@alpine-quant.ch",
+    "iban": "CH9300762011623852957",
+    "bic": "UBSWCHZH80A",
+    "currency": "CHF",
+    "vat_rate": "0.081000000000",
+    "discount_rate": "0.000000000000",
+    "lines": [
+      { "sku": "TICK-FEED-US", "qty": "365.000000000000", "unit_price": "14.285714285714" },
+      { "sku": "FIX-GATEWAY", "qty": "3.333333333333", "unit_price": "499.999999999999" }
+    ]
+  },
+  {
+    "invoice_no": "INV-2026-0004",
+    "issued_at": "2026-03-15T15:45:00Z",
+    "counterparty_email": "billing@seine-logistics.fr",
+    "iban": "FR7630006000011234567890189",
+    "bic": "BNPAFRPPXXX",
+    "currency": "USD",
+    "vat_rate": "0.000000000000",
+    "discount_rate": "0.030000000000",
+    "lines": [
+      { "sku": "FREIGHT-TEU", "qty": "17.750000000000", "unit_price": "1285.714285714286" },
+      { "sku": "INSURANCE-ADVAL", "qty": "1.000000000000", "unit_price": "342.198765432109" }
+    ]
+  }
+]

@@ -407,8 +407,9 @@ fn check_call(
     match (callee, types.as_slice()) {
         ("len", [UTy::IntList | UTy::TextList | UTy::Text])
         | ("div", [UTy::Int, UTy::Int])
-        | ("int", [UTy::Int | UTy::Float]) => Some(UTy::Int),
-        ("float", [UTy::Int | UTy::Float]) => Some(UTy::Float),
+        | ("int", [UTy::Int | UTy::Float])
+        | ("abs", [UTy::Int]) => Some(UTy::Int),
+        ("float" | "sqrt", [UTy::Int | UTy::Float]) | ("abs", [UTy::Float]) => Some(UTy::Float),
         ("fill", [UTy::Int, UTy::Int]) => {
             *allocs = true;
             Some(UTy::IntList)
@@ -800,6 +801,14 @@ impl UEmitCtx<'_> {
             ),
             "int" => (format!("((int64_t)({}))", cargs[0].0), UTy::Int),
             "float" => (format!("((double)({}))", cargs[0].0), UTy::Float),
+            "sqrt" => (format!("sqrt((double)({}))", cargs[0].0), UTy::Float),
+            "abs" => {
+                if cargs[0].1 == UTy::Float {
+                    (format!("fabs({})", cargs[0].0), UTy::Float)
+                } else {
+                    (format!("llabs({})", cargs[0].0), UTy::Int)
+                }
+            }
             "fill" => (
                 format!("prpl_uvec_i64_fill({}, {})", cargs[0].0, cargs[1].0),
                 UTy::IntList,

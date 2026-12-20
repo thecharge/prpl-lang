@@ -1,0 +1,7 @@
+use "std/json"
+
+fn main() {
+    let iters = int(env("MECHANICS_ITERS") or "1000") or 1000
+    let summary = solve_mechanics_batch(iters)
+    print(json.format(summary))
+}

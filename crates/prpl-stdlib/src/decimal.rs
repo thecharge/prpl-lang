@@ -1,14 +1,14 @@
 //! Exact base-10 fixed-point `Decimal` arithmetic (`std/decimal`) using 128-bit scaled integers.
 //! Zero IEEE-754 floating-point drift for financial, billing, and ledger calculations.
 
-const MAX_SCALE: u8 = 18;
+const MAX_SCALE: u8 = 28;
 
 /// Exact base-10 decimal value: `mantissa * 10^(-scale)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Decimal {
     /// Signed 128-bit scaled integer.
     pub mantissa: i128,
-    /// Number of fractional decimal digits (`0..=18`).
+    /// Number of fractional decimal digits (`0..=28`).
     pub scale: u8,
 }
 
@@ -228,6 +228,14 @@ mod tests {
         assert_eq!(mul("19.99", "3").expect("mul"), "59.97");
         assert_eq!(div("10", "3", 4).expect("div"), "3.3333");
         assert_eq!(round("2.345", 2).expect("round"), "2.35");
+        assert_eq!(
+            round(
+                &mul("133.333333333333", "3.142857142857").expect("12dp mul"),
+                12
+            )
+            .expect("12dp round"),
+            "419.047619047599"
+        );
         assert!(div("1", "0", 2).is_err());
         assert!(parse("12.3.4").is_err());
     }
