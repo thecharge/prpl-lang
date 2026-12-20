@@ -18,7 +18,7 @@ fn b64_encode_impl(input: &[u8], alpha: &[u8; 64], pad: bool) -> String {
         } else {
             0
         };
-        let triple = (b0 << 16) | (b1 << 8) | b2;
+        let triple = (b0 << 16) + (b1 << 8) + b2;
         out.push(alpha[((triple >> 18) & 0x3f) as usize] as char);
         out.push(alpha[((triple >> 12) & 0x3f) as usize] as char);
         if chunk.len() > 1 {
@@ -80,13 +80,13 @@ fn b64_decode_bytes_impl(input: &str, url_safe: bool) -> Result<Vec<u8>, Encodin
     for chunk in bytes.chunks(4) {
         let v0 = b64_val(chunk[0], url_safe).ok_or(EncodingError::InvalidChar)?;
         let v1 = b64_val(chunk[1], url_safe).ok_or(EncodingError::InvalidChar)?;
-        out.push((v0 << 2) | (v1 >> 4));
+        out.push((v0 << 2) + (v1 >> 4));
         if chunk.len() > 2 {
             let v2 = b64_val(chunk[2], url_safe).ok_or(EncodingError::InvalidChar)?;
-            out.push((v1 << 4) | (v2 >> 2));
+            out.push((v1 << 4) + (v2 >> 2));
             if chunk.len() > 3 {
                 let v3 = b64_val(chunk[3], url_safe).ok_or(EncodingError::InvalidChar)?;
-                out.push((v2 << 6) | v3);
+                out.push((v2 << 6) + v3);
             }
         }
     }
@@ -157,7 +157,7 @@ pub fn hex_decode(input: &str) -> Result<String, EncodingError> {
     for pair in bytes.chunks_exact(2) {
         let hi = hex_nibble(pair[0]).ok_or(EncodingError::InvalidChar)?;
         let lo = hex_nibble(pair[1]).ok_or(EncodingError::InvalidChar)?;
-        out.push((hi << 4) | lo);
+        out.push((hi << 4) + lo);
     }
     String::from_utf8(out).map_err(|_| EncodingError::InvalidUtf8)
 }
@@ -218,6 +218,38 @@ mod tests {
         assert_eq!(
             base64url_decode("+/8=").unwrap_err(),
             EncodingError::InvalidChar
+        );
+    }
+
+    #[test]
+    fn encoding_error_messages_and_alphabet_guards() {
+        assert_eq!(
+            base64url_decode("++==").unwrap_err(),
+            EncodingError::InvalidChar
+        );
+        assert_eq!(
+            base64url_decode("//==").unwrap_err(),
+            EncodingError::InvalidChar
+        );
+        assert_eq!(
+            base64_decode("--==").unwrap_err(),
+            EncodingError::InvalidChar
+        );
+        assert_eq!(
+            base64_decode("__==").unwrap_err(),
+            EncodingError::InvalidChar
+        );
+        assert_eq!(
+            EncodingError::InvalidLength.message(),
+            "invalid encoding length"
+        );
+        assert_eq!(
+            EncodingError::InvalidChar.message(),
+            "invalid encoding character"
+        );
+        assert_eq!(
+            EncodingError::InvalidUtf8.message(),
+            "decoded bytes are not valid UTF-8"
         );
     }
 
