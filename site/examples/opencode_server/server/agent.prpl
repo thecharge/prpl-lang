@@ -52,6 +52,18 @@ fn agent_tool_schemas(): list < record > {
                 },
             },
         },
+        {
+            type: "function",
+            function: {
+                name: "run_command",
+                description: "Run an allowlisted command directly without a shell (echo, git, ls, cat, wc, grep, prpl, cargo, python3, pwd)",
+                parameters: {
+                    type: "object",
+                    properties: { cmd: { type: "string" }, args: { type: "array", items: { type: "string" } } },
+                    required: ["cmd"],
+                },
+            },
+        },
     ]
 }
 
@@ -89,6 +101,15 @@ fn execute_workspace_tool(tool_name: text, raw_args: any): text {
         let rel = "{map.get(args, "path") or ""}"
         let content = "{map.get(args, "content") or ""}"
         return json.format(workspace.write_file_safe(rel, content))
+    }
+    if tool_name == "run_command" {
+        let cmd = "{map.get(args, "cmd") or ""}"
+        let raw_args_list = map.get(args, "args") or []
+        let mut argv = []
+        for a in raw_args_list {
+            argv = argv.push("{a}")
+        }
+        return json.format(workspace.run_command_safe(cmd, argv))
     }
     return json.format({ ok: false, error: "unknown_tool", tool: tool_name })
 }

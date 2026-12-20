@@ -523,17 +523,17 @@ fn mock_agentic_reply(turn: usize, raw: &str) -> (&'static str, &'static str) {
             );
             (
                 "application/json",
-                r#"{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call_2","type":"function","function":{"name":"write_file","arguments":"{\"path\":\"agent_out.txt\",\"content\":\"verified-by-prpl-agent\"}"}}]}}]}"#,
+                r#"{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call_2","type":"function","function":{"name":"write_file","arguments":"{\"path\":\"agent_out.txt\",\"content\":\"verified-by-prpl-agent\"}"}},{"id":"call_3","type":"function","function":{"name":"run_command","arguments":"{\"cmd\":\"echo\",\"args\":[\"prpl-shell-ok\"]}"}}]}}]}"#,
             )
         }
         _ => {
             assert!(
-                raw.contains("agent_out.txt"),
-                "turn 3 must receive write_file tool result: {raw}"
+                raw.contains("agent_out.txt") && raw.contains("prpl-shell-ok"),
+                "turn 3 must receive write_file & run_command tool results: {raw}"
             );
             (
                 "application/json",
-                r#"{"choices":[{"message":{"role":"assistant","content":"Read seed.txt and wrote agent_out.txt"}}]}"#,
+                r#"{"choices":[{"message":{"role":"assistant","content":"Read seed.txt, wrote agent_out.txt, ran echo"}}]}"#,
             )
         }
     }
@@ -584,9 +584,10 @@ fn verify_agentic_and_stream_turns(port: u16, auth_hdr: &[(&str, &str)], ws_dir:
     assert!(
         r1.starts_with("HTTP/1.1 200")
             && r1.contains("\"steps\":3")
-            && r1.contains("Read seed.txt and wrote agent_out.txt")
+            && r1.contains("Read seed.txt, wrote agent_out.txt, ran echo")
             && r1.contains("read_file")
-            && r1.contains("write_file"),
+            && r1.contains("write_file")
+            && r1.contains("run_command"),
         "agentic turn failed: {r1}"
     );
     assert_eq!(

@@ -1,6 +1,7 @@
 use "config"
 use "std/fs"
 use "std/map"
+use "std/os"
 use "std/regex"
 use "std/text"
 use "std/time"
@@ -116,6 +117,25 @@ export fn write_file_safe(rel: text, content: text): record {
     let safe = fs.safe_path(root_dir(), rel) or return { ok: false, status: 400, code: "invalid_path", msg: "path escapes workspace root" }
     let ok = write(safe, content) or return { ok: false, status: 500, code: "write_failed", msg: "unable to write file" }
     return { ok: true, path: rel, bytes: len(content), written: ok }
+}
+
+fn is_allowed_cmd(cmd: text): bool {
+    let allowed = ["echo", "git", "ls", "cat", "wc", "grep", "prpl", "cargo", "python3", "pwd"]
+    for a in allowed {
+        if cmd == a {
+            return true
+        }
+    }
+    return false
+}
+
+/// Run an allowlisted command directly without a shell (`os.run`, zero shell injection).
+export fn run_command_safe(cmd: text, args: list < text >): record {
+    if !is_allowed_cmd(cmd) {
+        return { ok: false, exit: -1, stdout: "", error: "command '{cmd}' is not in the sandbox allowlist" }
+    }
+    let res = os.run(cmd, args)
+    return { ok: res.exit == 0, exit: res.exit, stdout: res.stdout }
 }
 
 /// Return workspace file inventory status (path, size, modified timestamp).

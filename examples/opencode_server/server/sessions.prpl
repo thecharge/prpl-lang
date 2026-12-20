@@ -7,6 +7,7 @@ use "std/http"
 use "std/iso"
 use "std/json"
 use "std/map"
+use "std/text"
 use "std/time"
 use "workspace"
 
@@ -79,7 +80,42 @@ fn put_idempotency(key: text, val: text) {
     board.put(idempotency, key, val)
 }
 
+fn append_ndjson_log(sid: text, entry: record) {
+    let dir = env("OPENCODE_DATA_DIR") or ""
+    if len(dir) == 0 {
+        return
+    }
+    let log_path = fs.safe_path(dir, "history_{sid}.ndjson") or return
+    let mut prev = ""
+    if fs.exists(log_path) {
+        let raw_prev = read(log_path) or return
+        prev = "{raw_prev}"
+    }
+    let line = json.format(entry)
+    let _ = write(log_path, "{prev}{line}\n")
+}
+
+fn read_full_ndjson_log(sid: text): text {
+    let dir = env("OPENCODE_DATA_DIR") or ""
+    if len(dir) == 0 {
+        return ""
+    }
+    let log_path = fs.safe_path(dir, "history_{sid}.ndjson") or return ""
+    let raw = read(log_path) or return ""
+    let mut items = []
+    for line in text.split("{raw}", "\n") {
+        if len(line) > 0 {
+            let dec = json.decode(line)
+            if dec != null {
+                items = items.push(dec)
+            }
+        }
+    }
+    return json.format(items)
+}
+
 fn append_bounded_history(sid: text, history: list < record >, entry: record): list < record > {
+    append_ndjson_log(sid, entry)
     let mut next = history.push(entry)
     if len(next) > 32 {
         let mut trimmed = []
@@ -381,9 +417,16 @@ fn post_session_todo(req: record): record {
 @get("/session/:id/message")
 fn list_session_messages(req: record): record {
     let req_id = protocol.request_id(req)
-    let hist = board.get(messages, req.params.id)
+    let sid = req.params.id
+    let hist = board.get(messages, sid)
     if hist == null {
         return protocol.not_found("session_not_found", "session does not exist", req_id)
+    }
+    if req.query_params.get("all", "") == "true" {
+        let full = read_full_ndjson_log(sid)
+        if len(full) > 0 {
+            return protocol.json_ok(req_id, full, "false")
+        }
     }
     return protocol.json_ok(req_id, hist, "false")
 }
@@ -701,6 +744,28 @@ fn get_session_diff(req: record): record {
         return protocol.not_found("session_not_found", "session does not exist", req_id)
     }
     return protocol.json_ok(req_id, json.format(workspace.file_status(50)), "false")
+}
+
+@span("sse_message_stream")
+@sse("/session/:id/message/stream")
+fn stream_session_message(req: record): list < text > {
+    let sid = req.params.id
+    let req_id = protocol.request_id(req)
+    let prompt_text = req.query_params.get("prompt", "hello")
+    let mp = provider.resolve_model({})
+    let conv = [{ role: "user", content: prompt_text }]
+    let res = provider.complete_stream(sid, req_id, conv, mp.provider_id, mp.model_id)
+    let mut frames = []
+    if res.ok {
+        for line in res.lines {
+            let delta = extract_stream_delta("{line}")
+            if len(delta) > 0 {
+                frames = frames.push(json.format({ type: "message.part.delta", sessionID: sid, delta: delta }))
+            }
+        }
+    }
+    frames = frames.push(json.format({ type: "message.done", sessionID: sid }))
+    return frames
 }
 
 @span("sse_events")

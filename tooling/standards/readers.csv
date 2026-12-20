@@ -156,7 +156,7 @@ examples/observability_otlp/server/main.prpl,environment,5
 examples/opencode_server/bench_memory.py,environment,1
 examples/opencode_server/config/lib.prpl,environment,5
 examples/opencode_server/server/main.prpl,environment,2
-examples/opencode_server/server/sessions.prpl,environment,2
+examples/opencode_server/server/sessions.prpl,environment,4
 examples/opencode_server/workspace/lib.prpl,environment,1
 examples/prpl_grep/main.prpl,environment,1
 examples/redis_lite/server.prpl,environment,1

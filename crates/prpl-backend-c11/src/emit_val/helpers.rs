@@ -529,6 +529,7 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "decode_with",
         ],
     ),
+    ("os", &["run"]),
     (
         "encoding",
         &[

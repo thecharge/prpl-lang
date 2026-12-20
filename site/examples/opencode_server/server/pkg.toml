@@ -9,6 +9,7 @@ description = "1:1 drop-in OpenCode HTTP & SSE server in PRPL with declarative r
 fs = "write"
 net = true
 env = true
+exec = true
 
 [dependencies]
 protocol = { path = "../protocol" }

@@ -629,6 +629,11 @@ const OS_MEMBERS: &[StdMemberSpec] = &[
         "Read an environment variable.",
     ),
     std_m("args", "os.args(): text[]", "Read CLI arguments."),
+    std_m(
+        "run",
+        "os.run(cmd: text, args?: text[]): { exit: int, stdout: text }",
+        "Execute a command directly without a shell (requires exec capability).",
+    ),
 ];
 
 const GPU_MEMBERS: &[StdMemberSpec] = &[std_m(

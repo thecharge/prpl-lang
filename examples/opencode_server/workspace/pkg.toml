@@ -8,6 +8,7 @@ description = "Safe OpenCode workspace inspection: .git/HEAD VCS reader, travers
 [capabilities]
 fs = "write"
 env = true
+exec = true
 
 [dependencies]
 config = { path = "../config" }

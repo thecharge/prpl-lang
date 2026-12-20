@@ -25,6 +25,7 @@ impl Vm<'_> {
             "log" => Ok(self.eval_std_log_call(func, args)),
             "http" => self.eval_std_http_call(func, args, line),
             "testing" => self.eval_std_testing_call(func, args, line),
+            "os" if func == "run" => Ok(Some(eval_os_run(args))),
             _ => Ok(self.eval_std_host_call(module, func, args)),
         }
     }
@@ -699,5 +700,40 @@ fn unavailable(message: &str) -> Value {
         kind: prpl_diag::native::UNIMPLEMENTED_ERROR.to_owned(),
         message: message.to_owned(),
         fields: BTreeMap::new(),
+    }
+}
+
+fn eval_os_run(args: &[Value]) -> Value {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = args;
+        return unavailable("os.run is not available on wasm32");
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let cmd = args.first().map_or_else(String::new, show_value);
+        let mut cmd_args = Vec::new();
+        if let Some(Value::List(items)) = args.get(1) {
+            for it in items {
+                cmd_args.push(show_value(it));
+            }
+        }
+        let mut rec = IndexMap::new();
+        match std::process::Command::new(&cmd).args(&cmd_args).output() {
+            Ok(out) => {
+                let code = i64::from(out.status.code().unwrap_or(-1));
+                let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
+                if !out.stderr.is_empty() {
+                    combined.push_str(&String::from_utf8_lossy(&out.stderr));
+                }
+                rec.insert("exit".to_owned(), Value::Int(code));
+                rec.insert("stdout".to_owned(), Value::Text(combined));
+            }
+            Err(e) => {
+                rec.insert("exit".to_owned(), Value::Int(-1));
+                rec.insert("stdout".to_owned(), Value::Text(e.to_string()));
+            }
+        }
+        Value::Record(rec)
     }
 }
