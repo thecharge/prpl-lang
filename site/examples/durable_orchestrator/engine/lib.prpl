@@ -10,7 +10,7 @@ let task_store: Board<text> = board.open("durable_tasks")
 let checkpoint_store: Board<text> = board.open("durable_checkpoints")
 let timer_store: Board<text> = board.open("durable_timers")
 
-/// Initialize PostgreSQL schema (`workflows`, `workflow_events`, `task_queue`) via native `std/db`.
+/// Initialize PostgreSQL schema (`workflows`, `workflow_events`, `task_queue`, `durable_timers`, `durable_checkpoints`).
 export fn init_database(dsn: text): bool {
     board.put(pg_dsn_store, "dsn", dsn)
     if len(dsn) == 0 {
@@ -19,6 +19,8 @@ export fn init_database(dsn: text): bool {
     let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, namespace TEXT NOT NULL, workflow_type TEXT NOT NULL, status TEXT NOT NULL, created_ms BIGINT NOT NULL, updated_ms BIGINT NOT NULL)") or return false
     let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS workflow_events (seq BIGSERIAL PRIMARY KEY, workflow_id TEXT NOT NULL, event_type TEXT NOT NULL, payload TEXT NOT NULL, ts_ms BIGINT NOT NULL)") or return false
     let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS task_queue (task_id TEXT PRIMARY KEY, queue_name TEXT NOT NULL, workflow_id TEXT NOT NULL, activity_type TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, worker_id TEXT NOT NULL, ts_ms BIGINT NOT NULL)") or return false
+    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS durable_timers (timer_key TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, timer_id TEXT NOT NULL, fire_at_ms BIGINT NOT NULL, status TEXT NOT NULL)") or return false
+    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS durable_checkpoints (cp_key TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, activity_id TEXT NOT NULL, tool_name TEXT NOT NULL, output_json TEXT NOT NULL)") or return false
     return true
 }
 
@@ -31,8 +33,8 @@ fn pg_exec(sql: text, params: list < any >): bool {
     if len(dsn) == 0 {
         return true
     }
-    let ok = db.query_with(dsn, sql, params) or []
-    return len(ok) >= 0
+    let _ = db.query_with(dsn, sql, params) or return false
+    return true
 }
 
 /// Start a new durable workflow with an RFC 9562 UUIDv7 execution ID.
@@ -163,8 +165,41 @@ export fn enqueue_task(queue_name: text, wf_id: text, activity_type: text, paylo
     return task
 }
 
-/// Claim the next pending task from a named worker task queue.
+/// Load a workflow enforcing namespace isolation.
+export fn load_workflow_ns(ns: text, wf_id: text): record {
+    let wf = load_workflow(wf_id)
+    if wf.status == "NOT_FOUND" || "{wf.namespace}" != ns {
+        return { status: "NOT_FOUND" }
+    }
+    return wf
+}
+
+/// Claim the next pending task from a named worker task queue (`FOR UPDATE SKIP LOCKED` on PG).
 export fn poll_task(queue_name: text, worker_id: text): record {
+    let dsn = active_dsn()
+    if len(dsn) > 0 {
+        let rows = db.query_with(
+            dsn,
+            "UPDATE task_queue SET status = 'IN_PROGRESS', worker_id = $1 WHERE task_id = (SELECT task_id FROM task_queue WHERE queue_name = $2 AND status = 'PENDING' ORDER BY ts_ms ASC LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING task_id, queue_name, workflow_id, activity_type, payload, status, worker_id, ts_ms",
+            [worker_id, queue_name],
+        ) or []
+        if len(rows) == 0 {
+            return { status: "EMPTY" }
+        }
+        let r = rows[0]
+        let claimed = {
+            task_id: "{r.task_id}",
+            queue_name: "{r.queue_name}",
+            workflow_id: "{r.workflow_id}",
+            activity_type: "{r.activity_type}",
+            payload: "{r.payload}",
+            status: "IN_PROGRESS",
+            worker_id: worker_id,
+            ts_ms: int("{r.ts_ms}") or time.utc_now_ms(),
+        }
+        board.put(task_store, "{r.task_id}", json.format(claimed))
+        return claimed
+    }
     for k in board.keys(task_store) {
         let raw = board.get(task_store, k)
         if raw != null {
@@ -181,10 +216,6 @@ export fn poll_task(queue_name: text, worker_id: text): record {
                     ts_ms: time.utc_now_ms(),
                 }
                 board.put(task_store, "{t.task_id}", json.format(claimed))
-                let _ = pg_exec(
-                    "UPDATE task_queue SET status = $1, worker_id = $2 WHERE task_id = $3",
-                    ["IN_PROGRESS", worker_id, "{t.task_id}"],
-                )
                 return claimed
             }
         }
@@ -215,26 +246,45 @@ export fn complete_task(task_id: text, result_json: text): record {
     return done
 }
 
-/// Schedule a wall-clock durable timer (`fire_at_ms = now + delay_ms`) and automatically sweep due timers.
+/// Schedule a wall-clock durable timer (`fire_at_ms = now + delay_ms`) and persist to PostgreSQL.
 export fn record_timer(wf_id: text, timer_id: text, delay_ms: int, fired: bool): record {
     let now_ms = time.utc_now_ms()
     let fire_at_ms = now_ms + delay_ms
     let key = "{wf_id}:{timer_id}"
     let mut ev = "TimerStarted"
+    let mut st = "PENDING"
     if fired || delay_ms <= 0 {
         ev = "TimerFired"
-        board.put(timer_store, key, json.format({ workflow_id: wf_id, timer_id: timer_id, fire_at_ms: fire_at_ms, status: "FIRED" }))
-    } else {
-        board.put(timer_store, key, json.format({ workflow_id: wf_id, timer_id: timer_id, fire_at_ms: fire_at_ms, status: "PENDING" }))
+        st = "FIRED"
     }
+    board.put(timer_store, key, json.format({ workflow_id: wf_id, timer_id: timer_id, fire_at_ms: fire_at_ms, status: st }))
+    let _ = pg_exec(
+        "INSERT INTO durable_timers (timer_key, workflow_id, timer_id, fire_at_ms, status) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (timer_key) DO UPDATE SET fire_at_ms = EXCLUDED.fire_at_ms, status = EXCLUDED.status",
+        [key, wf_id, timer_id, fire_at_ms, st],
+    )
     let payload = json.format({ timer_id: timer_id, delay_ms: delay_ms, fire_at_ms: fire_at_ms })
     return record_event(wf_id, ev, payload, "RUNNING")
 }
 
-/// Sweep all pending wall-clock timers and automatically fire any whose `fire_at_ms <= now_ms`.
+/// Sweep all pending wall-clock timers (PostgreSQL + local cache) and fire any with `fire_at_ms <= now_ms`.
 export fn sweep_due_timers(): int {
     let now_ms = time.utc_now_ms()
     let mut fired_count = 0
+    let dsn = active_dsn()
+    if len(dsn) > 0 {
+        let rows = db.query_with(
+            dsn,
+            "UPDATE durable_timers SET status = 'FIRED' WHERE status = 'PENDING' AND fire_at_ms <= $1 RETURNING timer_key, workflow_id, timer_id, fire_at_ms",
+            [now_ms],
+        ) or []
+        for r in rows {
+            let due = int("{r.fire_at_ms}") or now_ms
+            board.put(timer_store, "{r.timer_key}", json.format({ workflow_id: "{r.workflow_id}", timer_id: "{r.timer_id}", fire_at_ms: due, status: "FIRED" }))
+            let _ = record_event("{r.workflow_id}", "TimerFired", json.format({ timer_id: "{r.timer_id}", fire_at_ms: due, auto_swept: true }), "RUNNING")
+            fired_count = fired_count + 1
+        }
+        return fired_count
+    }
     for k in board.keys(timer_store) {
         let raw = board.get(timer_store, k)
         if raw != null {
@@ -260,14 +310,27 @@ export fn reset_workflow(wf_id: text, reason: text): record {
     return record_event(wf_id, "WorkflowExecutionReset", json.format({ reason: reason }), "RUNNING")
 }
 
-/// Record an idempotent AI agent tool-call checkpoint (returns cached result on replay).
+/// Record an idempotent AI agent tool-call checkpoint persisted in PostgreSQL (returns cached result on replay).
 export fn checkpoint_tool_call(wf_id: text, activity_id: text, tool_name: text, output_json: text): record {
     let key = "{wf_id}:{activity_id}"
     let cached = board.get(checkpoint_store, key)
     if cached != null {
         return { workflow_id: wf_id, activity_id: activity_id, tool: tool_name, replayed: true, output: cached }
     }
+    let dsn = active_dsn()
+    if len(dsn) > 0 {
+        let rows = db.query_with(dsn, "SELECT output_json FROM durable_checkpoints WHERE cp_key = $1", [key]) or []
+        if len(rows) > 0 {
+            let out = "{rows[0].output_json}"
+            board.put(checkpoint_store, key, out)
+            return { workflow_id: wf_id, activity_id: activity_id, tool: tool_name, replayed: true, output: out }
+        }
+    }
     board.put(checkpoint_store, key, output_json)
+    let _ = pg_exec(
+        "INSERT INTO durable_checkpoints (cp_key, workflow_id, activity_id, tool_name, output_json) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (cp_key) DO NOTHING",
+        [key, wf_id, activity_id, tool_name, output_json],
+    )
     let _ = record_event(wf_id, "AgentToolCheckpointed", json.format({ activity_id: activity_id, tool: tool_name, output: output_json }), "RUNNING")
     return { workflow_id: wf_id, activity_id: activity_id, tool: tool_name, replayed: false, output: output_json }
 }

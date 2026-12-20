@@ -44,7 +44,7 @@ fn post_start_workflow(req: record): record {
 @get("/api/v1/namespaces/:ns/workflows/:id")
 fn get_workflow(req: record): record {
     let _ = engine.sweep_due_timers()
-    let wf = engine.load_workflow(req.params.id)
+    let wf = engine.load_workflow_ns(req.params.ns, req.params.id)
     if wf.status == "NOT_FOUND" {
         return reply_json(404, `{"error":"workflow_not_found"}`)
     }
@@ -85,7 +85,7 @@ fn post_workflow_reset(req: record): record {
 @post("/api/v1/namespaces/:ns/workflows/:id/query")
 fn post_workflow_query(req: record): record {
     let _ = engine.sweep_due_timers()
-    let wf = engine.load_workflow(req.params.id)
+    let wf = engine.load_workflow_ns(req.params.ns, req.params.id)
     if wf.status == "NOT_FOUND" {
         return reply_json(404, `{"error":"workflow_not_found"}`)
     }
@@ -121,7 +121,7 @@ fn post_workflow_compensate(req: record): record {
 @span("workflow_history")
 @get("/api/v1/namespaces/:ns/workflows/:id/history")
 fn get_workflow_history(req: record): record {
-    let wf = engine.load_workflow(req.params.id)
+    let wf = engine.load_workflow_ns(req.params.ns, req.params.id)
     if wf.status == "NOT_FOUND" {
         return reply_json(404, `{"error":"workflow_not_found"}`)
     }

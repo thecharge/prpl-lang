@@ -120,7 +120,7 @@ export fn write_file_safe(rel: text, content: text): record {
 }
 
 fn is_allowed_cmd(cmd: text): bool {
-    let allowed = ["echo", "git", "ls", "cat", "wc", "grep", "prpl", "cargo", "python3", "pwd"]
+    let allowed = ["echo", "git", "ls", "wc", "pwd", "prpl"]
     for a in allowed {
         if cmd == a {
             return true

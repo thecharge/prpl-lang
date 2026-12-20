@@ -49,6 +49,51 @@ fn strip_label_selector(raw: text): text {
     return text.trim(idx_parts[0])
 }
 
+fn series_matches_selector(series_key: text, raw_selector: text): bool {
+    let q = text.trim(raw_selector)
+    if series_key == q {
+        return true
+    }
+    let parts = text.split(q, `{`)
+    let base = text.trim(parts[0])
+    let lbrace = `{`
+    let base_lbl = "{base}{lbrace}"
+    if len(parts) < 2 {
+        return series_key == base || series_key.starts_with(base_lbl)
+    }
+    if !series_key.starts_with(base_lbl) {
+        return false
+    }
+    let close_parts = text.split(parts[1], `}`)
+    let label_expr = text.trim(close_parts[0])
+    if len(label_expr) == 0 {
+        return true
+    }
+    for cond in text.split(label_expr, ",") {
+        let c = text.trim(cond)
+        if len(c) > 0 && !series_key.contains(c) {
+            return false
+        }
+    }
+    return true
+}
+
+fn select_series_points(raw_selector: text): list < record > {
+    let direct = storage.get_series(text.trim(raw_selector))
+    if len(direct) > 0 {
+        return direct
+    }
+    let mut out = []
+    for k in storage.list_series() {
+        if series_matches_selector(k, raw_selector) {
+            for p in storage.get_series(k) {
+                out = out.push(p)
+            }
+        }
+    }
+    return out
+}
+
 fn irate_value(pts: list < record >): float {
     let n = len(pts)
     if n < 2 {
@@ -81,7 +126,7 @@ fn stddev_value(pts: list < record >): float {
 }
 
 fn quantile_value(q: float, metric: text): float {
-    let pts = storage.get_series(strip_label_selector(metric))
+    let pts = select_series_points(metric)
     let n = len(pts)
     if n == 0 {
         return 0.0
@@ -132,8 +177,7 @@ fn agg_sum_avg_extrema(op: text, pts: list < record >): float {
 }
 
 fn agg_values(op: text, raw_metric: text): float {
-    let metric = strip_label_selector(raw_metric)
-    let pts = storage.get_series(metric)
+    let pts = select_series_points(raw_metric)
     let n = len(pts)
     if n == 0 {
         return 0.0
@@ -232,8 +276,9 @@ export fn eval_instant(expr: text): record {
     for op in ["sum", "avg", "max", "min", "count", "rate", "irate", "increase", "stddev"] {
         let prefix = "{op}("
         if q.starts_with(prefix) && q.ends_with(")") {
-            let metric = strip_label_selector(strip_subquery_window(q[len(prefix)..(len(q) - 1)]))
-            let val = agg_values(op, metric)
+            let selector = strip_subquery_window(q[len(prefix)..(len(q) - 1)])
+            let metric = strip_label_selector(selector)
+            let val = agg_values(op, selector)
             return {
                 status: "success",
                 data: {
@@ -243,8 +288,9 @@ export fn eval_instant(expr: text): record {
             }
         }
     }
-    let clean = strip_label_selector(strip_subquery_window(q))
-    let pts = storage.get_series(clean)
+    let selector = strip_subquery_window(q)
+    let clean = strip_label_selector(selector)
+    let pts = select_series_points(selector)
     if len(pts) == 0 {
         return { status: "success", data: { resultType: "vector", result: [] } }
     }
