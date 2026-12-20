@@ -151,7 +151,7 @@ runtime/c11/test_workspace.h,environment,1
 scripts/build_release_cli.sh,environment,3
 scripts/build_release_cli.sh,configuration,1
 scripts/build_web_wasm.sh,environment,1
-scripts/check_core_coverage.py,configuration,1
+scripts/check_core_coverage.py,configuration,2
 scripts/conformance_inputs.py,environment,1
 scripts/coverage_rustc.sh,environment,1
 scripts/delivery_evidence.sh,environment,2
@@ -175,9 +175,10 @@ scripts/package_stage.sh,environment,2
 scripts/preview_settings.sh,configuration,1
 scripts/publish_pages.sh,environment,1
 scripts/publish_pages.sh,configuration,1
+scripts/release_filters.sh,environment,2
 scripts/release_scope.py,environment,1
 scripts/release_toolchain.sh,environment,4
-scripts/release_worker.sh,environment,5
+scripts/release_worker.sh,environment,7
 scripts/release_worker.sh,configuration,4
 scripts/run_conformance.py,environment,3
 scripts/site_sources.py,configuration,1
@@ -189,8 +190,9 @@ scripts/verify_container_oci.sh,environment,9
 scripts/verify_container_oci.sh,configuration,1
 scripts/verify_core_coverage.sh,environment,3
 scripts/verify_deep.sh,environment,3
+scripts/verify_deep.sh,configuration,1
 scripts/verify_delivery.sh,environment,1
-scripts/verify_delivery.sh,configuration,5
+scripts/verify_delivery.sh,configuration,6
 scripts/verify_embedded_qemu.sh,environment,8
 scripts/verify_embedded_qemu.sh,configuration,1
 scripts/verify_examples.sh,environment,3
@@ -228,6 +230,7 @@ tests/hooks/test_package_workspace.py,environment,1
 tests/hooks/test_pipeline.py,environment,3
 tests/hooks/test_proof_results.py,environment,2
 tests/hooks/test_qualification.py,environment,2
+tests/hooks/test_release_filters.py,environment,1
 tests/hooks/test_release_scope.py,environment,3
 tests/hooks/test_release_stages.py,environment,1
 tests/hooks/test_service_settings.py,environment,3

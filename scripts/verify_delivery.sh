@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 source "$ROOT/scripts/release_toolchain.sh"
+source "$ROOT/scripts/release_filters.sh"
 check_release_compiler_environment
 # The host checkpoint gate injects failures at each native persistence barrier.
 command -v strace >/dev/null
@@ -17,6 +18,8 @@ python3 -B tests/hooks/test_mutation_history.py
 python3 -B tests/hooks/test_qualification.py
 python3 -B tests/hooks/test_distribution_reuse.py
 python3 -B tests/hooks/test_stage_cache.py
+python3 -B tests/hooks/test_release_filters.py
+python3 -B tests/hooks/test_mutation_unit_cache.py
 tooling/standards/run.sh tooling/standards/test_ownership.py
 tooling/standards/run.sh tooling/standards/test_complexity.py
 tooling/standards/run.sh tooling/standards/check.py
@@ -52,15 +55,23 @@ python3 -B tests/hooks/test_candidate_cli.py "$candidate"
 env -u PRPL_WRITE_DOCS PRPL_BIN="$candidate" cargo test --locked -p prpl-cli --test integer_ranges --test module_bindings --test runtime_parity --test runtime_environment --test delivery_e2e --test cli_options
 record_gate checkpoint env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 cargo test --locked -p prpl-cli --test cli_p7_checkpoint_resume
 record_gate catalog env -u PRPL_WRITE_DOCS PRPL_BIN="$candidate" cargo test --locked -p prpl-cli --test builtin_reference
-record_gate fuzz env PRPL_BIN="$candidate" scripts/verify_fuzz_smoke.sh
+if prpl_should_run_test fuzz; then
+    record_gate fuzz python3 -B scripts/stage_cache.py run --stage delivery-fuzz --compiler "$candidate" \
+        --inputs crates/prpl-syntax crates/prpl-check crates/prpl-pir crates/prpl-vm fuzz scripts/verify_fuzz_smoke.sh -- \
+        env PRPL_BIN="$candidate" scripts/verify_fuzz_smoke.sh
+fi
 check_candidate_identity "$candidate"
 python3 -B scripts/verify_native_units.py "$candidate"
-python3 -B tests/hooks/test_spelling_workspace.py "$candidate"
-python3 -B scripts/verify_spelling.py "$candidate"
-python3 -B scripts/spelling_inventory.py "$candidate"
-"$candidate" spell --check docs
-"$candidate" spell --check examples
-"$candidate" spell --check README.md
+python3 -B scripts/stage_cache.py run --stage delivery-spelling --compiler "$candidate" \
+    --inputs docs examples README.md crates/prpl-spell scripts/verify_spelling.py scripts/spelling_inventory.py tests/hooks/test_spelling_workspace.py -- \
+    bash -euo pipefail -c '
+        python3 -B tests/hooks/test_spelling_workspace.py "$1"
+        python3 -B scripts/verify_spelling.py "$1"
+        python3 -B scripts/spelling_inventory.py "$1"
+        "$1" spell --check docs
+        "$1" spell --check examples
+        "$1" spell --check README.md
+    ' _ "$candidate"
 python3 -B tests/hooks/test_published_prose.py
 tooling/standards/run.sh tests/hooks/test_script_prose.py
 python3 -B tests/hooks/test_lesson_generation.py "$candidate"
@@ -84,8 +95,14 @@ for test_name in indexed_reading_preserves_its_fields checks_each_destructured_s
     cargo nextest run --locked -p prpl-check --test typed_csv --no-tests=fail -E "test(=$test_name)"
 done
 bash benchmarks/grep_rg/test_parity.sh "$(dirname "$candidate")/prpl-grep"
-python3 -B scripts/verify_compatibility.py "$candidate" "${compat_options[@]}"
-record_gate differential env PRPL_BIN="$candidate" python3 -B scripts/run_conformance.py --differential
+python3 -B scripts/stage_cache.py run --stage compatibility --compiler "$candidate" \
+    --inputs scripts/verify_compatibility.py tests/language crates/prpl-config -- \
+    python3 -B scripts/verify_compatibility.py "$candidate" "${compat_options[@]}"
+if prpl_should_run_test differential; then
+    record_gate differential python3 -B scripts/stage_cache.py run --stage differential --compiler "$candidate" \
+        --inputs tests/conformance scripts/run_conformance.py -- \
+        env PRPL_BIN="$candidate" python3 -B scripts/run_conformance.py --differential
+fi
 record_gate examples python3 -B scripts/stage_cache.py run --stage examples --compiler "$candidate" \
     --inputs examples benchmarks/vector_db benchmarks/gateway benchmarks/redis_lite benchmarks/etl_1brc benchmarks/wasm_edge scripts/verify_examples.sh -- \
     env PRPL_BIN="$candidate" scripts/verify_examples.sh
@@ -95,7 +112,7 @@ python3 -B benchmarks/http_ping/test_handler.py "$candidate"
 python3 -B benchmarks/http_ping/test_async_slowloris.py "$candidate"
 python3 -B benchmarks/http_ping/test_true_async_fiber.py "$candidate"
 python3 -B scripts/stage_cache.py run --stage security-stride --compiler "$candidate" \
-    --inputs tests/security crates/prpl-check crates/prpl-vm crates/prpl-backend-c11 -- \
+    --inputs security/stride.toml tests/security crates/prpl-check crates/prpl-vm crates/prpl-backend-c11 -- \
     bash -euo pipefail -c '
         PRPL_BIN="$1" python3 -B tests/security/run_stride_suite.py
         python3 -B tests/security/test_controls.py
@@ -105,17 +122,19 @@ python3 -B cluster/test_worker_config.py
 python3 -B benchmarks/http_ping/test_cleanup.py
 
 # Rebuild the recorded executables and run every trial again, including the cap.
-python3 -B scripts/stage_cache.py run --stage http-ping --compiler "$candidate" \
-    --inputs benchmarks/http_ping crates/prpl-backend-c11/c_src -- \
-    bash -euo pipefail -c '
-        review="target/delivery/http-first.json"
-        repeat="target/delivery/http-repeat.json"
-        for receipt in "$review" "$repeat"; do
-            python3 -B benchmarks/http_ping/run.py --prpl "$1" --compiler-source "$2"
-            cp target/http-ping/report.json "$receipt"
-        done
-        python3 -B benchmarks/http_ping/verify_report.py "$review" --compiler-source "$2" --prpl "$1" --repeat "$repeat"
-    ' _ "$candidate" "$ROOT"
+if prpl_should_run_bench http-ping; then
+    python3 -B scripts/stage_cache.py run --stage http-ping --compiler "$candidate" \
+        --inputs benchmarks/http_ping crates/prpl-backend-c11/c_src -- \
+        bash -euo pipefail -c '
+            review="target/delivery/http-first.json"
+            repeat="target/delivery/http-repeat.json"
+            for receipt in "$review" "$repeat"; do
+                python3 -B benchmarks/http_ping/run.py --prpl "$1" --compiler-source "$2"
+                cp target/http-ping/report.json "$receipt"
+            done
+            python3 -B benchmarks/http_ping/verify_report.py "$review" --compiler-source "$2" --prpl "$1" --repeat "$repeat"
+        ' _ "$candidate" "$ROOT"
+fi
 
 # Run after timing. Coverage builds must never supply the release binaries.
 python3 -B scripts/stage_cache.py run --stage coverage \
@@ -146,7 +165,11 @@ node web/test_spelling_editor.mjs
 node web/test_typed_files.mjs
 node web/test_portal.mjs
 node web/test_lessons.mjs
-node web/e2e_playwright.mjs
+if prpl_should_run_test playwright; then
+    python3 -B scripts/stage_cache.py run --stage playwright-e2e \
+        --inputs web site docs scripts/build_pages.py -- \
+        node web/e2e_playwright.mjs
+fi
 
 # Standalone pushes keep their own diff gate. Releases authenticate the complete increment.
 if [[ $# == 0 && -z "${PRPL_RELEASE_ID:-}" ]]; then

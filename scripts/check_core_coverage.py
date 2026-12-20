@@ -9,7 +9,35 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 with (ROOT / "tooling/standards/coverage.toml").open("rb") as policy_file:
     POLICY = tomllib.load(policy_file)
-CRATES = tuple(POLICY["crates"])
+CORE_CRATES = tuple(POLICY["crates"])
+
+
+def discover_crates():
+    if not POLICY.get("discover_workspace", False):
+        return CORE_CRATES
+    with (ROOT / "Cargo.toml").open("rb") as cargo_file:
+        members = tomllib.load(cargo_file).get("workspace", {}).get("members", [])
+    excluded = set(POLICY.get("exclude_crates", ()))
+    found = [Path(m).name for m in members if m.startswith("crates/") and Path(m).name not in excluded]
+    return tuple(dict.fromkeys([*CORE_CRATES, *found]))
+
+
+CRATES = discover_crates()
+
+
+def enforce_crate(crate, row, failures):
+    is_core = crate in CORE_CRATES
+    for metric in ("lines", "branches"):
+        if metric not in row:
+            failures.append(f"missing {crate} {metric} counters")
+            continue
+        passed, total = row[metric]
+        minimum = POLICY[metric] if is_core else (POLICY.get("workspace_min_lines", 0) if metric == "lines" else 0)
+        if is_core and (not total or passed * 100 < minimum * total):
+            failures.append(f"{crate} {metric} below {minimum}%")
+        elif not is_core and minimum > 0 and (not total or passed * 100 < minimum * total):
+            failures.append(f"{crate} {metric} below workspace floor {minimum}%")
+        print(f"{crate} {metric}: {passed}/{total} ({100 * passed / max(1, total):.2f}%)")
 
 
 def enforce(rows):
@@ -18,15 +46,7 @@ def enforce(rows):
         if crate not in rows:
             failures.append(f"missing coverage for {crate}")
             continue
-        for metric in ("lines", "branches"):
-            minimum = POLICY[metric]
-            if metric not in rows[crate]:
-                failures.append(f"missing {crate} {metric} counters")
-                continue
-            passed, total = rows[crate][metric]
-            if not total or passed * 100 < minimum * total:
-                failures.append(f"{crate} {metric} below {minimum}%")
-            print(f"{crate} {metric}: {passed}/{total} ({100 * passed / max(1, total):.2f}%)")
+        enforce_crate(crate, rows[crate], failures)
     if failures:
         raise ValueError(", ".join(failures))
 

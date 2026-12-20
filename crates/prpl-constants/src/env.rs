@@ -52,6 +52,10 @@ environment! {
     WRITE_DOCS;
     /// Override the native worker thread count.
     THREADS;
+    /// Comma-separated test suites explicitly excluded for this release invocation.
+    EXCLUDE_TESTS;
+    /// Benchmark execution mode: all, none, or comma-separated benchmark suite names.
+    BENCH_MODE;
     /// Process setting read by the native runtime.
     BIN;
     /// Process setting read by the native runtime.

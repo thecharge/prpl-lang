@@ -23,6 +23,8 @@ REUSE_REHEARSAL=0
 ALLOW_DIRTY=0
 TAG_OVERRIDE=""
 MUTANT_JOBS=auto
+EXCLUDE_TESTS="${PRPL_EXCLUDE_TESTS:-}"
+BENCH_MODE="${PRPL_BENCH_MODE:-all}"
 EXTRA_ASSETS=()
 
 usage() {
@@ -41,20 +43,43 @@ Options:
   --tag <vX.Y.Z>   Confirm release tag (must match v<version> from Cargo.toml)
   --attach <file>  Attach an extra file to the GitHub Release (repeatable, e.g. demo .mp4 videos)
   --jobs <N>       Worker count for hook tests. Run mutation_qualification.py qualify --jobs N separately.
+  --exclude-tests <csv>  Transparently exclude named test suites (recorded in selection.json)
+  --bench <mode>   Benchmark mode: all (default), none, or comma-separated suite names (e.g. http-ping)
   --allow-dirty    Allow running with untracked/unstaged files (only recommended with --dry-run)
   -h, --help       Show this help message
 EOF
 }
 
+parse_filter_option() {
+  case "$1" in
+    --exclude-tests=*) EXCLUDE_TESTS="${1#*=}"; return 0 ;;
+    --exclude-tests) EXCLUDE_TESTS="${2:?missing test suite list}"; return 2 ;;
+    --bench=*) BENCH_MODE="${1#*=}"; return 0 ;;
+    --bench) BENCH_MODE="${2:?missing bench mode}"; return 2 ;;
+    *) return 1 ;;
+  esac
+}
+
+parse_flag_option() {
+  case "$1" in
+    --reuse-rehearsal) REUSE_REHEARSAL=1 ;;
+    --dry-run) DRY_RUN=1 ;;
+    --allow-pages-worktree) ALLOW_PAGES_WORKTREE=1 ;;
+    --pages-only) PAGES_ONLY=1 ;;
+    --rebuild-wasm) REBUILD_WASM=1 ;;
+    --allow-dirty) ALLOW_DIRTY=1 ;;
+    *) return 1 ;;
+  esac
+}
+
 parse_options() {
   while [[ $# -gt 0 ]]; do
+    if parse_flag_option "$1"; then shift; continue; fi
+    local rc=0
+    parse_filter_option "$1" "${2:-}" || rc=$?
+    if [[ "$rc" -eq 0 ]]; then shift; continue; fi
+    if [[ "$rc" -eq 2 ]]; then shift 2; continue; fi
     case "$1" in
-      --reuse-rehearsal) REUSE_REHEARSAL=1; shift ;;
-      --dry-run) DRY_RUN=1; shift ;;
-      --allow-pages-worktree) ALLOW_PAGES_WORKTREE=1; shift ;;
-      --pages-only) PAGES_ONLY=1; shift ;;
-      --rebuild-wasm) REBUILD_WASM=1; shift ;;
-      --allow-dirty) ALLOW_DIRTY=1; shift ;;
       --tag) TAG_OVERRIDE="$2"; shift 2 ;;
       --attach) EXTRA_ASSETS+=("$2"); shift 2 ;;
       --jobs) MUTANT_JOBS="${2:?missing job count}"; [[ "$MUTANT_JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid worker count" >&2; exit 2; }; shift 2 ;;
@@ -87,8 +112,11 @@ if [[ "$MUTANT_JOBS" == auto ]]; then
 fi
 
 export CARGO_MUTANTS_JOBS="$MUTANT_JOBS"
+export PRPL_EXCLUDE_TESTS="$EXCLUDE_TESTS"
+export PRPL_BENCH_MODE="$BENCH_MODE"
 mkdir -p "$ROOT/target/delivery"
 evidence="${PRPL_RELEASE_EVIDENCE:?Run ./release.sh}"
+python3 -c 'import json, os, sys; open(sys.argv[1], "w").write(json.dumps({"exclude_tests": [x for x in os.environ.get("PRPL_EXCLUDE_TESTS", "").split(",") if x.strip()], "bench_mode": os.environ.get("PRPL_BENCH_MODE", "all")}, indent=2) + "\n")' "$evidence/selection.json"
 echo "Release stage results: $evidence/stages.json"
 
 measure_stage() {

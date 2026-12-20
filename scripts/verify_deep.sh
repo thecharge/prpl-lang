@@ -5,6 +5,7 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/scripts/release_filters.sh"
 
 # Keep passing inline snapshots from appending run IDs to tracked pending files.
 export INSTA_PENDING_DIR="$ROOT/target/insta-pending"
@@ -15,14 +16,24 @@ echo "== Deep Gate: cleanliness, lint, deny, tests =="
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check
-if command -v cargo-nextest >/dev/null 2>&1; then
-    cargo nextest run --workspace --no-tests=fail
-else
-    cargo test --workspace
+if prpl_should_run_test nextest; then
+    python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-nextest \
+        --inputs Cargo.toml Cargo.lock crates tests examples docs/data -- \
+        bash -euo pipefail -c '
+            if command -v cargo-nextest >/dev/null 2>&1; then
+                cargo nextest run --workspace --no-tests=fail
+            else
+                cargo test --workspace
+            fi
+        '
 fi
 
 echo "== Deep Gate: hook E2E suite =="
-python3 -B "$ROOT/tests/hooks/test_hooks.py"
+if prpl_should_run_test hooks; then
+    python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-hooks \
+        --inputs .githooks tests/hooks tooling/standards scripts/clean.sh scripts/check_prose.py -- \
+        python3 -B "$ROOT/tests/hooks/test_hooks.py"
+fi
 
 echo "== Deep Gate: baseline grammar & traceability =="
 "$ROOT/scripts/verify_baseline.sh"
@@ -63,7 +74,11 @@ python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-python-interop \
     "$ROOT/scripts/verify_python_interop.sh"
 
 echo "== Deep Gate: cargo-fuzz targets & prpl-smith differential fuzz smoke =="
-"$ROOT/scripts/verify_fuzz_smoke.sh"
+if prpl_should_run_test fuzz; then
+    python3 -B "$ROOT/scripts/stage_cache.py" run --stage deep-fuzz-smoke \
+        --inputs crates/prpl-syntax crates/prpl-check crates/prpl-pir crates/prpl-vm fuzz scripts/verify_fuzz_smoke.sh -- \
+        "$ROOT/scripts/verify_fuzz_smoke.sh"
+fi
 
 echo "== Deep Gate: prose checks =="
 python3 "$ROOT/scripts/check_prose.py" \

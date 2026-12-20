@@ -35,11 +35,20 @@ def collect_inputs(paths):
     return inventory
 
 
+def normalize_command(command, compiler=None):
+    items = list(command)
+    if not compiler:
+        return items
+    raw = str(compiler)
+    resolved = str(Path(compiler).resolve())
+    return ["<COMPILER>" if arg in (raw, resolved) else arg for arg in items]
+
+
 def stage_key(stage, inputs, command, compiler=None):
     manifest = {
         "stage": stage,
         "inputs": collect_inputs(inputs),
-        "command": list(command),
+        "command": normalize_command(command, compiler),
         "compiler": digest(Path(compiler).resolve()) if compiler else None,
     }
     return fingerprint(manifest), len(manifest["inputs"])

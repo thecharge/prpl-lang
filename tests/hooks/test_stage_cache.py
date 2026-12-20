@@ -67,6 +67,41 @@ class StageCacheTests(unittest.TestCase):
             self.assertEqual(stage_cache.run_cached(stage, [str(work)], cmd), 0)
             self.assertEqual(marker.read_text(), "xxxxx")
 
+    def test_compiler_path_normalization_hits_cache_across_temp_dirs(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "target") as tmp:
+            work = Path(tmp) / "in"
+            work.mkdir()
+            (work / "case.txt").write_text("case", encoding="utf-8")
+            dir_a = Path(tmp) / "tmp_a"
+            dir_b = Path(tmp) / "tmp_b"
+            dir_a.mkdir()
+            dir_b.mkdir()
+            bin_a = dir_a / "prpl"
+            bin_b = dir_b / "prpl"
+            bin_a.write_bytes(b"fake-compiler-v1")
+            bin_b.write_bytes(b"fake-compiler-v1")
+            marker = Path(tmp) / "runs.txt"
+            stage = f"test-compiler-norm-{work.name}"
+
+            def make_cmd(compiler_path):
+                return [
+                    sys.executable,
+                    "-c",
+                    f"from pathlib import Path; p=Path({str(marker)!r}); "
+                    "p.write_text((p.read_text() if p.exists() else '') + 'x')",
+                    str(compiler_path),
+                ]
+
+            self.assertEqual(stage_cache.run_cached(stage, [str(work)], make_cmd(bin_a), str(bin_a)), 0)
+            self.assertEqual(marker.read_text(), "x")
+            # Identical binary in a different temp directory must HIT cache.
+            self.assertEqual(stage_cache.run_cached(stage, [str(work)], make_cmd(bin_b), str(bin_b)), 0)
+            self.assertEqual(marker.read_text(), "x")
+            # Changing compiler binary bytes must invalidate cache.
+            bin_b.write_bytes(b"fake-compiler-v2")
+            self.assertEqual(stage_cache.run_cached(stage, [str(work)], make_cmd(bin_b), str(bin_b)), 0)
+            self.assertEqual(marker.read_text(), "xx")
+
 
 if __name__ == "__main__":
     unittest.main()

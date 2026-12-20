@@ -1,4 +1,8 @@
-# Measure each crate independently, including owners of code moved out of the compiler.
+# Measure every workspace crate dynamically from Cargo.toml, enforcing strict floors on core crates
+# and non-zero active coverage on every discovered host crate.
+discover_workspace = true
+exclude_crates = ["prpl-wasm-web"]
 crates = ["prpl-syntax", "prpl-check", "prpl-pir", "prpl-diag", "prpl-config"]
 lines = 85
 branches = 80
+workspace_min_lines = 1
