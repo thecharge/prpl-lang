@@ -1,5 +1,8 @@
-//! Exact base-10 fixed-point `Decimal` arithmetic (`std/decimal`) using 128-bit scaled integers.
-//! Zero IEEE-754 floating-point drift for financial, billing, and ledger calculations.
+//! Exact base-10 fixed-point `Decimal` arithmetic (`std/decimal`) using 128-bit scaled integers
+//! with automatic arbitrary-precision `BigDecimal` fallback when operands exceed 38 digits.
+
+#[path = "decimal_big.rs"]
+mod big;
 
 const MAX_SCALE: u8 = 28;
 
@@ -104,35 +107,38 @@ fn align(a: Decimal, b: Decimal) -> Result<(i128, i128, u8), &'static str> {
     Ok((ma, mb, s))
 }
 
-/// Exact decimal addition (`a + b`).
+/// Exact decimal addition (`a + b`), automatically falling back to arbitrary-precision `BigDecimal`.
 pub fn add(a: &str, b: &str) -> Result<String, &'static str> {
-    let (ma, mb, scale) = align(parse(a)?, parse(b)?)?;
-    let mantissa = ma
-        .checked_add(mb)
-        .ok_or(prpl_diag::native::INVALID_DECIMAL)?;
-    Ok(format(Decimal { mantissa, scale }))
-}
-
-/// Exact decimal subtraction (`a - b`).
-pub fn sub(a: &str, b: &str) -> Result<String, &'static str> {
-    let (ma, mb, scale) = align(parse(a)?, parse(b)?)?;
-    let mantissa = ma
-        .checked_sub(mb)
-        .ok_or(prpl_diag::native::INVALID_DECIMAL)?;
-    Ok(format(Decimal { mantissa, scale }))
-}
-
-/// Exact decimal multiplication (`a * b`).
-pub fn mul(a: &str, b: &str) -> Result<String, &'static str> {
-    let err = prpl_diag::native::INVALID_DECIMAL;
-    let da = parse(a)?;
-    let db = parse(b)?;
-    let scale = da.scale.checked_add(db.scale).ok_or(err)?;
-    if scale > MAX_SCALE {
-        return Err(err);
+    if let (Ok(da), Ok(db)) = (parse(a), parse(b))
+        && let Ok((ma, mb, scale)) = align(da, db)
+        && let Some(mantissa) = ma.checked_add(mb)
+    {
+        return Ok(format(Decimal { mantissa, scale }));
     }
-    let mantissa = da.mantissa.checked_mul(db.mantissa).ok_or(err)?;
-    Ok(format(Decimal { mantissa, scale }))
+    big::big_add(a, b)
+}
+
+/// Exact decimal subtraction (`a - b`), automatically falling back to arbitrary-precision `BigDecimal`.
+pub fn sub(a: &str, b: &str) -> Result<String, &'static str> {
+    if let (Ok(da), Ok(db)) = (parse(a), parse(b))
+        && let Ok((ma, mb, scale)) = align(da, db)
+        && let Some(mantissa) = ma.checked_sub(mb)
+    {
+        return Ok(format(Decimal { mantissa, scale }));
+    }
+    big::big_sub(a, b)
+}
+
+/// Exact decimal multiplication (`a * b`), automatically falling back to arbitrary-precision `BigDecimal`.
+pub fn mul(a: &str, b: &str) -> Result<String, &'static str> {
+    if let (Ok(da), Ok(db)) = (parse(a), parse(b))
+        && let Some(scale) = da.scale.checked_add(db.scale)
+        && scale <= MAX_SCALE
+        && let Some(mantissa) = da.mantissa.checked_mul(db.mantissa)
+    {
+        return Ok(format(Decimal { mantissa, scale }));
+    }
+    big::big_mul(a, b)
 }
 
 /// Exact decimal division (`a / b`) rounded half-away-from-zero to `scale` digits.
@@ -194,12 +200,16 @@ pub fn round(raw: &str, scale: u8) -> Result<String, &'static str> {
 
 /// Compare two decimal strings numerically (`-1`, `0`, `1`).
 pub fn cmp(a: &str, b: &str) -> Result<i64, &'static str> {
-    let (ma, mb, _) = align(parse(a)?, parse(b)?)?;
-    Ok(match ma.cmp(&mb) {
-        std::cmp::Ordering::Less => -1,
-        std::cmp::Ordering::Equal => 0,
-        std::cmp::Ordering::Greater => 1,
-    })
+    if let (Ok(da), Ok(db)) = (parse(a), parse(b))
+        && let Ok((ma, mb, _)) = align(da, db)
+    {
+        return Ok(match ma.cmp(&mb) {
+            std::cmp::Ordering::Less => -1,
+            std::cmp::Ordering::Equal => 0,
+            std::cmp::Ordering::Greater => 1,
+        });
+    }
+    big::big_cmp(a, b)
 }
 
 /// Convert an integer to a canonical decimal string.
@@ -236,6 +246,14 @@ mod tests {
             .expect("12dp round"),
             "419.047619047599"
         );
+        // Arbitrary-precision (>38-digit) BigDecimal fallback
+        let big_a = "1234567890123456789012345678901234567890.12345678901234567890";
+        let big_b = "9876543210987654321098765432109876543210.87654321098765432110";
+        assert_eq!(
+            add(big_a, big_b).expect("big add"),
+            "11111111101111111110111111111011111111101.00000000000000000000"
+        );
+        assert_eq!(cmp(big_a, big_b).expect("big cmp"), -1);
         assert!(div("1", "0", 2).is_err());
         assert!(parse("12.3.4").is_err());
     }

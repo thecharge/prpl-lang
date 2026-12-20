@@ -311,6 +311,70 @@ fn post_log(req: record): record {
     return protocol.json_ok(req_id, "true", "false")
 }
 
+@span("mcp_servers_list")
+@get("/mcp/servers")
+fn get_mcp_servers(req: record): record {
+    return protocol.json_ok(protocol.request_id(req), json.format(mcp_list_servers()), "false")
+}
+
+@span("mcp_servers_register")
+@post("/mcp/servers")
+fn post_mcp_servers(req: record): record {
+    let req_id = protocol.request_id(req)
+    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "MCP server body must be JSON", req_id)
+    let name = "{map.get(payload, "name") or ""}"
+    let transport = "{map.get(payload, "transport") or "http"}"
+    let endpoint = "{map.get(payload, "endpoint") or ""}"
+    if len(name) == 0 || len(endpoint) == 0 {
+        return protocol.bad_request("missing_fields", "MCP server requires 'name' and 'endpoint'", req_id)
+    }
+    return protocol.json_ok(req_id, json.format(mcp_register_server(name, transport, endpoint)), "false")
+}
+
+@span("mcp_tool_call")
+@post("/mcp/call")
+fn post_mcp_call(req: record): record {
+    let req_id = protocol.request_id(req)
+    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "MCP call body must be JSON", req_id)
+    let srv = "{map.get(payload, "server") or ""}"
+    let method = "{map.get(payload, "method") or "tools/list"}"
+    let params = map.get(payload, "params") or {}
+    let res = mcp_call(srv, method, params, req_id)
+    return protocol.json_ok(req_id, json.format(res), "false")
+}
+
+@span("rbac_register")
+@post("/rbac/tenants")
+fn post_rbac_tenant(req: record): record {
+    let req_id = protocol.request_id(req)
+    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "RBAC body must be JSON", req_id)
+    let tenant = "{map.get(payload, "tenant_id") or ""}"
+    let role = "{map.get(payload, "role") or "readonly"}"
+    let token = "{map.get(payload, "token") or ""}"
+    if len(tenant) == 0 || len(token) == 0 {
+        return protocol.bad_request("missing_fields", "RBAC requires 'tenant_id' and 'token'", req_id)
+    }
+    return protocol.json_ok(req_id, json.format(rbac_register_principal(tenant, role, token)), "false")
+}
+
+@span("rbac_whoami")
+@get("/rbac/whoami")
+fn get_rbac_whoami(req: record): record {
+    let req_id = protocol.request_id(req)
+    let tenant = req.headers.get("x-tenant-id", req.headers.get("X-Tenant-Id", "default"))
+    let token = req.headers.get("x-api-token", req.headers.get("X-Api-Token", ""))
+    let scope = req.query_params.get("scope", "session:read")
+    let auth = rbac_authorize(tenant, token, scope)
+    if !auth.allowed {
+        return {
+            status: 403,
+            headers: { "content-type": "application/json", "x-request-id": req_id },
+            body: json.format({ error: "forbidden", tenant_id: tenant, scope: scope }),
+        }
+    }
+    return protocol.json_ok(req_id, json.format(auth), "false")
+}
+
 fn main() {
     let served = mem.limit(4<MB>) {
         let _ = config.load_file()

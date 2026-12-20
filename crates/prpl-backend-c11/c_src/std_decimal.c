@@ -26,7 +26,7 @@ static int pv_dec_is_space(char c) { return c == ' ' || c == '\t' || c == '\n' |
 
 static int pv_dec_parse_body(const char *raw, size_t len, pv_dec_i128_t *out_acc, int *out_scale) {
     pv_dec_i128_t acc = 0;
-    int scale = 0, seen_dot = 0, seen_digit = 0;
+    int scale = 0, seen_dot = 0, seen_digit = 0, total_digits = 0;
     for (size_t i = 0; i < len; i++) {
         char c = raw[i];
         if (c == '.' && !seen_dot) {
@@ -36,6 +36,8 @@ static int pv_dec_parse_body(const char *raw, size_t len, pv_dec_i128_t *out_acc
         if (c < '0' || c > '9')
             return 0;
         seen_digit = 1;
+        if (++total_digits > 36)
+            return 0;
         if (seen_dot && ++scale > PRPL_DEC_MAX_SCALE)
             return 0;
         acc = acc * 10 + (c - '0');
@@ -170,26 +172,189 @@ static prpl_val_t pv_dec_binary(const char *method, pv_dec_t da, pv_dec_t db, in
     return pv_null();
 }
 
+static int pv_big_scan_digits(const char *raw, size_t len, char *buf, size_t *pos, size_t *sc) {
+    int seen_dot = 0, seen_digit = 0;
+    for (size_t i = 0; i < len; i++) {
+        char c = raw[i];
+        if (c == '.' && !seen_dot) {
+            seen_dot = 1;
+            continue;
+        }
+        if (c < '0' || c > '9')
+            return 0;
+        seen_digit = 1;
+        if (seen_dot)
+            (*sc)++;
+        buf[(*pos)++] = (char)(c - '0');
+    }
+    return seen_digit;
+}
+
+static int pv_big_parse(const char *raw, int *neg, char **digits, size_t *dlen, size_t *scale) {
+    if (!raw)
+        return 0;
+    while (pv_dec_is_space(*raw))
+        raw++;
+    size_t len = strlen(raw);
+    while (len > 0 && pv_dec_is_space(raw[len - 1]))
+        len--;
+    if (len == 0)
+        return 0;
+    *neg = 0;
+    if (raw[0] == '-' || raw[0] == '+') {
+        *neg = (raw[0] == '-');
+        raw++;
+        len--;
+    }
+    char *buf = (char *)prpl_rt_alloc(len + 2u);
+    size_t pos = 0, sc = 0;
+    if (!pv_big_scan_digits(raw, len, buf, &pos, &sc))
+        return 0;
+    size_t lead = 0;
+    while (lead + 1u < pos && buf[lead] == 0)
+        lead++;
+    *digits = buf + lead;
+    *dlen = pos - lead;
+    *scale = sc;
+    if (*dlen == 1u && (*digits)[0] == 0)
+        *neg = 0;
+    return 1;
+}
+
+static prpl_val_t pv_big_format(int neg, const char *d, size_t n, size_t sc) {
+    size_t lead = 0;
+    while (lead + 1u < n && d[lead] == 0)
+        lead++;
+    d += lead;
+    n -= lead;
+    int is_zero = (n == 1u && d[0] == 0);
+    char *out = (char *)prpl_rt_alloc(n + sc + 8u);
+    size_t pos = 0;
+    if (neg && !is_zero)
+        out[pos++] = '-';
+    if (sc == 0u) {
+        for (size_t i = 0; i < n; i++)
+            out[pos++] = (char)('0' + d[i]);
+    } else if (n <= sc) {
+        out[pos++] = '0';
+        out[pos++] = '.';
+        for (size_t i = 0; i < sc - n; i++)
+            out[pos++] = '0';
+        for (size_t i = 0; i < n; i++)
+            out[pos++] = (char)('0' + d[i]);
+    } else {
+        size_t split = n - sc;
+        for (size_t i = 0; i < split; i++)
+            out[pos++] = (char)('0' + d[i]);
+        out[pos++] = '.';
+        for (size_t i = split; i < n; i++)
+            out[pos++] = (char)('0' + d[i]);
+    }
+    out[pos] = '\0';
+    return pv_text(out);
+}
+
+static prpl_val_t pv_big_mul(int neg, const char *da, size_t la, const char *db, size_t lb,
+                             size_t sc) {
+    size_t out_n = la + lb;
+    char *acc = (char *)prpl_rt_alloc(out_n + 1u);
+    memset(acc, 0, out_n + 1u);
+    for (size_t i = la; i > 0; i--) {
+        for (size_t j = lb; j > 0; j--) {
+            int p = (int)da[i - 1] * (int)db[j - 1] + (int)acc[i + j - 1];
+            acc[i + j - 1] = (char)(p % 10);
+            acc[i + j - 2] = (char)(acc[i + j - 2] + p / 10);
+        }
+    }
+    return pv_big_format(neg, acc, out_n, sc);
+}
+
+static prpl_val_t pv_big_add_same(int neg, const char *pa, size_t pa_n, const char *pb, size_t pb_n,
+                                  size_t sc) {
+    size_t rn = (pa_n > pb_n ? pa_n : pb_n) + 1u;
+    char *res = (char *)prpl_rt_alloc(rn);
+    int carry = 0;
+    size_t i = pa_n, j = pb_n, k = rn;
+    while (k > 0) {
+        int s = (i > 0 ? pa[--i] : 0) + (j > 0 ? pb[--j] : 0) + carry;
+        res[--k] = (char)(s % 10);
+        carry = s / 10;
+    }
+    return pv_big_format(neg, res, rn, sc);
+}
+
+static prpl_val_t pv_big_sub_diff(int neg, const char *hi, size_t hi_n, const char *lo, size_t lo_n,
+                                  size_t sc) {
+    char *res = (char *)prpl_rt_alloc(hi_n + 1u);
+    int borrow = 0;
+    size_t i = hi_n, j = lo_n, k = hi_n;
+    while (k > 0) {
+        int diff = (int)hi[--i] - borrow - (j > 0 ? (int)lo[--j] : 0);
+        if (diff < 0) {
+            diff += 10;
+            borrow = 1;
+        } else {
+            borrow = 0;
+        }
+        res[--k] = (char)diff;
+    }
+    return pv_big_format(neg, res, hi_n, sc);
+}
+
+static int pv_big_cmp_norm(int raw) { return raw < 0 ? -1 : (raw > 0 ? 1 : 0); }
+
+static prpl_val_t pv_big_op(const char *method, const char *sa, const char *sb) {
+    int na = 0, nb = 0;
+    char *da = NULL, *db = NULL;
+    size_t la = 0, lb = 0, sca = 0, scb = 0;
+    if (!pv_big_parse(sa, &na, &da, &la, &sca) || !pv_big_parse(sb, &nb, &db, &lb, &scb))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
+    if (strcmp(method, "mul") == 0)
+        return pv_big_mul(na ^ nb, da, la, db, lb, sca + scb);
+    if (strcmp(method, "sub") == 0)
+        nb = !nb;
+    size_t sc = sca > scb ? sca : scb;
+    size_t pa_n = la + (sc - sca), pb_n = lb + (sc - scb);
+    char *pa = (char *)prpl_rt_alloc(pa_n + 1u), *pb = (char *)prpl_rt_alloc(pb_n + 1u);
+    memset(pa, 0, pa_n);
+    memset(pb, 0, pb_n);
+    memcpy(pa, da, la);
+    memcpy(pb, db, lb);
+    int cmp = pv_big_cmp_norm(pa_n != pb_n ? (pa_n < pb_n ? -1 : 1) : memcmp(pa, pb, pa_n));
+    if (strcmp(method, "cmp") == 0)
+        return pv_int(na != nb ? (na ? -1 : 1) : (na ? -cmp : cmp));
+    if (na == nb)
+        return pv_big_add_same(na, pa, pa_n, pb, pb_n, sc);
+    return cmp >= 0 ? pv_big_sub_diff(na, pa, pa_n, pb, pb_n, sc)
+                    : pv_big_sub_diff(nb, pb, pb_n, pa, pa_n, sc);
+}
+
+static prpl_val_t pv_big_or_err(const char *m, const char *sa, const char *sb) {
+    if (strcmp(m, "add") == 0 || strcmp(m, "sub") == 0 || strcmp(m, "mul") == 0 ||
+        strcmp(m, "cmp") == 0)
+        return pv_big_op(m, sa, sb);
+    return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
+}
+
 static prpl_val_t pv_std_decimal(const char *method, int argc, const prpl_val_t *argv) {
     if (strcmp(method, "from_int") == 0) {
         pv_dec_t d = {argc > 0 ? (pv_dec_i128_t)argv[0].as.i : 0, 0};
         return pv_dec_format(d);
     }
     const char *sa = argc > 0 ? pv_to_str(argv[0]) : "";
+    const char *sb = argc > 1 ? pv_to_str(argv[1]) : "";
     pv_dec_t da;
     if (!pv_dec_parse_str(sa, &da))
-        return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
+        return pv_big_or_err(method, sa, sb);
     if (strcmp(method, "parse") == 0)
         return pv_dec_format(da);
-    if (strcmp(method, "to_float") == 0) {
-        prpl_val_t formatted = pv_dec_format(da);
-        return pv_float(strtod(formatted.as.s, NULL));
-    }
+    if (strcmp(method, "to_float") == 0)
+        return pv_float(strtod(pv_dec_format(da).as.s, NULL));
     if (strcmp(method, "round") == 0)
         return pv_dec_round_op(da, argc > 1 ? (int)argv[1].as.i : 0);
-    const char *sb = argc > 1 ? pv_to_str(argv[1]) : "";
     pv_dec_t db;
-    if (!pv_dec_parse_str(sb, &db))
-        return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
+    if (!pv_dec_parse_str(sb, &db) ||
+        (strcmp(method, "mul") == 0 && da.scale + db.scale > PRPL_DEC_MAX_SCALE))
+        return pv_big_or_err(method, sa, sb);
     return pv_dec_binary(method, da, db, argc > 2 ? (int)argv[2].as.i : 0);
 }

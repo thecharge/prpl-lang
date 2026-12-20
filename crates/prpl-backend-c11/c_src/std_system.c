@@ -180,10 +180,34 @@ static prpl_val_t pv_std_http(const char *method, int argc, const prpl_val_t *ar
 }
 #endif
 
-static prpl_val_t pv_std_db(const char *method, int argc, const prpl_val_t *argv) {
 #if defined(PRPL_ENABLE_DB)
+static prpl_val_t pv_std_db_ext(const char *method, int argc, const prpl_val_t *argv, bool *done) {
+    *done = true;
     if (strcmp(method, "redis") == 0 && argc >= 2 && argv[1].tag == PV_LIST)
         return prpl_redis_run(pv_to_str(argv[0]), argv[1].as.list);
+    if (strcmp(method, "copy_in") == 0 && argc >= 3)
+        return prpl_pg_copy_in(pv_to_str(argv[0]), pv_to_str(argv[1]), pv_to_str(argv[2]));
+    if (strcmp(method, "listen") == 0 && argc >= 2) {
+        int64_t tms = (argc >= 3 && argv[2].tag == PV_INT) ? argv[2].as.i : 500;
+        return prpl_pg_listen(pv_to_str(argv[0]), pv_to_str(argv[1]), tms);
+    }
+    if (strcmp(method, "notify") == 0 && argc >= 3) {
+        prpl_val_t plist = pv_list_new();
+        pv_list_push_mut(plist.as.list, pv_text(prpl_rt_strdup(pv_to_str(argv[1]))));
+        pv_list_push_mut(plist.as.list, pv_text(prpl_rt_strdup(pv_to_str(argv[2]))));
+        return prpl_pg_run(pv_to_str(argv[0]), "SELECT pg_notify($1, $2)", plist.as.list, false);
+    }
+    *done = false;
+    return pv_null();
+}
+#endif
+
+static prpl_val_t pv_std_db(const char *method, int argc, const prpl_val_t *argv) {
+#if defined(PRPL_ENABLE_DB)
+    bool done = false;
+    prpl_val_t ext = pv_std_db_ext(method, argc, argv, &done);
+    if (done)
+        return ext;
     if ((strcmp(method, "query") == 0 || strcmp(method, "query_with") == 0 ||
          strcmp(method, "exec") == 0) &&
         argc >= 2) {

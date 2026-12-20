@@ -256,6 +256,36 @@ impl Vm<'_> {
                 };
                 return super::db_client_vm::redis_cmd(&addr, cmd);
             }
+            if func == "copy_in" && args.len() >= 3 {
+                return super::db_client_vm::pg_copy_in(
+                    &show_value(&args[0]),
+                    &show_value(&args[1]),
+                    &show_value(&args[2]),
+                );
+            }
+            if func == "listen" && args.len() >= 2 {
+                let timeout_ms = match args.get(2) {
+                    Some(Value::Int(ms)) if *ms >= 0 => (*ms).cast_unsigned(),
+                    _ => 500,
+                };
+                return super::db_client_vm::pg_listen(
+                    &show_value(&args[0]),
+                    &show_value(&args[1]),
+                    timeout_ms,
+                );
+            }
+            if func == "notify" && args.len() >= 3 {
+                let params = [
+                    Value::Text(show_value(&args[1])),
+                    Value::Text(show_value(&args[2])),
+                ];
+                return super::db_client_vm::pg_run(
+                    &show_value(&args[0]),
+                    "SELECT pg_notify($1, $2)",
+                    Some(&params),
+                    false,
+                );
+            }
             if args.len() < 2 {
                 return unavailable(prpl_diag::native::DB_DRIVER_UNAVAILABLE);
             }

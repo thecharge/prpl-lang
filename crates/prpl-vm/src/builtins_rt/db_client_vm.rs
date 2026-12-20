@@ -383,6 +383,123 @@ pub(super) fn pg_run(dsn_str: &str, sql: &str, params: Option<&[Value]>, want_ro
     }
 }
 
+fn pg_connect_fresh(dsn_str: &str) -> Result<TcpStream, Value> {
+    let Some(dsn) = parse_pg_dsn(dsn_str) else {
+        return Err(db_err(prpl_diag::native::DB_DRIVER_UNAVAILABLE));
+    };
+    let Ok(mut stream) = TcpStream::connect((dsn.host.as_str(), dsn.port)) else {
+        return Err(db_err(prpl_diag::native::DB_CONNECT_FAILED));
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+    if let Err(e) = pg_handshake(&mut stream, &dsn) {
+        return Err(db_err(e.0));
+    }
+    Ok(stream)
+}
+
+/// Bulk-stream rows into `PostgreSQL` via `COPY ... FROM STDIN` wire frames.
+pub(super) fn pg_copy_in(dsn_str: &str, copy_sql: &str, data: &str) -> Value {
+    let mut stream = match pg_connect_fresh(dsn_str) {
+        Ok(s) => s,
+        Err(e) => return e,
+    };
+    let mut q = copy_sql.as_bytes().to_vec();
+    q.push(0);
+    if let Err(e) = pg_send_tagged(&mut stream, b'Q', &q) {
+        return db_err(e.0);
+    }
+    loop {
+        let (tag, body) = match pg_read_msg(&mut stream) {
+            Ok(m) => m,
+            Err(e) => return db_err(e.0),
+        };
+        if tag == b'G' {
+            break;
+        }
+        if tag == b'E' {
+            return db_err(pg_parse_error_msg(&body));
+        }
+    }
+    for chunk in data.as_bytes().chunks(65536) {
+        if let Err(e) = pg_send_tagged(&mut stream, b'd', chunk) {
+            return db_err(e.0);
+        }
+    }
+    if let Err(e) = pg_send_tagged(&mut stream, b'c', &[]) {
+        return db_err(e.0);
+    }
+    match pg_collect_result(&mut stream, false) {
+        Ok(v) => v,
+        Err(e) => db_err(e.0),
+    }
+}
+
+fn pg_parse_notify(body: &[u8]) -> Value {
+    if body.len() < 5 {
+        return Value::Null;
+    }
+    let pid = i64::from(i32::from_be_bytes([body[0], body[1], body[2], body[3]]));
+    let rest = &body[4..];
+    let c_end = rest.iter().position(|&b| b == 0).unwrap_or(rest.len());
+    let channel = String::from_utf8_lossy(&rest[..c_end]).into_owned();
+    let payload_slice = rest.get(c_end + 1..).unwrap_or(&[]);
+    let p_end = payload_slice
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(payload_slice.len());
+    let payload = String::from_utf8_lossy(&payload_slice[..p_end]).into_owned();
+    let mut rec = IndexMap::new();
+    rec.insert("pid".to_owned(), Value::Int(pid));
+    rec.insert("channel".to_owned(), Value::Text(channel));
+    rec.insert("payload".to_owned(), Value::Text(payload));
+    Value::Record(rec)
+}
+
+/// Subscribe to a `PostgreSQL` `LISTEN` channel and collect `NOTIFY` payloads until `timeout_ms`.
+pub(super) fn pg_listen(dsn_str: &str, channel: &str, timeout_ms: u64) -> Value {
+    if channel.is_empty()
+        || !channel
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return db_err("invalid PostgreSQL LISTEN channel identifier");
+    }
+    let mut stream = match pg_connect_fresh(dsn_str) {
+        Ok(s) => s,
+        Err(e) => return e,
+    };
+    let q = format!("LISTEN {channel}\0");
+    if let Err(e) = pg_send_tagged(&mut stream, b'Q', q.as_bytes()) {
+        return db_err(e.0);
+    }
+    let mut events = Vec::new();
+    loop {
+        let (tag, body) = match pg_read_msg(&mut stream) {
+            Ok(m) => m,
+            Err(e) => return db_err(e.0),
+        };
+        if tag == b'A' {
+            events.push(pg_parse_notify(&body));
+        } else if tag == b'E' {
+            return db_err(pg_parse_error_msg(&body));
+        } else if tag == b'Z' {
+            break;
+        }
+    }
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(timeout_ms.max(1))));
+    let deadline = std::time::Instant::now() + Duration::from_millis(timeout_ms);
+    while std::time::Instant::now() < deadline {
+        match pg_read_msg(&mut stream) {
+            Ok((b'A', body)) => events.push(pg_parse_notify(&body)),
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    let _ = pg_send_tagged(&mut stream, b'X', &[]);
+    Value::List(events)
+}
+
 fn read_resp_line(reader: &mut BufReader<TcpStream>) -> Result<String, DbFail> {
     let mut line = String::new();
     reader.read_line(&mut line)?;

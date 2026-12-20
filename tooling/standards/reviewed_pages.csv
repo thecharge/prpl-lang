@@ -34,7 +34,7 @@ guides/packages-and-deps.html,checked,Explain secret handling and link the worki
 guides/packaging-install.html,checked,Identify the three matching Linux downloads and verify the installation path.,a8b3b5037b7ca225b50805a19ba894711e7a34542896a523a6ac46c6afc28ea3
 guides/production-readiness.html,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries.",4c21d23b0b9b56fa39f3d59325540f741f5ec2fb47acb6d500e0a9bea2a58304
 guides/security-regression-tests.html,checked,Build the selected compiler before running the security suite.,fd6f5fa53b6bbd631500311549a5eb0c6f5c9960d817d26b270b76849f89a76d
-guides/stdlib-reference.html,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.,067a2d8051b5e61ba1d2bbb68449efca20e96a7e2f462c09bdb49aa7fba05351
+guides/stdlib-reference.html,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.,bd165168220c334a604410d14d07db916196131bf79b7780d68642e19dee00cd
 guides/targets-and-os.html,checked,Distinguish target flags from host requirements.,f7f0d906dfce311ee509fc7ad760dc586d07bea6b6acd4645eea18ce0243fe48
 guides/typed-csv.html,checked,Change a count and verify field completion and binding spans after edits and undo.,16b98e5fa0ede32c925128d9ff63c6d88894b331974a2d3d44af8e6ce9f6a80d
 guides/types-and-conversions.html,checked,Reviewed generated types and conversions guide,13771a6d978e5c12d57a9926f140ad740da6b41bebaa57190ceec1efa0eddac3

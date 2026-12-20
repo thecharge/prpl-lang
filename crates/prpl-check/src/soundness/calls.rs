@@ -103,10 +103,13 @@ impl SoundnessCtx<'_> {
             ("http", "get" | "post" | "put" | "delete" | "request" | "serve_tls") => {
                 SoundTy::Result(Box::new(SoundTy::Unknown), "HttpError".to_owned())
             }
-            ("db", "query" | "query_with") => SoundTy::Result(
+            ("db", "query" | "query_with" | "listen") => SoundTy::Result(
                 Box::new(SoundTy::List(Box::new(SoundTy::Unknown))),
                 "DbError".to_owned(),
             ),
+            ("db", "exec" | "copy_in" | "notify") => {
+                SoundTy::Result(Box::new(SoundTy::Int(None, None)), "DbError".to_owned())
+            }
             ("mem", "limit") => {
                 if let Some((_, budget_expr)) = args.first() {
                     self.validate_mem_limit_budget(budget_expr, line);

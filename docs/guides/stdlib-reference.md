@@ -1113,7 +1113,7 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/regex` | fs:read | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
 | `std/http` | net | `Router`, `route`, `app`, `openapi`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post` |
 | `std/http` | | `put`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
-| `std/db` | fs:write | `query`, `query_with`, `exec`, `redis`, `DbError` |
+| `std/db` | fs:write | `query`, `query_with`, `exec`, `copy_in`, `listen`, `notify`, `redis`, `DbError` |
 | `std/fs` | fs:read | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds` |
 | `std/fs` | | `sha256`, `safe_path` |
 | `std/os` | exec | `env`, `args`, `run` |

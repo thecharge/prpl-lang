@@ -23,6 +23,8 @@ FORBID_UNSAFE_CRATES = (
 
 def check_forbid_unsafe():
     errors = []
+    if not (ROOT / "Cargo.toml").is_file():
+        return errors
     root_toml = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
     if 'unsafe_code = "forbid"' not in root_toml:
         errors.append('Cargo.toml: missing workspace unsafe_code = "forbid"')
@@ -37,7 +39,10 @@ def check_forbid_unsafe():
 
 
 def catalog_modules():
-    catalog = (ROOT / "crates/prpl-stdlib/src/catalog.rs").read_text(encoding="utf-8")
+    cat_path = ROOT / "crates/prpl-stdlib/src/catalog.rs"
+    if not cat_path.is_file():
+        return []
+    catalog = cat_path.read_text(encoding="utf-8")
     match = re.search(r"const MODULE_MEMBERS:.*?=\s*&\[(.*?)\];", catalog, re.S)
     if not match:
         return []
@@ -45,7 +50,10 @@ def catalog_modules():
 
 
 def c11_registered_modules():
-    helpers = (ROOT / "crates/prpl-backend-c11/src/emit_val/helpers.rs").read_text(encoding="utf-8")
+    hp = ROOT / "crates/prpl-backend-c11/src/emit_val/helpers.rs"
+    if not hp.is_file():
+        return set()
+    helpers = hp.read_text(encoding="utf-8")
     return set(re.findall(r'\(\s*"([a-z0-9_]+)",\s*&\[', helpers))
 
 

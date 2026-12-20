@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO="${PRPL_REPO:-thecharge/prpl-lang}"
-VERSION="${PRPL_VERSION:-v1.0.0-alpha.5}"
+VERSION="${PRPL_VERSION:-v1.0.0-alpha.6}"
 PREFIX="${PRPL_INSTALL_PREFIX:-$HOME/.local}"
 ARCHIVE=""
 CHECKSUMS=""
@@ -49,6 +49,7 @@ detect_target() {
   case "$os" in
     linux) os="linux" ;;
     darwin) os="macos" ;;
+    mingw*|msys*|cygwin*) os="windows" ;;
     *) echo "ERROR: unsupported OS '$os'" >&2; exit 1 ;;
   esac
   case "$arch" in
@@ -68,7 +69,7 @@ parse_options() {
       --archive) [[ $# -ge 2 ]] || { echo "ERROR: --archive requires a value" >&2; exit 2; }; ARCHIVE="$2"; shift 2 ;;
       --checksums) [[ $# -ge 2 ]] || { echo "ERROR: --checksums requires a value" >&2; exit 2; }; CHECKSUMS="$2"; shift 2 ;;
       --help|-h)
-        echo "Usage: install.sh [--version v1.0.0-alpha.5] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
+        echo "Usage: install.sh [--version v1.0.0-alpha.6] [--prefix DIR] [--archive <tar.gz>] [--checksums <SHA256SUMS.txt>]"
         exit 0
         ;;
       *)

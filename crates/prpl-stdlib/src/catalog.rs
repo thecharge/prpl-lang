@@ -504,6 +504,21 @@ const DB_MEMBERS: &[StdMemberSpec] = &[
         "Execute a PostgreSQL v3 DDL/DML statement and return affected row count.",
     ),
     std_m(
+        "copy_in",
+        "db.copy_in(dsn: text, copy_sql: text, data: text): int or DbError",
+        "Bulk-stream CSV/TSV rows into PostgreSQL using native COPY FROM STDIN wire frames.",
+    ),
+    std_m(
+        "listen",
+        "db.listen(dsn: text, channel: text, timeout_ms: int): record[] or DbError",
+        "Subscribe to a PostgreSQL LISTEN channel and return incoming NOTIFY payloads within timeout_ms.",
+    ),
+    std_m(
+        "notify",
+        "db.notify(dsn: text, channel: text, payload: text): int or DbError",
+        "Publish a parameterized PostgreSQL NOTIFY event via pg_notify($1, $2).",
+    ),
+    std_m(
         "redis",
         "db.redis(addr: text, cmd: text[]): any or DbError",
         "Execute a Redis RESP2 command array over a native TCP socket.",

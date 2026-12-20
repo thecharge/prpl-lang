@@ -35,7 +35,11 @@ pub const PRPL_VAL_RUNTIME_PART4B_HTTP: &str = concat!(
 pub const PRPL_VAL_RUNTIME_PART4B_CORE: &str = include_str!("../../c_src/std_system.c");
 
 /// Native-socket `std/db` (`PostgreSQL` v3 SCRAM-SHA-256 + TLS + pool, Redis RESP2).
-pub const PRPL_VAL_RUNTIME_DB: &str = include_str!("../../c_src/std_db.c");
+pub const PRPL_VAL_RUNTIME_DB: &str = concat!(
+    include_str!("../../c_src/std_db.c"),
+    "\n",
+    include_str!("../../c_src/std_db_ext.c"),
+);
 
 /// Optional checkpoint, stage RPC, and structured logging runtime.
 pub const PRPL_VAL_RUNTIME_STAGE_RPC: &str = concat!(
@@ -71,6 +75,8 @@ pub const PRPL_VAL_RUNTIME_PART4B: &str = concat!(
     include_str!("../../c_src/http_epoll.c"),
     include_str!("../../c_src/resp_server.c"),
     include_str!("../../c_src/std_db.c"),
+    "\n",
+    include_str!("../../c_src/std_db_ext.c"),
     include_str!("../../c_src/std_system.c"),
     "\n",
     include_str!("../../c_src/checkpoint_io.c"),
