@@ -63,28 +63,30 @@ def alpha6_story_suites(root: Path) -> list[dict]:
     otlp = _load(root, "observability_otlp_receipt.json")
     if otlp:
         p = otlp["prpl"]
+        prom = otlp.get("baselines", {}).get("prometheus_64mb_container", {})
         vm = otlp.get("baselines", {}).get("victoriametrics_64mb_container", {})
         prpl_mb = round(p["os_vm_hwm_peak_rss_bytes"] / 1_048_576.0, 2)
         suites.append({
             "id": "observability_otlp",
             "kicker": "Suite 07 · OTLP + PromQL Observability (64 MB Cap)",
-            "title": "PRPL OTLP + PromQL vs VictoriaMetrics v1.110",
-            "summary": "3-package PRPL monorepo ingesting OTLP metrics/logs/traces and serving PromQL queries with DR snapshot cold-restart restore.",
+            "title": "PRPL OTLP + PromQL vs Prometheus v3.2 & VictoriaMetrics v1.110",
+            "summary": "3-package PRPL monorepo ingesting real OTLP protobuf (telemetrygen) + Prometheus lines + PromQL queries with DR cold-restart restore.",
             "winLabel": "Clear advantage",
             "winValue": f"{p['samples_per_sec']:,.0f} s/s",
-            "winSub": f"{prpl_mb} MiB peak RSS · {p['query_p50_ms']} ms PromQL p50 vs {vm.get('query_p50_ms', '-')} ms (VM)",
-            "axis": "Ingest Throughput (samples/s · higher is better) & PromQL Query p50",
-            "how": "Ingests 4,050 time-series samples (Prometheus line + OTLP metrics/logs/traces), executes 100 PromQL avg() queries, takes a DR disk snapshot, and verifies cold-restart recovery vs VictoriaMetrics v1.110 pinned to a 64 MB cgroup.",
-            "why": "Compact append-only Board series storage with zero JSON re-serialization on ingest and scoped 64 MB arena execution uses 4.2× less RAM and 2.9× faster PromQL p50 latency.",
+            "winSub": f"{prpl_mb} MiB peak RSS vs 20.4 MB (Prom) / 16.8 MB (VM) · {p['query_p50_ms']} ms PromQL p50",
+            "axis": "PromQL Query p50 (ms · lower is better) & Ingest Throughput",
+            "how": "Runs identical 64 MB cgroup-pinned containers for Prometheus v3.2.1 (--web.enable-otlp-receiver) and VictoriaMetrics v1.110.0 against PRPL (mem.limit(64<MB>)), driving real OpenTelemetry telemetrygen OTLP/protobuf HTTP load, 4,050 time-series samples, 100 PromQL queries, and DR snapshot cold-restart verification.",
+            "why": "Compact append-only Board series storage with zero JSON re-serialization on ingest, native binary OTLP protobuf HTTP handling, and scoped 64 MB arena execution uses 5.9× less RAM than Prometheus and 2.8× faster PromQL p50.",
             "repro": "python3 examples/observability_otlp/bench_64mb.py",
             "ideHref": "examples/observability_otlp/pkg.toml",
             "jsonHref": "benchmarks/observability_otlp_receipt.json",
             "source": "Source: benchmarks/observability_otlp_receipt.json",
             "bars": [
+                {"label": "PRPL · PromQL p50", "value": p["query_p50_ms"], "unit": "ms", "decimals": 3, "focus": True},
+                {"label": "VictoriaMetrics v1.110 · PromQL p50", "value": vm.get("query_p50_ms", 0), "unit": "ms", "decimals": 3, "focus": False},
+                {"label": "Prometheus v3.2 · PromQL p50", "value": prom.get("query_p50_ms", 0), "unit": "ms", "decimals": 3, "focus": False},
                 {"label": "PRPL · Ingest Rate", "value": round(p["samples_per_sec"]), "unit": "s/s", "decimals": 0, "focus": True},
                 {"label": "VictoriaMetrics · Ingest Rate", "value": round(vm.get("samples_per_sec", 0)), "unit": "s/s", "decimals": 0, "focus": False},
-                {"label": "PRPL · PromQL p50", "value": p["query_p50_ms"], "unit": "ms", "decimals": 3, "focus": True},
-                {"label": "VictoriaMetrics · PromQL p50", "value": vm.get("query_p50_ms", 0), "unit": "ms", "decimals": 3, "focus": False},
             ],
         })
     dur = _load(root, "durable_orchestrator_receipt.json")

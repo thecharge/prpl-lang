@@ -135,6 +135,29 @@ static int http_stream_body(int fd, const prpl_http_input *in, prpl_http_limits 
     return 0;
 }
 
+static bool http_is_binary_content_type(const prpl_http_input *in) {
+    const char *p = in->bytes;
+    const char *end = in->bytes + in->header;
+    while (p + 13 < end) {
+        if (!strncasecmp(p, "content-type:", 13)) {
+            const char *eol = strstr(p, "\r\n");
+            if (!eol || eol > end)
+                eol = end;
+            for (const char *q = p + 13; q < eol; ++q) {
+                if ((size_t)(eol - q) >= 8u && !strncasecmp(q, "protobuf", 8))
+                    return true;
+                if ((size_t)(eol - q) >= 12u && !strncasecmp(q, "octet-stream", 12))
+                    return true;
+            }
+        }
+        const char *nl = strstr(p, "\r\n");
+        if (!nl || nl + 2 >= end)
+            break;
+        p = nl + 2;
+    }
+    return false;
+}
+
 static int http_read_body(int fd, const prpl_http_input *in, prpl_http_limits limits,
                           prpl_val_t *body) {
     if (limits.json && in->body)
@@ -150,8 +173,28 @@ static int http_read_body(int fd, const prpl_http_input *in, prpl_http_limits li
             return 400;
         size += (size_t)got;
     }
-    if (memchr(data, 0, size) || !http_utf8((const unsigned char *)data, size))
-        return 400;
+    if (memchr(data, 0, size) || !http_utf8((const unsigned char *)data, size)) {
+        if (!http_is_binary_content_type(in))
+            return 400;
+        static const char b64[] =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        size_t b64_len = ((size + 2u) / 3u) * 4u;
+        char *enc = prpl_rt_alloc_raw(b64_len + 1u);
+        size_t j = 0u;
+        const unsigned char *u = (const unsigned char *)data;
+        for (size_t i = 0u; i < size; i += 3u) {
+            uint32_t v = ((uint32_t)u[i] << 16) |
+                         (i + 1u < size ? ((uint32_t)u[i + 1u] << 8) : 0u) |
+                         (i + 2u < size ? (uint32_t)u[i + 2u] : 0u);
+            enc[j++] = b64[(v >> 18) & 63u];
+            enc[j++] = b64[(v >> 12) & 63u];
+            enc[j++] = (i + 1u < size) ? b64[(v >> 6) & 63u] : '=';
+            enc[j++] = (i + 2u < size) ? b64[v & 63u] : '=';
+        }
+        enc[j] = 0;
+        *body = pv_text(enc);
+        return 0;
+    }
     data[size] = 0;
     *body = pv_text(data);
     return 0;

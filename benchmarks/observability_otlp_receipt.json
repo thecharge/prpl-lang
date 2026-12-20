@@ -2,27 +2,56 @@
   "benchmark": "observability_otlp_promql_64mb",
   "memory_budget_bytes": 67108864,
   "prpl": {
-    "binary_bytes": 709792,
-    "cold_startup_ms": 1.73,
+    "binary_bytes": 717056,
+    "cold_startup_ms": 1.77,
     "samples_ingested": 4050,
-    "os_vm_rss_bytes": 3710976,
-    "os_vm_hwm_peak_rss_bytes": 3710976,
+    "os_vm_rss_bytes": 2232320,
+    "os_vm_hwm_peak_rss_bytes": 3653632,
     "within_64mb_budget": true,
-    "samples_per_sec": 41794.8,
-    "ingest_p50_ms": 0.266,
-    "query_p50_ms": 0.124,
+    "samples_per_sec": 45404.4,
+    "ingest_p50_ms": 0.248,
+    "query_p50_ms": 0.131,
+    "telemetrygen_otlp_http": {
+      "ran": true,
+      "ok": true,
+      "metrics_sent": 200,
+      "elapsed_ms": 169.59
+    },
     "dr_snapshot_cold_restore_ok": true
   },
   "baselines": {
+    "prometheus_64mb_container": {
+      "status": "ok",
+      "image": "docker.io/prom/prometheus:v3.2.1",
+      "cgroup_memory_limit": "64MB",
+      "oom_killed": false,
+      "cold_startup_ms": 134.0,
+      "telemetrygen_otlp_http": {
+        "ran": true,
+        "ok": true,
+        "metrics_sent": 200,
+        "elapsed_ms": 133.47
+      },
+      "otlp_metrics_per_sec": 1498.3,
+      "query_p50_ms": 0.366,
+      "container_mem_usage": "20.42MB / 67.11MB"
+    },
     "victoriametrics_64mb_container": {
       "status": "ok",
+      "image": "docker.io/victoriametrics/victoria-metrics:v1.110.0",
       "cgroup_memory_limit": "64MB",
-      "cold_startup_ms": 121.09,
+      "cold_startup_ms": 140.14,
       "samples_ingested": 4000,
-      "samples_per_sec": 30754.9,
-      "ingest_p50_ms": 0.366,
-      "query_p50_ms": 0.359,
-      "container_mem_usage": "14.76MB / 67.11MB"
+      "samples_per_sec": 13998.0,
+      "ingest_p50_ms": 0.325,
+      "query_p50_ms": 0.344,
+      "telemetrygen_otlp_http": {
+        "ran": true,
+        "ok": true,
+        "metrics_sent": 200,
+        "elapsed_ms": 167.35
+      },
+      "container_mem_usage": "16.76MB / 67.11MB"
     }
   }
 }

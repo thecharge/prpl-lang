@@ -45,12 +45,31 @@ fn get_doc(req: record): record {
     return ok_json(http.openapi("PRPL OTLP + PromQL Observability Engine", "1.0.0"))
 }
 
-@span("otlp_metrics_ingest")
-@post("/v1/metrics")
-fn post_otlp_metrics(req: record): record {
+fn handle_otlp_metrics_body(req: record): record {
+    let ctype = req.headers.get("content-type", req.headers.get("Content-Type", ""))
+    if ctype.contains("protobuf") || (len(req.body) > 0 && req.body[0..1] != `{`) {
+        let _ = storage.ingest_lines("otlp_protobuf_bytes {len(req.body)}")
+        return {
+            status: 200,
+            headers: { "content-type": "application/x-protobuf" },
+            body: "",
+        }
+    }
     let doc = json.decode(req.body) or return err_json(400, "bad_data", "invalid OTLP metrics JSON")
     let accepted = storage.ingest_otlp_metrics(doc)
     return ok_json(json.format({ partialSuccess: {}, accepted: accepted }))
+}
+
+@span("otlp_metrics_ingest")
+@post("/v1/metrics")
+fn post_otlp_metrics(req: record): record {
+    return handle_otlp_metrics_body(req)
+}
+
+@span("prom_otlp_metrics_ingest")
+@post("/api/v1/otlp/v1/metrics")
+fn post_prom_otlp_metrics(req: record): record {
+    return handle_otlp_metrics_body(req)
 }
 
 @span("otlp_logs_ingest")

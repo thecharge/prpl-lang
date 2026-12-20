@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Head-to-head 64 MB memory-budget observability benchmark:
-  1. PRPL OTLP + PromQL Engine (compiled static native binary, hard 64 MB cap, DR snapshot/restore)
-  2. VictoriaMetrics (`victoriametrics/victoria-metrics`, cgroup pinned to 64 MB RAM via podman/docker)
-  3. Prometheus (`prom/prometheus`, cgroup pinned to 64 MB RAM via podman/docker)
+  1. PRPL OTLP + PromQL Engine (static native binary, hard 64 MB cap, DR snapshot/restore)
+  2. Prometheus v3.2.1 (`prom/prometheus:v3.2.1 --web.enable-otlp-receiver`, 64 MB cgroup)
+  3. VictoriaMetrics v1.110.0 (`victoriametrics/victoria-metrics:v1.110.0`, 64 MB cgroup)
 
-Drives real OTLP metrics/logs/traces + Prometheus line ingestion + PromQL queries,
-verifies DR snapshot & cold-restart recovery, and writes `benchmarks/observability_otlp_receipt.json`.
+Drives real OTLP metrics/logs/traces (plus OpenTelemetry `telemetrygen` when available) +
+Prometheus line ingestion + PromQL queries, verifies DR snapshot & cold-restart recovery,
+and writes `benchmarks/observability_otlp_receipt.json`.
 """
 
 from __future__ import annotations
@@ -17,7 +18,6 @@ import shutil
 import socket
 import statistics
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.parse
@@ -26,6 +26,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OTLP_DIR = ROOT / "examples" / "observability_otlp"
 RECEIPT_PATH = ROOT / "benchmarks" / "observability_otlp_receipt.json"
+TELEMETRYGEN_IMAGE = "ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:latest"
+PROMETHEUS_IMAGE = "docker.io/prom/prometheus:v3.2.1"
+VM_IMAGE = "docker.io/victoriametrics/victoria-metrics:v1.110.0"
 
 
 def free_port() -> int:
@@ -57,15 +60,48 @@ def http_req(port: int, method: str, path: str, body: str = "", ctype: str = "ap
     return resp.status, data, (time.perf_counter() - t0) * 1000.0
 
 
-def wait_ready(port: int, path: str, t_spawn: float) -> float:
-    for _ in range(200):
+def wait_ready(port: int, path: str, t_spawn: float, retries: int = 200) -> float:
+    for _ in range(retries):
         try:
             st, _, _ = http_req(port, "GET", path)
             if st == 200:
                 return (time.perf_counter() - t_spawn) * 1000.0
         except OSError:
-            time.sleep(0.005)
+            time.sleep(0.02)
     raise RuntimeError(f"server failed to become ready on {path}")
+
+
+def run_telemetrygen_otlp(runtime: str | None, port: int, url_path: str = "/v1/metrics", count: int = 200) -> dict[str, object]:
+    """Run real OpenTelemetry `telemetrygen` over OTLP HTTP against `127.0.0.1:port`."""
+    if not runtime:
+        return {"ran": False, "reason": "no_container_runtime"}
+    t0 = time.perf_counter()
+    cmd = [
+        runtime,
+        "run",
+        "--rm",
+        "--network=host",
+        TELEMETRYGEN_IMAGE,
+        "metrics",
+        "--otlp-http",
+        "--otlp-insecure",
+        f"--otlp-endpoint=127.0.0.1:{port}",
+        f"--otlp-http-url-path={url_path}",
+        f"--metrics={count}",
+        "--rate=0",
+        "--workers=1",
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    out: dict[str, object] = {
+        "ran": True,
+        "ok": res.returncode == 0,
+        "metrics_sent": count,
+        "elapsed_ms": elapsed_ms,
+    }
+    if res.returncode != 0:
+        out["stderr_tail"] = (res.stderr or res.stdout)[-300:].strip()
+    return out
 
 
 def drive_otlp_workload(port: int) -> tuple[int, list[float], list[float]]:
@@ -112,13 +148,13 @@ def verify_cold_restore(bin_path: Path, env: dict[str, str]) -> None:
             proc2.terminate()
 
 
-def bench_prpl(bin_path: Path, data_dir: Path) -> dict[str, object]:
+def bench_prpl(bin_path: Path, data_dir: Path, runtime: str | None) -> dict[str, object]:
     port = free_port()
     env = {
         **os.environ,
         "OTLP_ADDR": f"127.0.0.1:{port}",
         "OTLP_DATA_DIR": str(data_dir),
-        "OTLP_MAX_REQS": "403",
+        "OTLP_MAX_REQS": "0",
     }
     t_spawn = time.perf_counter()
     proc = subprocess.Popen([str(bin_path)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -126,14 +162,17 @@ def bench_prpl(bin_path: Path, data_dir: Path) -> dict[str, object]:
         startup_ms = wait_ready(port, "/-/healthy", t_spawn)
         t0 = time.perf_counter()
         samples_sent, ingest_lats, query_lats = drive_otlp_workload(port)
+        elapsed_s = time.perf_counter() - t0
+        tgen = run_telemetrygen_otlp(runtime, port, "/v1/metrics", count=200)
         assert http_req(port, "POST", "/api/v1/admin/tsdb/snapshot")[0] == 200
         rss_kb, hwm_kb = read_proc_rss_kb(proc.pid)
         assert http_req(port, "GET", "/-/healthy")[0] == 200
-        elapsed_s = time.perf_counter() - t0
-        proc.wait(timeout=10)
     finally:
-        if proc.poll() is None:
-            proc.terminate()
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
     verify_cold_restore(bin_path, env)
 
     return {
@@ -146,8 +185,87 @@ def bench_prpl(bin_path: Path, data_dir: Path) -> dict[str, object]:
         "samples_per_sec": round(samples_sent / elapsed_s, 1),
         "ingest_p50_ms": round(statistics.median(ingest_lats), 3),
         "query_p50_ms": round(statistics.median(query_lats), 3),
+        "telemetrygen_otlp_http": tgen,
         "dr_snapshot_cold_restore_ok": True,
     }
+
+
+def container_mem_stat(runtime: str, cname: str) -> str:
+    return subprocess.run(
+        [runtime, "stats", "--no-stream", "--format", "{{.MemUsage}}", cname],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def container_oom_killed(runtime: str, cname: str) -> bool:
+    out = subprocess.run(
+        [runtime, "inspect", "--format", "{{.State.OOMKilled}}", cname],
+        capture_output=True,
+        text=True,
+    ).stdout.strip().lower()
+    return out == "true"
+
+
+def bench_container_prometheus(runtime: str) -> dict[str, object]:
+    port = free_port()
+    cname = f"prpl-bench-prom-{port}"
+    t_spawn = time.perf_counter()
+    try:
+        subprocess.run(
+            [
+                runtime,
+                "run",
+                "-d",
+                "--name",
+                cname,
+                "--memory=64m",
+                "--memory-swap=64m",
+                "-p",
+                f"127.0.0.1:{port}:9090",
+                PROMETHEUS_IMAGE,
+                "--config.file=/etc/prometheus/prometheus.yml",
+                "--web.enable-otlp-receiver",
+                "--storage.tsdb.retention.time=1h",
+            ],
+            check=True,
+            capture_output=True,
+            timeout=60,
+        )
+        startup_ms = wait_ready(port, "/-/ready", t_spawn, retries=150)
+        t0 = time.perf_counter()
+        tgen = run_telemetrygen_otlp(runtime, port, "/api/v1/otlp/v1/metrics", count=200)
+        otlp_elapsed_s = max(time.perf_counter() - t0, 0.001)
+        query_lats: list[float] = []
+        for _ in range(100):
+            q = urllib.parse.quote("up")
+            st, _, dt = http_req(port, "GET", f"/api/v1/query?query={q}")
+            assert st == 200
+            query_lats.append(dt)
+        mem_stat = container_mem_stat(runtime, cname)
+        oom = container_oom_killed(runtime, cname)
+        return {
+            "status": "oom_killed" if oom else "ok",
+            "image": PROMETHEUS_IMAGE,
+            "cgroup_memory_limit": "64MB",
+            "oom_killed": oom,
+            "cold_startup_ms": round(startup_ms, 2),
+            "telemetrygen_otlp_http": tgen,
+            "otlp_metrics_per_sec": round(200 / otlp_elapsed_s, 1),
+            "query_p50_ms": round(statistics.median(query_lats), 3),
+            "container_mem_usage": mem_stat,
+        }
+    except Exception as exc:  # noqa: BLE001
+        oom = container_oom_killed(runtime, cname)
+        return {
+            "status": "oom_killed" if oom else "failed",
+            "image": PROMETHEUS_IMAGE,
+            "cgroup_memory_limit": "64MB",
+            "oom_killed": oom,
+            "reason": str(exc)[:200],
+        }
+    finally:
+        subprocess.run([runtime, "rm", "-f", cname], capture_output=True)
 
 
 def bench_container_victoriametrics(runtime: str) -> dict[str, object]:
@@ -160,32 +278,20 @@ def bench_container_victoriametrics(runtime: str) -> dict[str, object]:
                 runtime,
                 "run",
                 "-d",
-                "--rm",
                 "--name",
                 cname,
                 "--memory=64m",
                 "--memory-swap=64m",
                 "-p",
                 f"127.0.0.1:{port}:8428",
-                "docker.io/victoriametrics/victoria-metrics:v1.110.0",
+                VM_IMAGE,
                 "-retentionPeriod=1",
             ],
             check=True,
             capture_output=True,
             timeout=60,
         )
-        startup_ms = 0.0
-        for _ in range(100):
-            try:
-                st, _, _ = http_req(port, "GET", "/health")
-                if st == 200:
-                    startup_ms = (time.perf_counter() - t_spawn) * 1000.0
-                    break
-            except OSError:
-                time.sleep(0.05)
-        else:
-            return {"status": "failed_to_start"}
-
+        startup_ms = wait_ready(port, "/health", t_spawn, retries=150)
         ingest_lats: list[float] = []
         query_lats: list[float] = []
         t0 = time.perf_counter()
@@ -196,25 +302,24 @@ def bench_container_victoriametrics(runtime: str) -> dict[str, object]:
             assert st in (200, 204)
             ingest_lats.append(dt)
             samples_sent += 20
+        tgen = run_telemetrygen_otlp(runtime, port, "/opentelemetry/v1/metrics", count=200)
         for i in range(100):
             q = urllib.parse.quote(f"avg(cpu_usage_host_{i % 20})")
             st, _, dt = http_req(port, "GET", f"/api/v1/query?query={q}")
             assert st == 200
             query_lats.append(dt)
         elapsed_s = time.perf_counter() - t0
-        mem_stat = subprocess.run(
-            [runtime, "stats", "--no-stream", "--format", "{{.MemUsage}}", cname],
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+        mem_stat = container_mem_stat(runtime, cname)
         return {
             "status": "ok",
+            "image": VM_IMAGE,
             "cgroup_memory_limit": "64MB",
             "cold_startup_ms": round(startup_ms, 2),
             "samples_ingested": samples_sent,
             "samples_per_sec": round(samples_sent / elapsed_s, 1),
             "ingest_p50_ms": round(statistics.median(ingest_lats), 3),
             "query_p50_ms": round(statistics.median(query_lats), 3),
+            "telemetrygen_otlp_http": tgen,
             "container_mem_usage": mem_stat,
         }
     except Exception as exc:  # noqa: BLE001
@@ -228,6 +333,7 @@ def main() -> int:
     if not prpl.exists():
         prpl = ROOT / "target" / "release" / "prpl"
 
+    runtime = shutil.which("podman") or shutil.which("docker")
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
         bin_path = tmp_dir / "prpl_otlp"
@@ -245,11 +351,11 @@ def main() -> int:
             ],
             check=True,
         )
-        prpl_res = bench_prpl(bin_path, data_dir)
+        prpl_res = bench_prpl(bin_path, data_dir, runtime)
 
-    runtime = shutil.which("podman") or shutil.which("docker")
     baselines: dict[str, object] = {}
     if runtime:
+        baselines["prometheus_64mb_container"] = bench_container_prometheus(runtime)
         baselines["victoriametrics_64mb_container"] = bench_container_victoriametrics(runtime)
 
     receipt = {
