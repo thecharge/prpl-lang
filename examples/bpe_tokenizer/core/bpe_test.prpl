@@ -1,12 +1,33 @@
-test "BPE loads external vocab.json and round-trips text" {
-    let mut n = load_vocab_file("examples/bpe_tokenizer/vocab.json")
+use "std/json"
+use "std/map"
+
+test "Byte-Level BPE loads Hugging Face tokenizer.json and round-trips arbitrary UTF-8" {
+    let mut n = load_vocab_file("examples/bpe_tokenizer/tokenizer.json")
     if n < 0 {
-        n = load_vocab_file("../vocab.json")
+        n = load_vocab_file("../tokenizer.json")
     }
-    assert(n > 50, "vocab must load > 50 tokens")
-    let sample = "prpl compiles typed code into fast native binaries"
-    let ids = encode(sample)
-    assert(len(ids) > 0 && len(ids) < len(sample), "BPE must compress text into fewer tokens than bytes")
-    let back = decode(ids)
-    assert(back == sample, "decode(encode(s)) must equal original text")
+    assert(n == 2048, "tokenizer.json must load 2048 tokens")
+    let samples = [
+        `fn main() { print("Hello, PRPL! 🚀\n") }`,
+        "SELECT id, payload FROM durable_events WHERE run_id = '01950a' ORDER BY seq;\n",
+        `  indented	code  with   spaces & symbols: <= >= != -> {}`,
+        "UTF-8 multilingual: café naïve résumé 日本語 Кириллица 🔥✨"
+    ]
+    for sample in samples {
+        let ids = encode(sample)
+        assert(len(ids) > 0, "encoded token IDs must be non-empty")
+        let back = decode(ids)
+        assert(back == sample, "decode(encode(s)) must equal original UTF-8 text losslessly")
+    }
+}
+
+test "Byte-Level BPE trains valid Hugging Face tokenizer.json natively" {
+    let line = `fn hello() { return 42 }`
+    let corpus = "{line}\n{line}\n{line}\n"
+    let trained = train_bpe_json(corpus, 264)
+    let doc = json.decode(trained) or {}
+    let model = map.get(doc, "model")
+    assert(model != null, "trained output must contain Hugging Face model object")
+    let merges = map.get(model, "merges")
+    assert(len(merges) > 0, "trainer must learn BPE merges from repeated corpus")
 }

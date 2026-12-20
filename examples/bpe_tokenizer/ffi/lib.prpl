@@ -1,7 +1,7 @@
 use "core"
 use "std/json"
 
-/// Load external BPE vocab/merges JSON from disk. Returns vocab size or -1 on error.
+/// Load a Hugging Face `tokenizer.json` or flat `{ vocab, merges }` JSON file from disk.
 export fn bpe_load(path: text): int {
     return core.load_vocab_file(path)
 }
@@ -11,17 +11,17 @@ export fn bpe_vocab_size(): int {
     return core.vocab_size()
 }
 
-/// Encode UTF-8 text and return token count (zero JSON overhead for tight loops).
-export fn bpe_encode_count(input: text): int {
-    return core.encode_count(input)
-}
-
-/// Encode UTF-8 text and return JSON array of integer token IDs.
+/// Encode arbitrary UTF-8 text and return JSON array of integer BPE token IDs.
 export fn bpe_encode_json(input: text): text {
-    return json.format(core.encode(input))
+    return core.encode_json(input)
 }
 
-/// Decode a JSON array of integer token IDs back into UTF-8 text.
+/// Encode a JSON array of UTF-8 strings in one FFI call; returns JSON array of token-ID arrays.
+export fn bpe_encode_batch_json(lines_json: text): text {
+    return core.encode_batch_json(lines_json)
+}
+
+/// Decode a JSON array of integer BPE token IDs back into exact original UTF-8 text.
 export fn bpe_decode_json(ids_json: text): text {
     let raw = json.decode(ids_json) or return ""
     let mut ids = []
@@ -30,4 +30,9 @@ export fn bpe_decode_json(ids_json: text): text {
         ids = ids.push(n)
     }
     return core.decode(ids)
+}
+
+/// Train a Byte-Level BPE tokenizer from raw UTF-8 text and return Hugging Face `tokenizer.json`.
+export fn bpe_train_json(corpus: text, target_vocab_size: int): text {
+    return core.train_bpe_json(corpus, target_vocab_size)
 }
