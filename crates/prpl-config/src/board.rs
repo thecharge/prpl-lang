@@ -385,8 +385,8 @@ cs = 10
 
     #[test]
     fn discover_for_file_finds_pkg_manifest_and_local_board() {
-        let tmp = std::env::temp_dir().join(format!("prpl_board_test_{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let tmp = dir.path();
         std::fs::create_dir_all(tmp.join("sub/nested")).expect("mkdir");
         std::fs::write(tmp.join("board.toml"), VALID_BOARD).expect("write board");
         let (_, found_local) =
@@ -401,6 +401,5 @@ cs = 10
         let (_, found_pkg) =
             BoardDefinition::discover_for_file(&tmp.join("sub")).expect("from dir pkg");
         assert_eq!(found_pkg.board.mcu, "esp32c3");
-        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
