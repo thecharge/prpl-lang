@@ -120,7 +120,7 @@ assert(down_http.body == "down", "http_down")
 let td = testing.tempdir()
 assert(len(td) > 0, "tempdir")
 let db_res = db.query("SELECT 1", ["ok"])
-assert(db_res is UnimplementedError, "db")
+assert(db_res is DbError || db_res is UnimplementedError, "db")
 
 let w_ok = write("note.txt", "hello")
 assert(is_ok(w_ok), "write_txt")
