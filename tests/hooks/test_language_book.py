@@ -135,7 +135,7 @@ class LanguageBookTests(unittest.TestCase):
         for recipe in recipes:
             with self.subTest(recipe=recipe):
                 source.write_text(recipe)
-                result = subprocess.run([self.cli, "test", source], cwd=source.parent,
+                result = subprocess.run([self.cli, "test", "--level", "3", source], cwd=source.parent,
                                         capture_output=True, text=True, timeout=90)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("1 passed, 0 failed (native C11", result.stdout)

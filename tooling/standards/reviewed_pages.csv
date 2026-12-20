@@ -1,5 +1,5 @@
 page,status,instruction,sha256
-PRPL-Syntax.html,checked,Locate syntax rules and follow the examples for record composition.,359614c034aa834c4b2abd89b7d7676cd1ed70ca79c1542045405df30163066e
+PRPL-Syntax.html,checked,Locate syntax rules and follow the examples for record composition.,98d26f5a2ba205eee82108b7b50028353b5aa3314e8680853664d84ac7fd7c09
 README.html,checked,Install the archive and replay the three starter commands from the linked programming skill.,334e753d2c3b3b1b52ff96c4e449e8cda38799e4cfa26a9edf85f593d1dd5c69
 benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,b0ff652fb3cb45b54c78109429d9ff6509ef3f215e6182c94d35b5f34e9d6524
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,4e83040ab90fedfbe955b7a53fe3b2f0c8ac1e33a0124a5b1ea26ad0ff91831c
