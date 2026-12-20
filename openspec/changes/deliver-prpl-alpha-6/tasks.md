@@ -23,6 +23,7 @@
 - [ ] 3.4 Add string interpolation format specifiers (`{x:.2}`, `{n:x}`, `{n:08b}`, width/padding), full Unicode case-folding parity in C11, and URL/shell/regex escaping helpers.
 - [ ] 3.5 Wire `std/map` (`Map<K, V>`), `std/set` (`Set<T>`), `std/buf` (`Buf<T>`, `ByteBuf`), `std/once` (`Once<T>`), and `std/pool` (`Pool<T>`) end-to-end across `prpl-stdlib/src/catalog.rs`, VM, C11, and `docs/guides/stdlib-reference.md`.
 - [ ] 3.6 Research the most commonly recreated ISO and real-world standard types and implement them as built-in, arena-validated types in VM and C11 (`Email`, `E164`, `PostalAddress`/`Address`, `CountryCode`, `LanguageTag`, `Currency`, `Money`, `Iban`, `Bic`, `Uuid`, `Ulid`, `Url`/`Uri`, `IpAddr`/`Ipv4`/`Ipv6`/`Cidr`, `MacAddr`, `Hostname`, `SemVer`, `MimeType`, structured `Json`), while keeping custom user-defined `type` refinements first-class.
+- [ ] 3.7 Implement built-in `std/crypto` (SHA-256, HMAC-SHA256, HKDF-SHA256, RFC 8439 ChaCha20-Poly1305 AEAD `encrypt`/`decrypt`, constant-time `constant_time_eq`, CSPRNG `random_hex`) across VM, C11, LLVM, and Embedded with RFC test vectors, tamper-rejection tests, and executable documentation.
 
 ## 4. High-Fidelity Type Explanations, Auto-Doc Generation & Front-Door Showcase UX
 
@@ -49,7 +50,7 @@
 
 - [ ] 7.1 Redesign `http.Router` as a compile-time perfect-hash + flat cache-line-aligned compressed radix trie with SWAR/SIMD method+path matching, zero-`MSG_PEEK` `SO_REUSEPORT` ring-buffered I/O, vectored `writev` responses, zero-copy arena slices, and graceful `SIGTERM` drain—verified at **2×–10×** higher routing throughput over `alpha.5`.
 - [ ] 7.2 Implement macOS/BSD `kqueue` and Windows `IOCP` backends alongside Linux `epoll` (plus optional `io_uring`) in `async_reactor.c`, exposing non-blocking native TCP, UDP, and Unix domain sockets in `std/net` with native TLS 1.3 (`rustls` in VM, opt-in `mbedTLS 3.x` in C11).
-- [ ] 7.3 Ship a real pooled outbound HTTP/1.1 + TLS 1.3 ALPN client (`get`, `post`, `put`, `delete`, `request`) enforcing `@unit` `E043` isolation and `E016` taint tracking.
+- [ ] 7.3 Ship a real pooled outbound WHATWG Fetch / Undici-grade HTTP/1.1 + HTTPS TLS 1.3 client (`http.fetch`, `http.fetch_stream`, `get`, `post`, `put`, `delete`, `request`) with `{ method, headers, body, timeout_ms, redirect, max_redirects, tls_verify }`, chunked transfer decoding, standard Fetch `Response` fields (`ok`, `status`, `status_text`, `url`, `redirected`, `headers`, `body`), enforcing `@unit` `E043` isolation and `E016` taint tracking across VM, C11, and LLVM.
 - [ ] 7.4 Replace synthetic `std/db` stubs with real native-socket **PostgreSQL v3** extended-query wire protocol (TCP/Unix + TLS + SCRAM-SHA-256 + prepared statements + pooling + transactions), **Redis RESP2/RESP3** native-socket client, and **embedded SQLite** (`rusqlite` / conditional C11 `sqlite3.c`), enforcing `[capabilities] db = true` and `E016` taint checks.
 
 ## 8. Unified Examples & Test Gauntlet + Two 64 MB Production Monorepo Head-to-Head Benchmarks

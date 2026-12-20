@@ -38,14 +38,28 @@ pub(super) fn reference(examples: &str, recipes: &str) -> String {
     let mut modules = String::new();
     for module in STD_MODULES {
         let short = module.path.strip_prefix("std/").unwrap();
-        let members = names(std_module_members(short).iter().map(|member| member.name));
+        let all: Vec<&str> = std_module_members(short)
+            .iter()
+            .map(|member| member.name)
+            .collect();
+        let mut rows = all.chunks(12);
+        let first = names(rows.next().unwrap_or_default().iter().copied());
         writeln!(
             modules,
-            "| `{}` | {} | {members} |",
+            "| `{}` | {} | {first} |",
             module.path,
             module.capability.unwrap_or("None")
         )
         .unwrap();
+        for row in rows {
+            writeln!(
+                modules,
+                "| `{}` | | {} |",
+                module.path,
+                names(row.iter().copied())
+            )
+            .unwrap();
+        }
     }
     prpl_config::lessons::builtin_reference(examples, &types, &modules, recipes)
 }

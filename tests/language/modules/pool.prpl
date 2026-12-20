@@ -1,0 +1,8 @@
+// lesson: Reuse bounded objects in a fixed-capacity pool without leaks.
+use "std/pool"
+let p = pool.release(pool.release(pool.new(2), "a"), "b")
+let got = pool.acquire(p)
+print(got.value)
+print(pool.len(got.pool))
+// expect: b
+// expect: 1

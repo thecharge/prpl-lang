@@ -343,3 +343,41 @@ pub(crate) const BYTES_MEMBERS: &[StdMemberSpec] = &[
         "Encode a Unicode scalar code point to single-character UTF-8 text.",
     ),
 ];
+
+pub(crate) const CRYPTO_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "sha256",
+        "crypto.sha256(data: text): text",
+        "Compute the lowercase hex FIPS 180-4 SHA-256 digest.",
+    ),
+    std_m(
+        "hmac_sha256",
+        "crypto.hmac_sha256(key: text, data: text): text",
+        "Compute the lowercase hex RFC 2104 HMAC-SHA256 authentication tag.",
+    ),
+    std_m(
+        "hkdf_sha256",
+        "crypto.hkdf_sha256(ikm: text, salt: text, info: text, len: int): text or ValidationError",
+        "Derive `len` bytes of key material using RFC 5869 HKDF-SHA256 (returned as hex).",
+    ),
+    std_m(
+        "encrypt",
+        "crypto.encrypt(key_hex: text, nonce_hex: text, plaintext: text, aad: text): text or ValidationError",
+        "Encrypt and authenticate UTF-8 plaintext with RFC 8439 ChaCha20-Poly1305 AEAD.",
+    ),
+    std_m(
+        "decrypt",
+        "crypto.decrypt(key_hex: text, nonce_hex: text, sealed_hex: text, aad: text): text or ValidationError",
+        "Verify tag in constant time and decrypt RFC 8439 ChaCha20-Poly1305 ciphertext.",
+    ),
+    std_m(
+        "constant_time_eq",
+        "crypto.constant_time_eq(a: text, b: text): bool",
+        "Compare two secrets or MAC tags in constant time.",
+    ),
+    std_m(
+        "random_hex",
+        "crypto.random_hex(byte_len: int): text or ValidationError",
+        "Generate `byte_len` cryptographically secure random bytes as lowercase hex.",
+    ),
+];

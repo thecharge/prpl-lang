@@ -409,6 +409,8 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "put",
             "delete",
             "request",
+            "fetch",
+            "fetch_stream",
             "serve",
             "serve_tls",
             "serve_fixed",
@@ -498,6 +500,18 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "crc32",
             "char_code",
             "from_char_code",
+        ],
+    ),
+    (
+        "crypto",
+        &[
+            "sha256",
+            "hmac_sha256",
+            "hkdf_sha256",
+            "encrypt",
+            "decrypt",
+            "constant_time_eq",
+            "random_hex",
         ],
     ),
     (

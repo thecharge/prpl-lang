@@ -98,6 +98,8 @@ impl Vm<'_> {
             "put" => self.eval_http_method("PUT", args, line).map(Some),
             "delete" => self.eval_http_method("DELETE", args, line).map(Some),
             "request" => self.eval_http_request(args, line).map(Some),
+            "fetch" => self.eval_http_fetch(args, false, line).map(Some),
+            "fetch_stream" => self.eval_http_fetch(args, true, line).map(Some),
             "serve_fixed" => Ok(Some(Value::Err {
                 kind: "HttpError".to_owned(),
                 message: prpl_diag::runtime::FIXED_HTTP_NATIVE_ONLY.to_owned(),
@@ -233,6 +235,30 @@ impl Vm<'_> {
         #[cfg(target_arch = "wasm32")]
         {
             let _ = method;
+            Ok(unavailable(prpl_diag::native::HTTP_CLIENT_UNAVAILABLE))
+        }
+    }
+
+    fn eval_http_fetch(&self, args: &[Value], stream: bool, line: usize) -> Result<Value, Control> {
+        let url = show_value(args.first().unwrap_or(&Value::Void));
+        if self.http_mocks.contains_key(&url) || self.cfg.forbid_io {
+            return self.eval_http_get(&[Value::Text(url)], line);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let init = match args.get(1) {
+                Some(Value::Record(r)) => Some(r),
+                _ => None,
+            };
+            Ok(if stream {
+                super::http_client_vm::send_fetch_stream(&url, init)
+            } else {
+                super::http_client_vm::send_fetch(&url, init)
+            })
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = stream;
             Ok(unavailable(prpl_diag::native::HTTP_CLIENT_UNAVAILABLE))
         }
     }

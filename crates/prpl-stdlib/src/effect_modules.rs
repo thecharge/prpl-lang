@@ -88,6 +88,13 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         taint: TaintRole::Neutral,
     },
     StdModuleSpec {
+        path: "std/crypto",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
         path: "std/csv",
         effectful: false,
         capability: None,

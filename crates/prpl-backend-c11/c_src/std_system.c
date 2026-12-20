@@ -89,6 +89,20 @@ static prpl_val_t prpl_http_custom_request(prpl_val_t opts) {
 #endif
 }
 
+static prpl_val_t prpl_http_fetch_dispatch(int argc, const prpl_val_t *argv, bool stream) {
+    const char *url = argc >= 1 ? pv_to_str(argv[0]) : "";
+    const prpl_val_t *mock = pv_record_lookup(g_prpl_http_mocks, url);
+    if (mock)
+        return pv_clone(*mock);
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+    prpl_val_t init = argc >= 2 ? argv[1] : pv_null();
+    return stream ? prpl_http_fetch_stream_live(url, init) : prpl_http_fetch_live(url, init);
+#else
+    (void)stream;
+    return pv_err(PRPL_MSG_UNIMPLEMENTED_ERROR, PRPL_MSG_HTTP_CLIENT_UNAVAILABLE);
+#endif
+}
+
 static prpl_val_t pv_std_http_client(const char *method, int argc, const prpl_val_t *argv,
                                      bool *handled) {
     *handled = true;
@@ -102,6 +116,10 @@ static prpl_val_t pv_std_http_client(const char *method, int argc, const prpl_va
         return prpl_http_send_method("DELETE", argc, argv);
     if (strcmp(method, "request") == 0 && argc >= 1)
         return prpl_http_custom_request(argv[0]);
+    if (strcmp(method, "fetch") == 0 && argc >= 1)
+        return prpl_http_fetch_dispatch(argc, argv, false);
+    if (strcmp(method, "fetch_stream") == 0 && argc >= 1)
+        return prpl_http_fetch_dispatch(argc, argv, true);
     *handled = false;
     return pv_null();
 }

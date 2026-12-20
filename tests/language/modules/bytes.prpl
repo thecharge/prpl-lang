@@ -1,0 +1,9 @@
+// lesson: Convert UTF-8 text to bytes, hex, and an IEEE CRC-32 checksum.
+use "std/bytes"
+let raw = bytes.from_text("123456789")
+let hex = bytes.to_hex(raw)
+let decoded = bytes.from_hex(hex) or []
+print(bytes.crc32(raw))
+print(bytes.eq(raw, decoded))
+// expect: 3421780262
+// expect: true

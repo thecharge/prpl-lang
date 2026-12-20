@@ -1087,15 +1087,19 @@ This table lists registered names. The executable examples above cover built-in 
 
 | Module | Capability | Registered members |
 | --- | --- | --- |
-| `std/bits` | None | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry`, `sub_borrow`, `wrap_add`, `wrap_sub`, `wrap_mul` |
-| `std/text` | None | `upper`, `lower`, `trim`, `split`, `byte_at`, `sha256`, `byte_len`, `replace`, `contains`, `starts_with`, `ends_with`, `slice`, `join`, `fmt`, `url_encode`, `shell_escape`, `regex_escape` |
-| `std/time` | None | `parse_rfc3339`, `parse_date`, `format_rfc3339`, `format_date`, `utc_now_ms`, `utc_now_ns`, `monotonic_ns`, `from_secs`, `from_hours`, `from_days`, `add_ms`, `diff_ms`, `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second` |
+| `std/bits` | None | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry` |
+| `std/bits` | | `sub_borrow`, `wrap_add`, `wrap_sub`, `wrap_mul` |
+| `std/text` | None | `upper`, `lower`, `trim`, `split`, `byte_at`, `sha256`, `byte_len`, `replace`, `contains`, `starts_with`, `ends_with`, `slice` |
+| `std/text` | | `join`, `fmt`, `url_encode`, `shell_escape`, `regex_escape` |
+| `std/time` | None | `parse_rfc3339`, `parse_date`, `format_rfc3339`, `format_date`, `utc_now_ms`, `utc_now_ns`, `monotonic_ns`, `from_secs`, `from_hours`, `from_days`, `add_ms`, `diff_ms` |
+| `std/time` | | `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second` |
 | `std/decimal` | None | `parse`, `add`, `sub`, `mul`, `div`, `round`, `cmp`, `from_int`, `to_float` |
 | `std/iso` | None | `email`, `e164`, `country_code`, `currency`, `iban`, `uuid`, `url`, `ip_addr`, `semver` |
 | `std/map` | None | `new`, `set`, `get`, `has`, `remove`, `keys`, `values`, `len`, `merge` |
 | `std/set` | None | `new`, `from_list`, `add`, `remove`, `has`, `len`, `union`, `intersection`, `difference` |
 | `std/buf` | None | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
 | `std/bytes` | None | `from_text`, `to_text`, `to_hex`, `from_hex`, `len`, `slice`, `concat`, `eq`, `crc32`, `char_code`, `from_char_code` |
+| `std/crypto` | None | `sha256`, `hmac_sha256`, `hkdf_sha256`, `encrypt`, `decrypt`, `constant_time_eq`, `random_hex` |
 | `std/csv` | None | `parse`, `write` |
 | `std/data` | None | `parse`, `format` |
 | `std/json` | None | `parse`, `decode`, `format` |
@@ -1105,9 +1109,11 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/meta` | None | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
 | `std/once` | None | `new`, `is_set`, `set`, `get`, `get_or` |
 | `std/regex` | fs:read | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
-| `std/http` | net | `Router`, `route`, `app`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post`, `put`, `delete`, `request`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
+| `std/http` | net | `Router`, `route`, `app`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post`, `put` |
+| `std/http` | | `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
 | `std/db` | fs:write | `query`, `query_with`, `exec`, `DbError` |
-| `std/fs` | fs:read | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds`, `sha256`, `safe_path` |
+| `std/fs` | fs:read | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds` |
+| `std/fs` | | `sha256`, `safe_path` |
 | `std/os` | exec | `env`, `args` |
 | `std/board` | None | `open`, `get`, `put`, `get_or_make`, `delete`, `keys`, `len`, `Board` |
 | `std/mem` | None | `limit`, `used`, `peak`, `rss_bytes`, `MemoryError` |
@@ -1136,6 +1142,67 @@ The program prints the following result.
 4
 ```
 
+#### `std/buf`
+
+Build lists and join text chunks with an arena-backed buffer.
+
+```prpl
+use "std/buf"
+let items = buf.extend(buf.push(buf.new(), 1), [2, 3])
+let parts = buf.text_push(buf.text_push(buf.text_new(), "prpl-"), "v1")
+print(buf.freeze(items))
+print(buf.text_finish(parts))
+```
+
+The program prints the following result.
+
+```text
+[1, 2, 3]
+prpl-v1
+```
+
+#### `std/bytes`
+
+Convert UTF-8 text to bytes, hex, and an IEEE CRC-32 checksum.
+
+```prpl
+use "std/bytes"
+let raw = bytes.from_text("123456789")
+let hex = bytes.to_hex(raw)
+let decoded = bytes.from_hex(hex) or []
+print(bytes.crc32(raw))
+print(bytes.eq(raw, decoded))
+```
+
+The program prints the following result.
+
+```text
+3421780262
+true
+```
+
+#### `std/crypto`
+
+Derive a key with HKDF-SHA256 and seal data with ChaCha20-Poly1305.
+
+```prpl
+use "std/crypto"
+let key = crypto.hkdf_sha256("master", "salt", "session", 32) or "err"
+let nonce = "070000004041424344454647"
+let sealed = crypto.encrypt(key, nonce, "hello-aead", "v1") or "err"
+let opened = crypto.decrypt(key, nonce, sealed, "v1") or "err"
+let rejected = crypto.decrypt(key, nonce, sealed, "bad") or "rejected"
+print(opened)
+print(rejected)
+```
+
+The program prints the following result.
+
+```text
+hello-aead
+rejected
+```
+
 #### `std/csv`
 
 Parse CSV text and validate each row before reading a field.
@@ -1151,6 +1218,207 @@ The program prints the following result.
 
 ```text
 42
+```
+
+#### `std/decimal`
+
+Compute exact base-10 totals without binary floating-point drift.
+
+```prpl
+use "std/decimal"
+let sum = decimal.add("0.1", "0.2") or "err"
+let share = decimal.div("100.00", "3", 2) or "err"
+print(sum)
+print(share)
+```
+
+The program prints the following result.
+
+```text
+0.3
+33.33
+```
+
+#### `std/html`
+
+Escape HTML special characters before rendering untrusted text.
+
+```prpl
+use "std/html"
+print(html.escape("<script>\"ok\" & 'go'</script>"))
+```
+
+The program prints the following result.
+
+```text
+&lt;script&gt;&quot;ok&quot; &amp; &#x27;go&#x27;&lt;/script&gt;
+```
+
+#### `std/iso`
+
+Validate standard email, IBAN, and SemVer values with recovery.
+
+```prpl
+use "std/iso"
+let mail = iso.email("ADA@EXAMPLE.COM") or "invalid"
+let iban = iso.iban("DE89 3704 0044 0532 0130 00") or "invalid"
+let bad = iso.semver("not-a-version") or "rejected"
+print(mail)
+print(iban)
+print(bad)
+```
+
+The program prints the following result.
+
+```text
+ADA@example.com
+DE89370400440532013000
+rejected
+```
+
+#### `std/json`
+
+Decode and format JSON records deterministically.
+
+```prpl
+use "std/json"
+let obj = json.decode(`{"id":7,"ok":true}`) or {}
+print(json.format(obj))
+```
+
+The program prints the following result.
+
+```text
+{"id":7,"ok":true}
+```
+
+#### `std/map`
+
+Store, merge, and query ordered key-value maps.
+
+```prpl
+use "std/map"
+let m = map.set(map.set(map.new(), "a", 1), "b", 2)
+print(map.keys(m))
+print(map.get(m, "b"))
+```
+
+The program prints the following result.
+
+```text
+["a", "b"]
+2
+```
+
+#### `std/once`
+
+Initialize a single-assignment cell once and keep the first value.
+
+```prpl
+use "std/once"
+let c = once.set(once.set(once.new(), "ready"), "ignored")
+print(once.is_set(c))
+print(once.get(c))
+```
+
+The program prints the following result.
+
+```text
+true
+ready
+```
+
+#### `std/pool`
+
+Reuse bounded objects in a fixed-capacity pool without leaks.
+
+```prpl
+use "std/pool"
+let p = pool.release(pool.release(pool.new(2), "a"), "b")
+let got = pool.acquire(p)
+print(got.value)
+print(pool.len(got.pool))
+```
+
+The program prints the following result.
+
+```text
+b
+1
+```
+
+#### `std/queue`
+
+Keep only the newest elements in a fixed-size ring buffer.
+
+```prpl
+use "std/queue"
+let q: Ring<int> = queue.ring(2)
+queue.push(q, 10)
+queue.push(q, 20)
+queue.push(q, 30)
+print(queue.items(q))
+```
+
+The program prints the following result.
+
+```text
+[20, 30]
+```
+
+#### `std/regex`
+
+Match, replace, and split text in guaranteed linear time.
+
+```prpl
+use "std/regex"
+print(regex.is_match("[a-z]+-[0-9]+", "item-42"))
+print(regex.replace("[0-9]+", "a12b34", "#"))
+print(regex.split(",[ ]*", "x, y,  z"))
+```
+
+The program prints the following result.
+
+```text
+true
+a#b#
+["x", "y", "z"]
+```
+
+#### `std/set`
+
+Deduplicate lists and compute ordered set operations.
+
+```prpl
+use "std/set"
+let a = set.from_list(["x", "y", "x"])
+let b = set.from_list(["y", "z"])
+print(set.union(a, b))
+print(set.intersection(a, b))
+```
+
+The program prints the following result.
+
+```text
+["x", "y", "z"]
+["y"]
+```
+
+#### `std/stats`
+
+Compute deterministic summary statistics over numeric lists.
+
+```prpl
+use "std/stats"
+print(stats.mean([10.0, 20.0, 30.0]))
+print(stats.median([3.0, 1.0, 2.0]))
+```
+
+The program prints the following result.
+
+```text
+20.0
+2.0
 ```
 
 #### `std/text`
@@ -1172,4 +1440,22 @@ STRASSE ΑЯ
 i̇ ος οσα
 SS
 ος
+```
+
+#### `std/time`
+
+Parse RFC 3339 timestamps and format UTC calendar dates.
+
+```prpl
+use "std/time"
+let ts = time.parse_rfc3339("2026-12-20T09:15:00Z") or 0
+print(time.format_date(ts))
+print(time.year(ts))
+```
+
+The program prints the following result.
+
+```text
+2026-12-20
+2026
 ```

@@ -1,0 +1,11 @@
+// lesson: Validate standard email, IBAN, and SemVer values with recovery.
+use "std/iso"
+let mail = iso.email("ADA@EXAMPLE.COM") or "invalid"
+let iban = iso.iban("DE89 3704 0044 0532 0130 00") or "invalid"
+let bad = iso.semver("not-a-version") or "rejected"
+print(mail)
+print(iban)
+print(bad)
+// expect: ADA@example.com
+// expect: DE89370400440532013000
+// expect: rejected

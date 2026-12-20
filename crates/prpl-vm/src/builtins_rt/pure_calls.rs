@@ -40,6 +40,7 @@ fn eval_std_collections_call(module: &str, func: &str, args: &[Value]) -> Option
         "once" => super::collections_calls::eval_std_once_call(func, args),
         "pool" => super::collections_calls::eval_std_pool_call(func, args),
         "bytes" => super::collections_calls::eval_std_bytes_call(func, args),
+        "crypto" => super::collections_calls::eval_std_crypto_call(func, args),
         _ => None,
     }
 }

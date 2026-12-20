@@ -1,0 +1,7 @@
+// lesson: Store, merge, and query ordered key-value maps.
+use "std/map"
+let m = map.set(map.set(map.new(), "a", 1), "b", 2)
+print(map.keys(m))
+print(map.get(m, "b"))
+// expect: ["a", "b"]
+// expect: 2

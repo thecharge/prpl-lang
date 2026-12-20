@@ -1,0 +1,8 @@
+// lesson: Build lists and join text chunks with an arena-backed buffer.
+use "std/buf"
+let items = buf.extend(buf.push(buf.new(), 1), [2, 3])
+let parts = buf.text_push(buf.text_push(buf.text_new(), "prpl-"), "v1")
+print(buf.freeze(items))
+print(buf.text_finish(parts))
+// expect: [1, 2, 3]
+// expect: prpl-v1

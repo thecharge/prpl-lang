@@ -1,0 +1,7 @@
+// lesson: Initialize a single-assignment cell once and keep the first value.
+use "std/once"
+let c = once.set(once.set(once.new(), "ready"), "ignored")
+print(once.is_set(c))
+print(once.get(c))
+// expect: true
+// expect: ready

@@ -1,0 +1,11 @@
+// lesson: Derive a key with HKDF-SHA256 and seal data with ChaCha20-Poly1305.
+use "std/crypto"
+let key = crypto.hkdf_sha256("master", "salt", "session", 32) or "err"
+let nonce = "070000004041424344454647"
+let sealed = crypto.encrypt(key, nonce, "hello-aead", "v1") or "err"
+let opened = crypto.decrypt(key, nonce, sealed, "v1") or "err"
+let rejected = crypto.decrypt(key, nonce, sealed, "bad") or "rejected"
+print(opened)
+print(rejected)
+// expect: hello-aead
+// expect: rejected

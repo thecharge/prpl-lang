@@ -454,6 +454,16 @@ const HTTP_MEMBERS: &[StdMemberSpec] = &[
         "Send a custom HTTP request.",
     ),
     std_m(
+        "fetch",
+        "http.fetch(url: text, init?: record): Response or HttpError",
+        "WHATWG Fetch / Undici-compatible HTTP/HTTPS client with `{ method, headers, body, timeout_ms, redirect, max_redirects }`.",
+    ),
+    std_m(
+        "fetch_stream",
+        "http.fetch_stream(url: text, init?: record): text[] or HttpError",
+        "Fetch an HTTP/HTTPS resource and return streamed response lines for pipeline processing.",
+    ),
+    std_m(
         "serve",
         "http.serve(addr: text, handler: fn(req: record): record, max_requests?: int, options?: { max_body_bytes?: int, stream_chunk_bytes?: int, stream_json?: bool, read_routes?: text[], api_key?: text }): int or HttpError",
         "Serve HTTP/1.1 requests with optional API key checks. Native workers can share read-only routes.",
@@ -725,6 +735,7 @@ const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("board", BOARD_MEMBERS),
     ("buf", crate::catalog_types::BUF_MEMBERS),
     ("bytes", crate::catalog_types::BYTES_MEMBERS),
+    ("crypto", crate::catalog_types::CRYPTO_MEMBERS),
     ("csv", CSV_MEMBERS),
     ("data", DATA_MEMBERS),
     ("db", DB_MEMBERS),

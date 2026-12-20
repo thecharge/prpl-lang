@@ -1,0 +1,8 @@
+// lesson: Keep only the newest elements in a fixed-size ring buffer.
+use "std/queue"
+let q: Ring<int> = queue.ring(2)
+queue.push(q, 10)
+queue.push(q, 20)
+queue.push(q, 30)
+print(queue.items(q))
+// expect: [20, 30]

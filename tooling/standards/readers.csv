@@ -67,6 +67,7 @@ crates/prpl-cli/tests/cli_p7_checkpoint_resume.rs,environment,3
 crates/prpl-cli/tests/delivery_e2e.rs,environment,9
 crates/prpl-cli/tests/doc_gen_e2e.rs,environment,1
 crates/prpl-cli/tests/generated_c11.rs,environment,3
+crates/prpl-cli/tests/http_fetch_e2e.rs,environment,1
 crates/prpl-cli/tests/integer_ranges.rs,environment,2
 crates/prpl-cli/tests/llvm_spill_flag.rs,environment,1
 crates/prpl-cli/tests/prpl_smith_differential.rs,environment,4
@@ -74,6 +75,7 @@ crates/prpl-cli/tests/runtime_environment.rs,environment,2
 crates/prpl-cli/tests/runtime_parity.rs,environment,12
 crates/prpl-cli/tests/std_bytes_buf_e2e.rs,environment,1
 crates/prpl-cli/tests/std_collections_e2e.rs,environment,1
+crates/prpl-cli/tests/std_crypto_e2e.rs,environment,1
 crates/prpl-cli/tests/std_decimal_iso_e2e.rs,environment,1
 crates/prpl-cli/tests/std_regex_e2e.rs,environment,1
 crates/prpl-cli/tests/std_time_e2e.rs,environment,1

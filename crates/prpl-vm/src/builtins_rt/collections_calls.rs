@@ -276,3 +276,55 @@ pub(super) fn eval_std_bytes_call(func: &str, args: &[Value]) -> Option<Value> {
         _ => None,
     }
 }
+
+pub(super) fn eval_std_crypto_call(func: &str, args: &[Value]) -> Option<Value> {
+    let a0 = show_value(args.first().unwrap_or(&Value::Void));
+    let a1 = show_value(args.get(1).unwrap_or(&Value::Void));
+    let a2 = show_value(args.get(2).unwrap_or(&Value::Void));
+    let a3 = show_value(args.get(3).unwrap_or(&Value::Void));
+    match func {
+        "sha256" => Some(Value::Text(prpl_stdlib::crypto::sha256_hex(a0.as_bytes()))),
+        "hmac_sha256" => Some(Value::Text(prpl_stdlib::crypto::hmac_sha256_hex(
+            a0.as_bytes(),
+            a1.as_bytes(),
+        ))),
+        "hkdf_sha256" => {
+            let len = usize::try_from(as_i64(args.get(3)).max(0)).unwrap_or(0);
+            Some(
+                match prpl_stdlib::crypto::hkdf_sha256_hex(
+                    a0.as_bytes(),
+                    a1.as_bytes(),
+                    a2.as_bytes(),
+                    len,
+                ) {
+                    Ok(h) => Value::Text(h),
+                    Err(msg) => validation_err("", msg),
+                },
+            )
+        }
+        "encrypt" => Some(
+            match prpl_stdlib::crypto::encrypt_hex(&a0, &a1, a2.as_bytes(), a3.as_bytes()) {
+                Ok(h) => Value::Text(h),
+                Err(msg) => validation_err("", msg),
+            },
+        ),
+        "decrypt" => Some(
+            match prpl_stdlib::crypto::decrypt_text(&a0, &a1, &a2, a3.as_bytes()) {
+                Ok(pt) => Value::Text(pt),
+                Err(msg) => validation_err("", msg),
+            },
+        ),
+        "constant_time_eq" => Some(Value::Bool(prpl_stdlib::crypto::constant_time_eq(
+            a0.as_bytes(),
+            a1.as_bytes(),
+        ))),
+        "random_hex" => {
+            let len = usize::try_from(as_i64(args.first()).max(0)).unwrap_or(0);
+            Some(match prpl_stdlib::crypto::random_hex(len) {
+                Ok(h) => Value::Text(h),
+                Err(msg) => validation_err("", msg),
+            })
+        }
+        _ => None,
+    }
+}

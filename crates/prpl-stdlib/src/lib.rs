@@ -7,6 +7,7 @@ pub mod catalog;
 mod catalog_decorators;
 mod catalog_time;
 mod catalog_types;
+pub mod crypto;
 pub mod data;
 pub mod decimal;
 pub mod effect_modules;
