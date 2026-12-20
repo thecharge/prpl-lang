@@ -93,6 +93,9 @@ export async function replay(page, section) {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.setViewportSize({width:390,height:844});
   await page.reload();
+  await page.evaluate(() => {
+    document.querySelectorAll("details:has(#vector-search)").forEach(el => { el.open = true; });
+  });
   await section.locator("#graph-map circle").first().waitFor();
   await page.waitForTimeout(800);
   assert.equal(await seek.inputValue(), "0");

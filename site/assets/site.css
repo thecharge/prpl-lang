@@ -1367,6 +1367,12 @@ main img, main canvas, main svg { max-width: 100%; }
   #ping-race button { min-height: 2.5rem; }
   .ping-lane { padding: .55rem 0; }
 }
+@media (max-width: 20rem) {
+  details.bench-disclosure { padding: .35rem .25rem; }
+  #ping-race { padding: .4rem; overflow: hidden; }
+  #ping-race, #ping-race * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .ping-lane { overflow: hidden; }
+}
 #http-ping summary { color: var(--c-accent); cursor: pointer; }
 #ping-hash { overflow-wrap: anywhere; font-family: var(--font-mono); }
 /* Strict sndv.xyz dark-paper Performance Lab (ownerStyle: dark paper, orange focus only). */

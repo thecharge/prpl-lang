@@ -41,6 +41,9 @@ try {
   for (const [, stage, ns] of stages.matchAll(/^((?:ingest|index|search)\.[a-z_]+) \d+ (\d+) /gm)) {
     assert.equal(await pipeline.getByLabel(stage,{exact:true}).evaluate(node=>node.value), Number(ns)/1e6);
   }
+  await page.evaluate(() => {
+    document.querySelectorAll("details:has(#router-lab)").forEach(el => { el.open = true; });
+  });
   const router = page.locator("#router-lab");
   const receiptRows = await (await page.request.get(baseUrl + "/benchmarks/routers.json")).json();
   assert.equal(receiptRows.results.length, 5);

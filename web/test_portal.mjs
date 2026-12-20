@@ -9,7 +9,7 @@ try {
   assert.ok(pages.length >= 45);
   const firstVisit = await browser.newPage();
   await firstVisit.goto(baseUrl);
-  await firstVisit.getByRole("link", {name: "Run your first local project"}).click();
+  await firstVisit.locator('a[href="README.html#install-and-hello-world"]').first().click();
   assert.equal(new URL(firstVisit.url()).hash, "#install-and-hello-world");
   await firstVisit.locator("#install-and-hello-world").waitFor();
   await firstVisit.getByText("prpl run --vm hello/main.prpl", {exact: true}).first().waitFor();
@@ -26,6 +26,9 @@ try {
         await page.goto(baseUrl + "/" + file);
         if (file === "ide/index.html") await page.waitForSelector(".monaco-editor .view-line");
         if (file === "benchmarks.html") {
+          await page.evaluate(() => {
+            document.querySelectorAll("details:has(#ping-bars), details:has(#lev-play)").forEach(el => { el.open = true; });
+          });
           await page.waitForSelector("#ping-bars i");
           await page.waitForFunction(() => document.querySelector("#lev-play").textContent === "Play");
           assert.equal(await page.textContent("#ping-race-play"), "Play");
