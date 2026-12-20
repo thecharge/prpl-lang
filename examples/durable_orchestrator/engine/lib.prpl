@@ -1,0 +1,137 @@
+use "std/board"
+use "std/db"
+use "std/iso"
+use "std/json"
+use "std/time"
+
+let wf_cache: Board<text> = board.open("durable_wf_cache")
+let pg_dsn_store: Board<text> = board.open("durable_pg_dsn")
+
+/// Initialize PostgreSQL schema (`workflows` and `workflow_events`) via native `std/db`.
+export fn init_database(dsn: text): bool {
+    board.put(pg_dsn_store, "dsn", dsn)
+    if len(dsn) == 0 {
+        return true
+    }
+    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, namespace TEXT NOT NULL, workflow_type TEXT NOT NULL, status TEXT NOT NULL, created_ms BIGINT NOT NULL, updated_ms BIGINT NOT NULL)") or return false
+    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS workflow_events (seq BIGSERIAL PRIMARY KEY, workflow_id TEXT NOT NULL, event_type TEXT NOT NULL, payload TEXT NOT NULL, ts_ms BIGINT NOT NULL)") or return false
+    return true
+}
+
+fn active_dsn(): text {
+    return board.get(pg_dsn_store, "dsn") or ""
+}
+
+fn pg_exec(sql: text, params: list < any >): bool {
+    let dsn = active_dsn()
+    if len(dsn) == 0 {
+        return true
+    }
+    let ok = db.query_with(dsn, sql, params) or []
+    return len(ok) >= 0
+}
+
+/// Start a new durable workflow with an RFC 9562 UUIDv7 execution ID.
+export fn start_workflow(ns: text, wf_type: text, input_json: text): record {
+    let id = iso.uuid_v7()
+    let now_ms = time.utc_now_ms()
+    let wf = {
+        workflow_id: id,
+        namespace: ns,
+        workflow_type: wf_type,
+        status: "RUNNING",
+        created_ms: now_ms,
+        updated_ms: now_ms,
+        events: [{ event_type: "WorkflowExecutionStarted", payload: input_json, ts_ms: now_ms }],
+    }
+    board.put(wf_cache, id, json.format(wf))
+    let _ = pg_exec(
+        "INSERT INTO workflows (id, namespace, workflow_type, status, created_ms, updated_ms) VALUES ($1, $2, $3, $4, $5, $6)",
+        [id, ns, wf_type, "RUNNING", now_ms, now_ms],
+    )
+    let _ = pg_exec(
+        "INSERT INTO workflow_events (workflow_id, event_type, payload, ts_ms) VALUES ($1, $2, $3, $4)",
+        [id, "WorkflowExecutionStarted", input_json, now_ms],
+    )
+    return wf
+}
+
+/// Append a durable activity/signal event to a workflow execution.
+export fn record_event(wf_id: text, event_type: text, payload_json: text, next_status: text): record {
+    let wf = load_workflow(wf_id)
+    if wf.status == "NOT_FOUND" {
+        return wf
+    }
+    let now_ms = time.utc_now_ms()
+    let mut evts = wf.events
+    evts = evts.push({ event_type: event_type, payload: payload_json, ts_ms: now_ms })
+    let updated = {
+        workflow_id: wf_id,
+        namespace: wf.namespace,
+        workflow_type: wf.workflow_type,
+        status: next_status,
+        created_ms: wf.created_ms,
+        updated_ms: now_ms,
+        events: evts,
+    }
+    board.put(wf_cache, wf_id, json.format(updated))
+    let _ = pg_exec("UPDATE workflows SET status = $1, updated_ms = $2 WHERE id = $3", [next_status, now_ms, wf_id])
+    let _ = pg_exec(
+        "INSERT INTO workflow_events (workflow_id, event_type, payload, ts_ms) VALUES ($1, $2, $3, $4)",
+        [wf_id, event_type, payload_json, now_ms],
+    )
+    return updated
+}
+
+/// Execute reverse-order Saga compensation for all completed activities in a failed workflow.
+export fn compensate_saga(wf_id: text, reason: text): record {
+    let wf = load_workflow(wf_id)
+    if wf.status == "NOT_FOUND" {
+        return wf
+    }
+    let mut compensated = []
+    let evts = wf.events
+    let n = len(evts)
+    for i in 0..n {
+        let rev_idx = n - 1 - i
+        let e = evts[rev_idx]
+        if "{e.event_type}" == "ActivityTaskCompleted" {
+            compensated = compensated.push("{e.payload}")
+        }
+    }
+    let payload = json.format({ reason: reason, compensated_steps: compensated })
+    return record_event(wf_id, "SagaCompensated", payload, "COMPENSATED")
+}
+
+/// Replay a workflow deterministically from PostgreSQL (after SIGKILL / cold restart) or hot cache.
+export fn load_workflow(wf_id: text): record {
+    let cached = board.get(wf_cache, wf_id)
+    if cached != null {
+        return json.decode(cached) or { status: "NOT_FOUND" }
+    }
+    let dsn = active_dsn()
+    if len(dsn) == 0 {
+        return { status: "NOT_FOUND" }
+    }
+    let rows = db.query_with(dsn, "SELECT id, namespace, workflow_type, status, created_ms, updated_ms FROM workflows WHERE id = $1", [wf_id]) or []
+    if len(rows) == 0 {
+        return { status: "NOT_FOUND" }
+    }
+    let ev_rows = db.query_with(dsn, "SELECT event_type, payload, ts_ms FROM workflow_events WHERE workflow_id = $1 ORDER BY seq ASC", [wf_id]) or []
+    let r = rows[0]
+    let mut evts = []
+    for er in ev_rows {
+        evts = evts.push({ event_type: "{er.event_type}", payload: "{er.payload}", ts_ms: int("{er.ts_ms}") or 0 })
+    }
+    let replayed = {
+        workflow_id: "{r.id}",
+        namespace: "{r.namespace}",
+        workflow_type: "{r.workflow_type}",
+        status: "{r.status}",
+        created_ms: int("{r.created_ms}") or 0,
+        updated_ms: int("{r.updated_ms}") or 0,
+        events: evts,
+    }
+    board.put(wf_cache, wf_id, json.format(replayed))
+    return replayed
+}

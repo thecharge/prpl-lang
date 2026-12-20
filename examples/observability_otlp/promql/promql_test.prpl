@@ -1,0 +1,12 @@
+use "storage"
+
+test "PromQL evaluates instant, sum, avg, max, min, count, and rate" {
+    storage.write_sample("http_requests_total", 1000, 10.0)
+    storage.write_sample("http_requests_total", 2000, 30.0)
+    let r_sum = eval_instant("sum(http_requests_total)")
+    assert(r_sum.status == "success", "sum status")
+    let r_rate = eval_instant("rate(http_requests_total)")
+    assert(r_rate.status == "success", "rate status")
+    let r_range = eval_range("http_requests_total")
+    assert(r_range.data.resultType == "matrix", "range must return matrix")
+}

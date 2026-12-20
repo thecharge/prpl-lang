@@ -145,9 +145,13 @@ editors/vscode-prpl/compiler-path.js,environment,1
 editors/vscode-prpl/extension.js,configuration,3
 editors/vscode-prpl/tests/extension-host.cjs,environment,1
 examples/cluster_pipeline/main.prpl,environment,1
+examples/durable_orchestrator/bench_durable_64mb.py,environment,1
+examples/durable_orchestrator/server/main.prpl,environment,3
 examples/gateway/server.prpl,environment,1
 examples/levenshtein/main.prpl,environment,1
 examples/levenshtein_myers/main.prpl,environment,2
+examples/observability_otlp/bench_64mb.py,environment,1
+examples/observability_otlp/server/main.prpl,environment,5
 examples/opencode_server/bench_memory.py,environment,1
 examples/opencode_server/config/lib.prpl,environment,5
 examples/opencode_server/server/main.prpl,environment,2

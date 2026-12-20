@@ -1,0 +1,103 @@
+use "engine"
+use "std/http"
+use "std/json"
+use "std/map"
+use "std/mem"
+
+fn reply_json(status: int, body: text): record {
+    return {
+        status: status,
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+        body: body,
+    }
+}
+
+@span("health")
+@get("/health")
+fn get_health(req: record): record {
+    let body = json.format({
+            healthy: true,
+            memory_used_bytes: mem.used(),
+            memory_peak_bytes: mem.peak(),
+            memory_limit_bytes: 67108864,
+        })
+    return reply_json(200, body)
+}
+
+@span("openapi_doc")
+@get("/doc")
+fn get_doc(req: record): record {
+    return reply_json(200, http.openapi("PRPL Durable Execution & AI Agent Orchestrator", "1.0.0"))
+}
+
+@span("workflow_start")
+@post("/api/v1/namespaces/:ns/workflows")
+fn post_start_workflow(req: record): record {
+    let payload = json.decode(req.body) or return reply_json(400, `{"error":"invalid_json"}`)
+    let wf_type = "{map.get(payload, "workflow_type") or "agent_workflow"}"
+    let input = json.format(map.get(payload, "input") or {})
+    let wf = engine.start_workflow(req.params.ns, wf_type, input)
+    return reply_json(200, json.format(wf))
+}
+
+@span("workflow_get")
+@get("/api/v1/namespaces/:ns/workflows/:id")
+fn get_workflow(req: record): record {
+    let wf = engine.load_workflow(req.params.id)
+    if wf.status == "NOT_FOUND" {
+        return reply_json(404, `{"error":"workflow_not_found"}`)
+    }
+    return reply_json(200, json.format(wf))
+}
+
+@span("workflow_signal")
+@post("/api/v1/namespaces/:ns/workflows/:id/signal")
+fn post_workflow_signal(req: record): record {
+    let payload = json.decode(req.body) or return reply_json(400, `{"error":"invalid_json"}`)
+    let ev_type = "{map.get(payload, "event_type") or "ActivityTaskCompleted"}"
+    let ev_data = "{map.get(payload, "payload") or ""}"
+    let next_st = "{map.get(payload, "status") or "RUNNING"}"
+    let wf = engine.record_event(req.params.id, ev_type, ev_data, next_st)
+    if wf.status == "NOT_FOUND" {
+        return reply_json(404, `{"error":"workflow_not_found"}`)
+    }
+    return reply_json(200, json.format(wf))
+}
+
+@span("workflow_compensate")
+@post("/api/v1/namespaces/:ns/workflows/:id/compensate")
+fn post_workflow_compensate(req: record): record {
+    let payload = json.decode(req.body) or {}
+    let reason = "{map.get(payload, "reason") or "failure_triggered_saga"}"
+    let wf = engine.compensate_saga(req.params.id, reason)
+    if wf.status == "NOT_FOUND" {
+        return reply_json(404, `{"error":"workflow_not_found"}`)
+    }
+    return reply_json(200, json.format(wf))
+}
+
+@span("workflow_history")
+@get("/api/v1/namespaces/:ns/workflows/:id/history")
+fn get_workflow_history(req: record): record {
+    let wf = engine.load_workflow(req.params.id)
+    if wf.status == "NOT_FOUND" {
+        return reply_json(404, `{"error":"workflow_not_found"}`)
+    }
+    return reply_json(200, json.format({ workflow_id: wf.workflow_id, events: wf.events }))
+}
+
+fn main() {
+    let served = mem.limit(64<MB>) {
+        let dsn = env("ORCHESTRATOR_PG_DSN") or ""
+        if len(dsn) > 0 {
+            let ok = engine.init_database(dsn)
+            if !ok {
+                exit "failed to initialize PostgreSQL schema"
+            }
+        }
+        let listen = env("ORCHESTRATOR_ADDR") or "127.0.0.1:7233"
+        let max_reqs = int(env("ORCHESTRATOR_MAX_REQS") or "0") or 0
+        return http.serve(listen, http.app(), max_reqs) or exit "orchestrator serve failed"
+    } or exit "orchestrator exceeded 64 MB memory budget"
+    print("served={served}")
+}
