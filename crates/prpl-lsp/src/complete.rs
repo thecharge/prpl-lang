@@ -80,6 +80,11 @@ fn try_dot_completions(
         .rsplit(|c| !is_identifier_char(c))
         .next()
         .unwrap_or("");
+    if name == "board"
+        && let Some(board_items) = crate::board_lsp::board_dot_completions(uri)
+    {
+        return Some(board_items);
+    }
     // Complete a partially written field so the normal checker can infer its receiver.
     let start = text
         .split_inclusive('\n')

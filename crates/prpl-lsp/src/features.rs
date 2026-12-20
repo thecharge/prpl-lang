@@ -270,6 +270,9 @@ pub fn build_hover(
         }));
     }
     for (uri, text) in docs {
+        if let Some(board_hover) = crate::board_lsp::board_hover_for_word(uri, word) {
+            return Some(board_hover);
+        }
         let parsed = parse(text, uri);
         for item in &parsed.program.items {
             if let Some((name, _, line)) = item_symbol_info(item)

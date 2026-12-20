@@ -1,0 +1,35 @@
+[board]
+name = "stm32h7-nucleo-h743zi"
+mcu = "stm32h7"
+arch = "arm-cortex-m"
+clock_hz = 480_000_000
+ram_bytes = 1_048_576
+flash_bytes = 2_097_152
+
+[pins]
+led = { pin = 16, mode = "output", active_low = false, description = "Green user LED LD1 (PB0)" }
+button = { pin = 45, mode = "input", active_low = false, description = "Blue user button B1 (PC13)" }
+adc0 = { pin = 3, mode = "analog", description = "ADC1 analog input (PA3)" }
+
+[ports.uart0]
+kind = "uart"
+tx = 56
+rx = 57
+baud = 115_200
+description = "ST-LINK virtual COM port USART3 (PD8/PD9)"
+
+[ports.i2c0]
+kind = "i2c"
+sda = 25
+scl = 24
+freq_hz = 400_000
+description = "Primary I2C1 bus (PB9/PB8)"
+
+[ports.spi0]
+kind = "spi"
+sck = 5
+mosi = 7
+miso = 6
+cs = 4
+freq_hz = 20_000_000
+description = "High-speed SPI1 bus (PA4..PA7)"

@@ -1,0 +1,35 @@
+[board]
+name = "esp32c6-devkitc-1"
+mcu = "esp32c6"
+arch = "riscv32"
+clock_hz = 160_000_000
+ram_bytes = 524_288
+flash_bytes = 8_388_608
+
+[pins]
+led = { pin = 8, mode = "output", active_low = false, description = "Onboard addressable RGB LED (GPIO8)" }
+button = { pin = 9, mode = "input_pullup", active_low = true, description = "BOOT push button (GPIO9)" }
+adc0 = { pin = 0, mode = "analog", description = "ADC1 channel 0 analog input (GPIO0)" }
+
+[ports.uart0]
+kind = "uart"
+tx = 16
+rx = 17
+baud = 115_200
+description = "Primary UART0 console"
+
+[ports.i2c0]
+kind = "i2c"
+sda = 6
+scl = 7
+freq_hz = 400_000
+description = "Primary I2C0 sensor bus"
+
+[ports.spi0]
+kind = "spi"
+sck = 19
+mosi = 20
+miso = 21
+cs = 18
+freq_hz = 10_000_000
+description = "Primary SPI2 peripheral bus"

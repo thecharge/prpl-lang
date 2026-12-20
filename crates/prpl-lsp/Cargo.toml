@@ -9,6 +9,7 @@ rust-version.workspace = true
 [dependencies]
 percent-encoding.workspace = true
 prpl-check.workspace = true
+prpl-config.workspace = true
 prpl-constants.workspace = true
 prpl-diag.workspace = true
 prpl-pkg.workspace = true

@@ -1,0 +1,35 @@
+[board]
+name = "stm32f4-nucleo-f446re"
+mcu = "stm32f4"
+arch = "arm-cortex-m"
+clock_hz = 180_000_000
+ram_bytes = 131_072
+flash_bytes = 524_288
+
+[pins]
+led = { pin = 5, mode = "output", active_low = false, description = "Green user LED LD2 (PA5)" }
+button = { pin = 45, mode = "input_pullup", active_low = true, description = "Blue user button B1 (PC13)" }
+adc0 = { pin = 0, mode = "analog", description = "Arduino A0 analog input (PA0)" }
+
+[ports.uart0]
+kind = "uart"
+tx = 2
+rx = 3
+baud = 115_200
+description = "ST-LINK virtual COM port USART2 (PA2/PA3)"
+
+[ports.i2c0]
+kind = "i2c"
+sda = 25
+scl = 24
+freq_hz = 400_000
+description = "Arduino I2C1 bus (PB9/PB8)"
+
+[ports.spi0]
+kind = "spi"
+sck = 19
+mosi = 21
+miso = 20
+cs = 22
+freq_hz = 12_000_000
+description = "Primary SPI1 bus"

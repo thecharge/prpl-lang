@@ -1,0 +1,25 @@
+[board]
+name = "ch32v003-evt"
+mcu = "ch32v003"
+arch = "riscv32"
+clock_hz = 48_000_000
+ram_bytes = 2_048
+flash_bytes = 16_384
+
+[pins]
+led = { pin = 1, mode = "output", active_low = true, description = "User LED (PC0/pin1)" }
+button = { pin = 2, mode = "input_pullup", active_low = true, description = "User push button (PC3/pin2)" }
+
+[ports.uart0]
+kind = "uart"
+tx = 5
+rx = 6
+baud = 115_200
+description = "USART1 console (PD5/PD6)"
+
+[ports.i2c0]
+kind = "i2c"
+sda = 11
+scl = 12
+freq_hz = 100_000
+description = "I2C1 bus (PC1/PC2)"

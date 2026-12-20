@@ -87,6 +87,7 @@ crates/prpl-cli/tests/vertical_slice_e2e.rs,environment,3
 crates/prpl-cli/tests/wave_a_security_regressions.rs,environment,1
 crates/prpl-cli/tests/wave_c_otel.rs,environment,1
 crates/prpl-cli/tests/wave_c_stage_and_checkpoint.rs,environment,1
+crates/prpl-config/src/board.rs,configuration,2
 crates/prpl-config/src/cli.rs,environment,5
 crates/prpl-config/src/compliance.rs,configuration,3
 crates/prpl-config/src/lessons.rs,configuration,2
@@ -98,6 +99,9 @@ crates/prpl-config/tests/defaults.rs,environment,1
 crates/prpl-config/tests/defaults.rs,configuration,14
 crates/prpl-expand/src/decorators.rs,configuration,1
 crates/prpl-interop/tests/arrow_python_interop.rs,environment,1
+crates/prpl-lsp/src/board_lsp.rs,configuration,1
+crates/prpl-lsp/tests/board_lsp_e2e.rs,environment,2
+crates/prpl-lsp/tests/board_lsp_e2e.rs,configuration,1
 crates/prpl-lsp/tests/package_fields.rs,environment,1
 crates/prpl-pir/src/lib.rs,environment,1
 crates/prpl-pir/tests/pir_all.rs,environment,2

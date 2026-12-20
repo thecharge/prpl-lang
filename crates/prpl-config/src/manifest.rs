@@ -73,6 +73,8 @@ pub struct AuthEnvConfig {
 pub struct BuildConfig {
     /// Default backend adapter (`"c11"`, `"llvm"`, `"cranelift"`, `"gpu"`, or `"wasm-lite"`).
     pub backend: Option<String>,
+    /// Optional path to an external MCU board definition TOML (e.g. `"boards/esp32c3_devkitm1.toml"`).
+    pub board: Option<String>,
 }
 
 /// `[package]` metadata section.

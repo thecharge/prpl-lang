@@ -5,6 +5,7 @@
 //! from this crate. Running `prpl config --json` or `prpl config --markdown`
 //! prints the live manifest directly from these structs so docs never drift.
 
+pub mod board;
 pub mod cli;
 pub mod cluster;
 pub mod compliance;

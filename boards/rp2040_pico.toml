@@ -1,0 +1,34 @@
+[board]
+name = "rp2040-pico"
+mcu = "rp2040"
+arch = "arm-cortex-m"
+clock_hz = 133_000_000
+ram_bytes = 270_336
+flash_bytes = 2_097_152
+
+[pins]
+led = { pin = 25, mode = "output", active_low = false, description = "Onboard green LED (GPIO25)" }
+adc0 = { pin = 26, mode = "analog", description = "ADC0 analog input (GPIO26)" }
+
+[ports.uart0]
+kind = "uart"
+tx = 0
+rx = 1
+baud = 115_200
+description = "Default UART0 console (GP0/GP1)"
+
+[ports.i2c0]
+kind = "i2c"
+sda = 4
+scl = 5
+freq_hz = 400_000
+description = "Default I2C0 bus (GP4/GP5)"
+
+[ports.spi0]
+kind = "spi"
+sck = 18
+mosi = 19
+miso = 16
+cs = 17
+freq_hz = 10_000_000
+description = "Default SPI0 bus (GP16..GP19)"
