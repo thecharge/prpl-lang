@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Head-to-head BPE tokenizer benchmark:
-  1. PRPL BPE (`prpl build --shared` -> libprpl_bpe.so via Python ctypes)
-  2. Hugging Face `tokenizers` (Rust BPE with identical vocab/merges)
-  3. OpenAI `tiktoken` (`cl100k_base`)
-  4. Pure Python BPE (identical vocab/merges)
+"""Production Byte-Level BPE tokenizer benchmark & 100% Hugging Face parity verification:
+  1. PRPL Byte-Level BPE (`prpl build --shared` -> libprpl_bpe.so via Python ctypes)
+  2. Hugging Face `tokenizers` (Rust, loading the IDENTICAL `tokenizer.json`)
+  3. OpenAI `tiktoken` (`cl100k_base`, Rust)
+  4. Pure Python Byte-Level BPE (loading the IDENTICAL `tokenizer.json`)
 
 Run via:
-  uv run --with tokenizers --with tiktoken python3 examples/bpe_tokenizer/bench_bpe.py
+  uv run --with 'tokenizers<1' --with tiktoken python3 examples/bpe_tokenizer/bench_bpe.py
 """
 
 from __future__ import annotations
 
+import glob
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,27 +22,47 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BPE_DIR = ROOT / "examples" / "bpe_tokenizer"
-VOCAB_PATH = BPE_DIR / "vocab.json"
+TOKENIZER_PATH = BPE_DIR / "tokenizer.json"
 RECEIPT_PATH = ROOT / "benchmarks" / "bpe_tokenizer_receipt.json"
+
+PRETOK_RE = re.compile(
+    r" ?[A-Za-z_][A-Za-z0-9_]*| ?[0-9]+| ?[^ \t\n\r\f\vA-Za-z0-9_]+|[ \t\n\r\f\v]+"
+)
 
 sys.path.insert(0, str(BPE_DIR / "python"))
 from prpl_bpe import PrplBpeTokenizer  # noqa: E402
 
 
-class PurePythonBpe:
-    def __init__(self, vocab_path: Path) -> None:
-        doc = json.loads(vocab_path.read_text())
-        self.vocab: dict[str, int] = doc["vocab"]
+def bytes_to_unicode() -> dict[int, str]:
+    bs = list(range(33, 127)) + list(range(161, 173)) + list(range(174, 256))
+    cs = bs[:]
+    n = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    return {b: chr(c) for b, c in zip(bs, cs)}
+
+
+class PurePythonByteBpe:
+    def __init__(self, tokenizer_path: Path) -> None:
+        doc = json.loads(tokenizer_path.read_text(encoding="utf-8"))
+        model = doc["model"]
+        self.vocab: dict[str, int] = model["vocab"]
         self.ranks: dict[tuple[str, str], int] = {
-            tuple(m.split(" ", 1)): i for i, m in enumerate(doc["merges"])
+            (m[0], m[1]) if isinstance(m, list) else tuple(m.split(" ", 1)): i
+            for i, m in enumerate(model["merges"])
         }
+        self.b2u = bytes_to_unicode()
         self.cache: dict[str, list[int]] = {}
 
-    def _bpe_word(self, word: str) -> list[int]:
-        hit = self.cache.get(word)
+    def _bpe_piece(self, piece: str) -> list[int]:
+        mapped = "".join(self.b2u[b] for b in piece.encode("utf-8"))
+        hit = self.cache.get(mapped)
         if hit is not None:
             return hit
-        syms = list(word)
+        syms = list(mapped)
         while len(syms) >= 2:
             best_i = -1
             best_r = 10**9
@@ -52,27 +74,66 @@ class PurePythonBpe:
             if best_i < 0:
                 break
             syms = syms[:best_i] + [syms[best_i] + syms[best_i + 1]] + syms[best_i + 2 :]
-        ids = [self.vocab.get(s, 0) for s in syms]
-        self.cache[word] = ids
+        ids = [self.vocab[s] for s in syms]
+        self.cache[mapped] = ids
         return ids
 
     def encode(self, text: str) -> list[int]:
         out: list[int] = []
-        for idx, w in enumerate(text.split(" ")):
-            piece = f"_{w}" if idx > 0 else w
-            if piece:
-                out.extend(self._bpe_word(piece))
+        for match in PRETOK_RE.finditer(text):
+            out.extend(self._bpe_piece(match.group(0)))
         return out
 
 
-def build_corpus() -> list[str]:
-    base = [
-        "prpl compiles typed code into fast native binaries with bounded memory",
-        "the quick brown fox jumps over the lazy dog while testing bpe merges",
-        "observability metrics logs traces and durable workflow execution in production",
-        "http router openapi specification and encrypted credential vault under 4mb",
+def build_real_corpus() -> list[str]:
+    """Build a >= 1 MiB corpus from real PRPL repository docs and source files."""
+    files = sorted(
+        glob.glob(str(ROOT / "docs" / "guides" / "*.md"))
+        + glob.glob(str(ROOT / "examples" / "*" / "*.prpl"))
+        + glob.glob(str(ROOT / "examples" / "*" / "*" / "*.prpl"))
+    )
+    lines: list[str] = []
+    for path in files:
+        for line in Path(path).read_text(encoding="utf-8", errors="ignore").splitlines(keepends=True):
+            if line.strip():
+                lines.append(line)
+    # Repeat real corpus lines until >= 1 MiB
+    out: list[str] = []
+    total = 0
+    while total < 1_048_576:
+        for line in lines:
+            out.append(line)
+            total += len(line.encode("utf-8"))
+            if total >= 1_048_576:
+                break
+    return out
+
+
+def verify_hf_parity(prpl_tok: PrplBpeTokenizer, hf_tok, real_lines: list[str]) -> dict:
+    """Assert 100% exact token-ID array equality & lossless UTF-8 decode against Hugging Face."""
+    edge_cases = [
+        'fn main() { print("Hello, PRPL! 🚀\\n") }\n',
+        "SELECT id, payload FROM durable_events WHERE run_id = '01950a' ORDER BY seq;\n",
+        "  indented\tcode  with   spaces & symbols: <= >= != -> {}\n",
+        "UTF-8 multilingual: café naïve résumé 日本語 Кириллица 🔥✨",
+        '{"jsonrpc":"2.0","method":"session/message","params":{"tokens":[1,2,3]}}',
+        "   \t\n\r\n   ",
+        "a",
+        "",
     ]
-    return base * 250  # 1,000 lines (~70 KB corpus)
+    samples = edge_cases + real_lines[:100]
+    for idx, sample in enumerate(samples):
+        prpl_ids = prpl_tok.encode(sample)
+        hf_ids = hf_tok.encode(sample).ids
+        if prpl_ids != hf_ids:
+            raise AssertionError(
+                f"Token ID mismatch on sample #{idx}: {sample!r}\n"
+                f"  PRPL: {prpl_ids[:20]}\n  HF:   {hf_ids[:20]}"
+            )
+        decoded = prpl_tok.decode(prpl_ids)
+        if decoded != sample:
+            raise AssertionError(f"Round-trip decode mismatch on sample #{idx}: {sample!r} != {decoded!r}")
+    return {"checked_samples": len(samples), "exact_token_id_match_pct": 100.0, "unk_drops": 0}
 
 
 def main() -> int:
@@ -83,7 +144,10 @@ def main() -> int:
         print("error: build prpl CLI first", file=sys.stderr)
         return 1
 
-    corpus = build_corpus()
+    from tokenizers import Tokenizer  # type: ignore[import-untyped]
+    import tiktoken  # type: ignore[import-untyped]
+
+    corpus = build_real_corpus()
     total_bytes = sum(len(line.encode("utf-8")) for line in corpus)
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -102,103 +166,98 @@ def main() -> int:
         )
         lib_bytes = lib_path.stat().st_size
 
-        # 1. PRPL shared library via Python ctypes
+        # 1. Load PRPL shared library & Hugging Face on the EXACT SAME tokenizer.json
         t0 = time.perf_counter()
-        prpl_tok = PrplBpeTokenizer(lib_path, VOCAB_PATH)
+        prpl_tok = PrplBpeTokenizer(lib_path, TOKENIZER_PATH)
         prpl_load_ms = (time.perf_counter() - t0) * 1000.0
 
-        # Verify exact round-trip fidelity
-        sample = corpus[0]
-        sample_ids = prpl_tok.encode(sample)
-        assert prpl_tok.decode(sample_ids) == sample, "PRPL BPE round-trip mismatch"
-
-        # Warmup word cache (matches HF/tiktoken cached word behavior)
-        for line in corpus[:8]:
-            _ = prpl_tok.encode_count(line)
-
         t0 = time.perf_counter()
-        prpl_tokens = sum(prpl_tok.encode_count(line) for line in corpus)
-        prpl_s = time.perf_counter() - t0
+        hf_tok = Tokenizer.from_file(str(TOKENIZER_PATH))
+        hf_load_ms = (time.perf_counter() - t0) * 1000.0
 
-    # 2. Pure Python BPE (identical vocab + merges)
-    py_tok = PurePythonBpe(VOCAB_PATH)
-    for line in corpus[:8]:
-        _ = py_tok.encode(line)
-    t0 = time.perf_counter()
-    py_tokens = sum(len(py_tok.encode(line)) for line in corpus)
-    py_s = time.perf_counter() - t0
-    assert prpl_tokens == py_tokens, f"token count mismatch: prpl={prpl_tokens} py={py_tokens}"
+        parity = verify_hf_parity(prpl_tok, hf_tok, corpus)
 
-    results: dict[str, object] = {
+        # Warmup all tokenizers on first 64 lines
+        warm = corpus[:64]
+        _ = prpl_tok.encode_batch(warm)
+        _ = hf_tok.encode_batch(warm)
+
+        # Benchmark PRPL encode_batch (returns FULL token-ID arrays!)
+        t0 = time.perf_counter()
+        prpl_batch_ids = prpl_tok.encode_batch(corpus)
+        prpl_batch_s = time.perf_counter() - t0
+        prpl_tokens = sum(len(ids) for ids in prpl_batch_ids)
+
+        # Benchmark PRPL decode on first 500 lines
+        t0 = time.perf_counter()
+        decoded_check = [prpl_tok.decode(ids) for ids in prpl_batch_ids[:500]]
+        prpl_decode_s = time.perf_counter() - t0
+        assert decoded_check == corpus[:500], "PRPL batch decode mismatch"
+
+        # Benchmark Hugging Face encode_batch (IDENTICAL tokenizer.json)
+        t0 = time.perf_counter()
+        hf_batch = hf_tok.encode_batch(corpus)
+        hf_batch_s = time.perf_counter() - t0
+        hf_tokens = sum(len(enc.ids) for enc in hf_batch)
+        assert prpl_tokens == hf_tokens, f"total token count mismatch: prpl={prpl_tokens} hf={hf_tokens}"
+
+        # Benchmark OpenAI tiktoken encode_batch
+        tt_enc = tiktoken.get_encoding("cl100k_base")
+        _ = tt_enc.encode_batch(warm)
+        t0 = time.perf_counter()
+        tt_batch = tt_enc.encode_batch(corpus)
+        tt_batch_s = time.perf_counter() - t0
+        tt_tokens = sum(len(ids) for ids in tt_batch)
+
+        # Benchmark Pure Python Byte-Level BPE (IDENTICAL tokenizer.json)
+        py_tok = PurePythonByteBpe(TOKENIZER_PATH)
+        for line in warm:
+            _ = py_tok.encode(line)
+        t0 = time.perf_counter()
+        py_batch = [py_tok.encode(line) for line in corpus]
+        py_batch_s = time.perf_counter() - t0
+        py_tokens = sum(len(ids) for ids in py_batch)
+        assert py_tokens == hf_tokens, f"pure python mismatch: {py_tokens} vs {hf_tokens}"
+
+    results = {
         "prpl_ctypes_shared": {
             "shared_lib_bytes": lib_bytes,
             "load_ms": round(prpl_load_ms, 2),
             "tokens": prpl_tokens,
-            "elapsed_ms": round(prpl_s * 1000.0, 2),
-            "mb_per_sec": round((total_bytes / 1_048_576.0) / prpl_s, 2),
-            "tokens_per_sec": round(prpl_tokens / prpl_s, 1),
+            "elapsed_ms": round(prpl_batch_s * 1000.0, 2),
+            "mb_per_sec": round((total_bytes / 1_048_576.0) / prpl_batch_s, 2),
+            "tokens_per_sec": round(prpl_tokens / prpl_batch_s, 1),
+            "decode_500_lines_ms": round(prpl_decode_s * 1000.0, 2),
+        },
+        "huggingface_tokenizers": {
+            "load_ms": round(hf_load_ms, 2),
+            "tokens": hf_tokens,
+            "elapsed_ms": round(hf_batch_s * 1000.0, 2),
+            "mb_per_sec": round((total_bytes / 1_048_576.0) / hf_batch_s, 2),
+            "tokens_per_sec": round(hf_tokens / hf_batch_s, 1),
+        },
+        "openai_tiktoken": {
+            "tokens": tt_tokens,
+            "elapsed_ms": round(tt_batch_s * 1000.0, 2),
+            "mb_per_sec": round((total_bytes / 1_048_576.0) / tt_batch_s, 2),
+            "tokens_per_sec": round(tt_tokens / tt_batch_s, 1),
         },
         "pure_python_bpe": {
             "tokens": py_tokens,
-            "elapsed_ms": round(py_s * 1000.0, 2),
-            "mb_per_sec": round((total_bytes / 1_048_576.0) / py_s, 2),
-            "tokens_per_sec": round(py_tokens / py_s, 1),
+            "elapsed_ms": round(py_batch_s * 1000.0, 2),
+            "mb_per_sec": round((total_bytes / 1_048_576.0) / py_batch_s, 2),
+            "tokens_per_sec": round(py_tokens / py_batch_s, 1),
         },
     }
 
-    # 3. Hugging Face `tokenizers` (Rust)
-    try:
-        from tokenizers import Tokenizer
-        from tokenizers.models import BPE
-        from tokenizers.pre_tokenizers import Whitespace
-
-        doc = json.loads(VOCAB_PATH.read_text())
-        hf = Tokenizer(
-            BPE(
-                vocab=doc["vocab"],
-                merges=[tuple(m.split(" ", 1)) for m in doc["merges"]],
-                unk_token="<unk>",
-            )
-        )
-        hf.pre_tokenizer = Whitespace()
-        for line in corpus[:8]:
-            _ = hf.encode(line)
-        t0 = time.perf_counter()
-        hf_tokens = sum(len(hf.encode(line).ids) for line in corpus)
-        hf_s = time.perf_counter() - t0
-        results["huggingface_tokenizers"] = {
-            "tokens": hf_tokens,
-            "elapsed_ms": round(hf_s * 1000.0, 2),
-            "mb_per_sec": round((total_bytes / 1_048_576.0) / hf_s, 2),
-            "tokens_per_sec": round(hf_tokens / hf_s, 1),
-        }
-    except Exception as exc:  # noqa: BLE001
-        results["huggingface_tokenizers_error"] = str(exc)
-
-    # 4. OpenAI `tiktoken` (Rust)
-    try:
-        import tiktoken
-
-        enc = tiktoken.get_encoding("cl100k_base")
-        for line in corpus[:8]:
-            _ = enc.encode(line)
-        t0 = time.perf_counter()
-        tt_tokens = sum(len(enc.encode(line)) for line in corpus)
-        tt_s = time.perf_counter() - t0
-        results["openai_tiktoken"] = {
-            "tokens": tt_tokens,
-            "elapsed_ms": round(tt_s * 1000.0, 2),
-            "mb_per_sec": round((total_bytes / 1_048_576.0) / tt_s, 2),
-            "tokens_per_sec": round(tt_tokens / tt_s, 1),
-        }
-    except ImportError:
-        pass
-
     receipt = {
         "benchmark": "bpe_tokenizer_head_to_head",
+        "tokenizer_format": "huggingface_byte_level_bpe_v1",
+        "corpus_source": "real_repo_docs_and_prpl_sources",
         "corpus_lines": len(corpus),
         "corpus_bytes": total_bytes,
         "vocab_size": prpl_tok.vocab_size,
+        "hf_parity": parity,
         "results": results,
     }
     RECEIPT_PATH.parent.mkdir(parents=True, exist_ok=True)

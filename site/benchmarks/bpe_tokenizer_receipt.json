@@ -1,34 +1,43 @@
 {
   "benchmark": "bpe_tokenizer_head_to_head",
-  "corpus_lines": 1000,
-  "corpus_bytes": 72500,
-  "vocab_size": 138,
+  "tokenizer_format": "huggingface_byte_level_bpe_v1",
+  "corpus_source": "real_repo_docs_and_prpl_sources",
+  "corpus_lines": 25657,
+  "corpus_bytes": 1048589,
+  "vocab_size": 2048,
+  "hf_parity": {
+    "checked_samples": 108,
+    "exact_token_id_match_pct": 100.0,
+    "unk_drops": 0
+  },
   "results": {
     "prpl_ctypes_shared": {
-      "shared_lib_bytes": 377184,
-      "load_ms": 0.74,
-      "tokens": 46250,
-      "elapsed_ms": 3.23,
-      "mb_per_sec": 21.43,
-      "tokens_per_sec": 14332494.4
-    },
-    "pure_python_bpe": {
-      "tokens": 46250,
-      "elapsed_ms": 1.61,
-      "mb_per_sec": 42.86,
-      "tokens_per_sec": 28667930.1
+      "shared_lib_bytes": 447944,
+      "load_ms": 13.88,
+      "tokens": 389466,
+      "elapsed_ms": 318.47,
+      "mb_per_sec": 3.14,
+      "tokens_per_sec": 1222929.9,
+      "decode_500_lines_ms": 20.51
     },
     "huggingface_tokenizers": {
-      "tokens": 44750,
-      "elapsed_ms": 11.33,
-      "mb_per_sec": 6.1,
-      "tokens_per_sec": 3949938.9
+      "load_ms": 2.34,
+      "tokens": 389466,
+      "elapsed_ms": 83.7,
+      "mb_per_sec": 11.95,
+      "tokens_per_sec": 4653109.8
     },
     "openai_tiktoken": {
-      "tokens": 12750,
-      "elapsed_ms": 4.67,
-      "mb_per_sec": 14.82,
-      "tokens_per_sec": 2732454.1
+      "tokens": 289865,
+      "elapsed_ms": 621.27,
+      "mb_per_sec": 1.61,
+      "tokens_per_sec": 466567.2
+    },
+    "pure_python_bpe": {
+      "tokens": 389466,
+      "elapsed_ms": 290.52,
+      "mb_per_sec": 3.44,
+      "tokens_per_sec": 1340577.1
     }
   }
 }

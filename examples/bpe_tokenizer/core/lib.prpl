@@ -1,4 +1,5 @@
 use "std/board"
+use "std/bytes"
 use "std/json"
 use "std/map"
 use "std/text"
@@ -6,16 +7,79 @@ use "std/text"
 let token_to_id: Board<int> = board.open("bpe_tok_to_id")
 let id_to_token: Board<text> = board.open("bpe_id_to_tok")
 let merge_ranks: Board<int> = board.open("bpe_merge_ranks")
-let word_cache: Board<text> = board.open("bpe_word_cache")
-let word_count_cache: Board<int> = board.open("bpe_word_count_cache")
+let piece_ids_cache: Board<text> = board.open("bpe_piece_ids_cache")
+let byte_to_uni: Board<text> = board.open("bpe_byte_to_uni")
+let cp_to_byte: Board<int> = board.open("bpe_cp_to_byte")
 let meta_int: Board<int> = board.open("bpe_meta_int")
 
-/// Load an external BPE tokenizer JSON file ({ vocab: { tok: id }, merges: ["a b", ...] }).
+fn is_direct_byte(b: int): bool {
+    if b >= 33 && b <= 126 {
+        return true
+    }
+    if b >= 161 && b <= 172 {
+        return true
+    }
+    return b >= 174 && b <= 255
+}
+
+fn codepoint_to_utf8(cp: int): text {
+    if cp < 128 {
+        return bytes.to_text([cp])
+    }
+    let b1 = 192 + div(cp, 64)
+    let b2 = 128 + (cp % 64)
+    return bytes.to_text([b1, b2])
+}
+
+/// Initialize the GPT-2 / Hugging Face 256-byte <-> Unicode bijection tables.
+export fn init_byte_tables(): int {
+    let ready = board.get(meta_int, "byte_tables_ready") or 0
+    if ready == 1 {
+        return 256
+    }
+    let mut extra = 0
+    for b in 0..256 {
+        let mut cp = b
+        if !is_direct_byte(b) {
+            cp = 256 + extra
+            extra = extra + 1
+        }
+        let u = codepoint_to_utf8(cp)
+        board.put(byte_to_uni, "{b}", u)
+        board.put(cp_to_byte, "{cp}", b)
+    }
+    board.put(meta_int, "byte_tables_ready", 1)
+    return 256
+}
+
+fn load_merges_list(merges: any): int {
+    let mut rank = 0
+    for m in merges {
+        let m_json = json.format(m)
+        let mut pair_key = "{m}"
+        if len(m_json) > 0 && m_json[0..1] == "[" {
+            pair_key = "{m[0]} {m[1]}"
+        }
+        board.put(merge_ranks, pair_key, rank)
+        rank = rank + 1
+    }
+    return rank
+}
+
+/// Load a Hugging Face `tokenizer.json` or flat `{ vocab, merges }` JSON file.
 export fn load_vocab_file(path: text): int {
+    let _ = init_byte_tables()
+    board.put(meta_int, "vocab_size", 0)
+    board.put(meta_int, "merge_count", 0)
     let raw = read(path) or return -1
     let doc = json.decode(raw) or return -1
-    let vocab = map.get(doc, "vocab")
-    let merges = map.get(doc, "merges")
+    let model = map.get(doc, "model")
+    let mut vocab = map.get(doc, "vocab")
+    let mut merges = map.get(doc, "merges")
+    if model != null {
+        vocab = map.get(model, "vocab")
+        merges = map.get(model, "merges")
+    }
     if vocab == null || merges == null {
         return -1
     }
@@ -29,11 +93,7 @@ export fn load_vocab_file(path: text): int {
             count = count + 1
         }
     }
-    let mut rank = 0
-    for m in merges {
-        board.put(merge_ranks, "{m}", rank)
-        rank = rank + 1
-    }
+    let rank = load_merges_list(merges)
     board.put(meta_int, "vocab_size", count)
     board.put(meta_int, "merge_count", rank)
     return count
@@ -44,13 +104,67 @@ export fn vocab_size(): int {
     return board.get(meta_int, "vocab_size") or 0
 }
 
-fn split_to_chars(word: text): list < text > {
-    let n = text.byte_len(word)
-    let mut out = []
-    for i in 0..n {
-        out = out.push(word[i..i + 1])
+fn is_ws(b: int): bool {
+    return b == 32 || b == 9 || b == 10 || b == 13 || b == 12 || b == 11
+}
+
+fn is_alpha_u(b: int): bool {
+    return (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95
+}
+
+fn is_digit(b: int): bool {
+    return b >= 48 && b <= 57
+}
+
+fn is_word_cont(b: int): bool {
+    return is_alpha_u(b) || is_digit(b)
+}
+
+fn is_other(b: int): bool {
+    return !is_ws(b) && !is_word_cont(b)
+}
+
+fn byte_class(b: int): int {
+    if is_alpha_u(b) {
+        return 1
     }
-    return out
+    if is_digit(b) {
+        return 2
+    }
+    if is_other(b) {
+        return 3
+    }
+    return 4
+}
+
+fn matches_class(cls: int, b: int): bool {
+    if cls == 1 {
+        return is_word_cont(b)
+    }
+    if cls == 2 {
+        return is_digit(b)
+    }
+    if cls == 3 {
+        return is_other(b)
+    }
+    return is_ws(b)
+}
+
+fn advance_piece_end(bs: list < int >, pos: int, n: int): int {
+    let mut body = pos
+    if bs[pos] == 32 && pos + 1 < n && !is_ws(bs[pos + 1]) {
+        body = pos + 1
+    }
+    let cls = byte_class(bs[body])
+    let mut end = body + 1
+    for _step in (body + 1)..n {
+        if end < n && matches_class(cls, bs[end]) {
+            end = end + 1
+        } else {
+            return end
+        }
+    }
+    return end
 }
 
 fn find_best_pair(syms: list < text >): int {
@@ -90,87 +204,225 @@ fn apply_merge_at(syms: list < text >, idx: int): list < text > {
     return out
 }
 
-/// Run iterative lowest-rank BPE merges on a single pre-tokenized word (with memoization).
-export fn bpe_word(word: text): list < text > {
-    let cached = board.get(word_cache, word)
-    if cached != null {
-        return text.split(cached, "\t")
+fn bytes_slice_to_symbols(bs: list < int >, start: int, end: int): list < text > {
+    let mut syms = []
+    for i in start..end {
+        let u = board.get(byte_to_uni, "{bs[i]}") or ""
+        syms = syms.push(u)
     }
-    let mut syms = split_to_chars(word)
+    return syms
+}
+
+fn syms_to_id_csv(syms: list < text >): text {
+    let mut id_strs = []
+    for s in syms {
+        let tid = board.get(token_to_id, s) or 0
+        id_strs = id_strs.push("{tid}")
+    }
+    return text.join(id_strs, ",")
+}
+
+/// Run Byte-Level BPE merges on a byte slice and return comma-separated token IDs (memoized).
+fn bpe_piece_ids_csv(input: text, is_ascii: bool, bs: list < int >, start: int, end: int): text {
+    let mut piece_key = ""
+    if is_ascii {
+        piece_key = input[start..end]
+    } else {
+        let mut sub = []
+        for i in start..end {
+            sub = sub.push(bs[i])
+        }
+        piece_key = bytes.to_text(sub)
+    }
+    let cached = board.get(piece_ids_cache, piece_key)
+    if cached != null {
+        return cached
+    }
+    let mut syms = bytes_slice_to_symbols(bs, start, end)
     let max_rounds = len(syms)
     for _round in 0..max_rounds {
         let idx = find_best_pair(syms)
         if idx < 0 {
-            let joined = text.join(syms, "\t")
-            board.put(word_cache, word, joined)
-            return syms
+            let csv = syms_to_id_csv(syms)
+            board.put(piece_ids_cache, piece_key, csv)
+            return csv
         }
         syms = apply_merge_at(syms, idx)
     }
-    let joined = text.join(syms, "\t")
-    board.put(word_cache, word, joined)
-    return syms
+    let csv = syms_to_id_csv(syms)
+    board.put(piece_ids_cache, piece_key, csv)
+    return csv
 }
 
-/// Encode UTF-8 text into a list of integer BPE token IDs.
-export fn encode(input: text): list < int > {
-    if len(input) == 0 {
-        return []
+/// Encode arbitrary UTF-8 text into a JSON array of BPE token IDs (zero `<unk>` drops).
+export fn encode_json(input: text): text {
+    let _ = init_byte_tables()
+    let bs = bytes.from_text(input)
+    let n = len(bs)
+    if n == 0 {
+        return "[]"
     }
-    let words = text.split(input, " ")
-    let mut ids = []
-    let num_words = len(words)
-    for wi in 0..num_words {
-        let w = words[wi]
-        let mut piece = w
-        if wi > 0 {
-            piece = "_{w}"
-        }
-        if len(piece) > 0 {
-            let syms = bpe_word(piece)
-            for s in syms {
-                let tid = board.get(token_to_id, s) or 0
-                ids = ids.push(tid)
+    let is_ascii = len(input) == n
+    let mut parts = []
+    let mut pos = 0
+    for _step in 0..n {
+        if pos < n {
+            let end = advance_piece_end(bs, pos, n)
+            let csv = bpe_piece_ids_csv(input, is_ascii, bs, pos, end)
+            if len(csv) > 0 {
+                parts = parts.push(csv)
             }
+            pos = end
         }
+    }
+    let joined = text.join(parts, ",")
+    return "[{joined}]"
+}
+
+/// Encode arbitrary UTF-8 text into a typed list of integer BPE token IDs.
+export fn encode(input: text): list < int > {
+    let encoded = encode_json(input)
+    let raw = json.decode(encoded) or return []
+    let mut ids = []
+    for item in raw {
+        let n = int("{item}") or 0
+        ids = ids.push(n)
     }
     return ids
 }
 
-/// Encode UTF-8 text and return the token count using cached word token lengths.
-export fn encode_count(input: text): int {
-    if len(input) == 0 {
-        return 0
+/// Encode a JSON array of UTF-8 strings in a single batch FFI call.
+export fn encode_batch_json(lines_json: text): text {
+    let lines = json.decode(lines_json) or return "[]"
+    let mut out = []
+    for line in lines {
+        out = out.push(encode_json("{line}"))
     }
-    let words = text.split(input, " ")
-    let mut total = 0
-    let num_words = len(words)
-    for wi in 0..num_words {
-        let w = words[wi]
-        let mut piece = w
-        if wi > 0 {
-            piece = "_{w}"
-        }
-        if len(piece) > 0 {
-            let cached_n = board.get(word_count_cache, piece)
-            if cached_n != null {
-                total = total + cached_n
+    let joined = text.join(out, ",")
+    return "[{joined}]"
+}
+
+/// Decode a list of BPE token IDs back into exact original UTF-8 text.
+export fn decode(ids: list < int >): text {
+    let _ = init_byte_tables()
+    let mut tok_parts = []
+    for tid in ids {
+        let tok = board.get(id_to_token, "{tid}") or ""
+        tok_parts = tok_parts.push(tok)
+    }
+    let mapped = text.join(tok_parts, "")
+    let raw = bytes.from_text(mapped)
+    let n = len(raw)
+    let mut out_bytes = []
+    let mut i = 0
+    for _step in 0..n {
+        if i < n {
+            let b1 = raw[i]
+            if b1 < 128 {
+                let orig = board.get(cp_to_byte, "{b1}") or b1
+                out_bytes = out_bytes.push(orig)
+                i = i + 1
+            } else if i + 1 < n {
+                let b2 = raw[i + 1]
+                let cp = (b1 - 192) * 64 + (b2 - 128)
+                let orig = board.get(cp_to_byte, "{cp}") or 63
+                out_bytes = out_bytes.push(orig)
+                i = i + 2
             } else {
-                let n = len(bpe_word(piece))
-                board.put(word_count_cache, piece, n)
-                total = total + n
+                i = i + 1
             }
         }
     }
-    return total
+    return bytes.to_text(out_bytes)
 }
 
-/// Decode a list of integer BPE token IDs back into UTF-8 text.
-export fn decode(ids: list < int >): text {
-    let mut raw = ""
-    for tid in ids {
-        let tok = board.get(id_to_token, "{tid}") or ""
-        raw = "{raw}{tok}"
+fn find_most_frequent_pair(words: list < list < text > >): text {
+    let mut counts = map.new()
+    let mut best_pair = ""
+    let mut best_count = 1
+    for w in words {
+        let wn = len(w)
+        if wn >= 2 {
+            for j in 0..(wn - 1) {
+                let pk = "{w[j]} {w[j + 1]}"
+                let prev = map.get(counts, pk) or 0
+                let cur = prev + 1
+                counts = map.set(counts, pk, cur)
+                if cur > best_count {
+                    best_count = cur
+                    best_pair = pk
+                }
+            }
+        }
     }
-    return text.replace(raw, "_", " ")
+    return best_pair
+}
+
+fn merge_pair_in_word(w: list < text >, a: text, b_tok: text, merged_tok: text): list < text > {
+    let mut nw = []
+    let wn = len(w)
+    let mut wi = 0
+    for _step in 0..wn {
+        if wi < wn {
+            if wi + 1 < wn && w[wi] == a && w[wi + 1] == b_tok {
+                nw = nw.push(merged_tok)
+                wi = wi + 2
+            } else {
+                nw = nw.push(w[wi])
+                wi = wi + 1
+            }
+        }
+    }
+    return nw
+}
+
+/// Train a Byte-Level BPE vocabulary from raw UTF-8 text and return Hugging Face `tokenizer.json`.
+export fn train_bpe_json(corpus: text, target_vocab_size: int): text {
+    let _ = init_byte_tables()
+    let mut vocab_entries = []
+    for b in 0..256 {
+        let u = board.get(byte_to_uni, "{b}") or ""
+        vocab_entries = vocab_entries.push("{json.format(u)}:{b}")
+    }
+    let bs = bytes.from_text(corpus)
+    let n = len(bs)
+    let mut words = []
+    let mut pos = 0
+    for _step in 0..n {
+        if pos < n {
+            let end = advance_piece_end(bs, pos, n)
+            words = words.push(bytes_slice_to_symbols(bs, pos, end))
+            pos = end
+        }
+    }
+    let mut next_id = 256
+    let mut merges_out = []
+    let max_merges = target_vocab_size - 256
+    for _step in 0..max_merges {
+        let best_pair = find_most_frequent_pair(words)
+        if len(best_pair) == 0 {
+            let vocab_json = text.join(vocab_entries, ",")
+            let merges_json = text.join(merges_out, ",")
+            let lb = `{`
+            let rb = `}`
+            return "{lb}\"version\":\"1.0\",\"model\":{lb}\"type\":\"BPE\",\"vocab\":{lb}{vocab_json}{rb},\"merges\":[{merges_json}]{rb}{rb}"
+        }
+        let ab = text.split(best_pair, " ")
+        let a = ab[0]
+        let b_tok = ab[1]
+        let merged_tok = "{a}{b_tok}"
+        vocab_entries = vocab_entries.push("{json.format(merged_tok)}:{next_id}")
+        merges_out = merges_out.push("[{json.format(a)},{json.format(b_tok)}]")
+        next_id = next_id + 1
+        let mut next_words = []
+        for w in words {
+            next_words = next_words.push(merge_pair_in_word(w, a, b_tok, merged_tok))
+        }
+        words = next_words
+    }
+    let vocab_json = text.join(vocab_entries, ",")
+    let merges_json = text.join(merges_out, ",")
+    let lb = `{`
+    let rb = `}`
+    return "{lb}\"version\":\"1.0\",\"model\":{lb}\"type\":\"BPE\",\"vocab\":{lb}{vocab_json}{rb},\"merges\":[{merges_json}]{rb}{rb}"
 }
