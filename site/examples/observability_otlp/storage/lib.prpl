@@ -1,4 +1,5 @@
 use "std/board"
+use "std/bytes"
 use "std/fs"
 use "std/json"
 use "std/map"
@@ -74,6 +75,196 @@ fn ingest_one_metric(m: record, now_ms: int): int {
         let raw_v = map.get(dp, "asDouble") or map.get(dp, "asInt") or 0
         write_sample(name, now_ms, parse_num("{raw_v}"))
         count = count + 1
+    }
+    return count
+}
+
+fn pb_read_varint(bs: list < int >, pos: int, n: int): record {
+    let mut val = 0
+    let mut shift = 1
+    let mut i = pos
+    for _step in 0..10 {
+        if i < n {
+            let b = bs[i]
+            i = i + 1
+            val = val + (b % 128) * shift
+            if b < 128 {
+                return { val: val, next: i }
+            }
+            shift = shift * 128
+        }
+    }
+    return { val: val, next: i }
+}
+
+fn pb_skip_field(bs: list < int >, pos: int, n: int, wire: int): int {
+    if wire == 0 {
+        return pb_read_varint(bs, pos, n).next
+    }
+    if wire == 1 {
+        return pos + 8
+    }
+    if wire == 2 {
+        let lr = pb_read_varint(bs, pos, n)
+        return lr.next + lr.val
+    }
+    if wire == 5 {
+        return pos + 4
+    }
+    return n
+}
+
+fn pb_slice_text(bs: list < int >, start: int, end: int): text {
+    let mut sub = []
+    for i in start..end {
+        if i < len(bs) {
+            sub = sub.push(bs[i])
+        }
+    }
+    return bytes.to_text(sub)
+}
+
+fn pb_parse_metric_msg(bs: list < int >, start: int, end: int, now_ms: int): int {
+    let mut pos = start
+    let mut metric_name = ""
+    let mut dp_count = 0
+    for _step in 0..64 {
+        if pos >= end {
+            return dp_count
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 1 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            metric_name = pb_slice_text(bs, lr.next, lr.next + lr.val)
+            pos = lr.next + lr.val
+        } else if (fnum == 5 || fnum == 7) && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            if len(metric_name) > 0 {
+                write_sample(metric_name, now_ms, 1.0)
+                dp_count = dp_count + 1
+            }
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return dp_count
+}
+
+fn pb_walk_scope_metrics(bs: list < int >, start: int, end: int, now_ms: int): int {
+    let mut pos = start
+    let mut count = 0
+    for _step in 0..128 {
+        if pos >= end {
+            return count
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 2 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            count = count + pb_parse_metric_msg(bs, lr.next, lr.next + lr.val, now_ms)
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return count
+}
+
+fn pb_walk_resource_metrics(bs: list < int >, start: int, end: int, now_ms: int): int {
+    let mut pos = start
+    let mut count = 0
+    for _step in 0..64 {
+        if pos >= end {
+            return count
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 2 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            count = count + pb_walk_scope_metrics(bs, lr.next, lr.next + lr.val, now_ms)
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return count
+}
+
+fn b64_char_val(b: int): int {
+    if b >= 65 && b <= 90 {
+        return b - 65
+    }
+    if b >= 97 && b <= 122 {
+        return b - 97 + 26
+    }
+    if b >= 48 && b <= 57 {
+        return b - 48 + 52
+    }
+    if b == 43 {
+        return 62
+    }
+    if b == 47 {
+        return 63
+    }
+    return -1
+}
+
+fn b64_decode_raw_bytes(b64: text): list < int > {
+    let raw = bytes.from_text(b64)
+    let n = len(raw)
+    let mut out = []
+    let mut i = 0
+    for _step in 0..n {
+        if i + 3 < n {
+            let v0 = b64_char_val(raw[i])
+            let v1 = b64_char_val(raw[i + 1])
+            let v2 = b64_char_val(raw[i + 2])
+            let v3 = b64_char_val(raw[i + 3])
+            if v0 >= 0 && v1 >= 0 {
+                out = out.push((v0 * 4) + div(v1, 16))
+            }
+            if v0 >= 0 && v1 >= 0 && v2 >= 0 {
+                out = out.push(((v1 % 16) * 16) + div(v2, 4))
+            }
+            if v0 >= 0 && v1 >= 0 && v2 >= 0 && v3 >= 0 {
+                out = out.push(((v2 % 4) * 64) + v3)
+            }
+            i = i + 4
+        }
+    }
+    return out
+}
+
+/// Decode real OTLP `ExportMetricsServiceRequest` wire-format protobuf (Base64-transported).
+export fn ingest_otlp_protobuf(b64_body: text): int {
+    let bs = b64_decode_raw_bytes(b64_body)
+    let n = len(bs)
+    let now_ms = time.utc_now_ms()
+    let mut pos = 0
+    let mut count = 0
+    for _step in 0..64 {
+        if pos >= n {
+            return count
+        }
+        let tr = pb_read_varint(bs, pos, n)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 1 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, n)
+            count = count + pb_walk_resource_metrics(bs, lr.next, lr.next + lr.val, now_ms)
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, n, wire)
+        }
     }
     return count
 }

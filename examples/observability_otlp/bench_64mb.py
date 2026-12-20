@@ -164,6 +164,19 @@ def bench_prpl(bin_path: Path, data_dir: Path, runtime: str | None) -> dict[str,
         samples_sent, ingest_lats, query_lats = drive_otlp_workload(port)
         elapsed_s = time.perf_counter() - t0
         tgen = run_telemetrygen_otlp(runtime, port, "/v1/metrics", count=200)
+        # Verify real wire-level OTLP protobuf decoding + expanded PromQL functions
+        for expr in [
+            "histogram_quantile(0.95, cpu_usage_host_0)",
+            "stddev(cpu_usage_host_0)",
+            "increase(cpu_usage_host_0)",
+            "irate(cpu_usage_host_0)",
+            'avg(cpu_usage_host_0{env="prod"})',
+        ]:
+            st, qbody, _ = http_req(port, "GET", f"/api/v1/query?query={urllib.parse.quote(expr)}")
+            assert st == 200 and '"status":"success"' in qbody, f"PromQL failed for {expr}: {qbody}"
+        if tgen.get("ok"):
+            st, gbody, _ = http_req(port, "GET", f"/api/v1/query?query={urllib.parse.quote('count(gen)')}")
+            assert st == 200 and '"status":"success"' in gbody, f"OTLP protobuf decode failed: {gbody}"
         assert http_req(port, "POST", "/api/v1/admin/tsdb/snapshot")[0] == 200
         rss_kb, hwm_kb = read_proc_rss_kb(proc.pid)
         assert http_req(port, "GET", "/-/healthy")[0] == 200

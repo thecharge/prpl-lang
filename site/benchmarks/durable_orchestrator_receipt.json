@@ -4,14 +4,14 @@
   "postgres_auth": "scram-sha-256 (default PostgreSQL 16)",
   "postgres_backed": true,
   "prpl": {
-    "binary_bytes": 350288,
-    "cold_startup_ms": 43.15,
+    "binary_bytes": 386504,
+    "cold_startup_ms": 94.48,
     "workflows_executed": 100,
     "durable_transitions": 300,
-    "transitions_per_sec": 763.6,
-    "transition_p50_ms": 1.188,
-    "os_vm_rss_bytes": 2379776,
-    "os_vm_hwm_peak_rss_bytes": 2379776,
+    "transitions_per_sec": 654.8,
+    "transition_p50_ms": 1.171,
+    "os_vm_rss_bytes": 2437120,
+    "os_vm_hwm_peak_rss_bytes": 2437120,
     "within_64mb_budget": true,
     "task_queue_poll_complete_ok": true,
     "durable_timers_ok": true,
@@ -25,7 +25,7 @@
       "survived_64mb_cgroup": false,
       "oom_killed": false,
       "exit_code": 1,
-      "observed_ms": 625.21,
+      "observed_ms": 638.78,
       "container_mem_usage": ""
     }
   }

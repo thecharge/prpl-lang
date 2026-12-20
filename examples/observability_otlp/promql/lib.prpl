@@ -41,18 +41,65 @@ fn rate_value(pts: list < record >): float {
     return dv / (float(dt_ms) / 1000.0)
 }
 
-fn agg_values(op: text, metric: text): float {
-    let pts = storage.get_series(metric)
+fn strip_label_selector(raw: text): text {
+    let idx_parts = text.split(raw, `{`)
+    return text.trim(idx_parts[0])
+}
+
+fn irate_value(pts: list < record >): float {
+    let n = len(pts)
+    if n < 2 {
+        return 0.0
+    }
+    let dv = to_f64(pts[n - 1].v) - to_f64(pts[n - 2].v)
+    let dt_ms = (int("{pts[n - 1].t}") or 1) - (int("{pts[n - 2].t}") or 0)
+    if dt_ms <= 0 {
+        return 0.0
+    }
+    return dv / (float(dt_ms) / 1000.0)
+}
+
+fn stddev_value(pts: list < record >): float {
     let n = len(pts)
     if n == 0 {
         return 0.0
     }
-    if op == "count" {
-        return float(n)
+    let mut sum = 0.0
+    for p in pts {
+        sum = sum + to_f64(p.v)
     }
-    if op == "rate" {
-        return rate_value(pts)
+    let mean = sum / float(n)
+    let mut var_acc = 0.0
+    for p in pts {
+        let d = to_f64(p.v) - mean
+        var_acc = var_acc + d * d
     }
+    return sqrt(var_acc / float(n))
+}
+
+fn quantile_value(q: float, metric: text): float {
+    let pts = storage.get_series(strip_label_selector(metric))
+    let n = len(pts)
+    if n == 0 {
+        return 0.0
+    }
+    let mut vals = []
+    for p in pts {
+        vals = vals.push(to_f64(p.v))
+    }
+    let ordered = sort(vals)
+    let mut idx = int(q * float(n - 1))
+    if idx < 0 {
+        idx = 0
+    }
+    if idx >= n {
+        idx = n - 1
+    }
+    return ordered[idx]
+}
+
+fn agg_sum_avg_extrema(op: text, pts: list < record >): float {
+    let n = len(pts)
     let mut acc = 0.0
     let mut lo = to_f64(pts[0].v)
     let mut hi = lo
@@ -81,14 +128,69 @@ fn agg_values(op: text, metric: text): float {
     return latest_value(pts)
 }
 
-/// Evaluate a PromQL instant query (`metric`, `sum(metric)`, `avg(metric)`, `max(metric)`, `min(metric)`, `count(metric)`, `rate(metric)`).
+fn agg_values(op: text, raw_metric: text): float {
+    let metric = strip_label_selector(raw_metric)
+    let pts = storage.get_series(metric)
+    let n = len(pts)
+    if n == 0 {
+        return 0.0
+    }
+    if op == "count" {
+        return float(n)
+    }
+    if op == "rate" {
+        return rate_value(pts)
+    }
+    if op == "irate" {
+        return irate_value(pts)
+    }
+    if op == "increase" {
+        return to_f64(pts[n - 1].v) - to_f64(pts[0].v)
+    }
+    if op == "stddev" {
+        return stddev_value(pts)
+    }
+    return agg_sum_avg_extrema(op, pts)
+}
+
+fn eval_two_arg_fn(q: text, now_s: int): record {
+    for op in ["histogram_quantile", "quantile"] {
+        let prefix = "{op}("
+        if q.starts_with(prefix) && q.ends_with(")") {
+            let inner = q[len(prefix)..(len(q) - 1)]
+            let parts = text.split(inner, ",")
+            if len(parts) >= 2 {
+                let phi = to_f64(text.trim(parts[0]))
+                let metric = strip_label_selector(text.trim(parts[1]))
+                let val = quantile_value(phi, metric)
+                return {
+                    matched: true,
+                    resp: {
+                        status: "success",
+                        data: {
+                            resultType: "vector",
+                            result: [{ metric: { "__name__": metric, op: op, quantile: "{phi}" }, value: ["{now_s}", "{val}"] }],
+                        },
+                    },
+                }
+            }
+        }
+    }
+    return { matched: false, resp: {} }
+}
+
+/// Evaluate a PromQL instant query (`sum`, `avg`, `max`, `min`, `count`, `rate`, `irate`, `increase`, `stddev`, `quantile`, `histogram_quantile`, label selectors).
 export fn eval_instant(expr: text): record {
     let q = text.trim(expr)
     let now_s = div(time.utc_now_ms(), 1000)
-    for op in ["sum", "avg", "max", "min", "count", "rate"] {
+    let two_arg = eval_two_arg_fn(q, now_s)
+    if two_arg.matched {
+        return two_arg.resp
+    }
+    for op in ["sum", "avg", "max", "min", "count", "rate", "irate", "increase", "stddev"] {
         let prefix = "{op}("
         if q.starts_with(prefix) && q.ends_with(")") {
-            let metric = text.trim(q[len(prefix)..(len(q) - 1)])
+            let metric = strip_label_selector(text.trim(q[len(prefix)..(len(q) - 1)]))
             let val = agg_values(op, metric)
             return {
                 status: "success",
@@ -99,7 +201,8 @@ export fn eval_instant(expr: text): record {
             }
         }
     }
-    let pts = storage.get_series(q)
+    let clean = strip_label_selector(q)
+    let pts = storage.get_series(clean)
     if len(pts) == 0 {
         return { status: "success", data: { resultType: "vector", result: [] } }
     }
@@ -108,7 +211,7 @@ export fn eval_instant(expr: text): record {
         status: "success",
         data: {
             resultType: "vector",
-            result: [{ metric: { "__name__": q }, value: [now_s, "{val}"] }],
+            result: [{ metric: { "__name__": clean }, value: [now_s, "{val}"] }],
         },
     }
 }

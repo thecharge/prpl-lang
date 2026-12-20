@@ -2,20 +2,20 @@
   "benchmark": "observability_otlp_promql_64mb",
   "memory_budget_bytes": 67108864,
   "prpl": {
-    "binary_bytes": 717056,
-    "cold_startup_ms": 1.77,
+    "binary_bytes": 771344,
+    "cold_startup_ms": 2.01,
     "samples_ingested": 4050,
-    "os_vm_rss_bytes": 2232320,
-    "os_vm_hwm_peak_rss_bytes": 3653632,
+    "os_vm_rss_bytes": 2314240,
+    "os_vm_hwm_peak_rss_bytes": 4472832,
     "within_64mb_budget": true,
-    "samples_per_sec": 45404.4,
-    "ingest_p50_ms": 0.248,
-    "query_p50_ms": 0.131,
+    "samples_per_sec": 39606.4,
+    "ingest_p50_ms": 0.283,
+    "query_p50_ms": 0.148,
     "telemetrygen_otlp_http": {
       "ran": true,
       "ok": true,
       "metrics_sent": 200,
-      "elapsed_ms": 169.59
+      "elapsed_ms": 153.13
     },
     "dr_snapshot_cold_restore_ok": true
   },
@@ -25,33 +25,33 @@
       "image": "docker.io/prom/prometheus:v3.2.1",
       "cgroup_memory_limit": "64MB",
       "oom_killed": false,
-      "cold_startup_ms": 134.0,
+      "cold_startup_ms": 159.57,
       "telemetrygen_otlp_http": {
         "ran": true,
         "ok": true,
         "metrics_sent": 200,
-        "elapsed_ms": 133.47
+        "elapsed_ms": 190.14
       },
-      "otlp_metrics_per_sec": 1498.3,
-      "query_p50_ms": 0.366,
-      "container_mem_usage": "20.42MB / 67.11MB"
+      "otlp_metrics_per_sec": 1051.8,
+      "query_p50_ms": 0.414,
+      "container_mem_usage": "19.47MB / 67.11MB"
     },
     "victoriametrics_64mb_container": {
       "status": "ok",
       "image": "docker.io/victoriametrics/victoria-metrics:v1.110.0",
       "cgroup_memory_limit": "64MB",
-      "cold_startup_ms": 140.14,
+      "cold_startup_ms": 264.33,
       "samples_ingested": 4000,
-      "samples_per_sec": 13998.0,
-      "ingest_p50_ms": 0.325,
-      "query_p50_ms": 0.344,
+      "samples_per_sec": 13088.3,
+      "ingest_p50_ms": 0.456,
+      "query_p50_ms": 0.445,
       "telemetrygen_otlp_http": {
         "ran": true,
         "ok": true,
         "metrics_sent": 200,
-        "elapsed_ms": 167.35
+        "elapsed_ms": 149.12
       },
-      "container_mem_usage": "16.76MB / 67.11MB"
+      "container_mem_usage": "14.84MB / 67.11MB"
     }
   }
 }
