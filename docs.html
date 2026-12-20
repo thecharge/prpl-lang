@@ -97,10 +97,117 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Documentation</span> / <strong>Documentation</strong></div>
+      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <strong>Documentation</strong></div>
     <h1>PRPL Documentation</h1>
-    <p>Choose Run. The program prints <code>Hello, PRPL!</code>.</p>
-    <p>Change <code>PRPL</code> to your name and run it again.</p>
+    <p>Start with the navigation cards below, jump straight into the <a href="PRPL-Syntax.html">Syntax Reference</a>, or run your first PRPL snippet live.</p>
+
+    <h2 id="getting-started">1. Getting Started &amp; Core Syntax</h2>
+    <div class="cards">
+      <a class="card" href="PRPL-Syntax.html">
+        <span class="eyebrow">Syntax</span>
+        <h3>Complete Syntax Reference</h3>
+        <p>Language grammar, types, operators, patterns, decorators, units, and proofs.</p>
+      </a>
+      <a class="card" href="language/index.html">
+        <span class="eyebrow">Book</span>
+        <h3>12-Chapter Language Book</h3>
+        <p>Learn types, slicing, validation, 14 MB caps, streams, units, Z3 proofs, and HTTP services.</p>
+      </a>
+      <a class="card" href="README.html">
+        <span class="eyebrow">Install</span>
+        <h3>Quick Start &amp; Install</h3>
+        <p>Verify the Linux archive, install the compiler, and run your first program.</p>
+      </a>
+      <a class="card" href="guides/production-readiness.html">
+        <span class="eyebrow">Production</span>
+        <h3>Production Readiness Guide</h3>
+        <p>Verified production boundaries, memory ceilings, HTTP/TLS deployment, and benchmarks.</p>
+      </a>
+    </div>
+
+    <h2 id="guides-and-reference">2. CLI, Standard Library, Architecture &amp; Tooling</h2>
+    <div class="cards">
+      <a class="card" href="guides/cli-reference.html">
+        <span class="eyebrow">CLI</span>
+        <h3>CLI Command Reference</h3>
+        <p>Every subcommand: build, run, test, prove, mutate, sec, fmt, spell, lsp, and dap.</p>
+      </a>
+      <a class="card" href="guides/stdlib-reference.html">
+        <span class="eyebrow">Stdlib</span>
+        <h3>Standard Library Reference</h3>
+        <p>All 28 std/* modules including std/time, std/decimal, std/iso, std/http, std/json, and std/board.</p>
+      </a>
+      <a class="card" href="guides/http-services.html">
+        <span class="eyebrow">HTTP APIs</span>
+        <h3>HTTP Services &amp; Production APIs</h3>
+        <p>Routes, @group, @validate, @middleware, SSE, TLS, JSON logs, OTel spans, and /metrics.</p>
+      </a>
+      <a class="card" href="dev/ARCHITECTURE_AND_DELIVERY.html">
+        <span class="eyebrow">Architecture</span>
+        <h3>Architecture &amp; Standard Delivery</h3>
+        <p>Crate ownership map, all-backend delivery contract, and automated hook gates.</p>
+      </a>
+      <a class="card" href="guides/memory-and-cluster.html">
+        <span class="eyebrow">Runtime</span>
+        <h3>Memory Engines &amp; Cluster</h3>
+        <p>Tree, Slab, Fixed-Slab arenas, Ring/Board MVCC, and distributed @stage contracts.</p>
+      </a>
+      <a class="card" href="guides/decorators-and-quality.html">
+        <span class="eyebrow">Quality</span>
+        <h3>Decorators &amp; Quality Gates</h3>
+        <p>Built-in @decorators, complexity limits, coverage, mutation testing, and spelling.</p>
+      </a>
+      <a class="card" href="guides/security-regression-tests.html">
+        <span class="eyebrow">Security</span>
+        <h3>Security &amp; STRIDE Suite</h3>
+        <p>Capability gating (E015), taint tracking (E016), Landlock/seccomp, and STRIDE controls.</p>
+      </a>
+      <a class="card" href="guides/editors-and-lsp.html">
+        <span class="eyebrow">Editors</span>
+        <h3>VS Code, Neovim, Vim, LSP &amp; DAP</h3>
+        <p>Configure syntax highlighting, language server completions, hover docs, and DAP debugging.</p>
+      </a>
+      <a class="card" href="guides/packages-and-deps.html">
+        <span class="eyebrow">Packages</span>
+        <h3>Packages, Git Hydration &amp; Releases</h3>
+        <p>Manage pkg.toml manifests, git dependencies, lockfiles, SBOMs, and private mirrors.</p>
+      </a>
+    </div>
+
+    <h2 id="architecture-and-specs">3. Architecture, Patterns &amp; Targets</h2>
+    <div class="cards">
+      <a class="card" href="guides/diagnostics.html">
+        <span class="eyebrow">E001–F009</span>
+        <h3>Diagnostics Catalog</h3>
+        <p>Auto-generated catalog of every error, lint, and runtime fault code.</p>
+      </a>
+      <a class="card" href="guides/config-manifest.html">
+        <span class="eyebrow">Config</span>
+        <h3>Compiler Config Manifest</h3>
+        <p>All compiler limits, spell checks, log levels, and runtime defaults.</p>
+      </a>
+      <a class="card" href="guides/design-patterns.html">
+        <span class="eyebrow">GoF</span>
+        <h3>All 23 Design Patterns</h3>
+        <p>Every classic Gang of Four pattern verified in native C11 and VM.</p>
+      </a>
+      <a class="card" href="guides/targets-and-os.html">
+        <span class="eyebrow">Targets</span>
+        <h3>Cross-OS, GPU, WASM &amp; MCUs</h3>
+        <p>Deploy on Linux, macOS, Windows, BSD, SPIR-V/PTX/WGSL, and bare-metal MCUs.</p>
+      </a>
+      <a class="card" href="guides/language-comparison.html">
+        <span class="eyebrow">Compare</span>
+        <h3>Language Comparison</h3>
+        <p>Side-by-side comparison against Rust, Go, Python, Zig, and C.</p>
+      </a>
+      <a class="card" href="internals/index.html">
+        <span class="eyebrow">Compiler</span>
+        <h3>Compiler Internals</h3>
+        <p>PIR lowering, arena rewind, Z3 refinement proofs, and backend architecture.</p>
+      </a>
+    </div>
+
     <p><a href="ide/#project=starter">Open the starter in the editor</a>.
     In <code>main.prpl</code>, click inside <code>greet</code> and press <kbd>F12</kbd>.
     The editor opens <code>greeting.prpl</code> at the function that builds your message.</p>
@@ -116,6 +223,9 @@
       </div>
       <output aria-label="Program output" aria-live="polite" tabindex="0"></output>
     </section>
+    <details class="ref-collapse">
+      <summary><strong>Quick Reference Index: Syntax, Types &amp; All Built-in Functions</strong></summary>
+
     <h2 id="learn">Learn the language</h2>
     <p>Start with <a href="language/02-bindings-and-math.html">variables and functions</a>.
     Then <a href="language/05-schemas-and-validation.html">validate a record</a>.</p>
@@ -194,96 +304,11 @@
 <li><a href="guides/stdlib-reference.html#alloc-bytes">alloc_bytes</a></li>
 <li><a href="guides/stdlib-reference.html#matmul">matmul</a></li></ul>
     <p>For coding assistants, use <a href="llms.txt">llms.txt</a> and the <a href="docs/kb.json">JSON knowledge base</a>.</p>
-    <h2 id="getting-started">1. Getting Started</h2>
-    <div class="cards">
-      <a class="card" href="README.html">
-        <span class="eyebrow">Install</span>
-        <h3>Quick Start &amp; Install</h3>
-        <p>Verify the Linux archive, install the compiler, and run your first program.</p>
-      </a>
-      <a class="card" href="language/index.html">
-        <span class="eyebrow">Book</span>
-        <h3>11-Chapter Language Book</h3>
-        <p>Learn types, slicing, validation, 14 MB caps, streams, units, and Z3 proofs.</p>
-      </a>
-      <a class="card" href="PRPL-Syntax.html">
-        <span class="eyebrow">Grammar</span>
-        <h3>Complete Syntax Reference</h3>
-        <p>Normative language grammar, operators, keywords, patterns, and decorators.</p>
-      </a>
-      <a class="card" href="guides/building-from-source.html">
-        <span class="eyebrow">Build</span>
-        <h3>Build From Source</h3>
-        <p>Toolchain requirements, reproducible musl builds, and local verification gates.</p>
-      </a>
-    </div>
-
-    <h2 id="guides-and-reference">2. CLI, Standard Library &amp; Tooling</h2>
-    <div class="cards">
-      <a class="card" href="guides/cli-reference.html">
-        <span class="eyebrow">CLI</span>
-        <h3>CLI Command Reference</h3>
-        <p>Every subcommand: build, run, test, prove, mutate, sec, fmt, spell, lsp, and dap.</p>
-      </a>
-      <a class="card" href="guides/stdlib-reference.html">
-        <span class="eyebrow">Stdlib</span>
-        <h3>Standard Library Reference</h3>
-        <p>All 22 std/* modules including std/http, std/json, std/log, std/regex, and std/board.</p>
-      </a>
-      <a class="card" href="guides/http-services.html">
-        <span class="eyebrow">HTTP APIs</span>
-        <h3>HTTP Services &amp; Production APIs</h3>
-        <p>Routes, @group, @validate, @middleware, SSE, TLS, JSON logs, OTel spans, and /metrics.</p>
-      </a>
-      <a class="card" href="guides/editors-and-lsp.html">
-        <span class="eyebrow">Editors</span>
-        <h3>VS Code, Neovim, Vim, LSP &amp; DAP</h3>
-        <p>Configure syntax highlighting, language server completions, and F5 DAP debugging.</p>
-      </a>
-      <a class="card" href="guides/packages-and-deps.html">
-        <span class="eyebrow">Packages</span>
-        <h3>Packages, Git Hydration &amp; Releases</h3>
-        <p>Manage pkg.toml manifests, git dependencies, lockfiles, SBOMs, and private mirrors.</p>
-      </a>
-    </div>
-
-    <h2 id="architecture-and-specs">3. Architecture, Patterns &amp; Targets</h2>
-    <div class="cards">
-      <a class="card" href="guides/diagnostics.html">
-        <span class="eyebrow">E001–F009</span>
-        <h3>Diagnostics Catalog</h3>
-        <p>Auto-generated catalog of every error, lint, and runtime fault code.</p>
-      </a>
-      <a class="card" href="guides/config-manifest.html">
-        <span class="eyebrow">Config</span>
-        <h3>Compiler Config Manifest</h3>
-        <p>All compiler limits, spell checks, log levels, and runtime defaults.</p>
-      </a>
-      <a class="card" href="guides/design-patterns.html">
-        <span class="eyebrow">GoF</span>
-        <h3>All 23 Design Patterns</h3>
-        <p>Every classic Gang of Four pattern verified in native C11 and VM.</p>
-      </a>
-      <a class="card" href="guides/targets-and-os.html">
-        <span class="eyebrow">Targets</span>
-        <h3>Cross-OS, GPU, WASM &amp; MCUs</h3>
-        <p>Deploy on Linux, macOS, Windows, BSD, SPIR-V/PTX/WGSL, and bare-metal MCUs.</p>
-      </a>
-      <a class="card" href="guides/language-comparison.html">
-        <span class="eyebrow">Compare</span>
-        <h3>Language Comparison</h3>
-        <p>Side-by-side comparison against Rust, Go, Python, Zig, and C.</p>
-      </a>
-      <a class="card" href="internals/index.html">
-        <span class="eyebrow">Compiler</span>
-        <h3>Compiler Internals</h3>
-        <p>PIR lowering, arena rewind, Z3 refinement proofs, and backend architecture.</p>
-      </a>
-    </div>
+    </details>
 
       <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#starter-heading">Run your first program</a></li><li class="lvl2"><a href="#learn">Learn the language</a></li><li class="lvl2"><a href="#syntax">Syntax and types</a></li><li class="lvl2"><a href="#builtins">Built-in functions</a></li><li class="lvl2"><a href="#getting-started">1. Getting Started</a></li><li class="lvl2"><a href="#guides-and-reference">2. CLI, Standard Library &amp; Tooling</a></li><li class="lvl2"><a href="#architecture-and-specs">3. Architecture, Patterns &amp; Targets</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#getting-started">1. Getting Started &amp; Core Syntax</a></li><li class="lvl2"><a href="#guides-and-reference">2. CLI, Standard Library, Architecture &amp; Tooling</a></li><li class="lvl2"><a href="#architecture-and-specs">3. Architecture, Patterns &amp; Targets</a></li><li class="lvl2"><a href="#starter-heading">Run your first program</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
   <script type="module" src="assets/lessons.js"></script>
