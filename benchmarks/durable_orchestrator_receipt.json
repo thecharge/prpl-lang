@@ -1,0 +1,17 @@
+{
+  "benchmark": "durable_orchestrator_postgres_64mb",
+  "memory_budget_bytes": 67108864,
+  "postgres_backed": true,
+  "prpl": {
+    "binary_bytes": 293304,
+    "cold_startup_ms": 207.86,
+    "workflows_executed": 100,
+    "durable_transitions": 300,
+    "transitions_per_sec": 5.1,
+    "transition_p50_ms": 189.487,
+    "os_vm_rss_bytes": 1019904,
+    "os_vm_hwm_peak_rss_bytes": 1277952,
+    "within_64mb_budget": true,
+    "sigkill_postgres_replay_recovered": true
+  }
+}
