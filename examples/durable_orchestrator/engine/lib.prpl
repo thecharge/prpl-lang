@@ -8,6 +8,7 @@ let wf_cache: Board<text> = board.open("durable_wf_cache")
 let pg_dsn_store: Board<text> = board.open("durable_pg_dsn")
 let task_store: Board<text> = board.open("durable_tasks")
 let checkpoint_store: Board<text> = board.open("durable_checkpoints")
+let timer_store: Board<text> = board.open("durable_timers")
 
 /// Initialize PostgreSQL schema (`workflows`, `workflow_events`, `task_queue`) via native `std/db`.
 export fn init_database(dsn: text): bool {
@@ -214,14 +215,49 @@ export fn complete_task(task_id: text, result_json: text): record {
     return done
 }
 
-/// Schedule or fire a durable timer (`TimerStarted` / `TimerFired`) in workflow history.
+/// Schedule a wall-clock durable timer (`fire_at_ms = now + delay_ms`) and automatically sweep due timers.
 export fn record_timer(wf_id: text, timer_id: text, delay_ms: int, fired: bool): record {
+    let now_ms = time.utc_now_ms()
+    let fire_at_ms = now_ms + delay_ms
+    let key = "{wf_id}:{timer_id}"
     let mut ev = "TimerStarted"
-    if fired {
+    if fired || delay_ms <= 0 {
         ev = "TimerFired"
+        board.put(timer_store, key, json.format({ workflow_id: wf_id, timer_id: timer_id, fire_at_ms: fire_at_ms, status: "FIRED" }))
+    } else {
+        board.put(timer_store, key, json.format({ workflow_id: wf_id, timer_id: timer_id, fire_at_ms: fire_at_ms, status: "PENDING" }))
     }
-    let payload = json.format({ timer_id: timer_id, delay_ms: delay_ms })
+    let payload = json.format({ timer_id: timer_id, delay_ms: delay_ms, fire_at_ms: fire_at_ms })
     return record_event(wf_id, ev, payload, "RUNNING")
+}
+
+/// Sweep all pending wall-clock timers and automatically fire any whose `fire_at_ms <= now_ms`.
+export fn sweep_due_timers(): int {
+    let now_ms = time.utc_now_ms()
+    let mut fired_count = 0
+    for k in board.keys(timer_store) {
+        let raw = board.get(timer_store, k)
+        if raw != null {
+            let t = json.decode(raw) or {}
+            let due = int("{t.fire_at_ms}") or 0
+            if "{t.status}" == "PENDING" && now_ms >= due {
+                board.put(timer_store, k, json.format({ workflow_id: "{t.workflow_id}", timer_id: "{t.timer_id}", fire_at_ms: due, status: "FIRED" }))
+                let _ = record_event("{t.workflow_id}", "TimerFired", json.format({ timer_id: "{t.timer_id}", fire_at_ms: due, auto_swept: true }), "RUNNING")
+                fired_count = fired_count + 1
+            }
+        }
+    }
+    return fired_count
+}
+
+/// Terminate a running workflow (Temporal-compatible `TerminateWorkflowExecution`).
+export fn terminate_workflow(wf_id: text, reason: text): record {
+    return record_event(wf_id, "WorkflowExecutionTerminated", json.format({ reason: reason }), "TERMINATED")
+}
+
+/// Reset a workflow to its initial `WorkflowExecutionStarted` state (Temporal-compatible `ResetWorkflowExecution`).
+export fn reset_workflow(wf_id: text, reason: text): record {
+    return record_event(wf_id, "WorkflowExecutionReset", json.format({ reason: reason }), "RUNNING")
 }
 
 /// Record an idempotent AI agent tool-call checkpoint (returns cached result on replay).

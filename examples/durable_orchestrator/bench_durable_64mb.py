@@ -140,16 +140,20 @@ def verify_advanced_durable_features(port: int, wf_id: str) -> None:
         port,
         "POST",
         f"/api/v1/namespaces/default/workflows/{wf_id}/timers",
-        json.dumps({"timer_id": "retry-backoff", "delay_ms": 500, "fired": False}),
+        json.dumps({"timer_id": "wall-clock-backoff", "delay_ms": 40, "fired": False}),
     )
     assert st == 200
-    st, _, _ = http_req(
+    time.sleep(0.06)
+    st, qbody, _ = http_req(
         port,
         "POST",
-        f"/api/v1/namespaces/default/workflows/{wf_id}/timers",
-        json.dumps({"timer_id": "retry-backoff", "delay_ms": 500, "fired": True}),
+        f"/api/v1/namespaces/default/workflows/{wf_id}/query",
+        "{}",
     )
-    assert st == 200
+    assert st == 200 and json.loads(qbody)["event_count"] >= 4
+
+    st, dbody, _ = http_req(port, "GET", f"/api/v1/namespaces/default/workflows/{wf_id}/describe")
+    assert st == 200 and "TimerFired" in dbody and "auto_swept" in dbody, f"timer auto-sweep missing: {dbody}"
 
     cp_payload = json.dumps({"activity_id": "tool-step-1", "tool": "find_text", "output": {"hits": 3}})
     st, cp1, _ = http_req(port, "POST", f"/api/v1/namespaces/default/workflows/{wf_id}/checkpoints", cp_payload)
