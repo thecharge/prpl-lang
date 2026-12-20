@@ -121,6 +121,9 @@ try {
     page.on("console", m => { if (m.type()==="error") errors.push(m.text()); });
     page.setDefaultTimeout(15000);
     await page.goto(baseUrl+"/benchmarks.html" + (width === 320 ? "" : "#http-ping"));
+    await page.evaluate(() => {
+      document.querySelectorAll("details:has(#ping-bars), details:has(#lev-play)").forEach(el => { el.open = true; });
+    });
     await page.waitForSelector("#ping-bars i");
     const text = sel => page.locator(sel).textContent();
     assert.equal(await text("#ping-avg"),data.soak.rps.toLocaleString("en-US"));
@@ -179,6 +182,9 @@ try {
   assert.ok(await missing.locator("#ping-race").isHidden());
   await missing.unroute("**/benchmarks/http_ping.json");
   await missing.reload();
+  await missing.evaluate(() => {
+    document.querySelectorAll("details:has(#ping-race-play)").forEach(el => { el.open = true; });
+  });
   await missing.locator("#ping-race-play").waitFor();
   assert.equal(await missing.inputValue("#ping-time"), "0");
   await missing.close();
