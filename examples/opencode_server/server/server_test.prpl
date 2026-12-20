@@ -1,0 +1,15 @@
+test "extract_prompt_text joins multi-part OpenCode text parts" {
+    let payload = {
+        parts: [
+            { type: "text", text: "first line" },
+            { type: "text", text: "second line" },
+        ],
+    }
+    assert(extract_prompt_text(payload) == "first line\nsecond line", "parts join mismatch")
+}
+
+test "emit_event appends to bounded SSE event log" {
+    emit_event("test.event", { ok: true })
+    let frames = collect_event_frames()
+    assert(len(frames) >= 2, "SSE frames must include server.connected + emitted event")
+}

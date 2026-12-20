@@ -1,0 +1,177 @@
+use "std/board"
+use "std/crypto"
+use "std/encoding"
+use "std/json"
+use "std/map"
+
+let runtime_cfg: Board<text> = board.open("opencode_config")
+let auth_vault: Board<text> = board.open("opencode_auth")
+let mcp_store: Board<text> = board.open("opencode_mcp")
+
+fn ensure_vault_key(): text {
+    let existing = board.get(auth_vault, "__vault_key__")
+    if existing != null {
+        return existing
+    }
+    let key = crypto.random_hex(32)
+    board.put(auth_vault, "__vault_key__", key)
+    return key
+}
+
+/// Load and validate external opencode.json from OPENCODE_CONFIG or opencode.json.
+export fn load_file(): text {
+    let cfg_path = env("OPENCODE_CONFIG") or "opencode.json"
+    let raw = read(cfg_path) or exit "failed to read opencode config: {cfg_path}"
+    let parsed = json.decode(raw) or exit "invalid JSON in opencode config: {cfg_path}"
+    if map.get(parsed, "model") == null || map.get(parsed, "providers") == null {
+        exit "opencode config missing required fields 'model' or 'providers': {cfg_path}"
+    }
+    board.put(runtime_cfg, "active", json.format(parsed))
+    board.put(runtime_cfg, "path", cfg_path)
+    return cfg_path
+}
+
+/// Return active config file path.
+export fn file_path(): text {
+    return board.get(runtime_cfg, "path") or "opencode.json"
+}
+
+/// Return raw JSON text of the active configuration.
+export fn active_json(): text {
+    return board.get(runtime_cfg, "active") or `{}`
+}
+
+/// Return decoded active configuration record.
+export fn active(): record {
+    return json.decode(active_json()) or {}
+}
+
+/// Merge a validated JSON patch into the active configuration.
+export fn merge_patch(patch: record): text {
+    let merged = map.merge(active(), patch)
+    let encoded = json.format(merged)
+    board.put(runtime_cfg, "active", encoded)
+    return encoded
+}
+
+/// Verify optional OPENCODE_SERVER_PASSWORD via constant-time RFC 7617 Basic Auth.
+export fn verify_basic_auth(auth_header: text): bool {
+    let srv = map.get(active(), "server")
+    let mut pass_env = "OPENCODE_SERVER_PASSWORD"
+    let mut user = "opencode"
+    if srv != null {
+        let pe = map.get(srv, "auth_password_env")
+        if pe != null {
+            pass_env = "{pe}"
+        }
+        let u = map.get(srv, "auth_username")
+        if u != null {
+            user = "{u}"
+        }
+    }
+    let expected_pass = env(pass_env) or ""
+    if len(expected_pass) == 0 {
+        return true
+    }
+    let env_user = env("OPENCODE_SERVER_USERNAME") or ""
+    if len(env_user) > 0 {
+        user = env_user
+    }
+    let expected = encoding.basic_auth(user, expected_pass)
+    return crypto.constant_time_eq(auth_header, expected)
+}
+
+/// Resolve upstream LLM endpoint URL for a provider ID from OPENCODE_PROVIDER_URL or opencode.json.
+/// Returns empty text when the provider is not configured (no hardcoded fallback URLs).
+export fn provider_url(provider_id: text): text {
+    let override_url = env("OPENCODE_PROVIDER_URL") or ""
+    if len(override_url) > 0 {
+        return override_url
+    }
+    let providers = map.get(active(), "providers")
+    if providers != null {
+        for p in providers {
+            let pid = map.get(p, "id")
+            if pid != null && "{pid}" == provider_id {
+                let u = map.get(p, "base_url")
+                if u != null {
+                    return "{u}"
+                }
+            }
+        }
+    }
+    return ""
+}
+
+/// Encrypt and store a provider API key in memory with ChaCha20-Poly1305.
+export fn seal_credential(provider_id: text, auth_type: text, secret: text): bool {
+    let nonce = crypto.random_hex(12)
+    let ct = crypto.encrypt(ensure_vault_key(), nonce, secret) or return false
+    board.put(auth_vault, "cred:{provider_id}", json.format({
+                type: auth_type,
+                nonce: nonce,
+                ciphertext: ct,
+            }))
+    return true
+}
+
+/// Decrypt a sealed provider API key for outbound Authorization header injection.
+export fn unseal_credential(provider_id: text): text {
+    let stored = board.get(auth_vault, "cred:{provider_id}")
+    if stored == null {
+        return ""
+    }
+    let rec = json.decode(stored) or return ""
+    let nonce = map.get(rec, "nonce")
+    let ct = map.get(rec, "ciphertext")
+    if nonce == null || ct == null {
+        return ""
+    }
+    return crypto.decrypt(ensure_vault_key(), "{nonce}", "{ct}") or ""
+}
+
+/// Check if a slash command is registered in opencode.json.
+export fn find_command(name: text): record? {
+    let cmds = map.get(active(), "commands") or []
+    for c in cmds {
+        let cname = map.get(c, "name")
+        if cname != null && "{cname}" == name {
+            return c
+        }
+    }
+    return null
+}
+
+/// Register a dynamic MCP server definition.
+export fn put_mcp(name: text, payload: record): record {
+    let status_obj = { name: name, status: "connected", config: payload }
+    board.put(mcp_store, name, json.format(status_obj))
+    return status_obj
+}
+
+/// Return map of all registered MCP servers.
+export fn list_mcp(): record {
+    let mut result = map.new()
+    for k in board.keys(mcp_store) {
+        let raw = board.get(mcp_store, k)
+        if raw != null {
+            result = map.set(result, k, json.decode(raw) or {})
+        }
+    }
+    return result
+}
+
+/// Return configured default listen address from opencode.json.
+export fn listen_addr(): text {
+    let env_addr = env("OPENCODE_ADDR") or ""
+    if len(env_addr) > 0 {
+        return env_addr
+    }
+    let srv = map.get(active(), "server")
+    if srv != null {
+        let host = map.get(srv, "hostname") or "127.0.0.1"
+        let port = map.get(srv, "port") or 4096
+        return "{host}:{port}"
+    }
+    return "127.0.0.1:4096"
+}

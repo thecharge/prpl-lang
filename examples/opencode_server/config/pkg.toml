@@ -1,0 +1,15 @@
+[package]
+name = "opencode_config"
+version = "1.0.0"
+level = 2
+license = "MIT"
+description = "External opencode.json loader, schema validator, constant-time Basic Auth, and ChaCha20-Poly1305 credential vault."
+
+[capabilities]
+fs = "read"
+env = true
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"

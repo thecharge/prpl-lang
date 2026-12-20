@@ -1,0 +1,28 @@
+use "std/json"
+use "std/map"
+
+test "request_id mints valid RFC 9562 UUIDv7 when missing" {
+    let req = { headers: map.new() }
+    let rid = request_id(req)
+    assert(len(rid) == 36, "UUIDv7 must be 36 chars")
+    assert(rid[14..15] == "7", "version nibble must be 7")
+}
+
+test "request_id preserves valid caller UUID" {
+    let valid = "550e8400-e29b-41d4-a716-446655440099"
+    let req = { headers: map.set(map.new(), "x-request-id", valid) }
+    assert(request_id(req) == valid, "valid UUID must be preserved")
+}
+
+test "bad_request formats OpenCode BadRequestError envelope" {
+    let resp = bad_request("missing_parts", "parts required", "req-1")
+    assert(resp.status == 400, "status must be 400")
+    let doc = json.decode(resp.body) or exit "invalid json"
+    assert("{map.get(doc, "name")}" == "BadRequestError", "error name mismatch")
+}
+
+test "unauthorized and not_found return expected statuses" {
+    assert(unauthorized("req-2").status == 401, "unauthorized must be 401")
+    assert(not_found("session_not_found", "missing", "req-3").status == 404, "not_found must be 404")
+    assert(provider_error("upstream down", "req-4").status == 502, "provider_error must be 502")
+}
