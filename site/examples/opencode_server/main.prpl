@@ -1,0 +1,329 @@
+use "std/board"
+use "std/crypto"
+use "std/http"
+use "std/iso"
+use "std/json"
+use "std/map"
+use "std/mem"
+use "std/time"
+
+let sessions: Board<text> = board.open("opencode_sessions")
+let messages: Board<text> = board.open("opencode_messages")
+let idempotency: Board<text> = board.open("opencode_idempotency")
+let runtime_cfg: Board<text> = board.open("opencode_config")
+let events_log: Board<text> = board.open("opencode_events")
+let event_seq: Board<int> = board.open("opencode_event_seq")
+
+@span("uuid_v7")
+fn new_uuid(): text {
+    return iso.uuid_v7()
+}
+
+fn emit_event(kind: text, payload_json: text) {
+    let cur = board.get(event_seq, "n") or 0
+    let slot = cur % 64
+    let evt = json.format({ type: kind, properties: payload_json, ts_ms: time.utc_now_ms() })
+    board.put(events_log, "{slot}", evt)
+    board.put(event_seq, "n", cur + 1)
+}
+
+fn json_headers(req_id: text, replay: text): record {
+    let h0 = map.set(map.new(), "content-type", "application/json")
+    let h1 = map.set(h0, "x-request-id", req_id)
+    return map.set(h1, "x-idempotent-replay", replay)
+}
+
+fn read_req_id(req: record): text {
+    let raw_hdr = map.get(req.headers, "x-request-id")
+    let mut hdr_id = ""
+    if raw_hdr != null {
+        hdr_id = "{raw_hdr}"
+    }
+    return iso.uuid(hdr_id) or new_uuid()
+}
+
+fn current_config(): record {
+    let saved = board.get(runtime_cfg, "active")
+    if saved != null {
+        let decoded = json.decode(saved) or { model: "prpl/default-coder", provider: "openai-compatible", max_tokens: 4096 }
+        return decoded
+    }
+    return {
+        model: "prpl/default-coder",
+        provider: "openai-compatible",
+        max_tokens: 4096,
+        memory_limit_mb: 4,
+    }
+}
+
+@span("health")
+fn handle_health(req_id: text): record {
+    let body = json.format({
+            healthy: true,
+            version: "1.0.0-prpl",
+            memory_used_bytes: mem.used(),
+            memory_peak_bytes: mem.peak(),
+            memory_limit_bytes: 4194304,
+            request_id: req_id,
+        })
+    return { status: 200, headers: json_headers(req_id, "false"), body: body }
+}
+
+@span("openapi_doc")
+fn handle_doc(req_id: text): record {
+    let body = json.format({
+            openapi: "3.1.0",
+            info: { title: "OpenCode Server (PRPL 4 MB Substitute)", version: "1.0.0" },
+            paths: [
+                "/global/health",
+                "/doc",
+                "/config",
+                "/provider",
+                "/session",
+                `/session/{id}`,
+                `/session/{id}/message`,
+                `/session/{id}/abort`,
+                "/event",
+                "/global/event",
+            ],
+        })
+    return { status: 200, headers: json_headers(req_id, "false"), body: body }
+}
+
+@span("provider_list")
+fn handle_providers(req_id: text): record {
+    let body = json.format({
+            all: [
+                {
+                    id: "openai-compatible",
+                    name: "OpenAI-Compatible LLM Provider",
+                    models: [
+                        { id: "prpl/default-coder", tools: true, streaming: true, context_limit: 128000 },
+                    ],
+                },
+            ],
+            connected: ["openai-compatible"],
+        })
+    return { status: 200, headers: json_headers(req_id, "false"), body: body }
+}
+
+@span("config_op")
+fn handle_config(req: record, req_id: text): record {
+    if req.method == "PATCH" || req.method == "PUT" {
+        let patch = json.decode(req.body) or return http.json(400, { error: "invalid_config_json", request_id: req_id })
+        let merged = map.merge(current_config(), patch)
+        board.put(runtime_cfg, "active", json.format(merged))
+        return { status: 200, headers: json_headers(req_id, "false"), body: json.format(merged) }
+    }
+    return { status: 200, headers: json_headers(req_id, "false"), body: json.format(current_config()) }
+}
+
+@span("session_create")
+fn handle_create_session(req: record, req_id: text): record {
+    let cached = board.get(idempotency, "sess:{req_id}")
+    if cached != null {
+        return { status: 200, headers: json_headers(req_id, "true"), body: cached }
+    }
+    let payload = json.decode(req.body) or { title: "New Session" }
+    let raw_title = map.get(payload, "title")
+    let mut title = "New Session"
+    if raw_title != null {
+        title = "{raw_title}"
+    }
+    let sid = new_uuid()
+    let now_ms = time.utc_now_ms()
+    let sess_json = json.format({
+            id: sid,
+            title: title,
+            version: "1.0.0-prpl",
+            status: "idle",
+            created_ms: now_ms,
+            request_id: req_id,
+        })
+    board.put(sessions, sid, sess_json)
+    board.put(messages, sid, "[]")
+    board.put(idempotency, "sess:{req_id}", sess_json)
+    emit_event("session.created", sess_json)
+    return { status: 200, headers: json_headers(req_id, "false"), body: sess_json }
+}
+
+@span("session_list")
+fn handle_list_sessions(req_id: text): record {
+    let keys = board.keys(sessions)
+    let mut out = []
+    for k in keys {
+        let raw = board.get(sessions, k)
+        if raw != null {
+            let item = json.decode(raw) or {}
+            out = out.push(item)
+        }
+    }
+    return { status: 200, headers: json_headers(req_id, "false"), body: json.format(out) }
+}
+
+@span("llm_provider_fetch")
+fn call_llm_provider(session_id: text, req_id: text, prompt_text: text, model: text): text or HttpError {
+    let provider_url = env("OPENCODE_PROVIDER_URL") or "http://127.0.0.1:8089/v1/chat/completions"
+    let digest = crypto.sha256(req_id)
+    let traceparent = "00-{digest[0..32]}-{digest[32..48]}-01"
+    let h0 = map.set(map.new(), "content-type", "application/json")
+    let h1 = map.set(h0, "x-request-id", req_id)
+    let headers = map.set(h1, "traceparent", traceparent)
+    let payload = json.format({
+            model: model,
+            session_id: session_id,
+            request_id: req_id,
+            messages: [{ role: "user", content: prompt_text }],
+        })
+    let resp = http.fetch(provider_url, {
+            method: "POST",
+            headers: headers,
+            body: payload,
+            timeout_ms: 4000,
+        }) or return
+    return resp.body
+}
+
+@span("session_message_post")
+fn handle_post_message(sid: text, req: record, req_id: text): record {
+    if board.get(sessions, sid) == null {
+        return http.json(404, { error: "session_not_found", session_id: sid, request_id: req_id })
+    }
+    let cached = board.get(idempotency, "msg:{sid}:{req_id}")
+    if cached != null {
+        return { status: 200, headers: json_headers(req_id, "true"), body: cached }
+    }
+    let payload = json.decode(req.body) or return http.json(400, { error: "invalid_json", request_id: req_id })
+    let raw_content = map.get(payload, "content")
+    if raw_content == null {
+        return http.json(400, { error: "missing_content", request_id: req_id })
+    }
+    let prompt_text = "{raw_content}"
+    if len(prompt_text) == 0 {
+        return http.json(400, { error: "empty_content", request_id: req_id })
+    }
+    let cfg = current_config()
+    let model = "{cfg.model}"
+    let llm_raw = call_llm_provider(sid, req_id, prompt_text, model) or return http.json(502, {
+            error: "provider_unavailable",
+            request_id: req_id,
+        })
+    let msg_id = new_uuid()
+    let now_ms = time.utc_now_ms()
+    let user_msg = { id: new_uuid(), sessionID: sid, role: "user", text: prompt_text, created_ms: now_ms }
+    let asst_msg = {
+        info: {
+            id: msg_id,
+            sessionID: sid,
+            role: "assistant",
+            model: model,
+            request_id: req_id,
+            created_ms: now_ms,
+        },
+        parts: [{ type: "text", text: llm_raw }],
+    }
+    let prev_raw = board.get(messages, sid) or "[]"
+    let mut history = json.decode(prev_raw) or []
+    history = history.push(user_msg)
+    history = history.push(asst_msg)
+    board.put(messages, sid, json.format(history))
+
+    let resp_json = json.format(asst_msg)
+    board.put(idempotency, "msg:{sid}:{req_id}", resp_json)
+    emit_event("message.updated", resp_json)
+    return { status: 200, headers: json_headers(req_id, "false"), body: resp_json }
+}
+
+@span("session_route")
+fn handle_session_path(req: record, req_id: text): record {
+    let segs = req.path.split("/")
+    if len(segs) < 3 {
+        return http.json(404, { error: "not_found", path: req.path })
+    }
+    let sid = segs[2]
+    if len(segs) == 3 {
+        if req.method == "DELETE" {
+            board.delete(sessions, sid)
+            board.delete(messages, sid)
+            emit_event("session.deleted", json.format({ id: sid }))
+            return { status: 200, headers: json_headers(req_id, "false"), body: "true" }
+        }
+        let s = board.get(sessions, sid)
+        if s == null {
+            return http.json(404, { error: "session_not_found", id: sid })
+        }
+        return { status: 200, headers: json_headers(req_id, "false"), body: s }
+    }
+    let sub = segs[3]
+    if sub == "message" || sub == "messages" {
+        if req.method == "POST" {
+            return handle_post_message(sid, req, req_id)
+        }
+        let hist = board.get(messages, sid)
+        if hist == null {
+            return http.json(404, { error: "session_not_found", id: sid })
+        }
+        return { status: 200, headers: json_headers(req_id, "false"), body: hist }
+    }
+    if sub == "abort" && req.method == "POST" {
+        emit_event("session.idle", json.format({ sessionID: sid }))
+        return { status: 200, headers: json_headers(req_id, "false"), body: "true" }
+    }
+    return http.json(404, { error: "not_found", path: req.path })
+}
+
+@span("sse_events")
+fn handle_events(): record {
+    let total = board.get(event_seq, "n") or 0
+    let mut frames = [json.format({ type: "server.connected", properties: {} })]
+    let mut count = total
+    if count > 64 {
+        count = 64
+    }
+    for i in 0..count {
+        let item = board.get(events_log, "{i}")
+        if item != null {
+            frames = frames.push(item)
+        }
+    }
+    return http.sse(frames)
+}
+
+@span("opencode_dispatch")
+fn dispatch(req: record): record {
+    let req_id = read_req_id(req)
+    if req.path == "/global/health" {
+        return handle_health(req_id)
+    }
+    if req.path == "/doc" {
+        return handle_doc(req_id)
+    }
+    if req.path == "/provider" {
+        return handle_providers(req_id)
+    }
+    if req.path == "/config" {
+        return handle_config(req, req_id)
+    }
+    if req.path == "/event" || req.path == "/global/event" {
+        return handle_events()
+    }
+    if req.path == "/session" {
+        if req.method == "POST" {
+            return handle_create_session(req, req_id)
+        }
+        return handle_list_sessions(req_id)
+    }
+    if req.path.starts_with("/session/") {
+        return handle_session_path(req, req_id)
+    }
+    return http.json(404, { error: "not_found", path: req.path, request_id: req_id })
+}
+
+fn main() {
+    mem.limit("4MB")
+    let listen_addr = env("OPENCODE_ADDR") or "127.0.0.1:4096"
+    let max_reqs_str = env("OPENCODE_MAX_REQS") or "0"
+    let max_reqs = int(max_reqs_str) or 0
+    let served = http.serve(listen_addr, dispatch, max_reqs) or exit "opencode serve failed"
+    print("served={served}")
+}

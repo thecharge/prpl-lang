@@ -445,6 +445,8 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "currency",
             "iban",
             "uuid",
+            "uuid_v7",
+            "uuid_v4",
             "url",
             "ip_addr",
             "semver",

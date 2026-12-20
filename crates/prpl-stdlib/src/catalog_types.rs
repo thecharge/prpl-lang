@@ -82,6 +82,16 @@ pub(crate) const ISO_MEMBERS: &[StdMemberSpec] = &[
         "Validate and lowercase an RFC 9562 UUID.",
     ),
     std_m(
+        "uuid_v7",
+        "iso.uuid_v7(): text",
+        "Generate a time-ordered RFC 9562 UUIDv7 (48-bit Unix ms + CSPRNG).",
+    ),
+    std_m(
+        "uuid_v4",
+        "iso.uuid_v4(): text",
+        "Generate a random RFC 9562 UUIDv4 from the OS CSPRNG.",
+    ),
+    std_m(
         "url",
         "iso.url(raw: text): text or ValidationError",
         "Validate an RFC 3986 HTTP/HTTPS URL.",

@@ -219,6 +219,8 @@ fn eval_std_iso_call(func: &str, args: &[Value]) -> Option<Value> {
         "currency" => prpl_stdlib::iso::currency(&raw),
         "iban" => prpl_stdlib::iso::iban(&raw),
         "uuid" => prpl_stdlib::iso::uuid(&raw),
+        "uuid_v7" => Ok(prpl_stdlib::iso::uuid_v7()),
+        "uuid_v4" => Ok(prpl_stdlib::iso::uuid_v4()),
         "url" => prpl_stdlib::iso::url(&raw),
         "ip_addr" => prpl_stdlib::iso::ip_addr(&raw),
         "semver" => prpl_stdlib::iso::semver(&raw),

@@ -1094,7 +1094,7 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/time` | None | `parse_rfc3339`, `parse_date`, `format_rfc3339`, `format_date`, `utc_now_ms`, `utc_now_ns`, `monotonic_ns`, `from_secs`, `from_hours`, `from_days`, `add_ms`, `diff_ms` |
 | `std/time` | | `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second` |
 | `std/decimal` | None | `parse`, `add`, `sub`, `mul`, `div`, `round`, `cmp`, `from_int`, `to_float` |
-| `std/iso` | None | `email`, `e164`, `country_code`, `currency`, `iban`, `uuid`, `url`, `ip_addr`, `semver` |
+| `std/iso` | None | `email`, `e164`, `country_code`, `currency`, `iban`, `uuid`, `uuid_v7`, `uuid_v4`, `url`, `ip_addr`, `semver` |
 | `std/map` | None | `new`, `set`, `get`, `has`, `remove`, `keys`, `values`, `len`, `merge` |
 | `std/set` | None | `new`, `from_list`, `add`, `remove`, `has`, `len`, `union`, `intersection`, `difference` |
 | `std/buf` | None | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |

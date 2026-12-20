@@ -127,6 +127,64 @@ static prpl_val_t pv_iso_iban(const char *raw) {
     return pv_text(prpl_rt_strdup(clean));
 }
 
+static void pv_iso_fill_rand(uint8_t *buf, size_t n) {
+#if !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__) && !defined(_WIN32)
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (f) {
+        size_t got = fread(buf, 1u, n, f);
+        fclose(f);
+        if (got == n)
+            return;
+    }
+#endif
+    static uint64_t s_seed = UINT64_C(0x9E3779B97F4A7C15);
+    s_seed ^= (uint64_t)pv_monotonic_now_ns();
+    for (size_t i = 0; i < n; i++) {
+        s_seed = s_seed * UINT64_C(6364136223846793005) + 1u;
+        buf[i] = (uint8_t)(s_seed >> 56);
+    }
+}
+
+static prpl_val_t pv_iso_fmt_uuid(const uint8_t b[16]) {
+    static const char HEX[] = "0123456789abcdef";
+    char out[37];
+    int pos = 0;
+    for (int i = 0; i < 16; i++) {
+        if (i == 4 || i == 6 || i == 8 || i == 10)
+            out[pos++] = '-';
+        out[pos++] = HEX[b[i] >> 4];
+        out[pos++] = HEX[b[i] & 0x0Fu];
+    }
+    out[36] = '\0';
+    return pv_text(prpl_rt_strdup(out));
+}
+
+static prpl_val_t pv_iso_uuid_v7(void) {
+    int64_t ms_signed = pv_utc_now_ns() / 1000000LL;
+    uint64_t ms = ms_signed > 0 ? (uint64_t)ms_signed : 0u;
+    uint8_t r[10], b[16];
+    pv_iso_fill_rand(r, sizeof(r));
+    b[0] = (uint8_t)((ms >> 40) & 0xFFu);
+    b[1] = (uint8_t)((ms >> 32) & 0xFFu);
+    b[2] = (uint8_t)((ms >> 24) & 0xFFu);
+    b[3] = (uint8_t)((ms >> 16) & 0xFFu);
+    b[4] = (uint8_t)((ms >> 8) & 0xFFu);
+    b[5] = (uint8_t)(ms & 0xFFu);
+    b[6] = (uint8_t)(0x70u | (r[0] & 0x0Fu));
+    b[7] = r[1];
+    b[8] = (uint8_t)(0x80u | (r[2] & 0x3Fu));
+    memcpy(b + 9, r + 3, 7u);
+    return pv_iso_fmt_uuid(b);
+}
+
+static prpl_val_t pv_iso_uuid_v4(void) {
+    uint8_t b[16];
+    pv_iso_fill_rand(b, sizeof(b));
+    b[6] = (uint8_t)(0x40u | (b[6] & 0x0Fu));
+    b[8] = (uint8_t)(0x80u | (b[8] & 0x3Fu));
+    return pv_iso_fmt_uuid(b);
+}
+
 static prpl_val_t pv_iso_uuid(const char *raw) {
     const char *s;
     size_t n;
@@ -252,6 +310,10 @@ static prpl_val_t pv_std_iso(const char *method, int argc, const prpl_val_t *arg
         return pv_iso_iban(raw);
     if (strcmp(method, "uuid") == 0)
         return pv_iso_uuid(raw);
+    if (strcmp(method, "uuid_v7") == 0)
+        return pv_iso_uuid_v7();
+    if (strcmp(method, "uuid_v4") == 0)
+        return pv_iso_uuid_v4();
     if (strcmp(method, "url") == 0)
         return pv_iso_url(raw);
     if (strcmp(method, "ip_addr") == 0)

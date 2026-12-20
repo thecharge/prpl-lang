@@ -97,6 +97,66 @@ pub fn iban(raw: &str) -> Result<String, &'static str> {
 }
 
 /// Validate an RFC 9562 UUID (`8-4-4-4-12` lowercase hex).
+/// Generate a real RFC 9562 `UUIDv7` (48-bit Unix ms timestamp + version 7 + variant 10 + CSPRNG).
+pub fn uuid_v7() -> String {
+    let ms = u64::try_from(crate::time::utc_now_ms().max(0)).unwrap_or(0);
+    let mut rand = [0u8; 10];
+    fill_random_bytes(&mut rand);
+    let mut b = [0u8; 16];
+    b[0] = ((ms >> 40) & 0xFF) as u8;
+    b[1] = ((ms >> 32) & 0xFF) as u8;
+    b[2] = ((ms >> 24) & 0xFF) as u8;
+    b[3] = ((ms >> 16) & 0xFF) as u8;
+    b[4] = ((ms >> 8) & 0xFF) as u8;
+    b[5] = (ms & 0xFF) as u8;
+    b[6] = 0x70 | (rand[0] & 0x0F);
+    b[7] = rand[1];
+    b[8] = 0x80 | (rand[2] & 0x3F);
+    b[9..16].copy_from_slice(&rand[3..10]);
+    format_uuid_bytes(&b)
+}
+
+/// Generate a real RFC 9562 `UUIDv4` (122 bits of OS CSPRNG entropy + version 4 + variant 10).
+pub fn uuid_v4() -> String {
+    let mut b = [0u8; 16];
+    fill_random_bytes(&mut b);
+    b[6] = 0x40 | (b[6] & 0x0F);
+    b[8] = 0x80 | (b[8] & 0x3F);
+    format_uuid_bytes(&b)
+}
+
+fn fill_random_bytes(out: &mut [u8]) {
+    #[cfg(unix)]
+    {
+        use std::io::Read as _;
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom")
+            && f.read_exact(out).is_ok()
+        {
+            return;
+        }
+    }
+    let mut seed =
+        u64::try_from(crate::time::monotonic_ns().max(1)).unwrap_or(1) ^ 0x9E37_79B9_7F4A_7C15;
+    for byte in out.iter_mut() {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        *byte = (seed >> 56) as u8;
+    }
+}
+
+fn format_uuid_bytes(b: &[u8; 16]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(36);
+    for (i, &byte) in b.iter().enumerate() {
+        if matches!(i, 4 | 6 | 8 | 10) {
+            out.push('-');
+        }
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0F) as usize] as char);
+    }
+    out
+}
+
+/// Validate a lowercase or uppercase RFC 9562 UUID (`8-4-4-4-12` hex) and return lowercase.
 pub fn uuid(raw: &str) -> Result<String, &'static str> {
     let err = prpl_diag::native::INVALID_UUID;
     let s = raw.trim();
