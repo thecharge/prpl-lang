@@ -46,6 +46,9 @@ function wireStoryStage() {
   const ideLink = document.getElementById("story-ide-link");
   const jsonLink = document.getElementById("story-json-link");
   const sourceEl = document.getElementById("story-source");
+  const howEl = document.getElementById("story-how");
+  const whyEl = document.getElementById("story-why");
+  const reproEl = document.getElementById("story-repro");
   const replayBtn = document.getElementById("lab-replay-btn");
 
   let activeId = suites[0].id;
@@ -71,6 +74,9 @@ function wireStoryStage() {
     ideLink.href = suite.ideHref;
     jsonLink.href = suite.jsonHref;
     sourceEl.textContent = suite.source;
+    if (howEl) howEl.textContent = suite.how || suite.summary;
+    if (whyEl) whyEl.textContent = suite.why || "";
+    if (reproEl) reproEl.textContent = suite.repro || "./benchmarks/run_gauntlet.sh";
 
     const maxVal = Math.max(...suite.bars.map((b) => b.value), 1);
     stage.classList.remove("is-animated");

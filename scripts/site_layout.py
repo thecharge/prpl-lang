@@ -20,9 +20,11 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
 
     overview = [
         ("Overview", "index.html"),
+        ("Syntax Cheat Sheet", "PRPL-Syntax.html"),
+        ("Types, Units & Conversions", "guides/types-and-conversions.html"),
+        ("Standard Library (31 Modules)", "guides/stdlib-reference.html"),
         ("Quick Start & Install", "README.html"),
-        ("Benchmarks & OTel", "benchmarks.html"),
-        ("Syntax Reference", "PRPL-Syntax.html"),
+        ("Performance Lab (9 Suites)", "benchmarks.html"),
         ("Language Comparison", "guides/language-comparison.html"),
         ("Runnable Examples", "examples/README.html"),
     ]

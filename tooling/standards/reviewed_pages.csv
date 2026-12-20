@@ -1,61 +1,61 @@
 page,status,instruction,sha256
-PRPL-Syntax.html,fixed,Locate syntax rules and follow the examples for record composition.,6ff1352456e70b7772a8bb0b0cb6be7ab761aa10d399b2fc3be00cdf4658cf02
-README.html,fixed,Install the archive and replay the three starter commands from the linked programming skill.,46ec1d0a9b74df67e71b038f38cd67bec9eb480b22bbf500834bc2fba52a69ec
-benchmarks.html,fixed,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,3d03b53cd493ef9728028a1bbdfa66d8fe0f9897c8be215fe14f7869395c3968
-dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,62916f881c17e6954ec6069a756955064d8711aada0d1eee4a980343aa489bc9
-dev/LOCAL_SETUP.html,fixed,Follow local compiler and browser prerequisites.,dcafab4e3d32d39cdb2ec786552aa943eae26ffc441571f906966e661acbe364
-dev/REGEX_ENGINE_RESEARCH.html,checked,Compare the three regex engine tiers and their worst-case bounds.,3a2f59acd44fcb9629933134925d72ded8d99ef6442fd2c9a8c259a6b0d2ad9f
-dev/WORKFLOW.html,fixed,Distinguish worker benchmarks from full qualification and verify the exact commit before release.,f7ef460ffa2ebbd70df6ab7af88f9511453aa6408bd9a9fa91ce46dca30a817b
-dev/feature-tests.html,fixed,Replay the twelve named cases across the three tiers.,dd4a41dbeddfafdd2d158436f061629cfaa3a6fcdbf2896d2de6827cf53e0d46
-dev/formal-checks.html,fixed,Match the formulas and model properties to their commands and loop limits.,f22278a0ce7c16aa8489ff79f0d49e2827d74923be43446fddda9ac7f90f19e6
-docs.html,checked,Run the starter and follow F12 to its definition. Match the builtin index to the generated reference.,51d782619f9bed280cc7d385ce0277da4eefbef4b9e073c59534e9633ae5dff7
-examples/README.html,fixed,Locate the examples by folder before running them.,b7d7a424a604596797dcce5f85570095af6c89659cc70f79fdedb4c7d00b511e
-guidelines/CODING_GUIDELINES.html,fixed,Identify ownership requirements and quality checks.,6ecee9f36f251074585951ff6a0ede580096962d2ce67e1726e85282564f5947
-guidelines/THREAT_MODEL.html,fixed,Map risks to automated security checks.,59546c9192510d90eaae0c8d92e327613dc8edcc68aee07ec1983340c4603267
-guides/building-from-source.html,fixed,Confirm the Rust and wasm-bindgen versions against Cargo.,a8a8ea4710c4ac4f7a20a5fb3a450c75d34073306ef0df147cf7ee04cae5ce72
-guides/cli-reference.html,fixed,Check the command groups and choose valid levels and version arguments.,402f8c06ec075d0a814413aa66f047115a8eda077114b4a84d502a58593b75b4
-guides/concurrency-models.html,fixed,Explain invariants and required tools before running model checks.,9bb6fadca611ed176c1b8c640602913c97a59727a5329158cb7bec10775bd1f3
-guides/config-manifest.html,fixed,Check HTTP body and stream defaults against the configuration command.,992b44f57ee4cd87b2f1b4202bcf53dc9ff3e5662b5929a9f1132f7c1b914e8e
-guides/conformance-cases.html,fixed,Identify each test input and expected exit status.,d629e66ee27a7067cfe7b68b90381762194681d4937b9475efe5df67c5d34edb
-guides/decorators-and-quality.html,fixed,Count the initial attempt and require idempotence. Check the spelling rules.,8ae915c717e712af5f540f492cc0351cc53fef1ec17a34aae799935deac0a6d6
-guides/design-patterns.html,fixed,Find each package and compare its expected output.,f6ce010b7f41c799bc32195eec6fd7ad0a21309df3483ca17803afc9c2d2b5b1
-guides/diagnostics.html,fixed,Look up error codes and their linked specification rules.,066aec46a8e18001fad572810a19e09d055abd5a843961ef2ae11ad3b5a494d1
-guides/distributed-stages.html,fixed,Handle a failed remote call with an explicit fallback.,b07615aaf15c4f558e6fe61c15e6305c0ac11273415b208818e5ff2bc853353c
-guides/editors-and-lsp.html,fixed,Open the package and request completions on a typed row.,81b2b1c790a0b2c2ec24411cceeff52046ed07153bf119e5c09fba33dda07dcf
-guides/glossary.html,fixed,Explain editor and memory terms without promising bounded memory or speed.,0c816b7e2456999cee476fccc293ff46994b5cdbfdb8c3a58a31d396f062e1da
-guides/http-services.html,fixed,"Verified HTTP services guide prose, Mermaid diagram, and runnable commands",04a349499c19930c01d196daea57f4863ef1840975e5bb68db4e79d40fe13ee3
-guides/incremental-native-builds.html,fixed,Change the risk score and inspect object reuse.,5de6ede48ed93678ad3a378f033d1b7ab4b2dde653bfc4727a2caa7d953d513f
-guides/language-comparison.html,fixed,Replace unsupported speed rankings with repeatable comparison steps.,6a5a9404c2f514e673133a3d8b5b71522b95f6af564e741de8e4be734bb727de
-guides/memory-and-cluster.html,fixed,Distinguish managed allocations from process memory and operating system swap.,b5328e2ddfb6e68f22baa7739ef4af0f864060bfed52dcc64f6201a6a85c07d8
-guides/observability-otel.html,fixed,Locate the trace example and its output file.,35656f22538bda0642c63c95f0375e7cc091ecf14d2ee3a1cfdbce56d561c99c
-guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,e6944189b011959fc079a50656f66f10b024e8b7f48b63ecab72a10588ea555d
-guides/package-spelling.html,fixed,Match the dictionary and warning with the replayed fixture.,773d55fab63716265e5c7a5e6eeb21163a67fa09d3279e376c26c3b94a983b79
-guides/packages-and-deps.html,fixed,Explain secret handling and link the working workspace example.,d1fdac3850d41313f54ded33c6ff53d19b6c83974ff377adb84fdd9fc6b849f8
-guides/packaging-install.html,fixed,Identify the three matching Linux downloads and verify the installation path.,e26a217753da1cffc6522fff26ca26948131a44e1b8e6b30fe21a4a58b57a298
-guides/production-readiness.html,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries.",6e21e7a85fadc1ebf73775569b3cb3407198cd898124f822a8ccc1af974aa91f
-guides/security-regression-tests.html,fixed,Build the selected compiler before running the security suite.,8ca3b034c233e80dfc6cb95c2d60ac2ed0f005162cf6673c2cb20515a30131ab
-guides/stdlib-reference.html,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.,82f9ad2577f6ba8f2261317931d55a273b2bab75c1f227ff6dde785ace5315f4
-guides/targets-and-os.html,fixed,Distinguish target flags from host requirements.,a89fdbb0c028a8219558ef41e1d264c44fe4077433f1f6c8276916638207af0b
-guides/typed-csv.html,fixed,Change a count and verify field completion and binding spans after edits and undo.,85d1675c096e12e040148ad4e1080d9e006f487255cbe5fc5b8b3a9d9f1b7308
-guides/types-and-conversions.html,checked,Reviewed generated types and conversions guide,c9b91bf4f590f227865fbe0cdb4ad4015d4ef936668d24d3598edb95dee729bf
+PRPL-Syntax.html,fixed,Locate syntax rules and follow the examples for record composition.,fa57db875978ed805f05e29aa32c69379d0bc93c04c3a80542ec768196b02c8d
+README.html,fixed,Install the archive and replay the three starter commands from the linked programming skill.,5e500c0d54120d446b3cdbaac19d5a2bd84bc5bb441b8c7ef79807d9949a2d5f
+benchmarks.html,fixed,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,ab552a5854907d168c6909079bb9d352cb2adb1faab991f840a5cb071f1018c0
+dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,3194ebed2667231759ac859e715db1f10bd9902b7e16aed83a70a54482fa3428
+dev/LOCAL_SETUP.html,fixed,Follow local compiler and browser prerequisites.,9c68201a5c1ed108703ee22d1c814f311a958b9747b732ae2e25119ffeb0e7f6
+dev/REGEX_ENGINE_RESEARCH.html,checked,Compare the three regex engine tiers and their worst-case bounds.,19caf779842d1ede6e154f371296c2eaf60304cad91fa95fb18547172e17c42a
+dev/WORKFLOW.html,fixed,Distinguish worker benchmarks from full qualification and verify the exact commit before release.,a31756ef8f988c15c3ba8e747615f1504ed563379d3f1a4e2c1ae35d83c77bdc
+dev/feature-tests.html,fixed,Replay the twelve named cases across the three tiers.,785dfcfd797b58f7e963a72db15b715058f086abe8bee5be542c82ac975753bf
+dev/formal-checks.html,fixed,Match the formulas and model properties to their commands and loop limits.,4c7f9c43b98cac8c4d3e56bcaf7c5f1c890c966b9a0bd69a3c4808d3a5f76508
+docs.html,checked,Run the starter and follow F12 to its definition. Match the builtin index to the generated reference.,d08b74c2b58aac655321d6141871abbaea4d0335260513d4d5d39e176aaabdc8
+examples/README.html,fixed,Locate the examples by folder before running them.,b7cd219917c824dc80294761f2fc57fd671d9ace28d8dc32fb4d6a31d05b63a2
+guidelines/CODING_GUIDELINES.html,fixed,Identify ownership requirements and quality checks.,530da0e5f80308cc26f49794f38dc9541129eab61d4082099bf23d6e98d9277f
+guidelines/THREAT_MODEL.html,fixed,Map risks to automated security checks.,ee6d1b60ab84a99605532c434922bb651a4e3a9a6723a2b7fb3d267d8b831944
+guides/building-from-source.html,fixed,Confirm the Rust and wasm-bindgen versions against Cargo.,fefe3bc94ff2b28c2eb658b772d71d37331934da80c4275667c01b7b95c6a9c1
+guides/cli-reference.html,fixed,Check the command groups and choose valid levels and version arguments.,f41ea4696424527491a909ae376047b6eb7fa781884c5046e3808d7076b5278c
+guides/concurrency-models.html,fixed,Explain invariants and required tools before running model checks.,15a6c74ff6f201f95b39aa756199e32ce2ef0cc210bdff38568e79b9ee6fde1f
+guides/config-manifest.html,fixed,Check HTTP body and stream defaults against the configuration command.,8a08f06c68eed1edf2533ce82a02134b9473d9454736f08b837b2ec0b6f866fb
+guides/conformance-cases.html,fixed,Identify each test input and expected exit status.,e71cadf4f6af70ff75d7283e3d0a3cdc22271f7b7c4bea894733ba237b6043ce
+guides/decorators-and-quality.html,fixed,Count the initial attempt and require idempotence. Check the spelling rules.,3666c68b7d28995675e3795a3852cc58f161d705f4c449283aa9e333b411c9a7
+guides/design-patterns.html,fixed,Find each package and compare its expected output.,1cf5099e468f750f189f1f76e0e8e129490b6524e35354c77d21709e7208893a
+guides/diagnostics.html,fixed,Look up error codes and their linked specification rules.,5d78d90f76fcc9bdb5abbbdf6522745da67eec5e55906cf851c70c10f579bd12
+guides/distributed-stages.html,fixed,Handle a failed remote call with an explicit fallback.,d471dbcfd4e536ba76e2593cc50bd68afd7cb0783af2953345d53dc0a7bd6c5b
+guides/editors-and-lsp.html,fixed,Open the package and request completions on a typed row.,2b9f48e1e4a0613c4768cf208f358a7ff2a7156f4766ad324414d313158b3bc8
+guides/glossary.html,fixed,Explain editor and memory terms without promising bounded memory or speed.,52956aaf9a4962876b16a670b8de0873ce87e3b75c128d91f9a72f624883c9b1
+guides/http-services.html,fixed,"Verified HTTP services guide prose, Mermaid diagram, and runnable commands",b76ce232ae0b5acd78ab46591e06fa3b4ed41b99fcc5d235e5bcaebb26e8d543
+guides/incremental-native-builds.html,fixed,Change the risk score and inspect object reuse.,3fdf78b5c554fd7886385ad46b473953c6295ff78e50cec5484ec68b363ed559
+guides/language-comparison.html,fixed,Replace unsupported speed rankings with repeatable comparison steps.,d4a738cb8d5c539421712a9076530081386c6a42097c6daee45f0f8d00f1fa43
+guides/memory-and-cluster.html,fixed,Distinguish managed allocations from process memory and operating system swap.,132cf31aceb710bf72fc0d5c2bcb441839f6c753f9fb1941d03118788f72b406
+guides/observability-otel.html,fixed,Locate the trace example and its output file.,fde3ce9eea208cda0b453eedf25d01030c501d10251fe4fe0f0aafdf49f13e56
+guides/opencode-server.html,checked,Reviewed 1:1 OpenCode server monorepo guide and benchmark.,7bf411a2a6d170a017c4d06aba9b8f46e1cecf4d95b37715a54c860683a48c20
+guides/package-spelling.html,fixed,Match the dictionary and warning with the replayed fixture.,b86ddf5bd6758fff004c97f16a6acf7bfb10d8838c9136556e826261e173cf2f
+guides/packages-and-deps.html,fixed,Explain secret handling and link the working workspace example.,9b4fe3a9ecfbf93be731f02cd447634b57799089b3b3a22e3acb0d2025c1661a
+guides/packaging-install.html,fixed,Identify the three matching Linux downloads and verify the installation path.,897b34d06ed725e8e39bce6fb820a9dad4030ceb28709b6496cbe2fe39eaff2d
+guides/production-readiness.html,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries.",5351f8f5b52ff2facaf6942a3388311269b494e00aeb5193e7e849ba6e2baeac
+guides/security-regression-tests.html,fixed,Build the selected compiler before running the security suite.,829bd0cef4a800ee37d27629bee3a63780be7e16fd44375207a2a87087204241
+guides/stdlib-reference.html,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.,af86e41edb0bc2bb7110cfffeb6f356547a4f7b5e9d2fe0d8a1e17407d7244c9
+guides/targets-and-os.html,fixed,Distinguish target flags from host requirements.,4e0ee17652f49b8be4216ca7f85702f67094ea9acdd169b72c150e98f4bb979c
+guides/typed-csv.html,fixed,Change a count and verify field completion and binding spans after edits and undo.,3b4ca832d5013ea738e22903bfaed357be4b3ed3092926ed2ae54ed7f1789454
+guides/types-and-conversions.html,checked,Reviewed generated types and conversions guide,1826852a1fdfe71393ec8f01a2e632c38813e54a473bc910dd563179c7622b52
 ide/index.html,fixed,Locate the example chooser and run control.,80f5ad8ed309f37a0668d1863ada7e8426b0a4bc18669528123e707b7ada5ac3
-index.html,checked,Replace a universal speed claim and correct the compiler installation description.,5b2e1b5d8fa0ab2d72d2c700dfa29b01fc7eea164fddc42fe2b54a65becd5d55
-internals/01-frontend-cst.html,fixed,Follow the source through parsing and checking.,ac5e36f28b32865398564c1d12a001bf6fbe76ca9929abe6b94db06b1e3d8ad0
-internals/02-typed-ssa-pir.html,fixed,Identify the intermediate form before optimization.,6220e3e35a3d7a4746584a87a31e208bfca2636f758492bd947498524bcad78b
-internals/03-c11-runtime.html,fixed,Compare page count and size in the lesson.,ca6186175ce88ae3fa8026556c73f047ff2713d34e831bf3ba13333c32242e7e
-internals/04-smt-and-wasm.html,fixed,Include unresolved proof results in the diagram.,5554eb0635bd3f4e6fa02bc9a990d14ee0c3ab1eeb59d9f816f57dc34ac5776f
-internals/index.html,fixed,Locate the four compiler lessons.,8d448e3aa761fd62abaeb4fa51b1e1e77f2aae8fb98934c141cf50c30eaff399
-language/01-hello-and-install.html,fixed,Specify installation and directory prerequisites before initializing a project.,4a5000be357141401bd77f8b785a2f0b0d4c4f815b5c517c0b6bd2f96492f87a
-language/02-bindings-and-math.html,fixed,Explain how to separate statements.,4abd8d8353cd3faf70327e78df3d99ca303cdc616fe3343b51c1330d684e39e1
-language/03-strings-and-text.html,fixed,Show what raw strings preserve.,6d3d03fc323b285988c1961bc344711882c9dee086f6344f99c53c570680c7ca
-language/04-slices-and-destructuring.html,fixed,Compare the slice and unpacked values.,cb8936ca142438e5f6a7df5ca20bbeb2a518816561f27f19d006da73f99cf1c0
-language/05-schemas-and-validation.html,fixed,Locate validation before field reads.,bdbf98ea83f92f6489f6949fb65da81fe190310474baedfaf764855954d867c2
-language/06-errors-enums-and-is.html,fixed,Follow the branch for a failed operation.,1aa1793f885de09819a04a0dc667250c45bd169b78efe94c835f3932475f7878
-language/07-memory-ring-and-board.html,fixed,Identify the bounded data structures in the example.,52d4b9b150c265a8c346bb8a1e52ce9924df5ef6becde252f7d71ec38726f6c9
-language/08-cap-concurrency.html,fixed,Separate the concurrency limit from result storage.,aefa000fffb639106d14667858cd5b8b274f2837f294c0c029def2d3c7882711
-language/09-streams-and-pipelines.html,fixed,Explain memory growth when collecting results.,29bd987aa4198259671829344b749edd6d3ad973a3b91870c7fc70bacfefdbfd
-language/10-physical-units.html,fixed,Compare physical units before combining values.,2b5be5e3f5e11c5085a7e6e1182fcc02e94611709a2c17ffbd516fbae87ef552
-language/11-proofs-and-targets.html,fixed,State proof limits and the source directory requirement.,ea06fb5e2b4ee73e35e0c218fd9a3452e58e832af7bf5ed03565d87ba0862b55
-language/12-http-services.html,fixed,"Verified Chapter 12 HTTP route decorators, SSE, and stream recipe",1478e27afa6c16fd0af854c4dfd238a4f218bb463cfa8eb1625557ead3f06183
-language/book.html,fixed,Regenerate the combined chapters from passing lesson tests.,003b3059446d80e400020ff36bd79cc4b3bfc524550cb4c78ffcdcfaa6b4bdbb
-language/index.html,fixed,Follow the lesson order from installation to proofs.,e47ab863ebd9a0d10df6a2949ecaee9025ca25b27bd487ececd00938de680cd8
+index.html,checked,Replace a universal speed claim and correct the compiler installation description.,b6c5db6066460662a489cf01449317570118b6f4d62699901a28ef19eaa1b811
+internals/01-frontend-cst.html,fixed,Follow the source through parsing and checking.,0750ee579d66768c4108ee62dce20bd24f1c5a9417341e9a0144935aff6d8f7c
+internals/02-typed-ssa-pir.html,fixed,Identify the intermediate form before optimization.,d697dff352a16fea3d5c6420373d52fbc6764f70cf028201dab9300d84e91c83
+internals/03-c11-runtime.html,fixed,Compare page count and size in the lesson.,7ad4acb5689fbe7958d0caa5f495b4cd717848891783c59419a699724df04621
+internals/04-smt-and-wasm.html,fixed,Include unresolved proof results in the diagram.,b2211f0b963f628b9870af8e8ed328cb0002161574e0c2d50e420178bfadfd85
+internals/index.html,fixed,Locate the four compiler lessons.,04f621450675a92c42c6e148032b65d3314d4c3a2a556879a300ef89c41e2b5f
+language/01-hello-and-install.html,fixed,Specify installation and directory prerequisites before initializing a project.,5a219795d5193523e11288c4780d6222ee9c83288b53976238fffee3519e5ec1
+language/02-bindings-and-math.html,fixed,Explain how to separate statements.,161683f5989a03a92acbde2ae984f8526d3eb9a188c4ccaefb1946563f18400e
+language/03-strings-and-text.html,fixed,Show what raw strings preserve.,fcaf5d4c6067cef833a213c74b9fe5e78e6f93456a379aa45c50b3b58537f5aa
+language/04-slices-and-destructuring.html,fixed,Compare the slice and unpacked values.,c0e82404749c82e67985dc9420cc6d5b97a66c8c2832db80b851777992b1b471
+language/05-schemas-and-validation.html,fixed,Locate validation before field reads.,d4ad7829626e697dbdf3a77588fdfb77e2ebf4998df972dc3bc7dcbf9460c7de
+language/06-errors-enums-and-is.html,fixed,Follow the branch for a failed operation.,f8861475c6090a50a6eec808238a542cb36ee9de77491bfa6bb9d67934c2710f
+language/07-memory-ring-and-board.html,fixed,Identify the bounded data structures in the example.,fee2d66ca3f61b461c7ba90fa03a102a4d442d2ae0b3901aed55ca250bb52228
+language/08-cap-concurrency.html,fixed,Separate the concurrency limit from result storage.,927fa590aaab7b9b49844ca2eeeb677bdcee4240c9b63f781cf2fac0de293fbd
+language/09-streams-and-pipelines.html,fixed,Explain memory growth when collecting results.,b85fb2947d5e1b989176701f6bf434c57e0392baedc3cc56b3f7f5b1931b95a1
+language/10-physical-units.html,fixed,Compare physical units before combining values.,cc93e93d3c31c2663d85f9550abcf8409ff7822faa5da28029566d5981a4ae2f
+language/11-proofs-and-targets.html,fixed,State proof limits and the source directory requirement.,8024f0a3ec65a8f9b13c023df5955999ac0639bea5158c9673d6bfb888a0e3c9
+language/12-http-services.html,fixed,"Verified Chapter 12 HTTP route decorators, SSE, and stream recipe",a5051831b97a862ee055595f491f1f08c64b15e0c1adca93cd7378fd6e176e31
+language/book.html,fixed,Regenerate the combined chapters from passing lesson tests.,5a8296a21ac83699890fadd663ff14129415e8f7fb2c747736f0b4260f5c3376
+language/index.html,fixed,Follow the lesson order from installation to proofs.,218d6a3db04ff275d1cccafaec59a22a7061f04389e1b0b1154f053ed7c5955c

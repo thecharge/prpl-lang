@@ -17,6 +17,9 @@ def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm)
             "winValue": f"{ram_saved}% less RAM",
             "winSub": f"{prpl_mib:,.0f} vs {qdrant_mib:,.0f} MiB · {prpl_s['recall']*100:.2f}% Recall@10",
             "axis": "Peak RSS (MiB · lower is better) & Parallel Throughput",
+            "how": "Uploads 100,000 real 1536-dim DBpedia OpenAI embeddings over REST, indexes them with SQ8 HNSW (m=64, ef_construct=512), and benchmarks both single-client and 100-client parallel top-10 search against Qdrant 1.16.0.",
+            "why": "Contiguous arena-allocated SQ8 vector slabs eliminate allocator fragmentation and GC/heap overhead while keeping dot-product loops cache-resident.",
+            "repro": "./benchmarks/run_gauntlet.sh --suite vector_db",
             "ideHref": "ide/index.html#project=vector_db",
             "jsonHref": "#vector-comparison",
             "source": "Source: prpl-rest-sq8-m64-ef512.json & qdrant-rest-sq8-m64-ef512.json",
@@ -36,6 +39,9 @@ def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm)
             "winValue": f"{gateway['failoverMs']:.2f} ms failover",
             "winSub": f"{gateway['rps']:,.0f} req/s · 0 dropped requests · {gateway['peakKiB']/1024:.2f} MiB RAM",
             "axis": "Sustained Proxy Throughput & Memory Footprint",
+            "how": "Runs 50 concurrent keep-alive HTTP clients through the PRPL reverse proxy while killing the primary upstream mid-load to measure failover latency and dropped requests.",
+            "why": "Native non-blocking epoll reactor with zero-copy arena slices and O(1) per-request arena reset keeps latency flat and memory constant under failover.",
+            "repro": "./benchmarks/run_gauntlet.sh --suite gateway",
             "ideHref": "ide/index.html#project=gateway",
             "jsonHref": "benchmarks/gateway.json",
             "source": "Source: benchmarks/gateway/gateway.json",
@@ -53,6 +59,9 @@ def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm)
             "winValue": f"{redis['rps']:,.0f} cmd/s",
             "winSub": f"50 clients · p=16 · {redis['peakKiB']/1024:.2f} MiB peak RAM",
             "axis": "Throughput (commands per second · higher is better)",
+            "how": "Executes 100,000 pipelined RESP2 GET/SET commands across 50 concurrent TCP clients (pipeline depth 16) plus a 10-subscriber PUB/SUB fan-out check.",
+            "why": "Direct socket I/O with MVCC Board storage and zero-GC arena framing avoids per-command heap allocation.",
+            "repro": "./benchmarks/run_gauntlet.sh --suite redis_lite",
             "ideHref": "ide/index.html#project=redis_lite",
             "jsonHref": "benchmarks/redis_lite.json",
             "source": "Source: benchmarks/redis_lite/redis_lite.json",
@@ -70,6 +79,9 @@ def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm)
             "winValue": f"{etl['seconds']:.2f} s",
             "winSub": f"{etl['peakKiB']/1024:.2f} MiB peak RAM · 10M rows · checksum matched",
             "axis": "Peak Memory vs 14 MiB Container Budget (lower is better)",
+            "how": "Streams 10,000,000 station temperature rows (One Billion Row Challenge format) computing min/mean/max per station with ASan/UBSan and exact checksum verification.",
+            "why": "Streaming yield pipelines process chunks in bounded O(1) scratch arenas so Peak RSS stays flat regardless of file size.",
+            "repro": "./benchmarks/run_gauntlet.sh --suite etl_1brc",
             "ideHref": "ide/index.html#project=etl_1brc",
             "jsonHref": "benchmarks/etl.json",
             "source": "Source: benchmarks/etl_1brc/etl.json",
@@ -87,6 +99,9 @@ def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm)
             "winValue": "0 page drift",
             "winSub": f"{wasm['requests']} requests · {wasm['warmPages']} → {wasm['finalPages']} WASM pages",
             "axis": "WASM Linear Memory Pages (warm vs final)",
+            "how": "Executes 100 consecutive edge HTTP handler invocations inside the WebAssembly VM and records linear memory page count after warmup vs after request 100.",
+            "why": "18-class segregated freelist reuse on arena rewind ensures zero linear-memory page growth across requests.",
+            "repro": "./benchmarks/run_gauntlet.sh --suite wasm_edge",
             "ideHref": "ide/index.html#project=wasm_edge",
             "jsonHref": "benchmarks/edge.json",
             "source": "Source: benchmarks/wasm_edge/edge.json",
@@ -160,6 +175,20 @@ def gauntlet_table(root, reference):
           </span>
         </div>
         <div class="story-bars" id="story-bars"></div>
+        <div class="method-grid" id="story-explain" style="margin-top:1rem;">
+          <div class="method-card">
+            <span class="eyebrow">What is tested</span>
+            <p id="story-how" style="margin:0.35rem 0 0;"></p>
+          </div>
+          <div class="method-card">
+            <span class="eyebrow">Why PRPL wins</span>
+            <p id="story-why" style="margin:0.35rem 0 0;"></p>
+          </div>
+          <div class="method-card">
+            <span class="eyebrow">Reproduce locally</span>
+            <pre style="margin:0.35rem 0 0;"><code id="story-repro"></code></pre>
+          </div>
+        </div>
         <div class="story-foot">
           <div class="story-actions">
             <a class="btn-primary" id="story-ide-link" href="ide/index.html#project=vector_db">Try in Web IDE →</a>

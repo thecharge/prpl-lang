@@ -76,25 +76,36 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     body = """\
     <header class="lab-hero">
       <span class="lab-hero-eyebrow"><span class="lab-hero-dot" aria-hidden="true"></span>Verified Release Benchmarks</span>
-      <h1>Performance lab</h1>
-      <p class="lab-hero-lead">Pick a suite below to see what PRPL tests, the clear advantage, and the verified numbers.</p>
+      <h1>Performance Lab</h1>
+      <p class="lab-hero-lead">Every suite below runs real workloads on identical host hardware or cgroup-pinned containers. Memory is measured from the Linux kernel (<code>/proc/&lt;pid&gt;/status VmHWM</code>) and every chart links directly to its raw JSON receipt.</p>
     </header>
     <nav class="lab-links" aria-label="Experiments">
       <a href="#gauntlet">9-Suite Interactive Lab</a>
+      <a href="#deep-dives">Deep-Dive Dossiers</a>
+      <a href="#vector-comparison">Vector 100K vs Qdrant</a>
       <a href="#http-ping">HTTP Ping</a>
       <a href="#router-lab">HTTP Router</a>
-      <a href="#vector-search">Graph Replay</a>
-      <a href="#vector-comparison">Vector 100K vs Qdrant</a>
       <a href="#methodology">1 GiB Stream &amp; OTel</a>
-      <a href="#levenshtein-race">Levenshtein Race</a>
     </nav>
     """ + gauntlet_table(ROOT, VECTOR_REFERENCE).strip() + """
-    """ + (ROOT / "scripts/pages_assets/http_ping.html").read_text(encoding="utf-8") + """
-    """ + router_table(ROOT / "benchmarks/router/routers.json") + """
-    """ + vector_section() + """
-    <h2>Earlier measurements · Streaming JSON, grep and Levenshtein</h2>
-    <p>The following charts use historical reports from their respective builds.</p>
-    <p id="bench-status" class="otel-meta-header">Loading benchmark_report.json…</p>
+    <section class="bench-panel" id="deep-dives">
+      <h2>Deep-Dive Technical Dossiers</h2>
+      <p>Expand any dossier below to inspect live telemetry waterfalls, recall curves, router microbenchmarks, and historical 1 GiB streaming captures.</p>
+      <details class="bench-disclosure" id="dossier-http-ping">
+        <summary>Dossier 01 · HTTP Ping Live Two-Worker Replay &amp; Latency Distribution</summary>
+        """ + (ROOT / "scripts/pages_assets/http_ping.html").read_text(encoding="utf-8") + """
+      </details>
+      <details class="bench-disclosure" id="dossier-router">
+        <summary>Dossier 02 · Compiled Radix HTTP Router Breakdown (Static LUT + TLS Cache)</summary>
+        """ + router_table(ROOT / "benchmarks/router/routers.json") + """
+      </details>
+      <details class="bench-disclosure" id="dossier-vector">
+        <summary>Dossier 03 · 100K DBpedia Vector DB Graph Replay &amp; Qdrant 1.16.0 Comparison</summary>
+        """ + vector_section() + """
+      </details>
+      <details class="bench-disclosure" id="dossier-streams">
+        <summary>Dossier 04 · 1 GiB NDJSON Stream, 5.72 GiB GH Archive, Grep vs Ripgrep &amp; Levenshtein</summary>
+        <p id="bench-status" class="otel-meta-header">Loading benchmark_report.json…</p>
 
     <h2 id="methodology">Workloads and hardware limits</h2>
     <div class="bench-callouts">
@@ -283,6 +294,8 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
       <a class="btn-primary" href="ide/index.html#example=levenshtein">Run Levenshtein (WF + Myers64) Live in Browser IDE →</a>
       <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang/tree/main/examples/levenshtein_myers" target="_blank" rel="noopener">View Pure PRPL Source on GitHub →</a>
     </div>
+      </details>
+    </section>
     """
     toc = [
         (2, "HTTP ping → pong", "http-ping"),
@@ -342,60 +355,42 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
         <p>PRPL reads like a modern scripting language and compiles to a single native binary—with predictable memory, built-in tests, and zero GC pauses.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
-          <a class="btn-secondary" href="README.html#install-and-hello-world">Run your first local project</a>
+          <a class="btn-secondary" href="guides/types-and-conversions.html">Explore Types &amp; Units</a>
+          <a class="btn-secondary" href="PRPL-Syntax.html">Syntax Cheat Sheet</a>
           <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
         </div>
-        <div class="hero-install" aria-label="Quick Linux install command">
-          <span class="install-label">Install prebuilt Linux x86_64 binary (5 seconds):</span>
+        <div class="hero-install" aria-label="Quick Linux and macOS install command">
+          <span class="install-label">Install verified prebuilt binary to <code>~/.local/bin/prpl</code> (Linux x86_64/arm64 &amp; macOS · SHA-256 checked · <a href="README.html#install-and-hello-world">or build from source</a>):</span>
           <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh</code></pre>
         </div>
       </div>
 {render_hero_code_poster()}
     </section>
 
-    <section class="proof-strip" aria-label="Verified benchmark highlights">
-      <a class="proof-item" href="benchmarks.html">
-        <span class="proof-val sage">1,487 req/s</span>
-        <span class="proof-label">100K Vector DB (+20% vs Qdrant)</span>
-      </a>
-      <a class="proof-item" href="benchmarks.html">
-        <span class="proof-val">-40% RAM</span>
-        <span class="proof-label">1,605 MiB vs Qdrant 2,685 MiB</span>
-      </a>
-      <a class="proof-item" href="benchmarks.html#http-ping">
-        <span class="proof-val blue">5.5M req/s</span>
-        <span class="proof-label">HTTP ping in 184 KiB RSS</span>
-      </a>
-      <a class="proof-item" href="benchmarks.html">
-        <span class="proof-val">1.28 MB</span>
-        <span class="proof-label">Peak RSS streaming 1 GiB NDJSON</span>
-      </a>
-    </section>
-
     <div class="section-head">
       <span class="eyebrow">Start Exploring</span>
-      <h2>Documentation, Playground &amp; Benchmarks</h2>
+      <h2>Types, Syntax, Book &amp; Performance Lab</h2>
     </div>
     <div class="cards">
+      <a class="card" href="guides/types-and-conversions.html">
+        <span class="eyebrow">Types &amp; Units</span>
+        <h3>Types, Conversions &amp; Validation</h3>
+        <p>Fixed-width ints (<code>i8</code>–<code>i256</code>), exact <code>Decimal</code>, <code>std/time</code>, <code>std/iso</code>, <code>std/encoding</code>, <code>std/crypto</code>, and checked physical units.</p>
+      </a>
       <a class="card" href="PRPL-Syntax.html">
         <span class="eyebrow">Syntax</span>
-        <h3>Syntax &amp; Types Reference</h3>
-        <p>Keywords, numeric/temporal/ISO types, spreading, units, decorators, and Z3 proofs.</p>
+        <h3>1-Screen Syntax Cheat Sheet</h3>
+        <p>Variables, typed records, quoted keys, spreading, HTTP decorators, <code>mem.limit</code>, and Z3 proofs.</p>
       </a>
       <a class="card" href="language/01-hello-and-install.html">
         <span class="eyebrow">Book</span>
         <h3>12-Chapter Language Book</h3>
-        <p>Step-by-step guide from hello world to 14 MB memory caps, streams, units, and HTTP APIs.</p>
+        <p>Step-by-step guide from hello world to bounded arenas, streams, OpenAPI HTTP servers, and MCUs.</p>
       </a>
       <a class="card" href="benchmarks.html">
-        <span class="eyebrow">Telemetry</span>
-        <h3>Performance Lab</h3>
-        <p>Live charts vs Qdrant, Go, jq, and ripgrep, plus captured OpenTelemetry span waterfalls.</p>
-      </a>
-      <a class="card" href="guides/targets-and-os.html">
-        <span class="eyebrow">Targets</span>
-        <h3>Native, WASM, GPU &amp; Embedded</h3>
-        <p>Compile one file for Linux, macOS, Windows, WebAssembly, SPIR-V/WGSL GPUs, and MCUs.</p>
+        <span class="eyebrow">Performance Lab</span>
+        <h3>9-Suite Interactive Benchmarks</h3>
+        <p>Reproducible head-to-head workloads vs Qdrant, Bun, VictoriaMetrics, PostgreSQL, and tiktoken with raw JSON receipts.</p>
       </a>
     </div>"""
     (out_dir / "index.html").write_text(
