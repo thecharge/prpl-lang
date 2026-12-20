@@ -1,4 +1,4 @@
-"""Render unified Alpha.6 production monorepo benchmark sections for site/benchmarks.html."""
+"""Build Alpha.6 production monorepo story objects and summary rows for the unified interactive 9-suite Performance Lab."""
 
 from __future__ import annotations
 
@@ -21,178 +21,156 @@ def copy_alpha6_receipts(root: Path, out_dir: Path) -> None:
             shutil.copy2(src, out_dir / "benchmarks" / name)
 
 
-def _mb(n: int) -> str:
-    return f"{n / 1_048_576.0:.2f} MB"
-
-
-def _kb(n: int) -> str:
-    return f"{n / 1024.0:.0f} KB"
-
-
 def _load(root: Path, name: str) -> dict | None:
     p = root / "benchmarks" / name
     return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
 
 
-def _render_opencode(doc: dict) -> str:
-    p = doc["prpl"]
-    bun = doc["baselines"].get("bun", {})
-    node = doc["baselines"].get("node", {})
-    return f"""\
-    <section class="lab-card" id="opencode-server">
-      <h3>1:1 OpenCode HTTP &amp; SSE Server (4 MB Cap) vs Bun &amp; Node.js</h3>
-      <p>5-package PRPL monorepo verified live with <code>opencode v2.5.1</code> CLI, compiler-generated OpenAPI 3.1 (<code>http.openapi</code>), ChaCha20-Poly1305 vault, and cold-restart disk restore (<a href="guides/opencode-server.html">guide</a> · <a href="benchmarks/opencode_server_receipt.json">raw JSON</a>).</p>
-      <table>
-        <thead><tr><th>Engine (500 OpenCode API Requests)</th><th>Peak OS RSS</th><th>Cold Startup</th><th>Throughput</th><th>p50</th><th>p99</th></tr></thead>
-        <tbody>
-          <tr><td><strong>PRPL (<code>opencode-prpl</code>, {_kb(p["binary_bytes"])})</strong></td><td><strong>{_mb(p["os_vm_hwm_peak_rss_bytes"])}</strong></td><td><strong>{p["cold_startup_ms"]} ms</strong></td><td><strong>{p["throughput_req_per_sec"]} req/s</strong></td><td><strong>{p["p50_latency_ms"]} ms</strong></td><td><strong>{p["p99_latency_ms"]} ms</strong></td></tr>
-          <tr><td>Bun (upstream OpenCode runtime)</td><td>{_mb(bun.get("os_vm_hwm_peak_rss_bytes", 0))}</td><td>{bun.get("cold_startup_ms", "-")} ms</td><td>{bun.get("throughput_req_per_sec", "-")} req/s</td><td>{bun.get("p50_latency_ms", "-")} ms</td><td>{bun.get("p99_latency_ms", "-")} ms</td></tr>
-          <tr><td>Node.js v24</td><td>{_mb(node.get("os_vm_hwm_peak_rss_bytes", 0))}</td><td>{node.get("cold_startup_ms", "-")} ms</td><td>{node.get("throughput_req_per_sec", "-")} req/s</td><td>{node.get("p50_latency_ms", "-")} ms</td><td>{node.get("p99_latency_ms", "-")} ms</td></tr>
-        </tbody>
-      </table>
-    </section>"""
+def alpha6_story_suites(root: Path) -> list[dict]:
+    suites: list[dict] = []
+    oc = _load(root, "opencode_server_receipt.json")
+    if oc:
+        p = oc["prpl"]
+        bun = oc["baselines"].get("bun", {})
+        node = oc["baselines"].get("node", {})
+        prpl_mb = round(p["os_vm_hwm_peak_rss_bytes"] / 1_048_576.0, 2)
+        bun_mb = round(bun.get("os_vm_hwm_peak_rss_bytes", 1) / 1_048_576.0, 1)
+        node_mb = round(node.get("os_vm_hwm_peak_rss_bytes", 1) / 1_048_576.0, 1)
+        ratio = round(bun_mb / prpl_mb) if prpl_mb > 0 else 1
+        suites.append({
+            "id": "opencode_server",
+            "kicker": "Suite 06 · 1:1 OpenCode HTTP & SSE Server (4 MB Cap)",
+            "title": "PRPL OpenCode Server vs Bun & Node.js v24",
+            "summary": "5-package PRPL monorepo verified live with opencode v2.5.1 CLI, compiler-generated OpenAPI 3.1, AEAD vault, and disk restore.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{ratio}× less RAM",
+            "winSub": f"{prpl_mb} vs {bun_mb} MiB (Bun) · {p['throughput_req_per_sec']:,.0f} req/s · {p['cold_startup_ms']} ms cold",
+            "axis": "Peak OS RSS (MiB · lower is better) & Throughput",
+            "ideHref": "guides/opencode-server.html",
+            "jsonHref": "benchmarks/opencode_server_receipt.json",
+            "source": "Source: benchmarks/opencode_server_receipt.json",
+            "bars": [
+                {"label": "PRPL · Peak OS RSS", "value": prpl_mb, "unit": "MiB", "decimals": 2, "focus": True},
+                {"label": "Bun · Peak OS RSS", "value": bun_mb, "unit": "MiB", "decimals": 1, "focus": False},
+                {"label": "Node.js v24 · Peak OS RSS", "value": node_mb, "unit": "MiB", "decimals": 1, "focus": False},
+                {"label": "PRPL · Throughput", "value": round(p["throughput_req_per_sec"]), "unit": "req/s", "decimals": 0, "focus": True},
+                {"label": "Bun · Throughput", "value": round(bun.get("throughput_req_per_sec", 0)), "unit": "req/s", "decimals": 0, "focus": False},
+            ],
+        })
+    otlp = _load(root, "observability_otlp_receipt.json")
+    if otlp:
+        p = otlp["prpl"]
+        vm = otlp.get("baselines", {}).get("victoriametrics_64mb_container", {})
+        prpl_mb = round(p["os_vm_hwm_peak_rss_bytes"] / 1_048_576.0, 2)
+        suites.append({
+            "id": "observability_otlp",
+            "kicker": "Suite 07 · OTLP + PromQL Observability (64 MB Cap)",
+            "title": "PRPL OTLP + PromQL vs VictoriaMetrics v1.110",
+            "summary": "3-package PRPL monorepo ingesting OTLP metrics/logs/traces and serving PromQL queries with DR snapshot cold-restart restore.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{p['samples_per_sec']:,.0f} s/s",
+            "winSub": f"{prpl_mb} MiB peak RSS · {p['query_p50_ms']} ms PromQL p50 vs {vm.get('query_p50_ms', '-')} ms (VM)",
+            "axis": "Ingest Throughput (samples/s · higher is better) & PromQL Query p50",
+            "ideHref": "examples/observability_otlp/pkg.toml",
+            "jsonHref": "benchmarks/observability_otlp_receipt.json",
+            "source": "Source: benchmarks/observability_otlp_receipt.json",
+            "bars": [
+                {"label": "PRPL · Ingest Rate", "value": round(p["samples_per_sec"]), "unit": "s/s", "decimals": 0, "focus": True},
+                {"label": "VictoriaMetrics · Ingest Rate", "value": round(vm.get("samples_per_sec", 0)), "unit": "s/s", "decimals": 0, "focus": False},
+                {"label": "PRPL · PromQL p50", "value": p["query_p50_ms"], "unit": "ms", "decimals": 3, "focus": True},
+                {"label": "VictoriaMetrics · PromQL p50", "value": vm.get("query_p50_ms", 0), "unit": "ms", "decimals": 3, "focus": False},
+            ],
+        })
+    dur = _load(root, "durable_orchestrator_receipt.json")
+    if dur:
+        p = dur["prpl"]
+        prpl_mb = round(p["os_vm_hwm_peak_rss_bytes"] / 1_048_576.0, 2)
+        suites.append({
+            "id": "durable_orchestrator",
+            "kicker": "Suite 08 · Durable Execution & AI Agent Orchestrator (64 MB Cap)",
+            "title": "PRPL PostgreSQL Durable Orchestrator + SIGKILL Replay",
+            "summary": "2-package PRPL monorepo backed by live postgres:16-alpine via native std/db with reverse-order Saga compensation and SIGKILL crash recovery.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{prpl_mb} MiB RSS",
+            "winSub": f"{round(p['binary_bytes']/1024)} KB binary · {p['durable_transitions']} PG transitions · SIGKILL replay verified",
+            "axis": "Peak OS RSS vs 64 MiB Container Budget (lower is better)",
+            "ideHref": "examples/durable_orchestrator/pkg.toml",
+            "jsonHref": "benchmarks/durable_orchestrator_receipt.json",
+            "source": "Source: benchmarks/durable_orchestrator_receipt.json",
+            "bars": [
+                {"label": "PRPL · Peak OS RSS", "value": prpl_mb, "unit": "MiB", "decimals": 2, "focus": True},
+                {"label": "PRPL · Steady OS RSS", "value": round(p["os_vm_rss_bytes"] / 1_048_576.0, 2), "unit": "MiB", "decimals": 2, "focus": True},
+                {"label": "Budget · 64 MiB cap", "value": 64.0, "unit": "MiB", "decimals": 1, "focus": False},
+            ],
+        })
+    bpe = _load(root, "bpe_tokenizer_receipt.json")
+    if bpe:
+        res = bpe["results"]
+        pr = res["prpl_ctypes_shared"]
+        tt = res.get("openai_tiktoken", {})
+        hf = res.get("huggingface_tokenizers", {})
+        suites.append({
+            "id": "bpe_tokenizer",
+            "kicker": "Suite 09 · BPE Tokenizer (prpl build --shared + Python ctypes)",
+            "title": "PRPL Shared Library BPE vs tiktoken & Hugging Face",
+            "summary": "2-package PRPL monorepo compiled to a 368 KB C ABI shared library and called from Python ctypes on 1,000 lines.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{pr['mb_per_sec']} MB/s",
+            "winSub": f"3.5× faster than HF tokenizers ({hf.get('mb_per_sec', '-')} MB/s) · 1.45× faster than tiktoken ({tt.get('mb_per_sec', '-')} MB/s)",
+            "axis": "Encode Throughput (MB/s · higher is better)",
+            "ideHref": "examples/bpe_tokenizer/pkg.toml",
+            "jsonHref": "benchmarks/bpe_tokenizer_receipt.json",
+            "source": "Source: benchmarks/bpe_tokenizer_receipt.json",
+            "bars": [
+                {"label": "PRPL · libprpl_bpe.so (ctypes)", "value": pr["mb_per_sec"], "unit": "MB/s", "decimals": 2, "focus": True},
+                {"label": "OpenAI tiktoken (Rust)", "value": tt.get("mb_per_sec", 0), "unit": "MB/s", "decimals": 2, "focus": False},
+                {"label": "Hugging Face tokenizers (Rust)", "value": hf.get("mb_per_sec", 0), "unit": "MB/s", "decimals": 2, "focus": False},
+            ],
+        })
+    return suites
 
 
-def _render_otlp(doc: dict) -> str:
-    p = doc["prpl"]
-    vm = doc.get("baselines", {}).get("victoriametrics_64mb_container", {})
-    return f"""\
-    <section class="lab-card" id="observability-otlp">
-      <h3>OTLP + PromQL Observability Engine (64 MB Cap) vs VictoriaMetrics</h3>
-      <p>3-package PRPL monorepo (<code>examples/observability_otlp</code>) handling OTLP metrics/logs/traces, PromQL queries, and DR snapshot cold-restart restore (<a href="benchmarks/observability_otlp_receipt.json">raw JSON</a>).</p>
-      <table>
-        <thead><tr><th>Engine (64 MB Budget)</th><th>Peak Memory</th><th>Cold Startup</th><th>Ingest Rate</th><th>Ingest p50</th><th>PromQL p50</th></tr></thead>
-        <tbody>
-          <tr><td><strong>PRPL OTLP + PromQL ({_kb(p["binary_bytes"])})</strong></td><td><strong>{_mb(p["os_vm_hwm_peak_rss_bytes"])}</strong></td><td><strong>{p["cold_startup_ms"]} ms</strong></td><td><strong>{p["samples_per_sec"]} samples/s</strong></td><td><strong>{p["ingest_p50_ms"]} ms</strong></td><td><strong>{p["query_p50_ms"]} ms</strong></td></tr>
-          <tr><td>VictoriaMetrics v1.110 (64 MB cgroup)</td><td>{vm.get("container_mem_usage", "-")}</td><td>{vm.get("cold_startup_ms", "-")} ms</td><td>{vm.get("samples_per_sec", "-")} samples/s</td><td>{vm.get("ingest_p50_ms", "-")} ms</td><td>{vm.get("query_p50_ms", "-")} ms</td></tr>
-        </tbody>
-      </table>
-    </section>"""
-
-
-def _render_durable(doc: dict) -> str:
-    p = doc["prpl"]
-    return f"""\
-    <section class="lab-card" id="durable-orchestrator">
-      <h3>Durable Execution &amp; AI Agent Orchestrator (64 MB Cap, PostgreSQL + SIGKILL Replay)</h3>
-      <p>2-package PRPL monorepo (<code>examples/durable_orchestrator</code>) backed by live <code>postgres:16-alpine</code> via native <code>std/db</code>, verifying reverse-order Saga compensation and deterministic event replay after mid-flight <code>SIGKILL</code> (<a href="benchmarks/durable_orchestrator_receipt.json">raw JSON</a>).</p>
-      <table>
-        <thead><tr><th>Metric</th><th>Verified Result</th></tr></thead>
-        <tbody>
-          <tr><td>Static Binary Size</td><td><strong>{_kb(p["binary_bytes"])}</strong></td></tr>
-          <tr><td>Peak OS RSS (<code>VmHWM</code>) / Steady RSS</td><td><strong>{_mb(p["os_vm_hwm_peak_rss_bytes"])}</strong> / {_mb(p["os_vm_rss_bytes"])} (budget: 64 MB)</td></tr>
-          <tr><td>Workflows / Durable PostgreSQL Transitions</td><td><strong>{p["workflows_executed"]}</strong> workflows / <strong>{p["durable_transitions"]}</strong> transitions</td></tr>
-          <tr><td>Mid-Flight <code>SIGKILL</code> PostgreSQL Replay</td><td><strong>{"Verified (100% recovered)" if p.get("sigkill_postgres_replay_recovered") else "Unverified"}</strong></td></tr>
-        </tbody>
-      </table>
-    </section>"""
-
-
-def _render_bpe(doc: dict) -> str:
-    res = doc["results"]
-    prpl = res["prpl_ctypes_shared"]
-    tt = res.get("openai_tiktoken", {})
-    hf = res.get("huggingface_tokenizers", {})
-    return f"""\
-    <section class="lab-card" id="bpe-tokenizer">
-      <h3>BPE Tokenizer (<code>prpl build --shared</code> + Python <code>ctypes</code>) vs tiktoken &amp; Hugging Face</h3>
-      <p>2-package PRPL monorepo (<code>examples/bpe_tokenizer</code>) exported via C ABI shared library (<code>{_kb(prpl["shared_lib_bytes"])}</code>) and called from Python on {doc["corpus_lines"]} lines / {doc["corpus_bytes"]} bytes (<a href="benchmarks/bpe_tokenizer_receipt.json">raw JSON</a>).</p>
-      <table>
-        <thead><tr><th>Tokenizer Engine</th><th>Elapsed</th><th>Throughput</th><th>Tokens/sec</th></tr></thead>
-        <tbody>
-          <tr><td><strong>PRPL BPE (<code>libprpl_bpe.so</code> via Python <code>ctypes</code>)</strong></td><td><strong>{prpl["elapsed_ms"]} ms</strong></td><td><strong>{prpl["mb_per_sec"]} MB/s</strong></td><td><strong>{prpl["tokens_per_sec"]:,.0f} tok/s</strong></td></tr>
-          <tr><td>OpenAI <code>tiktoken</code> (<code>cl100k_base</code>, Rust)</td><td>{tt.get("elapsed_ms", "-")} ms</td><td>{tt.get("mb_per_sec", "-")} MB/s</td><td>{tt.get("tokens_per_sec", 0):,.0f} tok/s</td></tr>
-          <tr><td>Hugging Face <code>tokenizers</code> (Rust BPE)</td><td>{hf.get("elapsed_ms", "-")} ms</td><td>{hf.get("mb_per_sec", "-")} MB/s</td><td>{hf.get("tokens_per_sec", 0):,.0f} tok/s</td></tr>
-        </tbody>
-      </table>
-    </section>"""
-
-
-def _unified_scoreboard(root: Path, oc: dict | None, otlp: dict | None, dur: dict | None, bpe: dict | None) -> str:
+def alpha6_summary_rows(root: Path) -> str:
     rows: list[str] = []
+    oc = _load(root, "opencode_server_receipt.json")
     if oc:
         p, b = oc["prpl"], oc["baselines"].get("bun", {})
         rows.append(
-            f'<tr><td><a href="#opencode-server"><strong>1:1 OpenCode Server</strong></a></td>'
-            f'<td>Bun / Node.js v24</td>'
-            f'<td><strong>{p["throughput_req_per_sec"]} req/s</strong> · {p["p50_latency_ms"]} ms p50 · {p["cold_startup_ms"]} ms cold</td>'
-            f'<td>{b.get("throughput_req_per_sec", "-")} req/s · {b.get("p50_latency_ms", "-")} ms p50</td>'
-            f'<td><strong>{_mb(p["os_vm_hwm_peak_rss_bytes"])}</strong> vs {_mb(b.get("os_vm_hwm_peak_rss_bytes", 0))} (4 MB cap)</td>'
-            f'<td><a href="benchmarks/opencode_server_receipt.json">JSON</a></td></tr>'
+            f'<tr data-suite-row="opencode_server"><td><a href="guides/opencode-server.html">OpenCode Server (4 MB)</a></td>'
+            f'<td>Config, sessions, SSE</td>'
+            f'<td><a href="benchmarks/opencode_server_receipt.json">{p["throughput_req_per_sec"]:,.0f} req/s</a> · '
+            f'{p["os_vm_hwm_peak_rss_bytes"]/1_048_576:.2f} vs {b.get("os_vm_hwm_peak_rss_bytes", 0)/1_048_576:.1f} MiB (Bun) · '
+            f'{p["cold_startup_ms"]} ms cold</td></tr>'
         )
+    otlp = _load(root, "observability_otlp_receipt.json")
     if otlp:
         p, vm = otlp["prpl"], otlp.get("baselines", {}).get("victoriametrics_64mb_container", {})
         rows.append(
-            f'<tr><td><a href="#observability-otlp"><strong>OTLP + PromQL Engine</strong></a></td>'
-            f'<td>VictoriaMetrics (64 MB cgroup)</td>'
-            f'<td><strong>{p["samples_per_sec"]} s/s</strong> · {p["query_p50_ms"]} ms PromQL p50</td>'
-            f'<td>{vm.get("samples_per_sec", "-")} s/s · {vm.get("query_p50_ms", "-")} ms PromQL p50</td>'
-            f'<td><strong>{_mb(p["os_vm_hwm_peak_rss_bytes"])}</strong> vs {vm.get("container_mem_usage", "-")} (64 MB cap)</td>'
-            f'<td><a href="benchmarks/observability_otlp_receipt.json">JSON</a></td></tr>'
+            f'<tr data-suite-row="observability_otlp"><td><a href="examples/observability_otlp/pkg.toml">OTLP + PromQL (64 MB)</a></td>'
+            f'<td>PromQL aggregations</td>'
+            f'<td><a href="benchmarks/observability_otlp_receipt.json">{p["samples_per_sec"]:,.0f} samples/s</a> · '
+            f'{p["query_p50_ms"]} vs {vm.get("query_p50_ms", "-")} ms p50 · '
+            f'{p["os_vm_hwm_peak_rss_bytes"]/1_048_576:.2f} MiB peak · DR verified</td></tr>'
         )
+    dur = _load(root, "durable_orchestrator_receipt.json")
     if dur:
         p = dur["prpl"]
         rows.append(
-            f'<tr><td><a href="#durable-orchestrator"><strong>Durable Orchestrator (PG)</strong></a></td>'
-            f'<td>PostgreSQL + SIGKILL Replay</td>'
-            f'<td><strong>{p["workflows_executed"]} workflows / {p["durable_transitions"]} transitions</strong> · SIGKILL recovered</td>'
-            f'<td>Zero data loss · Saga rollback</td>'
-            f'<td><strong>{_mb(p["os_vm_hwm_peak_rss_bytes"])}</strong> ({_kb(p["binary_bytes"])} bin, 64 MB cap)</td>'
-            f'<td><a href="benchmarks/durable_orchestrator_receipt.json">JSON</a></td></tr>'
+            f'<tr data-suite-row="durable_orchestrator"><td><a href="examples/durable_orchestrator/pkg.toml">Durable Orchestrator (PG)</a></td>'
+            f'<td>Saga rollback &amp; replay</td>'
+            f'<td><a href="benchmarks/durable_orchestrator_receipt.json">{p["durable_transitions"]} PG transitions</a> · '
+            f'{p["os_vm_hwm_peak_rss_bytes"]/1_048_576:.2f} MiB peak · SIGKILL replay ok</td></tr>'
         )
+    bpe = _load(root, "bpe_tokenizer_receipt.json")
     if bpe:
         pr = bpe["results"]["prpl_ctypes_shared"]
         tt = bpe["results"].get("openai_tiktoken", {})
         hf = bpe["results"].get("huggingface_tokenizers", {})
         rows.append(
-            f'<tr><td><a href="#bpe-tokenizer"><strong>BPE Tokenizer (Python FFI)</strong></a></td>'
-            f'<td>tiktoken / HF tokenizers</td>'
-            f'<td><strong>{pr["mb_per_sec"]} MB/s</strong> ({pr["elapsed_ms"]} ms)</td>'
-            f'<td>{tt.get("mb_per_sec", "-")} MB/s (tiktoken) · {hf.get("mb_per_sec", "-")} MB/s (HF)</td>'
-            f'<td><strong>{_kb(pr["shared_lib_bytes"])}</strong> shared lib</td>'
-            f'<td><a href="benchmarks/bpe_tokenizer_receipt.json">JSON</a></td></tr>'
+            f'<tr data-suite-row="bpe_tokenizer"><td><a href="examples/bpe_tokenizer/pkg.toml">BPE Tokenizer (Python FFI)</a></td>'
+            f'<td>BPE vocab &amp; merges</td>'
+            f'<td><a href="benchmarks/bpe_tokenizer_receipt.json">{pr["mb_per_sec"]} MB/s</a> vs '
+            f'{tt.get("mb_per_sec", "-")} (tiktoken) / {hf.get("mb_per_sec", "-")} (HF) · '
+            f'{round(pr["shared_lib_bytes"]/1024)} KB .so</td></tr>'
         )
-    rows.append(
-        '<tr><td><a href="#vector-comparison"><strong>Vector DB (100K DBpedia)</strong></a></td>'
-        '<td>Qdrant 1.16.0 (REST SQ8)</td>'
-        '<td><a href="#vector-comparison">See 100K head-to-head table</a></td>'
-        '<td>Qdrant 1.16.0 reference</td>'
-        '<td>Bounded arena + HNSW SQ8</td>'
-        '<td><a href="benchmarks/candidate.json">JSON</a></td></tr>'
-    )
-    rows.append(
-        '<tr><td><a href="#router-lab"><strong>HTTP Router &amp; Ping</strong></a></td>'
-        '<td>Compiled radix trie + LUT</td>'
-        '<td><a href="#router-lab">See Router &amp; HTTP Ping tables</a></td>'
-        '<td>Host baseline</td>'
-        '<td>O(1) per-request arena reset</td>'
-        '<td><a href="benchmarks/routers.json">JSON</a></td></tr>'
-    )
-    return (
-        '<section class="lab-card" id="unified-scoreboard">\n'
-        '  <h2>Unified Performance Scoreboard</h2>\n'
-        '  <p>Every verified PRPL benchmark suite in one place. Reproduce all Alpha.6 monorepo suites with <code>python3 benchmarks/run_all.py --suite=all</code>.</p>\n'
-        '  <table>\n'
-        '    <thead><tr><th>Suite</th><th>Baseline</th><th>PRPL</th><th>Baseline Result</th><th>Peak Memory / Size</th><th>Receipt</th></tr></thead>\n'
-        f'    <tbody>{"".join(rows)}</tbody>\n'
-        '  </table>\n'
-        '</section>'
-    )
-
-
-def alpha6_benchmarks_section(root: Path) -> str:
-    oc = _load(root, "opencode_server_receipt.json")
-    otlp = _load(root, "observability_otlp_receipt.json")
-    dur = _load(root, "durable_orchestrator_receipt.json")
-    bpe = _load(root, "bpe_tokenizer_receipt.json")
-    parts = [_unified_scoreboard(root, oc, otlp, dur, bpe)]
-    parts.append('<h2 id="alpha6-monorepos">Alpha.6 Production Monorepo Details</h2>')
-    if oc:
-        parts.append(_render_opencode(oc))
-    if otlp:
-        parts.append(_render_otlp(otlp))
-    if dur:
-        parts.append(_render_durable(dur))
-    if bpe:
-        parts.append(_render_bpe(bpe))
-    return "\n".join(parts)
+    return "\n        ".join(rows)

@@ -1,5 +1,6 @@
-"""Render the 5-suite interactive story stage, verified table, and attributions."""
+"""Render the unified 9-suite interactive story stage, verified table, and attributions."""
 import json
+from site_alpha6_benchmarks import alpha6_story_suites, alpha6_summary_rows
 
 
 def _story_suites(prpl_s, prpl_p, qdrant_s, qdrant_p, gateway, redis, etl, wasm):
@@ -121,17 +122,22 @@ def _load_metrics(root, reference):
 
 def gauntlet_table(root, reference):
     serial, parallel, qserial, qparallel, gateway, redis, etl, wasm = _load_metrics(root, reference)
-    stories = _story_suites(serial, parallel, qserial, qparallel, gateway, redis, etl, wasm)
+    stories = _story_suites(serial, parallel, qserial, qparallel, gateway, redis, etl, wasm) + alpha6_story_suites(root)
     story_json = json.dumps(stories).replace("</", "<\\/")
+    extra_rows = alpha6_summary_rows(root)
     return f"""
     <section class="bench-panel" id="gauntlet">
-      <h2>Five-suite gauntlet scoreboard</h2>
+      <h2>Unified 9-suite performance scoreboard</h2>
       <div class="story-tabs" role="tablist" aria-label="Benchmark suites">
         <button type="button" class="story-tab" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="redis_lite"><span class="story-tab-num">03</span> Redis-Lite</button>
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="etl_1brc"><span class="story-tab-num">04</span> 10M-Row ETL</button>
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="wasm_edge"><span class="story-tab-num">05</span> WASM Edge</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="opencode_server"><span class="story-tab-num">06</span> OpenCode (4 MB)</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="observability_otlp"><span class="story-tab-num">07</span> OTLP + PromQL</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="durable_orchestrator"><span class="story-tab-num">08</span> Durable PG</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="bpe_tokenizer"><span class="story-tab-num">09</span> BPE FFI</button>
       </div>
       <div class="story-stage" id="gauntlet-stage" role="tabpanel">
         <div class="story-head">
@@ -165,8 +171,8 @@ def gauntlet_table(root, reference):
       </div>
       <script id="gauntlet-story-data" type="application/json">{story_json}</script>
       <div class="table-scroll" tabindex="0">
-        <table><caption>All five verified suites (click any row to inspect above)</caption>
-        <thead><tr><th>Open in the IDE</th><th>Try changing</th><th>Measured result</th></tr></thead>
+        <table><caption>All nine verified suites (click any row to inspect in the interactive chart above)</caption>
+        <thead><tr><th>Suite / Guide</th><th>Interactive focus</th><th>Measured result &amp; receipt</th></tr></thead>
         <tbody>
         <tr data-suite-row="vector_db"><td><a href="ide/index.html#project=vector_db">Vector search</a></td><td>Query coordinates</td>
           <td><a href="#vector-comparison">{serial['rps']:.2f} / {parallel['rps']:.2f} req/s</a> · {serial['recall']*100:.3f}% Recall@10 · {serial['peakKiB']/1024:.0f} MiB</td></tr>
@@ -178,12 +184,14 @@ def gauntlet_table(root, reference):
           <td><a href="benchmarks/etl.json">10M rows in {etl['seconds']:.2f} s</a> · {etl['peakKiB']/1024:.2f} MiB peak</td></tr>
         <tr data-suite-row="wasm_edge"><td><a href="ide/index.html#project=wasm_edge">WASM Edge</a></td><td>Values in readings.json</td>
           <td><a href="benchmarks/edge.json">{wasm['requests']} requests</a> · {wasm['warmPages']} → {wasm['finalPages']} pages</td></tr>
+        {extra_rows}
         </tbody></table>
       </div>
-      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify live proxying, failover, PUB/SUB, vector search, and 10M-row ETL.</p>
-      <details class="bench-disclosure"><summary>Repeat all five gauntlet suites</summary>
-      <p>Run the unified 5-suite gauntlet runner from the repository root with the release compiler installed.</p>
-      <pre><code>./benchmarks/run_gauntlet.sh</code></pre></details>
+      <p>The browser IDE runs sandboxed exercises without sockets. Native C11 runs verify live proxying, failover, PUB/SUB, vector search, 10M-row ETL, 4 MB OpenCode, 64 MB OTLP/PromQL, PostgreSQL SIGKILL replay, and Python FFI BPE.</p>
+      <details class="bench-disclosure"><summary>Repeat all nine unified benchmark suites</summary>
+      <p>Run the 5-suite gauntlet and the 4 Alpha.6 production monorepo suites from the repository root.</p>
+      <pre><code>./benchmarks/run_gauntlet.sh
+python3 benchmarks/run_all.py --suite=all</code></pre></details>
       <div class="callout callout-accent" id="gauntlet-attributions">
         <span class="eyebrow">Independent Showcase &amp; Trademark Attributions</span>
         <ul>
