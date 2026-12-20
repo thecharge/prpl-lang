@@ -449,6 +449,26 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "map",
+        &[
+            "new", "set", "get", "has", "remove", "keys", "values", "len", "merge",
+        ],
+    ),
+    (
+        "set",
+        &[
+            "new",
+            "from_list",
+            "add",
+            "remove",
+            "has",
+            "len",
+            "union",
+            "intersection",
+            "difference",
+        ],
+    ),
+    (
         "time",
         &[
             "parse_rfc3339",

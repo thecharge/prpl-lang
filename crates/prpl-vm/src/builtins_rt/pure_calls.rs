@@ -4,18 +4,9 @@ use crate::value::{Value, show_value};
 use indexmap::IndexMap;
 use prpl_stdlib::{bits, html, json, stats, text};
 
-pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Option<Value> {
-    match (module, func) {
-        ("bits", f) => eval_bits_call(f, args),
-        ("html", "escape") => Some(Value::Text(html::escape(&show_value(
-            args.first().unwrap_or(&Value::Void),
-        )))),
-        ("text", f) => eval_std_text_call(f, args),
-        ("time", f) => eval_std_time_call(f, args),
-        ("decimal", f) => eval_std_decimal_call(f, args),
-        ("iso", f) => eval_std_iso_call(f, args),
-        ("stats", f) => eval_std_stats_call(f, args),
-        ("json", "parse") => {
+fn eval_std_json_call(func: &str, args: &[Value]) -> Option<Value> {
+    match func {
+        "parse" => {
             let raw = show_value(args.first().unwrap_or(&Value::Void));
             if json::parse_json(&raw).is_ok() {
                 Some(Value::Data {
@@ -26,22 +17,145 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
                 Some(validation_err("", prpl_diag::native::INVALID_JSON_DOCUMENT))
             }
         }
-        ("json", "decode") => {
+        "decode" => {
             let raw = show_value(args.first().unwrap_or(&Value::Void));
             match json::parse_json(&raw) {
                 Ok(jv) => Some(json_to_value(jv)),
                 Err(_) => Some(validation_err("", prpl_diag::native::INVALID_JSON_DOCUMENT)),
             }
         }
-        ("json", "format") => {
+        "format" => {
             let val = args.first().unwrap_or(&Value::Null);
             Some(Value::Text(vm_val_to_raw_json(val).to_string()))
         }
+        _ => None,
+    }
+}
+
+pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Option<Value> {
+    match (module, func) {
+        ("bits", f) => eval_bits_call(f, args),
+        ("html", "escape") => Some(Value::Text(html::escape(&show_value(
+            args.first().unwrap_or(&Value::Void),
+        )))),
+        ("text", f) => eval_std_text_call(f, args),
+        ("time", f) => eval_std_time_call(f, args),
+        ("decimal", f) => eval_std_decimal_call(f, args),
+        ("iso", f) => eval_std_iso_call(f, args),
+        ("map", f) => eval_std_map_call(f, args),
+        ("set", f) => eval_std_set_call(f, args),
+        ("stats", f) => eval_std_stats_call(f, args),
+        ("json", f) => eval_std_json_call(f, args),
         ("data", "parse" | "format") => Some(eval_data_call(func, args)),
         ("csv", "parse") => Some(Value::Data {
             format: "csv".to_owned(),
             raw: show_value(args.first().unwrap_or(&Value::Void)),
         }),
+        _ => None,
+    }
+}
+
+fn eval_std_map_call(func: &str, args: &[Value]) -> Option<Value> {
+    if func == "new" {
+        return Some(Value::Record(IndexMap::new()));
+    }
+    let map = match args.first() {
+        Some(Value::Record(r)) => r.clone(),
+        _ => IndexMap::new(),
+    };
+    let key = show_value(args.get(1).unwrap_or(&Value::Void));
+    match func {
+        "len" => Some(Value::Int(i64::try_from(map.len()).unwrap_or(0))),
+        "has" => Some(Value::Bool(map.contains_key(&key))),
+        "get" => Some(map.get(&key).cloned().unwrap_or(Value::Null)),
+        "keys" => Some(Value::List(
+            map.keys().map(|k| Value::Text(k.clone())).collect(),
+        )),
+        "values" => Some(Value::List(map.values().cloned().collect())),
+        "remove" => {
+            let mut out = map;
+            out.shift_remove(&key);
+            Some(Value::Record(out))
+        }
+        "set" => {
+            let mut out = map;
+            out.insert(key, args.get(2).cloned().unwrap_or(Value::Null));
+            Some(Value::Record(out))
+        }
+        "merge" => {
+            let mut out = map;
+            if let Some(Value::Record(other)) = args.get(1) {
+                for (k, v) in other {
+                    out.insert(k.clone(), v.clone());
+                }
+            }
+            Some(Value::Record(out))
+        }
+        _ => None,
+    }
+}
+
+fn value_eq_set(a: &Value, b: &Value) -> bool {
+    show_value(a) == show_value(b) && std::mem::discriminant(a) == std::mem::discriminant(b)
+}
+
+fn list_items_owned(val: Option<&Value>) -> Vec<Value> {
+    match val {
+        Some(Value::List(xs)) => xs.clone(),
+        Some(Value::FloatList(fs)) => fs.iter().map(|&f| Value::Float(f)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn dedup_items(items: Vec<Value>, skip: Option<&Value>) -> Vec<Value> {
+    let mut out = Vec::new();
+    for item in items {
+        if skip.is_some_and(|s| value_eq_set(&item, s)) {
+            continue;
+        }
+        if !out.iter().any(|existing| value_eq_set(existing, &item)) {
+            out.push(item);
+        }
+    }
+    out
+}
+
+fn eval_std_set_call(func: &str, args: &[Value]) -> Option<Value> {
+    if func == "new" {
+        return Some(Value::List(Vec::new()));
+    }
+    let a = list_items_owned(args.first());
+    match func {
+        "from_list" => Some(Value::List(dedup_items(a, None))),
+        "len" => Some(Value::Int(i64::try_from(a.len()).unwrap_or(0))),
+        "has" => {
+            let needle = args.get(1).unwrap_or(&Value::Null);
+            Some(Value::Bool(a.iter().any(|x| value_eq_set(x, needle))))
+        }
+        "add" => {
+            let mut out = dedup_items(a, None);
+            if let Some(item) = args.get(1)
+                && !out.iter().any(|x| value_eq_set(x, item))
+            {
+                out.push(item.clone());
+            }
+            Some(Value::List(out))
+        }
+        "remove" => Some(Value::List(dedup_items(a, args.get(1)))),
+        "union" => {
+            let mut combined = a;
+            combined.extend(list_items_owned(args.get(1)));
+            Some(Value::List(dedup_items(combined, None)))
+        }
+        "intersection" | "difference" => {
+            let b = list_items_owned(args.get(1));
+            let want_in_b = func == "intersection";
+            let filtered = a
+                .into_iter()
+                .filter(|x| b.iter().any(|y| value_eq_set(x, y)) == want_in_b)
+                .collect();
+            Some(Value::List(dedup_items(filtered, None)))
+        }
         _ => None,
     }
 }

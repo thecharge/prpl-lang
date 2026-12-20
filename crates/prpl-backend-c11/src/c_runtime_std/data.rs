@@ -19,6 +19,7 @@ pub const PRPL_VAL_RUNTIME_PART4A: &str = concat!(
     include_str!("../../c_src/std_time.c"),
     include_str!("../../c_src/std_decimal.c"),
     include_str!("../../c_src/std_iso.c"),
+    include_str!("../../c_src/std_collections.c"),
     include_str!("../../c_src/board_dispatch.c"),
     "\n",
     include_str!("../../c_src/table_encode.c"),

@@ -97,3 +97,91 @@ pub(crate) const ISO_MEMBERS: &[StdMemberSpec] = &[
         "Validate a SemVer 2.0.0 version string.",
     ),
 ];
+
+pub(crate) const MAP_MEMBERS: &[StdMemberSpec] = &[
+    std_m("new", "map.new(): record", "Create an empty ordered map."),
+    std_m(
+        "set",
+        "map.set(m: record, key: text, val: any): record",
+        "Return a map with `key` mapped to `val`, preserving insertion order.",
+    ),
+    std_m(
+        "get",
+        "map.get(m: record, key: text): any?",
+        "Return the value stored at `key`, or `null` if absent.",
+    ),
+    std_m(
+        "has",
+        "map.has(m: record, key: text): bool",
+        "Return `true` when `key` exists in `m`.",
+    ),
+    std_m(
+        "remove",
+        "map.remove(m: record, key: text): record",
+        "Return a map with `key` removed.",
+    ),
+    std_m(
+        "keys",
+        "map.keys(m: record): text[]",
+        "Return all keys in insertion order.",
+    ),
+    std_m(
+        "values",
+        "map.values(m: record): any[]",
+        "Return all values in insertion order.",
+    ),
+    std_m(
+        "len",
+        "map.len(m: record): int",
+        "Return the number of entries in `m`.",
+    ),
+    std_m(
+        "merge",
+        "map.merge(a: record, b: record): record",
+        "Return a map combining `a` with entries from `b` overriding conflicts.",
+    ),
+];
+
+pub(crate) const SET_MEMBERS: &[StdMemberSpec] = &[
+    std_m("new", "set.new(): any[]", "Create an empty ordered set."),
+    std_m(
+        "from_list",
+        "set.from_list(xs: any[]): any[]",
+        "Create an ordered deduplicated set preserving first-seen order.",
+    ),
+    std_m(
+        "add",
+        "set.add(s: any[], item: any): any[]",
+        "Return a set containing `item` without duplicates.",
+    ),
+    std_m(
+        "remove",
+        "set.remove(s: any[], item: any): any[]",
+        "Return a set with `item` removed.",
+    ),
+    std_m(
+        "has",
+        "set.has(s: any[], item: any): bool",
+        "Return `true` when `item` is present in `s`.",
+    ),
+    std_m(
+        "len",
+        "set.len(s: any[]): int",
+        "Return the number of unique items in `s`.",
+    ),
+    std_m(
+        "union",
+        "set.union(a: any[], b: any[]): any[]",
+        "Return the ordered union of `a` and `b`.",
+    ),
+    std_m(
+        "intersection",
+        "set.intersection(a: any[], b: any[]): any[]",
+        "Return items present in both `a` and `b`.",
+    ),
+    std_m(
+        "difference",
+        "set.difference(a: any[], b: any[]): any[]",
+        "Return items present in `a` and not in `b`.",
+    ),
+];
