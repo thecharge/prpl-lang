@@ -4,14 +4,14 @@
   "postgres_auth": "scram-sha-256 (default PostgreSQL 16)",
   "postgres_backed": true,
   "prpl": {
-    "binary_bytes": 386504,
-    "cold_startup_ms": 94.48,
+    "binary_bytes": 414064,
+    "cold_startup_ms": 53.8,
     "workflows_executed": 100,
     "durable_transitions": 300,
-    "transitions_per_sec": 654.8,
-    "transition_p50_ms": 1.171,
-    "os_vm_rss_bytes": 2437120,
-    "os_vm_hwm_peak_rss_bytes": 2437120,
+    "transitions_per_sec": 319.8,
+    "transition_p50_ms": 1.204,
+    "os_vm_rss_bytes": 1961984,
+    "os_vm_hwm_peak_rss_bytes": 1961984,
     "within_64mb_budget": true,
     "task_queue_poll_complete_ok": true,
     "durable_timers_ok": true,
@@ -25,8 +25,9 @@
       "survived_64mb_cgroup": false,
       "oom_killed": false,
       "exit_code": 1,
-      "observed_ms": 638.78,
-      "container_mem_usage": ""
+      "exit_logs_tail": "onsProvider (/home/runner/work/docker-builds/docker-builds/temporal/temporal/fx.go:184): sql schema version compatibility check failed: unable to read DB schema version keyspace/database: temporal error: no usable database connection found.",
+      "observed_ms": 1335.95,
+      "container_mem_usage": "0B / 0B"
     }
   }
 }
