@@ -142,7 +142,7 @@ def gauntlet_table(root, reference):
     extra_rows = alpha6_summary_rows(root)
     return f"""
     <section class="bench-panel" id="gauntlet">
-      <h2>Unified 9-suite performance scoreboard</h2>
+      <h2>Unified 11-suite performance scoreboard</h2>
       <div class="story-tabs" role="tablist" aria-label="Benchmark suites">
         <button type="button" class="story-tab" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
@@ -153,6 +153,8 @@ def gauntlet_table(root, reference):
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="observability_otlp"><span class="story-tab-num">07</span> OTLP + PromQL</button>
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="durable_orchestrator"><span class="story-tab-num">08</span> Durable PG</button>
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="bpe_tokenizer"><span class="story-tab-num">09</span> BPE FFI</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="finance_ledger"><span class="story-tab-num">10</span> 12dp Finance</button>
+        <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="classical_mechanics"><span class="story-tab-num">11</span> Mechanics SI</button>
       </div>
       <div class="story-stage" id="gauntlet-stage" role="tabpanel">
         <div class="story-head">

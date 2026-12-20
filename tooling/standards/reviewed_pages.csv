@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,checked,Locate syntax rules and follow the examples for record composition.,359614c034aa834c4b2abd89b7d7676cd1ed70ca79c1542045405df30163066e
-README.html,checked,Install the archive and replay the three starter commands from the linked programming skill.,10ef4c571433ae03caf34f10d127e9fef31baa0139aa754f7ebcdb36378903ff
-benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,b760d85baf66d2d099d806ba54bc5dd5c422dbc1697ed2d3b27f4e8d268c48da
+README.html,checked,Install the archive and replay the three starter commands from the linked programming skill.,334e753d2c3b3b1b52ff96c4e449e8cda38799e4cfa26a9edf85f593d1dd5c69
+benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,b0ff652fb3cb45b54c78109429d9ff6509ef3f215e6182c94d35b5f34e9d6524
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,4e83040ab90fedfbe955b7a53fe3b2f0c8ac1e33a0124a5b1ea26ad0ff91831c
 dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,c5c4166ed055861c81ec9f84f3fd865b2c2b5c7a21f02f48e5a4fad7c2c6f70f
 dev/REGEX_ENGINE_RESEARCH.html,checked,Compare the three regex engine tiers and their worst-case bounds.,7d42ce89d5e63b1014c37cb3171cb821d9ec32bc14f947beefcd561b6f9a1b65
@@ -15,7 +15,7 @@ guidelines/THREAT_MODEL.html,checked,Map risks to automated security checks.,a8d
 guides/building-from-source.html,checked,Confirm the Rust and wasm-bindgen versions against Cargo.,1fffec96f7d4924353d0187db1020546cb1985877db32d1ca26f37025201fac5
 guides/cli-reference.html,checked,Check the command groups and choose valid levels and version arguments.,9cea8f4809e8830a4b9169de155a53bc625a23d81881fe69dcd2ca4d81a6da6c
 guides/concurrency-models.html,checked,Explain invariants and required tools before running model checks.,72806b1fa2deb49709d4694f8c02d486e08bc1aa3b752d2eb0d9cb048bee9547
-guides/config-manifest.html,checked,Check HTTP body and stream defaults against the configuration command.,23223b28bbc6ea87ef318bd6fb2136a00364e2f257a3a2fe4175b94a4d78a993
+guides/config-manifest.html,checked,Check HTTP body and stream defaults against the configuration command.,bfd2e423674d7ee4d3f58ad1b92a97174055812e0621adfd9ea3edae0c15fcb3
 guides/conformance-cases.html,checked,Identify each test input and expected exit status.,06065e92236259f144e75597fbf774f3f46564950449d47898b798bf8de3c6d6
 guides/decorators-and-quality.html,checked,Count the initial attempt and require idempotence. Check the spelling rules.,23f7d18b3ac979cb66c1bb8921def1c1d090c591783c84679f42da0979611fdf
 guides/design-patterns.html,checked,Find each package and compare its expected output.,e0cc8d07d8d6c35109ee143414f036264f6658e58910a584674b665b6caec79c
