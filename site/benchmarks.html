@@ -106,6 +106,11 @@
       <p class="lab-hero-lead">Pick a suite below to see what PRPL tests, the clear advantage, and the verified numbers.</p>
     </header>
     <nav class="lab-links" aria-label="Experiments">
+      <a href="#unified-scoreboard">Unified Scoreboard</a>
+      <a href="#opencode-server">OpenCode (4 MB)</a>
+      <a href="#observability-otlp">OTLP + PromQL (64 MB)</a>
+      <a href="#durable-orchestrator">Durable PG (64 MB)</a>
+      <a href="#bpe-tokenizer">BPE Tokenizer</a>
       <a href="#gauntlet">5-Suite Gauntlet</a>
       <a href="#http-ping">HTTP Ping</a>
       <a href="#router-lab">HTTP Router</a>
@@ -114,6 +119,63 @@
       <a href="#methodology">1 GiB Stream &amp; OTel</a>
       <a href="#levenshtein-race">Levenshtein Race</a>
     </nav>
+    <section class="lab-card" id="unified-scoreboard">
+  <h2>Unified Performance Scoreboard</h2>
+  <p>Every verified PRPL benchmark suite in one place. Reproduce all Alpha.6 monorepo suites with <code>python3 benchmarks/run_all.py --suite=all</code>.</p>
+  <table>
+    <thead><tr><th>Suite</th><th>Baseline</th><th>PRPL</th><th>Baseline Result</th><th>Peak Memory / Size</th><th>Receipt</th></tr></thead>
+    <tbody><tr><td><a href="#opencode-server"><strong>1:1 OpenCode Server</strong></a></td><td>Bun / Node.js v24</td><td><strong>2574.9 req/s</strong> · 0.186 ms p50 · 6.63 ms cold</td><td>2559.3 req/s · 0.28 ms p50</td><td><strong>1.46 MB</strong> vs 71.84 MB (4 MB cap)</td><td><a href="benchmarks/opencode_server_receipt.json">JSON</a></td></tr><tr><td><a href="#observability-otlp"><strong>OTLP + PromQL Engine</strong></a></td><td>VictoriaMetrics (64 MB cgroup)</td><td><strong>41794.8 s/s</strong> · 0.124 ms PromQL p50</td><td>30754.9 s/s · 0.359 ms PromQL p50</td><td><strong>3.54 MB</strong> vs 14.76MB / 67.11MB (64 MB cap)</td><td><a href="benchmarks/observability_otlp_receipt.json">JSON</a></td></tr><tr><td><a href="#durable-orchestrator"><strong>Durable Orchestrator (PG)</strong></a></td><td>PostgreSQL + SIGKILL Replay</td><td><strong>100 workflows / 300 transitions</strong> · SIGKILL recovered</td><td>Zero data loss · Saga rollback</td><td><strong>1.22 MB</strong> (286 KB bin, 64 MB cap)</td><td><a href="benchmarks/durable_orchestrator_receipt.json">JSON</a></td></tr><tr><td><a href="#bpe-tokenizer"><strong>BPE Tokenizer (Python FFI)</strong></a></td><td>tiktoken / HF tokenizers</td><td><strong>21.43 MB/s</strong> (3.23 ms)</td><td>14.82 MB/s (tiktoken) · 6.1 MB/s (HF)</td><td><strong>368 KB</strong> shared lib</td><td><a href="benchmarks/bpe_tokenizer_receipt.json">JSON</a></td></tr><tr><td><a href="#vector-comparison"><strong>Vector DB (100K DBpedia)</strong></a></td><td>Qdrant 1.16.0 (REST SQ8)</td><td><a href="#vector-comparison">See 100K head-to-head table</a></td><td>Qdrant 1.16.0 reference</td><td>Bounded arena + HNSW SQ8</td><td><a href="benchmarks/candidate.json">JSON</a></td></tr><tr><td><a href="#router-lab"><strong>HTTP Router &amp; Ping</strong></a></td><td>Compiled radix trie + LUT</td><td><a href="#router-lab">See Router &amp; HTTP Ping tables</a></td><td>Host baseline</td><td>O(1) per-request arena reset</td><td><a href="benchmarks/routers.json">JSON</a></td></tr></tbody>
+  </table>
+</section>
+<h2 id="alpha6-monorepos">Alpha.6 Production Monorepo Details</h2>
+    <section class="lab-card" id="opencode-server">
+      <h3>1:1 OpenCode HTTP &amp; SSE Server (4 MB Cap) vs Bun &amp; Node.js</h3>
+      <p>5-package PRPL monorepo verified live with <code>opencode v2.5.1</code> CLI, compiler-generated OpenAPI 3.1 (<code>http.openapi</code>), ChaCha20-Poly1305 vault, and cold-restart disk restore (<a href="guides/opencode-server.html">guide</a> · <a href="benchmarks/opencode_server_receipt.json">raw JSON</a>).</p>
+      <table>
+        <thead><tr><th>Engine (500 OpenCode API Requests)</th><th>Peak OS RSS</th><th>Cold Startup</th><th>Throughput</th><th>p50</th><th>p99</th></tr></thead>
+        <tbody>
+          <tr><td><strong>PRPL (<code>opencode-prpl</code>, 899 KB)</strong></td><td><strong>1.46 MB</strong></td><td><strong>6.63 ms</strong></td><td><strong>2574.9 req/s</strong></td><td><strong>0.186 ms</strong></td><td><strong>1.045 ms</strong></td></tr>
+          <tr><td>Bun (upstream OpenCode runtime)</td><td>71.84 MB</td><td>43.1 ms</td><td>2559.3 req/s</td><td>0.28 ms</td><td>1.232 ms</td></tr>
+          <tr><td>Node.js v24</td><td>95.85 MB</td><td>31.4 ms</td><td>1381.7 req/s</td><td>0.451 ms</td><td>2.5 ms</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="lab-card" id="observability-otlp">
+      <h3>OTLP + PromQL Observability Engine (64 MB Cap) vs VictoriaMetrics</h3>
+      <p>3-package PRPL monorepo (<code>examples/observability_otlp</code>) handling OTLP metrics/logs/traces, PromQL queries, and DR snapshot cold-restart restore (<a href="benchmarks/observability_otlp_receipt.json">raw JSON</a>).</p>
+      <table>
+        <thead><tr><th>Engine (64 MB Budget)</th><th>Peak Memory</th><th>Cold Startup</th><th>Ingest Rate</th><th>Ingest p50</th><th>PromQL p50</th></tr></thead>
+        <tbody>
+          <tr><td><strong>PRPL OTLP + PromQL (693 KB)</strong></td><td><strong>3.54 MB</strong></td><td><strong>1.73 ms</strong></td><td><strong>41794.8 samples/s</strong></td><td><strong>0.266 ms</strong></td><td><strong>0.124 ms</strong></td></tr>
+          <tr><td>VictoriaMetrics v1.110 (64 MB cgroup)</td><td>14.76MB / 67.11MB</td><td>121.09 ms</td><td>30754.9 samples/s</td><td>0.366 ms</td><td>0.359 ms</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="lab-card" id="durable-orchestrator">
+      <h3>Durable Execution &amp; AI Agent Orchestrator (64 MB Cap, PostgreSQL + SIGKILL Replay)</h3>
+      <p>2-package PRPL monorepo (<code>examples/durable_orchestrator</code>) backed by live <code>postgres:16-alpine</code> via native <code>std/db</code>, verifying reverse-order Saga compensation and deterministic event replay after mid-flight <code>SIGKILL</code> (<a href="benchmarks/durable_orchestrator_receipt.json">raw JSON</a>).</p>
+      <table>
+        <thead><tr><th>Metric</th><th>Verified Result</th></tr></thead>
+        <tbody>
+          <tr><td>Static Binary Size</td><td><strong>286 KB</strong></td></tr>
+          <tr><td>Peak OS RSS (<code>VmHWM</code>) / Steady RSS</td><td><strong>1.22 MB</strong> / 0.97 MB (budget: 64 MB)</td></tr>
+          <tr><td>Workflows / Durable PostgreSQL Transitions</td><td><strong>100</strong> workflows / <strong>300</strong> transitions</td></tr>
+          <tr><td>Mid-Flight <code>SIGKILL</code> PostgreSQL Replay</td><td><strong>Verified (100% recovered)</strong></td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="lab-card" id="bpe-tokenizer">
+      <h3>BPE Tokenizer (<code>prpl build --shared</code> + Python <code>ctypes</code>) vs tiktoken &amp; Hugging Face</h3>
+      <p>2-package PRPL monorepo (<code>examples/bpe_tokenizer</code>) exported via C ABI shared library (<code>368 KB</code>) and called from Python on 1000 lines / 72500 bytes (<a href="benchmarks/bpe_tokenizer_receipt.json">raw JSON</a>).</p>
+      <table>
+        <thead><tr><th>Tokenizer Engine</th><th>Elapsed</th><th>Throughput</th><th>Tokens/sec</th></tr></thead>
+        <tbody>
+          <tr><td><strong>PRPL BPE (<code>libprpl_bpe.so</code> via Python <code>ctypes</code>)</strong></td><td><strong>3.23 ms</strong></td><td><strong>21.43 MB/s</strong></td><td><strong>14,332,494 tok/s</strong></td></tr>
+          <tr><td>OpenAI <code>tiktoken</code> (<code>cl100k_base</code>, Rust)</td><td>4.67 ms</td><td>14.82 MB/s</td><td>2,732,454 tok/s</td></tr>
+          <tr><td>Hugging Face <code>tokenizers</code> (Rust BPE)</td><td>11.33 ms</td><td>6.1 MB/s</td><td>3,949,939 tok/s</td></tr>
+        </tbody>
+      </table>
+    </section>
     <section class="bench-panel" id="gauntlet">
       <h2>Five-suite gauntlet scoreboard</h2>
       <div class="story-tabs" role="tablist" aria-label="Benchmark suites">

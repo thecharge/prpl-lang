@@ -33,6 +33,7 @@ import zipfile
 from pathlib import Path
 
 from performance_lab import vector_charts, span_chart
+from site_alpha6_benchmarks import alpha6_benchmarks_section, copy_alpha6_receipts
 from site_showcase import render_hero_code_poster
 from gauntlet_lab import gauntlet_table
 from router_lab import router_table
@@ -79,6 +80,11 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <p class="lab-hero-lead">Pick a suite below to see what PRPL tests, the clear advantage, and the verified numbers.</p>
     </header>
     <nav class="lab-links" aria-label="Experiments">
+      <a href="#unified-scoreboard">Unified Scoreboard</a>
+      <a href="#opencode-server">OpenCode (4 MB)</a>
+      <a href="#observability-otlp">OTLP + PromQL (64 MB)</a>
+      <a href="#durable-orchestrator">Durable PG (64 MB)</a>
+      <a href="#bpe-tokenizer">BPE Tokenizer</a>
       <a href="#gauntlet">5-Suite Gauntlet</a>
       <a href="#http-ping">HTTP Ping</a>
       <a href="#router-lab">HTTP Router</a>
@@ -87,6 +93,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
       <a href="#methodology">1 GiB Stream &amp; OTel</a>
       <a href="#levenshtein-race">Levenshtein Race</a>
     </nav>
+    """ + alpha6_benchmarks_section(ROOT) + """
     """ + gauntlet_table(ROOT, VECTOR_REFERENCE).strip() + """
     """ + (ROOT / "scripts/pages_assets/http_ping.html").read_text(encoding="utf-8") + """
     """ + router_table(ROOT / "benchmarks/router/routers.json") + """
@@ -593,6 +600,7 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
     if lev_report_src.is_file():
         (out_dir / "benchmarks").mkdir(parents=True, exist_ok=True)
         shutil.copy2(lev_report_src, out_dir / "benchmarks" / "levenshtein_report.json")
+    copy_alpha6_receipts(ROOT, out_dir)
     bench_body, bench_toc = build_benchmarks_html()
     (out_dir / "benchmarks.html").write_text(
         page_shell(

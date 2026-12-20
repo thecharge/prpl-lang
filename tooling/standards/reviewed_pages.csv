@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,fixed,Locate syntax rules and follow the examples for record composition.,6ff1352456e70b7772a8bb0b0cb6be7ab761aa10d399b2fc3be00cdf4658cf02
 README.html,fixed,Install the archive and replay the three starter commands from the linked programming skill.,46ec1d0a9b74df67e71b038f38cd67bec9eb480b22bbf500834bc2fba52a69ec
-benchmarks.html,fixed,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,c0c9b12e5e14df7a075df077ce1c4c78292377a9af300af3d5a553750cae5139
+benchmarks.html,fixed,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,1d051614bfb1f11ec7108f96b2193746730ab2324c051269d3ef4d0d61c78179
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,62916f881c17e6954ec6069a756955064d8711aada0d1eee4a980343aa489bc9
 dev/LOCAL_SETUP.html,fixed,Follow local compiler and browser prerequisites.,dcafab4e3d32d39cdb2ec786552aa943eae26ffc441571f906966e661acbe364
 dev/REGEX_ENGINE_RESEARCH.html,checked,Compare the three regex engine tiers and their worst-case bounds.,3a2f59acd44fcb9629933134925d72ded8d99ef6442fd2c9a8c259a6b0d2ad9f

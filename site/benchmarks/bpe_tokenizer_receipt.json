@@ -1,0 +1,34 @@
+{
+  "benchmark": "bpe_tokenizer_head_to_head",
+  "corpus_lines": 1000,
+  "corpus_bytes": 72500,
+  "vocab_size": 138,
+  "results": {
+    "prpl_ctypes_shared": {
+      "shared_lib_bytes": 377184,
+      "load_ms": 0.74,
+      "tokens": 46250,
+      "elapsed_ms": 3.23,
+      "mb_per_sec": 21.43,
+      "tokens_per_sec": 14332494.4
+    },
+    "pure_python_bpe": {
+      "tokens": 46250,
+      "elapsed_ms": 1.61,
+      "mb_per_sec": 42.86,
+      "tokens_per_sec": 28667930.1
+    },
+    "huggingface_tokenizers": {
+      "tokens": 44750,
+      "elapsed_ms": 11.33,
+      "mb_per_sec": 6.1,
+      "tokens_per_sec": 3949938.9
+    },
+    "openai_tiktoken": {
+      "tokens": 12750,
+      "elapsed_ms": 4.67,
+      "mb_per_sec": 14.82,
+      "tokens_per_sec": 2732454.1
+    }
+  }
+}
