@@ -237,6 +237,92 @@ static prpl_val_t pv_regex_find_all(const char *pat, const char *hay) {
     return out;
 }
 
+static char *pv_rx_buf_append(char *buf, size_t *len, size_t *cap, const void *src, size_t n) {
+    if (!buf || n == 0u)
+        return buf;
+    if (*len + n + 1u > *cap) {
+        size_t next = (*len + n + 1u) * 2u;
+        buf = (char *)realloc(buf, next);
+        if (!buf)
+            return NULL;
+        *cap = next;
+    }
+    memcpy(buf + *len, src, n);
+    *len += n;
+    return buf;
+}
+
+static prpl_val_t pv_regex_replace(const char *pat, const char *hay, const char *repl) {
+    size_t hl = strlen(hay);
+    size_t rl = strlen(repl);
+    prpl_rx_prog_t *prog = prpl_rx_new(pat);
+    prpl_rx_vm_t *vm = (prpl_rx_vm_t *)calloc(1u, sizeof(prpl_rx_vm_t));
+    if (!prog || !vm || !prpl_rx_compile(prog, pat, false, false)) {
+        free(prog);
+        free(vm);
+        return pv_text(prpl_rt_strdup(hay));
+    }
+    const uint8_t *hb = (const uint8_t *)hay;
+    size_t cap = hl + rl * 4u + 32u, out_len = 0u, pos = 0u, last = 0u;
+    char *buf = (char *)malloc(cap);
+    while (buf && pos <= hl) {
+        size_t ms = 0u, me = 0u;
+        if (!prpl_rx_find_span(prog, vm, hb, hl, pos, false, false, &ms, &me))
+            break;
+        buf = pv_rx_buf_append(buf, &out_len, &cap, hb + last, ms - last);
+        buf = pv_rx_buf_append(buf, &out_len, &cap, repl, rl);
+        last = me;
+        pos = (me > ms) ? me : (ms + 1u);
+    }
+    buf = pv_rx_buf_append(buf, &out_len, &cap, hb + last, hl - last);
+    prpl_val_t res = pv_text(prpl_rt_strdup(hay));
+    if (buf) {
+        buf[out_len] = '\0';
+        res = pv_text(prpl_rt_strdup(buf));
+        free(buf);
+    }
+    free(prog);
+    free(vm);
+    return res;
+}
+
+static prpl_val_t pv_regex_split(const char *pat, const char *hay) {
+    prpl_val_t out = pv_list_new();
+    prpl_rx_prog_t *prog = prpl_rx_new(pat);
+    prpl_rx_vm_t *vm = (prpl_rx_vm_t *)calloc(1u, sizeof(prpl_rx_vm_t));
+    if (!prog || !vm || !prpl_rx_compile(prog, pat, false, false)) {
+        free(prog);
+        free(vm);
+        pv_list_push_mut(out.as.list, pv_text(prpl_rt_strdup(hay)));
+        return out;
+    }
+    const uint8_t *hb = (const uint8_t *)hay;
+    size_t hl = strlen(hay);
+    size_t pos = 0u, last = 0u;
+    while (pos <= hl) {
+        size_t ms = 0u, me = 0u;
+        if (!prpl_rx_find_span(prog, vm, hb, hl, pos, false, false, &ms, &me))
+            break;
+        size_t plen = ms - last;
+        char *s = (char *)prpl_rt_alloc(plen + 1u);
+        if (plen > 0u)
+            memcpy(s, hb + last, plen);
+        s[plen] = '\0';
+        pv_list_push_mut(out.as.list, pv_text(s));
+        last = me;
+        pos = (me > ms) ? me : (ms + 1u);
+    }
+    size_t tlen = hl - last;
+    char *tail = (char *)prpl_rt_alloc(tlen + 1u);
+    if (tlen > 0u)
+        memcpy(tail, hb + last, tlen);
+    tail[tlen] = '\0';
+    pv_list_push_mut(out.as.list, pv_text(tail));
+    free(prog);
+    free(vm);
+    return out;
+}
+
 typedef struct {
     bool valid;
     bool icase;
@@ -244,20 +330,20 @@ typedef struct {
     prpl_rx_prog_t prog;
 } prpl_rx_tls_slot;
 
-static PRPL_TLS prpl_rx_tls_slot g_prpl_rx_cache[4];
+static PRPL_TLS prpl_rx_tls_slot g_prpl_rx_cache[16];
 static PRPL_TLS unsigned g_prpl_rx_next = 0;
 static PRPL_TLS prpl_rx_vm_t g_prpl_rx_vm;
 
 static const prpl_rx_prog_t *prpl_rx_cached_compile(const char *pat, size_t plen, bool icase) {
     if (plen >= sizeof(g_prpl_rx_cache[0].pat) || plen > sizeof(((prpl_rx_prog_t *)0)->lit))
         return NULL;
-    for (unsigned i = 0; i < 4u; ++i) {
+    for (unsigned i = 0; i < 16u; ++i) {
         if (g_prpl_rx_cache[i].valid && g_prpl_rx_cache[i].icase == icase &&
             memcmp(g_prpl_rx_cache[i].pat, pat, plen + 1u) == 0) {
             return &g_prpl_rx_cache[i].prog;
         }
     }
-    prpl_rx_tls_slot *slot = &g_prpl_rx_cache[g_prpl_rx_next++ & 3u];
+    prpl_rx_tls_slot *slot = &g_prpl_rx_cache[g_prpl_rx_next++ & 15u];
     slot->valid = false;
     if (!prpl_rx_compile(&slot->prog, pat, icase, false))
         return NULL;
@@ -287,13 +373,22 @@ static prpl_val_t pv_regex_is_match(const char *pat, const char *hay, bool icase
     return pv_bool(hit);
 }
 
+static prpl_val_t pv_std_regex_mem(const char *method, const char *pat, int argc,
+                                   const prpl_val_t *argv) {
+    const char *hay = (argc >= 2) ? pv_to_str(argv[1]) : "";
+    if (strcmp(method, "is_match") == 0 || strcmp(method, "is_match_i") == 0)
+        return pv_regex_is_match(pat, hay, strcmp(method, "is_match_i") == 0);
+    if (strcmp(method, "find_all") == 0)
+        return pv_regex_find_all(pat, hay);
+    if (strcmp(method, "replace") == 0)
+        return pv_regex_replace(pat, hay, argc >= 3 ? pv_to_str(argv[2]) : "");
+    if (strcmp(method, "split") == 0)
+        return pv_regex_split(pat, hay);
+    return pv_null();
+}
+
 static prpl_val_t pv_std_regex(const char *method, int argc, const prpl_val_t *argv) {
     const char *pat = (argc >= 1) ? pv_to_str(argv[0]) : "";
-    if (strcmp(method, "is_match") == 0 || strcmp(method, "is_match_i") == 0) {
-        const char *hay = (argc >= 2) ? pv_to_str(argv[1]) : "";
-        bool icase = (strcmp(method, "is_match_i") == 0);
-        return pv_regex_is_match(pat, hay, icase);
-    }
     if (strcmp(method, "search_file") == 0) {
         const char *path = (argc >= 2) ? pv_to_str(argv[1]) : "";
         prpl_val_t opts = (argc >= 3) ? argv[2] : pv_rec_new();
@@ -304,7 +399,5 @@ static prpl_val_t pv_std_regex(const char *method, int argc, const prpl_val_t *a
         prpl_val_t opts = (argc >= 3) ? argv[2] : pv_rec_new();
         return pv_std_regex_search_files(pat, paths, opts);
     }
-    if (!strcmp(method, "find_all"))
-        return pv_regex_find_all(pat, argc >= 2 ? pv_to_str(argv[1]) : "");
-    return pv_null();
+    return pv_std_regex_mem(method, pat, argc, argv);
 }

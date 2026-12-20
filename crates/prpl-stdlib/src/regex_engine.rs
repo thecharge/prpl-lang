@@ -69,10 +69,138 @@ impl Regex {
 
     /// Return true if `haystack` contains any match for this regex (strict `O(N * M)`).
     pub fn is_match(&self, haystack: &str) -> bool {
+        let bytes = haystack.as_bytes();
         if let Some(ref lit) = self.literal {
-            return contains_bytes(haystack.as_bytes(), lit, self.ignore_case);
+            return contains_bytes(bytes, lit, self.ignore_case);
         }
-        self.find_first_at(haystack.as_bytes()).is_some()
+        if let Some(hit) = self.is_match_lazy_dfa(bytes) {
+            return hit;
+        }
+        self.find_first_at(bytes).is_some()
+    }
+
+    /// Replace all non-overlapping matches in `haystack` with `replacement`.
+    pub fn replace_all(&self, haystack: &str, replacement: &str) -> String {
+        let bytes = haystack.as_bytes();
+        let mut out = String::with_capacity(haystack.len());
+        let mut pos = 0usize;
+        let mut last = 0usize;
+        while pos <= bytes.len() {
+            let Some((s, e)) = self.find_from(bytes, pos) else {
+                break;
+            };
+            if let Ok(prefix) = std::str::from_utf8(&bytes[last..s]) {
+                out.push_str(prefix);
+            }
+            out.push_str(replacement);
+            last = e;
+            pos = if e > s { e } else { e + 1 };
+        }
+        if let Ok(tail) = std::str::from_utf8(&bytes[last..]) {
+            out.push_str(tail);
+        }
+        out
+    }
+
+    /// Split `haystack` around all non-overlapping matches of this regex.
+    pub fn split<'a>(&self, haystack: &'a str) -> Vec<&'a str> {
+        let bytes = haystack.as_bytes();
+        let mut out = Vec::new();
+        let mut pos = 0usize;
+        let mut last = 0usize;
+        while pos <= bytes.len() {
+            let Some((s, e)) = self.find_from(bytes, pos) else {
+                break;
+            };
+            if let Ok(part) = std::str::from_utf8(&bytes[last..s]) {
+                out.push(part);
+            }
+            last = e;
+            pos = if e > s { e } else { e + 1 };
+        }
+        if let Ok(tail) = std::str::from_utf8(&bytes[last..]) {
+            out.push(tail);
+        }
+        out
+    }
+
+    fn is_match_lazy_dfa(&self, hay: &[u8]) -> Option<bool> {
+        const CACHE_SIZE: usize = 512;
+        if self.insts.len() > 64
+            || self
+                .insts
+                .iter()
+                .any(|i| matches!(i, Inst::AnchorStart(_) | Inst::AnchorEnd(_)))
+        {
+            return None;
+        }
+        let match_mask = self.match_bitmask();
+        let start_mask = self.epsilon_mask(1u64 << self.start);
+        if (start_mask & match_mask) != 0 {
+            return Some(true);
+        }
+        let mut cache: [(u64, u16, u64); CACHE_SIZE] = [(0, 0xFFFF, 0); CACHE_SIZE];
+        let mut state = start_mask;
+        for &b in hay {
+            let key_state = state | start_mask;
+            let slot = usize::try_from(
+                (key_state.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ u64::from(b))
+                    & ((CACHE_SIZE as u64) - 1),
+            )
+            .unwrap_or(0);
+            let next = if cache[slot].0 == key_state && cache[slot].1 == u16::from(b) {
+                cache[slot].2
+            } else {
+                let computed = self.step_mask(key_state, b);
+                cache[slot] = (key_state, u16::from(b), computed);
+                computed
+            };
+            if (next & match_mask) != 0 {
+                return Some(true);
+            }
+            state = next;
+        }
+        Some(false)
+    }
+
+    fn match_bitmask(&self) -> u64 {
+        let mut m = 0u64;
+        for (i, inst) in self.insts.iter().enumerate() {
+            if matches!(inst, Inst::Match) {
+                m |= 1u64 << i;
+            }
+        }
+        m
+    }
+
+    fn epsilon_mask(&self, mut mask: u64) -> u64 {
+        let mut work = mask;
+        while work != 0 {
+            let idx = work.trailing_zeros() as usize;
+            work &= work - 1;
+            if let Inst::Split(a, b) = self.insts[idx] {
+                for target in [a, b] {
+                    let bit = 1u64 << target;
+                    if (mask & bit) == 0 {
+                        mask |= bit;
+                        work |= bit;
+                    }
+                }
+            }
+        }
+        mask
+    }
+
+    fn step_mask(&self, mut state: u64, byte: u8) -> u64 {
+        let mut next = 0u64;
+        while state != 0 {
+            let idx = state.trailing_zeros() as usize;
+            state &= state - 1;
+            if let Some(target) = self.insts[idx].transition(byte, self.ignore_case) {
+                next |= 1u64 << target;
+            }
+        }
+        self.epsilon_mask(next)
     }
 
     /// Return all non-overlapping matched slices in `haystack`.

@@ -584,6 +584,8 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
             "is_match",
             "is_match_i",
             "find_all",
+            "replace",
+            "split",
             "search_file",
             "search_files",
         ],

@@ -169,18 +169,16 @@ impl Vm<'_> {
         out.into_iter().map(Value::Text).collect()
     }
 
-    pub(super) fn eval_std_regex(&mut self, func: &str, args: &[Value]) -> Option<Value> {
-        let pat = show_value(args.first().unwrap_or(&Value::Void));
+    fn eval_std_regex_mem(func: &str, pat: &str, args: &[Value]) -> Option<Value> {
+        let hay = show_value(args.get(1).unwrap_or(&Value::Void));
         match func {
             "is_match" | "is_match_i" => {
-                let hay = show_value(args.get(1).unwrap_or(&Value::Void));
-                let icase = func == "is_match_i";
-                let ok = Regex::compile(&pat, icase).is_ok_and(|re| re.is_match(&hay));
+                let ok =
+                    Regex::compile(pat, func == "is_match_i").is_ok_and(|re| re.is_match(&hay));
                 Some(Value::Bool(ok))
             }
             "find_all" => {
-                let hay = show_value(args.get(1).unwrap_or(&Value::Void));
-                let matches = Regex::compile(&pat, false)
+                let matches = Regex::compile(pat, false)
                     .map(|re| {
                         re.find_all(&hay)
                             .into_iter()
@@ -190,6 +188,34 @@ impl Vm<'_> {
                     .unwrap_or_default();
                 Some(Value::List(matches))
             }
+            "replace" => {
+                let repl = show_value(args.get(2).unwrap_or(&Value::Void));
+                let out = Regex::compile(pat, false)
+                    .map_or_else(|_| hay.clone(), |re| re.replace_all(&hay, &repl));
+                Some(Value::Text(out))
+            }
+            "split" => {
+                let parts = Regex::compile(pat, false).map_or_else(
+                    |_| vec![Value::Text(hay.clone())],
+                    |re| {
+                        re.split(&hay)
+                            .into_iter()
+                            .map(|s| Value::Text(s.to_owned()))
+                            .collect()
+                    },
+                );
+                Some(Value::List(parts))
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn eval_std_regex(&mut self, func: &str, args: &[Value]) -> Option<Value> {
+        let pat = show_value(args.first().unwrap_or(&Value::Void));
+        if let Some(v) = Self::eval_std_regex_mem(func, &pat, args) {
+            return Some(v);
+        }
+        match func {
             "search_file" => {
                 let path_str = show_value(args.get(1).unwrap_or(&Value::Void));
                 let opts = args.get(2);

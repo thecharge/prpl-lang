@@ -4,6 +4,7 @@ README.html,fixed,Install the archive and replay the three starter commands from
 benchmarks.html,fixed,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,70930aead5ee3f8e448f321541d0d91b3c0e4bc95d7b58706f4ff64476a57a9b
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,6e929f2bde6f823f945560ef72cf5761d212d24e675eac834ae0035a83ee6c6a
 dev/LOCAL_SETUP.html,fixed,Follow local compiler and browser prerequisites.,bb02cb9d32900aa9357cf4e5282fa253f78d2a8bc52b28e2fba359c6dfdcfbcd
+dev/REGEX_ENGINE_RESEARCH.html,checked,Compare the three regex engine tiers and their worst-case bounds.,ea61b64a7f2d02cb896e3600bb6122adfd9707f15715c8b201fe87bbc0360507
 dev/WORKFLOW.html,fixed,Distinguish worker benchmarks from full qualification and verify the exact commit before release.,a23029cb068dcb7e0a7ea84b9562566fc3034b7866a94750f5077e4d8d5608e7
 dev/feature-tests.html,fixed,Replay the twelve named cases across the three tiers.,72c54ef9c9717573c77c8bf7eff05d471552d98e5306b0636cb85ed630509c3d
 dev/formal-checks.html,fixed,Match the formulas and model properties to their commands and loop limits.,db1ae8d62ab8a8984efe3caecd507786d104671efbe77c80644ad05f8902f589
@@ -32,7 +33,7 @@ guides/packages-and-deps.html,fixed,Explain secret handling and link the working
 guides/packaging-install.html,fixed,Identify the three matching Linux downloads and verify the installation path.,8d5c186512f87bda9ca31e55fd74c81c564e18e87baddf9846efa760bc67d5b6
 guides/production-readiness.html,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries.",20adbbb096c195771e31f7fcfcfb59a1a7d7f09f40e039661a022786adeb4c55
 guides/security-regression-tests.html,fixed,Build the selected compiler before running the security suite.,bedfa9d8e1b386c1199c09c03039b844bf2a579ccb42d7fed605501aea3563c0
-guides/stdlib-reference.html,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.,aaaa57500fdd9fa216248cc62c345827c552e4eff69a79f6ce388092f098ceed
+guides/stdlib-reference.html,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.,5dd08e98bc7ee5f48c2a227d695d21730fe081f1477543e15c3ea3743b0aad07
 guides/targets-and-os.html,fixed,Distinguish target flags from host requirements.,ca3d6b99a8f95f299510bc36e2e80612a528c5f143de985fe5a9b842156b7a07
 guides/typed-csv.html,fixed,Change a count and verify field completion and binding spans after edits and undo.,a622f3aa8ea2e3d578957c516ad9105b92b658c5efa871c4a6164a61d5d3d419
 guides/types-and-conversions.html,checked,Reviewed generated types and conversions guide,df59b390c0b46e33ecb00903e529643ab10bed25ce2cdcfa0c89d11b98884fec

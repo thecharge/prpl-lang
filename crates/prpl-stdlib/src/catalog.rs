@@ -581,6 +581,16 @@ const REGEX_MEMBERS: &[StdMemberSpec] = &[
         "Return all non-overlapping matches in text.",
     ),
     std_m(
+        "replace",
+        "regex.replace(pattern: text, text: text, replacement: text): text",
+        "Replace all non-overlapping matches in text with replacement.",
+    ),
+    std_m(
+        "split",
+        "regex.split(pattern: text, text: text): text[]",
+        "Split text around all non-overlapping matches of pattern.",
+    ),
+    std_m(
         "search_file",
         "regex.search_file(pattern: text, path: text, opts: record): record",
         "Zero-copy streaming SIMD/NFA file search with bounded memory.",

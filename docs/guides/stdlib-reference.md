@@ -1104,7 +1104,7 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/queue` | None | `ring`, `push`, `pop`, `items`, `len`, `Ring` |
 | `std/meta` | None | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
 | `std/once` | None | `new`, `is_set`, `set`, `get`, `get_or` |
-| `std/regex` | fs:read | `is_match`, `is_match_i`, `find_all`, `search_file`, `search_files` |
+| `std/regex` | fs:read | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
 | `std/http` | net | `Router`, `route`, `app`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post`, `put`, `delete`, `request`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
 | `std/db` | fs:write | `query`, `query_with`, `exec`, `DbError` |
 | `std/fs` | fs:read | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds`, `sha256`, `safe_path` |
