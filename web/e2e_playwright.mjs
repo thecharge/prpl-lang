@@ -151,6 +151,9 @@ try {
   assert.notEqual(hudAfter, benchCheck.hudBefore, "Timeline scrubber must update live HUD");
 
   // Click Play Timeline and verify smooth rAF progression + Zoom 0-2.5 MB toggle
+  await page.evaluate(() => {
+    document.querySelectorAll("details:has(#timeline-play), details:has(#otel-waterfall)").forEach(el => { el.open = true; });
+  });
   await page.click("#timeline-play");
   await page.waitForTimeout(450);
   const hudPlaying = await page.locator("#timeline-hud").textContent();
