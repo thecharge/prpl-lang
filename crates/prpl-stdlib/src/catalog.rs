@@ -743,6 +743,7 @@ const LOG_MEMBERS: &[StdMemberSpec] = &[
 const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("bits", BITS_MEMBERS),
     ("board", BOARD_MEMBERS),
+    ("bpe", crate::catalog_types::BPE_MEMBERS),
     ("buf", crate::catalog_types::BUF_MEMBERS),
     ("bytes", crate::catalog_types::BYTES_MEMBERS),
     ("crypto", crate::catalog_types::CRYPTO_MEMBERS),

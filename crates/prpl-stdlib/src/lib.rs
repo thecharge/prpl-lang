@@ -2,6 +2,7 @@
 //! all Appendix A built-ins + `byte_len`, all 22 `std/*` modules (12 pure + 10 effectful),
 //! target profile availability gating, taint annotations, and deterministic primitives.
 
+pub mod bpe;
 pub mod builtins;
 pub mod catalog;
 mod catalog_decorators;

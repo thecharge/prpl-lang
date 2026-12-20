@@ -33,6 +33,7 @@ enum AbiTy {
     Float,
     Bool,
     Text,
+    IntList,
     Void,
 }
 
@@ -43,6 +44,7 @@ impl AbiTy {
             Ty::Float => Some(Self::Float),
             Ty::Bool => Some(Self::Bool),
             Ty::Text | Ty::Unknown => Some(Self::Text),
+            Ty::List(inner) if matches!(inner.as_ref(), Ty::Int) => Some(Self::IntList),
             Ty::Void => Some(Self::Void),
             _ => None,
         }
@@ -54,13 +56,14 @@ impl AbiTy {
             Self::Float => "double",
             Self::Bool => "bool",
             Self::Text => "const char *",
+            Self::IntList => "const int32_t *",
             Self::Void => "void",
         }
     }
 
     const fn c_ret_type(self) -> &'static str {
         match self {
-            Self::Int => "int64_t",
+            Self::Int | Self::IntList => "int64_t",
             Self::Float => "double",
             Self::Bool => "bool",
             Self::Text => "char *",
@@ -73,7 +76,7 @@ fn c_sig(f: &PirFn) -> Option<(Vec<(String, AbiTy)>, AbiTy)> {
     let mut params = Vec::with_capacity(f.params.len());
     for (name, ty) in &f.params {
         let abi = AbiTy::from_ty(ty)?;
-        if matches!(abi, AbiTy::Void) {
+        if matches!(abi, AbiTy::Void | AbiTy::IntList) {
             return None;
         }
         params.push((name.clone(), abi));
@@ -82,19 +85,22 @@ fn c_sig(f: &PirFn) -> Option<(Vec<(String, AbiTy)>, AbiTy)> {
     Some((params, ret))
 }
 
-fn format_param_list(params: &[(String, AbiTy)]) -> String {
-    if params.is_empty() {
-        return "void".to_owned();
-    }
-    params
+fn format_param_list(params: &[(String, AbiTy)], ret: AbiTy) -> String {
+    let mut parts: Vec<String> = params
         .iter()
         .map(|(name, ty)| format!("{} {name}", ty.c_param_type()))
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect();
+    if matches!(ret, AbiTy::IntList) {
+        parts.push("int32_t **out_ids".to_owned());
+    }
+    if parts.is_empty() {
+        return "void".to_owned();
+    }
+    parts.join(", ")
 }
 
 fn emit_wrapper(out: &mut String, f: &PirFn, params: &[(String, AbiTy)], ret: AbiTy) {
-    let plist = format_param_list(params);
+    let plist = format_param_list(params, ret);
     let _ = writeln!(
         out,
         "PRPL_EXPORT {} {}({plist}) {{",
@@ -127,7 +133,7 @@ fn emit_wrapper(out: &mut String, f: &PirFn, params: &[(String, AbiTy)], ret: Ab
                         "    _argv[{idx}] = pv_text({name} ? prpl_rt_strdup({name}) : \"\");"
                     );
                 }
-                AbiTy::Void => {}
+                AbiTy::IntList | AbiTy::Void => {}
             }
         }
         let _ = writeln!(
@@ -147,6 +153,14 @@ fn emit_wrapper(out: &mut String, f: &PirFn, params: &[(String, AbiTy)], ret: Ab
             out.push_str("    char *_copy = (char *)malloc(_n + 1u);\n");
             out.push_str("    if (_copy) memcpy(_copy, _s, _n + 1u);\n");
             out.push_str("    return _copy;\n");
+        }
+        AbiTy::IntList => {
+            out.push_str("    if (_ret.tag != PV_LIST || !_ret.as.list) { if (out_ids) *out_ids = NULL; return 0; }\n");
+            out.push_str("    int64_t _n = _ret.as.list->len;\n");
+            out.push_str("    int32_t *_buf = _n > 0 ? (int32_t *)malloc((size_t)_n * sizeof(int32_t)) : NULL;\n");
+            out.push_str("    if (_buf) { for (int64_t _i = 0; _i < _n; _i++) { prpl_val_t _v = pv_coll_item(_ret.as.list, _i); _buf[_i] = _v.tag == PV_INT ? (int32_t)_v.as.i : 0; } }\n");
+            out.push_str("    if (out_ids) *out_ids = _buf;\n");
+            out.push_str("    return _buf ? _n : 0;\n");
         }
         AbiTy::Void => out.push_str("    (void)_ret;\n"),
     }
@@ -188,7 +202,7 @@ pub fn emit_shared_c_and_header(
                 "{} {}({});",
                 ret.c_ret_type(),
                 f.name,
-                format_param_list(&params)
+                format_param_list(&params, ret)
             );
         }
     }
@@ -212,7 +226,7 @@ pub fn compile_c11_to_shared(c_source: &str, out_lib: &Path) -> Result<(), Share
     cmd.args([
         "-shared",
         "-fPIC",
-        "-O2",
+        "-O3",
         "-std=c11",
         "-Wno-unused-function",
         "-Wno-unused-variable",

@@ -352,3 +352,38 @@ pub(super) fn eval_std_encoding_call(func: &str, args: &[Value]) -> Option<Value
         _ => None,
     }
 }
+
+pub(super) fn eval_std_bpe_call(func: &str, args: &[Value]) -> Option<Value> {
+    match func {
+        "load" => {
+            let path = show_value(args.first().unwrap_or(&Value::Void));
+            Some(Value::Int(prpl_stdlib::bpe::load_file(&path)))
+        }
+        "vocab_size" => Some(Value::Int(prpl_stdlib::bpe::vocab_size())),
+        "encode" => {
+            let s = show_value(args.first().unwrap_or(&Value::Void));
+            let ids = prpl_stdlib::bpe::encode(&s);
+            Some(Value::List(ids.into_iter().map(Value::Int).collect()))
+        }
+        "encode_flat" => {
+            let joined = show_value(args.first().unwrap_or(&Value::Void));
+            let sep = show_value(args.get(1).unwrap_or(&Value::Void));
+            let ids = prpl_stdlib::bpe::encode_flat(&joined, &sep);
+            Some(Value::List(ids.into_iter().map(Value::Int).collect()))
+        }
+        "decode" => {
+            let ids = match args.first() {
+                Some(Value::List(items)) => items
+                    .iter()
+                    .filter_map(|v| match v {
+                        Value::Int(n) => Some(*n),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+                _ => Vec::new(),
+            };
+            Some(Value::Text(prpl_stdlib::bpe::decode(&ids)))
+        }
+        _ => None,
+    }
+}

@@ -392,6 +392,34 @@ pub(crate) const CRYPTO_MEMBERS: &[StdMemberSpec] = &[
     ),
 ];
 
+pub(crate) const BPE_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "load",
+        "bpe.load(path: text): int",
+        "Load a Hugging Face tokenizer.json or flat { vocab, merges } file and return vocab size.",
+    ),
+    std_m(
+        "vocab_size",
+        "bpe.vocab_size(): int",
+        "Return the number of tokens in the loaded BPE vocabulary.",
+    ),
+    std_m(
+        "encode",
+        "bpe.encode(input: text): list<int>",
+        "Encode arbitrary UTF-8 text into Hugging Face Byte-Level BPE token IDs.",
+    ),
+    std_m(
+        "encode_flat",
+        "bpe.encode_flat(joined: text, sep: text): list<int>",
+        "Encode sep-delimited text lines into one flat token-ID list with -1 separators.",
+    ),
+    std_m(
+        "decode",
+        "bpe.decode(ids: list<int>): text",
+        "Decode BPE token IDs back into exact original UTF-8 text.",
+    ),
+];
+
 pub(crate) const ENCODING_MEMBERS: &[StdMemberSpec] = &[
     std_m(
         "base64_encode",

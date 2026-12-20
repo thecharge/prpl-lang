@@ -95,6 +95,13 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         taint: TaintRole::Neutral,
     },
     StdModuleSpec {
+        path: "std/bpe",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::HOSTED,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
         path: "std/encoding",
         effectful: false,
         capability: None,

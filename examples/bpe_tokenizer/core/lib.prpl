@@ -1,4 +1,5 @@
 use "std/board"
+use "std/bpe"
 use "std/bytes"
 use "std/json"
 use "std/map"

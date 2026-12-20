@@ -182,11 +182,17 @@ def main() -> int:
         _ = prpl_tok.encode_batch(warm)
         _ = hf_tok.encode_batch(warm)
 
-        # Benchmark PRPL encode_batch (returns FULL token-ID arrays!)
+        # Benchmark PRPL encode_batch (materialized list[list[int]], apples-to-apples)
         t0 = time.perf_counter()
         prpl_batch_ids = prpl_tok.encode_batch(corpus)
         prpl_batch_s = time.perf_counter() - t0
         prpl_tokens = sum(len(ids) for ids in prpl_batch_ids)
+
+        # Benchmark PRPL native int32 array (zero-copy flat buffer for NumPy/PyTorch/C)
+        t0 = time.perf_counter()
+        prpl_flat = prpl_tok.encode_batch_flat(corpus)
+        prpl_flat_s = time.perf_counter() - t0
+        assert len(prpl_flat) == prpl_tokens + len(corpus) - 1
 
         # Benchmark PRPL decode on first 500 lines
         t0 = time.perf_counter()
@@ -194,12 +200,12 @@ def main() -> int:
         prpl_decode_s = time.perf_counter() - t0
         assert decoded_check == corpus[:500], "PRPL batch decode mismatch"
 
-        # Benchmark Hugging Face encode_batch (IDENTICAL tokenizer.json)
+        # Benchmark Hugging Face encode_batch -> materialized list[list[int]] (IDENTICAL tokenizer.json)
         t0 = time.perf_counter()
-        hf_batch = hf_tok.encode_batch(corpus)
+        hf_batch_ids = [enc.ids for enc in hf_tok.encode_batch(corpus)]
         hf_batch_s = time.perf_counter() - t0
-        hf_tokens = sum(len(enc.ids) for enc in hf_batch)
-        assert prpl_tokens == hf_tokens, f"total token count mismatch: prpl={prpl_tokens} hf={hf_tokens}"
+        hf_tokens = sum(len(ids) for ids in hf_batch_ids)
+        assert prpl_batch_ids == hf_batch_ids, "FULL 1 MiB corpus token-ID mismatch between PRPL and HF!"
 
         # Benchmark OpenAI tiktoken encode_batch
         tt_enc = tiktoken.get_encoding("cl100k_base")
@@ -227,6 +233,8 @@ def main() -> int:
             "elapsed_ms": round(prpl_batch_s * 1000.0, 2),
             "mb_per_sec": round((total_bytes / 1_048_576.0) / prpl_batch_s, 2),
             "tokens_per_sec": round(prpl_tokens / prpl_batch_s, 1),
+            "flat_int32_elapsed_ms": round(prpl_flat_s * 1000.0, 2),
+            "flat_int32_mb_per_sec": round((total_bytes / 1_048_576.0) / prpl_flat_s, 2),
             "decode_500_lines_ms": round(prpl_decode_s * 1000.0, 2),
         },
         "huggingface_tokenizers": {
