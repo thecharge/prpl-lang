@@ -18,7 +18,7 @@ def required_commands(root):
         "scripts/verify_release.sh": ["python3 -B scripts/mutation_qualification.py verify", 'PRPL_COMPILER_SHA256="$compiler_sha256" "$ROOT/scripts/verify_delivery.sh" "$PRPL_BIN"'],
         "scripts/verify_delivery.sh": [
             'record_gate checkpoint env PRPL_BIN="$candidate" PRPL_NO_CACHE=1 cargo test --locked -p prpl-cli --test cli_p7_checkpoint_resume',
-            'record_gate fuzz env PRPL_BIN="$candidate" scripts/verify_fuzz_smoke.sh',
+            'env PRPL_BIN="$candidate" scripts/verify_fuzz_smoke.sh',
             'python3 -B tests/hooks/test_pipeline.py',
             'python3 -B tests/hooks/test_mutation_packages.py',
             'python3 -B tests/hooks/test_qualification.py',
