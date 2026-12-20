@@ -9,13 +9,36 @@ typedef struct {
     char host[256];
     char port[16];
     char database[128];
+    int ssl_mode; /* 0=disable, 1=prefer, 2=require, 3=verify-full */
 } prpl_pg_dsn;
+
+typedef struct {
+    int fd;
+    void *ssl;
+    void *ssl_ctx;
+} prpl_pg_conn;
 
 static void prpl_copy_slice(char *dst, size_t cap, const char *src, size_t len) {
     if (len > 0u && len < cap) {
         memcpy(dst, src, len);
         dst[len] = '\0';
     }
+}
+
+static int prpl_pg_parse_sslmode(const char *query) {
+    if (!query)
+        return 0;
+    const char *m = strstr(query, "sslmode=");
+    if (!m)
+        return 0;
+    m += 8;
+    if (strncmp(m, "verify-full", 11) == 0 || strncmp(m, "verify-ca", 9) == 0)
+        return 3;
+    if (strncmp(m, "require", 7) == 0)
+        return 2;
+    if (strncmp(m, "prefer", 6) == 0)
+        return 1;
+    return 0;
 }
 
 static bool prpl_pg_parse_dsn(const char *raw, prpl_pg_dsn *out) {
@@ -49,6 +72,7 @@ static bool prpl_pg_parse_dsn(const char *raw, prpl_pg_dsn *out) {
         const char *q = strchr(slash + 1, '?');
         prpl_copy_slice(out->database, sizeof(out->database), slash + 1,
                         q ? (size_t)(q - (slash + 1)) : strlen(slash + 1));
+        out->ssl_mode = prpl_pg_parse_sslmode(q);
     }
     return true;
 }
@@ -127,16 +151,131 @@ static uint32_t prpl_be32_get(const uint8_t *p) {
 
 static uint16_t prpl_be16_get(const uint8_t *p) { return (uint16_t)(((uint16_t)p[0] << 8) | p[1]); }
 
-static bool prpl_pg_send_frame(int fd, uint8_t tag, const uint8_t *payload, size_t len) {
+static bool prpl_pg_io_send(const prpl_pg_conn *c, const uint8_t *buf, size_t n) {
+#if defined(PRPL_ENABLE_HTTP) && defined(__linux__)
+    if (c->ssl) {
+        size_t sent = 0u;
+        while (sent < n) {
+            int w = g_prpl_tls.ssl_write(c->ssl, buf + sent, (int)(n - sent));
+            if (w <= 0)
+                return false;
+            sent += (size_t)w;
+        }
+        return true;
+    }
+#endif
+    return prpl_db_send_all(c->fd, buf, n);
+}
+
+static bool prpl_pg_io_recv(const prpl_pg_conn *c, uint8_t *buf, size_t n) {
+#if defined(PRPL_ENABLE_HTTP) && defined(__linux__)
+    if (c->ssl) {
+        size_t got = 0u;
+        while (got < n) {
+            int r = g_prpl_tls.ssl_read(c->ssl, buf + got, (int)(n - got));
+            if (r <= 0)
+                return false;
+            got += (size_t)r;
+        }
+        return true;
+    }
+#endif
+    return prpl_db_recv_exact(c->fd, buf, n);
+}
+
+static void prpl_pg_close_conn(prpl_pg_conn *c) {
+#if defined(PRPL_ENABLE_HTTP) && defined(__linux__)
+    if (c->ssl) {
+        g_prpl_tls.ssl_shutdown(c->ssl);
+        g_prpl_tls.ssl_free(c->ssl);
+        c->ssl = NULL;
+    }
+    if (c->ssl_ctx) {
+        g_prpl_tls.ctx_free(c->ssl_ctx);
+        c->ssl_ctx = NULL;
+    }
+#endif
+    if (c->fd >= 0) {
+        close(c->fd);
+        c->fd = -1;
+    }
+}
+
+#if defined(PRPL_ENABLE_HTTP) && defined(__linux__)
+static bool prpl_pg_ssl_connect(prpl_pg_conn *c, const prpl_pg_dsn *dsn, const char **err_out) {
+    if (!prpl_tls_init()) {
+        *err_out = "OpenSSL (libssl.so.3) unavailable for PostgreSQL TLS";
+        return false;
+    }
+    void *ctx = g_prpl_tls.ctx_new(g_prpl_tls.client_method());
+    if (!ctx)
+        return false;
+    if (dsn->ssl_mode >= 3) {
+        if (g_prpl_tls.ctx_default_paths)
+            g_prpl_tls.ctx_default_paths(ctx);
+        if (g_prpl_tls.ctx_set_verify)
+            g_prpl_tls.ctx_set_verify(ctx, 1, NULL);
+    }
+    void *ssl = g_prpl_tls.ssl_new(ctx);
+    if (!ssl) {
+        g_prpl_tls.ctx_free(ctx);
+        return false;
+    }
+    if (dsn->ssl_mode >= 3 && g_prpl_tls.ssl_set1_host)
+        g_prpl_tls.ssl_set1_host(ssl, dsn->host);
+    if (g_prpl_tls.ssl_ctrl)
+        g_prpl_tls.ssl_ctrl(ssl, 55, 0, (void *)dsn->host);
+    g_prpl_tls.ssl_set_fd(ssl, c->fd);
+    if (g_prpl_tls.ssl_connect(ssl) != 1) {
+        g_prpl_tls.ssl_free(ssl);
+        g_prpl_tls.ctx_free(ctx);
+        *err_out = "PostgreSQL TLS handshake failed";
+        return false;
+    }
+    c->ssl = ssl;
+    c->ssl_ctx = ctx;
+    return true;
+}
+#endif
+
+static bool prpl_pg_upgrade_tls(prpl_pg_conn *c, const prpl_pg_dsn *dsn, const char **err_out) {
+    if (dsn->ssl_mode <= 0)
+        return true;
+    uint8_t ssl_req[8] = {0, 0, 0, 8, 0x04, 0xD2, 0x16, 0x2F};
+    if (!prpl_db_send_all(c->fd, ssl_req, 8u))
+        return false;
+    uint8_t reply = 0u;
+    if (!prpl_db_recv_exact(c->fd, &reply, 1u))
+        return false;
+    if (reply != 'S') {
+        if (dsn->ssl_mode >= 2) {
+            *err_out = "PostgreSQL server refused TLS (sslmode=require)";
+            return false;
+        }
+        return true;
+    }
+#if defined(PRPL_ENABLE_HTTP) && defined(__linux__)
+    return prpl_pg_ssl_connect(c, dsn, err_out);
+#else
+    if (dsn->ssl_mode >= 2) {
+        *err_out = "PostgreSQL TLS requires Linux OpenSSL runtime";
+        return false;
+    }
+    return true;
+#endif
+}
+
+static bool prpl_pg_send_frame(const prpl_pg_conn *c, uint8_t tag, const uint8_t *payload,
+                               size_t len) {
     uint8_t hdr[5];
     hdr[0] = tag;
     prpl_be32_put(hdr + 1, (uint32_t)(len + 4u));
-    return prpl_db_send_all(fd, hdr, 5u) && (len == 0u || prpl_db_send_all(fd, payload, len));
+    return prpl_pg_io_send(c, hdr, 5u) && (len == 0u || prpl_pg_io_send(c, payload, len));
 }
 
-static uint8_t *prpl_pg_read_frame(int fd, uint8_t *tag, size_t *out_len) {
+static uint8_t *prpl_pg_read_frame(const prpl_pg_conn *c, uint8_t *tag, size_t *out_len) {
     uint8_t hdr[5];
-    if (!prpl_db_recv_exact(fd, hdr, 5u))
+    if (!prpl_pg_io_recv(c, hdr, 5u))
         return NULL;
     uint32_t len = prpl_be32_get(hdr + 1);
     if (len < 4u || len > 16u * 1024u * 1024u)
@@ -146,7 +285,7 @@ static uint8_t *prpl_pg_read_frame(int fd, uint8_t *tag, size_t *out_len) {
     uint8_t *body = (uint8_t *)malloc(*out_len + 1u);
     if (!body)
         return NULL;
-    if (*out_len > 0u && !prpl_db_recv_exact(fd, body, *out_len)) {
+    if (*out_len > 0u && !prpl_pg_io_recv(c, body, *out_len)) {
         free(body);
         return NULL;
     }
@@ -251,7 +390,7 @@ static bool prpl_pg_scram_parse(const char *sf, const char *c_nonce, char *r_ful
     return strncmp(r_full, c_nonce, strlen(c_nonce)) == 0 && s_b64[0] != '\0' && *iters_out > 0u;
 }
 
-static bool prpl_pg_scram_continue(int fd, const char *pass, const char *c_nonce,
+static bool prpl_pg_scram_continue(const prpl_pg_conn *c, const char *pass, const char *c_nonce,
                                    const char *c_bare, const char *sf, char *expected_v,
                                    size_t exp_cap) {
     char r_full[256] = {0};
@@ -282,10 +421,11 @@ static bool prpl_pg_scram_continue(int fd, const char *pass, const char *c_nonce
     prpl_pg_b64_encode(ssig, 32u, ssig_b64);
     snprintf(expected_v, exp_cap, "v=%s", ssig_b64);
     int cf_len = snprintf(c_final, sizeof(c_final), "%s,p=%s", no_proof, proof_b64);
-    return cf_len > 0 && prpl_pg_send_frame(fd, 'p', (const uint8_t *)c_final, (size_t)cf_len);
+    return cf_len > 0 && prpl_pg_send_frame(c, 'p', (const uint8_t *)c_final, (size_t)cf_len);
 }
 
-static bool prpl_pg_scram_init(int fd, char *scram_nonce, char *scram_bare, size_t bare_cap) {
+static bool prpl_pg_scram_init(const prpl_pg_conn *c, char *scram_nonce, char *scram_bare,
+                               size_t bare_cap) {
     uint8_t rbytes[18];
     FILE *rf = fopen("/dev/urandom", "rb");
     if (!rf || fread(rbytes, 1u, sizeof(rbytes), rf) != sizeof(rbytes)) {
@@ -302,21 +442,21 @@ static bool prpl_pg_scram_init(int fd, char *scram_nonce, char *scram_bare, size
     memcpy(init_msg, "SCRAM-SHA-256", 14u);
     prpl_be32_put(init_msg + 14u, (uint32_t)cflen);
     memcpy(init_msg + 18u, cfirst, (size_t)cflen);
-    return prpl_pg_send_frame(fd, 'p', init_msg, 18u + (size_t)cflen);
+    return prpl_pg_send_frame(c, 'p', init_msg, 18u + (size_t)cflen);
 }
 
-static bool prpl_pg_auth_step(int fd, const prpl_pg_dsn *dsn, const uint8_t *body, size_t len,
-                              char *nonce, char *bare, char *exp_v, const char **err_out) {
+static bool prpl_pg_auth_step(const prpl_pg_conn *c, const prpl_pg_dsn *dsn, const uint8_t *body,
+                              size_t len, char *nonce, char *bare, char *exp_v,
+                              const char **err_out) {
     uint32_t auth = prpl_be32_get(body);
     if (auth == 0u)
         return true;
     if (auth == 3u)
-        return prpl_pg_send_frame(fd, 'p', (const uint8_t *)dsn->pass, strlen(dsn->pass) + 1u);
+        return prpl_pg_send_frame(c, 'p', (const uint8_t *)dsn->pass, strlen(dsn->pass) + 1u);
     if (auth == 10u)
-        return prpl_pg_scram_init(fd, nonce, bare, 96u);
+        return prpl_pg_scram_init(c, nonce, bare, 96u);
     if (auth == 11u) {
-        if (prpl_pg_scram_continue(fd, dsn->pass, nonce, bare, (const char *)(body + 4), exp_v,
-                                   96u))
+        if (prpl_pg_scram_continue(c, dsn->pass, nonce, bare, (const char *)(body + 4), exp_v, 96u))
             return true;
         *err_out = "PostgreSQL SCRAM-SHA-256 auth failed";
         return false;
@@ -331,7 +471,9 @@ static bool prpl_pg_auth_step(int fd, const prpl_pg_dsn *dsn, const uint8_t *bod
     return false;
 }
 
-static bool prpl_pg_handshake(int fd, const prpl_pg_dsn *dsn, const char **err_out) {
+static bool prpl_pg_handshake(prpl_pg_conn *c, const prpl_pg_dsn *dsn, const char **err_out) {
+    if (!prpl_pg_upgrade_tls(c, dsn, err_out))
+        return false;
     uint8_t buf[600];
     size_t pos = 4u;
     prpl_be32_put(buf + pos, 196608u);
@@ -342,18 +484,18 @@ static bool prpl_pg_handshake(int fd, const prpl_pg_dsn *dsn, const char **err_o
     pos += (size_t)snprintf((char *)buf + pos, sizeof(buf) - pos, "%s", dsn->database) + 1u;
     buf[pos++] = 0u;
     prpl_be32_put(buf, (uint32_t)pos);
-    if (!prpl_db_send_all(fd, buf, pos))
+    if (!prpl_pg_io_send(c, buf, pos))
         return false;
     char scram_nonce[64] = {0}, scram_bare[96] = {0}, scram_exp_v[96] = {0};
     for (;;) {
         uint8_t tag = 0;
         size_t len = 0;
-        uint8_t *body = prpl_pg_read_frame(fd, &tag, &len);
+        uint8_t *body = prpl_pg_read_frame(c, &tag, &len);
         if (!body)
             return false;
         if (tag == 'R' && len >= 4u) {
-            bool ok = prpl_pg_auth_step(fd, dsn, body, len, scram_nonce, scram_bare, scram_exp_v,
-                                        err_out);
+            bool ok =
+                prpl_pg_auth_step(c, dsn, body, len, scram_nonce, scram_bare, scram_exp_v, err_out);
             free(body);
             if (!ok)
                 return false;
@@ -370,7 +512,8 @@ static bool prpl_pg_handshake(int fd, const prpl_pg_dsn *dsn, const char **err_o
     }
 }
 
-static bool prpl_pg_send_extended(int fd, const char *sql, const prpl_vlist_t *params) {
+static bool prpl_pg_send_extended(const prpl_pg_conn *c, const char *sql,
+                                  const prpl_vlist_t *params) {
     size_t slen = strlen(sql);
     uint8_t *pbuf = (uint8_t *)malloc(slen + 4u);
     if (!pbuf)
@@ -379,7 +522,7 @@ static bool prpl_pg_send_extended(int fd, const char *sql, const prpl_vlist_t *p
     memcpy(pbuf + 1, sql, slen + 1u);
     pbuf[slen + 2u] = 0u;
     pbuf[slen + 3u] = 0u;
-    bool ok = prpl_pg_send_frame(fd, 'P', pbuf, slen + 4u);
+    bool ok = prpl_pg_send_frame(c, 'P', pbuf, slen + 4u);
     free(pbuf);
     if (!ok)
         return false;
@@ -416,12 +559,12 @@ static bool prpl_pg_send_extended(int fd, const char *sql, const prpl_vlist_t *p
     }
     bbuf[pos++] = 0u;
     bbuf[pos++] = 0u;
-    ok = prpl_pg_send_frame(fd, 'B', bbuf, pos);
+    ok = prpl_pg_send_frame(c, 'B', bbuf, pos);
     free(bbuf);
     uint8_t desc[2] = {'P', 0};
     uint8_t exec[5] = {0, 0, 0, 0, 0};
-    return ok && prpl_pg_send_frame(fd, 'D', desc, 2u) && prpl_pg_send_frame(fd, 'E', exec, 5u) &&
-           prpl_pg_send_frame(fd, 'S', NULL, 0u);
+    return ok && prpl_pg_send_frame(c, 'D', desc, 2u) && prpl_pg_send_frame(c, 'E', exec, 5u) &&
+           prpl_pg_send_frame(c, 'S', NULL, 0u);
 }
 
 static prpl_val_t prpl_pg_parse_row(const uint8_t *body, size_t len, const prpl_vlist_t *cols) {
@@ -476,42 +619,103 @@ static int64_t prpl_pg_cmd_count(const uint8_t *body) {
     return sp ? strtoll(sp + 1, NULL, 10) : 0;
 }
 
+#define PRPL_PG_POOL_SIZE 16
+
+typedef struct {
+    prpl_pg_conn conn;
+    char dsn[512];
+    bool open;
+    bool in_use;
+} prpl_pg_pool_slot;
+
 static pthread_mutex_t g_prpl_pg_mu = PTHREAD_MUTEX_INITIALIZER;
-static int g_prpl_pg_fd = -1;
-static char g_prpl_pg_dsn[512] = {0};
+static prpl_pg_pool_slot g_prpl_pg_pool[PRPL_PG_POOL_SIZE];
 
-static int prpl_pg_acquire(const char *dsn_raw, const prpl_pg_dsn *dsn, const char **err_out) {
-    if (g_prpl_pg_fd >= 0 && strcmp(g_prpl_pg_dsn, dsn_raw) == 0)
-        return g_prpl_pg_fd;
-    if (g_prpl_pg_fd >= 0) {
-        prpl_pg_send_frame(g_prpl_pg_fd, 'X', NULL, 0u);
-        close(g_prpl_pg_fd);
-        g_prpl_pg_fd = -1;
-        g_prpl_pg_dsn[0] = '\0';
+static bool prpl_pg_pool_checkout(const char *dsn_raw, const prpl_pg_dsn *dsn, prpl_pg_conn *out,
+                                  int *slot_out, const char **err_out) {
+    *slot_out = -1;
+    pthread_mutex_lock(&g_prpl_pg_mu);
+    for (int i = 0; i < PRPL_PG_POOL_SIZE; i++) {
+        if (g_prpl_pg_pool[i].open && !g_prpl_pg_pool[i].in_use &&
+            strcmp(g_prpl_pg_pool[i].dsn, dsn_raw) == 0) {
+            g_prpl_pg_pool[i].in_use = true;
+            *out = g_prpl_pg_pool[i].conn;
+            *slot_out = i;
+            pthread_mutex_unlock(&g_prpl_pg_mu);
+            return true;
+        }
     }
-    int fd = prpl_db_connect_tcp(dsn->host, dsn->port);
-    if (fd < 0) {
+    int free_idx = -1;
+    for (int i = 0; i < PRPL_PG_POOL_SIZE; i++) {
+        if (!g_prpl_pg_pool[i].in_use) {
+            free_idx = i;
+            if (!g_prpl_pg_pool[i].open)
+                break;
+        }
+    }
+    if (free_idx >= 0) {
+        if (g_prpl_pg_pool[free_idx].open) {
+            prpl_pg_send_frame(&g_prpl_pg_pool[free_idx].conn, 'X', NULL, 0u);
+            prpl_pg_close_conn(&g_prpl_pg_pool[free_idx].conn);
+            g_prpl_pg_pool[free_idx].open = false;
+        }
+        g_prpl_pg_pool[free_idx].in_use = true;
+    }
+    pthread_mutex_unlock(&g_prpl_pg_mu);
+
+    prpl_pg_conn fresh = {
+        .fd = prpl_db_connect_tcp(dsn->host, dsn->port), .ssl = NULL, .ssl_ctx = NULL};
+    if (fresh.fd < 0) {
         *err_out = PRPL_MSG_DB_CONNECT_FAILED;
-        return -1;
+        if (free_idx >= 0) {
+            pthread_mutex_lock(&g_prpl_pg_mu);
+            g_prpl_pg_pool[free_idx].in_use = false;
+            pthread_mutex_unlock(&g_prpl_pg_mu);
+        }
+        return false;
     }
-    if (!prpl_pg_handshake(fd, dsn, err_out)) {
-        close(fd);
-        return -1;
+    if (!prpl_pg_handshake(&fresh, dsn, err_out)) {
+        prpl_pg_close_conn(&fresh);
+        if (free_idx >= 0) {
+            pthread_mutex_lock(&g_prpl_pg_mu);
+            g_prpl_pg_pool[free_idx].in_use = false;
+            pthread_mutex_unlock(&g_prpl_pg_mu);
+        }
+        return false;
     }
-    g_prpl_pg_fd = fd;
-    snprintf(g_prpl_pg_dsn, sizeof(g_prpl_pg_dsn), "%s", dsn_raw);
-    return fd;
+    *out = fresh;
+    *slot_out = free_idx;
+    if (free_idx >= 0) {
+        pthread_mutex_lock(&g_prpl_pg_mu);
+        g_prpl_pg_pool[free_idx].conn = fresh;
+        snprintf(g_prpl_pg_pool[free_idx].dsn, sizeof(g_prpl_pg_pool[free_idx].dsn), "%s", dsn_raw);
+        g_prpl_pg_pool[free_idx].open = true;
+        pthread_mutex_unlock(&g_prpl_pg_mu);
+    }
+    return true;
 }
 
-static void prpl_pg_drop_cached(void) {
-    if (g_prpl_pg_fd >= 0) {
-        close(g_prpl_pg_fd);
-        g_prpl_pg_fd = -1;
-        g_prpl_pg_dsn[0] = '\0';
+static void prpl_pg_pool_release(prpl_pg_conn *c, int slot, bool keep_alive) {
+    if (!keep_alive || slot < 0) {
+        if (keep_alive)
+            prpl_pg_send_frame(c, 'X', NULL, 0u);
+        prpl_pg_close_conn(c);
+        if (slot >= 0) {
+            pthread_mutex_lock(&g_prpl_pg_mu);
+            g_prpl_pg_pool[slot].open = false;
+            g_prpl_pg_pool[slot].in_use = false;
+            g_prpl_pg_pool[slot].dsn[0] = '\0';
+            pthread_mutex_unlock(&g_prpl_pg_mu);
+        }
+        return;
     }
+    pthread_mutex_lock(&g_prpl_pg_mu);
+    g_prpl_pg_pool[slot].conn = *c;
+    g_prpl_pg_pool[slot].in_use = false;
+    pthread_mutex_unlock(&g_prpl_pg_mu);
 }
 
-static prpl_val_t prpl_pg_collect(int fd, bool want_rows, bool *conn_ok) {
+static prpl_val_t prpl_pg_collect(const prpl_pg_conn *c, bool want_rows, bool *conn_ok) {
     prpl_val_t cols = pv_list_new();
     prpl_val_t rows = pv_list_new();
     int64_t affected = 0;
@@ -520,7 +724,7 @@ static prpl_val_t prpl_pg_collect(int fd, bool want_rows, bool *conn_ok) {
     for (;;) {
         uint8_t tag = 0;
         size_t len = 0;
-        uint8_t *body = prpl_pg_read_frame(fd, &tag, &len);
+        uint8_t *body = prpl_pg_read_frame(c, &tag, &len);
         if (!body) {
             err_msg = "PostgreSQL connection closed";
             break;
@@ -549,31 +753,25 @@ static prpl_val_t prpl_pg_run(const char *dsn_raw, const char *sql, const prpl_v
     prpl_pg_dsn dsn;
     if (!prpl_pg_parse_dsn(dsn_raw, &dsn))
         return pv_err("DbError", PRPL_MSG_DB_DRIVER_UNAVAILABLE);
-    pthread_mutex_lock(&g_prpl_pg_mu);
     for (int attempt = 0; attempt < 2; attempt++) {
         const char *err_msg = PRPL_MSG_DB_PROTOCOL_ERROR;
-        int fd = prpl_pg_acquire(dsn_raw, &dsn, &err_msg);
-        if (fd < 0) {
-            pthread_mutex_unlock(&g_prpl_pg_mu);
+        prpl_pg_conn conn = {.fd = -1, .ssl = NULL, .ssl_ctx = NULL};
+        int slot = -1;
+        if (!prpl_pg_pool_checkout(dsn_raw, &dsn, &conn, &slot, &err_msg))
             return pv_err("DbError", err_msg);
-        }
-        bool sent = params ? prpl_pg_send_extended(fd, sql, params)
-                           : prpl_pg_send_frame(fd, 'Q', (const uint8_t *)sql, strlen(sql) + 1u);
+        bool sent = params ? prpl_pg_send_extended(&conn, sql, params)
+                           : prpl_pg_send_frame(&conn, 'Q', (const uint8_t *)sql, strlen(sql) + 1u);
         if (!sent) {
-            prpl_pg_drop_cached();
+            prpl_pg_pool_release(&conn, slot, false);
             continue;
         }
         bool conn_ok = false;
-        prpl_val_t res = prpl_pg_collect(fd, want_rows, &conn_ok);
-        if (!conn_ok) {
-            prpl_pg_drop_cached();
-            if (attempt == 0)
-                continue;
-        }
-        pthread_mutex_unlock(&g_prpl_pg_mu);
+        prpl_val_t res = prpl_pg_collect(&conn, want_rows, &conn_ok);
+        prpl_pg_pool_release(&conn, slot, conn_ok);
+        if (!conn_ok && attempt == 0)
+            continue;
         return res;
     }
-    pthread_mutex_unlock(&g_prpl_pg_mu);
     return pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
 }
 
