@@ -150,7 +150,7 @@ static int pv_parse_rfc3339_ms(const char *s, size_t len, int64_t *out_ms) {
 }
 
 static int64_t pv_utc_now_ns(void) {
-#if defined(_WIN32) || defined(PRPL_EMBEDDED_NO_STD)
+#if defined(_WIN32) || defined(PRPL_EMBEDDED_NO_STD) || defined(__wasm__)
     return 0;
 #else
     struct timespec ts;

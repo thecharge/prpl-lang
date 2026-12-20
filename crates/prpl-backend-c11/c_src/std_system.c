@@ -396,7 +396,8 @@ static prpl_val_t pv_std_testing(const char *method, int argc, const prpl_val_t 
 
 static prpl_val_t pv_std_os(const char *method, int argc, const prpl_val_t *argv) {
     if (!strcmp(method, "run") && argc >= 1) {
-#if defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD) || defined(_WIN32)
+#if defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD) || defined(_WIN32) ||                \
+    defined(__wasm__)
         (void)argv;
         prpl_val_t rec = pv_rec_new();
         pv_rec_set_mut(rec.as.rec, "exit", pv_int(-1));
