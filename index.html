@@ -32,9 +32,11 @@
 <div class="nav-group-title">Getting Started</div>
 <ul class="nav-list">
 <li><a href="index.html" class="active">Overview</a></li>
+<li><a href="PRPL-Syntax.html">Syntax Cheat Sheet</a></li>
+<li><a href="guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="guides/stdlib-reference.html">Standard Library (31 Modules)</a></li>
 <li><a href="README.html">Quick Start &amp; Install</a></li>
-<li><a href="benchmarks.html">Benchmarks &amp; OTel</a></li>
-<li><a href="PRPL-Syntax.html">Syntax Reference</a></li>
+<li><a href="benchmarks.html">Performance Lab (9 Suites)</a></li>
 <li><a href="guides/language-comparison.html">Language Comparison</a></li>
 <li><a href="examples/README.html">Runnable Examples</a></li>
 </ul></div>
@@ -107,11 +109,12 @@
         <p>PRPL reads like a modern scripting language and compiles to a single native binary—with predictable memory, built-in tests, and zero GC pauses.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
-          <a class="btn-secondary" href="README.html#install-and-hello-world">Run your first local project</a>
+          <a class="btn-secondary" href="guides/types-and-conversions.html">Explore Types &amp; Units</a>
+          <a class="btn-secondary" href="PRPL-Syntax.html">Syntax Cheat Sheet</a>
           <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
         </div>
-        <div class="hero-install" aria-label="Quick Linux install command">
-          <span class="install-label">Install prebuilt Linux x86_64 binary (5 seconds):</span>
+        <div class="hero-install" aria-label="Quick Linux and macOS install command">
+          <span class="install-label">Install verified prebuilt binary to <code>~/.local/bin/prpl</code> (Linux x86_64/arm64 &amp; macOS · SHA-256 checked · <a href="README.html#install-and-hello-world">or build from source</a>):</span>
           <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh</code></pre>
         </div>
       </div>
@@ -207,52 +210,33 @@
       </div>
     </section>
 
-    <section class="proof-strip" aria-label="Verified benchmark highlights">
-      <a class="proof-item" href="benchmarks.html">
-        <span class="proof-val sage">1,487 req/s</span>
-        <span class="proof-label">100K Vector DB (+20% vs Qdrant)</span>
-      </a>
-      <a class="proof-item" href="benchmarks.html">
-        <span class="proof-val">-40% RAM</span>
-        <span class="proof-label">1,605 MiB vs Qdrant 2,685 MiB</span>
-      </a>
-      <a class="proof-item" href="benchmarks.html#http-ping">
-        <span class="proof-val blue">5.5M req/s</span>
-        <span class="proof-label">HTTP ping in 184 KiB RSS</span>
-      </a>
-      <a class="proof-item" href="benchmarks.html">
-        <span class="proof-val">1.28 MB</span>
-        <span class="proof-label">Peak RSS streaming 1 GiB NDJSON</span>
-      </a>
-    </section>
-
     <div class="section-head">
       <span class="eyebrow">Start Exploring</span>
-      <h2>Documentation, Playground &amp; Benchmarks</h2>
+      <h2>Types, Syntax, Book &amp; Performance Lab</h2>
     </div>
     <div class="cards">
+      <a class="card" href="guides/types-and-conversions.html">
+        <span class="eyebrow">Types &amp; Units</span>
+        <h3>Types, Conversions &amp; Validation</h3>
+        <p>Fixed-width ints (<code>i8</code>–<code>i256</code>), exact <code>Decimal</code>, <code>std/time</code>, <code>std/iso</code>, <code>std/encoding</code>, <code>std/crypto</code>, and checked physical units.</p>
+      </a>
       <a class="card" href="PRPL-Syntax.html">
         <span class="eyebrow">Syntax</span>
-        <h3>Syntax &amp; Types Reference</h3>
-        <p>Keywords, numeric/temporal/ISO types, spreading, units, decorators, and Z3 proofs.</p>
+        <h3>1-Screen Syntax Cheat Sheet</h3>
+        <p>Variables, typed records, quoted keys, spreading, HTTP decorators, <code>mem.limit</code>, and Z3 proofs.</p>
       </a>
       <a class="card" href="language/01-hello-and-install.html">
         <span class="eyebrow">Book</span>
         <h3>12-Chapter Language Book</h3>
-        <p>Step-by-step guide from hello world to 14 MB memory caps, streams, units, and HTTP APIs.</p>
+        <p>Step-by-step guide from hello world to bounded arenas, streams, OpenAPI HTTP servers, and MCUs.</p>
       </a>
       <a class="card" href="benchmarks.html">
-        <span class="eyebrow">Telemetry</span>
-        <h3>Performance Lab</h3>
-        <p>Live charts vs Qdrant, Go, jq, and ripgrep, plus captured OpenTelemetry span waterfalls.</p>
-      </a>
-      <a class="card" href="guides/targets-and-os.html">
-        <span class="eyebrow">Targets</span>
-        <h3>Native, WASM, GPU &amp; Embedded</h3>
-        <p>Compile one file for Linux, macOS, Windows, WebAssembly, SPIR-V/WGSL GPUs, and MCUs.</p>
+        <span class="eyebrow">Performance Lab</span>
+        <h3>9-Suite Interactive Benchmarks</h3>
+        <p>Reproducible head-to-head workloads vs Qdrant, Bun, VictoriaMetrics, PostgreSQL, and tiktoken with raw JSON receipts.</p>
       </a>
     </div>
-      <nav class="pager" aria-label="Topic navigation"><div></div><a class="next" href="README.html"><span class="dir">Next →</span><span class="title">Quick Start &amp; Install</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><div></div><a class="next" href="PRPL-Syntax.html"><span class="dir">Next →</span><span class="title">Syntax Cheat Sheet</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>
