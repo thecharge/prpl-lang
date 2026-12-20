@@ -1,0 +1,21 @@
+[package]
+name = "otlp_server"
+version = "1.0.0"
+level = 2
+license = "MIT"
+description = "1:1 OTLP + PromQL Observability Engine in PRPL running inside a hard 64 MB memory budget."
+
+[capabilities]
+fs = "write"
+net = true
+env = true
+
+[dependencies]
+storage = { path = "../storage" }
+promql = { path = "../promql" }
+
+[memory]
+limit = "64MB"
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"

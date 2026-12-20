@@ -1,0 +1,132 @@
+use "std/json"
+use "std/text"
+use "std/time"
+use "storage"
+
+fn to_f64(val: any): float {
+    if val is float {
+        return val
+    }
+    if val is int {
+        return float(val)
+    }
+    let decoded = json.decode("{val}") or return 0.0
+    if decoded is float {
+        return decoded
+    }
+    if decoded is int {
+        return float(decoded)
+    }
+    return 0.0
+}
+
+fn latest_value(pts: list < record >): float {
+    if len(pts) == 0 {
+        return 0.0
+    }
+    let last = pts[len(pts) - 1]
+    return to_f64(last.v)
+}
+
+fn rate_value(pts: list < record >): float {
+    let n = len(pts)
+    if n < 2 {
+        return 0.0
+    }
+    let dv = to_f64(pts[n - 1].v) - to_f64(pts[0].v)
+    let dt_ms = (int("{pts[n - 1].t}") or 1) - (int("{pts[0].t}") or 0)
+    if dt_ms <= 0 {
+        return 0.0
+    }
+    return dv / (float(dt_ms) / 1000.0)
+}
+
+fn agg_values(op: text, metric: text): float {
+    let pts = storage.get_series(metric)
+    let n = len(pts)
+    if n == 0 {
+        return 0.0
+    }
+    if op == "count" {
+        return float(n)
+    }
+    if op == "rate" {
+        return rate_value(pts)
+    }
+    let mut acc = 0.0
+    let mut lo = to_f64(pts[0].v)
+    let mut hi = lo
+    for p in pts {
+        let v = to_f64(p.v)
+        acc = acc + v
+        if v < lo {
+            lo = v
+        }
+        if v > hi {
+            hi = v
+        }
+    }
+    if op == "sum" {
+        return acc
+    }
+    if op == "avg" {
+        return acc / float(n)
+    }
+    if op == "min" {
+        return lo
+    }
+    if op == "max" {
+        return hi
+    }
+    return latest_value(pts)
+}
+
+/// Evaluate a PromQL instant query (`metric`, `sum(metric)`, `avg(metric)`, `max(metric)`, `min(metric)`, `count(metric)`, `rate(metric)`).
+export fn eval_instant(expr: text): record {
+    let q = text.trim(expr)
+    let now_s = div(time.utc_now_ms(), 1000)
+    for op in ["sum", "avg", "max", "min", "count", "rate"] {
+        let prefix = "{op}("
+        if q.starts_with(prefix) && q.ends_with(")") {
+            let metric = text.trim(q[len(prefix)..(len(q) - 1)])
+            let val = agg_values(op, metric)
+            return {
+                status: "success",
+                data: {
+                    resultType: "vector",
+                    result: [{ metric: { "__name__": metric, op: op }, value: [now_s, "{val}"] }],
+                },
+            }
+        }
+    }
+    let pts = storage.get_series(q)
+    if len(pts) == 0 {
+        return { status: "success", data: { resultType: "vector", result: [] } }
+    }
+    let val = latest_value(pts)
+    return {
+        status: "success",
+        data: {
+            resultType: "vector",
+            result: [{ metric: { "__name__": q }, value: [now_s, "{val}"] }],
+        },
+    }
+}
+
+/// Evaluate a PromQL range query returning a Prometheus-compatible matrix.
+export fn eval_range(expr: text): record {
+    let q = text.trim(expr)
+    let pts = storage.get_series(q)
+    let mut pairs = []
+    for p in pts {
+        let ts_s = div(int("{p.t}") or 0, 1000)
+        pairs = pairs.push([ts_s, "{p.v}"])
+    }
+    return {
+        status: "success",
+        data: {
+            resultType: "matrix",
+            result: [{ metric: { "__name__": q }, values: pairs }],
+        },
+    }
+}

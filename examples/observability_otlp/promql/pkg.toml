@@ -1,0 +1,18 @@
+[package]
+name = "otlp_promql"
+version = "1.0.0"
+level = 2
+license = "MIT"
+description = "PromQL instant and range query evaluator supporting aggregations (sum, avg, max, min, count, rate)."
+
+[capabilities]
+fs = "write"
+env = true
+
+[dependencies]
+storage = { path = "../storage" }
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"

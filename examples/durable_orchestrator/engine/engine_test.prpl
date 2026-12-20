@@ -1,0 +1,9 @@
+test "Durable workflow records activities and runs reverse-order Saga compensation" {
+    let wf = start_workflow("default", "agent_deploy", `{"repo":"prpl"}`)
+    assert(wf.status == "RUNNING", "new workflow must be RUNNING")
+    let w2 = record_event(wf.workflow_id, "ActivityTaskCompleted", "step_1_reserve", "RUNNING")
+    let w3 = record_event(w2.workflow_id, "ActivityTaskCompleted", "step_2_charge", "RUNNING")
+    let comp = compensate_saga(w3.workflow_id, "downstream timeout")
+    assert(comp.status == "COMPENSATED", "workflow must be COMPENSATED")
+    assert(len(comp.events) == 4, "must contain start + 2 activities + saga compensation")
+}

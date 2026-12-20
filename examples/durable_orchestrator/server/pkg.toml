@@ -1,0 +1,20 @@
+[package]
+name = "durable_server"
+version = "1.0.0"
+level = 2
+license = "MIT"
+description = "1:1 Durable Execution & AI Agent Orchestrator HTTP server in PRPL backed by PostgreSQL under a 64 MB budget."
+
+[capabilities]
+fs = "write"
+net = true
+env = true
+
+[dependencies]
+engine = { path = "../engine" }
+
+[memory]
+limit = "64MB"
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"
