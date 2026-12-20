@@ -1089,6 +1089,7 @@ This table lists registered names. The executable examples above cover built-in 
 | --- | --- | --- |
 | `std/bits` | None | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry`, `sub_borrow`, `wrap_add`, `wrap_sub`, `wrap_mul` |
 | `std/text` | None | `upper`, `lower`, `trim`, `split`, `byte_at`, `sha256`, `byte_len`, `replace`, `contains`, `starts_with`, `ends_with`, `slice`, `join` |
+| `std/time` | None | `parse_rfc3339`, `parse_date`, `format_rfc3339`, `format_date`, `utc_now_ms`, `utc_now_ns`, `monotonic_ns`, `from_secs`, `from_hours`, `from_days`, `add_ms`, `diff_ms`, `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second` |
 | `std/map` | None |  |
 | `std/set` | None |  |
 | `std/buf` | None |  |

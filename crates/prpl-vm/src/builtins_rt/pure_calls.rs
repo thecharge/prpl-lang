@@ -11,6 +11,7 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
             args.first().unwrap_or(&Value::Void),
         )))),
         ("text", f) => eval_std_text_call(f, args),
+        ("time", f) => eval_std_time_call(f, args),
         ("stats", f) => eval_std_stats_call(f, args),
         ("json", "parse") => {
             let raw = show_value(args.first().unwrap_or(&Value::Void));
@@ -40,6 +41,60 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
             raw: show_value(args.first().unwrap_or(&Value::Void)),
         }),
         _ => None,
+    }
+}
+
+fn eval_std_time_duration(func: &str, a: i64, b: i64) -> Option<Value> {
+    match func {
+        "from_ms" => Some(Value::Int(a)),
+        "from_secs" | "from_unix_secs" => Some(Value::Int(a.saturating_mul(1_000))),
+        "from_mins" => Some(Value::Int(a.saturating_mul(60_000))),
+        "from_hours" => Some(Value::Int(a.saturating_mul(3_600_000))),
+        "from_days" => Some(Value::Int(a.saturating_mul(86_400_000))),
+        "add_ms" => Some(Value::Int(a.saturating_add(b))),
+        "diff_ms" => Some(Value::Int(a.saturating_sub(b))),
+        "to_unix_secs" => Some(Value::Int(a.div_euclid(1_000))),
+        _ => None,
+    }
+}
+
+fn eval_std_time_component(func: &str, ms: i64) -> Option<Value> {
+    let p = prpl_stdlib::time::parts_from_unix_ms(ms);
+    match func {
+        "year" => Some(Value::Int(p.year)),
+        "month" => Some(Value::Int(i64::from(p.month))),
+        "day" => Some(Value::Int(i64::from(p.day))),
+        "hour" => Some(Value::Int(i64::from(p.hour))),
+        "minute" => Some(Value::Int(i64::from(p.minute))),
+        "second" => Some(Value::Int(i64::from(p.second))),
+        _ => None,
+    }
+}
+
+fn eval_std_time_call(func: &str, args: &[Value]) -> Option<Value> {
+    let a = as_i64(args.first());
+    let b = as_i64(args.get(1));
+    match func {
+        "parse_rfc3339" => {
+            let raw = show_value(args.first().unwrap_or(&Value::Void));
+            Some(match prpl_stdlib::time::parse_rfc3339(&raw) {
+                Ok(ms) => Value::Int(ms),
+                Err(msg) => validation_err("", msg),
+            })
+        }
+        "parse_date" => {
+            let raw = show_value(args.first().unwrap_or(&Value::Void));
+            Some(match prpl_stdlib::time::parse_date(&raw) {
+                Ok(ms) => Value::Int(ms),
+                Err(msg) => validation_err("", msg),
+            })
+        }
+        "format_rfc3339" => Some(Value::Text(prpl_stdlib::time::format_rfc3339(a))),
+        "format_date" => Some(Value::Text(prpl_stdlib::time::format_date(a))),
+        "utc_now_ms" => Some(Value::Int(prpl_stdlib::time::utc_now_ms())),
+        "utc_now_ns" => Some(Value::Int(prpl_stdlib::time::utc_now_ns())),
+        "monotonic_ns" => Some(Value::Int(prpl_stdlib::time::monotonic_ns())),
+        _ => eval_std_time_duration(func, a, b).or_else(|| eval_std_time_component(func, a)),
     }
 }
 

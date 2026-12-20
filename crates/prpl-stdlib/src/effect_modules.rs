@@ -39,6 +39,13 @@ pub const STD_MODULES: &[StdModuleSpec] = &[
         taint: TaintRole::Neutral,
     },
     StdModuleSpec {
+        path: "std/time",
+        effectful: false,
+        capability: None,
+        targets: TargetSupport::ALL,
+        taint: TaintRole::Neutral,
+    },
+    StdModuleSpec {
         path: "std/map",
         effectful: false,
         capability: None,

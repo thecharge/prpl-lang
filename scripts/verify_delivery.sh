@@ -26,6 +26,7 @@ tooling/standards/run.sh tooling/standards/check.py
 tooling/standards/run.sh tooling/standards/readers.py
 python3 -B tests/hooks/test_service_settings.py
 tooling/standards/run.sh tooling/standards/complexity.py
+tooling/standards/run.sh tooling/standards/backend_parity.py
 tooling/standards/run.sh tooling/standards/test_native_format.py
 tooling/standards/run.sh tooling/standards/native_format.py
 python3 -B scripts/verify_source_secrets.py

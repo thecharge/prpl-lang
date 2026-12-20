@@ -147,6 +147,8 @@ runtime_messages! {
     SNAPSHOT_MISMATCH => "snapshot mismatch",
     STREAMING_FILE_IO_UNAVAILABLE_ON_THIS_TARGET => "streaming file IO unavailable on this target",
     STRING_BUFFER_OVERFLOW => "string buffer overflow",
+    INVALID_ISO8601_DATE => "invalid ISO 8601 date",
+    INVALID_RFC3339_TIMESTAMP => "invalid RFC 3339 timestamp",
     TRAILING_JSON => "trailing JSON",
     UNSUPPORTED_HTTP_METHOD => "unsupported http method",
     UNTERMINATED_JSON_ARRAY => "unterminated json array",

@@ -49,6 +49,7 @@ fi
 tooling/standards/run.sh tooling/standards/check.py --staged
 tooling/standards/run.sh tooling/standards/readers.py --staged
 tooling/standards/run.sh tooling/standards/complexity.py --staged
+tooling/standards/run.sh tooling/standards/backend_parity.py
 
 check_staged_site() {
     if [[ -f scripts/build_pages.py ]] && ! git diff --cached --quiet -- Cargo.toml README.md LICENSE scripts examples docs benchmarks web site tooling/standards/reviewed_pages.csv; then

@@ -5,11 +5,13 @@
 pub mod builtins;
 pub mod catalog;
 mod catalog_decorators;
+mod catalog_time;
 pub mod data;
 pub mod effect_modules;
 pub mod pure_modules;
 pub mod regex_engine;
 pub mod router;
+pub mod time;
 
 pub use builtins::{
     BUILTINS, BuiltinSpec, TREE_REDUCE_BLOCK, TaintRole, TargetProfile, TargetSupport,

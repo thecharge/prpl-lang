@@ -2,6 +2,7 @@ page,sha256,status,instruction
 PRPL-Syntax.html,114af3388fbcbaf0454e228740de076d9e6a793003b7869ee969e1cfab148366,fixed,Locate syntax rules and follow the examples for record composition.
 README.html,03703a0b9a283d99a93c584c8b74aa42317b47de34d16f19090c4b933274e08c,fixed,Install the archive and replay the three starter commands from the linked programming skill.
 benchmarks.html,94a6163cf2bc3c749088b5b8acde06a0c7dcbb5fe1ad55a7c8b09d83e610c563,fixed,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.
+dev/ARCHITECTURE_AND_DELIVERY.html,c977d6bf226c7556022f40d88fcfdc3a2c9a2c8668a4ddf0732e90fc3674c1f9,checked,Reviewed generated architecture and delivery guide
 dev/LOCAL_SETUP.html,049ab1c85d0097f4949e29915769b4884937c9fb9c8aa586db7288f6c1af7dd8,fixed,Follow local compiler and browser prerequisites.
 dev/WORKFLOW.html,d81c1e393db39203c84b0dad28591e2d7dba52983055e633cdda25df131cb1f8,fixed,Distinguish worker benchmarks from full qualification and verify the exact commit before release.
 dev/feature-tests.html,e1acd4d66aa5ccf7acabd435e18dc270fd92ca790a812f5d28c753e7742a0841,fixed,Replay the twelve named cases across the three tiers.
@@ -31,7 +32,7 @@ guides/packages-and-deps.html,db74a0a43514d3b792309112bc74db1e10b2d6fd282d61a0f7
 guides/packaging-install.html,92205b9a694ebdcd07c76d952ac05deb65c5bfe57e30af21e305f58a1dca57ac,fixed,Identify the three matching Linux downloads and verify the installation path.
 guides/production-readiness.html,f1fa538148f1dd9b1782e1d79737321ecf43cc6e435679bce0bcebfbaaf0a9ca,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries."
 guides/security-regression-tests.html,7798f4dd5e1d368dffbe4890ff61fb319850548887c927f8c15d9ad1ec39de15,fixed,Build the selected compiler before running the security suite.
-guides/stdlib-reference.html,94f1c41b31e912191506bd4375de7b17890ab63e59d531d5eab143d88749a0e3,fixed,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.
+guides/stdlib-reference.html,28752da23e27b47f2591f86918bc314771bfc44d37b0362a7da2a729ca7ac64d,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.
 guides/targets-and-os.html,3ab2f4dea02cbd741934861edf918062af8f3bfeee72784204904630966bce83,fixed,Distinguish target flags from host requirements.
 guides/typed-csv.html,cb5ee3e175035884b72b409b5577bb95d00f889d5e4392ef0ff74e8d8578c4b6,fixed,Change a count and verify field completion and binding spans after edits and undo.
 ide/index.html,80f5ad8ed309f37a0668d1863ada7e8426b0a4bc18669528123e707b7ada5ac3,fixed,Locate the example chooser and run control.

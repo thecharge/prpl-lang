@@ -38,7 +38,11 @@ pub struct TypeMemberSpec {
     pub doc: &'static str,
 }
 
-const fn std_m(name: &'static str, signature: &'static str, doc: &'static str) -> StdMemberSpec {
+pub(crate) const fn std_m(
+    name: &'static str,
+    signature: &'static str,
+    doc: &'static str,
+) -> StdMemberSpec {
     StdMemberSpec {
         name,
         signature,
@@ -707,6 +711,7 @@ const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("stats", STATS_MEMBERS),
     ("testing", TESTING_MEMBERS),
     ("text", TEXT_MOD_MEMBERS),
+    ("time", crate::catalog_time::TIME_MEMBERS),
 ];
 
 /// Return the canonical members of a `std/*` module by short name (e.g. `"mem"`, `"board"`, `"queue"`).
