@@ -71,6 +71,7 @@ crates/prpl-cli/tests/llvm_spill_flag.rs,environment,1
 crates/prpl-cli/tests/prpl_smith_differential.rs,environment,4
 crates/prpl-cli/tests/runtime_environment.rs,environment,2
 crates/prpl-cli/tests/runtime_parity.rs,environment,12
+crates/prpl-cli/tests/std_decimal_iso_e2e.rs,environment,1
 crates/prpl-cli/tests/std_time_e2e.rs,environment,1
 crates/prpl-cli/tests/support/builtin_guide.rs,configuration,1
 crates/prpl-cli/tests/support/builtin_mutations.rs,environment,2

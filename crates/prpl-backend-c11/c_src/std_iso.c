@@ -1,0 +1,262 @@
+/* Pure-MIT ISO C11 std/iso runtime: freestanding-safe validators for Email, E.164,
+ * ISO 3166-1 country codes, ISO 4217 currencies, ISO 13616 IBAN (Mod-97), UUID, URL, IP, SemVer. */
+
+static void pv_iso_trim(const char *raw, const char **start, size_t *len) {
+    const char *s = raw ? raw : "";
+    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r')
+        s++;
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\n' || s[n - 1] == '\r'))
+        n--;
+    *start = s;
+    *len = n;
+}
+
+static int pv_iso_is_alnum(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+}
+
+static const char *pv_iso_find_char(const char *s, size_t n, char c) {
+    for (size_t i = 0; i < n; i++)
+        if (s[i] == c)
+            return s + i;
+    return NULL;
+}
+
+static int pv_iso_is_hex(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+static int pv_iso_email_part_ok(const char *s, size_t n, const char *extra) {
+    if (n == 0 || s[0] == '.' || s[n - 1] == '.')
+        return 0;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] == '.' && i + 1 < n && s[i + 1] == '.')
+            return 0;
+        if (!pv_iso_is_alnum(s[i]) && !strchr(extra, s[i]))
+            return 0;
+    }
+    return 1;
+}
+
+static prpl_val_t pv_iso_email(const char *raw) {
+    const char *s;
+    size_t n;
+    pv_iso_trim(raw, &s, &n);
+    const char *at = pv_iso_find_char(s, n, '@');
+    if (!at || n > 254)
+        return pv_err("ValidationError", PRPL_MSG_INVALID_EMAIL);
+    size_t l_len = (size_t)(at - s), d_len = n - l_len - 1;
+    const char *dom = at + 1;
+    if (l_len > 64 || d_len < 3 || !pv_iso_find_char(dom, d_len, '.') ||
+        pv_iso_find_char(dom, d_len, '@'))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_EMAIL);
+    if (!pv_iso_email_part_ok(s, l_len, "._%+-") || !pv_iso_email_part_ok(dom, d_len, ".-"))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_EMAIL);
+    char buf[260];
+    memcpy(buf, s, n);
+    for (size_t i = l_len + 1; i < n; i++)
+        if (buf[i] >= 'A' && buf[i] <= 'Z')
+            buf[i] = (char)(buf[i] + 32);
+    buf[n] = '\0';
+    return pv_text(prpl_rt_strdup(buf));
+}
+
+static prpl_val_t pv_iso_e164(const char *raw) {
+    const char *s;
+    size_t n;
+    pv_iso_trim(raw, &s, &n);
+    if (n < 8 || n > 16 || s[0] != '+' || s[1] == '0')
+        return pv_err("ValidationError", PRPL_MSG_INVALID_E164);
+    char buf[20];
+    buf[0] = '+';
+    for (size_t i = 1; i < n; i++) {
+        if (s[i] < '0' || s[i] > '9')
+            return pv_err("ValidationError", PRPL_MSG_INVALID_E164);
+        buf[i] = s[i];
+    }
+    buf[n] = '\0';
+    return pv_text(prpl_rt_strdup(buf));
+}
+
+static prpl_val_t pv_iso_alpha_code(const char *raw, size_t expected, const char *err_msg) {
+    const char *s;
+    size_t n;
+    pv_iso_trim(raw, &s, &n);
+    if (n != expected)
+        return pv_err("ValidationError", err_msg);
+    char buf[8];
+    for (size_t i = 0; i < n; i++) {
+        char c = s[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')))
+            return pv_err("ValidationError", err_msg);
+        buf[i] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
+    }
+    buf[n] = '\0';
+    return pv_text(prpl_rt_strdup(buf));
+}
+
+static int pv_iso_iban_header_ok(const char *c, size_t n) {
+    return n >= 15 && c[0] >= 'A' && c[0] <= 'Z' && c[1] >= 'A' && c[1] <= 'Z' && c[2] >= '0' &&
+           c[2] <= '9' && c[3] >= '0' && c[3] <= '9';
+}
+
+static uint32_t pv_iso_iban_mod97(const char *clean, size_t n) {
+    uint32_t rem = 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = clean[(i + 4) % n];
+        rem = (c >= '0' && c <= '9') ? ((rem * 10u + (uint32_t)(c - '0')) % 97u)
+                                     : ((rem * 100u + (uint32_t)(c - 'A' + 10)) % 97u);
+    }
+    return rem;
+}
+
+static prpl_val_t pv_iso_iban(const char *raw) {
+    char clean[40];
+    size_t n = 0;
+    for (const char *p = raw ? raw : ""; *p; p++) {
+        if (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')
+            continue;
+        if (n >= 34 || !pv_iso_is_alnum(*p))
+            return pv_err("ValidationError", PRPL_MSG_INVALID_IBAN);
+        clean[n++] = (*p >= 'a' && *p <= 'z') ? (char)(*p - 32) : *p;
+    }
+    clean[n] = '\0';
+    if (!pv_iso_iban_header_ok(clean, n) || pv_iso_iban_mod97(clean, n) != 1u)
+        return pv_err("ValidationError", PRPL_MSG_INVALID_IBAN);
+    return pv_text(prpl_rt_strdup(clean));
+}
+
+static prpl_val_t pv_iso_uuid(const char *raw) {
+    const char *s;
+    size_t n;
+    pv_iso_trim(raw, &s, &n);
+    if (n != 36 || s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-')
+        return pv_err("ValidationError", PRPL_MSG_INVALID_UUID);
+    char buf[40];
+    for (size_t i = 0; i < 36; i++) {
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            buf[i] = '-';
+            continue;
+        }
+        if (!pv_iso_is_hex(s[i]))
+            return pv_err("ValidationError", PRPL_MSG_INVALID_UUID);
+        buf[i] = (s[i] >= 'A' && s[i] <= 'Z') ? (char)(s[i] + 32) : s[i];
+    }
+    buf[36] = '\0';
+    return pv_text(prpl_rt_strdup(buf));
+}
+
+static prpl_val_t pv_iso_url(const char *raw) {
+    const char *s;
+    size_t n;
+    pv_iso_trim(raw, &s, &n);
+    if (pv_iso_find_char(s, n, ' '))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_URL);
+    size_t off = (n >= 8 && memcmp(s, "https://", 8) == 0)
+                     ? 8
+                     : ((n >= 7 && memcmp(s, "http://", 7) == 0) ? 7 : 0);
+    if (off == 0)
+        return pv_err("ValidationError", PRPL_MSG_INVALID_URL);
+    size_t h_end = off;
+    while (h_end < n && s[h_end] != '/' && s[h_end] != '?' && s[h_end] != '#')
+        h_end++;
+    if (h_end == off || s[off] == '.' || s[h_end - 1] == '.')
+        return pv_err("ValidationError", PRPL_MSG_INVALID_URL);
+    char *copy = (char *)prpl_rt_alloc(n + 1);
+    memcpy(copy, s, n);
+    copy[n] = '\0';
+    return pv_text(copy);
+}
+
+static int pv_iso_parse_ipv4(const char *s, size_t n) {
+    int parts = 0, val = 0, digits = 0;
+    for (size_t i = 0; i <= n; i++) {
+        if (i == n || s[i] == '.') {
+            if (digits == 0 || val > 255)
+                return 0;
+            parts++;
+            val = 0;
+            digits = 0;
+            continue;
+        }
+        if (s[i] < '0' || s[i] > '9' || (digits > 0 && val == 0))
+            return 0;
+        val = val * 10 + (s[i] - '0');
+        digits++;
+    }
+    return parts == 4;
+}
+
+static prpl_val_t pv_iso_ip_addr(const char *raw) {
+    const char *s;
+    size_t n;
+    pv_iso_trim(raw, &s, &n);
+    int ok = pv_iso_parse_ipv4(s, n);
+    if (!ok && pv_iso_find_char(s, n, ':') && n >= 2 && n <= 45) {
+        ok = 1;
+        for (size_t i = 0; i < n; i++)
+            if (!pv_iso_is_hex(s[i]) && s[i] != ':')
+                ok = 0;
+    }
+    if (!ok)
+        return pv_err("ValidationError", PRPL_MSG_INVALID_IP_ADDR);
+    char *copy = (char *)prpl_rt_alloc(n + 1);
+    memcpy(copy, s, n);
+    copy[n] = '\0';
+    return pv_text(copy);
+}
+
+static prpl_val_t pv_iso_semver(const char *raw) {
+    const char *s;
+    size_t n;
+    pv_iso_trim(raw, &s, &n);
+    size_t core = 0;
+    while (core < n && s[core] != '-' && s[core] != '+')
+        core++;
+    int parts = 0, digits = 0, leading_zero = 0;
+    for (size_t i = 0; i <= core; i++) {
+        if (i == core || s[i] == '.') {
+            if (digits == 0 || (digits > 1 && leading_zero))
+                return pv_err("ValidationError", PRPL_MSG_INVALID_SEMVER);
+            parts++;
+            digits = 0;
+            leading_zero = 0;
+            continue;
+        }
+        if (s[i] < '0' || s[i] > '9')
+            return pv_err("ValidationError", PRPL_MSG_INVALID_SEMVER);
+        if (digits == 0 && s[i] == '0')
+            leading_zero = 1;
+        digits++;
+    }
+    if (parts != 3)
+        return pv_err("ValidationError", PRPL_MSG_INVALID_SEMVER);
+    char *copy = (char *)prpl_rt_alloc(n + 1);
+    memcpy(copy, s, n);
+    copy[n] = '\0';
+    return pv_text(copy);
+}
+
+static prpl_val_t pv_std_iso(const char *method, int argc, const prpl_val_t *argv) {
+    const char *raw = argc > 0 ? pv_to_str(argv[0]) : "";
+    if (strcmp(method, "email") == 0)
+        return pv_iso_email(raw);
+    if (strcmp(method, "e164") == 0)
+        return pv_iso_e164(raw);
+    if (strcmp(method, "country_code") == 0)
+        return pv_iso_alpha_code(raw, 2, PRPL_MSG_INVALID_COUNTRY_CODE);
+    if (strcmp(method, "currency") == 0)
+        return pv_iso_alpha_code(raw, 3, PRPL_MSG_INVALID_CURRENCY);
+    if (strcmp(method, "iban") == 0)
+        return pv_iso_iban(raw);
+    if (strcmp(method, "uuid") == 0)
+        return pv_iso_uuid(raw);
+    if (strcmp(method, "url") == 0)
+        return pv_iso_url(raw);
+    if (strcmp(method, "ip_addr") == 0)
+        return pv_iso_ip_addr(raw);
+    if (strcmp(method, "semver") == 0)
+        return pv_iso_semver(raw);
+    return pv_null();
+}

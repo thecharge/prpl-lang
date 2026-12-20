@@ -12,6 +12,8 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
         )))),
         ("text", f) => eval_std_text_call(f, args),
         ("time", f) => eval_std_time_call(f, args),
+        ("decimal", f) => eval_std_decimal_call(f, args),
+        ("iso", f) => eval_std_iso_call(f, args),
         ("stats", f) => eval_std_stats_call(f, args),
         ("json", "parse") => {
             let raw = show_value(args.first().unwrap_or(&Value::Void));
@@ -42,6 +44,62 @@ pub(super) fn eval_std_pure_call(module: &str, func: &str, args: &[Value]) -> Op
         }),
         _ => None,
     }
+}
+
+fn eval_std_decimal_call(func: &str, args: &[Value]) -> Option<Value> {
+    let a = show_value(args.first().unwrap_or(&Value::Void));
+    let b = show_value(args.get(1).unwrap_or(&Value::Void));
+    let scale = u8::try_from(as_i64(args.get(2).or_else(|| args.get(1)))).unwrap_or(255);
+    let res = match func {
+        "from_int" => {
+            return Some(Value::Text(prpl_stdlib::decimal::from_int(as_i64(
+                args.first(),
+            ))));
+        }
+        "parse" => prpl_stdlib::decimal::parse(&a).map(prpl_stdlib::decimal::format),
+        "add" => prpl_stdlib::decimal::add(&a, &b),
+        "sub" => prpl_stdlib::decimal::sub(&a, &b),
+        "mul" => prpl_stdlib::decimal::mul(&a, &b),
+        "div" => prpl_stdlib::decimal::div(&a, &b, scale),
+        "round" => prpl_stdlib::decimal::round(&a, scale),
+        "cmp" => {
+            return Some(match prpl_stdlib::decimal::cmp(&a, &b) {
+                Ok(v) => Value::Int(v),
+                Err(msg) => validation_err("", msg),
+            });
+        }
+        "to_float" => {
+            return Some(match prpl_stdlib::decimal::to_float(&a) {
+                Ok(v) => Value::Float(v),
+                Err(msg) => validation_err("", msg),
+            });
+        }
+        _ => return None,
+    };
+    Some(match res {
+        Ok(text) => Value::Text(text),
+        Err(msg) => validation_err("", msg),
+    })
+}
+
+fn eval_std_iso_call(func: &str, args: &[Value]) -> Option<Value> {
+    let raw = show_value(args.first().unwrap_or(&Value::Void));
+    let res = match func {
+        "email" => prpl_stdlib::iso::email(&raw),
+        "e164" => prpl_stdlib::iso::e164(&raw),
+        "country_code" => prpl_stdlib::iso::country_code(&raw),
+        "currency" => prpl_stdlib::iso::currency(&raw),
+        "iban" => prpl_stdlib::iso::iban(&raw),
+        "uuid" => prpl_stdlib::iso::uuid(&raw),
+        "url" => prpl_stdlib::iso::url(&raw),
+        "ip_addr" => prpl_stdlib::iso::ip_addr(&raw),
+        "semver" => prpl_stdlib::iso::semver(&raw),
+        _ => return None,
+    };
+    Some(match res {
+        Ok(text) => Value::Text(text),
+        Err(msg) => validation_err("", msg),
+    })
 }
 
 fn eval_std_time_duration(func: &str, a: i64, b: i64) -> Option<Value> {

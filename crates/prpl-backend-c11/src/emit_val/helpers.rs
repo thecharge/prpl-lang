@@ -429,6 +429,26 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
     ),
     ("html", &["escape"]),
     (
+        "decimal",
+        &[
+            "parse", "add", "sub", "mul", "div", "round", "cmp", "from_int", "to_float",
+        ],
+    ),
+    (
+        "iso",
+        &[
+            "email",
+            "e164",
+            "country_code",
+            "currency",
+            "iban",
+            "uuid",
+            "url",
+            "ip_addr",
+            "semver",
+        ],
+    ),
+    (
         "time",
         &[
             "parse_rfc3339",

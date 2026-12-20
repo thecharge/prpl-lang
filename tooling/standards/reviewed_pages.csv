@@ -7,7 +7,7 @@ dev/LOCAL_SETUP.html,049ab1c85d0097f4949e29915769b4884937c9fb9c8aa586db7288f6c1a
 dev/WORKFLOW.html,d81c1e393db39203c84b0dad28591e2d7dba52983055e633cdda25df131cb1f8,fixed,Distinguish worker benchmarks from full qualification and verify the exact commit before release.
 dev/feature-tests.html,e1acd4d66aa5ccf7acabd435e18dc270fd92ca790a812f5d28c753e7742a0841,fixed,Replay the twelve named cases across the three tiers.
 dev/formal-checks.html,0c133d3e44577aa9eec8d17f74a1d75dffc687dc7f07bfd6d14390d4212c3ea1,fixed,Match the formulas and model properties to their commands and loop limits.
-docs.html,9e8898c65fb0717187ea9676cf4670d62b66c2f53386a2639bc9ca4457b7b28d,fixed,Run the starter and follow F12 to its definition. Match the builtin index to the generated reference.
+docs.html,54eca2e7badef31148e7457c56c97d5bfefdb6ec514b5053b3d1fcedf68177f9,checked,Run the starter and follow F12 to its definition. Match the builtin index to the generated reference.
 examples/README.html,dedd61844f2631501b24abd653735dd077d9d83f79763cc3f243f8932908ab1b,fixed,Locate the examples by folder before running them.
 guidelines/CODING_GUIDELINES.html,c7ba64fe73a41d1e43bf1911b18f6a4876afde74231eae6b06896c9611815e92,fixed,Identify ownership requirements and quality checks.
 guidelines/THREAT_MODEL.html,81c39594b3497dfeb1729891988301ba09252f02c24de7b2fa98624f7d7ad712,fixed,Map risks to automated security checks.
@@ -32,11 +32,11 @@ guides/packages-and-deps.html,db74a0a43514d3b792309112bc74db1e10b2d6fd282d61a0f7
 guides/packaging-install.html,92205b9a694ebdcd07c76d952ac05deb65c5bfe57e30af21e305f58a1dca57ac,fixed,Identify the three matching Linux downloads and verify the installation path.
 guides/production-readiness.html,f1fa538148f1dd9b1782e1d79737321ecf43cc6e435679bce0bcebfbaaf0a9ca,checked,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries."
 guides/security-regression-tests.html,7798f4dd5e1d368dffbe4890ff61fb319850548887c927f8c15d9ad1ec39de15,fixed,Build the selected compiler before running the security suite.
-guides/stdlib-reference.html,28752da23e27b47f2591f86918bc314771bfc44d37b0362a7da2a729ca7ac64d,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.
+guides/stdlib-reference.html,6f7207b950cac8b57f902eb613acaa05a9deb0f47db094e26ffba3de14526f81,checked,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.
 guides/targets-and-os.html,3ab2f4dea02cbd741934861edf918062af8f3bfeee72784204904630966bce83,fixed,Distinguish target flags from host requirements.
 guides/typed-csv.html,cb5ee3e175035884b72b409b5577bb95d00f889d5e4392ef0ff74e8d8578c4b6,fixed,Change a count and verify field completion and binding spans after edits and undo.
 ide/index.html,80f5ad8ed309f37a0668d1863ada7e8426b0a4bc18669528123e707b7ada5ac3,fixed,Locate the example chooser and run control.
-index.html,ca222b2e89c4417fc1c0a10c2aa46db8c644c27d38f18561906dbf466a7b5348,fixed,Replace a universal speed claim and correct the compiler installation description.
+index.html,e4e3c7d03f29f64f46310e5c5372a200cea5f9506c152a30d5d05ada3a2766cb,checked,Replace a universal speed claim and correct the compiler installation description.
 internals/01-frontend-cst.html,53a41ae6416f5e1f2d3d436cabb8e333e70437c99ca0a7b903e6fb229ed7d304,fixed,Follow the source through parsing and checking.
 internals/02-typed-ssa-pir.html,776f29fb1f1ae36740238516ea933c2d2721efb2003a94563fc1842905674a32,fixed,Identify the intermediate form before optimization.
 internals/03-c11-runtime.html,78cb134ec09193dc2f2e8716cadc423e1a0769abb387914779f109e8adddcb0d,fixed,Compare page count and size in the lesson.

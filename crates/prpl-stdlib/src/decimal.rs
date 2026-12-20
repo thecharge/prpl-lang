@@ -1,0 +1,234 @@
+//! Exact base-10 fixed-point `Decimal` arithmetic (`std/decimal`) using 128-bit scaled integers.
+//! Zero IEEE-754 floating-point drift for financial, billing, and ledger calculations.
+
+const MAX_SCALE: u8 = 18;
+
+/// Exact base-10 decimal value: `mantissa * 10^(-scale)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Decimal {
+    /// Signed 128-bit scaled integer.
+    pub mantissa: i128,
+    /// Number of fractional decimal digits (`0..=18`).
+    pub scale: u8,
+}
+
+fn pow10(exp: u8) -> Option<i128> {
+    10_i128.checked_pow(u32::from(exp))
+}
+
+fn parse_dec_body(bytes: &[u8]) -> Result<(i128, u8), &'static str> {
+    let err = prpl_diag::native::INVALID_DECIMAL;
+    let mut acc: i128 = 0;
+    let mut scale: u8 = 0;
+    let mut seen_dot = false;
+    let mut seen_digit = false;
+    for &b in bytes {
+        if b == b'.' && !seen_dot {
+            seen_dot = true;
+            continue;
+        }
+        if !b.is_ascii_digit() {
+            return Err(err);
+        }
+        seen_digit = true;
+        if seen_dot {
+            scale = scale.checked_add(1).ok_or(err)?;
+            if scale > MAX_SCALE {
+                return Err(err);
+            }
+        }
+        acc = acc
+            .checked_mul(10)
+            .and_then(|v| v.checked_add(i128::from(b - b'0')))
+            .ok_or(err)?;
+    }
+    if !seen_digit {
+        return Err(err);
+    }
+    Ok((acc, scale))
+}
+
+/// Parse an exact base-10 decimal string (e.g. `"-19.99"`, `"0.10"`, `"42"`).
+pub fn parse(raw: &str) -> Result<Decimal, &'static str> {
+    let err = prpl_diag::native::INVALID_DECIMAL;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(err);
+    }
+    let bytes = trimmed.as_bytes();
+    let (neg, body) = match bytes[0] {
+        b'-' => (true, &bytes[1..]),
+        b'+' => (false, &bytes[1..]),
+        _ => (false, bytes),
+    };
+    let (acc, scale) = parse_dec_body(body)?;
+    let mantissa = if neg {
+        acc.checked_neg().ok_or(err)?
+    } else {
+        acc
+    };
+    Ok(Decimal { mantissa, scale })
+}
+
+/// Format a `Decimal` canonically preserving its scale.
+#[must_use]
+pub fn format(d: Decimal) -> String {
+    if d.scale == 0 {
+        return d.mantissa.to_string();
+    }
+    let neg = d.mantissa < 0;
+    let abs = d.mantissa.unsigned_abs();
+    let div = pow10(d.scale).map_or(1_u128, i128::unsigned_abs);
+    let whole = abs / div;
+    let frac = abs % div;
+    let width = usize::from(d.scale);
+    let sign = if neg && (whole > 0 || frac > 0) {
+        "-"
+    } else {
+        ""
+    };
+    format!("{sign}{whole}.{frac:0width$}")
+}
+
+fn align(a: Decimal, b: Decimal) -> Result<(i128, i128, u8), &'static str> {
+    let err = prpl_diag::native::INVALID_DECIMAL;
+    let s = a.scale.max(b.scale);
+    let ma = a
+        .mantissa
+        .checked_mul(pow10(s - a.scale).ok_or(err)?)
+        .ok_or(err)?;
+    let mb = b
+        .mantissa
+        .checked_mul(pow10(s - b.scale).ok_or(err)?)
+        .ok_or(err)?;
+    Ok((ma, mb, s))
+}
+
+/// Exact decimal addition (`a + b`).
+pub fn add(a: &str, b: &str) -> Result<String, &'static str> {
+    let (ma, mb, scale) = align(parse(a)?, parse(b)?)?;
+    let mantissa = ma
+        .checked_add(mb)
+        .ok_or(prpl_diag::native::INVALID_DECIMAL)?;
+    Ok(format(Decimal { mantissa, scale }))
+}
+
+/// Exact decimal subtraction (`a - b`).
+pub fn sub(a: &str, b: &str) -> Result<String, &'static str> {
+    let (ma, mb, scale) = align(parse(a)?, parse(b)?)?;
+    let mantissa = ma
+        .checked_sub(mb)
+        .ok_or(prpl_diag::native::INVALID_DECIMAL)?;
+    Ok(format(Decimal { mantissa, scale }))
+}
+
+/// Exact decimal multiplication (`a * b`).
+pub fn mul(a: &str, b: &str) -> Result<String, &'static str> {
+    let err = prpl_diag::native::INVALID_DECIMAL;
+    let da = parse(a)?;
+    let db = parse(b)?;
+    let scale = da.scale.checked_add(db.scale).ok_or(err)?;
+    if scale > MAX_SCALE {
+        return Err(err);
+    }
+    let mantissa = da.mantissa.checked_mul(db.mantissa).ok_or(err)?;
+    Ok(format(Decimal { mantissa, scale }))
+}
+
+/// Exact decimal division (`a / b`) rounded half-away-from-zero to `scale` digits.
+pub fn div(a: &str, b: &str, scale: u8) -> Result<String, &'static str> {
+    let err = prpl_diag::native::INVALID_DECIMAL;
+    if scale > MAX_SCALE {
+        return Err(err);
+    }
+    let da = parse(a)?;
+    let db = parse(b)?;
+    if db.mantissa == 0 {
+        return Err(prpl_diag::native::DECIMAL_DIV_ZERO);
+    }
+    let shift = i16::from(scale) + i16::from(db.scale) - i16::from(da.scale);
+    let (num, den) = if shift >= 0 {
+        let f = pow10(u8::try_from(shift).map_err(|_| err)?).ok_or(err)?;
+        (da.mantissa.checked_mul(f).ok_or(err)?, db.mantissa)
+    } else {
+        let f = pow10(u8::try_from(-shift).map_err(|_| err)?).ok_or(err)?;
+        (da.mantissa, db.mantissa.checked_mul(f).ok_or(err)?)
+    };
+    let q = num / den;
+    let r = (num % den).abs();
+    let rounded = if r.saturating_mul(2) >= den.abs() {
+        if (num < 0) ^ (den < 0) { q - 1 } else { q + 1 }
+    } else {
+        q
+    };
+    Ok(format(Decimal {
+        mantissa: rounded,
+        scale,
+    }))
+}
+
+/// Round a decimal string half-away-from-zero to `scale` fractional digits.
+pub fn round(raw: &str, scale: u8) -> Result<String, &'static str> {
+    let err = prpl_diag::native::INVALID_DECIMAL;
+    if scale > MAX_SCALE {
+        return Err(err);
+    }
+    let d = parse(raw)?;
+    if d.scale <= scale {
+        let f = pow10(scale - d.scale).ok_or(err)?;
+        return Ok(format(Decimal {
+            mantissa: d.mantissa.checked_mul(f).ok_or(err)?,
+            scale,
+        }));
+    }
+    let f = pow10(d.scale - scale).ok_or(err)?;
+    let q = d.mantissa / f;
+    let r = (d.mantissa % f).abs();
+    let mantissa = if r.saturating_mul(2) >= f {
+        if d.mantissa < 0 { q - 1 } else { q + 1 }
+    } else {
+        q
+    };
+    Ok(format(Decimal { mantissa, scale }))
+}
+
+/// Compare two decimal strings numerically (`-1`, `0`, `1`).
+pub fn cmp(a: &str, b: &str) -> Result<i64, &'static str> {
+    let (ma, mb, _) = align(parse(a)?, parse(b)?)?;
+    Ok(match ma.cmp(&mb) {
+        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Equal => 0,
+        std::cmp::Ordering::Greater => 1,
+    })
+}
+
+/// Convert an integer to a canonical decimal string.
+#[must_use]
+pub fn from_int(v: i64) -> String {
+    v.to_string()
+}
+
+/// Convert a decimal string to `f64`.
+pub fn to_float(raw: &str) -> Result<f64, &'static str> {
+    let d = parse(raw)?;
+    format(d)
+        .parse::<f64>()
+        .map_err(|_| prpl_diag::native::INVALID_DECIMAL)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_decimal_arithmetic_avoids_ieee754_drift() {
+        assert_eq!(add("0.10", "0.20").expect("add"), "0.30");
+        assert_eq!(cmp("0.30", "0.3").expect("cmp"), 0);
+        assert_eq!(sub("10.00", "3.35").expect("sub"), "6.65");
+        assert_eq!(mul("19.99", "3").expect("mul"), "59.97");
+        assert_eq!(div("10", "3", 4).expect("div"), "3.3333");
+        assert_eq!(round("2.345", 2).expect("round"), "2.35");
+        assert!(div("1", "0", 2).is_err());
+        assert!(parse("12.3.4").is_err());
+    }
+}

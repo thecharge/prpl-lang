@@ -33,6 +33,7 @@ import zipfile
 from pathlib import Path
 
 from performance_lab import vector_charts, span_chart
+from site_showcase import SHOWCASE_HTML
 from gauntlet_lab import gauntlet_table
 from router_lab import router_table
 from vector_evidence import engine_rows
@@ -335,30 +336,33 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
     home_body = f"""\
     <section class="home-intro">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v{html.escape(workspace_version())} · MIT License</span>
-        <h1>Write and test your first PRPL program</h1>
-        <p>PRPL is a programming language for tools and data processing. You can try it in your browser.</p>
-        <p>Open the editor, change a program, and select Run to see its output.</p>
+        <span class="eyebrow">PRPL v{html.escape(workspace_version())} · MIT License · Named after purple</span>
+        <h1>Zero-GC systems &amp; data language that reads like clean web code</h1>
+        <p>Write typed HTTP APIs, streaming pipelines, and vector servers with scoped arenas (O(1) reset), built-in <code>std/time</code>, <code>std/decimal</code>, <code>std/iso</code>, and vendored Z3 proofs.</p>
+        <p>Compile one <code>.prpl</code> file to native C11/LLVM, WebAssembly, or freestanding embedded targets.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
           <a class="btn-secondary" href="README.html#install-and-hello-world">Run your first local project</a>
-          <a class="btn-secondary" href="benchmarks.html#http-ping">Replay HTTP ping → pong</a>
+          <a class="btn-secondary" href="PRPL-Syntax.html">Syntax &amp; Types Reference</a>
+          <a class="btn-secondary" href="benchmarks.html">Performance Lab</a>
           <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub Repo ↗</a>
         </div>
       </div>
       <div class="home-lead">
         <div>
           <span class="eyebrow">Verified E2E Snapshot</span>
-          <h2>Compile-Time Guarantees</h2>
+          <h2>Production Benchmarks</h2>
         </div>
         <ul class="lead-metrics">
-          <li><span class="m-key">1 GiB NDJSON RSS</span><span class="m-val">1.28 MB</span></li>
-          <li><span class="m-key">Static prpl-grep</span><span class="m-val sage">262.4 KiB</span></li>
-          <li><span class="m-key">SMT Proofs</span><span class="m-val blue">Vendored Z3</span></li>
-          <li><span class="m-key">Runtime GC</span><span class="m-val">Zero</span></li>
+          <li><span class="m-key">100K Vector DB vs Qdrant</span><span class="m-val sage">+20% RPS · -40% RAM</span></li>
+          <li><span class="m-key">HTTP ping (32 conns)</span><span class="m-val">5.5M req/s · 184 KiB</span></li>
+          <li><span class="m-key">1 GiB NDJSON RSS</span><span class="m-val blue">1.28 MB</span></li>
+          <li><span class="m-key">Runtime GC &amp; Proofs</span><span class="m-val">Zero GC · Z3 SMT</span></li>
         </ul>
       </div>
     </section>
+
+{SHOWCASE_HTML}
 
     <div class="mermaid-wrap"><div class="mermaid">flowchart LR
       Src["PRPL Source (.prpl)"] --> Check["prpl check / fmt / spell / lsp"]
@@ -385,8 +389,8 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
       </a>
       <a class="card" href="language/01-hello-and-install.html">
         <span class="eyebrow">Book</span>
-        <h3>11-Chapter Language Book</h3>
-        <p>Step-by-step guide covering syntax, slices, schemas, 14 MB memory caps, streams, physical units, and Z3 proofs.</p>
+        <h3>12-Chapter Language Book</h3>
+        <p>Step-by-step guide covering syntax, slices, schemas, 14 MB memory caps, streams, physical units, Z3 proofs, and HTTP services.</p>
       </a>
       <a class="card" href="guides/targets-and-os.html">
         <span class="eyebrow">Targets</span>
@@ -429,37 +433,33 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
     # 1b. Dedicated Documentation Hub (`site/docs.html`)
     docs_hub_body = """\
     <h1>PRPL Documentation</h1>
-    <p>Choose Run. The program prints <code>Hello, PRPL!</code>.</p>
-    <p>Change <code>PRPL</code> to your name and run it again.</p>
-    <p><a href="ide/#project=starter">Open the starter in the editor</a>.
-    In <code>main.prpl</code>, click inside <code>greet</code> and press <kbd>F12</kbd>.
-    The editor opens <code>greeting.prpl</code> at the function that builds your message.</p>
-""" + lesson("starter", "Run your first program") + reference_index() + """
-    <h2 id="getting-started">1. Getting Started</h2>
+    <p>Start with the navigation cards below, jump straight into the <a href="PRPL-Syntax.html">Syntax Reference</a>, or run your first PRPL snippet live.</p>
+
+    <h2 id="getting-started">1. Getting Started &amp; Core Syntax</h2>
     <div class="cards">
+      <a class="card" href="PRPL-Syntax.html">
+        <span class="eyebrow">Syntax</span>
+        <h3>Complete Syntax Reference</h3>
+        <p>Language grammar, types, operators, patterns, decorators, units, and proofs.</p>
+      </a>
+      <a class="card" href="language/index.html">
+        <span class="eyebrow">Book</span>
+        <h3>12-Chapter Language Book</h3>
+        <p>Learn types, slicing, validation, 14 MB caps, streams, units, Z3 proofs, and HTTP services.</p>
+      </a>
       <a class="card" href="README.html">
         <span class="eyebrow">Install</span>
         <h3>Quick Start &amp; Install</h3>
         <p>Verify the Linux archive, install the compiler, and run your first program.</p>
       </a>
-      <a class="card" href="language/index.html">
-        <span class="eyebrow">Book</span>
-        <h3>11-Chapter Language Book</h3>
-        <p>Learn types, slicing, validation, 14 MB caps, streams, units, and Z3 proofs.</p>
-      </a>
-      <a class="card" href="PRPL-Syntax.html">
-        <span class="eyebrow">Grammar</span>
-        <h3>Complete Syntax Reference</h3>
-        <p>Normative language grammar, operators, keywords, patterns, and decorators.</p>
-      </a>
-      <a class="card" href="guides/building-from-source.html">
-        <span class="eyebrow">Build</span>
-        <h3>Build From Source</h3>
-        <p>Toolchain requirements, reproducible musl builds, and local verification gates.</p>
+      <a class="card" href="guides/production-readiness.html">
+        <span class="eyebrow">Production</span>
+        <h3>Production Readiness Guide</h3>
+        <p>Verified production boundaries, memory ceilings, HTTP/TLS deployment, and benchmarks.</p>
       </a>
     </div>
 
-    <h2 id="guides-and-reference">2. CLI, Standard Library &amp; Tooling</h2>
+    <h2 id="guides-and-reference">2. CLI, Standard Library, Architecture &amp; Tooling</h2>
     <div class="cards">
       <a class="card" href="guides/cli-reference.html">
         <span class="eyebrow">CLI</span>
@@ -469,17 +469,37 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
       <a class="card" href="guides/stdlib-reference.html">
         <span class="eyebrow">Stdlib</span>
         <h3>Standard Library Reference</h3>
-        <p>All 22 std/* modules including std/http, std/json, std/log, std/regex, and std/board.</p>
+        <p>All 28 std/* modules including std/time, std/decimal, std/iso, std/http, std/json, and std/board.</p>
       </a>
       <a class="card" href="guides/http-services.html">
         <span class="eyebrow">HTTP APIs</span>
         <h3>HTTP Services &amp; Production APIs</h3>
         <p>Routes, @group, @validate, @middleware, SSE, TLS, JSON logs, OTel spans, and /metrics.</p>
       </a>
+      <a class="card" href="dev/ARCHITECTURE_AND_DELIVERY.html">
+        <span class="eyebrow">Architecture</span>
+        <h3>Architecture &amp; Standard Delivery</h3>
+        <p>Crate ownership map, all-backend delivery contract, and automated hook gates.</p>
+      </a>
+      <a class="card" href="guides/memory-and-cluster.html">
+        <span class="eyebrow">Runtime</span>
+        <h3>Memory Engines &amp; Cluster</h3>
+        <p>Tree, Slab, Fixed-Slab arenas, Ring/Board MVCC, and distributed @stage contracts.</p>
+      </a>
+      <a class="card" href="guides/decorators-and-quality.html">
+        <span class="eyebrow">Quality</span>
+        <h3>Decorators &amp; Quality Gates</h3>
+        <p>Built-in @decorators, complexity limits, coverage, mutation testing, and spelling.</p>
+      </a>
+      <a class="card" href="guides/security-regression-tests.html">
+        <span class="eyebrow">Security</span>
+        <h3>Security &amp; STRIDE Suite</h3>
+        <p>Capability gating (E015), taint tracking (E016), Landlock/seccomp, and STRIDE controls.</p>
+      </a>
       <a class="card" href="guides/editors-and-lsp.html">
         <span class="eyebrow">Editors</span>
         <h3>VS Code, Neovim, Vim, LSP &amp; DAP</h3>
-        <p>Configure syntax highlighting, language server completions, and F5 DAP debugging.</p>
+        <p>Configure syntax highlighting, language server completions, hover docs, and DAP debugging.</p>
       </a>
       <a class="card" href="guides/packages-and-deps.html">
         <span class="eyebrow">Packages</span>
@@ -520,18 +540,24 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
         <h3>Compiler Internals</h3>
         <p>PIR lowering, arena rewind, Z3 refinement proofs, and backend architecture.</p>
       </a>
-    </div>"""
+    </div>
+
+    <p><a href="ide/#project=starter">Open the starter in the editor</a>.
+    In <code>main.prpl</code>, click inside <code>greet</code> and press <kbd>F12</kbd>.
+    The editor opens <code>greeting.prpl</code> at the function that builds your message.</p>
+""" + lesson("starter", "Run your first program") + """
+    <details class="ref-collapse">
+      <summary><strong>Quick Reference Index: Syntax, Types &amp; All Built-in Functions</strong></summary>
+""" + reference_index() + """
+    </details>"""
     docs_hub_toc = [
-        (2, "Run your first program", "starter-heading"),
-        (2, "Learn the language", "learn"),
-        (2, "Syntax and types", "syntax"),
-        (2, "Built-in functions", "builtins"),
-        (2, "1. Getting Started", "getting-started"),
-        (2, "2. CLI, Standard Library & Tooling", "guides-and-reference"),
+        (2, "1. Getting Started & Core Syntax", "getting-started"),
+        (2, "2. CLI, Standard Library, Architecture & Tooling", "guides-and-reference"),
         (2, "3. Architecture, Patterns & Targets", "architecture-and-specs"),
+        (2, "Run your first program", "starter-heading"),
     ]
     (out_dir / "docs.html").write_text(
-        page_shell("Documentation", docs_hub_body, "", "docs.html", "Documentation", groups, flat, docs_hub_toc, ["assets/lessons.js"]),
+        page_shell("Documentation", docs_hub_body, "", "docs.html", "", groups, flat, docs_hub_toc, ["assets/lessons.js"]),
         encoding="utf-8",
     )
 

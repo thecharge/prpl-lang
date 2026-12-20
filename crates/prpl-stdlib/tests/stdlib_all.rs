@@ -27,12 +27,16 @@ fn all_builtins_are_registered_with_taint_metadata() {
 
 #[test]
 fn all_std_modules_are_registered_with_target_support() {
-    assert_eq!(STD_MODULES.len(), 26);
+    assert_eq!(STD_MODULES.len(), 28);
     for m in STD_MODULES {
         assert_eq!(lookup_std_module(m.path), Some(m));
     }
-    assert!(lookup_std_module("std/time").is_some());
-    assert!(check_module_target_support("std/time", TargetProfile::Embedded, "a.prpl", 1).is_ok());
+    for pure_mod in ["std/time", "std/decimal", "std/iso"] {
+        assert!(lookup_std_module(pure_mod).is_some());
+        assert!(
+            check_module_target_support(pure_mod, TargetProfile::Embedded, "a.prpl", 1).is_ok()
+        );
+    }
     assert!(check_module_target_support("std/bits", TargetProfile::Embedded, "a.prpl", 1).is_ok());
     assert_eq!(
         check_module_target_support("std/http", TargetProfile::Embedded, "a.prpl", 2)
