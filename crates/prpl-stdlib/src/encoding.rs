@@ -166,3 +166,102 @@ pub fn hex_decode(input: &str) -> Result<String, EncodingError> {
 pub fn basic_auth(user: &str, password: &str) -> String {
     format!("Basic {}", base64_encode(&format!("{user}:{password}")))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_std_roundtrip() {
+        assert_eq!(base64_encode(""), "");
+        assert_eq!(base64_encode("f"), "Zg==");
+        assert_eq!(base64_encode("fo"), "Zm8=");
+        assert_eq!(base64_encode("foo"), "Zm9v");
+        assert_eq!(base64_encode("PRPL!?>"), "UFJQTCE/Pg==");
+        assert_eq!(base64_encode("a?b/c"), "YT9iL2M=");
+        assert_eq!(base64_decode("Zg==").expect("1b"), "f");
+        assert_eq!(base64_decode("Zm8=").expect("2b"), "fo");
+        assert_eq!(base64_decode("Zm9v").expect("3b"), "foo");
+        assert_eq!(base64_decode("YT9iL2M=").expect("std"), "a?b/c");
+        assert_eq!(base64_decode("").expect("empty"), "");
+    }
+
+    #[test]
+    fn base64_url_and_errors() {
+        assert_eq!(
+            base64_decode("  Zm9v\n").unwrap_err(),
+            EncodingError::InvalidChar
+        );
+        assert_eq!(
+            base64_decode("+/8=").unwrap_err(),
+            EncodingError::InvalidUtf8
+        );
+        assert_eq!(
+            base64_decode("A").unwrap_err(),
+            EncodingError::InvalidLength
+        );
+        assert_eq!(
+            base64_decode("@@@=").unwrap_err(),
+            EncodingError::InvalidChar
+        );
+        assert_eq!(
+            base64_decode("Zm=v").unwrap_err(),
+            EncodingError::InvalidChar
+        );
+        assert_eq!(base64url_encode("a?b/c"), "YT9iL2M");
+        assert_eq!(base64url_encode("\u{00fb}\u{00ff}"), "w7vDvw");
+        assert_eq!(base64url_decode("YT9iL2M").expect("url"), "a?b/c");
+        assert_eq!(
+            base64url_decode("-_8").unwrap_err(),
+            EncodingError::InvalidUtf8
+        );
+        assert_eq!(
+            base64url_decode("+/8=").unwrap_err(),
+            EncodingError::InvalidChar
+        );
+    }
+
+    #[test]
+    fn base64_bytes_variants() {
+        assert_eq!(base64_encode_bytes(&[0xfb, 0xff, 0xfe]), "+//+");
+        assert_eq!(
+            base64_decode_bytes("+//+").expect("bytes"),
+            vec![0xfb, 0xff, 0xfe]
+        );
+        assert_eq!(base64_decode_bytes("Zg==").expect("1b"), vec![b'f']);
+        assert_eq!(base64_decode_bytes("Zm8=").expect("2b"), vec![b'f', b'o']);
+        assert_eq!(
+            base64_decode_bytes("Zm9v").expect("3b"),
+            vec![b'f', b'o', b'o']
+        );
+        assert_eq!(base64_decode_bytes("Zg").expect("unpad2"), vec![b'f']);
+        assert_eq!(
+            base64_decode_bytes("Zm8").expect("unpad3"),
+            vec![b'f', b'o']
+        );
+        assert_eq!(base64_decode_bytes("Zm9=").expect("pad1"), vec![b'f', b'o']);
+        assert_eq!(
+            base64_decode_bytes("A===").unwrap_err(),
+            EncodingError::InvalidLength
+        );
+        assert!(base64_decode_bytes("====").expect("pad").is_empty());
+    }
+
+    #[test]
+    fn hex_and_basic_auth_roundtrip_and_errors() {
+        assert_eq!(hex_encode("PRPL"), "5052504c");
+        assert_eq!(hex_decode("5052504c").expect("lower"), "PRPL");
+        assert_eq!(hex_decode("5052504C").expect("upper"), "PRPL");
+        assert_eq!(
+            hex_decode("09afAF").unwrap_err(),
+            EncodingError::InvalidUtf8
+        );
+        assert_eq!(hex_decode("abc").unwrap_err(), EncodingError::InvalidLength);
+        assert_eq!(hex_decode("zz").unwrap_err(), EncodingError::InvalidChar);
+        assert_eq!(hex_decode("0z").unwrap_err(), EncodingError::InvalidChar);
+        assert_eq!(
+            basic_auth("opencode", "secret"),
+            "Basic b3BlbmNvZGU6c2VjcmV0"
+        );
+    }
+}
