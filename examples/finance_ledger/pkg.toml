@@ -1,0 +1,16 @@
+[package]
+name = "finance_ledger"
+version = "1.0.0"
+level = 2
+license = "MIT"
+description = "12-decimal fixed-point financial ledger, multi-currency ECB FX invoicing, ISO IBAN/BIC validation, and double-entry trial balance."
+
+[capabilities]
+fs = "read"
+env = true
+
+[memory]
+limit = "16MB"
+supported = ["tree", "slab"]
+preferred = "tree"
+spill_policy = "forbid"

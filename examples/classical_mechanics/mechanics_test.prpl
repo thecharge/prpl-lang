@@ -1,0 +1,44 @@
+fn approx(a: float, b: float, tol: float): bool {
+    return abs(a - b) <= tol
+}
+
+test "unit conversions match SI definitions" {
+    assert(approx(km_to_m(42.195<km>) / 1.0<m>, 42195.0, 1.0e-9), "km to m")
+    assert(approx(m_to_km(1500.0<m>) / 1.0<km>, 1.5, 1.0e-9), "m to km")
+    assert(approx(kmh_to_ms(108.0<km/h>) / 1.0<m/s>, 30.0, 1.0e-9), "108 km/h == 30 m/s")
+    assert(approx(ms_to_kmh(25.0<m/s>) / 1.0<km/h>, 90.0, 1.0e-9), "25 m/s == 90 km/h")
+    assert(approx(newtons_to_kgf(98.0665<kg*m/s^2>) / 1.0<kg>, 10.0, 1.0e-9), "98.0665 N == 10 kgf")
+    assert(approx(kgf_to_newtons(10.0<kg>) / 1.0<kg*m/s^2>, 98.0665, 1.0e-9), "10 kgf == 98.0665 N")
+    assert(approx(celsius_to_fahrenheit(100.0), 212.0, 1.0e-9), "100 C == 212 F")
+    assert(approx(fahrenheit_to_celsius(32.0), 0.0, 1.0e-9), "32 F == 0 C")
+    assert(approx(celsius_to_kelvin(0.0), 273.15, 1.0e-9), "0 C == 273.15 K")
+    assert(approx(pa_to_atm(101325.0<kg/m/s^2>), 1.0, 1.0e-9), "101325 Pa == 1 atm")
+    assert(approx(joules_to_wh(3600.0<kg*m^2/s^2>), 1.0, 1.0e-9), "3600 J == 1 Wh")
+}
+
+test "classical mechanics kinematics, energy, and ISS LEO orbit" {
+    let g = 9.80665<m/s^2>
+    // 45-degree launch at 50 m/s: range = v0^2 / g = 2500 / 9.80665 = 254.929053244... m
+    let r = projectile_range(50.0<m/s>, 45.0, g)
+    assert(approx(r / 1.0<m>, 254.929053244, 1.0e-6), "projectile 45 deg range")
+    let h = projectile_max_height(50.0<m/s>, 45.0, g)
+    assert(approx(h / 1.0<m>, 63.732263311, 1.0e-6), "projectile max height")
+    let t = projectile_flight_time(50.0<m/s>, 45.0, g)
+    assert(approx(t / 1.0<s>, 7.210482447, 1.0e-6), "projectile flight time")
+
+    // 1500 kg car at 20 m/s: KE = 0.5 * 1500 * 400 = 300,000 J = 300 kJ
+    let ke = kinetic_energy(1500.0<kg>, 20.0<m/s>)
+    assert(approx(ke / 1.0<kg*m^2/s^2>, 300000.0, 1.0e-6), "kinetic energy 300 kJ")
+    let f = newton_force(1500.0<kg>, 4.0<m/s^2>)
+    let w = mechanical_work(f, 50.0<m>)
+    let p = mechanical_power(w, 5.0<s>)
+    assert(approx(w / 1.0<kg*m^2/s^2>, 300000.0, 1.0e-6), "work == KE")
+    assert(approx(p / 1.0<kg*m^2/s^3>, 60000.0, 1.0e-6), "power == 60 kW")
+
+    // ISS orbital velocity at 408 km altitude (R = 6,779,000 m): ~7667.9 m/s
+    let earth_mu = 398600441800000.0
+    let v_iss = circular_orbital_velocity_ms(earth_mu, 6779000.0)
+    assert(approx(v_iss / 1.0<m/s>, 7668.06, 0.5), "ISS orbital speed ~7.67 km/s")
+    let v_esc = escape_velocity_ms(earth_mu, 6371000.0)
+    assert(approx(v_esc / 1.0<m/s>, 11186.0, 1.0), "Earth escape velocity ~11.186 km/s")
+}
