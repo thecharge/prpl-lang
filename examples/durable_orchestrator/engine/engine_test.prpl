@@ -1,9 +1,24 @@
 test "Durable workflow records activities and runs reverse-order Saga compensation" {
     let wf = start_workflow("default", "agent_deploy", `{"repo":"prpl"}`)
     assert(wf.status == "RUNNING", "new workflow must be RUNNING")
+    assert(load_workflow_ns("default", wf.workflow_id).status == "RUNNING", "same namespace loads")
+    assert(load_workflow_ns("other-ns", wf.workflow_id).status == "NOT_FOUND", "cross-namespace must be isolated")
     let w2 = record_event(wf.workflow_id, "ActivityTaskCompleted", "step_1_reserve", "RUNNING")
     let w3 = record_event(w2.workflow_id, "ActivityTaskCompleted", "step_2_charge", "RUNNING")
     let comp = compensate_saga(w3.workflow_id, "downstream timeout")
     assert(comp.status == "COMPENSATED", "workflow must be COMPENSATED")
     assert(len(comp.events) == 4, "must contain start + 2 activities + saga compensation")
+}
+
+test "Task queue, timers, and idempotent tool checkpoints work end-to-end" {
+    let wf = start_workflow("prod", "agent_loop", `{}`)
+    let t = enqueue_task("workers", wf.workflow_id, "read_file", `{"path":"a.prpl"}`)
+    let claimed = poll_task("workers", "w-1")
+    assert(claimed.task_id == t.task_id && claimed.status == "IN_PROGRESS", "worker must claim pending task")
+    let done = complete_task(t.task_id, `{"ok":true}`)
+    assert(done.status == "COMPLETED", "completed task status")
+    let _ = record_timer(wf.workflow_id, "t-now", 0, false)
+    let cp1 = checkpoint_tool_call(wf.workflow_id, "act-1", "read_file", `{"lines":10}`)
+    let cp2 = checkpoint_tool_call(wf.workflow_id, "act-1", "read_file", `{"lines":10}`)
+    assert(!cp1.replayed && cp2.replayed, "second checkpoint call must replay cached output")
 }

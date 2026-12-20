@@ -46,9 +46,15 @@ export fn active(): record {
     return json.decode(active_json()) or {}
 }
 
-/// Merge a validated JSON patch into the active configuration.
+/// Merge a validated JSON patch into the active configuration (protecting security-critical keys).
 export fn merge_patch(patch: record): text {
-    let merged = map.merge(active(), patch)
+    let mut safe_patch = map.new()
+    for k in map.keys(patch) {
+        if k != "server" && k != "providers" && k != "auth" {
+            safe_patch = map.set(safe_patch, k, map.get(patch, k))
+        }
+    }
+    let merged = map.merge(active(), safe_patch)
     let encoded = json.format(merged)
     board.put(runtime_cfg, "active", encoded)
     return encoded

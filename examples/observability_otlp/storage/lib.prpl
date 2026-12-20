@@ -124,6 +124,118 @@ fn pb_slice_text(bs: list < int >, start: int, end: int): text {
     return bytes.to_text(sub)
 }
 
+fn pb_decode_i64_le(bs: list < int >, pos: int): float {
+    let mut acc = 0.0
+    let mut mult = 1.0
+    for i in 0..7 {
+        if pos + i < len(bs) {
+            acc = acc + float(bs[pos + i]) * mult
+            mult = mult * 256.0
+        }
+    }
+    if pos + 7 < len(bs) {
+        let hi = bs[pos + 7]
+        if hi >= 128 {
+            acc = acc + float(hi - 256) * mult
+        } else {
+            acc = acc + float(hi) * mult
+        }
+    }
+    return acc
+}
+
+fn pb_decode_f64_le(bs: list < int >, pos: int): float {
+    if pos + 7 >= len(bs) {
+        return 0.0
+    }
+    let b7 = bs[pos + 7]
+    let b6 = bs[pos + 6]
+    let mut sign = 1.0
+    if b7 >= 128 {
+        sign = -1.0
+    }
+    let exp_raw = (b7 % 128) * 16 + div(b6, 16)
+    let mut frac = float(b6 % 16) / 16.0
+    let mut scale = 1.0 / 4096.0
+    for k in 0..6 {
+        let byte_val = bs[pos + 5 - k]
+        frac = frac + float(byte_val) * scale
+        scale = scale / 256.0
+    }
+    if exp_raw == 0 {
+        return 0.0
+    }
+    let exp = exp_raw - 1023
+    let mut mag = 1.0 + frac
+    if exp > 0 {
+        for _i in 0..exp {
+            mag = mag * 2.0
+        }
+    } else if exp < 0 {
+        for _i in 0..(0 - exp) {
+            mag = mag / 2.0
+        }
+    }
+    return sign * mag
+}
+
+fn pb_parse_number_datapoint(bs: list < int >, start: int, end: int): record {
+    let mut pos = start
+    let mut found = false
+    let mut val = 0.0
+    for _step in 0..32 {
+        if pos >= end {
+            return { ok: found, val: val }
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 4 && wire == 1 {
+            val = pb_decode_f64_le(bs, pos)
+            found = true
+            pos = pos + 8
+        } else if fnum == 6 && wire == 1 {
+            val = pb_decode_i64_le(bs, pos)
+            found = true
+            pos = pos + 8
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return { ok: found, val: val }
+}
+
+fn pb_parse_metric_data(bs: list < int >, start: int, end: int, metric_name: text, now_ms: int): int {
+    let mut pos = start
+    let mut count = 0
+    for _step in 0..64 {
+        if pos >= end {
+            return count
+        }
+        let tr = pb_read_varint(bs, pos, end)
+        let fnum = div(tr.val, 8)
+        let wire = tr.val % 8
+        pos = tr.next
+        if fnum == 1 && wire == 2 {
+            let lr = pb_read_varint(bs, pos, end)
+            let dp = pb_parse_number_datapoint(bs, lr.next, lr.next + lr.val)
+            if len(metric_name) > 0 {
+                let mut v = 0.0
+                if dp.ok {
+                    v = dp.val
+                }
+                write_sample(metric_name, now_ms, v)
+                count = count + 1
+            }
+            pos = lr.next + lr.val
+        } else {
+            pos = pb_skip_field(bs, pos, end, wire)
+        }
+    }
+    return count
+}
+
 fn pb_parse_metric_msg(bs: list < int >, start: int, end: int, now_ms: int): int {
     let mut pos = start
     let mut metric_name = ""
@@ -142,8 +254,11 @@ fn pb_parse_metric_msg(bs: list < int >, start: int, end: int, now_ms: int): int
             pos = lr.next + lr.val
         } else if (fnum == 5 || fnum == 7) && wire == 2 {
             let lr = pb_read_varint(bs, pos, end)
-            if len(metric_name) > 0 {
-                write_sample(metric_name, now_ms, 1.0)
+            let n_dp = pb_parse_metric_data(bs, lr.next, lr.next + lr.val, metric_name, now_ms)
+            if n_dp > 0 {
+                dp_count = dp_count + n_dp
+            } else if len(metric_name) > 0 {
+                write_sample(metric_name, now_ms, 0.0)
                 dp_count = dp_count + 1
             }
             pos = lr.next + lr.val

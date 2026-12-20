@@ -86,13 +86,15 @@ fn append_ndjson_log(sid: text, entry: record) {
         return
     }
     let log_path = fs.safe_path(dir, "history_{sid}.ndjson") or return
-    let mut prev = ""
-    if fs.exists(log_path) {
-        let raw_prev = read(log_path) or return
-        prev = "{raw_prev}"
-    }
+    let key = "ndjson:{sid}"
+    let prev = board.get(events_log, key) or ""
     let line = json.format(entry)
-    let _ = write(log_path, "{prev}{line}\n")
+    let mut next = "{line}\n"
+    if len(prev) > 0 && len(prev) < 65536 {
+        next = "{prev}{line}\n"
+    }
+    board.put(events_log, key, next)
+    let _ = write(log_path, next)
 }
 
 fn read_full_ndjson_log(sid: text): text {
@@ -536,11 +538,19 @@ fn post_prompt_async(req: record): record {
     if len(prompt_text) == 0 {
         return protocol.bad_request("missing_parts", "prompt_async requires non-empty 'parts' text or 'content'", req_id)
     }
-    let mut history = json.decode(board.get(messages, sid) or "[]") or []
-    history = history.push(make_user_entry(sid, req_id, prompt_text, time.utc_now_ms()))
-    board.put(messages, sid, json.format(history))
+    let now_ms = time.utc_now_ms()
+    let user_entry = make_user_entry(sid, req_id, prompt_text, now_ms)
+    let history = append_bounded_history(sid, json.decode(board.get(messages, sid) or "[]") or [], user_entry)
     board.put(session_status, sid, "busy")
     emit_event("session.status", { sessionID: sid, status: { type: "busy" } })
+    let mp = provider.resolve_model(payload)
+    let agent_res = run_agent_loop(sid, req_id, prompt_text, mp.provider_id, mp.model_id, false, parse_max_steps(payload))
+    board.put(session_status, sid, "idle")
+    if agent_res.ok {
+        let _ = finalize_assistant_message(sid, req_id, mp, now_ms, agent_res, history)
+    } else {
+        emit_event("session.idle", { sessionID: sid })
+    }
     return { status: 204, headers: protocol.response_headers(req_id, "false"), body: "" }
 }
 

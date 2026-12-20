@@ -10,9 +10,23 @@ use "std/time"
 let MCP_SERVERS: Board<text> = board.open()
 let RBAC_TOKENS: Board<text> = board.open()
 
-/// Register an external MCP JSON-RPC 2.0 server (`http` or `stdio` transport).
+fn is_allowed_mcp_stdio(cmd: text): bool {
+    return cmd == "prpl" || cmd == "mcp-server"
+}
+
+/// Register an external MCP JSON-RPC 2.0 server (`http` or allowlisted `stdio` transport).
 export fn mcp_register_server(name: text, transport: text, endpoint: text): record {
+    if transport == "stdio" {
+        if !is_allowed_mcp_stdio(endpoint) {
+            return { ok: false, error: "MCP stdio command '{endpoint}' is not in the allowlist" }
+        }
+    } else if transport == "http" {
+        let _ = iso.url(endpoint) or return { ok: false, error: "MCP http endpoint must be a valid http(s) URL" }
+    } else {
+        return { ok: false, error: "unsupported MCP transport '{transport}'" }
+    }
     let entry = {
+        ok: true,
         name: name,
         transport: transport,
         endpoint: endpoint,
@@ -88,11 +102,18 @@ fn role_allows(role: text, scope: text): bool {
     return scope == "session:read"
 }
 
+/// Return true once at least one RBAC principal has been registered.
+export fn rbac_is_active(): bool {
+    return len(board.keys(RBAC_TOKENS)) > 0
+}
+
 /// Authorize a tenant request against the RBAC store using constant-time hash comparison.
 export fn rbac_authorize(tenant_id: text, bearer_token: text, required_scope: text): record {
-    let keys = board.keys(RBAC_TOKENS)
-    if len(keys) == 0 {
+    if !rbac_is_active() {
         return { allowed: true, tenant_id: "default", role: "admin" }
+    }
+    if len(bearer_token) == 0 {
+        return { allowed: false, tenant_id: tenant_id, role: "anonymous" }
     }
     let token_hash = crypto.sha256(bearer_token)
     let key = "{tenant_id}:{token_hash}"

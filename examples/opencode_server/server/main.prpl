@@ -15,6 +15,43 @@ fn require_basic_auth(req: record): record? {
     return null
 }
 
+fn required_rbac_scope(method: text, path: text): text {
+    if path.starts_with("/rbac") || path.starts_with("/auth") {
+        return "admin:manage"
+    }
+    if (path == "/config" && method == "PATCH") || (path.starts_with("/mcp") && method == "POST") {
+        return "admin:manage"
+    }
+    if method == "GET" {
+        return "session:read"
+    }
+    return "session:write"
+}
+
+@middleware
+fn require_rbac(req: record): record? {
+    if !rbac_is_active() {
+        return null
+    }
+    let path = "{req.path}"
+    if path == "/global/health" || path == "/api/info" || path == "/doc" || path == "/openapi.json" || path == "/rbac/whoami" {
+        return null
+    }
+    let tenant = req.headers.get("x-tenant-id", req.headers.get("X-Tenant-Id", "default"))
+    let token = req.headers.get("x-api-token", req.headers.get("X-Api-Token", ""))
+    let scope = required_rbac_scope("{req.method}", path)
+    let auth = rbac_authorize(tenant, token, scope)
+    if !auth.allowed {
+        let req_id = protocol.request_id(req)
+        return {
+            status: 403,
+            headers: { "content-type": "application/json", "x-request-id": req_id },
+            body: json.format({ error: "forbidden", tenant_id: tenant, scope: scope }),
+        }
+    }
+    return null
+}
+
 @span("health")
 @get("/global/health")
 fn get_health(req: record): record {
@@ -328,7 +365,11 @@ fn post_mcp_servers(req: record): record {
     if len(name) == 0 || len(endpoint) == 0 {
         return protocol.bad_request("missing_fields", "MCP server requires 'name' and 'endpoint'", req_id)
     }
-    return protocol.json_ok(req_id, json.format(mcp_register_server(name, transport, endpoint)), "false")
+    let reg = mcp_register_server(name, transport, endpoint)
+    if !reg.ok {
+        return protocol.bad_request("invalid_mcp_server", "{reg.error}", req_id)
+    }
+    return protocol.json_ok(req_id, json.format(reg), "false")
 }
 
 @span("mcp_tool_call")
