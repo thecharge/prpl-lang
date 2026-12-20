@@ -1,0 +1,17 @@
+{
+  "benchmark": "classical_mechanics_si_units",
+  "iterations": 250000,
+  "max_relative_error_vs_python": 4.506777936386071e-13,
+  "compile_time_unit_checked": true,
+  "zero_runtime_unit_overhead": true,
+  "prpl": {
+    "binary_bytes": 118152,
+    "elapsed_ms": 4.69,
+    "sweeps_per_sec": 53329387.0
+  },
+  "python_math": {
+    "elapsed_ms": 103.95,
+    "sweeps_per_sec": 2404911.9
+  },
+  "speedup_vs_python_math": 22.18
+}
