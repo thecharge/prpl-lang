@@ -74,6 +74,8 @@ static int prpl_db_connect_tcp(const char *host, const char *port) {
     }
     freeaddrinfo(res);
     if (fd >= 0) {
+        int one = 1;
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
         struct timeval tv = {.tv_sec = 5, .tv_usec = 0};
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -166,6 +168,164 @@ static char *prpl_pg_err_text(const uint8_t *body, size_t len) {
     return prpl_rt_strdup("PostgreSQL error");
 }
 
+static void prpl_pg_b64_encode(const uint8_t *in, size_t len, char *out) {
+    size_t j = 0u;
+    for (size_t i = 0u; i < len; i += 3u) {
+        uint32_t v = ((uint32_t)in[i] << 16) | (i + 1u < len ? ((uint32_t)in[i + 1u] << 8) : 0u) |
+                     (i + 2u < len ? (uint32_t)in[i + 2u] : 0u);
+        out[j++] = prpl_enc_b64_std[(v >> 18) & 63u];
+        out[j++] = prpl_enc_b64_std[(v >> 12) & 63u];
+        out[j++] = (i + 1u < len) ? prpl_enc_b64_std[(v >> 6) & 63u] : '=';
+        out[j++] = (i + 2u < len) ? prpl_enc_b64_std[v & 63u] : '=';
+    }
+    out[j] = '\0';
+}
+
+static size_t prpl_pg_b64_decode(const char *s, size_t slen, uint8_t *out, size_t cap) {
+    size_t o = 0u;
+    while (slen > 0u && s[slen - 1u] == '=')
+        slen--;
+    for (size_t i = 0u; i + 1u < slen; i += 4u) {
+        int v0 = pv_enc_b64_val((unsigned char)s[i], false);
+        int v1 = pv_enc_b64_val((unsigned char)s[i + 1u], false);
+        if (v0 < 0 || v1 < 0 || o >= cap)
+            return 0u;
+        out[o++] = (uint8_t)((v0 << 2) | (v1 >> 4));
+        if (i + 2u < slen && o < cap) {
+            int v2 = pv_enc_b64_val((unsigned char)s[i + 2u], false);
+            if (v2 < 0)
+                return 0u;
+            out[o++] = (uint8_t)(((v1 & 15) << 4) | (v2 >> 2));
+            if (i + 3u < slen && o < cap) {
+                int v3 = pv_enc_b64_val((unsigned char)s[i + 3u], false);
+                if (v3 < 0)
+                    return 0u;
+                out[o++] = (uint8_t)(((v2 & 3) << 6) | v3);
+            }
+        }
+    }
+    return o;
+}
+
+static void prpl_pg_pbkdf2_sha256(const uint8_t *pass, size_t plen, const uint8_t *salt,
+                                  size_t slen, uint32_t iters, uint8_t out[32]) {
+    uint8_t sb[160];
+    if (slen > sizeof(sb) - 4u)
+        slen = sizeof(sb) - 4u;
+    memcpy(sb, salt, slen);
+    sb[slen] = 0u;
+    sb[slen + 1u] = 0u;
+    sb[slen + 2u] = 0u;
+    sb[slen + 3u] = 1u;
+    uint8_t u[32];
+    pv_hmac_sha256_raw(pass, plen, sb, slen + 4u, u);
+    memcpy(out, u, 32u);
+    for (uint32_t k = 1u; k < iters; k++) {
+        pv_hmac_sha256_raw(pass, plen, u, 32u, u);
+        for (size_t j = 0u; j < 32u; j++)
+            out[j] ^= u[j];
+    }
+}
+
+static bool prpl_pg_scram_parse(const char *sf, const char *c_nonce, char *r_full, size_t r_cap,
+                                char *s_b64, size_t s_cap, uint32_t *iters_out) {
+    const char *p = sf;
+    while (*p) {
+        const char *comma = strchr(p, ',');
+        size_t flen = comma ? (size_t)(comma - p) : strlen(p);
+        if (flen > 2u && p[1] == '=') {
+            if (p[0] == 'r')
+                prpl_copy_slice(r_full, r_cap, p + 2, flen - 2u);
+            else if (p[0] == 's')
+                prpl_copy_slice(s_b64, s_cap, p + 2, flen - 2u);
+            else if (p[0] == 'i')
+                *iters_out = (uint32_t)strtoul(p + 2, NULL, 10);
+        }
+        p = comma ? comma + 1 : p + flen;
+    }
+    return strncmp(r_full, c_nonce, strlen(c_nonce)) == 0 && s_b64[0] != '\0' && *iters_out > 0u;
+}
+
+static bool prpl_pg_scram_continue(int fd, const char *pass, const char *c_nonce,
+                                   const char *c_bare, const char *sf, char *expected_v,
+                                   size_t exp_cap) {
+    char r_full[256] = {0};
+    char s_b64[128] = {0};
+    uint32_t iters = 0u;
+    if (!prpl_pg_scram_parse(sf, c_nonce, r_full, sizeof(r_full), s_b64, sizeof(s_b64), &iters))
+        return false;
+    uint8_t salt[128];
+    size_t slen = prpl_pg_b64_decode(s_b64, strlen(s_b64), salt, sizeof(salt));
+    if (slen == 0u)
+        return false;
+    uint8_t salted[32], ckey[32], skey[32], stored[32], csig[32], proof[32], ssig[32];
+    prpl_pg_pbkdf2_sha256((const uint8_t *)pass, strlen(pass), salt, slen, iters, salted);
+    pv_hmac_sha256_raw(salted, 32u, (const uint8_t *)"Client Key", 10u, ckey);
+    pv_sha256_raw(ckey, 32u, stored);
+    char no_proof[320], auth_msg[1024];
+    snprintf(no_proof, sizeof(no_proof), "c=biws,r=%s", r_full);
+    int am_len = snprintf(auth_msg, sizeof(auth_msg), "%s,%s,%s", c_bare, sf, no_proof);
+    if (am_len <= 0 || (size_t)am_len >= sizeof(auth_msg))
+        return false;
+    pv_hmac_sha256_raw(stored, 32u, (const uint8_t *)auth_msg, (size_t)am_len, csig);
+    for (size_t i = 0u; i < 32u; i++)
+        proof[i] = (uint8_t)(ckey[i] ^ csig[i]);
+    pv_hmac_sha256_raw(salted, 32u, (const uint8_t *)"Server Key", 10u, skey);
+    pv_hmac_sha256_raw(skey, 32u, (const uint8_t *)auth_msg, (size_t)am_len, ssig);
+    char proof_b64[64], ssig_b64[64], c_final[420];
+    prpl_pg_b64_encode(proof, 32u, proof_b64);
+    prpl_pg_b64_encode(ssig, 32u, ssig_b64);
+    snprintf(expected_v, exp_cap, "v=%s", ssig_b64);
+    int cf_len = snprintf(c_final, sizeof(c_final), "%s,p=%s", no_proof, proof_b64);
+    return cf_len > 0 && prpl_pg_send_frame(fd, 'p', (const uint8_t *)c_final, (size_t)cf_len);
+}
+
+static bool prpl_pg_scram_init(int fd, char *scram_nonce, char *scram_bare, size_t bare_cap) {
+    uint8_t rbytes[18];
+    FILE *rf = fopen("/dev/urandom", "rb");
+    if (!rf || fread(rbytes, 1u, sizeof(rbytes), rf) != sizeof(rbytes)) {
+        if (rf)
+            fclose(rf);
+        return false;
+    }
+    fclose(rf);
+    prpl_pg_b64_encode(rbytes, sizeof(rbytes), scram_nonce);
+    snprintf(scram_bare, bare_cap, "n=,r=%s", scram_nonce);
+    char cfirst[128];
+    int cflen = snprintf(cfirst, sizeof(cfirst), "n,,%s", scram_bare);
+    uint8_t init_msg[192];
+    memcpy(init_msg, "SCRAM-SHA-256", 14u);
+    prpl_be32_put(init_msg + 14u, (uint32_t)cflen);
+    memcpy(init_msg + 18u, cfirst, (size_t)cflen);
+    return prpl_pg_send_frame(fd, 'p', init_msg, 18u + (size_t)cflen);
+}
+
+static bool prpl_pg_auth_step(int fd, const prpl_pg_dsn *dsn, const uint8_t *body, size_t len,
+                              char *nonce, char *bare, char *exp_v, const char **err_out) {
+    uint32_t auth = prpl_be32_get(body);
+    if (auth == 0u)
+        return true;
+    if (auth == 3u)
+        return prpl_pg_send_frame(fd, 'p', (const uint8_t *)dsn->pass, strlen(dsn->pass) + 1u);
+    if (auth == 10u)
+        return prpl_pg_scram_init(fd, nonce, bare, 96u);
+    if (auth == 11u) {
+        if (prpl_pg_scram_continue(fd, dsn->pass, nonce, bare, (const char *)(body + 4), exp_v,
+                                   96u))
+            return true;
+        *err_out = "PostgreSQL SCRAM-SHA-256 auth failed";
+        return false;
+    }
+    if (auth == 12u) {
+        if (len > 4u && strcmp((const char *)(body + 4), exp_v) == 0)
+            return true;
+        *err_out = "PostgreSQL SCRAM-SHA-256 server signature mismatch";
+        return false;
+    }
+    *err_out = "unsupported PostgreSQL auth";
+    return false;
+}
+
 static bool prpl_pg_handshake(int fd, const prpl_pg_dsn *dsn, const char **err_out) {
     uint8_t buf[600];
     size_t pos = 4u;
@@ -179,6 +339,7 @@ static bool prpl_pg_handshake(int fd, const prpl_pg_dsn *dsn, const char **err_o
     prpl_be32_put(buf, (uint32_t)pos);
     if (!prpl_db_send_all(fd, buf, pos))
         return false;
+    char scram_nonce[64] = {0}, scram_bare[96] = {0}, scram_exp_v[96] = {0};
     for (;;) {
         uint8_t tag = 0;
         size_t len = 0;
@@ -186,16 +347,11 @@ static bool prpl_pg_handshake(int fd, const prpl_pg_dsn *dsn, const char **err_o
         if (!body)
             return false;
         if (tag == 'R' && len >= 4u) {
-            uint32_t auth = prpl_be32_get(body);
+            bool ok = prpl_pg_auth_step(fd, dsn, body, len, scram_nonce, scram_bare, scram_exp_v,
+                                        err_out);
             free(body);
-            if (auth == 3u) {
-                if (!prpl_pg_send_frame(fd, 'p', (const uint8_t *)dsn->pass,
-                                        strlen(dsn->pass) + 1u))
-                    return false;
-            } else if (auth != 0u) {
-                *err_out = "unsupported PostgreSQL auth";
+            if (!ok)
                 return false;
-            }
         } else if (tag == 'Z') {
             free(body);
             return true;
@@ -315,11 +471,47 @@ static int64_t prpl_pg_cmd_count(const uint8_t *body) {
     return sp ? strtoll(sp + 1, NULL, 10) : 0;
 }
 
-static prpl_val_t prpl_pg_collect(int fd, bool want_rows) {
+static pthread_mutex_t g_prpl_pg_mu = PTHREAD_MUTEX_INITIALIZER;
+static int g_prpl_pg_fd = -1;
+static char g_prpl_pg_dsn[512] = {0};
+
+static int prpl_pg_acquire(const char *dsn_raw, const prpl_pg_dsn *dsn, const char **err_out) {
+    if (g_prpl_pg_fd >= 0 && strcmp(g_prpl_pg_dsn, dsn_raw) == 0)
+        return g_prpl_pg_fd;
+    if (g_prpl_pg_fd >= 0) {
+        prpl_pg_send_frame(g_prpl_pg_fd, 'X', NULL, 0u);
+        close(g_prpl_pg_fd);
+        g_prpl_pg_fd = -1;
+        g_prpl_pg_dsn[0] = '\0';
+    }
+    int fd = prpl_db_connect_tcp(dsn->host, dsn->port);
+    if (fd < 0) {
+        *err_out = PRPL_MSG_DB_CONNECT_FAILED;
+        return -1;
+    }
+    if (!prpl_pg_handshake(fd, dsn, err_out)) {
+        close(fd);
+        return -1;
+    }
+    g_prpl_pg_fd = fd;
+    snprintf(g_prpl_pg_dsn, sizeof(g_prpl_pg_dsn), "%s", dsn_raw);
+    return fd;
+}
+
+static void prpl_pg_drop_cached(void) {
+    if (g_prpl_pg_fd >= 0) {
+        close(g_prpl_pg_fd);
+        g_prpl_pg_fd = -1;
+        g_prpl_pg_dsn[0] = '\0';
+    }
+}
+
+static prpl_val_t prpl_pg_collect(int fd, bool want_rows, bool *conn_ok) {
     prpl_val_t cols = pv_list_new();
     prpl_val_t rows = pv_list_new();
     int64_t affected = 0;
     const char *err_msg = NULL;
+    *conn_ok = false;
     for (;;) {
         uint8_t tag = 0;
         size_t len = 0;
@@ -337,10 +529,11 @@ static prpl_val_t prpl_pg_collect(int fd, bool want_rows) {
         else if (tag == 'E')
             err_msg = prpl_pg_err_text(body, len);
         free(body);
-        if (tag == 'Z')
+        if (tag == 'Z') {
+            *conn_ok = true;
             break;
+        }
     }
-    prpl_pg_send_frame(fd, 'X', NULL, 0u);
     if (err_msg)
         return pv_err("DbError", err_msg);
     return want_rows ? rows : pv_int(affected);
@@ -351,23 +544,32 @@ static prpl_val_t prpl_pg_run(const char *dsn_raw, const char *sql, const prpl_v
     prpl_pg_dsn dsn;
     if (!prpl_pg_parse_dsn(dsn_raw, &dsn))
         return pv_err("DbError", PRPL_MSG_DB_DRIVER_UNAVAILABLE);
-    int fd = prpl_db_connect_tcp(dsn.host, dsn.port);
-    if (fd < 0)
-        return pv_err("DbError", PRPL_MSG_DB_CONNECT_FAILED);
-    const char *err_msg = PRPL_MSG_DB_PROTOCOL_ERROR;
-    if (!prpl_pg_handshake(fd, &dsn, &err_msg)) {
-        close(fd);
-        return pv_err("DbError", err_msg);
+    pthread_mutex_lock(&g_prpl_pg_mu);
+    for (int attempt = 0; attempt < 2; attempt++) {
+        const char *err_msg = PRPL_MSG_DB_PROTOCOL_ERROR;
+        int fd = prpl_pg_acquire(dsn_raw, &dsn, &err_msg);
+        if (fd < 0) {
+            pthread_mutex_unlock(&g_prpl_pg_mu);
+            return pv_err("DbError", err_msg);
+        }
+        bool sent = params ? prpl_pg_send_extended(fd, sql, params)
+                           : prpl_pg_send_frame(fd, 'Q', (const uint8_t *)sql, strlen(sql) + 1u);
+        if (!sent) {
+            prpl_pg_drop_cached();
+            continue;
+        }
+        bool conn_ok = false;
+        prpl_val_t res = prpl_pg_collect(fd, want_rows, &conn_ok);
+        if (!conn_ok) {
+            prpl_pg_drop_cached();
+            if (attempt == 0)
+                continue;
+        }
+        pthread_mutex_unlock(&g_prpl_pg_mu);
+        return res;
     }
-    bool sent = params ? prpl_pg_send_extended(fd, sql, params)
-                       : prpl_pg_send_frame(fd, 'Q', (const uint8_t *)sql, strlen(sql) + 1u);
-    if (!sent) {
-        close(fd);
-        return pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
-    }
-    prpl_val_t res = prpl_pg_collect(fd, want_rows);
-    close(fd);
-    return res;
+    pthread_mutex_unlock(&g_prpl_pg_mu);
+    return pv_err("DbError", PRPL_MSG_DB_QUERY_FAILED);
 }
 
 static bool prpl_resp_read_line(int fd, char *buf, size_t cap) {

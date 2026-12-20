@@ -6,8 +6,10 @@ use "std/time"
 
 let wf_cache: Board<text> = board.open("durable_wf_cache")
 let pg_dsn_store: Board<text> = board.open("durable_pg_dsn")
+let task_store: Board<text> = board.open("durable_tasks")
+let checkpoint_store: Board<text> = board.open("durable_checkpoints")
 
-/// Initialize PostgreSQL schema (`workflows` and `workflow_events`) via native `std/db`.
+/// Initialize PostgreSQL schema (`workflows`, `workflow_events`, `task_queue`) via native `std/db`.
 export fn init_database(dsn: text): bool {
     board.put(pg_dsn_store, "dsn", dsn)
     if len(dsn) == 0 {
@@ -15,6 +17,7 @@ export fn init_database(dsn: text): bool {
     }
     let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, namespace TEXT NOT NULL, workflow_type TEXT NOT NULL, status TEXT NOT NULL, created_ms BIGINT NOT NULL, updated_ms BIGINT NOT NULL)") or return false
     let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS workflow_events (seq BIGSERIAL PRIMARY KEY, workflow_id TEXT NOT NULL, event_type TEXT NOT NULL, payload TEXT NOT NULL, ts_ms BIGINT NOT NULL)") or return false
+    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS task_queue (task_id TEXT PRIMARY KEY, queue_name TEXT NOT NULL, workflow_id TEXT NOT NULL, activity_type TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, worker_id TEXT NOT NULL, ts_ms BIGINT NOT NULL)") or return false
     return true
 }
 
@@ -134,4 +137,101 @@ export fn load_workflow(wf_id: text): record {
     }
     board.put(wf_cache, wf_id, json.format(replayed))
     return replayed
+}
+
+/// Enqueue a durable activity task onto a named worker task queue.
+export fn enqueue_task(queue_name: text, wf_id: text, activity_type: text, payload_json: text): record {
+    let tid = iso.uuid_v7()
+    let now_ms = time.utc_now_ms()
+    let task = {
+        task_id: tid,
+        queue_name: queue_name,
+        workflow_id: wf_id,
+        activity_type: activity_type,
+        payload: payload_json,
+        status: "PENDING",
+        worker_id: "",
+        ts_ms: now_ms,
+    }
+    board.put(task_store, tid, json.format(task))
+    let _ = pg_exec(
+        "INSERT INTO task_queue (task_id, queue_name, workflow_id, activity_type, payload, status, worker_id, ts_ms) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        [tid, queue_name, wf_id, activity_type, payload_json, "PENDING", "", now_ms],
+    )
+    let _ = record_event(wf_id, "ActivityTaskScheduled", json.format({ task_id: tid, activity_type: activity_type }), "RUNNING")
+    return task
+}
+
+/// Claim the next pending task from a named worker task queue.
+export fn poll_task(queue_name: text, worker_id: text): record {
+    for k in board.keys(task_store) {
+        let raw = board.get(task_store, k)
+        if raw != null {
+            let t = json.decode(raw) or {}
+            if "{t.queue_name}" == queue_name && "{t.status}" == "PENDING" {
+                let claimed = {
+                    task_id: "{t.task_id}",
+                    queue_name: queue_name,
+                    workflow_id: "{t.workflow_id}",
+                    activity_type: "{t.activity_type}",
+                    payload: "{t.payload}",
+                    status: "IN_PROGRESS",
+                    worker_id: worker_id,
+                    ts_ms: time.utc_now_ms(),
+                }
+                board.put(task_store, "{t.task_id}", json.format(claimed))
+                let _ = pg_exec(
+                    "UPDATE task_queue SET status = $1, worker_id = $2 WHERE task_id = $3",
+                    ["IN_PROGRESS", worker_id, "{t.task_id}"],
+                )
+                return claimed
+            }
+        }
+    }
+    return { status: "EMPTY" }
+}
+
+/// Complete a claimed worker task and append `ActivityTaskCompleted` to the owning workflow.
+export fn complete_task(task_id: text, result_json: text): record {
+    let raw = board.get(task_store, task_id)
+    if raw == null {
+        return { status: "NOT_FOUND" }
+    }
+    let t = json.decode(raw) or {}
+    let done = {
+        task_id: task_id,
+        queue_name: "{t.queue_name}",
+        workflow_id: "{t.workflow_id}",
+        activity_type: "{t.activity_type}",
+        payload: result_json,
+        status: "COMPLETED",
+        worker_id: "{t.worker_id}",
+        ts_ms: time.utc_now_ms(),
+    }
+    board.put(task_store, task_id, json.format(done))
+    let _ = pg_exec("UPDATE task_queue SET status = $1 WHERE task_id = $2", ["COMPLETED", task_id])
+    let _ = record_event("{t.workflow_id}", "ActivityTaskCompleted", result_json, "RUNNING")
+    return done
+}
+
+/// Schedule or fire a durable timer (`TimerStarted` / `TimerFired`) in workflow history.
+export fn record_timer(wf_id: text, timer_id: text, delay_ms: int, fired: bool): record {
+    let mut ev = "TimerStarted"
+    if fired {
+        ev = "TimerFired"
+    }
+    let payload = json.format({ timer_id: timer_id, delay_ms: delay_ms })
+    return record_event(wf_id, ev, payload, "RUNNING")
+}
+
+/// Record an idempotent AI agent tool-call checkpoint (returns cached result on replay).
+export fn checkpoint_tool_call(wf_id: text, activity_id: text, tool_name: text, output_json: text): record {
+    let key = "{wf_id}:{activity_id}"
+    let cached = board.get(checkpoint_store, key)
+    if cached != null {
+        return { workflow_id: wf_id, activity_id: activity_id, tool: tool_name, replayed: true, output: cached }
+    }
+    board.put(checkpoint_store, key, output_json)
+    let _ = record_event(wf_id, "AgentToolCheckpointed", json.format({ activity_id: activity_id, tool: tool_name, output: output_json }), "RUNNING")
+    return { workflow_id: wf_id, activity_id: activity_id, tool: tool_name, replayed: false, output: output_json }
 }

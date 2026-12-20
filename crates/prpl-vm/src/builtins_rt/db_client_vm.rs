@@ -114,6 +114,107 @@ fn pg_parse_error_msg(body: &[u8]) -> String {
     "PostgreSQL error".to_owned()
 }
 
+fn pg_scram_client_first(c_nonce: &str) -> (String, Vec<u8>) {
+    let bare = format!("n=,r={c_nonce}");
+    let first = format!("n,,{bare}");
+    let mut payload = Vec::with_capacity(32 + first.len());
+    payload.extend_from_slice(b"SCRAM-SHA-256\0");
+    let flen = u32::try_from(first.len()).unwrap_or(0);
+    payload.extend_from_slice(&flen.to_be_bytes());
+    payload.extend_from_slice(first.as_bytes());
+    (bare, payload)
+}
+
+fn pg_scram_continue(
+    pass: &str,
+    c_nonce: &str,
+    client_first_bare: &str,
+    server_first: &str,
+) -> Result<(String, String), DbFail> {
+    let mut r_full = "";
+    let mut s_b64 = "";
+    let mut iters: u32 = 0;
+    for part in server_first.split(',') {
+        if let Some(v) = part.strip_prefix("r=") {
+            r_full = v;
+        } else if let Some(v) = part.strip_prefix("s=") {
+            s_b64 = v;
+        } else if let Some(v) = part.strip_prefix("i=") {
+            iters = v.parse::<u32>().unwrap_or(0);
+        }
+    }
+    if !r_full.starts_with(c_nonce) || s_b64.is_empty() || iters == 0 {
+        return Err(DbFail(prpl_diag::native::DB_PROTOCOL_ERROR.to_owned()));
+    }
+    let salt = prpl_stdlib::encoding::base64_decode_bytes(s_b64)
+        .map_err(|_| DbFail(prpl_diag::native::DB_PROTOCOL_ERROR.to_owned()))?;
+    let salted = prpl_stdlib::crypto::pbkdf2_hmac_sha256(pass.as_bytes(), &salt, iters);
+    let client_key = prpl_stdlib::crypto::hmac_sha256_bytes(&salted, b"Client Key");
+    let stored_key = prpl_stdlib::crypto::sha256_bytes(&client_key);
+    let final_no_proof = format!("c=biws,r={r_full}");
+    let auth_msg = format!("{client_first_bare},{server_first},{final_no_proof}");
+    let client_sig = prpl_stdlib::crypto::hmac_sha256_bytes(&stored_key, auth_msg.as_bytes());
+    let mut proof = [0u8; 32];
+    for i in 0..32 {
+        proof[i] = client_key[i] ^ client_sig[i];
+    }
+    let server_key = prpl_stdlib::crypto::hmac_sha256_bytes(&salted, b"Server Key");
+    let server_sig = prpl_stdlib::crypto::hmac_sha256_bytes(&server_key, auth_msg.as_bytes());
+    let proof_b64 = prpl_stdlib::encoding::base64_encode_bytes(&proof);
+    let expected_v = format!(
+        "v={}",
+        prpl_stdlib::encoding::base64_encode_bytes(&server_sig)
+    );
+    Ok((format!("{final_no_proof},p={proof_b64}"), expected_v))
+}
+
+#[derive(Default)]
+struct ScramState {
+    nonce: String,
+    bare: String,
+    expected_v: String,
+}
+
+fn pg_handle_auth(
+    stream: &mut TcpStream,
+    dsn: &PgDsn,
+    body: &[u8],
+    scram: &mut ScramState,
+) -> Result<(), DbFail> {
+    let auth = u32::from_be_bytes([body[0], body[1], body[2], body[3]]);
+    match auth {
+        0 => Ok(()),
+        3 => {
+            let mut pw = dsn.pass.as_bytes().to_vec();
+            pw.push(0);
+            pg_send_tagged(stream, b'p', &pw)
+        }
+        10 => {
+            scram.nonce = prpl_stdlib::crypto::random_hex(18)
+                .unwrap_or_else(|_| "prplscramnonce1234567890".to_owned());
+            let (bare, init_payload) = pg_scram_client_first(&scram.nonce);
+            scram.bare = bare;
+            pg_send_tagged(stream, b'p', &init_payload)
+        }
+        11 => {
+            let sf = std::str::from_utf8(&body[4..])
+                .map_err(|_| DbFail(prpl_diag::native::DB_PROTOCOL_ERROR.to_owned()))?;
+            let (c_final, exp_v) = pg_scram_continue(&dsn.pass, &scram.nonce, &scram.bare, sf)?;
+            scram.expected_v = exp_v;
+            pg_send_tagged(stream, b'p', c_final.as_bytes())
+        }
+        12 => {
+            let sv = std::str::from_utf8(&body[4..])
+                .map_err(|_| DbFail(prpl_diag::native::DB_PROTOCOL_ERROR.to_owned()))?;
+            if sv != scram.expected_v {
+                return Err(DbFail(prpl_diag::native::DB_PROTOCOL_ERROR.to_owned()));
+            }
+            Ok(())
+        }
+        _ => Err(DbFail(prpl_diag::native::DB_PROTOCOL_ERROR.to_owned())),
+    }
+}
+
 fn pg_handshake(stream: &mut TcpStream, dsn: &PgDsn) -> Result<(), DbFail> {
     let mut startup = Vec::new();
     startup.extend_from_slice(&196_608_u32.to_be_bytes()); // protocol 3.0
@@ -129,19 +230,11 @@ fn pg_handshake(stream: &mut TcpStream, dsn: &PgDsn) -> Result<(), DbFail> {
     stream.write_all(&len.to_be_bytes())?;
     stream.write_all(&startup)?;
 
+    let mut scram = ScramState::default();
     loop {
         let (tag, body) = pg_read_msg(stream)?;
         match tag {
-            b'R' if body.len() >= 4 => {
-                let auth = u32::from_be_bytes([body[0], body[1], body[2], body[3]]);
-                if auth == 3 {
-                    let mut pw = dsn.pass.as_bytes().to_vec();
-                    pw.push(0);
-                    pg_send_tagged(stream, b'p', &pw)?;
-                } else if auth != 0 {
-                    return Err(DbFail(prpl_diag::native::DB_PROTOCOL_ERROR.to_owned()));
-                }
-            }
+            b'R' if body.len() >= 4 => pg_handle_auth(stream, dsn, &body, &mut scram)?,
             b'Z' => return Ok(()),
             b'E' => return Err(DbFail(pg_parse_error_msg(&body))),
             _ => {}

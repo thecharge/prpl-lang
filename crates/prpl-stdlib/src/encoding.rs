@@ -70,7 +70,7 @@ impl EncodingError {
     }
 }
 
-fn b64_decode_impl(input: &str, url_safe: bool) -> Result<String, EncodingError> {
+fn b64_decode_bytes_impl(input: &str, url_safe: bool) -> Result<Vec<u8>, EncodingError> {
     let trimmed = input.trim_end_matches('=');
     if trimmed.len() % 4 == 1 {
         return Err(EncodingError::InvalidLength);
@@ -90,7 +90,22 @@ fn b64_decode_impl(input: &str, url_safe: bool) -> Result<String, EncodingError>
             }
         }
     }
+    Ok(out)
+}
+
+fn b64_decode_impl(input: &str, url_safe: bool) -> Result<String, EncodingError> {
+    let out = b64_decode_bytes_impl(input, url_safe)?;
     String::from_utf8(out).map_err(|_| EncodingError::InvalidUtf8)
+}
+
+/// Encode raw bytes as RFC 4648 standard Base64.
+pub fn base64_encode_bytes(data: &[u8]) -> String {
+    b64_encode_impl(data, STD_ALPHA, true)
+}
+
+/// Decode RFC 4648 standard Base64 into raw bytes.
+pub fn base64_decode_bytes(input: &str) -> Result<Vec<u8>, EncodingError> {
+    b64_decode_bytes_impl(input, false)
 }
 
 /// Encode UTF-8 text as RFC 4648 standard Base64.

@@ -222,6 +222,22 @@ pub fn hmac_sha256_hex(key: &[u8], data: &[u8]) -> String {
     to_hex(&hmac_sha256_bytes(key, data))
 }
 
+/// Derive a 32-byte key using RFC 2898 PBKDF2-HMAC-SHA256 (used by SCRAM-SHA-256).
+pub fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
+    let mut salt_blk = Vec::with_capacity(salt.len() + 4);
+    salt_blk.extend_from_slice(salt);
+    salt_blk.extend_from_slice(&1_u32.to_be_bytes());
+    let mut u = hmac_sha256_bytes(password, &salt_blk);
+    let mut out = u;
+    for _ in 1..iterations.max(1) {
+        u = hmac_sha256_bytes(password, &u);
+        for i in 0..32 {
+            out[i] ^= u[i];
+        }
+    }
+    out
+}
+
 /// Derive `out_len` bytes via RFC 5869 HKDF-SHA256 and return lowercase hex.
 pub fn hkdf_sha256_hex(
     ikm: &[u8],
