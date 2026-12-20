@@ -4,9 +4,21 @@
 #define PRPL_ASYNC_FIBERS 1
 #ifdef __linux__
 #define PRPL_REACTOR_EPOLL 1
+#define PRPL_REACTOR_KQUEUE 0
 #include <sys/epoll.h>
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+#define PRPL_REACTOR_EPOLL 0
+#define PRPL_REACTOR_KQUEUE 1
+#include <sys/event.h>
+#ifndef EPOLLIN
+#define EPOLLIN POLLIN
+#endif
+#ifndef EPOLLOUT
+#define EPOLLOUT POLLOUT
+#endif
 #else
 #define PRPL_REACTOR_EPOLL 0
+#define PRPL_REACTOR_KQUEUE 0
 #ifndef EPOLLIN
 #define EPOLLIN POLLIN
 #endif
@@ -276,6 +288,47 @@ static bool prpl_async_yield_timer(int64_t ms) {
     return true;
 }
 
+static int prpl_reactor_arm_fd(prpl_reactor *r, size_t idx, int fd, uint32_t events) {
+#if PRPL_REACTOR_EPOLL
+    struct epoll_event ev = {.events = events | EPOLLONESHOT,
+                             .data = {.u64 = PRPL_FIBER_TAG | idx}};
+    if (epoll_ctl(r->epfd, EPOLL_CTL_ADD, fd, &ev) < 0 &&
+        (errno != EEXIST || epoll_ctl(r->epfd, EPOLL_CTL_MOD, fd, &ev) < 0))
+        return 0;
+#elif PRPL_REACTOR_KQUEUE
+    struct kevent kev;
+    int16_t filt = (events & EPOLLOUT) ? EVFILT_WRITE : EVFILT_READ;
+    EV_SET(&kev, (uintptr_t)fd, filt, EV_ADD | EV_ENABLE | EV_ONESHOT, 0, 0,
+           (void *)(uintptr_t)(PRPL_FIBER_TAG | idx));
+    if (r->epfd >= 0 && kevent(r->epfd, &kev, 1, NULL, 0, NULL) < 0)
+        return 0;
+#else
+    (void)r;
+    (void)idx;
+    (void)fd;
+    (void)events;
+#endif
+    return 1;
+}
+
+static void prpl_reactor_disarm_fd(prpl_reactor *r, int fd, uint32_t events) {
+#if PRPL_REACTOR_EPOLL
+    (void)events;
+    epoll_ctl(r->epfd, EPOLL_CTL_DEL, fd, NULL);
+#elif PRPL_REACTOR_KQUEUE
+    if (r->epfd >= 0) {
+        struct kevent del_ev;
+        int16_t filt = (events & EPOLLOUT) ? EVFILT_WRITE : EVFILT_READ;
+        EV_SET(&del_ev, (uintptr_t)fd, filt, EV_DELETE, 0, 0, NULL);
+        (void)kevent(r->epfd, &del_ev, 1, NULL, 0, NULL);
+    }
+#else
+    (void)r;
+    (void)fd;
+    (void)events;
+#endif
+}
+
 static int prpl_async_wait_fd(int fd, uint32_t events, int64_t timeout_ms) {
     prpl_reactor *r = g_prpl_reactor;
     if (!r || !r->current || r->current->holding_wrlock) {
@@ -283,23 +336,15 @@ static int prpl_async_wait_fd(int fd, uint32_t events, int64_t timeout_ms) {
         return poll(&pfd, 1, (int)(timeout_ms > 0 ? timeout_ms : 2000)) > 0 ? 1 : 0;
     }
     prpl_fiber *f = r->current;
-#if PRPL_REACTOR_EPOLL
-    size_t idx = (size_t)(f - r->slots);
-    struct epoll_event ev = {.events = events | EPOLLONESHOT,
-                             .data = {.u64 = PRPL_FIBER_TAG | idx}};
-    if (epoll_ctl(r->epfd, EPOLL_CTL_ADD, fd, &ev) < 0 &&
-        (errno != EEXIST || epoll_ctl(r->epfd, EPOLL_CTL_MOD, fd, &ev) < 0))
+    if (!prpl_reactor_arm_fd(r, (size_t)(f - r->slots), fd, events))
         return 0;
-#endif
     f->wait_fd = fd;
     f->wait_events = events;
     f->fd_ready = 0;
     f->wake_ns = pv_monotonic_now_ns() + (timeout_ms > 0 ? timeout_ms : 2000) * INT64_C(1000000);
     f->state = PRPL_FIBER_WAIT_FD;
     prpl_fiber_yield_to_sched(r, f);
-#if PRPL_REACTOR_EPOLL
-    epoll_ctl(r->epfd, EPOLL_CTL_DEL, fd, NULL);
-#endif
+    prpl_reactor_disarm_fd(r, fd, events);
     f->wait_fd = -1;
     f->wait_events = 0;
     return f->fd_ready;

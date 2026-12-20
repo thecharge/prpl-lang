@@ -92,11 +92,38 @@ static bool prpl_wasm_ensure_heap(size_t min_cap) {
     return true;
 }
 
+#define PRPL_WASM_FL_BUCKETS 18u
+typedef struct prpl_wasm_free_node {
+    struct prpl_wasm_free_node *next;
+} prpl_wasm_free_node;
+static prpl_wasm_free_node *g_prpl_wasm_freelist[PRPL_WASM_FL_BUCKETS];
+
+static int prpl_wasm_fl_bucket(size_t need) {
+    size_t cap = 16u;
+    for (unsigned b = 0; b < PRPL_WASM_FL_BUCKETS; ++b) {
+        if (need <= cap)
+            return (int)b;
+        cap <<= 1;
+    }
+    return -1;
+}
+
+static size_t prpl_wasm_fl_size(int bucket) { return (size_t)16u << (unsigned)bucket; }
+
 static void *malloc(size_t n) {
     size_t req = (n == 0u ? 1u : n);
     if (req > (size_t)PRPL_WASM_MAX_HEAP_BYTES || req > SIZE_MAX - 16u)
         return NULL;
     size_t need = (req + 7u) & ~(size_t)7u;
+    int bucket = prpl_wasm_fl_bucket(need);
+    if (bucket >= 0) {
+        need = prpl_wasm_fl_size(bucket);
+        prpl_wasm_free_node *node = g_prpl_wasm_freelist[bucket];
+        if (node) {
+            g_prpl_wasm_freelist[bucket] = node->next;
+            return (void *)node;
+        }
+    }
     if (need > (size_t)PRPL_WASM_MAX_HEAP_BYTES - 8u)
         return NULL;
     if (g_prpl_wasm_arena_pos > (size_t)PRPL_WASM_MAX_HEAP_BYTES - need - 8u)
@@ -109,6 +136,17 @@ static void *malloc(size_t n) {
     void *ptr = (void *)(g_prpl_wasm_heap_base + g_prpl_wasm_arena_pos + 8u);
     g_prpl_wasm_arena_pos = end_pos;
     return ptr;
+}
+static void free(void *ptr) {
+    if (!ptr)
+        return;
+    size_t sz = (size_t)(*(((uint64_t *)ptr) - 1));
+    int bucket = prpl_wasm_fl_bucket(sz);
+    if (bucket >= 0 && sz == prpl_wasm_fl_size(bucket)) {
+        prpl_wasm_free_node *node = (prpl_wasm_free_node *)ptr;
+        node->next = g_prpl_wasm_freelist[bucket];
+        g_prpl_wasm_freelist[bucket] = node;
+    }
 }
 static void *calloc(size_t cnt, size_t sz) {
     if (cnt != 0u && sz > SIZE_MAX / cnt)
@@ -130,9 +168,9 @@ static void *realloc(void *ptr, size_t n) {
     if (!np)
         return NULL;
     prpl_fs_memcpy(np, ptr, old_sz);
+    free(ptr);
     return np;
 }
-static void free(void *ptr) { (void)ptr; }
 static int atexit(void (*fn)(void)) {
     (void)fn;
     return 0;
