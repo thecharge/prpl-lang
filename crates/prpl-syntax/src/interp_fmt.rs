@@ -1,0 +1,94 @@
+//! String interpolation scanning and optional format-specifier splitting (`{x:.2}`, `{n:04x}`).
+
+pub(crate) fn interpolation_end(
+    chars: &mut std::str::CharIndices<'_>,
+    line: &mut usize,
+) -> Option<usize> {
+    let mut depth = 1;
+    for (offset, ch) in chars {
+        match ch {
+            '{' => depth += 1,
+            '}' if depth == 1 => return Some(offset),
+            '}' => depth -= 1,
+            '\n' => *line += 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+pub(crate) const fn decode_escape(ch: char) -> char {
+    match ch {
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        '0' => '\0',
+        other => other,
+    }
+}
+
+fn is_valid_format_spec(spec: &str) -> bool {
+    let bytes = spec.as_bytes();
+    if bytes.is_empty() {
+        return false;
+    }
+    let mut i = 0;
+    if bytes.len() >= 2 && matches!(bytes[1], b'<' | b'>' | b'^') {
+        i = 2;
+    } else if matches!(bytes[0], b'<' | b'>' | b'^') {
+        i = 1;
+    }
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        let start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == start {
+            return false;
+        }
+    }
+    if i < bytes.len() && matches!(bytes[i], b'f' | b'F' | b'x' | b'X' | b'b' | b'o' | b'd') {
+        i += 1;
+    }
+    i == bytes.len()
+}
+
+fn find_top_level_colon(source: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut in_str = false;
+    let mut escape = false;
+    let mut split_at = None;
+    for (idx, ch) in source.char_indices() {
+        if in_str {
+            escape = !escape && ch == '\\';
+            in_str = escape || ch != '"';
+            continue;
+        }
+        match ch {
+            '"' => in_str = true,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ':' if depth == 0 => split_at = Some(idx),
+            _ => {}
+        }
+    }
+    split_at
+}
+
+/// Split `"expr:spec"` at a top-level `:` when the suffix is a valid PRPL format specifier.
+pub(crate) fn split_interp_format_spec(source: &str) -> (&str, Option<&str>) {
+    let Some(idx) = find_top_level_colon(source) else {
+        return (source, None);
+    };
+    let lhs = source[..idx].trim_end();
+    let rhs = &source[idx + 1..];
+    if !lhs.is_empty() && is_valid_format_spec(rhs) {
+        (lhs, Some(rhs))
+    } else {
+        (source, None)
+    }
+}

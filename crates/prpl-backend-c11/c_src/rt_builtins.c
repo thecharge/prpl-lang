@@ -534,11 +534,21 @@ static prpl_val_t pv_method_record(prpl_val_t recv, const char *method, int argc
     return pv_null();
 }
 
+static inline prpl_val_t pv_method_bool(prpl_val_t recv, const char *method) {
+    if (strcmp(method, "to_int") == 0)
+        return pv_int(recv.as.b ? 1 : 0);
+    if (strcmp(method, "to_text") == 0)
+        return pv_text(pv_bool_text(recv.as.b));
+    return pv_null();
+}
+
 static inline prpl_val_t pv_method(const pv_method_args *call, const char *method,
                                    pv_member_fn list, pv_member_fn text) {
     prpl_val_t recv = call->receiver;
     int argc = call->argc;
     const prpl_val_t *argv = call->argv;
+    if (strcmp(method, "fmt") == 0)
+        return pv_format_with_spec(recv, argc > 0 ? pv_to_str(argv[0]) : "");
     if (recv.tag == PV_LIST && recv.as.list && list)
         return list(call);
     if (recv.tag == PV_TEXT && text)
@@ -547,12 +557,8 @@ static inline prpl_val_t pv_method(const pv_method_args *call, const char *metho
         return pv_method_int(recv, method, argc, argv);
     if (recv.tag == PV_FLOAT)
         return pv_method_float(recv, method, argc, argv);
-    if (recv.tag == PV_BOOL) {
-        if (strcmp(method, "to_int") == 0)
-            return pv_int(recv.as.b ? 1 : 0);
-        if (strcmp(method, "to_text") == 0)
-            return pv_text(pv_bool_text(recv.as.b));
-    }
+    if (recv.tag == PV_BOOL)
+        return pv_method_bool(recv, method);
     if (recv.tag == PV_REC && recv.as.rec)
         return pv_method_record(recv, method, argc, argv);
     return pv_null();

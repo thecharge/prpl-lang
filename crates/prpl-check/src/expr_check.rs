@@ -334,7 +334,7 @@ fn infer_value_method_ty(base_ty: &Ty, method: &str) -> Ty {
         "index_of" | "to_int" | "byte_at" | "byte_len" => Ty::Int,
         "to_float" | "sqrt" => Ty::Float,
         "contains" | "starts_with" | "ends_with" | "some" | "every" | "has" => Ty::Bool,
-        "upper" | "lower" | "trim" | "replace" | "join" | "repeat" | "to_text" => Ty::Text,
+        "upper" | "lower" | "trim" | "replace" | "join" | "repeat" | "to_text" | "fmt" => Ty::Text,
         "split" | "chars" | "lines" | "chunks" => Ty::List(Box::new(Ty::Text)),
         "slice" | "take" | "drop" | "reverse" | "sort" | "unique" | "filter" | "push"
         | "concat" | "min" | "max" | "clamp" => base_ty.clone(),

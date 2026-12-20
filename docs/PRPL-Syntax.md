@@ -1,7 +1,52 @@
 # PRPL v1.0 Syntax Reference
 
-PRPL uses the same syntax across three levels. End each statement with a newline.
-Each example includes the source and output from its passing test.
+PRPL uses one syntax across three progressive levels. End each statement with a newline.
+Every example below runs in the compiler test suite.
+
+## 1-Screen Syntax & Types Cheat Sheet
+
+```prpl
+use "std/decimal"
+use "std/iso"
+use "std/time"
+
+type Port = int(1, 65535)
+
+fn price_with_tax(net: text, rate: text): text or ValidationError {
+    let tax = decimal.mul(net, rate) or return err
+    let sum = decimal.add(net, tax) or return err
+    return decimal.round(sum, 2)
+}
+
+fn main() {
+    let port: Port = 8080
+    let pi = 3.14159
+    let total = price_with_tax("19.99", "0.20") or "0.00"
+    let mail = iso.email("ADA@EXAMPLE.COM") or "invalid"
+    let ts = time.parse_rfc3339("2026-12-20T09:00:00Z") or 0
+    print("port={port} pi={pi:.2} hex={port:04x} total={total} mail={mail} ts={ts}")
+}
+```
+
+| Construct | Syntax | Example |
+| :--- | :--- | :--- |
+| Binding | `let x = v` / `let mut x = v` | `let mut count = 0` |
+| Function | `fn name(a: T): R { ... }` | `fn add(a: int, b: int): int { return a + b }` |
+| Format string | `"{val:spec}"` | `"{pi:.2}"`, `"{n:04x}"`, `"{n:08b}"`, `"{s:>8}"` |
+| Validation | `expr as Type or fallback` | `raw as Order or return err` |
+| Pipeline | `a \|> f(b) \|> collect()` | `items \|> filter(x => x > 0) \|> collect()` |
+| Parallel loop | `for x in xs cap N { yield ... }` | `for x in jobs cap 4 { yield work(x) }` |
+| HTTP route | `@get("/path")` / `@post("/path")` | `@get("/health") fn health(): text { return "ok" }` |
+| Proof | `prove "name" { ... }` | `prove "nonneg" { assert(abs(x) >= 0) }` |
+
+## Primitive, Temporal & ISO Types
+
+PRPL includes fixed-width integers (`i8`..`i256`, `u8`..`u256`, `usize`), floats (`f16`, `bf16`, `f32`, `f64`, `f128`), and `bool`.
+Use `std/decimal` for exact base-10 money math with zero float drift.
+Use `std/time` for RFC 3339 timestamps, dates, and monotonic durations.
+Use `std/iso` for validated emails, E.164 phones, IBANs, UUIDs, URLs, IP addresses, and SemVer.
+Use `std/bytes` for UTF-8 byte slices, hex codecs, Unicode code points, and CRC-32.
+See the full conversion guide in [Types, Units, Decimal & ISO Conversions](guides/types-and-conversions.html).
 
 ## Progressive Levels
 
@@ -279,6 +324,41 @@ squares=[4, 9, 16, 25]
 
 Verified test: `Bounded Parallel Loops with cap` (`eff2d8ac3238`).
 
+## Physical Units
+
+Attach SI units to numeric values. The checker prevents adding incompatible dimensions such as meters and seconds.
+
+```prpl
+test "Physical Unit Algebra" {
+    let dist = 100.0<m>
+    let elapsed = 10.0<s>
+    let speed = dist / elapsed
+    assert(speed == 10.0<m/s>, "meters divided by seconds equals m/s")
+    print("speed={speed}")
+}
+```
+
+Output:
+
+```text
+speed=10.0 m/s
+```
+
+Verified test: `Physical Unit Algebra` (`18cd70b9de8e`).
+
+## HTTP Decorators
+
+Decorate handler functions with `@get` or `@post` to register typed HTTP routes.
+
+```prpl
+use "std/http"
+
+@get("/health")
+fn health(req: record): record {
+    return http.json(200, { ok: true })
+}
+```
+
 ## Streams and Proofs
 
 Use `yield` to produce values. Use `|>` to pass them through a pipeline.
@@ -311,8 +391,22 @@ top_three=[60, 80, 100]
 
 Verified test: `Lazy Generators and Pull-Based Pipelines` (`d5913b9d328a`).
 
-Use `prove` to check a stated property. The example below tests a function at three inputs.
+Use `prove` with `requires` and `ensures` to verify properties with the bundled Z3 solver.
 Trace a program with `@span` and `prpl run --otel`.
+
+```prpl
+fn clamp_unit(x: int): int {
+    if x < 0 { return 0 }
+    if x > 100 { return 100 }
+    return x
+}
+
+prove "clamp_unit stays in 0..100" {
+    let x: int
+    let y = clamp_unit(x)
+    assert(y >= 0 && y <= 100)
+}
+```
 
 ```prpl
 fn clamp_unit(x: int): int {

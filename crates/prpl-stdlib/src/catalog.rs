@@ -276,6 +276,26 @@ const TEXT_MOD_MEMBERS: &[StdMemberSpec] = &[
         "text.join(parts: text[], sep: text): text",
         "Join text list with separator.",
     ),
+    std_m(
+        "fmt",
+        "text.fmt(val: any, spec: text): text",
+        "Format a number or text value using a format specifier such as `.2`, `04x`, or `>10`.",
+    ),
+    std_m(
+        "url_encode",
+        "text.url_encode(s: text): text",
+        "Percent-encode text for URL query and path segments (RFC 3986).",
+    ),
+    std_m(
+        "shell_escape",
+        "text.shell_escape(s: text): text",
+        "Wrap and escape text safely as a single POSIX shell argument.",
+    ),
+    std_m(
+        "regex_escape",
+        "text.regex_escape(s: text): text",
+        "Escape regex metacharacters so text matches literally.",
+    ),
 ];
 
 const STATS_MEMBERS: &[StdMemberSpec] = &[

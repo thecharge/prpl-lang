@@ -283,8 +283,32 @@ fn eval_std_time_call(func: &str, args: &[Value]) -> Option<Value> {
     }
 }
 
+fn eval_std_text_fmt_call(func: &str, first: &str, args: &[Value]) -> Option<Value> {
+    match func {
+        "fmt" => {
+            let val = args.first().unwrap_or(&Value::Void);
+            let spec = show_value(args.get(1).unwrap_or(&Value::Void));
+            let (iv, fv) = match val {
+                Value::Int(n) => (Some(*n), None),
+                Value::Float(f) => (None, Some(*f)),
+                _ => (None, None),
+            };
+            Some(Value::Text(prpl_stdlib::text_fmt::format_value(
+                iv, fv, first, &spec,
+            )))
+        }
+        "url_encode" => Some(Value::Text(prpl_stdlib::text_fmt::url_encode(first))),
+        "shell_escape" => Some(Value::Text(prpl_stdlib::text_fmt::shell_escape(first))),
+        "regex_escape" => Some(Value::Text(prpl_stdlib::text_fmt::regex_escape(first))),
+        _ => None,
+    }
+}
+
 fn eval_std_text_call(func: &str, args: &[Value]) -> Option<Value> {
     let first = show_value(args.first().unwrap_or(&Value::Void));
+    if let Some(v) = eval_std_text_fmt_call(func, &first, args) {
+        return Some(v);
+    }
     match func {
         "trim" => Some(Value::Text(text::trim(&first))),
         "upper" => Some(Value::Text(first.to_uppercase())),

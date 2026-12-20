@@ -4,6 +4,7 @@ use crate::ast::{
     BinOp, CapSpec, Expr, ForKind, IndexItem, IsTarget, LambdaBody, ListPatItem, OrAction, Pattern,
     RecPatField, RecordFieldInit, StrPart, UnaryOp,
 };
+use crate::interp_fmt::{decode_escape, interpolation_end, split_interp_format_spec};
 use crate::parser::{Parser, parse_source};
 use crate::token::SyntaxKind;
 
@@ -834,8 +835,9 @@ impl Parser<'_> {
     }
 
     fn interpolated_expr(&mut self, source: &str, line: usize, origin: usize) -> Expr {
+        let (expr_src, fmt_spec) = split_interp_format_spec(source);
         let sub = parse_source(
-            source,
+            expr_src,
             self.file,
             self.bindings.as_deref_mut(),
             origin,
@@ -847,7 +849,26 @@ impl Parser<'_> {
         if let (Some(crate::ast::Item::Stmt(crate::ast::Stmt::Expr { expr, .. })), None) =
             (items.next(), items.next())
         {
-            return expr;
+            return match fmt_spec {
+                Some(spec) => Expr::Call {
+                    callee: Box::new(Expr::Field {
+                        span: None,
+                        value: Box::new(expr),
+                        field: "fmt".to_owned(),
+                        line,
+                    }),
+                    args: vec![(
+                        false,
+                        Expr::Str {
+                            parts: vec![StrPart::Literal(spec.to_owned())],
+                            multiline: false,
+                            line,
+                        },
+                    )],
+                    line,
+                },
+                None => expr,
+            };
         }
         if clean {
             self.diags
@@ -970,28 +991,4 @@ pub fn interpolation_ranges(token: &str) -> Vec<std::ops::Range<usize>> {
         }
     }
     ranges
-}
-
-fn interpolation_end(chars: &mut std::str::CharIndices<'_>, line: &mut usize) -> Option<usize> {
-    let mut depth = 1;
-    for (offset, ch) in chars {
-        match ch {
-            '{' => depth += 1,
-            '}' if depth == 1 => return Some(offset),
-            '}' => depth -= 1,
-            '\n' => *line += 1,
-            _ => {}
-        }
-    }
-    None
-}
-
-const fn decode_escape(ch: char) -> char {
-    match ch {
-        'n' => '\n',
-        'r' => '\r',
-        't' => '\t',
-        '0' => '\0',
-        other => other,
-    }
 }

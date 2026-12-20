@@ -727,6 +727,12 @@ static prpl_val_t pv_text_digest(const char *text);
 
 static prpl_val_t pv_std_text_transform(const char *method, int argc, const prpl_val_t *argv,
                                         prpl_val_t s) {
+    if (strcmp(method, "url_encode") == 0)
+        return pv_text_url_encode(s.as.s);
+    if (strcmp(method, "shell_escape") == 0)
+        return pv_text_shell_escape(s.as.s);
+    if (strcmp(method, "regex_escape") == 0)
+        return pv_text_regex_escape(s.as.s);
     pv_method_args call = {s, argc - 1, argv + 1, 0};
     if (!strcmp(method, "trim"))
         return pv_member_text_trim(&call);
@@ -744,6 +750,8 @@ static prpl_val_t pv_std_text_transform(const char *method, int argc, const prpl
 static prpl_val_t pv_std_text(const char *method, int argc, const prpl_val_t *argv) {
     if (argc < 1)
         return pv_null();
+    if (strcmp(method, "fmt") == 0)
+        return pv_format_with_spec(argv[0], argc >= 2 ? pv_to_str(argv[1]) : "");
     if (strcmp(method, "join") == 0) {
         prpl_val_t sep = argc >= 2 ? argv[1] : pv_text("");
         return pv_method(&(pv_method_args){argv[0], 1, &sep, 0}, "join", pv_member_list_join, NULL);

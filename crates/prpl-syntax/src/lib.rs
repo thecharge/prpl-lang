@@ -6,6 +6,7 @@ pub mod ast;
 pub mod bindings;
 pub mod cst;
 pub mod fmt;
+mod interp_fmt;
 pub mod lexer;
 pub mod parser;
 mod parser_expr;

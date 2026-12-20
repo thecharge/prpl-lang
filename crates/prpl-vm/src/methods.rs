@@ -133,6 +133,18 @@ impl Vm<'_> {
         args: &[Value],
         line: usize,
     ) -> Result<Option<Value>, Control> {
+        if method == "fmt" {
+            let spec = show_value(args.first().unwrap_or(&Value::Void));
+            let (iv, fv) = match &receiver {
+                Value::Int(n) => (Some(*n), None),
+                Value::Float(f) => (None, Some(*f)),
+                _ => (None, None),
+            };
+            let fallback = show_value(&receiver);
+            return Ok(Some(Value::Text(prpl_stdlib::text_fmt::format_value(
+                iv, fv, &fallback, &spec,
+            ))));
+        }
         match receiver {
             Value::List(xs) => self.eval_list_method(xs, method, args, line),
             Value::Text(s) => Ok(eval_text_method(&s, method, args)),

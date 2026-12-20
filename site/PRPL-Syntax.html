@@ -100,8 +100,37 @@
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Reference</span> / <strong>Syntax Reference</strong></div>
 <h1 id="prpl-v1-0-syntax-reference">PRPL v1.0 Syntax Reference</h1>
-<p>PRPL uses the same syntax across three levels. End each statement with a newline.</p>
-<p>Each example includes the source and output from its passing test.</p>
+<p>PRPL uses one syntax across three progressive levels. End each statement with a newline.</p>
+<p>Every example below runs in the compiler test suite.</p>
+<h2 id="1-screen-syntax-types-cheat-sheet">1-Screen Syntax &amp; Types Cheat Sheet</h2>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dXNlICJzdGQvZGVjaW1hbCIKdXNlICJzdGQvaXNvIgp1c2UgInN0ZC90aW1lIgoKdHlwZSBQb3J0ID0gaW50KDEsIDY1NTM1KQoKZm4gcHJpY2Vfd2l0aF90YXgobmV0OiB0ZXh0LCByYXRlOiB0ZXh0KTogdGV4dCBvciBWYWxpZGF0aW9uRXJyb3IgewogICAgbGV0IHRheCA9IGRlY2ltYWwubXVsKG5ldCwgcmF0ZSkgb3IgcmV0dXJuIGVycgogICAgbGV0IHN1bSA9IGRlY2ltYWwuYWRkKG5ldCwgdGF4KSBvciByZXR1cm4gZXJyCiAgICByZXR1cm4gZGVjaW1hbC5yb3VuZChzdW0sIDIpCn0KCmZuIG1haW4oKSB7CiAgICBsZXQgcG9ydDogUG9ydCA9IDgwODAKICAgIGxldCBwaSA9IDMuMTQxNTkKICAgIGxldCB0b3RhbCA9IHByaWNlX3dpdGhfdGF4KCIxOS45OSIsICIwLjIwIikgb3IgIjAuMDAiCiAgICBsZXQgbWFpbCA9IGlzby5lbWFpbCgiQURBQEVYQU1QTEUuQ09NIikgb3IgImludmFsaWQiCiAgICBsZXQgdHMgPSB0aW1lLnBhcnNlX3JmYzMzMzkoIjIwMjYtMTItMjBUMDk6MDA6MDBaIikgb3IgMAogICAgcHJpbnQoInBvcnQ9e3BvcnR9IHBpPXtwaTouMn0gaGV4PXtwb3J0OjA0eH0gdG90YWw9e3RvdGFsfSBtYWlsPXttYWlsfSB0cz17dHN9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/decimal&quot;</span>
+<span class="tok-kw">use</span> <span class="tok-str">&quot;std/iso&quot;</span>
+<span class="tok-kw">use</span> <span class="tok-str">&quot;std/time&quot;</span>
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>)
+
+<span class="tok-kw">fn</span> price_with_tax(net: <span class="tok-ty">text</span>, rate: <span class="tok-ty">text</span>): <span class="tok-ty">text</span> <span class="tok-kw">or</span> <span class="tok-tyid">ValidationError</span> {
+    <span class="tok-kw">let</span> tax <span class="tok-op">=</span> decimal.mul(net, rate) <span class="tok-kw">or</span> <span class="tok-kw">return</span> err
+    <span class="tok-kw">let</span> sum <span class="tok-op">=</span> decimal.add(net, tax) <span class="tok-kw">or</span> <span class="tok-kw">return</span> err
+    <span class="tok-kw">return</span> decimal.<span class="tok-bi">round</span>(sum, <span class="tok-num">2</span>)
+}
+
+<span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> port: <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-num">8080</span>
+    <span class="tok-kw">let</span> pi <span class="tok-op">=</span> <span class="tok-num">3.14159</span>
+    <span class="tok-kw">let</span> total <span class="tok-op">=</span> price_with_tax(<span class="tok-str">&quot;19.99&quot;</span>, <span class="tok-str">&quot;0.20&quot;</span>) <span class="tok-kw">or</span> <span class="tok-str">&quot;0.00&quot;</span>
+    <span class="tok-kw">let</span> mail <span class="tok-op">=</span> iso.email(<span class="tok-str">&quot;ADA@EXAMPLE.COM&quot;</span>) <span class="tok-kw">or</span> <span class="tok-str">&quot;invalid&quot;</span>
+    <span class="tok-kw">let</span> ts <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">&quot;2026-12-20T09:00:00Z&quot;</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;port=<span class="tok-interp">{port}</span> pi=<span class="tok-interp">{pi:.2}</span> hex=<span class="tok-interp">{port:04x}</span> total=<span class="tok-interp">{total}</span> mail=<span class="tok-interp">{mail}</span> ts=<span class="tok-interp">{ts}</span>&quot;</span>)
+}</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Construct</th><th>Syntax</th><th>Example</th></tr></thead><tbody><tr><td>Binding</td><td><code>let x = v</code> / <code>let mut x = v</code></td><td><code>let mut count = 0</code></td></tr><tr><td>Function</td><td><code>fn name(a: T): R { ... }</code></td><td><code>fn add(a: int, b: int): int { return a + b }</code></td></tr><tr><td>Format string</td><td><code>&quot;{val:spec}&quot;</code></td><td><code>&quot;{pi:.2}&quot;</code>, <code>&quot;{n:04x}&quot;</code>, <code>&quot;{n:08b}&quot;</code>, <code>&quot;{s:&gt;8}&quot;</code></td></tr><tr><td>Validation</td><td><code>expr as Type or fallback</code></td><td><code>raw as Order or return err</code></td></tr><tr><td>Pipeline</td><td>`a \</td><td>&gt; f(b) \</td><td>&gt; collect()`</td><td>`items \</td><td>&gt; filter(x =&gt; x &gt; 0) \</td><td>&gt; collect()`</td></tr><tr><td>Parallel loop</td><td><code>for x in xs cap N { yield ... }</code></td><td><code>for x in jobs cap 4 { yield work(x) }</code></td></tr><tr><td>HTTP route</td><td><code>@get(&quot;/path&quot;)</code> / <code>@post(&quot;/path&quot;)</code></td><td><code>@get(&quot;/health&quot;) fn health(): text { return &quot;ok&quot; }</code></td></tr><tr><td>Proof</td><td><code>prove &quot;name&quot; { ... }</code></td><td><code>prove &quot;nonneg&quot; { assert(abs(x) &gt;= 0) }</code></td></tr></tbody></table></div>
+<h2 id="primitive-temporal-iso-types">Primitive, Temporal &amp; ISO Types</h2>
+<p>PRPL includes fixed-width integers (<code>i8</code>..<code>i256</code>, <code>u8</code>..<code>u256</code>, <code>usize</code>), floats (<code>f16</code>, <code>bf16</code>, <code>f32</code>, <code>f64</code>, <code>f128</code>), and <code>bool</code>.</p>
+<p>Use <code>std/decimal</code> for exact base-10 money math with zero float drift.</p>
+<p>Use <code>std/time</code> for RFC 3339 timestamps, dates, and monotonic durations.</p>
+<p>Use <code>std/iso</code> for validated emails, E.164 phones, IBANs, UUIDs, URLs, IP addresses, and SemVer.</p>
+<p>Use <code>std/bytes</code> for UTF-8 byte slices, hex codecs, Unicode code points, and CRC-32.</p>
+<p>See the full conversion guide in <a href="guides/types-and-conversions.html">Types, Units, Decimal &amp; ISO Conversions</a>.</p>
 <h2 id="progressive-levels">Progressive Levels</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Level</th><th>Focus</th><th>Features</th></tr></thead><tbody><tr><td>1</td><td>Scripts and apps</td><td>Bindings, functions, types, enums, errors, strings, slices, and destructuring</td></tr><tr><td>2</td><td>Systems and concurrency</td><td><code>cap</code>, <code>defer</code>, <code>yield</code>, pipelines, memory budgets, physical units, and proofs</td></tr><tr><td>3</td><td>Distributed systems and hardware</td><td>Stages, checkpoints, GPU kernels, packed layouts, alignment, unsafe operations, and foreign functions</td></tr></tbody></table></div>
 <h2 id="bindings-and-types">Bindings and Types</h2>
@@ -304,6 +333,26 @@ adults = 2 / 4</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">squares=[4, 9, 16, 25]</code></pre></div>
 <p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>eff2d8ac3238</code>).</p>
+<h2 id="physical-units">Physical Units</h2>
+<p>Attach SI units to numeric values. The checker prevents adding incompatible dimensions such as meters and seconds.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dGVzdCAiUGh5c2ljYWwgVW5pdCBBbGdlYnJhIiB7CiAgICBsZXQgZGlzdCA9IDEwMC4wPG0-CiAgICBsZXQgZWxhcHNlZCA9IDEwLjA8cz4KICAgIGxldCBzcGVlZCA9IGRpc3QgLyBlbGFwc2VkCiAgICBhc3NlcnQoc3BlZWQgPT0gMTAuMDxtL3M-LCAibWV0ZXJzIGRpdmlkZWQgYnkgc2Vjb25kcyBlcXVhbHMgbS9zIikKICAgIHByaW50KCJzcGVlZD17c3BlZWR9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Physical Unit Algebra&quot;</span> {
+    <span class="tok-kw">let</span> dist <span class="tok-op">=</span> <span class="tok-num">100.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span>
+    <span class="tok-kw">let</span> elapsed <span class="tok-op">=</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>s<span class="tok-op">&gt;</span>
+    <span class="tok-kw">let</span> speed <span class="tok-op">=</span> dist <span class="tok-op">/</span> elapsed
+    <span class="tok-bi">assert</span>(speed <span class="tok-op">==</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, <span class="tok-str">&quot;meters divided by seconds equals m/s&quot;</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">&quot;speed=<span class="tok-interp">{speed}</span>&quot;</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">speed=10.0 m/s</code></pre></div>
+<p>Verified test: <code>Physical Unit Algebra</code> (<code>18cd70b9de8e</code>).</p>
+<h2 id="http-decorators">HTTP Decorators</h2>
+<p>Decorate handler functions with <code>@get</code> or <code>@post</code> to register typed HTTP routes.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dXNlICJzdGQvaHR0cCIKCkBnZXQoIi9oZWFsdGgiKQpmbiBoZWFsdGgocmVxOiByZWNvcmQpOiByZWNvcmQgewogICAgcmV0dXJuIGh0dHAuanNvbigyMDAsIHsgb2s6IHRydWUgfSkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/http&quot;</span>
+
+<span class="tok-dec">@get</span>(<span class="tok-str">&quot;/health&quot;</span>)
+<span class="tok-kw">fn</span> health(req: record): record {
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { ok: <span class="tok-kw">true</span> })
+}</code></pre></div>
 <h2 id="streams-and-proofs">Streams and Proofs</h2>
 <p>Use <code>yield</code> to produce values. Use <code>|&gt;</code> to pass them through a pipeline.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gZXZlbl9udW1iZXJzKGxpbWl0OiBpbnQpOiB5aWVsZCBpbnQgewogICAgZm9yIGkgaW4gMC4ubGltaXQgewogICAgICAgIGlmIGkgJSAyID09IDAgewogICAgICAgICAgICB5aWVsZCBpCiAgICAgICAgfQogICAgfQp9Cgp0ZXN0ICJMYXp5IEdlbmVyYXRvcnMgYW5kIFB1bGwtQmFzZWQgUGlwZWxpbmVzIiB7CiAgICBsZXQgdG9wX3RocmVlID0gZXZlbl9udW1iZXJzKDIwKQogICAgICAgIHw-IGZpbHRlcih4ID0-IHggPiA0KQogICAgICAgIHw-IG1hcCh4ID0-IHggKiAxMCkKICAgICAgICB8PiB0YWtlKDMpCiAgICAgICAgfD4gY29sbGVjdCgpCiAgICBhc3NlcnQodG9wX3RocmVlID09IFs2MCwgODAsIDEwMF0sICJsYXp5IGdlbmVyYXRvciBwaXBlbGluZSIpCiAgICBwcmludCgidG9wX3RocmVlPXt0b3BfdGhyZWV9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> even_numbers(limit: <span class="tok-ty">int</span>): <span class="tok-kw">yield</span> <span class="tok-ty">int</span> {
@@ -326,8 +375,19 @@ adults = 2 / 4</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">top_three=[60, 80, 100]</code></pre></div>
 <p>Verified test: <code>Lazy Generators and Pull-Based Pipelines</code> (<code>d5913b9d328a</code>).</p>
-<p>Use <code>prove</code> to check a stated property. The example below tests a function at three inputs.</p>
+<p>Use <code>prove</code> with <code>requires</code> and <code>ensures</code> to verify properties with the bundled Z3 solver.</p>
 <p>Trace a program with <code>@span</code> and <code>prpl run --otel</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gY2xhbXBfdW5pdCh4OiBpbnQpOiBpbnQgewogICAgaWYgeCA8IDAgeyByZXR1cm4gMCB9CiAgICBpZiB4ID4gMTAwIHsgcmV0dXJuIDEwMCB9CiAgICByZXR1cm4geAp9Cgpwcm92ZSAiY2xhbXBfdW5pdCBzdGF5cyBpbiAwLi4xMDAiIHsKICAgIGxldCB4OiBpbnQKICAgIGxldCB5ID0gY2xhbXBfdW5pdCh4KQogICAgYXNzZXJ0KHkgPj0gMCAmJiB5IDw9IDEwMCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> clamp_unit(x: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> x <span class="tok-op">&lt;</span> <span class="tok-num">0</span> { <span class="tok-kw">return</span> <span class="tok-num">0</span> }
+    <span class="tok-kw">if</span> x <span class="tok-op">&gt;</span> <span class="tok-num">100</span> { <span class="tok-kw">return</span> <span class="tok-num">100</span> }
+    <span class="tok-kw">return</span> x
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">&quot;clamp_unit stays in 0..100&quot;</span> {
+    <span class="tok-kw">let</span> x: <span class="tok-ty">int</span>
+    <span class="tok-kw">let</span> y <span class="tok-op">=</span> clamp_unit(x)
+    <span class="tok-bi">assert</span>(y <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> y <span class="tok-op">&lt;=</span> <span class="tok-num">100</span>)
+}</code></pre></div>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gY2xhbXBfdW5pdCh4OiBpbnQpOiBpbnQgewogICAgaWYgeCA8IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBpZiB4ID4gMTAwIHsKICAgICAgICByZXR1cm4gMTAwCiAgICB9CiAgICByZXR1cm4geAp9Cgp0ZXN0ICJGb3JtYWwgSW52YXJpYW50cyBhbmQgVmVyaWZpZWQgQ2xhbXBpbmciIHsKICAgIGxldCBsbyA9IGNsYW1wX3VuaXQoLTQwKQogICAgbGV0IG1pZCA9IGNsYW1wX3VuaXQoNDIpCiAgICBsZXQgaGkgPSBjbGFtcF91bml0KDI1MCkKICAgIGFzc2VydChsbyA9PSAwICYmIG1pZCA9PSA0MiAmJiBoaSA9PSAxMDAsICJjbGFtcF91bml0IGludmFyaWFudCBob2xkcyIpCiAgICBwcmludCgiY2xhbXBlZD17bG99LHttaWR9LHtoaX0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> clamp_unit(x: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">if</span> x <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
         <span class="tok-kw">return</span> <span class="tok-num">0</span>
@@ -351,7 +411,7 @@ adults = 2 / 4</code></pre></div>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="benchmarks.html"><span class="dir">← Previous</span><span class="title">Benchmarks &amp; OTel</span></a><a class="next" href="guides/language-comparison.html"><span class="dir">Next →</span><span class="title">Language Comparison</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#progressive-levels">Progressive Levels</a></li><li class="lvl2"><a href="#bindings-and-types">Bindings and Types</a></li><li class="lvl2"><a href="#strings-and-text">Strings and Text</a></li><li class="lvl2"><a href="#ranges-slices-and-destructuring">Ranges, Slices, and Destructuring</a></li><li class="lvl2"><a href="#schemas-enums-and-errors">Schemas, Enums, and Errors</a></li><li class="lvl2"><a href="#memory-and-concurrency">Memory and Concurrency</a></li><li class="lvl2"><a href="#streams-and-proofs">Streams and Proofs</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-screen-syntax-types-cheat-sheet">1-Screen Syntax &amp; Types Cheat Sheet</a></li><li class="lvl2"><a href="#primitive-temporal-iso-types">Primitive, Temporal &amp; ISO Types</a></li><li class="lvl2"><a href="#progressive-levels">Progressive Levels</a></li><li class="lvl2"><a href="#bindings-and-types">Bindings and Types</a></li><li class="lvl2"><a href="#strings-and-text">Strings and Text</a></li><li class="lvl2"><a href="#ranges-slices-and-destructuring">Ranges, Slices, and Destructuring</a></li><li class="lvl2"><a href="#schemas-enums-and-errors">Schemas, Enums, and Errors</a></li><li class="lvl2"><a href="#memory-and-concurrency">Memory and Concurrency</a></li><li class="lvl2"><a href="#physical-units">Physical Units</a></li><li class="lvl2"><a href="#http-decorators">HTTP Decorators</a></li><li class="lvl2"><a href="#streams-and-proofs">Streams and Proofs</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
 </body>

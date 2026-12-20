@@ -14,6 +14,7 @@ pub mod iso;
 pub mod pure_modules;
 pub mod regex_engine;
 pub mod router;
+pub mod text_fmt;
 pub mod time;
 
 pub use builtins::{
