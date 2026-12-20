@@ -30,6 +30,8 @@ SUITES: dict[str, list[str]] = {
         "python3",
         str(ROOT / "examples/bpe_tokenizer/bench_bpe.py"),
     ],
+    "finance": [sys.executable, str(ROOT / "examples/finance_ledger/bench_finance.py")],
+    "mechanics": [sys.executable, str(ROOT / "examples/classical_mechanics/bench_mechanics.py")],
 }
 
 
@@ -38,7 +40,7 @@ def main() -> int:
     parser.add_argument(
         "--suite",
         default="all",
-        help="Comma-separated suites (all, opencode, otlp, durable, bpe).",
+        help="Comma-separated suites (all, opencode, otlp, durable, bpe, finance, mechanics).",
     )
     args = parser.parse_args()
     selected = list(SUITES.keys()) if args.suite == "all" else [s.strip() for s in args.suite.split(",") if s.strip()]

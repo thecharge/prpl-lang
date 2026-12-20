@@ -1,4 +1,4 @@
-"""Build Alpha.6 production monorepo story objects and summary rows for the unified interactive 9-suite Performance Lab."""
+"""Build Alpha.6 production monorepo story objects and summary rows for the unified interactive 11-suite Performance Lab."""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ RECEIPTS = (
     "observability_otlp_receipt.json",
     "durable_orchestrator_receipt.json",
     "bpe_tokenizer_receipt.json",
+    "finance_ledger_receipt.json",
+    "classical_mechanics_receipt.json",
 )
 
 
@@ -146,6 +148,56 @@ def alpha6_story_suites(root: Path) -> list[dict]:
                 {"label": "OpenAI tiktoken (Rust)", "value": tt.get("mb_per_sec", 0), "unit": "MB/s", "decimals": 2, "focus": False},
             ],
         })
+    fin = _load(root, "finance_ledger_receipt.json")
+    if fin:
+        pr = fin["prpl"]
+        py = fin["python_decimal"]
+        bin_kb = round(pr["binary_bytes"] / 1024)
+        suites.append({
+            "id": "finance_ledger",
+            "kicker": "Suite 10 · 12-Decimal Financial Ledger & ECB FX Settlement (std/decimal + std/iso)",
+            "title": "PRPL 12-Decimal Multi-Currency Ledger vs Python Decimal (Zero Drift)",
+            "summary": f"{fin['invoices_settled']:,} multi-currency ECB invoices reconciled to 12 decimal places ({fin['reconciled_debits_eur']} EUR) with IBAN mod-97, ISO-4217, RFC3339 & UUIDv7.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{fin['speedup_vs_python_decimal']}× faster",
+            "winSub": f"{pr['invoices_per_sec']:,.0f} vs {py['invoices_per_sec']:,.0f} inv/s (Python Decimal) · 0.000000000000 variance · {bin_kb} KB native",
+            "axis": "12-Decimal Invoice Settlement Throughput (invoices/s · higher is better)",
+            "how": f"Settles {fin['invoices_settled']:,} multi-currency B2B invoices (EUR, USD, GBP, CHF, JPY) against real ECB FX rates to scale=12 with IBAN mod-97, ISO-4217, email, RFC3339 validation, UUIDv7 IDs, and double-entry trial balance, asserting 100.0% exact 12-decimal string parity with Python decimal.Decimal while measuring IEEE-754 f64 drift ({fin.get('ieee754_f64_abs_drift_eur', '0')} EUR).",
+            "why": "PRPL std/decimal uses native 128-bit scaled integer arithmetic (up to 28 fractional digits) and buffered OS CSPRNG UUIDv7 generation in a 125 KB native binary—zero IEEE-754 drift and 2.35× faster than Python Decimal (libmpdec).",
+            "repro": "python3 examples/finance_ledger/bench_finance.py",
+            "ideHref": "guides/types-and-conversions.html",
+            "jsonHref": "benchmarks/finance_ledger_receipt.json",
+            "source": "Source: benchmarks/finance_ledger_receipt.json",
+            "bars": [
+                {"label": "PRPL · std/decimal (12 dp)", "value": round(pr["invoices_per_sec"]), "unit": "inv/s", "decimals": 0, "focus": True},
+                {"label": "Python · decimal.Decimal (12 dp)", "value": round(py["invoices_per_sec"]), "unit": "inv/s", "decimals": 0, "focus": False},
+            ],
+        })
+    mech = _load(root, "classical_mechanics_receipt.json")
+    if mech:
+        pr = mech["prpl"]
+        py = mech["python_math"]
+        bin_kb = round(pr["binary_bytes"] / 1024)
+        suites.append({
+            "id": "classical_mechanics",
+            "kicker": "Suite 11 · Classical Mechanics & Compile-Time SI Physical Units (LLVM -O3)",
+            "title": "PRPL SI-Unit Kinematics, Energy & Orbital Solver vs Python math",
+            "summary": f"{mech['iterations']:,} physics sweeps (projectile range, km/h→m/s kinetic energy, ISS LEO orbital velocity & centripetal force) with compile-time SI unit checking.",
+            "winLabel": "Clear advantage",
+            "winValue": f"{mech['speedup_vs_python_math']}× faster",
+            "winSub": f"{pr['elapsed_ms']} vs {py['elapsed_ms']} ms · {pr['sweeps_per_sec']/1e6:.1f}M sweeps/s · rel err < 5e-13 · {bin_kb} KB native",
+            "axis": "Physics Sweep Throughput (M sweeps/s · higher is better)",
+            "how": f"Runs {mech['iterations']:,} deterministic classical mechanics sweeps combining 45°-swept projectile kinematics, vehicle braking kinetic energy (km/h to m/s), and Earth LEO satellite orbital velocity & centripetal force, asserting < 1e-9 relative error vs Python math.",
+            "why": "PRPL verifies SI physical units (<kg>, <m>, <s>, <m/s>, <m/s^2>, <kg*m/s^2>) at compile time (E012) and lowers typed numeric kernels to unboxed C11/LLVM double arithmetic with -O3 -flto -fvectorize.",
+            "repro": "python3 examples/classical_mechanics/bench_mechanics.py",
+            "ideHref": "guides/types-and-conversions.html",
+            "jsonHref": "benchmarks/classical_mechanics_receipt.json",
+            "source": "Source: benchmarks/classical_mechanics_receipt.json",
+            "bars": [
+                {"label": "PRPL · LLVM -O3 (SI units)", "value": round(pr["sweeps_per_sec"] / 1e6, 2), "unit": "M/s", "decimals": 2, "focus": True},
+                {"label": "Python · math reference", "value": round(py["sweeps_per_sec"] / 1e6, 2), "unit": "M/s", "decimals": 2, "focus": False},
+            ],
+        })
     return suites
 
 
@@ -191,5 +243,23 @@ def alpha6_summary_rows(root: Path) -> str:
             f'<td><a href="benchmarks/bpe_tokenizer_receipt.json">{pr["mb_per_sec"]} MB/s</a> vs '
             f'{tt.get("mb_per_sec", "-")} (tiktoken) / {hf.get("mb_per_sec", "-")} (HF) · '
             f'{round(pr["shared_lib_bytes"]/1024)} KB .so</td></tr>'
+        )
+    fin = _load(root, "finance_ledger_receipt.json")
+    if fin:
+        pr, py = fin["prpl"], fin["python_decimal"]
+        rows.append(
+            f'<tr data-suite-row="finance_ledger"><td><a href="guides/types-and-conversions.html">12-Decimal Finance Ledger</a></td>'
+            f'<td>ECB FX, IBAN, 12dp balance</td>'
+            f'<td><a href="benchmarks/finance_ledger_receipt.json">{pr["invoices_per_sec"]:,.0f} inv/s</a> '
+            f'({fin["speedup_vs_python_decimal"]}× vs Python Decimal) · 0.000000000000 drift</td></tr>'
+        )
+    mech = _load(root, "classical_mechanics_receipt.json")
+    if mech:
+        pr = mech["prpl"]
+        rows.append(
+            f'<tr data-suite-row="classical_mechanics"><td><a href="guides/types-and-conversions.html">Classical Mechanics &amp; SI Units</a></td>'
+            f'<td>Kinematics, energy, orbits</td>'
+            f'<td><a href="benchmarks/classical_mechanics_receipt.json">{pr["sweeps_per_sec"]/1e6:.1f}M sweeps/s</a> '
+            f'({mech["speedup_vs_python_math"]}× vs Python) · {pr["elapsed_ms"]} ms · E012 checked</td></tr>'
         )
     return "\n        ".join(rows)

@@ -1100,8 +1100,9 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/buf` | None | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
 | `std/bytes` | None | `from_text`, `to_text`, `to_hex`, `from_hex`, `len`, `slice`, `concat`, `eq`, `crc32`, `char_code`, `from_char_code` |
 | `std/crypto` | None | `sha256`, `hmac_sha256`, `hkdf_sha256`, `encrypt`, `decrypt`, `constant_time_eq`, `random_hex` |
+| `std/bpe` | None | `load`, `load_handle`, `vocab_size`, `encode`, `encode_with`, `encode_flat`, `decode`, `decode_with` |
 | `std/encoding` | None |  |
-| `std/csv` | None | `parse`, `write` |
+| `std/csv` | None |  |
 | `std/data` | None | `parse`, `format` |
 | `std/json` | None | `parse`, `decode`, `format` |
 | `std/stats` | None | `mean`, `median`, `variance`, `stddev` |
@@ -1115,7 +1116,7 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/db` | fs:write | `query`, `query_with`, `exec`, `redis`, `DbError` |
 | `std/fs` | fs:read | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds` |
 | `std/fs` | | `sha256`, `safe_path` |
-| `std/os` | exec | `env`, `args` |
+| `std/os` | exec | `env`, `args`, `run` |
 | `std/board` | None | `open`, `get`, `put`, `get_or_make`, `delete`, `keys`, `len`, `Board` |
 | `std/mem` | None | `limit`, `used`, `peak`, `rss_bytes`, `MemoryError` |
 | `std/pool` | None | `new`, `release`, `acquire`, `len`, `capacity` |
