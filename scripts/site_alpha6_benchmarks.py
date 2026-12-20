@@ -39,6 +39,7 @@ def alpha6_story_suites(root: Path) -> list[dict]:
         bun_mb = round(bun.get("os_vm_hwm_peak_rss_bytes", 1) / 1_048_576.0, 1)
         node_mb = round(node.get("os_vm_hwm_peak_rss_bytes", 1) / 1_048_576.0, 1)
         ratio = round(bun_mb / prpl_mb) if prpl_mb > 0 else 1
+        bin_kb = round(p["binary_bytes"] / 1024)
         suites.append({
             "id": "opencode_server",
             "kicker": "Suite 06 · 1:1 OpenCode HTTP & SSE Server (4 MB Cap)",
@@ -49,7 +50,7 @@ def alpha6_story_suites(root: Path) -> list[dict]:
             "winSub": f"{prpl_mb} vs {bun_mb} MiB (Bun) · {p['throughput_req_per_sec']:,.0f} req/s · {p['cold_startup_ms']} ms cold",
             "axis": "Peak OS RSS (MiB · lower is better) & Throughput",
             "how": "Drives 500 live OpenCode API requests (/global/health, /config, /session, /session/:id/message with upstream LLM fetch, /file/content, /find, /event SSE) against PRPL (mem.limit(4<MB>)), Bun, and Node.js v24 on the same host, plus live opencode v2.5.1 CLI verification.",
-            "why": "Static 899 KB musl binary with O(1) per-request arena reset, dynamic budget-aware HTTP workers, compile-time OpenAPI 3.1 (http.openapi), and whole-file lazy-DFA regex prefiltering—zero V8/JSC runtime overhead.",
+            "why": f"Static {bin_kb} KB native binary with O(1) per-request arena reset, dynamic budget-aware HTTP workers, compile-time OpenAPI 3.1 (http.openapi), and whole-file lazy-DFA regex prefiltering—zero V8/JSC runtime overhead.",
             "repro": "python3 examples/opencode_server/bench_memory.py",
             "ideHref": "guides/opencode-server.html",
             "jsonHref": "benchmarks/opencode_server_receipt.json",
@@ -68,6 +69,10 @@ def alpha6_story_suites(root: Path) -> list[dict]:
         prom = otlp.get("baselines", {}).get("prometheus_64mb_container", {})
         vm = otlp.get("baselines", {}).get("victoriametrics_64mb_container", {})
         prpl_mb = round(p["os_vm_hwm_peak_rss_bytes"] / 1_048_576.0, 2)
+        prom_mem = str(prom.get("container_mem_usage", "n/a")).split("/")[0].strip()
+        vm_mem = str(vm.get("container_mem_usage", "n/a")).split("/")[0].strip()
+        prom_q = prom.get("query_p50_ms", 0)
+        q_ratio = round(prom_q / max(p["query_p50_ms"], 0.001), 1) if prom_q else 1.0
         suites.append({
             "id": "observability_otlp",
             "kicker": "Suite 07 · OTLP + PromQL Observability (64 MB Cap)",
@@ -75,10 +80,10 @@ def alpha6_story_suites(root: Path) -> list[dict]:
             "summary": "3-package PRPL monorepo ingesting real OTLP protobuf (telemetrygen) + Prometheus lines + PromQL queries with DR cold-restart restore.",
             "winLabel": "Clear advantage",
             "winValue": f"{p['samples_per_sec']:,.0f} s/s",
-            "winSub": f"{prpl_mb} MiB peak RSS vs 20.4 MB (Prom) / 16.8 MB (VM) · {p['query_p50_ms']} ms PromQL p50",
+            "winSub": f"{prpl_mb} MiB peak RSS vs {prom_mem} (Prom) / {vm_mem} (VM) · {p['query_p50_ms']} ms PromQL p50",
             "axis": "PromQL Query p50 (ms · lower is better) & Ingest Throughput",
             "how": "Runs identical 64 MB cgroup-pinned containers for Prometheus v3.2.1 (--web.enable-otlp-receiver) and VictoriaMetrics v1.110.0 against PRPL (mem.limit(64<MB>)), driving real OpenTelemetry telemetrygen OTLP/protobuf HTTP load, 4,050 time-series samples, 100 PromQL queries, and DR snapshot cold-restart verification.",
-            "why": "Compact append-only Board series storage with zero JSON re-serialization on ingest, native binary OTLP protobuf HTTP handling, and scoped 64 MB arena execution uses 5.9× less RAM than Prometheus and 2.8× faster PromQL p50.",
+            "why": f"Compact append-only Board series storage with zero JSON re-serialization on ingest, native binary OTLP protobuf HTTP handling, and scoped 64 MB arena execution uses {prpl_mb} MiB peak RSS (vs {prom_mem} Prometheus / {vm_mem} VM) and {q_ratio}× faster PromQL p50.",
             "repro": "python3 examples/observability_otlp/bench_64mb.py",
             "ideHref": "examples/observability_otlp/pkg.toml",
             "jsonHref": "benchmarks/observability_otlp_receipt.json",
@@ -95,6 +100,13 @@ def alpha6_story_suites(root: Path) -> list[dict]:
     if dur:
         p = dur["prpl"]
         prpl_mb = round(p["os_vm_hwm_peak_rss_bytes"] / 1_048_576.0, 2)
+        dur_kb = round(p["binary_bytes"] / 1024)
+        temp = dur.get("baselines", {}).get("temporal_server_64mb_container", {})
+        temp_note = (
+            "Temporal v1.25.2 OOM-killed in 64 MB cgroup"
+            if temp.get("oom_killed")
+            else f"Temporal v1.25.2 exited (code {temp.get('exit_code', '?')}) in 64 MB cgroup"
+        )
         suites.append({
             "id": "durable_orchestrator",
             "kicker": "Suite 08 · Durable Execution & AI Agent Orchestrator (64 MB Cap)",
@@ -102,10 +114,10 @@ def alpha6_story_suites(root: Path) -> list[dict]:
             "summary": "2-package PRPL monorepo backed by default SCRAM-SHA-256 PostgreSQL 16 via native std/db with task queues, durable timers, AI checkpoints, Saga rollback & SIGKILL replay.",
             "winLabel": "Clear advantage",
             "winValue": f"{p['transitions_per_sec']:,.1f} tx/s",
-            "winSub": f"{prpl_mb} MiB RSS · {p['transition_p50_ms']} ms p50 · Temporal v1.25.2 fails to boot in 64 MB cgroup",
+            "winSub": f"{prpl_mb} MiB RSS · {p['transition_p50_ms']} ms p50 · {temp_note}",
             "axis": "Peak OS RSS vs 64 MiB Container Budget (lower is better)",
             "how": "Runs 100 multi-step AI agent workflows (300 ACID PostgreSQL transitions, worker task-queue poll/complete, durable timers, idempotent AI tool checkpoints, Saga compensation) against default SCRAM-SHA-256 postgres:16-alpine, SIGKILLs PRPL and verifies replay, and tests Temporal Server v1.25.2 under an identical 64 MB cgroup.",
-            "why": "Direct PostgreSQL v3 SCRAM-SHA-256 TCP_NODELAY keepalive sockets in a 342 KB static binary achieve 763.6 ACID transitions/s (1.19 ms p50) at 2.27 MiB Peak OS RSS—where Temporal Server v1.25.2 cannot even start inside a 64 MB cgroup.",
+            "why": f"Direct PostgreSQL v3 SCRAM-SHA-256 TCP_NODELAY keepalive sockets in a {dur_kb} KB static binary achieve {p['transitions_per_sec']:,.1f} ACID transitions/s ({p['transition_p50_ms']} ms p50) at {prpl_mb} MiB Peak OS RSS.",
             "repro": "python3 examples/durable_orchestrator/bench_durable_64mb.py",
             "ideHref": "examples/durable_orchestrator/pkg.toml",
             "jsonHref": "benchmarks/durable_orchestrator_receipt.json",
@@ -126,6 +138,7 @@ def alpha6_story_suites(root: Path) -> list[dict]:
         ratio_tt = round(pr["mb_per_sec"] / max(tt.get("mb_per_sec", 1.0), 0.01), 2)
         flat_mbps = pr.get("flat_int32_mb_per_sec", pr["mb_per_sec"])
         lib_kb = round(pr["shared_lib_bytes"] / 1024)
+        ratio_flat_hf = round(flat_mbps / max(hf.get("mb_per_sec", 1.0), 0.01), 1)
         suites.append({
             "id": "bpe_tokenizer",
             "kicker": "Suite 09 · Byte-Level BPE Tokenizer (std/bpe + prpl build --shared + Python ctypes)",
@@ -136,7 +149,7 @@ def alpha6_story_suites(root: Path) -> list[dict]:
             "winSub": f"{ratio_hf}× faster than HF Rust ({hf.get('mb_per_sec', '-')} MB/s) · {ratio_tt}× faster than tiktoken · {flat_mbps} MB/s native int32",
             "axis": "Full Materialized Token-ID Batch Throughput (MB/s · higher is better)",
             "how": f"Compiles examples/bpe_tokenizer to a {lib_kb} KB C ABI shared library via prpl build --shared (native int32_t* FFI, zero JSON), asserts 100.0% exact token-ID array equality against Hugging Face tokenizers across ALL {bpe.get('corpus_lines', 0):,} lines ({pr.get('tokens', 0):,} tokens, 0 <unk> drops), and benchmarks apples-to-apples materialized list[list[int]] batch encoding on 1 MiB of real repo docs and PRPL source.",
-            "why": "PRPL's std/bpe uses 256-byte LUT pre-tokenization, lock-free FNV-1a open-addressed vocab/merge/piece tables, and native int32_t* shared-library C ABI—beating Hugging Face Rust tokenizers by 1.59× (and 6.2× in flat int32 mode) and OpenAI tiktoken by 8.8×.",
+            "why": f"PRPL's std/bpe uses 256-byte LUT pre-tokenization, dynamic open-addressed vocab/merge/piece tables, and native int32_t* shared-library C ABI—beating Hugging Face Rust tokenizers by {ratio_hf}× (and {ratio_flat_hf}× in flat int32 mode) and OpenAI tiktoken by {ratio_tt}×.",
             "repro": "python3 benchmarks/run_all.py --suite=bpe",
             "ideHref": "examples/bpe_tokenizer/pkg.toml",
             "jsonHref": "benchmarks/bpe_tokenizer_receipt.json",
@@ -163,7 +176,7 @@ def alpha6_story_suites(root: Path) -> list[dict]:
             "winSub": f"{pr['invoices_per_sec']:,.0f} vs {py['invoices_per_sec']:,.0f} inv/s (Python Decimal) · 0.000000000000 variance · {bin_kb} KB native",
             "axis": "12-Decimal Invoice Settlement Throughput (invoices/s · higher is better)",
             "how": f"Settles {fin['invoices_settled']:,} multi-currency B2B invoices (EUR, USD, GBP, CHF, JPY) against real ECB FX rates to scale=12 with IBAN mod-97, ISO-4217, email, RFC3339 validation, UUIDv7 IDs, and double-entry trial balance, asserting 100.0% exact 12-decimal string parity with Python decimal.Decimal while measuring IEEE-754 f64 drift ({fin.get('ieee754_f64_abs_drift_eur', '0')} EUR).",
-            "why": "PRPL std/decimal uses native 128-bit scaled integer arithmetic (up to 28 fractional digits) and buffered OS CSPRNG UUIDv7 generation in a 125 KB native binary—zero IEEE-754 drift and 2.35× faster than Python Decimal (libmpdec).",
+            "why": f"PRPL std/decimal uses native 128-bit scaled integer arithmetic (up to 28 fractional digits) and thread-local CSPRNG UUIDv7 generation in a {bin_kb} KB native binary—zero IEEE-754 drift and {fin['speedup_vs_python_decimal']}× faster than Python Decimal (libmpdec).",
             "repro": "python3 examples/finance_ledger/bench_finance.py",
             "ideHref": "guides/types-and-conversions.html",
             "jsonHref": "benchmarks/finance_ledger_receipt.json",

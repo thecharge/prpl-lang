@@ -5,13 +5,13 @@
   "compile_time_unit_checked": true,
   "zero_runtime_unit_overhead": true,
   "prpl": {
-    "binary_bytes": 118152,
-    "elapsed_ms": 4.69,
-    "sweeps_per_sec": 53329387.0
+    "binary_bytes": 119792,
+    "elapsed_ms": 7.66,
+    "sweeps_per_sec": 32655782.6
   },
   "python_math": {
-    "elapsed_ms": 103.95,
-    "sweeps_per_sec": 2404911.9
+    "elapsed_ms": 124.79,
+    "sweeps_per_sec": 2003297.4
   },
-  "speedup_vs_python_math": 22.18
+  "speedup_vs_python_math": 16.3
 }

@@ -94,12 +94,12 @@ python3 examples/opencode_server/bench_memory.py
 
 | Metric (500 OpenCode API Requests) | PRPL (`opencode-prpl`) | Bun | Node.js v24 |
 |---|---:|---:|---:|
-| Peak OS RSS (`VmHWM`) | **1.46 MB** | 71.84 MB | 95.85 MB |
-| Steady OS RSS (`VmRSS`) | **1.20 MB** | 71.84 MB | 95.85 MB |
-| Cold Startup | **6.63 ms** | 43.10 ms | 31.40 ms |
-| p50 Latency | **0.186 ms** | 0.280 ms | 0.451 ms |
-| p99 Latency | **1.045 ms** | 1.232 ms | 2.500 ms |
-| Throughput | **2,575 req/s** | 2,559 req/s | 1,382 req/s |
-| Binary Size | **899 KB** | ~95 MB runtime | ~105 MB runtime |
+| Peak OS RSS (`VmHWM`) | **1.65 MiB** | 70.58 MiB | 97.22 MiB |
+| Steady OS RSS (`VmRSS`) | **1.27 MiB** | 70.58 MiB | 97.22 MiB |
+| Cold Startup | **1.00 ms** | 49.34 ms | 31.23 ms |
+| p50 Latency | **0.244 ms** | 0.276 ms | 0.317 ms |
+| p99 Latency | **1.277 ms** | 1.033 ms | 2.055 ms |
+| Throughput | **2,240 req/s** | 2,710 req/s | 1,753 req/s |
+| Binary Size | **959 KB** | ~95 MB runtime | ~105 MB runtime |
 
 The full JSON receipt is stored at `benchmarks/opencode_server_receipt.json`.

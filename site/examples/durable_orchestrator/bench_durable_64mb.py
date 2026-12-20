@@ -262,6 +262,8 @@ def bench_temporal_64mb_container(runtime: str, pg_port: int) -> dict[str, objec
             if st_mem:
                 mem_usage = st_mem
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        logs_res = subprocess.run([runtime, "logs", "--tail", "10", cname], capture_output=True, text=True)
+        logs_tail = ((logs_res.stderr or "") + (logs_res.stdout or "")).strip()[-240:]
         survived = exit_code is None and not oom_killed
         return {
             "image": TEMPORAL_IMAGE,
@@ -269,6 +271,7 @@ def bench_temporal_64mb_container(runtime: str, pg_port: int) -> dict[str, objec
             "survived_64mb_cgroup": survived,
             "oom_killed": oom_killed or exit_code == 137,
             "exit_code": exit_code,
+            "exit_logs_tail": logs_tail,
             "observed_ms": elapsed_ms,
             "container_mem_usage": mem_usage,
         }

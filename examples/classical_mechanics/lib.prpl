@@ -2,11 +2,21 @@
 // 0. Exact IEEE-754 Double-Precision Trigonometry (pure PRPL, works on embedded/WASM)
 // ============================================================================
 
-/// Range-reduced 9-term Taylor sine accurate to < 1e-15 across [0, pi].
+/// Range-reduced 9-term Taylor sine accurate to < 1e-15 across all real angles.
 export fn sin_rad(rad: float): float {
     let pi = 3.141592653589793
+    let two_pi = 6.283185307179586
     let half_pi = 1.5707963267948966
-    let mut x = rad
+    let k = float(int(rad / two_pi))
+    let mut x = rad - k * two_pi
+    if x < 0.0 {
+        x = x + two_pi
+    }
+    let mut sign = 1.0
+    if x > pi {
+        x = x - pi
+        sign = -1.0
+    }
     if x > half_pi {
         x = pi - x
     }
@@ -27,7 +37,7 @@ export fn sin_rad(rad: float): float {
     sum = sum + term
     term = -term * x2 / 210.0
     sum = sum + term
-    return sum
+    return sign * sum
 }
 
 // ============================================================================

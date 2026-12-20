@@ -164,6 +164,7 @@ def bench_prpl(bin_path: Path, data_dir: Path, runtime: str | None) -> dict[str,
         samples_sent, ingest_lats, query_lats = drive_otlp_workload(port)
         elapsed_s = time.perf_counter() - t0
         tgen = run_telemetrygen_otlp(runtime, port, "/v1/metrics", count=200)
+        assert http_req(port, "POST", "/api/v1/import/prometheus", 'cpu_usage_host_0{env="prod"} 55.0 1700000000000', "text/plain")[0] == 200
         # Verify real wire-level OTLP protobuf decoding + expanded PromQL functions
         for expr in [
             "histogram_quantile(0.95, cpu_usage_host_0)",
@@ -315,13 +316,13 @@ def bench_container_victoriametrics(runtime: str) -> dict[str, object]:
             assert st in (200, 204)
             ingest_lats.append(dt)
             samples_sent += 20
-        tgen = run_telemetrygen_otlp(runtime, port, "/opentelemetry/v1/metrics", count=200)
         for i in range(100):
             q = urllib.parse.quote(f"avg(cpu_usage_host_{i % 20})")
             st, _, dt = http_req(port, "GET", f"/api/v1/query?query={q}")
             assert st == 200
             query_lats.append(dt)
         elapsed_s = time.perf_counter() - t0
+        tgen = run_telemetrygen_otlp(runtime, port, "/opentelemetry/v1/metrics", count=200)
         mem_stat = container_mem_stat(runtime, cname)
         return {
             "status": "ok",

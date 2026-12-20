@@ -1,4 +1,4 @@
-"""Render the unified 9-suite interactive story stage, verified table, and attributions."""
+"""Render the unified 11-suite interactive story stage, verified table, and attributions."""
 import json
 from site_alpha6_benchmarks import alpha6_story_suites, alpha6_summary_rows
 

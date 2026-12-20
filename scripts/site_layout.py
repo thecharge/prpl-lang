@@ -24,7 +24,7 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
         ("Types, Units & Conversions", "guides/types-and-conversions.html"),
         ("Standard Library (31 Modules)", "guides/stdlib-reference.html"),
         ("Quick Start & Install", "README.html"),
-        ("Performance Lab (9 Suites)", "benchmarks.html"),
+        ("Performance Lab (11 Suites)", "benchmarks.html"),
         ("Language Comparison", "guides/language-comparison.html"),
         ("Runnable Examples", "examples/README.html"),
     ]
