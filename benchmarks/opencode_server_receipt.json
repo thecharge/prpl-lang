@@ -1,0 +1,36 @@
+{
+  "benchmark": "opencode_server_1_to_1",
+  "requests": 500,
+  "memory_limit_bytes": 4194304,
+  "prpl": {
+    "binary_bytes": 911696,
+    "cold_startup_ms": 6.89,
+    "os_vm_rss_bytes": 1310720,
+    "os_vm_hwm_peak_rss_bytes": 1671168,
+    "reported_peak_bytes": 1310720,
+    "throughput_req_per_sec": 2393.0,
+    "p50_latency_ms": 0.175,
+    "p99_latency_ms": 1.288,
+    "within_4mb_os_rss": true
+  },
+  "baselines": {
+    "bun": {
+      "cold_startup_ms": 42.84,
+      "os_vm_rss_bytes": 74027008,
+      "os_vm_hwm_peak_rss_bytes": 74027008,
+      "reported_peak_bytes": 72814592,
+      "throughput_req_per_sec": 2600.2,
+      "p50_latency_ms": 0.279,
+      "p99_latency_ms": 1.21
+    },
+    "node": {
+      "cold_startup_ms": 30.72,
+      "os_vm_rss_bytes": 101068800,
+      "os_vm_hwm_peak_rss_bytes": 101068800,
+      "reported_peak_bytes": 100122624,
+      "throughput_req_per_sec": 1836.4,
+      "p50_latency_ms": 0.306,
+      "p99_latency_ms": 1.848
+    }
+  }
+}

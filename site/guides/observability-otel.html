@@ -75,6 +75,7 @@
 <li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
 <li><a href="../guides/observability-otel.html" class="active">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
@@ -132,7 +133,7 @@ PRPL_OTEL_MODE=stream prpl run examples/15_otel_observability.prpl</code></pre><
     W2--&gt;&gt;Coord: partial aggregate + OTLP spans
     Coord-&gt;&gt;Coord: merge results under unified trace_id</div></div>
 <p>Explore real captured traces from the 1.00 GiB streaming JSON benchmark on the <a href="../benchmarks.html">Interactive Benchmark &amp; OTel Explorer</a>.</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/memory-and-cluster.html"><span class="dir">← Previous</span><span class="title">Memory Backends and cluster.toml Guide</span></a><a class="next" href="../guides/package-spelling.html"><span class="dir">Next →</span><span class="title">Configure package spelling</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/memory-and-cluster.html"><span class="dir">← Previous</span><span class="title">Memory Backends and cluster.toml Guide</span></a><a class="next" href="../guides/opencode-server.html"><span class="dir">Next →</span><span class="title">1:1 OpenCode HTTP and SSE Server in PRPL</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.5 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.5" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#instrumenting-functions-with-span">Instrumenting Functions with @span</a></li><li class="lvl2"><a href="#exporting-otlp-json-traces">Exporting OTLP JSON Traces</a></li><li class="lvl2"><a href="#distributed-traceparent-propagation">Distributed traceparent Propagation</a></li></ul></aside>

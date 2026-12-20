@@ -24,6 +24,8 @@ static const char *prpl_http_status_reason(int64_t code) {
         return "Conflict";
     case 501:
         return "Not Implemented";
+    case 502:
+        return "Bad Gateway";
     case 503:
         return "Service Unavailable";
     case 500:
@@ -230,10 +232,51 @@ static void prpl_http_reply(void *context) {
 static bool prpl_http_prepare_special(prpl_http_output *out, prpl_val_t resp, int64_t status,
                                       bool reuse);
 
+static bool prpl_http_hdr_has_crlf(const char *s) {
+    for (; s && *s; ++s) {
+        if (*s == '\r' || *s == '\n')
+            return true;
+    }
+    return false;
+}
+
+static size_t prpl_http_append_headers(char *buf, size_t cap, size_t pos, prpl_val_t hv) {
+    if (hv.tag != PV_REC || !hv.as.rec)
+        return pos;
+    for (int64_t i = 0; i < hv.as.rec->len; ++i) {
+        const char *k = hv.as.rec->entries[i].key;
+        const char *v = pv_to_str(hv.as.rec->entries[i].val);
+        if (!k || !k[0] || !v || prpl_http_hdr_has_crlf(k) || prpl_http_hdr_has_crlf(v))
+            continue;
+        if (strcasecmp(k, "content-type") == 0 || strcasecmp(k, "content-length") == 0 ||
+            strcasecmp(k, "connection") == 0)
+            continue;
+        int n = snprintf(buf + pos, cap - pos, "%s: %s\r\n", k, v);
+        if (n > 0 && (size_t)n < cap - pos)
+            pos += (size_t)n;
+    }
+    return pos;
+}
+
+static const char *prpl_http_header_ctype(prpl_val_t hv, const char *fallback) {
+    if (hv.tag != PV_REC || !hv.as.rec)
+        return fallback;
+    for (int64_t i = 0; i < hv.as.rec->len; ++i) {
+        const char *k = hv.as.rec->entries[i].key;
+        if (k && strcasecmp(k, "content-type") == 0) {
+            const char *v = pv_to_str(hv.as.rec->entries[i].val);
+            if (v && v[0] && !prpl_http_hdr_has_crlf(v))
+                return v;
+        }
+    }
+    return fallback;
+}
+
 static void prpl_http_prepare(prpl_http_output *out, prpl_val_t resp, bool reuse) {
     int64_t status = 200;
     const char *ctype = "application/json";
     const char *rbody = "";
+    prpl_val_t hv = pv_null();
     if (resp.tag == PV_REC && resp.as.rec) {
         prpl_val_t sv = pv_rec_get_field(resp, "status");
         if (sv.tag == PV_INT)
@@ -243,6 +286,8 @@ static void prpl_http_prepare(prpl_http_output *out, prpl_val_t resp, bool reuse
         prpl_val_t cv = pv_rec_get_field(resp, "content_type");
         if (cv.tag == PV_TEXT && cv.as.s && cv.as.s[0])
             ctype = cv.as.s;
+        hv = pv_rec_get_field(resp, "headers");
+        ctype = prpl_http_header_ctype(hv, ctype);
         prpl_val_t bv = pv_rec_get_field(resp, "body");
         if (bv.tag != PV_NULL)
             rbody = pv_to_str(bv);
@@ -252,12 +297,17 @@ static void prpl_http_prepare(prpl_http_output *out, prpl_val_t resp, bool reuse
     }
     out->body = rbody;
     out->size = strlen(rbody);
-    out->length =
-        snprintf(out->head, sizeof(out->head),
-                 "HTTP/1.1 %" PRId64
-                 " %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: %s\r\n\r\n",
-                 status, prpl_http_status_reason(status), ctype, out->size,
-                 reuse ? PRPL_HTTP_REUSE : "close");
+    int head_n = snprintf(out->head, sizeof(out->head),
+                          "HTTP/1.1 %" PRId64
+                          " %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: %s\r\n",
+                          status, prpl_http_status_reason(status), ctype, out->size,
+                          reuse ? PRPL_HTTP_REUSE : "close");
+    size_t pos = (head_n > 0 && (size_t)head_n < sizeof(out->head)) ? (size_t)head_n : 0;
+    pos = prpl_http_append_headers(out->head, sizeof(out->head) - 2, pos, hv);
+    out->head[pos++] = '\r';
+    out->head[pos++] = '\n';
+    out->head[pos] = '\0';
+    out->length = (int)pos;
 }
 
 #endif

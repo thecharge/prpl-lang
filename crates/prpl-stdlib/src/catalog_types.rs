@@ -391,3 +391,41 @@ pub(crate) const CRYPTO_MEMBERS: &[StdMemberSpec] = &[
         "Generate `byte_len` cryptographically secure random bytes as lowercase hex.",
     ),
 ];
+
+pub(crate) const ENCODING_MEMBERS: &[StdMemberSpec] = &[
+    std_m(
+        "base64_encode",
+        "encoding.base64_encode(s: text): text",
+        "Encode UTF-8 text as RFC 4648 standard Base64.",
+    ),
+    std_m(
+        "base64_decode",
+        "encoding.base64_decode(s: text): text or ValidationError",
+        "Decode RFC 4648 standard Base64 into UTF-8 text.",
+    ),
+    std_m(
+        "base64url_encode",
+        "encoding.base64url_encode(s: text): text",
+        "Encode UTF-8 text as RFC 4648 Section 5 URL-safe unpadded Base64.",
+    ),
+    std_m(
+        "base64url_decode",
+        "encoding.base64url_decode(s: text): text or ValidationError",
+        "Decode RFC 4648 Section 5 URL-safe Base64 into UTF-8 text.",
+    ),
+    std_m(
+        "hex_encode",
+        "encoding.hex_encode(s: text): text",
+        "Encode UTF-8 text as lowercase hexadecimal.",
+    ),
+    std_m(
+        "hex_decode",
+        "encoding.hex_decode(s: text): text or ValidationError",
+        "Decode hexadecimal string into UTF-8 text.",
+    ),
+    std_m(
+        "basic_auth",
+        "encoding.basic_auth(user: text, password: text): text",
+        "Format an RFC 7617 HTTP Basic Authorization header value.",
+    ),
+];

@@ -1,11 +1,20 @@
-//! End-to-end 1:1 `OpenCode` Server substitute test (`examples/opencode_server`):
-//! - Enforces `mem.limit("4MB")` and verifies `memory_peak_bytes <= 4_194_304` (4 MB)
-//! - Verifies `/global/health`, `/doc`, `/provider`, `/config` (GET + PATCH)
-//! - Verifies `/session` (POST + GET), `/session/{id}` (GET + DELETE), `/session/{id}/abort`
-//! - Verifies `/session/{id}/message` (POST + GET) with payload validation (400),
-//!   outbound `http.fetch` propagating exact `UUIDv7` `x-request-id` + W3C `traceparent`,
-//!   and Board-backed idempotency deduplicating retries (provider called only once)
-//! - Verifies `/event` SSE `text/event-stream` real-time `OpenCode` events
+//! End-to-end 1:1 `OpenCode` Server monorepo test (`examples/opencode_server/server/main.prpl`):
+//! - Loads external `opencode.json` (`OPENCODE_CONFIG`) and enforces `mem.limit("4MB")`
+//! - Verifies HTTP Basic Auth (`401 UnauthorizedError`) when `OPENCODE_SERVER_PASSWORD` is set
+//! - Verifies `/global/health`, `/doc` (`OpenAPI` 3.1 object), `/instance/dispose`, `/project`,
+//!   `/project/current`, `/path`, `/vcs`, `/config` (GET + PATCH), `/config/providers`,
+//!   `/provider`, `/provider/auth`, `/auth/:id` (ChaCha20-Poly1305), `/agent`, `/command`,
+//!   `/mcp` (POST + GET)
+//! - Verifies `/file`, `/file/content` (including `..` traversal `400 BadRequestError`),
+//!   `/file/status`, `/find`, `/find/file`, `/find/symbol`, `/log`
+//! - Verifies `/session` (POST/GET/status), `/session/:id` (GET/PATCH/DELETE),
+//!   `/session/:id/fork`, `/session/:id/children`, `/session/:id/share` (POST/DELETE),
+//!   `/session/:id/todo`, `/session/:id/diff`, `/session/:id/message` (`parts[]`, idempotency,
+//!   `UUIDv7` `x-request-id`, W3C `traceparent`, decrypted `Authorization: Bearer` header),
+//!   `/session/:id/message/:messageID`, `/session/:id/revert`, `/session/:id/unrevert`,
+//!   `/session/:id/prompt_async` (`204`), `/session/:id/command` (`/init`, `/compact`, `/review`,
+//!   unknown `404`), `/session/:id/abort`, `/session/:id/permissions/:permissionID`, `/event` SSE
+//! - Verifies cold restart durability via `OPENCODE_DATA_DIR` across server restarts.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -36,7 +45,13 @@ fn assert_uuid_v7(id: &str) {
     );
 }
 
-fn send_req(port: u16, method: &str, path: &str, req_id: Option<&str>, body: &str) -> String {
+fn send_http(
+    port: u16,
+    method: &str,
+    path: &str,
+    extra_headers: &[(&str, &str)],
+    body: &str,
+) -> String {
     let mut stream = None;
     for _ in 0..40 {
         if let Ok(s) = TcpStream::connect(("127.0.0.1", port)) {
@@ -47,9 +62,15 @@ fn send_req(port: u16, method: &str, path: &str, req_id: Option<&str>, body: &st
     }
     let mut s = stream.expect("connect opencode server");
     s.set_read_timeout(Some(Duration::from_secs(5))).ok();
-    let id_hdr = req_id.map_or_else(String::new, |id| format!("x-request-id: {id}\r\n"));
+    let mut hdrs = String::new();
+    for (k, v) in extra_headers {
+        hdrs.push_str(k);
+        hdrs.push_str(": ");
+        hdrs.push_str(v);
+        hdrs.push_str("\r\n");
+    }
     let req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n{id_hdr}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n{hdrs}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     s.write_all(req.as_bytes()).expect("write request");
@@ -62,32 +83,33 @@ fn resp_body(resp: &str) -> &str {
     resp.split_once("\r\n\r\n").map_or("", |(_, b)| b)
 }
 
-type SeenCalls = Arc<Mutex<Vec<(String, String)>>>;
+type SeenCalls = Arc<Mutex<Vec<(String, String, String)>>>;
 
-fn spawn_mock_llm() -> (u16, SeenCalls, thread::JoinHandle<()>) {
+fn spawn_mock_llm(expected: usize) -> (u16, SeenCalls, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind llm");
     let port = listener.local_addr().expect("llm addr").port();
-    let seen: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen: SeenCalls = Arc::new(Mutex::new(Vec::new()));
     let seen_clone = Arc::clone(&seen);
     let handle = thread::spawn(move || {
-        for _ in 0..2 {
+        for _ in 0..expected {
             let Ok((mut stream, _)) = listener.accept() else {
                 break;
             };
             let mut buf = [0u8; 4096];
             let n = stream.read(&mut buf).unwrap_or(0);
             let raw = String::from_utf8_lossy(&buf[..n]);
-            let (mut rid, mut tp) = (String::new(), String::new());
+            let (mut rid, mut tp, mut auth) = (String::new(), String::new(), String::new());
             for line in raw.lines() {
                 if let Some((k, v)) = line.split_once(':') {
                     match k.trim().to_ascii_lowercase().as_str() {
                         "x-request-id" => v.trim().clone_into(&mut rid),
                         "traceparent" => v.trim().clone_into(&mut tp),
+                        "authorization" => v.trim().clone_into(&mut auth),
                         _ => {}
                     }
                 }
             }
-            seen_clone.lock().unwrap().push((rid.clone(), tp));
+            seen_clone.lock().unwrap().push((rid.clone(), tp, auth));
             let body = format!("assistant-reply-for-{rid}");
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -99,105 +121,353 @@ fn spawn_mock_llm() -> (u16, SeenCalls, thread::JoinHandle<()>) {
     (port, seen, handle)
 }
 
-fn verify_core_endpoints(port: u16) {
-    let h = send_req(port, "GET", "/global/health", None, "");
+fn verify_auth_and_openapi(port: u16, auth_hdr: &[(&str, &str)]) {
+    let unauth = send_http(port, "GET", "/global/health", &[], "");
+    assert!(
+        unauth.starts_with("HTTP/1.1 401")
+            && unauth.contains("UnauthorizedError")
+            && unauth
+                .to_ascii_lowercase()
+                .contains("www-authenticate: basic")
+    );
+
+    let h = send_http(port, "GET", "/global/health", auth_hdr, "");
     assert!(h.starts_with("HTTP/1.1 200"), "health failed:\n{h}");
     let hj: serde_json::Value = serde_json::from_str(resp_body(&h)).expect("health json");
     assert_eq!(hj["healthy"], true);
     assert!(hj["memory_peak_bytes"].as_u64().unwrap_or(u64::MAX) <= 4 * 1024 * 1024);
 
-    assert!(send_req(port, "GET", "/doc", None, "").contains("\"openapi\":\"3.1.0\""));
-    assert!(send_req(port, "GET", "/provider", None, "").contains("openai-compatible"));
-    assert!(
-        send_req(
-            port,
-            "PATCH",
-            "/config",
-            None,
-            r#"{"model":"prpl/fast-coder"}"#
-        )
-        .contains("prpl/fast-coder")
+    let doc = send_http(port, "GET", "/doc", auth_hdr, "");
+    let dj: serde_json::Value = serde_json::from_str(resp_body(&doc)).expect("openapi json");
+    assert_eq!(dj["openapi"], "3.1.0");
+    assert_eq!(
+        dj["components"]["securitySchemes"]["BasicAuth"]["scheme"],
+        "basic"
     );
-    assert!(send_req(port, "GET", "/config", None, "").contains("prpl/fast-coder"));
+    assert_eq!(
+        dj["paths"]["/session/{id}/fork"]["post"]["operationId"],
+        "fork_session"
+    );
+    assert_eq!(
+        dj["paths"]["/session/{id}/message"]["post"]["parameters"][0]["name"],
+        "id"
+    );
+    assert!(
+        dj["paths"]["/event"]["get"]["responses"]["200"]["content"]["text/event-stream"]
+            .is_object()
+    );
 }
 
-fn verify_session_and_messages(port: u16, msg_uuid: &str) {
-    let cs = send_req(port, "POST", "/session", None, r#"{"title":"Alpha6 Task"}"#);
+fn verify_auth_and_config(port: u16, auth_hdr: &[(&str, &str)]) {
+    verify_auth_and_openapi(port, auth_hdr);
+    assert!(
+        send_http(port, "GET", "/config/providers", auth_hdr, "").contains("openai-compatible")
+    );
+    assert!(send_http(port, "GET", "/provider", auth_hdr, "").contains("openai-compatible"));
+    assert!(send_http(port, "GET", "/provider/auth", auth_hdr, "").contains("API Key"));
+    assert!(send_http(port, "GET", "/agent", auth_hdr, "").contains("\"build\""));
+    assert!(send_http(port, "GET", "/command", auth_hdr, "").contains("\"review\""));
+
+    let put_auth = send_http(
+        port,
+        "PUT",
+        "/auth/openai-compatible",
+        auth_hdr,
+        r#"{"type":"api","key":"sk-prpl-secret-42"}"#,
+    );
+    assert!(put_auth.starts_with("HTTP/1.1 200") && resp_body(&put_auth) == "true");
+
+    let mcp_add = send_http(
+        port,
+        "POST",
+        "/mcp",
+        auth_hdr,
+        r#"{"name":"prpl-docs","type":"local"}"#,
+    );
+    assert!(mcp_add.starts_with("HTTP/1.1 200") && mcp_add.contains("prpl-docs"));
+    assert!(send_http(port, "GET", "/mcp", auth_hdr, "").contains("prpl-docs"));
+
+    let patch_cfg = send_http(
+        port,
+        "PATCH",
+        "/config",
+        auth_hdr,
+        r#"{"model":"openai-compatible/prpl-fast"}"#,
+    );
+    assert!(patch_cfg.starts_with("HTTP/1.1 200") && patch_cfg.contains("prpl-fast"));
+}
+
+fn verify_workspace_endpoints(port: u16, auth_hdr: &[(&str, &str)]) {
+    assert!(send_http(port, "GET", "/project", auth_hdr, "").contains("proj-prpl-default"));
+    assert!(send_http(port, "GET", "/project/current", auth_hdr, "").contains("proj-prpl-default"));
+    assert!(send_http(port, "GET", "/path", auth_hdr, "").contains("opencode.json"));
+    assert!(send_http(port, "GET", "/vcs", auth_hdr, "").contains("\"branch\":"));
+    assert!(send_http(port, "GET", "/file?path=.", auth_hdr, "").contains("opencode.json"));
+    assert!(send_http(port, "GET", "/file/status", auth_hdr, "").contains("tracked"));
+
+    let fc = send_http(
+        port,
+        "GET",
+        "/file/content?path=opencode.json",
+        auth_hdr,
+        "",
+    );
+    assert!(fc.starts_with("HTTP/1.1 200") && fc.contains("openai-compatible"));
+
+    let trav = send_http(
+        port,
+        "GET",
+        "/file/content?path=../../etc/passwd",
+        auth_hdr,
+        "",
+    );
+    assert!(trav.starts_with("HTTP/1.1 400") && trav.contains("BadRequestError"));
+
+    assert!(
+        send_http(port, "GET", "/find?pattern=prpl-coder", auth_hdr, "").contains("opencode.json")
+    );
+    assert!(
+        send_http(port, "GET", "/find/file?query=opencode", auth_hdr, "").contains("opencode.json")
+    );
+    assert!(
+        send_http(
+            port,
+            "GET",
+            "/find/symbol?query=seal_credential",
+            auth_hdr,
+            ""
+        )
+        .contains("seal_credential")
+    );
+    let log_res = send_http(
+        port,
+        "POST",
+        "/log",
+        auth_hdr,
+        r#"{"service":"e2e","level":"info","message":"workspace verified"}"#,
+    );
+    assert!(log_res.starts_with("HTTP/1.1 200"));
+}
+
+fn verify_session_lifecycle(port: u16, auth_hdr: &[(&str, &str)], msg_uuid: &str) -> String {
+    let cs = send_http(
+        port,
+        "POST",
+        "/session",
+        auth_hdr,
+        r#"{"title":"Alpha6 Task"}"#,
+    );
     assert!(cs.starts_with("HTTP/1.1 200"), "create session:\n{cs}");
     let sj: serde_json::Value = serde_json::from_str(resp_body(&cs)).expect("session json");
     let sid = sj["id"].as_str().expect("session id").to_owned();
     assert_uuid_v7(&sid);
-    assert!(send_req(port, "GET", "/session", None, "").contains(&sid));
+
+    let patched = send_http(
+        port,
+        "PATCH",
+        &format!("/session/{sid}"),
+        auth_hdr,
+        r#"{"title":"Alpha6 Renamed"}"#,
+    );
+    assert!(patched.starts_with("HTTP/1.1 200") && patched.contains("Alpha6 Renamed"));
+    assert!(send_http(port, "GET", "/session/status", auth_hdr, "").contains(&sid));
 
     let msg_path = format!("/session/{sid}/message");
-    let bad = send_req(port, "POST", &msg_path, None, r#"{"content":""}"#);
-    assert!(bad.starts_with("HTTP/1.1 400"), "expected 400:\n{bad}");
+    let bad = send_http(port, "POST", &msg_path, auth_hdr, r#"{"parts":[]}"#);
+    assert!(bad.starts_with("HTTP/1.1 400") && bad.contains("BadRequestError"));
 
+    let hdrs_with_id = [auth_hdr[0], ("x-request-id", msg_uuid)];
+    let prompt_body = r#"{"parts":[{"type":"text","text":"refactor router"}]}"#;
     let reply = format!("assistant-reply-for-{msg_uuid}");
-    let m1 = send_req(
-        port,
-        "POST",
-        &msg_path,
-        Some(msg_uuid),
-        r#"{"content":"refactor router"}"#,
-    );
+    let m1 = send_http(port, "POST", &msg_path, &hdrs_with_id, prompt_body);
     assert!(m1.starts_with("HTTP/1.1 200") && m1.contains(&reply));
-    let m2 = send_req(
+    let mj: serde_json::Value = serde_json::from_str(resp_body(&m1)).expect("msg json");
+    let mid = mj["info"]["id"].as_str().expect("msg id").to_owned();
+    assert_uuid_v7(&mid);
+
+    let m2 = send_http(port, "POST", &msg_path, &hdrs_with_id, prompt_body);
+    assert!(
+        m2.starts_with("HTTP/1.1 200")
+            && m2.contains(&reply)
+            && m2
+                .to_ascii_lowercase()
+                .contains("x-idempotent-replay: true"),
+        "expected idempotent replay header:\n{m2}"
+    );
+
+    let m3 = send_http(
         port,
         "POST",
         &msg_path,
-        Some(msg_uuid),
-        r#"{"content":"refactor router"}"#,
+        auth_hdr,
+        r#"{"parts":[{"type":"text","text":"add tests"}]}"#,
     );
-    assert!(m2.starts_with("HTTP/1.1 200") && m2.contains(&reply));
-    let m3 = send_req(port, "POST", &msg_path, None, r#"{"content":"add tests"}"#);
     assert!(m3.starts_with("HTTP/1.1 200") && m3.contains("assistant-reply-for-"));
+    assert!(send_http(port, "GET", &format!("{msg_path}/{mid}"), auth_hdr, "").contains(&mid));
+    verify_share_revert_fork(port, auth_hdr, &sid, &mid);
+    sid
+}
 
-    let hist = send_req(port, "GET", &msg_path, None, "");
-    assert!(hist.contains("refactor router") && hist.contains("add tests"));
-    let sse = send_req(port, "GET", "/event", None, "");
+fn verify_share_revert_fork(port: u16, auth_hdr: &[(&str, &str)], sid: &str, mid: &str) {
+    let share = send_http(port, "POST", &format!("/session/{sid}/share"), auth_hdr, "");
+    assert!(share.starts_with("HTTP/1.1 200") && share.contains("https://opencode.local/s/"));
+    let unshare = send_http(
+        port,
+        "DELETE",
+        &format!("/session/{sid}/share"),
+        auth_hdr,
+        "",
+    );
+    assert!(unshare.starts_with("HTTP/1.1 200") && !unshare.contains("https://opencode.local/s/"));
+
+    let rev = send_http(
+        port,
+        "POST",
+        &format!("/session/{sid}/revert"),
+        auth_hdr,
+        &format!(r#"{{"messageID":"{mid}"}}"#),
+    );
+    assert!(rev.starts_with("HTTP/1.1 200"));
+    assert!(
+        send_http(
+            port,
+            "POST",
+            &format!("/session/{sid}/unrevert"),
+            auth_hdr,
+            ""
+        )
+        .starts_with("HTTP/1.1 200")
+    );
+
+    let fork = send_http(
+        port,
+        "POST",
+        &format!("/session/{sid}/fork"),
+        auth_hdr,
+        &format!(r#"{{"messageID":"{mid}"}}"#),
+    );
+    assert!(fork.starts_with("HTTP/1.1 200") && fork.contains("(fork)"));
+    assert!(
+        send_http(
+            port,
+            "GET",
+            &format!("/session/{sid}/children"),
+            auth_hdr,
+            ""
+        )
+        .contains("(fork)")
+    );
+}
+
+fn verify_commands_and_events(port: u16, auth_hdr: &[(&str, &str)], sid: &str) {
+    let todo = send_http(
+        port,
+        "POST",
+        &format!("/session/{sid}/todo"),
+        auth_hdr,
+        r#"[{"id":"t1","content":"ship alpha.6","status":"in_progress"}]"#,
+    );
+    assert!(todo.starts_with("HTTP/1.1 200") && todo.contains("ship alpha.6"));
+
+    let async_r = send_http(
+        port,
+        "POST",
+        &format!("/session/{sid}/prompt_async"),
+        auth_hdr,
+        r#"{"parts":[{"type":"text","text":"async check"}]}"#,
+    );
+    assert!(async_r.starts_with("HTTP/1.1 204"));
+
+    let cmd_init = send_http(
+        port,
+        "POST",
+        &format!("/session/{sid}/command"),
+        auth_hdr,
+        r#"{"command":"init","arguments":""}"#,
+    );
+    assert!(cmd_init.starts_with("HTTP/1.1 200") && cmd_init.contains("indexed"));
+
+    let cmd_bad = send_http(
+        port,
+        "POST",
+        &format!("/session/{sid}/command"),
+        auth_hdr,
+        r#"{"command":"nonexistent"}"#,
+    );
+    assert!(cmd_bad.starts_with("HTTP/1.1 404") && cmd_bad.contains("NotFoundError"));
+
+    let perm = send_http(
+        port,
+        "POST",
+        &format!("/session/{sid}/permissions/perm-1"),
+        auth_hdr,
+        r#"{"response":"once"}"#,
+    );
+    assert!(perm.starts_with("HTTP/1.1 200") && resp_body(&perm) == "true");
+    assert!(
+        send_http(port, "GET", &format!("/session/{sid}/diff"), auth_hdr, "").contains("tracked")
+    );
+
+    let sse = send_http(port, "GET", "/event", auth_hdr, "");
     assert!(
         sse.contains("text/event-stream")
             && sse.contains("server.connected")
             && sse.contains("session.created")
-            && sse.contains("message.updated")
+            && sse.contains("permission.replied")
     );
 }
 
 #[test]
-fn opencode_server_1_to_1_endpoints_otel_idempotency_and_4mb_budget() {
+fn opencode_server_1_to_1_drop_in_substitute_e2e() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
         .parent()
         .unwrap();
-    let example = root.join("examples/opencode_server/main.prpl");
-    let (llm_port, seen, llm_thread) = spawn_mock_llm();
+    let example_dir = root.join("examples/opencode_server");
+    let (llm_port, seen, llm_thread) = spawn_mock_llm(2);
     let port = free_port();
     let dir = tempfile::tempdir().expect("tempdir");
     let bin = dir.path().join("opencode_server");
+    let data_dir = dir.path().join("data");
+    std::fs::create_dir_all(&data_dir).expect("mkdir data");
+
     let build = Command::new(prpl_bin())
-        .args(["build"])
-        .arg(&example)
+        .args(["build", "--optimize", "--tree-shake"])
+        .arg(example_dir.join("server/main.prpl"))
         .arg("-o")
         .arg(&bin)
         .output()
         .expect("build opencode_server");
-    assert!(build.status.success());
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
 
+    let auth_hdr = [("authorization", "Basic b3BlbmNvZGU6cHJwbC1wYXNz")];
     let mut child = Command::new(&bin)
         .env("OPENCODE_ADDR", format!("127.0.0.1:{port}"))
+        .env("OPENCODE_CONFIG", example_dir.join("opencode.json"))
+        .env("OPENCODE_WORKSPACE", &example_dir)
+        .env("OPENCODE_DATA_DIR", &data_dir)
+        .env("OPENCODE_SERVER_PASSWORD", "prpl-pass")
         .env(
             "OPENCODE_PROVIDER_URL",
             format!("http://127.0.0.1:{llm_port}/v1/chat/completions"),
         )
-        .env("OPENCODE_MAX_REQS", "13")
+        .env("OPENCODE_MAX_REQS", "46")
         .spawn()
         .expect("spawn opencode_server");
 
     let msg_uuid = "550e8400-e29b-41d4-a716-446655440099";
-    verify_core_endpoints(port);
-    verify_session_and_messages(port, msg_uuid);
+    verify_auth_and_config(port, &auth_hdr);
+    verify_workspace_endpoints(port, &auth_hdr);
+    let sid = verify_session_lifecycle(port, &auth_hdr, msg_uuid);
+    verify_commands_and_events(port, &auth_hdr, &sid);
+    assert!(
+        send_http(port, "POST", "/instance/dispose", &auth_hdr, "").starts_with("HTTP/1.1 200")
+    );
 
     assert!(child.wait().expect("wait opencode_server").success());
     llm_thread.join().expect("join llm");
@@ -205,6 +475,29 @@ fn opencode_server_1_to_1_endpoints_otel_idempotency_and_4mb_budget() {
     assert_eq!(calls.len(), 2, "retry must be deduplicated: {calls:?}");
     assert_eq!(calls[0].0, msg_uuid);
     assert!(calls[0].1.starts_with("00-") && calls[0].1.ends_with("-01"));
+    assert_eq!(calls[0].2, "Bearer sk-prpl-secret-42");
     assert_uuid_v7(&calls[1].0);
-    assert_ne!(calls[1].0, msg_uuid);
+
+    // Cold restart durability check: fresh process restores session + messages from OPENCODE_DATA_DIR
+    let port2 = free_port();
+    let mut child2 = Command::new(&bin)
+        .env("OPENCODE_ADDR", format!("127.0.0.1:{port2}"))
+        .env("OPENCODE_CONFIG", example_dir.join("opencode.json"))
+        .env("OPENCODE_WORKSPACE", &example_dir)
+        .env("OPENCODE_DATA_DIR", &data_dir)
+        .env("OPENCODE_SERVER_PASSWORD", "prpl-pass")
+        .env("OPENCODE_MAX_REQS", "2")
+        .spawn()
+        .expect("spawn restored opencode_server");
+    let restored = send_http(port2, "GET", &format!("/session/{sid}"), &auth_hdr, "");
+    assert!(restored.starts_with("HTTP/1.1 200") && restored.contains("Alpha6 Renamed"));
+    let restored_msgs = send_http(
+        port2,
+        "GET",
+        &format!("/session/{sid}/message"),
+        &auth_hdr,
+        "",
+    );
+    assert!(restored_msgs.starts_with("HTTP/1.1 200") && restored_msgs.contains("refactor router"));
+    assert!(child2.wait().expect("wait restored").success());
 }

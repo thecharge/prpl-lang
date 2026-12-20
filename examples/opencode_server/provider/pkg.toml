@@ -1,0 +1,19 @@
+[package]
+name = "opencode_provider"
+version = "1.0.0"
+level = 2
+license = "MIT"
+description = "OpenCode outbound WHATWG Fetch LLM provider client with W3C traceparent, UUIDv7 propagation, and sealed Bearer auth."
+
+[capabilities]
+fs = "read"
+net = true
+env = true
+
+[dependencies]
+config = { path = "../config" }
+
+[memory]
+supported = ["tree", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"

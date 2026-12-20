@@ -328,3 +328,27 @@ pub(super) fn eval_std_crypto_call(func: &str, args: &[Value]) -> Option<Value> 
         _ => None,
     }
 }
+
+pub(super) fn eval_std_encoding_call(func: &str, args: &[Value]) -> Option<Value> {
+    let a0 = show_value(args.first().unwrap_or(&Value::Void));
+    let a1 = show_value(args.get(1).unwrap_or(&Value::Void));
+    match func {
+        "base64_encode" => Some(Value::Text(prpl_stdlib::encoding::base64_encode(&a0))),
+        "base64_decode" => Some(match prpl_stdlib::encoding::base64_decode(&a0) {
+            Ok(s) => Value::Text(s),
+            Err(err) => validation_err("", err.message()),
+        }),
+        "base64url_encode" => Some(Value::Text(prpl_stdlib::encoding::base64url_encode(&a0))),
+        "base64url_decode" => Some(match prpl_stdlib::encoding::base64url_decode(&a0) {
+            Ok(s) => Value::Text(s),
+            Err(err) => validation_err("", err.message()),
+        }),
+        "hex_encode" => Some(Value::Text(prpl_stdlib::encoding::hex_encode(&a0))),
+        "hex_decode" => Some(match prpl_stdlib::encoding::hex_decode(&a0) {
+            Ok(s) => Value::Text(s),
+            Err(err) => validation_err("", err.message()),
+        }),
+        "basic_auth" => Some(Value::Text(prpl_stdlib::encoding::basic_auth(&a0, &a1))),
+        _ => None,
+    }
+}

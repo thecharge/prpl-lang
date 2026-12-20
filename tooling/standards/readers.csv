@@ -79,6 +79,7 @@ crates/prpl-cli/tests/std_collections_e2e.rs,environment,1
 crates/prpl-cli/tests/std_crypto_e2e.rs,environment,1
 crates/prpl-cli/tests/std_db_e2e.rs,environment,1
 crates/prpl-cli/tests/std_decimal_iso_e2e.rs,environment,1
+crates/prpl-cli/tests/std_encoding_e2e.rs,environment,1
 crates/prpl-cli/tests/std_regex_e2e.rs,environment,1
 crates/prpl-cli/tests/std_time_e2e.rs,environment,1
 crates/prpl-cli/tests/support/builtin_guide.rs,configuration,1
@@ -146,7 +147,11 @@ examples/cluster_pipeline/main.prpl,environment,1
 examples/gateway/server.prpl,environment,1
 examples/levenshtein/main.prpl,environment,1
 examples/levenshtein_myers/main.prpl,environment,2
-examples/opencode_server/main.prpl,environment,3
+examples/opencode_server/bench_memory.py,environment,1
+examples/opencode_server/config/lib.prpl,environment,5
+examples/opencode_server/server/main.prpl,environment,2
+examples/opencode_server/server/sessions.prpl,environment,2
+examples/opencode_server/workspace/lib.prpl,environment,1
 examples/prpl_grep/main.prpl,environment,1
 examples/redis_lite/server.prpl,environment,1
 examples/tasks_api/run.sh,environment,1

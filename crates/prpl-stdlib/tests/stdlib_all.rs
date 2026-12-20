@@ -27,7 +27,7 @@ fn all_builtins_are_registered_with_taint_metadata() {
 
 #[test]
 fn all_std_modules_are_registered_with_target_support() {
-    assert_eq!(STD_MODULES.len(), 30);
+    assert_eq!(STD_MODULES.len(), 31);
     for m in STD_MODULES {
         assert_eq!(lookup_std_module(m.path), Some(m));
     }

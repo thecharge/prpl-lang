@@ -2,6 +2,7 @@
 //! evaluator (`S-DEC-4..7`, `E021`).
 
 mod http_routes;
+mod openapi;
 mod retry;
 pub use http_routes::lower_http_routes;
 pub use retry::lower_retries;

@@ -45,6 +45,14 @@ static size_t prpl_http_worker_count(void) {
     long cgroup = prpl_http_cgroup_cpus();
     if (cgroup > 0 && cgroup < online)
         online = cgroup;
+    size_t budget = prpl_http_remaining();
+    if (budget < (size_t)1024 * 1024 * 1024) {
+        long mem_cap = (long)(budget / (4UL * 1024UL * 1024UL));
+        if (mem_cap < 1)
+            mem_cap = 1;
+        if (mem_cap < online)
+            online = mem_cap;
+    }
     if (online < 1)
         return 1;
     return online < PRPL_HTTP_WORKERS ? (size_t)online : PRPL_HTTP_WORKERS;

@@ -399,6 +399,11 @@ const HTTP_MEMBERS: &[StdMemberSpec] = &[
         "Build the compiled HTTP handler from @get/@post/@sse/@stream/@middleware decorators.",
     ),
     std_m(
+        "openapi",
+        "http.openapi(title?: text, version?: text): text",
+        "Generate a compile-time OpenAPI 3.1.0 JSON specification from all decorated HTTP routes.",
+    ),
+    std_m(
         "json",
         "http.json(status: int, payload: any): record",
         "Build an application/json HTTP response record.",
@@ -741,6 +746,7 @@ const MODULE_MEMBERS: &[(&str, &[StdMemberSpec])] = &[
     ("buf", crate::catalog_types::BUF_MEMBERS),
     ("bytes", crate::catalog_types::BYTES_MEMBERS),
     ("crypto", crate::catalog_types::CRYPTO_MEMBERS),
+    ("encoding", crate::catalog_types::ENCODING_MEMBERS),
     ("csv", CSV_MEMBERS),
     ("data", DATA_MEMBERS),
     ("db", DB_MEMBERS),

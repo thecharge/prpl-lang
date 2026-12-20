@@ -46,9 +46,21 @@ pub fn lower_http_routes(program: &Program) -> Cow<'_, Program> {
         return Cow::Borrowed(program);
     }
     let mut out = program.clone();
+    let openapi_routes: Vec<super::openapi::OpenApiRoute<'_>> = routes
+        .iter()
+        .map(|r| super::openapi::OpenApiRoute {
+            method: &r.method,
+            path: &r.path,
+            operation_id: &r.fn_name,
+            is_sse: r.kind == RouteKind::Sse,
+            is_stream: r.kind == RouteKind::Stream,
+            body_ty: r.body_ty.as_deref(),
+        })
+        .collect();
+    let has_mw = !middlewares.is_empty();
     for item in &mut out.items {
         strip_and_instrument_http(item, &routes, &middlewares);
-        rewrite_item_http_app(item);
+        rewrite_item_http_app(item, &openapi_routes, has_mw);
     }
     let anchor_line = routes
         .first()
@@ -626,43 +638,49 @@ fn build_dispatch_fn(
     }
 }
 
-fn rewrite_item_http_app(item: &mut Item) {
+fn rewrite_item_http_app(
+    item: &mut Item,
+    routes: &[super::openapi::OpenApiRoute<'_>],
+    has_mw: bool,
+) {
     match item {
-        Item::FnDecl(fd) => rewrite_block(&mut fd.body),
-        Item::Export { item: inner, .. } => rewrite_item_http_app(inner),
-        Item::TestDecl(td) => rewrite_block(&mut td.body),
-        Item::Stmt(stmt) => rewrite_stmt(stmt),
+        Item::FnDecl(fd) => rewrite_block(&mut fd.body, routes, has_mw),
+        Item::Export { item: inner, .. } => rewrite_item_http_app(inner, routes, has_mw),
+        Item::TestDecl(td) => rewrite_block(&mut td.body, routes, has_mw),
+        Item::Stmt(stmt) => rewrite_stmt(stmt, routes, has_mw),
         _ => {}
     }
 }
 
-fn rewrite_block(block: &mut Block) {
+fn rewrite_block(block: &mut Block, routes: &[super::openapi::OpenApiRoute<'_>], has_mw: bool) {
     for stmt in &mut block.stmts {
-        rewrite_stmt(stmt);
+        rewrite_stmt(stmt, routes, has_mw);
     }
 }
 
-fn rewrite_stmt(stmt: &mut Stmt) {
+fn rewrite_stmt(stmt: &mut Stmt, routes: &[super::openapi::OpenApiRoute<'_>], has_mw: bool) {
     match stmt {
-        Stmt::Let { value, .. } => rewrite_expr(value),
+        Stmt::Let { value, .. } => rewrite_expr(value, routes, has_mw),
         Stmt::Assign { target, value, .. } => {
-            rewrite_expr(target);
-            rewrite_expr(value);
+            rewrite_expr(target, routes, has_mw);
+            rewrite_expr(value, routes, has_mw);
         }
-        Stmt::Return { value: Some(v), .. } | Stmt::Yield { value: v, .. } => rewrite_expr(v),
-        Stmt::Expr { expr, .. } | Stmt::Defer { expr, .. } => rewrite_expr(expr),
+        Stmt::Return { value: Some(v), .. } | Stmt::Yield { value: v, .. } => {
+            rewrite_expr(v, routes, has_mw);
+        }
+        Stmt::Expr { expr, .. } | Stmt::Defer { expr, .. } => rewrite_expr(expr, routes, has_mw),
         Stmt::If {
             cond,
             then_block,
             else_branch,
             ..
         } => {
-            rewrite_expr(cond);
-            rewrite_block(then_block);
+            rewrite_expr(cond, routes, has_mw);
+            rewrite_block(then_block, routes, has_mw);
             if let Some(eb) = else_branch {
                 match eb {
-                    ElseBranch::ElseIf(s) => rewrite_stmt(s),
-                    ElseBranch::Block(b) => rewrite_block(b),
+                    ElseBranch::ElseIf(s) => rewrite_stmt(s, routes, has_mw),
+                    ElseBranch::Block(b) => rewrite_block(b, routes, has_mw),
                 }
             }
         }
@@ -689,43 +707,81 @@ fn is_http_app_call(expr: &Expr) -> Option<usize> {
     (name == "http").then_some(*line)
 }
 
-fn rewrite_expr(expr: &mut Expr) {
+fn is_http_openapi_call(expr: &Expr) -> Option<(usize, String, String)> {
+    let Expr::Call { callee, args, line } = expr else {
+        return None;
+    };
+    let Expr::Field { value, field, .. } = callee.as_ref() else {
+        return None;
+    };
+    if field != "openapi" {
+        return None;
+    }
+    let Expr::Ident { name, .. } = value.as_ref() else {
+        return None;
+    };
+    if name != "http" {
+        return None;
+    }
+    let title = args
+        .first()
+        .and_then(|(_, e)| string_arg(std::slice::from_ref(e), 0))
+        .unwrap_or_else(|| "PRPL HTTP API".to_owned());
+    let version = args
+        .get(1)
+        .and_then(|(_, e)| string_arg(std::slice::from_ref(e), 0))
+        .unwrap_or_else(|| "1.0.0".to_owned());
+    Some((*line, title, version))
+}
+
+fn rewrite_expr(expr: &mut Expr, routes: &[super::openapi::OpenApiRoute<'_>], has_mw: bool) {
     if let Some(line) = is_http_app_call(expr) {
         *expr = ident(DISPATCH_FN, line);
         return;
     }
+    if let Some((line, title, version)) = is_http_openapi_call(expr) {
+        let spec = super::openapi::generate_openapi_json(&title, &version, routes, has_mw);
+        *expr = Expr::Str {
+            parts: vec![StrPart::Literal(spec)],
+            multiline: false,
+            line,
+        };
+        return;
+    }
     match expr {
         Expr::Call { callee, args, .. } => {
-            rewrite_expr(callee);
+            rewrite_expr(callee, routes, has_mw);
             for (_, arg) in args {
-                rewrite_expr(arg);
+                rewrite_expr(arg, routes, has_mw);
             }
         }
-        Expr::Or { left, .. } => rewrite_expr(left),
+        Expr::Or { left, .. } => rewrite_expr(left, routes, has_mw),
         Expr::Binary { left, right, .. } => {
-            rewrite_expr(left);
-            rewrite_expr(right);
+            rewrite_expr(left, routes, has_mw);
+            rewrite_expr(right, routes, has_mw);
         }
-        Expr::Field { value, .. } | Expr::Unary { expr: value, .. } => rewrite_expr(value),
+        Expr::Field { value, .. } | Expr::Unary { expr: value, .. } => {
+            rewrite_expr(value, routes, has_mw);
+        }
         Expr::List { items, .. } => {
             for (_, item) in items {
-                rewrite_expr(item);
+                rewrite_expr(item, routes, has_mw);
             }
         }
         Expr::Record { fields, .. } => {
             for field in fields {
                 match field {
                     RecordFieldInit::Spread(e) | RecordFieldInit::Field { value: e, .. } => {
-                        rewrite_expr(e);
+                        rewrite_expr(e, routes, has_mw);
                     }
                 }
             }
         }
         Expr::Lambda { body, .. } => match body {
-            LambdaBody::Expr(e) => rewrite_expr(e),
-            LambdaBody::Block(b) => rewrite_block(b),
+            LambdaBody::Expr(e) => rewrite_expr(e, routes, has_mw),
+            LambdaBody::Block(b) => rewrite_block(b, routes, has_mw),
         },
-        Expr::For { body, .. } => rewrite_block(body),
+        Expr::For { body, .. } => rewrite_block(body, routes, has_mw),
         _ => {}
     }
 }

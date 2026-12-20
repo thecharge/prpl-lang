@@ -1100,6 +1100,7 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/buf` | None | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
 | `std/bytes` | None | `from_text`, `to_text`, `to_hex`, `from_hex`, `len`, `slice`, `concat`, `eq`, `crc32`, `char_code`, `from_char_code` |
 | `std/crypto` | None | `sha256`, `hmac_sha256`, `hkdf_sha256`, `encrypt`, `decrypt`, `constant_time_eq`, `random_hex` |
+| `std/encoding` | None |  |
 | `std/csv` | None | `parse`, `write` |
 | `std/data` | None | `parse`, `format` |
 | `std/json` | None | `parse`, `decode`, `format` |
@@ -1109,8 +1110,8 @@ This table lists registered names. The executable examples above cover built-in 
 | `std/meta` | None | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
 | `std/once` | None | `new`, `is_set`, `set`, `get`, `get_or` |
 | `std/regex` | fs:read | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
-| `std/http` | net | `Router`, `route`, `app`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post`, `put` |
-| `std/http` | | `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
+| `std/http` | net | `Router`, `route`, `app`, `openapi`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post` |
+| `std/http` | | `put`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
 | `std/db` | fs:write | `query`, `query_with`, `exec`, `redis`, `DbError` |
 | `std/fs` | fs:read | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds` |
 | `std/fs` | | `sha256`, `safe_path` |
@@ -1237,6 +1238,26 @@ The program prints the following result.
 ```text
 0.3
 33.33
+```
+
+#### `std/encoding`
+
+Encode and decode RFC 4648 Base64, Base64URL, Hex, and HTTP Basic Auth headers.
+
+```prpl
+use "std/encoding"
+let b64 = encoding.base64_encode("PRPL")
+let back = encoding.base64_decode(b64) or "err"
+let url = encoding.base64url_encode("a?b/c")
+let hex = encoding.hex_encode("ok")
+let auth = encoding.basic_auth("opencode", "secret")
+print("{back}:{url}:{hex}:{auth}")
+```
+
+The program prints the following result.
+
+```text
+PRPL:YT9iL2M:6f6b:Basic b3BlbmNvZGU6c2VjcmV0
 ```
 
 #### `std/html`

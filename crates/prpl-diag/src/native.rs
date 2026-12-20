@@ -100,6 +100,7 @@ runtime_messages! {
     INDEX_MUST_BE_INT => "index must be int",
     INT_OUT_OF_RANGE => "int out of range",
     INVALID_JSON => "invalid json",
+    INVALID_ENCODING => "invalid base64 or hex encoding",
     INVALID_JSON_DOCUMENT => "invalid JSON",
     INVALID_JSON_KEY => "invalid json key",
     INVALID_JSON_OBJECT_KEY => "invalid JSON key",

@@ -11,6 +11,7 @@ pub mod crypto;
 pub mod data;
 pub mod decimal;
 pub mod effect_modules;
+pub mod encoding;
 pub mod iso;
 pub mod pure_modules;
 pub mod regex_engine;

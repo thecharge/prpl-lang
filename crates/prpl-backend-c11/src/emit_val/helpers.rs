@@ -517,6 +517,18 @@ const KNOWN_STD_METHODS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "encoding",
+        &[
+            "base64_encode",
+            "base64_decode",
+            "base64url_encode",
+            "base64url_decode",
+            "hex_encode",
+            "hex_decode",
+            "basic_auth",
+        ],
+    ),
+    (
         "time",
         &[
             "parse_rfc3339",

@@ -722,9 +722,15 @@ impl Parser<'_> {
         while !self.at(SyntaxKind::RBrace) && !self.at(SyntaxKind::Eof) {
             if self.eat(SyntaxKind::DotDotDot) {
                 fields.push(RecordFieldInit::Spread(self.parse_expr()));
+            } else if self.at(SyntaxKind::StringLit) || self.at(SyntaxKind::RawStringLit) {
+                let tok = self.bump();
+                let trim = if tok.text.starts_with("\"\"\"") { 3 } else { 1 };
+                let name = tok.text[trim..tok.text.len().saturating_sub(trim)].to_owned();
+                self.expect(SyntaxKind::Colon, "':'");
+                let value = self.parse_expr();
+                fields.push(RecordFieldInit::Field { name, value });
             } else {
-                let fline = self.cur().line;
-                let span = Some(self.cur().span);
+                let (fline, span) = (self.cur().line, Some(self.cur().span));
                 let name = self.expect_field_name();
                 let value = if self.eat(SyntaxKind::Colon) {
                     self.parse_expr()

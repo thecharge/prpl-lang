@@ -235,7 +235,9 @@ impl BundleCtx<'_> {
                 if parsed.diags.is_empty() {
                     for item in parsed.program.items {
                         if let Item::Use { path, .. } = &item {
-                            if !path.starts_with("std/") {
+                            if path.starts_with("std/") {
+                                self.emitted_items.push(item);
+                            } else {
                                 uses.push(path.clone());
                             }
                             continue;

@@ -242,6 +242,10 @@ impl Linker {
         let rewrite = Rewriter::new(&local, &imports);
         for item in raw {
             let mut item = match item {
+                Item::Use { ref path, .. } if path.starts_with("std/") => {
+                    self.items.push(item);
+                    continue;
+                }
                 Item::Use { .. } | Item::TestDecl(_) | Item::ProveDecl(_) => continue,
                 Item::Export { item, .. } => *item,
                 other => other,

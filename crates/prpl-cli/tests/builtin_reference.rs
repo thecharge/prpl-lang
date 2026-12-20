@@ -273,8 +273,8 @@ fn catalog_rejects_missing_extra_skipped_and_renamed_programs() {
 fn module_examples(cli: &Path) -> String {
     let dir = Path::new(CASES).parent().unwrap().join("modules");
     let modules = [
-        "bits", "buf", "bytes", "crypto", "csv", "decimal", "html", "iso", "json", "map", "once",
-        "pool", "queue", "regex", "set", "stats", "text", "time",
+        "bits", "buf", "bytes", "crypto", "csv", "decimal", "encoding", "html", "iso", "json",
+        "map", "once", "pool", "queue", "regex", "set", "stats", "text", "time",
     ];
     assert_eq!(fs::read_dir(&dir).unwrap().count(), modules.len());
     let mut recipes = String::new();
