@@ -11,25 +11,48 @@ try {
   const firstVisit = await browser.newPage();
   await firstVisit.goto(baseUrl);
   const intro = firstVisit.locator(".home-intro");
-  assert.equal(await intro.locator("a, button").count(), 2);
-  assert.equal(await firstVisit.locator(".home-intro + .lab-feature a :is(img, svg)").count(), 5);
-  const sample = await intro.locator("code").textContent();
+  const examples = intro.locator(".code-poster");
+  assert.ok(await examples.isVisible(), "Show the examples inside the hero on first visit");
+  assert.equal(await firstVisit.locator(".code-poster").count(), 1);
+  assert.equal(await examples.locator("input:checked").getAttribute("id"), "tab-api");
+  assert.equal(await intro.locator("h1").textContent(), "Fast, safe software without a garbage collector.");
+  const version = (await intro.locator(".eyebrow").textContent()).match(/^PRPL (v\S+) · MIT License$/)[1];
+  const hrefs = links => links.evaluateAll(nodes => nodes.map(a => a.getAttribute("href")));
+  assert.deepEqual(await hrefs(intro.locator(".hero-actions a")), [
+    "ide/index.html", "guides/types-and-conversions.html", "PRPL-Syntax.html", "https://github.com/thecharge/prpl-lang",
+  ]);
+  assert.equal(await intro.locator(".hero-install pre code").textContent(),
+    "curl -fsSL https://github.com/thecharge/prpl-lang/releases/download/" + version + "/install.sh | bash");
+  assert.deepEqual(await hrefs(intro.locator(".hero-install a")), [
+    "README.html#install-and-hello-world", "guides/building-from-source.html",
+  ]);
+  const demos = firstVisit.locator(".home-intro + .lab-feature a");
+  assert.equal(await demos.locator("img, svg").count(), 5);
+  assert.deepEqual(await hrefs(demos), [
+    "hopf-loom.html", "yesterday.html", "bloody-good.html", "event-horizon.html", "echo-vault.html",
+  ]);
   const launch = intro.locator(".btn-primary");
-  const encoded = new URL(await launch.getAttribute("href"), baseUrl).hash;
-  assert.equal(Buffer.from(encoded.slice("#code=".length), "base64url").toString(), sample);
-  const examples = firstVisit.locator(".home-samples");
-  assert.equal(await examples.locator(".code-poster").isVisible(), false);
-  await examples.locator("summary").click();
   const projects = JSON.parse(fs.readFileSync(SITE_DIR + "/ide/projects.json", "utf8"));
   const ide = await browser.newPage();
-  for (const tab of ["Web API", "Math", "JSONL"]) {
+  const cases = [
+    ["Web", "api_crud_metrics", "guides/http-services.html", "POST 201 PUT 200 GET 200 DELETE 200"],
+    ["Math", "quadratic_math", "PRPL-Syntax.html", "Complex roots -1.0 +/- 2.0i"],
+    ["Lazy", "lazy_jsonl_data", "benchmarks.html", "Accepted 2, skipped 3, total 100.50"],
+  ];
+  assert.deepEqual(await examples.locator(".poster-tab").allTextContents(), cases.map(row => row[0]));
+  for (const [tab, id, guide, output] of cases) {
     await examples.getByText(tab, {exact: true}).click();
     const pane = examples.locator(".poster-pane:visible");
     const link = await pane.locator(".poster-link").getAttribute("href");
+    assert.equal(link, "ide/index.html#project=" + id);
+    assert.equal(await pane.locator(".poster-doc").getAttribute("href"), guide);
+    assert.ok(await pane.locator(".poster-caption").isVisible());
     const project = projects.find(item => link === "ide/index.html#project=" + item.id);
     assert.equal(project.files[project.default_file].trim(), await pane.locator("code").textContent());
     await ide.goto(new URL(link, baseUrl).href);
     await ide.waitForFunction(id => document.querySelector("#project")?.value === id, project.id);
+    await ide.locator('[data-cmd="run"]').first().click();
+    await ide.locator("#output").filter({hasText: output}).waitFor();
     await ide.locator('[data-cmd="test"]').first().click();
     await ide.locator("#output").filter({hasText: "test " + project.default_file})
       .filter({hasText: "1 passed, 0 failed, in both memory backends"}).waitFor();
@@ -40,7 +63,7 @@ try {
   await firstVisit.locator('[data-cmd="run"]').click();
   await firstVisit.locator("#output").filter({hasText: "Hello, PRPL!"}).waitFor();
   await firstVisit.goto(baseUrl);
-  await firstVisit.locator('a[href="README.html#install-and-hello-world"]').first().click();
+  await intro.locator('a[href="README.html#install-and-hello-world"]').click();
   assert.equal(new URL(firstVisit.url()).hash, "#install-and-hello-world");
   await firstVisit.locator("#install-and-hello-world").waitFor();
   await firstVisit.getByText("prpl run --vm hello/main.prpl", {exact: true}).first().waitFor();
@@ -56,6 +79,10 @@ try {
       for (const width of [320,390,1440]) {
         await page.setViewportSize({width:width/zoom, height:900/zoom});
         await page.goto(baseUrl + "/" + file);
+        if (file === "index.html") {
+          assert.equal(await page.locator(".home-intro .poster-tab:visible").count(), 3);
+          assert.equal(await page.locator(".home-intro .poster-pane:visible pre").count(), 1);
+        }
         if (file === "ide/index.html") await page.waitForSelector(".monaco-editor .view-line");
         if (file === "benchmarks.html") {
           await page.evaluate(() => {

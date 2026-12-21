@@ -2,45 +2,46 @@
 
 from __future__ import annotations
 
+from html import escape
+
 from prpl_highlight import highlight_prpl
-from site_markdown import encode_code_hash
-from site_sources import ROOT
+from site_sources import ROOT, workspace_version
 
 SHOWCASE_DIR = ROOT / "examples" / "site_showcase"
 
 EXAMPLES = (
     (
         "tab-api",
-        "Web API",
-        "Health probe, OpenAPI 3.1, typed user CRUD, metrics, and bad-input tests.",
-        SHOWCASE_DIR / "api_crud_metrics.prpl",
+        "Web",
+        "Validate users, serve OpenAPI and count failed HTTP requests.",
+        SHOWCASE_DIR / "api_crud_metrics" / "api_crud_metrics.prpl",
         "guides/http-services.html",
-        "HTTP Services Guide",
+        "Web API Guide",
     ),
     (
         "tab-safe",
         "Math",
-        "Irreducible quadratic solver with ^, ternary ? :, |> pipes, and a 4 MB arena.",
-        SHOWCASE_DIR / "quadratic_math.prpl",
+        "Solve quadratic equations and filter complex roots within 4 MB.",
+        SHOWCASE_DIR / "quadratic_math" / "quadratic_math.prpl",
         "PRPL-Syntax.html",
-        "Language Reference",
+        "Syntax Guide",
     ),
     (
         "tab-data",
-        "JSONL",
-        "Lazy JSONL file stream with typed validation, exact Decimal totals, and safe error skipping.",
-        SHOWCASE_DIR / "lazy_jsonl_data.prpl",
+        "Lazy",
+        "Stream JSONL orders, skip invalid rows and sum exact Decimal amounts.",
+        SHOWCASE_DIR / "lazy_jsonl_data" / "lazy_jsonl_data.prpl",
         "benchmarks.html",
-        "Performance Lab",
+        "See Benchmarks",
     ),
 )
 
 
 def showcase_projects():
     for _, label, _, source, *_ in EXAMPLES:
-        files = {path.name: path.read_text(encoding="utf-8") for path in (source, SHOWCASE_DIR / "pkg.toml")}
+        files = {path.name: path.read_text(encoding="utf-8") for path in (source, source.with_name("pkg.toml"))}
         if source.stem == "lazy_jsonl_data":
-            files["orders.jsonl"] = (SHOWCASE_DIR / "orders.jsonl").read_text(encoding="utf-8")
+            files["orders.jsonl"] = source.with_name("orders.jsonl").read_text(encoding="utf-8")
         yield {
             "id": source.stem,
             "name": f"Showcase · {label}",
@@ -51,23 +52,25 @@ def showcase_projects():
 
 
 def render_intro() -> str:
-    source = (ROOT / "examples/01_hello.prpl").read_text(encoding="utf-8")
-    hello = source.partition("\n")[2].strip() if source.startswith("//") else source.strip()
+    version = escape(workspace_version())
     return f"""\
-    <section class="home-intro">
+    <section class="home-intro home-intro-code">
       <div class="intro-copy">
-        <h1>Typed code.<br>Bounded memory.</h1>
-        <p>Run PRPL in your browser or compile it to a native binary without a garbage collector.</p>
+        <span class="eyebrow">PRPL v{version} · MIT License</span>
+        <h1>Fast, safe software without a garbage collector.</h1>
+        <p>PRPL reads like a scripting language and compiles to a single native binary. Enjoy predictable memory, built-in tests, and zero GC pauses.</p>
         <div class="hero-actions">
-          <a class="btn-primary" href="ide/index.html{encode_code_hash(hello)}">Try PRPL →</a>
-          <a class="install-link" href="README.html#install-and-hello-world">Install PRPL</a>
+          <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
+          <a class="btn-secondary" href="guides/types-and-conversions.html">Explore Types &amp; Units</a>
+          <a class="btn-secondary" href="PRPL-Syntax.html">Syntax Cheat Sheet</a>
+          <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
+        </div>
+        <div class="hero-install">
+          <span class="install-label">Install to <code>~/.local/bin/prpl</code> (Linux x86_64 · SHA-256 checked) · <a href="README.html#install-and-hello-world">Install guide</a> · <a href="guides/building-from-source.html">Build from source</a></span>
+          <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/download/v{version}/install.sh | bash</code></pre>
         </div>
       </div>
-      <figure class="hello-sample">
-        <figcaption>01_hello.prpl</figcaption>
-        <pre><code class="language-prpl">{highlight_prpl(hello)}</code></pre>
-        <samp><span aria-hidden="true">›</span> Hello, PRPL!</samp>
-      </figure>
+{render_code_poster()}
     </section>"""
 
 
@@ -88,8 +91,8 @@ def render_code_poster() -> str:
         panes.append(
             f"""\
         <div class="poster-pane pane-{idx}">
-          <div class="poster-caption">{caption} Choose Test in the IDE to run the example.</div>
-          <div class="poster-code-wrap">
+          <div class="poster-caption">{caption}</div>
+          <div class="poster-code-wrap" tabindex="0" role="region" aria-label="{tab_label} source">
             <pre><code class="language-prpl">{highlighted}</code></pre>
           </div>
           <div class="poster-foot">

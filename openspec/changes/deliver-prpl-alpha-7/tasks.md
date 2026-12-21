@@ -204,3 +204,18 @@
   The old fixture stopped at E001. The rebuilt CLI passed all 21 STRIDE tests and four IDE checks.
 - [ ] 11.5 Verify mutations, measure packaging and complete the full local rehearsal on the corrected commit.
   Require the authenticated rehearsal receipt, matching archives and a clean checkout. Stop before publication.
+  At `4d94208` all 566 mutations were caught or unviable and packaging took 170.156 seconds.
+  The first attempt exhausted disk space during coverage. The retry passed coverage and stopped at a stale browser proof.
+  Retain both logs under `target/delivery/alpha7-4d94208-rehearsal*.log`. Repeat on the clean revision.
+  The completion record is the verified `target/qualification/release-rehearsal/<commit>.json` for that revision.
+- [x] 11.6 Restore the homepage introduction, guide links, installation and visible Web, Math and Lazy tabs.
+  The new first-visit assertion failed on the collapsed samples. All three projects now run and test in Chromium.
+  The portal passed 71 pages at three widths and two zoom levels. All five following cards are byte-identical.
+  Each project has its own entry point and capabilities. The HTTP example rejects invalid updates and recovers.
+- [x] 11.7 Preserve Decimal values after leaving a bounded arena.
+  The tree backend returned 2.50 twice and the slab backend failed on the JSONL total.
+  The regression in `decimal_native_math_e2e` now returns 100.50 and 2.50 on the VM and both native backends.
+  The streaming program passed address and undefined behavior sanitizers on tree and slab.
+- [x] 11.8 Use backticks in the browser proof and rejected filter fixtures.
+  The retry failed at E001. The corrected test observes inconclusive, failed and proved trials,
+  checks E005 and recovery, and passes all 56 builtin programs in Chromium.

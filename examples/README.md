@@ -44,7 +44,7 @@ The host runs the local release CLI or `prpl` on PATH. Set `PRPL_BIN` to select 
 
 | Project | Packages | What It Demonstrates | Verify Command |
 | :--- | :--- | :--- | :--- |
-| `site_showcase/` | 1 | Home page CRUD + OpenAPI + Metrics, Irreducible Quadratic Math, Lazy JSONL | `prpl test examples/site_showcase/api_crud_metrics.prpl` |
+| `site_showcase/` | 3 | HTTP handlers, quadratic roots and lazy JSONL totals | `prpl test examples/site_showcase/api_crud_metrics/api_crud_metrics.prpl` |
 | `opencode_server/` | 5 | 1:1 OpenCode HTTP/SSE server in 4 MB RAM, RBAC, MCP, AEAD vault | `prpl test examples/opencode_server/server/server_test.prpl` |
 | `observability_otlp/` | 3 | 64 MB OTLP protobuf + PromQL observability engine with DR restore | `prpl test examples/observability_otlp/promql/promql_test.prpl` |
 | `durable_orchestrator/` | 2 | 64 MB PostgreSQL durable workflow engine (`FOR UPDATE SKIP LOCKED`, Saga) | `prpl test examples/durable_orchestrator/engine/engine_test.prpl` |

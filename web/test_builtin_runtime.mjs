@@ -13,7 +13,7 @@ try {
       const bridge = await import("./wasm-bridge.js");
       await bridge.initPrplWasm();
       return bridge.runPrplTool("prove", source, {level:3});
-    }, `prove "bounded" {
+    }, `prove \`bounded\` {
     assume(${assumption})
     assert(${assertion})
 }`);
@@ -28,7 +28,7 @@ try {
       "[1] |> filter(x => x + 1)",
       "filter([1], x => { return })",
       "filter([1], x => { if x > 0 { return true } })",
-      'filter("ab", x => x)',
+      "filter(`ab`, x => x)",
       "fn size(): int { let xs = filter([1], x => { return x > 0 })\nreturn len(xs) }\nprint(size())"
     ]
       .map(source => bridge.runPrplVm(source, {level:3}));

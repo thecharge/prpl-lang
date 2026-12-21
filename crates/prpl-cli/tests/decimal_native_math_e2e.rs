@@ -30,6 +30,26 @@ fn run_prpl(source: &str, mode: &[&str]) -> String {
 }
 
 #[test]
+fn decimal_totals_survive_their_memory_limit() {
+    let program = r"use `std/mem`
+fn invoice(price: decimal): record {
+    return mem.limit(4<MB>) {
+        return { total: price + 0.50d }
+    } or { total: 0d }
+}
+let first = invoice(100d)
+let next = invoice(2d)
+print(`{first.total},{next.total}`)";
+    for mode in [
+        &["--level", "2", "--vm"][..],
+        &["--level", "2", "--mem-engine", "tree"],
+        &["--level", "2", "--mem-engine", "slab"],
+    ] {
+        assert_eq!(run_prpl(program, mode), "100.50,2.50\n", "{mode:?}");
+    }
+}
+
+#[test]
 fn decimal_faults_distinguish_overflow_from_zero_and_recover() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("division.prpl");

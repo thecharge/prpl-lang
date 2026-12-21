@@ -34,6 +34,11 @@ fn summarize_jsonl(path: text): record {
     } or { valid: 0, rejected: 0, total: 0d }
 }
 
+fn main() {
+    let summary = summarize_jsonl(`orders.jsonl`)
+    print(`Accepted {summary.valid}, skipped {summary.rejected}, total {summary.total}`)
+}
+
 @e2e
 test `lazy JSONL file stream validates types, sums decimals, and skips bad rows` {
     let summary = summarize_jsonl(`orders.jsonl`)

@@ -73,9 +73,21 @@ static prpl_val_t prpl_promote_stream(prpl_val_t v) {
     return v;
 }
 
+static prpl_vboard_t *prpl_promote_board(prpl_vboard_t *board) {
+    if (board->depth <= prpl_depth)
+        return board;
+    if (!board->forward) {
+        board->forward = prpl_rt_alloc(sizeof(*board));
+        board->forward->depth = prpl_depth;
+        board->forward->table = pv_board_copy(board->table, board->table->capacity, true);
+    }
+    return board->forward;
+}
+
 static prpl_val_t prpl_promote(prpl_val_t v) {
     switch (v.tag) {
     case PV_CSV:
+    case PV_DECIMAL:
     case PV_TEXT:
         v.as.s = prpl_rt_strdup(v.as.s);
         return v;
@@ -104,18 +116,9 @@ static prpl_val_t prpl_promote(prpl_val_t v) {
         v.as.en->fields = prpl_promote_list(e->fields);
         break;
     }
-    case PV_BOARD: {
-        prpl_vboard_t *b = v.as.board;
-        if (b->depth <= prpl_depth)
-            break;
-        if (!b->forward) {
-            b->forward = prpl_rt_alloc(sizeof(*b));
-            b->forward->depth = prpl_depth;
-            b->forward->table = pv_board_copy(b->table, b->table->capacity, true);
-        }
-        v.as.board = b->forward;
+    case PV_BOARD:
+        v.as.board = prpl_promote_board(v.as.board);
         break;
-    }
     case PV_RING: {
         prpl_vring_t *r = v.as.ring;
         if (r->depth <= prpl_depth)

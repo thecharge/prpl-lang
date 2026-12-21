@@ -306,17 +306,17 @@ aside.toc a {
 aside.toc a:hover { color: var(--c-accent); }
 .toc-empty { color: var(--c-dim); margin: 0; font-family: var(--font-mono); font-size: 0.75rem; }
 
-/* Keep the landing page focused on a single runnable sample. */
+/* Give the introduction and runnable programs the full content width. */
 .docs-shell:has(.home-intro) { display: block; }
 .docs-shell:has(.home-intro) > aside,
 .content:has(.home-intro) > .breadcrumbs { display: none; }
 main.content:has(.home-intro) { max-width: 1200px; }
 .home-intro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, .94fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   align-items: center;
-  gap: clamp(1.5rem, 3vw, 3rem);
-  padding: clamp(1.25rem, 4vw, 4rem);
+  gap: 1.75rem;
+  padding: 2rem;
   background: var(--c-accent);
   color: var(--c-accent-fg);
   border: 1px solid var(--c-line);
@@ -324,9 +324,11 @@ main.content:has(.home-intro) { max-width: 1200px; }
   margin-bottom: 2rem;
 }
 .home-intro :focus-visible { outline-color: var(--c-accent-fg); }
+.home-intro .eyebrow { color: inherit; opacity: .82; margin-bottom: .9rem; }
+.home-intro .intro-copy { min-width: 0; overflow-wrap: anywhere; }
 .home-intro h1 {
   font-family: var(--font-display);
-  font-size: clamp(2.2rem, 4.1vw, 3.6rem);
+  font-size: clamp(2.15rem, 3.6vw, 3.35rem);
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.04em;
@@ -335,10 +337,10 @@ main.content:has(.home-intro) { max-width: 1200px; }
 }
 .home-intro .intro-copy p {
   margin: 0 0 0.75rem;
-  font-size: 1.05rem;
+  font-size: .95rem;
   line-height: 1.58;
   color: var(--c-accent-fg);
-  max-width: 39ch;
+  max-width: 48ch;
 }
 .hero-actions {
   display: flex;
@@ -346,6 +348,10 @@ main.content:has(.home-intro) { max-width: 1200px; }
   align-items: center;
   gap: 1.4rem;
   margin-top: 1.6rem;
+}
+.home-intro .hero-actions {
+  gap: .6rem;
+  margin-top: 1.15rem;
 }
 
 .btn-primary,
@@ -395,36 +401,29 @@ main.content:has(.home-intro) { max-width: 1200px; }
   color: var(--c-accent);
   filter: none;
 }
-.install-link { color: inherit; font-weight: 600; text-underline-offset: .25em; font-size: .94rem; }
-.install-link:hover { color: inherit; text-decoration-thickness: 2px; }
-.hello-sample {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  margin: 0;
-  min-width: 0;
-  background: var(--c-paper);
-  color: var(--c-ink);
-  border-radius: var(--radius-sm);
-  font: .94rem/1.65 var(--font-mono);
-}
-.hello-sample figcaption { color: var(--c-muted); font: inherit; font-size: .8rem; padding: 1rem 1.5rem 0; }
-.hello-sample pre {
-  padding: 1.25rem 1.5rem;
-  margin: 0;
-  border: none;
+.home-intro .btn-secondary {
   background: transparent;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: inherit;
+  color: var(--c-accent-fg);
+  border-color: currentColor;
 }
-.hello-sample samp { border-top: 1px solid var(--c-line); padding: .85rem 1.5rem; font: inherit; }
-.hello-sample samp span { color: var(--c-accent); margin-right: .4rem; }
-@media (max-width: 840px) {
+.home-intro .btn-secondary:hover { background: var(--c-bg); color: var(--c-ink); }
+.hero-install { margin-top: 1.15rem; }
+.install-label { display: block; font-size: .78rem; font-weight: 600; margin-bottom: .45rem; }
+.install-label a { color: inherit; text-underline-offset: .2em; }
+.install-label code { font-size: inherit; color: inherit; background: transparent; padding: 0; border: 0; }
+.hero-install pre {
+  padding: .65rem .85rem;
+  font-size: .76rem;
+  background: var(--c-paper);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  color: var(--c-sage);
+}
+.hero-install pre code { color: inherit; }
+@media (max-width: 960px) {
   .home-intro { grid-template-columns: minmax(0, 1fr); }
   .home-intro h1 { font-size: clamp(1.8rem, 7vw, 2.8rem); }
   .home-intro .intro-copy p { font-size: .96rem; }
-  .hello-sample { font-size: clamp(.74rem, 3vw, .94rem); }
-  .hello-sample pre, .hello-sample samp, .hello-sample figcaption { padding-inline: 1rem; }
 }
 
 /* Dark lead card embedded in amber hero right column */
@@ -1000,10 +999,8 @@ main img, main canvas, main svg { max-width: 100%; }
   .topo-packet { display: none; }
 }
 
-/* Larger examples stay below the demos until a reader opens them. */
-.home-samples { margin-block: 2rem; }
-.home-samples summary { cursor: pointer; font: 700 1.2rem var(--font-display); }
-.home-samples[open] summary { margin-bottom: 1rem; }
+/* Keep the active program visible beside the introductory links. */
+.code-poster :focus-visible { outline-color: var(--c-accent); outline-offset: -2px; }
 .poster-radio:focus-visible ~ .poster-bar .poster-tabs {
   outline: 2px solid var(--c-accent);
   outline-offset: 3px;
@@ -1076,8 +1073,14 @@ main img, main canvas, main svg { max-width: 100%; }
   background: var(--c-surface);
   border-bottom: 1px solid var(--c-line);
 }
-.poster-code-wrap { flex: 1; padding: 0.85rem 0.95rem; max-height: 440px; overflow: auto; background: var(--c-paper); }
+.poster-code-wrap {
+  padding: .85rem .95rem;
+  height: clamp(18rem, 43vh, 25rem);
+  overflow: auto;
+  background: var(--c-paper);
+}
 .poster-code-wrap pre {
+  overflow: visible;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1103,6 +1106,13 @@ main img, main canvas, main svg { max-width: 100%; }
 .poster-link:hover { text-decoration: underline; }
 .poster-doc { color: var(--c-blue); font-weight: 500; text-decoration: none; white-space: nowrap; }
 .poster-doc:hover { text-decoration: underline; }
+@media (max-width: 480px) {
+  .poster-dots { display: none; }
+  .poster-bar { padding: .45rem; justify-content: center; }
+  .poster-tab { padding: .35rem .45rem; }
+  .poster-link, .poster-doc { white-space: normal; overflow-wrap: anywhere; }
+  .code-poster { overflow-wrap: anywhere; }
+}
 
 /* Static PRPL Syntax Highlighting Tokens (sndv.xyz dark palette) */
 .tok-kw { color: var(--c-violet); font-weight: 600; }

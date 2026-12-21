@@ -115,47 +115,22 @@
     </aside>
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <strong>Home</strong></div>
-    <section class="home-intro">
+    <section class="home-intro home-intro-code">
       <div class="intro-copy">
-        <h1>Typed code.<br>Bounded memory.</h1>
-        <p>Run PRPL in your browser or compile it to a native binary without a garbage collector.</p>
+        <span class="eyebrow">PRPL v1.0.0-alpha.7 · MIT License</span>
+        <h1>Fast, safe software without a garbage collector.</h1>
+        <p>PRPL reads like a scripting language and compiles to a single native binary. Enjoy predictable memory, built-in tests, and zero GC pauses.</p>
         <div class="hero-actions">
-          <a class="btn-primary" href="ide/index.html#code=Zm4gZ3JlZXQobmFtZTogdGV4dCk6IHRleHQgewogICAgcmV0dXJuIGBIZWxsbywge25hbWV9IWAKfQoKcHJpbnQoZ3JlZXQoYFBSUExgKSk">Try PRPL →</a>
-          <a class="install-link" href="README.html#install-and-hello-world">Install PRPL</a>
+          <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
+          <a class="btn-secondary" href="guides/types-and-conversions.html">Explore Types &amp; Units</a>
+          <a class="btn-secondary" href="PRPL-Syntax.html">Syntax Cheat Sheet</a>
+          <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
+        </div>
+        <div class="hero-install">
+          <span class="install-label">Install to <code>~/.local/bin/prpl</code> (Linux x86_64 · SHA-256 checked) · <a href="README.html#install-and-hello-world">Install guide</a> · <a href="guides/building-from-source.html">Build from source</a></span>
+          <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/download/v1.0.0-alpha.7/install.sh | bash</code></pre>
         </div>
       </div>
-      <figure class="hello-sample">
-        <figcaption>01_hello.prpl</figcaption>
-        <pre><code class="language-prpl"><span class="tok-kw">fn</span> greet(name: <span class="tok-ty">text</span>): <span class="tok-ty">text</span> {
-    <span class="tok-kw">return</span> <span class="tok-str">`Hello, {name}!`</span>
-}
-
-print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
-        <samp><span aria-hidden="true">›</span> Hello, PRPL!</samp>
-      </figure>
-    </section>
-    <section class="lab-feature">
-  <a href="hopf-loom.html" class="feature-loom">
-    <img src="assets/loom.webp" alt="" width="800" height="533">
-    <div><small>01 / Geometry · Live WASM</small><h2>Hopf Loom ↗</h2>
-    <p>Turn 48 circles into a sculpture with 1,128 links. Pull them apart and watch the count change.</p></div>
-  </a>
-  <a href="yesterday.html"><svg viewBox="-13 -30 176 99" aria-hidden="true"><rect x="0" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="20" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="30" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="60" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="70" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="100" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="110" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="140" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="0" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="20" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="30" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="60" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="70" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="100" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="110" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="140" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="0" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="20" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="30" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="60" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="70" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="100" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="110" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="140" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="0" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="20" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="30" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="60" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="70" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="100" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="110" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="140" y="30" width="8" height="8" rx="1" class="cell-1"/></svg><div><small>02 / Conway’s Life · Live WASM</small>
-    <h2>Yesterday ↗</h2><p>Draw a future. Search 2⁶⁰ possible pasts and replay the closest match.</p></div></a>
-  <a href="bloody-good.html"><img src="assets/bloody-good.webp" alt="" width="800" height="450">
-    <div><small>03 / Reverse motion · Live WASM</small>
-    <h2>Bloody Good ↗</h2><p>Send 616 drops of blood back through time to form the PRPL wordmark.</p></div></a>
-  <a href="event-horizon.html"><img src="assets/event-horizon.webp" alt="" width="800" height="452">
-    <div><small>04 / Design system · Live WASM</small>
-    <h2>Event Horizon ↗</h2><p>Steer a black hole in a terminal built from twelve characters.</p></div></a>
-  <a href="echo-vault.html" class="vault-feature">
-    <img src="assets/echo-vault.webp" alt="" width="800" height="450">
-    <div><small>05 / Play · PRPL → WASM</small><h2>Echo Vault ↗</h2>
-    <p>Fight seven sentries in a raycast arena. Rewind five seconds and change the outcome.</p></div></a>
-</section>
-
-    <details class="home-samples">
-      <summary>Explore the code</summary>
       <div class="code-poster" role="group" aria-label="PRPL code examples">
         <input class="poster-radio" type="radio" name="sample" id="tab-api" checked>
         <input class="poster-radio" type="radio" name="sample" id="tab-safe">
@@ -163,14 +138,14 @@ print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
         <div class="poster-bar">
           <span class="poster-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <div class="poster-tabs">
-            <label class="poster-tab" for="tab-api">Web API</label>
+            <label class="poster-tab" for="tab-api">Web</label>
             <label class="poster-tab" for="tab-safe">Math</label>
-            <label class="poster-tab" for="tab-data">JSONL</label>
+            <label class="poster-tab" for="tab-data">Lazy</label>
           </div>
         </div>
         <div class="poster-pane pane-0">
-          <div class="poster-caption">Health probe, OpenAPI 3.1, typed user CRUD, metrics, and bad-input tests. Choose Test in the IDE to run the example.</div>
-          <div class="poster-code-wrap">
+          <div class="poster-caption">Validate users, serve OpenAPI and count failed HTTP requests.</div>
+          <div class="poster-code-wrap" tabindex="0" role="region" aria-label="Web source">
             <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/board`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
@@ -184,6 +159,28 @@ print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
 
 <span class="tok-kw">let</span> USERS: <span class="tok-ty">Board</span><span class="tok-unit">&lt;text&gt;</span> = board.open(<span class="tok-str">`showcase_users`</span>)
 <span class="tok-kw">let</span> STATS: <span class="tok-ty">Board</span><span class="tok-unit">&lt;int&gt;</span> = board.open(<span class="tok-str">`showcase_stats`</span>)
+
+<span class="tok-dec">@post</span>(<span class="tok-str">`/users`</span>)
+<span class="tok-kw">fn</span> create_user(req: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">return</span> save_user(req.body, iso.uuid_v7(), <span class="tok-num">201</span>)
+}
+
+<span class="tok-dec">@put</span>(<span class="tok-str">`/users/:id`</span>)
+<span class="tok-kw">fn</span> update_user(req: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> id = req.params.id
+    <span class="tok-kw">let</span> _ = board.get(USERS, id) <span class="tok-kw">or</span> <span class="tok-kw">return</span> fail(<span class="tok-num">404</span>, <span class="tok-str">`not_found`</span>)
+    <span class="tok-kw">return</span> save_user(req.body, id, <span class="tok-num">200</span>)
+}
+
+<span class="tok-kw">fn</span> save_user(body: <span class="tok-ty">text</span>, id: <span class="tok-ty">text</span>, status: <span class="tok-ty">int</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> raw = json.decode(body) <span class="tok-kw">or</span> <span class="tok-kw">return</span> fail(<span class="tok-num">400</span>, <span class="tok-str">`invalid_json`</span>)
+    <span class="tok-kw">let</span> input = raw <span class="tok-kw">as</span> <span class="tok-ty">CreateUser</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> fail(<span class="tok-num">400</span>, <span class="tok-str">`invalid_user`</span>)
+    <span class="tok-kw">let</span> email = iso.email(input.email) <span class="tok-kw">or</span> <span class="tok-kw">return</span> fail(<span class="tok-num">400</span>, <span class="tok-str">`invalid_email`</span>)
+    <span class="tok-kw">let</span> user = { id: id, name: input.name, email: email }
+    board.put(USERS, id, json.format(user))
+    bump(status <span class="tok-op">==</span> <span class="tok-num">201</span><span class="tok-op">?</span> <span class="tok-str">`created`</span>: <span class="tok-str">`updated`</span>)
+    <span class="tok-kw">return</span> http.json(status, user)
+}
 
 <span class="tok-kw">fn</span> bump(key: <span class="tok-ty">text</span>) {
     <span class="tok-kw">let</span> cur = board.get(STATS, key) <span class="tok-kw">or</span> <span class="tok-num">0</span>
@@ -209,20 +206,9 @@ print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
 <span class="tok-kw">fn</span> metrics(req: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
     <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, {
             created: board.get(STATS, <span class="tok-str">`created`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>,
+            updated: board.get(STATS, <span class="tok-str">`updated`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>,
             errors: board.get(STATS, <span class="tok-str">`errors`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>,
         })
-}
-
-<span class="tok-dec">@post</span>(<span class="tok-str">`/users`</span>)
-<span class="tok-kw">fn</span> create_user(req: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
-    <span class="tok-kw">let</span> raw = json.decode(req.body) <span class="tok-kw">or</span> <span class="tok-kw">return</span> fail(<span class="tok-num">400</span>, <span class="tok-str">`invalid_json`</span>)
-    <span class="tok-kw">let</span> input = raw <span class="tok-kw">as</span> <span class="tok-ty">CreateUser</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> fail(<span class="tok-num">400</span>, <span class="tok-str">`invalid_user`</span>)
-    <span class="tok-kw">let</span> email = iso.email(input.email) <span class="tok-kw">or</span> <span class="tok-kw">return</span> fail(<span class="tok-num">400</span>, <span class="tok-str">`invalid_email`</span>)
-    <span class="tok-kw">let</span> id = iso.uuid_v7()
-    <span class="tok-kw">let</span> user = { id: id, name: input.name, email: email }
-    board.put(USERS, id, json.format(user))
-    bump(<span class="tok-str">`created`</span>)
-    <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, user)
 }
 
 <span class="tok-dec">@get</span>(<span class="tok-str">`/users/:id`</span>)
@@ -238,6 +224,17 @@ print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
     <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { deleted: <span class="tok-kw">true</span> })
 }
 
+<span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> created = create_user({ body: json.format({ name: <span class="tok-str">`Ada`</span>, email: <span class="tok-str">`ada@example.com`</span> }) })
+    <span class="tok-kw">let</span> user = json.decode(created.body) <span class="tok-kw">or</span> <span class="tok-kw">return</span>
+    <span class="tok-kw">let</span> params = { id: user.id }
+    <span class="tok-kw">let</span> updated = update_user({ params: params, body: json.format({ name: <span class="tok-str">`Ada Lovelace`</span>, email: user.email }) })
+    <span class="tok-kw">let</span> fetched = get_user({ params: params })
+    <span class="tok-kw">let</span> deleted = delete_user({ params: params })
+    print(<span class="tok-str">`POST {created.status} PUT {updated.status} GET {fetched.status} DELETE {deleted.status}`</span>)
+    print(metrics({}).body)
+}
+
 <span class="tok-kw">test</span> <span class="tok-str">`health, OpenAPI, CRUD, metrics, and bad-input recovery`</span> {
     <span class="tok-kw">assert</span>(health({}).status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">`health must return 200`</span>)
     <span class="tok-kw">assert</span>(openapi({}).status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">`openapi must return 200`</span>)
@@ -250,18 +247,26 @@ print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
     <span class="tok-kw">let</span> user = json.decode(created.body) <span class="tok-kw">or</span> { id: <span class="tok-str">``</span> }
     <span class="tok-kw">assert</span>(get_user({ params: { id: user.id } }).status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">`read user`</span>)
     <span class="tok-kw">assert</span>(get_user({ params: { id: <span class="tok-str">`missing`</span> } }).status <span class="tok-op">==</span> <span class="tok-num">404</span>, <span class="tok-str">`missing user returns 404`</span>)
+    <span class="tok-kw">let</span> params = { id: user.id }
+    <span class="tok-kw">assert</span>(update_user({ params: params, body: json.format({}) }).status <span class="tok-op">==</span> <span class="tok-num">400</span>, <span class="tok-str">`reject incomplete update`</span>)
+    <span class="tok-kw">assert</span>(get_user({ params: params }).body <span class="tok-op">==</span> created.body, <span class="tok-str">`invalid update preserves user`</span>)
+    <span class="tok-kw">let</span> body = json.format({ name: <span class="tok-str">`Ada Lovelace`</span>, email: user.email })
+    <span class="tok-kw">assert</span>(update_user({ params: params, body: body }).status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">`update recovers`</span>)
+    <span class="tok-kw">let</span> saved = json.decode(get_user({ params: params }).body) <span class="tok-kw">or</span> { name: <span class="tok-str">``</span> }
+    <span class="tok-kw">assert</span>(saved.name <span class="tok-op">==</span> <span class="tok-str">`Ada Lovelace`</span>, <span class="tok-str">`read updated user`</span>)
     <span class="tok-kw">assert</span>(delete_user({ params: { id: user.id } }).status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">`delete user`</span>)
+    <span class="tok-kw">assert</span>(update_user({ params: params, body: body }).status <span class="tok-op">==</span> <span class="tok-num">404</span>, <span class="tok-str">`cannot update deleted user`</span>)
     <span class="tok-kw">assert</span>(metrics({}).status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">`metrics returns 200`</span>)
 }</code></pre>
           </div>
           <div class="poster-foot">
             <a class="poster-link" href="ide/index.html#project=api_crud_metrics">Open in Browser IDE →</a>
-            <a class="poster-doc" href="guides/http-services.html">HTTP Services Guide</a>
+            <a class="poster-doc" href="guides/http-services.html">Web API Guide</a>
           </div>
         </div>
         <div class="poster-pane pane-1">
-          <div class="poster-caption">Irreducible quadratic solver with ^, ternary ? :, |> pipes, and a 4 MB arena. Choose Test in the IDE to run the example.</div>
-          <div class="poster-code-wrap">
+          <div class="poster-caption">Solve quadratic equations and filter complex roots within 4 MB.</div>
+          <div class="poster-code-wrap" tabindex="0" role="region" aria-label="Math source">
             <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
 <span class="tok-kw">fn</span> solve_quadratic(a: <span class="tok-ty">float</span>, b: <span class="tok-ty">float</span>, c: <span class="tok-ty">float</span>): <span class="tok-ty">record</span> {
@@ -292,6 +297,13 @@ print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
     } <span class="tok-kw">or</span> []
 }
 
+<span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> batch = [{ a: <span class="tok-num">1.0</span>, b: <span class="tok-num">2.0</span>, c: <span class="tok-num">5.0</span> }, { a: <span class="tok-num">1.0</span>, b: -<span class="tok-num">5.0</span>, c: <span class="tok-num">6.0</span> }]
+    <span class="tok-kw">for</span> pair <span class="tok-kw">in</span> only_irreducible(batch) {
+        print(<span class="tok-str">`Complex roots {pair.real} +/- {pair.imag}i`</span>)
+    }
+}
+
 <span class="tok-kw">test</span> <span class="tok-str">`irreducible quadratic solver with ^, ternary, pipes, and 4 MB arena`</span> {
     <span class="tok-kw">let</span> cpx = solve_quadratic(<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">5.0</span>)
     <span class="tok-kw">assert</span>(cpx.ok <span class="tok-op">&amp;&amp;</span> cpx.kind <span class="tok-op">==</span> <span class="tok-str">`irreducible`</span> <span class="tok-op">&amp;&amp;</span> cpx.real <span class="tok-op">==</span> -<span class="tok-num">1.0</span> <span class="tok-op">&amp;&amp;</span> cpx.imag <span class="tok-op">==</span> <span class="tok-num">2.0</span>, <span class="tok-str">`complex roots -1 +/- 2i`</span>)
@@ -314,12 +326,12 @@ print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
           </div>
           <div class="poster-foot">
             <a class="poster-link" href="ide/index.html#project=quadratic_math">Open in Browser IDE →</a>
-            <a class="poster-doc" href="PRPL-Syntax.html">Language Reference</a>
+            <a class="poster-doc" href="PRPL-Syntax.html">Syntax Guide</a>
           </div>
         </div>
         <div class="poster-pane pane-2">
-          <div class="poster-caption">Lazy JSONL file stream with typed validation, exact Decimal totals, and safe error skipping. Choose Test in the IDE to run the example.</div>
-          <div class="poster-code-wrap">
+          <div class="poster-caption">Stream JSONL orders, skip invalid rows and sum exact Decimal amounts.</div>
+          <div class="poster-code-wrap" tabindex="0" role="region" aria-label="Lazy source">
             <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
@@ -356,6 +368,11 @@ print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
     } <span class="tok-kw">or</span> { valid: <span class="tok-num">0</span>, rejected: <span class="tok-num">0</span>, total: <span class="tok-num">0d</span> }
 }
 
+<span class="tok-kw">fn</span> main() {
+    <span class="tok-kw">let</span> summary = summarize_jsonl(<span class="tok-str">`orders.jsonl`</span>)
+    print(<span class="tok-str">`Accepted {summary.valid}, skipped {summary.rejected}, total {summary.total}`</span>)
+}
+
 <span class="tok-dec">@e2e</span>
 <span class="tok-kw">test</span> <span class="tok-str">`lazy JSONL file stream validates types, sums decimals, and skips bad rows`</span> {
     <span class="tok-kw">let</span> summary = summarize_jsonl(<span class="tok-str">`orders.jsonl`</span>)
@@ -366,11 +383,31 @@ print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
           </div>
           <div class="poster-foot">
             <a class="poster-link" href="ide/index.html#project=lazy_jsonl_data">Open in Browser IDE →</a>
-            <a class="poster-doc" href="benchmarks.html">Performance Lab</a>
+            <a class="poster-doc" href="benchmarks.html">See Benchmarks</a>
           </div>
         </div>
       </div>
-    </details>
+    </section>
+    <section class="lab-feature">
+  <a href="hopf-loom.html" class="feature-loom">
+    <img src="assets/loom.webp" alt="" width="800" height="533">
+    <div><small>01 / Geometry · Live WASM</small><h2>Hopf Loom ↗</h2>
+    <p>Turn 48 circles into a sculpture with 1,128 links. Pull them apart and watch the count change.</p></div>
+  </a>
+  <a href="yesterday.html"><svg viewBox="-13 -30 176 99" aria-hidden="true"><rect x="0" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="20" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="30" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="60" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="70" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="100" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="110" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="140" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="0" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="20" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="30" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="60" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="70" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="100" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="110" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="140" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="0" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="20" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="30" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="60" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="70" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="100" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="110" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="140" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="0" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="20" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="30" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="60" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="70" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="100" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="110" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="140" y="30" width="8" height="8" rx="1" class="cell-1"/></svg><div><small>02 / Conway’s Life · Live WASM</small>
+    <h2>Yesterday ↗</h2><p>Draw a future. Search 2⁶⁰ possible pasts and replay the closest match.</p></div></a>
+  <a href="bloody-good.html"><img src="assets/bloody-good.webp" alt="" width="800" height="450">
+    <div><small>03 / Reverse motion · Live WASM</small>
+    <h2>Bloody Good ↗</h2><p>Send 616 drops of blood back through time to form the PRPL wordmark.</p></div></a>
+  <a href="event-horizon.html"><img src="assets/event-horizon.webp" alt="" width="800" height="452">
+    <div><small>04 / Design system · Live WASM</small>
+    <h2>Event Horizon ↗</h2><p>Steer a black hole in a terminal built from twelve characters.</p></div></a>
+  <a href="echo-vault.html" class="vault-feature">
+    <img src="assets/echo-vault.webp" alt="" width="800" height="450">
+    <div><small>05 / Play · PRPL → WASM</small><h2>Echo Vault ↗</h2>
+    <p>Fight seven sentries in a raycast arena. Rewind five seconds and change the outcome.</p></div></a>
+</section>
+
 
     <div class="section-head">
       <h2>Resources</h2>

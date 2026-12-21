@@ -39,7 +39,7 @@ from site_explore import explore_doc, lab_chart
 from site_experiments import HOME, write_experiments
 from site_opentui_rune import build_opentui_rune_html
 from site_pulse import build_pulse_html
-from site_showcase import render_intro, render_code_poster
+from site_showcase import render_intro
 from gauntlet_lab import gauntlet_table
 from router_lab import router_table
 from vector_evidence import engine_rows
@@ -360,10 +360,6 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
     home_body = f"""\
 {render_intro()}
     {HOME}
-    <details class="home-samples">
-      <summary>Explore the code</summary>
-{render_code_poster()}
-    </details>
 
     <div class="section-head">
       <h2>Resources</h2>
