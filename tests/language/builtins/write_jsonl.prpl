@@ -1,0 +1,7 @@
+// reject: write_jsonl()
+// lesson: Stream validated records one JSON object per line to a JSONL file.
+// output-file: output.jsonl
+// contents: "{\"id\":1,\"tag\":\"a\"}\n{\"id\":2,\"tag\":\"b\"}\n"
+write_jsonl([{ id: 1, tag: `a` }, { id: 2, tag: `b` }], `output.jsonl`) or exit `write failed`
+print(`saved`)
+// expect: saved

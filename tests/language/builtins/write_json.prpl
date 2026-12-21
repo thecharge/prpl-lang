@@ -1,0 +1,7 @@
+// reject: write_json()
+// lesson: Stream a validated value, list, or lazy stream to a JSON file.
+// output-file: output.json
+// contents: "[{\"id\":7,\"label\":\"alpha\"}]"
+write_json([{ id: 7, label: `alpha` }], `output.json`) or exit `write failed`
+print(`saved`)
+// expect: saved

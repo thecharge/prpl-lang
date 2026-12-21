@@ -886,6 +886,9 @@ static void pv_json_fmt_into(prpl_sbuf_t *sb, prpl_val_t v) {
         sb_append(sb, buf);
         break;
     }
+    case PV_DECIMAL:
+        pv_json_fmt_string(sb, v);
+        break;
     case PV_FLOAT: {
         char buf[64];
         if ((v.as.f != v.as.f) || ((v.as.f - v.as.f) != 0.0))

@@ -176,7 +176,7 @@ saved
 
 Use record fields as column names. Each record becomes one row.
 
-Signature `fn(rows: T[], path: text): void or IoError`
+Signature `fn(rows: T[] | stream<T>, path: text): void or IoError`
 
 ```prpl
 // reject: write_csv()
@@ -184,6 +184,86 @@ Signature `fn(rows: T[], path: text): void or IoError`
 // contents: "label,id\n\"red,blue\",7\n"
 write_csv([{ label: ``, id: 0 }], `output.csv`) or exit `write failed`
 write_csv([{ label: `red,blue`, id: 7 }], `output.csv`) or exit `write failed`
+print(`saved`)
+```
+
+The command prints the following result.
+
+```text
+saved
+```
+
+### `write_psv`
+
+Stream validated records to a pipe-separated (PSV) file.
+
+Signature `fn(rows: T[] | stream<T>, path: text): void or IoError`
+
+```prpl
+// reject: write_psv()
+// output-file: output.psv
+// contents: "label|id\n\"red|blue\"|7\n"
+write_psv([{ label: `red|blue`, id: 7 }], `output.psv`) or exit `write failed`
+print(`saved`)
+```
+
+The command prints the following result.
+
+```text
+saved
+```
+
+### `write_tsv`
+
+Stream validated records to a tab-separated (TSV) file.
+
+Signature `fn(rows: T[] | stream<T>, path: text): void or IoError`
+
+```prpl
+// reject: write_tsv()
+// output-file: output.tsv
+// contents: "label\tid\nalpha\t7\n"
+write_tsv([{ label: `alpha`, id: 7 }], `output.tsv`) or exit `write failed`
+print(`saved`)
+```
+
+The command prints the following result.
+
+```text
+saved
+```
+
+### `write_json`
+
+Stream a validated value, list, or lazy stream to a JSON file.
+
+Signature `fn(value: T | T[] | stream<T>, path: text): void or IoError`
+
+```prpl
+// reject: write_json()
+// output-file: output.json
+// contents: "[{\"id\":7,\"label\":\"alpha\"}]"
+write_json([{ id: 7, label: `alpha` }], `output.json`) or exit `write failed`
+print(`saved`)
+```
+
+The command prints the following result.
+
+```text
+saved
+```
+
+### `write_jsonl`
+
+Stream validated records one JSON object per line to a JSONL file.
+
+Signature `fn(rows: T[] | stream<T>, path: text): void or IoError`
+
+```prpl
+// reject: write_jsonl()
+// output-file: output.jsonl
+// contents: "{\"id\":1,\"tag\":\"a\"}\n{\"id\":2,\"tag\":\"b\"}\n"
+write_jsonl([{ id: 1, tag: `a` }, { id: 2, tag: `b` }], `output.jsonl`) or exit `write failed`
 print(`saved`)
 ```
 

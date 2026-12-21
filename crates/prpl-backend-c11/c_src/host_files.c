@@ -111,15 +111,198 @@ static prpl_val_t pv_invoke_read_line(const pv_builtin_args *call) {
     return pv_err("IoError", PRPL_MSG_CANNOT_READ_FILE);
 }
 
-static prpl_val_t pv_invoke_write_csv(const pv_builtin_args *call) {
+#if !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD)
+static bool pv_row_iter_next(prpl_val_t source, int64_t *idx, prpl_val_t *out) {
+    if (source.tag == PV_STREAM)
+        return pv_stream_next(source.as.stream, out);
+    if (source.tag == PV_LIST && source.as.list && *idx < source.as.list->len) {
+        *out = pv_at(source.as.list, (*idx)++);
+        return true;
+    }
+    return false;
+}
+
+static bool pv_fp_write_buf(FILE *fp, const prpl_sbuf_t *sb) {
+    return !sb->len || fwrite(sb->data, 1u, sb->len, fp) == sb->len;
+}
+
+static bool pv_val_json_encodable(prpl_val_t value, int depth) {
+    if (depth > 128)
+        return false;
+    if (value.tag == PV_LIST && value.as.list) {
+        for (int64_t i = 0; i < value.as.list->len; ++i)
+            if (!pv_val_json_encodable(pv_at(value.as.list, i), depth + 1))
+                return false;
+        return true;
+    }
+    if (value.tag == PV_REC && value.as.rec) {
+        for (int64_t i = 0; i < value.as.rec->len; ++i)
+            if (!pv_val_json_encodable(value.as.rec->entries[i].val, depth + 1))
+                return false;
+        return true;
+    }
+    if (value.tag == PV_FLOAT)
+        return (value.as.f - value.as.f) == 0.0;
+    return value.tag == PV_NULL || value.tag == PV_TEXT || value.tag == PV_DECIMAL ||
+           value.tag == PV_BOOL || value.tag == PV_INT;
+}
+
+static prpl_val_t pv_abort_stream_write(FILE *fp, const char *path, prpl_val_t err) {
+    fclose(fp);
+    remove(path);
+    return err;
+}
+
+static prpl_val_t pv_write_table_row(FILE *fp, const char *path, prpl_val_t header, prpl_val_t rec,
+                                     bool write_keys, char sep) {
+    prpl_sbuf_t line_buf = {0};
+    const char *err = data_write_row(&line_buf, header, rec, write_keys, sep);
+    if (err)
+        return pv_abort_stream_write(fp, path, data_error(err));
+    if (!pv_fp_write_buf(fp, &line_buf))
+        return pv_abort_stream_write(fp, path, pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE));
+    return pv_null();
+}
+
+static prpl_val_t pv_stream_write_table(const pv_builtin_args *call, char sep) {
     if (call->argc != 2 || call->argv[1].tag != PV_TEXT)
         return pv_err("IoError", PRPL_MSG_MISSING_FILE_PATH);
     prpl_val_t rows = call->argv[0];
-    if (rows.tag == PV_STREAM)
-        rows = pv_stream_collect(rows);
-    prpl_val_t encoded = data_table_encode(rows, ',');
-    if (encoded.tag == PV_ERR)
-        return encoded;
-    prpl_val_t args[] = {call->argv[1], encoded};
-    return pv_invoke_write(&(pv_builtin_args){2, args, call->line});
+    if (rows.tag != PV_LIST && rows.tag != PV_STREAM)
+        return data_error(PRPL_MSG_EXPECTED_A_LIST_OF_RECORDS);
+    const char *path = call->argv[1].as.s;
+    FILE *fp = fopen(path, "wb");
+    if (!fp)
+        return pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE);
+    int64_t idx = 0;
+    prpl_val_t header = pv_null(), rec = pv_null();
+    bool has_header = false;
+    while (pv_row_iter_next(rows, &idx, &rec)) {
+        if (rec.tag != PV_REC || !rec.as.rec->len)
+            return pv_abort_stream_write(fp, path, data_error(PRPL_MSG_EXPECTED_NONEMPTY_RECORDS));
+        if (!has_header) {
+            header = rec;
+            has_header = true;
+            prpl_val_t hr = pv_write_table_row(fp, path, header, header, true, sep);
+            if (hr.tag == PV_ERR)
+                return hr;
+        }
+        if (rec.as.rec->len != header.as.rec->len)
+            return pv_abort_stream_write(fp, path, data_error(PRPL_MSG_INCONSISTENT_COLUMNS));
+        prpl_val_t rr = pv_write_table_row(fp, path, header, rec, false, sep);
+        if (rr.tag == PV_ERR)
+            return rr;
+    }
+    return fclose(fp) == 0 ? pv_bool(true) : pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE);
+}
+
+static prpl_val_t pv_stream_write_jsonl(const pv_builtin_args *call) {
+    if (call->argc != 2 || call->argv[1].tag != PV_TEXT)
+        return pv_err("IoError", PRPL_MSG_MISSING_FILE_PATH);
+    prpl_val_t rows = call->argv[0];
+    if (rows.tag != PV_LIST && rows.tag != PV_STREAM)
+        return data_error(PRPL_MSG_EXPECTED_A_LIST_OF_RECORDS);
+    const char *path = call->argv[1].as.s;
+    FILE *fp = fopen(path, "wb");
+    if (!fp)
+        return pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE);
+    int64_t idx = 0;
+    prpl_val_t item = pv_null();
+    while (pv_row_iter_next(rows, &idx, &item)) {
+        if (!pv_val_json_encodable(item, 0))
+            return pv_abort_stream_write(
+                fp, path, data_error(PRPL_MSG_EXPECTED_A_FINITE_SCALAR_RECORD_OR_LIST));
+        prpl_sbuf_t sb = {0};
+        pv_json_fmt_into(&sb, item);
+        sb_append_n(&sb, "\n", 1);
+        if (!pv_fp_write_buf(fp, &sb))
+            return pv_abort_stream_write(fp, path, pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE));
+    }
+    return fclose(fp) == 0 ? pv_bool(true) : pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE);
+}
+
+static prpl_val_t pv_stream_write_json_seq(FILE *fp, const char *path, prpl_val_t val) {
+    if (fputc('[', fp) == EOF)
+        return pv_abort_stream_write(fp, path, pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE));
+    int64_t idx = 0, count = 0;
+    prpl_val_t item = pv_null();
+    while (pv_row_iter_next(val, &idx, &item)) {
+        if (!pv_val_json_encodable(item, 0))
+            return pv_abort_stream_write(
+                fp, path, data_error(PRPL_MSG_EXPECTED_A_FINITE_SCALAR_RECORD_OR_LIST));
+        prpl_sbuf_t sb = {0};
+        if (count++ > 0)
+            sb_append_n(&sb, ",", 1);
+        pv_json_fmt_into(&sb, item);
+        if (!pv_fp_write_buf(fp, &sb))
+            return pv_abort_stream_write(fp, path, pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE));
+    }
+    if (fputs("]", fp) == EOF || fclose(fp) != 0)
+        return pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE);
+    return pv_bool(true);
+}
+
+static prpl_val_t pv_stream_write_json(const pv_builtin_args *call) {
+    if (call->argc != 2 || call->argv[1].tag != PV_TEXT)
+        return pv_err("IoError", PRPL_MSG_MISSING_FILE_PATH);
+    prpl_val_t val = call->argv[0];
+    const char *path = call->argv[1].as.s;
+    FILE *fp = fopen(path, "wb");
+    if (!fp)
+        return pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE);
+    if (val.tag == PV_STREAM || val.tag == PV_LIST)
+        return pv_stream_write_json_seq(fp, path, val);
+    if (!pv_val_json_encodable(val, 0))
+        return pv_abort_stream_write(fp, path,
+                                     data_error(PRPL_MSG_EXPECTED_A_FINITE_SCALAR_RECORD_OR_LIST));
+    prpl_sbuf_t sb = {0};
+    pv_json_fmt_into(&sb, val);
+    bool ok = pv_fp_write_buf(fp, &sb);
+    return (fclose(fp) == 0 && ok) ? pv_bool(true) : pv_err("IoError", PRPL_MSG_CANNOT_WRITE_FILE);
+}
+#endif
+
+static prpl_val_t pv_invoke_write_csv(const pv_builtin_args *call) {
+#if defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD)
+    (void)call;
+    return pv_err("IoError", PRPL_MSG_FILESYSTEM_CAPABILITY_DISABLED_IN_WASI);
+#else
+    return pv_stream_write_table(call, ',');
+#endif
+}
+
+static prpl_val_t pv_invoke_write_psv(const pv_builtin_args *call) {
+#if defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD)
+    (void)call;
+    return pv_err("IoError", PRPL_MSG_FILESYSTEM_CAPABILITY_DISABLED_IN_WASI);
+#else
+    return pv_stream_write_table(call, '|');
+#endif
+}
+
+static prpl_val_t pv_invoke_write_tsv(const pv_builtin_args *call) {
+#if defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD)
+    (void)call;
+    return pv_err("IoError", PRPL_MSG_FILESYSTEM_CAPABILITY_DISABLED_IN_WASI);
+#else
+    return pv_stream_write_table(call, '\t');
+#endif
+}
+
+static prpl_val_t pv_invoke_write_json(const pv_builtin_args *call) {
+#if defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD)
+    (void)call;
+    return pv_err("IoError", PRPL_MSG_FILESYSTEM_CAPABILITY_DISABLED_IN_WASI);
+#else
+    return pv_stream_write_json(call);
+#endif
+}
+
+static prpl_val_t pv_invoke_write_jsonl(const pv_builtin_args *call) {
+#if defined(PRPL_WASM_NO_FS) || defined(PRPL_EMBEDDED_NO_STD)
+    (void)call;
+    return pv_err("IoError", PRPL_MSG_FILESYSTEM_CAPABILITY_DISABLED_IN_WASI);
+#else
+    return pv_stream_write_jsonl(call);
+#endif
 }

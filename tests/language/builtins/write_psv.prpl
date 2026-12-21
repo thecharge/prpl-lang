@@ -1,0 +1,7 @@
+// reject: write_psv()
+// lesson: Stream validated records to a pipe-separated (PSV) file.
+// output-file: output.psv
+// contents: "label|id\n\"red|blue\"|7\n"
+write_psv([{ label: `red|blue`, id: 7 }], `output.psv`) or exit `write failed`
+print(`saved`)
+// expect: saved

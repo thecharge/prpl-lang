@@ -8,7 +8,7 @@ dev/REGEX_ENGINE_RESEARCH.html,checked,35d9360f1b92017faa29cf71af7dfcf453c842b8d
 dev/WORKFLOW.html,checked,eea0cab6a844164130687e0e5e9ba289cfdeb2c5495efc6a4cb98ae60acb79b4,Distinguish worker benchmarks from full qualification and verify the exact commit before release.
 dev/feature-tests.html,checked,7998d095f2d1d96617ceb8c9a60866bd95c878969de76f5e730ca0f96a01c3f5,Replay the twelve named cases across the three tiers.
 dev/formal-checks.html,checked,de8089f7a0f80e71f67c53d9364f4d26d0b854d3abdafc94e87444fbe5e8fac2,Match the formulas and model properties to their commands and loop limits.
-docs.html,checked,3f6f0f7759ea2555c4faf3f8b5d4f5c513ba238112e32fec9ddcbe6820b10af3,Run the starter and follow F12 to its definition. Match the builtin index to the generated reference.
+docs.html,checked,0acd20e1229cd7230f20c5990500801108acee578041c70af8d87a0e540b11b9,Run the starter and follow F12 to its definition. Match the builtin index to the generated reference.
 examples/README.html,checked,717b3e6d7c8d8e08d56681bc5e074a1761232b6e4228bace08264489b1ba2c9c,Locate the examples by folder before running them.
 guidelines/CODING_GUIDELINES.html,checked,f2f61088ed72fffce37a7281c10da0dd52b35c473453d0d1ab2a9ec29903c917,Identify ownership requirements and quality checks.
 guidelines/THREAT_MODEL.html,checked,ecaf80351d0169a382f1326004e140566b2014ca5b8df98c5868364148aebe23,Map risks to automated security checks.
@@ -36,7 +36,7 @@ guides/packages-and-deps.html,checked,2e5ecbd4c176aa7b2fcf33ddac1af00a1f7e5ae9e9
 guides/packaging-install.html,checked,3dc6b0890a88b94e80fc65c4a3fe35663a5e29acc2794e1c39f79fc7ee95e651,Identify the three matching Linux downloads and verify the installation path.
 guides/production-readiness.html,checked,e72efffc559fb5fda13232c529ef8d1cdb94db274e177b90954f4a1c405dc398,"Reviewed production readiness, resilience, idempotence, and continuity guide for STE compliance and accurate release boundaries."
 guides/security-regression-tests.html,checked,5f0849e0b2d257838bf10fec90af63a4ece5efe88bfd2332117604f410dd4b39,Build the selected compiler before running the security suite.
-guides/stdlib-reference.html,checked,e64d9828b58c40124d392db7ac5583c43806e86d0befad24fc4f76d24c4d3e15,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.
+guides/stdlib-reference.html,checked,6a25e2372485107665feb3e0cf0edbbc4ffb1b7514d98fed2ad32880523cecc4,Check both SHA-256 methods and directory locking. Run atomic writes and file reads.
 guides/targets-and-os.html,checked,df48eb78dd4ad0b04a4bbb46f67b173b3e89aa0913f402b2eda81e07a3a47b0e,Distinguish target flags from host requirements.
 guides/typed-csv.html,checked,f9ed6602f11e1e0eb80092e667d67e9e06017033c47177e3f4686bb0b8528ccf,Change a count and verify field completion and binding spans after edits and undo.
 guides/types-and-conversions.html,checked,c34ea87d98540664b73917bc047375d789035e0f5c999f23e88896d4f54917dd,Reviewed generated types and conversions guide

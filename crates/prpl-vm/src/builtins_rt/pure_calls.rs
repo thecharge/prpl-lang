@@ -404,7 +404,12 @@ pub(super) fn eval_data_call(func: &str, args: &[Value]) -> Value {
 
 fn is_document_value(value: &Value) -> bool {
     match value {
-        Value::Text(_) | Value::Int(_) | Value::Null | Value::Bool(_) | Value::Unsigned(_) => true,
+        Value::Text(_)
+        | Value::Decimal(_)
+        | Value::Int(_)
+        | Value::Null
+        | Value::Bool(_)
+        | Value::Unsigned(_) => true,
         Value::FloatList(xs) => xs.iter().all(|x| x.is_finite()),
         Value::Float(number) => number.is_finite(),
         Value::Record(fields) => fields.values().all(is_document_value),

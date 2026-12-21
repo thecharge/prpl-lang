@@ -1,0 +1,7 @@
+// reject: write_tsv()
+// lesson: Stream validated records to a tab-separated (TSV) file.
+// output-file: output.tsv
+// contents: "label\tid\nalpha\t7\n"
+write_tsv([{ label: `alpha`, id: 7 }], `output.tsv`) or exit `write failed`
+print(`saved`)
+// expect: saved

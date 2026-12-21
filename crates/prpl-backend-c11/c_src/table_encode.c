@@ -17,7 +17,7 @@ static void data_quote_cell(prpl_sbuf_t *out, const char *cell, char separator) 
 
 static bool data_scalar(prpl_val_t cell) {
     return cell.tag == PV_NULL || cell.tag == PV_INT || cell.tag == PV_FLOAT ||
-           cell.tag == PV_BOOL || cell.tag == PV_TEXT;
+           cell.tag == PV_DECIMAL || cell.tag == PV_BOOL || cell.tag == PV_TEXT;
 }
 
 static const char *data_write_row(prpl_sbuf_t *out, prpl_val_t header, prpl_val_t record,

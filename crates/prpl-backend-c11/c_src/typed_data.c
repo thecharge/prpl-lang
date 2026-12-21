@@ -128,8 +128,8 @@ static bool data_encodable(prpl_val_t value, unsigned depth) {
     case PV_FLOAT:
         return (value.as.f - value.as.f) == 0.0;
     default:
-        return value.tag == PV_NULL || value.tag == PV_TEXT || value.tag == PV_BOOL ||
-               value.tag == PV_INT;
+        return value.tag == PV_NULL || value.tag == PV_TEXT || value.tag == PV_DECIMAL ||
+               value.tag == PV_BOOL || value.tag == PV_INT;
     }
 }
 

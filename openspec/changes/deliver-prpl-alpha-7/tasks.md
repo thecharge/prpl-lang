@@ -5,8 +5,8 @@
 - [x] 1.2 Implement native power operator (`^`, right-associative, higher precedence than `*`/`/`) for `int`, `float`, and `Decimal` across all backends.
 - [x] 1.3 Implement first-class `Decimal` arithmetic (`+`, `-`, `*`, `/`, `^`, comparisons) with automatic widening when combined with `int` or `float` (no `.add`/`.mul` boilerplate) across VM, C11, LLVM, WASM, and Embedded.
 - [x] 1.4 Implement unified single-and-multiline backtick string (`` `...` `` with `{expr}` templating) per confirmed migration policy, removing `"`, `'`, `"""` forms.
-- [ ] 1.5 Implement true streaming, schema-validated writers: `write_csv`, `write_psv`, `write_tsv`, `write_json`, and `write_jsonl` across all backends.
-- [ ] 1.6 Verify & add compiler E2E tests for multi-type spreads (`...TypeA, ...TypeB`), custom validation messages, and enum-keyed records/maps.
+- [x] 1.5 Implement true streaming, schema-validated writers: `write_csv`, `write_psv`, `write_tsv`, `write_json`, and `write_jsonl` across all backends.
+- [x] 1.6 Verify & add compiler E2E tests for multi-type spreads (`...TypeA, ...TypeB`), custom validation messages, and enum-keyed records/maps.
 
 ## 2. Self-Documenting Compiler & Test-Driven Doc Generator (Zero Hardcoded Doc Strings)
 - [ ] 2.1 Upgrade `prpl doc` so `@doc("section/subsection")` on any `.prpl` test dynamically contributes its plain-English wording, positive+negative code, and verified output to the generated Reference, Book, Stdlib, and Examples docs.

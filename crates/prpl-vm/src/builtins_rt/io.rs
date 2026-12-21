@@ -35,7 +35,9 @@ impl Vm<'_> {
             "read_lines" => self.eval_read_lines_builtin(args, line).map(Some),
             "read_chunks" => self.eval_read_chunks_builtin(args, line).map(Some),
             "write" => self.eval_write_builtin(args, line).map(Some),
-            "write_csv" => self.eval_write_csv_builtin(args, line).map(Some),
+            "write_csv" | "write_psv" | "write_tsv" | "write_json" | "write_jsonl" => self
+                .eval_write_formatted_builtin(args, name.trim_start_matches("write_"), line)
+                .map(Some),
             _ => Ok(self.process_builtin(name, args)),
         }
     }
@@ -413,9 +415,10 @@ impl Vm<'_> {
         result.map_or_else(|e| io_error(e.to_string()), |()| Value::Void)
     }
 
-    pub(super) fn eval_write_csv_builtin(
+    pub(super) fn eval_write_formatted_builtin(
         &mut self,
         args: &[Value],
+        format: &str,
         line: usize,
     ) -> Result<Value, Control> {
         if self.cfg.forbid_io {
@@ -425,29 +428,38 @@ impl Vm<'_> {
                 prpl_diag::runtime::UNIT_IO,
             )));
         }
-        let rows = match args.first().cloned() {
-            Some(Value::Stream(op)) => self.materialize_stream(*op)?,
-            Some(Value::List(xs)) => xs,
-            _ => Vec::new(),
-        };
         let Some(path @ Value::Text(_)) = args.get(1) else {
             return Ok(io_error(prpl_diag::native::MISSING_FILE_PATH));
         };
-        let mut rows = rows;
-        for row in &mut rows {
-            if let Value::Record(fields) = row {
-                for value in fields.values_mut() {
-                    if let Value::Quantity(amount, _) = value {
-                        *value = Value::Float(*amount);
-                    }
-                }
-            }
-        }
-        let csv = super::pure_calls::eval_data_call(
+        let payload = match args.first().cloned() {
+            Some(Value::Stream(op)) => Value::List(self.materialize_stream(*op)?),
+            Some(other) => other,
+            None => Value::List(Vec::new()),
+        };
+        let normalized = normalize_quantities(payload);
+        let encoded = super::pure_calls::eval_data_call(
             "format",
-            &[Value::List(rows), Value::Text("csv".into())],
+            &[normalized, Value::Text(format.to_owned())],
         );
-        self.eval_write_builtin(&[path.clone(), csv], line)
+        if matches!(encoded, Value::Err { .. }) {
+            return Ok(encoded);
+        }
+        self.eval_write_builtin(&[path.clone(), encoded], line)
+    }
+}
+
+fn normalize_quantities(val: Value) -> Value {
+    match val {
+        Value::Quantity(amount, _) => Value::Float(amount),
+        Value::List(xs) => Value::List(xs.into_iter().map(normalize_quantities).collect()),
+        Value::Record(mut fields) => {
+            for v in fields.values_mut() {
+                let taken = std::mem::replace(v, Value::Null);
+                *v = normalize_quantities(taken);
+            }
+            Value::Record(fields)
+        }
+        other => other,
     }
 }
 
