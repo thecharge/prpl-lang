@@ -100,7 +100,7 @@ function showPanel(name) {
 }
 
 function isTestSnippet(snippet) {
-  return /(?:^|\n)\s*test\s+"/.test(snippet);
+  return /(?:^|\n)\s*test\s+`/.test(snippet);
 }
 
 function sanitizeDomTree(root) {
