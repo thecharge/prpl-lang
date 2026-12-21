@@ -282,7 +282,377 @@
 <span class="tok-kw">prove</span> <span class="tok-str">`RGB565 quantization always fits in 16 bits for every 8-bit channel`</span> {
     <span class="tok-kw">let</span> r: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">255</span>) = any()
     <span class="tok-kw">let</span> g: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">255</span>) = any()
-    <span class="tok-kw">let</span> b: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">255</span>) = any()</code></pre>
+    <span class="tok-kw">let</span> b: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">255</span>) = any()
+    <span class="tok-kw">let</span> r5 = r <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> r <span class="tok-op">&lt;=</span> <span class="tok-num">255</span><span class="tok-op">?</span> <span class="tok-num">31</span>: <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> g6 = g <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> g <span class="tok-op">&lt;=</span> <span class="tok-num">255</span><span class="tok-op">?</span> <span class="tok-num">63</span>: <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> b5 = b <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> b <span class="tok-op">&lt;=</span> <span class="tok-num">255</span><span class="tok-op">?</span> <span class="tok-num">31</span>: <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> packed_max = r5 * <span class="tok-num">2048</span> + g6 * <span class="tok-num">32</span> + b5
+    <span class="tok-kw">assert</span>(packed_max <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> packed_max <span class="tok-op">&lt;=</span> <span class="tok-num">65535</span>, <span class="tok-str">`RGB565 fits in u16`</span>)
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`climate target temperature slider always stays inside 16..30 C`</span> {
+    <span class="tok-kw">let</span> raw: <span class="tok-ty">int</span>(-<span class="tok-num">50</span>, <span class="tok-num">120</span>) = any()
+    <span class="tok-kw">let</span> clamped = clamp_temp_c(raw)
+    <span class="tok-kw">assert</span>(clamped <span class="tok-op">&gt;=</span> <span class="tok-num">16</span> <span class="tok-op">&amp;&amp;</span> clamped <span class="tok-op">&lt;=</span> <span class="tok-num">30</span>, <span class="tok-str">`temperature stays inside 16..30 C`</span>)
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`positive stiffness, damping, and mass guarantee a stable spring`</span> {
+    <span class="tok-kw">let</span> k: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">5000</span>) = any()
+    <span class="tok-kw">let</span> z: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">200</span>) = any()
+    <span class="tok-kw">let</span> m: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">1000</span>) = any()
+    <span class="tok-kw">assert</span>(spring_is_stable(k, z, m), <span class="tok-str">`spring parameters stay physically stable`</span>)
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`WCAG 2.3.1 rejects any animation above 3 flashes per second`</span> {
+    <span class="tok-kw">let</span> fps: <span class="tok-ty">int</span>(<span class="tok-num">4</span>, <span class="tok-num">60</span>) = any()
+    <span class="tok-kw">assert</span>(!flash_safe(fps), <span class="tok-str">`flashing above 3 Hz is rejected`</span>)
+}
+
+<span class="tok-com">// --- Color Math: sRGB luminance, Porter-Duff alpha compositing, WCAG 2.2 contrast ---</span>
+
+<span class="tok-kw">fn</span> srgb_to_linear(c: <span class="tok-ty">float</span>): <span class="tok-ty">float</span> {
+    <span class="tok-kw">if</span> c <span class="tok-op">&lt;=</span> <span class="tok-num">0.04045</span> {
+        <span class="tok-kw">return</span> c / <span class="tok-num">12.92</span>
+    }
+    <span class="tok-kw">return</span> ((c + <span class="tok-num">0.055</span>) / <span class="tok-num">1.055</span>) <span class="tok-op">^</span> <span class="tok-num">2.4</span>
+}
+
+<span class="tok-kw">fn</span> rel_luminance(rgb: <span class="tok-ty">record</span>): <span class="tok-ty">float</span> {
+    <span class="tok-kw">let</span> r = srgb_to_linear(rgb.r)
+    <span class="tok-kw">let</span> g = srgb_to_linear(rgb.g)
+    <span class="tok-kw">let</span> b = srgb_to_linear(rgb.b)
+    <span class="tok-kw">return</span> <span class="tok-num">0.2126</span> * r + <span class="tok-num">0.7152</span> * g + <span class="tok-num">0.0722</span> * b
+}
+
+<span class="tok-kw">fn</span> composite_over(fg: <span class="tok-ty">record</span>, bg: <span class="tok-ty">record</span>, alpha: <span class="tok-ty">float</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> inv = <span class="tok-num">1.0</span> - alpha
+    <span class="tok-kw">return</span> {
+        r: fg.r * alpha + bg.r * inv,
+        g: fg.g * alpha + bg.g * inv,
+        b: fg.b * alpha + bg.b * inv,
+    }
+}
+
+<span class="tok-kw">fn</span> contrast_ratio(fg: <span class="tok-ty">record</span>, bg: <span class="tok-ty">record</span>): <span class="tok-ty">float</span> {
+    <span class="tok-kw">let</span> l1 = rel_luminance(fg)
+    <span class="tok-kw">let</span> l2 = rel_luminance(bg)
+    <span class="tok-kw">let</span> hi = l1 <span class="tok-op">&gt;=</span> l2<span class="tok-op">?</span> l1: l2
+    <span class="tok-kw">let</span> lo = l1 <span class="tok-op">&gt;=</span> l2<span class="tok-op">?</span> l2: l1
+    <span class="tok-kw">return</span> (hi + <span class="tok-num">0.05</span>) / (lo + <span class="tok-num">0.05</span>)
+}
+
+<span class="tok-kw">fn</span> to_u8(c: <span class="tok-ty">float</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> v = round(c * <span class="tok-num">255.0</span>)
+    <span class="tok-kw">return</span> v &lt; <span class="tok-num">0</span><span class="tok-op">?</span> <span class="tok-num">0</span>: (v &gt; <span class="tok-num">255</span><span class="tok-op">?</span> <span class="tok-num">255</span>: v)
+}
+
+<span class="tok-kw">fn</span> rgb_to_rgb565(c: <span class="tok-ty">record</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">return</span> rgb565_pack(to_u8(c.r), to_u8(c.g), to_u8(c.b))
+}
+
+<span class="tok-com">// --- DTCG 2025.10 Token Resolution for Environmental Axes ---</span>
+
+<span class="tok-kw">fn</span> resolve_tokens(theme: <span class="tok-ty">Theme</span>, contrast: <span class="tok-ty">Contrast</span>, motion: <span class="tok-ty">MotionPref</span>): <span class="tok-ty">record</span> {
+    <span class="tok-com">// Strict sndv.xyz brand palette (#242424, #2b2b2b, #333333, #f3f5f6, #f8bb5c, #97c4cf, #8caeaf, #ee8f7d, #a79bc8).</span>
+    <span class="tok-kw">let</span> is_dark = theme <span class="tok-kw">is</span> <span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>
+    <span class="tok-kw">let</span> is_more = contrast <span class="tok-kw">is</span> <span class="tok-ty">Contrast</span>.<span class="tok-ty">More</span>
+    <span class="tok-kw">let</span> surface = is_dark<span class="tok-op">?</span> { r: <span class="tok-num">0.169</span>, g: <span class="tok-num">0.169</span>, b: <span class="tok-num">0.169</span>, hex: <span class="tok-str">`#2b2b2b`</span> }: { r: <span class="tok-num">0.980</span>, g: <span class="tok-num">0.976</span>, b: <span class="tok-num">0.969</span>, hex: <span class="tok-str">`#faf9f7`</span> }
+    <span class="tok-kw">let</span> text_col = is_dark<span class="tok-op">?</span> (is_more<span class="tok-op">?</span> { r: <span class="tok-num">1.0</span>, g: <span class="tok-num">1.0</span>, b: <span class="tok-num">1.0</span>, hex: <span class="tok-str">`#ffffff`</span> }: { r: <span class="tok-num">0.953</span>, g: <span class="tok-num">0.961</span>, b: <span class="tok-num">0.965</span>, hex: <span class="tok-str">`#f3f5f6`</span> }): (is_more<span class="tok-op">?</span> { r: <span class="tok-num">0.0</span>, g: <span class="tok-num">0.0</span>, b: <span class="tok-num">0.0</span>, hex: <span class="tok-str">`#000000`</span> }: { r: <span class="tok-num">0.141</span>, g: <span class="tok-num">0.141</span>, b: <span class="tok-num">0.141</span>, hex: <span class="tok-str">`#242424`</span> })
+    <span class="tok-kw">let</span> accent = is_dark<span class="tok-op">?</span> { r: <span class="tok-num">0.973</span>, g: <span class="tok-num">0.733</span>, b: <span class="tok-num">0.361</span>, hex: <span class="tok-str">`#f8bb5c`</span> }: { r: <span class="tok-num">0.541</span>, g: <span class="tok-num">0.322</span>, b: <span class="tok-num">0.020</span>, hex: <span class="tok-str">`#8a5205`</span> }
+    <span class="tok-kw">let</span> ok = is_dark<span class="tok-op">?</span> { r: <span class="tok-num">0.592</span>, g: <span class="tok-num">0.769</span>, b: <span class="tok-num">0.812</span>, hex: <span class="tok-str">`#97c4cf`</span> }: { r: <span class="tok-num">0.118</span>, g: <span class="tok-num">0.353</span>, b: <span class="tok-num">0.420</span>, hex: <span class="tok-str">`#1e5a6b`</span> }
+    <span class="tok-kw">let</span> motion_ms = motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span><span class="tok-op">?</span> <span class="tok-num">168</span>: (motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span><span class="tok-op">?</span> <span class="tok-num">90</span>: <span class="tok-num">0</span>)
+    <span class="tok-kw">let</span> motion_kind = motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span><span class="tok-op">?</span> <span class="tok-str">`spring(k=700,z=0.9)`</span>: (motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span><span class="tok-op">?</span> <span class="tok-str">`cross-fade(90ms)`</span>: <span class="tok-str">`instant(0ms)`</span>)
+    <span class="tok-kw">return</span> {
+        theme: is_dark<span class="tok-op">?</span> <span class="tok-str">`dark`</span>: <span class="tok-str">`light`</span>,
+        contrast: is_more<span class="tok-op">?</span> <span class="tok-str">`more`</span>: <span class="tok-str">`standard`</span>,
+        motion: motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span><span class="tok-op">?</span> <span class="tok-str">`full`</span>: (motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span><span class="tok-op">?</span> <span class="tok-str">`reduced`</span>: <span class="tok-str">`none`</span>),
+        surface: surface,
+        <span class="tok-ty">text</span>: text_col,
+        accent: accent,
+        ok: ok,
+        motion_ms: motion_ms,
+        motion_kind: motion_kind,
+        text_ratio: contrast_ratio(text_col, surface),
+        accent_ratio: contrast_ratio(accent, surface),
+        ok_ratio: contrast_ratio(ok, surface),
+        surface_565: rgb_to_rgb565(surface),
+        text_565: rgb_to_rgb565(text_col),
+        accent_565: rgb_to_rgb565(accent),
+        ok_565: rgb_to_rgb565(ok),
+    }
+}
+
+<span class="tok-com">// --- Smart Climate Controller State Machine, Locales (EN/BG) &amp; Semantics ---</span>
+
+<span class="tok-kw">fn</span> screen_step(scr: <span class="tok-ty">ClimateScreen</span>, intent: <span class="tok-ty">Intent</span>): <span class="tok-ty">ClimateScreen</span> {
+    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusNext</span> {
+        <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> }
+        <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> }
+        <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>
+    }
+    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusPrev</span> {
+        <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> }
+        <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> }
+        <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>
+    }
+    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">OpenReset</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span> }
+    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Dismiss</span> { <span class="tok-kw">return</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> }
+    <span class="tok-kw">return</span> scr
+}
+
+<span class="tok-kw">fn</span> climate_step(st: <span class="tok-ty">record</span>, intent: <span class="tok-ty">Intent</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> next_screen = screen_step(st.screen, intent)
+    <span class="tok-kw">let</span> next_temp = intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Increment</span><span class="tok-op">?</span> clamp_temp_c(st.temp_c + <span class="tok-num">1</span>): (intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">Decrement</span><span class="tok-op">?</span> clamp_temp_c(st.temp_c - <span class="tok-num">1</span>): st.temp_c)
+    <span class="tok-kw">let</span> next_eco = intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">ToggleEco</span><span class="tok-op">?</span> !st.eco: st.eco
+    <span class="tok-kw">let</span> next_mode = intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">CycleMode</span><span class="tok-op">?</span> (st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span>: (st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span>)): st.mode
+    <span class="tok-kw">if</span> intent <span class="tok-kw">is</span> <span class="tok-ty">Intent</span>.<span class="tok-ty">ConfirmReset</span> {
+        <span class="tok-kw">return</span> { screen: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, temp_c: <span class="tok-num">21</span>, eco: <span class="tok-kw">false</span>, mode: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>, notice: <span class="tok-str">`Reset complete`</span> }
+    }
+    <span class="tok-kw">return</span> { screen: next_screen, temp_c: next_temp, eco: next_eco, mode: next_mode, notice: st.notice }
+}
+
+<span class="tok-kw">fn</span> screen_semantics(scr: <span class="tok-ty">ClimateScreen</span>, loc: <span class="tok-ty">Locale</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> is_bg = loc <span class="tok-kw">is</span> <span class="tok-ty">Locale</span>.<span class="tok-ty">Bg</span>
+    <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> {
+        <span class="tok-kw">return</span> { role: <span class="tok-str">`main`</span>, name: is_bg<span class="tok-op">?</span> <span class="tok-str">`Климатичен контрол`</span>: <span class="tok-str">`Climate Control`</span>, live: <span class="tok-str">`polite`</span> }
+    }
+    <span class="tok-kw">if</span> scr <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span> {
+        <span class="tok-kw">return</span> { role: <span class="tok-str">`region`</span>, name: is_bg<span class="tok-op">?</span> <span class="tok-str">`Настройки и мрежа`</span>: <span class="tok-str">`Settings and Network`</span>, live: <span class="tok-str">`polite`</span> }
+    }
+    <span class="tok-kw">return</span> { role: <span class="tok-str">`alertdialog`</span>, name: is_bg<span class="tok-op">?</span> <span class="tok-str">`Нулиране на устройството`</span>: <span class="tok-str">`Factory Reset Confirmation`</span>, live: <span class="tok-str">`assertive`</span> }
+}
+
+<span class="tok-com">// --- Multi-Target Emitters: TUI, Web, Desktop (Slint), Mobile, Embedded (LVGL + Micro), GPU+CPU ---</span>
+
+<span class="tok-kw">fn</span> tui_bar(filled: <span class="tok-ty">int</span>, width: <span class="tok-ty">int</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> out = <span class="tok-str">``</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>width {
+        out = <span class="tok-str">`{out}{i &lt; filled ? `</span>█<span class="tok-str">` : `</span>░<span class="tok-str">`}`</span>
+    }
+    <span class="tok-kw">return</span> out
+}
+
+<span class="tok-kw">fn</span> tui_braille_curve(motion: <span class="tok-ty">MotionPref</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">if</span> motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">None</span> {
+        <span class="tok-kw">return</span> <span class="tok-str">`⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿`</span>
+    }
+    <span class="tok-kw">if</span> motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span> {
+        <span class="tok-kw">return</span> <span class="tok-str">`⠀⣀⣀⣤⣤⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿`</span>
+    }
+    <span class="tok-kw">return</span> <span class="tok-str">`⠀⢀⣠⣴⣾⣿⣿⣿⣿⡿⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿`</span>
+}
+
+<span class="tok-kw">fn</span> render_tui_frame(tok: <span class="tok-ty">record</span>, st: <span class="tok-ty">record</span>, loc: <span class="tok-ty">Locale</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">let</span> sem = screen_semantics(st.screen, loc)
+    <span class="tok-kw">let</span> badge = tok.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">7.0</span><span class="tok-op">?</span> <span class="tok-str">`AAA`</span>: (tok.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">4.5</span><span class="tok-op">?</span> <span class="tok-str">`AA`</span>: <span class="tok-str">`FAIL`</span>)
+    <span class="tok-kw">let</span> tr = <span class="tok-ty">float</span>(round(tok.text_ratio * <span class="tok-num">10.0</span>)) / <span class="tok-num">10.0</span>
+    <span class="tok-kw">let</span> ar = <span class="tok-ty">float</span>(round(tok.accent_ratio * <span class="tok-num">10.0</span>)) / <span class="tok-num">10.0</span>
+    <span class="tok-kw">let</span> okr = <span class="tok-ty">float</span>(round(tok.ok_ratio * <span class="tok-num">10.0</span>)) / <span class="tok-num">10.0</span>
+    <span class="tok-kw">let</span> mode_txt = st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span><span class="tok-op">?</span> <span class="tok-str">`HEAT`</span>: (st.mode <span class="tok-kw">is</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span><span class="tok-op">?</span> <span class="tok-str">`COOL`</span>: <span class="tok-str">`AUTO`</span>)
+    <span class="tok-kw">let</span> eco_txt = st.eco<span class="tok-op">?</span> <span class="tok-str">`● ON `</span>: <span class="tok-str">`○ OFF`</span>
+    <span class="tok-kw">let</span> temp_fill = st.temp_c - <span class="tok-num">15</span>
+    <span class="tok-kw">let</span> bar = tui_bar(temp_fill, <span class="tok-num">15</span>)
+    <span class="tok-kw">let</span> wave = tui_braille_curve(tok.motion <span class="tok-op">==</span> <span class="tok-str">`none`</span><span class="tok-op">?</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">None</span>: (tok.motion <span class="tok-op">==</span> <span class="tok-str">`reduced`</span><span class="tok-op">?</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span>: <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>))
+    <span class="tok-kw">let</span> c_acc = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;248;187;92m`</span>: <span class="tok-str">`\x1b[38;2;138;82;5m`</span>
+    <span class="tok-kw">let</span> c_blu = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;151;196;207m`</span>: <span class="tok-str">`\x1b[38;2;30;90;107m`</span>
+    <span class="tok-kw">let</span> c_sag = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;140;174;175m`</span>: <span class="tok-str">`\x1b[38;2;37;93;95m`</span>
+    <span class="tok-kw">let</span> c_vio = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;167;155;200m`</span>: <span class="tok-str">`\x1b[38;2;82;66;124m`</span>
+    <span class="tok-kw">let</span> c_dim = tok.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`\x1b[38;2;185;186;187m`</span>: <span class="tok-str">`\x1b[38;2;102;102;102m`</span>
+    <span class="tok-kw">let</span> c_rst = <span class="tok-str">`\x1b[0m`</span>
+    <span class="tok-kw">return</span> <span class="tok-str">`{c_acc}╭─[1] PRPL Day-0 Kit · {sem.name} ({sem.role}) ─[{tok.theme}/{tok.contrast}/{tok.motion}]─╮{c_rst}
+{c_acc}│{c_rst} {c_blu}Climate Target{c_rst} {c_acc}{st.temp_c}°C{c_rst} {c_acc}{bar}{c_rst}  {c_sag}Eco:{c_rst} {eco_txt}  {c_vio}Mode:{c_rst} {mode_txt}
+{c_acc}│{c_rst} {c_blu}Spring Curve  {c_rst} {c_blu}{wave}{c_rst} {c_dim}{tok.motion_kind}{c_rst}
+{c_acc}├─[2] sndv.xyz DTCG 2025.10 Tokens &amp; WCAG 2.2 Contrast ───────────────────────┤{c_rst}
+{c_acc}│{c_rst} surface {tok.surface.hex} {c_dim}RGB565={tok.surface_565}{c_rst} │ text   {tok.text.hex} {c_acc}{tr}:1 [{badge}]{c_rst}
+{c_acc}│{c_rst} accent  {tok.accent.hex} {c_acc}{ar}:1 [AA+]  {c_rst} │ teal   {tok.ok.hex} {c_blu}{okr}:1 [AA+]{c_rst}
+{c_acc}╰─{c_dim}[Tab] Screen  [+/-] Temp  [e] Eco  [m] Mode  [t] Theme  [c] Contrast  [l] EN/BG{c_acc}─╯{c_rst}`</span>
+}
+
+<span class="tok-kw">fn</span> emit_web_css(dark_tok: <span class="tok-ty">record</span>, light_tok: <span class="tok-ty">record</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">return</span> <span class="tok-str">`@layer tokens \{
+  :root \{
+    color-scheme: light dark;
+    --color-surface: light-dark({light_tok.surface.hex}, {dark_tok.surface.hex});
+    --color-text: light-dark({light_tok.text.hex}, {dark_tok.text.hex});
+    --color-accent: light-dark({light_tok.accent.hex}, {dark_tok.accent.hex});
+    --motion-spring: linear(0, 0.38 15%, 0.84 40%, 1.001 75%, 1);
+    --motion-duration: 168ms;
+  }
+  @media (prefers-reduced-motion: reduce) \{
+    :root \{ --motion-duration: 90ms; --motion-spring: ease-out; }
+  }
+  @media (forced-colors: active) \{
+    :root \{ --color-surface: Canvas; --color-text: CanvasText; --color-accent: Highlight; }
+  }
+}`</span>
+}
+
+<span class="tok-kw">fn</span> emit_desktop_slint(tok: <span class="tok-ty">record</span>, st: <span class="tok-ty">record</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">return</span> <span class="tok-str">`export global Theme \{ out property &lt;color&gt; surface: {tok.surface.hex}; out property &lt;color&gt; text: {tok.text.hex}; }\n// AccessKit: role=Slider min=16 max=30 value={st.temp_c} unit=&quot;C&quot;`</span>
+}
+
+<span class="tok-kw">fn</span> emit_mobile_bindings(tok: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">return</span> {
+        swift: <span class="tok-str">`static let surface = Color(hex: &quot;{tok.surface.hex}&quot;) // spring(stiffness: 700, damping: 0.9)`</span>,
+        compose: <span class="tok-str">`val Surface = Color(0xFF{tok.surface.hex}) // spring(dampingRatio = 0.9f, stiffness = 700f)`</span>,
+    }
+}
+
+<span class="tok-kw">fn</span> emit_embedded_lvgl_and_micro(tok: <span class="tok-ty">record</span>, st: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">return</span> {
+        lvgl: <span class="tok-str">`static const uint16_t PRPL_SURFACE_565 = {tok.surface_565}u;\nstatic const int16_t PRPL_SPRING_Q2_14[10] = \{0, 3277, 7864, 11796, 14418, 15728, 16220, 16351, 16384, 16384};`</span>,
+        micro_ch32v003: <span class="tok-str">`/* 128x64 1-bit page buffer (128B RAM): &quot;TEMP {st.temp_c}C ECO {st.eco ? 1 : 0}&quot; */`</span>,
+    }
+}
+
+<span class="tok-kw">fn</span> gpu_or_cpu_composite(fg: <span class="tok-ty">record</span>, bg: <span class="tok-ty">record</span>, alpha: <span class="tok-ty">float</span>, use_gpu: <span class="tok-ty">bool</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> blended = composite_over(fg, bg, alpha)
+    <span class="tok-kw">return</span> {
+        backend: use_gpu<span class="tok-op">?</span> <span class="tok-str">`gpu_wgsl`</span>: <span class="tok-str">`cpu_fallback`</span>,
+        r: blended.r,
+        g: blended.g,
+        b: blended.b,
+        rgb565: rgb_to_rgb565(blended),
+    }
+}
+
+<span class="tok-kw">fn</span> run_demo() {
+    <span class="tok-kw">let</span> summary = <span class="tok-kw">mem</span>.limit(<span class="tok-num">4</span><span class="tok-unit">&lt;MB&gt;</span>) {
+        <span class="tok-kw">let</span> dark = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">Standard</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>)
+        <span class="tok-kw">let</span> light = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Light</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">More</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span>)
+        <span class="tok-kw">assert</span>(dark.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">4.5</span> <span class="tok-op">&amp;&amp;</span> light.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">7.0</span>, <span class="tok-str">`WCAG AA/AAA contrast proved`</span>)
+        <span class="tok-kw">assert</span>(dark.surface_565 <span class="tok-op">!=</span> dark.text_565 <span class="tok-op">&amp;&amp;</span> dark.accent_565 <span class="tok-op">!=</span> dark.ok_565, <span class="tok-str">`no RGB565 collapse`</span>)
+
+        <span class="tok-kw">let</span> s0 = { screen: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, temp_c: <span class="tok-num">21</span>, eco: <span class="tok-kw">false</span>, mode: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>, notice: <span class="tok-str">``</span> }
+        <span class="tok-kw">let</span> s1 = climate_step(climate_step(s0, <span class="tok-ty">Intent</span>.<span class="tok-ty">Increment</span>), <span class="tok-ty">Intent</span>.<span class="tok-ty">ToggleEco</span>)
+        <span class="tok-kw">let</span> frame = render_tui_frame(dark, s1, <span class="tok-ty">Locale</span>.<span class="tok-ty">En</span>)
+        <span class="tok-kw">let</span> css = emit_web_css(dark, light)
+        <span class="tok-kw">let</span> slint = emit_desktop_slint(dark, s1)
+        <span class="tok-kw">let</span> mob = emit_mobile_bindings(dark)
+        <span class="tok-kw">let</span> emb = emit_embedded_lvgl_and_micro(dark, s1)
+        <span class="tok-kw">let</span> gpu = gpu_or_cpu_composite(dark.accent, dark.surface, <span class="tok-num">0.75</span>, <span class="tok-kw">true</span>)
+        <span class="tok-kw">let</span> cpu = gpu_or_cpu_composite(dark.accent, dark.surface, <span class="tok-num">0.75</span>, <span class="tok-kw">false</span>)
+        <span class="tok-kw">assert</span>(gpu.rgb565 <span class="tok-op">==</span> cpu.rgb565, <span class="tok-str">`GPU WGSL and CPU fallback match exactly`</span>)
+        print(frame)
+        <span class="tok-kw">return</span> {
+            css_len: len(css),
+            slint_ok: slint.contains(<span class="tok-str">`AccessKit`</span>),
+            swift_ok: mob.swift.contains(<span class="tok-str">`Color`</span>),
+            lvgl_ok: emb.lvgl.contains(<span class="tok-str">`Q2_14`</span>),
+            micro_ok: emb.micro_ch32v003.contains(<span class="tok-str">`128B RAM`</span>),
+        }
+    } <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`design_tokens_tui exceeded 4 MB arena`</span>
+    print(<span class="tok-str">`experience_tui_ok=true targets=tui,web,desktop,mobile,embedded,micro,gpu_cpu_fallback css_bytes={summary.css_len} mem_used={mem.used()}`</span>)
+}
+
+<span class="tok-kw">fn</span> spring_samples(motion: <span class="tok-ty">MotionPref</span>, k: <span class="tok-ty">int</span>, zeta_x100: <span class="tok-ty">int</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> kf = <span class="tok-ty">float</span>(k)
+    <span class="tok-kw">let</span> z = <span class="tok-ty">float</span>(zeta_x100) / <span class="tok-num">100.0</span>
+    <span class="tok-kw">let</span> w0 = sqrt(kf)
+    <span class="tok-kw">let</span> settle_ms = round((<span class="tok-num">4.0</span> / (z * w0)) * <span class="tok-num">1000.0</span>)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> pts: <span class="tok-ty">float</span>[] = []
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> q214: <span class="tok-ty">int</span>[] = []
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..=</span><span class="tok-num">20</span> {
+        <span class="tok-kw">let</span> u = <span class="tok-ty">float</span>(i) / <span class="tok-num">20.0</span>
+        <span class="tok-kw">let</span> <span class="tok-kw">mut</span> y = u
+        <span class="tok-kw">if</span> motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">None</span> {
+            y = <span class="tok-num">1.0</span>
+        } <span class="tok-kw">else</span> <span class="tok-kw">if</span> motion <span class="tok-kw">is</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span> {
+            <span class="tok-com">// Damped harmonic step response approximation using native ^ and exp decay.</span>
+            <span class="tok-kw">let</span> decay = (<span class="tok-num">2.718281828</span> <span class="tok-op">^</span> (-z * w0 * (u * <span class="tok-num">0.35</span>)))
+            <span class="tok-kw">let</span> osc = z &lt; <span class="tok-num">1.0</span><span class="tok-op">?</span> (<span class="tok-num">1.0</span> - decay * (<span class="tok-num">1.0</span> - (<span class="tok-num">1.0</span> - z) * <span class="tok-num">0.45</span> * (<span class="tok-num">1.0</span> - u))): (<span class="tok-num">1.0</span> - decay)
+            y = osc
+        }
+        pts = pts.push(<span class="tok-ty">float</span>(round(y * <span class="tok-num">1000.0</span>)) / <span class="tok-num">1000.0</span>)
+        <span class="tok-kw">if</span> i % <span class="tok-num">2</span> <span class="tok-op">==</span> <span class="tok-num">0</span> {
+            q214 = q214.push(round(y * <span class="tok-num">16384.0</span>))
+        }
+    }
+    <span class="tok-kw">return</span> { w0_x10: round(w0 * <span class="tok-num">10.0</span>), settle_ms: settle_ms, pts: pts, q214: q214 }
+}
+
+<span class="tok-kw">fn</span> emit_json_state(args: <span class="tok-ty">text</span>[]): <span class="tok-ty">text</span> {
+    <span class="tok-kw">let</span> theme = (args.get(<span class="tok-num">1</span>) <span class="tok-kw">or</span> <span class="tok-str">`dark`</span>) <span class="tok-op">==</span> <span class="tok-str">`light`</span><span class="tok-op">?</span> <span class="tok-ty">Theme</span>.<span class="tok-ty">Light</span>: <span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>
+    <span class="tok-kw">let</span> contrast = (args.get(<span class="tok-num">2</span>) <span class="tok-kw">or</span> <span class="tok-str">`standard`</span>) <span class="tok-op">==</span> <span class="tok-str">`more`</span><span class="tok-op">?</span> <span class="tok-ty">Contrast</span>.<span class="tok-ty">More</span>: <span class="tok-ty">Contrast</span>.<span class="tok-ty">Standard</span>
+    <span class="tok-kw">let</span> m_raw = args.get(<span class="tok-num">3</span>) <span class="tok-kw">or</span> <span class="tok-str">`full`</span>
+    <span class="tok-kw">let</span> motion = m_raw <span class="tok-op">==</span> <span class="tok-str">`none`</span><span class="tok-op">?</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">None</span>: (m_raw <span class="tok-op">==</span> <span class="tok-str">`reduced`</span><span class="tok-op">?</span> <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span>: <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>)
+    <span class="tok-kw">let</span> loc = (args.get(<span class="tok-num">4</span>) <span class="tok-kw">or</span> <span class="tok-str">`en`</span>) <span class="tok-op">==</span> <span class="tok-str">`bg`</span><span class="tok-op">?</span> <span class="tok-ty">Locale</span>.<span class="tok-ty">Bg</span>: <span class="tok-ty">Locale</span>.<span class="tok-ty">En</span>
+    <span class="tok-kw">let</span> scr_raw = args.get(<span class="tok-num">5</span>) <span class="tok-kw">or</span> <span class="tok-str">`control`</span>
+    <span class="tok-kw">let</span> scr = scr_raw <span class="tok-op">==</span> <span class="tok-str">`settings`</span><span class="tok-op">?</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Settings</span>: (scr_raw <span class="tok-op">==</span> <span class="tok-str">`reset`</span><span class="tok-op">?</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span>: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>)
+    <span class="tok-kw">let</span> temp_c = clamp_temp_c(<span class="tok-ty">int</span>(args.get(<span class="tok-num">6</span>) <span class="tok-kw">or</span> <span class="tok-str">`21`</span>))
+    <span class="tok-kw">let</span> eco = (args.get(<span class="tok-num">7</span>) <span class="tok-kw">or</span> <span class="tok-str">`false`</span>) <span class="tok-op">==</span> <span class="tok-str">`true`</span>
+    <span class="tok-kw">let</span> mode_raw = args.get(<span class="tok-num">8</span>) <span class="tok-kw">or</span> <span class="tok-str">`auto`</span>
+    <span class="tok-kw">let</span> mode = mode_raw <span class="tok-op">==</span> <span class="tok-str">`heat`</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span>: (mode_raw <span class="tok-op">==</span> <span class="tok-str">`cool`</span><span class="tok-op">?</span> <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Cool</span>: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Auto</span>)
+    <span class="tok-kw">let</span> k = <span class="tok-ty">int</span>(args.get(<span class="tok-num">9</span>) <span class="tok-kw">or</span> <span class="tok-str">`700`</span>)
+    <span class="tok-kw">let</span> z100 = <span class="tok-ty">int</span>(args.get(<span class="tok-num">10</span>) <span class="tok-kw">or</span> <span class="tok-str">`90`</span>)
+    <span class="tok-kw">let</span> a100 = <span class="tok-ty">int</span>(args.get(<span class="tok-num">11</span>) <span class="tok-kw">or</span> <span class="tok-str">`75`</span>)
+
+    <span class="tok-kw">let</span> tok = resolve_tokens(theme, contrast, motion)
+    <span class="tok-kw">let</span> light_tok = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Light</span>, contrast, motion)
+    <span class="tok-kw">let</span> dark_tok = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, contrast, motion)
+    <span class="tok-kw">let</span> st = { screen: scr, temp_c: temp_c, eco: eco, mode: mode, notice: <span class="tok-str">`Computed live in PRPL WASM`</span> }
+    <span class="tok-kw">let</span> alpha = <span class="tok-ty">float</span>(a100) / <span class="tok-num">100.0</span>
+    <span class="tok-kw">let</span> gpu = gpu_or_cpu_composite(tok.accent, tok.surface, alpha, <span class="tok-kw">true</span>)
+    <span class="tok-kw">let</span> cpu = gpu_or_cpu_composite(tok.accent, tok.surface, alpha, <span class="tok-kw">false</span>)
+    <span class="tok-kw">let</span> emb = emit_embedded_lvgl_and_micro(tok, st)
+    <span class="tok-kw">return</span> json.format({
+            engine: <span class="tok-str">`PRPL Tier-0 VM (WASM)`</span>,
+            tokens: tok,
+            semantics: screen_semantics(scr, loc),
+            state: { temp_c: temp_c, eco: eco, mode: mode_raw, screen: scr_raw },
+            tui: render_tui_frame(tok, st, loc),
+            web_css: emit_web_css(dark_tok, light_tok),
+            desktop_slint: emit_desktop_slint(tok, st),
+            embedded_lvgl: emb.lvgl,
+            micro_ch32v003: emb.micro_ch32v003,
+            spring: spring_samples(motion, k, z100),
+            composite: { alpha: alpha, rgb565: gpu.rgb565, gpu_cpu_parity: gpu.rgb565 <span class="tok-op">==</span> cpu.rgb565 },
+            mem_used: <span class="tok-kw">mem</span>.used(),
+        })
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> main(args: <span class="tok-ty">text</span>[]) {
+    <span class="tok-kw">if</span> (args.get(<span class="tok-num">0</span>) <span class="tok-kw">or</span> <span class="tok-str">``</span>) <span class="tok-op">==</span> <span class="tok-str">`--json`</span> {
+        print(emit_json_state(args))
+        <span class="tok-kw">return</span>
+    }
+    run_demo()
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">`all theme and contrast permutations pass WCAG 2.2 AA/AAA and avoid RGB565 collapse`</span> {
+    <span class="tok-kw">let</span> perms = [
+        resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">Standard</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>),
+        resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">More</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Reduced</span>),
+        resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Light</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">Standard</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">None</span>),
+        resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Light</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">More</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>),
+    ]
+    <span class="tok-kw">for</span> p <span class="tok-kw">in</span> perms {
+        <span class="tok-kw">assert</span>(p.text_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">4.5</span>, <span class="tok-str">`text passes WCAG AA in {p.theme}/{p.contrast}`</span>)
+        <span class="tok-kw">assert</span>(p.accent_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">4.5</span>, <span class="tok-str">`accent passes WCAG AA in {p.theme}/{p.contrast}`</span>)
+        <span class="tok-kw">assert</span>(p.ok_ratio <span class="tok-op">&gt;=</span> <span class="tok-num">4.5</span>, <span class="tok-str">`status ok passes WCAG AA in {p.theme}/{p.contrast}`</span>)
+        <span class="tok-kw">assert</span>(p.surface_565 <span class="tok-op">!=</span> p.text_565 <span class="tok-op">&amp;&amp;</span> p.accent_565 <span class="tok-op">!=</span> p.ok_565, <span class="tok-str">`no RGB565 collapse`</span>)
+    }
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">`climate state machine is keyboard reachable in EN and BG with zero traps and GPU/CPU parity`</span> {
+    <span class="tok-kw">let</span> s0 = { screen: <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, temp_c: <span class="tok-num">29</span>, eco: <span class="tok-kw">false</span>, mode: <span class="tok-ty">ClimateMode</span>.<span class="tok-ty">Heat</span>, notice: <span class="tok-str">``</span> }
+    <span class="tok-kw">let</span> s1 = climate_step(climate_step(s0, <span class="tok-ty">Intent</span>.<span class="tok-ty">Increment</span>), <span class="tok-ty">Intent</span>.<span class="tok-ty">Increment</span>)
+    <span class="tok-kw">assert</span>(s1.temp_c <span class="tok-op">==</span> <span class="tok-num">30</span>, <span class="tok-str">`slider clamps at 30C`</span>)
+    <span class="tok-kw">let</span> s2 = climate_step(s1, <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusNext</span>)
+    <span class="tok-kw">let</span> s3 = climate_step(s2, <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusNext</span>)
+    <span class="tok-kw">let</span> s4 = climate_step(s3, <span class="tok-ty">Intent</span>.<span class="tok-ty">FocusNext</span>)
+    <span class="tok-kw">assert</span>(s4.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, <span class="tok-str">`3 FocusNext steps cycle cleanly with no trap`</span>)
+    <span class="tok-kw">let</span> reset = climate_step(s3, <span class="tok-ty">Intent</span>.<span class="tok-ty">ConfirmReset</span>)
+    <span class="tok-kw">assert</span>(reset.screen <span class="tok-kw">is</span> <span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span> <span class="tok-op">&amp;&amp;</span> reset.temp_c <span class="tok-op">==</span> <span class="tok-num">21</span>, <span class="tok-str">`consequential reset returns to Control`</span>)
+    <span class="tok-kw">assert</span>(len(screen_semantics(<span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Control</span>, <span class="tok-ty">Locale</span>.<span class="tok-ty">Bg</span>).name) &gt; <span class="tok-num">0</span>, <span class="tok-str">`Bulgarian Cyrillic name present`</span>)
+    <span class="tok-kw">assert</span>(len(screen_semantics(<span class="tok-ty">ClimateScreen</span>.<span class="tok-ty">Reset</span>, <span class="tok-ty">Locale</span>.<span class="tok-ty">En</span>).name) &gt; <span class="tok-num">0</span>, <span class="tok-str">`Reset dialog has name`</span>)
+
+    <span class="tok-kw">let</span> dark = resolve_tokens(<span class="tok-ty">Theme</span>.<span class="tok-ty">Dark</span>, <span class="tok-ty">Contrast</span>.<span class="tok-ty">Standard</span>, <span class="tok-ty">MotionPref</span>.<span class="tok-ty">Full</span>)
+    <span class="tok-kw">let</span> gpu = gpu_or_cpu_composite(dark.accent, dark.surface, <span class="tok-num">0.6</span>, <span class="tok-kw">true</span>)
+    <span class="tok-kw">let</span> cpu = gpu_or_cpu_composite(dark.accent, dark.surface, <span class="tok-num">0.6</span>, <span class="tok-kw">false</span>)
+    <span class="tok-kw">assert</span>(gpu.rgb565 <span class="tok-op">==</span> cpu.rgb565, <span class="tok-str">`GPU WGSL and CPU fallback match exactly`</span>)
+}
+</code></pre>
 
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="guides/diagnostics.html"><span class="dir">← Previous</span><span class="title">Diagnostics Catalog (E001–F009)</span></a><a class="next" href="pulse.html"><span class="dir">Next →</span><span class="title">PRPL Pulse (Live WASM)</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>

@@ -258,9 +258,414 @@
 <span class="tok-com">// --- DEC 2031 Theme Mode &amp; sndv.xyz 24-bit TrueColor Palette ---</span>
 
 <span class="tok-kw">fn</span> theme_palette(theme: <span class="tok-ty">text</span>): <span class="tok-ty">record</span> {
-    <span class="tok-kw">let</span> esc = <span class="tok-str">``</span>
+    <span class="tok-kw">let</span> esc = <span class="tok-str">`\x1b`</span>
     <span class="tok-kw">let</span> is_light = theme <span class="tok-op">==</span> <span class="tok-str">`light`</span>
-    <span class="tok-kw">return</span> {</code></pre>
+    <span class="tok-kw">return</span> {
+        theme: is_light<span class="tok-op">?</span> <span class="tok-str">`light`</span>: <span class="tok-str">`dark`</span>,
+        dec_2031: is_light<span class="tok-op">?</span> <span class="tok-num">2</span>: <span class="tok-num">1</span>,
+        acc: is_light<span class="tok-op">?</span> <span class="tok-str">`{esc}[38;2;138;82;5m`</span>: <span class="tok-str">`{esc}[38;2;248;187;92m`</span>,
+        blu: is_light<span class="tok-op">?</span> <span class="tok-str">`{esc}[38;2;30;90;107m`</span>: <span class="tok-str">`{esc}[38;2;151;196;207m`</span>,
+        sag: is_light<span class="tok-op">?</span> <span class="tok-str">`{esc}[38;2;37;93;95m`</span>: <span class="tok-str">`{esc}[38;2;140;174;175m`</span>,
+        cor: is_light<span class="tok-op">?</span> <span class="tok-str">`{esc}[38;2;166;58;43m`</span>: <span class="tok-str">`{esc}[38;2;238;143;125m`</span>,
+        vio: is_light<span class="tok-op">?</span> <span class="tok-str">`{esc}[38;2;82;66;124m`</span>: <span class="tok-str">`{esc}[38;2;167;155;200m`</span>,
+        dim: is_light<span class="tok-op">?</span> <span class="tok-str">`{esc}[38;2;102;102;102m`</span>: <span class="tok-str">`{esc}[38;2;185;186;187m`</span>,
+        rst: <span class="tok-str">`{esc}[0m`</span>,
+    }
+}
+
+<span class="tok-com">// --- Rune Analytic Spring Physics (Spring::new(duration_ms, bounce)) ---</span>
+
+<span class="tok-kw">fn</span> spring_sample(duration_ms: <span class="tok-ty">int</span>, bounce_pct: <span class="tok-ty">int</span>, t_ms: <span class="tok-ty">int</span>): <span class="tok-ty">float</span> {
+    <span class="tok-kw">if</span> t_ms <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">0.0</span>
+    }
+    <span class="tok-kw">let</span> dur = duration_ms &lt; <span class="tok-num">60</span><span class="tok-op">?</span> <span class="tok-num">60</span>: duration_ms
+    <span class="tok-kw">if</span> t_ms <span class="tok-op">&gt;=</span> dur * <span class="tok-num">2</span> {
+        <span class="tok-kw">return</span> <span class="tok-num">1.0</span>
+    }
+    <span class="tok-kw">let</span> u = <span class="tok-ty">float</span>(t_ms) / <span class="tok-ty">float</span>(dur)
+    <span class="tok-kw">let</span> zeta = <span class="tok-num">1.0</span> - <span class="tok-ty">float</span>(clamp_int(bounce_pct, <span class="tok-num">0</span>, <span class="tok-num">80</span>)) / <span class="tok-num">100.0</span>
+    <span class="tok-kw">let</span> decay = <span class="tok-num">1.0</span> / (<span class="tok-num">1.0</span> + u * zeta * <span class="tok-num">4.5</span> + u * u * <span class="tok-num">3.2</span>)
+    <span class="tok-kw">let</span> osc = <span class="tok-num">1.0</span> - decay * (<span class="tok-num">1.0</span> - <span class="tok-ty">float</span>(bounce_pct) / <span class="tok-num">220.0</span> * (u &lt; <span class="tok-num">1.2</span><span class="tok-op">?</span> u: <span class="tok-num">0.0</span>))
+    <span class="tok-kw">return</span> osc &gt; <span class="tok-num">1.18</span><span class="tok-op">?</span> <span class="tok-num">1.18</span>: (osc &lt; <span class="tok-num">0.0</span><span class="tok-op">?</span> <span class="tok-num">0.0</span>: osc)
+}
+
+<span class="tok-com">// --- OpenTUI Yoga / Rune Taffy Flexbox Layout Engine ---</span>
+
+<span class="tok-kw">fn</span> layout_rect(id: <span class="tok-ty">text</span>, kind: <span class="tok-ty">text</span>, role: <span class="tok-ty">text</span>, b: <span class="tok-ty">record</span>, focusable: <span class="tok-ty">bool</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">return</span> { id: id, kind: kind, role: role, x: b.x, y: b.y, w: b.w, h: b.h, focusable: focusable }
+}
+
+<span class="tok-kw">fn</span> compute_flexbox_layout(vw: <span class="tok-ty">int</span>, vh: <span class="tok-ty">int</span>, gap: <span class="tok-ty">int</span>): <span class="tok-ty">list</span> {
+    <span class="tok-kw">let</span> w = clamp_int(vw, <span class="tok-num">60</span>, <span class="tok-num">180</span>)
+    <span class="tok-kw">let</span> h = clamp_int(vh, <span class="tok-num">20</span>, <span class="tok-num">60</span>)
+    <span class="tok-kw">let</span> g = clamp_int(gap, <span class="tok-num">0</span>, <span class="tok-num">3</span>)
+    <span class="tok-kw">let</span> header_h = <span class="tok-num">3</span>
+    <span class="tok-kw">let</span> footer_h = <span class="tok-num">2</span>
+    <span class="tok-kw">let</span> body_y = header_h
+    <span class="tok-kw">let</span> body_h = h - header_h - footer_h
+    <span class="tok-kw">let</span> side_w = clamp_int(div(w * <span class="tok-num">28</span>, <span class="tok-num">100</span>), <span class="tok-num">20</span>, <span class="tok-num">34</span>)
+    <span class="tok-kw">let</span> main_x = side_w + g
+    <span class="tok-kw">let</span> main_w = w - main_x
+    <span class="tok-kw">let</span> top_h = div(body_h * <span class="tok-num">58</span>, <span class="tok-num">100</span>)
+    <span class="tok-kw">let</span> bot_y = body_y + top_h
+    <span class="tok-kw">let</span> bot_h = body_h - top_h
+    <span class="tok-kw">let</span> tab_w = div(w - <span class="tok-num">4</span>, <span class="tok-num">4</span>)
+    <span class="tok-kw">return</span> [
+        layout_rect(<span class="tok-str">`root`</span>, <span class="tok-str">`Box`</span>, <span class="tok-str">`application`</span>, { x: <span class="tok-num">0</span>, y: <span class="tok-num">0</span>, w: w, h: h }, <span class="tok-kw">false</span>),
+        layout_rect(<span class="tok-str">`tab_workspace`</span>, <span class="tok-str">`TabSelect`</span>, <span class="tok-str">`tab`</span>, { x: <span class="tok-num">1</span>, y: <span class="tok-num">1</span>, w: tab_w, h: <span class="tok-num">1</span> }, <span class="tok-kw">true</span>),
+        layout_rect(<span class="tok-str">`tab_code`</span>, <span class="tok-str">`TabSelect`</span>, <span class="tok-str">`tab`</span>, { x: <span class="tok-num">1</span> + tab_w, y: <span class="tok-num">1</span>, w: tab_w, h: <span class="tok-num">1</span> }, <span class="tok-kw">true</span>),
+        layout_rect(<span class="tok-str">`tab_fb`</span>, <span class="tok-str">`TabSelect`</span>, <span class="tok-str">`tab`</span>, { x: <span class="tok-num">1</span> + tab_w * <span class="tok-num">2</span>, y: <span class="tok-num">1</span>, w: tab_w, h: <span class="tok-num">1</span> }, <span class="tok-kw">true</span>),
+        layout_rect(<span class="tok-str">`tab_knobs`</span>, <span class="tok-str">`TabSelect`</span>, <span class="tok-str">`tab`</span>, { x: <span class="tok-num">1</span> + tab_w * <span class="tok-num">3</span>, y: <span class="tok-num">1</span>, w: tab_w, h: <span class="tok-num">1</span> }, <span class="tok-kw">true</span>),
+        layout_rect(<span class="tok-str">`sidebar_select`</span>, <span class="tok-str">`ScrollBox`</span>, <span class="tok-str">`listbox`</span>, { x: <span class="tok-num">0</span>, y: body_y, w: side_w, h: body_h }, <span class="tok-kw">true</span>),
+        layout_rect(<span class="tok-str">`main_viewport`</span>, <span class="tok-str">`Box`</span>, <span class="tok-str">`tabpanel`</span>, { x: main_x, y: body_y, w: main_w, h: top_h }, <span class="tok-kw">true</span>),
+        layout_rect(<span class="tok-str">`editor_input`</span>, <span class="tok-str">`Textarea`</span>, <span class="tok-str">`textbox`</span>, { x: main_x, y: bot_y, w: main_w, h: bot_h }, <span class="tok-kw">true</span>),
+        layout_rect(<span class="tok-str">`status_footer`</span>, <span class="tok-str">`Box`</span>, <span class="tok-str">`status`</span>, { x: <span class="tok-num">0</span>, y: h - footer_h, w: w, h: footer_h }, <span class="tok-kw">false</span>),
+    ]
+}
+
+<span class="tok-kw">fn</span> hit_test_layout(rects: <span class="tok-ty">list</span>, mx: <span class="tok-ty">int</span>, my: <span class="tok-ty">int</span>): <span class="tok-ty">text</span> {
+    <span class="tok-com">// Reverse order finds deepest interactive renderable (OpenTUI + Rune click-to-focus).</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> best = <span class="tok-str">`root`</span>
+    <span class="tok-kw">for</span> r <span class="tok-kw">in</span> rects {
+        <span class="tok-kw">if</span> r.focusable <span class="tok-op">&amp;&amp;</span> point_in_rect(mx, my, r.x, r.y, r.w, r.h) {
+            best = r.id
+        }
+    }
+    <span class="tok-kw">return</span> best
+}
+
+<span class="tok-com">// --- Application State &amp; Rune Edit / Undo / Agent Event Reducer ---</span>
+
+<span class="tok-kw">fn</span> initial_state(): <span class="tok-ty">record</span> {
+    <span class="tok-kw">return</span> {
+        vw: <span class="tok-num">96</span>,
+        vh: <span class="tok-num">26</span>,
+        gap: <span class="tok-num">1</span>,
+        theme: <span class="tok-str">`dark`</span>,
+        active_tab: <span class="tok-num">0</span>,
+        focus_id: <span class="tok-str">`sidebar_select`</span>,
+        selected_idx: <span class="tok-num">2</span>,
+        scroll_offset: <span class="tok-num">0</span>,
+        total_rows: <span class="tok-num">10000</span>,
+        slider_val: <span class="tok-num">72</span>,
+        spring_dur_ms: <span class="tok-num">280</span>,
+        spring_bounce: <span class="tok-num">25</span>,
+        clock_ms: <span class="tok-num">140</span>,
+        post_filter: <span class="tok-str">`none`</span>,
+        editor_text: <span class="tok-str">`fn render(cx) -&gt; Box(gap=1) #pill:zero-ffi`</span>,
+        undo_prev: <span class="tok-str">`fn render(cx) -&gt; Box(gap=1)`</span>,
+        undo_depth: <span class="tok-num">1</span>,
+        events_applied: <span class="tok-num">0</span>,
+    }
+}
+
+<span class="tok-kw">fn</span> apply_nav_event(st: <span class="tok-ty">record</span>, ev: <span class="tok-ty">text</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`tab_next`</span> {
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, active_tab: (st.active_tab + <span class="tok-num">1</span>) % <span class="tok-num">4</span>, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`tab_0`</span> <span class="tok-op">||</span> ev <span class="tok-op">==</span> <span class="tok-str">`tab_1`</span> <span class="tok-op">||</span> ev <span class="tok-op">==</span> <span class="tok-str">`tab_2`</span> <span class="tok-op">||</span> ev <span class="tok-op">==</span> <span class="tok-str">`tab_3`</span> {
+        <span class="tok-kw">let</span> idx = ev <span class="tok-op">==</span> <span class="tok-str">`tab_0`</span><span class="tok-op">?</span> <span class="tok-num">0</span>: (ev <span class="tok-op">==</span> <span class="tok-str">`tab_1`</span><span class="tok-op">?</span> <span class="tok-num">1</span>: (ev <span class="tok-op">==</span> <span class="tok-str">`tab_2`</span><span class="tok-op">?</span> <span class="tok-num">2</span>: <span class="tok-num">3</span>))
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, active_tab: idx, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`down`</span> {
+        <span class="tok-kw">let</span> nxt = clamp_int(st.selected_idx + <span class="tok-num">1</span>, <span class="tok-num">0</span>, st.total_rows - <span class="tok-num">1</span>)
+        <span class="tok-kw">let</span> scr = nxt <span class="tok-op">&gt;=</span> st.scroll_offset + <span class="tok-num">8</span><span class="tok-op">?</span> st.scroll_offset + <span class="tok-num">1</span>: st.scroll_offset
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, selected_idx: nxt, scroll_offset: scr, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`up`</span> {
+        <span class="tok-kw">let</span> nxt = clamp_int(st.selected_idx - <span class="tok-num">1</span>, <span class="tok-num">0</span>, st.total_rows - <span class="tok-num">1</span>)
+        <span class="tok-kw">let</span> scr = nxt &lt; st.scroll_offset<span class="tok-op">?</span> nxt: st.scroll_offset
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, selected_idx: nxt, scroll_offset: scr, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`page_down`</span> {
+        <span class="tok-kw">let</span> nxt = clamp_int(st.selected_idx + <span class="tok-num">100</span>, <span class="tok-num">0</span>, st.total_rows - <span class="tok-num">1</span>)
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, selected_idx: nxt, scroll_offset: clamp_int(nxt - <span class="tok-num">2</span>, <span class="tok-num">0</span>, st.total_rows - <span class="tok-num">8</span>), events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">return</span> st
+}
+
+<span class="tok-kw">fn</span> apply_edit_and_knob_event(st: <span class="tok-ty">record</span>, ev: <span class="tok-ty">text</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`type_char`</span> {
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, undo_prev: st.editor_text, editor_text: <span class="tok-str">`{st.editor_text}!`</span>, undo_depth: st.undo_depth + <span class="tok-num">1</span>, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`undo`</span> <span class="tok-op">&amp;&amp;</span> st.undo_depth &gt; <span class="tok-num">0</span> {
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, editor_text: st.undo_prev, undo_depth: st.undo_depth - <span class="tok-num">1</span>, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`slider_up`</span> {
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, slider_val: clamp_int(st.slider_val + <span class="tok-num">8</span>, <span class="tok-num">0</span>, <span class="tok-num">100</span>), events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`slider_dn`</span> {
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, slider_val: clamp_int(st.slider_val - <span class="tok-num">8</span>, <span class="tok-num">0</span>, <span class="tok-num">100</span>), events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`clock_50ms`</span> {
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, clock_ms: (st.clock_ms + <span class="tok-num">50</span>) % <span class="tok-num">600</span>, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`theme`</span> {
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, theme: st.theme <span class="tok-op">==</span> <span class="tok-str">`dark`</span><span class="tok-op">?</span> <span class="tok-str">`light`</span>: <span class="tok-str">`dark`</span>, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`filter`</span> {
+        <span class="tok-kw">let</span> nf = st.post_filter <span class="tok-op">==</span> <span class="tok-str">`none`</span><span class="tok-op">?</span> <span class="tok-str">`amber-crt`</span>: (st.post_filter <span class="tok-op">==</span> <span class="tok-str">`amber-crt`</span><span class="tok-op">?</span> <span class="tok-str">`high-gamma`</span>: <span class="tok-str">`none`</span>)
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, post_filter: nf, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`resize_80`</span> {
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, vw: <span class="tok-num">80</span>, vh: <span class="tok-num">24</span>, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">if</span> ev <span class="tok-op">==</span> <span class="tok-str">`resize_120`</span> {
+        <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, vw: <span class="tok-num">120</span>, vh: <span class="tok-num">34</span>, events_applied: st.events_applied + <span class="tok-num">1</span> }
+    }
+    <span class="tok-kw">return</span> st
+}
+
+<span class="tok-kw">fn</span> apply_mouse_click(st: <span class="tok-ty">record</span>, rects: <span class="tok-ty">list</span>, mx: <span class="tok-ty">int</span>, my: <span class="tok-ty">int</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> hit = hit_test_layout(rects, mx, my)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> tab = st.active_tab
+    <span class="tok-kw">if</span> hit <span class="tok-op">==</span> <span class="tok-str">`tab_workspace`</span> {
+        tab = <span class="tok-num">0</span>
+    } <span class="tok-kw">else</span> <span class="tok-kw">if</span> hit <span class="tok-op">==</span> <span class="tok-str">`tab_code`</span> {
+        tab = <span class="tok-num">1</span>
+    } <span class="tok-kw">else</span> <span class="tok-kw">if</span> hit <span class="tok-op">==</span> <span class="tok-str">`tab_fb`</span> {
+        tab = <span class="tok-num">2</span>
+    } <span class="tok-kw">else</span> <span class="tok-kw">if</span> hit <span class="tok-op">==</span> <span class="tok-str">`tab_knobs`</span> {
+        tab = <span class="tok-num">3</span>
+    }
+    <span class="tok-kw">return</span> { <span class="tok-op">...</span>st, focus_id: hit, active_tab: tab, events_applied: st.events_applied + <span class="tok-num">1</span> }
+}
+
+<span class="tok-com">// --- OpenTUI Dual-Buffer Dirty-Cell Diffing &amp; Braille FrameBuffer ---</span>
+
+<span class="tok-kw">fn</span> diff_frame_lines(prev_lines: <span class="tok-ty">list</span>, next_lines: <span class="tok-ty">list</span>, vw: <span class="tok-ty">int</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> dirty = <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total = <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> rows = len(next_lines)
+    <span class="tok-kw">let</span> prev_rows = len(prev_lines)
+    <span class="tok-kw">for</span> r <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>rows {
+        <span class="tok-kw">let</span> cur = next_lines[r]
+        <span class="tok-kw">let</span> old = r &lt; prev_rows<span class="tok-op">?</span> prev_lines[r]: <span class="tok-str">``</span>
+        total = total + vw
+        <span class="tok-kw">if</span> cur <span class="tok-op">!=</span> old {
+            dirty = dirty + vw
+        }
+    }
+    <span class="tok-kw">let</span> skipped = total - dirty
+    <span class="tok-kw">let</span> saved_pct = total &gt; <span class="tok-num">0</span><span class="tok-op">?</span> div(skipped * <span class="tok-num">100</span>, total): <span class="tok-num">0</span>
+    <span class="tok-kw">return</span> { total_cells: total, dirty_cells: dirty, skipped_cells: skipped, saved_pct: saved_pct }
+}
+
+<span class="tok-kw">fn</span> meter_bar(pct: <span class="tok-ty">int</span>, width: <span class="tok-ty">int</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">let</span> filled = div(clamp_int(pct, <span class="tok-num">0</span>, <span class="tok-num">100</span>) * width + <span class="tok-num">50</span>, <span class="tok-num">100</span>)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> s = <span class="tok-str">``</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>width {
+        s = <span class="tok-str">`{s}{i &lt; filled ? `</span>█<span class="tok-str">` : `</span>░<span class="tok-str">`}`</span>
+    }
+    <span class="tok-kw">return</span> s
+}
+
+<span class="tok-kw">fn</span> braille_framebuffer_line(clock_ms: <span class="tok-ty">int</span>, slider_val: <span class="tok-ty">int</span>, row: <span class="tok-ty">int</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">let</span> glyphs = [<span class="tok-str">`⠀`</span>, <span class="tok-str">`⢀`</span>, <span class="tok-str">`⣠`</span>, <span class="tok-str">`⣴`</span>, <span class="tok-str">`⣾`</span>, <span class="tok-str">`⣿`</span>, <span class="tok-str">`⡿`</span>, <span class="tok-str">`⠿`</span>]
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> out = <span class="tok-str">``</span>
+    <span class="tok-kw">for</span> x <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">34</span> {
+        <span class="tok-kw">let</span> phase = (x * <span class="tok-num">3</span> + div(clock_ms, <span class="tok-num">20</span>) + row * <span class="tok-num">5</span> + div(slider_val, <span class="tok-num">10</span>)) % <span class="tok-num">8</span>
+        out = <span class="tok-str">`{out}{glyphs[phase]}`</span>
+    }
+    <span class="tok-kw">return</span> out
+}
+
+<span class="tok-kw">fn</span> render_main_tab_lines(st: <span class="tok-ty">record</span>, pal: <span class="tok-ty">record</span>): <span class="tok-ty">list</span> {
+    <span class="tok-kw">let</span> sp = <span class="tok-ty">float</span>(round(spring_sample(st.spring_dur_ms, st.spring_bounce, st.clock_ms) * <span class="tok-num">1000.0</span>)) / <span class="tok-num">1000.0</span>
+    <span class="tok-kw">if</span> st.active_tab <span class="tok-op">==</span> <span class="tok-num">1</span> {
+        <span class="tok-kw">return</span> [
+            <span class="tok-str">`{pal.blu} 1 │ {pal.rst}fn layout_node(flex_grow: int, gap: int) -&gt; Rect`</span>,
+            <span class="tok-str">`{pal.cor} 2 - {pal.rst}  let cells = full_redraw_all(vw * vh)`</span>,
+            <span class="tok-str">`{pal.sag} 3 + {pal.rst}  let diff  = diff_frame_lines(front, back, vw)`</span>,
+            <span class="tok-str">`{pal.blu} 4 │ {pal.rst}  return emit_minimal_ansi(diff) // 0 FFI hops`</span>,
+            <span class="tok-str">`{pal.dim} 5 │ // Unified Diff + LineNumber + Code Renderable{pal.rst}`</span>,
+        ]
+    }
+    <span class="tok-kw">if</span> st.active_tab <span class="tok-op">==</span> <span class="tok-num">2</span> {
+        <span class="tok-kw">return</span> [
+            <span class="tok-str">`{pal.acc}FrameBuffer 2D Braille Canvas (post={st.post_filter}){pal.rst}`</span>,
+            <span class="tok-str">`{pal.blu}{braille_framebuffer_line(st.clock_ms, st.slider_val, 0)}{pal.rst}`</span>,
+            <span class="tok-str">`{pal.sag}{braille_framebuffer_line(st.clock_ms, st.slider_val, 1)}{pal.rst}`</span>,
+            <span class="tok-str">`{pal.vio}{braille_framebuffer_line(st.clock_ms, st.slider_val, 2)}{pal.rst}`</span>,
+            <span class="tok-str">`{pal.dim}Clock={st.clock_ms}ms · Spring={sp} · 0 heap allocs/frame{pal.rst}`</span>,
+        ]
+    }
+    <span class="tok-kw">if</span> st.active_tab <span class="tok-op">==</span> <span class="tok-num">3</span> {
+        <span class="tok-kw">return</span> [
+            <span class="tok-str">`{pal.vio}Rune Knobs · Live Physics &amp; Layout Controls{pal.rst}`</span>,
+            <span class="tok-str">`{pal.blu}Spring{pal.rst} dur={st.spring_dur_ms}ms bounce={st.spring_bounce}% y(t)={sp}`</span>,
+            <span class="tok-str">`{pal.acc}Slider{pal.rst} {meter_bar(st.slider_val, 18)} {st.slider_val}%`</span>,
+            <span class="tok-str">`{pal.sag}Filter{pal.rst} {st.post_filter}  {pal.dim}DEC 2031 mode={pal.dec_2031}{pal.rst}`</span>,
+            <span class="tok-str">`{pal.dim}Flexbox gap={st.gap} · Viewport {st.vw}x{st.vh}{pal.rst}`</span>,
+        ]
+    }
+    <span class="tok-kw">return</span> [
+        <span class="tok-str">`{pal.acc}OpenTUI + Rune Unified Scene (Pure PRPL Adapter){pal.rst}`</span>,
+        <span class="tok-str">`{pal.blu}Slider{pal.rst}  {pal.acc}{meter_bar(st.slider_val, 16)}{pal.rst} {st.slider_val}% · Spring y={sp}`</span>,
+        <span class="tok-str">`{pal.sag}Table {pal.rst}  YogaFlex=OK │ TaffyStore=OK │ VirtualRows=10K`</span>,
+        <span class="tok-str">`{pal.vio}Focus {pal.rst}  {st.focus_id} │ Theme={pal.theme} (DEC2031={pal.dec_2031})`</span>,
+        <span class="tok-str">`{pal.dim}Agent {pal.rst}  Clock={st.clock_ms}ms │ Events={st.events_applied} │ Filter={st.post_filter}`</span>,
+    ]
+}
+
+<span class="tok-kw">fn</span> render_frame_lines(st: <span class="tok-ty">record</span>, rects: <span class="tok-ty">list</span>): <span class="tok-ty">list</span> {
+    <span class="tok-kw">let</span> pal = theme_palette(st.theme)
+    <span class="tok-kw">let</span> t0 = st.active_tab <span class="tok-op">==</span> <span class="tok-num">0</span><span class="tok-op">?</span> <span class="tok-str">`{pal.acc}[1:Workspace]{pal.rst}`</span>: <span class="tok-str">`{pal.dim} 1:Workspace {pal.rst}`</span>
+    <span class="tok-kw">let</span> t1 = st.active_tab <span class="tok-op">==</span> <span class="tok-num">1</span><span class="tok-op">?</span> <span class="tok-str">`{pal.acc}[2:Code/Diff]{pal.rst}`</span>: <span class="tok-str">`{pal.dim} 2:Code/Diff {pal.rst}`</span>
+    <span class="tok-kw">let</span> t2 = st.active_tab <span class="tok-op">==</span> <span class="tok-num">2</span><span class="tok-op">?</span> <span class="tok-str">`{pal.acc}[3:FrameBuf ]{pal.rst}`</span>: <span class="tok-str">`{pal.dim} 3:FrameBuf  {pal.rst}`</span>
+    <span class="tok-kw">let</span> t3 = st.active_tab <span class="tok-op">==</span> <span class="tok-num">3</span><span class="tok-op">?</span> <span class="tok-str">`{pal.acc}[4:RuneKnobs]{pal.rst}`</span>: <span class="tok-str">`{pal.dim} 4:RuneKnobs {pal.rst}`</span>
+    <span class="tok-kw">let</span> main_lines = render_main_tab_lines(st, pal)
+    <span class="tok-kw">let</span> win_end = virtual_window_end(st.scroll_offset, <span class="tok-num">5</span>, st.total_rows)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> rows = [
+        <span class="tok-str">`{pal.acc}╭─ OpenTUI + Rune Pure-PRPL Adapter ─ {st.vw}x{st.vh} ─[{pal.theme}/DEC2031={pal.dec_2031}]─╮{pal.rst}`</span>,
+        <span class="tok-str">`{pal.acc}│{pal.rst} {t0} {t1} {t2} {t3}`</span>,
+        <span class="tok-str">`{pal.acc}├─[ScrollBox virtual_rows {st.scroll_offset}..{win_end}/{st.total_rows}]─┬─[TabPanel: {len(rects)} Yoga Rects]─┤{pal.rst}`</span>,
+    ]
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">5</span> {
+        <span class="tok-kw">let</span> row_idx = st.scroll_offset + i
+        <span class="tok-kw">let</span> mark = row_idx <span class="tok-op">==</span> st.selected_idx<span class="tok-op">?</span> <span class="tok-str">`{pal.acc}▸ row#{row_idx}{pal.rst}`</span>: <span class="tok-str">`{pal.dim}  row#{row_idx}{pal.rst}`</span>
+        <span class="tok-kw">let</span> right = main_lines[i]
+        rows = [<span class="tok-op">...</span>rows, <span class="tok-str">`{pal.acc}│{pal.rst} {mark}   {pal.acc}│{pal.rst} {right}`</span>]
+    }
+    rows = [
+        <span class="tok-op">...</span>rows,
+        <span class="tok-str">`{pal.acc}├─[rune-edit Textarea · undo={st.undo_depth}]───────────────────────────────────┤{pal.rst}`</span>,
+        <span class="tok-str">`{pal.acc}│{pal.rst} {pal.blu}&gt;{pal.rst} {st.editor_text}{pal.acc}▌{pal.rst}`</span>,
+        <span class="tok-str">`{pal.acc}╰─{pal.dim}[1-4] Tabs [↑/↓/PgDn] VirtualRows [+/-] Slider [c] +50ms [u] Undo [t] Theme{pal.acc}─╯{pal.rst}`</span>,
+    ]
+    <span class="tok-kw">return</span> rows
+}
+
+<span class="tok-kw">fn</span> join_lines(lines: <span class="tok-ty">list</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> out = <span class="tok-str">``</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> first = <span class="tok-kw">true</span>
+    <span class="tok-kw">for</span> line <span class="tok-kw">in</span> lines {
+        out = first<span class="tok-op">?</span> line: <span class="tok-str">`{out}\n{line}`</span>
+        first = <span class="tok-kw">false</span>
+    }
+    <span class="tok-kw">return</span> out
+}
+
+<span class="tok-kw">fn</span> build_snapshot(prev_st: <span class="tok-ty">record</span>, next_st: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> prev_rects = compute_flexbox_layout(prev_st.vw, prev_st.vh, prev_st.gap)
+    <span class="tok-kw">let</span> next_rects = compute_flexbox_layout(next_st.vw, next_st.vh, next_st.gap)
+    <span class="tok-kw">let</span> prev_lines = render_frame_lines(prev_st, prev_rects)
+    <span class="tok-kw">let</span> next_lines = render_frame_lines(next_st, next_rects)
+    <span class="tok-kw">let</span> diff = diff_frame_lines(prev_lines, next_lines, next_st.vw)
+    <span class="tok-kw">let</span> spring_y = <span class="tok-ty">float</span>(round(spring_sample(next_st.spring_dur_ms, next_st.spring_bounce, next_st.clock_ms) * <span class="tok-num">1000.0</span>)) / <span class="tok-num">1000.0</span>
+    <span class="tok-kw">return</span> {
+        engine: <span class="tok-str">`OpenTUI + Rune Pure-PRPL Adapter (Zero Core Changes)`</span>,
+        state: next_st,
+        spring_y: spring_y,
+        diff: diff,
+        layout_rects: next_rects,
+        semantics: {
+            role: <span class="tok-str">`application`</span>,
+            name: <span class="tok-str">`OpenTUI + Rune PRPL Studio`</span>,
+            focused: next_st.focus_id,
+            active_tab: next_st.active_tab,
+            virtual_rows_total: next_st.total_rows,
+            undo_depth: next_st.undo_depth,
+            dec_2031_mode: next_st.theme <span class="tok-op">==</span> <span class="tok-str">`light`</span><span class="tok-op">?</span> <span class="tok-num">2</span>: <span class="tok-num">1</span>,
+        },
+        tui: join_lines(next_lines),
+    }
+}
+
+<span class="tok-kw">fn</span> run_benchmark_frames(iters: <span class="tok-ty">int</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> st = initial_state()
+    <span class="tok-kw">let</span> rects = compute_flexbox_layout(st.vw, st.vh, st.gap)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> prev = render_frame_lines(st, rects)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total_dirty = <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total_cells = <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>iters {
+        st = apply_edit_and_knob_event(st, <span class="tok-str">`clock_50ms`</span>)
+        <span class="tok-kw">if</span> i % <span class="tok-num">4</span> <span class="tok-op">==</span> <span class="tok-num">0</span> {
+            st = apply_nav_event(st, <span class="tok-str">`down`</span>)
+        }
+        <span class="tok-kw">let</span> next = render_frame_lines(st, rects)
+        <span class="tok-kw">let</span> d = diff_frame_lines(prev, next, st.vw)
+        total_dirty = total_dirty + d.dirty_cells
+        total_cells = total_cells + d.total_cells
+        prev = next
+    }
+    <span class="tok-kw">return</span> {
+        frames: iters,
+        total_cells: total_cells,
+        dirty_cells: total_dirty,
+        saved_pct: total_cells &gt; <span class="tok-num">0</span><span class="tok-op">?</span> div((total_cells - total_dirty) * <span class="tok-num">100</span>, total_cells): <span class="tok-num">0</span>,
+        mem_used: <span class="tok-kw">mem</span>.used(),
+        mem_peak: <span class="tok-kw">mem</span>.peak(),
+    }
+}
+
+<span class="tok-com">// --- End-to-End Verification Tests ---</span>
+
+<span class="tok-kw">test</span> <span class="tok-str">`Yoga/Taffy flexbox layout computes non-overlapping rects and responds to resize`</span> {
+    <span class="tok-kw">let</span> r96 = compute_flexbox_layout(<span class="tok-num">96</span>, <span class="tok-num">26</span>, <span class="tok-num">1</span>)
+    <span class="tok-kw">let</span> r120 = compute_flexbox_layout(<span class="tok-num">120</span>, <span class="tok-num">34</span>, <span class="tok-num">1</span>)
+    <span class="tok-kw">assert</span>(len(r96) <span class="tok-op">==</span> <span class="tok-num">9</span>, <span class="tok-str">`9 canonical layout nodes`</span>)
+    <span class="tok-kw">assert</span>(r120[<span class="tok-num">0</span>].w <span class="tok-op">==</span> <span class="tok-num">120</span> <span class="tok-op">&amp;&amp;</span> r120[<span class="tok-num">0</span>].h <span class="tok-op">==</span> <span class="tok-num">34</span>, <span class="tok-str">`responsive reflow updates root rect`</span>)
+    <span class="tok-kw">assert</span>(hit_test_layout(r96, <span class="tok-num">30</span>, <span class="tok-num">1</span>) <span class="tok-op">==</span> <span class="tok-str">`tab_code`</span>, <span class="tok-str">`mouse click hits Code/Diff tab`</span>)
+    <span class="tok-kw">assert</span>(hit_test_layout(r96, <span class="tok-num">5</span>, <span class="tok-num">10</span>) <span class="tok-op">==</span> <span class="tok-str">`sidebar_select`</span>, <span class="tok-str">`mouse click hits virtual ScrollBox`</span>)
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">`OpenTUI dirty-cell diff skips unchanged cells on single interaction`</span> {
+    <span class="tok-kw">let</span> s0 = initial_state()
+    <span class="tok-kw">let</span> s1 = apply_edit_and_knob_event(s0, <span class="tok-str">`slider_up`</span>)
+    <span class="tok-kw">let</span> snap = build_snapshot(s0, s1)
+    <span class="tok-kw">assert</span>(snap.diff.total_cells &gt; <span class="tok-num">0</span>, <span class="tok-str">`total cells positive`</span>)
+    <span class="tok-kw">assert</span>(snap.diff.dirty_cells &lt; snap.diff.total_cells, <span class="tok-str">`dirty-cell diff skips unchanged rows`</span>)
+    <span class="tok-kw">assert</span>(snap.diff.saved_pct <span class="tok-op">&gt;=</span> <span class="tok-num">50</span>, <span class="tok-str">`at least 50% of screen rows skipped on slider update`</span>)
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">`Rune edit undo stack, virtual_rows paging, and DEC 2031 theme switch work end-to-end`</span> {
+    <span class="tok-kw">let</span> s0 = initial_state()
+    <span class="tok-kw">let</span> s1 = apply_edit_and_knob_event(s0, <span class="tok-str">`type_char`</span>)
+    <span class="tok-kw">let</span> s2 = apply_edit_and_knob_event(s1, <span class="tok-str">`undo`</span>)
+    <span class="tok-kw">assert</span>(s2.editor_text <span class="tok-op">==</span> s0.editor_text, <span class="tok-str">`undo restores exact previous text`</span>)
+    <span class="tok-kw">let</span> s3 = apply_nav_event(s2, <span class="tok-str">`page_down`</span>)
+    <span class="tok-kw">assert</span>(s3.selected_idx <span class="tok-op">==</span> <span class="tok-num">102</span> <span class="tok-op">&amp;&amp;</span> s3.scroll_offset <span class="tok-op">==</span> <span class="tok-num">100</span>, <span class="tok-str">`virtual_rows jumps cleanly in 10K list`</span>)
+    <span class="tok-kw">let</span> s4 = apply_edit_and_knob_event(s3, <span class="tok-str">`theme`</span>)
+    <span class="tok-kw">assert</span>(s4.theme <span class="tok-op">==</span> <span class="tok-str">`light`</span>, <span class="tok-str">`DEC 2031 theme flips to light`</span>)
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> main(args: <span class="tok-ty">list</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> mode = len(args) &gt; <span class="tok-num">0</span><span class="tok-op">?</span> args[<span class="tok-num">0</span>]: <span class="tok-str">`--tui`</span>
+    <span class="tok-kw">if</span> mode <span class="tok-op">==</span> <span class="tok-str">`--bench`</span> {
+        <span class="tok-kw">let</span> iters = len(args) &gt; <span class="tok-num">1</span><span class="tok-op">?</span> <span class="tok-ty">int</span>(args[<span class="tok-num">1</span>]): <span class="tok-num">2000</span>
+        print(json.format(run_benchmark_frames(iters)))
+        <span class="tok-kw">return</span> <span class="tok-num">0</span>
+    }
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> prev = initial_state()
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> cur = prev
+    <span class="tok-kw">if</span> len(args) &gt; <span class="tok-num">1</span> {
+        <span class="tok-kw">let</span> evs = args[<span class="tok-num">1</span>]
+        <span class="tok-kw">if</span> evs <span class="tok-op">!=</span> <span class="tok-str">`init`</span> {
+            <span class="tok-kw">let</span> parts = evs.split(<span class="tok-str">`,`</span>)
+            <span class="tok-kw">for</span> ev <span class="tok-kw">in</span> parts {
+                prev = cur
+                <span class="tok-kw">if</span> ev.starts_with(<span class="tok-str">`click:`</span>) {
+                    <span class="tok-kw">let</span> coords = ev.slice(<span class="tok-num">6</span>, len(ev)).split(<span class="tok-str">`:`</span>)
+                    <span class="tok-kw">let</span> rects = compute_flexbox_layout(cur.vw, cur.vh, cur.gap)
+                    cur = apply_mouse_click(cur, rects, <span class="tok-ty">int</span>(coords[<span class="tok-num">0</span>]), <span class="tok-ty">int</span>(coords[<span class="tok-num">1</span>]))
+                } <span class="tok-kw">else</span> {
+                    <span class="tok-kw">let</span> n1 = apply_nav_event(cur, ev)
+                    cur = n1.events_applied &gt; cur.events_applied<span class="tok-op">?</span> n1: apply_edit_and_knob_event(cur, ev)
+                }
+            }
+        }
+    }
+    <span class="tok-kw">let</span> snap = build_snapshot(prev, cur)
+    <span class="tok-kw">if</span> mode <span class="tok-op">==</span> <span class="tok-str">`--json`</span> {
+        print(json.format(snap))
+    } <span class="tok-kw">else</span> {
+        print(snap.tui)
+    }
+    <span class="tok-kw">return</span> <span class="tok-num">0</span>
+}
+</code></pre>
 
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="pulse.html"><span class="dir">← Previous</span><span class="title">PRPL Pulse (Live WASM)</span></a><a class="next" href="benchmarks.html"><span class="dir">Next →</span><span class="title">Performance Lab (15 Suites)</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
