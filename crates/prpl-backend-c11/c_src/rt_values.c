@@ -12,10 +12,10 @@ PRPL_INLINE prpl_val_t pv_bool(bool x) { return (prpl_val_t){.tag = PV_BOOL, .as
 PRPL_INLINE prpl_val_t pv_text(const char *s) {
     return (prpl_val_t){.tag = PV_TEXT, .as.s = s ? s : ""};
 }
-static prpl_val_t pv_qty(double x, int8_t m, int8_t s, int8_t kg, int8_t a) {
+static prpl_val_t pv_qty(double x, int8_t m, int8_t s, int8_t kg, int8_t a, int8_t rad) {
     prpl_val_t v;
     memset(&v, 0, sizeof(v));
-    if (m == 0 && s == 0 && kg == 0 && a == 0) {
+    if (m == 0 && s == 0 && kg == 0 && a == 0 && rad == 0) {
         v.tag = PV_FLOAT;
         v.as.f = x;
         return v;
@@ -26,6 +26,7 @@ static prpl_val_t pv_qty(double x, int8_t m, int8_t s, int8_t kg, int8_t a) {
     v.as.qty.s = s;
     v.as.qty.kg = kg;
     v.as.qty.a = a;
+    v.as.qty.rad = rad;
     return v;
 }
 static prpl_val_t pv_fn(prpl_closure_fn_t fn, prpl_vrec_t *env) {

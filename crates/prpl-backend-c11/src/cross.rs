@@ -196,12 +196,6 @@ pub fn build_compiler_args(
         safe_compiler_path(out_bin),
         "-lm".into(),
     ]);
-    if !matches!(
-        opts.target,
-        CrossTarget::WindowsX86_64 | CrossTarget::WindowsAarch64
-    ) {
-        args.push("-pthread".into());
-    }
     if matches!(
         opts.target,
         CrossTarget::LinuxX86_64 | CrossTarget::LinuxAarch64 | CrossTarget::LinuxRiscv64
@@ -235,11 +229,7 @@ pub(crate) fn driver_flags(
     }
 
     if opts.tsan {
-        args.extend([
-            "-fsanitize=thread".into(),
-            "-fno-omit-frame-pointer".into(),
-            "-pthread".into(),
-        ]);
+        args.extend(["-fsanitize=thread".into(), "-fno-omit-frame-pointer".into()]);
     } else if opts.sanitize {
         args.extend([
             "-fsanitize=address,undefined".into(),
@@ -265,7 +255,10 @@ pub(crate) fn driver_flags(
         }
     }
 
-    if !matches!(opts.target, CrossTarget::WindowsX86_64) && !opts.tsan {
+    if !matches!(
+        opts.target,
+        CrossTarget::WindowsX86_64 | CrossTarget::WindowsAarch64
+    ) {
         args.push("-pthread".into());
     }
     Ok((program, args))
@@ -324,7 +317,13 @@ mod cross_pthread_tests {
         let opts_native = BuildOptions::default();
         let (_, args_native) =
             build_compiler_args(c_path, out_bin, &opts_native).expect("native args");
-        assert!(args_native.iter().any(|a| a == "-pthread"));
+        assert_eq!(
+            args_native
+                .iter()
+                .filter(|a| a.as_str() == "-pthread")
+                .count(),
+            1
+        );
 
         let opts_tsan = BuildOptions {
             tsan: true,

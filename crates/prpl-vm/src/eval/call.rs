@@ -56,6 +56,10 @@ impl Vm<'_> {
         {
             return self.invoke_fn(&function, args, line).map(Some);
         }
+        // Annotated bindings use gen_any_for_type. Unconstrained expressions default to int.
+        if name == "any" && args.is_empty() {
+            return Ok(Some(self.gen_any_int()));
+        }
         if matches!(name, "dot_i8" | "norm2_i8") {
             self.step(line)?;
         }

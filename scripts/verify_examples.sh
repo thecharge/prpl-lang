@@ -83,6 +83,29 @@ do
   verify_parity 2 "$f"
 done
 
+# Yesterday checks the packed rule and replays the recovered board with direct neighbor counts.
+yesterday=examples/yesterday/main.prpl
+verify_parity 2 "$yesterday"
+"$PRPL" prove "$yesterday"
+"$PRPL" test --vm "$yesterday"
+"$PRPL" test "$yesterday"
+
+loom=examples/hopf_loom/main.prpl
+"$PRPL" check "$loom"
+"$PRPL" prove "$loom"
+"$PRPL" test --vm "$loom"
+"$PRPL" test "$loom"
+python3 -B scripts/verify_loom.py "$PRPL"
+
+verify_scene() {
+  verify_parity 2 "$1"
+  "$PRPL" test --vm "$1"
+  "$PRPL" test "$1"
+}
+verify_scene examples/bloody_good/main.prpl
+verify_scene examples/event_horizon/main.prpl
+verify_scene examples/echo_vault/main.prpl
+
 # 12: Formal SMT proof (vendored Z3)
 "$PRPL" check --level 2 examples/12_prove_smt.prpl
 "$PRPL" prove examples/12_prove_smt.prpl >/dev/null

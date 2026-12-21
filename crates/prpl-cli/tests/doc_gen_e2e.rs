@@ -435,7 +435,7 @@ fn e2e_verifies_live_http_server() {
     let addr = format!("127.0.0.1:{port}");
 
     let mut child = Command::new(&srv_bin)
-        .args([&addr, "3"])
+        .args([&addr, "4"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -464,19 +464,25 @@ fn e2e_verifies_live_http_server() {
         "r1={r1}"
     );
 
-    let body = "hello-prpl";
+    let invalid = send_http("POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1\r\n\r\n{");
+    assert!(invalid.contains("HTTP/1.1 400 Bad Request") && invalid.contains("invalid_json"));
+    let body = r#"{"message":"hello-prpl"}"#;
     let r2 = send_http(&format!(
         "POST /echo?v=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     ));
     assert!(
-        r2.contains("HTTP/1.1 200 OK") && r2.contains("hello-prpl") && r2.contains("v=1"),
+        r2.contains("HTTP/1.1 200 OK")
+            && r2.contains("hello-prpl")
+            && r2.contains("v=1")
+            && r2.contains(r#""path":"/echo""#)
+            && r2.contains(r#""method":"POST""#),
         "r2={r2}"
     );
 
     let r3 = send_http("GET /missing HTTP/1.1\r\nHost: localhost\r\n\r\n");
     assert!(
-        r3.contains("HTTP/1.1 404 Not Found") && r3.contains("not_found"),
+        r3.contains("HTTP/1.1 404 Not Found") && r3.contains(r#"{"error":"not found"}"#),
         "r3={r3}"
     );
 

@@ -165,6 +165,7 @@ python3 -B scripts/stage_cache.py run --stage journeys --compiler "$candidate" \
 node web/test_spelling_editor.mjs
 node web/test_typed_files.mjs
 node web/test_portal.mjs
+PRPL_BIN="$candidate" node web/test_experiments.mjs
 node web/test_lessons.mjs
 if prpl_should_run_test playwright; then
     python3 -B scripts/stage_cache.py run --stage playwright-e2e \

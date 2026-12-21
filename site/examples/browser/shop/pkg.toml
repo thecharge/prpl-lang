@@ -3,3 +3,8 @@ name = "shop_demo"
 version = "1.0.0"
 level = 2
 license = "MIT"
+
+[spell]
+extra_words = [
+    "cart", "pct", "pens",
+]

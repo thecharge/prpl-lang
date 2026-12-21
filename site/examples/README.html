@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -92,6 +92,11 @@
 <div class="nav-group-title">Examples &amp; Patterns</div>
 <ul class="nav-list">
 <li><a href="../examples/README.html" class="active">Runnable Examples</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
+<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
+<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
+<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
+<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 </ul></div>
@@ -111,6 +116,32 @@
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Runnable Examples</span> / <strong>PRPL Examples</strong></div>
 <h1 id="prpl-examples">PRPL Examples</h1>
 <p>Every example below is standalone and tested automatically. Run any example with <code>prpl run &lt;file&gt;</code> or <code>prpl test &lt;file&gt;</code>.</p>
+<h2 id="live-webassembly-examples">Live WebAssembly examples</h2>
+<h3 id="echo-vault">Echo Vault</h3>
+<p><a href="../echo-vault.html">Play the arena</a>. The PRPL integer kernel compiles directly to WASM in the browser.</p>
+<p>Run <code>prpl run examples/echo_vault/main.prpl</code> for the distance and material at the crosshair, or <code>prpl test examples/echo_vault/main.prpl</code></p>
+<p>to check cover, movement and the exit. Hold R to rewind.</p>
+<h3 id="hopf-loom">Hopf Loom</h3>
+<p><a href="../hopf-loom.html">Open the 3D sculpture</a> or run <code>prpl run examples/hopf_loom/main.prpl</code> to generate its paths.</p>
+<p>Explore 1,128 linked pairs, turn the sculpture through four dimensions and export an STL.</p>
+<h3 id="yesterday">Yesterday</h3>
+<p>Can a single tick of Conway&#x27;s Life draw the PRPL logo?</p>
+<p><a href="../yesterday.html">Draw a target in the browser</a>.</p>
+<p>Run <code>prpl run examples/yesterday/main.prpl</code> to search 2⁶⁰ possible starting boards and replay the closest match.</p>
+<p>See <code>examples/yesterday/README.md</code> to reverse the result or supply your own image.</p>
+<h3 id="bloody-good">Bloody Good</h3>
+<p><a href="../bloody-good.html">Reverse the falling drops</a>. Run <code>prpl run examples/bloody_good/main.prpl</code></p>
+<p>to emit the 616 drop trajectories as JSON. Supply a seed from 0 to 999 after <code>--</code>.</p>
+<p>Each sample packs decipixel coordinates as <code>(x + 10000) * 10000 + y</code>.</p>
+<p>Run <code>node web/render_experiments.mjs</code> after building the site to regenerate the posters and the FFmpeg video.</p>
+<p>Rebuild the site to copy the new assets.</p>
+<h3 id="event-horizon">Event Horizon</h3>
+<p><a href="../event-horizon.html">Operate the design system terminal</a>. Run <code>prpl run examples/event_horizon/main.prpl</code></p>
+<p>for a plain text frame. Pass <code>-- --json 8</code> for the cell map and all 32 phases of its light curves.</p>
+<p>Run <code>node examples/event_horizon/terminal.mjs</code> for live ANSI playback. Use 1–3 to change inclination.</p>
+<p>Press P to pause, the arrows to step and R to reverse.</p>
+<p>Press T for theme, C for contrast and Q to exit.</p>
+<p>The host runs the local release CLI or <code>prpl</code> on PATH. Set <code>PRPL_BIN</code> to select another CLI.</p>
 <h2 id="production-monorepos-benchmarks">Production Monorepos &amp; Benchmarks</h2>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Project</th><th>Packages</th><th>What It Demonstrates</th><th>Verify Command</th></tr></thead><tbody><tr><td><code>site_showcase/</code></td><td>1</td><td>Home page CRUD + OpenAPI + Metrics, Irreducible Quadratic Math, Lazy JSONL</td><td><code>prpl test examples/site_showcase/api_crud_metrics.prpl</code></td></tr><tr><td><code>opencode_server/</code></td><td>5</td><td>1:1 OpenCode HTTP/SSE server in 4 MB RAM, RBAC, MCP, AEAD vault</td><td><code>prpl test examples/opencode_server/server/server_test.prpl</code></td></tr><tr><td><code>observability_otlp/</code></td><td>3</td><td>64 MB OTLP protobuf + PromQL observability engine with DR restore</td><td><code>prpl test examples/observability_otlp/promql/promql_test.prpl</code></td></tr><tr><td><code>durable_orchestrator/</code></td><td>2</td><td>64 MB PostgreSQL durable workflow engine (<code>FOR UPDATE SKIP LOCKED</code>, Saga)</td><td><code>prpl test examples/durable_orchestrator/engine/engine_test.prpl</code></td></tr><tr><td><code>bpe_tokenizer/</code></td><td>2</td><td>Byte-level BPE tokenizer compiled via <code>prpl build --shared</code> + Python <code>ctypes</code></td><td><code>python3 examples/bpe_tokenizer/bench_bpe.py</code></td></tr><tr><td><code>finance_ledger/</code></td><td>1</td><td>10,000 multi-currency 12-decimal ECB invoices (<code>std/decimal</code> + <code>std/iso</code>)</td><td><code>prpl test examples/finance_ledger/ledger_test.prpl</code></td></tr><tr><td><code>classical_mechanics/</code></td><td>1</td><td>SI-unit kinematics, energy &amp; orbital solver (<code>float&lt;m/s&gt;</code>, LLVM <code>-O3</code>)</td><td><code>prpl test examples/classical_mechanics/mechanics_test.prpl</code></td></tr><tr><td><code>vector_db/</code></td><td>4</td><td>100K/1M HNSW SQ8 vector search engine with Qdrant REST API parity</td><td><code>prpl test examples/vector_db/kernel/lib_test.prpl</code></td></tr></tbody></table></div>
 <h2 id="language-capability-examples-01-24">Language &amp; Capability Examples (<code>01</code>–<code>24</code>)</h2>
@@ -169,10 +200,10 @@ curl <span class="tok-op">--noproxy</span> &#x27;*&#x27; http://127.0.0.1:18082/
 <p>Use <code>data.format(rows, format)</code> to serialize records and <code>write(path, document)</code> to save them. Pass the contents of <code>read(path)</code> to <code>data.parse(contents, format)</code>, then validate with <code>as Reading[]</code>. Each step supports the ordinary PRPL <code>or</code> handler. CSV, PSV and TSV use a header row and scalar cells. JSONL stores one value per line. JSON and YAML also support nested lists and records.</p>
 <p>The native YAML writer emits flow notation. The VM writer can emit block notation. Compare decoded values when testing across engines. Native text values cannot contain an embedded NUL.</p>
 <p>Native builds accept independent <code>--tree-shake</code> and <code>--optimize</code> flags. For example, run <code>prpl build examples/typed_files/main.prpl --tree-shake --optimize -o readings</code>. Tree shaking keeps reachable package declarations. Optimization runs the PIR passes before native code generation.</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/typed-csv.html"><span class="dir">← Previous</span><span class="title">Validate a CSV field</span></a><a class="next" href="../guides/design-patterns.html"><span class="dir">Next →</span><span class="title">All 23 GoF Design Patterns</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/typed-csv.html"><span class="dir">← Previous</span><span class="title">Validate a CSV field</span></a><a class="next" href="../hopf-loom.html"><span class="dir">Next →</span><span class="title">Hopf Loom · 3D WASM</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#production-monorepos-benchmarks">Production Monorepos &amp; Benchmarks</a></li><li class="lvl2"><a href="#language-capability-examples-01-24">Language &amp; Capability Examples (01–24)</a></li><li class="lvl2"><a href="#account-types">Account types</a></li><li class="lvl2"><a href="#http-ping-pong">HTTP ping → pong</a></li><li class="lvl3"><a href="#typed-data-files">Typed data files</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#live-webassembly-examples">Live WebAssembly examples</a></li><li class="lvl3"><a href="#echo-vault">Echo Vault</a></li><li class="lvl3"><a href="#hopf-loom">Hopf Loom</a></li><li class="lvl3"><a href="#yesterday">Yesterday</a></li><li class="lvl3"><a href="#bloody-good">Bloody Good</a></li><li class="lvl3"><a href="#event-horizon">Event Horizon</a></li><li class="lvl2"><a href="#production-monorepos-benchmarks">Production Monorepos &amp; Benchmarks</a></li><li class="lvl2"><a href="#language-capability-examples-01-24">Language &amp; Capability Examples (01–24)</a></li><li class="lvl2"><a href="#account-types">Account types</a></li><li class="lvl2"><a href="#http-ping-pong">HTTP ping → pong</a></li><li class="lvl3"><a href="#typed-data-files">Typed data files</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

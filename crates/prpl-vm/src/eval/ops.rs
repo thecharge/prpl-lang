@@ -61,6 +61,12 @@ pub(super) fn apply_binary(
     rv: &Value,
     line: usize,
 ) -> Result<Value, Control> {
+    if matches!(
+        (op, lv, rv),
+        (BinOp::Div, Value::Quantity(..), _) | (BinOp::Div, _, Value::Quantity(..))
+    ) {
+        return divide_quantities(lv, rv, line);
+    }
     if let Some(q) = apply_quantity_binary(op, lv, rv) {
         return Ok(q);
     }
@@ -272,6 +278,35 @@ fn broadcast_peers(op: BinOp, xs: &[Value], ys: &[Value], line: usize) -> Result
     Ok(Value::List(out))
 }
 
+fn divide_quantities(lv: &Value, rv: &Value, line: usize) -> Result<Value, Control> {
+    let empty = BTreeMap::new();
+    let parts = |value: &Value| match value {
+        Value::Quantity(n, dims) => Some((*n, dims.clone())),
+        Value::Float(n) => Some((*n, empty.clone())),
+        _ => None,
+    };
+    let (Some((a, da)), Some((b, db))) = (parts(lv), parts(rv)) else {
+        return Err(Control::Fault(VmFault::new(
+            prpl_diag::code::F003,
+            line,
+            prpl_diag::error_text!(unsupported_operands),
+        )));
+    };
+    if b == 0.0 {
+        return Err(Control::Fault(VmFault::new(
+            prpl_diag::code::F004,
+            line,
+            prpl_diag::native::DIVISION_BY_ZERO,
+        )));
+    }
+    let dims = combine_dims(&da, &db, -1);
+    if dims.is_empty() {
+        Ok(Value::Float(a / b))
+    } else {
+        Ok(Value::Quantity(a / b, dims))
+    }
+}
+
 fn apply_quantity_binary(op: BinOp, lv: &Value, rv: &Value) -> Option<Value> {
     match (op, lv, rv) {
         (BinOp::Add, Value::Quantity(a, da), Value::Quantity(b, _)) => {
@@ -282,9 +317,6 @@ fn apply_quantity_binary(op: BinOp, lv: &Value, rv: &Value) -> Option<Value> {
         }
         (BinOp::Mul, Value::Quantity(a, da), Value::Quantity(b, db)) => {
             Some(Value::Quantity(a * b, combine_dims(da, db, 1)))
-        }
-        (BinOp::Div, Value::Quantity(a, da), Value::Quantity(b, db)) => {
-            Some(Value::Quantity(a / b, combine_dims(da, db, -1)))
         }
         (BinOp::Mul, Value::Quantity(a, da), Value::Float(b))
         | (BinOp::Mul, Value::Float(b), Value::Quantity(a, da)) => {
@@ -354,7 +386,7 @@ pub(crate) fn as_u64(v: Option<&Value>) -> u64 {
 
 pub(crate) fn as_f64(v: Option<&Value>) -> f64 {
     match v {
-        Some(Value::Float(f)) => *f,
+        Some(Value::Float(f) | Value::Quantity(f, _)) => *f,
         #[allow(clippy::cast_precision_loss)]
         Some(Value::Int(i)) => *i as f64,
         Some(Value::Decimal(s)) => prpl_stdlib::decimal::to_float(s).unwrap_or(0.0),

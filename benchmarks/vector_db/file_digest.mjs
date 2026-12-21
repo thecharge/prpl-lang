@@ -11,9 +11,9 @@ const dir = await mkdtemp(join(tmpdir(), "prpl-digest-"));
 try {
   const program = join(dir,"check.prpl");
   for (const [source,code] of [
-    ['write("out", [1], "atomic_lines")',3],
-    ['write("out", ["a"])',3],
-    ['write("out", ["a"], "atomic_lines")',0],
+    ['write(`out`, [1], `atomic_lines`)',3],
+    ['write(`out`, [`a`])',3],
+    ['write(`out`, [`a`], `atomic_lines`)',0],
   ]) {
     await writeFile(program, source+"\n");
     const result = spawnSync(compiler,["check",program],{encoding:"utf8",timeout:10000});

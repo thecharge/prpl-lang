@@ -10,6 +10,12 @@ await assert.rejects(server([process.execPath,"-e","console.error('F008: secret-
   error=>error.message==="server exit=2 signal=null fault=F008" && !String(error).includes("secret-marker"));
 console.log("Missing live RSS rejected. Server exit code and fault preserved without raw logs.");
 
+// A premature clean exit must never look like a successful signal-driven shutdown.
+await assert.rejects(server([process.execPath,"-e","process.exit(0)"],
+  async ()=>{await new Promise(resolve=>setTimeout(resolve,300));}),/server exit=0 signal=null/);
+await server([process.execPath,"-e","process.on('SIGTERM',()=>process.exit(0));setInterval(()=>{},1000)"],
+  async ()=>{await new Promise(resolve=>setTimeout(resolve,300));});
+
 const passing = {parallel:1, ef:64, upload:9.999, uploadAndIndex:39.6, peakKiB:1677721, rps:360, recall:0.99};
 const higher = {...passing, ef:128};
 const concurrent = {...passing, parallel:100, rps:1270};

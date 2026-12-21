@@ -279,3 +279,68 @@ prove `proof-only marker` {{ assert(2 + 2 == 4, `proof assertion marker`) }}
         );
     }
 }
+
+fn check_engines(cases: &[(&str, Result<&str, &str>)]) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("main.prpl");
+    for flags in [
+        &["run", "--vm"][..],
+        &["run"],
+        &["run", "--tree-shake", "--optimize"],
+    ] {
+        for (src, expected) in cases {
+            fs::write(&path, src).unwrap();
+            let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
+                .args(flags)
+                .arg(&path)
+                .env("PRPL_NO_CACHE", "1")
+                .output()
+                .unwrap();
+            match expected {
+                Ok(stdout) => {
+                    assert!(out.status.success(), "{flags:?} {out:?}");
+                    assert_eq!(out.stdout, stdout.as_bytes(), "{flags:?}");
+                }
+                Err(fault) => {
+                    assert_eq!(out.status.code(), Some(2), "{flags:?} {out:?}");
+                    assert!(
+                        String::from_utf8_lossy(&out.stderr).contains(fault),
+                        "{flags:?} {out:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn indexed_updates_read_once_and_preserve_faults() {
+    check_engines(&[
+        (
+            "let mut a = [9223372036854775807]\na[0] += 1\n",
+            Err("F002"),
+        ),
+        ("let mut a = [1]\na[-2] -= 1\n", Err("F003")),
+        (
+            "fn index(): int { print(42)\nreturn -1 }\n\
+          fn value(): int { print(41)\nreturn 2 }\n\
+          let mut a = [1]\na[index()] += value()\nprint(a[0])\n\
+          a[0] *= 4\na[-1] -= 2\nprint(a[0])\n\
+          let mut b = [8.0]\nb[0] /= 2.0\nprint(b[0])\n",
+            Ok("41\n42\n3\n10\n4.0\n"),
+        ),
+    ]);
+}
+
+#[test]
+fn radian_sweep_preserves_units_until_conversion() {
+    check_engines(&[
+        ("print(1.0<rad> / 0.0)\n", Err("F004")),
+        (
+            "for i in 0..3 {\n\
+          let a = 1.0<rad> * float(i) / 2.0\n\
+          print(a)\nprint(float(a))\nprint(a / 1.0<rad>)\n}\n",
+            Ok("0.0 rad\n0.0\n0.0\n0.5 rad\n0.5\n0.5\n1.0 rad\n1.0\n1.0\n"),
+        ),
+    ]);
+}

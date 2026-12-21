@@ -1,0 +1,9 @@
+[package]
+name = "hopf-loom"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Generate and measure a family of linked circles from the three-sphere."
+
+[spell]
+dictionary_file = "prpl.dict"

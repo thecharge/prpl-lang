@@ -7,3 +7,11 @@ level = 2
 [memory]
 engine = "tree"
 spill_policy = "forbid"
+
+[spell]
+extra_words = [
+    "blended", "blu", "css", "decrement", "duff", "eco", "flash",
+    "fps", "loc", "mob", "okr", "osc", "rst", "sag",
+    "scr", "sem", "slint", "spring", "srgb", "swiftui", "vio",
+    "zeta",
+]

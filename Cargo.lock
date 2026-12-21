@@ -1118,7 +1118,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-constants",
  "prpl-diag",
@@ -1128,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend-c11"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-backend",
  "prpl-check",
@@ -1146,7 +1146,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend-cranelift"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -1167,7 +1167,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend-gpu"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-backend",
  "prpl-check",
@@ -1182,7 +1182,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend-llvm"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "criterion",
  "prpl-backend",
@@ -1201,7 +1201,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend-smt"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-backend",
  "prpl-check",
@@ -1215,7 +1215,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-backend-wasm-lite"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-backend",
  "prpl-check",
@@ -1228,7 +1228,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-check"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-config",
  "prpl-constants",
@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-cli"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-backend",
  "prpl-backend-c11",
@@ -1276,7 +1276,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-config"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-constants",
  "serde",
@@ -1287,11 +1287,11 @@ dependencies = [
 
 [[package]]
 name = "prpl-constants"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 
 [[package]]
 name = "prpl-diag"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "insta",
  "rstest",
@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-expand"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-config",
  "prpl-diag",
@@ -1313,7 +1313,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-interop"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -1330,7 +1330,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-lsp"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "percent-encoding",
  "prpl-check",
@@ -1349,7 +1349,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-opt"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-backend-c11",
  "prpl-check",
@@ -1362,7 +1362,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-pir"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "insta",
  "prpl-check",
@@ -1377,7 +1377,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-pkg"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-config",
  "prpl-constants",
@@ -1397,7 +1397,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-spell"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-config",
  "prpl-diag",
@@ -1408,7 +1408,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-stdlib"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "csv",
  "proptest",
@@ -1422,7 +1422,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-syntax"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "proptest",
  "prpl-constants",
@@ -1434,7 +1434,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-test"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-config",
  "prpl-constants",
@@ -1451,7 +1451,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-test-support"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-constants",
  "tempfile",
@@ -1460,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-vm"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "indexmap",
  "libc",
@@ -1483,7 +1483,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-wasm-web"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-backend-wasm-lite",
  "prpl-check",

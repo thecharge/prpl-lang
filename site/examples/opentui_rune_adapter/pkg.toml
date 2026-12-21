@@ -7,3 +7,10 @@ level = 2
 backend = "arena"
 limit = "4MB"
 spill_policy = "forbid"
+
+[spell]
+extra_words = [
+    "analytic", "blu", "bot", "caret", "com", "cor", "dur",
+    "evs", "knob", "nxt", "osc", "pal", "pct", "rst",
+    "rune", "sag", "scr", "spring", "vio", "zeta",
+]

@@ -33,6 +33,7 @@ export fn echo(req: record): record {
         return http.json(200, {
                 method: req.method,
                 path: req.path,
+                query: req.query,
                 message: payload.message,
                 mem_used: mem.used(),
             })
@@ -43,7 +44,7 @@ export fn echo(req: record): record {
 export fn main(args: text[]) {
     if (args.get(0) or ``) == `--demo` {
         let h = health({})
-        let e = echo({ method: `POST`, path: `/echo`, body: `\{"message":"hello"}` })
+        let e = echo({ method: `POST`, path: `/echo`, query: ``, body: `\{"message":"hello"}` })
         print(h.status, e.status, e.body)
         return
     }
@@ -59,12 +60,12 @@ test `health, openapi, valid echo, and bad-input recovery` {
     assert(h.status == 200 && h.body.contains(`prpl-http-api`), `health returns 200`)
     assert(openapi({}).status == 200, `openapi returns 200`)
 
-    let ok = echo({ method: `POST`, path: `/echo`, body: `\{"message":"hello"}` })
+    let ok = echo({ method: `POST`, path: `/echo`, query: ``, body: `\{"message":"hello"}` })
     assert(ok.status == 200 && ok.body.contains(`hello`), `valid echo succeeds`)
 
-    let bad_json = echo({ method: `POST`, path: `/echo`, body: `\{broken` })
+    let bad_json = echo({ method: `POST`, path: `/echo`, query: ``, body: `\{broken` })
     assert(bad_json.status == 400, `bad JSON returns 400`)
 
-    let empty_msg = echo({ method: `POST`, path: `/echo`, body: `\{"message":""}` })
+    let empty_msg = echo({ method: `POST`, path: `/echo`, query: ``, body: `\{"message":""}` })
     assert(empty_msg.status == 400, `empty message rejected by schema`)
 }

@@ -25,7 +25,7 @@ def lines(count):
 def nesting(count):
     return "fn f(x: int) {\n" + "if x == 1 {\n" * count + "print(x)\n" + "}\n" * (count + 1)
 def escapes(count):
-    return "".join(f'@allow_mutation("test reason")\nfn f{i}() {{ print(0) }}\n' for i in range(count))
+    return "".join(f'@allow_mutation(`test reason`)\nfn f{i}() {{ print(0) }}\n' for i in range(count))
 
 
 LIMITS = (("max_fn_lines", lines, 60, "E017"), ("max_complexity", branch, 12, "E017"),
@@ -200,7 +200,7 @@ class CandidateCliTests(unittest.TestCase):
                                     text=True, check=True, timeout=30)
             check_output(command, "Hello, PRPL!", result)
 
-        source.write_text(original + '\nprint("extra line")\n')
+        source.write_text(original + '\nprint(`extra line`)\n')
         with self.assertRaisesRegex(ValueError, "Documented output differs"):
             verify_greeting()
         source.write_text(original)

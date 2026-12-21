@@ -34,7 +34,8 @@ from pathlib import Path
 
 from performance_lab import vector_charts, span_chart
 from site_alpha6_benchmarks import copy_alpha6_receipts
-from site_design_system import build_design_system_html
+from site_design_system import brand_css, build_design_system_html
+from site_experiments import HOME, write_experiments
 from site_opentui_rune import build_opentui_rune_html
 from site_pulse import build_pulse_html
 from site_showcase import render_hero_code_poster
@@ -319,10 +320,12 @@ def build_site(out_dir: Path) -> None:
     (out_dir / "assets").mkdir(parents=True, exist_ok=True)
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
     (out_dir / "assets" / "site.css").write_text(
-        (ROOT / "scripts/pages_assets/site.css").read_text(encoding="utf-8")
+        brand_css(ROOT)
+        + (ROOT / "scripts/pages_assets/site.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/lessons.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/vector_db.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/http_ping.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/experiments.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/benchmarks-lab.css").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
@@ -340,6 +343,7 @@ def build_site(out_dir: Path) -> None:
 
     groups, flat = build_nav_model()
     write_landing_pages(out_dir, groups, flat)
+    write_experiments(out_dir, groups, flat)
     write_benchmark_page(out_dir, groups, flat)
     write_docs(out_dir, groups, flat)
     write_search_index(out_dir)
@@ -358,6 +362,9 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
         <p>Write clean code with unified backtick strings, native Decimal math, built-in tests, and zero garbage collector.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Open Browser IDE →</a>
+          <a class="btn-secondary" href="hopf-loom.html">Hopf Loom · 3D</a>
+          <a class="btn-secondary" href="echo-vault.html">Play Echo Vault</a>
+          <a class="btn-secondary" href="yesterday.html">Yesterday · Life</a>
           <a class="btn-secondary" href="PRPL-Syntax.html">Language Reference</a>
           <a class="btn-secondary" href="language/01-hello-and-install.html">12-Chapter Book</a>
           <a class="btn-secondary" href="benchmarks.html">Performance Lab</a>
@@ -369,6 +376,7 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
       </div>
 {render_hero_code_poster()}
     </section>
+    {HOME}
 
     <div class="section-head">
       <span class="eyebrow">Start Exploring</span>

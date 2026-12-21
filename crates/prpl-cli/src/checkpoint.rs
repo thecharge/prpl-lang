@@ -38,6 +38,35 @@ fn read_u32_le(buf: &[u8], off: usize) -> Option<u32> {
     Some(u32::from_le_bytes(slice))
 }
 
+fn checkpoint_key() -> Option<std::ffi::OsString> {
+    std::env::var_os(prpl_constants::env::CHECKPOINT_KEY).filter(|k| !k.is_empty())
+}
+
+// Match prpl_ckpt_mac in runtime/c11/prpl_cluster.c, including the zeroed checksum
+// and the trace context. The C writer caps configured keys at 32 bytes.
+fn binary_checksum(frame: &[u8]) -> u32 {
+    const PRIME: u64 = 0x0100_0000_01b3;
+    let configured = checkpoint_key();
+    let key = configured.as_deref().map_or(
+        &b"prpl-cluster-mac-key-v1-default!"[..],
+        std::ffi::OsStr::as_encoded_bytes,
+    );
+    let mut inner = 0x6a09_e667_f3bc_c908_u64 ^ (0x434b_5054_u64 << 32);
+    let mut outer = 0xbb67_ae85_84ca_a73b_u64 ^ frame.len() as u64;
+    for &byte in key.iter().take(32) {
+        inner = (inner ^ u64::from(byte ^ 0x36)).wrapping_mul(PRIME);
+        outer = (outer ^ u64::from(byte ^ 0x5c)).wrapping_mul(PRIME);
+    }
+    for &byte in frame[..88].iter().chain(&[0; 4]).chain(&frame[92..]) {
+        inner = (inner ^ u64::from(byte)).wrapping_mul(PRIME);
+        inner ^= inner >> 33;
+    }
+    let mut tag = (outer ^ inner).wrapping_mul(0xff51_afd7_ed55_8ccd);
+    tag ^= tag >> 33;
+    let [lo0, lo1, lo2, lo3, hi0, hi1, hi2, hi3] = tag.to_le_bytes();
+    u32::from_le_bytes([lo0 ^ hi0, lo1 ^ hi1, lo2 ^ hi2, lo3 ^ hi3])
+}
+
 fn resume_binary_prck(bytes: &[u8], path: &str, min_epoch: u64, expect_sha: Option<&str>) -> u8 {
     // Layout of `prpl_task_checkpoint_t` in `runtime/c11/prpl_cluster.c`:
     //   0: magic (u32), 4: fn_id (u32), 8: state_id (u32), 12: epoch (u32),
@@ -77,13 +106,9 @@ fn resume_binary_prck(bytes: &[u8], path: &str, min_epoch: u64, expect_sha: Opti
         eprintln!(cli_message!(missing_checksum), path);
         return 3;
     };
-    let region_data = &bytes[92..92 + rlen];
-    let expected_crc = fnv1a_32(region_data) ^ fn_id ^ state_id ^ epoch;
+    let expected_crc = binary_checksum(&bytes[..92 + rlen]);
     if stored_crc != expected_crc {
-        eprintln!(
-            cli_message!(checksum_mismatch),
-            path, stored_crc, expected_crc
-        );
+        eprintln!(cli_message!(checksum_mismatch), path);
         return 3;
     }
     println!(
@@ -155,7 +180,7 @@ fn verified_region(
             return false;
         }
     }
-    let key = std::env::var_os(prpl_constants::env::CHECKPOINT_KEY).filter(|k| !k.is_empty());
+    let key = checkpoint_key();
     if let Some(digest) = val.get("integrity_sha256") {
         let key = key.as_deref().map(std::ffi::OsStr::as_encoded_bytes);
         let calc = compute_checkpoint_integrity(fn_id, state_id, epoch, sha, val, key);

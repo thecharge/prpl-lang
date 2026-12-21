@@ -203,7 +203,7 @@ impl Vm<'_> {
             && let Expr::Ident { name, .. } = base.as_ref()
             && let Some(IndexItem::Single(idx_expr)) = indices.first()
         {
-            return self.exec_index_assign(name, idx_expr, rhs, line);
+            return self.exec_index_assign(name, idx_expr, op, rhs, line);
         }
         if let Expr::Field {
             value: base, field, ..
@@ -265,6 +265,7 @@ impl Vm<'_> {
         &mut self,
         name: &str,
         idx_expr: &Expr,
+        op: AssignOp,
         rhs: Value,
         line: usize,
     ) -> Control {
@@ -298,7 +299,14 @@ impl Vm<'_> {
                 prpl_diag::native::INDEX_OUT_OF_BOUNDS,
             ));
         }
-        xs[u_idx] = rhs;
+        xs[u_idx] = if let Some(bin) = op.binary() {
+            match apply_binary(bin, &xs[u_idx], &rhs, line) {
+                Ok(value) => value,
+                Err(fault) => return fault,
+            }
+        } else {
+            rhs
+        };
         self.assign_var(name, Value::List(xs));
         Control::Next
     }

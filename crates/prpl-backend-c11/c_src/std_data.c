@@ -32,7 +32,7 @@ static int pv_qty_apply_token(const char *tok, size_t n, int exp, double *scale,
 }
 
 static prpl_val_t pv_qty_parse(double v, const char *u) {
-    int8_t m = 0, s = 0, kg = 0, a = 0;
+    int8_t m = 0, s = 0, kg = 0, a = 0, rad = 0;
     double scale = 1.0;
     const char *p = u ? u : "";
     int sign = 1;
@@ -59,9 +59,12 @@ static prpl_val_t pv_qty_parse(double v, const char *u) {
             p++;
             exp = (int)strtol(p, (char **)&p, 10);
         }
-        pv_qty_apply_token(start, n, sign * exp, &scale, &m, &s, &kg, &a);
+        if (n == 3 && memcmp(start, "rad", 3) == 0)
+            rad = (int8_t)(rad + sign * exp);
+        else
+            pv_qty_apply_token(start, n, sign * exp, &scale, &m, &s, &kg, &a);
     }
-    return pv_qty(v * scale, m, s, kg, a);
+    return pv_qty(v * scale, m, s, kg, a, rad);
 }
 
 /* Compare without rounding the integer or converting an out-of-range double. */

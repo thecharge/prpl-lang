@@ -74,12 +74,12 @@ static void pv_fmt_unit(prpl_sbuf_t *sb, const char *name, int power) {
 }
 
 static void pv_fmt_quantity(prpl_sbuf_t *sb, prpl_qty_t q) {
-    const char *names[] = {"m", "s", "kg", "A"};
-    const int powers[] = {q.m, q.s, q.kg, q.a};
+    const char *names[] = {"m", "s", "kg", "A", "rad"};
+    const int powers[] = {q.m, q.s, q.kg, q.a, q.rad};
     bool first = true;
     pv_fmt_float(sb, q.val);
     sb_append(sb, " ");
-    for (size_t i = 0; i < 4; ++i) {
+    for (size_t i = 0; i < sizeof(powers) / sizeof(powers[0]); ++i) {
         if (powers[i] > 0) {
             if (!first)
                 sb_append(sb, "*");
@@ -89,7 +89,7 @@ static void pv_fmt_quantity(prpl_sbuf_t *sb, prpl_qty_t q) {
     }
     if (first)
         sb_append(sb, "1");
-    for (size_t i = 0; i < 4; ++i) {
+    for (size_t i = 0; i < sizeof(powers) / sizeof(powers[0]); ++i) {
         if (powers[i] < 0) {
             sb_append(sb, "/");
             pv_fmt_unit(sb, names[i], -powers[i]);
@@ -313,7 +313,8 @@ static bool pv_variants_equal(const prpl_venum_t *a, const prpl_venum_t *b) {
 }
 
 static bool pv_quantities_equal(prpl_qty_t a, prpl_qty_t b) {
-    return a.val == b.val && a.m == b.m && a.s == b.s && a.kg == b.kg && a.a == b.a;
+    return a.val == b.val && a.m == b.m && a.s == b.s && a.kg == b.kg && a.a == b.a &&
+           a.rad == b.rad;
 }
 
 static bool pv_eq_raw(prpl_val_t a, prpl_val_t b) {
@@ -443,7 +444,8 @@ static prpl_val_t pv_mul_other(prpl_val_t a, prpl_val_t b, int line) {
     if (a.tag == PV_QTY || b.tag == PV_QTY) {
         prpl_qty_t left = pv_as_quantity(a), right = pv_as_quantity(b);
         return pv_qty(left.val * right.val, (int8_t)(left.m + right.m), (int8_t)(left.s + right.s),
-                      (int8_t)(left.kg + right.kg), (int8_t)(left.a + right.a));
+                      (int8_t)(left.kg + right.kg), (int8_t)(left.a + right.a),
+                      (int8_t)(left.rad + right.rad));
     }
     if (a.tag == PV_LIST || b.tag == PV_LIST)
         return pv_broadcast_op(a, b, 2, line);
@@ -471,7 +473,8 @@ static prpl_val_t pv_div(prpl_val_t a, prpl_val_t b, int line) {
         if (right.val == 0.0)
             prpl_fault(PRPL_CODE_F004, PRPL_MSG_DIVISION_BY_ZERO, line);
         return pv_qty(left.val / right.val, (int8_t)(left.m - right.m), (int8_t)(left.s - right.s),
-                      (int8_t)(left.kg - right.kg), (int8_t)(left.a - right.a));
+                      (int8_t)(left.kg - right.kg), (int8_t)(left.a - right.a),
+                      (int8_t)(left.rad - right.rad));
     }
     if (a.tag == PV_INT && b.tag == PV_INT)
         return pv_int(prpl_div_i64(a.as.i, b.as.i, line));
@@ -550,8 +553,8 @@ static prpl_val_t pv_pow(prpl_val_t a, prpl_val_t b, int line) {
     if (a.tag == PV_QTY) {
         int64_t e = b.tag == PV_INT ? b.as.i : (int64_t)b.as.f;
         return pv_qty(pow(a.as.qty.val, (double)e), (int8_t)(a.as.qty.m * e),
-                      (int8_t)(a.as.qty.s * e), (int8_t)(a.as.qty.kg * e),
-                      (int8_t)(a.as.qty.a * e));
+                      (int8_t)(a.as.qty.s * e), (int8_t)(a.as.qty.kg * e), (int8_t)(a.as.qty.a * e),
+                      (int8_t)(a.as.qty.rad * e));
     }
     double base = a.tag == PV_FLOAT ? a.as.f : (double)a.as.i;
     double exp = b.tag == PV_FLOAT ? b.as.f : (double)b.as.i;

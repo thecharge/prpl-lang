@@ -94,7 +94,7 @@ static bool prpl_wasm_ensure_heap(size_t min_cap) {
         g_prpl_wasm_heap_cap += grown_bytes;
     } else {
         /* External host grew memory between our calls: start a disjoint region (W1). */
-        size_t need = min_cap - g_prpl_wasm_heap_used;
+        size_t need = min_cap - g_prpl_wasm_arena_pos;
         if (grown_bytes < need) {
             size_t more = ((need - grown_bytes) + 65535u) / 65536u;
             size_t p2 = (size_t)__builtin_wasm_memory_grow(0, more);
@@ -103,7 +103,7 @@ static bool prpl_wasm_ensure_heap(size_t min_cap) {
             grown_bytes += more * 65536u;
         }
         g_prpl_wasm_heap_base = grown_base;
-        g_prpl_wasm_heap_used = 0u;
+        g_prpl_wasm_arena_pos = 0u;
         g_prpl_wasm_heap_cap = grown_bytes;
     }
     return true;
@@ -163,7 +163,8 @@ static void *malloc(size_t n) {
     uint64_t *hdr = (uint64_t *)(void *)(g_prpl_wasm_heap_base + g_prpl_wasm_arena_pos);
     *hdr = (uint64_t)need;
     void *ptr = (void *)(g_prpl_wasm_heap_base + g_prpl_wasm_arena_pos + 8u);
-    g_prpl_wasm_arena_pos = end_pos;
+    /* A disjoint growth resets the offset inside ensure_heap. */
+    g_prpl_wasm_arena_pos += need + 8u;
     return ptr;
 }
 static void free(void *ptr) {

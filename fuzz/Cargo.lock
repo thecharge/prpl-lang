@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-check"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-config",
  "prpl-constants",
@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-config"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-constants",
  "serde",
@@ -260,11 +260,11 @@ dependencies = [
 
 [[package]]
 name = "prpl-constants"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 
 [[package]]
 name = "prpl-diag"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -272,7 +272,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-expand"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-config",
  "prpl-diag",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-pir"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-check",
  "prpl-constants",
@@ -310,7 +310,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-pkg"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-config",
  "prpl-constants",
@@ -328,7 +328,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-stdlib"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "csv",
  "prpl-constants",
@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-syntax"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-constants",
  "prpl-diag",
@@ -350,7 +350,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-test-support"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "prpl-constants",
  "tempfile",
@@ -359,7 +359,7 @@ dependencies = [
 
 [[package]]
 name = "prpl-vm"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "indexmap",
  "libc",

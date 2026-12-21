@@ -84,7 +84,7 @@ def verify(tmp):
     # Both type arguments must survive field access and native code generation.
     variant.write_text("""type Pair<K,V> = { key: K, value: V }
 fn pair_value<K,V>(pair: Pair<K,V>): V { return pair.value }
-let pair: Pair<text,int> = { key: "code", value: 200 }
+let pair: Pair<text,int> = { key: `code`, value: 200 }
 let code: int = pair_value(pair)
 print(code)
 """)
@@ -104,9 +104,9 @@ print(code)
             raise ValueError(witness)
     for original, replacement in (
         ("return route.payload", "return 42"),
-        ('payload: "pong"', "payload: 42"),
+        ('payload: `pong`', "payload: 42"),
         ("route: Route<text>", "route: Route<text,int>"),
-        ("http.serve_fixed(config.port", 'http.serve_fixed("8080"'),
+        ("http.serve_fixed(config.port", 'http.serve_fixed(`8080`'),
     ):
         variant.write_text(source.replace(original, replacement, 1))
         run(PRPL, "check", "--level", "2", variant, exit_code=3, contains="E005")

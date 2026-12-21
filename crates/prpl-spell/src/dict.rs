@@ -21,7 +21,14 @@ mod tests {
     #[test]
     fn builtin_lessons_keep_spelling_checks_for_technical_terms() {
         let checker = SpellChecker::new(SpellConfig::default());
-        for (term, typo) in [("Greek", "Greeek"), ("infinity", "infinnty")] {
+        for (term, typo) in [
+            ("Greek", "Greeek"),
+            ("infinity", "infinnty"),
+            ("Hopf", "Hopff"),
+            ("loom", "looom"),
+            ("tour", "touur"),
+            ("pow", "poww"),
+        ] {
             assert!(checker.check_word(typo).is_some());
             assert_eq!(checker.check_word(term), None);
         }

@@ -65,7 +65,7 @@ crates/prpl-cli/tests/cli_p1_e2e.rs,environment,5
 crates/prpl-cli/tests/cli_p4_dev_e2e.rs,environment,1
 crates/prpl-cli/tests/cli_p7_checkpoint_resume.rs,environment,3
 crates/prpl-cli/tests/decimal_native_math_e2e.rs,environment,1
-crates/prpl-cli/tests/delivery_e2e.rs,environment,9
+crates/prpl-cli/tests/delivery_e2e.rs,environment,10
 crates/prpl-cli/tests/doc_gen_e2e.rs,environment,1
 crates/prpl-cli/tests/generated_c11.rs,environment,3
 crates/prpl-cli/tests/http_fetch_e2e.rs,environment,1
@@ -155,6 +155,7 @@ examples/classical_mechanics/main.prpl,environment,1
 examples/cluster_pipeline/main.prpl,environment,1
 examples/durable_orchestrator/bench_durable_64mb.py,environment,1
 examples/durable_orchestrator/server/main.prpl,environment,3
+examples/event_horizon/terminal.mjs,environment,1
 examples/finance_ledger/bench_finance.py,environment,1
 examples/finance_ledger/main.prpl,environment,3
 examples/gateway/server.prpl,environment,1
@@ -299,5 +300,6 @@ tooling/standards/test_ownership.py,configuration,1
 web/preview_server.mjs,environment,1
 web/record_http.mjs,environment,1
 web/test_account_types.mjs,environment,1
+web/test_blood_hardware.mjs,environment,1
 web/test_compiled_catalog.mjs,environment,1
 web/test_csv_editor.mjs,environment,2

@@ -18,7 +18,11 @@ export function residentKiB(status) {
   return Number(sample[1]);
 }
 
-export async function server(command, test, address = String, requestedPort = 0, expectedSignal = "SIGTERM") {
+function running(child) {
+  return child.exitCode === null && child.signalCode === null;
+}
+
+export async function server(command, test, address = String, requestedPort = 0, expectedSignal) {
   const socket = createServer();
   socket.listen(requestedPort, "127.0.0.1");
   await once(socket, "listening");
@@ -29,7 +33,12 @@ export async function server(command, test, address = String, requestedPort = 0,
   for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => { log += chunk; });
   try {
     await test(port, child.pid);
-    if (expectedSignal === null && child.exitCode === null && !child.signalCode) {
+    if (expectedSignal === undefined) {
+      // Only a live server may enter harness-initiated shutdown. C11 drains its workers on SIGTERM.
+      assert.equal(child.exitCode, null, serverStatus(child.exitCode,child.signalCode,log));
+      assert.equal(child.signalCode, null, serverStatus(child.exitCode,child.signalCode,log));
+    }
+    if (expectedSignal === null && running(child)) {
       await once(child,"exit",{signal:AbortSignal.timeout(5000)});
     }
   } catch (error) {
@@ -38,7 +47,7 @@ export async function server(command, test, address = String, requestedPort = 0,
       throw new Error(serverStatus(child.exitCode,child.signalCode,log),{cause:error});
     throw error;
   } finally {
-    if (child.exitCode === null && !child.signalCode) {
+    if (running(child)) {
       const stopped = once(child, "exit");
       child.kill();
       await stopped;
@@ -46,6 +55,7 @@ export async function server(command, test, address = String, requestedPort = 0,
     assert.ok(!/private-test-key|api-key|AddressSanitizer|runtime error:/i.test(log),
       "Unexpected sensitive or sanitizer output. "+serverStatus(child.exitCode,child.signalCode,log));
   }
+  if (expectedSignal === undefined) expectedSignal = command.includes("--vm") ? "SIGTERM" : null;
   assert.equal(child.signalCode,expectedSignal,serverStatus(child.exitCode,child.signalCode,log));
   if (expectedSignal === null) assert.equal(child.exitCode,0,serverStatus(child.exitCode,child.signalCode,log));
   return log;

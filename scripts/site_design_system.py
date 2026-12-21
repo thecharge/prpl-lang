@@ -2,8 +2,35 @@
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from prpl_highlight import highlight_prpl
+
+
+def brand_css(root: Path) -> str:
+    """Resolve the site palette and motion from the same DTCG files as the design lab."""
+    package = root / "examples/design_tokens_tui"
+    resolver = json.loads((package / "brand.resolver.json").read_text(encoding="utf-8"))
+    source, = resolver["sets"]["core"]["sources"]
+    tokens = json.loads((package / source).read_text(encoding="utf-8"))
+    theme = resolver["modifiers"]["theme"]["default"]
+    roles = {"paper": "paper", "bg": "surface", "ink": "text", "accent": "accent",
+             "blue": "blue", "sage": "sage", "red": "red", "violet": "violet"}
+    colors = {role: tokens["color"][name][theme] for role, name in roles.items()}
+    colors["surface"] = tokens["color"]["surface"]["panel"]
+    lines = [":root {"]
+    for role, token in colors.items():
+        color = token["$value"]["hex"]
+        if not re.fullmatch(r"#[a-fA-F0-9]{6}", color):
+            raise ValueError(f"Invalid color for {role}")
+        lines.append(f"  --c-{role}: {color};")
+    for speed in ("fast", "base", "slow"):
+        duration = tokens["motion"]["duration"][speed]["$value"]
+        if duration["unit"] != "ms" or type(duration["value"]) is not int or duration["value"] < 0:
+            raise ValueError(f"Invalid duration for {speed}")
+        lines.append(f"  --duration-{speed}: {duration['value']}ms;")
+    return "\n".join([*lines, "}", ""])
 
 
 def build_design_system_html(root: Path) -> tuple[str, list[tuple[int, str, str]]]:
@@ -27,6 +54,7 @@ def build_design_system_html(root: Path) -> tuple[str, list[tuple[int, str, str]
   <div class="hero-actions">
     <a class="btn-primary" href="ide/index.html">Open in Browser IDE</a>
     <a class="btn-secondary" href="pulse.html">Open PRPL Pulse</a>
+    <a class="btn-secondary" href="event-horizon.html">Event Horizon TUI</a>
     <a class="btn-secondary" href="guides/design-system-and-tui.html">TUI &amp; Day-0 Guide</a>
   </div>
 </section>

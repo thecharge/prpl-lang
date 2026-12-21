@@ -66,6 +66,11 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
 
     example_items: list[tuple[str, str]] = [
         ("Runnable Examples", "examples/README.html"),
+        ("Hopf Loom · 3D WASM", "hopf-loom.html"),
+        ("Yesterday · Life WASM", "yesterday.html"),
+        ("Bloody Good · Motion WASM", "bloody-good.html"),
+        ("Event Horizon · TUI WASM", "event-horizon.html"),
+        ("Echo Vault · Play WASM", "echo-vault.html"),
         ("All 23 GoF Design Patterns", "guides/design-patterns.html"),
         ("Conformance Cases", "guides/conformance-cases.html"),
     ]

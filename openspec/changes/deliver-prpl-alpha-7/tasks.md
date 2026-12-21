@@ -24,4 +24,91 @@
 - [x] 4.3 Overhaul `examples/` so every example is production-grade, consistently named, self-documented, and passes `prpl test` (positive + negative cases) across backends.
 
 ## 5. Full Verification & Qualification
-- [x] 5.1 Run full `cargo nextest`, mutation qualification (100% kill rate), `check_docs_standards.py` (Vale/STE `<= 20` words/sentence, 0 broken links, 0 drift), and all Playwright browser suites (`e2e_playwright.mjs`, `test_portal.mjs`, `test_http_ping.mjs`, `test_vector_db.mjs`).
+- [ ] 5.1 Run full `cargo nextest`, mutation qualification (100% kill rate), `check_docs_standards.py` (Vale/STE `<= 20` words/sentence, 0 broken links, 0 drift), and all Playwright browser suites (`e2e_playwright.mjs`, `test_portal.mjs`, `test_http_ping.mjs`, `test_vector_db.mjs`).
+
+  - The local alpha.7 workspace run passed all 857 nextest cases with zero skips.
+  - Chrome passed the 10-step IDE suite, HTTP replay, vector search and five live demos.
+    The portal suite passed 71 pages at 100% and 200% zoom across three widths.
+  - Documentation standards passed on 62 Markdown files. The generated portal had zero drift and zero broken links.
+  - Release mutation qualification and the full rehearsal still require a clean candidate.
+
+## 6. Yesterday example and local assessment
+
+- [x] 6.1 Recover and replay the closest past for the [PRPL logo](../../../examples/yesterday/README.md). Check both engines in `scripts/verify_examples.sh`.
+  - Local alpha.6 passed eight tests on C11 and both VM memory backends. VM statement coverage reached 133/141 after JSON support.
+  - The VM, native, optimized native and Node WASI runs produced identical output. ASan and UBSan replay matched.
+  - The logo needs four edits. Three best histories agree on 58 cells. The displayed correction has one exact history.
+  - An independent local enumeration checked all 256 two-column targets against all 256 seeds.
+  - Z3 proved the local rule. Changing the inclusive count from four to five failed the proof and transition 39.
+    Restoring four recovered the proof and integration tests.
+- [x] 6.2 Check indexed compound assignment on both engines. With `let mut a = [1]`, `a[0] += 2` printed 2 on both.
+  - The delivery tests now require 3 and single evaluation of both operands on VM, C11 and optimized C11.
+    They also check overflow, out-of-bounds indices and recovery. Browser WASM reports F002 and recovers to 3.
+- [x] 6.3 Restore the candidate CLI and language book hook suites. Check stale quoted fixtures and syntax expectations.
+  The local run reported five failures and one error in the CLI suite and 18 failures in the book suite.
+  The rebuilt alpha.7 CLI passed all 14 candidate tests and seven book tests. Book regeneration matched.
+- [ ] 6.4 Update the quoted pair fixture in `benchmarks/http_ping/verify_example.py` and rerun `scripts/verify_examples.sh`.
+  The verifier passed Yesterday, then stopped at E001 on the double-quoted key in the HTTP fixture.
+- [x] 6.5 Verify local browser editing, invalid input recovery and exact replay with `node web/test_experiments.mjs`.
+  - Chrome ran both sources through the browser WASM VM. Reversing the correction recovered one exact past.
+  - An invalid edit showed a diagnostic. Removing the separation changed 552 links to 1,128. Restore recovered 552.
+  - Both pages appear on the home page and under Examples. No publication or release qualification occurred.
+
+## 7. Hopf Loom
+
+- [x] 7.1 Generate the [ring paths](../../../examples/hopf_loom/README.md) and classify links in PRPL.
+  - Six tests passed on C11 and both VM memory backends. VM statement coverage reached 100/107.
+  - `scripts/verify_loom.py` compared both engines with independent trigonometry and polygon crossings on five designs.
+  - Z3 checked the ring index bound. The proof covers neither topology nor manufacturing clearance.
+- [x] 7.2 Export browser meshes and editable CAD. Verify both exports with SolidCraft.
+  - The CLI read 196,608 STL faces and generated 48 individual solids from the default command stream.
+  - The maximum measured center error was below 0.001 mm. The site includes the SolidCraft and STEP models.
+- [x] 7.3 Render native paths with Blender and encode with FFmpeg.
+  - The six-second film has 192 frames at 32 FPS. Chrome played it and downloaded the CAD script and STL.
+- [x] 7.4 Investigate unit arithmetic across engines. A radian quantity times a float failed on the VM with F003.
+  - Recheck equivalent typed and scalar angle sweeps on C11, VM and browser. Require finite matching coordinates.
+  - Hopf Loom now uses typed radians. `scripts/verify_loom.py` matched both sweeps and validated five designs.
+  - `web/test_experiments.mjs` matched all 6,144 browser points and rejected nonfinite values.
+
+## 8. Interactive examples and renderer checks
+
+- [x] 8.1 Show draw rate, mesh array size and peak PRPL VM allocation separately on Hopf Loom.
+  - Chrome observed a positive draw rate in motion, a paused state and 6.00 MiB dropping to 0.25 MiB on isolation.
+  - Memory values exclude browser and GPU overhead.
+- [x] 8.2 Render [Bloody Good](../../../examples/bloody_good/main.prpl) from PRPL trajectories and export a film.
+  - The initial native slab overflowed with separate arrays per sample. Packed coordinates preserved all 30,184 positions.
+  - After retuning the motion, the VM and both native memory engines emitted identical default output.
+  - FFmpeg produced 210 frames of H.264 at 1440 × 810. The CPU playback sample averaged 60 FPS in headless Chrome.
+  - Chrome with SwiftShader rendered the two WebGPU passes. A second software configuration produced blank frames.
+    The first-frame check switched it to CPU and a repeat capture showed the droplets.
+- [x] 8.3 Measure sustained frame pacing and test device loss on physical WebGPU hardware before release.
+  - `web/test_blood_hardware.mjs` captured assembly, airborne and pooled frames on AMD RDNA 3 and CPU.
+  - At 4× speed, 940 animation callbacks averaged 60.01 FPS on WebGPU and 60.07 FPS on CPU.
+    The 95th percentile intervals were 16.9 ms and 17.8 ms. Playback finished after explicit GPU device destruction.
+- [x] 8.4 Run [Event Horizon](../../../examples/event_horizon/main.prpl) with the design system in both terminal and browser.
+  - The exported ANSI frame matched the CLI host byte for byte. A local pseudo-terminal changed tilt, theme and contrast
+    and returned to canonical input on Q.
+- [x] 8.5 Compile [Echo Vault](../../../examples/echo_vault/main.prpl) to WASM in the browser.
+  - A scripted route with perfect aim cleared all seven sentries and reached the exit with 79 HP.
+    Keyboard checks restored a sentry via rewind. Editing the PRPL map changed the view and restore recovered it.
+- [x] 8.6 Run local checks for the three new packages and all five experiment pages.
+  - Nine PRPL tests passed on VM and C11. Each package passed its spelling and formatting checks.
+    Default output matched on VM, tree C11 and slab C11. Coverage was 39/44, 47/61 and 99/113 statements respectively.
+  - `node web/test_experiments.mjs` passed. `node web/test_portal.mjs` checked 71 pages at 100% and 200%.
+    Site regeneration matched with zero broken links. Ownership and complexity checks passed.
+- [x] 8.7 Reconcile examples-wide spelling findings. The workspace scan reported 462 issues, including the Hopf Loom
+  references in the example index. The alpha.7 CLI reported zero issues in 166 files.
+  Package vocabulary remains local. The offline dictionary covers Hopf, loom, tour and pow.
+
+## 9. Candidate fixes and checks
+
+- [x] 9.1 Resolve portal colors and motion from the shared design tokens. Verify computed styles on all five demos.
+  The Chrome experiment suite passed with normal and reduced transitions. Event Horizon also matched the CLI ANSI frame.
+- [x] 9.2 Restore the complete release mutation selection. Remove the alpha.6 file allowlist.
+  The local inventory found 585 mutations before qualification. The inventory alone does not establish a kill rate.
+- [x] 9.3 Repair the read-only policy check, thread flags, browser allocator and untyped property generator.
+  The native policy, compiler argument, LLVM browser, WASI and property regression tests passed.
+- [x] 9.4 Verify C11 checkpoint compatibility and the live HTTP contract.
+  Seven focused tests passed, including trace corruption, maximum payloads and recovery from invalid JSON.
+- [x] 9.5 Repair the vector verifier's shutdown and quote expectations.
+  The native server drained requests on termination. The sanitizer and VM digest checks matched Node at all tested lengths.

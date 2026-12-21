@@ -7,3 +7,9 @@ level = 2
 [memory]
 engine = "tree"
 spill_policy = "forbid"
+
+[spell]
+extra_words = [
+    "blu", "blur", "btop", "csum", "eff", "efficiency", "lad",
+    "pct", "rep", "rst", "sag", "slint", "vio",
+]

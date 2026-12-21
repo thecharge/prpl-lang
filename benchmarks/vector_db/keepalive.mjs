@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import {dial, send, server} from "./socket.mjs";
 
-function frame(body, connection) {
+function frame(message, connection) {
+  const body = JSON.stringify({message});
   return ["POST /echo HTTP/1.1", "Host: localhost", "Connection: " + connection,
     "Content-Length: " + Buffer.byteLength(body), "", body].join("\r\n");
 }
@@ -23,13 +24,13 @@ await server(process.argv.slice(2), async port => {
       assert.ok(head.includes("Connection: " + policy));
       const size = Number(head.match(/Content-Length: (\d+)/)[1]);
       const start = split + 4;
-      assert.equal(JSON.parse(data.slice(start, start + size)).body, body);
+      assert.equal(JSON.parse(data.slice(start, start + size)).message, body);
       data = data.slice(start + size);
     }
     assert.equal(data, "");
   } finally {
     slow.destroy();
   }
-  assert.equal((await send(port, "POST", "/echo", "recovered", 200)).body, "recovered");
+  assert.equal((await send(port, "POST", "/echo", JSON.stringify({message:"recovered"}), 200)).message, "recovered");
 }, port => "127.0.0.1:" + port);
 console.log("Concurrent upload, pipelined keep-alive, explicit close and recovery passed.");

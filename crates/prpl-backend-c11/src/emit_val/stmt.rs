@@ -25,6 +25,16 @@ struct BlockCtx<'a> {
     in_fn: bool,
 }
 
+fn assignment_operator(op: AssignOp) -> Option<&'static str> {
+    match op {
+        AssignOp::Set => None,
+        AssignOp::Add => Some("pv_add"),
+        AssignOp::Sub => Some("pv_sub"),
+        AssignOp::Mul => Some("pv_mul"),
+        AssignOp::Div => Some("pv_div"),
+    }
+}
+
 impl ValEmitter<'_> {
     fn emit_exit_stmt(&mut self, out: &mut String, pad: &str, msg: Option<&PirExpr>) {
         if let Some(expr) = msg {
@@ -538,20 +548,8 @@ impl ValEmitter<'_> {
             return;
         }
         let rv = self.emit_expr(out, value, pad);
-        match op {
-            AssignOp::Set => unreachable!(),
-            AssignOp::Add => {
-                let _ = writeln!(out, "{pad}{lhs} = pv_add({lhs}, {rv}, 0);");
-            }
-            AssignOp::Sub => {
-                let _ = writeln!(out, "{pad}{lhs} = pv_sub({lhs}, {rv}, 0);");
-            }
-            AssignOp::Mul => {
-                let _ = writeln!(out, "{pad}{lhs} = pv_mul({lhs}, {rv}, 0);");
-            }
-            AssignOp::Div => {
-                let _ = writeln!(out, "{pad}{lhs} = pv_div({lhs}, {rv}, 0);");
-            }
+        if let Some(func) = assignment_operator(op) {
+            let _ = writeln!(out, "{pad}{lhs} = {func}({lhs}, {rv}, 0);");
         }
     }
 
@@ -560,16 +558,26 @@ impl ValEmitter<'_> {
         out: &mut String,
         pad: &str,
         target: &PirExpr,
-        _op: AssignOp,
+        op: AssignOp,
         value: &PirExpr,
     ) {
         let rv = self.emit_expr(out, value, pad);
         if let PirExpr::Index { base, index, .. } = target
             && let PirExpr::Var(bname, _) = base.as_ref()
         {
+            let rhs = self.fresh("rhs");
+            let _ = writeln!(out, "{pad}prpl_val_t {rhs} = {rv};");
             let iv = self.emit_expr(out, index, pad);
             let lhs = self.var_ref(bname);
-            let _ = writeln!(out, "{pad}{lhs} = pv_set_index({lhs}, {iv}, {rv}, 0);");
+            let index = self.fresh("index");
+            let _ = writeln!(out, "{pad}prpl_val_t {index} = {iv};");
+            if let Some(func) = assignment_operator(op) {
+                let _ = writeln!(
+                    out,
+                    "{pad}{rhs} = {func}(pv_index({lhs}, {index}, 0), {rhs}, 0);"
+                );
+            }
+            let _ = writeln!(out, "{pad}{lhs} = pv_set_index({lhs}, {index}, {rhs}, 0);");
         }
     }
 

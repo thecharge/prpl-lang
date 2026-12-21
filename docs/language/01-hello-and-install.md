@@ -2,9 +2,11 @@
 Install PRPL with one command, create a project, and run it.
 
 ## Install PRPL
-Download the prebuilt Linux or macOS binary (SHA-256 verified):
+On Linux x86_64, download `install.sh` from the PRPL release page.
+The installer checks the archive against the published SHA-256 digest.
 ```bash
-curl -fsSL https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh
+bash install.sh
+export PATH="$HOME/.local/bin:$PATH"
 prpl --version
 ```
 

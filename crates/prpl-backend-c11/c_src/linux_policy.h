@@ -37,9 +37,8 @@
 static int prpl_oci_apply_landlock_ro(void) {
 #if defined(__NR_landlock_create_ruleset) && defined(__NR_landlock_restrict_self)
     int abi = (int)syscall(__NR_landlock_create_ruleset, NULL, 0u, LANDLOCK_CREATE_RULESET_VERSION);
-    if (abi < 0) {
-        return (errno == ENOSYS || errno == EOPNOTSUPP) ? 0 : -1;
-    }
+    if (abi < 1)
+        return -1;
     struct landlock_ruleset_attr attr;
     memset(&attr, 0, sizeof(attr));
     attr.handled_access_fs = LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_REMOVE_DIR |
@@ -60,7 +59,7 @@ static int prpl_oci_apply_landlock_ro(void) {
     errno = saved;
     return rc == 0 ? 0 : -1;
 #else
-    return 0;
+    return -1;
 #endif
 }
 

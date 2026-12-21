@@ -19,10 +19,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks/incremental"))
 from measure import compare as compare_builds
 
-BASE = "v1.0.0-alpha.5"
-BASE_COMMIT = "dd15434debd8e8635af6e0b3dfa4d0d4856e179c"
+BASE = "v1.0.0-alpha.6"
+BASE_COMMIT = "e431d79efe7da58665dc2f12660858af3984defb"
 ARCHIVE = f"prpl-{BASE}-linux-x86_64.tar.gz"
-DIGEST = "fe9e2ac383016191ecdb4fcebf686654445135784196ec6901d890fa35dd12ce"
+DIGEST = "8138a2e5d7aaa060aabd773e8cb6fadcf33077487869455fcf2beccc2348f53b"
 TOOLS = ("prpl", "prpl-jq", "prpl-grep")
 
 

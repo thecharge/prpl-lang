@@ -35,7 +35,7 @@ define_templates! {
     checkpoint_region => "NodeError.CorruptCheckpoint: invalid region_len={} in {}",
     checkpoint_state_mismatch => "NodeError.CorruptCheckpoint: state_json differs from region_pages in {}",
     checkpoint_state => "NodeError.CorruptCheckpoint: non-serializable state_json in {}",
-    checksum_mismatch => "NodeError.CorruptCheckpoint: checksum mismatch in {} (got {:#x}, expected {:#x})",
+    checksum_mismatch => "NodeError.CorruptCheckpoint: checksum mismatch in {}",
     completions_usage => "Usage: prpl completions <bash|zsh|fish|powershell>",
     create_path => "Cannot create {}: {}",
     dap_error => "DAP error: {}",

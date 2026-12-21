@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -92,6 +92,11 @@
 <div class="nav-group-title">Examples &amp; Patterns</div>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
+<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
+<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
+<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
+<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 </ul></div>
@@ -112,8 +117,10 @@
 <h1 id="chapter-1-install-and-hello-world">Chapter 1: Install and Hello World</h1>
 <p>Install PRPL with one command, create a project, and run it.</p>
 <h2 id="install-prpl">Install PRPL</h2>
-<p>Download the prebuilt Linux or macOS binary (SHA-256 verified):</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">curl <span class="tok-op">-fsSL</span> https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh
+<p>On Linux x86_64, download <code>install.sh</code> from the PRPL release page.</p>
+<p>The installer checks the archive against the published SHA-256 digest.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh
+export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 <span class="tok-kw">prpl</span> <span class="tok-op">--version</span></code></pre></div>
 <h2 id="create-and-run-your-first-program">Create and Run Your First Program</h2>
 <p>Create a new project folder and run it directly:</p>
@@ -142,7 +149,7 @@
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Hello, PRPL! sum_of_squares = 55</code></pre></div>
 <p>Verified test: <code>Hello World and First Function</code> (<code>1cbd0630a312</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/index.html"><span class="dir">← Previous</span><span class="title">Language Book Index</span></a><a class="next" href="../language/02-bindings-and-math.html"><span class="dir">Next →</span><span class="title">Chapter 2: Variables, Functions, Operators, and Checked Math</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#install-prpl">Install PRPL</a></li><li class="lvl2"><a href="#create-and-run-your-first-program">Create and Run Your First Program</a></li><li class="lvl2"><a href="#step-by-step-your-first-function-and-test">Step-by-Step: Your First Function and Test</a></li></ul></aside>
   </div>

@@ -1,7 +1,4 @@
-# Industry-standard Rust mutation testing configuration (cargo-mutants)
-# Scoped to v1.0.0-alpha.6 changed leaf stdlib modules for fast per-mutant qualification.
-examine_globs = ["crates/prpl-stdlib/src/encoding.rs", "crates/probe/src/lib.rs", "crates/extra/src/lib.rs"]
-exclude_globs = ["crates/prpl-cli/src/main.rs"]
+# The release and push drivers select all changed Rust lines with --in-diff.
 timeout_multiplier = 3.0
 minimum_test_timeout = 20
 test_tool = "nextest"

@@ -33,7 +33,7 @@ class LanguageBookTests(unittest.TestCase):
         curriculum = tomllib.loads((ROOT / CURRICULUM).read_text())
         for lesson in curriculum["lessons"]:
             with self.subTest(lesson=lesson):
-                marker = f'@doc("{lesson}")'
+                marker = f'@doc(`{lesson}`)'
                 self.assertEqual(self.original.count(marker), 1)
                 self.source.write_text(self.original.replace(marker, ""))
                 result = self.generate()
@@ -89,7 +89,7 @@ class LanguageBookTests(unittest.TestCase):
 
     def test_empty_suite_fails_with_and_without_a_kb_manifest(self):
         (self.root / CURRICULUM).unlink()
-        self.source.write_text('test "ordinary" { assert(true, "ok") }\n')
+        self.source.write_text('test `ordinary` { assert(true, `ok`) }\n')
         manifest = self.source.with_name("kb.toml")
         for packaged in (False, True):
             if packaged:
@@ -104,7 +104,7 @@ class LanguageBookTests(unittest.TestCase):
         curriculum = self.root / CURRICULUM
         original = curriculum.read_text()
         published = self.root / "docs/PRPL-Syntax.md"
-        self.source.write_text(self.original.replace(f'@doc("{lesson}")', ""))
+        self.source.write_text(self.original.replace(f'@doc(`{lesson}`)', ""))
         curriculum.write_text(original.replace(f'    "{lesson}",\n', ""))
         result = self.generate()
         self.assertNotEqual(result.returncode, 0)
@@ -114,8 +114,8 @@ class LanguageBookTests(unittest.TestCase):
         curriculum.write_text(original)
         self.assertEqual(self.generate().returncode, 0)
         self.assertEqual(published.read_bytes(), (ROOT / "docs/PRPL-Syntax.md").read_bytes())
-        self.assertIn("Port: 443", published.read_text())
-        published.write_text(published.read_text().replace("Port: 443", "Port: 999"))
+        self.assertIn("port=445 pow=512 poly=19 sign=-1", published.read_text())
+        published.write_text(published.read_text().replace("port=445 pow=512 poly=19 sign=-1", "port=999 pow=512 poly=19 sign=-1"))
         with self.assertRaisesRegex(ValueError, "PRPL-Syntax"):
             verify(self.cli, self.root)
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)

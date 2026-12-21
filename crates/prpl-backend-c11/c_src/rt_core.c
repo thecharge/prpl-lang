@@ -544,6 +544,7 @@ typedef struct {
     int8_t s;
     int8_t kg;
     int8_t a;
+    int8_t rad;
 } prpl_qty_t;
 typedef prpl_val_t (*prpl_closure_fn_t)(prpl_vrec_t *env, int argc, const prpl_val_t *argv);
 typedef bool (*prpl_step_val_fn_t)(void *frame, prpl_val_t *out);

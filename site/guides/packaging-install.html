@@ -12,7 +12,7 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
@@ -92,6 +92,11 @@
 <div class="nav-group-title">Examples &amp; Patterns</div>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
+<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
+<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
+<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
+<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 </ul></div>
@@ -121,7 +126,7 @@
 <h3 id="shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</h3>
 <p>Download the Linux archive, <code>install.sh</code>, and <code>SHA256SUMS.txt</code> from the same release.</p>
 <p>Open a shell in the download directory.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh <span class="tok-op">--archive</span> prpl-v1.0.0-alpha.6-linux-x86_64.tar.gz
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh <span class="tok-op">--archive</span> prpl-v1.0.0-alpha.7-linux-x86_64.tar.gz
 export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
 <h3 id="standalone-static-cli-tools-prpl-jq-prpl-grep">Standalone Static CLI Tools (<code>prpl-jq</code> &amp; <code>prpl-grep</code>)</h3>
 <p>For individual tools, download the corresponding archives from the same release. Extract them in your download directory.</p>
@@ -144,7 +149,7 @@ tar <span class="tok-op">-xzf</span> prpl-grep-v1.0.0-alpha.5-linux-x86_64.tar.g
 <p>Release provenance remains unsigned for this alpha. Checksums alone cannot authenticate the publisher.</p>
 <p>Download all listed assets and check them with <code>sha256sum --check SHA256SUMS.txt</code>.</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/packages-and-deps.html"><span class="dir">← Previous</span><span class="title">Packages, Private Repos &amp; Secrets Hygiene</span></a><a class="next" href="../guides/production-readiness.html"><span class="dir">Next →</span><span class="title">Production Readiness: Resilient, Idempotent, and Continuous Services</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#clean-host-installation-options">Clean-Host Installation Options</a></li><li class="lvl3"><a href="#shell-installer-linux-x86-64">Shell Installer (Linux x86_64)</a></li><li class="lvl3"><a href="#standalone-static-cli-tools-prpl-jq-prpl-grep">Standalone Static CLI Tools (prpl-jq &amp; prpl-grep)</a></li><li class="lvl3"><a href="#rootless-oci-toolchain-container">Rootless OCI Toolchain Container</a></li><li class="lvl3"><a href="#package-manager-manifests">Package Manager Manifests</a></li><li class="lvl2"><a href="#reproducible-builds-sbom-and-provenance">Reproducible Builds, SBOM, and Provenance</a></li></ul></aside>
   </div>

@@ -156,7 +156,9 @@ int main(int argc, char **argv) {{
     prpl_task_checkpoint_t ckpt;
     if (prpl_checkpoint_serialize(&ckpt, 9u, 4u, 5u, sha, trace, (const uint8_t *)&acc, (uint32_t)sizeof(acc)) != PRPL_NODE_OK) return 1;
     if (prpl_checkpoint_write_file(argv[1], &ckpt) != PRPL_NODE_OK) return 2;
-    return 0;
+    uint8_t full[PRPL_CKPT_MAX_REGION] = {{0}};
+    if (prpl_checkpoint_serialize(&ckpt, 9u, 4u, 5u, sha, trace, full, sizeof(full)) != PRPL_NODE_OK) return 3;
+    return prpl_checkpoint_write_file(argv[2], &ckpt) != PRPL_NODE_OK;
 }}
 "#,
             cluster_c.display()
@@ -184,6 +186,7 @@ int main(int argc, char **argv) {{
     );
     let run_w = Command::new(&writer_exe)
         .arg(ckpt_bin.to_str().unwrap())
+        .arg(dir.join("full.prck"))
         .output()
         .unwrap();
     assert!(run_w.status.success());
@@ -233,23 +236,27 @@ fn task_12_3_prpl_resume_verifies_real_c11_binary_prck_checkpoint() {
     let out = resume(&oversized, "5", &expected_sha);
     assert_eq!(out.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&out.stderr).contains("invalid region_len"));
-    let mut full = oversized;
-    full.truncate(92 + 4096);
-    full[16..20].copy_from_slice(&4096_u32.to_le_bytes());
-    let checksum = fnv1a_32(&full[92..]) ^ 9 ^ 4 ^ 5;
-    full[88..92].copy_from_slice(&checksum.to_le_bytes());
+    let full = fs::read(dir.path().join("full.prck")).unwrap();
+    assert_eq!(&full[16..20], &4096_u32.to_le_bytes());
     assert!(resume(&full, "5", &expected_sha).status.success());
     assert_eq!(resume(&original, "6", &expected_sha).status.code(), Some(2));
     assert_eq!(
         resume(&original, "4", &"0".repeat(64)).status.code(),
         Some(3)
     );
-    let mut corrupt = original.clone();
-    corrupt[92] ^= 0xFF;
-    let out = resume(&corrupt, "5", &expected_sha);
-    assert_eq!(out.status.code(), Some(3));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("CorruptCheckpoint"));
+    verify_corrupt_regions(&original, |data| resume(data, "5", &expected_sha));
     assert_eq!(resume(&original, "5", &expected_sha).stdout, res.stdout);
+}
+
+fn verify_corrupt_regions(original: &[u8], resume: impl Fn(&[u8]) -> std::process::Output) {
+    // Change the serialized trace context and the first region byte independently.
+    for offset in [56, 92] {
+        let mut corrupt = original.to_vec();
+        corrupt[offset] ^= 0xFF;
+        let out = resume(&corrupt);
+        assert_eq!(out.status.code(), Some(3));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("CorruptCheckpoint"));
+    }
 }
 
 #[test]

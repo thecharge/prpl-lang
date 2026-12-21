@@ -62,6 +62,8 @@ def sanitize_href(href: str, md_rel_dir: str = "") -> str:
     # Rewrite repo-relative docs/ links cleanly for site/ root
     if md_rel_dir == "":
         cleaned = re.sub(r"^docs/", "", cleaned)
+    elif md_rel_dir == "examples" and cleaned.startswith("../site/"):
+        cleaned = "../" + cleaned.removeprefix("../site/")
     elif md_rel_dir == "guides":
         cleaned = cleaned.replace("../../site/", "../")
         cleaned = cleaned.replace("../../examples/", "../examples/")

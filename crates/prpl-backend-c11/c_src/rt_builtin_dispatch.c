@@ -86,6 +86,8 @@ static prpl_val_t pv_invoke_float(const pv_builtin_args *call) {
     const prpl_val_t *argv = call->argv;
     if (argv[0].tag == PV_INT)
         return pv_float((double)argv[0].as.i);
+    if (argv[0].tag == PV_QTY)
+        return pv_float(argv[0].as.qty.val);
     if (argv[0].tag == PV_FLOAT)
         return argv[0];
     if (argv[0].tag == PV_DECIMAL || argv[0].tag == PV_TEXT)

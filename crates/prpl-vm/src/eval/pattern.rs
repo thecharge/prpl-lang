@@ -60,6 +60,11 @@ impl Vm<'_> {
         Value::Int(lo_i.wrapping_add(off.cast_signed()))
     }
 
+    pub(super) fn gen_any_int(&mut self) -> Value {
+        let r = self.next_rand() % 201;
+        Value::Int(r.cast_signed() - 100)
+    }
+
     pub(super) fn gen_any_for_type(&mut self, te: &TypeExpr) -> Value {
         match te {
             TypeExpr::Limits { base, lo, hi, .. } => {
@@ -68,10 +73,7 @@ impl Vm<'_> {
             TypeExpr::Named { path, .. } => {
                 let name = path.last().map_or("", String::as_str);
                 match name {
-                    "int" | "i64" | "i32" | "u64" | "u32" | "usize" => {
-                        let r = self.next_rand() % 201;
-                        Value::Int(r.cast_signed() - 100)
-                    }
+                    "int" | "i64" | "i32" | "u64" | "u32" | "usize" => self.gen_any_int(),
                     "float" | "f64" | "f32" => {
                         let r =
                             f64::from(u32::try_from(self.next_rand() % 1000).unwrap_or(0)) / 10.0;

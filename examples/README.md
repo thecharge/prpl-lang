@@ -2,6 +2,43 @@
 
 Every example below is standalone and tested automatically. Run any example with `prpl run <file>` or `prpl test <file>`.
 
+## Live WebAssembly examples
+
+### Echo Vault
+
+[Play the arena](../site/echo-vault.html). The PRPL integer kernel compiles directly to WASM in the browser.
+Run `prpl run examples/echo_vault/main.prpl` for the distance and material at the crosshair, or `prpl test examples/echo_vault/main.prpl`
+to check cover, movement and the exit. Hold R to rewind.
+
+### Hopf Loom
+
+[Open the 3D sculpture](../site/hopf-loom.html) or run `prpl run examples/hopf_loom/main.prpl` to generate its paths.
+Explore 1,128 linked pairs, turn the sculpture through four dimensions and export an STL.
+
+### Yesterday
+
+Can a single tick of Conway's Life draw the PRPL logo?
+[Draw a target in the browser](../site/yesterday.html).
+Run `prpl run examples/yesterday/main.prpl` to search 2⁶⁰ possible starting boards and replay the closest match.
+See `examples/yesterday/README.md` to reverse the result or supply your own image.
+
+### Bloody Good
+
+[Reverse the falling drops](../site/bloody-good.html). Run `prpl run examples/bloody_good/main.prpl`
+to emit the 616 drop trajectories as JSON. Supply a seed from 0 to 999 after `--`.
+Each sample packs decipixel coordinates as `(x + 10000) * 10000 + y`.
+Run `node web/render_experiments.mjs` after building the site to regenerate the posters and the FFmpeg video.
+Rebuild the site to copy the new assets.
+
+### Event Horizon
+
+[Operate the design system terminal](../site/event-horizon.html). Run `prpl run examples/event_horizon/main.prpl`
+for a plain text frame. Pass `-- --json 8` for the cell map and all 32 phases of its light curves.
+Run `node examples/event_horizon/terminal.mjs` for live ANSI playback. Use 1–3 to change inclination.
+Press P to pause, the arrows to step and R to reverse.
+Press T for theme, C for contrast and Q to exit.
+The host runs the local release CLI or `prpl` on PATH. Set `PRPL_BIN` to select another CLI.
+
 ## Production Monorepos & Benchmarks
 
 | Project | Packages | What It Demonstrates | Verify Command |
