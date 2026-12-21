@@ -68,10 +68,11 @@ def test_local_api(prpl_bin: Path) -> None:
             health = json.loads(r.read().decode("utf-8"))
             assert health["engine"].startswith("native-prpl"), health
 
-        run_res = post_json(
-            f"http://127.0.0.1:{port}/api/run",
-            {"source": 'let x = 21 * 2\nprint("ans={x}")\n', "vm": True},
-        )
+        run_url = f"http://127.0.0.1:{port}/api/run"
+        rejected = post_json(run_url, {"source": 'print("old")\n', "vm": True})
+        assert rejected["exit_code"] == 3 and "E001" in rejected["stderr"], rejected
+        assert rejected["stdout"] == "", rejected
+        run_res = post_json(run_url, {"source": "let x = 21 * 2\nprint(`ans={x}`)\n", "vm": True})
         assert run_res["exit_code"] == 0, run_res
         assert run_res["stdout"] == "ans=42\n", run_res
 

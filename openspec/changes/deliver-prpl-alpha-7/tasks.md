@@ -219,3 +219,9 @@
 - [x] 11.8 Use backticks in the browser proof and rejected filter fixtures.
   The retry failed at E001. The corrected test observes inconclusive, failed and proved trials,
   checks E005 and recovery, and passes all 56 builtin programs in Chromium.
+- [x] 11.9 Correct the native IDE fixtures and verify recovery in the container.
+  At `e48cf93` the local API fixture stopped at E001 during the container journey.
+  The API now requires E001 for an old quote and runs a valid interpolation immediately afterwards.
+  The editor tests use backticks for formatting, E005 and recovery. The diagram check now opens chapter five.
+  All 25 Docker IDE steps, the sandbox checks and typed CSV passed with the rebuilt local CLI.
+  See `target/delivery/alpha7-e48cf93-rehearsal.log` for the failed attempt. Repeat 11.5 on the new revision.

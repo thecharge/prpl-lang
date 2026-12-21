@@ -48,7 +48,7 @@ try {
   pass("Docs Portal root served with hardened security headers");
 
   // Step 2: Docs chapter renders Mermaid SVG & highlighted PRPL tokens inside Docker web container
-  await page.goto(`${BASE_URL}/language/01-hello-and-install.html`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE_URL}/language/05-schemas-and-validation.html`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length >= 1, {
     timeout: 15000,
   });
@@ -166,7 +166,7 @@ try {
   // Step 14: Format unformatted PRPL via Native /api/fmt
   await page.evaluate(() => {
     const m = window.__PRPL_IDE__.state.editor.getModel();
-    m.setValue('fn add(a: int, b: int): int {\nreturn a + b\n}\nprint("{add(2, 3)}")\n');
+    m.setValue("fn add(a: int, b: int): int {\nreturn a + b\n}\nprint(`{add(2, 3)}`)\n");
   });
   await page.click('#toolbar button[data-cmd="fmt"]');
   await page.waitForFunction(() =>
@@ -176,7 +176,7 @@ try {
 
   // Step 15: Verify live diagnostics + Native /api/check catches type error
   await page.evaluate(() => {
-    window.__PRPL_IDE__.state.editor.getModel().setValue('let bad: int = "oops"\n');
+    window.__PRPL_IDE__.state.editor.getModel().setValue("let bad: int = `oops`\n");
   });
   await page.waitForFunction(
     () => Number(document.querySelector("#problem-count")?.textContent || "0") >= 1,
@@ -193,7 +193,7 @@ try {
   await page.evaluate(() => {
     window.__PRPL_IDE__.state.editor
       .getModel()
-      .setValue('let x = 21 * 2\nprint("fixed={x}")\n');
+      .setValue("let x = 21 * 2\nprint(`fixed={x}`)\n");
   });
   await page.waitForFunction(
     () => Number(document.querySelector("#problem-count")?.textContent || "99") === 0,
