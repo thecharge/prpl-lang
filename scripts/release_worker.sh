@@ -239,11 +239,16 @@ verify_distribution() {
     DIST_DIR="$release_work/dist"
     push_base="$(git merge-base origin/main HEAD)"
     site_before="$(python3 -B scripts/site_verification.py)"
+    if [[ "$REUSE_REHEARSAL" == 0 && "$DRY_RUN" == 0 ]]; then
+      if python3 -B scripts/distribution_reuse.py verify "$VERSION" >/dev/null 2>&1; then
+        REUSE_REHEARSAL=1
+      fi
+    fi
     if [[ "$REUSE_REHEARSAL" == 1 ]]; then
       python3 -B scripts/distribution_reuse.py reuse "$VERSION" --folder "$DIST_DIR" --compiler "$release_work/compiler.sha256"
       export PRPL_RELEASE_VERIFIED_VERSION="$VERSION"
     else
-      if reusable_dry_run; then
+      if reusable_dry_run || [[ "$DRY_RUN" -eq 0 ]]; then
         python3 -B scripts/distribution_reuse.py start "$VERSION" --folder "$evidence"
       fi
       ./scripts/verify_release.sh "$DIST_DIR" "$release_work/compiler.sha256"
@@ -266,7 +271,11 @@ push_verified_main() {
     [[ -z "$(git status --porcelain)" && "$(git rev-parse HEAD)" == "$HEAD_SHA" ]] || fail "Candidate changed"
     command -v cargo-mutants >/dev/null || fail "Missing mutation tester"
     ./scripts/check_push_policy.sh origin
-    git push origin main
+    if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$HEAD_SHA" ]]; then
+      echo "    origin/main already points to ${HEAD_SHA:0:8}; skipping redundant push"
+    else
+      git push origin main
+    fi
     [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$HEAD_SHA" ]] || fail "Main SHA mismatch"
   fi
 }
@@ -305,6 +314,9 @@ check_asset_inventory() {
   DIST_DIR="$final_dist"
   if reusable_dry_run; then
     python3 -B scripts/distribution_reuse.py record "$VERSION" --folder "$evidence" --compiler "$release_work/compiler.sha256"
+  elif [[ "$DRY_RUN" -eq 0 && "$REUSE_REHEARSAL" -eq 0 ]]; then
+    python3 -B scripts/distribution_reuse.py seal-live "$VERSION" --folder "$evidence" --compiler "$release_work/compiler.sha256" --dist "$DIST_DIR"
+    export PRPL_RELEASE_VERIFIED_VERSION="$VERSION"
   fi
 }
 
