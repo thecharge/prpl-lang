@@ -1,0 +1,21 @@
+{
+  "suite": "experience_contract_day0_kit",
+  "z3_obligations_proved": 4,
+  "targets_emitted": [
+    "tui",
+    "web_css",
+    "desktop_slint",
+    "mobile_swift_compose",
+    "embedded_lvgl",
+    "micro_ch32v003",
+    "gpu_wgsl_cpu_fallback"
+  ],
+  "prpl": {
+    "binary_bytes": 173264,
+    "z3_prove_ms": 115.3,
+    "c11_build_ms": 2070.53,
+    "avg_render_emit_ms": 0.454,
+    "post_arena_bytes": 0,
+    "waivers": 0
+  }
+}

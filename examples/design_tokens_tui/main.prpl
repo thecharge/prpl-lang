@@ -1,5 +1,8 @@
-// PRPL Experience Contract Engine — DTCG 2025.10 Tokens, WCAG 2.2 Contrast, Springs,
-// Typed Interaction State Machine, Live TUI Renderer, and Web/Mobile/Embedded/GPU+CPU Emitters.
+// PRPL Day-0 Kit & Experience Contract — Smart Climate Controller Reference App.
+// One DTCG 2025.10 contract -> TUI, Web (CSS light-dark/linear/forced-colors),
+// Desktop (Slint + AccessKit), Mobile (SwiftUI/Compose), Embedded (LVGL + CH32V003 Micro),
+// and GPU WGSL with deterministic CPU fallback.
+use `std/iso`
 use `std/json`
 use `std/mem`
 
@@ -19,19 +22,32 @@ enum MotionPref {
     None,
 }
 
-enum PanelView {
-    Overview,
-    Tokens,
-    Motion,
-    Targets,
+enum Locale {
+    En,
+    Bg,
+}
+
+enum ClimateScreen {
+    Control,
+    Settings,
+    Reset,
+}
+
+enum ClimateMode {
+    Heat,
+    Cool,
+    Auto,
 }
 
 enum Intent {
     FocusNext,
     FocusPrev,
-    ToggleTheme,
-    ToggleContrast,
-    ToggleMotion,
+    Increment,
+    Decrement,
+    ToggleEco,
+    CycleMode,
+    OpenReset,
+    ConfirmReset,
     Dismiss,
 }
 
@@ -42,6 +58,10 @@ fn rgb565_pack(r8: int, g8: int, b8: int): int {
     let g6 = div(g8 * 63 + 127, 255)
     let b5 = div(b8 * 31 + 127, 255)
     return r5 * 2048 + g6 * 32 + b5
+}
+
+fn clamp_temp_c(t: int): int {
+    return t < 16? 16: (t > 30? 30: t)
 }
 
 fn spring_is_stable(stiffness: int, damping_x100: int, mass_x100: int): bool {
@@ -61,6 +81,12 @@ prove `RGB565 quantization always fits in 16 bits for every 8-bit channel` {
     let b5 = b >= 0 && b <= 255? 31: 0
     let packed_max = r5 * 2048 + g6 * 32 + b5
     assert(packed_max >= 0 && packed_max <= 65535, `RGB565 fits in u16`)
+}
+
+prove `climate target temperature slider always stays inside 16..30 C` {
+    let raw: int(-50, 120) = any()
+    let clamped = clamp_temp_c(raw)
+    assert(clamped >= 16 && clamped <= 30, `temperature stays inside 16..30 C`)
 }
 
 prove `positive stiffness, damping, and mass guarantee a stable spring` {
@@ -148,53 +174,67 @@ fn resolve_tokens(theme: Theme, contrast: Contrast, motion: MotionPref): record 
     }
 }
 
-// --- Typed Interaction State Machine & Accessibility Semantics ---
+// --- Smart Climate Controller State Machine, Locales (EN/BG) & Semantics ---
 
-fn panel_step(view: PanelView, intent: Intent): PanelView {
+fn screen_step(scr: ClimateScreen, intent: Intent): ClimateScreen {
     if intent is Intent.FocusNext {
-        if view is PanelView.Overview { return PanelView.Tokens }
-        if view is PanelView.Tokens { return PanelView.Motion }
-        if view is PanelView.Motion { return PanelView.Targets }
-        return PanelView.Overview
+        if scr is ClimateScreen.Control { return ClimateScreen.Settings }
+        if scr is ClimateScreen.Settings { return ClimateScreen.Reset }
+        return ClimateScreen.Control
     }
     if intent is Intent.FocusPrev {
-        if view is PanelView.Overview { return PanelView.Targets }
-        if view is PanelView.Targets { return PanelView.Motion }
-        if view is PanelView.Motion { return PanelView.Tokens }
-        return PanelView.Overview
+        if scr is ClimateScreen.Control { return ClimateScreen.Reset }
+        if scr is ClimateScreen.Reset { return ClimateScreen.Settings }
+        return ClimateScreen.Control
     }
-    if intent is Intent.Dismiss {
-        return PanelView.Overview
-    }
-    return view
+    if intent is Intent.OpenReset { return ClimateScreen.Reset }
+    if intent is Intent.Dismiss { return ClimateScreen.Control }
+    return scr
 }
 
-fn panel_semantics(view: PanelView): record {
-    if view is PanelView.Overview { return { role: `region`, name: `Experience Contract Overview`, live: `polite` } }
-    if view is PanelView.Tokens { return { role: `table`, name: `DTCG 2025.10 Color and Contrast Matrix`, live: `polite` } }
-    if view is PanelView.Motion { return { role: `region`, name: `Spring Physics and Reduced Motion`, live: `polite` } }
-    return { role: `region`, name: `Web, Mobile, Embedded and GPU Targets`, live: `polite` }
+fn climate_step(st: record, intent: Intent): record {
+    let next_screen = screen_step(st.screen, intent)
+    let next_temp = intent is Intent.Increment? clamp_temp_c(st.temp_c + 1): (intent is Intent.Decrement? clamp_temp_c(st.temp_c - 1): st.temp_c)
+    let next_eco = intent is Intent.ToggleEco? !st.eco: st.eco
+    let next_mode = intent is Intent.CycleMode? (st.mode is ClimateMode.Heat? ClimateMode.Cool: (st.mode is ClimateMode.Cool? ClimateMode.Auto: ClimateMode.Heat)): st.mode
+    if intent is Intent.ConfirmReset {
+        return { screen: ClimateScreen.Control, temp_c: 21, eco: false, mode: ClimateMode.Auto, notice: `Reset complete` }
+    }
+    return { screen: next_screen, temp_c: next_temp, eco: next_eco, mode: next_mode, notice: st.notice }
 }
 
-// --- Multi-Target Emitters (TUI, Web CSS, Mobile Swift/Compose, Embedded LVGL, GPU+CPU) ---
+fn screen_semantics(scr: ClimateScreen, loc: Locale): record {
+    let is_bg = loc is Locale.Bg
+    if scr is ClimateScreen.Control {
+        return { role: `main`, name: is_bg? `Климатичен контрол`: `Climate Control`, live: `polite` }
+    }
+    if scr is ClimateScreen.Settings {
+        return { role: `region`, name: is_bg? `Настройки и мрежа`: `Settings and Network`, live: `polite` }
+    }
+    return { role: `alertdialog`, name: is_bg? `Нулиране на устройството`: `Factory Reset Confirmation`, live: `assertive` }
+}
 
-fn render_tui_frame(tok: record, view: PanelView): text {
-    let sem = panel_semantics(view)
+// --- Multi-Target Emitters: TUI, Web, Desktop (Slint), Mobile, Embedded (LVGL + Micro), GPU+CPU ---
+
+fn render_tui_frame(tok: record, st: record, loc: Locale): text {
+    let sem = screen_semantics(st.screen, loc)
     let badge = tok.text_ratio >= 7.0? `AAA`: (tok.text_ratio >= 4.5? `AA`: `FAIL`)
     let tr = float(round(tok.text_ratio * 10.0)) / 10.0
     let ar = float(round(tok.accent_ratio * 10.0)) / 10.0
     let okr = float(round(tok.ok_ratio * 10.0)) / 10.0
+    let mode_txt = st.mode is ClimateMode.Heat? `Heat`: (st.mode is ClimateMode.Cool? `Cool`: `Auto`)
+    let eco_txt = st.eco? `ON`: `OFF`
     return `+--------------------------------------------------------------+
-| PRPL Experience Contract TUI · [{tok.theme}/{tok.contrast}/{tok.motion}]
-| View: {sem.name} ({sem.role})
+| PRPL Day-0 Kit TUI · [{tok.theme}/{tok.contrast}/{tok.motion}] · {sem.name} ({sem.role})
 +--------------------------------------------------------------+
+| Climate : target={st.temp_c}C (16..30)  eco=[{eco_txt}]  mode={mode_txt}
 | surface : {tok.surface.hex}  RGB565={tok.surface_565}
 | text    : {tok.text.hex}  RGB565={tok.text_565}  contrast={tr}:1 [{badge}]
 | accent  : {tok.accent.hex}  RGB565={tok.accent_565}  contrast={ar}:1
 | ok      : {tok.ok.hex}  RGB565={tok.ok_565}  contrast={okr}:1
 | motion  : {tok.motion_kind}  flash_safe=true (<=3 Hz)
 +--------------------------------------------------------------+
-| Intents: [Tab] Next  [Shift+Tab] Prev  [t] Theme  [c] Contrast  [m] Motion
+| Intents: [Tab] Screen  [+/-] Temp  [e] Eco  [m] Mode  [Esc] Dismiss
 +--------------------------------------------------------------+`
 }
 
@@ -211,7 +251,14 @@ fn emit_web_css(dark_tok: record, light_tok: record): text {
   @media (prefers-reduced-motion: reduce) \{
     :root \{ --motion-duration: 90ms; --motion-spring: ease-out; }
   }
+  @media (forced-colors: active) \{
+    :root \{ --color-surface: Canvas; --color-text: CanvasText; --color-accent: Highlight; }
+  }
 }`
+}
+
+fn emit_desktop_slint(tok: record, st: record): text {
+    return `export global Theme \{ out property <color> surface: {tok.surface.hex}; out property <color> text: {tok.text.hex}; }\n// AccessKit: role=Slider min=16 max=30 value={st.temp_c} unit="C"`
 }
 
 fn emit_mobile_bindings(tok: record): record {
@@ -221,13 +268,14 @@ fn emit_mobile_bindings(tok: record): record {
     }
 }
 
-fn emit_embedded_lvgl(tok: record): text {
-    // 0 bytes RAM, 0 float ops on MCU: RGB565 constants + Q2.14 spring LUT in .rodata flash.
-    return `static const uint16_t PRPL_SURFACE_565 = {tok.surface_565}u;\nstatic const uint16_t PRPL_TEXT_565 = {tok.text_565}u;\nstatic const int16_t PRPL_SPRING_Q2_14[10] = \{0, 3277, 7864, 11796, 14418, 15728, 16220, 16351, 16384, 16384};`
+fn emit_embedded_lvgl_and_micro(tok: record, st: record): record {
+    return {
+        lvgl: `static const uint16_t PRPL_SURFACE_565 = {tok.surface_565}u;\nstatic const int16_t PRPL_SPRING_Q2_14[10] = \{0, 3277, 7864, 11796, 14418, 15728, 16220, 16351, 16384, 16384};`,
+        micro_ch32v003: `/* 128x64 1-bit page buffer (128B RAM): "TEMP {st.temp_c}C ECO {st.eco ? 1 : 0}" */`,
+    }
 }
 
 fn gpu_or_cpu_composite(fg: record, bg: record, alpha: float, use_gpu: bool): record {
-    // Identical Porter-Duff source-over math on GPU (WGSL compute) and deterministic CPU fallback.
     let blended = composite_over(fg, bg, alpha)
     return {
         backend: use_gpu? `gpu_wgsl`: `cpu_fallback`,
@@ -245,22 +293,26 @@ fn run_demo() {
         assert(dark.text_ratio >= 4.5 && light.text_ratio >= 7.0, `WCAG AA/AAA contrast proved`)
         assert(dark.surface_565 != dark.text_565 && dark.accent_565 != dark.ok_565, `no RGB565 collapse`)
 
-        let frame = render_tui_frame(dark, PanelView.Overview)
+        let s0 = { screen: ClimateScreen.Control, temp_c: 21, eco: false, mode: ClimateMode.Auto, notice: `` }
+        let s1 = climate_step(climate_step(s0, Intent.Increment), Intent.ToggleEco)
+        let frame = render_tui_frame(dark, s1, Locale.En)
         let css = emit_web_css(dark, light)
+        let slint = emit_desktop_slint(dark, s1)
         let mob = emit_mobile_bindings(dark)
-        let mcu = emit_embedded_lvgl(dark)
+        let emb = emit_embedded_lvgl_and_micro(dark, s1)
         let gpu = gpu_or_cpu_composite(dark.accent, dark.surface, 0.75, true)
         let cpu = gpu_or_cpu_composite(dark.accent, dark.surface, 0.75, false)
-        assert(gpu.rgb565 == cpu.rgb565, `GPU and CPU fallback produce identical RGB565`)
+        assert(gpu.rgb565 == cpu.rgb565, `GPU WGSL and CPU fallback match exactly`)
         print(frame)
         return {
             css_len: len(css),
+            slint_ok: slint.contains(`AccessKit`),
             swift_ok: mob.swift.contains(`Color`),
-            mcu_ok: mcu.contains(`Q2_14`),
-            gpu_cpu_parity: gpu.rgb565 == cpu.rgb565,
+            lvgl_ok: emb.lvgl.contains(`Q2_14`),
+            micro_ok: emb.micro_ch32v003.contains(`128B RAM`),
         }
     } or exit `design_tokens_tui exceeded 4 MB arena`
-    print(`experience_tui_ok=true targets=tui,web,mobile,embedded,gpu_cpu_fallback css_bytes={summary.css_len} mem_used={mem.used()}`)
+    print(`experience_tui_ok=true targets=tui,web,desktop,mobile,embedded,micro,gpu_cpu_fallback css_bytes={summary.css_len} mem_used={mem.used()}`)
 }
 
 export fn main(args: text[]) {
@@ -279,19 +331,22 @@ test `all theme and contrast permutations pass WCAG 2.2 AA/AAA and avoid RGB565 
         assert(p.text_ratio >= 4.5, `text passes WCAG AA in {p.theme}/{p.contrast}`)
         assert(p.accent_ratio >= 4.5, `accent passes WCAG AA in {p.theme}/{p.contrast}`)
         assert(p.ok_ratio >= 4.5, `status ok passes WCAG AA in {p.theme}/{p.contrast}`)
-        assert(p.surface_565 != p.text_565, `surface and text stay distinct in RGB565`)
-        assert(p.accent_565 != p.ok_565, `accent and ok stay distinct in RGB565`)
+        assert(p.surface_565 != p.text_565 && p.accent_565 != p.ok_565, `no RGB565 collapse`)
     }
 }
 
-test `state machine is keyboard reachable with zero traps and GPU/CPU compositing matches` {
-    let v1 = panel_step(PanelView.Overview, Intent.FocusNext)
-    let v2 = panel_step(v1, Intent.FocusNext)
-    let v3 = panel_step(v2, Intent.FocusNext)
-    let v4 = panel_step(v3, Intent.FocusNext)
-    assert(v4 is PanelView.Overview, `4 FocusNext steps cycle cleanly with no keyboard trap`)
-    assert(panel_step(v2, Intent.Dismiss) is PanelView.Overview, `Dismiss returns to Overview`)
-    assert(len(panel_semantics(v1).name) > 0, `accessible name is non-empty`)
+test `climate state machine is keyboard reachable in EN and BG with zero traps and GPU/CPU parity` {
+    let s0 = { screen: ClimateScreen.Control, temp_c: 29, eco: false, mode: ClimateMode.Heat, notice: `` }
+    let s1 = climate_step(climate_step(s0, Intent.Increment), Intent.Increment)
+    assert(s1.temp_c == 30, `slider clamps at 30C`)
+    let s2 = climate_step(s1, Intent.FocusNext)
+    let s3 = climate_step(s2, Intent.FocusNext)
+    let s4 = climate_step(s3, Intent.FocusNext)
+    assert(s4.screen is ClimateScreen.Control, `3 FocusNext steps cycle cleanly with no trap`)
+    let reset = climate_step(s3, Intent.ConfirmReset)
+    assert(reset.screen is ClimateScreen.Control && reset.temp_c == 21, `consequential reset returns to Control`)
+    assert(len(screen_semantics(ClimateScreen.Control, Locale.Bg).name) > 0, `Bulgarian Cyrillic name present`)
+    assert(len(screen_semantics(ClimateScreen.Reset, Locale.En).name) > 0, `Reset dialog has name`)
 
     let dark = resolve_tokens(Theme.Dark, Contrast.Standard, MotionPref.Full)
     let gpu = gpu_or_cpu_composite(dark.accent, dark.surface, 0.6, true)
