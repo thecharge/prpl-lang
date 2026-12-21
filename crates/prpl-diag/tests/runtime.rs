@@ -46,12 +46,12 @@ fn test_tier_errors_explain_how_to_run_the_operation() {
         ),
         (unit_stdin("load"), "uses stdin"),
     ] {
-        assert!(message.starts_with(&format!("E043: the unit test `load` {action}.")));
+        assert!(message.starts_with(&format!("E043: the unit test \"load\" {action}.")));
         assert!(message.contains("Mark it @integration or @e2e"));
     }
     assert_eq!(
         e2e_required("launch"),
-        "E043: testing.run starts a program, so the test `launch` must be marked @e2e."
+        "E043: testing.run starts a program, so the test \"launch\" must be marked @e2e."
     );
 }
 

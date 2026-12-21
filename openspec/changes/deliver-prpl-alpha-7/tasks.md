@@ -24,4 +24,4 @@
 - [x] 4.3 Overhaul `examples/` so every example is production-grade, consistently named, self-documented, and passes `prpl test` (positive + negative cases) across backends.
 
 ## 5. Full Verification & Qualification
-- [ ] 5.1 Run full `cargo nextest`, mutation qualification (100% kill rate), `check_docs_standards.py` (Vale/STE `<= 20` words/sentence, 0 broken links, 0 drift), and all Playwright browser suites (`e2e_playwright.mjs`, `test_portal.mjs`, `test_http_ping.mjs`, `test_vector_db.mjs`).
+- [x] 5.1 Run full `cargo nextest`, mutation qualification (100% kill rate), `check_docs_standards.py` (Vale/STE `<= 20` words/sentence, 0 broken links, 0 drift), and all Playwright browser suites (`e2e_playwright.mjs`, `test_portal.mjs`, `test_http_ping.mjs`, `test_vector_db.mjs`).

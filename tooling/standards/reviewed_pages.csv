@@ -41,7 +41,7 @@ guides/targets-and-os.html,checked,03943d02b72d9dda686fdde0e57987e5597fa7e7583a1
 guides/typed-csv.html,checked,70e23f1a37588654457e999cd65f5b4de6382dd1dbae0c29f0b93ba15c29dc84,Change a count and verify field completion and binding spans after edits and undo.
 guides/types-and-conversions.html,checked,d7d9f7b02185b761ff4a4e2de96aba0343e9e2c697a66dd954f3599952f72ac7,Reviewed generated types and conversions guide
 ide/index.html,checked,c89f1ca0ef51e434f4e731f1262cea25a9ef22b5a1491719e58dbb87511d7adb,Locate the example chooser and run control.
-index.html,checked,b103451949db78d19b2794839db4b1b0cc7ef68f818db58a1cb8fcd9e6763bd5,Replace a universal speed claim and correct the compiler installation description.
+index.html,checked,8ec71e82a32de3fadcb37b828805cd55ecf5331b46955485af3a0e0de8a12e58,Replace a universal speed claim and correct the compiler installation description.
 internals/01-frontend-cst.html,checked,45fcadeeecbcbb27cb214b790f197dddcde22778ed14c406cb1b24305121b148,Follow the source through parsing and checking.
 internals/02-typed-ssa-pir.html,checked,a41a07b9fa373294d0cd17f3db357f88fc7ce2d05b774d4dfe04539ddc599bef,Identify the intermediate form before optimization.
 internals/03-c11-runtime.html,checked,c82c9b38011f195f5c1ae4cc475199e5b9144eb0ed351654e4a9ec5478e31430,Compare page count and size in the lesson.
@@ -51,7 +51,7 @@ language/01-hello-and-install.html,checked,010a030d8fb3d6575371de8a5954a25959387
 language/02-bindings-and-math.html,checked,d8068abd86d1f7c0f00ffc4ffdb49400431993b962d5e5f6ef2c9bfeea01857c,Explain how to separate statements.
 language/03-strings-and-text.html,checked,290e25703e4a7ba3722061a06c30636904762d956d0cac28c818354293bd4538,Show what raw strings preserve.
 language/04-slices-and-destructuring.html,checked,4dd22f94241d391cba11154512a4aa9a6910f240c12db36da8bf76dd036c5d0c,Compare the slice and unpacked values.
-language/05-schemas-and-validation.html,checked,5730532b0e5137d80490c0e88591b296acfddf4e30ce434e8a320d37dd91af5e,Locate validation before field reads.
+language/05-schemas-and-validation.html,checked,bc94229159b8026e40d1b614133deedb4140da1967c33769ad0a990d6906d5b7,Locate validation before field reads.
 language/06-errors-enums-and-is.html,checked,a8959d92ec76c82813c49685affffc151bc5034aef9e17d6795c081919447dd6,Follow the branch for a failed operation.
 language/07-memory-ring-and-board.html,checked,4c7896503d1dec10c4bbf59824db2d9c373946bc0eee494701db97df66fbc54b,Identify the bounded data structures in the example.
 language/08-cap-concurrency.html,checked,1edc0f004749bc107f9eb7d0567ffbd4c12e19eea7375182ed32dfabb43bf2b1,Separate the concurrency limit from result storage.
@@ -59,5 +59,5 @@ language/09-streams-and-pipelines.html,checked,c80f96477fd444ef97680f5398e8a59be
 language/10-physical-units.html,checked,cdab9e99d7ef4add0311b6472eed9bebce3af0cbeb607c6cdcbc7e0768a4d89c,Compare physical units before combining values.
 language/11-proofs-and-targets.html,checked,d614b12ea16a17fa30780fd7e1cb173dc524145fb0e67dbe9c53aa2a8f6bf0e5,State proof limits and the source directory requirement.
 language/12-http-services.html,checked,dbd86de8b20dc800d3232532dd40fc9a9c6698ea7c48345eaa29d5755303698c,"Verified Chapter 12 HTTP route decorators, SSE, and stream recipe"
-language/book.html,checked,7eb87eaf9f8599b8d5b84b8c460ea1300247efac6df6ef7d825f9c277919d282,Regenerate the combined chapters from passing lesson tests.
+language/book.html,checked,91919fcc18c187c3ae152d8fbf9e9a700f09e455273049d7ccc00a16461ea307,Regenerate the combined chapters from passing lesson tests.
 language/index.html,checked,a08c0779bcc979966bb3afd5fc8bc9f069426760ba3fb8dde5e991acee1f9528,Follow the lesson order from installation to proofs.

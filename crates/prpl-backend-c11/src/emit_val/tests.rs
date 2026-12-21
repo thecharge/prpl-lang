@@ -33,7 +33,7 @@ fn list_aliases_require_values_even_without_a_list_literal() {
 #[test]
 fn exit_and_print_use_the_correct_representation() {
     for (source, rich) in [
-        ("exit \"failure\"", false),
+        ("exit `failure`", false),
         ("exit 7", true),
         ("print(42)", false),
         ("print(0.5)", true),
@@ -90,7 +90,7 @@ print(kind(item))
 
 #[test]
 fn external_arguments_run_once_in_source_order() {
-    let source = r#"
+    let source = r"
 extern fn sample(): float
 extern fn combine(a: float, b: float): float
 extern fn invert(flag: bool): bool
@@ -100,10 +100,10 @@ extern fn count(): int
 print(combine(sample(), sample()))
 print(count())
 print(invert(false))
-print(label("ready"))
+print(label(`ready`))
 remember(9)
 print(count())
-"#;
+";
     let mut c = emit_sync_val_module(&lower(source), None).unwrap();
     // Both union fields may read as zero for false. Require the boolean conversion itself.
     assert!(c.contains("invert(pv_truthy("));
@@ -338,12 +338,12 @@ fn empty_range_node_has_no_field_array() {
 
 #[test]
 fn shadowed_intrinsics_use_value_dispatch_only_where_needed() {
-    let source = r#"
+    let source = r"
 fn len(a: text): int { return 7 }
-fn call(): int { return 1 + len("abc") }
+fn call(): int { return 1 + len(`abc`) }
 fn show(n: int) { print(n) }
 show(call())
-"#;
+";
     let module = lower(source);
     let emitter = super::ValEmitter::new(&module);
     assert!(!emitter.unboxed_sigs.contains_key("call"));
@@ -357,14 +357,14 @@ show(call())
 
 #[test]
 fn text_comparisons_evaluate_each_operand_once_in_order() {
-    let source = r#"
+    let source = r"
 fn sample(n: int): text { print(n)
-    return "word" }
+    return `word` }
 fn compare(): bool { return sample(1) == sample(2) }
-fn different(s: text): bool { return s != "word" }
+fn different(s: text): bool { return s != `word` }
 print(compare())
-print(different("ward"), different("word"), different("words"))
-"#;
+print(different(`ward`), different(`word`), different(`words`))
+";
     let output = run_value_program(source);
     assert!(output.status.success());
     assert_eq!(
@@ -375,12 +375,12 @@ print(different("ward"), different("word"), different("words"))
 
 #[test]
 fn specialized_length_distinguishes_unicode_and_list_views() {
-    let source = r#"
+    let source = r"
 fn chars(s: text): int { return len(s) }
 fn count(xs: int[]): int { return len(xs) }
 fn filled(n: int): int { return len(fill(n, 1)) }
-print(chars("éλ"), count([3, 5, 7]), filled(4))
-"#;
+print(chars(`éλ`), count([3, 5, 7]), filled(4))
+";
     let module = lower(source);
     let emitter = super::ValEmitter::new(&module);
     for name in ["chars", "count", "filled"] {

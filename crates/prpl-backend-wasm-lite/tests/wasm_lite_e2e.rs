@@ -47,8 +47,8 @@ print(`sum={sum} fib={f}`)
     let backend = WasmLiteBackend;
     assert_eq!(backend.name(), "wasm-lite");
     let wat = backend.emit(&pir).expect("emit wat");
-    assert!(wat.contains("(export `main`)"));
-    assert!(wat.contains("(export `fib`)"));
+    assert!(wat.contains("(export \"main\")"));
+    assert!(wat.contains("(export \"fib\")"));
 
     let wasm_bytes = emit_wasm_bytes(&pir).expect("emit wasm binary");
     assert_eq!(&wasm_bytes[..8], b"\0asm\x01\0\0\0");

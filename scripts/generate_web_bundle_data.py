@@ -78,6 +78,7 @@ def build_projects() -> list[dict]:
                 "00_hello.prpl": (ex_dir / "browser/examples/00_hello.prpl").read_text(),
                 "01_adults.prpl": (ex_dir / "browser/examples/01_adults.prpl").read_text(),
                 "data/people.csv": people_csv,
+                "data/events.jsonl": read_opt(docs_dir / "data" / "events.jsonl"),
                 "02_types_strings_slices.prpl": read_opt(ex_dir / "02_types_strings_slices.prpl"),
                 "02b_custom_types.prpl": read_opt(ex_dir / "02b_custom_types.prpl"),
                 "03_errors_enum_is.prpl": read_opt(ex_dir / "03_errors_enum_is.prpl"),

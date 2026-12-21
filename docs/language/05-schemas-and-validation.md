@@ -15,6 +15,8 @@ flowchart LR
     Cast -->|Invalid| Safe["or fallback / is ValidationError"]
 ```
 
+## Verified Schema and Recovery Example
+
 ```prpl
 type Identity = {
     id: int(1, 9999, `id must be between 1 and 9999`)

@@ -234,6 +234,8 @@ test `Lists, Slices, Spreads, and Nested Destructuring` {
 ///     Cast -->|Valid| Typed["Typed Account"]
 ///     Cast -->|Invalid| Safe["or fallback / is ValidationError"]
 /// ```
+///
+/// ## Verified Schema and Recovery Example
 @e2e
 @doc(`language/05-schemas-and-validation`)
 test `Multi-Type Spreads and Custom Validation Messages` {

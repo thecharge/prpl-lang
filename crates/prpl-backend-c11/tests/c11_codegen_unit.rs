@@ -251,21 +251,21 @@ fn simple_sync_lib_statemachine_and_schemata_full_semantics() {
 }
 
 const COMPREHENSIVE_VAL_FIXTURE: &str = r#"
-use "std/mem"
-use "std/queue"
-use "std/board"
-use "std/bits"
-use "std/http"
-use "std/testing"
-use "std/db"
-use "std/gpu"
-type CsvR = { k: text = "z", n: int = 2, f: float, b: bool }
+use `std/mem`
+use `std/queue`
+use `std/board`
+use `std/bits`
+use `std/http`
+use `std/testing`
+use `std/db`
+use `std/gpu`
+type CsvR = { k: text = `z`, n: int = 2, f: float, b: bool }
 @pack
 type Pkt = { a: u8, b: u32 }
 type Circle = { r: float }
 type Square = { side: float }
-type Even = int check(n => n % 2 == 0, "must be even")
-type Signup = { name: text(1, 5, "bad len"), age: int(13, _) }
+type Even = int check(n => n % 2 == 0, `must be even`)
+type Signup = { name: text(1, 5, `bad len`), age: int(13, _) }
 enum Choice { A(int), B }
 @decorator
 fn plus_one(f: fn(): int): fn(): int { return () => f() + 1 }
@@ -273,26 +273,26 @@ fn plus_one(f: fn(): int): fn(): int { return () => f() + 1 }
 fn base_five(): int { return 5 }
 @isolate
 fn risky(n: int): int or Fault {
-    assert(n > 0, "neg")
+    assert(n > 0, `neg`)
     return n
 }
-@stage("train")
+@stage(`train`)
 fn train(): int or NodeError { return 7 }
 fn area(c: Circle): float { return 3.0 * c.r ^ 2 }
 fn area(s: Square): float { return s.side ^ 2 }
 fn var_add(a: int = 10, ...rest: int[]): int { return a + len(rest) }
 fn bump(mut x: int) { x += 5 }
 @gpu
-@allow_mutation("out")
+@allow_mutation(`out`)
 fn saxpy(i: u32, a: f32, x: f32[], mut y: f32[]) { y[i] = a * x[i] + y[i] }
 fn gen_multi(n: int): yield int {
-    defer print("gd1")
-    defer print("gd2")
+    defer print(`gd1`)
+    defer print(`gd2`)
     let mut i = 0
     for i < n {
         if i == 1 {
             let bonus = i + 10
-            print("b={bonus}")
+            print(`b={bonus}`)
         }
         yield i
         yield i + 100
@@ -314,11 +314,11 @@ fn or_ret(s: text): int {
     return n
 }
 fn defer_ret(): int {
-    defer print("d1")
-    defer print("d2")
+    defer print(`d1`)
+    defer print(`d2`)
     return 42
 }
-let csv_rows = read("v.csv") as CsvR[] or exit "csv"
+let csv_rows = read(`v.csv`) as CsvR[] or exit `csv`
 let mut mv = 3
 bump(mv)
 let mut gy = [1.0, 2.0]
@@ -348,12 +348,12 @@ let r = queue.ring(2)
 let _ = queue.push(r, 1)
 let _ = queue.push(r, 2)
 let ev = queue.push(r, 3)
-let bd = board.open("b")
-let bv = board.get_or_make(bd, "k", () => 11)
+let bd = board.open(`b`)
+let bv = board.get_or_make(bd, `k`, () => 11)
 let { sum: bs, carry: bc } = bits.add_carry(1, 2, 0)
-testing.mock("https://example.org", "fixture", 200)
-let hp = http.get("https://example.org") or exit "h"
-let dr = db.query_with("SELECT ?", [5])
+testing.mock(`https://example.org`, `fixture`, 200)
+let hp = http.get(`https://example.org`) or exit `h`
+let dr = db.query_with(`SELECT ?`, [5])
 assert(dr is DbError || dr is UnimplementedError)
 let cap_out = for i in 0..4 cap 2 { yield i * 2 }
 let cap_auto = for i in 0..4 cap auto { yield i }
@@ -373,10 +373,10 @@ let m_bad = mem.limit(1000, () => {
     }
     return len(kept)
 })
-let e_ok = "4" as Even or 0
-let e_bad = "5" as Even
-let s_ok = "\{\"name\": \"Ada\", \"age\": 36}" as Signup or exit "s"
-let s_bad = "\{\"name\": \"TooLongName\", \"age\": 36}" as Signup
+let e_ok = `4` as Even or 0
+let e_bad = `5` as Even
+let s_ok = `\{"name": "Ada", "age": 36}` as Signup or exit `s`
+let s_bad = `\{"name": "TooLongName", "age": 36}` as Signup
 let q = 9.81<m/s^2> * 2.0<s> ^ 2
 let narrow: int(0, 10) = 5
 let mat = [[1, 2], [3, 4]][0:2, 1]
@@ -387,15 +387,15 @@ let is_n = null is null
 let is_i = 1 is int
 let is_f = 1.0 is float
 let is_b = true is bool
-let is_t = "x" is text
+let is_t = `x` is text
 let short_and = false && (1 == 1)
 let short_or = true || (1 == 2)
 let sz = sizeof(Pkt)
-let off = offsetof(Pkt, "b")
+let off = offsetof(Pkt, `b`)
 let st = train()
 let iso_ok = risky(5) or 0
 let iso_bad = risky(-1)
-print(base_five(), mv, gy, h, mid, last, ra, rc, rest_o, acc, ev, bv, bs, bc, hp.status, dr is DbError || dr is UnimplementedError, cap_out, cap_auto, m_ok, m_bad is MemoryError, e_ok, e_bad is ValidationError, s_ok.age, s_bad.path, q, narrow, mat, ch_v, is_n, is_i, is_f, is_b, is_t, short_and, short_or, sz, off, st is NodeError, iso_ok, iso_bad is Fault, area({ r: 1.0 }), area({ side: 2.0 }), var_add(), var_add(1, ...[2, 3]), or_ret("bad"), defer_ret(), csv_rows[0].k, csv_rows[0].n, csv_rows[0].f, csv_rows[0].b, p1, m2, s1, s2, all_o.z, rg, fn_call, gen_multi(2) |> collect(), gen_endless() |> take(2) |> collect())
+print(base_five(), mv, gy, h, mid, last, ra, rc, rest_o, acc, ev, bv, bs, bc, hp.status, dr is DbError || dr is UnimplementedError, cap_out, cap_auto, m_ok, m_bad is MemoryError, e_ok, e_bad is ValidationError, s_ok.age, s_bad.path, q, narrow, mat, ch_v, is_n, is_i, is_f, is_b, is_t, short_and, short_or, sz, off, st is NodeError, iso_ok, iso_bad is Fault, area({ r: 1.0 }), area({ side: 2.0 }), var_add(), var_add(1, ...[2, 3]), or_ret(`bad`), defer_ret(), csv_rows[0].k, csv_rows[0].n, csv_rows[0].f, csv_rows[0].b, p1, m2, s1, s2, all_o.z, rg, fn_call, gen_multi(2) |> collect(), gen_endless() |> take(2) |> collect())
 "#;
 
 #[test]

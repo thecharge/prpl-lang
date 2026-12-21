@@ -160,7 +160,7 @@ try {
       await page.keyboard.insertText(code);
       await page.click('[data-cmd="run"]');
     };
-    await edit(example.replace('payload: "pong"', 'payload: 42'));
+    await edit(example.replace('payload: `pong`', 'payload: 42'));
     await page.waitForFunction(() => /E005/.test(document.querySelector("#output")?.textContent));
     await edit(example.replace("return route.payload", "return 42"));
     await page.waitForFunction(() => /expected generic return/.test(document.querySelector("#output")?.textContent));
