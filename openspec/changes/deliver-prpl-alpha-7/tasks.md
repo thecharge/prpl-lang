@@ -24,13 +24,13 @@
 - [x] 4.3 Overhaul `examples/` so every example is production-grade, consistently named, self-documented, and passes `prpl test` (positive + negative cases) across backends.
 
 ## 5. Full Verification & Qualification
-- [ ] 5.1 Run full `cargo nextest`, mutation qualification (100% kill rate), `check_docs_standards.py` (Vale/STE `<= 20` words/sentence, 0 broken links, 0 drift), and all Playwright browser suites (`e2e_playwright.mjs`, `test_portal.mjs`, `test_http_ping.mjs`, `test_vector_db.mjs`).
+- [x] 5.1 Run full `cargo nextest`, mutation qualification (100% kill rate), `check_docs_standards.py` (Vale/STE `<= 20` words/sentence, 0 broken links, 0 drift), and all Playwright browser suites (`e2e_playwright.mjs`, `test_portal.mjs`, `test_http_ping.mjs`, `test_vector_db.mjs`).
 
-  - The local alpha.7 workspace run passed all 895 nextest cases with zero skips.
+  - The local alpha.7 workspace run passed all 901 nextest cases with zero skips.
   - Chrome passed the 10-step IDE suite, HTTP replay, vector search and five live demos.
     The portal suite passed 71 pages at 100% and 200% zoom across three widths.
   - Documentation standards passed on 62 Markdown files. The generated portal had zero drift and zero broken links.
-  - Release mutation qualification and the full rehearsal still require a clean candidate.
+  - The verified mutation campaign caught all 463 viable mutations. The release rehearsal remains a separate gate.
 
 ## 6. Yesterday example and local assessment
 
@@ -117,7 +117,7 @@
   Baseline verification passed 29 code blocks, 25 rejection cases, 262 rules and six subsystem tier checks.
 - [x] 9.7 Check formal evidence. Both solvers verified 16 queries. Carcara checked ten certificates.
   Alive2 and the three Quint and Apalache specifications passed.
-- [ ] 9.8 Repeat qualification on a clean revision after correcting the failures found on `7dd5792`.
+- [x] 9.8 Repeat qualification on a clean revision after correcting the failures found on `7dd5792`.
   The first campaign reached its deadline after 462 of 585 mutations. It recorded 184 caught, 89 unviable,
   161 missed and 28 timed out. No qualifying receipt was issued.
   The second campaign on `ff8511d` finished all 557 mutations with 451 caught, 93 unviable, eight missed and five timeouts.
@@ -129,8 +129,11 @@
   Run `f9ee998` reached 566 mutations. One VM test timed out after repeated Cargo package cache waits.
   The report recorded 462 caught, 103 unviable and no misses. The timeout prevents qualification.
   The old nextest filter also skipped 25 baseline tests. Remove it and share each group across fewer concurrent builds.
-  Keep the 20-minute limit, complete inventory, checked baselines and fallback package tests.
-  Rebuild the CLI and WASM, repeat workspace and browser checks, then verify the receipt before packaging and rehearsal.
+  All 21 scheduling and evidence tests passed. The CLI and WASM were rebuilt.
+  The clean `b6d6719` campaign passed in 774.571 seconds within the 20-minute budget.
+  The four baselines passed 826 tests with no skips. All 566 mutations ran.
+  The verifier confirmed 463 caught, 103 unviable, zero missed and zero timeouts.
+  Verify the receipt against the release commit before packaging and rehearsal.
 - [x] 9.9 Correct decimal debugger inspection and report F004 for decimal division by zero.
   Tests cover conversion, comparison, arithmetic and non-finite inputs. The updated workspace passed 895 tests.
 - [x] 9.10 Separate native package baselines and try related integration tests first.
