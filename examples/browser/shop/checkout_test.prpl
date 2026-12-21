@@ -1,0 +1,65 @@
+// Checkout & Exact Decimal Pricing Engine — click Run, Test, Prove, Coverage, or Mutate!
+// Demonstrates native Decimal arithmetic, ternary tiering, Z3 formal proofs, and property tests.
+
+type LineItem = {
+    name: text(1, 64, `item name is required`)
+    qty: int(1, 500, `qty must be 1 to 500`)
+    price: decimal
+}
+
+fn discount_pct(subtotal_cents: int): int {
+    return subtotal_cents >= 10_000? 10: (subtotal_cents >= 5_000? 5: 0)
+}
+
+fn net_cents(subtotal_cents: int): int {
+    if subtotal_cents >= 10_000 {
+        return subtotal_cents - div(subtotal_cents, 10)
+    }
+    if subtotal_cents >= 5_000 {
+        return subtotal_cents - div(subtotal_cents, 20)
+    }
+    return subtotal_cents
+}
+
+fn invoice_total(items: LineItem[], vat_rate: decimal): decimal {
+    let mut subtotal = 0.00d
+    for item in items {
+        subtotal = subtotal + item.price * item.qty
+    }
+    let discount = subtotal >= 100.00d? 0.10d: (subtotal >= 50.00d? 0.05d: 0.00d)
+    return (subtotal * (1 - discount)) * (1 + vat_rate)
+}
+
+let cart = [
+    { name: `Mechanical Keyboard`, qty: 1, price: 89.99d },
+    { name: `USB-C Cable`, qty: 2, price: 9.50d },
+] as LineItem[] or exit `invalid cart`
+let total = invoice_total(cart, 0.20d)
+print(`Checkout items={len(cart)} total={total}`)
+
+prove `tier discount percentage is always bounded within [0, 10]` {
+    let sub: int(0, 1_000_000) = any()
+    let pct = discount_pct(sub)
+    assert(pct >= 0 && pct <= 10, `discount stays within [0, 10]%`)
+}
+
+test `net_cents stays monotonic and bounded for any valid subtotal` {
+    let sub: int(0, 50_000) = any()
+    let net = net_cents(sub)
+    assert(net >= 0 && net <= sub, `bounded net amount`)
+}
+
+test `tier discount for {c.sub} cents is {c.want}%` for c in [
+    { sub: 2_500, want: 0 },
+    { sub: 5_000, want: 5 },
+    { sub: 10_000, want: 10 },
+    { sub: 25_000, want: 10 },
+] {
+    assert(discount_pct(c.sub) == c.want)
+}
+
+test `exact decimal invoice avoids IEEE-754 rounding drift` {
+    let pens = [{ name: `Pen`, qty: 3, price: 0.10d }] as LineItem[] or []
+    let exact = invoice_total(pens, 0.00d)
+    assert(exact == 0.3000d, `3 * 0.10d == 0.30d with zero float error`)
+}

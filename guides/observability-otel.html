@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -118,15 +119,15 @@
 <p>PRPL includes first-class OpenTelemetry tracing with zero external SDK dependencies.</p>
 <p>Add <code>@span</code> to any function and run with <code>--otel</code> to capture structured OTLP JSON traces.</p>
 <h2 id="instrumenting-functions-with-span">Instrumenting Functions with <code>@span</code></h2>
-<p>Attach <code>@span(&quot;name&quot;)</code> to functions or stages you want to measure.</p>
+<p>Attach <code> @span(`name`) </code> to functions or stages you want to measure.</p>
 <p>PRPL records start time, duration, attributes, peak memory, and parent-child span links automatically.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHNwYW4oInBhcnNlX2JhdGNoIikKZm4gY291bnRfaXRlbXMoeHM6IGludFtdKTogaW50IHsKICAgIHJldHVybiB4cy5sZW4KfQoKbGV0IG4gPSBjb3VudF9pdGVtcyhbMTAsIDIwLCAzMF0pCnByaW50KCJjb3VudGVkPXtufSIp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@span</span>(<span class="tok-str">&quot;parse_batch&quot;</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHNwYW4oYHBhcnNlX2JhdGNoYCkKZm4gY291bnRfaXRlbXMoeHM6IGludFtdKTogaW50IHsKICAgIHJldHVybiB4cy5sZW4KfQoKbGV0IG4gPSBjb3VudF9pdGVtcyhbMTAsIDIwLCAzMF0pCnByaW50KGBjb3VudGVkPXtufWAp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@span</span>(<span class="tok-str">`parse_batch`</span>)
 <span class="tok-kw">fn</span> count_items(xs: <span class="tok-ty">int</span>[]): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> xs.len
 }
 
 <span class="tok-kw">let</span> n <span class="tok-op">=</span> count_items([<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>])
-<span class="tok-bi">print</span>(<span class="tok-str">&quot;counted=<span class="tok-interp">{n}</span>&quot;</span>)</code></pre></div>
+<span class="tok-bi">print</span>(<span class="tok-str">`counted=<span class="tok-interp">{n}</span>`</span>)</code></pre></div>
 <h2 id="exporting-otlp-json-traces">Exporting OTLP JSON Traces</h2>
 <p>Run any PRPL program with <code>--otel</code> to export OpenTelemetry spans.</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-com"># Write OTLP JSONL trace output to a file</span>
@@ -154,5 +155,6 @@ PRPL_OTEL_MODE=stream prpl run examples/15_otel_observability.prpl</code></pre><
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

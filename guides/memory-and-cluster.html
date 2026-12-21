@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -124,7 +125,7 @@
 <p>It does not only bound scalar variables.</p>
 <p>If allocations exceed the ceiling, PRPL runs registered <code>defer</code> blocks and returns <code>MemoryError.Full(needed, limit)</code>.</p>
 <p>Handle that failure cleanly with <code>or</code>:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvbWVtIgoKbGV0IHRvdGFsID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgbGV0IG11dCBhY2MgPSAwCiAgICBmb3IgaSBpbiAxLi49MTAwIHsKICAgICAgICBhY2MgKz0gaQogICAgfQogICAgcmV0dXJuIGFjYwp9IG9yIDA">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/mem&quot;</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKbGV0IHRvdGFsID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgbGV0IG11dCBhY2MgPSAwCiAgICBmb3IgaSBpbiAxLi49MTAwIHsKICAgICAgICBhY2MgKz0gaQogICAgfQogICAgcmV0dXJuIGFjYwp9IG9yIDA">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
 <span class="tok-kw">let</span> total <span class="tok-op">=</span> mem.limit(<span class="tok-num">14</span><span class="tok-op">&lt;</span><span class="tok-tyid">MB</span><span class="tok-op">&gt;</span>) {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc <span class="tok-op">=</span> <span class="tok-num">0</span>
@@ -137,7 +138,7 @@
 <h2 id="what-are-ring-and-board">What Are <code>Ring</code> and <code>Board</code>?</h2>
 <ul>
 <li><strong><code>Ring&lt;T&gt;</code></strong> (<code>queue.ring(N)</code>): A fixed-capacity circular queue. Pushing past capacity overwrites the oldest entry in <code>O(1)</code> time. Use it for rolling metrics, logs, and recent events.</li>
-<li><strong><code>Board&lt;T&gt;</code></strong> (<code>board.open(&quot;name&quot;)</code>): A thread-safe MVCC key-value store shared across workers. Readers never block writers.</li>
+<li><strong><code>Board&lt;T&gt;</code></strong> (<code> board.open(`name`) </code>): A thread-safe MVCC key-value store shared across workers. Readers never block writers.</li>
 </ul>
 <h2 id="swapping-memory-backends-and-disk-spill-pkg-toml">Swapping Memory Backends and Disk Spill (<code>pkg.toml</code>)</h2>
 <p>Every package can declare its memory contract under <code>[memory]</code> in <code>pkg.toml</code>.</p>
@@ -161,5 +162,6 @@ crypto_vault = { backend = &quot;slab&quot;, spill = &quot;forbid&quot;, isolati
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#visual-architecture-scoped-arenas-and-swappable-backends">Visual Architecture: Scoped Arenas and Swappable Backends</a></li><li class="lvl2"><a href="#what-mem-limit-bounds">What mem.limit Bounds</a></li><li class="lvl2"><a href="#what-are-ring-and-board">What Are Ring and Board?</a></li><li class="lvl2"><a href="#swapping-memory-backends-and-disk-spill-pkg-toml">Swapping Memory Backends and Disk Spill (pkg.toml)</a></li><li class="lvl2"><a href="#deployment-overrides-cluster-toml">Deployment Overrides (cluster.toml)</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

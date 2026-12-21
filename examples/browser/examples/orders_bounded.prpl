@@ -1,0 +1,36 @@
+// PRPL Quick Tour — press Run (Ctrl+Enter) or Test!
+// Typed validation, exact Decimal math, ternary (? :), power (^), pipes, and bounded arenas.
+use `std/mem`
+
+type Order = {
+    sku: text(2, 24, `sku must be 2 to 24 characters`)
+    qty: int(1, 1000, `qty must be between 1 and 1000`)
+    unit_price: decimal
+}
+
+fn line_total(order: Order, tax_rate: decimal): decimal {
+    let sub = order.unit_price * order.qty
+    let discount = order.qty >= 10? 0.10d: 0.00d
+    return (sub * (1 - discount)) * (1 + tax_rate)
+}
+
+let orders = [
+    { sku: `BOOK-01`, qty: 2, unit_price: 19.99d },
+    { sku: `KEYB-09`, qty: 12, unit_price: 49.50d },
+    { sku: `CABL-03`, qty: 5, unit_price: 4.25d },
+] as Order[] or exit `invalid order list`
+
+let totals = mem.limit(2<MB>) {
+    return orders
+        |> map(o => line_total(o, 0.20d))
+        |> collect()
+} or exit `arena budget exceeded`
+
+let squares = [2 ^ 2, 3 ^ 2, 4 ^ 2]
+print(`orders={len(orders)} first_total={totals[0]} bulk_total={totals[1]} squares={squares}`)
+
+test `exact decimal totals and bulk discount apply without float drift` {
+    assert(0.10d + 0.20d == 0.30d, `exact base-10 arithmetic`)
+    assert(line_total({ sku: `A1`, qty: 2, unit_price: 10.00d }, 0.20d) == 24.0000d, `standard tier`)
+    assert(line_total({ sku: `A2`, qty: 10, unit_price: 10.00d }, 0.20d) == 108.0000d, `10% bulk discount`)
+}

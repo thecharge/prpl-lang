@@ -16,6 +16,7 @@
     <nav>
       <a href="docs.html">Documentation</a>
       <a href="language/index.html">Language Book</a>
+      <a href="examples/README.html">Examples</a>
       <a href="guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="benchmarks.html">Benchmarks</a>
       <a href="guides/language-comparison.html">Comparison</a>
@@ -115,20 +116,30 @@
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Benchmarks</span> / <strong>Performance lab &amp; OTel Explorer</strong></div>
     <header class="lab-hero">
-      <span class="lab-hero-eyebrow"><span class="lab-hero-dot" aria-hidden="true"></span>Verified Release Benchmarks</span>
+      <div><span class="lab-hero-eyebrow">Recorded benchmarks</span>
       <h1>Performance Lab</h1>
-      <p class="lab-hero-lead">Every suite below runs real workloads on identical host hardware or cgroup-pinned containers. Memory is measured from the Linux kernel (<code>/proc/&lt;pid&gt;/status VmHWM</code>) and every chart links directly to its raw JSON receipt.</p>
+      <p class="lab-hero-lead">Compare memory, latency and throughput across 15 workloads.
+      Switch the client count to see how vector search scales.</p></div>
+      <figure class="lens" data-results="{&quot;prpl&quot;: [{&quot;parallel&quot;: 1, &quot;ef&quot;: 64, &quot;rps&quot;: 357.0158012103788, &quot;recall&quot;: 0.9921399999999999, &quot;p95_time&quot;: 0.0034196413937024775}, {&quot;parallel&quot;: 1, &quot;ef&quot;: 128, &quot;rps&quot;: 279.2429015545604, &quot;recall&quot;: 0.9972600000000003, &quot;p95_time&quot;: 0.004512672370765358}, {&quot;parallel&quot;: 100, &quot;ef&quot;: 64, &quot;rps&quot;: 1487.4640331090186, &quot;recall&quot;: 0.9921400000000001, &quot;p95_time&quot;: 0.1002103203209117}, {&quot;parallel&quot;: 100, &quot;ef&quot;: 128, &quot;rps&quot;: 668.8359466902535, &quot;recall&quot;: 0.99726, &quot;p95_time&quot;: 0.29972616444574673}], &quot;qdrant&quot;: [{&quot;parallel&quot;: 1, &quot;ef&quot;: 64, &quot;rps&quot;: 357.7879209557683, &quot;recall&quot;: 0.9973599999999998, &quot;p95_time&quot;: 0.003326079109683633}, {&quot;parallel&quot;: 1, &quot;ef&quot;: 128, &quot;rps&quot;: 296.73364504330954, &quot;recall&quot;: 0.9994200000000001, &quot;p95_time&quot;: 0.004036825592629613}, {&quot;parallel&quot;: 100, &quot;ef&quot;: 64, &quot;rps&quot;: 1240.6748687101053, &quot;recall&quot;: 0.9973599999999998, &quot;p95_time&quot;: 0.08334855480352417}, {&quot;parallel&quot;: 100, &quot;ef&quot;: 128, &quot;rps&quot;: 782.4639511500897, &quot;recall&quot;: 0.9994200000000001, &quot;p95_time&quot;: 0.12833736847387628}]}" hidden>
+      <figcaption>Vector search · DBpedia 100K</figcaption>
+      <div class="lens-controls">
+        <select aria-label="Vector metric"><option value="rps">Requests / s</option>
+          <option value="p95_time">p95 latency · ms</option><option value="recall">Recall@10 · %</option></select>
+        <select aria-label="Clients"><option value="100">100 clients</option><option value="1">1 client</option></select>
+      </div>
+      <div class="lens-plot" aria-live="polite"></div>
+      <a href="#vector-comparison">Search breadth (ef) and method →</a></figure>
     </header>
     <nav class="lab-links" aria-label="Experiments">
-      <a href="#gauntlet">9-Suite Interactive Lab</a>
-      <a href="#deep-dives">Deep-Dive Dossiers</a>
+      <a href="#gauntlet">15 suites</a>
+      <a href="#deep-dives">Methods</a>
       <a href="#vector-comparison">Vector 100K vs Qdrant</a>
       <a href="#http-ping">HTTP Ping</a>
       <a href="#router-lab">HTTP Router</a>
       <a href="#methodology">1 GiB Stream &amp; OTel</a>
     </nav>
     <section class="bench-panel" id="gauntlet">
-      <h2>Unified 15-suite performance scoreboard</h2>
+      <h2>Choose a workload</h2>
       <div class="story-tabs" role="tablist" aria-label="Benchmark suites">
         <button type="button" class="story-tab" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
@@ -154,7 +165,7 @@
             <p class="story-summary" id="story-summary">Uploads 100,000 embeddings and runs serial and 100-client search on one host.</p>
           </div>
           <div class="story-win">
-            <span class="story-win-label" id="story-win-label">Clear advantage</span>
+            <span class="story-win-label" id="story-win-label">Peak memory</span>
             <strong class="story-win-value" id="story-win-value">40% less RAM</strong>
             <span class="story-win-sub" id="story-win-sub">1,605 vs 2,685 MiB · 99.21% Recall@10</span>
           </div>
@@ -233,7 +244,7 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
       </div>
     </section>
     <section class="bench-panel" id="deep-dives">
-      <h2>Deep-Dive Technical Dossiers</h2>
+      <h2>Replays and methods</h2>
       <p>Expand any dossier below to inspect live telemetry waterfalls, recall curves, router microbenchmarks, and historical 1 GiB streaming captures.</p>
       <details class="bench-disclosure" id="dossier-http-ping">
         <summary>Dossier 01 · HTTP Ping Live Two-Worker Replay &amp; Latency Distribution</summary>
@@ -642,6 +653,7 @@ prpl build --backend llvm --simd avx512 --mem-engine heap examples/levenshtein_m
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#http-ping">HTTP ping → pong</a></li><li class="lvl2"><a href="#vector-search">Search vectors</a></li><li class="lvl2"><a href="#methodology">Methodology, Topology &amp; Trade-Offs</a></li><li class="lvl2"><a href="#head-to-head">1. Head-to-Head Peak RSS &amp; Throughput</a></li><li class="lvl2"><a href="#watermark-timeline">2. Scrubbable Memory Watermark Timeline</a></li><li class="lvl2"><a href="#distributed-otel">3. 2-Container @stage Topology &amp; OTel Waterfall</a></li><li class="lvl2"><a href="#prpl-grep-vs-ripgrep">4. prpl-grep vs. ripgrep (128 MB SIMD + NFA)</a></li><li class="lvl2"><a href="#levenshtein-race">5. Levenshtein: Pure PRPL vs. C/Go/Rust/Zig/Node/Py</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
+  <script src="assets/explore.js" defer></script>
   <script type="module" src="assets/benchmarks.js"></script>
   <script type="module" src="assets/benchmarks-motion.js"></script>
   <script type="module" src="assets/http_ping.js"></script>

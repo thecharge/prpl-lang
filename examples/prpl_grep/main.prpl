@@ -2,7 +2,7 @@
 // Supports stdin, multi-pattern -e/-f, -F -i -S -s -w -x -v -U, -A -B -C context,
 // -o -r --column -b --vimgrep --json --color --stats, -c --count-matches -l --files-without-match -q,
 // -g (with !neg), -t/-T types, nested .gitignore/.ignore/.rgignore, -L, --max-depth, -a, -j pthreads,
-// mem.limit(14<MB>), @span OpenTelemetry tracing, and distributed @stage("grep") RPC.
+// mem.limit(14<MB>), @span OpenTelemetry tracing, and distributed @stage(`grep`) RPC.
 use `std/fs`
 use `std/mem`
 use `std/meta`

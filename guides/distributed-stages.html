@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -123,27 +124,27 @@
 <li><code>cap 4</code>: runs up to 4 parallel workers on the local machine.</li>
 <li><code>cap 0</code>: dynamically matches available CPU cores (or container cgroup CPU quota).</li>
 </ul>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCAiY2FwIHNjYWxlcyBmcm9tIDEgdGhyZWFkIHRvIDQgd29ya2VycyB3aXRoIGlkZW50aWNhbCBvcmRlciIgewogICAgbGV0IGlucHV0cyA9IFsxLCAyLCAzLCA0LCA1LCA2XQogICAgbGV0IHNpbmdsZSA9IGZvciB4IGluIGlucHV0cyBjYXAgMSB7IHlpZWxkIHNxdWFyZSh4KSB9CiAgICBsZXQgbXVsdGkgPSBmb3IgeCBpbiBpbnB1dHMgY2FwIDQgeyB5aWVsZCBzcXVhcmUoeCkgfQogICAgYXNzZXJ0KHNpbmdsZSA9PSBtdWx0aSwgImNhcCBvdXRwdXQgb3JkZXIgaXMgYWx3YXlzIGRldGVybWluaXN0aWMiKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCBgY2FwIHNjYWxlcyBmcm9tIDEgdGhyZWFkIHRvIDQgd29ya2VycyB3aXRoIGlkZW50aWNhbCBvcmRlcmAgewogICAgbGV0IGlucHV0cyA9IFsxLCAyLCAzLCA0LCA1LCA2XQogICAgbGV0IHNpbmdsZSA9IGZvciB4IGluIGlucHV0cyBjYXAgMSB7IHlpZWxkIHNxdWFyZSh4KSB9CiAgICBsZXQgbXVsdGkgPSBmb3IgeCBpbiBpbnB1dHMgY2FwIDQgeyB5aWVsZCBzcXVhcmUoeCkgfQogICAgYXNzZXJ0KHNpbmdsZSA9PSBtdWx0aSwgYGNhcCBvdXRwdXQgb3JkZXIgaXMgYWx3YXlzIGRldGVybWluaXN0aWNgKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> n <span class="tok-op">*</span> n
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;cap scales from 1 thread to 4 workers with identical order&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`cap scales from 1 thread to 4 workers with identical order`</span> {
     <span class="tok-kw">let</span> inputs <span class="tok-op">=</span> [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>, <span class="tok-num">6</span>]
     <span class="tok-kw">let</span> single <span class="tok-op">=</span> <span class="tok-kw">for</span> x <span class="tok-kw">in</span> inputs <span class="tok-kw">cap</span> <span class="tok-num">1</span> { <span class="tok-kw">yield</span> square(x) }
     <span class="tok-kw">let</span> multi <span class="tok-op">=</span> <span class="tok-kw">for</span> x <span class="tok-kw">in</span> inputs <span class="tok-kw">cap</span> <span class="tok-num">4</span> { <span class="tok-kw">yield</span> square(x) }
-    <span class="tok-bi">assert</span>(single <span class="tok-op">==</span> multi, <span class="tok-str">&quot;cap output order is always deterministic&quot;</span>)
+    <span class="tok-bi">assert</span>(single <span class="tok-op">==</span> multi, <span class="tok-str">`cap output order is always deterministic`</span>)
 }</code></pre></div>
-<h2 id="2-across-machines-stage-name-and-cluster-toml">2. Across Machines: <code>@stage(&quot;name&quot;)</code> and <code>cluster.toml</code></h2>
-<p>At Level 3, mark remote work functions with <code>@stage(&quot;worker&quot;)</code>.</p>
+<h2 id="2-across-machines-stage-name-and-cluster-toml">2. Across Machines: <code> @stage(`name`) </code> and <code>cluster.toml</code></h2>
+<p>At Level 3, mark remote work functions with <code> @stage(`worker`) </code>.</p>
 <p>Always handle remote failures (<code>NodeError</code>) with <code>or</code> so a dead worker never crashes your coordinator:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWdlKCJ3b3JrZXIiKQpAY2hlY2twb2ludApmbiBwcm9jZXNzX2NodW5rKGlkOiBpbnQsIHdlaWdodDogaW50KTogaW50IHsKICAgIHJldHVybiBpZCAqIHdlaWdodAp9CgpsZXQgb3V0ID0gcHJvY2Vzc19jaHVuayg3LCA2KSBvciAwCnByaW50KCJzdGFnZV9yZXN1bHQ9e291dH0iKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stage</span>(<span class="tok-str">&quot;worker&quot;</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QHN0YWdlKGB3b3JrZXJgKQpAY2hlY2twb2ludApmbiBwcm9jZXNzX2NodW5rKGlkOiBpbnQsIHdlaWdodDogaW50KTogaW50IHsKICAgIHJldHVybiBpZCAqIHdlaWdodAp9CgpsZXQgb3V0ID0gcHJvY2Vzc19jaHVuayg3LCA2KSBvciAwCnByaW50KGBzdGFnZV9yZXN1bHQ9e291dH1gKQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@stage</span>(<span class="tok-str">`worker`</span>)
 <span class="tok-dec">@checkpoint</span>
 <span class="tok-kw">fn</span> process_chunk(id: <span class="tok-ty">int</span>, weight: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> id <span class="tok-op">*</span> weight
 }
 
 <span class="tok-kw">let</span> out <span class="tok-op">=</span> process_chunk(<span class="tok-num">7</span>, <span class="tok-num">6</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
-<span class="tok-bi">print</span>(<span class="tok-str">&quot;stage_result=<span class="tok-interp">{out}</span>&quot;</span>)</code></pre></div>
+<span class="tok-bi">print</span>(<span class="tok-str">`stage_result=<span class="tok-interp">{out}</span>`</span>)</code></pre></div>
 <p>Connect machines by declaring stage endpoints in <code>cluster.toml</code>:</p>
 <div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[stages.worker]
 transport = &quot;tcp&quot;
@@ -166,8 +167,9 @@ timeout_ms = 5000</code></pre></div>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/design-system-and-tui.html"><span class="dir">← Previous</span><span class="title">PRPL Design System, Day-0 Kit, and TUI Guide</span></a><a class="next" href="../guides/editors-and-lsp.html"><span class="dir">Next →</span><span class="title">Editors, LSP &amp; DAP Debugger</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-same-machine-from-1-thread-to-all-cpu-cores-cap">1. Same Machine: From 1 Thread to All CPU Cores (cap)</a></li><li class="lvl2"><a href="#2-across-machines-stage-name-and-cluster-toml">2. Across Machines: @stage(&quot;name&quot;) and cluster.toml</a></li><li class="lvl2"><a href="#3-transport-negotiation-order-transport-auto">3. Transport Negotiation Order (transport = &quot;auto&quot;)</a></li><li class="lvl2"><a href="#4-crash-recovery-checkpoints-and-prpl-resume">4. Crash Recovery: Checkpoints and prpl resume</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-same-machine-from-1-thread-to-all-cpu-cores-cap">1. Same Machine: From 1 Thread to All CPU Cores (cap)</a></li><li class="lvl2"><a href="#2-across-machines-stage-name-and-cluster-toml">2. Across Machines:  @stage(name)  and cluster.toml</a></li><li class="lvl2"><a href="#3-transport-negotiation-order-transport-auto">3. Transport Negotiation Order (transport = &quot;auto&quot;)</a></li><li class="lvl2"><a href="#4-crash-recovery-checkpoints-and-prpl-resume">4. Crash Recovery: Checkpoints and prpl resume</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

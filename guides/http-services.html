@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -153,26 +154,26 @@
 <h2 id="2-declare-grouped-routes-and-handlers">2. Declare Grouped Routes and Handlers</h2>
 <p>Use decorators to map HTTP methods and paths directly to functions.</p>
 <p>Call <code>http.app()</code> to build the compiled dispatcher function.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Decorator</th><th>Purpose</th></tr></thead><tbody><tr><td><code>@group(&quot;/api/v1&quot;)</code></td><td>Add a shared path prefix to routes or middleware.</td></tr><tr><td><code>@get(&quot;/tasks/:id&quot;)</code></td><td>Match <code>GET</code> requests and extract <code>req.params.id</code>.</td></tr><tr><td><code>@post(&quot;/tasks&quot;)</code></td><td>Match <code>POST</code> requests.</td></tr><tr><td><code>@put(&quot;/tasks/:id&quot;)</code></td><td>Match <code>PUT</code> requests.</td></tr><tr><td><code>@delete(&quot;/tasks/:id&quot;)</code></td><td>Match <code>DELETE</code> requests.</td></tr><tr><td><code>@patch(&quot;/tasks/:id&quot;)</code></td><td>Match <code>PATCH</code> requests.</td></tr><tr><td><code>@sse(&quot;/events&quot;)</code></td><td>Return a <code>text/event-stream</code> response with <code>http.sse(...)</code>.</td></tr><tr><td><code>@stream(&quot;/chunks&quot;)</code></td><td>Return a chunked stream with <code>http.stream(...)</code>.</td></tr></tbody></table></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvaHR0cCIKCkBncm91cCgiL2FwaS92MSIpCkBnZXQoIi90YXNrcy86aWQiKQpmbiBnZXRfdGFzayhyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMCwgeyBpZDogcmVxLnBhcmFtcy5pZCB9KQp9CgpAc3NlKCIvZXZlbnRzIikKZm4gZXZlbnRzKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLnNzZShbeyBldmVudDogInBpbmciLCBkYXRhOiAib2siIH1dKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/http&quot;</span>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Decorator</th><th>Purpose</th></tr></thead><tbody><tr><td><code> @group(`/api/v1`) </code></td><td>Add a shared path prefix to routes or middleware.</td></tr><tr><td><code> @get(`/tasks/:id`) </code></td><td>Match <code>GET</code> requests and extract <code>req.params.id</code>.</td></tr><tr><td><code> @post(`/tasks`) </code></td><td>Match <code>POST</code> requests.</td></tr><tr><td><code> @put(`/tasks/:id`) </code></td><td>Match <code>PUT</code> requests.</td></tr><tr><td><code> @delete(`/tasks/:id`) </code></td><td>Match <code>DELETE</code> requests.</td></tr><tr><td><code> @patch(`/tasks/:id`) </code></td><td>Match <code>PATCH</code> requests.</td></tr><tr><td><code> @sse(`/events`) </code></td><td>Return a <code>text/event-stream</code> response with <code>http.sse(...)</code>.</td></tr><tr><td><code> @stream(`/chunks`) </code></td><td>Return a chunked stream with <code>http.stream(...)</code>.</td></tr></tbody></table></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHR0cGAKCkBncm91cChgL2FwaS92MWApCkBnZXQoYC90YXNrcy86aWRgKQpmbiBnZXRfdGFzayhyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMCwgeyBpZDogcmVxLnBhcmFtcy5pZCB9KQp9CgpAc3NlKGAvZXZlbnRzYCkKZm4gZXZlbnRzKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLnNzZShbeyBldmVudDogYHBpbmdgLCBkYXRhOiBgb2tgIH1dKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
 
-<span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
-<span class="tok-dec">@get</span>(<span class="tok-str">&quot;/tasks/:id&quot;</span>)
+<span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
+<span class="tok-dec">@get</span>(<span class="tok-str">`/tasks/:id`</span>)
 <span class="tok-kw">fn</span> get_task(req: record): record {
     <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { id: req.params.id })
 }
 
-<span class="tok-dec">@sse</span>(<span class="tok-str">&quot;/events&quot;</span>)
+<span class="tok-dec">@sse</span>(<span class="tok-str">`/events`</span>)
 <span class="tok-kw">fn</span> events(req: record): record {
-    <span class="tok-kw">return</span> http.sse([{ event: <span class="tok-str">&quot;ping&quot;</span>, data: <span class="tok-str">&quot;ok&quot;</span> }])
+    <span class="tok-kw">return</span> http.sse([{ event: <span class="tok-str">`ping`</span>, data: <span class="tok-str">`ok`</span> }])
 }</code></pre></div>
 <h2 id="3-validate-requests-with-validate">3. Validate Requests with <code>@validate</code></h2>
 <p>Attach <code>@validate(BodyType)</code> above a route decorator.</p>
 <p>PRPL parses <code>req.body</code> and checks it against <code>BodyType</code> before your handler runs.</p>
 <p>Invalid payloads return <code>400 Bad Request</code> automatically.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QGdyb3VwKCIvYXBpL3YxIikKQHZhbGlkYXRlKENyZWF0ZVRhc2tJbnB1dCkKQHBvc3QoIi90YXNrcyIpCmZuIGNyZWF0ZV90YXNrKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIGxldCBpbnB1dCA9IHJlcS5ib2R5CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMSwgeyB0aXRsZTogaW5wdXQudGl0bGUsIHByaW9yaXR5OiBpbnB1dC5wcmlvcml0eSB9KQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QGdyb3VwKGAvYXBpL3YxYCkKQHZhbGlkYXRlKENyZWF0ZVRhc2tJbnB1dCkKQHBvc3QoYC90YXNrc2ApCmZuIGNyZWF0ZV90YXNrKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIGxldCBpbnB1dCA9IHJlcS5ib2R5CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMSwgeyB0aXRsZTogaW5wdXQudGl0bGUsIHByaW9yaXR5OiBpbnB1dC5wcmlvcml0eSB9KQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
 <span class="tok-dec">@validate</span>(<span class="tok-tyid">CreateTaskInput</span>)
-<span class="tok-dec">@post</span>(<span class="tok-str">&quot;/tasks&quot;</span>)
+<span class="tok-dec">@post</span>(<span class="tok-str">`/tasks`</span>)
 <span class="tok-kw">fn</span> create_task(req: record): record {
     <span class="tok-kw">let</span> input <span class="tok-op">=</span> req.body
     <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, { title: input.title, priority: input.priority })
@@ -182,36 +183,36 @@
 <p>Mark shared hooks with <code>@middleware</code>.</p>
 <p>Return <code>{}</code> or <code>null</code> to continue to the next step.</p>
 <p>Return a response to stop the request early, such as <code>401 Unauthorized</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvaHR0cCIKdXNlICJzdGQvbG9nIgoKQG1pZGRsZXdhcmUKZm4gbG9nX3JlcXVlc3QocmVxOiByZWNvcmQpOiByZWNvcmQgewogICAgbG9nLmluZm8oImh0dHAucmVxdWVzdCIsIHsgbWV0aG9kOiByZXEubWV0aG9kLCBwYXRoOiByZXEucGF0aCB9KQogICAgcmV0dXJuIHt9Cn0KCkBncm91cCgiL2FwaS92MSIpCkBtaWRkbGV3YXJlCmZuIHJlcXVpcmVfYXV0aChyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICBsZXQgYXV0aCA9IHJlcS5oZWFkZXJzLmdldCgiYXV0aG9yaXphdGlvbiIsICIiKQogICAgaWYgYXV0aCAhPSAiQmVhcmVyIHNlY3JldDEyMyIgewogICAgICAgIHJldHVybiBodHRwLmpzb24oNDAxLCB7IGNvZGU6ICJVTkFVVEhPUklaRUQiLCBtZXNzYWdlOiAibWlzc2luZyB0b2tlbiIgfSkKICAgIH0KICAgIHJldHVybiB7fQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/http&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/log&quot;</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHR0cGAKdXNlIGBzdGQvbG9nYAoKQG1pZGRsZXdhcmUKZm4gbG9nX3JlcXVlc3QocmVxOiByZWNvcmQpOiByZWNvcmQgewogICAgbG9nLmluZm8oYGh0dHAucmVxdWVzdGAsIHsgbWV0aG9kOiByZXEubWV0aG9kLCBwYXRoOiByZXEucGF0aCB9KQogICAgcmV0dXJuIHt9Cn0KCkBncm91cChgL2FwaS92MWApCkBtaWRkbGV3YXJlCmZuIHJlcXVpcmVfYXV0aChyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICBsZXQgYXV0aCA9IHJlcS5oZWFkZXJzLmdldChgYXV0aG9yaXphdGlvbmAsIGBgKQogICAgaWYgYXV0aCAhPSBgQmVhcmVyIHNlY3JldDEyM2AgewogICAgICAgIHJldHVybiBodHRwLmpzb24oNDAxLCB7IGNvZGU6IGBVTkFVVEhPUklaRURgLCBtZXNzYWdlOiBgbWlzc2luZyB0b2tlbmAgfSkKICAgIH0KICAgIHJldHVybiB7fQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/log`</span>
 
 <span class="tok-dec">@middleware</span>
 <span class="tok-kw">fn</span> log_request(req: record): record {
-    log.info(<span class="tok-str">&quot;http.request&quot;</span>, { method: req.method, path: req.path })
+    log.info(<span class="tok-str">`http.request`</span>, { method: req.method, path: req.path })
     <span class="tok-kw">return</span> {}
 }
 
-<span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
+<span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
 <span class="tok-dec">@middleware</span>
 <span class="tok-kw">fn</span> require_auth(req: record): record {
-    <span class="tok-kw">let</span> auth <span class="tok-op">=</span> req.headers.get(<span class="tok-str">&quot;authorization&quot;</span>, <span class="tok-str">&quot;&quot;</span>)
-    <span class="tok-kw">if</span> auth <span class="tok-op">!=</span> <span class="tok-str">&quot;Bearer secret123&quot;</span> {
-        <span class="tok-kw">return</span> http.json(<span class="tok-num">401</span>, { code: <span class="tok-str">&quot;UNAUTHORIZED&quot;</span>, message: <span class="tok-str">&quot;missing token&quot;</span> })
+    <span class="tok-kw">let</span> auth <span class="tok-op">=</span> req.headers.get(<span class="tok-str">`authorization`</span>, <span class="tok-str">``</span>)
+    <span class="tok-kw">if</span> auth <span class="tok-op">!=</span> <span class="tok-str">`Bearer secret123`</span> {
+        <span class="tok-kw">return</span> http.json(<span class="tok-num">401</span>, { code: <span class="tok-str">`UNAUTHORIZED`</span>, message: <span class="tok-str">`missing token`</span> })
     }
     <span class="tok-kw">return</span> {}
 }</code></pre></div>
 <h2 id="5-handle-errors-explicitly">5. Handle Errors Explicitly</h2>
 <p>PRPL has no hidden exceptions.</p>
 <p>Use <code>or</code> to recover with a default or return an error response right away.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gYXBpX2Vycm9yKHN0YXR1czogaW50LCBjb2RlOiB0ZXh0LCBtZXNzYWdlOiB0ZXh0KTogcmVjb3JkIHsKICAgIGxvZy53YXJuKCJodHRwLmVycm9yIiwgeyBzdGF0dXM6IHN0YXR1cywgY29kZTogY29kZSwgbWVzc2FnZTogbWVzc2FnZSB9KQogICAgcmV0dXJuIGh0dHAuanNvbihzdGF0dXMsIHsgY29kZTogY29kZSwgbWVzc2FnZTogbWVzc2FnZSB9KQp9CgpAZ3JvdXAoIi9hcGkvdjEiKQpAZ2V0KCIvdGFza3MvOmlkIikKZm4gcmVhZF90YXNrKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIGxldCBpZCA9IHJlcS5wYXJhbXMuaWQgYXMgaW50IG9yIHJldHVybiBhcGlfZXJyb3IoNDAwLCAiQkFEX0lEIiwgImlkIG11c3QgYmUgYW4gaW50ZWdlciIpCiAgICByZXR1cm4gaHR0cC5qc29uKDIwMCwgeyBpZDogaWQgfSkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> api_error(status: <span class="tok-ty">int</span>, code: <span class="tok-ty">text</span>, message: <span class="tok-ty">text</span>): record {
-    log.warn(<span class="tok-str">&quot;http.error&quot;</span>, { status: status, code: code, message: message })
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gYXBpX2Vycm9yKHN0YXR1czogaW50LCBjb2RlOiB0ZXh0LCBtZXNzYWdlOiB0ZXh0KTogcmVjb3JkIHsKICAgIGxvZy53YXJuKGBodHRwLmVycm9yYCwgeyBzdGF0dXM6IHN0YXR1cywgY29kZTogY29kZSwgbWVzc2FnZTogbWVzc2FnZSB9KQogICAgcmV0dXJuIGh0dHAuanNvbihzdGF0dXMsIHsgY29kZTogY29kZSwgbWVzc2FnZTogbWVzc2FnZSB9KQp9CgpAZ3JvdXAoYC9hcGkvdjFgKQpAZ2V0KGAvdGFza3MvOmlkYCkKZm4gcmVhZF90YXNrKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIGxldCBpZCA9IHJlcS5wYXJhbXMuaWQgYXMgaW50IG9yIHJldHVybiBhcGlfZXJyb3IoNDAwLCBgQkFEX0lEYCwgYGlkIG11c3QgYmUgYW4gaW50ZWdlcmApCiAgICByZXR1cm4gaHR0cC5qc29uKDIwMCwgeyBpZDogaWQgfSkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> api_error(status: <span class="tok-ty">int</span>, code: <span class="tok-ty">text</span>, message: <span class="tok-ty">text</span>): record {
+    log.warn(<span class="tok-str">`http.error`</span>, { status: status, code: code, message: message })
     <span class="tok-kw">return</span> http.json(status, { code: code, message: message })
 }
 
-<span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
-<span class="tok-dec">@get</span>(<span class="tok-str">&quot;/tasks/:id&quot;</span>)
+<span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
+<span class="tok-dec">@get</span>(<span class="tok-str">`/tasks/:id`</span>)
 <span class="tok-kw">fn</span> read_task(req: record): record {
-    <span class="tok-kw">let</span> id <span class="tok-op">=</span> req.params.id <span class="tok-kw">as</span> <span class="tok-ty">int</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> api_error(<span class="tok-num">400</span>, <span class="tok-str">&quot;BAD_ID&quot;</span>, <span class="tok-str">&quot;id must be an integer&quot;</span>)
+    <span class="tok-kw">let</span> id <span class="tok-op">=</span> req.params.id <span class="tok-kw">as</span> <span class="tok-ty">int</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> api_error(<span class="tok-num">400</span>, <span class="tok-str">`BAD_ID`</span>, <span class="tok-str">`id must be an integer`</span>)
     <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { id: id })
 }</code></pre></div>
 <h2 id="6-observe-logs-traces-and-metrics">6. Observe Logs, Traces, and Metrics</h2>
@@ -255,5 +256,6 @@ PRPL_OTEL_MODE=stream ./tasks_api</code></pre></div>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 // Real PRPL Cluster & Multithreading Package
 // Demonstrates same-node bounded parallelism (cap 4), MVCC Board, Ring buffer,
-// multi-node @stage("map_shard") TCP RPC, Pino-style std/log, and @span OTel tracing.
+// multi-node @stage(`map_shard`) TCP RPC, Pino-style std/log, and @span OTel tracing.
 use `std/board`
 use `std/log`
 use `std/mem`

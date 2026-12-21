@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -120,27 +121,27 @@
 <div class="code-block"><div class="code-bar"><span>csv</span></div><pre><code class="lang-csv">station,count,online
 North,42,true</code></pre></div>
 <p>Run this program beside <code>readings.csv</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvZGF0YSIKdHlwZSBSZWFkaW5nID0geyBzdGF0aW9uOiB0ZXh0LCBjb3VudDogaW50LCBvbmxpbmU6IGJvb2wgfQoKbGV0IGNvbnRlbnRzID0gcmVhZCgicmVhZGluZ3MuY3N2Iikgb3IgZXhpdCAiY2Fubm90IHJlYWQgcmVhZGluZ3MuY3N2IgpsZXQgZG9jdW1lbnQgPSBkYXRhLnBhcnNlKGNvbnRlbnRzLCAiY3N2Iikgb3IgZXhpdCAiY2Fubm90IHBhcnNlIHJlYWRpbmdzIgpsZXQgY2hlY2tlZCA9IGRvY3VtZW50IGFzIFJlYWRpbmdbXQppZiBjaGVja2VkIGlzIFZhbGlkYXRpb25FcnJvciB7IGV4aXQgIntjaGVja2VkLnBhdGh9OiB7Y2hlY2tlZC5tZXNzYWdlfSIgfQpsZXQgcm93cyA9IGNoZWNrZWQgb3IgZXhpdCAiaW52YWxpZCByZWFkaW5nIgpsZXQgcm93ID0gcm93c1swXQpsZXQgeyBzdGF0aW9uLCBjb3VudCwgb25saW5lIH0gPSByb3cKbGV0IG5hbWU6IHRleHQgPSBzdGF0aW9uCmxldCB0b3RhbDogaW50ID0gY291bnQKbGV0IGFjdGl2ZTogYm9vbCA9IG9ubGluZQpwcmludCgie25hbWV9OiB7dG90YWx9LCBvbmxpbmU9e2FjdGl2ZX0iKQoKQGludGVncmF0aW9uCnRlc3QgInJlamVjdCBhIGNvdW50IHRoYXQgY29udGFpbnMgdGV4dCIgewogICAgbGV0IGJhZCA9IGRhdGEucGFyc2UoInN0YXRpb24sY291bnQsb25saW5lXG5Ob3J0aCxiYWQsdHJ1ZVxuIiwgImNzdiIpIG9yIGV4aXQgImNhbm5vdCBwYXJzZSByb3ciCiAgICBsZXQgcmVzdWx0ID0gYmFkIGFzIFJlYWRpbmdbXQogICAgYXNzZXJ0KHJlc3VsdCBpcyBWYWxpZGF0aW9uRXJyb3IsICJyZWplY3QgaW52YWxpZCBjb3VudCB3aXRoIGEgdmFsaWRhdGlvbiBlcnJvciIpCiAgICBpZiByZXN1bHQgaXMgVmFsaWRhdGlvbkVycm9yIHsgYXNzZXJ0KHJlc3VsdC5wYXRoID09ICJbMF0uY291bnQiLCAibG9jYXRlIHRoZSByZWplY3RlZCBmaWVsZCIpIH0KfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/data&quot;</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZGF0YWAKdHlwZSBSZWFkaW5nID0geyBzdGF0aW9uOiB0ZXh0LCBjb3VudDogaW50LCBvbmxpbmU6IGJvb2wgfQoKbGV0IGNvbnRlbnRzID0gcmVhZChgcmVhZGluZ3MuY3N2YCkgb3IgZXhpdCBgY2Fubm90IHJlYWQgcmVhZGluZ3MuY3N2YApsZXQgZG9jdW1lbnQgPSBkYXRhLnBhcnNlKGNvbnRlbnRzLCBgY3N2YCkgb3IgZXhpdCBgY2Fubm90IHBhcnNlIHJlYWRpbmdzYApsZXQgY2hlY2tlZCA9IGRvY3VtZW50IGFzIFJlYWRpbmdbXQppZiBjaGVja2VkIGlzIFZhbGlkYXRpb25FcnJvciB7IGV4aXQgYHtjaGVja2VkLnBhdGh9OiB7Y2hlY2tlZC5tZXNzYWdlfWAgfQpsZXQgcm93cyA9IGNoZWNrZWQgb3IgZXhpdCBgaW52YWxpZCByZWFkaW5nYApsZXQgcm93ID0gcm93c1swXQpsZXQgeyBzdGF0aW9uLCBjb3VudCwgb25saW5lIH0gPSByb3cKbGV0IG5hbWU6IHRleHQgPSBzdGF0aW9uCmxldCB0b3RhbDogaW50ID0gY291bnQKbGV0IGFjdGl2ZTogYm9vbCA9IG9ubGluZQpwcmludChge25hbWV9OiB7dG90YWx9LCBvbmxpbmU9e2FjdGl2ZX1gKQoKQGludGVncmF0aW9uCnRlc3QgYHJlamVjdCBhIGNvdW50IHRoYXQgY29udGFpbnMgdGV4dGAgewogICAgbGV0IGJhZCA9IGRhdGEucGFyc2UoYHN0YXRpb24sY291bnQsb25saW5lXG5Ob3J0aCxiYWQsdHJ1ZVxuYCwgYGNzdmApIG9yIGV4aXQgYGNhbm5vdCBwYXJzZSByb3dgCiAgICBsZXQgcmVzdWx0ID0gYmFkIGFzIFJlYWRpbmdbXQogICAgYXNzZXJ0KHJlc3VsdCBpcyBWYWxpZGF0aW9uRXJyb3IsIGByZWplY3QgaW52YWxpZCBjb3VudCB3aXRoIGEgdmFsaWRhdGlvbiBlcnJvcmApCiAgICBpZiByZXN1bHQgaXMgVmFsaWRhdGlvbkVycm9yIHsgYXNzZXJ0KHJlc3VsdC5wYXRoID09IGBbMF0uY291bnRgLCBgbG9jYXRlIHRoZSByZWplY3RlZCBmaWVsZGApIH0KfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/data`</span>
 <span class="tok-kw">type</span> <span class="tok-tyid">Reading</span> <span class="tok-op">=</span> { station: <span class="tok-ty">text</span>, count: <span class="tok-ty">int</span>, online: <span class="tok-ty">bool</span> }
 
-<span class="tok-kw">let</span> contents <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;readings.csv&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;cannot read readings.csv&quot;</span>
-<span class="tok-kw">let</span> document <span class="tok-op">=</span> data.parse(contents, <span class="tok-str">&quot;csv&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;cannot parse readings&quot;</span>
+<span class="tok-kw">let</span> contents <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">`readings.csv`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`cannot read readings.csv`</span>
+<span class="tok-kw">let</span> document <span class="tok-op">=</span> data.parse(contents, <span class="tok-str">`csv`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`cannot parse readings`</span>
 <span class="tok-kw">let</span> checked <span class="tok-op">=</span> document <span class="tok-kw">as</span> <span class="tok-tyid">Reading</span>[]
-<span class="tok-kw">if</span> checked <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> { <span class="tok-kw">exit</span> <span class="tok-str">&quot;<span class="tok-interp">{checked.path}</span>: <span class="tok-interp">{checked.message}</span>&quot;</span> }
-<span class="tok-kw">let</span> rows <span class="tok-op">=</span> checked <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;invalid reading&quot;</span>
+<span class="tok-kw">if</span> checked <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> { <span class="tok-kw">exit</span> <span class="tok-str">`<span class="tok-interp">{checked.path}</span>: <span class="tok-interp">{checked.message}</span>`</span> }
+<span class="tok-kw">let</span> rows <span class="tok-op">=</span> checked <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`invalid reading`</span>
 <span class="tok-kw">let</span> row <span class="tok-op">=</span> rows[<span class="tok-num">0</span>]
 <span class="tok-kw">let</span> { station, count, online } <span class="tok-op">=</span> row
 <span class="tok-kw">let</span> name: <span class="tok-ty">text</span> <span class="tok-op">=</span> station
 <span class="tok-kw">let</span> total: <span class="tok-ty">int</span> <span class="tok-op">=</span> count
 <span class="tok-kw">let</span> active: <span class="tok-ty">bool</span> <span class="tok-op">=</span> online
-<span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{name}</span>: <span class="tok-interp">{total}</span>, online=<span class="tok-interp">{active}</span>&quot;</span>)
+<span class="tok-bi">print</span>(<span class="tok-str">`<span class="tok-interp">{name}</span>: <span class="tok-interp">{total}</span>, online=<span class="tok-interp">{active}</span>`</span>)
 
 <span class="tok-dec">@integration</span>
-<span class="tok-kw">test</span> <span class="tok-str">&quot;reject a count that contains text&quot;</span> {
-    <span class="tok-kw">let</span> bad <span class="tok-op">=</span> data.parse(<span class="tok-str">&quot;station,count,online<span class="tok-esc">\n</span>North,bad,true<span class="tok-esc">\n</span>&quot;</span>, <span class="tok-str">&quot;csv&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;cannot parse row&quot;</span>
+<span class="tok-kw">test</span> <span class="tok-str">`reject a count that contains text`</span> {
+    <span class="tok-kw">let</span> bad <span class="tok-op">=</span> data.parse(<span class="tok-str">`station,count,online<span class="tok-esc">\n</span>North,bad,true<span class="tok-esc">\n</span>`</span>, <span class="tok-str">`csv`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`cannot parse row`</span>
     <span class="tok-kw">let</span> result <span class="tok-op">=</span> bad <span class="tok-kw">as</span> <span class="tok-tyid">Reading</span>[]
-    <span class="tok-bi">assert</span>(result <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span>, <span class="tok-str">&quot;reject invalid count with a validation error&quot;</span>)
-    <span class="tok-kw">if</span> result <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> { <span class="tok-bi">assert</span>(result.path <span class="tok-op">==</span> <span class="tok-str">&quot;[0].count&quot;</span>, <span class="tok-str">&quot;locate the rejected field&quot;</span>) }
+    <span class="tok-bi">assert</span>(result <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span>, <span class="tok-str">`reject invalid count with a validation error`</span>)
+    <span class="tok-kw">if</span> result <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> { <span class="tok-bi">assert</span>(result.path <span class="tok-op">==</span> <span class="tok-str">`[0].count`</span>, <span class="tok-str">`locate the rejected field`</span>) }
 }</code></pre></div>
 <p>The valid row prints this line.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">North: 42, online=true</code></pre></div>
@@ -178,6 +179,7 @@ North,42,true
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#explore-a-typed-row">Explore a typed row</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
   <script type="module" src="../assets/lessons.js"></script>
 </body>
 </html>
