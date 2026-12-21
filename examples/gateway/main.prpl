@@ -1,24 +1,24 @@
-use "std/http"
+use `std/http`
 
 // Browser exercise. Change the paths in Arguments to inspect decorator routing.
-@get("/items/:id")
+@get(`/items/:id`)
 fn item_route(req: record): record {
-    return http.json(200, { route: "items", id: req.params.id, upstream: "127.0.0.1:8081" })
+    return http.json(200, { route: `items`, id: req.params.id, upstream: `127.0.0.1:8081` })
 }
 
-@get("/assets/**")
+@get(`/assets/**`)
 fn asset_route(req: record): record {
-    return http.json(200, { route: "assets", file: req.params.wildcard, upstream: "127.0.0.1:8082" })
+    return http.json(200, { route: `assets`, file: req.params.wildcard, upstream: `127.0.0.1:8082` })
 }
 
 export fn main(args: text[]) {
     let app = http.app()
     for path in args {
-        let res = app({ method: "GET", path: path })
+        let res = app({ method: `GET`, path: path })
         if res.status == 404 {
-            print("404 {path}")
+            print(`404 {path}`)
             skip
         }
-        print("{res.status} {path} -> {res.body}")
+        print(`{res.status} {path} -> {res.body}`)
     }
 }

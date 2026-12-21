@@ -30,17 +30,17 @@ fn task_14_4_build_enforces_taint_laundering_secrets_and_no_sk_false_positives()
     let taint_file = dir.path().join("taint.prpl");
     fs::write(
         &taint_file,
-        r#"use "std/http"
-use "std/db"
-use "std/html"
+        r"use `std/http`
+use `std/db`
+use `std/html`
 fn helper(v: text): text {
     let wrapped = [v]
     return html.escape(wrapped[0])
 }
-let raw = http.get("https://example.test") or ""
+let raw = http.get(`https://example.test`) or ``
 let q = helper(raw)
 db.query(q)
-"#,
+",
     )
     .expect("write taint.prpl");
     let out = Command::new(prpl_bin())
@@ -64,7 +64,7 @@ db.query(q)
     let clean_file = dir.path().join("clean.prpl");
     fs::write(
         &clean_file,
-        "let label = \"disk-usage and task-id\"\nprint(label)\n",
+        "let label = `disk-usage and task-id`\nprint(label)\n",
     )
     .expect("write clean.prpl");
     let sec_out = Command::new(prpl_bin())
@@ -81,11 +81,8 @@ db.query(q)
 
     // 3. Concatenated secret literal must fail `prpl build` with E035
     let sec_file = dir.path().join("secret.prpl");
-    fs::write(
-        &sec_file,
-        "let k = \"AK\" + \"IA0000000000000000\"\nprint(k)\n",
-    )
-    .expect("write secret.prpl");
+    fs::write(&sec_file, "let k = `AK` + `IA0000000000000000`\nprint(k)\n")
+        .expect("write secret.prpl");
     let out = Command::new(prpl_bin())
         .args(["build"])
         .arg(&sec_file)
@@ -215,7 +212,7 @@ fn task_14_8_lock_tamper_licenseref_and_capability_checks() {
     )
     .expect("write root pkg.toml");
     let main_prpl = dir.path().join("main.prpl");
-    fs::write(&main_prpl, "use \"std/os\"\nprint(1)\n").expect("write main.prpl");
+    fs::write(&main_prpl, "use `std/os`\nprint(1)\n").expect("write main.prpl");
 
     // 1. prpl lock generates real lockfile; --frozen verifies it; tampering dep triggers E033
     let lock_gen = Command::new(prpl_bin())
@@ -270,7 +267,7 @@ fn source_audits_report_exported_function_annotations_once() {
     .unwrap();
     fs::write(dir.path().join("LICENSE"), "MIT\n").unwrap();
     let source = dir.path().join("lib.prpl");
-    for (annotation, count) in [("@allow_mutation(\"local accumulator\")\n", 1), ("", 0)] {
+    for (annotation, count) in [("@allow_mutation(`local accumulator`)\n", 1), ("", 0)] {
         fs::write(
             &source,
             format!("{annotation}export fn count(): int {{\n    return 1\n}}\n"),
@@ -392,21 +389,21 @@ fn task_14_10_vm_sandbox_confines_fs_and_blocks_host_env() {
     let prog = dir.path().join("sandbox_test.prpl");
     fs::write(
         &prog,
-        r#"
-let ok = read("local.txt") or exit "ERR_LOCAL"
-let ok_txt = ok as text or "ERR_CAST"
-let esc = read("/etc/passwd")
+        r"
+let ok = read(`local.txt`) or exit `ERR_LOCAL`
+let ok_txt = ok as text or `ERR_CAST`
+let esc = read(`/etc/passwd`)
 if esc is IoError {
-    print("BLOCKED_ABS")
+    print(`BLOCKED_ABS`)
 }
-let trav = read("../outside.txt")
+let trav = read(`../outside.txt`)
 if trav is IoError {
-    print("BLOCKED_TRAV")
+    print(`BLOCKED_TRAV`)
 }
-let secret = env("PRPL_TEST_SANDBOX_SECRET") or "BLOCKED_ENV"
+let secret = env(`PRPL_TEST_SANDBOX_SECRET`) or `BLOCKED_ENV`
 print(ok_txt)
 print(secret)
-"#,
+",
     )
     .expect("write sandbox_test.prpl");
     let out = Command::new(prpl_bin())

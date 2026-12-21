@@ -1,7 +1,7 @@
 /// # Make a function
 /// `fn` makes a function. Give each input a type. The type after `:` is the result.
-@doc("06-functions/01-fn")
-test "make a function" {
+@doc(`06-functions/01-fn`)
+test `make a function` {
     print(area(3, 4))
     assert(area(2, 5) == 10)
 }
@@ -13,8 +13,8 @@ fn area(width: int, height: int): int {
 /// # Small functions and pipes
 /// `x => x * 2` is a small function with no name.
 /// `|>` passes a value to the next step. Read it as "then".
-@doc("06-functions/02-pipes")
-test "small functions and pipes" {
+@doc(`06-functions/02-pipes`)
+test `small functions and pipes` {
     let big = [3, 8, 1, 9]
         |> filter(n => n > 2)
         |> map(n => n * 10)
@@ -26,8 +26,8 @@ test "small functions and pipes" {
 /// # Values on demand
 /// A function with `yield` makes values one at a time.
 /// `take` asks for only as many as it needs. So the list can be endless.
-@doc("06-functions/03-generators")
-test "values on demand" {
+@doc(`06-functions/03-generators`)
+test `values on demand` {
     let first = naturals() |> take(4) |> collect()
     print(first)
 }
@@ -43,8 +43,8 @@ fn naturals(): yield int {
 /// # Wrap a function
 /// A decorator wraps a function in another function.
 /// Mark it with `@decorator`. Then put `@name` above any function.
-@doc("06-functions/04-decorators")
-test "wrap a function" {
+@doc(`06-functions/04-decorators`)
+test `wrap a function` {
     print(five())
     assert(five() == 10)
 }

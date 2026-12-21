@@ -18,11 +18,11 @@ flowchart TD
 ```
 
 ```prpl
-test "Frontend CST Pipeline" {
-    let stages = ["lex", "cst", "ast", "check", "pir"]
-    assert(stages.len == 5, "five core frontend stages")
-    let joined = stages.join(" -> ")
-    print("stages = {joined}")
+test `Frontend CST Pipeline` {
+    let stages = [`lex`, `cst`, `ast`, `check`, `pir`]
+    assert(stages.len == 5, `five core frontend stages`)
+    let joined = stages.join(` -> `)
+    print(`stages = {joined}`)
 }
 ```
 
@@ -32,4 +32,4 @@ Output:
 stages = lex -> cst -> ast -> check -> pir
 ```
 
-Verified test: `Frontend CST Pipeline` (`b3b7023fb495`).
+Verified test: `Frontend CST Pipeline` (`528ba41daf53`).

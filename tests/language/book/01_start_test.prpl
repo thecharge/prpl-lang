@@ -1,30 +1,30 @@
 /// # Say hello
 /// A program is a list of lines. PRPL runs them from top to bottom.
 /// `print` shows text on the screen.
-@doc("01-start/01-hello")
-test "say hello" {
-    print("Hello, world")
+@doc(`01-start/01-hello`)
+test `say hello` {
+    print(`Hello, world`)
 }
 
 /// # Give a value a name
 /// `let` gives a value a name. Put the name in braces to use it inside text.
 /// A name made with `let` never changes.
-@doc("01-start/02-names")
-test "give a value a name" {
-    let name = "Ana"
+@doc(`01-start/02-names`)
+test `give a value a name` {
+    let name = `Ana`
     let age = 31
-    print("{name} is {age} years old")
+    print(`{name} is {age} years old`)
     assert(age == 31)
 }
 
 /// # Change a value
 /// Add `mut` when a value must change. `+=` adds to the value.
 /// Without `mut`, the change is an error.
-@doc("01-start/03-change")
-test "change a value" {
+@doc(`01-start/03-change`)
+test `change a value` {
     let mut count = 0
     count += 1
     count += 1
-    print("count is {count}")
+    print(`count is {count}`)
     assert(count == 2)
 }

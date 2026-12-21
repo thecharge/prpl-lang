@@ -56,8 +56,8 @@ fn task_16_1_stream_100mb_ndjson_under_8mb_rss_and_read_chunks() {
     let (expected_matches, expected_latency_sum) = generate_100mb_ndjson(&data_path);
 
     let src = format!(
-        r#"
-use "std/mem"
+        r"
+use `std/mem`
 
 type LogEvent = {{
     service: text,
@@ -71,10 +71,10 @@ let mut lat_sum = 0
 let mut peak_rss = 0
 let mut seen = 0
 
-for line in read_lines("{path}") {{
+for line in read_lines(`{path}`) {{
     seen += 1
     let ev = line as LogEvent or skip
-    if ev.level == "error" && ev.service == "checkout" && ev.latency_ms > 250 {{
+    if ev.level == `error` && ev.service == `checkout` && ev.latency_ms > 250 {{
         matches += 1
         lat_sum += ev.latency_ms
     }}
@@ -96,7 +96,7 @@ print(lat_sum)
 print(peak_rss)
 print(elapsed_ms >= 0)
 print(now_ms() >= 0)
-"#,
+",
         path = data_path.display()
     );
 
@@ -185,7 +185,7 @@ fn task_16_2_zero_dom_json_projection_parity_vm_c11_asan_and_jq() {
     fs::write(&sample_path, sample).expect("write sample");
 
     let src = format!(
-        r#"
+        r"
 type LogEvent = {{
     service: text,
     level: text,
@@ -194,21 +194,21 @@ type LogEvent = {{
 
 let mut count = 0
 let mut total = 0
-for line in read_lines("{path}") {{
+for line in read_lines(`{path}`) {{
     let ev = line as LogEvent or skip
-    if ev.level == "error" && ev.service == "checkout" && ev.latency_ms > 250 {{
+    if ev.level == `error` && ev.service == `checkout` && ev.latency_ms > 250 {{
         count += 1
         total += ev.latency_ms
     }}
 }}
 let mut chunk_bytes = 0
-for chunk in read_chunks("{path}", 1024) {{
+for chunk in read_chunks(`{path}`, 1024) {{
     chunk_bytes += byte_len(chunk)
 }}
 print(count)
 print(total)
 print(chunk_bytes)
-"#,
+",
         path = sample_path.display()
     );
 

@@ -14,14 +14,14 @@ fn area(s: Shape): float {
 }
 fn describe(id: int | text): text {
     if id is int {
-        return "number {id}"
+        return `number {id}`
     }
-    return "name {id}"
+    return `name {id}`
 }
 print(area(Shape.Circle(1.0)))
 print(area(Shape.Rect(2.0, 3.0)))
 print(describe(7))
-print(describe("x7"))
+print(describe(`x7`))
 // expect: 3.0
 // expect: 6.0
 // expect: number 7

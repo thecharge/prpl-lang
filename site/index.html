@@ -136,15 +136,15 @@
         <div class="poster-pane pane-0">
           <div class="poster-caption">User account CRUD, auto-generated OpenAPI 3.1, live memory metrics, error handling, and tests.</div>
           <div class="poster-code-wrap">
-            <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/board&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/http&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/iso&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/json&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/map&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/mem&quot;</span>
+            <pre><code class="language-prpl"><span class="tok-kw">use</span> `std/board`
+<span class="tok-kw">use</span> `std/http`
+<span class="tok-kw">use</span> `std/iso`
+<span class="tok-kw">use</span> `std/json`
+<span class="tok-kw">use</span> `std/map`
+<span class="tok-kw">use</span> `std/<span class="tok-kw">mem</span>`
 
-<span class="tok-kw">let</span> USERS: <span class="tok-ty">Board</span><span class="tok-unit">&lt;text&gt;</span> = board.open(<span class="tok-str">&quot;showcase_users&quot;</span>)
-<span class="tok-kw">let</span> STATS: <span class="tok-ty">Board</span><span class="tok-unit">&lt;int&gt;</span> = board.open(<span class="tok-str">&quot;showcase_stats&quot;</span>)
+<span class="tok-kw">let</span> USERS: <span class="tok-ty">Board</span><span class="tok-unit">&lt;text&gt;</span> = board.open(`showcase_users`)
+<span class="tok-kw">let</span> STATS: <span class="tok-ty">Board</span><span class="tok-unit">&lt;int&gt;</span> = board.open(`showcase_stats`)
 
 <span class="tok-kw">fn</span> bump_metric(key: <span class="tok-ty">text</span>) {
     <span class="tok-kw">let</span> cur = board.get(STATS, key) <span class="tok-kw">or</span> <span class="tok-num">0</span>
@@ -152,82 +152,82 @@
 }
 
 <span class="tok-kw">fn</span> error_reply(status: <span class="tok-ty">int</span>, code: <span class="tok-ty">text</span>): record {
-    bump_metric(<span class="tok-str">&quot;errors&quot;</span>)
+    bump_metric(`errors`)
     <span class="tok-kw">return</span> http.json(status, { error: code })
 }
 
-<span class="tok-dec">@get</span>(<span class="tok-str">&quot;/openapi.json&quot;</span>)
+<span class="tok-dec">@get</span>(`/openapi.json`)
 <span class="tok-kw">fn</span> get_openapi(req: record): record {
-    <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, http.openapi(<span class="tok-str">&quot;PRPL User Accounts API&quot;</span>, <span class="tok-str">&quot;1.0.0&quot;</span>))
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, http.openapi(`PRPL <span class="tok-ty">User</span> <span class="tok-ty">Accounts</span> API`, `<span class="tok-num">1.0</span>.<span class="tok-num">0</span>`))
 }
 
-<span class="tok-dec">@get</span>(<span class="tok-str">&quot;/metrics&quot;</span>)
+<span class="tok-dec">@get</span>(`/metrics`)
 <span class="tok-kw">fn</span> get_metrics(req: record): record {
     <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, {
-            created: board.get(STATS, <span class="tok-str">&quot;created&quot;</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>,
-            errors: board.get(STATS, <span class="tok-str">&quot;errors&quot;</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>,
+            created: board.get(STATS, `created`) <span class="tok-kw">or</span> <span class="tok-num">0</span>,
+            errors: board.get(STATS, `errors`) <span class="tok-kw">or</span> <span class="tok-num">0</span>,
             mem_used_bytes: <span class="tok-kw">mem</span>.used(),
         })
 }
 
-<span class="tok-dec">@post</span>(<span class="tok-str">&quot;/users&quot;</span>)
+<span class="tok-dec">@post</span>(`/users`)
 <span class="tok-kw">fn</span> create_user(req: record): record {
-    <span class="tok-kw">let</span> doc = json.decode(req.body) <span class="tok-kw">or</span> <span class="tok-kw">return</span> error_reply(<span class="tok-num">400</span>, <span class="tok-str">&quot;invalid_json&quot;</span>)
-    <span class="tok-kw">let</span> name = <span class="tok-str">&quot;{map.get(doc, &quot;</span>name<span class="tok-str">&quot;) or &quot;</span><span class="tok-str">&quot;}&quot;</span>
-    <span class="tok-kw">let</span> raw_email = <span class="tok-str">&quot;{map.get(doc, &quot;</span>email<span class="tok-str">&quot;) or &quot;</span><span class="tok-str">&quot;}&quot;</span>
+    <span class="tok-kw">let</span> doc = json.decode(req.body) <span class="tok-kw">or</span> <span class="tok-kw">return</span> error_reply(<span class="tok-num">400</span>, `invalid_json`)
+    <span class="tok-kw">let</span> name = `{map.get(doc, `name`) <span class="tok-kw">or</span> ``}`
+    <span class="tok-kw">let</span> raw_email = `{map.get(doc, `email`) <span class="tok-kw">or</span> ``}`
     <span class="tok-kw">if</span> len(name) &lt; <span class="tok-num">2</span> {
-        <span class="tok-kw">return</span> error_reply(<span class="tok-num">400</span>, <span class="tok-str">&quot;name_too_short&quot;</span>)
+        <span class="tok-kw">return</span> error_reply(<span class="tok-num">400</span>, `name_too_short`)
     }
-    <span class="tok-kw">let</span> email = iso.email(raw_email) <span class="tok-kw">or</span> <span class="tok-kw">return</span> error_reply(<span class="tok-num">400</span>, <span class="tok-str">&quot;invalid_email&quot;</span>)
+    <span class="tok-kw">let</span> email = iso.email(raw_email) <span class="tok-kw">or</span> <span class="tok-kw">return</span> error_reply(<span class="tok-num">400</span>, `invalid_email`)
     <span class="tok-kw">let</span> id = iso.uuid_v7()
     <span class="tok-kw">let</span> user = { id: id, name: name, email: email }
     board.put(USERS, id, json.format(user))
-    bump_metric(<span class="tok-str">&quot;created&quot;</span>)
+    bump_metric(`created`)
     <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, user)
 }
 
-<span class="tok-dec">@get</span>(<span class="tok-str">&quot;/users/:id&quot;</span>)
+<span class="tok-dec">@get</span>(`/users/:id`)
 <span class="tok-kw">fn</span> get_user(req: record): record {
-    <span class="tok-kw">let</span> raw = board.get(USERS, req.params.id) <span class="tok-kw">or</span> <span class="tok-kw">return</span> error_reply(<span class="tok-num">404</span>, <span class="tok-str">&quot;user_not_found&quot;</span>)
+    <span class="tok-kw">let</span> raw = board.get(USERS, req.params.id) <span class="tok-kw">or</span> <span class="tok-kw">return</span> error_reply(<span class="tok-num">404</span>, `user_not_found`)
     <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, json.decode(raw) <span class="tok-kw">or</span> {})
 }
 
-<span class="tok-dec">@delete</span>(<span class="tok-str">&quot;/users/:id&quot;</span>)
+<span class="tok-dec">@delete</span>(`/users/:id`)
 <span class="tok-kw">fn</span> delete_user(req: record): record {
     <span class="tok-kw">if</span> board.get(USERS, req.params.id) <span class="tok-op">==</span> <span class="tok-kw">null</span> {
-        <span class="tok-kw">return</span> error_reply(<span class="tok-num">404</span>, <span class="tok-str">&quot;user_not_found&quot;</span>)
+        <span class="tok-kw">return</span> error_reply(<span class="tok-num">404</span>, `user_not_found`)
     }
     board.delete(USERS, req.params.id)
     <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { deleted: <span class="tok-kw">true</span> })
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;user CRUD handles valid accounts, OpenAPI, metrics, and bad input&quot;</span> {
-    <span class="tok-kw">let</span> bad = create_user({ body: `{<span class="tok-str">&quot;name&quot;</span>:<span class="tok-str">&quot;Ada&quot;</span>,<span class="tok-str">&quot;email&quot;</span>:<span class="tok-str">&quot;not-an-email&quot;</span>}` })
-    <span class="tok-kw">assert</span>(bad.status <span class="tok-op">==</span> <span class="tok-num">400</span>, <span class="tok-str">&quot;invalid email must return 400&quot;</span>)
+<span class="tok-kw">test</span> `user CRUD handles valid accounts, <span class="tok-ty">OpenAPI</span>, metrics, <span class="tok-kw">and</span> bad input` {
+    <span class="tok-kw">let</span> bad = create_user({ body: `\{<span class="tok-str">&quot;name&quot;</span>:<span class="tok-str">&quot;Ada&quot;</span>,<span class="tok-str">&quot;email&quot;</span>:<span class="tok-str">&quot;not-an-email&quot;</span>}` })
+    <span class="tok-kw">assert</span>(bad.status <span class="tok-op">==</span> <span class="tok-num">400</span>, `invalid email must <span class="tok-kw">return</span> <span class="tok-num">400</span>`)
 
-    <span class="tok-kw">let</span> bad_json = create_user({ body: `{broken` })
-    <span class="tok-kw">assert</span>(bad_json.status <span class="tok-op">==</span> <span class="tok-num">400</span>, <span class="tok-str">&quot;malformed JSON must return 400&quot;</span>)
+    <span class="tok-kw">let</span> bad_json = create_user({ body: `\{broken` })
+    <span class="tok-kw">assert</span>(bad_json.status <span class="tok-op">==</span> <span class="tok-num">400</span>, `malformed JSON must <span class="tok-kw">return</span> <span class="tok-num">400</span>`)
 
-    <span class="tok-kw">let</span> created = create_user({ body: `{<span class="tok-str">&quot;name&quot;</span>:<span class="tok-str">&quot;Ada&quot;</span>,<span class="tok-str">&quot;email&quot;</span>:<span class="tok-str">&quot;ADA@EXAMPLE.COM&quot;</span>}` })
-    <span class="tok-kw">assert</span>(created.status <span class="tok-op">==</span> <span class="tok-num">201</span>, <span class="tok-str">&quot;valid user must return 201&quot;</span>)
+    <span class="tok-kw">let</span> created = create_user({ body: `\{<span class="tok-str">&quot;name&quot;</span>:<span class="tok-str">&quot;Ada&quot;</span>,<span class="tok-str">&quot;email&quot;</span>:<span class="tok-str">&quot;ADA@EXAMPLE.COM&quot;</span>}` })
+    <span class="tok-kw">assert</span>(created.status <span class="tok-op">==</span> <span class="tok-num">201</span>, `valid user must <span class="tok-kw">return</span> <span class="tok-num">201</span>`)
     <span class="tok-kw">let</span> user = json.decode(created.body) <span class="tok-kw">or</span> {}
-    <span class="tok-kw">let</span> user_id = <span class="tok-str">&quot;{map.get(user, &quot;</span>id<span class="tok-str">&quot;) or &quot;</span><span class="tok-str">&quot;}&quot;</span>
+    <span class="tok-kw">let</span> user_id = `{map.get(user, `id`) <span class="tok-kw">or</span> ``}`
 
     <span class="tok-kw">let</span> fetched = get_user({ params: { id: user_id } })
-    <span class="tok-kw">assert</span>(fetched.status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">&quot;created user must be readable&quot;</span>)
+    <span class="tok-kw">assert</span>(fetched.status <span class="tok-op">==</span> <span class="tok-num">200</span>, `created user must be readable`)
 
-    <span class="tok-kw">let</span> missing = get_user({ params: { id: <span class="tok-str">&quot;missing-id&quot;</span> } })
-    <span class="tok-kw">assert</span>(missing.status <span class="tok-op">==</span> <span class="tok-num">404</span>, <span class="tok-str">&quot;unknown user must return 404&quot;</span>)
+    <span class="tok-kw">let</span> missing = get_user({ params: { id: `missing-id` } })
+    <span class="tok-kw">assert</span>(missing.status <span class="tok-op">==</span> <span class="tok-num">404</span>, `unknown user must <span class="tok-kw">return</span> <span class="tok-num">404</span>`)
 
     <span class="tok-kw">let</span> removed = delete_user({ params: { id: user_id } })
-    <span class="tok-kw">assert</span>(removed.status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">&quot;delete must return 200&quot;</span>)
+    <span class="tok-kw">assert</span>(removed.status <span class="tok-op">==</span> <span class="tok-num">200</span>, `delete must <span class="tok-kw">return</span> <span class="tok-num">200</span>`)
 
     <span class="tok-kw">let</span> spec = get_openapi({})
-    <span class="tok-kw">assert</span>(spec.status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">&quot;OpenAPI endpoint must return 200&quot;</span>)
+    <span class="tok-kw">assert</span>(spec.status <span class="tok-op">==</span> <span class="tok-num">200</span>, `<span class="tok-ty">OpenAPI</span> endpoint must <span class="tok-kw">return</span> <span class="tok-num">200</span>`)
 
     <span class="tok-kw">let</span> metrics_resp = get_metrics({})
     <span class="tok-kw">let</span> metrics_doc = json.decode(metrics_resp.body) <span class="tok-kw">or</span> {}
-    <span class="tok-kw">assert</span>(map.get(metrics_doc, <span class="tok-str">&quot;created&quot;</span>) <span class="tok-op">==</span> <span class="tok-num">1</span> &amp;&amp; map.get(metrics_doc, <span class="tok-str">&quot;errors&quot;</span>) <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">&quot;metrics must track counts&quot;</span>)
+    <span class="tok-kw">assert</span>(map.get(metrics_doc, `created`) <span class="tok-op">==</span> <span class="tok-num">1</span> &amp;&amp; map.get(metrics_doc, `errors`) <span class="tok-op">==</span> <span class="tok-num">3</span>, `metrics must track counts`)
 }</code></pre>
           </div>
           <div class="poster-foot">
@@ -238,14 +238,14 @@
         <div class="poster-pane pane-1">
           <div class="poster-caption">Irreducible quadratic solver using |> pipelines, bounded 4 MB arena, and edge-case tests.</div>
           <div class="poster-code-wrap">
-            <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/mem&quot;</span>
+            <pre><code class="language-prpl"><span class="tok-kw">use</span> `std/<span class="tok-kw">mem</span>`
 
 <span class="tok-kw">fn</span> solve_quadratic(q: record): record {
     <span class="tok-kw">let</span> a = q.a
     <span class="tok-kw">let</span> b = q.b
     <span class="tok-kw">let</span> c = q.c
     <span class="tok-kw">if</span> a <span class="tok-op">==</span> <span class="tok-num">0.0</span> {
-        <span class="tok-kw">return</span> { ok: <span class="tok-kw">false</span>, kind: <span class="tok-str">&quot;error&quot;</span>, msg: <span class="tok-str">&quot;coefficient a must not be zero&quot;</span> }
+        <span class="tok-kw">return</span> { ok: <span class="tok-kw">false</span>, kind: `error`, msg: `coefficient a must <span class="tok-kw">not</span> be zero` }
     }
     <span class="tok-kw">let</span> disc = b * b - <span class="tok-num">4.0</span> * a * c
     <span class="tok-kw">if</span> disc &lt; <span class="tok-num">0.0</span> {
@@ -253,7 +253,7 @@
         <span class="tok-kw">let</span> imaginary_part = sqrt(-disc) / (<span class="tok-num">2.0</span> * a)
         <span class="tok-kw">return</span> {
             ok: <span class="tok-kw">true</span>,
-            kind: <span class="tok-str">&quot;irreducible&quot;</span>,
+            kind: `irreducible`,
             discriminant: disc,
             real: real_part,
             imaginary: imaginary_part,
@@ -262,7 +262,7 @@
     <span class="tok-kw">let</span> root = sqrt(disc)
     <span class="tok-kw">return</span> {
         ok: <span class="tok-kw">true</span>,
-        kind: <span class="tok-str">&quot;reducible&quot;</span>,
+        kind: `reducible`,
         discriminant: disc,
         r1: (-b + root) / (<span class="tok-num">2.0</span> * a),
         r2: (-b - root) / (<span class="tok-num">2.0</span> * a),
@@ -271,23 +271,23 @@
 
 <span class="tok-kw">fn</span> irreducible_batch(eqs: list &lt; record &gt;): list &lt; record &gt; {
     <span class="tok-kw">return</span> <span class="tok-kw">mem</span>.limit(<span class="tok-num">4</span><span class="tok-unit">&lt;MB&gt;</span>) {
-        <span class="tok-kw">return</span> eqs <span class="tok-op">|&gt;</span> map(q =&gt; solve_quadratic(q)) <span class="tok-op">|&gt;</span> filter(r =&gt; r.ok &amp;&amp; r.kind <span class="tok-op">==</span> <span class="tok-str">&quot;irreducible&quot;</span>) <span class="tok-op">|&gt;</span> collect()
+        <span class="tok-kw">return</span> eqs <span class="tok-op">|&gt;</span> map(q =&gt; solve_quadratic(q)) <span class="tok-op">|&gt;</span> filter(r =&gt; r.ok &amp;&amp; r.kind <span class="tok-op">==</span> `irreducible`) <span class="tok-op">|&gt;</span> collect()
     } <span class="tok-kw">or</span> []
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;irreducible quadratic calculator classifies complex roots, real roots, and errors&quot;</span> {
+<span class="tok-kw">test</span> `irreducible quadratic calculator classifies complex roots, real roots, <span class="tok-kw">and</span> errors` {
     <span class="tok-com">// x^2 + 2x + 5 = 0 -&gt; discriminant -16, roots -1 +/- 2i (irreducible over R)</span>
     <span class="tok-kw">let</span> complex_res = solve_quadratic({ a: <span class="tok-num">1.0</span>, b: <span class="tok-num">2.0</span>, c: <span class="tok-num">5.0</span> })
-    <span class="tok-kw">assert</span>(complex_res.ok &amp;&amp; complex_res.kind <span class="tok-op">==</span> <span class="tok-str">&quot;irreducible&quot;</span>, <span class="tok-str">&quot;negative discriminant is irreducible&quot;</span>)
-    <span class="tok-kw">assert</span>(complex_res.real <span class="tok-op">==</span> -<span class="tok-num">1.0</span> &amp;&amp; complex_res.imaginary <span class="tok-op">==</span> <span class="tok-num">2.0</span>, <span class="tok-str">&quot;complex roots must be -1 +/- 2i&quot;</span>)
+    <span class="tok-kw">assert</span>(complex_res.ok &amp;&amp; complex_res.kind <span class="tok-op">==</span> `irreducible`, `negative discriminant <span class="tok-kw">is</span> irreducible`)
+    <span class="tok-kw">assert</span>(complex_res.real <span class="tok-op">==</span> -<span class="tok-num">1.0</span> &amp;&amp; complex_res.imaginary <span class="tok-op">==</span> <span class="tok-num">2.0</span>, `complex roots must be -<span class="tok-num">1</span> +/- 2i`)
 
     <span class="tok-com">// x^2 - 5x + 6 = 0 -&gt; roots 3 and 2 (reducible over R)</span>
     <span class="tok-kw">let</span> red = solve_quadratic({ a: <span class="tok-num">1.0</span>, b: -<span class="tok-num">5.0</span>, c: <span class="tok-num">6.0</span> })
-    <span class="tok-kw">assert</span>(red.ok &amp;&amp; red.kind <span class="tok-op">==</span> <span class="tok-str">&quot;reducible&quot;</span> &amp;&amp; red.r1 <span class="tok-op">==</span> <span class="tok-num">3.0</span> &amp;&amp; red.r2 <span class="tok-op">==</span> <span class="tok-num">2.0</span>, <span class="tok-str">&quot;real roots&quot;</span>)
+    <span class="tok-kw">assert</span>(red.ok &amp;&amp; red.kind <span class="tok-op">==</span> `reducible` &amp;&amp; red.r1 <span class="tok-op">==</span> <span class="tok-num">3.0</span> &amp;&amp; red.r2 <span class="tok-op">==</span> <span class="tok-num">2.0</span>, `real roots`)
 
     <span class="tok-com">// 0x^2 + 2x + 1 = 0 -&gt; rejected safely without division by zero</span>
     <span class="tok-kw">let</span> bad = solve_quadratic({ a: <span class="tok-num">0.0</span>, b: <span class="tok-num">2.0</span>, c: <span class="tok-num">1.0</span> })
-    <span class="tok-kw">assert</span>(!bad.ok &amp;&amp; bad.kind <span class="tok-op">==</span> <span class="tok-str">&quot;error&quot;</span>, <span class="tok-str">&quot;a == 0 must return error record&quot;</span>)
+    <span class="tok-kw">assert</span>(!bad.ok &amp;&amp; bad.kind <span class="tok-op">==</span> `error`, `a <span class="tok-op">==</span> <span class="tok-num">0</span> must <span class="tok-kw">return</span> error record`)
 
     <span class="tok-com">// Pipe + bounded 4 MB arena filters only irreducible quadratics</span>
     <span class="tok-kw">let</span> batch = [
@@ -297,7 +297,7 @@
         { a: <span class="tok-num">1.0</span>, b: <span class="tok-num">0.0</span>, c: <span class="tok-num">4.0</span> },
     ]
     <span class="tok-kw">let</span> only_complex = irreducible_batch(batch)
-    <span class="tok-kw">assert</span>(len(only_complex) <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;pipeline must keep 2 irreducible quadratics&quot;</span>)
+    <span class="tok-kw">assert</span>(len(only_complex) <span class="tok-op">==</span> <span class="tok-num">2</span>, `pipeline must keep <span class="tok-num">2</span> irreducible quadratics`)
 }</code></pre>
           </div>
           <div class="poster-foot">
@@ -308,8 +308,8 @@
         <div class="poster-pane pane-2">
           <div class="poster-caption">Lazy yield stream with typed schema validation that skips malformed rows without crashing.</div>
           <div class="poster-code-wrap">
-            <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/json&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/mem&quot;</span>
+            <pre><code class="language-prpl"><span class="tok-kw">use</span> `std/json`
+<span class="tok-kw">use</span> `std/<span class="tok-kw">mem</span>`
 
 <span class="tok-kw">type</span> <span class="tok-ty">OrderEvent</span> = {
     id: <span class="tok-ty">text</span>,
@@ -317,16 +317,16 @@
 }
 
 <span class="tok-kw">fn</span> stream_jsonl_lines(): <span class="tok-kw">yield</span> <span class="tok-ty">text</span> {
-    <span class="tok-kw">yield</span> `{<span class="tok-str">&quot;id&quot;</span>:<span class="tok-str">&quot;ord-1&quot;</span>,<span class="tok-str">&quot;amount_cents&quot;</span>:<span class="tok-num">2500</span>}`
-    <span class="tok-kw">yield</span> `{<span class="tok-kw">not</span>-valid-json`
-    <span class="tok-kw">yield</span> `{<span class="tok-str">&quot;id&quot;</span>:<span class="tok-str">&quot;ord-2&quot;</span>,<span class="tok-str">&quot;amount_cents&quot;</span>:-<span class="tok-num">50</span>}`
-    <span class="tok-kw">yield</span> `{<span class="tok-str">&quot;id&quot;</span>:<span class="tok-str">&quot;ord-3&quot;</span>,<span class="tok-str">&quot;amount_cents&quot;</span>:<span class="tok-num">7500</span>}`
-    <span class="tok-kw">yield</span> `{<span class="tok-str">&quot;id&quot;</span>:<span class="tok-str">&quot;ord-4&quot;</span>,<span class="tok-str">&quot;amount_cents&quot;</span>:<span class="tok-str">&quot;wrong-type&quot;</span>}`
+    <span class="tok-kw">yield</span> `\{<span class="tok-str">&quot;id&quot;</span>:<span class="tok-str">&quot;ord-1&quot;</span>,<span class="tok-str">&quot;amount_cents&quot;</span>:<span class="tok-num">2500</span>}`
+    <span class="tok-kw">yield</span> `\{<span class="tok-kw">not</span>-valid-json`
+    <span class="tok-kw">yield</span> `\{<span class="tok-str">&quot;id&quot;</span>:<span class="tok-str">&quot;ord-2&quot;</span>,<span class="tok-str">&quot;amount_cents&quot;</span>:-<span class="tok-num">50</span>}`
+    <span class="tok-kw">yield</span> `\{<span class="tok-str">&quot;id&quot;</span>:<span class="tok-str">&quot;ord-3&quot;</span>,<span class="tok-str">&quot;amount_cents&quot;</span>:<span class="tok-num">7500</span>}`
+    <span class="tok-kw">yield</span> `\{<span class="tok-str">&quot;id&quot;</span>:<span class="tok-str">&quot;ord-4&quot;</span>,<span class="tok-str">&quot;amount_cents&quot;</span>:<span class="tok-str">&quot;wrong-type&quot;</span>}`
 }
 
 <span class="tok-kw">fn</span> parse_order_safe(line: <span class="tok-ty">text</span>): record {
-    <span class="tok-kw">let</span> raw = json.decode(line) <span class="tok-kw">or</span> <span class="tok-kw">return</span> { ok: <span class="tok-kw">false</span>, reason: <span class="tok-str">&quot;malformed_json&quot;</span> }
-    <span class="tok-kw">let</span> ev = raw <span class="tok-kw">as</span> <span class="tok-ty">OrderEvent</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> { ok: <span class="tok-kw">false</span>, reason: <span class="tok-str">&quot;schema_validation_failed&quot;</span> }
+    <span class="tok-kw">let</span> raw = json.decode(line) <span class="tok-kw">or</span> <span class="tok-kw">return</span> { ok: <span class="tok-kw">false</span>, reason: `malformed_json` }
+    <span class="tok-kw">let</span> ev = raw <span class="tok-kw">as</span> <span class="tok-ty">OrderEvent</span> <span class="tok-kw">or</span> <span class="tok-kw">return</span> { ok: <span class="tok-kw">false</span>, reason: `schema_validation_failed` }
     <span class="tok-kw">return</span> { ok: <span class="tok-kw">true</span>, id: ev.id, amount_cents: ev.amount_cents }
 }
 
@@ -348,11 +348,11 @@
     } <span class="tok-kw">or</span> { valid: <span class="tok-num">0</span>, rejected: <span class="tok-num">0</span>, total_cents: <span class="tok-num">0</span> }
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;lazy JSONL pipeline validates typed rows and skips bad input without crashing&quot;</span> {
+<span class="tok-kw">test</span> `lazy JSONL pipeline validates typed rows <span class="tok-kw">and</span> skips bad input without crashing` {
     <span class="tok-kw">let</span> summary = process_orders_stream()
-    <span class="tok-kw">assert</span>(summary.valid <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;must accept the 2 valid orders&quot;</span>)
-    <span class="tok-kw">assert</span>(summary.rejected <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">&quot;must reject malformed JSON, negative amount, and wrong type&quot;</span>)
-    <span class="tok-kw">assert</span>(summary.total_cents <span class="tok-op">==</span> <span class="tok-num">10000</span>, <span class="tok-str">&quot;valid total must equal 10000 cents&quot;</span>)
+    <span class="tok-kw">assert</span>(summary.valid <span class="tok-op">==</span> <span class="tok-num">2</span>, `must accept the <span class="tok-num">2</span> valid orders`)
+    <span class="tok-kw">assert</span>(summary.rejected <span class="tok-op">==</span> <span class="tok-num">3</span>, `must reject malformed JSON, negative amount, <span class="tok-kw">and</span> wrong <span class="tok-kw">type</span>`)
+    <span class="tok-kw">assert</span>(summary.total_cents <span class="tok-op">==</span> <span class="tok-num">10000</span>, `valid total must equal <span class="tok-num">10000</span> cents`)
 }</code></pre>
           </div>
           <div class="poster-foot">

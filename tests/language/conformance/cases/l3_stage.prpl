@@ -1,12 +1,12 @@
 // covers: S-L3-7
 // level: 3
 // args: --fail-stage train
-@stage("train")
+@stage(`train`)
 fn train_step(n: int): int or NodeError {
     return n * 2
 }
 let w = train_step(4)
 if w is NodeError {
-    print("the train stage is down")
+    print(`the train stage is down`)
 }
 // expect: the train stage is down

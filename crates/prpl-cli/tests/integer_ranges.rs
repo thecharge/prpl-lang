@@ -64,7 +64,7 @@ fn port_alias_chain_checks_computed_values_in_both_engines() {
     let workspace = TempWorkspace::new("aliased-port");
     for port in [0, 1, 65535, 65536] {
         let source = format!(
-            "type Port = int(1, 65535, \"choose a port\")\ntype TcpPort = Port\n\
+            "type Port = int(1, 65535, `choose a port`)\ntype TcpPort = Port\n\
              fn input(): int {{ return {port} }}\nlet value: TcpPort = input()\nprint(value)\n"
         );
         check_binding(
@@ -82,7 +82,7 @@ fn port_alias_chain_checks_computed_values_in_both_engines() {
 #[test]
 fn direct_range_fault_preserves_the_custom_message() {
     let workspace = TempWorkspace::new("range-message");
-    let source = "fn input(): int { return 7 }\nlet value: int(1, 3, \"choose one to three\") = input()\nprint(value)\n";
+    let source = "fn input(): int { return 7 }\nlet value: int(1, 3, `choose one to three`) = input()\nprint(value)\n";
     check_binding(&workspace, source, Err("choose one to three"), 2);
 }
 
@@ -113,7 +113,7 @@ fn mutable_port_checks_each_store_in_both_engines() {
         ("*=", 65536, None),
     ] {
         let source = format!(
-            "type Port = int(1, 65535, \"choose a port\")\nfn input(): int {{ return {value} }}\nlet mut p: Port = 1\np {update} input()\nprint(p)\n"
+            "type Port = int(1, 65535, `choose a port`)\nfn input(): int {{ return {value} }}\nlet mut p: Port = 1\np {update} input()\nprint(p)\n"
         );
         check_binding(&workspace, &source, expected.ok_or("choose a port"), 4);
     }
@@ -149,7 +149,7 @@ fn reassignment_rejects_bad_literals_types_and_integer_slash_division() {
 #[test]
 fn inner_bindings_shadow_and_restore_the_outer_port() {
     let workspace = TempWorkspace::new("shadowed-port");
-    let source = "type Port = int(1, 65535, \"choose a port\")\nfn input(): int { return 0 }\nlet mut p: Port = 1\nif true {\nlet mut p: int = 2\np = input()\n}\np = input()\nprint(p)\n";
+    let source = "type Port = int(1, 65535, `choose a port`)\nfn input(): int { return 0 }\nlet mut p: Port = 1\nif true {\nlet mut p: int = 2\np = input()\n}\np = input()\nprint(p)\n";
     check_binding(&workspace, source, Err("choose a port"), 8);
 }
 
@@ -162,7 +162,7 @@ fn return_checks_the_selected_branch_at_its_source() {
     let workspace = TempWorkspace::new("return-port");
     for port in [0, 1, 65535, 65536] {
         let source = format!(
-            "type Port = int(1, 65535, \"choose a port\")\ntype TcpPort = Port\nfn input(): int {{ return {port} }}\nfn port(): TcpPort {{\nif true {{ return input() }}\nreturn 1\n}}\nprint(port())\n"
+            "type Port = int(1, 65535, `choose a port`)\ntype TcpPort = Port\nfn input(): int {{ return {port} }}\nfn port(): TcpPort {{\nif true {{ return input() }}\nreturn 1\n}}\nprint(port())\n"
         );
         check_binding(
             &workspace,
@@ -181,7 +181,7 @@ fn parameter_checks_the_value_before_the_body_prints() {
     let workspace = TempWorkspace::new("parameter-port");
     for port in [0, 1, 65535, 65536] {
         let source = format!(
-            "type Port = int(1, 65535, \"choose a port\")\ntype TcpPort = Port\nfn input(): int {{ return {port} }}\nfn report(p: TcpPort) {{ print(p) }}\nreport(input())\n"
+            "type Port = int(1, 65535, `choose a port`)\ntype TcpPort = Port\nfn input(): int {{ return {port} }}\nfn report(p: TcpPort) {{ print(p) }}\nreport(input())\n"
         );
         check_binding(
             &workspace,
@@ -198,26 +198,26 @@ fn parameter_checks_the_value_before_the_body_prints() {
 #[test]
 fn passing_a_named_function_keeps_its_port_contract() {
     let workspace = TempWorkspace::new("function-value-port");
-    let source = "type Port = int(1, 65535, \"choose a port\")\nfn input(): int { return 0 }\nfn report(p: Port) { print(p) }\nlet send = report\nsend(input())\n";
+    let source = "type Port = int(1, 65535, `choose a port`)\nfn input(): int { return 0 }\nfn report(p: Port) { print(p) }\nlet send = report\nsend(input())\n";
     check_binding(&workspace, source, Err("choose a port"), 3);
 }
 
 #[test]
 fn json_cast_checks_the_nested_port_and_preserves_its_error_path() {
     let workspace = TempWorkspace::new("json-port");
-    let source = r#"use "std/data"
-type Port = int(1, 65535, "choose a port")
+    let source = r"use `std/data`
+type Port = int(1, 65535, `choose a port`)
 type Listener = { port: Port }
 type Server = { listener: Listener }
 fn inspect(): text {
-    let source = read("server.json") or exit "read failed"
-    let doc = data.parse(source, "json") or exit "parse failed"
+    let source = read(`server.json`) or exit `read failed`
+    let doc = data.parse(source, `json`) or exit `parse failed`
     let server = doc as Server
-    if server is ValidationError { return "{server.path}: {server.message}" }
-    return "{server.listener.port}"
+    if server is ValidationError { return `{server.path}: {server.message}` }
+    return `{server.listener.port}`
 }
 print(inspect())
-"#;
+";
     for (port, output) in [
         (0, "listener.port: choose a port\n"),
         (1, "1\n"),
@@ -285,13 +285,13 @@ fn check_optimized_increment(function: &str, name: &str, list: bool) {
 #[test]
 fn extreme_slice_steps_preserve_list_and_scalar_text_bounds() {
     let workspace = TempWorkspace::new("slice-bounds");
-    let source = r#"let xs = [10, 20, 30]
-let s = "aβc"
+    let source = r"let xs = [10, 20, 30]
+let s = `aβc`
 print(xs[1..=9223372036854775807:9223372036854775807])
 print(s[1..=9223372036854775807:9223372036854775807])
 print(xs[2..=0:-9223372036854775807])
 print(s[2..=0:-9223372036854775807])
-"#;
+";
     check_execution(&workspace, source, 0, "[20]\nβ\n[30]\nc\n", "");
 }
 
@@ -305,10 +305,10 @@ fn empty_float_slices_broadcast_across_a_singleton() {
 #[test]
 fn record_lookup_preserves_a_present_null() {
     let workspace = TempWorkspace::new("record-null");
-    let source = r#"let row = { item: null }
-print(row.get("item", 42))
-print(row.get("missing", 42))
-"#;
+    let source = r"let row = { item: null }
+print(row.get(`item`, 42))
+print(row.get(`missing`, 42))
+";
     check_execution(&workspace, source, 0, "null\n42\n", "");
 }
 
@@ -321,7 +321,7 @@ fn nested_port_binding_reports_the_field_path_in_both_engines() {
     let workspace = TempWorkspace::new("nested-port");
     for port in [1, 0, 65535, 65536] {
         let source = format!(
-            "type Port = int(1, 65535, \"choose a port\")\ntype Listener = {{ port: Port }}\ntype Server = {{ listener: Listener }}\nfn input(): int {{ return {port} }}\nlet server: Server = {{ listener: {{ port: input() }} }}\nprint(server.listener.port)\n"
+            "type Port = int(1, 65535, `choose a port`)\ntype Listener = {{ port: Port }}\ntype Server = {{ listener: Listener }}\nfn input(): int {{ return {port} }}\nlet server: Server = {{ listener: {{ port: input() }} }}\nprint(server.listener.port)\n"
         );
         check_binding(
             &workspace,
@@ -347,11 +347,11 @@ fn imported_port_keeps_its_package_bounds_in_both_engines() {
     );
     workspace.write_prpl(
         "deps/schema/lib.prpl",
-        "type Number = int(1, 65535, \"choose a port\")\nexport type Port = Number\n",
+        "type Number = int(1, 65535, `choose a port`)\nexport type Port = Number\n",
     );
     for port in [1, 0, 65535, 65536] {
         let source = format!(
-            "use \"schema\"\ntype Port = int(8, 8)\nfn input(): int {{ return {port} }}\nlet value: schema.Port = input()\nprint(value)\n"
+            "use `schema`\ntype Port = int(8, 8)\nfn input(): int {{ return {port} }}\nlet value: schema.Port = input()\nprint(value)\n"
         );
         check_binding(&workspace, &source, port_outcome(port, "choose a port"), 4);
     }
@@ -397,13 +397,13 @@ fn record_spreads_check_the_surviving_port_in_both_engines() {
         ("port: read(), ...{ port: 7 }, ...other", 0, Ok(7)),
     ] {
         let source = format!(
-            "type Port = int(1, 65535, \"choose a port\")\ntype Listener = {{ port: Port, zone: text }}\nfn read(): int {{ return {value} }}\nlet other = {{ zone: \"local\" }}\nlet listener: Listener = {{ {fields} }}\nprint(listener.port)\n"
+            "type Port = int(1, 65535, `choose a port`)\ntype Listener = {{ port: Port, zone: text }}\nfn read(): int {{ return {value} }}\nlet other = {{ zone: `local` }}\nlet listener: Listener = {{ {fields} }}\nprint(listener.port)\n"
         );
         check_binding(&workspace, &source, expected, 5);
     }
-    let source = "type Port = int(1, 65535, \"choose a port\")\ntype Server = { listener: { port: Port } }\nlet config = { listener: { port: false } }\nlet server: Server = { ...config }\nprint(server.listener.port)\n";
+    let source = "type Port = int(1, 65535, `choose a port`)\ntype Server = { listener: { port: Port } }\nlet config = { listener: { port: false } }\nlet server: Server = { ...config }\nprint(server.listener.port)\n";
     check_binding(&workspace, source, Err("listener.port: choose a port"), 4);
-    let source = "type Config = { port?: int(1, 65535), zone: text }\nlet conf = { zone: \"a\" }\nlet absent: Config = { ...conf }\nlet empty: Config = { ...conf, port: null }\nprint(absent.zone, empty.zone)\n";
+    let source = "type Config = { port?: int(1, 65535), zone: text }\nlet conf = { zone: `a` }\nlet absent: Config = { ...conf }\nlet empty: Config = { ...conf, port: null }\nprint(absent.zone, empty.zone)\n";
     check_execution(&workspace, source, 0, "a a\n", "");
 }
 
@@ -415,7 +415,7 @@ fn recursive_record_spreads_check_each_present_port() {
         (65535, Ok(65535)),
     ] {
         let source = format!(
-            "type Node = {{ port: int(1, 65535, \"choose a port\"), next?: Node }}\nlet base = {{ port: 1, next: {{ port: 2, next: {{ port: {port} }} }} }}\nlet root: Node = {{ ...base }}\nprint(root.next.next.port)\n"
+            "type Node = {{ port: int(1, 65535, `choose a port`), next?: Node }}\nlet base = {{ port: 1, next: {{ port: 2, next: {{ port: {port} }} }} }}\nlet root: Node = {{ ...base }}\nprint(root.next.next.port)\n"
         );
         check_binding(&workspace, &source, expected, 3);
     }

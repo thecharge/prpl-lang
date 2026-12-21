@@ -1,5 +1,5 @@
 // lesson: Decode and format JSON records deterministically.
-use "std/json"
-let obj = json.decode(`{"id":7,"ok":true}`) or {}
+use `std/json`
+let obj = json.decode(`\{"id":7,"ok":true}`) or {}
 print(json.format(obj))
 // expect: {"id":7,"ok":true}

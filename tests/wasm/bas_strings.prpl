@@ -1,7 +1,7 @@
-let name = "PRPL"
-print("Hello, {name}!")
+let name = `PRPL`
+print(`Hello, {name}!`)
 // expect: Hello, PRPL!
-print(`int main(void) {`)
-print(`int main(int _c_argc, char **_c_argv) {`)
+print(`int main(void) \{`)
+print(`int main(int _c_argc, char **_c_argv) \{`)
 // expect: int main(void) {
 // expect: int main(int _c_argc, char **_c_argv) {

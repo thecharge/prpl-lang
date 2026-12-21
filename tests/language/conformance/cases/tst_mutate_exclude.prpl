@@ -8,11 +8,11 @@ fn clamp(n: int): int {
     }
     return n
 }
-@mutate_skip("only prints a banner")
+@mutate_skip(`only prints a banner`)
 fn banner() {
-    print("== shop ==")
+    print(`== shop ==`)
 }
-test "clamp" {
+test `clamp` {
     assert(clamp(150) == 100)
     assert(clamp(7) == 7)
 }

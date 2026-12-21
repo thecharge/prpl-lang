@@ -16,7 +16,7 @@ fn permissions_and_dependency_aliases_do_not_silently_change() {
     let ws = TempWorkspace::new("capabilities");
     let config = ManifestBuilder::new("app", "1.0.0").dep_path("tools", "lib");
     ws.write_manifest(&config);
-    let source = "use \"std/http\"";
+    let source = "use `std/http`";
     assert!(codes(&ws, source).contains(&"E015".to_owned()));
     ws.write_manifest(&config.raw_section("[capabilities]\nnet = true"));
     assert!(codes(&ws, source).is_empty());
@@ -36,7 +36,7 @@ fn private_types_and_values_stay_inside_the_module() {
         "type Hidden = int\nenum Choice { First, }\nlet internal = 42\nexport let shown = 1",
     );
     let source =
-        "use \"tools\"\nlet n: tools.Hidden = tools.internal\nlet kind: tools.Choice = tools.shown";
+        "use `tools`\nlet n: tools.Hidden = tools.internal\nlet kind: tools.Choice = tools.shown";
     let errors = codes(&ws, source);
     assert_eq!(errors, ["E002", "E002", "E002"]);
     ws.write_prpl(file,"export type Hidden = int\nexport enum Choice { First, }\nexport let internal = 42\nexport let shown = 1");

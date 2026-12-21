@@ -69,34 +69,34 @@ fn verify_llvm_and_embedded(program: &str, expected: &str) {
 
 #[test]
 fn std_map_and_set_match_across_vm_c11_llvm_and_embedded() {
-    let program = r#"
-use "std/map"
-use "std/set"
+    let program = r"
+use `std/map`
+use `std/set`
 
 fn main() {
     let m0 = map.new()
-    let m1 = map.set(map.set(m0, "a", 10), "b", 20)
-    let m2 = map.merge(m1, map.set(map.new(), "b", 99))
-    let m3 = map.remove(m2, "a")
-    let has_a = map.has(m1, "a")
-    let get_b = map.get(m2, "b")
-    let has_a3 = map.has(m3, "a")
-    print("{map.len(m0)}|{map.len(m1)}|{has_a}|{get_b}|{has_a3}|{map.len(m3)}")
+    let m1 = map.set(map.set(m0, `a`, 10), `b`, 20)
+    let m2 = map.merge(m1, map.set(map.new(), `b`, 99))
+    let m3 = map.remove(m2, `a`)
+    let has_a = map.has(m1, `a`)
+    let get_b = map.get(m2, `b`)
+    let has_a3 = map.has(m3, `a`)
+    print(`{map.len(m0)}|{map.len(m1)}|{has_a}|{get_b}|{has_a3}|{map.len(m3)}`)
     print(map.keys(m2))
     print(map.values(m2))
 
     let s0 = set.new()
-    let s1 = set.from_list(["x", "y", "x", "z"])
-    let s2 = set.add(s1, "y")
-    let s3 = set.remove(s2, "y")
-    let other = set.from_list(["y", "z", "w"])
-    let has_z = set.has(s1, "z")
-    print("{set.len(s0)}|{set.len(s1)}|{has_z}|{set.len(s2)}|{set.len(s3)}")
+    let s1 = set.from_list([`x`, `y`, `x`, `z`])
+    let s2 = set.add(s1, `y`)
+    let s3 = set.remove(s2, `y`)
+    let other = set.from_list([`y`, `z`, `w`])
+    let has_z = set.has(s1, `z`)
+    print(`{set.len(s0)}|{set.len(s1)}|{has_z}|{set.len(s2)}|{set.len(s3)}`)
     print(set.union(s1, other))
     print(set.intersection(s1, other))
     print(set.difference(s1, other))
 }
-"#;
+";
     let expected = "\
 0|2|true|99|false|1
 [\"a\", \"b\"]

@@ -11,9 +11,9 @@ fn load(path: text): User or LoadError {
 fn greet(path: text): text {
     let user = load(path)
     if user is LoadError.NotFound(p) {
-        return "missing {p}"
+        return `missing {p}`
     }
     return user.name
 }
-print(greet("x"))
+print(greet(`x`))
 // expect-error: E006

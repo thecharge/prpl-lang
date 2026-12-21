@@ -1,14 +1,14 @@
-use "kernel"
-use "std/bits"
-use "std/board"
-use "std/queue"
-use "std/mem"
+use `kernel`
+use `std/bits`
+use `std/board`
+use `std/queue`
+use `std/mem`
 
 // Each group has 128 neighbors. Every edge improves the score.
 fn main() {
     let graph: Board<int[]> = board.open()
     let count = 8192
-    board.put(graph, "size", [count + 1])
+    board.put(graph, `size`, [count + 1])
     board.put(graph, kernel.code_slot(0), [-1, 0, 0, 0, 0])
     for group in 0..64 {
         let start = group * 128
@@ -22,9 +22,9 @@ fn main() {
     }
     let rows = mem.limit(64<MB>) {
         let mut trace: Ring<int> = queue.ring(16)
-        return kernel.layer_rows(graph, [0.008, 1.0, 0.0, 0.0, 0.0], "Dot", 0, 0, 512, trace)
-    } or exit "candidate replacement exceeded the construction budget"
+        return kernel.layer_rows(graph, [0.008, 1.0, 0.0, 0.0, 0.0], `Dot`, 0, 0, 512, trace)
+    } or exit `candidate replacement exceeded the construction budget`
     assert(rows.len == 512)
     for i in 0..512 { assert(rows[i] == count - i) }
-    print("8192 improving candidates ranked within 64 MB. Verified all 512 positions.")
+    print(`8192 improving candidates ranked within 64 MB. Verified all 512 positions.`)
 }

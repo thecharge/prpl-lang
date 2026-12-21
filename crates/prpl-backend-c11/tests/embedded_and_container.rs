@@ -12,7 +12,7 @@ use tempfile::tempdir;
 
 #[test]
 fn embedded_arm_cortex_m_and_riscv32_have_zero_os_syscalls() {
-    let src = r#"
+    let src = r"
 fn step(x: int): int {
     return x + 1
 }
@@ -21,9 +21,9 @@ let mut total = 0
 for x in items {
     total += step(x)
 }
-assert(total == 63, "embedded sum")
-print("v={total}")
-"#;
+assert(total == 63, `embedded sum`)
+print(`v={total}`)
+";
     let parsed = parse(src, "mcu.prpl");
     let checked = check_program(&parsed.program, "mcu.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -97,8 +97,8 @@ int main(void) {
 #[test]
 fn task_15_2_embedded_subset_rejection() {
     for bad_src in [
-        "let x = read(\"a.txt\")\n",
-        "use \"std/http\"\nlet r = http.get(\"https://x\") or exit \"err\"\n",
+        "let x = read(`a.txt`)\n",
+        "use `std/http`\nlet r = http.get(`https://x`) or exit `err`\n",
         "let ys = for i in 0..4 cap 2 { yield i }\nprint(ys)\n",
     ] {
         let parsed = parse(bad_src, "bad_emb.prpl");
@@ -129,7 +129,7 @@ fn embedded_rejects_lowered_csv_loading_and_accepts_local_records() {
         );
         lower_program(&parsed.program, &checked)
     };
-    let hosted = lower(r#"read("rows.csv") as Row[] or exit "missing rows""#);
+    let hosted = lower(r"read(`rows.csv`) as Row[] or exit `missing rows`");
     assert!(matches!(
         hosted.main_stmts.first(),
         Some(prpl_pir::PirStmt::LoadCsv { .. })
@@ -166,7 +166,7 @@ fn embedded_port_checks_preserve_the_hosted_clock_restriction() {
     for binding in [
         "let port: Port = now_ns()",
         "fn configured(port: int = now_ns()): int { return port }\nprint(configured())",
-        "type Timestamp = int check(t => t < now_ns(), \"too late\")",
+        "type Timestamp = int check(t => t < now_ns(), `too late`)",
         "let listener: Listener = { port: now_ns() }",
         "let listener: Listener = { ...{ port: now_ns() } }",
     ] {
@@ -186,7 +186,7 @@ fn embedded_port_checks_preserve_the_hosted_clock_restriction() {
 
 #[test]
 fn task_15_1_embedded_realloc_repeat_run_and_fault_trap() {
-    let src = "print(`int main(void) {`)\nprint(`int main(int _c_argc, char **_c_argv) {`)\nlet mut xs = [1]\nfor i in 2..20 {\n    xs = xs.push(i)\n}\nlet s = xs.join(\",\")\nprint(\"len={xs.len} sum={xs.sum()} s={s}\")\n";
+    let src = "print(`int main(void) {`)\nprint(`int main(int _c_argc, char **_c_argv) {`)\nlet mut xs = [1]\nfor i in 2..20 {\n    xs = xs.push(i)\n}\nlet s = xs.join(`,`)\nprint(`len={xs.len} sum={xs.sum()} s={s}`)\n";
     let parsed = parse(src, "emb_realloc.prpl");
     let checked = check_program(&parsed.program, "emb_realloc.prpl");
     let emb_c =
@@ -266,13 +266,13 @@ fn task_15_1_embedded_realloc_repeat_run_and_fault_trap() {
 
 #[test]
 fn rootless_container_bundle_enforces_uid_10001_readonly_and_runs_static_binary() {
-    let src = r#"
+    let src = r"
 let mut s = 0
 for i in 1..11 {
     s += i
 }
-print("container_sum={s}")
-"#;
+print(`container_sum={s}`)
+";
     let parsed = parse(src, "svc.prpl");
     let checked = check_program(&parsed.program, "svc.prpl");
     let pir = lower_program(&parsed.program, &checked);

@@ -45,6 +45,7 @@ const ALL_KINDS: &[SyntaxKind] = &[
     SyntaxKind::Ident,
     SyntaxKind::IntLit,
     SyntaxKind::FloatLit,
+    SyntaxKind::DecLit,
     SyntaxKind::StringLit,
     SyntaxKind::RawStringLit,
     SyntaxKind::KwAs,

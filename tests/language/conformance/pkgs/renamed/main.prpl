@@ -1,6 +1,6 @@
 // covers: S-PKG-9, S-PKG-18
-use "geo"
-use "renamed/geometry"
+use `geo`
+use `renamed/geometry`
 print(geo.area(2.0))
 print(geometry.area())
 // expect: 12.0

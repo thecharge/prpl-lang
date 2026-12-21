@@ -1,10 +1,10 @@
 /// # Use a backup value
 /// `as` turns text into a number. It can fail.
 /// `or` gives the value to use when it fails.
-@doc("05-errors/01-backup")
-test "use a backup value" {
-    let good = "42" as int or 0
-    let bad = "forty" as int or 0
+@doc(`05-errors/01-backup`)
+test `use a backup value` {
+    let good = `42` as int or 0
+    let bad = `forty` as int or 0
     print(good)
     print(bad)
     assert(bad == 0)
@@ -13,16 +13,16 @@ test "use a backup value" {
 /// # Say what went wrong
 /// A function can return a value or an error. Write the two types with `or` between them.
 /// The caller uses `is` to see which one came back.
-@doc("05-errors/02-own-errors")
-test "say what went wrong" {
-    for word in ["7", "seven", "-3"] {
+@doc(`05-errors/02-own-errors`)
+test `say what went wrong` {
+    for word in [`7`, `seven`, `-3`] {
         let r = parse_count(word)
         if r is CountError.NotANumber(w) {
-            print("{w} is not a number")
+            print(`{w} is not a number`)
         } else if r is CountError.BelowZero(n) {
-            print("{n} is below zero")
+            print(`{n} is below zero`)
         } else {
-            print("count is {r}")
+            print(`count is {r}`)
         }
     }
 }
@@ -43,11 +43,11 @@ fn parse_count(word: text): int or CountError {
 /// # Limits on values
 /// A type can set limits, like `int(0, 150)`. Data that breaks a limit gives an error.
 /// The error message is yours.
-@doc("05-errors/03-limits")
-test "limits on values" {
-    let ok = "\{\"name\": \"Tea\", \"cents\": 250, \"count\": 2}" as Item or exit "bad"
+@doc(`05-errors/03-limits`)
+test `limits on values` {
+    let ok = `\{"name": "Tea", "cents": 250, "count": 2}` as Item or exit `bad`
     print(money(line_total(ok)))
-    let bad = "\{\"name\": \"\", \"cents\": 250, \"count\": 2}" as Item
+    let bad = `\{"name": "", "cents": 250, "count": 2}` as Item
     if bad is ValidationError {
         print(bad.message)
     }

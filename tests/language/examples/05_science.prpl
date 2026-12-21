@@ -1,5 +1,5 @@
 // Level 2: units, a damped spring streamed to CSV, and a parallel integral.
-use "std/queue"
+use `std/queue`
 
 type SpringState = {
     t: float<s>
@@ -23,8 +23,8 @@ fn solve_spring(start: SpringState, k: float<1/s^2>, c: float<1/s>, dt: float<s>
 
 let start: SpringState = { t: 0.0<s>, x: 1.0<m>, v: 0.0<m/s> }
 solve_spring(start, 4.0<1/s^2>, 0.2<1/s>, 0.01<s>, 500)
-    |> write_csv("spring.csv") or exit "Cannot write spring.csv"
-print("wrote spring.csv")
+    |> write_csv(`spring.csv`) or exit `Cannot write spring.csv`
+print(`wrote spring.csv`)
 
 fn integrate(f: fn(float): float, a: float, b: float, steps: int): float {
     let dx = (b - a) / float(steps)

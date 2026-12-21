@@ -45,7 +45,7 @@ impl<'a> Lexer<'a> {
                 b' ' | b'\t' => self.scan_whitespace(),
                 b'\n' | b'\r' => self.scan_newline(),
                 b'/' if self.peek_at(1) == Some(b'/') => self.scan_comment(),
-                b'"' => self.scan_string(line),
+                b'"' | b'\'' => self.scan_legacy_quote(line),
                 b'`' => self.scan_backtick_string(line),
                 b'0'..=b'9' => self.scan_number(),
                 b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.scan_ident(),
@@ -134,14 +134,57 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn scan_string(&mut self, start_line: usize) -> SyntaxKind {
-        let triple = self.peek_at(1) == Some(b'"') && self.peek_at(2) == Some(b'"');
+    fn scan_legacy_quote(&mut self, start_line: usize) -> SyntaxKind {
+        self.diags.push(prpl_diag::syntax::legacy_quote_string(
+            self.file, start_line,
+        ));
+        let quote = self.bytes[self.pos];
+        let triple =
+            quote == b'"' && self.peek_at(1) == Some(b'"') && self.peek_at(2) == Some(b'"');
         if triple {
             self.advance_byte();
             self.advance_byte();
             self.advance_byte();
-            return self.scan_triple_string(start_line);
+            while self.pos < self.bytes.len() {
+                if self.bytes[self.pos] == b'\\' {
+                    self.advance_byte();
+                    self.advance_char();
+                    continue;
+                }
+                if self.bytes[self.pos] == b'"'
+                    && self.peek_at(1) == Some(b'"')
+                    && self.peek_at(2) == Some(b'"')
+                {
+                    self.advance_byte();
+                    self.advance_byte();
+                    self.advance_byte();
+                    break;
+                }
+                self.advance_char();
+            }
+            return SyntaxKind::Error;
         }
+        self.advance_byte();
+        while self.pos < self.bytes.len() {
+            let b = self.bytes[self.pos];
+            if b == b'\\' {
+                self.advance_byte();
+                self.advance_char();
+                continue;
+            }
+            if b == quote {
+                self.advance_byte();
+                break;
+            }
+            if b == b'\n' {
+                break;
+            }
+            self.advance_char();
+        }
+        SyntaxKind::Error
+    }
+
+    fn scan_backtick_string(&mut self, start_line: usize) -> SyntaxKind {
         self.advance_byte();
         let mut brace_depth = 0usize;
         while self.pos < self.bytes.len() {
@@ -158,60 +201,19 @@ impl<'a> Lexer<'a> {
                     brace_depth -= 1;
                     self.advance_byte();
                 }
-                b'"' if brace_depth == 0 => {
+                b'`' if brace_depth > 0 => {
+                    let nested_line = self.line;
+                    let _ = self.scan_backtick_string(nested_line);
+                }
+                b'`' => {
                     self.advance_byte();
                     return SyntaxKind::StringLit;
-                }
-                b'\n' if brace_depth == 0 => {
-                    self.diags
-                        .push(prpl_diag::syntax::text_crosses_line(self.file, start_line));
-                    return SyntaxKind::Error;
                 }
                 _ => self.advance_char(),
             }
         }
         self.diags
             .push(prpl_diag::syntax::unterminated_text(self.file, start_line));
-        SyntaxKind::Error
-    }
-
-    fn scan_backtick_string(&mut self, start_line: usize) -> SyntaxKind {
-        self.advance_byte();
-        while self.pos < self.bytes.len() {
-            if self.bytes[self.pos] == b'`' {
-                self.advance_byte();
-                return SyntaxKind::RawStringLit;
-            }
-            self.advance_char();
-        }
-        self.diags.push(prpl_diag::syntax::unterminated_raw_text(
-            self.file, start_line,
-        ));
-        SyntaxKind::Error
-    }
-
-    fn scan_triple_string(&mut self, start_line: usize) -> SyntaxKind {
-        while self.pos < self.bytes.len() {
-            if self.bytes[self.pos] == b'\\' {
-                self.advance_byte();
-                self.advance_char();
-                continue;
-            }
-            if self.bytes[self.pos] == b'"'
-                && self.peek_at(1) == Some(b'"')
-                && self.peek_at(2) == Some(b'"')
-            {
-                self.advance_byte();
-                self.advance_byte();
-                self.advance_byte();
-                return SyntaxKind::StringLit;
-            }
-            self.advance_char();
-        }
-        self.diags
-            .push(prpl_diag::syntax::unterminated_multiline_text(
-                self.file, start_line,
-            ));
         SyntaxKind::Error
     }
 
@@ -378,11 +380,12 @@ mod tests {
     }
 
     #[test]
-    fn only_interpolation_may_cross_a_line_in_quoted_text() {
-        let source = "\"{1 +\n2}\"";
+    fn backtick_strings_span_lines_and_reject_legacy_quotes() {
+        let source = "`{1 +\n2}\nline2`";
         let (tokens, errors) = lex(source, "text.prpl");
         assert!(errors.is_empty(), "{errors:?}");
         assert_eq!(tokens[0].text, source);
         assert!(!lex("\"one\ntwo\"", "text.prpl").1.is_empty());
+        assert!(!lex("'single'", "text.prpl").1.is_empty());
     }
 }

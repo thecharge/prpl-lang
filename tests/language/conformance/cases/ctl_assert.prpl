@@ -1,8 +1,8 @@
 // covers: S-CTL-13, S-ERR-8
 let x = 3
-assert(x > 1, "x is big")
-print("ok")
-assert(x > 5, "x must be greater than 5")
+assert(x > 1, `x is big`)
+print(`ok`)
+assert(x > 5, `x must be greater than 5`)
 // expect: ok
 // expect-fault: F001
 // expect-stderr: x must be greater than 5

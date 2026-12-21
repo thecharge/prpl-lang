@@ -1,6 +1,6 @@
 // covers: S-MEM-14
 // level: 2
-use "std/board"
-let cache: Board<int> = board.open("squares")
-board.put(cache, "four", "16")
+use `std/board`
+let cache: Board<int> = board.open(`squares`)
+board.put(cache, `four`, `16`)
 // expect-error: E005

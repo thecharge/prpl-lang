@@ -877,7 +877,7 @@ fn depth_budget_recovers_after_balanced_nested_expressions() {
 #[test]
 fn plain_and_raw_import_names_and_signed_literals_are_distinct() {
     use crate::ast::Expr;
-    for source in ["use \"std/math\"", "use `std/math`"] {
+    for source in ["use `std/math`", "use `std/math`"] {
         let result = parse(source, "use.prpl");
         assert!(result.diags.is_empty(), "{:?}", result.diags);
     }

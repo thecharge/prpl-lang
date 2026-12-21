@@ -63,7 +63,7 @@ fn generate_smith_program(rng: &mut Rng) -> String {
          {skip_line}\
              total += step(i)\n\
          }}\n\
-         print(\"total={{total}}\")\n\
+         print(`total={{total}}`)\n\
          print(div(total, {b}))\n"
     )
 }

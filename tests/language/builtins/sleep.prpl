@@ -1,6 +1,6 @@
 // reject: sleep()
 // lesson: Request a delay in milliseconds. The VM simulates the delay.
 sleep(1)
-print("awake")
+print(`awake`)
 // expect: awake
 sleep(0)

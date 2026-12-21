@@ -1,21 +1,21 @@
 // covers: S-CMP-5, S-DEC-3
 // level: 3
-@allow_mutation("one")
+@allow_mutation(`one`)
 fn a() {
     let mut x = 1
     x = 2
 }
-@allow_mutation("two")
+@allow_mutation(`two`)
 fn b() {
     let mut x = 1
     x = 2
 }
-@allow_mutation("three")
+@allow_mutation(`three`)
 fn c() {
     let mut x = 1
     x = 2
 }
-@allow_mutation("four")
+@allow_mutation(`four`)
 fn d() {
     let mut x = 1
     x = 2

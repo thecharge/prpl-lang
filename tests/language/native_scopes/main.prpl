@@ -1,7 +1,7 @@
-use "std/mem"
-use "std/board"
-use "std/queue"
-use "std/http"
+use `std/mem`
+use `std/board`
+use `std/queue`
+use `std/http`
 
 type Sample = { number: int }
 
@@ -24,25 +24,25 @@ fn check_comprehension() {
     assert(wide[0] == -128 && wide[256] == 128)
 }
 
-test "fresh lists keep snapshots after mutation" {
+test `fresh lists keep snapshots after mutation` {
     check_comprehension()
 }
 
 fn check_rows() {
     let rows: Board<int> = board.open()
-    board.put(rows, "01", 91)
+    board.put(rows, `01`, 91)
     board.put(rows, 1000000000, 7)
     for row in 0..256 { board.put(rows, row, row + 1) }
-    assert(board.get(rows, 1) == 2 && board.get(rows, "01") == 91)
+    assert(board.get(rows, 1) == 2 && board.get(rows, `01`) == 91)
     assert(board.get(rows, 1000000000) == 7)
     let rejected = mem.limit(1<MB>) {
-        board.delete(rows, "1")
+        board.delete(rows, `1`)
         assert(board.get(rows, 1) == null)
         return allocate(3000000)
     }
     assert(rejected is MemoryError && board.get(rows, 1) == 2)
-    assert(board.delete(rows, "1") && board.get(rows, 1) == null)
-    board.put(rows, "1", 31)
+    assert(board.delete(rows, `1`) && board.get(rows, 1) == null)
+    board.put(rows, `1`, 31)
     assert(board.get(rows, 1) == 31)
     let mut flags = for i in 0..64 { yield false }
     flags[3] = true
@@ -56,34 +56,34 @@ fn read_row(rows: Board<int[]>, key: int): int {
     let result = mem.limit(1<MB>) {
         let row = board.get(rows, key) or [-1]
         return row[0]
-    } or exit "row read failed"
+    } or exit `row read failed`
     return result
 }
 
-test "pinned list rows follow resize rollback commit and deletion" {
+test `pinned list rows follow resize rollback commit and deletion` {
     let rows: Board<int[]> = board.open()
-    board.put(rows, "01", [70])
+    board.put(rows, `01`, [70])
     for i in 0..256 { board.put(rows, i, [i]) }
-    assert(read_row(rows, 1) == 1 && read_row(rows, 255) == 255, "resize lost an indexed row")
+    assert(read_row(rows, 1) == 1 && read_row(rows, 255) == 255, `resize lost an indexed row`)
     let failed = mem.limit(128<KB>) {
         board.put(rows, 1, [9])
-        assert(read_row(rows, 1) == 9, "nested scope missed pending write")
+        assert(read_row(rows, 1) == 9, `nested scope missed pending write`)
         return allocate(30000)
     }
-    assert(failed is MemoryError, "allocation stayed in budget")
-    assert(read_row(rows, 1) == 1, "failed overwrite changed row")
+    assert(failed is MemoryError, `allocation stayed in budget`)
+    assert(read_row(rows, 1) == 1, `failed overwrite changed row`)
     let saved = mem.limit(1<MB>) {
         board.put(rows, 1, [8])
-        board.delete(rows, "255")
-        assert(read_row(rows, 255) == -1, "nested scope read a deleted row")
+        board.delete(rows, `255`)
+        assert(read_row(rows, 255) == -1, `nested scope read a deleted row`)
         return true
-    } or exit "row commit failed"
-    assert(saved && read_row(rows, 1) == 8 && read_row(rows, 255) == -1, "commit lost pending changes")
+    } or exit `row commit failed`
+    assert(saved && read_row(rows, 1) == 8 && read_row(rows, 255) == -1, `commit lost pending changes`)
     board.put(rows, 255, [3])
-    assert(read_row(rows, 255) == 3, "reinsertion returned stale data")
+    assert(read_row(rows, 255) == 3, `reinsertion returned stale data`)
 }
 
-test "outer failure undoes committed child changes and ring eviction" {
+test `outer failure undoes committed child changes and ring eviction` {
     let rows: Board<int[]> = board.open()
     let ring: Ring<int> = queue.ring(2)
     queue.push(ring, 4)
@@ -93,7 +93,7 @@ test "outer failure undoes committed child changes and ring eviction" {
             board.put(rows, 0, [7])
             queue.push(ring, 6)
             return true
-        } or exit "nested commit failed"
+        } or exit `nested commit failed`
         assert(saved && read_row(rows, 0) == 7)
         assert(queue.items(ring) == [5, 6])
         return allocate(60000)
@@ -107,7 +107,7 @@ fn write_pair(mut ids: int[], mut scores: float[], row: int, gain: float) {
     scores[0] = gain
 }
 
-test "packed arrays detach before updates and expand on append" {
+test `packed arrays detach before updates and expand on append` {
     let mut ids = [42, 17]
     let mut scores = [0.5, 0.125]
     let original = ids
@@ -127,7 +127,7 @@ fn main() {
     let failed = mem.limit(14<MB>, () => allocate(3000000))
     assert(failed is MemoryError)
     assert((mem.limit(14<MB>, () => allocate(1000000)) or -1) == 1000000)
-    print("14 MiB rejected 3000000 integers and recovered for 1000000")
+    print(`14 MiB rejected 3000000 integers and recovered for 1000000`)
     let mut xs: int[] = [1]
     let saved = xs
     let record = { numbers: xs }
@@ -139,20 +139,20 @@ fn main() {
     let recent: Ring<Sample> = queue.ring(2)
     let value = mem.limit(1<MB>) {
         let n = 42
-        board.put(cache, "key", "persisted {n}")
+        board.put(cache, `key`, `persisted {n}`)
         queue.push(recent, { number: n })
-        return { items: ["returned {n}"] }
-    } or exit "promotion failed"
-    assert(value.items[0] == "returned 42")
-    assert((board.get(cache, "key") or "") == "persisted 42")
+        return { items: [`returned {n}`] }
+    } or exit `promotion failed`
+    assert(value.items[0] == `returned 42`)
+    assert((board.get(cache, `key`) or ``) == `persisted 42`)
     assert(queue.items(recent)[0].number == 42)
     let rejected = mem.limit(1<MB>) {
-        board.put(cache, "key", "rolled back")
+        board.put(cache, `key`, `rolled back`)
         queue.push(recent, { number: 17 })
         return allocate(3000000)
     }
     assert(rejected is MemoryError)
-    assert((board.get(cache, "key") or "") == "persisted 42")
+    assert((board.get(cache, `key`) or ``) == `persisted 42`)
     assert(queue.len(recent) == 1)
-    print("list snapshots and escaped record, Board and Ring values passed")
+    print(`list snapshots and escaped record, Board and Ring values passed`)
 }

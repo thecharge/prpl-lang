@@ -43,8 +43,8 @@ let _ = 0
 
 #[test]
 fn loader_covers_all_canonical_type_sigs() {
-    let sig_src = r#"type T1 = float<m/s>
-type T2 = Box<int, 4, 1.5, "USD">
+    let sig_src = r"type T1 = float<m/s>
+type T2 = Box<int, 4, 1.5, `USD`>
 type T3 = int[]
 type T4 = float[3, N]
 type T5 = text?
@@ -53,7 +53,7 @@ type T7 = A & B
 type T8 = { z: int, a: text }
 type T9 = fn(int, text): bool
 type T10 = int(0, 10)
-"#;
+";
     let parsed = parse(sig_src, "sigs.prpl");
     assert!(parsed.diags.is_empty(), "diags: {:?}", parsed.diags);
     let sigs: Vec<String> = parsed
@@ -425,7 +425,7 @@ export fn work(n: int(0, 100), flag: bool = false): int or ErrA { return n }
         )
         .build_toml();
     let brk_src =
-        "export fn work(n: int(10, 50), req: int): text or ErrA | ErrB | ErrC { return \"x\" }\n";
+        "export fn work(n: int(10, 50), req: int): text or ErrA | ErrB | ErrC { return `x` }\n";
     let s_brk = surface_from(brk_src, &brk_toml);
     let d_brk = diff_api_surface(&s1, &s_brk);
     assert_eq!(d_brk.required_bump, BumpKind::Major);
@@ -651,7 +651,7 @@ fn contracts_loader_and_lockfile_exact_field_assertions() {
     );
 
     let ws = TempWorkspace::new("loader_mod");
-    ws.write_prpl("mod.prpl", "use \"std/math\"\nexport enum Kind { A, B }\n");
+    ws.write_prpl("mod.prpl", "use `std/math`\nexport enum Kind { A, B }\n");
     let (pkg, diags) = load_package(ws.path(), "m", false);
     assert!(diags.is_empty());
     assert!(pkg.symbols.contains_key("Kind"));

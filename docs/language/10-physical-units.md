@@ -8,12 +8,12 @@ Binary floats (`0.1 + 0.2`) introduce rounding drift.
 See [Types, Units, Decimal & ISO Conversions](../guides/types-and-conversions.html) for full invoice and physics calculators.
 
 ```prpl
-test "Physical Unit Algebra" {
+test `Physical Unit Algebra` {
     let dist = 100.0<m>
     let elapsed = 10.0<s>
     let speed = dist / elapsed
-    assert(speed == 10.0<m/s>, "meters divided by seconds equals m/s")
-    print("speed={speed}")
+    assert(speed == 10.0<m/s>, `meters divided by seconds equals m/s`)
+    print(`speed={speed}`)
 }
 ```
 
@@ -23,4 +23,4 @@ Output:
 speed=10.0 m/s
 ```
 
-Verified test: `Physical Unit Algebra` (`18cd70b9de8e`).
+Verified test: `Physical Unit Algebra` (`fc9d81db1983`).

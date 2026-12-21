@@ -1,7 +1,7 @@
 // covers: S-MEM-22, S-MEM-18
 // level: 2
-use "std/queue"
-use "std/mem"
+use `std/queue`
+use `std/mem`
 type Reading = { t: float, value: float }
 fn keep_last(n: int): float[] {
     let recent: Ring<Reading> = queue.ring(3)

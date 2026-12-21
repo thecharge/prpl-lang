@@ -85,15 +85,14 @@ mod tests {
 
     #[test]
     fn freestanding_rejects_host_calls_but_allows_local_functions() {
-        for call in [r#"env("HOME")"#, "read_line()"] {
+        for call in [r"env(`HOME`)", "read_line()"] {
             assert_eq!(freestanding_errors(call), ["E015"]);
         }
         for prefix in ["", "export "] {
-            let source =
-                format!("{prefix}fn read_line(): text {{ return \"local\" }}\nread_line()");
+            let source = format!("{prefix}fn read_line(): text {{ return `local` }}\nread_line()");
             assert!(freestanding_errors(&source).is_empty());
             assert_eq!(
-                freestanding_errors(&format!("{source}\nenv(\"HOME\")")),
+                freestanding_errors(&format!("{source}\nenv(`HOME`)")),
                 ["E015"]
             );
         }

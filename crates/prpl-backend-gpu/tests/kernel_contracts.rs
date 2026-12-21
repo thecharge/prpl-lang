@@ -8,11 +8,11 @@ use rspirv::spirv::Op;
 
 fn lower_assignment(body: &str) -> Result<GpuKernelSpec, String> {
     let source = format!(
-        r#"@gpu
-@allow_mutation("in-place update")
+        r"@gpu
+@allow_mutation(`in-place update`)
 fn combine(i: int, j: int, x: float[], mut y: float[]) {{
     {body}
-}}"#
+}}"
     );
     let parsed = prpl_syntax::parse(&source, "arrays.prpl");
     assert!(parsed.diags.is_empty(), "{body}: {:?}", parsed.diags);

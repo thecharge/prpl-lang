@@ -340,9 +340,9 @@ impl ReplSession {
             || snippet.starts_with("print(")
             || snippet.starts_with("assert(")
         {
-            format!("{prefix}print(\"{REPL_SENTINEL}\")\n{snippet}\n")
+            format!("{prefix}print(`{REPL_SENTINEL}`)\n{snippet}\n")
         } else {
-            format!("{prefix}print(\"{REPL_SENTINEL}\")\nprint({snippet})\n")
+            format!("{prefix}print(`{REPL_SENTINEL}`)\nprint({snippet})\n")
         };
 
         let (fresh_stdout, globals) = self.run_probe(&probe)?;
@@ -483,11 +483,11 @@ fn value_to_prpl_literal(v: &Value) -> Option<String> {
 
 fn quoted_text(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
+    out.push('`');
     for ch in s.chars() {
         match ch {
             '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
+            '`' => out.push_str("\\`"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
@@ -496,6 +496,6 @@ fn quoted_text(s: &str) -> String {
             c => out.push(c),
         }
     }
-    out.push('"');
+    out.push('`');
     out
 }

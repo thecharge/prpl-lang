@@ -7,7 +7,7 @@ const SOURCE: &str = include_str!("../../../examples/typed_files/csv_rows/main.p
 
 #[test]
 fn field_diagnostics_preserve_distinct_accesses_on_one_line() {
-    let line = "print(\"😀\", row.a, row.b, row.a)";
+    let line = "print(`😀`, row.a, row.b, row.a)";
     let input = format!("{SOURCE}\n{line}");
     let diags = errors(&input);
     let offsets: Vec<_> = line
@@ -42,7 +42,7 @@ fn field_diagnostics_preserve_distinct_accesses_on_one_line() {
 
 #[test]
 fn declared_record_fields_take_precedence_over_builtin_properties() {
-    let src = "type Named = { len: text }\nlet row: Named = { len: \"one\" }\n";
+    let src = "type Named = { len: text }\nlet row: Named = { len: `one` }\n";
     assert!(
         errors(&format!(
             "{src}let value: text = row.len\nlet names: text[] = row.keys"
@@ -143,7 +143,7 @@ fn renamed_field_binds_only_its_local_name() {
 
 #[test]
 fn interpolated_names_keep_the_original_unicode_offsets_and_lines() {
-    let source = "let row = 1\nprint(\"\"\"first\n😀 {missing}\"\"\")";
+    let source = "let row = 1\nprint(`first\n😀 {missing}`)";
     let diagnostics = errors(source);
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0].line, 3);

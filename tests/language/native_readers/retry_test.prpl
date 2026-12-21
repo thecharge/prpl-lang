@@ -1,6 +1,6 @@
-use "std/board"
-use "std/http"
-use "std/testing"
+use `std/board`
+use `std/http`
+use `std/testing`
 
 enum TransportError {
     Refused(int),
@@ -20,36 +20,36 @@ fn fetch(key: text, fail: int): int or TransportError {
 @idempotent
 @retry(2)
 fn absent(): int? or TransportError {
-    let count = board.get(attempts, "absent") or 0
-    board.put(attempts, "absent", count + 1)
+    let count = board.get(attempts, `absent`) or 0
+    board.put(attempts, `absent`, count + 1)
     return null
 }
 
 fn verify_attempts() {
-    let first = fetch("first", 0) or exit "first call failed"
-    let recovered = fetch("retry", 1) or exit "retry failed"
-    let exhausted = fetch("last", 2)
+    let first = fetch(`first`, 0) or exit `first call failed`
+    let recovered = fetch(`retry`, 1) or exit `retry failed`
+    let exhausted = fetch(`last`, 2)
     assert(first == 1 && recovered == 2)
     assert(exhausted is TransportError.Refused(n))
     if exhausted is TransportError.Refused(number) { assert(number == 2) }
     assert(absent() is null)
-    assert((board.get(attempts, "absent") or 0) == 1)
-    assert((board.get(attempts, "first") or 0) == 1)
-    assert((board.get(attempts, "retry") or 0) == 2)
-    assert((board.get(attempts, "last") or 0) == 2)
+    assert((board.get(attempts, `absent`) or 0) == 1)
+    assert((board.get(attempts, `first`) or 0) == 1)
+    assert((board.get(attempts, `retry`) or 0) == 2)
+    assert((board.get(attempts, `last`) or 0) == 2)
 }
 
-test "retry returns the final result" {
+test `retry returns the final result` {
     verify_attempts()
-    let url = "http://example.invalid/fixture"
+    let url = `http://example.invalid/fixture`
     testing.mock_down(url)
     assert(http.get(url) is HttpError)
-    testing.mock(url, "restored", 201)
-    let reply = http.get(url) or exit "mock missing"
-    assert(reply.status == 201 && reply.body == "restored")
+    testing.mock(url, `restored`, 201)
+    let reply = http.get(url) or exit `mock missing`
+    assert(reply.status == 201 && reply.body == `restored`)
 }
 
 fn main() {
     verify_attempts()
-    print("retry passed")
+    print(`retry passed`)
 }

@@ -2,26 +2,26 @@
 // level: 3
 fn grade(n: int, bonus: bool, late: bool): text {
     if n > 90 && bonus {
-        return "A+"
+        return `A+`
     }
     if n > 80 || bonus {
         if late {
-            return "B-"
+            return `B-`
         }
-        return "B"
+        return `B`
     }
     if n > 70 {
-        return "C"
+        return `C`
     }
     if n > 60 && !late {
-        return "D"
+        return `D`
     }
     if n > 50 {
-        return "E"
+        return `E`
     }
     if n > 40 {
-        return "G"
+        return `G`
     }
-    return "F"
+    return `F`
 }
 // expect-error: E017

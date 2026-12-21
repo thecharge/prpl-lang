@@ -1,9 +1,9 @@
-use "std/decimal"
-use "std/iso"
-use "std/json"
-use "std/map"
-use "std/set"
-use "std/time"
+use `std/decimal`
+use `std/iso`
+use `std/json`
+use `std/map`
+use `std/set`
+use `std/time`
 
 // Convert Celsius to Fahrenheit and Kelvin.
 fn celsius_to_fahrenheit(c: float): float {
@@ -27,17 +27,17 @@ fn km_to_m(km: float<km>): float<m> {
 
 // Real-world invoice calculation with zero floating-point loss.
 fn demo_decimal_invoice() {
-    let unit_price = decimal.parse("19.99") or exit
+    let unit_price = decimal.parse(`19.99`) or exit
     let subtotal = decimal.mul(unit_price, decimal.from_int(3)) or exit
-    let vat = decimal.round(decimal.mul(subtotal, "0.20") or exit, 2) or exit
+    let vat = decimal.round(decimal.mul(subtotal, `0.20`) or exit, 2) or exit
     let total = decimal.add(subtotal, vat) or exit
 
     // Split $100.00 three ways with exact penny reconciliation.
-    let share = decimal.div("100.00", "3", 2) or exit
-    let two_shares = decimal.mul(share, "2") or exit
-    let last_share = decimal.sub("100.00", two_shares) or exit
+    let share = decimal.div(`100.00`, `3`, 2) or exit
+    let two_shares = decimal.mul(share, `2`) or exit
+    let last_share = decimal.sub(`100.00`, two_shares) or exit
     let reconciled = decimal.add(two_shares, last_share) or exit
-    print("invoice: subtotal={subtotal} vat={vat} total={total} split={share}+{share}+{last_share}={reconciled}")
+    print(`invoice: subtotal={subtotal} vat={vat} total={total} split={share}+{share}+{last_share}={reconciled}`)
 }
 
 // Type-to-type conversions across units, temporal, ISO, and collections.
@@ -46,26 +46,26 @@ fn demo_conversions_and_validation() {
     let freezing_k = celsius_to_kelvin(0.0)
     let mass = newtons_to_kg(98.0665<kg*m/s^2>)
     let meters = km_to_m(2.5<km>)
-    print("units: 100C={boiling_f}F 0C={freezing_k}K 98.0665N={mass} 2.5km={meters}")
+    print(`units: 100C={boiling_f}F 0C={freezing_k}K 98.0665N={mass} 2.5km={meters}`)
 
     // Temporal conversion: RFC 3339 -> Unix ms -> Unix secs -> ISO date.
-    let ts_ms = time.parse_rfc3339("2026-12-20T09:30:00+02:00") or exit
+    let ts_ms = time.parse_rfc3339(`2026-12-20T09:30:00+02:00`) or exit
     let unix_s = time.to_unix_secs(ts_ms)
     let utc_text = time.format_rfc3339(time.from_unix_secs(unix_s))
     let iso_day = time.format_date(ts_ms)
-    print("time: unix={unix_s} utc={utc_text} date={iso_day}")
+    print(`time: unix={unix_s} utc={utc_text} date={iso_day}`)
 
     // ISO validation with explicit `or` recovery.
-    let email = iso.email("Billing@SNDV.xyz") or exit
-    let phone = iso.e164("+4930123456") or exit
-    let iban = iso.iban("DE89 3704 0044 0532 0130 00") or exit
-    let bad_iban = iso.iban("DE89370400440532013001") or "REJECTED"
-    print("iso: email={email} phone={phone} iban={iban} bad={bad_iban}")
+    let email = iso.email(`Billing@SNDV.xyz`) or exit
+    let phone = iso.e164(`+4930123456`) or exit
+    let iban = iso.iban(`DE89 3704 0044 0532 0130 00`) or exit
+    let bad_iban = iso.iban(`DE89370400440532013001`) or `REJECTED`
+    print(`iso: email={email} phone={phone} iban={iban} bad={bad_iban}`)
 
     // Collection conversion: list -> deduplicated set -> ordered map -> JSON.
-    let tags = set.from_list(["eu", "sepa", "eu", "fast"])
-    let summary = map.set(map.set(map.new(), "currency", "EUR"), "tags", tags)
-    print("json: {json.format(summary)}")
+    let tags = set.from_list([`eu`, `sepa`, `eu`, `fast`])
+    let summary = map.set(map.set(map.new(), `currency`, `EUR`), `tags`, tags)
+    print(`json: {json.format(summary)}`)
 }
 
 fn main() {

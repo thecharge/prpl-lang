@@ -13,22 +13,22 @@ use tempfile::tempdir;
 
 #[test]
 fn overloaded_fn_dispatch_kills_value_matches_type_expr_mutants() {
-    let src = r#"
+    let src = r"
 type Box = { v: int }
-fn tag(x: int): text { return "int" }
-fn tag(x: float): text { return "float" }
-fn tag(x: text): text { return "text" }
-fn tag(x: bool): text { return "bool" }
-fn tag(x: Box): text { return "box" }
-fn tag(x: int[]): text { return "list" }
-assert(tag(1) == "int", "int")
-assert(tag(1.5) == "float", "float")
-assert(tag("hi") == "text", "text")
-assert(tag(true) == "bool", "bool")
-assert(tag({ v: 9 }) == "box", "box")
-assert(tag([1, 2]) == "list", "list")
-print("overload_ok")
-"#;
+fn tag(x: int): text { return `int` }
+fn tag(x: float): text { return `float` }
+fn tag(x: text): text { return `text` }
+fn tag(x: bool): text { return `bool` }
+fn tag(x: Box): text { return `box` }
+fn tag(x: int[]): text { return `list` }
+assert(tag(1) == `int`, `int`)
+assert(tag(1.5) == `float`, `float`)
+assert(tag(`hi`) == `text`, `text`)
+assert(tag(true) == `bool`, `bool`)
+assert(tag({ v: 9 }) == `box`, `box`)
+assert(tag([1, 2]) == `list`, `list`)
+print(`overload_ok`)
+";
     let parsed = parse(src, "ov.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let out = run_program(&parsed.program, &VmConfig::default());
@@ -38,14 +38,14 @@ print("overload_ok")
 
 #[test]
 fn cap_scheduler_tracing_pinned_and_stealing_and_mem_limit_assign() {
-    let src = r#"
+    let src = r"
 let res = for i in 0..4 cap 2 {
     sleep(10)
     yield i * 2
 }
-assert(res == [0, 2, 4, 6], "cap_vals")
-print("cap_ok")
-"#;
+assert(res == [0, 2, 4, 6], `cap_vals`)
+print(`cap_ok`)
+";
     let parsed = parse(src, "cap.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let pinned = run_program(
@@ -77,17 +77,17 @@ print("cap_ok")
     assert!(steal.stderr.contains("round 3 on worker 2, 10 to 20 ms"));
 
     // mem.limit accounting when reassigning a variable (`assign_var`)
-    let mem_src = r#"
-use "std/mem"
-let r = mem.limit("200B", () => {
-    let mut s = "abcdefghij"
-    s = "012345678901234567890123456789"
-    s = "xy"
+    let mem_src = r"
+use `std/mem`
+let r = mem.limit(`200B`, () => {
+    let mut s = `abcdefghij`
+    s = `012345678901234567890123456789`
+    s = `xy`
     return s
-}) or "full"
-assert(r == "xy", "mem_ok")
-print("mem_done")
-"#;
+}) or `full`
+assert(r == `xy`, `mem_ok`)
+print(`mem_done`)
+";
     let mp = parse(mem_src, "mem.prpl");
     assert!(mp.diags.is_empty(), "{:?}", mp.diags);
     let mo = run_program(&mp.program, &VmConfig::default());
@@ -95,38 +95,38 @@ print("mem_done")
     assert_eq!(mo.stdout, "mem_done\n");
 }
 
-const BUILTINS_EDGE_SRC: &str = r#"
-use "std/bits"
-use "std/testing"
+const BUILTINS_EDGE_SRC: &str = r"
+use `std/bits`
+use `std/testing`
 
 let ac = bits.add_carry(9223372036854775807, 9223372036854775807, 3)
-assert(ac.sum == 1 && ac.carry == 1, "add_carry_overflow")
+assert(ac.sum == 1 && ac.carry == 1, `add_carry_overflow`)
 let ac2 = bits.add_carry(10, 20, 1)
-assert(ac2.sum == 31 && ac2.carry == 0, "add_carry_no_overflow")
+assert(ac2.sum == 31 && ac2.carry == 0, `add_carry_no_overflow`)
 
-let _ = write("out.txt", "disk-bytes")
-let _ = write_csv([{ name: "Ada", age: 36 }], "people.csv")
+let _ = write(`out.txt`, `disk-bytes`)
+let _ = write_csv([{ name: `Ada`, age: 36 }], `people.csv`)
 type P = {
     name: text
     age: int
 }
-let rows = read("people.csv") as P[] or []
-assert(len(rows) == 1 && rows[0].name == "Ada" && rows[0].age == 36, "csv_roundtrip")
+let rows = read(`people.csv`) as P[] or []
+assert(len(rows) == 1 && rows[0].name == `Ada` && rows[0].age == 36, `csv_roundtrip`)
 
-let run_res = testing.run("arg_echo.prpl", { args: ["hello-arg"] })
-assert(run_res.exit == 0 && run_res.stdout == "1 hello-arg\n", "cli_args_fwd")
+let run_res = testing.run(`arg_echo.prpl`, { args: [`hello-arg`] })
+assert(run_res.exit == 0 && run_res.stdout == `1 hello-arg\n`, `cli_args_fwd`)
 
-testing.snapshot("line1\n\nline2", "k1")
+testing.snapshot(`line1\n\nline2`, `k1`)
 
 // Exact methods edge killers: numeric sort (10 vs 2), negative take/drop/repeat, false attrs
-assert([10, 2, 1].sort() == [1, 2, 10], "int_sort_numeric")
-assert([10.0, 2.0, 1.0].sort() == [1.0, 2.0, 10.0], "flt_sort_numeric")
-assert([1, 2].take(-3) == [] && [1, 2].drop(-3) == [1, 2], "neg_take_drop")
-assert("ab".repeat(-3) == "" && [].is_empty, "neg_repeat_empty")
-assert(!"hello".contains("zzz") && !"hello".starts_with("zzz"), "false_text_pred")
-assert(!(3).is_even && [1, 2].get(2) == null, "odd_and_oob")
-print("b_ok")
-"#;
+assert([10, 2, 1].sort() == [1, 2, 10], `int_sort_numeric`)
+assert([10.0, 2.0, 1.0].sort() == [1.0, 2.0, 10.0], `flt_sort_numeric`)
+assert([1, 2].take(-3) == [] && [1, 2].drop(-3) == [1, 2], `neg_take_drop`)
+assert(`ab`.repeat(-3) == `` && [].is_empty, `neg_repeat_empty`)
+assert(!`hello`.contains(`zzz`) && !`hello`.starts_with(`zzz`), `false_text_pred`)
+assert(!(3).is_even && [1, 2].get(2) == null, `odd_and_oob`)
+print(`b_ok`)
+";
 
 #[test]
 fn builtins_bits_add_carry_snapshots_disk_io_and_methods_edge_killers() {
@@ -141,7 +141,7 @@ fn builtins_bits_add_carry_snapshots_disk_io_and_methods_edge_killers() {
     let child_file = dir.path().join("arg_echo.prpl");
     fs::write(
         &child_file,
-        "fn main(args: text[]) {\n    print(\"{len(args)} {args[0]}\")\n}\n",
+        "fn main(args: text[]) {\n    print(`{len(args)} {args[0]}`)\n}\n",
     )
     .unwrap();
 
@@ -176,7 +176,7 @@ fn builtins_bits_add_carry_snapshots_disk_io_and_methods_edge_killers() {
 
     // Mismatched snapshot must fail with F001
     let bad_snap = parse(
-        "use \"std/testing\"\ntesting.snapshot(\"wrong\", \"k1\")\n",
+        "use `std/testing`\ntesting.snapshot(`wrong`, `k1`)\n",
         "sn.prpl",
     );
     let bad_out = run_program(
@@ -247,7 +247,7 @@ fn pkg_virtual_files_mvs_diamond_sim_and_value_exact_killers() {
     .unwrap();
     fs::write(
         dep.join("lib.prpl"),
-        "use \"core\"\nexport fn mid_id(): int {\n    return core.id()\n}\n",
+        "use `core`\nexport fn mid_id(): int {\n    return core.id()\n}\n",
     )
     .unwrap();
     let app = root.join("app");
@@ -258,7 +258,7 @@ fn pkg_virtual_files_mvs_diamond_sim_and_value_exact_killers() {
     )
     .unwrap();
     let mp = parse(
-        "use \"core\"\nuse \"mid\"\nprint(\"{core.id()} {mid.mid_id()}\")\n",
+        "use `core`\nuse `mid`\nprint(`{core.id()} {mid.mid_id()}`)\n",
         "m.prpl",
     );
     let mo = run_program(
@@ -334,17 +334,17 @@ fn exact_sim_pause_rng_neg_index_assign_coverage_and_cleanup_killers() {
     assert_eq!(p2.p99_pause_us, 42);
 
     // 3. Negative index assignment (`arr[-1] = 99`), `covered_lines` strictly inside fn, tempdir cleanup
-    let src = r#"
-use "std/testing"
+    let src = r"
+use `std/testing`
 fn bump(x: int): int {
     return x + 1
 }
 let mut arr = [10, 20, 30]
 arr[-1] = 99
-assert(arr[2] == 99 && bump(4) == 5, "neg_idx_and_fn")
+assert(arr[2] == 99 && bump(4) == 5, `neg_idx_and_fn`)
 let td = testing.tempdir()
 print(td)
-"#;
+";
     let parsed = parse(src, "cov_clean.prpl");
     let out = run_program(
         &parsed.program,
@@ -369,21 +369,21 @@ print(td)
     // 4. `validate_as` on `.txt` JSON text, `as text`, and bound-message formatting
     let vdir = tempdir().unwrap();
     fs::write(vdir.path().join("raw.txt"), r#"{"n": 42}"#).unwrap();
-    let vsrc = r#"
+    let vsrc = r"
 type Box = {
     n: int(1, 50)
 }
 type Tiny = {
     n: int(1, 10)
 }
-let raw_t = read("raw.txt") as text or ""
+let raw_t = read(`raw.txt`) as text or ``
 let ok_b = raw_t as Box or { n: 0 }
-let as_t = raw_t as text or ""
-assert(ok_b.n == 42 && len(as_t) > 0, "val_txt_json")
+let as_t = raw_t as text or ``
+assert(ok_b.n == 42 && len(as_t) > 0, `val_txt_json`)
 let err_r = raw_t as Tiny
-assert(!is_ok(err_r), "tiny_err")
-print("extra_ok")
-"#;
+assert(!is_ok(err_r), `tiny_err`)
+print(`extra_ok`)
+";
     let vp = parse(vsrc, "v.prpl");
     let vo = run_program(
         &vp.program,
@@ -398,24 +398,24 @@ print("extra_ok")
 
 #[test]
 fn fill_bits_and_text_byte_ops_mutant_killers() {
-    let src = r#"
-use "std/bits"
-use "std/text"
+    let src = r"
+use `std/bits`
+use `std/text`
 let a = fill(3, 7)
 let b = fill(0, 7)
 let c = fill(-2, 7)
 let d = fill(1, 9)
-assert(len(a) == 3 && a[0] == 7 && a[2] == 7, "fill_pos")
-assert(len(b) == 0 && len(c) == 0, "fill_zero_neg")
-assert(len(d) == 1 && d[0] == 9, "fill_one")
-assert(bits.not(0) == -1 && bits.not(5) == -6, "bits_not")
-assert(bits.shl(1, 3) == 8 && bits.shl(1, 65) == 2, "bits_shl_mask")
-assert(bits.shr(16, 2) == 4 && bits.shr(16, 65) == 8, "bits_shr_mask")
-assert(bits.wrap_sub(0, 1) == -1 && bits.wrap_sub(10, 3) == 7, "bits_wrap_sub")
-assert(bits.wrap_mul(6, 7) == 42 && bits.wrap_mul(-3, 5) == -15, "bits_wrap_mul")
-assert(text.byte_len("abc") == 3 && text.byte_at("abc", 1) == 98, "text_bytes")
-print("vm_bits_fill_ok")
-"#;
+assert(len(a) == 3 && a[0] == 7 && a[2] == 7, `fill_pos`)
+assert(len(b) == 0 && len(c) == 0, `fill_zero_neg`)
+assert(len(d) == 1 && d[0] == 9, `fill_one`)
+assert(bits.not(0) == -1 && bits.not(5) == -6, `bits_not`)
+assert(bits.shl(1, 3) == 8 && bits.shl(1, 65) == 2, `bits_shl_mask`)
+assert(bits.shr(16, 2) == 4 && bits.shr(16, 65) == 8, `bits_shr_mask`)
+assert(bits.wrap_sub(0, 1) == -1 && bits.wrap_sub(10, 3) == 7, `bits_wrap_sub`)
+assert(bits.wrap_mul(6, 7) == 42 && bits.wrap_mul(-3, 5) == -15, `bits_wrap_mul`)
+assert(text.byte_len(`abc`) == 3 && text.byte_at(`abc`, 1) == 98, `text_bytes`)
+print(`vm_bits_fill_ok`)
+";
     let parsed = parse(src, "bits_fill.prpl");
     let out = run_program(&parsed.program, &VmConfig::default());
     assert_eq!(out.exit_code, 0, "fault={:?}", out.fault);
@@ -446,14 +446,14 @@ fn virtual_sessions_never_read_or_change_the_underlying_workspace() {
     let dir = tempdir().unwrap();
     let host = dir.path().join("host.txt");
     fs::write(&host, "host").unwrap();
-    let source = r#"use "std/fs"
-print(fs.exists("host.txt"), fs.is_file("host.txt"), fs.file_size("host.txt"))
-print(is_err(read("host.txt")), is_err(open("host.txt")), is_err(read_lines("host.txt")))
-write("local.txt", "here") or exit "cannot write"
-let handle = create("empty.txt") or exit "cannot create"
+    let source = r"use `std/fs`
+print(fs.exists(`host.txt`), fs.is_file(`host.txt`), fs.file_size(`host.txt`))
+print(is_err(read(`host.txt`)), is_err(open(`host.txt`)), is_err(read_lines(`host.txt`)))
+write(`local.txt`, `here`) or exit `cannot write`
+let handle = create(`empty.txt`) or exit `cannot create`
 close(handle)
-print(fs.exists("local.txt"), fs.is_file("empty.txt"), fs.file_size("local.txt"))
-print(len(fs.walk(".", "*.txt")))"#;
+print(fs.exists(`local.txt`), fs.is_file(`empty.txt`), fs.file_size(`local.txt`))
+print(len(fs.walk(`.`, `*.txt`)))";
     let parsed = parse(source, "files.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let mut cfg = VmConfig {
@@ -472,9 +472,9 @@ print(len(fs.walk(".", "*.txt")))"#;
     cfg.virtual_files
         .insert("other/file.txt".into(), "virtual".into());
     let nested = parse(
-        r#"use "std/fs"
-print(fs.is_dir("other"), fs.exists("other"), fs.is_dir("other/file.txt"))
-print(fs.is_dir("."), fs.is_file("host.txt"), fs.file_size("host.txt"))"#,
+        r"use `std/fs`
+print(fs.is_dir(`other`), fs.exists(`other`), fs.is_dir(`other/file.txt`))
+print(fs.is_dir(`.`), fs.is_file(`host.txt`), fs.file_size(`host.txt`))",
         "files.prpl",
     );
     assert_eq!(

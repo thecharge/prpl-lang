@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn resolves_forward_exports_and_stops_at_other_type_forms() {
-        let source = r#"type Alias = Later
+        let source = r"type Alias = Later
 export type Later = int(1, 3)
 type A = B
 type B = A
@@ -126,8 +126,8 @@ type Names = text(1, 20)
 type Contact = Alias | Names
 type Box<T> = { value: T }
 type Boxed = Box<Alias>
-type Checked = int(1, 3) check(x => x == 2, "choose two")
-"#;
+type Checked = int(1, 3) check(x => x == 2, `choose two`)
+";
         let parsed = crate::parse(source, "aliases.prpl");
         assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
         let types = declarations(&parsed.program);

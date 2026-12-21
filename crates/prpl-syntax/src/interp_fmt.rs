@@ -4,9 +4,25 @@ pub(crate) fn interpolation_end(
     chars: &mut std::str::CharIndices<'_>,
     line: &mut usize,
 ) -> Option<usize> {
-    let mut depth = 1;
-    for (offset, ch) in chars {
+    let mut depth = 1usize;
+    let mut in_backtick = false;
+    while let Some((offset, ch)) = chars.next() {
+        if in_backtick {
+            if ch == '\\' {
+                if let Some((_, esc)) = chars.next()
+                    && esc == '\n'
+                {
+                    *line += 1;
+                }
+            } else if ch == '`' {
+                in_backtick = false;
+            } else if ch == '\n' {
+                *line += 1;
+            }
+            continue;
+        }
         match ch {
+            '`' => in_backtick = true,
             '{' => depth += 1,
             '}' if depth == 1 => return Some(offset),
             '}' => depth -= 1,

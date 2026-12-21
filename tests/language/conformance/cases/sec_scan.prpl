@@ -1,7 +1,7 @@
 // covers: S-SEC-5, S-CMP-6
 // command: sec
-let key = "AKIAABCDEFGHIJKLMNOP"
-let digest = "md5"
+let key = `AKIAABCDEFGHIJKLMNOP`
+let digest = `md5`
 print(key)
 // expect-contains: E035: hardcoded secret detected in source
 // expect-contains: E036: weak crypto is used

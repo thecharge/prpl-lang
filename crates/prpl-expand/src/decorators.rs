@@ -398,15 +398,15 @@ mod sandbox_tests {
 
     #[test]
     fn decorator_sandbox_rejects_io_mutation_and_security_hatches() {
-        let src = r#"
+        let src = r"
 @decorator
-@allow_unsafe("bad")
+@allow_unsafe(`bad`)
 fn evil_dec(mut f: fn(int): int): fn(int): int {
     let mut c = 0
-    let _ = env("SECRET")
+    let _ = env(`SECRET`)
     return f
 }
-"#;
+";
         let parsed = prpl_syntax::parse(src, "dec.prpl");
         assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
         let res = expand_decorators(&parsed.program, DecoratorBudget::default(), "dec.prpl");

@@ -1,6 +1,6 @@
 // lesson: Parse RFC 3339 timestamps and format UTC calendar dates.
-use "std/time"
-let ts = time.parse_rfc3339("2026-12-20T09:15:00Z") or 0
+use `std/time`
+let ts = time.parse_rfc3339(`2026-12-20T09:15:00Z`) or 0
 print(time.format_date(ts))
 print(time.year(ts))
 // expect: 2026-12-20

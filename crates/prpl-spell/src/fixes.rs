@@ -234,7 +234,7 @@ mod tests {
 
 #[test]
 fn interpolated_bindings_keep_absolute_utf8_offsets() {
-    let source = r#"print("🌍 {first} {"nested {second}"}")"#;
+    let source = r"print(`🌍 {first} {`nested {second}`}`)";
     let tokens = source_tokens(source, "interpolation.prpl");
     for name in ["first", "second"] {
         let token = tokens.iter().find(|t| t.text == name).unwrap();

@@ -544,7 +544,7 @@ fn collect_virtual_module_items(prog: &Program, loaded: &mut LoadedModule) {
 
 #[test]
 fn standard_modules_never_enter_external_dependency_resolution() {
-    let source = "use \"std/math\"\nuse \"vendor/metrics\"\n";
+    let source = "use `std/math`\nuse `vendor/metrics`\n";
     let parsed = parse(source, "imports.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     assert_eq!(

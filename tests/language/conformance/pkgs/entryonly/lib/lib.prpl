@@ -1,4 +1,4 @@
-print("this must not run on import")
+print(`this must not run on import`)
 export fn f(): int {
     return 1
 }

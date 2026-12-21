@@ -11,8 +11,8 @@ fn prpl_bin() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_prpl"))
 }
 
-const TRACED_SRC: &str = r#"
-@span("compute_work")
+const TRACED_SRC: &str = r"
+@span(`compute_work`)
 fn work(n: int): int {
     let mut acc = 0
     for i in 0..n {
@@ -22,7 +22,7 @@ fn work(n: int): int {
 }
 
 print(work(200))
-"#;
+";
 
 #[test]
 fn task_16_3_otel_native_traceparent_and_off_mode() {

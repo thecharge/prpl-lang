@@ -117,13 +117,13 @@ fn credential_fields_are_rejected_before_opening_a_checkpoint() {
     build(
         dir,
         "secret",
-        r#"
+        r"
 type Key = { api_key: text }
 @checkpoint
-fn state(): Key { return { api_key: "sentinel" } }
+fn state(): Key { return { api_key: `sentinel` } }
 let value = state()
 print(value.api_key)
-"#,
+",
     );
     let out = write(dir, "secret", None);
     assert!(!out.status.success());

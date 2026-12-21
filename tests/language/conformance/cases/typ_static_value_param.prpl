@@ -1,10 +1,10 @@
 // covers: S-TYP-14, S-CNF-5, S-CHK-1, S-CHK-3, S-CHK-5
 // level: 2
 type Money<currency: text> = { cents: int }
-fn add_eur(a: Money<"EUR">, b: Money<"EUR">): int {
+fn add_eur(a: Money<`EUR`>, b: Money<`EUR`>): int {
     return a.cents + b.cents
 }
-let usd: Money<"USD"> = { cents: 1 }
-let eur: Money<"EUR"> = { cents: 2 }
+let usd: Money<`USD`> = { cents: 1 }
+let eur: Money<`EUR`> = { cents: 2 }
 print(add_eur(usd, eur))
 // expect-error: E005

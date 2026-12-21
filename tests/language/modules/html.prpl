@@ -1,4 +1,4 @@
 // lesson: Escape HTML special characters before rendering untrusted text.
-use "std/html"
-print(html.escape("<script>\"ok\" & 'go'</script>"))
+use `std/html`
+print(html.escape(`<script>"ok" & 'go'</script>`))
 // expect: &lt;script&gt;&quot;ok&quot; &amp; &#x27;go&#x27;&lt;/script&gt;

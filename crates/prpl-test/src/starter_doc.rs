@@ -65,14 +65,14 @@ mod tests {
             render(
                 implementation,
                 main,
-                "test \"value\" { assert(false, \"wrong\") }"
+                "test `value` { assert(false, `wrong`) }"
             )
             .is_err()
         );
         let page = render(
             implementation,
             main,
-            "test \"value\" { assert(value() == 7, \"seven\") }",
+            "test `value` { assert(value() == 7, `seven`) }",
         )
         .unwrap();
         assert!(page.contains("```text\n7\n```"));

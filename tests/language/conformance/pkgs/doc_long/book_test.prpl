@@ -4,7 +4,7 @@
 
 /// # Too long
 /// This sentence is far too long for a reader who knows only simple words and it keeps going on and on.
-@doc("01-basics/01-long")
-test "long" {
+@doc(`01-basics/01-long`)
+test `long` {
     assert(true)
 }

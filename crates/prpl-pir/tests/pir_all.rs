@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 #[test]
 fn ssa_lowering_verifier_layouts_and_inline_snapshot() {
-    let src = r#"
+    let src = r"
 @pack
 type Header = {
     flag: bool
@@ -30,7 +30,7 @@ type Padded = {
 }
 
 fn compute(x: int): int {
-    defer print("done")
+    defer print(`done`)
     let mut acc = 0
     for i in 0..x {
         if i > 2 {
@@ -41,7 +41,7 @@ fn compute(x: int): int {
 }
 
 print(compute(5))
-"#;
+";
     let parsed = parse(src, "snap.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "snap.prpl");
@@ -122,8 +122,8 @@ fn ssa_verifier_rejects_corrupted_ir() {
 
 #[test]
 fn lowering_covers_level2_and_level3_constructs_and_all_language_examples() {
-    let src = r#"
-@allow_unsafe("ffi")
+    let src = r"
+@allow_unsafe(`ffi`)
 extern fn c_abs(x: int): int
 
 fn stream_gen(n: int): yield int {
@@ -139,10 +139,10 @@ fn parallel_work(): void {
         yield i
     }
     mem.limit(4096, () => {
-        let _ = env("HOME")
+        let _ = env(`HOME`)
     })
 }
-"#;
+";
     let parsed = parse(src, "l3.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = check_program(&parsed.program, "l3.prpl");
@@ -192,13 +192,13 @@ fn parallel_work(): void {
 
 #[test]
 fn streaming_validator_zero_extra_allocations_and_field_paths() {
-    let src = r#"
+    let src = r"
 type Person = {
     name: text(1, 20)
     age: int(0, 150)
-    city: text = "unknown"
+    city: text = `unknown`
 }
-"#;
+";
     let parsed = parse(src, "p.prpl");
     let checked = check_program(&parsed.program, "p.prpl");
     let schema = &checked.records["Person"];
@@ -291,10 +291,10 @@ fn rich(n: int): int {
 
 #[test]
 fn task_6_2_exhaustive_level1_to_3_pir_and_ssa_lowering() {
-    let src = r#"
-use "std/math"
-use "std/json"
-use "std/http"
+    let src = r"
+use `std/math`
+use `std/json`
+use `std/http`
 
 enum Choice {
     None
@@ -314,7 +314,7 @@ fn overload_fn(x: text): text { return x }
 
 fn handle_all(c: Choice, xs: int[]): int {
     if c is Choice.Some(v) {
-        let msg = "got {v}"
+        let msg = `got {v}`
         let _ = msg
     } else if c is null {
         return 0
@@ -327,8 +327,8 @@ fn handle_all(c: Choice, xs: int[]): int {
     let sl = ys[0:2]
     let rec = { x: piped }
     let root = math.sqrt(9.0)
-    let raw = http.get("https://example.invalid") or return 0
-    let parsed = json.parse(raw) as Boxed or exit "bad json"
+    let raw = http.get(`https://example.invalid`) or return 0
+    let parsed = json.parse(raw) as Boxed or exit `bad json`
     for item in ys cap auto {
         yield item
     }
@@ -341,10 +341,10 @@ fn handle_all(c: Choice, xs: int[]): int {
     return 1
 }
 
-prove "nonneg" {
+prove `nonneg` {
     assert(1 + 1 == 2)
 }
-"#;
+";
     let parsed = parse(src, "task62.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = check_program(&parsed.program, "task62.prpl");

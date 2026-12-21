@@ -65,7 +65,7 @@ const bytes = fs.readFileSync(wasmPath);
     let args_json = format!(
         "[{}]",
         args.iter()
-            .map(|a| format!("\"{}\"", a.replace('\\', "\\\\").replace('"', "\\\"")))
+            .map(|a| format!("`{}`", a.replace('\\', "\\\\").replace('"', "\\\"")))
             .collect::<Vec<_>>()
             .join(",")
     );
@@ -162,7 +162,7 @@ fn wasi_capability_policy_blocks_unauthorized_fs_and_net_imports() {
 
 #[test]
 fn llvm_wasi_and_browser_wasm_execute_with_vm_parity() {
-    let src = r#"
+    let src = r"
 fn cube(n: int): int {
     return n * n * n
 }
@@ -171,9 +171,9 @@ let mut sum = 0
 for i in 1..6 {
     sum += cube(i)
 }
-assert(sum == 225, "sum of cubes 1..5 is 225")
-print("cubes={sum}")
-"#;
+assert(sum == 225, `sum of cubes 1..5 is 225`)
+print(`cubes={sum}`)
+";
     let parsed = parse(src, "cubes.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "cubes.prpl");
@@ -389,13 +389,13 @@ fn task_10_1_all_os_applicable_conformance_cases_match_vm_on_wasi_and_browser_wa
 
 #[test]
 fn llvm_tier2_o3_lto_simd_matches_vm_bit_for_bit() {
-    let src = r#"
+    let src = r"
 let mut acc = 0
 for i in 1..20001 {
     acc += i * 3 + 1
 }
-print("simd_acc={acc}")
-"#;
+print(`simd_acc={acc}`)
+";
     let parsed = parse(src, "simd.prpl");
     let checked = check_program(&parsed.program, "simd.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -459,13 +459,13 @@ print("simd_acc={acc}")
 
 #[test]
 fn task_15_3_browser_wasm_realloc_repeat_run_and_trap() {
-    let src = r#"
+    let src = r"
 let mut xs = [1]
 for i in 2..25 {
     xs = xs.push(i)
 }
-print("n={xs.len} s={xs.sum()}")
-"#;
+print(`n={xs.len} s={xs.sum()}`)
+";
     let parsed = parse(src, "br_realloc.prpl");
     let checked = check_program(&parsed.program, "br_realloc.prpl");
     let pir = lower_program(&parsed.program, &checked);

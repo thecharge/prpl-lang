@@ -44,8 +44,8 @@ fn exit_and_print_use_the_correct_representation() {
 
 #[test]
 fn hosted_dispatch_checks_tags_and_required_fields_before_calling_an_overload() {
-    let source = r#"
-type Sale = { amount: int, code: int = 0, name: text = "sale", note?: text }
+    let source = r"
+type Sale = { amount: int, code: int = 0, name: text = `sale`, note?: text }
 type Item = { price: int }
 fn kind(value: int): int { return 1 }
 fn kind(value: bool): int { return 2 }
@@ -57,13 +57,13 @@ fn kind(value: Item): int { return 7 }
 print(kind(42))
 print(kind(true))
 print(kind(3.5))
-print(kind("abc"))
+print(kind(`abc`))
 print(kind([1, 2]))
 let sale: Sale = { amount: 10 }
 let item: Item = { price: 4 }
 print(kind(sale))
 print(kind(item))
-"#;
+";
     let c = emit_sync_val_module(&lower(source), None).unwrap();
     for tag in ["PV_INT", "PV_BOOL", "PV_FLOAT", "PV_TEXT", "PV_LIST"] {
         assert!(
@@ -240,16 +240,16 @@ fn nested_yields_keep_only_effects_escaping_the_collection() {
 
 #[test]
 fn stage_failure_recovers_and_csv_columns_use_their_declared_types() {
-    let source = r#"
-type Row = { n: int = 17, label: text = "empty", score: float, valid: bool }
-@stage("train")
+    let source = r"
+type Row = { n: int = 17, label: text = `empty`, score: float, valid: bool }
+@stage(`train`)
 fn train(): int or NodeError { return 7 }
-let rows = read("input.csv") as Row[] or exit "missing rows"
+let rows = read(`input.csv`) as Row[] or exit `missing rows`
 print(rows[0].n, rows[0].label, rows[0].score, rows[0].valid)
 print(rows[1].n, rows[1].label, rows[1].score, rows[1].valid)
 print(rows[0].score is float, rows[1].valid is bool)
 print(train() or -1)
-"#;
+";
     let c = emit_sync_val_module(&lower(source), None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("stage");
@@ -313,12 +313,12 @@ fn spread_checks_the_final_field_before_printing() {
         (65535, 0, "65535\n", ""),
     ] {
         let result = run_value_program(&format!(
-            r#"type Port = int(1, 65535, "choose a port")
+            r"type Port = int(1, 65535, `choose a port`)
 type Listener = {{ port: Port }}
 let config = {{ port: {port} }}
 let listener: Listener = {{ ...config }}
 print(listener.port)
-"#
+"
         ));
         assert_eq!(result.status.code(), Some(code));
         assert_eq!(result.stdout, output.as_bytes());
@@ -530,14 +530,14 @@ print(add(41), increase(1.25))
 
 #[test]
 fn only_module_reads_need_shared_storage() {
-    let source = r#"type Person = { name: text }
-let p: Person = { name: "Ada" }
+    let source = r"type Person = { name: text }
+let p: Person = { name: `Ada` }
 let age = 42
 let local = 1
 fn read(): text { return p.name }
 fn value(): int { return age }
 fn shadow(local: int): int { return local }
-"#;
+";
     let module = lower(source);
     let captures = super::module_bindings::captured(&module);
     assert_eq!(captures, ["age".to_owned(), "p".to_owned()].into());
@@ -569,14 +569,14 @@ print(read(), shadow(3), spare)
 
 #[test]
 fn csv_handles_wide_quoted_records_and_rejects_malformed_input() {
-    let source = r#"
+    let source = r"
 type Row = { label: text, n: int }
-let name = "wide.csv"
+let name = `wide.csv`
 let dynamic = read(name) as Row[] or []
-let rows = read("wide.csv") as Row[] or exit "invalid input"
+let rows = read(`wide.csv`) as Row[] or exit `invalid input`
 assert(dynamic == rows)
 print(rows[0].label, rows[0].n)
-"#;
+";
     let c = emit_sync_val_module(&lower(source), None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let binary = dir.path().join("wide");
@@ -619,11 +619,11 @@ print(rows[0].label, rows[0].n)
 fn loop_reclamation_follows_helpers_that_mutate_shared_handles() {
     use super::{PirExpr, Ty, helpers::can_rewind_loop};
     let module = lower(
-        r#"use "std/board"
+        r"use `std/board`
 fn store(b: Board<int>, i: int) { board.put(b, text(i), i) }
 fn relay(b: Board<int>, i: int) { store(b, i) }
 fn pure(i: int): int { return i }
-"#,
+",
     );
     for (name, safe) in [("store", false), ("relay", false), ("pure", true)] {
         let call = PirExpr::Call {
@@ -725,7 +725,7 @@ fn main() {
 
 #[test]
 fn destructured_shared_ring_cannot_run_in_parallel() {
-    let source = r#"use "std/queue"
+    let source = r"use `std/queue`
 fn row(shared: Ring<int>, x: int): int[] {
     let [{ handle }] = [{ handle: shared }]
     queue.push(handle, x)
@@ -735,7 +735,7 @@ fn main() {
     let shared: Ring<int> = queue.ring(8)
     let rows = for i in 0..8 cap 4 { yield row(shared, i) }
     print(rows)
-}"#;
+}";
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(code.contains("#pragma message(PRPL_MSG_CAP_ORDERED)"));
     assert!(!code.contains("= prpl_cap_copy(&_ctx->outputs[_slot]"));
@@ -845,11 +845,11 @@ fn main() {
 
 #[test]
 fn suspended_generators_retain_nested_record_and_stream_cursors() {
-    let source = r#"
+    let source = r"
 type Reading = { label: text }
 fn select(rows: Reading[]): yield text {
     for row in rows {
-        if row.label != "" { yield row.label }
+        if row.label != `` { yield row.label }
     }
 }
 fn flatten(rows: Reading[]): yield text {
@@ -858,9 +858,9 @@ fn flatten(rows: Reading[]): yield text {
     }
 }
 fn main() {
-    let rows: Reading[] = [{ label: "a" }, { label: "" }, { label: "βc" }]
+    let rows: Reading[] = [{ label: `a` }, { label: `` }, { label: `βc` }]
     for letter in flatten(rows) { print(letter) }
-}"#;
+}";
     let result = run_value_program(source);
     assert!(result.status.success(), "{result:?}");
     assert_eq!(result.stdout, "a\nβ\nc\n".as_bytes());
@@ -868,17 +868,17 @@ fn main() {
 
 #[test]
 fn parallel_record_results_keep_text_after_workers_rewind() {
-    let source = r#"
+    let source = r"
 type Reading = { station: text, value: int }
 fn parse_row(line: text): Reading {
-    let [station, value] = line.split(";")
+    let [station, value] = line.split(`;`)
     return {station: station, value: int(value)}
 }
 fn main() {
-    let lines = ["east;2", "west;3", "south;4"]
+    let lines = [`east;2`, `west;3`, `south;4`]
     let rows = for line in lines cap 2 { yield parse_row(line) }
     for row in rows { print(row.station, row.value) }
-}"#;
+}";
     let emitted = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(emitted.contains("= prpl_cap_copy(&_ctx->outputs[_slot]"));
     let result = run_value_program(source);
@@ -914,14 +914,14 @@ fn main() {
 
 #[test]
 fn suspended_generators_keep_their_rows_across_consumer_rewinds() {
-    let source = r#"
+    let source = r"
 fn values(): yield text {
-    let rows = "a,b,c".split(",")
+    let rows = `a,b,c`.split(`,`)
     for row in rows { yield row }
 }
 fn main() {
     for value in values() { print(value) }
-}"#;
+}";
     let out = run_value_program(source);
     assert!(out.status.success());
     assert_eq!(out.stdout, b"a\nb\nc\n");
@@ -929,14 +929,14 @@ fn main() {
 
 #[test]
 fn escaping_file_windows_keep_owned_text() {
-    let source = r#"
+    let source = r"
 fn main() {
-    let mut last = ""
-    for chunk in read_chunks("test", 1024) or exit "read" {
+    let mut last = ``
+    for chunk in read_chunks(`test`, 1024) or exit `read` {
         last = chunk
     }
     print(last)
-}"#;
+}";
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(!code.contains("while (pv_next_window("));
     let copied = source.replace("last = chunk", "last = chunk.trim()");
@@ -946,8 +946,8 @@ fn main() {
 
 #[test]
 fn or_return_unwinds_defers_and_float_list_unboxes_zero_copy() {
-    let source = r#"
-use "std/board"
+    let source = r"
+use `std/board`
 fn dot(a: float[], b: float[]): float {
     let mut sum = 0.0
     for i in 0..a.len {
@@ -956,16 +956,16 @@ fn dot(a: float[], b: float[]): float {
     return sum
 }
 fn probe(store: Board<int>): int {
-    defer print("first")
-    defer print("second")
-    let v = board.get(store, "missing") or return -1
+    defer print(`first`)
+    defer print(`second`)
+    let v = board.get(store, `missing`) or return -1
     return v
 }
 fn main() {
     let store: Board<int> = board.open()
     print(probe(store))
     print(dot([1.5, 2.0], [2.0, 3.0]))
-}"#;
+}";
     let code = emit_sync_val_module(&lower(source), None).unwrap();
     assert!(code.contains("prpl_uvec_f64_from_pv("));
     let out = run_value_program(source);

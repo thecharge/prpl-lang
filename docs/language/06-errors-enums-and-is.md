@@ -25,7 +25,7 @@ enum ParseOutcome {
     Missing(text)
 }
 
-test "Explicit Error Handling, Enums, and Pattern Checks" {
+test `Explicit Error Handling, Enums, and Pattern Checks` {
     let ok_val = safe_delta(50, 8)
     let fallback = safe_delta(50, 0)
     let outcome = ParseOutcome.Ready(ok_val)
@@ -33,8 +33,8 @@ test "Explicit Error Handling, Enums, and Pattern Checks" {
     if outcome is ParseOutcome.Ready(v) {
         extracted = v
     }
-    assert(extracted == 42 && fallback == 0, "enum matching and safe fallback")
-    print("extracted={extracted} fallback={fallback}")
+    assert(extracted == 42 && fallback == 0, `enum matching and safe fallback`)
+    print(`extracted={extracted} fallback={fallback}`)
 }
 ```
 
@@ -44,4 +44,4 @@ Output:
 extracted=42 fallback=0
 ```
 
-Verified test: `Explicit Error Handling, Enums, and Pattern Checks` (`4f041225cf70`).
+Verified test: `Explicit Error Handling, Enums, and Pattern Checks` (`f39eb3b90300`).

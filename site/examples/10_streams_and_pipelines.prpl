@@ -14,5 +14,5 @@ let top3 = evens(20)
     |> take(3)
     |> collect()
 
-assert(top3 == [60, 80, 100], "lazy generator pipeline produces exact top 3")
-print("stream_top3={top3}")
+assert(top3 == [60, 80, 100], `lazy generator pipeline produces exact top 3`)
+print(`stream_top3={top3}`)

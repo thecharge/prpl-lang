@@ -3,10 +3,10 @@
 // native C11/LLVM bit-vector instructions and POSIX pthread work-stealing.
 // Set PRPL_LEV_INPUT=/path/to/words.txt and PRPL_LEV_MODE=1t|16t to benchmark.
 
-use "std/mem"
-use "std/text"
-use "std/bits"
-use "std/json"
+use `std/mem`
+use `std/text`
+use `std/bits`
+use `std/json`
 
 fn common_prefix(s1: text, s2: text, limit: int): int {
     for k in 0..limit {
@@ -22,7 +22,7 @@ fn common_suffix(s1: text, s2: text, l1: int, l2: int, rem: int): int {
     return rem
 }
 
-@allow_mutation("64-bit Myers bit-parallel registers and pattern mask table")
+@allow_mutation(`64-bit Myers bit-parallel registers and pattern mask table`)
 fn myers_short(s1: text, s2: text, pre: int, n1: int, n2: int): int {
     let mut peq = fill(256, 0)
     for i in 0..n1 {
@@ -49,7 +49,7 @@ fn myers_short(s1: text, s2: text, pre: int, n1: int, n2: int): int {
     return score
 }
 
-@allow_mutation("multi-word 64-bit Myers bit-parallel DP state")
+@allow_mutation(`multi-word 64-bit Myers bit-parallel DP state`)
 fn myers_long(s1: text, s2: text, pre: int, n1: int, n2: int): int {
     let w = div(n1 + 63, 64)
     let mut peq = fill(256 * w, 0)
@@ -108,7 +108,7 @@ export fn levenshtein(a: text, b: text): int {
     return lev_ordered(a, b)
 }
 
-@allow_mutation("row distance accumulator")
+@allow_mutation(`row distance accumulator`)
 fn row_sum(words: list < text >, i: int, n: int): int {
     let wi = words[i]
     let mut total = 0
@@ -118,20 +118,20 @@ fn row_sum(words: list < text >, i: int, n: int): int {
     return total
 }
 
-test "myers 64-bit short and multi-word exactness" {
-    assert(levenshtein("kitten", "sitting") == 3, "kitten -> sitting")
-    assert(levenshtein("saturday", "sunday") == 3, "saturday -> sunday")
-    assert(levenshtein("", "prpl") == 4, "empty left")
-    let a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12345"
-    let b = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa98765"
-    assert(levenshtein(a, b) == 4, "multi-word >64 bytes")
+test `myers 64-bit short and multi-word exactness` {
+    assert(levenshtein(`kitten`, `sitting`) == 3, `kitten -> sitting`)
+    assert(levenshtein(`saturday`, `sunday`) == 3, `saturday -> sunday`)
+    assert(levenshtein(``, `prpl`) == 4, `empty left`)
+    let a = `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa12345`
+    let b = `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa98765`
+    assert(levenshtein(a, b) == 4, `multi-word >64 bytes`)
 }
 
 mem.limit(14<MB>) {
-    let input_path = env("PRPL_LEV_INPUT") or ""
+    let input_path = env(`PRPL_LEV_INPUT`) or ``
     if len(input_path) > 0 {
-        let mode = env("PRPL_LEV_MODE") or "16t"
-        let raw = text.split(read(input_path), "\n")
+        let mode = env(`PRPL_LEV_MODE`) or `16t`
+        let raw = text.split(read(input_path), `\n`)
         let mut words = []
         for line in raw {
             if len(line) > 0 {
@@ -145,7 +145,7 @@ mem.limit(14<MB>) {
         let mut checksum = 0
         let runs = 15
 
-        if mode == "1t" {
+        if mode == `1t` {
             let _w = for i in 0..n cap 1 { yield row_sum(words, i, n) }
             for _r in 0..runs {
                 let t0 = now_ns()
@@ -170,7 +170,7 @@ mem.limit(14<MB>) {
                 sum_ns = sum_ns + dt
             }
         }
-        assert(checksum == 554324, "checksum mismatch")
+        assert(checksum == 554324, `checksum mismatch`)
         print(json.format({
                     min_ms: float(best_ns) / 1000000.0,
                     mean_ms: float(sum_ns) / float(runs) / 1000000.0,
@@ -178,8 +178,8 @@ mem.limit(14<MB>) {
                     pairs: pairs,
                 }))
     } else {
-        let d = levenshtein("kitten", "sitting")
-        assert(d == 3, "kitten -> sitting")
-        print("levenshtein_myers_ok={d}")
+        let d = levenshtein(`kitten`, `sitting`)
+        assert(d == 3, `kitten -> sitting`)
+        print(`levenshtein_myers_ok={d}`)
     }
 }

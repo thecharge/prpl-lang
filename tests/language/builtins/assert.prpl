@@ -1,6 +1,6 @@
 // reject: assert()
 // lesson: Stop if the condition is false. This example continues because the sum is correct.
-assert(2 + 2 == 4, "wrong sum")
-print("passed")
+assert(2 + 2 == 4, `wrong sum`)
+print(`passed`)
 // expect: passed
 assert(true)

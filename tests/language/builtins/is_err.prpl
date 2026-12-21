@@ -1,6 +1,6 @@
 // reject: is_err()
 // lesson: Check whether a value fails validation.
-print(is_err("bad" as int))
+print(is_err(`bad` as int))
 // expect: true
 print(is_err(0 as int))
 // expect: false

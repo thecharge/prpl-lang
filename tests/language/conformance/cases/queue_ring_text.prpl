@@ -1,5 +1,5 @@
 // covers: S-MEM-22
 // level: 2
-use "std/queue"
+use `std/queue`
 let names: Ring<text> = queue.ring(3)
 // expect-error: E048

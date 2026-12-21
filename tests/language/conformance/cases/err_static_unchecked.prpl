@@ -1,7 +1,7 @@
 // covers: S-ERR-5, S-CNF-5, S-CHK-1, S-CHK-3
 // level: 2
 fn never_called() {
-    let n = "5" as int
+    let n = `5` as int
     print(n + 1)
 }
 print(1)

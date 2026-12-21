@@ -1,7 +1,7 @@
 // lesson: Deduplicate lists and compute ordered set operations.
-use "std/set"
-let a = set.from_list(["x", "y", "x"])
-let b = set.from_list(["y", "z"])
+use `std/set`
+let a = set.from_list([`x`, `y`, `x`])
+let b = set.from_list([`y`, `z`])
 print(set.union(a, b))
 print(set.intersection(a, b))
 // expect: ["x", "y", "z"]

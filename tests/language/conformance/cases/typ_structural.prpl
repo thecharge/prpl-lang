@@ -6,20 +6,20 @@ type Named = { name: text }
 type Aged = { age: int }
 type Member = Named & Aged
 fn show_point(p: Point): text {
-    return "{p.x}, {p.y}"
+    return `{p.x}, {p.y}`
 }
 let s: Spot = { x: 1.0, y: 2.0 }
 print(show_point(s))
-let m: Member = { name: "Ada", age: 36 }
+let m: Member = { name: `Ada`, age: 36 }
 print(m)
 fn label(v: int | text): text {
     if v is int {
-        return "int"
+        return `int`
     }
-    return "text"
+    return `text`
 }
 print(label(3))
-print(label("x"))
+print(label(`x`))
 let small: int(0, 10) = 5
 let wide: int(0, 100) = small
 print(wide)

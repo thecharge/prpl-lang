@@ -1,9 +1,9 @@
 // lesson: Convert mixed scripts with the same rules as the built-in functions.
-use "std/text"
-print(text.upper("Straße αя"))
-print(text.lower("İ ΟΣ ΟΣΑ"))
-print("ß".upper())
-print("ΟΣ".lower())
+use `std/text`
+print(text.upper(`Straße αя`))
+print(text.lower(`İ ΟΣ ΟΣΑ`))
+print(`ß`.upper())
+print(`ΟΣ`.lower())
 // expect: STRASSE ΑЯ
 // expect: i̇ ος οσα
 // expect: SS

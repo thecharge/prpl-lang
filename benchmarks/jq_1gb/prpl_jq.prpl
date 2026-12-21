@@ -6,7 +6,7 @@
 //       coord:     `PRPL_STAGE_SCAN_ADDR=worker:9001 /prpl_jq /data/events_1gb.ndjson`
 // Both modes carry full OpenTelemetry `@span` + W3C `traceparent` spans with unified `trace_id`.
 
-use "std/mem"
+use `std/mem`
 
 type LogEvent = {
     service: text,
@@ -20,19 +20,19 @@ type ScanResult = {
     lines: int
 }
 
-@stage("scan")
-@allow_mutation("aggregates matching events in a bounded 256 KiB chunk")
+@stage(`scan`)
+@allow_mutation(`aggregates matching events in a bounded 256 KiB chunk`)
 fn scan_chunk(chunk: text): ScanResult {
     let mut matches = 0
     let mut lat_sum = 0
     let mut lines = 0
-    for line in chunk.split("\n") {
+    for line in chunk.split(`\n`) {
         if byte_len(line) == 0 {
             skip
         }
         lines += 1
         let ev = line as LogEvent or skip
-        if ev.level == "error" && ev.service == "checkout" && ev.latency_ms > 250 {
+        if ev.level == `error` && ev.service == `checkout` && ev.latency_ms > 250 {
             matches += 1
             lat_sum += ev.latency_ms
         }
@@ -40,8 +40,8 @@ fn scan_chunk(chunk: text): ScanResult {
     return { matches: matches, lat_sum: lat_sum, lines: lines }
 }
 
-@span("jq_pipeline")
-@allow_mutation("streams bounded 256 KiB chunks and records RSS watermarks")
+@span(`jq_pipeline`)
+@allow_mutation(`streams bounded 256 KiB chunks and records RSS watermarks`)
 fn run_pipeline(path: text) {
     let t0 = now_ns()
     let mut total_matches = 0
@@ -65,7 +65,7 @@ fn run_pipeline(path: text) {
                 peak_rss = rss
             }
             let mb_done = div(total_bytes, 1048576)
-            print("WATERMARK {mb_done} {rss} {total_matches}")
+            print(`WATERMARK {mb_done} {rss} {total_matches}`)
         }
     }
 
@@ -74,20 +74,20 @@ fn run_pipeline(path: text) {
         peak_rss = r_end
     }
     let elapsed_ms = div(now_ns() - t0, 1000000)
-    print("WATERMARK {div(total_bytes, 1048576)} {r_end} {total_matches}")
-    print("MATCHES {total_matches}")
-    print("LATENCY_SUM {total_lat_sum}")
-    print("LINES {total_lines}")
-    print("BYTES {total_bytes}")
-    print("PEAK_RSS_BYTES {peak_rss}")
-    print("ELAPSED_MS {elapsed_ms}")
+    print(`WATERMARK {div(total_bytes, 1048576)} {r_end} {total_matches}`)
+    print(`MATCHES {total_matches}`)
+    print(`LATENCY_SUM {total_lat_sum}`)
+    print(`LINES {total_lines}`)
+    print(`BYTES {total_bytes}`)
+    print(`PEAK_RSS_BYTES {peak_rss}`)
+    print(`ELAPSED_MS {elapsed_ms}`)
 }
 
 fn resolve_path(args: text[]): text {
     if len(args) > 0 {
         return args[0]
     }
-    return "/data/events_1gb.ndjson"
+    return `/data/events_1gb.ndjson`
 }
 
 fn main(args: text[]) {

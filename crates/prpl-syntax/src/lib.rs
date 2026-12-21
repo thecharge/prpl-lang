@@ -44,7 +44,7 @@ mod tests {
 
     #[test]
     fn lossless_cst_reconstructs_exact_source_bytes() {
-        let src = "// header\nlet x = 42\nlet msg = \"hi {x}\"\n";
+        let src = "// header\nlet x = 42\nlet msg = `hi {x}`\n";
         let out = parse(src, "test.prpl");
         assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
         assert_eq!(out.cst.text().to_string(), src);
@@ -90,11 +90,11 @@ mod tests {
 
     #[test]
     fn formatter_canonicalizes_loose_spacing_and_preserves_comments() {
-        let messy = "// note\nlet   x=1+2\nif x>0{\nprint(\"ok\")\n}\n";
+        let messy = "// note\nlet   x=1+2\nif x>0{\nprint(`ok`)\n}\n";
         let formatted = format_source(messy);
         assert_eq!(
             formatted,
-            "// note\nlet x = 1 + 2\nif x > 0 {\n    print(\"ok\")\n}\n"
+            "// note\nlet x = 1 + 2\nif x > 0 {\n    print(`ok`)\n}\n"
         );
         assert!(is_canonical(&formatted));
         assert!(!is_canonical(messy));
@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn lexer_handles_numbers_strings_operators_and_errors() {
-        let valid = "0xFF_01 0b1010_01 3.14e-2 9.81<m/s^2> \"a\\n{1 + 2}\" \"\"\"line1\nline2\"\"\" += -= *= /= |> => && || == != <= >= .. ... ? @ & | ^ % ! /// doc\r\n// cmt\n";
+        let valid = "0xFF_01 0b1010_01 3.14e-2 19.99d 9.81<m/s^2> `a\\n{1 + 2}` `line1\nline2` += -= *= /= |> => && || == != <= >= .. ... ? @ & | ^ % ! /// doc\r\n// cmt\n";
         let (toks, diags) = lex(valid, "lex.prpl");
         assert!(diags.is_empty(), "diags: {diags:?}");
         assert!(toks.iter().any(|t| t.kind == SyntaxKind::DocComment));
@@ -147,7 +147,7 @@ mod tests {
         assert!(is_canonical(&formatted));
 
         // Lex errors return input unchanged.
-        let broken = "let s = \"unterminated\n";
+        let broken = "let s = `unterminated\n";
         assert_eq!(format_source(broken), broken);
     }
 
@@ -172,20 +172,20 @@ mod tests {
         }
 
         // Exercise Level 2/3 grammar forms (enum, extern, prove, defer, yield, cap, closures, pipes, record/list, is, or).
-        let rich = r#"
-use "std/math"
+        let rich = r"
+use `std/math`
 export type Alias = int | text
 export enum Color {
     Red
     Rgb(int, int, int)
 }
 extern fn c_abs(x: int): int
-prove "nonneg" {
+prove `nonneg` {
     let x: int = any()
     assert(x * x >= 0)
 }
 fn demo(xs: int[]): int {
-    defer print("done")
+    defer print(`done`)
     let f = (a: int) => a + 1
     let mut sum = 0
     let [p, q] = [1, 2]
@@ -210,7 +210,7 @@ fn demo(xs: int[]): int {
     let piped = xs |> len()
     return sum + piped + m.k
 }
-"#;
+";
         let out = parse(rich, "rich.prpl");
         assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
         assert_eq!(out.cst.text().to_string(), rich);
@@ -234,8 +234,7 @@ fn demo(xs: int[]): int {
 
     #[test]
     fn lexer_tracks_positions_utf8_escapes_and_all_operators() {
-        let src =
-            "a != b\n\"x\\\"y { {k: 1}.k }\"\n\"\"\"a\"\"b\nα\"\"\"\n1e+3\n// c\n-= *= /= || ;\n";
+        let src = "a != b\n`x\\`y { {k: 1}.k }`\n`a\"\"b\nα`\n1e+3\n// c\n-= *= /= || ;\n";
         let (toks, diags) = lex(src, "ops.prpl");
         assert!(diags.is_empty(), "diags: {diags:?}");
         let kinds: Vec<SyntaxKind> = toks.iter().map(|t| t.kind).collect();
@@ -309,7 +308,7 @@ fn demo(xs: int[]): int {
     fn parser_ast_verifies_declarations_and_types() {
         use ast::{Item, Stmt, TypeExpr};
         let prog = parse_ok(
-            "use \"a\\nb\\tc\\r\\0\\\"d\"\nexport let pi = 3\ntype Inter = A & B\ntype CheckT = int check(v => v > 0, \"pos\")\n",
+            "use `a\\nb\\tc\\r\\0\\\"d`\nexport let pi = 3\ntype Inter = A & B\ntype CheckT = int check(v => v > 0, `pos`)\n",
             "decls.prpl",
         );
         let Item::Use { path, .. } = &prog.items[0] else {
@@ -337,7 +336,7 @@ fn demo(xs: int[]): int {
     fn parser_ast_verifies_limits_arrays_and_generics() {
         use ast::{ArrayDim, Item, LimitBound, TypeArg, TypeExpr};
         let prog = parse_ok(
-            "type LimI = int(-10, _)\ntype LimF = float(-1.5, 2.5)\ntype Arr = float[3, N]\ntype Gen = Box<int, -4, -2.5, \"EUR\">\n",
+            "type LimI = int(-10, _)\ntype LimF = float(-1.5, 2.5)\ntype Arr = float[3, N]\ntype Gen = Box<int, -4, -2.5, `EUR`>\n",
             "decls2.prpl",
         );
         let ty_at = |i: usize| match &prog.items[i] {
@@ -447,8 +446,8 @@ fn demo(xs: int[]): int {
     fn parser_ast_verifies_string_interpolations() {
         use ast::{Expr, Item, Stmt, StrPart};
         let src = r#"fn exprs() {
-    let s = "a\nb\tc\r\0\" { { k: 1 }.k } end"
-    let empty = ""
+    let s = `a\nb\tc\r\0" { { k: 1 }.k } end`
+    let empty = ``
 }
 "#;
         let out = parse(src, "interp.prpl");
@@ -475,7 +474,7 @@ fn demo(xs: int[]): int {
 
     #[test]
     fn interpolation_preserves_escaped_unicode() {
-        let out = parse(r#""\é\🙂\{1}""#, "unicode.prpl");
+        let out = parse(r"`\é\🙂\{1}`", "unicode.prpl");
         assert!(out.diags.is_empty(), "{:?}", out.diags);
         assert!(matches!(&out.program.items[..],
             [ast::Item::Stmt(ast::Stmt::Expr { expr: ast::Expr::Str { parts, .. }, .. })]
@@ -484,7 +483,7 @@ fn demo(xs: int[]): int {
 
     #[test]
     fn interpolation_needs_exactly_one_expression() {
-        for source in [r#""{}""#, r#""a{ }b""#, r#""{let x = 1}""#, r#""{1; 2}""#] {
+        for source in [r"`{}`", r"`a{ }b`", r"`{let x = 1}`", r"`{1; 2}`"] {
             assert!(
                 parse(source, "bad.prpl")
                     .diags
@@ -493,7 +492,7 @@ fn demo(xs: int[]): int {
                 "{source}"
             );
         }
-        for source in ["`{}`", r#""{null}""#, r#""{4 + 2}""#] {
+        for source in [r"`\{}`", r"`{null}`", r"`{4 + 2}`"] {
             assert!(parse(source, "good.prpl").diags.is_empty(), "{source}");
         }
     }
@@ -501,15 +500,15 @@ fn demo(xs: int[]): int {
     #[test]
     fn unterminated_multiline_interpolation_reports_its_opening() {
         let out = parse(
-            r#""""hello
-{é""""#,
+            r"`hello
+{é`",
             "unicode.prpl",
         );
         assert!(out.diags.iter().any(|d| d.code == "E001" && d.line == 2));
         assert!(
             parse(
-                r#""""hello
-{1}é""""#,
+                r"`hello
+{1}é`",
                 "unicode.prpl"
             )
             .diags
@@ -566,17 +565,17 @@ fn demo(xs: int[]): int {
                 _ => panic!("expected let or"),
             }
         }
-        let src = r#"fn flow(xs: int[]) {
+        let src = r"fn flow(xs: int[]) {
     let r1 = xs[0] or return
     let r2 = xs[0] or return 1
     let r3 = xs[0] or exit
-    let r4 = xs[0] or exit "boom"
+    let r4 = xs[0] or exit `boom`
     for x in xs cap auto {
         let r5 = xs[0] or skip
         let r6 = xs[0] or stop
     }
 }
-"#;
+";
         let out = parse(src, "flow.prpl");
         assert!(out.diags.is_empty(), "diags: {:?}", out.diags);
         let Item::FnDecl(f) = &out.program.items[0] else {
@@ -635,8 +634,8 @@ fn demo(xs: int[]): int {
 
     #[test]
     fn task_17_1_raw_strings_and_slices() {
-        // Pure raw backtick strings: zero escapes, zero interpolation
-        let raw_src = "let r = `C:\\tmp\\{x}\\n\"ok\"`\n";
+        // Unified backtick strings: single/multiline with escapes and interpolation
+        let raw_src = "let r = `C:\\\\tmp\\\\\\{x}\\\\n\"ok\"`\n";
         let raw_out = parse(raw_src, "raw.prpl");
         assert!(raw_out.diags.is_empty(), "diags: {:?}", raw_out.diags);
         assert!(matches!(
@@ -702,7 +701,7 @@ let r = mem.limit(14<MB>) {
 
         #[test]
         fn formatter_is_idempotent_on_valid_let_programs(n in -1000i64..1000, m in 1i64..1000) {
-            let src = format!("let x = {n} + {m}\nprint(\"{{x}}\")\n");
+            let src = format!("let x = {n} + {m}\nprint(`{{x}}`)\n");
             let once = format_source(&src);
             let twice = format_source(&once);
             prop_assert_eq!(once, twice);

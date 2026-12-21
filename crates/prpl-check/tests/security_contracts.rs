@@ -22,7 +22,7 @@ fn external_functions_mutation_and_limits_have_independent_controls() {
     assert_eq!(codes(external, 3), ["E015"]);
     assert!(
         codes(
-            &format!("@allow_unsafe(\"call the audited checksum function\")\n{external}"),
+            &format!("@allow_unsafe(`call the audited checksum function`)\n{external}"),
             3
         )
         .is_empty()
@@ -48,33 +48,33 @@ fn gpu_dispatch_requires_a_pure_annotated_kernel() {
 #[test]
 fn taint_survives_nested_reads_indices_and_partial_writes() {
     for source in [
-        r#"let mut xs = ["a"]
-xs[0] = read("x")
-db.query(xs[0])"#,
-        r#"let xs = ["a"]
-db.query(xs[read("x")])"#,
-        r#"let xs = [read("x")]
-db.query(xs[0])"#,
+        r"let mut xs = [`a`]
+xs[0] = read(`x`)
+db.query(xs[0])",
+        r"let xs = [`a`]
+db.query(xs[read(`x`)])",
+        r"let xs = [read(`x`)]
+db.query(xs[0])",
     ] {
         assert_eq!(codes(source, 2), ["E016"], "{source}");
     }
-    assert!(codes("let xs = [\"a\"]\ndb.query(xs[0])", 2).is_empty());
+    assert!(codes("let xs = [`a`]\ndb.query(xs[0])", 2).is_empty());
 }
 
 #[test]
 fn decoded_credentials_are_rejected_after_literal_concatenation() {
-    let source = format!(r#"print("s" + "k-{}")"#, "a".repeat(20));
+    let source = format!(r"print(`s` + `k-{}`)", "a".repeat(20));
     assert_eq!(codes(&source, 2), ["E035"]);
 }
 
 #[test]
 fn file_content_is_not_a_path_but_atomic_sources_are() {
     for source in [
-        r#"write(read("path"), "text", "atomic")"#,
-        r#"write("copy", [read("path")], "atomic_lines")"#,
-        r#"write("copy", [read("path")], env("MODE"))"#,
+        r"write(read(`path`), `text`, `atomic`)",
+        r"write(`copy`, [read(`path`)], `atomic_lines`)",
+        r"write(`copy`, [read(`path`)], env(`MODE`))",
     ] {
         assert_eq!(codes(source, 2), ["E016"], "{source}");
     }
-    assert!(codes(r#"write("copy", read("data"), "atomic")"#, 2).is_empty());
+    assert!(codes(r"write(`copy`, read(`data`), `atomic`)", 2).is_empty());
 }

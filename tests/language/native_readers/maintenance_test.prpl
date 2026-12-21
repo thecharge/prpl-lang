@@ -1,22 +1,22 @@
-use "std/http"
-use "std/board"
+use `std/http`
+use `std/board`
 
 let state: Board<int> = board.open()
 
 fn invalid_task(): int {
-    board.put(state, "value", 99)
+    board.put(state, `value`, 99)
     return 99
 }
 
 fn start_work(req: record): record {
     let count = req.path.len
-    board.put(state, "value", count)
-    return { status: 201, content_type: "application/json", body: text(count) }
+    board.put(state, `value`, count)
+    return { status: 201, content_type: `application/json`, body: text(count) }
 }
 
 fn main(args: text[]) {
-    let port = args.get(0) or exit "port required"
-    let served = http.serve("127.0.0.1:{port}", start_work, 0, { maintenance: invalid_task }) or -1
+    let port = args.get(0) or exit `port required`
+    let served = http.serve(`127.0.0.1:{port}`, start_work, 0, { maintenance: invalid_task }) or -1
     assert(served == -1)
-    print("invalid work rejected")
+    print(`invalid work rejected`)
 }

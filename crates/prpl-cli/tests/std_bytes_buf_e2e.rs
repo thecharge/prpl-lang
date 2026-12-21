@@ -71,40 +71,40 @@ fn verify_llvm_and_embedded(program: &str, expected: &str) {
 
 #[test]
 fn std_buf_once_pool_bytes_match_across_vm_c11_llvm_and_embedded() {
-    let program = r#"
-use "std/buf"
-use "std/once"
-use "std/pool"
-use "std/bytes"
+    let program = r"
+use `std/buf`
+use `std/once`
+use `std/pool`
+use `std/bytes`
 
 fn main() {
     let b0 = buf.new()
     let b1 = buf.extend(buf.push(b0, 1), [2, 3])
-    let tb = buf.text_push(buf.text_push(buf.text_new(), "prpl-"), "alpha6")
-    print("{buf.is_empty(b0)}|{buf.len(b1)}|{buf.text_finish(tb)}")
+    let tb = buf.text_push(buf.text_push(buf.text_new(), `prpl-`), `alpha6`)
+    print(`{buf.is_empty(b0)}|{buf.len(b1)}|{buf.text_finish(tb)}`)
     print(buf.freeze(b1))
 
     let c0 = once.new()
-    let c1 = once.set(c0, "first")
-    let c2 = once.set(c1, "second")
-    print("{once.is_set(c0)}|{once.get_or(c0, "fb")}|{once.is_set(c2)}|{once.get(c2)}")
+    let c1 = once.set(c0, `first`)
+    let c2 = once.set(c1, `second`)
+    print(`{once.is_set(c0)}|{once.get_or(c0, `fb`)}|{once.is_set(c2)}|{once.get(c2)}`)
 
     let p0 = pool.new(2)
-    let p1 = pool.release(pool.release(pool.release(p0, "a"), "b"), "c")
+    let p1 = pool.release(pool.release(pool.release(p0, `a`), `b`), `c`)
     let acq = pool.acquire(p1)
     let empty_acq = pool.acquire(p0)
-    print("{pool.capacity(p1)}|{pool.len(p1)}|{acq.hit}|{acq.value}|{pool.len(acq.pool)}|{empty_acq.hit}")
+    print(`{pool.capacity(p1)}|{pool.len(p1)}|{acq.hit}|{acq.value}|{pool.len(acq.pool)}|{empty_acq.hit}`)
 
-    let raw = bytes.from_text("123456789")
+    let raw = bytes.from_text(`123456789`)
     let hex = bytes.to_hex(raw)
     let back = bytes.from_hex(hex) or []
-    let bad = bytes.from_hex("zz") or [0]
-    let joined = bytes.concat(bytes.slice(raw, 0, 3), bytes.from_text("ok"))
-    let cp = bytes.char_code("A")
+    let bad = bytes.from_hex(`zz`) or [0]
+    let joined = bytes.concat(bytes.slice(raw, 0, 3), bytes.from_text(`ok`))
+    let cp = bytes.char_code(`A`)
     let ch = bytes.from_char_code(66)
-    print("{bytes.len(raw)}|{bytes.crc32(raw)}|{bytes.eq(raw, back)}|{bytes.len(bad)}|{bytes.to_text(joined)}|{cp}|{ch}")
+    print(`{bytes.len(raw)}|{bytes.crc32(raw)}|{bytes.eq(raw, back)}|{bytes.len(bad)}|{bytes.to_text(joined)}|{cp}|{ch}`)
 }
-"#;
+";
     let expected = "\
 true|3|prpl-alpha6
 [1, 2, 3]

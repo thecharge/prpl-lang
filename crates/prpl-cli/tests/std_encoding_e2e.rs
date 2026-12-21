@@ -7,30 +7,30 @@ fn prpl_bin() -> String {
     env!("CARGO_BIN_EXE_prpl").to_owned()
 }
 
-const SRC: &str = r#"
-use "std/encoding"
-use "std/json"
+const SRC: &str = r"
+use `std/encoding`
+use `std/json`
 
 let hdrs = {
-    "content-type": "application/json",
-    "x-request-id": "01950000-0000-7000-8000-000000000001",
-    "authorization": encoding.basic_auth("opencode", "prpl-pass"),
+    `content-type`: `application/json`,
+    `x-request-id`: `01950000-0000-7000-8000-000000000001`,
+    `authorization`: encoding.basic_auth(`opencode`, `prpl-pass`),
 }
 
-assert(hdrs.get("content-type", "") == "application/json", "quoted key lookup")
-assert(hdrs.get("authorization", "") == "Basic b3BlbmNvZGU6cHJwbC1wYXNz", "basic_auth")
-assert(encoding.base64_encode("foo") == "Zm9v", "b64 encode")
-assert((encoding.base64_decode("Zm9v") or "") == "foo", "b64 decode")
-assert(encoding.base64url_encode("a?b/c") == "YT9iL2M", "b64url encode")
-assert((encoding.base64url_decode("YT9iL2M") or "") == "a?b/c", "b64url decode")
-assert(encoding.hex_encode("PRPL") == "5052504c", "hex encode")
-assert((encoding.hex_decode("5052504c") or "") == "PRPL", "hex decode")
-let bad_b64 = encoding.base64_decode("!!!") or "rejected"
-assert(bad_b64 == "rejected", "invalid base64 rejected")
-let bad_hex = encoding.hex_decode("zz") or "rejected"
-assert(bad_hex == "rejected", "invalid hex rejected")
+assert(hdrs.get(`content-type`, ``) == `application/json`, `quoted key lookup`)
+assert(hdrs.get(`authorization`, ``) == `Basic b3BlbmNvZGU6cHJwbC1wYXNz`, `basic_auth`)
+assert(encoding.base64_encode(`foo`) == `Zm9v`, `b64 encode`)
+assert((encoding.base64_decode(`Zm9v`) or ``) == `foo`, `b64 decode`)
+assert(encoding.base64url_encode(`a?b/c`) == `YT9iL2M`, `b64url encode`)
+assert((encoding.base64url_decode(`YT9iL2M`) or ``) == `a?b/c`, `b64url decode`)
+assert(encoding.hex_encode(`PRPL`) == `5052504c`, `hex encode`)
+assert((encoding.hex_decode(`5052504c`) or ``) == `PRPL`, `hex decode`)
+let bad_b64 = encoding.base64_decode(`!!!`) or `rejected`
+assert(bad_b64 == `rejected`, `invalid base64 rejected`)
+let bad_hex = encoding.hex_decode(`zz`) or `rejected`
+assert(bad_hex == `rejected`, `invalid hex rejected`)
 print(json.format(hdrs))
-"#;
+";
 
 #[test]
 fn std_encoding_and_quoted_record_keys_vm_c11_llvm_embedded() {

@@ -163,21 +163,21 @@ fn std_db_postgres_v3_and_redis_resp2_match_across_vm_c11_and_llvm() {
     let (pg_port, pg_handle) = spawn_pg_wire_server(9);
     let (rd_port, rd_handle) = spawn_redis_wire_server(9);
     let program = format!(
-        r#"
-use "std/db"
+        r"
+use `std/db`
 
 fn main() {{
-    let dsn = "postgres://prpl:secret@127.0.0.1:{pg_port}/app"
-    let r1 = db.query(dsn, "SELECT id, name FROM users") or exit "q1 failed"
-    let r2 = db.query_with(dsn, "SELECT id, status FROM jobs WHERE id = $1", [42]) or exit "q2 failed"
-    let n = db.exec(dsn, "INSERT INTO jobs VALUES (1), (2)") or exit "exec failed"
-    let rd = "redis://127.0.0.1:{rd_port}"
-    let pong = db.redis(rd, ["PING"]) or exit "ping failed"
-    let cnt = db.redis(rd, ["INCR", "hits"]) or exit "incr failed"
-    let val = db.redis(rd, ["GET", "k"]) or exit "get failed"
-    print("{{r1[0].id}}|{{r1[0].name}}|{{r2[0].id}}|{{r2[0].status}}|{{n}}|{{pong}}|{{cnt}}|{{val}}")
+    let dsn = `postgres://prpl:secret@127.0.0.1:{pg_port}/app`
+    let r1 = db.query(dsn, `SELECT id, name FROM users`) or exit `q1 failed`
+    let r2 = db.query_with(dsn, `SELECT id, status FROM jobs WHERE id = $1`, [42]) or exit `q2 failed`
+    let n = db.exec(dsn, `INSERT INTO jobs VALUES (1), (2)`) or exit `exec failed`
+    let rd = `redis://127.0.0.1:{rd_port}`
+    let pong = db.redis(rd, [`PING`]) or exit `ping failed`
+    let cnt = db.redis(rd, [`INCR`, `hits`]) or exit `incr failed`
+    let val = db.redis(rd, [`GET`, `k`]) or exit `get failed`
+    print(`{{r1[0].id}}|{{r1[0].name}}|{{r2[0].id}}|{{r2[0].status}}|{{n}}|{{pong}}|{{cnt}}|{{val}}`)
 }}
-"#
+"
     );
     let expected = "1|ada|42|committed|2|PONG|7|hello\n";
     assert_eq!(run_prpl(&program, &["--vm"]), expected, "VM mismatch");

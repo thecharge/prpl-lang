@@ -11,13 +11,13 @@ use prpl_syntax::parse;
 
 #[test]
 fn pir_lowering_and_verifier_exact_structure() {
-    let src = r#"
+    let src = r"
 @align(16)
 type Rec = {
     name: text(1, 20)
     age: int(0, 150)
 }
-@allow_unsafe("ffi")
+@allow_unsafe(`ffi`)
 extern fn c_ext(a: int(0, 10), xs: int[]): float
 fn may_if(c: bool): void {
     if c { yield 1 }
@@ -37,17 +37,17 @@ fn exprs(xs: int[]): bool {
     let _ = u
     return eq
 }
-@doc("doc/sec")
-test "t1" {
-    print("hello")
-    assert(1 == 1, "ok")
+@doc(`doc/sec`)
+test `t1` {
+    print(`hello`)
+    assert(1 == 1, `ok`)
 }
-let people = read("p.csv") as Rec[] or exit "bad-csv"
+let people = read(`p.csv`) as Rec[] or exit `bad-csv`
 let n = len(people)
 for p in people { print(p.age) }
 mem.limit(512, () => 42)
 let _ = n
-"#;
+";
     let parsed = parse(src, "full.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = check_program(&parsed.program, "full.prpl");
@@ -369,7 +369,7 @@ fn assert_streaming_validator_branches() {
 
 #[test]
 fn scalar_c_types_type_checks_limits_and_type_args() {
-    let src = r#"
+    let src = r"
 type AllWidths = {
     a: u8
     b: i8
@@ -387,17 +387,17 @@ type AllWidths = {
     n: text
     o: int(0, 10)
 }
-type Even = int check(n => n % 2 == 0, "even")
-type Pct = float(0.0, 100.0, "pct range")
+type Even = int check(n => n % 2 == 0, `even`)
+type Pct = float(0.0, 100.0, `pct range`)
 type Money<currency: text> = {
     cents: int(0, _)
     currency: text
-} check(m => m.currency == currency, "bad cur")
-let x = "4" as Even or 0
-let y = "{}" as Money<"EUR"> or 0
-let z = "5" as int(1, 9) or 0
+} check(m => m.currency == currency, `bad cur`)
+let x = `4` as Even or 0
+let y = `{}` as Money<`EUR`> or 0
+let z = `5` as int(1, 9) or 0
 let p: float(0.5, 9.5) = 2.0
-"#;
+";
     let parsed = parse(src, "w.prpl");
     let checked = check_program(&parsed.program, "w.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -495,17 +495,17 @@ fn assert_type_check_main_stmts(stmts: &[PirStmt]) {
 #[test]
 fn decorators_wait_kind_patterns_and_verify_negative_edges() {
     use prpl_check::WaitKind;
-    let src = r#"
-use "std/http"
+    let src = r"
+use `std/http`
 @decorator
 fn wrap(f: fn(): int): fn(): int { return f }
 @isolate
-@stage("train")
+@stage(`train`)
 @wrap
 @idempotent
 fn staged(): int { return 1 }
 fn waits_sleep(): int { sleep(1); return 1 }
-fn waits_http(): int { let _ = http.get("u"); return 1 }
+fn waits_http(): int { let _ = http.get(`u`); return 1 }
 fn waits_or(): int { return (sleep(1) or 0) + 1 }
 fn waits_unary(): bool { return !(sleep(1) is null) }
 fn waits_as(): int { return (sleep(1) as int) or 0 }
@@ -513,7 +513,7 @@ fn pure_sync(): int { return 1 + 2 }
 let [a, _, ..._] = [1, 2, 3]
 let { k, ..._ } = { k: 1, m: 2 }
 print(a, k)
-"#;
+";
     let parsed = parse(src, "d.prpl");
     let checked = check_program(&parsed.program, "d.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -651,17 +651,17 @@ print(total)
 
 #[test]
 fn pir_list_generic_and_std_method_ret_ty_killers() {
-    let src = r#"
-use "std/bits"
-use "std/text"
-use "std/math"
+    let src = r"
+use `std/bits`
+use `std/text`
+use `std/math`
 fn inspect(xs: list<int>, s: text): int {
     let a = bits.and(3, 1)
     let b = text.byte_len(s)
     let c = math.sqrt(4.0)
     return a + b
 }
-"#;
+";
     let parsed = parse(src, "pir_ty.prpl");
     let checked = check_program(&parsed.program, "pir_ty.prpl");
     let pir = lower_program(&parsed.program, &checked);
@@ -698,14 +698,14 @@ fn lower_fill_and_preserve_user_defined_accessor_return_type() {
 
 #[test]
 fn document_lowering_preserves_schema_and_codec_result_types() {
-    let source = r#"use "std/data"
+    let source = r"use `std/data`
 type Count = int
 type Home = { city: text }
 type Mail = { email: text }
 type Contact = Home | Mail
-let doc = data.parse("[]", "json")
-let output = data.format(12, "json")
-"#;
+let doc = data.parse(`[]`, `json`)
+let output = data.format(12, `json`)
+";
     let parsed = parse(source, "documents.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let pir = lower_program(

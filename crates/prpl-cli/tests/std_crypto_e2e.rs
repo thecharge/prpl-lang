@@ -30,25 +30,25 @@ fn run_prpl(source: &str, mode: &[&str]) -> String {
 
 #[test]
 fn std_crypto_rfc_vectors_and_aead_match_across_vm_c11_llvm_and_embedded() {
-    let program = r#"
-use "std/crypto"
+    let program = r"
+use `std/crypto`
 
 fn main() {
-    let h = crypto.sha256("abc")
-    let mac = crypto.hmac_sha256("key", "The quick brown fox jumps over the lazy dog")
-    let derived = crypto.hkdf_sha256("master-secret", "salt-v1", "session-key", 32) or "err"
-    let nonce = "070000004041424344454647"
-    let sealed = crypto.encrypt(derived, nonce, "PRPL zero-GC AEAD!", "hdr-v1") or "enc-err"
-    let opened = crypto.decrypt(derived, nonce, sealed, "hdr-v1") or "dec-err"
-    let tampered = crypto.decrypt(derived, nonce, sealed, "bad-aad") or "rejected"
-    let bad_key = crypto.encrypt("deadbeef", nonce, "hi", "") or "bad-key"
-    let eq1 = crypto.constant_time_eq(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-    let eq2 = crypto.constant_time_eq(h, "0000")
-    print("{eq1}|{eq2}|{opened}|{tampered}|{bad_key}")
+    let h = crypto.sha256(`abc`)
+    let mac = crypto.hmac_sha256(`key`, `The quick brown fox jumps over the lazy dog`)
+    let derived = crypto.hkdf_sha256(`master-secret`, `salt-v1`, `session-key`, 32) or `err`
+    let nonce = `070000004041424344454647`
+    let sealed = crypto.encrypt(derived, nonce, `PRPL zero-GC AEAD!`, `hdr-v1`) or `enc-err`
+    let opened = crypto.decrypt(derived, nonce, sealed, `hdr-v1`) or `dec-err`
+    let tampered = crypto.decrypt(derived, nonce, sealed, `bad-aad`) or `rejected`
+    let bad_key = crypto.encrypt(`deadbeef`, nonce, `hi`, ``) or `bad-key`
+    let eq1 = crypto.constant_time_eq(h, `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`)
+    let eq2 = crypto.constant_time_eq(h, `0000`)
+    print(`{eq1}|{eq2}|{opened}|{tampered}|{bad_key}`)
     print(mac)
     print(sealed)
 }
-"#;
+";
     let vm_out = run_prpl(program, &["--vm"]);
     let c11_out = run_prpl(program, &[]);
     assert_eq!(vm_out, c11_out, "VM vs C11 crypto mismatch");

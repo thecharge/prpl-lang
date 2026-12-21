@@ -91,7 +91,7 @@ fn utf8_byte_limit_accepts_the_exact_boundary() {
 #[test]
 fn interpolation_offsets_skip_escapes_and_preserve_utf8_bytes() {
     use prpl_syntax::ast::{Expr, StrPart};
-    let raw = r#""é \{literal} {user} {count}""#;
+    let raw = r"`é \{literal} {user} {count}`";
     let ranges = prpl_syntax::interpolation_ranges(raw);
     assert_eq!(
         ranges.iter().map(|r| &raw[r.clone()]).collect::<Vec<_>>(),

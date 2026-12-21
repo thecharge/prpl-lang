@@ -1,6 +1,6 @@
-use "core"
-use "std/bpe"
-use "std/json"
+use `core`
+use `std/bpe`
+use `std/json`
 
 /// Load a Hugging Face `tokenizer.json` or flat `{ vocab, merges }` JSON file from disk.
 export fn bpe_load(path: text): int {
@@ -29,10 +29,10 @@ export fn bpe_encode_json(input: text): text {
 
 /// Decode a JSON array of integer BPE token IDs back into exact original UTF-8 text.
 export fn bpe_decode_json(ids_json: text): text {
-    let raw = json.decode(ids_json) or return ""
+    let raw = json.decode(ids_json) or return ``
     let mut ids = []
     for item in raw {
-        let n = int("{item}") or 0
+        let n = int(`{item}`) or 0
         ids = ids.push(n)
     }
     return bpe.decode(ids)

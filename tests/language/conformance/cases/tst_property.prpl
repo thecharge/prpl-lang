@@ -4,15 +4,15 @@
 fn double(n: int): int {
     return n * 2
 }
-test "double works" {
-    assert(double(4) == 8, "4 doubled is 8")
+test `double works` {
+    assert(double(4) == 8, `4 doubled is 8`)
 }
-test "double is always even" {
+test `double is always even` {
     let n: int(-1_000, 1_000) = any()
-    assert(double(n) % 2 == 0, "the result is even")
+    assert(double(n) % 2 == 0, `the result is even`)
 }
-test "this test fails" {
-    assert(double(2) == 5, "2 doubled is not 5")
+test `this test fails` {
+    assert(double(2) == 5, `2 doubled is not 5`)
 }
 // expect-contains: PASS double works
 // expect-contains: PASS double is always even (100 runs)

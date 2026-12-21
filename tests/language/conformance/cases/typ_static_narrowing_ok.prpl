@@ -28,7 +28,7 @@ fn parse(word: text): int {
 }
 print(area(Shape.Square(2.0)))
 print(plus_one(4))
-print(parse("41"))
+print(parse(`41`))
 // expect: 4.0
 // expect: 5
 // expect: 42

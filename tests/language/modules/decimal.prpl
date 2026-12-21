@@ -1,7 +1,7 @@
 // lesson: Compute exact base-10 totals without binary floating-point drift.
-use "std/decimal"
-let sum = decimal.add("0.1", "0.2") or "err"
-let share = decimal.div("100.00", "3", 2) or "err"
+use `std/decimal`
+let sum = decimal.add(`0.1`, `0.2`) or `err`
+let share = decimal.div(`100.00`, `3`, 2) or `err`
 print(sum)
 print(share)
 // expect: 0.3

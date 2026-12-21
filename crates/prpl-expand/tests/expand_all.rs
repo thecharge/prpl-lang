@@ -61,7 +61,7 @@ fn unsafe_retry(x: int): int {
     assert!(bounded.diags.iter().any(|d| d.code == "E017"));
 
     // Zero or huge retry count triggers memory sandbox limit E017.
-    let huge_src = "@idempotent\n@retry(99999)\nfn big() { print(\"x\") }\n";
+    let huge_src = "@idempotent\n@retry(99999)\nfn big() { print(`x`) }\n";
     let huge = expand_decorators(
         &parse(huge_src, "big.prpl").program,
         DecoratorBudget::default(),
@@ -133,7 +133,7 @@ fn identity<T>(x: T): T {
 
 #[test]
 fn tree_shaker_prunes_unreachable_items_and_respects_keep_tests() {
-    let src = r#"type UsedType = { x: int }
+    let src = r"type UsedType = { x: int }
 type DeadType = { y: text }
 fn helper(u: UsedType): int {
     return u.x
@@ -148,11 +148,11 @@ fn test_helper(): int {
     return 7
 }
 fn table_rows(): int[] { return [7] }
-test "table entry" for row in table_rows() { assert(row == 7, "entry") }
-test "uses test_helper" {
-    assert(test_helper() == 7, "ok")
+test `table entry` for row in table_rows() { assert(row == 7, `entry`) }
+test `uses test_helper` {
+    assert(test_helper() == 7, `ok`)
 }
-"#;
+";
     let ast_prog = parse(src, "shake.prpl").program;
 
     let prod = shake_program(&ast_prog, false);
@@ -216,7 +216,7 @@ fn id<T>(x: T): T or Err {
     assert!(overflow.diags.iter().any(|d| d.code == "E017"));
 
     // Tree shaker traversing extern, enum, prove, if/else-if/else, for, lambda, list, pipe, as, defer, yield, exit.
-    let s_src = r#"type TUsed = int | text
+    let s_src = r"type TUsed = int | text
 type TUnused = int
 enum EUsed { One(TUsed) }
 extern fn c_used(x: int): int
@@ -229,14 +229,14 @@ fn f_used(x: int): yield int {
         let xs = [f(1), g(2)] |> len()
         yield xs
     } else if x == 0 {
-        defer print("d {v}")
+        defer print(`d {v}`)
         for x < 0 {
-            exit "e"
+            exit `e`
         }
     } else {
         for i in 0..2 {
             let y = i as TUsed
-            print("{y}")
+            print(`{y}`)
         }
     }
     return 0
@@ -244,10 +244,10 @@ fn f_used(x: int): yield int {
 fn main() {
     let _ = f_used(1)
 }
-prove "p" {
+prove `p` {
     let _ = EUsed
 }
-"#;
+";
     let s_prog = parse(s_src, "s2.prpl").program;
     let kept_all = shake_program(&s_prog, true);
     assert!(kept_all.kept.contains("main"));
@@ -261,7 +261,7 @@ prove "p" {
 #[test]
 fn expand_exact_boundaries_and_reachability_assertions() {
     // Decorators: exact boundary succeeds; step-1 or node-1 fails cleanly.
-    let d_src = "@idempotent\n@retry(2)\n@trace\nfn ok() { print(\"x\") }\n";
+    let d_src = "@idempotent\n@retry(2)\n@trace\nfn ok() { print(`x`) }\n";
     let d_prog = parse(d_src, "b.prpl").program;
     assert!(
         expand_decorators(
@@ -364,7 +364,7 @@ fn mono_exact_field_assertions() {
 
 #[test]
 fn shake_unique_reachability_edges() {
-    let sh_src = r#"type TExt = int
+    let sh_src = r"type TExt = int
 type TSub = int
 type TEnumSub = int
 type TAs = int
@@ -381,15 +381,15 @@ fn f_lam(): int { return 1 }
 fn f_list(): int { return 1 }
 fn main() {
     if true { let _ = f_if() }
-    print("{f_str()}")
+    print(`{f_str()}`)
     let _ = (f_or() or 0) as TAs
     for i in 0..1 { let _ = f_for() }
     let g = () => f_lam()
     let xs = [f_list()]
-    print("{g} {xs}")
+    print(`{g} {xs}`)
 }
 let _ = f_top()
-"#;
+";
     let sh = shake_program(&parse(sh_src, "sh.prpl").program, false);
     for sym in [
         "TExt", "TSub", "TEnumSub", "TAs", "ext_f", "f_top", "f_if", "f_str", "f_or", "f_for",

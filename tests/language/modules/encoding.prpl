@@ -1,9 +1,9 @@
 // lesson: Encode and decode RFC 4648 Base64, Base64URL, Hex, and HTTP Basic Auth headers.
-use "std/encoding"
-let b64 = encoding.base64_encode("PRPL")
-let back = encoding.base64_decode(b64) or "err"
-let url = encoding.base64url_encode("a?b/c")
-let hex = encoding.hex_encode("ok")
-let auth = encoding.basic_auth("opencode", "secret")
-print("{back}:{url}:{hex}:{auth}")
+use `std/encoding`
+let b64 = encoding.base64_encode(`PRPL`)
+let back = encoding.base64_decode(b64) or `err`
+let url = encoding.base64url_encode(`a?b/c`)
+let hex = encoding.hex_encode(`ok`)
+let auth = encoding.basic_auth(`opencode`, `secret`)
+print(`{back}:{url}:{hex}:{auth}`)
 // expect: PRPL:YT9iL2M:6f6b:Basic b3BlbmNvZGU6c2VjcmV0

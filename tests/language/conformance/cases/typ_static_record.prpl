@@ -2,7 +2,7 @@
 // level: 2
 type Person = { name: text, age: int }
 fn never_called() {
-    let p: Person = { name: "Ana", age: "old" }
+    let p: Person = { name: `Ana`, age: `old` }
     print(p)
 }
 print(1)

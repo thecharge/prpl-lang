@@ -47,7 +47,7 @@ fn resolves_spreads_intersections_and_omissions() {
 fn record_composition_uses_source_order_and_keeps_base_types() {
     let base = "type A = { id: int, name: text }\ntype B = { id: bool }\n";
     for ty in ["{ ...A, ...B }", "A & B", "{ id: text, ...A, ...B }"] {
-        let valid = format!("{base}type C = {ty}\nlet c: C = {{ id: true, name: \"Ada\" }}");
+        let valid = format!("{base}type C = {ty}\nlet c: C = {{ id: true, name: `Ada` }}");
         assert!(errors(&valid).is_empty(), "{valid}");
         assert!(!errors(&valid.replace("id: true", "id: 42")).is_empty());
         assert!(
@@ -65,7 +65,7 @@ fn record_composition_uses_source_order_and_keeps_base_types() {
 
 #[test]
 fn unused_union_alias_cannot_change_list_inference() {
-    let base = "type A = { city: text }\ntype B = { email: text }\nlet a: A = { city: \"Sofia\" }\nlet b: B = { email: \"a@example.org\" }\nlet contacts = [a, b]";
+    let base = "type A = { city: text }\ntype B = { email: text }\nlet a: A = { city: `Sofia` }\nlet b: B = { email: `a@example.org` }\nlet contacts = [a, b]";
     assert!(errors(base).is_empty());
     assert!(errors(&format!("{base}\ntype Unused = A | B")).is_empty());
 }
@@ -79,7 +79,7 @@ fn checks_inline_contacts_and_rejects_unsupported_shape_tests() {
     );
     let inline = ACCOUNT.replace(
         "[home, mail]",
-        r#"[{ city: "Sofia", verified: true }, { email: "hello@example.org", verified: false }]"#,
+        r"[{ city: `Sofia`, verified: true }, { email: `hello@example.org`, verified: false }]",
     );
     assert_eq!(errors(&inline), Vec::<String>::new());
     let unsupported = ACCOUNT.replace("entry is Address", "entry is Account");
@@ -117,15 +117,15 @@ fn composed_record_results_can_propagate_the_declared_error() {
 
 #[test]
 fn lists_keep_all_record_alternatives_and_reject_scalar_elements() {
-    let source = r#"
+    let source = r"
 type A = { city: text }
 type B = { email: text }
 type C = { phone: text }
-let a: A = { city: "Sofia" }
-let b: B = { email: "hello" }
-let c: C = { phone: "123" }
+let a: A = { city: `Sofia` }
+let b: B = { email: `hello` }
+let c: C = { phone: `123` }
 let contacts = [a, b, c]
-"#;
+";
     assert!(errors(source).is_empty());
     assert!(!errors(&source.replace("[a, b, c]", "[a, 42]")).is_empty());
     assert!(!errors(&source.replace("[a, b, c]", "[a, b, c, 42]")).is_empty());
@@ -158,15 +158,15 @@ fn passthrough(): A or Fault { return read_a() }
 
 #[test]
 fn codec_signatures_check_inputs_results_and_import_scope() {
-    let source = r#"use "std/data"
-fn encode(x: int): text or ValidationError { return data.format(x, "json") }
-fn decode(s: text): Data or ValidationError { return data.parse(s, "json") }
-"#;
+    let source = r"use `std/data`
+fn encode(x: int): text or ValidationError { return data.format(x, `json`) }
+fn decode(s: text): Data or ValidationError { return data.parse(s, `json`) }
+";
     assert!(errors(source).is_empty(), "{:?}", errors(source));
     for (before, after) in [
         ("data.parse(s,", "data.parse(7,"),
-        ("data.format(x, \"json\")", "data.format(x, 42)"),
-        ("data.parse(s, \"json\")", "data.parse(s)"),
+        ("data.format(x, `json`)", "data.format(x, 42)"),
+        ("data.parse(s, `json`)", "data.parse(s)"),
     ] {
         let diags = errors(&source.replace(before, after));
         assert!(
@@ -248,11 +248,11 @@ fn checker_exposes_the_receiver_of_the_requested_field_only() {
 
 #[test]
 fn declared_text_refinements_check_literal_lengths_and_patterns() {
-    let schema = r#"use "std/regex"
-type Size = text(2, 4, "length rule")
-type Code = Size check(s => regex.is_match("^[a-z]+$", s), "format rule")
+    let schema = r"use `std/regex`
+type Size = text(2, 4, `length rule`)
+type Code = Size check(s => regex.is_match(`^[a-z]+$`, s), `format rule`)
 type Row = { code?: Code }
-"#;
+";
     for (literal, message) in [
         ("ab", None),
         ("abcd", None),
@@ -263,8 +263,8 @@ type Row = { code?: Code }
         ("ab1", Some("format rule")),
     ] {
         for binding in [
-            format!("let x: Code = \"{literal}\""),
-            format!("let rows: Row[] = [{{ code: \"{literal}\" }}]"),
+            format!("let x: Code = `{literal}`"),
+            format!("let rows: Row[] = [{{ code: `{literal}` }}]"),
         ] {
             let messages = errors(&format!("{schema}{binding}"));
             assert_eq!(
@@ -274,7 +274,7 @@ type Row = { code?: Code }
             );
         }
     }
-    assert!(errors("type Loop = Loop?\nlet value: Loop = \"ok\"").is_empty());
+    assert!(errors("type Loop = Loop?\nlet value: Loop = `ok`").is_empty());
 }
 
 #[test]
@@ -285,43 +285,42 @@ fn recursive_json_alias_preserves_the_packaged_jq_comparisons() {
 
 #[test]
 fn literal_refinements_follow_optional_types_and_respect_predicate_scope() {
-    let source = r#"type Code = text(2, 4, "length rule")
+    let source = r"type Code = text(2, 4, `length rule`)
 let absent: Code? = null
-let code: Code? = """#;
+let code: Code? = ``";
     assert!(errors(source).iter().any(|e| e == "length rule"));
-    let numeric = errors("let n: int(100, 200) = \"abc\"");
+    let numeric = errors("let n: int(100, 200) = `abc`");
     assert!(!numeric.is_empty());
     assert!(!numeric.iter().any(|e| e.contains("text length")));
 
-    let prefix = r#"use "std/regex"
-type Code = text check(s => "#;
+    let prefix = r"use `std/regex`
+type Code = text check(s => ";
     for predicate in [
         r#"regex.is_match("never", "fixed")"#,
         r#"predicate.is_match("never", s)"#,
         r#"regex.is_match("never", other)"#,
     ] {
-        let src =
-            format!("{prefix}{predicate}, \"dynamic predicate\")\nlet code: Code = \"sample\"");
+        let src = format!("{prefix}{predicate}, `dynamic predicate`)\nlet code: Code = `sample`");
         assert!(
             !errors(&src).iter().any(|e| e == "dynamic predicate"),
             "{predicate}"
         );
     }
-    let no_import = r#"type C = text check(s => regex.is_match("^a$", s), "regex rule")
-let c: C = "b""#;
+    let no_import = r"type C = text check(s => regex.is_match(`^a$`, s), `regex rule`)
+let c: C = `b`";
     assert!(!errors(no_import).iter().any(|e| e == "regex rule"));
 }
 
 #[test]
 fn value_parameters_bind_once_across_arguments_and_preserve_the_result() {
-    let source = r#"type Money<c: text> = { cents: int } check(m => m.cents >= 0, "positive")
+    let source = r"type Money<c: text> = { cents: int } check(m => m.cents >= 0, `positive`)
 fn pair<c: text>(a: Money<c>, b: Money<c>): Money<c> { return a }
-let euro: Money<"EUR"> = { cents: 100 }
-let dollar: Money<"USD"> = { cents: 200 }
-let total: Money<"EUR"> = pair(euro, euro)"#;
+let euro: Money<`EUR`> = { cents: 100 }
+let dollar: Money<`USD`> = { cents: 200 }
+let total: Money<`EUR`> = pair(euro, euro)";
     assert_eq!(errors(source), Vec::<String>::new());
     assert!(!errors(&source.replace("pair(euro, euro)", "pair(euro, dollar)")).is_empty());
-    assert!(!errors(&source.replace("total: Money<\"EUR\">", "total: Money<\"USD\">")).is_empty());
+    assert!(!errors(&source.replace("total: Money<`EUR`>", "total: Money<`USD`>")).is_empty());
 }
 
 #[test]
@@ -329,25 +328,21 @@ fn computed_inline_integer_limits_preserve_the_runtime_fault_contract() {
     let source = include_str!("../../../tests/language/conformance/cases/typ_structural.prpl");
     assert_eq!(errors(source), Vec::<String>::new());
     assert!(!errors("let n: int(0, 10) = 50").is_empty());
-    assert!(!errors("let n: int(0, 10) = \"no\"").is_empty());
+    assert!(!errors("let n: int(0, 10) = `no`").is_empty());
 }
 
 #[test]
 fn record_type_parameters_shadow_outer_refinements() {
-    let source = r#"type Code = text(2, 4, "length rule")
+    let source = r"type Code = text(2, 4, `length rule`)
 type Box<Code> = { value: Code }
-let boxed: Box<text> = { value: "a" }"#;
+let boxed: Box<text> = { value: `a` }";
     assert_eq!(errors(source), Vec::<String>::new());
 }
 
 #[test]
 fn a_text_literal_with_zero_segments_has_zero_characters() {
     use prpl_syntax::ast::{Expr, Item, Stmt};
-    let mut program = parse(
-        "let value: text(1, 4, \"empty text\") = \"x\"",
-        "empty.prpl",
-    )
-    .program;
+    let mut program = parse("let value: text(1, 4, `empty text`) = `x`", "empty.prpl").program;
     let [
         Item::Stmt(Stmt::Let {
             value: Expr::Str { parts, .. },

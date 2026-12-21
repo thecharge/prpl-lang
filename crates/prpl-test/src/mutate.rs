@@ -604,9 +604,10 @@ fn apply_mutant_to_source(src: &str, line: usize, kind: &MutantKind) -> Option<S
 }
 
 fn extract_quoted_reason(line: &str) -> Option<&str> {
-    let start = line.find('"')? + 1;
+    let delim = if line.contains('`') { '`' } else { '"' };
+    let start = line.find(delim)? + 1;
     let rest = &line[start..];
-    let end = rest.find('"')?;
+    let end = rest.find(delim)?;
     Some(&rest[..end])
 }
 
@@ -705,6 +706,17 @@ fn fuzz_arg_literal(ty: &TypeExpr, iter: usize, rng: &mut SeededRng) -> String {
     }
 }
 
+fn fuzz_float_like(iter: usize, rng: &mut SeededRng, suffix: &str) -> String {
+    match iter {
+        0 => format!("0{suffix}"),
+        1 => format!("-1.5{suffix}"),
+        _ => format!(
+            "{}.5{suffix}",
+            i64::try_from(rng.next_u64() % 101).unwrap_or(0) - 50
+        ),
+    }
+}
+
 fn fuzz_scalar(name: &str, iter: usize, rng: &mut SeededRng) -> String {
     match name {
         "int" | "i64" | "i32" | "u64" | "u32" => match iter {
@@ -714,19 +726,13 @@ fn fuzz_scalar(name: &str, iter: usize, rng: &mut SeededRng) -> String {
             3 => i64::MAX.to_string(),
             _ => (i64::try_from(rng.next_u64() % 201).unwrap_or(0) - 100).to_string(),
         },
-        "float" | "f64" | "f32" => match iter {
-            0 => "0.0".to_owned(),
-            1 => "-1.5".to_owned(),
-            _ => format!(
-                "{}.5",
-                i64::try_from(rng.next_u64() % 101).unwrap_or(0) - 50
-            ),
-        },
+        "float" | "f64" | "f32" => fuzz_float_like(iter, rng, if iter == 0 { ".0" } else { "" }),
+        "decimal" | "Decimal" => fuzz_float_like(iter, rng, "d"),
         "bool" => iter.is_multiple_of(2).to_string(),
         "text" => match iter {
-            0 => "\"\"".to_owned(),
-            1 => "\"a\"".to_owned(),
-            _ => format!("\"s{}\"", rng.next_u64() % 1000),
+            0 => "``".to_owned(),
+            1 => "`a`".to_owned(),
+            _ => format!("`s{}`", rng.next_u64() % 1000),
         },
         _ => "0".to_owned(),
     }

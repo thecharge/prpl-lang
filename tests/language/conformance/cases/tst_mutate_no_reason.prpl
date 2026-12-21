@@ -7,7 +7,7 @@ fn clamp(n: int): int {
     }
     return n
 }
-test "clamp" {
+test `clamp` {
     assert(clamp(150) == 100)
 }
 // expect-contains: E044: tst_mutate_no_reason.prpl:5: a mutate skip needs a reason

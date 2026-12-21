@@ -1,6 +1,6 @@
 // reject: upper()
 // lesson: Convert letters to uppercase. A letter can expand into two letters.
-print(upper("Straße Abé αя"))
+print(upper(`Straße Abé αя`))
 // expect: STRASSE ABÉ ΑЯ
-print(len(upper("")))
+print(len(upper(``)))
 // expect: 0

@@ -2,10 +2,10 @@
 // level: 2
 // command: test
 fn save(path: text) {
-    write(path, "x") or exit "no"
+    write(path, `x`) or exit `no`
 }
-test "a unit test that writes a file" {
-    save("unit_guard.txt")
+test `a unit test that writes a file` {
+    save(`unit_guard.txt`)
 }
 // expect-contains: FAIL a unit test that writes a file
 // expect-contains: E043: the unit test "a unit test that writes a file" uses the file system

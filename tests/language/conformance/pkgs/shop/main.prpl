@@ -1,8 +1,8 @@
 // covers: S-PKG-1, S-PKG-2, S-PKG-3, S-PKG-5, S-PKG-6, S-PKG-11
-use "shop/calc"
-print(greet("Ada"))
-print("{calc.add(2, 3)}")
-print("{calc.answer}")
+use `shop/calc`
+print(greet(`Ada`))
+print(`{calc.add(2, 3)}`)
+print(`{calc.answer}`)
 // expect: Hello, Ada
 // expect: 5
 // expect: 42

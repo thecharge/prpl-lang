@@ -40,13 +40,13 @@ fn make_drone(capacity_kg: int): Transport or TransportError {
 }
 
 fn create_by_mode(mode: text, capacity_kg: int): Transport or TransportError {
-    if mode == "truck" {
+    if mode == `truck` {
         return make_truck(capacity_kg)
     }
-    if mode == "ship" {
+    if mode == `ship` {
         return make_ship(capacity_kg)
     }
-    if mode == "drone" {
+    if mode == `drone` {
         return make_drone(capacity_kg)
     }
     return TransportError.UnknownMode(mode)
@@ -54,15 +54,15 @@ fn create_by_mode(mode: text, capacity_kg: int): Transport or TransportError {
 
 fn describe_plan(t: Transport, distance_km: int): DeliveryPlan {
     if t is Transport.Truck(load) {
-        return { mode: "truck", capacity_kg: load, cost_cents: distance_km * 120 }
+        return { mode: `truck`, capacity_kg: load, cost_cents: distance_km * 120 }
     }
     if t is Transport.Ship(load) {
-        return { mode: "ship", capacity_kg: load, cost_cents: distance_km * 45 }
+        return { mode: `ship`, capacity_kg: load, cost_cents: distance_km * 45 }
     }
     if t is Transport.Drone(load) {
-        return { mode: "drone", capacity_kg: load, cost_cents: distance_km * 310 }
+        return { mode: `drone`, capacity_kg: load, cost_cents: distance_km * 310 }
     }
-    return { mode: "none", capacity_kg: 0, cost_cents: 0 }
+    return { mode: `none`, capacity_kg: 0, cost_cents: 0 }
 }
 
 fn dispatch(mode: text, load_kg: int, km: int): DeliveryPlan or TransportError {
@@ -82,21 +82,21 @@ fn dispatch_cost(mode: text, load_kg: int, km: int): int {
 }
 
 fn main() {
-    let road = dispatch_cost("truck", 4000, 150)
-    let sea = dispatch_cost("ship", 80000, 150)
-    let air = dispatch_cost("drone", 10, 20)
-    print("factory_method: road={road}c sea={sea}c air={air}c")
+    let road = dispatch_cost(`truck`, 4000, 150)
+    let sea = dispatch_cost(`ship`, 80000, 150)
+    let air = dispatch_cost(`drone`, 10, 20)
+    print(`factory_method: road={road}c sea={sea}c air={air}c`)
 }
 
-test "factory creators produce mode-specific delivery plans" {
-    assert(dispatch_cost("truck", 2000, 100) == 12000, "truck rate")
-    assert(dispatch_cost("ship", 50000, 100) == 4500, "ship rate")
-    assert(dispatch_cost("drone", 10, 20) == 6200, "drone rate")
+test `factory creators produce mode-specific delivery plans` {
+    assert(dispatch_cost(`truck`, 2000, 100) == 12000, `truck rate`)
+    assert(dispatch_cost(`ship`, 50000, 100) == 4500, `ship rate`)
+    assert(dispatch_cost(`drone`, 10, 20) == 6200, `drone rate`)
 }
 
-test "factory rejects invalid capacity and unknown modes" {
-    let heavy_drone = dispatch("drone", 500, 10)
-    let unknown = dispatch("rocket", 100, 10)
-    assert(heavy_drone is TransportError.InvalidCapacity(_), "drone over capacity fails")
-    assert(unknown is TransportError.UnknownMode(_), "unknown mode fails")
+test `factory rejects invalid capacity and unknown modes` {
+    let heavy_drone = dispatch(`drone`, 500, 10)
+    let unknown = dispatch(`rocket`, 100, 10)
+    assert(heavy_drone is TransportError.InvalidCapacity(_), `drone over capacity fails`)
+    assert(unknown is TransportError.UnknownMode(_), `unknown mode fails`)
 }

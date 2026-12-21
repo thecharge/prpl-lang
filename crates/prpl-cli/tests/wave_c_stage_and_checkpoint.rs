@@ -37,34 +37,34 @@ fn build_dist_scan_fixture(dir: &Path) -> PathBuf {
     fs::write(&data, &lines).expect("write logs");
 
     let src = format!(
-        r#"
+        r"
 type LogEvent = {{
     service: text,
     level: text,
     latency_ms: int
 }}
 
-@stage("scan")
-@allow_mutation("counts matching log events in chunk")
+@stage(`scan`)
+@allow_mutation(`counts matching log events in chunk`)
 fn scan_chunk(chunk: text): int {{
     let mut m = 0
-    for line in chunk.split("\n") {{
+    for line in chunk.split(`\n`) {{
         let ev = line as LogEvent or skip
-        if ev.level == "error" && ev.latency_ms >= 200 {{
+        if ev.level == `error` && ev.latency_ms >= 200 {{
             m += 1
         }}
     }}
     return m
 }}
 
-@allow_mutation("accumulates chunk matches")
+@allow_mutation(`accumulates chunk matches`)
 let mut total = 0
-for chunk in read_chunks("{path}", 1024) {{
+for chunk in read_chunks(`{path}`, 1024) {{
     let got = scan_chunk(chunk) or -999
     total += got
 }}
 print(total)
-"#,
+",
         path = data.display()
     );
     let prog = dir.join("dist_scan.prpl");

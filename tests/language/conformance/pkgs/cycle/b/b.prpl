@@ -1,4 +1,4 @@
-use "cycle/a"
+use `cycle/a`
 export fn g(): int {
     return 1
 }

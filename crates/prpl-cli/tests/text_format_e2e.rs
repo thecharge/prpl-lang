@@ -68,21 +68,21 @@ fn verify_llvm_and_embedded(program: &str, expected: &str) {
 
 #[test]
 fn format_specifiers_and_text_escaping_match_across_all_backends() {
-    let program = r#"
-use "std/text"
+    let program = r"
+use `std/text`
 
 fn main() {
     let pi = 3.14159
     let n = 42
     let neg = -7
-    let tag = "ok"
-    print("{pi:.2}|{n:04x}|{n:X}|{n:08b}|{n:o}|{neg:04d}|[{tag:>5}]|[{tag:^6}]")
-    print(text.fmt(12.5, ".3f"))
-    print(text.url_encode("hello world/a+b=1"))
-    print(text.shell_escape("it's safe"))
-    print(text.regex_escape("a+b*(c)?[0]"))
+    let tag = `ok`
+    print(`{pi:.2}|{n:04x}|{n:X}|{n:08b}|{n:o}|{neg:04d}|[{tag:>5}]|[{tag:^6}]`)
+    print(text.fmt(12.5, `.3f`))
+    print(text.url_encode(`hello world/a+b=1`))
+    print(text.shell_escape(`it's safe`))
+    print(text.regex_escape(`a+b*(c)?[0]`))
 }
-"#;
+";
     let expected = "\
 3.14|002a|2A|00101010|52|-007|[   ok]|[  ok  ]
 12.500

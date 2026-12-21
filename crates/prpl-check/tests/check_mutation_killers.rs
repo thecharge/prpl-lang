@@ -20,9 +20,9 @@ fn check_codes(src: &str) -> Vec<String> {
 
 #[test]
 fn core_checker_verifies_record_metadata_and_fn_signatures() {
-    let schema_src = r#"type Rec = {
+    let schema_src = r"type Rec = {
     a: int(1, 9) = 5
-    b: text = "hi"
+    b: text = `hi`
     c: float
     d: bool
     e: void
@@ -31,7 +31,7 @@ fn core_checker_verifies_record_metadata_and_fn_signatures() {
 fn take(r: Rec): int {
     return r.a
 }
-"#;
+";
     let res = check_program(&parse(schema_src, "s.prpl").program, "s.prpl");
     assert!(res.diags.is_empty(), "diags: {:?}", res.diags);
     let fields = &res.records["Rec"].fields;
@@ -68,36 +68,36 @@ fn core_checker_verifies_exact_isolated_errors() {
         vec!["E007"]
     );
     assert_eq!(
-        check_codes("fn bad(): int {\n    return \"no\"\n}\n"),
+        check_codes("fn bad(): int {\n    return `no`\n}\n"),
         vec!["E005"]
     );
-    assert_eq!(check_codes("if 42 {\n    print(\"x\")\n}\n"), vec!["E005"]);
+    assert_eq!(check_codes("if 42 {\n    print(`x`)\n}\n"), vec!["E005"]);
     assert_eq!(
-        check_codes("if true {\n    let inner = 1\n}\nprint(\"{inner}\")\n"),
+        check_codes("if true {\n    let inner = 1\n}\nprint(`{inner}`)\n"),
         vec!["E002"]
     );
     assert_eq!(
-        check_codes("export fn f(): int {\n    return \"no\"\n}\n"),
+        check_codes("export fn f(): int {\n    return `no`\n}\n"),
         vec!["E005"]
     );
     assert_eq!(
-        check_codes("test \"t\" {\n    let x = 1 / 2\n}\n"),
+        check_codes("test `t` {\n    let x = 1 / 2\n}\n"),
         vec!["E009"]
     );
     assert_eq!(
         check_codes(
-            "type P = { age: int }\nlet ps = read(\"x\") as P[] or []\nfor p in ps {\n    let _ = p.nope\n}\n"
+            "type P = { age: int }\nlet ps = read(`x`) as P[] or []\nfor p in ps {\n    let _ = p.nope\n}\n"
         ),
         vec!["E005"]
     );
-    assert!(check_codes("let ok = !false\nif ok {\n    for i in 0..3 {\n        let n = -i\n        print(\"{n}\")\n    }\n}\n").is_empty());
+    assert!(check_codes("let ok = !false\nif ok {\n    for i in 0..3 {\n        let n = -i\n        print(`{n}`)\n    }\n}\n").is_empty());
 }
 
 #[test]
 fn compliance_verifies_exact_metrics_boundaries_and_escape_hatch_reasons() {
-    let src = r#"type T = int
+    let src = r"type T = int
 enum E { A }
-@ignore_metric("approved budget")
+@ignore_metric(`approved budget`)
 export fn measured(a: int): int {
     if a > 0 {
         if a > 1 {
@@ -107,12 +107,12 @@ export fn measured(a: int): int {
         }
     } else if a < 0 {
         for i in 0..2 {
-            print("{i}")
+            print(`{i}`)
         }
     }
     return 0
 }
-"#;
+";
     let prog = parse(src, "m.prpl").program;
     let strict = ComplianceConfig {
         max_fn_lines: 14,
@@ -199,9 +199,9 @@ fn compliance_codes(src: &str) -> Vec<String> {
 fn compliance_isolates_gpu_and_idempotent_rules() {
     // Pure @gpu and @idempotent @retry pass cleanly.
     assert!(compliance_codes("@gpu\nfn ok(x: int): int { return x + 1 }\n").is_empty());
-    assert!(compliance_codes("@idempotent\n@retry(3)\nfn ok() { print(\"a\") }\n").is_empty());
+    assert!(compliance_codes("@idempotent\n@retry(3)\nfn ok() { print(`a`) }\n").is_empty());
     assert_eq!(
-        compliance_codes("@retry(3)\nfn bad() { print(\"a\") }\n"),
+        compliance_codes("@retry(3)\nfn bad() { print(`a`) }\n"),
         vec!["E021"]
     );
 
@@ -232,48 +232,46 @@ fn compliance_isolates_gpu_and_idempotent_rules() {
 fn compliance_isolates_taint_propagation_paths() {
     // Isolated taint paths: top-level, export fn, test block, assign, if, string interp, binary concat.
     assert_eq!(
-        compliance_codes("let r = read(\"x\")\ndb.query(r)\n"),
+        compliance_codes("let r = read(`x`)\ndb.query(r)\n"),
         vec!["E016"]
     );
     assert_eq!(
-        compliance_codes("export fn f() {\n    let r = read(\"x\")\n    db.query(r)\n}\n"),
+        compliance_codes("export fn f() {\n    let r = read(`x`)\n    db.query(r)\n}\n"),
         vec!["E016"]
     );
     assert_eq!(
-        compliance_codes("test \"t\" {\n    let r = read(\"x\")\n    db.query(r)\n}\n"),
+        compliance_codes("test `t` {\n    let r = read(`x`)\n    db.query(r)\n}\n"),
+        vec!["E016"]
+    );
+    assert_eq!(
+        compliance_codes("fn f() {\n    let mut q = `ok`\n    q = read(`x`)\n    db.query(q)\n}\n"),
         vec!["E016"]
     );
     assert_eq!(
         compliance_codes(
-            "fn f() {\n    let mut q = \"ok\"\n    q = read(\"x\")\n    db.query(q)\n}\n"
+            "fn f(b: bool) {\n    let mut q = `ok`\n    if b { q = read(`x`) }\n    db.query(q)\n}\n"
         ),
         vec!["E016"]
     );
     assert_eq!(
-        compliance_codes(
-            "fn f(b: bool) {\n    let mut q = \"ok\"\n    if b { q = read(\"x\") }\n    db.query(q)\n}\n"
-        ),
+        compliance_codes("fn f() {\n    let r = read(`x`)\n    db.query(`SELECT {r}`)\n}\n"),
         vec!["E016"]
     );
     assert_eq!(
-        compliance_codes("fn f() {\n    let r = read(\"x\")\n    db.query(\"SELECT {r}\")\n}\n"),
-        vec!["E016"]
-    );
-    assert_eq!(
-        compliance_codes("fn f() {\n    let r = read(\"x\")\n    db.query(\"SELECT \" + r)\n}\n"),
+        compliance_codes("fn f() {\n    let r = read(`x`)\n    db.query(`SELECT ` + r)\n}\n"),
         vec!["E016"]
     );
 }
 
 #[test]
 fn memory_verifies_wait_effect_fixpoint_and_isolated_zero_storage_recursion() {
-    let src = r#"export fn via_http() { let _ = http.get("u") }
-fn via_db() { db.query("q") }
-fn via_board() { let b: Board<int> = board.open("k") }
-@stage("worker")
-fn via_stage() { print("s") }
+    let src = r"export fn via_http() { let _ = http.get(`u`) }
+fn via_db() { db.query(`q`) }
+fn via_board() { let b: Board<int> = board.open(`k`) }
+@stage(`worker`)
+fn via_stage() { print(`s`) }
 fn via_yield(): yield int { yield 1 }
-fn via_cap() { for i in 0..2 cap 2 { print("{i}") } }
+fn via_cap() { for i in 0..2 cap 2 { print(`{i}`) } }
 fn via_if(b: bool) { if b { sleep(1) } }
 fn via_for() { for i in 0..1 { let _ = (1 + sleep(1)) } }
 fn via_lambda() { let f = () => sleep(1) }
@@ -281,7 +279,7 @@ fn pure_fn(x: int): int { return x + 1 }
 fn rec(n: int): int { if n <= 0 { return 0 } return rec(n - 1) }
 fn calls_rec() { let _ = rec(5) }
 fn calls_pure() { let _ = pure_fn(5) }
-"#;
+";
     let prog = parse(src, "w.prpl").program;
     let disk =
         check_memory_boundaries(&prog, &ClusterConfig::default(), &BTreeMap::new(), "w.prpl");
@@ -326,14 +324,14 @@ fn soundness_isolated_positive_and_negative_cases() {
     };
 
     // Exhaustive enum check -> 0 errors; missing variant -> E008.
-    assert!(run("enum E { A, B }\nfn f(e: E) {\n    if e is E.A { print(\"a\") } else if e is E.B { print(\"b\") }\n}\n").is_empty());
+    assert!(run("enum E { A, B }\nfn f(e: E) {\n    if e is E.A { print(`a`) } else if e is E.B { print(`b`) }\n}\n").is_empty());
     assert_eq!(
-        run("enum E { A, B }\nfn f(e: E) {\n    if e is E.A { print(\"a\") }\n}\n"),
+        run("enum E { A, B }\nfn f(e: E) {\n    if e is E.A { print(`a`) }\n}\n"),
         vec!["E008"]
     );
 
     // Matching physical units -> 0 errors; mismatched units -> E012.
-    assert!(run("fn f() {\n    let a: float<m> = 1.0<m>\n    let b: float<m> = 2.0<m>\n    let c: float<m> = a + b\n    print(\"{c}\")\n}\n").is_empty());
+    assert!(run("fn f() {\n    let a: float<m> = 1.0<m>\n    let b: float<m> = 2.0<m>\n    let c: float<m> = a + b\n    print(`{c}`)\n}\n").is_empty());
     assert_eq!(
         run(
             "fn f() {\n    let a: float<m> = 1.0<m>\n    let b: float<s> = 2.0<s>\n    let _ = a + b\n}\n"
@@ -342,10 +340,10 @@ fn soundness_isolated_positive_and_negative_cases() {
     );
 
     // Isolated Data, Optional, Result, any(), and cap violations.
-    assert_eq!(run("fn f() { let _ = read(\"x\") + 1 }\n"), vec!["E005"]);
+    assert_eq!(run("fn f() { let _ = read(`x`) + 1 }\n"), vec!["E005"]);
     assert_eq!(run("fn f(o: int?) { let _ = o + 1 }\n"), vec!["E005"]);
     assert_eq!(
-        run("fn f() { let x: int = read(\"a\") as int }\n"),
+        run("fn f() { let x: int = read(`a`) as int }\n"),
         vec!["E006"]
     );
     assert_eq!(run("fn f() { let _ = any() }\n"), vec!["E005"]);
@@ -362,9 +360,9 @@ fn soundness_isolated_positive_and_negative_cases() {
 
 #[test]
 fn list_generic_byte_ops_fill_and_mem_limit_type_killers() {
-    let src = r#"
-use "std/text"
-use "std/mem"
+    let src = r"
+use `std/text`
+use `std/mem`
 fn work(xs: list<int>, s: text): int {
     let ys = fill(4, 0)
     let b1 = text.byte_at(s, 0)
@@ -386,7 +384,7 @@ fn bad_mem_limit(): int {
     let r: text = mem.limit(64, fn() { return 1 })
     return 0
 }
-"#;
+";
     let prog = parse(src, "l.prpl").program;
     let chk = check_program(&prog, "l.prpl");
     assert_eq!(
@@ -403,15 +401,15 @@ fn bad_mem_limit(): int {
         chk.diags
     );
 
-    let sound_bad = r#"
-use "std/text"
-use "std/mem"
-fn t1(s: text) { let _ = [text.byte_len(s), "x"] }
-fn t2() { let r = fill(2, read("a"))
+    let sound_bad = r"
+use `std/text`
+use `std/mem`
+fn t1(s: text) { let _ = [text.byte_len(s), `x`] }
+fn t2() { let r = fill(2, read(`a`))
     let _ = r[0] + 1
 }
 fn t3() { let x: int = mem.limit(64, fn() { return 1 }) }
-"#;
+";
     let sdiags = check_soundness_passes(&parse(sound_bad, "sb.prpl").program, "sb.prpl");
     assert!(
         sdiags.iter().any(|d| d.line == 4),

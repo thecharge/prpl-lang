@@ -1,6 +1,6 @@
 // reject: len()
 // lesson: Count Unicode scalar values in text or items in a list.
-print(len("é"))
+print(len(`é`))
 // expect: 1
-print(len(""))
+print(len(``))
 // expect: 0

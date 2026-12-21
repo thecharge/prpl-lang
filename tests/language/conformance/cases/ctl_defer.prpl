@@ -1,14 +1,14 @@
 // covers: S-CTL-11, S-CTL-12
 // level: 2
 fn work(): int {
-    defer print("first defer runs last")
-    defer print("second defer runs first")
+    defer print(`first defer runs last`)
+    defer print(`second defer runs first`)
     return 1
 }
 print(work())
 fn fails() {
-    defer print("defer runs on a fault")
-    assert(false, "boom")
+    defer print(`defer runs on a fault`)
+    assert(false, `boom`)
 }
 fails()
 // expect: second defer runs first

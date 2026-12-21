@@ -216,20 +216,20 @@ fn e2e_verifies_reverse_step_slicing_recursive_fmt_spell_denylist_and_log() {
             .spell_forbidden("foobarbaz"),
     );
 
-    let slice_src = r#"use "std/log"
+    let slice_src = r"use `std/log`
 
 fn main() {
     let scores = [10, 20, 30, 40, 50]
-    assert(scores[-1..=2] == [50, 40, 30], "descending negative slice")
-    assert(scores[::-1] == [50, 40, 30, 20, 10], "reverse slice")
-    assert(scores[0..5:2] == [10, 30, 50], "stepped slice")
-    assert("prpl"[::-1] == "lprp", "reverse text slice")
-    let line = log.info("ready", { service: "api", token: "top-secret-xyz" })
-    assert(line.contains("[REDACTED]"), "log redacts token")
-    assert(!line.contains("top-secret-xyz"), "raw secret excluded")
-    print("slice_and_log_ok")
+    assert(scores[-1..=2] == [50, 40, 30], `descending negative slice`)
+    assert(scores[::-1] == [50, 40, 30, 20, 10], `reverse slice`)
+    assert(scores[0..5:2] == [10, 30, 50], `stepped slice`)
+    assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
+    let line = log.info(`ready`, { service: `api`, token: `top-secret-xyz` })
+    assert(line.contains(`[REDACTED]`), `log redacts token`)
+    assert(!line.contains(`top-secret-xyz`), `raw secret excluded`)
+    print(`slice_and_log_ok`)
 }
-"#;
+";
     let main_path = ws.write_prpl("src/main.prpl", slice_src);
 
     // 1. Verify VM and Native C11 parity on reverse/stepped slicing + Pino std/log
@@ -318,7 +318,7 @@ fn e2e_verifies_recursive_fmt_and_spell_denylist() {
 fn e2e_verifies_c11_vm_parity_enum_wildcard_board_and_record_closures() {
     let ws = TempWorkspace::new("c11_vm_parity");
     ws.write_manifest(&ManifestBuilder::new("c11_vm_parity", "1.0.0").level(2));
-    let src = r#"use "std/board"
+    let src = r"use `std/board`
 
 enum Pair {
     Both(int, int)
@@ -326,7 +326,7 @@ enum Pair {
 
 fn make_doubler(): record {
     return {
-        label: "x2",
+        label: `x2`,
         apply: (n: int) => n * 2,
     }
 }
@@ -337,23 +337,23 @@ fn main() {
     if p is Pair.Both(_, second) {
         got = second
     }
-    assert(got == 99, "enum wildcard slot must not shift second field")
+    assert(got == 99, `enum wildcard slot must not shift second field`)
 
     let b: Board<int> = board.open()
-    board.put(b, "alpha", 10)
-    board.put(b, "beta", 20)
-    assert(board.len(b) == 2, "board.len")
-    assert(board.keys(b).len == 2, "board.keys")
-    assert(board.delete(b, "alpha"), "board.delete existing")
-    assert(!board.delete(b, "missing"), "board.delete missing")
-    assert(board.len(b) == 1, "board.len after delete")
+    board.put(b, `alpha`, 10)
+    board.put(b, `beta`, 20)
+    assert(board.len(b) == 2, `board.len`)
+    assert(board.keys(b).len == 2, `board.keys`)
+    assert(board.delete(b, `alpha`), `board.delete existing`)
+    assert(!board.delete(b, `missing`), `board.delete missing`)
+    assert(board.len(b) == 1, `board.len after delete`)
 
     let d = make_doubler()
     let doubled = d.apply(21)
-    assert(doubled == 42, "record-field closure call")
-    print("parity_ok={got},{board.len(b)},{doubled}")
+    assert(doubled == 42, `record-field closure call`)
+    print(`parity_ok={got},{board.len(b)},{doubled}`)
 }
-"#;
+";
     let file = ws.write_prpl("main.prpl", src);
     let vm = Command::new(prpl_bin())
         .args(["run", "--vm", file.to_str().unwrap()])

@@ -1,8 +1,8 @@
 // lesson: Match, replace, and split text in guaranteed linear time.
-use "std/regex"
-print(regex.is_match("[a-z]+-[0-9]+", "item-42"))
-print(regex.replace("[0-9]+", "a12b34", "#"))
-print(regex.split(",[ ]*", "x, y,  z"))
+use `std/regex`
+print(regex.is_match(`[a-z]+-[0-9]+`, `item-42`))
+print(regex.replace(`[0-9]+`, `a12b34`, `#`))
+print(regex.split(`,[ ]*`, `x, y,  z`))
 // expect: true
 // expect: a#b#
 // expect: ["x", "y", "z"]

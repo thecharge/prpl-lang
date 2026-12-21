@@ -14,11 +14,11 @@ fn first_name(path: text): text or LoadError {
     let u = load(path) or return
     return u.name
 }
-let r = first_name("missing.json")
+let r = first_name(`missing.json`)
 if r is LoadError.NotFound(p) {
-    print("missing {p}")
+    print(`missing {p}`)
 }
-let port = env("SURELY_NOT_SET_PORT") or "8080"
+let port = env(`SURELY_NOT_SET_PORT`) or `8080`
 print(port)
 for x in [1, 2, 3] {
     let v = (if_odd(x)) or skip

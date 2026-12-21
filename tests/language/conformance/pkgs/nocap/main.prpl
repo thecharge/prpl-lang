@@ -1,5 +1,5 @@
 // covers: S-PKG-26, S-PKG-27
-use "std/http"
-let page = http.get("https://example.org") or exit "down"
+use `std/http`
+let page = http.get(`https://example.org`) or exit `down`
 print(page.status)
 // expect-error: E015

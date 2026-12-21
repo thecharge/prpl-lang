@@ -6,37 +6,37 @@ fn double(n: int): int {
 /// PRPL compiles typed functions directly to native machine code through strict ISO C11.
 /// Every integer operation checks overflow automatically and traps `F002` instead of wrapping.
 /// You can run the same source file on the VM or as a standalone native binary.
-@doc("00-readme/01-functions")
-test "compiled native functions" {
+@doc(`00-readme/01-functions`)
+test `compiled native functions` {
     let mut total = 0
     for i in 1..5 {
         total += double(i)
     }
-    assert(total == 20, "sum of doubles is 20")
-    print("total = {total}")
+    assert(total == 20, `sum of doubles is 20`)
+    print(`total = {total}`)
 }
 
 type Person = {
     name: text(1, 50)
     age: int(0, 150)
-    city: text = "unknown"
+    city: text = `unknown`
 }
 
 /// ## Verified CSV Validation at Native Speed
 /// External files return opaque `Data` that cannot be used until validated with `as`.
 /// A single `type` declaration defines field bounds, text lengths, and default values.
 /// Invalid rows return a typed error that you handle explicitly with `or`.
-@doc("00-readme/02-csv-validation")
+@doc(`00-readme/02-csv-validation`)
 @integration
-test "native csv validation matches oracle" {
-    let people = read("data/people.csv") as Person[] or exit "Cannot read people.csv"
+test `native csv validation matches oracle` {
+    let people = read(`data/people.csv`) as Person[] or exit `Cannot read people.csv`
     let mut adults = 0
     for p in people {
         if p.age >= 18 {
             adults += 1
-            print("{p.name} from {p.city} is an adult")
+            print(`{p.name} from {p.city} is an adult`)
         }
     }
-    assert(adults == 2, "two adults in sample")
-    print("{adults} adults out of {len(people)} people")
+    assert(adults == 2, `two adults in sample`)
+    print(`{adults} adults out of {len(people)} people`)
 }

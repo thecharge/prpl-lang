@@ -139,62 +139,62 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;</code></pre></div>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">PASS greet returns greeting</code></pre></div>
 <p>The following source files come from the compiler built from this checkout.</p>
 <p>The program and its test call the same function in <code>greeting.prpl</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gZ3JlZXQobmFtZTogdGV4dCk6IHRleHQgewogICAgcmV0dXJuICJIZWxsbywge25hbWV9ISIKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> greet(name: <span class="tok-ty">text</span>): <span class="tok-ty">text</span> {
-    <span class="tok-kw">return</span> <span class="tok-str">&quot;Hello, <span class="tok-interp">{name}</span>!&quot;</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gZ3JlZXQobmFtZTogdGV4dCk6IHRleHQgewogICAgcmV0dXJuIGBIZWxsbywge25hbWV9IWAKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> greet(name: <span class="tok-ty">text</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">return</span> <span class="tok-str">`Hello, {name}!`</span>
 }</code></pre></div>
 <p>The unit test in <code>main_test.prpl</code> checks the greeting.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=QHVuaXQKdGVzdCAiZ3JlZXQgcmV0dXJucyBncmVldGluZyIgewogICAgYXNzZXJ0KGdyZWV0KCJQUlBMIikgPT0gIkhlbGxvLCBQUlBMISIsICJncmVldHMgY2FsbGVyIikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@unit</span>
-<span class="tok-kw">test</span> <span class="tok-str">&quot;greet returns greeting&quot;</span> {
-    <span class="tok-bi">assert</span>(greet(<span class="tok-str">&quot;PRPL&quot;</span>) <span class="tok-op">==</span> <span class="tok-str">&quot;Hello, PRPL!&quot;</span>, <span class="tok-str">&quot;greets caller&quot;</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=QHVuaXQKdGVzdCBgZ3JlZXQgcmV0dXJucyBncmVldGluZ2AgewogICAgYXNzZXJ0KGdyZWV0KGBQUlBMYCkgPT0gYEhlbGxvLCBQUlBMIWAsIGBncmVldHMgY2FsbGVyYCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@unit</span>
+<span class="tok-kw">test</span> <span class="tok-str">`greet returns greeting`</span> {
+    <span class="tok-bi">assert</span>(greet(<span class="tok-str">`PRPL`</span>) <span class="tok-op">==</span> <span class="tok-str">`Hello, PRPL!`</span>, <span class="tok-str">`greets caller`</span>)
 }</code></pre></div>
 <h2 id="verified-native-math-and-functions">Verified Native Math and Functions</h2>
 <p>PRPL compiles typed functions directly to native machine code through strict ISO C11.</p>
 <p>Every integer operation checks overflow automatically and traps <code>F002</code> instead of wrapping.</p>
 <p>You can run the same source file on the VM or as a standalone native binary.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gZG91YmxlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIDIKfQoKdGVzdCAiY29tcGlsZWQgbmF0aXZlIGZ1bmN0aW9ucyIgewogICAgbGV0IG11dCB0b3RhbCA9IDAKICAgIGZvciBpIGluIDEuLjUgewogICAgICAgIHRvdGFsICs9IGRvdWJsZShpKQogICAgfQogICAgYXNzZXJ0KHRvdGFsID09IDIwLCAic3VtIG9mIGRvdWJsZXMgaXMgMjAiKQogICAgcHJpbnQoInRvdGFsID0ge3RvdGFsfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> double(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=Zm4gZG91YmxlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIDIKfQoKdGVzdCBgY29tcGlsZWQgbmF0aXZlIGZ1bmN0aW9uc2AgewogICAgbGV0IG11dCB0b3RhbCA9IDAKICAgIGZvciBpIGluIDEuLjUgewogICAgICAgIHRvdGFsICs9IGRvdWJsZShpKQogICAgfQogICAgYXNzZXJ0KHRvdGFsID09IDIwLCBgc3VtIG9mIGRvdWJsZXMgaXMgMjBgKQogICAgcHJpbnQoYHRvdGFsID0ge3RvdGFsfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> double(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> n <span class="tok-op">*</span> <span class="tok-num">2</span>
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;compiled native functions&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`compiled native functions`</span> {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..</span><span class="tok-num">5</span> {
         total <span class="tok-op">+</span><span class="tok-op">=</span> double(i)
     }
-    <span class="tok-bi">assert</span>(total <span class="tok-op">==</span> <span class="tok-num">20</span>, <span class="tok-str">&quot;sum of doubles is 20&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;total = <span class="tok-interp">{total}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(total <span class="tok-op">==</span> <span class="tok-num">20</span>, <span class="tok-str">`sum of doubles is 20`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`total = {total}`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">total = 20</code></pre></div>
-<p>Verified test: <code>compiled native functions</code> (fingerprint <code>5d0c2c22371e</code>).</p>
+<p>Verified test: <code>compiled native functions</code> (fingerprint <code>fc73e78eeede</code>).</p>
 <h2 id="verified-csv-validation-at-native-speed">Verified CSV Validation at Native Speed</h2>
 <p>External files return opaque <code>Data</code> that cannot be used until validated with <code>as</code>.</p>
 <p>A single <code>type</code> declaration defines field bounds, text lengths, and default values.</p>
 <p>Invalid rows return a typed error that you handle explicitly with <code>or</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9ICJ1bmtub3duIgp9CgpAaW50ZWdyYXRpb24KCnRlc3QgIm5hdGl2ZSBjc3YgdmFsaWRhdGlvbiBtYXRjaGVzIG9yYWNsZSIgewogICAgbGV0IHBlb3BsZSA9IHJlYWQoImRhdGEvcGVvcGxlLmNzdiIpIGFzIFBlcnNvbltdIG9yIGV4aXQgIkNhbm5vdCByZWFkIHBlb3BsZS5jc3YiCiAgICBsZXQgbXV0IGFkdWx0cyA9IDAKICAgIGZvciBwIGluIHBlb3BsZSB7CiAgICAgICAgaWYgcC5hZ2UgPj0gMTggewogICAgICAgICAgICBhZHVsdHMgKz0gMQogICAgICAgICAgICBwcmludCgie3AubmFtZX0gZnJvbSB7cC5jaXR5fSBpcyBhbiBhZHVsdCIpCiAgICAgICAgfQogICAgfQogICAgYXNzZXJ0KGFkdWx0cyA9PSAyLCAidHdvIGFkdWx0cyBpbiBzYW1wbGUiKQogICAgcHJpbnQoInthZHVsdHN9IGFkdWx0cyBvdXQgb2Yge2xlbihwZW9wbGUpfSBwZW9wbGUiKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9IGB1bmtub3duYAp9CgpAaW50ZWdyYXRpb24KCnRlc3QgYG5hdGl2ZSBjc3YgdmFsaWRhdGlvbiBtYXRjaGVzIG9yYWNsZWAgewogICAgbGV0IHBlb3BsZSA9IHJlYWQoYGRhdGEvcGVvcGxlLmNzdmApIGFzIFBlcnNvbltdIG9yIGV4aXQgYENhbm5vdCByZWFkIHBlb3BsZS5jc3ZgCiAgICBsZXQgbXV0IGFkdWx0cyA9IDAKICAgIGZvciBwIGluIHBlb3BsZSB7CiAgICAgICAgaWYgcC5hZ2UgPj0gMTggewogICAgICAgICAgICBhZHVsdHMgKz0gMQogICAgICAgICAgICBwcmludChge3AubmFtZX0gZnJvbSB7cC5jaXR5fSBpcyBhbiBhZHVsdGApCiAgICAgICAgfQogICAgfQogICAgYXNzZXJ0KGFkdWx0cyA9PSAyLCBgdHdvIGFkdWx0cyBpbiBzYW1wbGVgKQogICAgcHJpbnQoYHthZHVsdHN9IGFkdWx0cyBvdXQgb2Yge2xlbihwZW9wbGUpfSBwZW9wbGVgKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
     name: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">50</span>)
     age: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">150</span>)
-    city: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">&quot;unknown&quot;</span>
+    city: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">`unknown`</span>
 }
 
 <span class="tok-dec">@integration</span>
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;native csv validation matches oracle&quot;</span> {
-    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;Cannot read people.csv&quot;</span>
+<span class="tok-kw">test</span> <span class="tok-str">`native csv validation matches oracle`</span> {
+    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">`data/people.csv`</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`Cannot read people.csv`</span>
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> adults <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> p <span class="tok-kw">in</span> people {
         <span class="tok-kw">if</span> p.age <span class="tok-op">&gt;=</span> <span class="tok-num">18</span> {
             adults <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
-            <span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{p.name}</span> from <span class="tok-interp">{p.city}</span> is an adult&quot;</span>)
+            <span class="tok-bi">print</span>(<span class="tok-str">`{p.name} from {p.city} is an adult`</span>)
         }
     }
-    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;two adults in sample&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{adults}</span> adults out of <span class="tok-interp">{len(people)}</span> people&quot;</span>)
+    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">`two adults in sample`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`{adults} adults out of {len(people)} people`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Ada from London is an adult
 Chen from Taipei is an adult
 2 adults out of 4 people</code></pre></div>
-<p>Verified test: <code>native csv validation matches oracle</code> (fingerprint <code>c5f359504630</code>).</p>
+<p>Verified test: <code>native csv validation matches oracle</code> (fingerprint <code>0e29f39ea472</code>).</p>
 <h2 id="documentation-and-capability-guides">Documentation and Capability Guides</h2>
 <ul>
 <li>Language Book: <a href="language/index.html">docs/language/index.md</a>.</li>

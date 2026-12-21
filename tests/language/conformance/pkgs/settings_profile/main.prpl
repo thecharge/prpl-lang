@@ -1,6 +1,6 @@
 // covers: S-SET-1, S-SET-2, S-SET-3, S-SET-4, S-SET-6, S-SET-8, S-MEM-11
 // command: profile
-use "settings_profile/geo"
+use `settings_profile/geo`
 print(len(geo.squares(800)))
 // expect-contains: settings: cluster.toml; memory slab, spill disk, scheduler work_stealing, cores auto, telemetry file
 // expect-contains: package geo: backend tree, 6416 bytes allocated

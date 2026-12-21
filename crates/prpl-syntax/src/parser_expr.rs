@@ -777,35 +777,13 @@ impl Parser<'_> {
     fn parse_string_expr(&mut self) -> Expr {
         let tok = self.bump();
         let line = tok.line;
-        if tok.kind == SyntaxKind::RawStringLit {
-            let inner = tok
-                .text
-                .strip_prefix('`')
-                .and_then(|s| s.strip_suffix('`'))
-                .unwrap_or(&tok.text);
-            return Expr::Str {
-                parts: vec![StrPart::Literal(inner.to_owned())],
-                multiline: inner.contains('\n'),
-                line,
-            };
-        }
-        let (inner, multiline) = if tok.text.starts_with("\"\"\"") {
-            let s = tok
-                .text
-                .strip_prefix("\"\"\"")
-                .and_then(|s| s.strip_suffix("\"\"\""))
-                .unwrap_or(&tok.text);
-            (s, true)
-        } else {
-            let s = tok
-                .text
-                .strip_prefix('"')
-                .and_then(|s| s.strip_suffix('"'))
-                .unwrap_or(&tok.text);
-            (s, false)
-        };
-        let parts =
-            self.split_interpolations(inner, line, tok.span.start + if multiline { 3 } else { 1 });
+        let inner = tok
+            .text
+            .strip_prefix('`')
+            .and_then(|s| s.strip_suffix('`'))
+            .unwrap_or(&tok.text);
+        let multiline = inner.contains('\n');
+        let parts = self.split_interpolations(inner, line, tok.span.start + 1);
         Expr::Str {
             parts,
             multiline,

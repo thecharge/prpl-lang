@@ -1,6 +1,6 @@
 // Plan each base neighborhood against the same immutable prefix.
 fn plan_links(graph: Board<int[]>, code: int[], metric: text, m: int, construction: int): int[] {
-    let bounds = board.get(graph, "entry") or exit "missing entry"
+    let bounds = board.get(graph, `entry`) or exit `missing entry`
     let norm = squared_norm(code, metric)
     let mut entry = bounds[0]
     let mut trace: Ring<int> = queue.ring(1)
@@ -20,7 +20,7 @@ fn plan_links(graph: Board<int[]>, code: int[], metric: text, m: int, constructi
 
 fn publish_links(graph: Board<int[]>, row: int, code: int[], metric: text, degree: int, neighbors: int[]) {
     save_code(graph, row, code, metric)
-    board.put(graph, "size", [row + 1])
+    board.put(graph, `size`, [row + 1])
     reserve_edge(graph, row, neighbors, degree)
     let forward = ensure_edges(graph, row, neighbors, degree, metric)
     publish_reverse(graph, forward, row, degree, metric)
@@ -32,14 +32,14 @@ export fn append_batch(graph: Board<int[]>, first: int, vectors: float[][], metr
 }
 
 export fn append_batch_scaled(graph: Board<int[]>, first: int, vectors: float[][], radius: float, metric: text, m: int, construction: int) {
-    let size = board.get(graph, "size") or [0]
-    assert(first == size[0] && first > 0, "invalid graph prefix")
+    let size = board.get(graph, `size`) or [0]
+    assert(first == size[0] && first > 0, `invalid graph prefix`)
     let codes = encode_batch(vectors, radius)
     let plans = plan_batch(graph, codes, metric, m, construction)
     publish_batch(graph, first, codes, plans, { metric: metric, m: m, construction: construction })
 }
 
-@span("ingest.quantize")
+@span(`ingest.quantize`)
 fn encode_batch(vectors: float[][], radius: float): int[][] {
     let low = -radius
     let codes = for vector in vectors cap 0 {
@@ -48,7 +48,7 @@ fn encode_batch(vectors: float[][], radius: float): int[][] {
     return codes
 }
 
-@span("index.plan_neighbors")
+@span(`index.plan_neighbors`)
 fn plan_batch(graph: Board<int[]>, codes: int[][], metric: text, m: int, construction: int): int[][] {
     let plans = for code in codes cap 0 {
         yield plan_links(graph, code, metric, m, construction)
@@ -59,7 +59,7 @@ fn plan_batch(graph: Board<int[]>, codes: int[][], metric: text, m: int, constru
 type BuildSettings = { metric: text, m: int, construction: int }
 
 fn score_reverse_pair(graph: Board<int[]>, code: int[], norm: float, row: int, last: int, metric: text, mut pair: float[]) {
-    if metric == "Dot" || metric == "Cosine" {
+    if metric == `Dot` || metric == `Cosine` {
         score_two(graph, code, norm, row, last, pair)
         return
     }
@@ -92,7 +92,7 @@ fn compute_reverse(graph: Board<int[]>, group: int[], degree: int, metric: text)
             skip
         }
         if !loaded {
-            code = board.get(graph, code_slot(other)) or exit "missing neighbor"
+            code = board.get(graph, code_slot(other)) or exit `missing neighbor`
             norm = stored_norm(graph, other, metric)
             loaded = true
         }
@@ -180,7 +180,7 @@ fn publish_base_run(graph: Board<int[]>, first: int, start: int, end: int, codes
     for i in start..end {
         let row = first + i
         save_code(graph, row, codes[i], metric)
-        board.put(graph, "size", [row + 1])
+        board.put(graph, `size`, [row + 1])
         reserve_edge(graph, row, plans[i], degree)
         let forward = ensure_edges(graph, row, plans[i], degree, metric)
         board.put(graph, edge_slot(0, row), forward)
@@ -202,10 +202,10 @@ fn publish_base_run(graph: Board<int[]>, first: int, start: int, end: int, codes
     }
 }
 
-@span("index.publish_edges")
+@span(`index.publish_edges`)
 fn publish_batch(graph: Board<int[]>, first: int, codes: int[][], plans: int[][], settings: BuildSettings) {
     let { metric, m, construction } = settings
-    if board.get(graph, "revision") != null || codes.len < 4 {
+    if board.get(graph, `revision`) != null || codes.len < 4 {
         for i in 0..codes.len {
             let row = first + i
             if height(row, m) > 0 {
@@ -243,7 +243,7 @@ fn reject_reverse(graph: Board<int[]>, other: int, row: int, last: int, gain: fl
 fn replacement(graph: Board<int[]>, other: int, row: int, degree: int, metric: text): int[] {
     let reverse = board.get(graph, edge_slot(0, other)) or []
     if reverse.len < degree { return reverse.push(row) }
-    let code = board.get(graph, code_slot(other)) or exit "missing neighbor"
+    let code = board.get(graph, code_slot(other)) or exit `missing neighbor`
     let norm = stored_norm(graph, other, metric)
     let meta = board.get(graph, code_slot(other) + 1) or [0]
     if meta.len < 2 {
@@ -252,7 +252,7 @@ fn replacement(graph: Board<int[]>, other: int, row: int, degree: int, metric: t
     }
     let mut pair = [0.0, 0.0]
     let last = reverse[degree - 1]
-    if metric == "Dot" || metric == "Cosine" {
+    if metric == `Dot` || metric == `Cosine` {
         score_two(graph, code, norm, row, last, pair)
     } else {
         pair[0] = estimate_gain(graph, row, code, metric, norm)
@@ -266,7 +266,7 @@ fn replacement(graph: Board<int[]>, other: int, row: int, degree: int, metric: t
 
 fn publish_reverse(graph: Board<int[]>, forward: int[], row: int, degree: int, metric: text) {
     // Replacements can change the score order. Check their revision stamps before pruning.
-    if board.get(graph, "revision") != null {
+    if board.get(graph, `revision`) != null {
         for other in forward { reverse_link(graph, 0, other, row, degree, metric) }
         return
     }

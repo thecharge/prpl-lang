@@ -10,7 +10,7 @@ fn entry_and_imported_declarations_use_their_own_package_levels() {
             .level(3)
             .dep_path("rules", "deps/rules"),
     );
-    project.write_prpl("main.prpl", "use \"rules\"\nprint(rules.score())\n");
+    project.write_prpl("main.prpl", "use `rules`\nprint(rules.score())\n");
     project.write_prpl(
         "deps/rules/lib.prpl",
         "export fn score(): int {\n    let mut total = 4\n    total += 1\n    return total\n}\n",
@@ -71,7 +71,7 @@ fn visibility_changes_take_effect_on_every_execution_path() {
     .unwrap();
     fs::write(
         root.join("main.prpl"),
-        "use \"app/calc\"\nprint(calc.secret())\n",
+        "use `app/calc`\nprint(calc.secret())\n",
     )
     .unwrap();
     let run = |args: &[&str]| {
@@ -193,7 +193,7 @@ fn quantity_calls_preserve_units_across_native_specialization() {
 fn explicit_accessor_does_not_invoke_file_io() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("main.prpl");
-    fs::write(&path, "type Box<T> = { item: T }\nfn read<T>(b: Box<T>): T { return b.item }\nlet b: Box<text> = { item: \"test\" }\nlet result: text = read(b)\nprint(result)").unwrap();
+    fs::write(&path, "type Box<T> = { item: T }\nfn read<T>(b: Box<T>): T { return b.item }\nlet b: Box<text> = { item: `test` }\nlet result: text = read(b)\nprint(result)").unwrap();
     for flags in [&["run"][..], &["run", "--vm"]] {
         let out = Command::new(env!("CARGO_BIN_EXE_prpl"))
             .args(flags)
@@ -266,10 +266,10 @@ fn native_app_omits_test_and_proof_blocks_with_and_without_optimization() {
         fs::write(
             &src,
             format!(
-                r#"{main}
-test "test-only marker" {{ assert(2 + 2 == 4, "test assertion marker") }}
-prove "proof-only marker" {{ assert(2 + 2 == 4, "proof assertion marker") }}
-"#
+                r"{main}
+test `test-only marker` {{ assert(2 + 2 == 4, `test assertion marker`) }}
+prove `proof-only marker` {{ assert(2 + 2 == 4, `proof assertion marker`) }}
+"
             ),
         )
         .unwrap();

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 #[test]
 fn core_check_program_covers_returns_ifs_fields_loops_and_duplicate_fns() {
-    let src = r#"export type Point = { x: int = 0, label: text = "origin" }
+    let src = r"export type Point = { x: int = 0, label: text = `origin` }
 export fn dup(a: int): int { return a }
 fn dup(a: int): int { return a }
 fn missing_ret(x: int): int {
@@ -21,7 +21,7 @@ fn missing_ret(x: int): int {
     }
 }
 fn bad_ret(): int {
-    return "wrong"
+    return `wrong`
 }
 fn branch_ok(x: int): int {
     if x > 0 {
@@ -32,7 +32,7 @@ fn branch_ok(x: int): int {
 }
 fn flow_and_errors(p: Point) {
     if 123 {
-        print("bad cond")
+        print(`bad cond`)
     } else if !false {
         let _ = p.missing_field
     } else {
@@ -46,18 +46,18 @@ fn flow_and_errors(p: Point) {
     for {
         stop
     }
-    defer print("cleanup")
-    let v = (read("a") as int) or 0
-    print("{v}")
-    exit "done"
+    defer print(`cleanup`)
+    let v = (read(`a`) as int) or 0
+    print(`{v}`)
+    exit `done`
 }
-test "smoke" {
+test `smoke` {
     let n = div(10, 2)
     let f = float(n)
-    assert(len("hi") == 2, "ok")
-    print("{f}")
+    assert(len(`hi`) == 2, `ok`)
+    print(`{f}`)
 }
-"#;
+";
     let prog = parse(src, "core.prpl").program;
     let res = check_program(&prog, "core.prpl");
     let codes: Vec<&str> = res.diags.iter().map(|d| d.code.as_str()).collect();
@@ -81,7 +81,7 @@ test "smoke" {
 
 #[test]
 fn compliance_covers_metrics_taint_warn_secrets_branches_and_gpu_yield_cap() {
-    let src = r#"@ignore_metric("legacy")
+    let src = r"@ignore_metric(`legacy`)
 fn ignored_deep(a: int): int {
     if a > 0 {
         if a > 1 {
@@ -105,7 +105,7 @@ fn too_complex(a: int): int {
         }
     }
     for i in 0..3 {
-        print("{i}")
+        print(`{i}`)
     }
     return 0
 }
@@ -122,15 +122,15 @@ fn gpu_yield(xs: int[]): yield int {
     }
 }
 fn taint_branches(flag: bool) {
-    let password = "super_secret_password_value"
-    let mut q = "clean"
-    let ext = env("USER_INPUT")
+    let password = `super_secret_password_value`
+    let mut q = `clean`
+    let ext = env(`USER_INPUT`)
     if flag {
-        q = "SELECT {ext}"
+        q = `SELECT {ext}`
     } else if !flag {
         q = ext
     } else {
-        q = "safe"
+        q = `safe`
     }
     db.query(q)
     for i in 0..1 {
@@ -138,7 +138,7 @@ fn taint_branches(flag: bool) {
         os.exec(s)
     }
 }
-"#;
+";
     let prog = parse(src, "cmp.prpl").program;
     let strict_cfg = ComplianceConfig {
         max_fn_lines: 5,
@@ -160,17 +160,17 @@ fn taint_branches(flag: bool) {
 
 #[test]
 fn levels_memory_and_soundness_cover_remaining_expression_and_stmt_branches() {
-    let src = r#"type Box<T> = { val: T }
+    let src = r"type Box<T> = { val: T }
 @idempotent
-@span("work")
+@span(`work`)
 export fn l2_forms(xs: int[]) {
     let f = (x: int) => {
         if x > 0 {
-            print("{x}")
+            print(`{x}`)
         } else if x == 0 {
-            print("zero")
+            print(`zero`)
         } else {
-            print("neg")
+            print(`neg`)
         }
     }
     let y = xs |> len()
@@ -178,7 +178,7 @@ export fn l2_forms(xs: int[]) {
         f(y)
     }
 }
-"#;
+";
     let prog = parse(src, "lvl.prpl").program;
     let l1_errs = check_level_gates(&prog, 1, "lvl.prpl");
     assert!(l1_errs.iter().filter(|d| d.code == "E030").count() >= 3);
@@ -186,7 +186,7 @@ export fn l2_forms(xs: int[]) {
 
     // Soundness: mut arg in cap (E004), call type mismatch (E005), unit mul/div/cmp,
     // array broadcast mismatch (E005), let mismatch (E005), if-is narrowing.
-    let s_src = r#"fn bump(mut x: int) {
+    let s_src = r"fn bump(mut x: int) {
     x += 1
 }
 fn unit_and_shape(a: float[2, 3], b: float[4, 5], x: int) {
@@ -196,17 +196,17 @@ fn unit_and_shape(a: float[2, 3], b: float[4, 5], x: int) {
     let area: float<m*s> = d * t
     let same = d == d
     let bad_arr = a + b
-    let bad_let: int = "str"
+    let bad_let: int = `str`
     let mut n = 1
-    bump("not_int")
+    bump(`not_int`)
     for i in 0..2 cap 2 {
         bump(n)
     }
     if x is int {
-        print("{vel} {area} {same} {bad_arr} {bad_let}")
+        print(`{vel} {area} {same} {bad_arr} {bad_let}`)
     }
 }
-"#;
+";
     let s_prog = parse(s_src, "s2.prpl").program;
     let s_diags = check_soundness_passes(&s_prog, "s2.prpl");
     let codes: Vec<&str> = s_diags.iter().map(|d| d.code.as_str()).collect();

@@ -5,7 +5,7 @@ enum Shape {
     Square(float)
 }
 fn never_called() {
-    let s = Shape.Circle("big")
+    let s = Shape.Circle(`big`)
     print(s)
 }
 print(1)

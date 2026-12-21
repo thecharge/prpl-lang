@@ -18,7 +18,7 @@ fn run_in_node_wasm(wasm_bytes: &[u8]) -> String {
 
 #[test]
 fn wasm_lite_executes_functions_loops_and_matches_vm_byte_for_byte() {
-    let src = r#"
+    let src = r"
 fn square(n: int): int {
     return n * n
 }
@@ -34,11 +34,11 @@ let mut sum = 0
 for i in 1..6 {
     sum += square(i)
 }
-assert(sum == 55, "sum of squares")
+assert(sum == 55, `sum of squares`)
 let f = fib(10)
-assert(f == 55, "fib 10")
-print("sum={sum} fib={f}")
-"#;
+assert(f == 55, `fib 10`)
+print(`sum={sum} fib={f}`)
+";
     let parsed = parse(src, "demo.prpl");
     assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
     let checked = check_program(&parsed.program, "demo.prpl");
@@ -47,8 +47,8 @@ print("sum={sum} fib={f}")
     let backend = WasmLiteBackend;
     assert_eq!(backend.name(), "wasm-lite");
     let wat = backend.emit(&pir).expect("emit wat");
-    assert!(wat.contains("(export \"main\")"));
-    assert!(wat.contains("(export \"fib\")"));
+    assert!(wat.contains("(export `main`)"));
+    assert!(wat.contains("(export `fib`)"));
 
     let wasm_bytes = emit_wasm_bytes(&pir).expect("emit wasm binary");
     assert_eq!(&wasm_bytes[..8], b"\0asm\x01\0\0\0");
@@ -96,17 +96,17 @@ const bytes = fs.readFileSync(process.argv[1]);
 #[test]
 fn task_15_4_wasm_lite_short_circuit_scoping_overflow_fuel_and_errors() {
     // 1. Short-circuit `and`/`or` + scoped shadowing + single-pass real WAT instructions
-    let src = r#"
+    let src = r"
 let x = 10
 if true {
     let x = 99
-    assert(x == 99, "inner shadow")
+    assert(x == 99, `inner shadow`)
 }
-assert(x == 10, "outer preserved")
+assert(x == 10, `outer preserved`)
 let a = false and (div(1, 0) == 1)
 let b = true or (div(1, 0) == 1)
-print("ok={x}")
-"#;
+print(`ok={x}`)
+";
     let parsed = parse(src, "sc.prpl");
     let checked = check_program(&parsed.program, "sc.prpl");
     let pir = lower_program(&parsed.program, &checked);

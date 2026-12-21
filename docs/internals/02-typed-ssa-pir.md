@@ -13,12 +13,12 @@ flowchart LR
 ```
 
 ```prpl
-test "Typed SSA PIR" {
+test `Typed SSA PIR` {
     let a = 6
     let b = 7
     let product = a * b
-    assert(product == 42, "ssa constant folding matches runtime")
-    print("pir result = {product}")
+    assert(product == 42, `ssa constant folding matches runtime`)
+    print(`pir result = {product}`)
 }
 ```
 
@@ -28,4 +28,4 @@ Output:
 pir result = 42
 ```
 
-Verified test: `Typed SSA PIR` (`75892c5966dd`).
+Verified test: `Typed SSA PIR` (`2ef64c975808`).

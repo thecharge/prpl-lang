@@ -13,17 +13,17 @@ use tempfile::tempdir;
 
 #[test]
 fn tiers_unit_io_block_and_e043_requirement() {
-    let src = r#"
+    let src = r"
 @unit
-test "unit blocks io" {
-    let _ = read("nope.csv")
+test `unit blocks io` {
+    let _ = read(`nope.csv`)
 }
 
 @integration
-test "integration math" {
-    assert(2 + 2 == 4, "math")
+test `integration math` {
+    assert(2 + 2 == 4, `math`)
 }
-"#;
+";
     let cfg = TestRunConfig {
         require_all_tiers: true,
         ..TestRunConfig::default()
@@ -41,26 +41,26 @@ test "integration math" {
 
 #[test]
 fn table_tests_run_rows_and_reject_empty_cases_with_e042() {
-    let src = r#"
+    let src = r"
 let cases = [
     { a: 2, b: 3, want: 5 },
     { a: 10, b: 20, want: 30 }
 ]
 
-test "adds {c.a} + {c.b}" for c in cases {
-    assert(c.a + c.b == c.want, "sum")
+test `adds {c.a} + {c.b}` for c in cases {
+    assert(c.a + c.b == c.want, `sum`)
 }
-"#;
+";
     let rep = run_test_source("table.prpl", src, &TestRunConfig::default());
     assert!(rep.is_ok(), "unexpected errors: {:?}", rep.diagnostics);
     assert_eq!(rep.passed_count(), 2);
 
-    let empty_src = r#"
+    let empty_src = r"
 let cases = []
-test "empty" for c in cases {
-    assert(true, "never")
+test `empty` for c in cases {
+    assert(true, `never`)
 }
-"#;
+";
     let empty_rep = run_test_source("empty.prpl", empty_src, &TestRunConfig::default());
     assert!(empty_rep.diagnostics.iter().any(|d| d.code == "E042"));
 }
@@ -98,17 +98,17 @@ fn seeded_property_factory_snapshots_mocks_and_testing_run() {
 
 #[test]
 fn coverage_gate_e040_and_mutation_e044_and_type_fuzzer() {
-    let low_cov_src = r#"
+    let low_cov_src = r"
 fn unused_helper(x: int): int {
     let a = x + 1
     let b = a + 2
     let c = b + 3
     return c
 }
-test "tiny" {
-    assert(1 == 1, "ok")
+test `tiny` {
+    assert(1 == 1, `ok`)
 }
-"#;
+";
     let cfg = TestRunConfig {
         min_coverage_pct: Some(90),
         ..TestRunConfig::default()
@@ -116,24 +116,24 @@ test "tiny" {
     let cov_rep = run_test_source("cov.prpl", low_cov_src, &cfg);
     assert!(cov_rep.diagnostics.iter().any(|d| d.code == "E040"));
 
-    let mut_src = r#"
+    let mut_src = r"
 fn add(a: int, b: int): int {
     return a + b
 }
-test "add works" {
-    assert(add(2, 3) == 5, "sum")
+test `add works` {
+    assert(add(2, 3) == 5, `sum`)
 }
-"#;
+";
     let mrep = run_mutation_suite("mut.prpl", mut_src, &TestRunConfig::default());
     assert!(mrep.diagnostics.is_empty());
     assert!(!mrep.mutants.is_empty());
     assert_eq!(mrep.kill_score_pct(), 100);
 
-    let bad_excl = "@mutate(\"\")\nfn f(): int {\n    return 1 + 2\n}\n";
+    let bad_excl = "@mutate(``)\nfn f(): int {\n    return 1 + 2\n}\n";
     let bad_rep = run_mutation_suite("bad_mut.prpl", bad_excl, &TestRunConfig::default());
     assert!(bad_rep.diagnostics.iter().any(|d| d.code == "E044"));
 
-    let ok_excl = "@mutate(\"debug helper\")\nfn f(): int {\n    return 1 + 2\n}\n";
+    let ok_excl = "@mutate(`debug helper`)\nfn f(): int {\n    return 1 + 2\n}\n";
     let ok_rep = run_mutation_suite("ok_mut.prpl", ok_excl, &TestRunConfig::default());
     assert!(ok_rep.diagnostics.is_empty());
 
@@ -149,42 +149,43 @@ fn docgen_enforces_e037_e038_e039_atomic_zero_write_and_one_byte_drift() {
     let dir = tempdir().unwrap();
 
     // E037: missing /// prose
-    let no_prose = "@doc(\"language/01-a\")\ntest \"no prose\" {\n    print(1)\n}\n";
+    let no_prose = "@doc(`language/01-a`)\ntest `no prose` {\n    print(1)\n}\n";
     let e37 = generate_docs_from_source("a.prpl", no_prose, dir.path(), false).unwrap_err();
     assert!(e37.iter().any(|d| d.code == "E037"));
 
     // E038: >20 words in a single STE sentence
     let long_prose = "/// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone.\n\
-@doc(\"language/01-b\")\ntest \"long\" {\n    print(1)\n}\n";
+@doc(`language/01-b`)\ntest `long` {\n    print(1)\n}\n";
     let e38 = generate_docs_from_source("b.prpl", long_prose, dir.path(), false).unwrap_err();
     assert!(e38.iter().any(|d| d.code == "E038"));
 
     // E039: duplicate / escaping target
-    let bad_target = "/// Short note.\n@doc(\"../escape\")\ntest \"esc\" {\n    print(1)\n}\n";
+    let bad_target = "/// Short note.\n@doc(`../escape`)\ntest `esc` {\n    print(1)\n}\n";
     let e39 = generate_docs_from_source("c.prpl", bad_target, dir.path(), false).unwrap_err();
     assert!(e39.iter().any(|d| d.code == "E039"));
 
     // Atomic zero-write-on-failure: failing test must NOT create any output files
-    let failing = "/// Good doc.\n@doc(\"language/01-fail\")\ntest \"fails\" {\n    assert(false, \"boom\")\n}\n";
+    let failing =
+        "/// Good doc.\n@doc(`language/01-fail`)\ntest `fails` {\n    assert(false, `boom`)\n}\n";
     assert!(generate_docs_from_source("fail.prpl", failing, dir.path(), false).is_err());
     assert!(fs::read_dir(dir.path()).unwrap().next().is_none());
 
     // Passing full bundle writes language/, internals/, kb.json, man/prpl.1 and detects 1-byte drift
-    let good = r#"
+    let good = r"
 /// ## Basics
 /// PRPL prints values clearly.
-@doc("language/01-basics")
-test "basics recipe" {
-    print("hi")
+@doc(`language/01-basics`)
+test `basics recipe` {
+    print(`hi`)
 }
 
 /// ## PIR Core
 /// PIR lowers typed functions cleanly.
-@doc("internals/01-pir")
-test "pir recipe" {
-    print("pir")
+@doc(`internals/01-pir`)
+test `pir recipe` {
+    print(`pir`)
 }
-"#;
+";
     let bundle = generate_docs_from_source("good.prpl", good, dir.path(), false).unwrap();
     write_doc_bundle(&bundle, dir.path()).unwrap();
     assert!(check_doc_drift(&bundle, dir.path()).is_clean());
@@ -236,7 +237,7 @@ fn docgen_matches_repo_readme_byte_for_byte() {
 #[test]
 fn docgen_snippets_include_referenced_decls_and_run_standalone() {
     let dir = tempdir().unwrap();
-    let src = r#"
+    let src = r"
 type Point = {
     x: int
     y: int
@@ -257,18 +258,18 @@ fn unused_fn(): int {
 
 /// ## Standalone Recipes
 /// Every rendered doc snippet includes referenced declarations automatically.
-@doc("language/01-standalone")
-test "point distance" {
+@doc(`language/01-standalone`)
+test `point distance` {
     let p = { x: -3, y: 4 }
     let s = Status.Ok(manhattan(p))
     if s is Status.Ok(d) {
-        assert(d == 7, "distance is 7")
+        assert(d == 7, `distance is 7`)
     } else {
-        assert(false, "expected Ok")
+        assert(false, `expected Ok`)
     }
-    print("dist={manhattan(p)}")
+    print(`dist={manhattan(p)}`)
 }
-"#;
+";
     let bundle = generate_docs_from_source("standalone.prpl", src, dir.path(), false).unwrap();
     assert_eq!(bundle.entries.len(), 1);
     let recipe = &bundle.entries[0].recipe;
@@ -307,16 +308,16 @@ fn sibling_application_entry_is_not_a_test_hook() {
         prpl_test_support::minimal_manifest("sample", "1.0.0"),
     )
     .unwrap();
-    let app = r#"
-export fn main() { exit "application entry called" }
+    let app = r"
+export fn main() { exit `application entry called` }
 fn answer(): int { return 42 }
-"#;
+";
     fs::write(dir.path().join("app.prpl"), app).unwrap();
     let config = TestRunConfig {
         base_dir: dir.path().to_owned(),
         ..TestRunConfig::default()
     };
-    let tests = r#"test "calls only the helper" { assert(answer() == 42) }"#;
+    let tests = r"test `calls only the helper` { assert(answer() == 42) }";
     let report = run_test_source("helper_test.prpl", tests, &config);
     assert_eq!(report.passed_count(), 1, "{report:?}");
     let parsed = prpl_syntax::parse(app, "app.prpl");

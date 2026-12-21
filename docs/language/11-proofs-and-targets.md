@@ -27,12 +27,12 @@ fn clamp_unit(x: int): int {
     return x
 }
 
-test "Formal Invariants and Verified Clamping" {
+test `Formal Invariants and Verified Clamping` {
     let lo = clamp_unit(-40)
     let mid = clamp_unit(42)
     let hi = clamp_unit(250)
-    assert(lo == 0 && mid == 42 && hi == 100, "clamp_unit invariant holds")
-    print("clamped={lo},{mid},{hi}")
+    assert(lo == 0 && mid == 42 && hi == 100, `clamp_unit invariant holds`)
+    print(`clamped={lo},{mid},{hi}`)
 }
 ```
 
@@ -42,4 +42,4 @@ Output:
 clamped=0,42,100
 ```
 
-Verified test: `Formal Invariants and Verified Clamping` (`9b21772312bc`).
+Verified test: `Formal Invariants and Verified Clamping` (`e3560ea1a075`).

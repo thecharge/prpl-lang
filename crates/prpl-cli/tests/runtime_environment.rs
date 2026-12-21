@@ -3,10 +3,10 @@ use prpl_test_support::TempWorkspace;
 use serde_json::Value;
 use std::process::Command;
 
-const SOURCE: &str = r#"use "std/log"
-let line = log.info("visible", { user: "ada" })
+const SOURCE: &str = r"use `std/log`
+let line = log.info(`visible`, { user: `ada` })
 print(line)
-"#;
+";
 const HEADER: &str = "00-0123456789abcdef0123456789abcdef-fedcba9876543210-01";
 
 fn observe(engine: &[&str], level: &str, header: &str, fallback: &str) -> (bool, Value) {

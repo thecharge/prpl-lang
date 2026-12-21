@@ -1,7 +1,7 @@
-use "std/board"
-use "std/mem"
-use "std/regex"
-use "std/csv"
+use `std/board`
+use `std/mem`
+use `std/regex`
+use `std/csv`
 
 type Reading = { station: text, tenths: int }
 
@@ -10,12 +10,12 @@ type Summary = { low: int, high: int, total: int, count: int }
 type LogRow = { station: text, status: text }
 
 fn parse_reading(line: text): Reading {
-    let [station, temperature, ...extra] = line.split(";")
-    assert(station.len > 0 && extra.len == 0 && regex.is_match(`^-?[0-9]+[.][0-9]$`, temperature), "invalid station or temperature")
-    return { station: station, tenths: int(temperature.replace(".", "")) }
+    let [station, temperature, ...extra] = line.split(`;`)
+    assert(station.len > 0 && extra.len == 0 && regex.is_match(`^-?[0-9]+[.][0-9]$`, temperature), `invalid station or temperature`)
+    return { station: station, tenths: int(temperature.replace(`.`, ``)) }
 }
 
-@stage("ingest")
+@stage(`ingest`)
 fn ingest(lines: text[]): Reading[] {
     let rows = for line in lines cap 8 {
         yield parse_reading(line)
@@ -23,7 +23,7 @@ fn ingest(lines: text[]): Reading[] {
     return rows
 }
 
-@stage("aggregate")
+@stage(`aggregate`)
 fn aggregate(totals: Board<Summary>, rows: Reading[]) {
     for row in rows {
         let { low, high, total, count } = board.get(totals, row.station) or { low: row.tenths, high: row.tenths, total: 0, count: 0 }
@@ -32,7 +32,7 @@ fn aggregate(totals: Board<Summary>, rows: Reading[]) {
 }
 
 fn selected_logs(raw: text): yield text {
-    let rows = csv.parse(raw) as LogRow[] or exit "invalid station log"
+    let rows = csv.parse(raw) as LogRow[] or exit `invalid station log`
     for row in rows {
         if regex.is_match(`^WARN$`, row.status) { yield row.station }
     }
@@ -41,20 +41,20 @@ fn selected_logs(raw: text): yield text {
 // read_chunks ends at the last newline in its window. Reject oversized rows.
 fn consume(path: text) {
     let totals: Board<Summary> = board.open()
-    for chunk in read_chunks(path, 65536) or exit "cannot open stations" {
+    for chunk in read_chunks(path, 65536) or exit `cannot open stations` {
         let ok = mem.limit(16<MB>) {
-            assert(chunk.len < 65536 || chunk.ends_with("\n"), "station row exceeds input window")
-            let lines = chunk.trim().split("\n")
+            assert(chunk.len < 65536 || chunk.ends_with(`\n`), `station row exceeds input window`)
+            let lines = chunk.trim().split(`\n`)
             aggregate(totals, ingest(lines))
             return true
-        } or exit "input chunk exceeded memory budget"
+        } or exit `input chunk exceeded memory budget`
         assert(ok)
     }
     for station in sort(board.keys(totals)) {
-        let stats = board.get(totals, station) or exit "missing station"
+        let stats = board.get(totals, station) or exit `missing station`
         let { low, high, total, count } = stats
         let average = div(total, count)
-        print("{station};{low};{average};{high};{total};{count}")
+        print(`{station};{low};{average};{high};{total};{count}`)
     }
 }
 
@@ -62,9 +62,9 @@ export fn main(args: text[]) {
     let [data, log] = args
     let ok = mem.limit(64<MB>) {
         consume(data)
-        let raw = read(log) or exit "missing station log"
-        for station in selected_logs(raw) { print("warning {station}") }
+        let raw = read(log) or exit `missing station log`
+        for station in selected_logs(raw) { print(`warning {station}`) }
         return true
-    } or exit "aggregation exceeded memory budget"
+    } or exit `aggregation exceeded memory budget`
     assert(ok)
 }

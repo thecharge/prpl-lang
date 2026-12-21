@@ -21,48 +21,48 @@ type Checkbox = {
 
 fn make_button(kit: ThemeFactory, label: text): Button {
     if kit is ThemeFactory.Light {
-        return { theme: "light", label: label, bg_hex: "#FFFFFF" }
+        return { theme: `light`, label: label, bg_hex: `#FFFFFF` }
     }
-    return { theme: "dark", label: label, bg_hex: "#111827" }
+    return { theme: `dark`, label: label, bg_hex: `#111827` }
 }
 
 fn make_checkbox(kit: ThemeFactory, label: text, on: bool): Checkbox {
     if kit is ThemeFactory.Light {
-        return { theme: "light", label: label, checked: on, accent_hex: "#2563EB" }
+        return { theme: `light`, label: label, checked: on, accent_hex: `#2563EB` }
     }
-    return { theme: "dark", label: label, checked: on, accent_hex: "#38BDF8" }
+    return { theme: `dark`, label: label, checked: on, accent_hex: `#38BDF8` }
 }
 
 fn check_mark(checked: bool): text {
     if checked {
-        return "x"
+        return `x`
     }
-    return " "
+    return ` `
 }
 
 fn render_dialog(kit: ThemeFactory, title: text, agree: bool): text {
-    let ok_btn = make_button(kit, "Confirm")
-    let box = make_checkbox(kit, "Accept terms", agree)
+    let ok_btn = make_button(kit, `Confirm`)
+    let box = make_checkbox(kit, `Accept terms`, agree)
     let mark = check_mark(box.checked)
-    return "[{ok_btn.theme}:{title}] btn=({ok_btn.label}@{ok_btn.bg_hex}) chk=([{mark}] {box.label}@{box.accent_hex})"
+    return `[{ok_btn.theme}:{title}] btn=({ok_btn.label}@{ok_btn.bg_hex}) chk=([{mark}] {box.label}@{box.accent_hex})`
 }
 
 fn main() {
-    let light_ui = render_dialog(ThemeFactory.Light, "Setup", true)
-    let dark_ui = render_dialog(ThemeFactory.Dark, "Setup", false)
+    let light_ui = render_dialog(ThemeFactory.Light, `Setup`, true)
+    let dark_ui = render_dialog(ThemeFactory.Dark, `Setup`, false)
     print(light_ui)
     print(dark_ui)
 }
 
-test "light and dark factories produce coherent widget families" {
-    let lb = make_button(ThemeFactory.Light, "Save")
-    let dc = make_checkbox(ThemeFactory.Dark, "Auto", true)
-    assert(lb.theme == "light" && lb.bg_hex == "#FFFFFF", "light button theme")
-    assert(dc.theme == "dark" && dc.accent_hex == "#38BDF8", "dark checkbox theme")
+test `light and dark factories produce coherent widget families` {
+    let lb = make_button(ThemeFactory.Light, `Save`)
+    let dc = make_checkbox(ThemeFactory.Dark, `Auto`, true)
+    assert(lb.theme == `light` && lb.bg_hex == `#FFFFFF`, `light button theme`)
+    assert(dc.theme == `dark` && dc.accent_hex == `#38BDF8`, `dark checkbox theme`)
 }
 
-test "dialog renderer reflects unchecked state consistently across themes" {
-    let out = render_dialog(ThemeFactory.Dark, "Billing", false)
-    assert(out.contains("[dark:Billing]"), "uses dark family")
-    assert(out.contains("[ ] Accept terms"), "renders unchecked box")
+test `dialog renderer reflects unchecked state consistently across themes` {
+    let out = render_dialog(ThemeFactory.Dark, `Billing`, false)
+    assert(out.contains(`[dark:Billing]`), `uses dark family`)
+    assert(out.contains(`[ ] Accept terms`), `renders unchecked box`)
 }

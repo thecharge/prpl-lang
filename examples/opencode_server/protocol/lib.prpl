@@ -1,5 +1,5 @@
-use "std/iso"
-use "std/json"
+use `std/iso`
+use `std/json`
 
 export type SessionTime = { created: int, updated: int }
 
@@ -27,10 +27,10 @@ export type ErrorEnvelope = {
 /// Build standard OpenCode HTTP response headers using native quoted-key records.
 export fn response_headers(req_id: text, replay: text): record {
     return {
-        "content-type": "application/json",
-        "x-request-id": req_id,
-        "x-idempotent-replay": replay,
-        "cache-control": "no-store",
+        `content-type`: `application/json`,
+        `x-request-id`: req_id,
+        `x-idempotent-replay`: replay,
+        `cache-control`: `no-store`,
     }
 }
 
@@ -51,33 +51,33 @@ export fn json_err(status: int, name: text, code: text, message: text, req_id: t
     }
     return {
         status: status,
-        headers: response_headers(req_id, "false"),
+        headers: response_headers(req_id, `false`),
         body: json.format(envelope),
     }
 }
 
 /// 400 BadRequestError envelope.
 export fn bad_request(code: text, message: text, req_id: text): record {
-    return json_err(400, "BadRequestError", code, message, req_id)
+    return json_err(400, `BadRequestError`, code, message, req_id)
 }
 
 /// 401 UnauthorizedError envelope (includes RFC 7617 WWW-Authenticate challenge).
 export fn unauthorized(req_id: text): record {
     let envelope: ErrorEnvelope = {
-        name: "UnauthorizedError",
+        name: `UnauthorizedError`,
         data: {
-            code: "auth_required",
-            message: "invalid or missing Basic credentials",
+            code: `auth_required`,
+            message: `invalid or missing Basic credentials`,
             request_id: req_id,
         },
     }
     return {
         status: 401,
         headers: {
-            "content-type": "application/json",
-            "www-authenticate": `Basic realm="opencode"`,
-            "x-request-id": req_id,
-            "x-idempotent-replay": "false",
+            `content-type`: `application/json`,
+            `www-authenticate`: `Basic realm="opencode"`,
+            `x-request-id`: req_id,
+            `x-idempotent-replay`: `false`,
         },
         body: json.format(envelope),
     }
@@ -85,16 +85,16 @@ export fn unauthorized(req_id: text): record {
 
 /// 404 NotFoundError envelope.
 export fn not_found(code: text, message: text, req_id: text): record {
-    return json_err(404, "NotFoundError", code, message, req_id)
+    return json_err(404, `NotFoundError`, code, message, req_id)
 }
 
 /// 502 ProviderError envelope.
 export fn provider_error(message: text, req_id: text): record {
-    return json_err(502, "ProviderError", "provider_unavailable", message, req_id)
+    return json_err(502, `ProviderError`, `provider_unavailable`, message, req_id)
 }
 
 /// Validate caller x-request-id as RFC 9562 UUID or mint a fresh UUIDv7.
 export fn request_id(req: record): text {
-    let raw = req.headers.get("x-request-id", "")
+    let raw = req.headers.get(`x-request-id`, ``)
     return iso.uuid(raw) or iso.uuid_v7()
 }

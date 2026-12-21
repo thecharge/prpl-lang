@@ -1,14 +1,14 @@
 // covers: S-TST-6, S-TST-14
 // command: mutate
 // args: --min 100
-use "std/testing"
+use `std/testing`
 @e2e
-test "the program greets" {
-    let r = testing.run("main.prpl", { args: ["hi"] })
-    assert(r.exit == 0 && r.stdout == "hello\n")
-    let bad = testing.run("main.prpl", { args: ["no"] })
+test `the program greets` {
+    let r = testing.run(`main.prpl`, { args: [`hi`] })
+    assert(r.exit == 0 && r.stdout == `hello\n`)
+    let bad = testing.run(`main.prpl`, { args: [`no`] })
     assert(bad.exit == 1)
-    let two = testing.run("main.prpl", { args: ["hi", "x"] })
+    let two = testing.run(`main.prpl`, { args: [`hi`, `x`] })
     assert(two.exit == 1)
 }
 // expect-contains: mutation score: 6 of 6 mutants killed (100.0%)

@@ -31,7 +31,7 @@ fn run_prpl(source: &str, mode: &[&str]) -> String {
 
 #[test]
 fn native_decimal_literals_casts_and_math_match_across_vm_c11_llvm_and_embedded() {
-    let program = r#"
+    let program = r"
 fn total_invoice(price: decimal, qty: int, tax: decimal): decimal {
     return (price * qty) * (1 + tax)
 }
@@ -47,14 +47,14 @@ fn main() {
     let q = quad(1.5d, 2.5d)
     let neg_val = -inv
     let half = 10d / 4
-    let cast_ok = decimal("123.45") + 10
-    let validated = "99.95" as decimal or 0d
-    let bad_recovered = "not-a-dec" as decimal or -1d
+    let cast_ok = decimal(`123.45`) + 10
+    let validated = `99.95` as decimal or 0d
+    let bad_recovered = `not-a-dec` as decimal or -1d
     let cmp_ok = 10d > 9 && 10d >= 10 && 10d < 10.5d
     let is_dec = exact is decimal
-    print("{exact},{eq_ok},{inv},{q},{neg_val},{half},{cast_ok},{validated},{bad_recovered},{cmp_ok},{is_dec}")
+    print(`{exact},{eq_ok},{inv},{q},{neg_val},{half},{cast_ok},{validated},{bad_recovered},{cmp_ok},{is_dec}`)
 }
-"#;
+";
 
     let expected = "0.30,true,64.7676,7.75,-64.7676,2.5,133.45,99.95,-1,true,true\n";
     let vm_out = run_prpl(program, &["--vm"]);

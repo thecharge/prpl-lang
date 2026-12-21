@@ -2,11 +2,11 @@
 // level: 2
 fn job(i: int): int {
     sleep(10)
-    assert(i != 2, "job 2 breaks")
+    assert(i != 2, `job 2 breaks`)
     return i
 }
 let out = for i in 0..20 cap 2 {
-    defer print("cleanup {i}")
+    defer print(`cleanup {i}`)
     yield job(i)
 }
 // expect: cleanup 0

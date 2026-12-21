@@ -1,7 +1,7 @@
-// reject: prove "invalid" { assume(1) }
+// reject: prove `invalid` { assume(1) }
 // lesson: Restrict the values the solver considers before checking the assertion.
 // command: prove
-prove "positive" {
+prove `positive` {
     let x: int = any()
     assume(x > 0)
     assert(x >= 1)

@@ -1,1 +1,1 @@
-print(greet("PRPL"))
+print(greet(`PRPL`))

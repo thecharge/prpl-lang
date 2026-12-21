@@ -40,46 +40,46 @@ fn run_vm_and_native(source: &str) -> (String, String) {
 
 #[test]
 fn http_decorators_middleware_params_sse_stream_vm_c11_parity() {
-    let source = r#"
-use "std/http"
+    let source = r"
+use `std/http`
 
-@middleware("/api/**")
+@middleware(`/api/**`)
 fn require_token(req: record): record? {
-    if req.token != "ok" {
-        return http.json(401, { error: "unauthorized" })
+    if req.token != `ok` {
+        return http.json(401, { error: `unauthorized` })
     }
     return null
 }
 
-@get("/api/users/:id")
+@get(`/api/users/:id`)
 fn get_user(req: record): record {
     return http.json(200, { id: req.params.id })
 }
 
-@sse("/events")
+@sse(`/events`)
 fn events(req: record): record {
-    return http.sse([{ event: "tick", data: "1" }])
+    return http.sse([{ event: `tick`, data: `1` }])
 }
 
-@stream("/chunks")
+@stream(`/chunks`)
 fn chunks(req: record): record {
-    return http.stream(["a", "b"], "text/plain")
+    return http.stream([`a`, `b`], `text/plain`)
 }
 
 fn main() {
     let app = http.app()
-    let denied = app({ method: "GET", path: "/api/users/42", token: "no" })
-    let ok = app({ method: "GET", path: "/api/users/42", token: "ok" })
-    let ev = app({ method: "GET", path: "/events", token: "" })
-    let st = app({ method: "GET", path: "/chunks", token: "" })
-    let miss = app({ method: "GET", path: "/missing", token: "" })
+    let denied = app({ method: `GET`, path: `/api/users/42`, token: `no` })
+    let ok = app({ method: `GET`, path: `/api/users/42`, token: `ok` })
+    let ev = app({ method: `GET`, path: `/events`, token: `` })
+    let st = app({ method: `GET`, path: `/chunks`, token: `` })
+    let miss = app({ method: `GET`, path: `/missing`, token: `` })
     print(denied.status, denied.body)
     print(ok.status, ok.body)
     print(ev.status, ev.content_type)
     print(st.status, st.content_type)
     print(miss.status, miss.body)
 }
-"#;
+";
     let (vm_out, native_out) = run_vm_and_native(source);
     let expected = concat!(
         "401 {\"error\":\"unauthorized\"}\n",
@@ -94,35 +94,35 @@ fn main() {
 
 #[test]
 fn http_group_validate_and_auto_otel_span_vm_c11_parity() {
-    let source = r#"
-use "std/http"
+    let source = r"
+use `std/http`
 
 type CreateUser = { name: text(1, 32), age: int(18, 120) }
 
-@group("/api/v1")
+@group(`/api/v1`)
 @middleware
 fn v1_guard(req: record): record? {
-    if req.token != "ok" { return http.json(401, { error: "unauthorized" }) }
+    if req.token != `ok` { return http.json(401, { error: `unauthorized` }) }
     return null
 }
 
-@group("/api/v1")
+@group(`/api/v1`)
 @validate(CreateUser)
-@post("/users")
+@post(`/users`)
 fn create_user(req: record): record {
     return http.json(201, { created: req.body.name })
 }
 
 fn main() {
     let app = http.app()
-    let bad = app({ method: "POST", path: "/api/v1/users", token: "ok", body: { name: "", age: 12 } })
-    let good = app({ method: "POST", path: "/api/v1/users", token: "ok", body: { name: "Ada", age: 36 } })
-    let denied = app({ method: "POST", path: "/api/v1/users", token: "no", body: { name: "Ada", age: 36 } })
+    let bad = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: ``, age: 12 } })
+    let good = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: `Ada`, age: 36 } })
+    let denied = app({ method: `POST`, path: `/api/v1/users`, token: `no`, body: { name: `Ada`, age: 36 } })
     print(bad.status, bad.body)
     print(good.status, good.body)
     print(denied.status, denied.body)
 }
-"#;
+";
     let (vm_out, native_out) = run_vm_and_native(source);
     let expected = concat!(
         "400 {\"error\":\"invalid request body\"}\n",
@@ -167,34 +167,34 @@ fn live_epoll_http_sse_stream_and_outbound_post_parity() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let port = free_loopback_port();
     let src = format!(
-        r#"
-use "std/http"
+        r"
+use `std/http`
 
-@get("/users/:id")
+@get(`/users/:id`)
 fn user(req: record): record {{
     return http.json(200, {{ id: req.params.id, q: req.query_params.q }})
 }}
 
-@post("/echo")
+@post(`/echo`)
 fn echo(req: record): record {{
     return http.text(200, req.body)
 }}
 
-@sse("/events")
+@sse(`/events`)
 fn events(req: record): record {{
-    return http.sse([{{ event: "tick", data: "1" }}, {{ event: "tick", data: "2" }}])
+    return http.sse([{{ event: `tick`, data: `1` }}, {{ event: `tick`, data: `2` }}])
 }}
 
-@stream("/chunks")
+@stream(`/chunks`)
 fn chunks(req: record): record {{
-    return http.stream(["hello ", "world"], "text/plain")
+    return http.stream([`hello `, `world`], `text/plain`)
 }}
 
 fn main() {{
-    let served = http.serve("127.0.0.1:{port}", http.app(), 4) or exit "serve failed"
+    let served = http.serve(`127.0.0.1:{port}`, http.app(), 4) or exit `serve failed`
     print(served)
 }}
-"#
+"
     );
     let bin = compile_prpl_bin(&src, "live_http.prpl", tmp.path());
     let child = std::process::Command::new(&bin)
@@ -232,7 +232,7 @@ fn main() {{
         "r3={r3}"
     );
     let client_src = format!(
-        "use \"std/http\"\nfn main() {{\n    let r = http.post(\"http://127.0.0.1:{port}/echo\", \"payload-ok\") or exit \"post failed\"\n    print(r.status, r.body)\n}}\n"
+        "use `std/http`\nfn main() {{\n    let r = http.post(`http://127.0.0.1:{port}/echo`, `payload-ok`) or exit `post failed`\n    print(r.status, r.body)\n}}\n"
     );
     let cp = parse(&client_src, "client.prpl");
     let vm_out = run_program(&cp.program, &VmConfig::default());
@@ -283,7 +283,7 @@ fn live_tls_serve_and_untrusted_cert_rejection() {
     };
     let port = free_loopback_port();
     let srv_src = format!(
-        "use \"std/http\"\nfn handle(req: record): record {{\n    return http.json(200, {{ tls: true, path: req.path }})\n}}\nfn main() {{\n    let r = http.serve_tls(\"127.0.0.1:{port}\", {{ cert_path: \"{}\", key_path: \"{}\" }}, handle, 1)\n    if r is HttpError {{ exit \"tls fail: \" + r.message }}\n    print(r)\n}}\n",
+        "use `std/http`\nfn handle(req: record): record {{\n    return http.json(200, {{ tls: true, path: req.path }})\n}}\nfn main() {{\n    let r = http.serve_tls(`127.0.0.1:{port}`, {{ cert_path: `{}`, key_path: `{}` }}, handle, 1)\n    if r is HttpError {{ exit `tls fail: ` + r.message }}\n    print(r)\n}}\n",
         cert.display(),
         key.display()
     );
@@ -296,7 +296,7 @@ fn live_tls_serve_and_untrusted_cert_rejection() {
     std::thread::sleep(std::time::Duration::from_millis(150));
 
     let rej_src = format!(
-        "use \"std/http\"\nfn main() {{\n    let r = http.get(\"https://127.0.0.1:{port}/ping\")\n    assert(r is HttpError)\n    print(\"rejected\")\n}}\n"
+        "use `std/http`\nfn main() {{\n    let r = http.get(`https://127.0.0.1:{port}/ping`)\n    assert(r is HttpError)\n    print(`rejected`)\n}}\n"
     );
     let rbin = compile_prpl_bin(&rej_src, "tls_rej.prpl", tmp.path());
     let rout = std::process::Command::new(&rbin).output().expect("run rej");

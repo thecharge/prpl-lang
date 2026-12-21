@@ -15,7 +15,7 @@ type DocState = {
 
 fn apply_cmd(st: DocState, cmd: EditCmd): DocState {
     if cmd is EditCmd.Append(chunk) {
-        return { body: "{st.body}{chunk}", applied: st.applied + 1 }
+        return { body: `{st.body}{chunk}`, applied: st.applied + 1 }
     }
     if cmd is EditCmd.Replace(from, to) {
         return { body: st.body.replace(from, to), applied: st.applied + 1 }
@@ -23,11 +23,11 @@ fn apply_cmd(st: DocState, cmd: EditCmd): DocState {
     if cmd is EditCmd.Upper {
         return { body: st.body.upper(), applied: st.applied + 1 }
     }
-    return { body: "", applied: st.applied + 1 }
+    return { body: ``, applied: st.applied + 1 }
 }
 
 fn replay(cmds: list < EditCmd >): DocState {
-    let mut state: DocState = { body: "", applied: 0 }
+    let mut state: DocState = { body: ``, applied: 0 }
     for cmd in cmds {
         state = apply_cmd(state, cmd)
     }
@@ -36,37 +36,37 @@ fn replay(cmds: list < EditCmd >): DocState {
 
 fn undo_last(cmds: list < EditCmd >): DocState {
     if cmds.is_empty {
-        return { body: "", applied: 0 }
+        return { body: ``, applied: 0 }
     }
     return replay(cmds[0..cmds.len - 1])
 }
 
 fn main() {
     let log = [
-        EditCmd.Append("hello "),
-        EditCmd.Append("world"),
-        EditCmd.Replace("world", "prpl"),
+        EditCmd.Append(`hello `),
+        EditCmd.Append(`world`),
+        EditCmd.Replace(`world`, `prpl`),
         EditCmd.Upper,
     ]
     let current = replay(log)
     let undone = undo_last(log)
-    print("command: current='{current.body}' undone='{undone.body}' ops={current.applied}")
+    print(`command: current='{current.body}' undone='{undone.body}' ops={current.applied}`)
 }
 
-test "command log replays deterministically and supports exact undo" {
+test `command log replays deterministically and supports exact undo` {
     let log = [
-        EditCmd.Append("draft: "),
-        EditCmd.Append("v1"),
-        EditCmd.Replace("v1", "v2"),
+        EditCmd.Append(`draft: `),
+        EditCmd.Append(`v1`),
+        EditCmd.Replace(`v1`, `v2`),
     ]
     let full = replay(log)
     let prior = undo_last(log)
-    assert(full.body == "draft: v2" && full.applied == 3, "full replay matches")
-    assert(prior.body == "draft: v1" && prior.applied == 2, "undo restores prior state")
+    assert(full.body == `draft: v2` && full.applied == 3, `full replay matches`)
+    assert(prior.body == `draft: v1` && prior.applied == 2, `undo restores prior state`)
 }
 
-test "single command undo restores empty initial document" {
-    let one = [EditCmd.Append("only")]
+test `single command undo restores empty initial document` {
+    let one = [EditCmd.Append(`only`)]
     let after_undo = undo_last(one)
-    assert(after_undo.body == "" && after_undo.applied == 0, "undoing single cmd restores blank")
+    assert(after_undo.body == `` && after_undo.applied == 0, `undoing single cmd restores blank`)
 }

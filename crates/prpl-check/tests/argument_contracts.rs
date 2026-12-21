@@ -51,7 +51,7 @@ fn list_and_rest_arguments_have_distinct_contracts() {
 fn generic_substitution_checks_the_instantiated_body() {
     let source = "fn render<T>(x: T): text { return upper(x) }";
     expect(&format!("{source}\nrender(1)"), &["E005"]);
-    expect(&format!("{source}\nrender(\"a\")"), &[]);
+    expect(&format!("{source}\nrender(`a`)"), &[]);
 }
 
 #[test]
@@ -63,12 +63,12 @@ fn literal_budgets_have_distinct_diagnostics() {
         ("0.5", &["E012"]),
         ("true", &["E005"]),
         ("[]", &["E005"]),
-        ("\"wrong\"", &["E045"]),
+        ("`wrong`", &["E045"]),
         ("1024", &[]),
-        ("\"1MiB\"", &[]),
+        ("`1MiB`", &[]),
     ] {
         expect(
-            &format!("use \"std/mem\"\nmem.limit({value}, () => 1)"),
+            &format!("use `std/mem`\nmem.limit({value}, () => 1)"),
             codes,
         );
     }
@@ -77,7 +77,7 @@ fn literal_budgets_have_distinct_diagnostics() {
 #[test]
 fn boards_require_an_annotation_and_matching_values() {
     for (binding, count) in [("b", 1), ("b: Board<int>", 0)] {
-        let source = format!("use \"std/board\"\nlet {binding} = board.open(\"last\")");
+        let source = format!("use `std/board`\nlet {binding} = board.open(`last`)");
         let parsed = parse(&source, "board.prpl");
         assert!(parsed.diags.is_empty());
         let result = check_memory_boundaries(
@@ -91,9 +91,9 @@ fn boards_require_an_annotation_and_matching_values() {
             count
         );
     }
-    let board = "use \"std/board\"\nlet b: Board<int> = board.open(\"last\")";
-    expect(&format!("{board}\nboard.put(b, \"x\", false)"), &["E005"]);
-    expect(&format!("{board}\nboard.put(b, \"x\", 1)"), &[]);
+    let board = "use `std/board`\nlet b: Board<int> = board.open(`last`)";
+    expect(&format!("{board}\nboard.put(b, `x`, false)"), &["E005"]);
+    expect(&format!("{board}\nboard.put(b, `x`, 1)"), &[]);
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn matrix_rank_and_fixed_bounds_are_checked_on_both_axes() {
         expect(&format!("{a}\nprint({expr})"), &["E005"]);
     }
     expect(&format!("{a}\nprint(a[0, 1])"), &[]);
-    expect("print(read(\"a\") + 1)", &["E005"]);
+    expect("print(read(`a`) + 1)", &["E005"]);
 }
 
 #[test]
@@ -131,9 +131,9 @@ fn record_properties_are_typed_and_can_be_shadowed() {
 
 #[test]
 fn test_and_proof_blocks_have_separate_permissions() {
-    expect("test \"case\" { assume(true) }", &["E005"]);
-    expect("prove \"case\" { assume(true) }", &[]);
-    expect("prove \"case\" { upper(7) }", &["E005"]);
+    expect("test `case` { assume(true) }", &["E005"]);
+    expect("prove `case` { assume(true) }", &[]);
+    expect("prove `case` { upper(7) }", &["E005"]);
 }
 
 #[test]
@@ -150,16 +150,16 @@ fn early_returns_only_remove_errors_on_the_current_path() {
         &[],
     );
     expect("fn add(x: int?): int { return x + 1 }", &["E005"]);
-    let setup = r#"enum Fault {
+    let setup = r"enum Fault {
     A(text)
     B(text)
 }
 enum Other {
     A(text)
 }
-fn load(): int or Fault { return Fault.A("a") }
+fn load(): int or Fault { return Fault.A(`a`) }
 fn run(cond: bool): int {
-    let mut x = load()"#;
+    let mut x = load()";
     let a = "if x is Fault.A(msg) { return 0 }";
     let b = "if x is Fault.B(msg) { return 0 }";
     for (guards, expected) in [
@@ -285,8 +285,8 @@ fn list_and_optional_arguments_bind_generic_results() {
 
 #[test]
 fn filter_checks_text_elements_and_complete_return_paths() {
-    expect("filter(\"ab\", x => x)", &["E005"]);
-    expect("\"ab\" |> filter(x => x)", &["E005"]);
+    expect("filter(`ab`, x => x)", &["E005"]);
+    expect("`ab` |> filter(x => x)", &["E005"]);
     expect("filter([1], x => { return })", &["E005"]);
     expect("filter([1], x => { if x > 0 { return true } })", &["E005"]);
     expect(

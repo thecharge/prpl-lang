@@ -69,43 +69,43 @@ fn verify_llvm_and_embedded(program: &str, expected: &str) {
 
 #[test]
 fn std_decimal_and_iso_match_across_vm_c11_llvm_and_embedded() {
-    let program = r#"
-use "std/decimal"
-use "std/iso"
+    let program = r"
+use `std/decimal`
+use `std/iso`
 
 fn main() {
-    let sum = decimal.add("0.10", "0.20") or exit
-    let eq = decimal.cmp(sum, "0.3") or exit
-    let sub = decimal.sub("10.00", "3.35") or exit
-    let prod = decimal.mul("19.99", "3") or exit
-    let quot = decimal.div("10", "3", 4) or exit
-    let rnd = decimal.round("2.345", 2) or exit
+    let sum = decimal.add(`0.10`, `0.20`) or exit
+    let eq = decimal.cmp(sum, `0.3`) or exit
+    let sub = decimal.sub(`10.00`, `3.35`) or exit
+    let prod = decimal.mul(`19.99`, `3`) or exit
+    let quot = decimal.div(`10`, `3`, 4) or exit
+    let rnd = decimal.round(`2.345`, 2) or exit
     let from_i = decimal.from_int(42)
-    let div0 = decimal.div("1", "0", 2) or "DIV0"
-    let bad_d = decimal.parse("12.3.4") or "BAD_DEC"
-    print("{sum}|{eq}|{sub}|{prod}|{quot}|{rnd}|{from_i}|{div0}|{bad_d}")
+    let div0 = decimal.div(`1`, `0`, 2) or `DIV0`
+    let bad_d = decimal.parse(`12.3.4`) or `BAD_DEC`
+    print(`{sum}|{eq}|{sub}|{prod}|{quot}|{rnd}|{from_i}|{div0}|{bad_d}`)
 
-    let em = iso.email("Ops@SNDV.xyz") or exit
-    let ph = iso.e164("+4930123456") or exit
-    let cc = iso.country_code("bg") or exit
-    let cur = iso.currency("eur") or exit
-    let ib = iso.iban("DE89 3704 0044 0532 0130 00") or exit
-    let id = iso.uuid("550E8400-E29B-41D4-A716-446655440000") or exit
-    let u = iso.url("https://prpl.sndv.xyz/") or exit
-    let ip4 = iso.ip_addr("127.0.0.1") or exit
-    let sv = iso.semver("1.0.0-alpha.6") or exit
-    print("{em}|{ph}|{cc}|{cur}|{ib}")
-    print("{id}|{u}|{ip4}|{sv}")
+    let em = iso.email(`Ops@SNDV.xyz`) or exit
+    let ph = iso.e164(`+4930123456`) or exit
+    let cc = iso.country_code(`bg`) or exit
+    let cur = iso.currency(`eur`) or exit
+    let ib = iso.iban(`DE89 3704 0044 0532 0130 00`) or exit
+    let id = iso.uuid(`550E8400-E29B-41D4-A716-446655440000`) or exit
+    let u = iso.url(`https://prpl.sndv.xyz/`) or exit
+    let ip4 = iso.ip_addr(`127.0.0.1`) or exit
+    let sv = iso.semver(`1.0.0-alpha.6`) or exit
+    print(`{em}|{ph}|{cc}|{cur}|{ib}`)
+    print(`{id}|{u}|{ip4}|{sv}`)
 
-    let b1 = iso.email("bad@@host") or "E_EM"
-    let b2 = iso.e164("030123456") or "E_PH"
-    let b3 = iso.iban("DE89370400440532013001") or "E_IB"
-    let b4 = iso.uuid("not-a-uuid") or "E_ID"
-    let b5 = iso.ip_addr("999.1.1.1") or "E_IP"
-    let b6 = iso.semver("01.0.0") or "E_SV"
-    print("{b1}|{b2}|{b3}|{b4}|{b5}|{b6}")
+    let b1 = iso.email(`bad@@host`) or `E_EM`
+    let b2 = iso.e164(`030123456`) or `E_PH`
+    let b3 = iso.iban(`DE89370400440532013001`) or `E_IB`
+    let b4 = iso.uuid(`not-a-uuid`) or `E_ID`
+    let b5 = iso.ip_addr(`999.1.1.1`) or `E_IP`
+    let b6 = iso.semver(`01.0.0`) or `E_SV`
+    print(`{b1}|{b2}|{b3}|{b4}|{b5}|{b6}`)
 }
-"#;
+";
     let expected = "\
 0.30|0|6.65|59.97|3.3333|2.35|42|DIV0|BAD_DEC
 Ops@sndv.xyz|+4930123456|BG|EUR|DE89370400440532013000

@@ -43,5 +43,5 @@ fn main() {
     if bad is ShapeError.NonPositive(v) {
         rejected = v
     }
-    print("circle_area={area(c)} rect_area={area(r)} rejected={rejected}")
+    print(`circle_area={area(c)} rect_area={area(r)} rejected={rejected}`)
 }

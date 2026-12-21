@@ -477,7 +477,7 @@ pub(crate) fn item_symbol_info(
 
 #[test]
 fn diagnostics_and_workspace_edits_agree_on_utf16_columns() {
-    let source = "let other = 1\nprint(\"🌍\", count)";
+    let source = "let other = 1\nprint(`🌍`, count)";
     let start = source.find("count").unwrap();
     let diagnostic =
         prpl_diag::range::integer_bound_overflow("a", 2).with_span(Some(prpl_diag::Span {
@@ -488,7 +488,7 @@ fn diagnostics_and_workspace_edits_agree_on_utf16_columns() {
     assert_eq!(diagnostic_range(source, &[0, 14], &diagnostic), range);
     let docs = BTreeMap::from([
         ("a".to_owned(), source.to_owned()),
-        ("b".to_owned(), "print(\"count\")".to_owned()),
+        ("b".to_owned(), "print(`count`)".to_owned()),
     ]);
     assert_eq!(
         build_cross_file_rename("count", "total", &docs),
@@ -512,7 +512,7 @@ fn definitions_and_spelling_actions_point_to_the_identifier() {
 
 #[test]
 fn outline_and_definitions_select_names_in_utf16_units() {
-    let source = "export fn demo(): int { return 1 }\ntest \"🌍 demo\" { assert(true) }\nprove \"limit\" { assert(true) }";
+    let source = "export fn demo(): int { return 1 }\ntest `🌍 demo` { assert(true) }\nprove `limit` { assert(true) }";
     let docs = BTreeMap::from([("app".to_owned(), source.to_owned())]);
     assert_eq!(
         declaration_range("first second", 0, "second"),

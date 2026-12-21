@@ -1,9 +1,9 @@
 // covers: S-MEM-17, S-MEM-18, S-MEM-19, S-SET-8
-use "std/mem"
+use `std/mem`
 
 fn grow(n: int): int[] {
     let parts = for i in 0..n cap 4 {
-        defer print("round {i} cleaned up")
+        defer print(`round {i} cleaned up`)
         let big = for j in 0..300 {
             yield j
         }
@@ -13,13 +13,13 @@ fn grow(n: int): int[] {
 }
 
 let small = mem.limit(100_000, () => grow(2)) or []
-print("small worked: {small}")
+print(`small worked: {small}`)
 let huge = mem.limit(100_000, () => grow(50))
 if huge is MemoryError.Full(needed, limit) {
-    print("huge ran out: needed {needed} more bytes, limit {limit}")
+    print(`huge ran out: needed {needed} more bytes, limit {limit}`)
 }
 let again = mem.limit(100_000, () => grow(2)) or []
-print("after freeing, it works again: {len(again)}")
+print(`after freeing, it works again: {len(again)}`)
 // expect: round 0 cleaned up
 // expect: round 1 cleaned up
 // expect: small worked: [300, 300]

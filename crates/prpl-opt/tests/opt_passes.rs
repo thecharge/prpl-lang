@@ -12,7 +12,7 @@ use tempfile::tempdir;
 
 #[test]
 fn optimizer_inlines_folds_prunes_and_matches_vm_natively() {
-    let src = r#"
+    let src = r"
 fn double_plus(x: int): int {
     return x * 2 + 1
 }
@@ -26,9 +26,9 @@ if true {
 }
 let zero_id = total + 0
 let one_id = zero_id * 1
-assert(one_id == 38, "optimized math matches unoptimized")
-print("opt={one_id}")
-"#;
+assert(one_id == 38, `optimized math matches unoptimized`)
+print(`opt={one_id}`)
+";
     let parsed = parse(src, "opt.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "opt.prpl");
@@ -165,7 +165,7 @@ fn assert_folded_bools(map: &std::collections::BTreeMap<&str, PirExpr>, expected
 
 #[test]
 fn all_fold_operators_recursion_guard_and_escape_analysis_are_exact() {
-    let src = r#"
+    let src = r"
 fn rec(n: int): int {
     return rec(n)
 }
@@ -194,9 +194,9 @@ if false {
 } else {
     let alive = 2 - 0
 }
-assert(s1 == 7 && s2 == 42 && s3 == 5 && s4 == 3 && s5 == -9, "arith")
-assert(b1 && !b2 && b3 && c1 && c2 && c3 && c4 && c5 && c6 && b_eq && b_ne, "bool")
-"#;
+assert(s1 == 7 && s2 == 42 && s3 == 5 && s4 == 3 && s5 == -9, `arith`)
+assert(b1 && !b2 && b3 && c1 && c2 && c3 && c4 && c5 && c6 && b_eq && b_ne, `bool`)
+";
     let parsed = parse(src, "all_ops.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "all_ops.prpl");
@@ -240,7 +240,7 @@ assert(b1 && !b2 && b3 && c1 && c2 && c3 && c4 && c5 && c6 && b_eq && b_ne, "boo
 
 #[test]
 fn killer_edge_cases_inlining_and_bounds() {
-    let src = r#"
+    let src = r"
 fn id(x: int): int {
     return -x
 }
@@ -266,9 +266,9 @@ for k < 2 {
     k += id(0 + 1)
 }
 for j in 0..(1 + 2) {
-    print("v={nested(j + 0)}")
+    print(`v={nested(j + 0)}`)
 }
-"#;
+";
     let parsed = parse(src, "killers.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = check_program(&parsed.program, "killers.prpl");

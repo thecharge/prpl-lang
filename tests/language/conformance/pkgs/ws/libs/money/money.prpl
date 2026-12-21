@@ -1,7 +1,7 @@
 export type Money<currency: text> = {
     cents: int(0, _)
     currency: text
-} check(m => m.currency == currency, "wrong currency")
+} check(m => m.currency == currency, `wrong currency`)
 
 export fn add<c: text>(a: Money<c>, b: Money<c>): Money<c> {
     return { cents: a.cents + b.cents, currency: a.currency }

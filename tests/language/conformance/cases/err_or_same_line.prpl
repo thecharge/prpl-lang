@@ -1,4 +1,4 @@
 // covers: S-ERR-4
-let port = env("PORT")
-    or "8080"
+let port = env(`PORT`)
+    or `8080`
 // expect-error: E001

@@ -1,7 +1,7 @@
 // 19: Bounded-Memory Zero-DOM Streaming JSON (`jq` Alternative)
 // Streams NDJSON line-by-line via `read_lines` and zero-DOM `line as LogEvent` inside `mem.limit(14<MB>)`.
 
-use "std/mem"
+use `std/mem`
 
 type LogEvent = {
     service: text,
@@ -13,7 +13,7 @@ fn scan_sample(lines: text[]): int {
     let mut matches = 0
     for line in lines {
         let ev = line as LogEvent or skip
-        if ev.service == "checkout" && ev.level == "error" && ev.latency_ms > 250 {
+        if ev.service == `checkout` && ev.level == `error` && ev.latency_ms > 250 {
             matches += 1
         }
     }
@@ -21,14 +21,14 @@ fn scan_sample(lines: text[]): int {
 }
 
 let sample = [
-    `{"service":"checkout","level":"error","latency_ms":410,"noise":"skipped"}`,
-    `{"service":"checkout","level":"info","latency_ms":120}`,
-    `{"service":"billing","level":"error","latency_ms":900}`,
-    `{"service":"checkout","level":"error","latency_ms":305}`,
+    `\{"service":"checkout","level":"error","latency_ms":410,"noise":"skipped"}`,
+    `\{"service":"checkout","level":"info","latency_ms":120}`,
+    `\{"service":"billing","level":"error","latency_ms":900}`,
+    `\{"service":"checkout","level":"error","latency_ms":305}`,
 ]
 
 let hits = mem.limit(14<MB>) {
     return scan_sample(sample)
-} or exit "memory budget exceeded"
-assert(hits == 2, "zero-DOM projection finds exact matches")
-print("jq_streaming_matches={hits}")
+} or exit `memory budget exceeded`
+assert(hits == 2, `zero-DOM projection finds exact matches`)
+print(`jq_streaming_matches={hits}`)

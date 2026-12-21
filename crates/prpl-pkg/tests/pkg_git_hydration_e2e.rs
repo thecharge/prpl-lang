@@ -285,7 +285,7 @@ fn verify_bundled_git_dependency(custom_cache: bool) {
         "tag",
         "v1.0.0",
     ));
-    let main_src = "use \"vecmath\"\n\nfn main(): int {\n    return vecmath.dot2(6, 7)\n}\n";
+    let main_src = "use `vecmath`\n\nfn main(): int {\n    return vecmath.dot2(6, 7)\n}\n";
     let entry_path = app_ws.write_prpl("main.prpl", main_src);
 
     let default_cache = app_ws.path().join(".prpl-cache");
@@ -388,7 +388,7 @@ fn bundle_auto_hydrates_registry_dep_and_degrades_cleanly_on_missing_git() {
         ))
         .build_toml();
     app_ws.write_file("pkg.toml", &manifest_toml);
-    let src = "use \"scaler\"\n\nfn main(): int {\n    return scaler.scale(4)\n}\n";
+    let src = "use `scaler`\n\nfn main(): int {\n    return scaler.scale(4)\n}\n";
     let entry_path = app_ws.write_prpl("main.prpl", src);
 
     let parsed = parse(src, "main.prpl");
@@ -410,7 +410,7 @@ fn bundle_auto_hydrates_registry_dep_and_degrades_cleanly_on_missing_git() {
         "tag",
         "v1.0.0",
     ));
-    let broken_src = "use \"ghost\"\n\nfn main(): int {\n    return 0\n}\n";
+    let broken_src = "use `ghost`\n\nfn main(): int {\n    return 0\n}\n";
     let broken_entry = broken_ws.write_prpl("main.prpl", broken_src);
     let broken_parsed = parse(broken_src, "main.prpl");
     let broken_bundled = bundle_package_program(

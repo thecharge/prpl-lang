@@ -25,7 +25,7 @@ use tempfile::tempdir;
 
 #[test]
 fn cranelift_compiles_real_native_machine_code_and_executes_with_vm_parity() {
-    let src = r#"
+    let src = r"
 fn square(n: int): int {
     return n * n
 }
@@ -42,8 +42,8 @@ fn sum_up(limit: int): int {
     }
     return acc
 }
-print("{square(9)} {fib(10)} {sum_up(101)}")
-"#;
+print(`{square(9)} {fib(10)} {sum_up(101)}`)
+";
     let parsed = parse(src, "native_clif.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "native_clif.prpl");
@@ -100,7 +100,7 @@ print("{square(9)} {fib(10)} {sum_up(101)}")
 
 #[test]
 fn cranelift_jit_tiers_up_hot_functions_and_matches_vm_byte_for_byte() {
-    let src = r#"
+    let src = r"
 fn square(n: int): int {
     return n * n
 }
@@ -109,9 +109,9 @@ let mut sum = 0
 for i in 1..11 {
     sum += square(i)
 }
-assert(sum == 385, "sum of squares 1..10 is 385")
-print("jit_sum={sum}")
-"#;
+assert(sum == 385, `sum of squares 1..10 is 385`)
+print(`jit_sum={sum}`)
+";
     let parsed = parse(src, "jit.prpl");
     assert!(parsed.diags.is_empty());
     let checked = check_program(&parsed.program, "jit.prpl");
@@ -219,17 +219,15 @@ fn interactive_repl_enforces_soundness_and_cli_pipe() {
     let mut repl = ReplSession::default();
     // Soundness checks (`E005`) and `use` declarations must work inside REPL.
     let bad_err = repl
-        .eval_line("let bad: int = \"not_an_int\"")
+        .eval_line("let bad: int = `not_an_int`")
         .expect_err("REPL must enforce soundness E005 on let mismatch");
     assert!(bad_err.contains("E005"), "expected E005, got {bad_err}");
     assert_eq!(
-        repl.eval_line("use \"std/text\"")
-            .expect("use decl in repl"),
+        repl.eval_line("use `std/text`").expect("use decl in repl"),
         Some(String::new())
     );
     assert_eq!(
-        repl.eval_line("text.upper(\"prpl\")")
-            .expect("call std/text"),
+        repl.eval_line("text.upper(`prpl`)").expect("call std/text"),
         Some("PRPL".to_owned())
     );
 }
@@ -239,14 +237,14 @@ fn repl_ignores_brackets_in_strings_and_comments_and_tracks_multiline_lists() {
     let mut repl = ReplSession::default();
     // Braces/brackets inside strings and comments must NOT enter multiline mode
     assert_eq!(
-        repl.eval_line("let s = \"\\{\" // {")
+        repl.eval_line("let s = `\\{` // {")
             .expect("brace in str/comment"),
         Some(String::new())
     );
     assert!(!repl.is_multiline());
     assert_eq!(repl.eval_line("s").expect("read s"), Some("{".to_owned()));
     assert_eq!(
-        repl.eval_line("let s2 = \"[(\" // [ ( {")
+        repl.eval_line("let s2 = `[(` // [ ( {")
             .expect("brackets in str/comment"),
         Some(String::new())
     );
@@ -277,7 +275,7 @@ fn repl_never_replays_side_effects_and_persists_mutations() {
     let mut repl = ReplSession::default();
     // Side effects in `let` initializers must execute ONCE and NEVER replay on later lines
     assert_eq!(repl.eval_line("fn init_once(): int {").expect("fn1"), None);
-    assert_eq!(repl.eval_line("    print(\"BOOT\")").expect("fn2"), None);
+    assert_eq!(repl.eval_line("    print(`BOOT`)").expect("fn2"), None);
     assert_eq!(repl.eval_line("    return 41").expect("fn3"), None);
     assert_eq!(repl.eval_line("}").expect("fn4"), Some(String::new()));
 

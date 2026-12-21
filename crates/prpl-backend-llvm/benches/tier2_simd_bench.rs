@@ -12,13 +12,13 @@ use prpl_vm::{VmConfig, run_program};
 use std::process::Command;
 use tempfile::tempdir;
 
-const WORKLOAD: &str = r#"
+const WORKLOAD: &str = r"
 let mut acc = 0
 for i in 1..20001 {
     acc += i * 3 + 1
 }
-print("acc={acc}")
-"#;
+print(`acc={acc}`)
+";
 
 fn bench_tier2_vs_vm(c: &mut Criterion) {
     let parsed = parse(WORKLOAD, "bench.prpl");

@@ -15,11 +15,11 @@ fn run(source: &str, files: &str, args: &str, flags: u8) -> Value {
 
 #[test]
 fn explicit_inputs_are_per_invocation() {
-    let source = r#"fn main(args: text[]) {
-    let line = read_line() or exit "no input"
-    let raw = read("input.txt") or exit "no file"
-    print(args[0], line, env("COLOR"), raw)
-}"#;
+    let source = r"fn main(args: text[]) {
+    let line = read_line() or exit `no input`
+    let raw = read(`input.txt`) or exit `no file`
+    print(args[0], line, env(`COLOR`), raw)
+}";
     let args = r#"{"args":["one"],"stdin":["two"],"environment":{"COLOR":"blue"}}"#;
     for flags in 0..4 {
         let reply = run(source, r#"{"input.txt":"three"}"#, args, flags);
@@ -36,18 +36,18 @@ fn explicit_inputs_are_per_invocation() {
 
 #[test]
 fn empty_filesystem_has_no_host_fallback() {
-    let source = r#"use "std/fs"
-print(is_err(read("Cargo.toml")), fs.exists("Cargo.toml"), fs.is_dir("src"))
-write("out/sample.txt", "hello") or exit "write"
-print(fs.exists("out"), fs.is_file("out/sample.txt"), fs.file_size("out/sample.txt"))
-print(fs.file_size("missing.txt"), len(fs.walk("out", "*.txt")))"#;
+    let source = r"use `std/fs`
+print(is_err(read(`Cargo.toml`)), fs.exists(`Cargo.toml`), fs.is_dir(`src`))
+write(`out/sample.txt`, `hello`) or exit `write`
+print(fs.exists(`out`), fs.is_file(`out/sample.txt`), fs.file_size(`out/sample.txt`))
+print(fs.file_size(`missing.txt`), len(fs.walk(`out`, `*.txt`)))";
     let result = run(source, "{}", "[]", 0);
     assert_eq!(
         result["stdout"], "true false false\ntrue true 5\n-1 1\n",
         "{result}"
     );
     assert_eq!(result["written_files"], json!({"out/sample.txt":"hello"}));
-    let fresh = run(r#"print(is_err(read("out/sample.txt")))"#, "{}", "[]", 0);
+    let fresh = run(r"print(is_err(read(`out/sample.txt`)))", "{}", "[]", 0);
     assert_eq!(fresh["stdout"], "true\n");
 }
 
@@ -62,7 +62,7 @@ fn ast_and_security_reports_recover_after_parse_errors() {
         ast["meta"]["bindings"].to_string().contains("count"),
         "{ast}"
     );
-    let scan = response(&prpl_sec("// md5\nprint(\"sha1\")", FILE));
+    let scan = response(&prpl_sec("// md5\nprint(`sha1`)", FILE));
     assert_eq!(scan["findings"].as_array().unwrap().len(), 1, "{scan}");
     assert_eq!(scan["findings"][0]["line"], 2, "{scan}");
     assert_eq!(response(&prpl_sec("print(1)", FILE))["findings"], json!([]));
@@ -70,7 +70,7 @@ fn ast_and_security_reports_recover_after_parse_errors() {
 
 #[test]
 fn reports_include_test_output_and_coverage() {
-    let suite = r#"test "sample" { print(42) }"#;
+    let suite = r"test `sample` { print(42) }";
     let report = response(&prpl_test_vm(suite, FILE, "", true, "{}"));
     assert_eq!(report["passed"], 1, "{report}");
     let output = report["output"].as_str().unwrap();
@@ -86,12 +86,12 @@ fn browser_proof_distinguishes_invalid_excluded_false_and_accepted() {
         assert_eq!(rejected["exit_code"], 3, "{rejected}");
         assert_eq!(rejected["steps"], 0);
     }
-    let source = r#"prove "excluded" {
+    let source = r"prove `excluded` {
     assume(false)
     assert(true)
 }
-prove "wrong" { assert(false) }
-prove "right" { assert(true) }"#;
+prove `wrong` { assert(false) }
+prove `right` { assert(true) }";
     let reply = response(&prpl_prove(source, FILE, "{}"));
     assert_eq!(reply["failed"], 2, "{reply}");
     assert_eq!(reply["proved"], 1);
@@ -148,7 +148,7 @@ fn scheduling_traces_are_independent_of_tree_shaking() {
             .unwrap()
             .starts_with("7\nprofile:")
     );
-    let scan = response(&prpl_sec("let r = read(\"x\")\ndb.query(r)\n", FILE));
+    let scan = response(&prpl_sec("let r = read(`x`)\ndb.query(r)\n", FILE));
     assert_eq!(scan["findings"][0]["code"], "E016", "{scan}");
 }
 

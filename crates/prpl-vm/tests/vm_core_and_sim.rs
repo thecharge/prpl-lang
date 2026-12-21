@@ -13,15 +13,15 @@ fn run_src(src: &str) -> prpl_vm::VmOutcome {
 
 #[test]
 fn defer_unwinds_in_lifo_order_on_early_return() {
-    let src = r#"
+    let src = r"
 fn work(): int {
-    defer print("first")
-    defer print("second")
-    print("body")
+    defer print(`first`)
+    defer print(`second`)
+    print(`body`)
     return 42
 }
 print(work())
-"#;
+";
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "body\nsecond\nfirst\n42\n");
@@ -29,7 +29,7 @@ print(work())
 
 #[test]
 fn or_and_enum_is_destructuring_work() {
-    let src = r#"
+    let src = r"
 enum Err {
     Bad(text)
 }
@@ -37,13 +37,13 @@ fn parse_num(raw: text): int or Err {
     let n = raw as int or return Err.Bad(raw)
     return n
 }
-let a = parse_num("12") or 0
-let b = parse_num("nope")
+let a = parse_num(`12`) or 0
+let b = parse_num(`nope`)
 print(a)
 if b is Err.Bad(val) {
-    print("bad:{val}")
+    print(`bad:{val}`)
 }
-"#;
+";
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "12\nbad:nope\n");
@@ -51,7 +51,7 @@ if b is Err.Bad(val) {
 
 #[test]
 fn cap_loop_preserves_input_order_and_ring_board_work() {
-    let src = r#"
+    let src = r"
 let ys = for x in [1, 2, 3, 4] cap 2 {
     yield x * 10
 }
@@ -62,9 +62,9 @@ queue.push(r, 9)
 print(len(r))
 print(queue.pop(r) or 0)
 let b = board.open()
-board.set(b, "k", "v")
-print(board.get(b, "k") or "none")
-"#;
+board.set(b, `k`, `v`)
+print(board.get(b, `k`) or `none`)
+";
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "[10, 20, 30, 40]\n2\n7\nv\n");
@@ -72,9 +72,9 @@ print(board.get(b, "k") or "none")
 
 #[test]
 fn lazy_generator_stops_after_take_and_unwinds_defer() {
-    let src = r#"
+    let src = r"
 fn naturals(): yield int {
-    defer print("closed")
+    defer print(`closed`)
     let mut n = 1
     for {
         yield n
@@ -83,7 +83,7 @@ fn naturals(): yield int {
 }
 let xs = naturals() |> filter(x => x % 2 == 0) |> map(x => x * 3) |> take(3) |> collect()
 print(xs)
-"#;
+";
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "closed\n[6, 12, 18]\n");
@@ -91,20 +91,20 @@ print(xs)
 
 #[test]
 fn as_validation_reports_field_paths_and_applies_defaults() {
-    let src = r#"
+    let src = r"
 type User = {
     name: text(1, 10)
     age: int(0, 120)
-    city: text = "unknown"
+    city: text = `unknown`
 }
-let ok = { name: "Ada", age: "36" } as User or exit "bad"
-print("{ok.name}:{ok.age}:{ok.city}")
-let bad = { name: "Ada", age: 200 } as User
+let ok = { name: `Ada`, age: `36` } as User or exit `bad`
+print(`{ok.name}:{ok.age}:{ok.city}`)
+let bad = { name: `Ada`, age: 200 } as User
 print(is_ok(bad))
 print(bad.field)
-let rows = csv.parse("name,age\nAda,36\n") as User[] or exit "csv"
+let rows = csv.parse(`name,age\nAda,36\n`) as User[] or exit `csv`
 print(len(rows))
-"#;
+";
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "Ada:36:unknown\nfalse\nage\n1\n");
@@ -112,15 +112,15 @@ print(len(rows))
 
 #[test]
 fn mem_limit_catches_memory_error_and_probe_counts_steps_and_bytes() {
-    let src = r#"
-let res = mem.limit("32B", () => {
-    let big = "0123456789012345678901234567890123456789"
+    let src = r"
+let res = mem.limit(`32B`, () => {
+    let big = `0123456789012345678901234567890123456789`
     return big
 })
 print(is_ok(res))
 print(probe.steps() > 0)
 print(probe.bytes() >= 40)
-"#;
+";
     let out = run_src(src);
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "false\ntrue\ntrue\n");
@@ -129,7 +129,7 @@ print(probe.bytes() >= 40)
 #[test]
 fn runtime_fault_codes_f001_through_f008() {
     // F001: assert failure
-    let f1 = run_src("assert(false, \"boom\")");
+    let f1 = run_src("assert(false, `boom`)");
     assert_eq!(f1.exit_code, 2);
     assert_eq!(f1.fault.as_ref().map(|f| f.code), Some("F001"));
 
@@ -161,7 +161,7 @@ fn runtime_fault_codes_f001_through_f008() {
     assert_eq!(f6.fault.as_ref().map(|f| f.code), Some("F006"));
 
     // F007: IO forbidden inside @unit
-    let prog7 = parse("let _ = read(\"x.csv\")", "io.prpl").program;
+    let prog7 = parse("let _ = read(`x.csv`)", "io.prpl").program;
     let f7 = run_program(
         &prog7,
         &VmConfig {
@@ -173,7 +173,7 @@ fn runtime_fault_codes_f001_through_f008() {
     assert_eq!(f7.fault.as_ref().map(|f| f.code), Some("F007"));
 
     // F008: global memory budget exceeded outside mem.limit
-    let prog8 = parse("let s = \"0123456789abcdef\"", "oom.prpl").program;
+    let prog8 = parse("let s = `0123456789abcdef`", "oom.prpl").program;
     let f8 = run_program(
         &prog8,
         &VmConfig {
@@ -253,7 +253,7 @@ fn cluster_simulator_is_deterministic_and_models_partition_and_timeout() {
 #[test]
 fn fixed_server_in_the_vm_is_a_recoverable_native_only_error() {
     let raw = prpl_syntax::parse(
-        "use \"std/http\"\nprint(http.serve_fixed(8080, \"/ping\", \"pong\"))",
+        "use `std/http`\nprint(http.serve_fixed(8080, `/ping`, `pong`))",
         "no_socket.prpl",
     );
     assert!(raw.diags.is_empty());
@@ -263,7 +263,7 @@ fn fixed_server_in_the_vm_is_a_recoverable_native_only_error() {
         "HttpError(http.serve_fixed requires native Linux)\n"
     );
     let parsed = prpl_syntax::parse(
-        "use \"std/http\"\nlet rc = http.serve_fixed(8080, \"/ping\", \"pong\") or 42\nprint(rc)",
+        "use `std/http`\nlet rc = http.serve_fixed(8080, `/ping`, `pong`) or 42\nprint(rc)",
         "no_socket.prpl",
     );
     assert!(parsed.diags.is_empty());
@@ -274,22 +274,22 @@ fn fixed_server_in_the_vm_is_a_recoverable_native_only_error() {
 
 #[test]
 fn document_validation_distinguishes_empty_missing_null_and_union_members() {
-    let src = r#"
+    let src = r"
 type Home = { city: text }
 type Mail = { email: text }
 type Contact = Home | Mail
 type Row = { label: text, count?: int, removed: null }
-let contact = { email: "hello" } as Contact or exit "expected mail"
+let contact = { email: `hello` } as Contact or exit `expected mail`
 print(contact.email)
 let bad = { unrelated: 5 } as Contact
 if bad is ValidationError { print(bad.message) }
-let row = { label: "", count: "42", removed: null } as Row or exit "expected row"
-print("/{row.label}/{row.count}")
-let absent = { label: "ok", removed: null } as Row or exit "optional count"
+let row = { label: ``, count: `42`, removed: null } as Row or exit `expected row`
+print(`/{row.label}/{row.count}`)
+let absent = { label: `ok`, removed: null } as Row or exit `optional count`
 print(absent.count)
-let wrong = { label: "ok", removed: 3 } as Row
+let wrong = { label: `ok`, removed: 3 } as Row
 if wrong is ValidationError { print(wrong.path) }
-"#;
+";
     let out = run_src(src);
     assert_eq!(out.exit_code, 0, "{}", out.stderr);
     assert_eq!(

@@ -10,7 +10,7 @@ fn clamp(x: int, lo: int, hi: int): int {
     }
     return x
 }
-prove "clamp stays inside the limits" {
+prove `clamp stays inside the limits` {
     let x: int = any()
     let lo: int(0, 100) = any()
     let hi: int(0, 100) = any()
@@ -18,7 +18,7 @@ prove "clamp stays inside the limits" {
     let r = clamp(x, lo, hi)
     assert(r >= lo && r <= hi)
 }
-prove "clamp without the assumption" {
+prove `clamp without the assumption` {
     let x: int = any()
     let lo: int(0, 100) = any()
     let hi: int(0, 100) = any()
@@ -28,7 +28,7 @@ prove "clamp without the assumption" {
 fn add(a: int, b: int): int {
     return a + b
 }
-prove "add can overflow" {
+prove `add can overflow` {
     let a: int = any()
     let b: int = any()
     assert(add(a, b) == add(b, a))

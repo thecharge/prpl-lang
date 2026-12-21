@@ -227,13 +227,13 @@ impl ProgramFixture {
     /// Minimal module exporting one typed function plus a private helper.
     pub fn exported_module(import_mod: &str, fn_name: &str) -> String {
         format!(
-            "use \"{import_mod}\"\nexport fn {fn_name}(x: int): int {{ return x }}\nfn helper(): int {{ return 1 }}\n"
+            "use `{import_mod}`\nexport fn {fn_name}(x: int): int {{ return x }}\nfn helper(): int {{ return 1 }}\n"
         )
     }
 
     /// Minimal executable program printing a message.
     pub fn hello(msg: &str) -> String {
-        format!("fn main() {{\n    print(\"{msg}\")\n}}\n")
+        format!("fn main() {{\n    print(`{msg}`)\n}}\n")
     }
 }
 

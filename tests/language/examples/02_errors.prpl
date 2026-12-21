@@ -12,15 +12,15 @@ fn load_user(path: text): User or LoadError {
     return user
 }
 
-for path in ["data/ada.json", "data/missing.json", "data/bad.json"] {
+for path in [`data/ada.json`, `data/missing.json`, `data/bad.json`] {
     let user = load_user(path)
     if user is LoadError.NotFound(p) {
-        print("missing file: {p}")
+        print(`missing file: {p}`)
         skip
     }
     if user is LoadError.BadData(p) {
-        print("bad data in {p}")
+        print(`bad data in {p}`)
         skip
     }
-    print("hello {user.name}, age {user.age}")
+    print(`hello {user.name}, age {user.age}`)
 }

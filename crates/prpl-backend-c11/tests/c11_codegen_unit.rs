@@ -81,15 +81,15 @@ fn adapter_cross_embedded_and_needs_value_emitter_boundaries() {
     for src in [
         "enum E { A }\nprint(1)\n",
         "extern fn ext_f(x: int): int\nprint(1)\n",
-        "type Even = int check(n => n % 2 == 0, \"e\")\nprint(1)\n",
+        "type Even = int check(n => n % 2 == 0, `e`)\nprint(1)\n",
         "fn f(a: int = 1): int { return a }\n",
         "fn f(...xs: int[]): int { return 0 }\n",
         "fn f(mut x: int) { x = 1 }\n",
         "@isolate\nfn f(): int or Fault { return 1 }\n",
-        "@stage(\"s\")\nfn f(): int or NodeError { return 1 }\n",
+        "@stage(`s`)\nfn f(): int or NodeError { return 1 }\n",
         "@decorator\nfn d(f: fn(): int): fn(): int { return f }\n@d\nfn g(): int { return 1 }\n",
         "fn ov(x: int): int { return x }\nfn ov(x: float): float { return x }\n",
-        "fn df() { defer print(\"a\")\nassert(true, \"ok\") }\n",
+        "fn df() { defer print(`a`)\nassert(true, `ok`) }\n",
         "let [a, b] = [1, 2]\n",
         "for i in 0..3 cap 2 { yield i }\n",
         "for i in 0..3 { let x = [i] }\n",
@@ -106,7 +106,7 @@ fn adapter_cross_embedded_and_needs_value_emitter_boundaries() {
         );
     }
     assert!(needs_value_emitter(
-        &lower("let b = 1\ntest \"t\" { assert(b == 1) }\n"),
+        &lower("let b = 1\ntest `t` { assert(b == 1) }\n"),
         Some(0)
     ));
     assert_cross_target_flags();
@@ -159,9 +159,9 @@ fn assert_cross_target_flags() {
     assert!(!tsan_args.iter().any(|a| a == "-static"));
 }
 
-const SIMPLE_SYNC_FIXTURE: &str = r#"
+const SIMPLE_SYNC_FIXTURE: &str = r"
 @pack
-type Row = { name: text = "x", qty: int = 1, ok: bool }
+type Row = { name: text = `x`, qty: int = 1, ok: bool }
 @align(16)
 type Aligned = { v: int }
 fn id_row(r: Row): int { return r.qty }
@@ -181,16 +181,16 @@ fn math_ops(a: int, b: int): int {
     return -r
 }
 fn stream_sm(flag: bool): yield int {
-    defer print("sm-d1")
-    defer print("sm-d2")
+    defer print(`sm-d1`)
+    defer print(`sm-d2`)
     if flag { yield 10 }
     for i in 0..2 { yield 1 }
 }
-let rows = read("items.csv") as Row[] or exit "bad csv"
+let rows = read(`items.csv`) as Row[] or exit `bad csv`
 let mut total = 0
 for row in rows {
     total += id_row(row)
-    print("{row.name}:{row.qty}")
+    print(`{row.name}:{row.qty}`)
 }
 let mut i = 0
 for i < 4 {
@@ -200,15 +200,15 @@ for i < 4 {
     print(i)
 }
 for {
-    print("once")
+    print(`once`)
     stop
 }
 print(total)
 print(math_ops(4, 6))
 print(true)
 stream_sm(true)
-defer print("main-defer")
-"#;
+defer print(`main-defer`)
+";
 
 #[test]
 fn simple_sync_lib_statemachine_and_schemata_full_semantics() {
@@ -237,7 +237,7 @@ fn simple_sync_lib_statemachine_and_schemata_full_semantics() {
     let ext_c = emit_c11(&lower("extern fn c_ping(v: int): int\nprint(1)\n"), None).unwrap();
     assert!(ext_c.contains("extern int64_t c_ping(int64_t v);"));
 
-    let sync_ctrl = emit_c11(&lower("assert(true, \"ok\")\nexit \"bye\"\n"), None).unwrap();
+    let sync_ctrl = emit_c11(&lower("assert(true, `ok`)\nexit `bye`\n"), None).unwrap();
     assert!(sync_ctrl.contains("prpl_fault(PRPL_CODE_F001") && sync_ctrl.contains("exit(1);"));
 
     let sch_pir = lower(

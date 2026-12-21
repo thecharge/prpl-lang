@@ -33,14 +33,14 @@ fn assert_failed_cx(outcome: &prpl_backend_smt::ProveOutcome, name: &str, needle
 #[test]
 fn signed_integer_proof_preserves_odd_bounds_above_binary64_precision() {
     let parsed = parse(
-        r#"prove "odd endpoint is reachable" {
+        r"prove `odd endpoint is reachable` {
     let x: int(9007199254740993, 9007199254740993) = any()
     assert(x == 9007199254740993)
 }
-prove "rounded endpoint differs" {
+prove `rounded endpoint differs` {
     let x: int(-9007199254740993, -9007199254740993) = any()
     assert(x == -9007199254740992)
-}"#,
+}",
         "range.prpl",
     );
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
@@ -106,12 +106,12 @@ fn ver_prove_int256_and_example_06_proofs_are_proved_by_real_z3() {
 
 #[test]
 fn soundness_z3_finds_interior_needle_counterexample_that_grid_search_misses() {
-    let src = r#"
-prove "needle in haystack fails" {
+    let src = r"
+prove `needle in haystack fails` {
     let x: int(0, 1000) = any()
     assert(x != 739)
 }
-"#;
+";
     let parsed = parse(src, "needle.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);
@@ -126,8 +126,8 @@ prove "needle in haystack fails" {
 
 #[test]
 fn signed_arith_overflow_checks_cover_add_sub_mul_div_neg_and_safe_bounds() {
-    let src = r#"
-prove "bounded add sub mul div prove overflow free" {
+    let src = r"
+prove `bounded add sub mul div prove overflow free` {
     let a: int(-100, 100) = any()
     let b: int(1, 50) = any()
     let s = a + b
@@ -143,28 +143,28 @@ prove "bounded add sub mul div prove overflow free" {
     assert(-n == a)
 }
 
-prove "unguarded sub overflows" {
+prove `unguarded sub overflows` {
     let a: int = any()
     let b: int = any()
     assert(a - b == a - b)
 }
 
-prove "unguarded mul overflows" {
+prove `unguarded mul overflows` {
     let a: int = any()
     assert(a * 2 == a * 2)
 }
 
-prove "divisor can be zero" {
+prove `divisor can be zero` {
     let a: int(1, 10) = any()
     let b: int(0, 10) = any()
     assert(a / b >= 0)
 }
 
-prove "neg i64 min overflows" {
+prove `neg i64 min overflows` {
     let a: int = any()
     assert(-a == -a)
 }
-"#;
+";
     let parsed = parse(src, "arith.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);
@@ -186,9 +186,9 @@ prove "neg i64 min overflows" {
 
 #[test]
 fn bound_unrolling_verifies_for_range_symbolic_range_and_while_loops() {
-    let src = r#"
+    let src = r"
 @bound(4)
-prove "sum of 4 ones equals 4" {
+prove `sum of 4 ones equals 4` {
     let start: int(0, 100) = any()
     let mut acc: int = start
     for i in 0..4 {
@@ -198,7 +198,7 @@ prove "sum of 4 ones equals 4" {
 }
 
 @bound(4)
-prove "wrong loop invariant fails with real counterexample" {
+prove `wrong loop invariant fails with real counterexample` {
     let start: int(0, 100) = any()
     let mut acc: int = start
     for i in 0..4 {
@@ -208,7 +208,7 @@ prove "wrong loop invariant fails with real counterexample" {
 }
 
 @bound(3)
-prove "symbolic range and while unrolling" {
+prove `symbolic range and while unrolling` {
     let n: int(0, 3) = any()
     let mut count: int = 0
     for i in 0..n {
@@ -222,7 +222,7 @@ prove "symbolic range and while unrolling" {
     }
     assert(down == 0)
 }
-"#;
+";
     let parsed = parse(src, "loops.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);
@@ -234,9 +234,9 @@ prove "symbolic range and while unrolling" {
 
 #[test]
 fn bits_math_booleans_and_if_else_merging_verify_in_z3() {
-    let src = r#"
-use "std/bits"
-use "std/math"
+    let src = r"
+use `std/bits`
+use `std/math`
 
 fn choose(flag: bool, a: int, b: int): int {
     let mut out: int = b
@@ -248,7 +248,7 @@ fn choose(flag: bool, a: int, b: int): int {
     return out
 }
 
-prove "bits math and boolean branches" {
+prove `bits math and boolean branches` {
     let flag: bool = any()
     let x: int(-50, 50) = any()
     let y: int(-50, 50) = any()
@@ -266,11 +266,11 @@ prove "bits math and boolean branches" {
     assert(diff == 0 && borrow == 0)
 }
 
-prove "boolean negation fails cleanly" {
+prove `boolean negation fails cleanly` {
     let flag: bool = any()
     assert(flag && !flag)
 }
-"#;
+";
     let parsed = parse(src, "helpers.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);
@@ -288,22 +288,22 @@ prove "boolean negation fails cleanly" {
 
 #[test]
 fn ieee754_float64_proves_and_catches_nan_counterexample() {
-    let src = r#"
-use "std/math"
+    let src = r"
+use `std/math`
 
 fn half(x: float): float {
     return x / 2.0
 }
 
 @bound(16)
-prove "finite float halving preserves order" {
+prove `finite float halving preserves order` {
     let x: float = any()
     assume(x >= 0.0 && x <= 100.0)
     assert(half(x) >= 0.0 && half(x) <= x)
     assert(math.abs(-x) == x)
 }
 
-prove "float add sub mul identities on bounded values" {
+prove `float add sub mul identities on bounded values` {
     let x: float = any()
     assume(x >= 1.0 && x <= 10.0)
     assert(x + 0.0 == x)
@@ -311,11 +311,11 @@ prove "float add sub mul identities on bounded values" {
     assert(x * 1.0 == x)
 }
 
-prove "unguarded float self equality fails on NaN" {
+prove `unguarded float self equality fails on NaN` {
     let x: float = any()
     assert(x == x)
 }
-"#;
+";
     let parsed = parse(src, "fp.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let obs = lower_program_proofs(&parsed.program);
@@ -377,9 +377,9 @@ fn smt_literal_counterexample_and_expr_helpers() {
 
 #[test]
 fn mutant_killers_cover_negative_floats_unsigned_records_merges_and_bits() {
-    let src = r#"
-use "std/bits"
-use "std/math"
+    let src = r"
+use `std/bits`
+use `std/math`
 
 type MixedRec = { u: u64, f: float, b: bool, xs: u64[2], fs: float[2], bs: bool[2] }
 
@@ -387,13 +387,13 @@ fn inc(v: int): int {
     return v + 1
 }
 
-prove "falsifiable float bound catches finite non-nan model" {
+prove `falsifiable float bound catches finite non-nan model` {
     let x: float = any()
     assume(x > 1.0 && x < 10.0)
     assert(x <= 4.0)
 }
 
-prove "float strict comparisons and if-else merges" {
+prove `float strict comparisons and if-else merges` {
     let flag: bool = any()
     let a: float = any()
     let b: float = any()
@@ -412,7 +412,7 @@ prove "float strict comparisons and if-else merges" {
     assert(mb == flag)
 }
 
-prove "unsigned u64 record comparisons and array/record merges" {
+prove `unsigned u64 record comparisons and array/record merges` {
     let r: MixedRec = any()
     assume(r.u > 0 && r.xs[0] >= 0 && r.xs[1] <= r.xs[1])
     assert(r.u >= 1)
@@ -425,7 +425,7 @@ prove "unsigned u64 record comparisons and array/record merges" {
 }
 
 @bound(4)
-prove "non-zero range sequential calls concrete bits and math" {
+prove `non-zero range sequential calls concrete bits and math` {
     let x: int(0, 10) = any()
     let mut acc: int = 0
     for i in 2..5 {
@@ -441,7 +441,7 @@ prove "non-zero range sequential calls concrete bits and math" {
     assert(math.min(3, 7) == 3)
     assert(math.max(3, 7) == 7)
 }
-"#;
+";
     let parsed = parse(src, "killers.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);
@@ -459,24 +459,24 @@ prove "non-zero range sequential calls concrete bits and math" {
 
 #[test]
 fn integer_power_checks_the_actual_result_and_each_overflow() {
-    let source = r#"
-prove "product differs" { assert(2 ^ 3 == 6) }
-prove "cube" { assert(2 ^ 3 == 8) }
-prove "empty product" { assert(0 ^ 0 == 1) }
-prove "overflow" { assert(2 ^ 63 > 0) }
-prove "minimum" { assert((-2) ^ 63 == -9223372036854775807 - 1) }
-prove "floating product differs" { assert(2.0 ^ 3.0 == 6.0) }
-prove "symbolic exponent" {
+    let source = r"
+prove `product differs` { assert(2 ^ 3 == 6) }
+prove `cube` { assert(2 ^ 3 == 8) }
+prove `empty product` { assert(0 ^ 0 == 1) }
+prove `overflow` { assert(2 ^ 63 > 0) }
+prove `minimum` { assert((-2) ^ 63 == -9223372036854775807 - 1) }
+prove `floating product differs` { assert(2.0 ^ 3.0 == 6.0) }
+prove `symbolic exponent` {
     let n: int(2, 3) = any()
     let x = 2 ^ n
     assert(x == 4 || x == 8)
 }
-prove "odd exponent" {
+prove `odd exponent` {
     let n: int(9223372036854775807, 9223372036854775807) = any()
     assert((-1) ^ n == -1)
 }
-prove "negative exponent" { assert(1 ^ (-1) == 1) }
-"#;
+prove `negative exponent` { assert(1 ^ (-1) == 1) }
+";
     let parsed = parse(source, "power.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);
@@ -494,18 +494,18 @@ prove "negative exponent" { assert(1 ^ (-1) == 1) }
 
 #[test]
 fn unknown_calls_and_invalid_indices_cannot_produce_a_proof() {
-    let source = r#"
-prove "wrong length" { assert(len([1]) == 0) }
-prove "invalid index" { let xs = [7, 9]
+    let source = r"
+prove `wrong length` { assert(len([1]) == 0) }
+prove `invalid index` { let xs = [7, 9]
     assert(xs[5] == 9) }
-prove "negative index" { let xs = [7, 9]
+prove `negative index` { let xs = [7, 9]
     assert(xs[-2] == 7) }
-prove "valid index" { let xs = [7, 9]
+prove `valid index` { let xs = [7, 9]
     let i: int(0, 1) = any()
     assert(xs[i] == 7 || xs[i] == 9) }
-prove "valid length" { assert(len([1]) == 1) }
-prove "unmodeled builtin" { assert(abs(2) == 0) }
-"#;
+prove `valid length` { assert(len([1]) == 1) }
+prove `unmodeled builtin` { assert(abs(2) == 0) }
+";
     let parsed = parse(source, "index.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);
@@ -520,28 +520,28 @@ prove "unmodeled builtin" { assert(abs(2) == 0) }
 
 #[test]
 fn generic_record_projection_preserves_the_selected_field() {
-    let source = r#"
+    let source = r"
 type Route<T> = { path: text, payload: T }
 fn payload<T>(route: Route<T>): T { return route.payload }
-prove "integer payload" {
+prove `integer payload` {
     let n: int = any()
-    let route: Route<int> = { path: "/code", payload: n }
+    let route: Route<int> = { path: `/code`, payload: n }
     assert(payload(route) == n)
 }
-prove "wrong payload" {
+prove `wrong payload` {
     let n: int = any()
-    let route: Route<int> = { path: "/code", payload: 42 }
+    let route: Route<int> = { path: `/code`, payload: 42 }
     assert(payload(route) == n)
 }
-prove "distinct text" {
-    let route: Route<text> = { path: "/code", payload: "route" }
+prove `distinct text` {
+    let route: Route<text> = { path: `/code`, payload: `route` }
     assert(payload(route) != route.path)
 }
-prove "wrong text" {
-    let route: Route<text> = { path: "/code", payload: "route" }
+prove `wrong text` {
+    let route: Route<text> = { path: `/code`, payload: `route` }
     assert(payload(route) == route.path)
 }
-"#;
+";
     let parsed = parse(source, "route.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);
@@ -554,27 +554,27 @@ prove "wrong text" {
 
 #[test]
 fn proofs_require_reachable_port_conversions_to_succeed() {
-    let source = r#"
+    let source = r"
 type Port = int(1, 65535)
 fn port(n: int): Port { return n }
-prove "below range" { assert(port(0) == 0) }
-prove "above range" { assert(port(65536) == 65536) }
-prove "endpoints" { assert(port(65535) == 65535 && port(1) == 1) }
-prove "guarded" {
+prove `below range` { assert(port(0) == 0) }
+prove `above range` { assert(port(65536) == 65536) }
+prove `endpoints` { assert(port(65535) == 65535 && port(1) == 1) }
+prove `guarded` {
     let n: int = any()
     if n >= 1 && n <= 65535 { assert(port(n) == n) }
 }
-prove "reachable invalid field" {
+prove `reachable invalid field` {
     let n: int = any()
     let listener: { port: Port } = { port: n }
     assert(listener.port == n)
 }
-prove "short circuit" {
+prove `short circuit` {
     let n: int = any()
     assert(n < 1 || n > 65535 || port(n) == n)
     assert(!(n >= 1 && n <= 65535 && port(n) != n))
 }
-"#;
+";
     let parsed = parse(source, "port.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);
@@ -589,27 +589,27 @@ prove "short circuit" {
 
 #[test]
 fn proofs_check_the_winning_record_spread_value() {
-    let source = r#"
+    let source = r"
 type Config = { port: int(1, 65535) }
 type Node = { port: int(1, 65535), next?: Node }
-prove "invalid nested spread" {
+prove `invalid nested spread` {
     let root: Node = { ...{ port: 1, next: { port: 0 } } }
     assert(root.port == 1)
 }
-prove "valid nested spread" {
+prove `valid nested spread` {
     let root: Node = { ...{ port: 1, next: { port: 65535 } } }
     assert(root.next.port == 65535)
 }
-prove "invalid spread" {
+prove `invalid spread` {
     let n: int = any()
     let config: Config = { ...{ port: n } }
     assert(config.port == n)
 }
-prove "valid override" {
+prove `valid override` {
     let config: Config = { port: 0, ...{ port: 42 } }
     assert(config.port == 42)
 }
-"#;
+";
     let parsed = parse(source, "spread.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let outcomes = prove_program(&parsed.program);

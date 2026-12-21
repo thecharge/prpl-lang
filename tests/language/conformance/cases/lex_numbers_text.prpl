@@ -1,11 +1,11 @@
 // covers: S-LEX-6, S-LEX-7, S-SYN-10
 let n = 1_000 + 0xFF + 0b1010
 let f = 6.02e23
-let name = "Ada"
-print("{name} has {n} points and \{braces}")
-let story = """
+let name = `Ada`
+print(`{name} has {n} points and \{braces}`)
+let story = `
 two
-lines"""
+lines`
 print(story)
 print(f > 1.0e23)
 // expect: Ada has 1265 points and {braces}

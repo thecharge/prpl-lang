@@ -1,9 +1,9 @@
-use "std/mem"
-use "std/queue"
-use "std/board"
-use "std/http"
+use `std/mem`
+use `std/queue`
+use `std/board`
+use `std/http`
 
-type Port = int(1, 65535, "choose a port")
+type Port = int(1, 65535, `choose a port`)
 type TcpPort = Port
 
 fn service_port(): int {
@@ -38,7 +38,7 @@ fn safe_delta(a: int, b: int): int {
 type Person = {
     name: text(1, 50)
     age: int(0, 150)
-    city: text = "unknown"
+    city: text = `unknown`
 }
 
 enum ParseOutcome {
@@ -75,14 +75,14 @@ fn even_numbers(limit: int): yield int {
 /// ## Your First Function and Test
 /// Every PRPL file can include runnable `test` blocks right next to your code.
 /// No extra test runner or config file is needed.
-@doc("language/01-hello-and-install")
-test "Hello World and First Function" {
+@doc(`language/01-hello-and-install`)
+test `Hello World and First Function` {
     let mut total = 0
     for i in 1..6 {
         total += square(i)
     }
-    assert(total == 55, "sum of squares 1..5 is 55")
-    print("Hello, PRPL! sum_of_squares = {total}")
+    assert(total == 55, `sum of squares 1..5 is 55`)
+    print(`Hello, PRPL! sum_of_squares = {total}`)
 }
 
 /// # Chapter 2: Variables, Functions, Operators, and Checked Math
@@ -102,18 +102,18 @@ test "Hello World and First Function" {
 ///
 /// ## Function Declarations
 /// Write parameter types and return types with a colon: `fn add(a: int, b: int): int`.
-@doc("language/02-bindings-and-math")
-test "Bindings, Functions, and Checked Math" {
+@doc(`language/02-bindings-and-math`)
+test `Bindings, Functions, and Checked Math` {
     let mut port: TcpPort = service_port()
-    assert(port == 443, "the computed port fits its declared range")
-    print("Port: {port}")
+    assert(port == 443, `the computed port fits its declared range`)
+    print(`Port: {port}`)
     port = next_port(port)
     port += 1
-    assert(port == 445, "the next port fits the same range")
-    print("Next port: {port}")
+    assert(port == 445, `the next port fits the same range`)
+    print(`Next port: {port}`)
     let channels: int(0b0001, 0x10) = 0B10_10
-    assert(channels == 10, "binary and hexadecimal bounds accept ten")
-    print("Selected channels: {channels}")
+    assert(channels == 10, `binary and hexadecimal bounds accept ten`)
+    print(`Selected channels: {channels}`)
     let base = 10
     let mut acc = base
     for step in 1..=4 {
@@ -121,8 +121,8 @@ test "Bindings, Functions, and Checked Math" {
     }
     let half = div(acc, 2)
     let neg = -half
-    assert(acc == 20 && half == 10 && neg == -10, "checked integer math, div, and unary minus")
-    print("acc={acc} half={half}")
+    assert(acc == 20 && half == 10 && neg == -10, `checked integer math, div, and unary minus`)
+    print(`acc={acc} half={half}`)
 }
 
 /// # Chapter 3: Strings and Text
@@ -141,13 +141,13 @@ test "Bindings, Functions, and Checked Math" {
 /// ## Formatting Cleanly
 /// Bind complex expressions to a variable first, then interpolate the variable name (`"{label}"`).
 /// Every `text` value also supports `for ch in s`, `.upper()`, `.lower()`, `.lines`, and `.chunks(n)`.
-@doc("language/03-strings-and-text")
-test "Raw Backticks, Multiline Text, and Streamable Text" {
-    let lang = "PRPL"
-    let raw_path = `C:\users\ada\{literal}`
-    let banner = """Welcome to "{lang}" v1.0
+@doc(`language/03-strings-and-text`)
+test `Raw Backticks, Multiline Text, and Streamable Text` {
+    let lang = `PRPL`
+    let raw_path = `C:\\users\\ada\\\{literal}`
+    let banner = `Welcome to "{lang}" v1.0
 Single 'quotes' and "double" quotes work cleanly.
-Raw path: {raw_path}"""
+Raw path: {raw_path}`
 
     let mut upper_chars = 0
     for ch in lang {
@@ -155,11 +155,11 @@ Raw path: {raw_path}"""
             upper_chars += 1
         }
     }
-    let chunks = "abcdef".chunks(2)
-    assert(raw_path.contains(`{literal}`), "backticks stay 100% raw")
-    assert(upper_chars == 4 && chunks == ["ab", "cd", "ef"], "iterable and chunkable text")
-    assert(banner.lines.len == 3, "multiline triple-quoted text")
-    print("raw={raw_path} chunks={chunks}")
+    let chunks = `abcdef`.chunks(2)
+    assert(raw_path.contains(`\{literal}`), `backticks stay 100% raw`)
+    assert(upper_chars == 4 && chunks == [`ab`, `cd`, `ef`], `iterable and chunkable text`)
+    assert(banner.lines.len == 3, `multiline triple-quoted text`)
+    print(`raw={raw_path} chunks={chunks}`)
 }
 
 /// # Chapter 4: Lists (Arrays), Slices, Records, and Destructuring
@@ -184,28 +184,28 @@ Raw path: {raw_path}"""
 /// ## Destructuring and Rest (`...`)
 /// Unpack record fields by name and list elements by position.
 /// Use `...rest` to collect remaining items into a sub-list.
-@doc("language/04-slices-and-destructuring")
-test "Core Types, Unified Slices, and Nested Destructuring" {
+@doc(`language/04-slices-and-destructuring`)
+test `Core Types, Unified Slices, and Nested Destructuring` {
     let arr = [10, 20, 30, 40, 50]
-    assert(arr[1] == 20 && arr[-1] == 50, "positive and negative indexing")
-    assert(arr[0..3] == [10, 20, 30] && arr[1..=2] == [20, 30], "half-open and inclusive slices")
-    assert(arr[-2..] == [40, 50], "open-ended negative slice")
-    assert(arr[-1..=2] == [50, 40, 30], "descending negative inclusive slice")
-    assert(arr[::-1] == [50, 40, 30, 20, 10], "full reverse step slice")
-    assert(arr[0..5:2] == [10, 30, 50], "positive step slice")
-    assert("prpl"[::-1] == "lprp", "reverse text slice")
+    assert(arr[1] == 20 && arr[-1] == 50, `positive and negative indexing`)
+    assert(arr[0..3] == [10, 20, 30] && arr[1..=2] == [20, 30], `half-open and inclusive slices`)
+    assert(arr[-2..] == [40, 50], `open-ended negative slice`)
+    assert(arr[-1..=2] == [50, 40, 30], `descending negative inclusive slice`)
+    assert(arr[::-1] == [50, 40, 30, 20, 10], `full reverse step slice`)
+    assert(arr[0..5:2] == [10, 30, 50], `positive step slice`)
+    assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
 
     let payload = {
-        tag: "ok",
+        tag: `ok`,
         meta: { nested_id: 99 },
         items: [1, 2, 3, 4, 5],
     }
     let { tag, meta: { nested_id: id }, items: [_, ...tail] } = payload
     let [head, ...mid, last] = arr
 
-    assert(tag == "ok" && id == 99 && tail == [2, 3, 4, 5], "nested record and list destructuring")
-    assert(head == 10 && mid == [20, 30, 40] && last == 50, "middle rest destructuring")
-    print("id={id} tail={tail} mid={mid}")
+    assert(tag == `ok` && id == 99 && tail == [2, 3, 4, 5], `nested record and list destructuring`)
+    assert(head == 10 && mid == [20, 30, 40] && last == 50, `middle rest destructuring`)
+    print(`id={id} tail={tail} mid={mid}`)
 }
 
 /// # Chapter 5: Typed Schemas and Safe Validation
@@ -225,22 +225,22 @@ test "Core Types, Unified Slices, and Nested Destructuring" {
 ///
 /// ## Verified Schema and Recovery Example
 @e2e
-@doc("language/05-schemas-and-validation")
-test "One-Pass CSV Schema Validation" {
-    let people = read("data/people.csv") as Person[] or []
+@doc(`language/05-schemas-and-validation`)
+test `One-Pass CSV Schema Validation` {
+    let people = read(`data/people.csv`) as Person[] or []
     let mut adults = 0
     for p in people {
         let { name, age, city } = p
         if age >= 18 {
             adults += 1
-            print("{name} ({city}) is {age}")
+            print(`{name} ({city}) is {age}`)
         }
     }
     // Negative case: invalid input recovers safely with `or` instead of crashing.
-    let bad_row = { name: "", age: 999 }
-    let recovered = bad_row as Person or { name: "Guest", age: 0, city: "unknown" }
-    assert(adults == 2 && recovered.name == "Guest", "valid CSV rows and safe error recovery")
-    print("adults = {adults} / {people.len}")
+    let bad_row = { name: ``, age: 999 }
+    let recovered = bad_row as Person or { name: `Guest`, age: 0, city: `unknown` }
+    assert(adults == 2 && recovered.name == `Guest`, `valid CSV rows and safe error recovery`)
+    print(`adults = {adults} / {people.len}`)
 }
 
 /// # Chapter 6: Explicit Errors, Enums, and Pattern Checks
@@ -256,8 +256,8 @@ test "One-Pass CSV Schema Validation" {
 ///
 /// ## Level 1 `enum` and `is`
 /// Model fixed states with `enum` and unpack variants safely with `if value is Enum.Variant(x)`.
-@doc("language/06-errors-enums-and-is")
-test "Explicit Error Handling, Enums, and Pattern Checks" {
+@doc(`language/06-errors-enums-and-is`)
+test `Explicit Error Handling, Enums, and Pattern Checks` {
     let ok_val = safe_delta(50, 8)
     let fallback = safe_delta(50, 0)
     let outcome = ParseOutcome.Ready(ok_val)
@@ -265,8 +265,8 @@ test "Explicit Error Handling, Enums, and Pattern Checks" {
     if outcome is ParseOutcome.Ready(v) {
         extracted = v
     }
-    assert(extracted == 42 && fallback == 0, "enum matching and safe fallback")
-    print("extracted={extracted} fallback={fallback}")
+    assert(extracted == 42 && fallback == 0, `enum matching and safe fallback`)
+    print(`extracted={extracted} fallback={fallback}`)
 }
 
 /// # Chapter 7: Memory Model, Arenas, `Ring`, and `Board`
@@ -286,15 +286,15 @@ test "Explicit Error Handling, Enums, and Pattern Checks" {
 /// - **`Board<T>`** (`board.open()`): A thread-safe MVCC key-value store for sharing state across workers.
 ///
 /// See [Memory Engines & Cluster](../guides/memory-and-cluster.html) for full visual architecture diagrams and `pkg.toml` recipes.
-@doc("language/07-memory-ring-and-board")
-test "Bounded Memory, Ring Buffer, and MVCC Board" {
+@doc(`language/07-memory-ring-and-board`)
+test `Bounded Memory, Ring Buffer, and MVCC Board` {
     let bounded = mem.limit(14<MB>) {
         let mut total = 0
         for i in 1..=10 {
             total += i
         }
         return total
-    } or exit "memory budget exceeded"
+    } or exit `memory budget exceeded`
 
     let mut r: Ring<int> = queue.ring(3)
     queue.push(r, 10)
@@ -304,25 +304,25 @@ test "Bounded Memory, Ring Buffer, and MVCC Board" {
     let items = queue.items(r)
 
     let mut b: Board<int> = board.open()
-    board.put(b, "hits", 7)
-    let hits = board.get(b, "hits") or 0
+    board.put(b, `hits`, 7)
+    let hits = board.get(b, `hits`) or 0
 
-    assert(bounded == 55 && items == [20, 30, 40] && hits == 7, "mem.limit, Ring, and Board")
-    print("bounded={bounded} ring={items} board={hits}")
+    assert(bounded == 55 && items == [20, 30, 40] && hits == 7, `mem.limit, Ring, and Board`)
+    print(`bounded={bounded} ring={items} board={hits}`)
 }
 
 /// # Chapter 8: Structured Concurrency with `cap`
 /// Run parallel work safely using `for item in items cap N`.
 /// `cap 1` runs on one thread. `cap 4` runs up to 4 workers. `cap 0` scales to available CPU cores.
 /// Results always return in deterministic input order.
-@doc("language/08-cap-concurrency")
-test "Bounded Parallel Loops with cap" {
+@doc(`language/08-cap-concurrency`)
+test `Bounded Parallel Loops with cap` {
     let inputs = [2, 3, 4, 5]
     let squares = for x in inputs cap 2 {
         yield square(x)
     }
-    assert(squares == [4, 9, 16, 25], "deterministic parallel cap loop")
-    print("squares={squares}")
+    assert(squares == [4, 9, 16, 25], `deterministic parallel cap loop`)
+    print(`squares={squares}`)
 }
 
 /// # Chapter 9: Lazy Streams, Pipelines (`|>`), and File I/O
@@ -333,15 +333,15 @@ test "Bounded Parallel Loops with cap" {
 /// Read files with `read(path)` and write files with `write(path, content)` (`std/fs`).
 /// Declare `fs = "read"` or `fs = "write"` under `[capabilities]` in `pkg.toml`.
 /// Use `fs.safe_path(root, rel)` to block `../` path traversal automatically.
-@doc("language/09-streams-and-pipelines")
-test "Lazy Generators and Pull-Based Pipelines" {
+@doc(`language/09-streams-and-pipelines`)
+test `Lazy Generators and Pull-Based Pipelines` {
     let top_three = even_numbers(20)
         |> filter(x => x > 4)
         |> map(x => x * 10)
         |> take(3)
         |> collect()
-    assert(top_three == [60, 80, 100], "lazy generator pipeline")
-    print("top_three={top_three}")
+    assert(top_three == [60, 80, 100], `lazy generator pipeline`)
+    print(`top_three={top_three}`)
 }
 
 /// # Chapter 10: Physical Units and Exact Decimal Math
@@ -352,13 +352,13 @@ test "Lazy Generators and Pull-Based Pipelines" {
 /// Binary floats (`0.1 + 0.2`) introduce rounding drift.
 /// `std/decimal` uses explicit functions (`decimal.add`, `decimal.mul`, `decimal.round`) so money math is always exact base-10.
 /// See [Types, Units, Decimal & ISO Conversions](../guides/types-and-conversions.html) for full invoice and physics calculators.
-@doc("language/10-physical-units")
-test "Physical Unit Algebra" {
+@doc(`language/10-physical-units`)
+test `Physical Unit Algebra` {
     let dist = 100.0<m>
     let elapsed = 10.0<s>
     let speed = dist / elapsed
-    assert(speed == 10.0<m/s>, "meters divided by seconds equals m/s")
-    print("speed={speed}")
+    assert(speed == 10.0<m/s>, `meters divided by seconds equals m/s`)
+    print(`speed={speed}`)
 }
 
 /// # Chapter 11: Testing, Property Tests, Formal Proofs, and Targets
@@ -378,13 +378,13 @@ test "Physical Unit Algebra" {
 /// prpl build --target wasm32-wasip1 app.prpl -o app.wasm
 /// prpl build --container app.prpl -o oci_bundle
 /// ```
-@doc("language/11-proofs-and-targets")
-test "Formal Invariants and Verified Clamping" {
+@doc(`language/11-proofs-and-targets`)
+test `Formal Invariants and Verified Clamping` {
     let lo = clamp_unit(-40)
     let mid = clamp_unit(42)
     let hi = clamp_unit(250)
-    assert(lo == 0 && mid == 42 && hi == 100, "clamp_unit invariant holds")
-    print("clamped={lo},{mid},{hi}")
+    assert(lo == 0 && mid == 42 && hi == 100, `clamp_unit invariant holds`)
+    print(`clamped={lo},{mid},{hi}`)
 }
 
 /// # Internals 1: Lossless CST Frontend and Static Checker
@@ -405,12 +405,12 @@ test "Formal Invariants and Verified Clamping" {
 ///     Opt --> SMT["Vendored Z3 SMT-LIB2 Prover"]
 ///     CST --> VM["Tier-0 Reference VM (prpl-vm)"]
 /// ```
-@doc("internals/01-frontend-cst")
-test "Frontend CST Pipeline" {
-    let stages = ["lex", "cst", "ast", "check", "pir"]
-    assert(stages.len == 5, "five core frontend stages")
-    let joined = stages.join(" -> ")
-    print("stages = {joined}")
+@doc(`internals/01-frontend-cst`)
+test `Frontend CST Pipeline` {
+    let stages = [`lex`, `cst`, `ast`, `check`, `pir`]
+    assert(stages.len == 5, `five core frontend stages`)
+    let joined = stages.join(` -> `)
+    print(`stages = {joined}`)
 }
 
 /// # Internals 2: Typed SSA PIR and Optimizer
@@ -426,13 +426,13 @@ test "Frontend CST Pipeline" {
 ///     Verify --> Opt["prpl-opt (Inline, Escape, Bounds, Stream Fusion)"]
 ///     Opt --> Backends["Native C11 / LLVM / Cranelift / GPU / WASM"]
 /// ```
-@doc("internals/02-typed-ssa-pir")
-test "Typed SSA PIR" {
+@doc(`internals/02-typed-ssa-pir`)
+test `Typed SSA PIR` {
     let a = 6
     let b = 7
     let product = a * b
-    assert(product == 42, "ssa constant folding matches runtime")
-    print("pir result = {product}")
+    assert(product == 42, `ssa constant folding matches runtime`)
+    print(`pir result = {product}`)
 }
 
 /// # Internals 3: Pure-MIT C11 Runtime Arenas
@@ -448,13 +448,13 @@ test "Typed SSA PIR" {
 ///     Tree --> Zero["NO_SPILL volatile zero-wipe on exit"]
 ///     Slab --> Spill["Bounded cold spill or F005 trap"]
 /// ```
-@doc("internals/03-c11-runtime")
-test "Pure-MIT C11 Runtime" {
+@doc(`internals/03-c11-runtime`)
+test `Pure-MIT C11 Runtime` {
     let pages = 4
     let page_kib = 64
     let total_kib = pages * page_kib
-    assert(total_kib == 256, "four 64 KiB arena pages")
-    print("arena = {total_kib} KiB")
+    assert(total_kib == 256, `four 64 KiB arena pages`)
+    print(`arena = {total_kib} KiB`)
 }
 
 /// # Internals 4: Vendored Z3 SMT and Browser WASM-JIT
@@ -470,45 +470,45 @@ test "Pure-MIT C11 Runtime" {
 ///     PIR --> Wasm["prpl-backend-wasm-lite (.wasm + .wat)"]
 ///     Wasm --> Browser["WebAssembly.compile in Web Worker"]
 /// ```
-@doc("internals/04-smt-and-wasm")
-test "Formal SMT and WASM-JIT" {
+@doc(`internals/04-smt-and-wasm`)
+test `Formal SMT and WASM-JIT` {
     let x = clamp_unit(-100)
-    assert(x == 0, "postcondition holds")
-    print("smt invariant ok: {x}")
+    assert(x == 0, `postcondition holds`)
+    print(`smt invariant ok: {x}`)
 }
 
 type CreateUser = { name: text(1, 32), age: int(18, 120) }
 
-@group("/api/v1")
+@group(`/api/v1`)
 @middleware
 fn book_require_token(req: record): record? {
-    if req.token != "ok" {
-        return http.json(401, { error: "unauthorized" })
+    if req.token != `ok` {
+        return http.json(401, { error: `unauthorized` })
     }
     return null
 }
 
-@group("/api/v1")
-@get("/users/:id")
+@group(`/api/v1`)
+@get(`/users/:id`)
 fn book_get_user(req: record): record {
     return http.json(200, { id: req.params.id })
 }
 
-@group("/api/v1")
+@group(`/api/v1`)
 @validate(CreateUser)
-@post("/users")
+@post(`/users`)
 fn book_create_user(req: record): record {
     return http.json(201, { created: req.body.name })
 }
 
-@sse("/events")
+@sse(`/events`)
 fn book_events(req: record): record {
-    return http.sse([{ event: "tick", data: "1" }])
+    return http.sse([{ event: `tick`, data: `1` }])
 }
 
-@stream("/chunks")
+@stream(`/chunks`)
 fn book_chunks(req: record): record {
-    return http.stream(["a", "b"], "text/plain")
+    return http.stream([`a`, `b`], `text/plain`)
 }
 
 /// # Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI
@@ -517,20 +517,20 @@ fn book_chunks(req: record): record {
 /// Call `http.openapi(title, version)` to generate an OpenAPI 3.1 spec directly from your routes.
 /// Use `http.serve_tls(...)` for HTTPS/TLS, `encoding.basic_auth(...)` for Basic Auth, and `crypto.hmac_sha256(...)` for signed tokens/JWTs.
 /// See the complete [HTTP Services Guide](../guides/http-services.md) for all built-in HTTP APIs, streaming, and auth recipes.
-@doc("language/12-http-services")
-test "HTTP Route Decorators, SSE, and Streams" {
+@doc(`language/12-http-services`)
+test `HTTP Route Decorators, SSE, and Streams` {
     let app = http.app()
-    let denied = app({ method: "GET", path: "/api/v1/users/42", token: "no" })
-    let ok = app({ method: "GET", path: "/api/v1/users/42", token: "ok" })
-    let bad = app({ method: "POST", path: "/api/v1/users", token: "ok", body: { name: "", age: 12 } })
-    let created = app({ method: "POST", path: "/api/v1/users", token: "ok", body: { name: "Ada", age: 36 } })
-    let ev = app({ method: "GET", path: "/events", token: "" })
-    let st = app({ method: "GET", path: "/chunks", token: "" })
-    assert(denied.status == 401, "middleware rejects unauthorized requests")
-    assert(ok.status == 200 && ok.body == `{"id":"42"}`, "named route params resolve")
-    assert(bad.status == 400, "schema validation rejects invalid payload")
-    assert(created.status == 201, "valid payload reaches handler")
-    assert(ev.content_type == "text/event-stream", "SSE sets event-stream content type")
-    assert(st.content_type == "text/plain", "chunked stream preserves content type")
-    print("http app ok: {ok.status} {created.status} {ev.content_type}")
+    let denied = app({ method: `GET`, path: `/api/v1/users/42`, token: `no` })
+    let ok = app({ method: `GET`, path: `/api/v1/users/42`, token: `ok` })
+    let bad = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: ``, age: 12 } })
+    let created = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: `Ada`, age: 36 } })
+    let ev = app({ method: `GET`, path: `/events`, token: `` })
+    let st = app({ method: `GET`, path: `/chunks`, token: `` })
+    assert(denied.status == 401, `middleware rejects unauthorized requests`)
+    assert(ok.status == 200 && ok.body == `\{"id":"42"}`, `named route params resolve`)
+    assert(bad.status == 400, `schema validation rejects invalid payload`)
+    assert(created.status == 201, `valid payload reaches handler`)
+    assert(ev.content_type == `text/event-stream`, `SSE sets event-stream content type`)
+    assert(st.content_type == `text/plain`, `chunked stream preserves content type`)
+    print(`http app ok: {ok.status} {created.status} {ev.content_type}`)
 }

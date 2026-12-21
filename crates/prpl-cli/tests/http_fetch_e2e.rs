@@ -75,24 +75,24 @@ fn whatwg_fetch_and_fetch_stream_match_across_vm_c11_and_llvm() {
     // 7 requests per run * 3 backends (VM, C11, LLVM) = 21 requests
     let (port, handle) = spawn_test_server(21);
     let program = format!(
-        r#"
-use "std/http"
+        r"
+use `std/http`
 
 fn main() {{
-    let base = "http://127.0.0.1:{port}"
-    let r1 = http.fetch("{{base}}/ok") or exit "r1 failed"
-    let r2 = http.fetch("{{base}}/echo", {{ method: "POST", body: "prpl" }}) or exit "r2 failed"
-    let r3 = http.fetch("{{base}}/old", {{ redirect: "follow" }}) or exit "r3 failed"
-    let r4 = http.fetch("{{base}}/old", {{ redirect: "manual" }}) or exit "r4 failed"
-    let r5_err = is_err(http.fetch("{{base}}/old", {{ redirect: "error" }}))
-    let lines = http.fetch_stream("{{base}}/stream") or exit "stream failed"
-    print("{{r1.ok}}|{{r1.status}}|{{r1.status_text}}|{{r1.redirected}}|{{r1.body}}")
-    print("{{r2.ok}}|{{r2.status}}|{{r2.status_text}}|{{r2.body}}")
-    print("{{r3.ok}}|{{r3.status}}|{{r3.redirected}}|{{r3.body}}")
-    print("{{r4.ok}}|{{r4.status}}|{{r4.redirected}}|{{r5_err}}")
+    let base = `http://127.0.0.1:{port}`
+    let r1 = http.fetch(`{{base}}/ok`) or exit `r1 failed`
+    let r2 = http.fetch(`{{base}}/echo`, {{ method: `POST`, body: `prpl` }}) or exit `r2 failed`
+    let r3 = http.fetch(`{{base}}/old`, {{ redirect: `follow` }}) or exit `r3 failed`
+    let r4 = http.fetch(`{{base}}/old`, {{ redirect: `manual` }}) or exit `r4 failed`
+    let r5_err = is_err(http.fetch(`{{base}}/old`, {{ redirect: `error` }}))
+    let lines = http.fetch_stream(`{{base}}/stream`) or exit `stream failed`
+    print(`{{r1.ok}}|{{r1.status}}|{{r1.status_text}}|{{r1.redirected}}|{{r1.body}}`)
+    print(`{{r2.ok}}|{{r2.status}}|{{r2.status_text}}|{{r2.body}}`)
+    print(`{{r3.ok}}|{{r3.status}}|{{r3.redirected}}|{{r3.body}}`)
+    print(`{{r4.ok}}|{{r4.status}}|{{r4.redirected}}|{{r5_err}}`)
     print(lines)
 }}
-"#
+"
     );
     let expected = "\
 true|200|OK|false|hello

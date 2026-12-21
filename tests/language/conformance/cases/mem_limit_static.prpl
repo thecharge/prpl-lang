@@ -1,6 +1,6 @@
 // covers: S-MEM-18, S-CHK-7, S-CNF-5
 // level: 2
-use "std/mem"
+use `std/mem`
 let n: int = mem.limit(1_000, () => 1)
 print(n)
 // expect-error: E006

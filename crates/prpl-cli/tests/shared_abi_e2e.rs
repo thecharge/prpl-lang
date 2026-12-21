@@ -7,10 +7,10 @@ fn prpl_bin() -> String {
     env!("CARGO_BIN_EXE_prpl").to_owned()
 }
 
-const LIB_SRC: &str = r#"
-use "std/text"
+const LIB_SRC: &str = r"
+use `std/text`
 
-let prefix = "PRPL"
+let prefix = `PRPL`
 
 export fn add_i64(a: int, b: int): int {
     return a + b
@@ -25,9 +25,9 @@ export fn is_positive(n: int): bool {
 }
 
 export fn shout(name: text): text {
-    return "{prefix}:{text.upper(name)}"
+    return `{prefix}:{text.upper(name)}`
 }
-"#;
+";
 
 #[test]
 fn prpl_build_shared_c_abi_and_python_ctypes() {

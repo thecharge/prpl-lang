@@ -16,5 +16,5 @@ fn main() {
     for s in 0..11 {
         sum = sum + duty_cycle_permille(s, 10)
     }
-    print("wch_ch32v_duty_sum={sum}")
+    print(`wch_ch32v_duty_sum={sum}`)
 }

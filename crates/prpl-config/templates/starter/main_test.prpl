@@ -1,4 +1,4 @@
 @unit
-test "greet returns greeting" {
-    assert(greet("PRPL") == "Hello, PRPL!", "greets caller")
+test `greet returns greeting` {
+    assert(greet(`PRPL`) == `Hello, PRPL!`, `greets caller`)
 }

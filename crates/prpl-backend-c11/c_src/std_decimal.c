@@ -394,7 +394,7 @@ static const char *pv_dec_to_raw(prpl_val_t v, char *buf, size_t cap) {
         snprintf(buf, cap, "%" PRId64, v.as.i);
         return buf;
     }
-    if (v.tag == PV_FLOAT && isfinite(v.as.f)) {
+    if (v.tag == PV_FLOAT && (v.as.f - v.as.f) == 0.0) {
         snprintf(buf, cap, "%.15g", v.as.f);
         return buf;
     }

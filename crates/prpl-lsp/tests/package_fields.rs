@@ -2,7 +2,7 @@
 use prpl_lsp::LspServer;
 use serde_json::{Value, json};
 
-const SOURCE: &str = "let user: User = { name: \"Ada\" }\nprint(user.name)\n";
+const SOURCE: &str = "let user: User = { name: `Ada` }\nprint(user.name)\n";
 const SCHEMA: &str = "type User = { name: text }\n";
 
 fn open(server: &mut LspServer, uri: &str, text: &str) -> Vec<Value> {
@@ -117,7 +117,7 @@ fn completions_observe_the_cursor_siblings_and_function_boundaries() {
 fn hover_at_local_use_returns_semantic_type_and_utf16_range() {
     let mut server = LspServer::default();
     let uri = "file:///workspace/locals.prpl";
-    open(&mut server, uri, "let count = 42\nprint(\"🌍\", count)\n");
+    open(&mut server, uri, "let count = 42\nprint(`🌍`, count)\n");
     let response = server.handle_message(&json!({"method":"textDocument/hover","id":7,
         "params":{"textDocument":{"uri":uri},"position":{"line":1,"character":14}}}));
     let result = &response[0]["result"];
@@ -213,12 +213,12 @@ fn virtual_workspace_suggests_only_imported_module_exports() {
     };
     open(&mut server, main, "// package\nmoney.");
     assert!(!names(&mut server).contains(&"amount".to_owned()));
-    open(&mut server, main, "use \"money\"\nmoney.");
+    open(&mut server, main, "use `money`\nmoney.");
     assert_eq!(names(&mut server), ["amount"]);
     open(
         &mut server,
         library,
-        "export fn currency(): text { return \"EUR\" }",
+        "export fn currency(): text { return `EUR` }",
     );
     assert_eq!(names(&mut server), ["currency"]);
 }

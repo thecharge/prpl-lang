@@ -68,7 +68,7 @@ The program and its test call the same function in `greeting.prpl`.
 
 ```prpl
 fn greet(name: text): text {
-    return "Hello, {name}!"
+    return `Hello, {name}!`
 }
 ```
 
@@ -76,8 +76,8 @@ The unit test in `main_test.prpl` checks the greeting.
 
 ```prpl
 @unit
-test "greet returns greeting" {
-    assert(greet("PRPL") == "Hello, PRPL!", "greets caller")
+test `greet returns greeting` {
+    assert(greet(`PRPL`) == `Hello, PRPL!`, `greets caller`)
 }
 ```
 
@@ -91,13 +91,13 @@ fn double(n: int): int {
     return n * 2
 }
 
-test "compiled native functions" {
+test `compiled native functions` {
     let mut total = 0
     for i in 1..5 {
         total += double(i)
     }
-    assert(total == 20, "sum of doubles is 20")
-    print("total = {total}")
+    assert(total == 20, `sum of doubles is 20`)
+    print(`total = {total}`)
 }
 ```
 
@@ -107,7 +107,7 @@ Output:
 total = 20
 ```
 
-Verified test: `compiled native functions` (fingerprint `5d0c2c22371e`).
+Verified test: `compiled native functions` (fingerprint `fc73e78eeede`).
 
 ## Verified CSV Validation at Native Speed
 External files return opaque `Data` that cannot be used until validated with `as`.
@@ -118,22 +118,22 @@ Invalid rows return a typed error that you handle explicitly with `or`.
 type Person = {
     name: text(1, 50)
     age: int(0, 150)
-    city: text = "unknown"
+    city: text = `unknown`
 }
 
 @integration
 
-test "native csv validation matches oracle" {
-    let people = read("data/people.csv") as Person[] or exit "Cannot read people.csv"
+test `native csv validation matches oracle` {
+    let people = read(`data/people.csv`) as Person[] or exit `Cannot read people.csv`
     let mut adults = 0
     for p in people {
         if p.age >= 18 {
             adults += 1
-            print("{p.name} from {p.city} is an adult")
+            print(`{p.name} from {p.city} is an adult`)
         }
     }
-    assert(adults == 2, "two adults in sample")
-    print("{adults} adults out of {len(people)} people")
+    assert(adults == 2, `two adults in sample`)
+    print(`{adults} adults out of {len(people)} people`)
 }
 ```
 
@@ -145,7 +145,7 @@ Chen from Taipei is an adult
 2 adults out of 4 people
 ```
 
-Verified test: `native csv validation matches oracle` (fingerprint `c5f359504630`).
+Verified test: `native csv validation matches oracle` (fingerprint `0e29f39ea472`).
 
 ## Documentation and Capability Guides
 

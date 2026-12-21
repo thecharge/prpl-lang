@@ -1,6 +1,6 @@
-use "std/http"
-use "std/json"
-use "std/mem"
+use `std/http`
+use `std/json`
+use `std/mem`
 
 type Batch = { vectors: float[][] }
 
@@ -9,7 +9,7 @@ type Upload = { batch: Batch }
 type Response = { status: int, content_type: text, body: text }
 
 fn reply(status: int, rows: int, dimensions: int, checksum: float): Response {
-    return { status: status, content_type: "application/json", body: json.format({ rows: rows, dimensions: dimensions, checksum: checksum }) }
+    return { status: status, content_type: `application/json`, body: json.format({ rows: rows, dimensions: dimensions, checksum: checksum }) }
 }
 
 fn accept_batch(request: record): Response {
@@ -26,7 +26,7 @@ fn accept_batch(request: record): Response {
 }
 
 fn main(args: text[]) {
-    let port = args.get(args.len - 1) or exit "port required"
+    let port = args.get(args.len - 1) or exit `port required`
     let mut budget = 1<GB>
     let mut chunk = 256<KB>
     if args.len > 1 {
@@ -35,13 +35,13 @@ fn main(args: text[]) {
     }
     let served = mem.limit(budget) {
         return listen(port, chunk)
-    } or exit "server failed"
+    } or exit `server failed`
     print(served)
 }
 
 fn listen(port: text, chunk: int): int {
     let count = mem.limit(2<GB>) {
-        return http.serve("127.0.0.1:{port}", accept_batch, 0, { max_body_bytes: 32<MB>, stream_json: true, stream_chunk_bytes: chunk })
-    } or exit "server failed"
+        return http.serve(`127.0.0.1:{port}`, accept_batch, 0, { max_body_bytes: 32<MB>, stream_json: true, stream_chunk_bytes: chunk })
+    } or exit `server failed`
     return count
 }

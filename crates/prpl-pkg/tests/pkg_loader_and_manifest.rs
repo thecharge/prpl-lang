@@ -24,7 +24,7 @@ fn package_loader_merges_files_partitions_tests_and_enforces_visibility() {
     );
     ws.write_prpl(
         "a_extra_test.prpl",
-        "fn test_only(): int { return 9 }\ntest \"smoke\" { assert(true, \"ok\") }\n",
+        "fn test_only(): int { return 9 }\ntest `smoke` { assert(true, `ok`) }\n",
     );
 
     // Production load excludes *_test.prpl.
@@ -56,11 +56,11 @@ fn package_loader_detects_collisions_duplicates_and_import_cycles() {
     let ws = TempWorkspace::new("pkg_collisions");
     ws.write_prpl(
         "a.prpl",
-        "use \"acme/math\"\nfn show(x: int): int { return x }\ntype T = int\n",
+        "use `acme/math`\nfn show(x: int): int { return x }\ntype T = int\n",
     );
     ws.write_prpl(
         "b.prpl",
-        "use \"other/math\"\nfn show(y: int): int { return y }\ntype T = text\n",
+        "use `other/math`\nfn show(y: int): int { return y }\ntype T = text\n",
     );
     let (_, diags) = load_package(ws.path(), "bad", false);
     assert!(
@@ -350,7 +350,7 @@ fn local_lookup_and_bundling_respect_package_boundaries() {
     root.write_prpl("main.prpl", "print(99)\n");
     root.write_prpl(
         "shared.prpl",
-        "use \"std/math\"\nuse \"vendor\"\nfn answer(): int { return 42 }\n",
+        "use `std/math`\nuse `vendor`\nfn answer(): int { return 42 }\n",
     );
     root.write_prpl("lib/values.prpl", "let key = 123\n");
     assert_eq!(
@@ -372,11 +372,11 @@ fn local_lookup_and_bundling_respect_package_boundaries() {
     assert_eq!(linked.items.len(), 3);
     assert!(matches!(&linked.items[0],prpl_syntax::ast::Item::Use{path,..} if path=="std/math"));
     let mut fallback =
-        prpl_syntax::parse("let name = env(\"DEMO\") or \"public\"", "demo.prpl").program;
+        prpl_syntax::parse("let name = env(`DEMO`) or `public`", "demo.prpl").program;
     use_environment_defaults(&mut fallback);
     assert_eq!(
         fallback,
-        prpl_syntax::parse("let name = \"public\"", "demo.prpl").program
+        prpl_syntax::parse("let name = `public`", "demo.prpl").program
     );
 }
 
@@ -417,7 +417,7 @@ two = "1.0.0"
         ws.write_file(file, "export fn answer(): int { return 7 }");
     }
     let entry = prpl_syntax::parse(
-        "use \"one\"\nuse \"two\"\nprint(one.answer(), two.answer())",
+        "use `one`\nuse `two`\nprint(one.answer(), two.answer())",
         "main.prpl",
     );
     assert!(entry.diags.is_empty(), "{:?}", entry.diags);

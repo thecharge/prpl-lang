@@ -2,7 +2,7 @@
 // level: 2
 fn pick(flag: bool): int {
     if flag {
-        return "text"
+        return `text`
     }
     return 1
 }

@@ -1,6 +1,6 @@
 // covers: S-MEM-19, S-MEM-6
 // level: 2
-use "std/mem"
+use `std/mem`
 fn chunk(): int[] {
     let xs = for i in 0..100 {
         yield i
@@ -32,11 +32,11 @@ print(mem.limit(5_000, () => kept_by_rounds(2)) or -1)
 print(mem.limit(5_000, () => counted_from_stream(20)) or -1)
 let a = mem.limit(5_000, () => kept_by_rounds(20))
 if a is MemoryError.Full(needed, limit) {
-    print("rounds kept too much: limit {limit}")
+    print(`rounds kept too much: limit {limit}`)
 }
 let b = mem.limit(5_000, () => kept_from_stream(20))
 if b is MemoryError.Full(needed, limit) {
-    print("stream kept too much: limit {limit}")
+    print(`stream kept too much: limit {limit}`)
 }
 // expect: 2
 // expect: 2000

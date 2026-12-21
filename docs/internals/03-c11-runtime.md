@@ -13,12 +13,12 @@ flowchart TD
 ```
 
 ```prpl
-test "Pure-MIT C11 Runtime" {
+test `Pure-MIT C11 Runtime` {
     let pages = 4
     let page_kib = 64
     let total_kib = pages * page_kib
-    assert(total_kib == 256, "four 64 KiB arena pages")
-    print("arena = {total_kib} KiB")
+    assert(total_kib == 256, `four 64 KiB arena pages`)
+    print(`arena = {total_kib} KiB`)
 }
 ```
 
@@ -28,4 +28,4 @@ Output:
 arena = 256 KiB
 ```
 
-Verified test: `Pure-MIT C11 Runtime` (`68cf8b420d6e`).
+Verified test: `Pure-MIT C11 Runtime` (`c81fdfc00270`).

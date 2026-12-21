@@ -10,7 +10,7 @@ fn steps(n: int): int {
     }
     return count
 }
-test "three steps" {
+test `three steps` {
     assert(steps(3) == 3)
 }
 // expect-contains: mutation score: 7 of 7 mutants killed (100.0%)

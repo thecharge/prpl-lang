@@ -1,6 +1,6 @@
 // covers: S-MEM-18
 // level: 2
-use "std/mem"
+use `std/mem`
 fn numbers(n: int): int[] {
     let xs = for i in 0..n {
         yield i
@@ -10,12 +10,12 @@ fn numbers(n: int): int[] {
 fn inner(): int {
     let r = mem.limit(500, () => len(numbers(200)))
     if r is MemoryError {
-        print("the inner boundary caught it")
+        print(`the inner boundary caught it`)
         return 0
     }
     return r
 }
 let outer = mem.limit(100_000, () => inner()) or -1
-print("the outer boundary goes on: {outer}")
+print(`the outer boundary goes on: {outer}`)
 // expect: the inner boundary caught it
 // expect: the outer boundary goes on: 0

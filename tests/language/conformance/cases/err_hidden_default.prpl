@@ -7,6 +7,6 @@ enum LoadError {
 fn load(name: text): int or LoadError {
     return LoadError.Missing(name)
 }
-let n = load("a") or 0
+let n = load(`a`) or 0
 print(n)
 // expect-contains: W001: the default after `or` hides the error LoadError (line 10)

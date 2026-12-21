@@ -115,16 +115,16 @@
     SSA --&gt; Verify[&quot;verify_ssa_module (Dominance + Regions + &lt;=64 Defers)&quot;]
     Verify --&gt; Opt[&quot;prpl-opt (Inline, Escape, Bounds, Stream Fusion)&quot;]
     Opt --&gt; Backends[&quot;Native C11 / LLVM / Cranelift / GPU / WASM&quot;]</div></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiVHlwZWQgU1NBIFBJUiIgewogICAgbGV0IGEgPSA2CiAgICBsZXQgYiA9IDcKICAgIGxldCBwcm9kdWN0ID0gYSAqIGIKICAgIGFzc2VydChwcm9kdWN0ID09IDQyLCAic3NhIGNvbnN0YW50IGZvbGRpbmcgbWF0Y2hlcyBydW50aW1lIikKICAgIHByaW50KCJwaXIgcmVzdWx0ID0ge3Byb2R1Y3R9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Typed SSA PIR&quot;</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgVHlwZWQgU1NBIFBJUmAgewogICAgbGV0IGEgPSA2CiAgICBsZXQgYiA9IDcKICAgIGxldCBwcm9kdWN0ID0gYSAqIGIKICAgIGFzc2VydChwcm9kdWN0ID09IDQyLCBgc3NhIGNvbnN0YW50IGZvbGRpbmcgbWF0Y2hlcyBydW50aW1lYCkKICAgIHByaW50KGBwaXIgcmVzdWx0ID0ge3Byb2R1Y3R9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Typed SSA PIR`</span> {
     <span class="tok-kw">let</span> a <span class="tok-op">=</span> <span class="tok-num">6</span>
     <span class="tok-kw">let</span> b <span class="tok-op">=</span> <span class="tok-num">7</span>
     <span class="tok-kw">let</span> product <span class="tok-op">=</span> a <span class="tok-op">*</span> b
-    <span class="tok-bi">assert</span>(product <span class="tok-op">==</span> <span class="tok-num">42</span>, <span class="tok-str">&quot;ssa constant folding matches runtime&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;pir result = <span class="tok-interp">{product}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(product <span class="tok-op">==</span> <span class="tok-num">42</span>, <span class="tok-str">`ssa constant folding matches runtime`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`pir result = {product}`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">pir result = 42</code></pre></div>
-<p>Verified test: <code>Typed SSA PIR</code> (<code>75892c5966dd</code>).</p>
+<p>Verified test: <code>Typed SSA PIR</code> (<code>2ef64c975808</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../internals/01-frontend-cst.html"><span class="dir">← Previous</span><span class="title">Internals 1: Lossless CST Frontend and Static Checker</span></a><a class="next" href="../internals/03-c11-runtime.html"><span class="dir">Next →</span><span class="title">Internals 3: Pure-MIT C11 Runtime Arenas</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>

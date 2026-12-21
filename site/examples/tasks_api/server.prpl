@@ -1,9 +1,9 @@
-use "std/board"
-use "std/http"
-use "std/json"
-use "std/log"
-use "std/mem"
-use "std/queue"
+use `std/board`
+use `std/http`
+use `std/json`
+use `std/log`
+use `std/mem`
+use `std/queue`
 
 // Primary store + durable JSON snapshot path + bounded SSE event log.
 let task_store: Board<Task> = board.open()
@@ -17,24 +17,24 @@ fn bump_metric(name: text) {
 }
 
 fn emit_info(msg: text, fields: record) {
-    if board.get(auth_store, "log_enabled") == "1" {
+    if board.get(auth_store, `log_enabled`) == `1` {
         let _ = log.info(msg, fields)
     }
 }
 
 fn emit_warn(msg: text, fields: record) {
-    if board.get(auth_store, "log_enabled") == "1" {
+    if board.get(auth_store, `log_enabled`) == `1` {
         let _ = log.warn(msg, fields)
     }
 }
 
 fn api_error(status: HttpStatus, code: text, message: text): HttpResponse {
-    bump_metric("errors")
-    emit_warn("http.error", { status: status, code: code, message: message })
+    bump_metric(`errors`)
+    emit_warn(`http.error`, { status: status, code: code, message: message })
     let payload: ApiError = { code: code, message: message }
     return {
         status: status,
-        content_type: "application/json",
+        content_type: `application/json`,
         body: json.format(payload),
     }
 }
@@ -42,7 +42,7 @@ fn api_error(status: HttpStatus, code: text, message: text): HttpResponse {
 fn json_ok(status: HttpStatus, payload: record): HttpResponse {
     return {
         status: status,
-        content_type: "application/json",
+        content_type: `application/json`,
         body: json.format(payload),
     }
 }
@@ -52,14 +52,14 @@ fn record_event(kind: text, task_id: int) {
 }
 
 fn persist_snapshot() {
-    let path = board.get(auth_store, "db_path") or ""
-    if path == "" { return }
+    let path = board.get(auth_store, `db_path`) or ``
+    if path == `` { return }
     let mut all: Task[] = []
-    let max_id = board.get(meta_store, "next_id") or 1
+    let max_id = board.get(meta_store, `next_id`) or 1
     for i in 1..max_id {
-        let item = board.get(task_store, "{i}")
+        let item = board.get(task_store, `{i}`)
         if item != null {
-            let task = item or exit "unreachable"
+            let task = item or exit `unreachable`
             all = all.push(task)
         }
     }
@@ -67,7 +67,7 @@ fn persist_snapshot() {
 }
 
 fn parse_positive_int(raw: text, fallback: int): int {
-    if raw == "" { return fallback }
+    if raw == `` { return fallback }
     let n = int(raw) or return fallback
     if n < 1 { return fallback }
     return n
@@ -77,40 +77,40 @@ fn parse_positive_int(raw: text, fallback: int): int {
 
 @middleware
 fn log_request(req: record): record? {
-    bump_metric("requests")
-    emit_info("http.request", { method: req.method, path: req.path })
+    bump_metric(`requests`)
+    emit_info(`http.request`, { method: req.method, path: req.path })
     return null
 }
 
 // ===== Authentication Middleware (Bearer token on /api/v1/**) =====
 
-@group("/api/v1")
+@group(`/api/v1`)
 @middleware
 fn require_bearer_auth(req: record): record? {
-    let expected = board.get(auth_store, "token") or "dev-secret-token"
-    let header = req.headers.get("authorization", "")
-    if header != "Bearer {expected}" {
-        return api_error(401, "UNAUTHORIZED", "missing or invalid Bearer token")
+    let expected = board.get(auth_store, `token`) or `dev-secret-token`
+    let header = req.headers.get(`authorization`, ``)
+    if header != `Bearer {expected}` {
+        return api_error(401, `UNAUTHORIZED`, `missing or invalid Bearer token`)
     }
     return null
 }
 
 // ===== Public Health & Live Telemetry Metrics =====
 
-@get("/health")
+@get(`/health`)
 fn health(req: record): HttpResponse {
     return json_ok(200, {
-            status: "ok",
+            status: `ok`,
             tasks: board.len(task_store),
             cache: cache_metrics(),
         })
 }
 
-@get("/metrics")
+@get(`/metrics`)
 fn metrics(req: record): HttpResponse {
     return json_ok(200, {
-            requests: board.get(meta_store, "requests") or 0,
-            errors: board.get(meta_store, "errors") or 0,
+            requests: board.get(meta_store, `requests`) or 0,
+            errors: board.get(meta_store, `errors`) or 0,
             tasks: board.len(task_store),
             cache: cache_metrics(),
             memory: {
@@ -123,43 +123,43 @@ fn metrics(req: record): HttpResponse {
 
 // ===== Authenticated CRUD + Pagination + LRU Cache + SSE =====
 
-@group("/api/v1")
+@group(`/api/v1`)
 @validate(CreateTaskInput)
-@post("/tasks")
+@post(`/tasks`)
 fn create_task(req: record): HttpResponse {
-    let input: CreateTaskInput = req.body as CreateTaskInput or return api_error(400, "INVALID_BODY", "invalid task payload")
-    let next_id = board.get(meta_store, "next_id") or 1
-    board.put(meta_store, "next_id", next_id + 1)
+    let input: CreateTaskInput = req.body as CreateTaskInput or return api_error(400, `INVALID_BODY`, `invalid task payload`)
+    let next_id = board.get(meta_store, `next_id`) or 1
+    board.put(meta_store, `next_id`, next_id + 1)
     let task: Task = {
         id: next_id,
         title: input.title,
         done: false,
         priority: input.priority,
-        owner: "api-user",
+        owner: `api-user`,
     }
-    board.put(task_store, "{task.id}", task)
+    board.put(task_store, `{task.id}`, task)
     cache_put(task)
-    record_event("task.created", task.id)
+    record_event(`task.created`, task.id)
     persist_snapshot()
     return json_ok(201, task)
 }
 
-@group("/api/v1")
-@get("/tasks")
+@group(`/api/v1`)
+@get(`/tasks`)
 fn list_tasks(req: record): HttpResponse {
-    let page_raw = req.query_params.get("page", "1")
-    let limit_raw = req.query_params.get("limit", "10")
+    let page_raw = req.query_params.get(`page`, `1`)
+    let limit_raw = req.query_params.get(`limit`, `10`)
     let page_n = parse_positive_int(page_raw, 1)
     let limit_n = parse_positive_int(limit_raw, 10)
-    let page: PageNumber = page_n as PageNumber or return api_error(400, "INVALID_PAGE", "page out of range")
-    let limit: PageLimit = limit_n as PageLimit or return api_error(400, "INVALID_LIMIT", "limit must be 1..100")
+    let page: PageNumber = page_n as PageNumber or return api_error(400, `INVALID_PAGE`, `page out of range`)
+    let limit: PageLimit = limit_n as PageLimit or return api_error(400, `INVALID_LIMIT`, `limit must be 1..100`)
 
     let mut all: Task[] = []
-    let max_id = board.get(meta_store, "next_id") or 1
+    let max_id = board.get(meta_store, `next_id`) or 1
     for i in 1..max_id {
-        let item = board.get(task_store, "{i}")
+        let item = board.get(task_store, `{i}`)
         if item != null {
-            let task = item or exit "unreachable"
+            let task = item or exit `unreachable`
             all = all.push(task)
         }
     }
@@ -183,31 +183,31 @@ fn list_tasks(req: record): HttpResponse {
     return json_ok(200, result)
 }
 
-@group("/api/v1")
-@get("/tasks/:id")
+@group(`/api/v1`)
+@get(`/tasks/:id`)
 fn get_task(req: record): HttpResponse {
-    let id_raw = int(req.params.id) or return api_error(400, "INVALID_ID", "task id must be an integer")
-    let id: TaskId = id_raw as TaskId or return api_error(400, "INVALID_ID", "task id out of range")
+    let id_raw = int(req.params.id) or return api_error(400, `INVALID_ID`, `task id must be an integer`)
+    let id: TaskId = id_raw as TaskId or return api_error(400, `INVALID_ID`, `task id out of range`)
     let cached = cache_get(id)
     if cached != null {
-        let task = cached or exit "unreachable"
+        let task = cached or exit `unreachable`
         let detail: TaskDetail = { task: task, cache_hit: true }
         return json_ok(200, detail)
     }
-    let stored = board.get(task_store, "{id}") or return api_error(404, "NOT_FOUND", "task not found")
+    let stored = board.get(task_store, `{id}`) or return api_error(404, `NOT_FOUND`, `task not found`)
     cache_put(stored)
     let detail: TaskDetail = { task: stored, cache_hit: false }
     return json_ok(200, detail)
 }
 
-@group("/api/v1")
+@group(`/api/v1`)
 @validate(UpdateTaskInput)
-@put("/tasks/:id")
+@put(`/tasks/:id`)
 fn update_task(req: record): HttpResponse {
-    let id_raw = int(req.params.id) or return api_error(400, "INVALID_ID", "task id must be an integer")
-    let id: TaskId = id_raw as TaskId or return api_error(400, "INVALID_ID", "task id out of range")
-    let existing = board.get(task_store, "{id}") or return api_error(404, "NOT_FOUND", "task not found")
-    let input: UpdateTaskInput = req.body as UpdateTaskInput or return api_error(400, "INVALID_BODY", "invalid update payload")
+    let id_raw = int(req.params.id) or return api_error(400, `INVALID_ID`, `task id must be an integer`)
+    let id: TaskId = id_raw as TaskId or return api_error(400, `INVALID_ID`, `task id out of range`)
+    let existing = board.get(task_store, `{id}`) or return api_error(404, `NOT_FOUND`, `task not found`)
+    let input: UpdateTaskInput = req.body as UpdateTaskInput or return api_error(400, `INVALID_BODY`, `invalid update payload`)
     let updated: Task = {
         id: existing.id,
         title: input.title,
@@ -215,28 +215,28 @@ fn update_task(req: record): HttpResponse {
         priority: input.priority,
         owner: existing.owner,
     }
-    board.put(task_store, "{id}", updated)
+    board.put(task_store, `{id}`, updated)
     cache_put(updated)
-    record_event("task.updated", id)
+    record_event(`task.updated`, id)
     persist_snapshot()
     return json_ok(200, updated)
 }
 
-@group("/api/v1")
-@delete("/tasks/:id")
+@group(`/api/v1`)
+@delete(`/tasks/:id`)
 fn delete_task(req: record): HttpResponse {
-    let id_raw = int(req.params.id) or return api_error(400, "INVALID_ID", "task id must be an integer")
-    let id: TaskId = id_raw as TaskId or return api_error(400, "INVALID_ID", "task id out of range")
-    let _ = board.get(task_store, "{id}") or return api_error(404, "NOT_FOUND", "task not found")
-    board.delete(task_store, "{id}")
+    let id_raw = int(req.params.id) or return api_error(400, `INVALID_ID`, `task id must be an integer`)
+    let id: TaskId = id_raw as TaskId or return api_error(400, `INVALID_ID`, `task id out of range`)
+    let _ = board.get(task_store, `{id}`) or return api_error(404, `NOT_FOUND`, `task not found`)
+    board.delete(task_store, `{id}`)
     cache_evict(id)
-    record_event("task.deleted", id)
+    record_event(`task.deleted`, id)
     persist_snapshot()
     return json_ok(200, { deleted: id })
 }
 
-@group("/api/v1")
-@sse("/events")
+@group(`/api/v1`)
+@sse(`/events`)
 fn task_events(req: record): record {
     return http.sse(queue.items(event_log))
 }
@@ -247,21 +247,21 @@ export fn api_dispatch(req: record): record {
 }
 
 fn env_or(name: text, fallback: text): text {
-    let val = env(name) or ""
-    if val != "" { return val }
+    let val = env(name) or ``
+    if val != `` { return val }
     return fallback
 }
 
 export fn main(args: text[]) {
-    let listen = env_or("TASKS_LISTEN", args.get(0) or "127.0.0.1:8090")
-    let token = env_or("TASKS_API_TOKEN", "dev-secret-token")
-    let db_path = env_or("TASKS_DB_PATH", "")
-    board.put(auth_store, "token", token)
-    board.put(auth_store, "db_path", db_path)
-    board.put(auth_store, "log_enabled", "1")
-    emit_info("tasks_api.start", { listen: listen, auth: "bearer", otel: "enabled" })
+    let listen = env_or(`TASKS_LISTEN`, args.get(0) or `127.0.0.1:8090`)
+    let token = env_or(`TASKS_API_TOKEN`, `dev-secret-token`)
+    let db_path = env_or(`TASKS_DB_PATH`, ``)
+    board.put(auth_store, `token`, token)
+    board.put(auth_store, `db_path`, db_path)
+    board.put(auth_store, `log_enabled`, `1`)
+    emit_info(`tasks_api.start`, { listen: listen, auth: `bearer`, otel: `enabled` })
     let served = mem.limit(64<MB>) {
         return http.serve(listen, http.app(), 0)
-    } or exit "tasks_api failed to listen on {listen}"
-    emit_info("tasks_api.stop", { served: served })
+    } or exit `tasks_api failed to listen on {listen}`
+    emit_info(`tasks_api.stop`, { served: served })
 }

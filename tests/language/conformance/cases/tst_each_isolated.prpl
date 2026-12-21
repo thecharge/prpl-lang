@@ -4,8 +4,8 @@
 fn half(n: int): int {
     return div(n, 2)
 }
-test "half of {c.n}" for c in [{ n: 4, want: 2 }, { n: 5, want: 3 }, { n: 8, want: 4 }] {
-    assert(half(c.n) == c.want, "half is wrong")
+test `half of {c.n}` for c in [{ n: 4, want: 2 }, { n: 5, want: 3 }, { n: 8, want: 4 }] {
+    assert(half(c.n) == c.want, `half is wrong`)
 }
 // expect-contains: PASS half of 4
 // expect-contains: FAIL half of 5

@@ -1,7 +1,7 @@
 // covers: S-TST-13
 // command: mutate
 // args: --min 100
-test "add" {
+test `add` {
     assert(add(2, 3) == 5)
 }
 // expect-contains: EXCLUDED lib.prpl:2: the statement was removed (the log line has no effect on results)

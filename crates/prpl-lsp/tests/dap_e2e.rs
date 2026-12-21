@@ -52,8 +52,8 @@ fn dap_full_handshake_breakpoints_inspection_step_output_and_disconnect() {
 let alpha = 10
 let beta = 32
 let total = alpha + beta
-let cfg = { mode: \"debug\", retries: 3 }
-print(\"sum={total}\")
+let cfg = { mode: `debug`, retries: 3 }
+print(`sum={total}`)
 ";
     let file = TempPrplFile::new("full", script);
     let prog = file.path_str();
@@ -213,8 +213,8 @@ fn assert_stepping_and_output(msgs: &[Value]) {
 fn dap_entry_stop_with_fn_main_cli_args_and_terminate() {
     let script = "\
 fn main(args: text[]): int {
-    let greeting = \"hello\"
-    print(\"{greeting} {args[0]}\")
+    let greeting = `hello`
+    print(`{greeting} {args[0]}`)
     return 0
 }
 ";

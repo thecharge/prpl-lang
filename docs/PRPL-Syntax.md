@@ -63,7 +63,7 @@ Set `level = 1`, `2`, or `3` in `pkg.toml` to control which features a package c
 An integer range type checks bounds on every assignment.
 
 ```prpl
-type Port = int(1, 65535, "choose a port")
+type Port = int(1, 65535, `choose a port`)
 
 type TcpPort = Port
 
@@ -75,17 +75,17 @@ fn next_port(port: TcpPort): TcpPort {
     return port + 1
 }
 
-test "Bindings, Functions, and Checked Math" {
+test `Bindings, Functions, and Checked Math` {
     let mut port: TcpPort = service_port()
-    assert(port == 443, "the computed port fits its declared range")
-    print("Port: {port}")
+    assert(port == 443, `the computed port fits its declared range`)
+    print(`Port: {port}`)
     port = next_port(port)
     port += 1
-    assert(port == 445, "the next port fits the same range")
-    print("Next port: {port}")
+    assert(port == 445, `the next port fits the same range`)
+    print(`Next port: {port}`)
     let channels: int(0b0001, 0x10) = 0B10_10
-    assert(channels == 10, "binary and hexadecimal bounds accept ten")
-    print("Selected channels: {channels}")
+    assert(channels == 10, `binary and hexadecimal bounds accept ten`)
+    print(`Selected channels: {channels}`)
     let base = 10
     let mut acc = base
     for step in 1..=4 {
@@ -93,8 +93,8 @@ test "Bindings, Functions, and Checked Math" {
     }
     let half = div(acc, 2)
     let neg = -half
-    assert(acc == 20 && half == 10 && neg == -10, "checked integer math, div, and unary minus")
-    print("acc={acc} half={half}")
+    assert(acc == 20 && half == 10 && neg == -10, `checked integer math, div, and unary minus`)
+    print(`acc={acc} half={half}`)
 }
 ```
 
@@ -107,7 +107,7 @@ Selected channels: 10
 acc=20 half=10
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`c1d4e1fd8775`).
+Verified test: `Bindings, Functions, and Checked Math` (`2911d7a1586f`).
 
 ## 5. Type System Overview
 
@@ -127,12 +127,12 @@ See [Types, Units, Decimal & ISO Conversions](guides/types-and-conversions.html)
 Double quotes support `{expr}` interpolation. Triple quotes span lines. Backticks stay 100% raw.
 
 ```prpl
-test "Raw Backticks, Multiline Text, and Streamable Text" {
-    let lang = "PRPL"
-    let raw_path = `C:\users\ada\{literal}`
-    let banner = """Welcome to "{lang}" v1.0
+test `Raw Backticks, Multiline Text, and Streamable Text` {
+    let lang = `PRPL`
+    let raw_path = `C:\\users\\ada\\\{literal}`
+    let banner = `Welcome to "{lang}" v1.0
 Single 'quotes' and "double" quotes work cleanly.
-Raw path: {raw_path}"""
+Raw path: {raw_path}`
 
     let mut upper_chars = 0
     for ch in lang {
@@ -140,11 +140,11 @@ Raw path: {raw_path}"""
             upper_chars += 1
         }
     }
-    let chunks = "abcdef".chunks(2)
-    assert(raw_path.contains(`{literal}`), "backticks stay 100% raw")
-    assert(upper_chars == 4 && chunks == ["ab", "cd", "ef"], "iterable and chunkable text")
-    assert(banner.lines.len == 3, "multiline triple-quoted text")
-    print("raw={raw_path} chunks={chunks}")
+    let chunks = `abcdef`.chunks(2)
+    assert(raw_path.contains(`\{literal}`), `backticks stay 100% raw`)
+    assert(upper_chars == 4 && chunks == [`ab`, `cd`, `ef`], `iterable and chunkable text`)
+    assert(banner.lines.len == 3, `multiline triple-quoted text`)
+    print(`raw={raw_path} chunks={chunks}`)
 }
 ```
 
@@ -154,34 +154,34 @@ Output:
 raw=C:\users\ada\{literal} chunks=["ab", "cd", "ef"]
 ```
 
-Verified test: `Raw Backticks, Multiline Text, and Streamable Text` (`063e007964f5`).
+Verified test: `Raw Backticks, Multiline Text, and Streamable Text` (`98f9f668cae2`).
 
 ## 7. Lists, Slices, and Destructuring
 
 Lists are ordered arrays (`[10, 20, 30]`). Slices use `..` (exclusive) and `..=` (inclusive).
 
 ```prpl
-test "Core Types, Unified Slices, and Nested Destructuring" {
+test `Core Types, Unified Slices, and Nested Destructuring` {
     let arr = [10, 20, 30, 40, 50]
-    assert(arr[1] == 20 && arr[-1] == 50, "positive and negative indexing")
-    assert(arr[0..3] == [10, 20, 30] && arr[1..=2] == [20, 30], "half-open and inclusive slices")
-    assert(arr[-2..] == [40, 50], "open-ended negative slice")
-    assert(arr[-1..=2] == [50, 40, 30], "descending negative inclusive slice")
-    assert(arr[::-1] == [50, 40, 30, 20, 10], "full reverse step slice")
-    assert(arr[0..5:2] == [10, 30, 50], "positive step slice")
-    assert("prpl"[::-1] == "lprp", "reverse text slice")
+    assert(arr[1] == 20 && arr[-1] == 50, `positive and negative indexing`)
+    assert(arr[0..3] == [10, 20, 30] && arr[1..=2] == [20, 30], `half-open and inclusive slices`)
+    assert(arr[-2..] == [40, 50], `open-ended negative slice`)
+    assert(arr[-1..=2] == [50, 40, 30], `descending negative inclusive slice`)
+    assert(arr[::-1] == [50, 40, 30, 20, 10], `full reverse step slice`)
+    assert(arr[0..5:2] == [10, 30, 50], `positive step slice`)
+    assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
 
     let payload = {
-        tag: "ok",
+        tag: `ok`,
         meta: { nested_id: 99 },
         items: [1, 2, 3, 4, 5],
     }
     let { tag, meta: { nested_id: id }, items: [_, ...tail] } = payload
     let [head, ...mid, last] = arr
 
-    assert(tag == "ok" && id == 99 && tail == [2, 3, 4, 5], "nested record and list destructuring")
-    assert(head == 10 && mid == [20, 30, 40] && last == 50, "middle rest destructuring")
-    print("id={id} tail={tail} mid={mid}")
+    assert(tag == `ok` && id == 99 && tail == [2, 3, 4, 5], `nested record and list destructuring`)
+    assert(head == 10 && mid == [20, 30, 40] && last == 50, `middle rest destructuring`)
+    print(`id={id} tail={tail} mid={mid}`)
 }
 ```
 
@@ -191,7 +191,7 @@ Output:
 id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40]
 ```
 
-Verified test: `Core Types, Unified Slices, and Nested Destructuring` (`3ae8b6cb0a24`).
+Verified test: `Core Types, Unified Slices, and Nested Destructuring` (`b4c7036fec9d`).
 
 ## 8. Schemas, Enums, and Safe Error Recovery
 
@@ -201,26 +201,26 @@ Define a schema with `type`. Validate untrusted data with `as` and recover safel
 type Person = {
     name: text(1, 50)
     age: int(0, 150)
-    city: text = "unknown"
+    city: text = `unknown`
 }
 
 @e2e
 
-test "One-Pass CSV Schema Validation" {
-    let people = read("data/people.csv") as Person[] or []
+test `One-Pass CSV Schema Validation` {
+    let people = read(`data/people.csv`) as Person[] or []
     let mut adults = 0
     for p in people {
         let { name, age, city } = p
         if age >= 18 {
             adults += 1
-            print("{name} ({city}) is {age}")
+            print(`{name} ({city}) is {age}`)
         }
     }
     // Negative case: invalid input recovers safely with `or` instead of crashing.
-    let bad_row = { name: "", age: 999 }
-    let recovered = bad_row as Person or { name: "Guest", age: 0, city: "unknown" }
-    assert(adults == 2 && recovered.name == "Guest", "valid CSV rows and safe error recovery")
-    print("adults = {adults} / {people.len}")
+    let bad_row = { name: ``, age: 999 }
+    let recovered = bad_row as Person or { name: `Guest`, age: 0, city: `unknown` }
+    assert(adults == 2 && recovered.name == `Guest`, `valid CSV rows and safe error recovery`)
+    print(`adults = {adults} / {people.len}`)
 }
 ```
 
@@ -232,7 +232,7 @@ Chen (Taipei) is 41
 adults = 2 / 4
 ```
 
-Verified test: `One-Pass CSV Schema Validation` (`5e0d5b7f34a6`).
+Verified test: `One-Pass CSV Schema Validation` (`e9e2c58c9251`).
 
 Model closed states with `enum` and unpack payloads safely with `is`.
 
@@ -249,7 +249,7 @@ enum ParseOutcome {
     Missing(text)
 }
 
-test "Explicit Error Handling, Enums, and Pattern Checks" {
+test `Explicit Error Handling, Enums, and Pattern Checks` {
     let ok_val = safe_delta(50, 8)
     let fallback = safe_delta(50, 0)
     let outcome = ParseOutcome.Ready(ok_val)
@@ -257,8 +257,8 @@ test "Explicit Error Handling, Enums, and Pattern Checks" {
     if outcome is ParseOutcome.Ready(v) {
         extracted = v
     }
-    assert(extracted == 42 && fallback == 0, "enum matching and safe fallback")
-    print("extracted={extracted} fallback={fallback}")
+    assert(extracted == 42 && fallback == 0, `enum matching and safe fallback`)
+    print(`extracted={extracted} fallback={fallback}`)
 }
 ```
 
@@ -268,27 +268,27 @@ Output:
 extracted=42 fallback=0
 ```
 
-Verified test: `Explicit Error Handling, Enums, and Pattern Checks` (`4f041225cf70`).
+Verified test: `Explicit Error Handling, Enums, and Pattern Checks` (`f39eb3b90300`).
 
 ## 9. Memory Budgets and Concurrency
 
 Bound memory with `mem.limit`. Use `Ring` for fixed windows and `Board` for shared state.
 
 ```prpl
-use "std/mem"
+use `std/mem`
 
-use "std/queue"
+use `std/queue`
 
-use "std/board"
+use `std/board`
 
-test "Bounded Memory, Ring Buffer, and MVCC Board" {
+test `Bounded Memory, Ring Buffer, and MVCC Board` {
     let bounded = mem.limit(14<MB>) {
         let mut total = 0
         for i in 1..=10 {
             total += i
         }
         return total
-    } or exit "memory budget exceeded"
+    } or exit `memory budget exceeded`
 
     let mut r: Ring<int> = queue.ring(3)
     queue.push(r, 10)
@@ -298,11 +298,11 @@ test "Bounded Memory, Ring Buffer, and MVCC Board" {
     let items = queue.items(r)
 
     let mut b: Board<int> = board.open()
-    board.put(b, "hits", 7)
-    let hits = board.get(b, "hits") or 0
+    board.put(b, `hits`, 7)
+    let hits = board.get(b, `hits`) or 0
 
-    assert(bounded == 55 && items == [20, 30, 40] && hits == 7, "mem.limit, Ring, and Board")
-    print("bounded={bounded} ring={items} board={hits}")
+    assert(bounded == 55 && items == [20, 30, 40] && hits == 7, `mem.limit, Ring, and Board`)
+    print(`bounded={bounded} ring={items} board={hits}`)
 }
 ```
 
@@ -312,7 +312,7 @@ Output:
 bounded=55 ring=[20, 30, 40] board=7
 ```
 
-Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`209649f665d4`).
+Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`b6f3dd1443fa`).
 
 Run parallel loops with `cap N` to bound concurrent workers.
 
@@ -321,13 +321,13 @@ fn square(n: int): int {
     return n * n
 }
 
-test "Bounded Parallel Loops with cap" {
+test `Bounded Parallel Loops with cap` {
     let inputs = [2, 3, 4, 5]
     let squares = for x in inputs cap 2 {
         yield square(x)
     }
-    assert(squares == [4, 9, 16, 25], "deterministic parallel cap loop")
-    print("squares={squares}")
+    assert(squares == [4, 9, 16, 25], `deterministic parallel cap loop`)
+    print(`squares={squares}`)
 }
 ```
 
@@ -337,19 +337,19 @@ Output:
 squares=[4, 9, 16, 25]
 ```
 
-Verified test: `Bounded Parallel Loops with cap` (`eff2d8ac3238`).
+Verified test: `Bounded Parallel Loops with cap` (`a46b4f726dbe`).
 
 ## 10. Physical Units
 
 Attach SI units to numbers. The compiler rejects mismatched dimensions before code runs.
 
 ```prpl
-test "Physical Unit Algebra" {
+test `Physical Unit Algebra` {
     let dist = 100.0<m>
     let elapsed = 10.0<s>
     let speed = dist / elapsed
-    assert(speed == 10.0<m/s>, "meters divided by seconds equals m/s")
-    print("speed={speed}")
+    assert(speed == 10.0<m/s>, `meters divided by seconds equals m/s`)
+    print(`speed={speed}`)
 }
 ```
 
@@ -359,7 +359,7 @@ Output:
 speed=10.0 m/s
 ```
 
-Verified test: `Physical Unit Algebra` (`18cd70b9de8e`).
+Verified test: `Physical Unit Algebra` (`fc9d81db1983`).
 
 ## 11. Decorators Reference
 

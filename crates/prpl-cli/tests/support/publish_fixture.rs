@@ -12,7 +12,7 @@ pub(super) fn create_demo_package(pkg_dir: &std::path::Path) -> &'static str {
     .expect("write lib.prpl");
     fs::write(
         pkg_dir.join("lib_test.prpl"),
-        "test \"basic\" { assert(1 + 1 == 2) }\n",
+        "test `basic` { assert(1 + 1 == 2) }\n",
     )
     .expect("write lib_test.prpl");
     manifest

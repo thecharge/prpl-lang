@@ -16,12 +16,12 @@ Bind complex expressions to a variable first, then interpolate the variable name
 Every `text` value also supports `for ch in s`, `.upper()`, `.lower()`, `.lines`, and `.chunks(n)`.
 
 ```prpl
-test "Raw Backticks, Multiline Text, and Streamable Text" {
-    let lang = "PRPL"
-    let raw_path = `C:\users\ada\{literal}`
-    let banner = """Welcome to "{lang}" v1.0
+test `Raw Backticks, Multiline Text, and Streamable Text` {
+    let lang = `PRPL`
+    let raw_path = `C:\\users\\ada\\\{literal}`
+    let banner = `Welcome to "{lang}" v1.0
 Single 'quotes' and "double" quotes work cleanly.
-Raw path: {raw_path}"""
+Raw path: {raw_path}`
 
     let mut upper_chars = 0
     for ch in lang {
@@ -29,11 +29,11 @@ Raw path: {raw_path}"""
             upper_chars += 1
         }
     }
-    let chunks = "abcdef".chunks(2)
-    assert(raw_path.contains(`{literal}`), "backticks stay 100% raw")
-    assert(upper_chars == 4 && chunks == ["ab", "cd", "ef"], "iterable and chunkable text")
-    assert(banner.lines.len == 3, "multiline triple-quoted text")
-    print("raw={raw_path} chunks={chunks}")
+    let chunks = `abcdef`.chunks(2)
+    assert(raw_path.contains(`\{literal}`), `backticks stay 100% raw`)
+    assert(upper_chars == 4 && chunks == [`ab`, `cd`, `ef`], `iterable and chunkable text`)
+    assert(banner.lines.len == 3, `multiline triple-quoted text`)
+    print(`raw={raw_path} chunks={chunks}`)
 }
 ```
 
@@ -43,4 +43,4 @@ Output:
 raw=C:\users\ada\{literal} chunks=["ab", "cd", "ef"]
 ```
 
-Verified test: `Raw Backticks, Multiline Text, and Streamable Text` (`063e007964f5`).
+Verified test: `Raw Backticks, Multiline Text, and Streamable Text` (`98f9f668cae2`).

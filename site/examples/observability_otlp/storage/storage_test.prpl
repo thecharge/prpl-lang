@@ -1,19 +1,19 @@
-test "TSDB writes samples, ingests OTLP JSON & protobuf values, and snapshots cleanly" {
-    write_sample("cpu_usage", 1000, 42.5)
-    write_sample("cpu_usage", 2000, 57.5)
-    let pts = get_series("cpu_usage")
-    assert(len(pts) == 2, "expected 2 samples")
-    let n = ingest_lines("mem_bytes 1024 3000\n# comment\nmem_bytes 2048 4000\n")
-    assert(n == 2, "expected 2 line samples")
-    assert(len(get_series("mem_bytes")) == 2, "mem_bytes must have 2 points")
+test `TSDB writes samples, ingests OTLP JSON & protobuf values, and snapshots cleanly` {
+    write_sample(`cpu_usage`, 1000, 42.5)
+    write_sample(`cpu_usage`, 2000, 57.5)
+    let pts = get_series(`cpu_usage`)
+    assert(len(pts) == 2, `expected 2 samples`)
+    let n = ingest_lines(`mem_bytes 1024 3000\n# comment\nmem_bytes 2048 4000\n`)
+    assert(n == 2, `expected 2 line samples`)
+    assert(len(get_series(`mem_bytes`)) == 2, `mem_bytes must have 2 points`)
     let otlp_n = ingest_otlp_metrics({
-            resourceMetrics: [{ scopeMetrics: [{ metrics: [{ name: "otlp_g", gauge: { dataPoints: [{ asDouble: 9.25 }] } }] }] }],
+            resourceMetrics: [{ scopeMetrics: [{ metrics: [{ name: `otlp_g`, gauge: { dataPoints: [{ asDouble: 9.25 }] } }] }] }],
         })
-    assert(otlp_n == 1 && get_series("otlp_g")[0].v == 9.25, "OTLP JSON gauge value mismatch")
+    assert(otlp_n == 1 && get_series(`otlp_g`)[0].v == 9.25, `OTLP JSON gauge value mismatch`)
     // ExportMetricsServiceRequest -> metric "g" -> Gauge -> NumberDataPoint(as_double=42.5)
-    let pb_b64 = "ChQSEhIQCgFnKgsKCSEAAAAAAEBFQA=="
+    let pb_b64 = `ChQSEhIQCgFnKgsKCSEAAAAAAEBFQA==`
     let pb_n = ingest_otlp_protobuf(pb_b64)
-    assert(pb_n == 1, "expected 1 decoded protobuf datapoint")
-    let gauge_pts = get_series("g")
-    assert(len(gauge_pts) == 1 && gauge_pts[0].v == 42.5, "protobuf decoder must extract real IEEE-754 double 42.5")
+    assert(pb_n == 1, `expected 1 decoded protobuf datapoint`)
+    let gauge_pts = get_series(`g`)
+    assert(len(gauge_pts) == 1 && gauge_pts[0].v == 42.5, `protobuf decoder must extract real IEEE-754 double 42.5`)
 }

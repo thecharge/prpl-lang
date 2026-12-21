@@ -4,5 +4,5 @@ fn negate<T>(x: T): T {
     return -x
 }
 print(negate(2))
-print(negate("two"))
+print(negate(`two`))
 // expect-error: E005

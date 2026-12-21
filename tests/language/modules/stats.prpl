@@ -1,5 +1,5 @@
 // lesson: Compute deterministic summary statistics over numeric lists.
-use "std/stats"
+use `std/stats`
 print(stats.mean([10.0, 20.0, 30.0]))
 print(stats.median([3.0, 1.0, 2.0]))
 // expect: 20.0

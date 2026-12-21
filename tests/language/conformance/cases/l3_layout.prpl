@@ -5,7 +5,7 @@ type Packed = { tag: u8, size: u32 }
 type Natural = { tag: u8, size: u32 }
 print(sizeof(Packed))
 print(sizeof(Natural))
-print(offsetof(Natural, "size"))
+print(offsetof(Natural, `size`))
 let xs = [1, 2, 3]
 let i = len(xs)
 print(xs[i])

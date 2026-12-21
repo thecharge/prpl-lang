@@ -795,15 +795,15 @@ mod cap_parallel_tests {
 
     #[test]
     fn test_cap_for_parallel_vs_sequential_modes() {
-        let fixed_src = r#"
+        let fixed_src = r"
 fn work(x: int, k: int): int { return x + k }
-fn text_work(x: int): text { return "ok" }
+fn text_work(x: int): text { return `ok` }
 let k = 10
 let par_fixed = for i in 0..4 cap 4 { yield work(i, k) }
 let seq_cap1 = for i in 0..4 cap 1 { yield work(i, k) }
 let seq_text = for i in 0..4 cap 4 { yield text_work(i) }
 print(len(par_fixed) + len(seq_cap1) + len(seq_text))
-"#;
+";
         let parsed = parse(fixed_src, "cap_fixed.prpl");
         assert!(parsed.diags.is_empty());
         let checked = check_program(&parsed.program, "cap_fixed.prpl");

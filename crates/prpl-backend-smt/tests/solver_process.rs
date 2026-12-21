@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 fn check_response(case: &str) {
-    let parsed = prpl_syntax::parse(r#"prove "safe" { assert(1 == 1) }"#, "probe.prpl");
+    let parsed = prpl_syntax::parse(r"prove `safe` { assert(1 == 1) }", "probe.prpl");
     let proofs = lower_program_proofs(&parsed.program);
     let response = prove_obligation_with_cvc5(&proofs[0]);
     match case {

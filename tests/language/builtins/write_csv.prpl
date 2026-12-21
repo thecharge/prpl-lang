@@ -2,7 +2,7 @@
 // lesson: Use record fields as column names. Each record becomes one row.
 // output-file: output.csv
 // contents: "label,id\n\"red,blue\",7\n"
-write_csv([{ label: "", id: 0 }], "output.csv") or exit "write failed"
-write_csv([{ label: "red,blue", id: 7 }], "output.csv") or exit "write failed"
-print("saved")
+write_csv([{ label: ``, id: 0 }], `output.csv`) or exit `write failed`
+write_csv([{ label: `red,blue`, id: 7 }], `output.csv`) or exit `write failed`
+print(`saved`)
 // expect: saved

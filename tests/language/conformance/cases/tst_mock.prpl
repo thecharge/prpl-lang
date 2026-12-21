@@ -1,20 +1,20 @@
 // covers: S-TST-10, S-TST-11
 // level: 2
 // command: test
-use "std/http"
-use "std/testing"
+use `std/http`
+use `std/testing`
 fn status_of(url: text): int {
     let page = http.get(url) or return -1
     return page.status
 }
-test "a mock keeps it a unit test" {
-    testing.mock("https://api.test/ok", "fine", 201)
-    assert(status_of("https://api.test/ok") == 201)
-    testing.mock_down("https://api.test/down")
-    assert(status_of("https://api.test/down") == -1)
+test `a mock keeps it a unit test` {
+    testing.mock(`https://api.test/ok`, `fine`, 201)
+    assert(status_of(`https://api.test/ok`) == 201)
+    testing.mock_down(`https://api.test/down`)
+    assert(status_of(`https://api.test/down`) == -1)
 }
-test "an unmocked call in a unit test fails" {
-    print(status_of("https://api.test/real"))
+test `an unmocked call in a unit test fails` {
+    print(status_of(`https://api.test/real`))
 }
 // expect-contains: PASS a mock keeps it a unit test
 // expect-contains: FAIL an unmocked call in a unit test fails

@@ -4,14 +4,14 @@
 
 /// # First
 /// One page.
-@doc("01-basics/01-first")
-test "first" {
+@doc(`01-basics/01-first`)
+test `first` {
     assert(true)
 }
 
 /// # Second
 /// Another page with the same number.
-@doc("01-basics/01-second")
-test "second" {
+@doc(`01-basics/01-second`)
+test `second` {
     assert(true)
 }

@@ -180,7 +180,7 @@ fn generated_starter_guides_retain_both_source_and_execution() {
         "Hello from PRPL",
         "1 test passed",
         "fn greet() {}",
-        "test \"greeting\" {}",
+        "test `greeting` {}",
     );
     let skill = programming_skill(&first);
     let readme = page(&first, "Run the sample.");
@@ -188,7 +188,7 @@ fn generated_starter_guides_retain_both_source_and_execution() {
         "Hello from PRPL",
         "1 test passed",
         "fn greet() {}",
-        "test \"greeting\" {}",
+        "test `greeting` {}",
     ] {
         assert!(first.contains(text));
         assert!(skill.contains(text));

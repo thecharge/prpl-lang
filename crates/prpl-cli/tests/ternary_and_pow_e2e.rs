@@ -29,7 +29,7 @@ fn run_prpl(source: &str, mode: &[&str]) -> String {
 
 #[test]
 fn ternary_and_power_match_across_vm_c11_llvm_and_smt() {
-    let program = r#"
+    let program = r"
 fn sign(x: int): int {
     return x < 0 ? -1 : x == 0 ? 0 : 1
 }
@@ -38,10 +38,10 @@ fn poly(a: int, b: int): int {
     return a + b^2
 }
 
-prove "ternary_abs" {
+prove `ternary_abs` {
     let x: int(-100, 100) = any()
     let y = x < 0 ? -x : x
-    assert(y >= 0, "abs is non-negative")
+    assert(y >= 0, `abs is non-negative`)
 }
 
 fn main() {
@@ -52,10 +52,10 @@ fn main() {
     let p1 = poly(3, 4)
     let p2 = 2^3^2
     let f1 = 2.0^3
-    let label = p1 > 10 ? "big" : "small"
-    print("{s1},{s2},{s3},{lazy_ok},{p1},{p2},{f1},{label}")
+    let label = p1 > 10 ? `big` : `small`
+    print(`{s1},{s2},{s3},{lazy_ok},{p1},{p2},{f1},{label}`)
 }
-"#;
+";
 
     let expected = "-1,0,1,42,19,512,8.0,big\n";
     let vm_out = run_prpl(program, &["--vm"]);
@@ -104,12 +104,12 @@ fn main() {
 
 #[test]
 fn ternary_rejects_non_bool_condition() {
-    let bad = r#"
+    let bad = r"
 fn main() {
     let x = 1 ? 2 : 3
-    print("{x}")
+    print(`{x}`)
 }
-"#;
+";
     let dir = tempfile::tempdir().expect("tempdir");
     let file = dir.path().join("bad.prpl");
     std::fs::write(&file, bad).expect("write bad");

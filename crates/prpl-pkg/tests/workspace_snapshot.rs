@@ -66,7 +66,7 @@ fn shared_dependency_is_emitted_once_and_unreferenced_members_stay_out() {
     );
     files.insert(
         ENTRY.into(),
-        "use \"ledger\"\nprint(ledger.net_settlement(100, 25))".into(),
+        "use `ledger`\nprint(ledger.net_settlement(100, 25))".into(),
     );
     let (names, diagnostics) = link(&files);
     assert!(diagnostics.is_empty());
@@ -89,10 +89,7 @@ fn reject_cycles_private_calls_and_import_time_side_effects_then_recover() {
         .dep_path("ledger", "../ledger")
         .build_toml();
     files.insert("money/pkg.toml".into(), manifest);
-    files.insert(
-        "money/lib.prpl".into(),
-        format!("use \"ledger\"\n{original}"),
-    );
+    files.insert("money/lib.prpl".into(), format!("use `ledger`\n{original}"));
     assert!(link(&files).1.iter().any(|code| code == "E013"));
     files.insert("money/lib.prpl".into(), original);
     assert!(link(&files).1.is_empty());

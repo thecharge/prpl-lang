@@ -5,14 +5,14 @@ type Archive = { collection: text, backup: Backup }
 
 fn archives(root: text, name: text): Backup[] {
     let mut result: Backup[] = []
-    let options = { globs: ["*.snapshot.json"], no_ignore: true, max_depth: 1 }
+    let options = { globs: [`*.snapshot.json`], no_ignore: true, max_depth: 1 }
     for path in fs.walk_opts(root, options) {
-        if !path.ends_with(".snapshot.json") { skip }
-        let raw = read(path) or exit "cannot read snapshot metadata"
-        let record = json.decode(text(raw)) or exit "invalid snapshot metadata"
-        let entry = record as Archive or exit "invalid snapshot entry"
+        if !path.ends_with(`.snapshot.json`) { skip }
+        let raw = read(path) or exit `cannot read snapshot metadata`
+        let record = json.decode(text(raw)) or exit `invalid snapshot metadata`
+        let entry = record as Archive or exit `invalid snapshot entry`
         let leaf = entry.backup.name
-        assert(regex.is_match(`^backup-[0-9]+[.]snapshot$`, leaf), "invalid snapshot name")
+        assert(regex.is_match(`^backup-[0-9]+[.]snapshot$`, leaf), `invalid snapshot name`)
         if entry.collection == name { result = result.push(entry.backup) }
     }
     return result
@@ -20,14 +20,14 @@ fn archives(root: text, name: text): Backup[] {
 
 fn snapshot_sources(root: text, name: text, head: Head): text[] {
     let mut files: text[] = []
-    let path = "/collections/{name}"
+    let path = `/collections/{name}`
     for index in segments(head) {
         let include = mem.limit(1<GB>) {
             let op = load_operation(root, index)
-            return name == "" || op.path == path || op.path.starts_with(path + "/")
-        } or exit "snapshot scan exceeded memory budget"
+            return name == `` || op.path == path || op.path.starts_with(path + `/`)
+        } or exit `snapshot scan exceeded memory budget`
         if include {
-            let source = fs.safe_path(root, "{index}.json") or exit "invalid journal source"
+            let source = fs.safe_path(root, `{index}.json`) or exit `invalid journal source`
             files = files.push(source)
         }
     }
@@ -35,82 +35,82 @@ fn snapshot_sources(root: text, name: text, head: Head): text[] {
 }
 
 fn snapshot_create(root: text, name: text, start: int): Response {
-    let raw = board.get(journal, "head") or exit "missing journal head"
+    let raw = board.get(journal, `head`) or exit `missing journal head`
     let head = read_head(raw)
     let files = snapshot_sources(root, name, head)
-    if name != "" && files.len == 0 { return failure(404, "collection not found", start) }
+    if name != `` && files.len == 0 { return failure(404, `collection not found`, start) }
     let generation = now_ns()
-    let leaf = "backup-{generation}.snapshot"
-    let path = fs.safe_path(root, leaf) or exit "invalid snapshot destination"
-    if fs.exists(path) || fs.exists(path + ".json") { return failure(409, "snapshot name collision", start) }
+    let leaf = `backup-{generation}.snapshot`
+    let path = fs.safe_path(root, leaf) or exit `invalid snapshot destination`
+    if fs.exists(path) || fs.exists(path + `.json`) { return failure(409, `snapshot name collision`, start) }
     finish_snapshot(root)
-    write("{root}/snapshot-pending", leaf, "atomic") or exit "cannot save snapshot intent"
+    write(`{root}/snapshot-pending`, leaf, `atomic`) or exit `cannot save snapshot intent`
     let result = write_archive(root, name, head, files, path, leaf, start)
     finish_snapshot(root)
     return result
 }
 
 fn write_archive(root: text, name: text, head: Head, files: text[], path: text, leaf: text, start: int): Response {
-    let header = "{root}/snapshot-header.json"
+    let header = `{root}/snapshot-header.json`
     let hashes = for file in files {
-        let hash = fs.sha256(file) or exit "cannot checksum journal"
+        let hash = fs.sha256(file) or exit `cannot checksum journal`
         yield hash
     }
     let manifest = { format: 1, collection: name, sequence: head.sequence, operations: files.len, hashes: hashes }
-    write(header, json.format(manifest), "atomic") or return failure(500, "cannot save manifest", start)
-    let checksum = fs.sha256(header) or exit "cannot checksum manifest"
-    let seal = "{root}/snapshot-seal"
-    write(seal, checksum, "atomic") or exit "cannot seal snapshot"
+    write(header, json.format(manifest), `atomic`) or return failure(500, `cannot save manifest`, start)
+    let checksum = fs.sha256(header) or exit `cannot checksum manifest`
+    let seal = `{root}/snapshot-seal`
+    write(seal, checksum, `atomic`) or exit `cannot seal snapshot`
     let sources = [seal, header, ...files]
-    write(path, sources, "atomic_lines") or return failure(500, "cannot publish snapshot", start)
-    write(seal, "", "remove") or exit "cannot remove snapshot seal"
-    write(header, "", "remove") or exit "cannot remove snapshot manifest"
+    write(path, sources, `atomic_lines`) or return failure(500, `cannot publish snapshot`, start)
+    write(seal, ``, `remove`) or exit `cannot remove snapshot seal`
+    write(header, ``, `remove`) or exit `cannot remove snapshot manifest`
     return snapshot_publish(path, name, leaf, start)
 }
 
 fn snapshot_publish(path: text, name: text, leaf: text, start: int): Response {
-    let digest = fs.sha256(path) or return failure(500, "cannot verify snapshot", start)
+    let digest = fs.sha256(path) or return failure(500, `cannot verify snapshot`, start)
     let stamp = fs.modified_seconds(path)
     let size = fs.file_size(path)
-    if stamp < 0 || size <= 0 { return failure(500, "cannot inspect snapshot", start) }
+    if stamp < 0 || size <= 0 { return failure(500, `cannot inspect snapshot`, start) }
     let backup: Backup = { name: leaf, size: size, creation_time: utc_stamp(stamp), checksum: digest }
     let entry = { collection: name, backup: backup }
-    write(path + ".json", json.format(entry), "atomic") or exit "cannot save snapshot metadata"
+    write(path + `.json`, json.format(entry), `atomic`) or exit `cannot save snapshot metadata`
     return success(backup, start)
 }
 
 fn snapshot_route(req: Request, root: text, name: text, leaf: text): Response {
     let start = now_ns()
-    if root == "" { return failure(400, "snapshots require durable storage", start) }
-    if leaf == "upload" && name != "" && req.method == "POST" { return upload_snapshot(req, root, name, start) }
-    if !["", "wait=true"].contains(req.query) { return failure(400, "invalid snapshot options", start) }
-    if leaf == "recover" && name != "" && req.method == "PUT" { return recover_snapshot(req, root, name, start) }
+    if root == `` { return failure(400, `snapshots require durable storage`, start) }
+    if leaf == `upload` && name != `` && req.method == `POST` { return upload_snapshot(req, root, name, start) }
+    if ![``, `wait=true`].contains(req.query) { return failure(400, `invalid snapshot options`, start) }
+    if leaf == `recover` && name != `` && req.method == `PUT` { return recover_snapshot(req, root, name, start) }
     return snapshot_action(req, root, name, leaf, start)
 }
 
 fn snapshot_action(req: Request, root: text, name: text, leaf: text, start: int): Response {
-    if leaf == "" && req.method == "POST" { return snapshot_create(root, name, start) }
+    if leaf == `` && req.method == `POST` { return snapshot_create(root, name, start) }
     let backups = archives(root, name)
-    if leaf == "" && req.method == "GET" { return success(backups, start) }
+    if leaf == `` && req.method == `GET` { return success(backups, start) }
     for backup in backups {
         if leaf == backup.name { return snapshot_file(req, root, backup, start) }
     }
-    return failure(404, "snapshot not found", start)
+    return failure(404, `snapshot not found`, start)
 }
 
 fn snapshot_file(req: Request, root: text, backup: Backup, start: int): Response {
-    let path = fs.safe_path(root, backup.name) or return failure(400, "invalid snapshot name", start)
-    if req.method == "GET" {
-        let digest = fs.sha256(path) or return failure(404, "snapshot file unavailable", start)
-        if digest != backup.checksum { return failure(409, "damaged snapshot", start) }
-        return { status: 200, content_type: "application/octet-stream", body: "", download: backup.name }
+    let path = fs.safe_path(root, backup.name) or return failure(400, `invalid snapshot name`, start)
+    if req.method == `GET` {
+        let digest = fs.sha256(path) or return failure(404, `snapshot file unavailable`, start)
+        if digest != backup.checksum { return failure(409, `damaged snapshot`, start) }
+        return { status: 200, content_type: `application/octet-stream`, body: ``, download: backup.name }
     }
-    if req.method == "DELETE" {
+    if req.method == `DELETE` {
         finish_snapshot(root)
-        write("{root}/snapshot-pending", backup.name, "atomic") or exit "cannot save snapshot intent"
-        write(path + ".json", "", "remove") or exit "cannot remove snapshot metadata"
+        write(`{root}/snapshot-pending`, backup.name, `atomic`) or exit `cannot save snapshot intent`
+        write(path + `.json`, ``, `remove`) or exit `cannot remove snapshot metadata`
         finish_snapshot(root)
         return success(true, start)
     }
-    return failure(405, "unsupported snapshot method", start)
+    return failure(405, `unsupported snapshot method`, start)
 }

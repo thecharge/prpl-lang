@@ -1,0 +1,6 @@
+// reject: decimal()
+// lesson: Convert an integer, float, or numeric text into an exact base-10 decimal.
+print(decimal(3) + 0.25d)
+// expect: 3.25
+print(decimal(`19.99`) * 2)
+// expect: 39.98

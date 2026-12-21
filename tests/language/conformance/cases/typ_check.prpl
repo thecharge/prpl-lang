@@ -1,19 +1,19 @@
 // covers: S-TYP-20, S-TYP-14, S-TYP-15, S-TYP-16
 // level: 2
-type Even = int check(n => n % 2 == 0, "must be even")
+type Even = int check(n => n % 2 == 0, `must be even`)
 type Money<currency: text> = {
     cents: int(0, _)
     currency: text
-} check(m => m.currency == currency, "wrong currency")
-let e = "4" as Even or 0
+} check(m => m.currency == currency, `wrong currency`)
+let e = `4` as Even or 0
 print(e)
-let odd = "5" as Even
+let odd = `5` as Even
 if odd is ValidationError {
     print(odd.message)
 }
-let eur = "\{\"cents\": 150, \"currency\": \"EUR\"}" as Money<"EUR"> or exit "bad"
+let eur = `\{"cents": 150, "currency": "EUR"}` as Money<`EUR`> or exit `bad`
 print(eur.cents)
-let usd = "\{\"cents\": 150, \"currency\": \"USD\"}" as Money<"EUR">
+let usd = `\{"cents": 150, "currency": "USD"}` as Money<`EUR`>
 if usd is ValidationError {
     print(usd.message)
 }

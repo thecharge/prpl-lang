@@ -71,25 +71,25 @@ fn verify_llvm_and_embedded(program: &str, expected: &str) {
 
 #[test]
 fn std_time_valid_boundaries_invalid_recovery_and_conversions_match_all_backends() {
-    let program = r#"
-use "std/time"
+    let program = r"
+use `std/time`
 
 fn main() {
-    let ts = time.parse_rfc3339("2026-12-20T07:30:00Z") or exit
-    let offset = time.parse_rfc3339("2026-12-20T09:30:00+02:00") or exit
-    let frac = time.parse_rfc3339("2026-12-20T07:30:00.250Z") or exit
+    let ts = time.parse_rfc3339(`2026-12-20T07:30:00Z`) or exit
+    let offset = time.parse_rfc3339(`2026-12-20T09:30:00+02:00`) or exit
+    let frac = time.parse_rfc3339(`2026-12-20T07:30:00.250Z`) or exit
     print(time.format_rfc3339(ts))
     print(ts == offset)
     print(time.format_rfc3339(frac))
     print(time.format_date(ts))
-    print("{time.year(ts)}-{time.month(ts)}-{time.day(ts)} {time.hour(ts)}:{time.minute(ts)}:{time.second(ts)}")
+    print(`{time.year(ts)}-{time.month(ts)}-{time.day(ts)} {time.hour(ts)}:{time.minute(ts)}:{time.second(ts)}`)
 
-    let nye = time.parse_rfc3339("2026-12-31T23:59:59Z") or exit
+    let nye = time.parse_rfc3339(`2026-12-31T23:59:59Z`) or exit
     let next_year = time.add_ms(nye, time.from_secs(1))
     print(time.format_rfc3339(next_year))
-    let leap = time.parse_date("2024-02-29") or exit
+    let leap = time.parse_date(`2024-02-29`) or exit
     print(time.format_date(leap))
-    let pre_epoch = time.add_ms(time.parse_date("1970-01-01") or exit, 0 - time.from_days(1))
+    let pre_epoch = time.add_ms(time.parse_date(`1970-01-01`) or exit, 0 - time.from_days(1))
     print(time.format_date(pre_epoch))
 
     let secs = time.to_unix_secs(ts)
@@ -97,19 +97,19 @@ fn main() {
     let later = time.add_ms(ts, time.from_hours(2))
     print(time.diff_ms(later, ts) == 7200000)
 
-    let bad_leap = time.parse_date("2023-02-29") or -1
-    let bad_century = time.parse_date("1900-02-29") or -2
-    let bad_month = time.parse_date("2026-13-01") or -3
-    let bad_hour = time.parse_rfc3339("2026-12-20T25:00:00Z") or -4
-    let bad_text = time.parse_rfc3339("not-a-timestamp") or -5
-    print("{bad_leap},{bad_century},{bad_month},{bad_hour},{bad_text}")
+    let bad_leap = time.parse_date(`2023-02-29`) or -1
+    let bad_century = time.parse_date(`1900-02-29`) or -2
+    let bad_month = time.parse_date(`2026-13-01`) or -3
+    let bad_hour = time.parse_rfc3339(`2026-12-20T25:00:00Z`) or -4
+    let bad_text = time.parse_rfc3339(`not-a-timestamp`) or -5
+    print(`{bad_leap},{bad_century},{bad_month},{bad_hour},{bad_text}`)
 
     let wall = time.utc_now_ms()
     let mono = time.monotonic_ns()
     print(wall > 1700000000000)
     print(mono >= 0)
 }
-"#;
+";
     let expected = "\
 2026-12-20T07:30:00Z
 true

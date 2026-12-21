@@ -33,7 +33,7 @@ fn seeded_rng_exact_values_and_property_failure_and_mocks() {
 
     let dir = tempdir().unwrap();
     fs::write(dir.path().join("note.txt"), "hello-dir").unwrap();
-    let out = testing_run("let d = read(\"note.txt\")\nprint(d)", dir.path());
+    let out = testing_run("let d = read(`note.txt`)\nprint(d)", dir.path());
     assert_eq!(out.exit_code, 0);
     assert_eq!(out.stdout, "hello-dir\n");
 }
@@ -83,23 +83,23 @@ fn seeded_rng_any_for_type_covers_primitives_limits_and_records() {
 fn all_three_tiers_coverage_boundary_and_base_dir_in_runner() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join("f.txt"), "ok").unwrap();
-    let src = r#"
+    let src = r"
 @unit
-test "u" {
-    assert(true, "u")
+test `u` {
+    assert(true, `u`)
 }
 
 @integration
-test "i" {
-    let d = read("f.txt")
-    assert(is_ok(d), "read from base_dir")
+test `i` {
+    let d = read(`f.txt`)
+    assert(is_ok(d), `read from base_dir`)
 }
 
 @e2e
-test "e" {
-    assert(1 + 1 == 2, "e")
+test `e` {
+    assert(1 + 1 == 2, `e`)
 }
-"#;
+";
     let cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         require_all_tiers: true,
@@ -149,19 +149,19 @@ fn mutation_score_and_type_fuzzer_all_types_and_limits() {
     assert_eq!(rep3.kill_score_pct(), 66);
 
     // Exercise int (0, -1, 1, MAX, rand), float (0.0, -1.0, rand), bool, text ("", "hello", rand), Limits
-    let multi_src = r#"
+    let multi_src = r"
 fn check_all(a: int, b: float, c: bool, d: text, e: int(0, 10)): int {
-    assert(!(a != 0 && a != -1 && a != 1 && a != 9223372036854775807 && b > 0.0 && c == true && len(d) > 1 && e != 0), "reached iter>=4")
+    assert(!(a != 0 && a != -1 && a != 1 && a != 9223372036854775807 && b > 0.0 && c == true && len(d) > 1 && e != 0), `reached iter>=4`)
     return 0
 }
-"#;
+";
     let crashes = run_type_fuzzer("multi.prpl", multi_src, 3, 12);
     assert_eq!(crashes.len(), 1);
     assert_eq!(crashes[0].fault_code, "F001");
     assert!(crashes[0].iteration >= 4);
 
     // Verify fuzz enforces forbid_io (F007) and max_steps (F006)
-    let io_src = "fn touch(x: int): int {\n    let _ = read(\"x\")\n    return x\n}\n";
+    let io_src = "fn touch(x: int): int {\n    let _ = read(`x`)\n    return x\n}\n";
     let io_crashes = run_type_fuzzer("io.prpl", io_src, 1, 2);
     assert_eq!(io_crashes[0].fault_code, "F007");
 
@@ -175,42 +175,42 @@ fn docgen_contents_exact_20_word_ste_and_all_e037_e039_paths() {
     let dir = tempdir().unwrap();
 
     // Blank-only /// prose -> E037
-    let blank_prose = "///   \n@doc(\"language/blank\")\ntest \"blank\" {\n    print(1)\n}\n";
+    let blank_prose = "///   \n@doc(`language/blank`)\ntest `blank` {\n    print(1)\n}\n";
     let e37 = generate_docs_from_source("b.prpl", blank_prose, dir.path(), false).unwrap_err();
     assert!(e37.iter().any(|d| d.code == "E037"));
 
     // Duplicate target -> E039
-    let dup = "/// Short one.\n@doc(\"language/d\")\ntest \"a\" {\n    print(1)\n}\n/// Short two.\n@doc(\"language/d\")\ntest \"b\" {\n    print(2)\n}\n";
+    let dup = "/// Short one.\n@doc(`language/d`)\ntest `a` {\n    print(1)\n}\n/// Short two.\n@doc(`language/d`)\ntest `b` {\n    print(2)\n}\n";
     let e39_dup = generate_docs_from_source("d.prpl", dup, dir.path(), false).unwrap_err();
     assert!(e39_dup.iter().any(|d| d.code == "E039"));
 
     // Empty target -> E039
-    let empty_t = "/// Short.\n@doc(\"\")\ntest \"e\" {\n    print(1)\n}\n";
+    let empty_t = "/// Short.\n@doc(``)\ntest `e` {\n    print(1)\n}\n";
     let e39_empty = generate_docs_from_source("e.prpl", empty_t, dir.path(), false).unwrap_err();
     assert!(e39_empty.iter().any(|d| d.code == "E039"));
 
     // Exactly 20 words passes + 2 language chapters generate Mermaid arrow `n0 --> n1` + README.md + man page
-    let good = r#"
+    let good = r"
 /// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.
-@doc("README.md")
-test "readme intro" {
-    print("intro")
+@doc(`README.md`)
+test `readme intro` {
+    print(`intro`)
 }
 
 /// ## Chapter One
 /// First verified chapter.
-@doc("language/01-one")
-test "chapter one" {
-    print("one")
+@doc(`language/01-one`)
+test `chapter one` {
+    print(`one`)
 }
 
 /// ## Chapter Two
 /// Second verified chapter.
-@doc("language/02-two")
-test "chapter two" {
-    print("two")
+@doc(`language/02-two`)
+test `chapter two` {
+    print(`two`)
 }
-"#;
+";
     let bundle = generate_docs_from_source("book.prpl", good, dir.path(), false).unwrap();
     write_doc_bundle(&bundle, dir.path()).unwrap();
 
@@ -262,35 +262,35 @@ fn kb_doc_negative_diagnostics_cover_e037_e038_e039() {
     );
     for (src, code) in [
         (
-            "/// # T\n@doc(\"01-start/bad\")\ntest \"t\" {\n    print(1)\n}\n",
+            "/// # T\n@doc(`01-start/bad`)\ntest `t` {\n    print(1)\n}\n",
             "E038",
         ),
         (
-            "/// # T\n@doc(\"99-none/01-page\")\ntest \"t\" {\n    print(1)\n}\n",
+            "/// # T\n@doc(`99-none/01-page`)\ntest `t` {\n    print(1)\n}\n",
             "E037",
         ),
         (
-            "/// # A\n@doc(\"01-start/01-a\")\ntest \"a\" {\n    print(1)\n}\n/// # B\n@doc(\"01-start/01-a\")\ntest \"b\" {\n    print(2)\n}\n",
+            "/// # A\n@doc(`01-start/01-a`)\ntest `a` {\n    print(1)\n}\n/// # B\n@doc(`01-start/01-a`)\ntest `b` {\n    print(2)\n}\n",
             "E038",
         ),
         (
-            "/// # A\n@doc(\"01-start\")\ntest \"a\" {\n    print(1)\n}\n",
+            "/// # A\n@doc(`01-start`)\ntest `a` {\n    print(1)\n}\n",
             "E038",
         ),
         (
-            "/// # A\n@doc(\"01-start/01-a\")\ntest \"a\" {\n    print(1)\n}\n/// # B\n@doc(\"01-start/01-b\")\ntest \"b\" {\n    print(2)\n}\n",
+            "/// # A\n@doc(`01-start/01-a`)\ntest `a` {\n    print(1)\n}\n/// # B\n@doc(`01-start/01-b`)\ntest `b` {\n    print(2)\n}\n",
             "E038",
         ),
         (
-            "@doc(\"01-start/01-a\")\ntest \"a\" {\n    print(1)\n}\n",
+            "@doc(`01-start/01-a`)\ntest `a` {\n    print(1)\n}\n",
             "E039",
         ),
         (
-            "/// Plain line.\n@doc(\"01-start/01-a\")\ntest \"a\" {\n    print(1)\n}\n",
+            "/// Plain line.\n@doc(`01-start/01-a`)\ntest `a` {\n    print(1)\n}\n",
             "E039",
         ),
         (
-            "/// # Title\n/// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone.\n@doc(\"01-start/01-a\")\ntest \"a\" {\n    print(1)\n}\n",
+            "/// # Title\n/// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twentyone.\n@doc(`01-start/01-a`)\ntest `a` {\n    print(1)\n}\n",
             "E039",
         ),
     ] {
@@ -299,19 +299,19 @@ fn kb_doc_negative_diagnostics_cover_e037_e038_e039() {
     }
 
     let failing =
-        "/// # Fail\n@doc(\"01-start/01-a\")\ntest \"fail\" {\n    assert(false, \"boom\")\n}\n";
+        "/// # Fail\n@doc(`01-start/01-a`)\ntest `fail` {\n    assert(false, `boom`)\n}\n";
     let fail_res = run_kb_doc("book.prpl", failing, dir.path(), false);
     assert_eq!(fail_res.exit_code, 1);
     assert!(!dir.path().join("docs/README.md").exists());
 }
 
-const KB_BOOK_SRC: &str = r#"/// # First Page
+const KB_BOOK_SRC: &str = r"/// # First Page
 /// Short `inline code` sentence one. Second sentence with twenty words one two three four five six seven eight nine ten eleven twelve thirteen.
 /// ```
 /// inside fence has many many many many many many many many many many many many many many many many many many many many words
 /// ```
-@doc("01-start/01-first")
-test "first" {
+@doc(`01-start/01-first`)
+test `first` {
     let p = ({ v: 3 } as Item) or { v: 0 }
     let mut y = bump(p.v)
     if y > 0 {
@@ -324,11 +324,11 @@ test "first" {
     for n in xs {
         s = s + n
     }
-    let d = read("note.txt") or "fallback"
-    print("{s} {d}")
+    let d = read(`note.txt`) or `fallback`
+    print(`{s} {d}`)
 }
 
-use "std/text"
+use `std/text`
 
 type Item = {
     v: int
@@ -345,24 +345,24 @@ fn bump(x: int): int {
 
 /// # Sub Page
 /// Explains nested sub section.
-@doc("01-start/01-sub/01-child")
-test "child" {
+@doc(`01-start/01-sub/01-child`)
+test `child` {
     let k = Kind.Fast
-    print(text.trim("  hi  "))
-    assert(k == Kind.Fast, "enum")
+    print(text.trim(`  hi  `))
+    assert(k == Kind.Fast, `enum`)
 }
 
 /// # Second Section
 /// Final chapter page.
-@doc("02-more/01-end")
-test "end" {
-    print("done")
+@doc(`02-more/01-end`)
+test `end` {
+    print(`done`)
 }
 
-test "non_doc_helper_test" {
-    assert(true, "ignored by doc")
+test `non_doc_helper_test` {
+    assert(true, `ignored by doc`)
 }
-"#;
+";
 
 fn assert_contains_all(haystack: &str, needles: &[&str]) {
     for needle in needles {
@@ -490,19 +490,19 @@ fn mutation_suite_covers_all_operators_exclusions_toml_and_sibling_files() {
     return 0
 }
 
-@mutate_skip("helper is logging only")
+@mutate_skip(`helper is logging only`)
 fn ignored_fn(x: int): int {
     return x + 1
 }
 "#;
     fs::write(dir.path().join("calc.prpl"), lib_src).unwrap();
 
-    let test_src = r#"test "compute kills mutants" {
-    assert(compute(2, 4, true) == 10, "base")
-    assert(compute(4, 2, false) == 0, "false branch")
-    assert(ignored_fn(5) == 6, "ignored")
+    let test_src = r"test `compute kills mutants` {
+    assert(compute(2, 4, true) == 10, `base`)
+    assert(compute(4, 2, false) == 0, `false branch`)
+    assert(ignored_fn(5) == 6, `ignored`)
 }
-"#;
+";
     fs::write(dir.path().join("calc_test.prpl"), test_src).unwrap();
 
     // Valid pkg.toml exclusion
@@ -540,7 +540,7 @@ fn ignored_fn(x: int): int {
     assert!(bad_toml.diagnostics.iter().any(|d| d.code == "E044"));
 
     // Type fuzzer with list parameter
-    let list_fuzz = "fn sum_head(xs: list[int]): int {\n    assert(len(xs) >= 0, \"ok\")\n    return len(xs)\n}\n";
+    let list_fuzz = "fn sum_head(xs: list[int]): int {\n    assert(len(xs) >= 0, `ok`)\n    return len(xs)\n}\n";
     let list_crashes = run_type_fuzzer("lf.prpl", list_fuzz, 9, 4);
     assert!(list_crashes.is_empty());
 }
@@ -550,7 +550,7 @@ fn runner_any_expressions_snapshots_and_coverage_threshold_killers() {
     let dir = tempdir().unwrap();
 
     // Test `any()` detection across Let, Assign, If, Call, Record, List, Binary, Or, For
-    let any_src = r#"
+    let any_src = r"
 fn helper(x: int): int {
     if x > 0 {
         return x
@@ -559,7 +559,7 @@ fn helper(x: int): int {
     }
 }
 
-test "uses any across forms" {
+test `uses any across forms` {
     let a = any()
     let mut b = 1
     b = any()
@@ -572,9 +572,9 @@ test "uses any across forms" {
     for _ in 0..1 {
         let _ = helper(any())
     }
-    assert(a == a && b == b && rec.x == rec.x && len(xs) == 1 && sum == sum, "ok")
+    assert(a == a && b == b && rec.x == rec.x && len(xs) == 1 && sum == sum, `ok`)
 }
-"#;
+";
     let cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         seed: 123,
@@ -589,7 +589,7 @@ test "uses any across forms" {
     );
 
     // Coverage below threshold -> E040
-    let cov_src = r#"
+    let cov_src = r"
 fn branches(x: int): int {
     if x > 10 {
         let a = x + 1
@@ -602,10 +602,10 @@ fn branches(x: int): int {
     return x
 }
 
-test "partial cov" {
-    assert(branches(1) == 1, "low")
+test `partial cov` {
+    assert(branches(1) == 1, `low`)
 }
-"#;
+";
     let cov_cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         min_coverage_pct: Some(95),
@@ -622,12 +622,12 @@ fn runner_snapshots_update_and_ci() {
     // Snapshot Update -> Check -> Ci mismatch
     let snap_file = dir.path().join("snap.prpl");
     let snap_path = snap_file.to_str().unwrap();
-    let snap_src = r#"use "std/testing"
+    let snap_src = r"use `std/testing`
 
-test "snap" {
-    testing.snapshot("line1\n\nline2", "greeting")
+test `snap` {
+    testing.snapshot(`line1\n\nline2`, `greeting`)
 }
-"#;
+";
     let upd_cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         source_file: Some(snap_file.clone()),
@@ -647,7 +647,8 @@ test "snap" {
     let ci_ok = run_test_source(snap_path, snap_src, &ci_cfg);
     assert!(ci_ok.is_ok(), "ci_ok={:?}", ci_ok.cases);
 
-    let snap_diff = "use \"std/testing\"\ntest \"snap\" {\n    testing.snapshot(\"changed\", \"greeting\")\n}\n";
+    let snap_diff =
+        "use `std/testing`\ntest `snap` {\n    testing.snapshot(`changed`, `greeting`)\n}\n";
     let ci_fail = run_test_source(snap_path, snap_diff, &ci_cfg);
     assert!(!ci_fail.is_ok());
 }
@@ -655,49 +656,49 @@ test "snap" {
 #[test]
 fn runner_any_detection_exact_runs_100_across_every_ast_form() {
     let dir = tempdir().unwrap();
-    let src = r#"
-test "plain" {
-    assert(1 == 1, "no any")
+    let src = r"
+test `plain` {
+    assert(1 == 1, `no any`)
 }
-test "in_let" {
+test `in_let` {
     let x = any()
-    assert(x == x, "ok")
+    assert(x == x, `ok`)
 }
-test "in_assign" {
+test `in_assign` {
     let mut x = 1
     x = any()
-    assert(x == x, "ok")
+    assert(x == x, `ok`)
 }
-test "in_if" {
+test `in_if` {
     if any() {
-        assert(true, "t")
+        assert(true, `t`)
     }
 }
-test "in_call" {
-    assert(abs(any()) >= 0, "ok")
+test `in_call` {
+    assert(abs(any()) >= 0, `ok`)
 }
-test "in_record" {
+test `in_record` {
     let r = { a: any() }
-    assert(r.a == r.a, "ok")
+    assert(r.a == r.a, `ok`)
 }
-test "in_list" {
+test `in_list` {
     let xs = [any()]
-    assert(len(xs) == 1, "ok")
+    assert(len(xs) == 1, `ok`)
 }
-test "in_bin" {
+test `in_bin` {
     let v = 1 + any()
-    assert(v == v, "ok")
+    assert(v == v, `ok`)
 }
-test "in_or" {
+test `in_or` {
     let v = (any()) or 0
-    assert(v == v, "ok")
+    assert(v == v, `ok`)
 }
-test "in_for" {
+test `in_for` {
     for _ in 0..1 {
         let _ = any()
     }
 }
-"#;
+";
     let cfg = TestRunConfig {
         base_dir: dir.path().to_path_buf(),
         seed: 77,
@@ -719,7 +720,7 @@ test "in_for" {
     };
     let spin_rep = run_test_source(
         "spin.prpl",
-        "test \"spin\" {\n    let mut s = 0\n    for i in 0..500 {\n        s = s + i\n    }\n    assert(s > 0, \"ok\")\n}\n",
+        "test `spin` {\n    let mut s = 0\n    for i in 0..500 {\n        s = s + i\n    }\n    assert(s > 0, `ok`)\n}\n",
         &spin_cfg,
     );
     assert_eq!(spin_rep.cases[0].fault_code.as_deref(), Some("F006"));
@@ -732,8 +733,7 @@ fn runner_vm_config_forwarding_and_table_coverage() {
     // 1. Missing snapshot fails under SnapshotMode::Ci, passes and updates under SnapshotMode::Update
     let snap_f = dir.path().join("s2.prpl");
     let snap_s = snap_f.to_str().unwrap();
-    let s_src =
-        "use \"std/testing\"\ntest \"my_snap\" {\n    testing.snapshot(\"a\\n\\nb\", \"k1\")\n}\n";
+    let s_src = "use `std/testing`\ntest `my_snap` {\n    testing.snapshot(`a\\n\\nb`, `k1`)\n}\n";
     let ci_missing = run_test_source(
         snap_s,
         s_src,
@@ -765,7 +765,7 @@ fn runner_vm_config_forwarding_and_table_coverage() {
         )
         .is_ok()
     );
-    let s_src2 = "use \"std/testing\"\ntest \"my_snap\" {\n    testing.snapshot(\"changed\", \"k1\")\n    testing.snapshot(\"v2\", \"k2\")\n}\n";
+    let s_src2 = "use `std/testing`\ntest `my_snap` {\n    testing.snapshot(`changed`, `k1`)\n    testing.snapshot(`v2`, `k2`)\n}\n";
     assert!(
         run_test_source(
             snap_s,
@@ -781,7 +781,7 @@ fn runner_vm_config_forwarding_and_table_coverage() {
     );
 
     // 2. Seed forwarding produces distinct deterministic outputs
-    let seed_src = "type N = { v: int }\ntest \"seeded\" {\n    let x: N = { ...any() }\n    print(\"{x.v}\")\n}\n";
+    let seed_src = "type N = { v: int }\ntest `seeded` {\n    let x: N = { ...any() }\n    print(`{x.v}`)\n}\n";
     let r1 = run_test_source(
         "s.prpl",
         seed_src,
@@ -807,7 +807,7 @@ fn runner_vm_config_forwarding_and_table_coverage() {
 fn runner_e2e_tier_table_names_pkg_coverage_and_kb_single_page() {
     let dir = tempdir().unwrap();
     fs::create_dir_all(dir.path().join("sub")).unwrap();
-    fs::write(dir.path().join("sub/child.prpl"), "print(\"ok\")\n").unwrap();
+    fs::write(dir.path().join("sub/child.prpl"), "print(`ok`)\n").unwrap();
     fs::write(
         dir.path().join("pkg.toml"),
         prpl_test_support::minimal_manifest("covpkg", "0.1.0"),
@@ -818,17 +818,17 @@ fn runner_e2e_tier_table_names_pkg_coverage_and_kb_single_page() {
         "fn work(n: int): int {\n    let mut s = 0\n    for i in 0..n {\n        s = s + i\n    }\n    return s\n}\n",
     )
     .unwrap();
-    let e2e_src = r#"use "std/testing"
-let cases = [{ name: "alpha", n: 3 }, { name: "beta", n: 4 }]
-test "row {c.name}" for c in cases {
-    assert(work(c.n) >= 3, "ok")
+    let e2e_src = r"use `std/testing`
+let cases = [{ name: `alpha`, n: 3 }, { name: `beta`, n: 4 }]
+test `row {c.name}` for c in cases {
+    assert(work(c.n) >= 3, `ok`)
 }
 @e2e
-test "runs_child" {
-    let r = testing.run("sub/child.prpl", {})
-    assert(r.exit == 0, "ok")
+test `runs_child` {
+    let r = testing.run(`sub/child.prpl`, {})
+    assert(r.exit == 0, `ok`)
 }
-"#;
+";
     let e2e_rep = run_test_source(
         dir.path().join("lib_test.prpl").to_str().unwrap(),
         e2e_src,
@@ -858,7 +858,7 @@ fn kb_doc_single_page_exact_20_word_and_helper_forms() {
         "[book]\ntitle = \"Solo\"\n\n[sections]\n\"01-one\" = \"One\"\n",
     )
     .unwrap();
-    let solo_src = r#"fn h_assign(): int {
+    let solo_src = r"fn h_assign(): int {
     return 1
 }
 fn h_if(): bool {
@@ -875,8 +875,8 @@ fn h_for(): int {
 }
 /// # Solo Page
 /// One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.
-@doc("01-one/01-solo")
-test "solo" {
+@doc(`01-one/01-solo`)
+test `solo` {
     let mut a = 0
     a = h_assign()
     if h_if() {
@@ -886,9 +886,9 @@ test "solo" {
             let _ = h_for() + i + b
         }
     }
-    print("solo")
+    print(`solo`)
 }
-"#;
+";
     let solo = run_kb_doc("solo.prpl", solo_src, kb_dir.path(), false);
     assert_eq!(solo.exit_code, 0, "diags={:?}", solo.diagnostics);
     let idx = fs::read_to_string(kb_dir.path().join("docs/index.md")).unwrap();
@@ -908,17 +908,17 @@ fn fuzzer_edge_inputs_exact_cov_pct_and_mutated_files_killers() {
         ("x: int", "x != 9223372036854775807"),
         ("x: float", "x != 0.0"),
         ("x: float", "x != -1.5"),
-        ("x: text", "x != \"\""),
-        ("x: text", "x != \"a\""),
+        ("x: text", "x != ``"),
+        ("x: text", "x != `a`"),
         ("x: list[int]", "len(x) != 0"),
     ] {
-        let src = format!("fn f({sig}): int {{\n    assert({cond}, \"hit\")\n    return 0\n}}\n");
+        let src = format!("fn f({sig}): int {{\n    assert({cond}, `hit`)\n    return 0\n}}\n");
         let crashes = run_type_fuzzer("edge.prpl", &src, 5, 6);
         assert_eq!(crashes.len(), 1, "expected crash for {sig} / {cond}");
     }
 
     // Kill enforce_tier_and_coverage `cov * 100 / total` (`*` vs `+` or `/`) at exact 50% boundary
-    let half_src = "fn half(b: bool): int {\n    if b {\n        let x = 1\n        return x\n    }\n    return 0\n}\ntest \"h\" {\n    assert(half(false) == 0, \"ok\")\n}\n";
+    let half_src = "fn half(b: bool): int {\n    if b {\n        let x = 1\n        return x\n    }\n    return 0\n}\ntest `h` {\n    assert(half(false) == 0, `ok`)\n}\n";
     let half_rep = run_test_source(
         "half.prpl",
         half_src,
@@ -949,7 +949,7 @@ fn fuzzer_edge_inputs_exact_cov_pct_and_mutated_files_killers() {
     );
     let mut_rep = run_test_source(
         "m_test.prpl",
-        "test \"v\" {\n    assert(val() == 2, \"mutated\")\n}\n",
+        "test `v` {\n    assert(val() == 2, `mutated`)\n}\n",
         &TestRunConfig {
             base_dir: dir.path().to_path_buf(),
             mutated_files: mutated,
@@ -963,7 +963,7 @@ fn fuzzer_edge_inputs_exact_cov_pct_and_mutated_files_killers() {
 fn type_fuzzer_exercises_both_endpoints_of_a_named_integer_range() {
     for value in [49152, 65535] {
         let src = format!(
-            "type Port = int(49152, 65535)\ntype TcpPort = Port\nfn check(p: TcpPort) {{ assert(p != {value}, \"endpoint\") }}\n"
+            "type Port = int(49152, 65535)\ntype TcpPort = Port\nfn check(p: TcpPort) {{ assert(p != {value}, `endpoint`) }}\n"
         );
         let crashes = run_type_fuzzer("port.prpl", &src, 7, 8);
         assert_eq!(crashes.len(), 1);

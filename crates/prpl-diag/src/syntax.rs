@@ -21,8 +21,20 @@ pub fn unterminated_text(source: impl Into<String>, source_line: usize) -> Diagn
         source,
         source_line,
         "unterminated text literal",
-        "Reached end of file before closing quote.",
-        "Add a closing double quote.",
+        "Reached end of file before closing backtick.",
+        "Add a closing backtick ` to end the text literal.",
+    )
+}
+
+/// Legacy double or single quote string delimiter rejected.
+pub fn legacy_quote_string(source: impl Into<String>, source_line: usize) -> Diagnostic {
+    Diagnostic::error(
+        crate::code::E001,
+        source,
+        source_line,
+        "unsupported quote delimiter",
+        "PRPL uses backticks (`...`) for all single-line and multiline text literals.",
+        "Replace double or single quotes with backticks (`...`).",
     )
 }
 

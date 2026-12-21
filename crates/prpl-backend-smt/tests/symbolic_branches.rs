@@ -2,7 +2,7 @@
 use prpl_backend_smt::{ProveOutcome, prove_program};
 
 fn verify(body: &str) -> ProveOutcome {
-    let source = format!("prove \"branch\" {{\nlet n: int = any()\n{body}\n}}");
+    let source = format!("prove `branch` {{\nlet n: int = any()\n{body}\n}}");
     let parsed = prpl_syntax::parse(&source, "branch.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let mut outcomes = prove_program(&parsed.program);
@@ -17,7 +17,7 @@ fn branch_shapes_must_match_before_the_solver_can_merge_values() {
         ("{ a: 1 }", "{ b: 2 }", "x.b == 2"),
         ("{ a: 1, b: 3 }", "{ a: 1 }", "x.a == 1"),
         ("1", "true", "x == x"),
-        (r#""a""#, r#""b""#, r#"x == "a""#),
+        (r"`a`", r"`b`", r"x == `a`"),
     ] {
         let body = format!("let mut x = {before}\nif n > 0 {{ x = {after} }}\nassert({assertion})");
         let outcome = verify(&body);
@@ -31,7 +31,7 @@ fn branch_shapes_must_match_before_the_solver_can_merge_values() {
     for body in [
         "let mut x = [1]\nif n > 0 { x = [2] }\nassert(len(x) == 1)",
         "let mut x = { a: 1 }\nif n > 0 { x = { a: 2 } }\nassert(x.a > 0)",
-        "let mut x = \"a\"\nif n > 0 { x = \"a\" }\nassert(x == \"a\")",
+        "let mut x = `a`\nif n > 0 { x = `a` }\nassert(x == `a`)",
     ] {
         assert!(verify(body).proved, "{body}");
     }
@@ -47,7 +47,7 @@ fn bounds_and_unsupported_arithmetic_keep_their_own_diagnostics() {
         );
     }
     assert_eq!(
-        verify("assert(\"a\" != 1)").counterexample.unwrap(),
+        verify("assert(`a` != 1)").counterexample.unwrap(),
         "The solver cannot verify this expression."
     );
     for x in ["0.5", "9.5"] {

@@ -29,9 +29,9 @@ fn volume_step(kind: DeviceKind): int {
 
 fn device_name(kind: DeviceKind): text {
     if kind is DeviceKind.Tv {
-        return "TV"
+        return `TV`
     }
-    return "Radio"
+    return `Radio`
 }
 
 fn new_device(kind: DeviceKind): DeviceState {
@@ -57,7 +57,7 @@ fn advanced_jump_channel(dev: DeviceState, ch: int): DeviceState {
 }
 
 fn status_line(dev: DeviceState): text {
-    return "{device_name(dev.kind)}(on={dev.powered}, vol={dev.volume}, ch={dev.channel})"
+    return `{device_name(dev.kind)}(on={dev.powered}, vol={dev.volume}, ch={dev.channel})`
 }
 
 fn main() {
@@ -69,20 +69,20 @@ fn main() {
         |> remote_toggle_power()
         |> remote_volume_up()
         |> advanced_mute()
-    print("bridge: {status_line(tv)} | {status_line(radio)}")
+    print(`bridge: {status_line(tv)} | {status_line(radio)}`)
 }
 
-test "same remote abstraction controls distinct device implementations" {
+test `same remote abstraction controls distinct device implementations` {
     let tv = new_device(DeviceKind.Tv) |> remote_toggle_power() |> remote_volume_up()
     let radio = new_device(DeviceKind.Radio) |> remote_toggle_power() |> remote_volume_up()
-    assert(tv.volume == 20 && tv.powered, "tv steps by 10")
-    assert(radio.volume == 15 && radio.powered, "radio steps by 5")
+    assert(tv.volume == 20 && tv.powered, `tv steps by 10`)
+    assert(radio.volume == 15 && radio.powered, `radio steps by 5`)
 }
 
-test "bridge clamps volume at device ceiling and supports advanced mute" {
+test `bridge clamps volume at device ceiling and supports advanced mute` {
     let loud = { kind: DeviceKind.Radio, powered: true, volume: 38, channel: 3 }
     let capped = remote_volume_up(loud)
     let muted = advanced_mute(capped)
-    assert(capped.volume == 40, "radio volume clamps at 40")
-    assert(muted.volume == 0, "advanced remote mutes to 0")
+    assert(capped.volume == 40, `radio volume clamps at 40`)
+    assert(muted.volume == 0, `advanced remote mutes to 0`)
 }

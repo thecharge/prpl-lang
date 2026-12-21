@@ -7,12 +7,12 @@ fn double_result(f: fn(int): int): fn(int): int {
 @double_result
 @idempotent
 @retry(2)
-@span("compute_metric")
+@span(`compute_metric`)
 fn compute_metric(x: int): int {
     return x + 15
 }
 
 fn main() {
     let result = compute_metric(6)
-    print("decorated_result={result}")
+    print(`decorated_result={result}`)
 }

@@ -2,13 +2,13 @@
 // lesson: Read one line from standard input or an open file. The result excludes the line ending. Close files after reading.
 // input: archive
 // stdin: sample
-let line = read_line() or exit "read failed"
+let line = read_line() or exit `read failed`
 print(line)
 // expect: sample
 print(is_err(read_line()))
 // expect: true
-let file = open("input.txt") or exit "cannot open input"
-print(read_line(file) or exit "cannot read input")
+let file = open(`input.txt`) or exit `cannot open input`
+print(read_line(file) or exit `cannot read input`)
 // expect: archive
 print(is_err(read_line(file)))
 // expect: true

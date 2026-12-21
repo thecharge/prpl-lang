@@ -1,5 +1,5 @@
-use "std/mem"
-use "std/board"
+use `std/mem`
+use `std/board`
 
 fn exhaust(): int {
     let values = for i in 0..60000 { yield i }
@@ -9,7 +9,7 @@ fn exhaust(): int {
 fn transaction(policy: text) {
     let rows: Board<int[]> = board.open({ storage: policy })
     board.put(rows, 0, [1, 2])
-    let saved = board.get(rows, 0) or exit "missing original"
+    let saved = board.get(rows, 0) or exit `missing original`
     let mut changed = saved
     changed[1] = 4
     assert((board.get(rows, 0) or []) == [1, 2])
@@ -20,7 +20,7 @@ fn transaction(policy: text) {
             board.put(rows, 0, [8, 9])
             board.put(rows, 1, [5])
             return true
-        } or exit "child failed"
+        } or exit `child failed`
         assert(saved_child && (board.get(rows, 1) or []) == [5])
         return exhaust()
     }
@@ -31,52 +31,52 @@ fn transaction(policy: text) {
     assert(saved == [1, 2] && board.len(rows) == 0)
 }
 
-test "dense numeric keys keep distinct sparse and text keys" {
+test `dense numeric keys keep distinct sparse and text keys` {
     dense_keys()
 }
 
 fn dense_keys() {
-    let named: Board<int> = board.open("demo")
-    board.put(named, "key", 42)
-    assert((board.get(named, "key") or 0) == 42)
-    let rows: Board<int> = board.open({ storage: "exclusive" })
-    board.put(rows, "01", -1)
+    let named: Board<int> = board.open(`demo`)
+    board.put(named, `key`, 42)
+    assert((board.get(named, `key`) or 0) == 42)
+    let rows: Board<int> = board.open({ storage: `exclusive` })
+    board.put(rows, `01`, -1)
     board.put(rows, 99, -2)
     for i in 0..256 { board.put(rows, i, i + 1) }
     assert(board.len(rows) == 257)
-    assert((board.get(rows, "01") or 0) == -1)
+    assert((board.get(rows, `01`) or 0) == -1)
     for i in 0..256 { assert((board.get(rows, i) or 0) == i + 1) }
-    transaction("exclusive")
+    transaction(`exclusive`)
 }
 
-test "shared snapshots survive changes and failed scopes" {
-    transaction("cow")
+test `shared snapshots survive changes and failed scopes` {
+    transaction(`cow`)
 }
 
-test "interned values survive eviction and rollback" {
+test `interned values survive eviction and rollback` {
     interned_values()
 }
 
 fn interned_values() {
-    let labels: Board<text> = board.open({ storage: "dedup" })
-    for i in 0..80 { board.put(labels, i, "group {i % 12}") }
-    let previous = board.get(labels, 0) or exit "missing group"
+    let labels: Board<text> = board.open({ storage: `dedup` })
+    for i in 0..80 { board.put(labels, i, `group {i % 12}`) }
+    let previous = board.get(labels, 0) or exit `missing group`
     let failed = mem.limit(256<KB>) {
-        board.put(labels, 0, "new")
+        board.put(labels, 0, `new`)
         assert(board.delete(labels, 12))
         return exhaust()
     }
     assert(failed is MemoryError)
     for i in 0..80 {
-        assert((board.get(labels, i) or "") == "group {i % 12}")
+        assert((board.get(labels, i) or ``) == `group {i % 12}`)
         assert(board.delete(labels, i))
     }
-    board.put(labels, 0, "fresh")
-    assert(previous == "group 0" && (board.get(labels, 0) or "") == "fresh")
-    transaction("dedup")
+    board.put(labels, 0, `fresh`)
+    assert(previous == `group 0` && (board.get(labels, 0) or ``) == `fresh`)
+    transaction(`dedup`)
 }
 
-test "empty posting list accepts the first replacement" {
+test `empty posting list accepts the first replacement` {
     let rows = for index in 0..4 {
         if index < 4 { skip }
         yield index
@@ -87,6 +87,6 @@ test "empty posting list accepts the first replacement" {
 
 fn main() {
     dense_keys()
-    transaction("cow")
+    transaction(`cow`)
     interned_values()
 }

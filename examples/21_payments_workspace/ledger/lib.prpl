@@ -1,4 +1,4 @@
-use "money"
+use `money`
 
 /// Compute net settled amount after fee deduction.
 export fn net_settlement(gross_minor: int, fee_bps: int): int {

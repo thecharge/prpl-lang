@@ -4,7 +4,7 @@
 // args: --quiet
 fn make_rows(n: int): int {
     let rows = for i in 0..n {
-        yield { id: i, name: "row {i}" }
+        yield { id: i, name: `row {i}` }
     }
     return len(rows)
 }

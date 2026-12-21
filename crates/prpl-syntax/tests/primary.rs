@@ -7,7 +7,7 @@ use prpl_syntax::{
 
 #[test]
 fn primary_expressions_keep_kinds_and_source_locations() {
-    let source = "let values = [5, 2.5, true, null, \"ok\", user, [1], {count: 1}, user.name]";
+    let source = "let values = [5, 2.5, true, null, `ok`, user, [1], {count: 1}, user.name]";
     let parsed = prpl_syntax::parse(source, "values.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let Item::Stmt(Stmt::Let { value, .. }) = &parsed.program.items[0] else {
@@ -35,7 +35,7 @@ fn traversal_visits_nested_identifiers_once_in_source_order() {
             prpl_syntax::walk_expr(self, expr);
         }
     }
-    let source = r#"print({ value: render(items[index], "{user}") })"#;
+    let source = r"print({ value: render(items[index], `{user}`) })";
     let parsed = prpl_syntax::parse(source, "nested.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let mut names = Names(Vec::new());
@@ -62,9 +62,9 @@ fn check_structures(items: &[(bool, Expr)]) {
 #[test]
 fn interpolation_lines_advance_across_escapes_and_embedded_newlines() {
     use prpl_syntax::ast::StrPart;
-    let source = r#"let message = """one\
+    let source = r"let message = `one\
 {first +
-second} {third}""""#;
+second} {third}`";
     let parsed = prpl_syntax::parse(source, "lines.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let Item::Stmt(Stmt::Let {

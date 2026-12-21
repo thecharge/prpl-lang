@@ -6,7 +6,7 @@ type Reading = {
     ok: bool,
 }
 
-let sample = `{"sensor":"rack-a1","temp_c":24.5,"ok":true}`
-let r = sample as Reading or exit "invalid reading"
-assert(r.sensor == "rack-a1" && r.ok, "schema validates cleanly")
-print("interop_schema_ok={r.sensor}")
+let sample = `\{"sensor":"rack-a1","temp_c":24.5,"ok":true}`
+let r = sample as Reading or exit `invalid reading`
+assert(r.sensor == `rack-a1` && r.ok, `schema validates cleanly`)
+print(`interop_schema_ok={r.sensor}`)

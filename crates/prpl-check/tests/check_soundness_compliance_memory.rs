@@ -15,13 +15,13 @@ use std::collections::BTreeMap;
 
 #[test]
 fn explicit_budgets_are_enforced_at_every_language_level() {
-    let src = r#"@allow_mutation("test policy")
+    let src = r"@allow_mutation(`test policy`)
 fn route(a: int, b: int): int {
     if a > 0 {
         if b > 0 { return a }
     }
     return b
-}"#;
+}";
     let parsed = parse(src, "route.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let strict = ComplianceConfig {
@@ -201,13 +201,13 @@ fn order_independent_overloads_and_generic_instantiation_traces() {
 
 #[test]
 fn soundness_checks_data_any_cap_units_optionals_results_and_exhaustiveness() {
-    let src = r#"enum Color {
+    let src = r"enum Color {
     Red
     Green
     Blue
 }
 fn bad_things(c: Color, opt: int?) {
-    let raw = read("in.csv")
+    let raw = read(`in.csv`)
     let bad_sum = raw + 1
     let bad_opt = opt + 1
     let unchk: int = raw as int
@@ -220,16 +220,16 @@ fn bad_things(c: Color, opt: int?) {
         outer += i
     }
     if c is Color.Red {
-        print("r")
+        print(`r`)
     } else if c is Color.Green {
-        print("g")
+        print(`g`)
     }
 }
-test "any allowed here" {
+test `any allowed here` {
     let x = any()
-    print("{x}")
+    print(`{x}`)
 }
-"#;
+";
     let parsed = parse(src, "sound.prpl");
     assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
     let diags = check_soundness_passes(&parsed.program, "sound.prpl");
@@ -251,11 +251,11 @@ test "any allowed here" {
 #[test]
 fn compliance_catches_taint_secrets_weak_crypto_metrics_gpu_idempotent_and_emits_ast_json() {
     let src = concat!(
-        "@retry(3)\nfn flaky() {\n    print(\"try\")\n}\n@gpu\n",
-        "fn bad_kernel(n: int): int {\n    print(\"no io\")\n    let xs = [1, 2]\n    return bad_kernel(n - 1)\n}\n",
-        "@allow_mutation(\"\")\nfn sec_issues() {\n    let api_key = \"sk_",
-        "live_1234567890abcdef\"\n    let h = md5(\"abc\")\n",
-        "    let raw = http.get(\"https://example.org\") as text or \"\"\n",
+        "@retry(3)\nfn flaky() {\n    print(`try`)\n}\n@gpu\n",
+        "fn bad_kernel(n: int): int {\n    print(`no io`)\n    let xs = [1, 2]\n    return bad_kernel(n - 1)\n}\n",
+        "@allow_mutation(``)\nfn sec_issues() {\n    let api_key = `sk_",
+        "live_1234567890abcdef`\n    let h = md5(`abc`)\n",
+        "    let raw = http.get(`https://example.org`) as text or ``\n",
         "    db.query(raw)\n    let clean = db.query_with(raw)\n    db.query(clean)\n}\n"
     );
     let parsed = parse(src, "sec.prpl");
@@ -299,7 +299,7 @@ fn compliance_catches_taint_secrets_weak_crypto_metrics_gpu_idempotent_and_emits
 
 #[test]
 fn memory_boundaries_check_wait_effects_zero_storage_ring_board_w003_and_pkg_contracts() {
-    let src = r#"fn pure_add(a: int, b: int): int {
+    let src = r"fn pure_add(a: int, b: int): int {
     return a + b
 }
 fn fetch(): int {
@@ -316,20 +316,20 @@ fn recurse(n: int): int {
     return recurse(n - 1)
 }
 fn work() {
-    let b = board.open("kv")
+    let b = board.open(`kv`)
     let r: Ring<text> = queue.ring(8)
     let mut xs = [1]
     for i in 0..3 {
         xs = [i]
     }
     for i in 0..3 cap 2 {
-        print("{i}")
+        print(`{i}`)
     }
-    mem.limit("64MB", () => {
+    mem.limit(`64MB`, () => {
         let _ = recurse(5)
     })
 }
-"#;
+";
     let parsed = parse(src, "mem.prpl");
     assert!(parsed.diags.is_empty(), "parse diags: {:?}", parsed.diags);
     let cluster = parse_cluster_toml(

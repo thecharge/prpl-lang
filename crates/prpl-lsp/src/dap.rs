@@ -723,8 +723,9 @@ fn value_to_prpl_literal(val: &VmValue) -> Option<String> {
     match val {
         VmValue::Int(i) => Some(i.to_string()),
         VmValue::Float(f) if f.is_finite() => Some(show_value(val)),
+        VmValue::Decimal(s) => Some(format!("{s}d")),
         VmValue::Bool(b) => Some(if *b { "true" } else { "false" }.to_owned()),
-        VmValue::Text(s) => Some(format!("\"{}\"", escape_prpl_text(s))),
+        VmValue::Text(s) => Some(format!("`{}`", escape_prpl_text(s))),
         VmValue::Null => Some("null".to_owned()),
         VmValue::List(items) => {
             let elems: Option<Vec<String>> = items.iter().map(value_to_prpl_literal).collect();
@@ -746,7 +747,7 @@ fn escape_prpl_text(s: &str) -> String {
     for ch in s.chars() {
         match ch {
             '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
+            '`' => out.push_str("\\`"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),

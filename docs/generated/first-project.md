@@ -29,7 +29,7 @@ The program and its test call the same function in `greeting.prpl`.
 
 ```prpl
 fn greet(name: text): text {
-    return "Hello, {name}!"
+    return `Hello, {name}!`
 }
 ```
 
@@ -37,7 +37,7 @@ The unit test in `main_test.prpl` checks the greeting.
 
 ```prpl
 @unit
-test "greet returns greeting" {
-    assert(greet("PRPL") == "Hello, PRPL!", "greets caller")
+test `greet returns greeting` {
+    assert(greet(`PRPL`) == `Hello, PRPL!`, `greets caller`)
 }
 ```

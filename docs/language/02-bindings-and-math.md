@@ -17,7 +17,7 @@ Bounded types like `int(1, 65535)` verify ranges on every assignment.
 Write parameter types and return types with a colon: `fn add(a: int, b: int): int`.
 
 ```prpl
-type Port = int(1, 65535, "choose a port")
+type Port = int(1, 65535, `choose a port`)
 
 type TcpPort = Port
 
@@ -29,17 +29,17 @@ fn next_port(port: TcpPort): TcpPort {
     return port + 1
 }
 
-test "Bindings, Functions, and Checked Math" {
+test `Bindings, Functions, and Checked Math` {
     let mut port: TcpPort = service_port()
-    assert(port == 443, "the computed port fits its declared range")
-    print("Port: {port}")
+    assert(port == 443, `the computed port fits its declared range`)
+    print(`Port: {port}`)
     port = next_port(port)
     port += 1
-    assert(port == 445, "the next port fits the same range")
-    print("Next port: {port}")
+    assert(port == 445, `the next port fits the same range`)
+    print(`Next port: {port}`)
     let channels: int(0b0001, 0x10) = 0B10_10
-    assert(channels == 10, "binary and hexadecimal bounds accept ten")
-    print("Selected channels: {channels}")
+    assert(channels == 10, `binary and hexadecimal bounds accept ten`)
+    print(`Selected channels: {channels}`)
     let base = 10
     let mut acc = base
     for step in 1..=4 {
@@ -47,8 +47,8 @@ test "Bindings, Functions, and Checked Math" {
     }
     let half = div(acc, 2)
     let neg = -half
-    assert(acc == 20 && half == 10 && neg == -10, "checked integer math, div, and unary minus")
-    print("acc={acc} half={half}")
+    assert(acc == 20 && half == 10 && neg == -10, `checked integer math, div, and unary minus`)
+    print(`acc={acc} half={half}`)
 }
 ```
 
@@ -61,4 +61,4 @@ Selected channels: 10
 acc=20 half=10
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`c1d4e1fd8775`).
+Verified test: `Bindings, Functions, and Checked Math` (`2911d7a1586f`).

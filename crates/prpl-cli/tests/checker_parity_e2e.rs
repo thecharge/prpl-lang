@@ -11,11 +11,7 @@ fn prpl_bin() -> String {
 fn return_mismatch_reports_both_expected_and_actual_types() {
     let dir = tempfile::tempdir().expect("tempdir");
     let file = dir.path().join("bad_ret.prpl");
-    std::fs::write(
-        &file,
-        "fn get_count(): int {\n    return \"not-an-int\"\n}\n",
-    )
-    .expect("write");
+    std::fs::write(&file, "fn get_count(): int {\n    return `not-an-int`\n}\n").expect("write");
     let out = Command::new(prpl_bin())
         .args(["check"])
         .arg(&file)
@@ -35,7 +31,7 @@ fn compound_assign_and_test_command_enforce_soundness_and_capabilities() {
     let bad_assign = dir.path().join("bad_assign.prpl");
     std::fs::write(
         &bad_assign,
-        "test \"bad_compound\" {\n    let mut n: int = 1\n    n += \"two\"\n    assert(n == 1)\n}\n",
+        "test `bad_compound` {\n    let mut n: int = 1\n    n += `two`\n    assert(n == 1)\n}\n",
     )
     .expect("write");
     for args in [&["check"][..], &["test"][..], &["test", "--vm"][..]] {

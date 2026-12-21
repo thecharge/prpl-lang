@@ -28,7 +28,7 @@ fn cli_p1_run_vm_exit_codes_and_analysis_commands() {
 
     // Exit 1 on `exit "stop"`
     let exit_file = dir.path().join("exit1.prpl");
-    fs::write(&exit_file, "exit \"bye\"\n").unwrap();
+    fs::write(&exit_file, "exit `bye`\n").unwrap();
     let run_exit = Command::new(prpl_bin())
         .args(["run", "--vm", exit_file.to_str().unwrap()])
         .output()
@@ -37,7 +37,7 @@ fn cli_p1_run_vm_exit_codes_and_analysis_commands() {
 
     // Exit 2 on runtime fault (F001 assert)
     let fault_file = dir.path().join("fault.prpl");
-    fs::write(&fault_file, "assert(false, \"boom\")\n").unwrap();
+    fs::write(&fault_file, "assert(false, `boom`)\n").unwrap();
     let run_fault = Command::new(prpl_bin())
         .args(["run", "--vm", fault_file.to_str().unwrap()])
         .output()
@@ -92,7 +92,7 @@ fn cli_p1_test_mutate_fuzz_version_lock_and_completions() {
     let test_file = dir.path().join("math_test.prpl");
     fs::write(
         &test_file,
-        "fn add(a: int, b: int): int {\n    return a + b\n}\ntest \"adds\" {\n    assert(add(2, 3) == 5, \"ok\")\n}\n",
+        "fn add(a: int, b: int): int {\n    return a + b\n}\ntest `adds` {\n    assert(add(2, 3) == 5, `ok`)\n}\n",
     )
     .unwrap();
 
@@ -173,7 +173,7 @@ fn cli_build_enforces_soundness_bundles_local_modules_and_help_lists_repl() {
 
     // 1. `prpl build` must reject soundness E005 type mismatch
     let bad_file = dir.path().join("bad_type.prpl");
-    fs::write(&bad_file, "let x: int = \"not_an_int\"\nprint(x)\n").unwrap();
+    fs::write(&bad_file, "let x: int = `not_an_int`\nprint(x)\n").unwrap();
     let bad_out = Command::new(prpl_bin())
         .args(["build", "--emit-c", bad_file.to_str().unwrap()])
         .output()
@@ -192,7 +192,7 @@ fn cli_build_enforces_soundness_bundles_local_modules_and_help_lists_repl() {
     )
     .unwrap();
     let main_file = dir.path().join("main.prpl");
-    fs::write(&main_file, "use \"./helper\"\nprint(helper.add_ten(32))\n").unwrap();
+    fs::write(&main_file, "use `./helper`\nprint(helper.add_ten(32))\n").unwrap();
     let c_out = dir.path().join("main.c");
     let ok_out = Command::new(prpl_bin())
         .args([
@@ -234,7 +234,7 @@ fn cli_build_gpu_backend_and_reject_unknown_backend() {
     let saxpy_file = dir.path().join("saxpy.prpl");
     fs::write(
         &saxpy_file,
-        "use \"std/gpu\"\n@gpu\n@allow_mutation(\"writes output buffer\")\nfn saxpy(i: u32, a: f32, x: f32[], mut y: f32[]) {\n    y[i] = a * x[i] + y[i]\n}\n",
+        "use `std/gpu`\n@gpu\n@allow_mutation(`writes output buffer`)\nfn saxpy(i: u32, a: f32, x: f32[], mut y: f32[]) {\n    y[i] = a * x[i] + y[i]\n}\n",
     )
     .unwrap();
 
@@ -316,7 +316,7 @@ fn run_forwards_arguments_without_interpreting_flags_after_the_delimiter() {
     let program = dir.path().join("arguments.prpl");
     std::fs::write(
         &program,
-        "fn main(args: text[]): int {\nfor arg in args { print(\"[{arg}]\") }\nreturn 0\n}",
+        "fn main(args: text[]): int {\nfor arg in args { print(`[{arg}]`) }\nreturn 0\n}",
     )
     .unwrap();
     for mode in ["--optimize", "--vm"] {
@@ -377,7 +377,7 @@ fn vm_sandbox_setting_controls_visibility_of_a_test_environment_variable() {
     let program = dir.path().join("environment.prpl");
     std::fs::write(
         &program,
-        "let label = env(\"PRPL_TEST_RUN_LABEL\") or \"private\"\nprint(label)",
+        "let label = env(`PRPL_TEST_RUN_LABEL`) or `private`\nprint(label)",
     )
     .unwrap();
     for (setting, expected) in [(Some("1"), "private"), (Some("0"), "demo"), (None, "demo")] {

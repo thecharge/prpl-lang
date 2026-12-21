@@ -1,6 +1,6 @@
 // reject: lower()
 // lesson: Convert letters to lowercase. Greek sigma changes at the end of a word.
-print(lower("İ ΟΣ ΟΣΑ Б"))
+print(lower(`İ ΟΣ ΟΣΑ Б`))
 // expect: i̇ ος οσα б
-print(len(lower("")))
+print(len(lower(``)))
 // expect: 0

@@ -187,7 +187,7 @@ fn readme_generation_requires_passing_examples_and_repairs_both_outputs() {
     let input = root.join("examples.prpl");
     let readme = root.join("README.md");
     let first_project = root.join("docs/generated/first-project.md");
-    let source = "/// A verified value.\n@doc(\"00-readme/value\")\ntest \"value\" {\n    assert(true, \"works\")\n    print(42)\n}\n";
+    let source = "/// A verified value.\n@doc(`00-readme/value`)\ntest `value` {\n    assert(true, `works`)\n    print(42)\n}\n";
     let run = |check: bool| {
         let mut cmd = Command::new(prpl_bin());
         cmd.current_dir(root).args(["doc", "--readme"]).arg(&input);

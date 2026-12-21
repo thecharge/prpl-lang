@@ -17,20 +17,20 @@ Configure the backend and spill policy in `pkg.toml` without changing your PRPL 
 See [Memory Engines & Cluster](../guides/memory-and-cluster.html) for full visual architecture diagrams and `pkg.toml` recipes.
 
 ```prpl
-use "std/mem"
+use `std/mem`
 
-use "std/queue"
+use `std/queue`
 
-use "std/board"
+use `std/board`
 
-test "Bounded Memory, Ring Buffer, and MVCC Board" {
+test `Bounded Memory, Ring Buffer, and MVCC Board` {
     let bounded = mem.limit(14<MB>) {
         let mut total = 0
         for i in 1..=10 {
             total += i
         }
         return total
-    } or exit "memory budget exceeded"
+    } or exit `memory budget exceeded`
 
     let mut r: Ring<int> = queue.ring(3)
     queue.push(r, 10)
@@ -40,11 +40,11 @@ test "Bounded Memory, Ring Buffer, and MVCC Board" {
     let items = queue.items(r)
 
     let mut b: Board<int> = board.open()
-    board.put(b, "hits", 7)
-    let hits = board.get(b, "hits") or 0
+    board.put(b, `hits`, 7)
+    let hits = board.get(b, `hits`) or 0
 
-    assert(bounded == 55 && items == [20, 30, 40] && hits == 7, "mem.limit, Ring, and Board")
-    print("bounded={bounded} ring={items} board={hits}")
+    assert(bounded == 55 && items == [20, 30, 40] && hits == 7, `mem.limit, Ring, and Board`)
+    print(`bounded={bounded} ring={items} board={hits}`)
 }
 ```
 
@@ -54,4 +54,4 @@ Output:
 bounded=55 ring=[20, 30, 40] board=7
 ```
 
-Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`209649f665d4`).
+Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`b6f3dd1443fa`).

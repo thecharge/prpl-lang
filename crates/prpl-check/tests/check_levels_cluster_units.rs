@@ -90,22 +90,22 @@ transport = "pigeon"
 
 #[test]
 fn level_gates_enforce_progressive_levels_1_2_and_3() {
-    let l1_clean = parse("let x = 1\nprint(\"{x}\")\n", "l1.prpl").program;
+    let l1_clean = parse("let x = 1\nprint(`{x}`)\n", "l1.prpl").program;
     assert!(check_level_gates(&l1_clean, 1, "l1.prpl").is_empty());
 
     let l2_prog = parse(
-        r#"use "std/mem"
+        r"use `std/mem`
 export enum Color { Red, Blue }
 export fn gen<T>(xs: T[]): yield T {
-    defer print("end")
+    defer print(`end`)
     for x in xs cap 2 {
         yield x
     }
 }
-prove "ok" {
-    assert(true, "ok")
+prove `ok` {
+    assert(true, `ok`)
 }
-"#,
+",
         "l2.prpl",
     )
     .program;
@@ -114,13 +114,13 @@ prove "ok" {
     assert!(check_level_gates(&l2_prog, 2, "l2.prpl").is_empty());
 
     let l3_prog = parse(
-        r#"use "std/gpu"
+        r"use `std/gpu`
 @pack
 type Header = { id: int }
 @gpu
 fn kernel(x: int): int { return x }
 extern fn c_abs(x: int): int
-"#,
+",
         "l3.prpl",
     )
     .program;

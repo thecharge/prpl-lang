@@ -135,18 +135,18 @@ list-bind-elem ::= "..." ident | bind-pat (" = " expr)?
 
 # 6. Literals ----------------------------------------------------------------
 
-number ::= (float-lit | int-lit) unit-suffix?
+number ::= (dec-lit | float-lit | int-lit) unit-suffix?
 unit-suffix ::= "<" unit-expr ">"
 int-dots ::= digits ".."
 int-lit ::= "0x" [0-9a-fA-F] [0-9a-fA-F_]* | "0b" [01] [01_]* | digits
 float-lit ::= digits "." digits exponent? | digits exponent
+dec-lit ::= (digits "." digits | digits) [dD]
 digits ::= [0-9] ([0-9_]* [0-9])?
 exponent ::= [eE] [+-]? [0-9]+
 
-string-lit ::= "\"\"\"" tq-char* "\"\"\"" | "\"" str-char* "\""
-str-char ::= [^"\\\n{] | escape | interp
-tq-char ::= [^"\\{] | escape | interp | "\"" [^"\\{] | "\"\"" [^"\\{]
-escape ::= "\\" ["\\nrt{}0] | "\\u{" [0-9a-fA-F]+ "}"
+string-lit ::= "`" str-char* "`"
+str-char ::= [^`\\{] | escape | interp
+escape ::= "\\" [`\\nrt{}0"'] | "\\u{" [0-9a-fA-F]+ "}"
 interp ::= "{" expr "}"
 
 # 7. Lexical -----------------------------------------------------------------

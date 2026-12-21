@@ -159,7 +159,7 @@ pub(crate) const LEARN_TOPICS: &[(&str, &str, &str)] = &[
     (
         "errors",
         "PRPL Errors: explicit `T or E` results and Level 1 `enum` + `if ... is`",
-        "enum LoadError { BadData(text) }\nfn load(ok: bool): int or LoadError {\n    if !ok {\n        return LoadError.BadData(\"bad\")\n    }\n    return 42\n}\nlet val = load(true) or 0\nprint(val)\n",
+        "enum LoadError { BadData(text) }\nfn load(ok: bool): int or LoadError {\n    if !ok {\n        return LoadError.BadData(`bad`)\n    }\n    return 42\n}\nlet val = load(true) or 0\nprint(val)\n",
     ),
     (
         "parallel",
@@ -169,12 +169,12 @@ pub(crate) const LEARN_TOPICS: &[(&str, &str, &str)] = &[
     (
         "memory",
         "PRPL Memory: zero GC, O(1) region exit, and unit-typed `mem.limit` trailing blocks",
-        "use \"std/mem\"\nlet res = mem.limit(64<MB>) {\n    return [1, 2, 3]\n}\nprint(res)\n",
+        "use `std/mem`\nlet res = mem.limit(64<MB>) {\n    return [1, 2, 3]\n}\nprint(res)\n",
     ),
     (
         "proofs",
         "PRPL Proofs: static SMT verification via vendored Z3 / cvc5 (`prpl prove file.prpl`)",
-        "fn clamp_pos(x: int): int {\n    if x < 0 {\n        return 0\n    }\n    return x\n}\nprove \"clamp_non_negative\" {\n    let x: int = any()\n    assert(clamp_pos(x) >= 0, \"result is non-negative\")\n}\n",
+        "fn clamp_pos(x: int): int {\n    if x < 0 {\n        return 0\n    }\n    return x\n}\nprove `clamp_non_negative` {\n    let x: int = any()\n    assert(clamp_pos(x) >= 0, `result is non-negative`)\n}\n",
     ),
 ];
 

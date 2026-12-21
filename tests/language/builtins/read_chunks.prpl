@@ -1,11 +1,11 @@
 // reject: read_chunks()
 // lesson: Read a file in blocks. The minimum block size is 1024 bytes.
 // input: sample
-let parts = read_chunks("input.txt", 1024) or exit "read failed"
+let parts = read_chunks(`input.txt`, 1024) or exit `read failed`
 for part in parts {
     print(part)
 }
 // expect: sample
-let single = read_chunks("input.txt", 1) or exit "read failed"
+let single = read_chunks(`input.txt`, 1) or exit `read failed`
 print(len(collect(single)))
 // expect: 1

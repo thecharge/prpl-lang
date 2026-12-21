@@ -1,6 +1,6 @@
 // covers: S-PKG-3, S-CNF-5, S-CHK-1, S-CHK-3, S-CHK-7
 // level: 2
-use "std/http"
-let page = http.nonexistent_fn("https://example.test") or exit "down"
+use `std/http`
+let page = http.nonexistent_fn(`https://example.test`) or exit `down`
 print(page)
 // expect-error: E002

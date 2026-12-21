@@ -11,7 +11,7 @@ type HnswConfig = {
 }
 
 type ScalarQuantConfig = {
-    type_name: text(4, 16) = "int8",
+    type_name: text(4, 16) = `int8`,
     quantile: float = 0.99,
     always_ram: bool = true,
 }
@@ -23,7 +23,7 @@ type CreateCollectionReq = {
 }
 
 type PointId = uint64 | text(36, 36)
-type PointStruct = { id: PointId, vector: float[], payload: text = `{}` }
+type PointStruct = { id: PointId, vector: float[], payload: text = `\{}` }
 
 type UpsertPointsReq = { points: PointStruct[] }
 

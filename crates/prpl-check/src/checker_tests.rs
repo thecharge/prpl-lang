@@ -12,11 +12,11 @@ fn checked(source: &str) -> crate::CheckResult {
 fn nested_program_runs_require_an_explicit_test_tier() {
     for (tier, count) in [("", 1), ("@integration\n", 0), ("@e2e\n", 0)] {
         let source = format!(
-            r#"use "std/testing"
-{tier}test "tier" {{
-    let jobs = [testing.run("main.prpl")]
+            r"use `std/testing`
+{tier}test `tier` {{
+    let jobs = [testing.run(`main.prpl`)]
     print(jobs)
-}}"#
+}}"
         );
         let result = checked(&source);
         assert_eq!(result.diags.len(), count, "{:?}", result.diags);
@@ -26,10 +26,10 @@ fn nested_program_runs_require_an_explicit_test_tier() {
 
 #[test]
 fn record_patterns_bind_fields_and_skip_discarded_rest() {
-    let source = r#"type Person = { name: text, id: int }
-let p: Person = { name: "a", id: 2 }
+    let source = r"type Person = { name: text, id: int }
+let p: Person = { name: `a`, id: 2 }
 let { id: number, ...rest } = p
-let { name, ..._ } = p"#;
+let { name, ..._ } = p";
     let parsed = parse(source, "bindings.prpl");
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let mut checker = Checker::new("bindings.prpl");
@@ -55,11 +55,11 @@ fn builtin_results_propagate_into_bindings() {
     for (call, expected) in [
         ("print(1)", Ty::Void),
         ("assert(true)", Ty::Void),
-        ("read(\"a\")", Ty::Data),
-        ("read_lines(\"a\")", Ty::List(Box::new(Ty::Text))),
-        ("read_chunks(\"a\", 2)", Ty::List(Box::new(Ty::Text))),
+        ("read(`a`)", Ty::Data),
+        ("read_lines(`a`)", Ty::List(Box::new(Ty::Text))),
+        ("read_chunks(`a`, 2)", Ty::List(Box::new(Ty::Text))),
         ("len([1])", Ty::Int),
-        ("byte_len(\"a\")", Ty::Int),
+        ("byte_len(`a`)", Ty::Int),
         ("div(1, 2)", Ty::Int),
         ("int(1.0)", Ty::Int),
         ("now_ms()", Ty::Int),

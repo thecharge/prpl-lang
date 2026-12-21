@@ -7,35 +7,35 @@ type Operation = { sequence: int, method: text, path: text, document: text, chec
 type Head = { sequence: int, compacted: int, live: int[], retired: int[], verified_from?: int }
 
 fn read_head(raw: text): Head {
-    if regex.is_match(`^(0|[1-9][0-9]{0,15})$`, raw) {
+    if regex.is_match(`^(0|[1-9][0-9]\{0,15})$`, raw) {
         return { sequence: int(raw), compacted: 0, live: [], retired: [] }
     }
-    let body = json.decode(raw) or exit "invalid journal head"
-    let head = body as Head or exit "invalid journal fields"
-    assert(head.compacted >= 0 && head.sequence >= head.compacted, "invalid journal range")
+    let body = json.decode(raw) or exit `invalid journal head`
+    let head = body as Head or exit `invalid journal fields`
+    assert(head.compacted >= 0 && head.sequence >= head.compacted, `invalid journal range`)
     let mut previous = 0
     for index in head.live {
-        assert(index > previous && index <= head.compacted, "invalid live segment")
+        assert(index > previous && index <= head.compacted, `invalid live segment`)
         previous = index
     }
     for index in head.retired {
-        assert(index > 0 && index <= head.compacted && !head.live.contains(index), "invalid retired segment")
+        assert(index > 0 && index <= head.compacted && !head.live.contains(index), `invalid retired segment`)
     }
     return head
 }
 
 fn publish_head(root: text, head: Head) {
-    let first = board.get(journal, "verified_from") or "1"
+    let first = board.get(journal, `verified_from`) or `1`
     let encoded = json.format({ sequence: head.sequence, compacted: head.compacted, live: head.live, retired: head.retired, verified_from: int(first) })
-    write("{root}/head", encoded, "atomic") or exit "checkpoint write failed"
-    board.put(journal, "head", encoded)
+    write(`{root}/head`, encoded, `atomic`) or exit `checkpoint write failed`
+    board.put(journal, `head`, encoded)
 }
 
 fn finish_drop(root: text, head: Head) {
     if head.retired.len == 0 { return }
     for index in head.retired {
-        let path = fs.safe_path(root, "{index}.json") or exit "invalid segment name"
-        write(path, "", "remove") or exit "cannot remove retired segment"
+        let path = fs.safe_path(root, `{index}.json`) or exit `invalid segment name`
+        write(path, ``, `remove`) or exit `cannot remove retired segment`
     }
     let updated: Head = { sequence: head.sequence, compacted: head.compacted, live: head.live, retired: [] }
     publish_head(root, updated)
@@ -45,7 +45,7 @@ fn finish_drop(root: text, head: Head) {
 fn operation_digest(sequence: int, method: text, path: text, document: text): text {
     let method_size = text.byte_len(method)
     let size = text.byte_len(path)
-    return text.sha256("{sequence}:{method_size}:{method}:{size}:{path}:{document}")
+    return text.sha256(`{sequence}:{method_size}:{method}:{size}:{path}:{document}`)
 }
 
 fn sealed_operation(sequence: int, method: text, path: text, document: text): Operation {
@@ -55,17 +55,17 @@ fn sealed_operation(sequence: int, method: text, path: text, document: text): Op
 
 fn intact(op: Operation, required: bool): bool {
     if op.checksum == null { return !required }
-    let actual = op.checksum or ""
+    let actual = op.checksum or ``
     return actual == operation_digest(op.sequence, op.method, op.path, op.document)
 }
 
 fn load_operation(root: text, index: int): Operation {
-    let encoded = read("{root}/{index}.json") or exit "missing operation"
-    let record = json.decode(encoded) or exit "invalid operation"
-    let op = record as Operation or exit "invalid operation fields"
-    assert(op.sequence == index, "wrong journal sequence")
-    let first = board.get(journal, "verified_from") or "1"
-    assert(intact(op, index >= int(first)), "invalid operation checksum")
+    let encoded = read(`{root}/{index}.json`) or exit `missing operation`
+    let record = json.decode(encoded) or exit `invalid operation`
+    let op = record as Operation or exit `invalid operation fields`
+    assert(op.sequence == index, `wrong journal sequence`)
+    let first = board.get(journal, `verified_from`) or `1`
+    assert(intact(op, index >= int(first)), `invalid operation checksum`)
     return op
 }
 
@@ -81,8 +81,8 @@ fn replace_segments(root: text, path: text, head: Head, count: int) {
     for index in segments(head) {
         let remove = mem.limit(1<GB>) {
             let op = load_operation(root, index)
-            return op.path == path || op.path.starts_with(path + "/")
-        } or exit "journal scan exceeded memory budget"
+            return op.path == path || op.path.starts_with(path + `/`)
+        } or exit `journal scan exceeded memory budget`
         if remove { retired = retired.push(index) } else { live = live.push(index) }
     }
     let next: Head = { sequence: head.sequence + count, compacted: head.sequence, live: live, retired: retired }
@@ -91,60 +91,60 @@ fn replace_segments(root: text, path: text, head: Head, count: int) {
 }
 
 fn persist(root: text, req: Request) {
-    let raw = board.get(journal, "head") or exit "missing journal head"
+    let raw = board.get(journal, `head`) or exit `missing journal head`
     let head = read_head(raw)
-    if req.method == "DELETE" && req.path.split("/").len == 3 {
+    if req.method == `DELETE` && req.path.split(`/`).len == 3 {
         replace_segments(root, req.path, head, 0)
         return
     }
     let sequence = head.sequence + 1
     let operation = sealed_operation(sequence, req.method, req.path, json.format(req.body))
-    write("{root}/{sequence}.json", json.format(operation), "atomic") or exit "journal write failed"
+    write(`{root}/{sequence}.json`, json.format(operation), `atomic`) or exit `journal write failed`
     let updated: Head = { sequence: sequence, compacted: head.compacted, live: head.live, retired: [] }
     publish_head(root, updated)
 }
 
 fn replay_one(root: text, index: int): bool {
     let op = load_operation(root, index)
-    let body = json.decode(op.document) or exit "invalid journal body"
-    let replay: Request = { method: op.method, path: op.path, query: "wait=false", body: body }
+    let body = json.decode(op.document) or exit `invalid journal body`
+    let replay: Request = { method: op.method, path: op.path, query: `wait=false`, body: body }
     let response = dispatch(replay)
     return response.status == 200
 }
 
 fn recover(root: text) {
-    let raw = read("{root}/head") or exit "missing journal head"
+    let raw = read(`{root}/head`) or exit `missing journal head`
     let head = read_head(text(raw).trim())
     let first = head.verified_from or (head.sequence + 1)
-    assert(first > 0 && first <= head.sequence + 1, "invalid checksum range")
-    board.put(journal, "verified_from", text(first))
-    board.put(replay_queue, "operations", segments(head))
-    board.put(journal, "head", json.format(head))
-    board.put(journal, "root", root)
+    assert(first > 0 && first <= head.sequence + 1, `invalid checksum range`)
+    board.put(journal, `verified_from`, text(first))
+    board.put(replay_queue, `operations`, segments(head))
+    board.put(journal, `head`, json.format(head))
+    board.put(journal, `root`, root)
 }
 
 // Replay one journal operation before admitting clients.
 export fn resume_journal(): bool {
-    let snapshot = board.get(journal, "cold_snapshot") or ""
-    if snapshot != "" {
-        let directory = board.get(journal, "root") or exit "missing journal root"
+    let snapshot = board.get(journal, `cold_snapshot`) or ``
+    if snapshot != `` {
+        let directory = board.get(journal, `root`) or exit `missing journal root`
         cold_start(directory, snapshot)
-        board.delete(journal, "cold_snapshot")
+        board.delete(journal, `cold_snapshot`)
         return false
     }
-    let operations = board.get(replay_queue, "operations") or return false
-    let root = board.get(journal, "root") or exit "missing journal root"
-    let [cursor] = board.get(replay_queue, "cursor") or [0]
+    let operations = board.get(replay_queue, `operations`) or return false
+    let root = board.get(journal, `root`) or exit `missing journal root`
+    let [cursor] = board.get(replay_queue, `cursor`) or [0]
     if cursor < operations.len {
         let restored = mem.limit(1<GB>) {
             return replay_one(root, operations[cursor])
-        } or exit "journal recovery exceeded memory budget"
-        assert(restored, "journal recovery failed")
-        board.put(replay_queue, "cursor", [cursor + 1])
+        } or exit `journal recovery exceeded memory budget`
+        assert(restored, `journal recovery failed`)
+        board.put(replay_queue, `cursor`, [cursor + 1])
         return true
     }
-    board.delete(replay_queue, "operations")
-    let raw = board.get(journal, "head") or exit "missing journal head"
+    board.delete(replay_queue, `operations`)
+    let raw = board.get(journal, `head`) or exit `missing journal head`
     let head = read_head(raw)
     finish_drop(root, head)
     recover_files(root)
@@ -152,29 +152,29 @@ export fn resume_journal(): bool {
 }
 
 export fn handle_request(req: Request): Response {
-    let root = board.get(journal, "root") or ""
-    let parts = req.path.split("/")
-    if req.upload != null && !req.path.ends_with("/snapshots/upload") { return failure(400, "unexpected file", now_ns()) }
-    if parts.len >= 2 && parts.len <= 3 && parts[1] == "snapshots" {
-        return snapshot_route(req, root, "", parts.get(2) or "")
+    let root = board.get(journal, `root`) or ``
+    let parts = req.path.split(`/`)
+    if req.upload != null && !req.path.ends_with(`/snapshots/upload`) { return failure(400, `unexpected file`, now_ns()) }
+    if parts.len >= 2 && parts.len <= 3 && parts[1] == `snapshots` {
+        return snapshot_route(req, root, ``, parts.get(2) or ``)
     }
-    if parts.len >= 4 && parts.len <= 5 && parts[1] == "collections" && parts[3] == "snapshots" {
-        if !regex.is_match(`^[a-zA-Z0-9_-]{1,64}$`, parts[2]) { return failure(400, "invalid name", now_ns()) }
-        return snapshot_route(req, root, parts[2], parts.get(4) or "")
+    if parts.len >= 4 && parts.len <= 5 && parts[1] == `collections` && parts[3] == `snapshots` {
+        if !regex.is_match(`^[a-zA-Z0-9_-]\{1,64}$`, parts[2]) { return failure(400, `invalid name`, now_ns()) }
+        return snapshot_route(req, root, parts[2], parts.get(4) or ``)
     }
     return ordinary_request(req, root)
 }
 
 fn ordinary_request(req: Request, root: text): Response {
-    if req.query == "wait=true" && root == "" { return failure(501, "durable writes unavailable", now_ns()) }
+    if req.query == `wait=true` && root == `` { return failure(501, `durable writes unavailable`, now_ns()) }
     let response = dispatch(req)
-    if response.status == 200 && root != "" {
-        let action = req.method == "POST" && (req.path.ends_with("/points/delete") || req.path.contains("/points/payload"))
-        if req.method == "PUT" || req.method == "DELETE" || action {
+    if response.status == 200 && root != `` {
+        let action = req.method == `POST` && (req.path.ends_with(`/points/delete`) || req.path.contains(`/points/payload`))
+        if req.method == `PUT` || req.method == `DELETE` || action {
             persist(root, req)
         }
     }
-    if req.query == "wait=true" && response.status == 200 {
+    if req.query == `wait=true` && response.status == 200 {
         let { status, content_type, body } = response
         return { status: status, content_type: content_type, body: body, quiesce_workers: true }
     }

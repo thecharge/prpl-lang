@@ -2,17 +2,17 @@
 type Person = {
     name: text(1, 50)
     age: int(0, 150)
-    city: text = "unknown"
+    city: text = `unknown`
 }
 
-let people = read("data/people.csv") as Person[] or exit "Cannot read people.csv"
+let people = read(`data/people.csv`) as Person[] or exit `Cannot read people.csv`
 let mut adults = 0
 
 for p in people {
     if p.age >= 18 {
         adults += 1
-        print("{p.name} from {p.city} is an adult")
+        print(`{p.name} from {p.city} is an adult`)
     }
 }
 
-print("{adults} adults out of {len(people)} people")
+print(`{adults} adults out of {len(people)} people`)

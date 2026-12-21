@@ -16,14 +16,14 @@ fn even_numbers(limit: int): yield int {
     }
 }
 
-test "Lazy Generators and Pull-Based Pipelines" {
+test `Lazy Generators and Pull-Based Pipelines` {
     let top_three = even_numbers(20)
         |> filter(x => x > 4)
         |> map(x => x * 10)
         |> take(3)
         |> collect()
-    assert(top_three == [60, 80, 100], "lazy generator pipeline")
-    print("top_three={top_three}")
+    assert(top_three == [60, 80, 100], `lazy generator pipeline`)
+    print(`top_three={top_three}`)
 }
 ```
 
@@ -33,4 +33,4 @@ Output:
 top_three=[60, 80, 100]
 ```
 
-Verified test: `Lazy Generators and Pull-Based Pipelines` (`d5913b9d328a`).
+Verified test: `Lazy Generators and Pull-Based Pipelines` (`c2ff5cc6109f`).

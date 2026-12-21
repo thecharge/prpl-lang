@@ -24,11 +24,11 @@ fn arithmetic_faults_are_in_the_standalone_query() {
         ("n != 0 && 1 % n == 0", None),
     ] {
         let source = format!(
-            r#"prove "check" {{
+            r"prove `check` {{
     let n: int(0, 0) = any()
     let x = {expression}
     assert(x == x)
-}}"#
+}}"
         );
         let parsed = prpl_syntax::parse(&source, "arith.prpl");
         assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);

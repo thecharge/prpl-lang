@@ -1,16 +1,16 @@
-use "std/http"
-use "std/json"
+use `std/http`
+use `std/json`
 
 type Response = { status: int, content_type: text, body: text }
 
 fn handle(req: record): Response {
-    return { status: 200, content_type: "application/json", body: json.format(req) }
+    return { status: 200, content_type: `application/json`, body: json.format(req) }
 }
 
 fn main(args: text[]) {
-    let port = args.get(0) or exit "port required"
-    let path = args.get(1) or exit "key file required"
-    let raw = read(path) or exit "key file unavailable"
-    let served = http.serve("127.0.0.1:{port}", handle, 1, { api_key: text(raw).trim() }) or exit "server failed"
+    let port = args.get(0) or exit `port required`
+    let path = args.get(1) or exit `key file required`
+    let raw = read(path) or exit `key file unavailable`
+    let served = http.serve(`127.0.0.1:{port}`, handle, 1, { api_key: text(raw).trim() }) or exit `server failed`
     assert(served == 1)
 }

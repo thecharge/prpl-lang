@@ -2,9 +2,9 @@
 // lesson: Create an empty file. This operation replaces the contents of an existing file.
 // output-file: output.txt
 // contents: ""
-let handle = create("output.txt") or exit "cannot access file"
+let handle = create(`output.txt`) or exit `cannot access file`
 close(handle)
-print("closed")
+print(`closed`)
 // expect: closed
-let other = create("output.txt") or exit "create failed"
+let other = create(`output.txt`) or exit `create failed`
 close(other)

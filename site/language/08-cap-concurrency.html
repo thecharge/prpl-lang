@@ -109,21 +109,21 @@
 <p>Run parallel work safely using <code>for item in items cap N</code>.</p>
 <p><code>cap 1</code> runs on one thread. <code>cap 4</code> runs up to 4 workers. <code>cap 0</code> scales to available CPU cores.</p>
 <p>Results always return in deterministic input order.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCAiQm91bmRlZCBQYXJhbGxlbCBMb29wcyB3aXRoIGNhcCIgewogICAgbGV0IGlucHV0cyA9IFsyLCAzLCA0LCA1XQogICAgbGV0IHNxdWFyZXMgPSBmb3IgeCBpbiBpbnB1dHMgY2FwIDIgewogICAgICAgIHlpZWxkIHNxdWFyZSh4KQogICAgfQogICAgYXNzZXJ0KHNxdWFyZXMgPT0gWzQsIDksIDE2LCAyNV0sICJkZXRlcm1pbmlzdGljIHBhcmFsbGVsIGNhcCBsb29wIikKICAgIHByaW50KCJzcXVhcmVzPXtzcXVhcmVzfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCBgQm91bmRlZCBQYXJhbGxlbCBMb29wcyB3aXRoIGNhcGAgewogICAgbGV0IGlucHV0cyA9IFsyLCAzLCA0LCA1XQogICAgbGV0IHNxdWFyZXMgPSBmb3IgeCBpbiBpbnB1dHMgY2FwIDIgewogICAgICAgIHlpZWxkIHNxdWFyZSh4KQogICAgfQogICAgYXNzZXJ0KHNxdWFyZXMgPT0gWzQsIDksIDE2LCAyNV0sIGBkZXRlcm1pbmlzdGljIHBhcmFsbGVsIGNhcCBsb29wYCkKICAgIHByaW50KGBzcXVhcmVzPXtzcXVhcmVzfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> n <span class="tok-op">*</span> n
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;Bounded Parallel Loops with cap&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`Bounded Parallel Loops with cap`</span> {
     <span class="tok-kw">let</span> inputs <span class="tok-op">=</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>]
     <span class="tok-kw">let</span> squares <span class="tok-op">=</span> <span class="tok-kw">for</span> x <span class="tok-kw">in</span> inputs <span class="tok-kw">cap</span> <span class="tok-num">2</span> {
         <span class="tok-kw">yield</span> square(x)
     }
-    <span class="tok-bi">assert</span>(squares <span class="tok-op">==</span> [<span class="tok-num">4</span>, <span class="tok-num">9</span>, <span class="tok-num">16</span>, <span class="tok-num">25</span>], <span class="tok-str">&quot;deterministic parallel cap loop&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;squares=<span class="tok-interp">{squares}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(squares <span class="tok-op">==</span> [<span class="tok-num">4</span>, <span class="tok-num">9</span>, <span class="tok-num">16</span>, <span class="tok-num">25</span>], <span class="tok-str">`deterministic parallel cap loop`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`squares={squares}`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">squares=[4, 9, 16, 25]</code></pre></div>
-<p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>eff2d8ac3238</code>).</p>
+<p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>a46b4f726dbe</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/07-memory-ring-and-board.html"><span class="dir">← Previous</span><span class="title">Chapter 7: Memory Model, Arenas, Ring, and Board</span></a><a class="next" href="../language/09-streams-and-pipelines.html"><span class="dir">Next →</span><span class="title">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>

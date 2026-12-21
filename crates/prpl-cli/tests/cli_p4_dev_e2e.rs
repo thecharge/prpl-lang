@@ -612,10 +612,10 @@ fn package_discovery_propagates_sibling_failures_and_recovers() {
         prpl_test_support::minimal_manifest("discovery", "1.0.0"),
     )
     .unwrap();
-    fs::write(root.join("main.prpl"), "test \"entry\" { assert(true) }").unwrap();
+    fs::write(root.join("main.prpl"), "test `entry` { assert(true) }").unwrap();
     fs::write(
         root.join("other_test.prpl"),
-        "test \"isolated\" { assert(false) }",
+        "test `isolated` { assert(false) }",
     )
     .unwrap();
     let run = |args: &[&str]| {
@@ -635,7 +635,7 @@ fn package_discovery_propagates_sibling_failures_and_recovers() {
     };
     let sibling = root.join("side.prpl");
     for expected in [false, true] {
-        fs::write(&sibling, format!("test \"side\" {{ assert({expected}) }}")).unwrap();
+        fs::write(&sibling, format!("test `side` {{ assert({expected}) }}")).unwrap();
         for args in [&["--vm"][..], &[]] {
             let (success, log) = run(args);
             assert_eq!(success, expected, "{log}");
@@ -651,9 +651,9 @@ fn package_discovery_propagates_sibling_failures_and_recovers() {
     }
     fs::write(
         &sibling,
-        r#"use "std/testing"
+        r"use `std/testing`
 @integration
-test "side" { testing.snapshot(12) }"#,
+test `side` { testing.snapshot(12) }",
     )
     .unwrap();
     let (success, log) = run(&["--tier", "unit"]);

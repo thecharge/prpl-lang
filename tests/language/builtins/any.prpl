@@ -1,7 +1,7 @@
-// reject: prove "invalid" { any(1) }
+// reject: prove `invalid` { any(1) }
 // lesson: Let the solver choose an arbitrary integer for the proof.
 // command: prove
-prove "identity" {
+prove `identity` {
     let x: int = any()
     assert(x == x)
     let y: bool = any()

@@ -23,10 +23,10 @@ fn clamp_unit(x: int): int {
     return x
 }
 
-test "Formal SMT and WASM-JIT" {
+test `Formal SMT and WASM-JIT` {
     let x = clamp_unit(-100)
-    assert(x == 0, "postcondition holds")
-    print("smt invariant ok: {x}")
+    assert(x == 0, `postcondition holds`)
+    print(`smt invariant ok: {x}`)
 }
 ```
 
@@ -36,4 +36,4 @@ Output:
 smt invariant ok: 0
 ```
 
-Verified test: `Formal SMT and WASM-JIT` (`853ba7b04f7b`).
+Verified test: `Formal SMT and WASM-JIT` (`32dec3d0b604`).

@@ -294,8 +294,8 @@ fn render_case_name(
     if !template.contains('{') {
         return Some(template.to_owned());
     }
-    let escaped = template.replace('\\', "\\\\").replace('"', "\\\"");
-    let snippet = format!("print(\"{escaped}\")\n");
+    let escaped = template.replace('\\', "\\\\").replace('`', "\\`");
+    let snippet = format!("print(`{escaped}`)\n");
     let parsed = parse(&snippet, "<case_name>");
     if !parsed.diags.is_empty() {
         return None;

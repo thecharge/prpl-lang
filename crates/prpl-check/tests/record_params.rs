@@ -32,10 +32,10 @@ fn caller<T>(n: T): T {
 
 #[test]
 fn infer_record_parameters_and_check_the_result() {
-    let prefix = r#"type Route<K,V> = { path: K, payload: V }
+    let prefix = r"type Route<K,V> = { path: K, payload: V }
 fn body<K,V>(r: Route<K,V>): V { return r.payload }
-let r: Route<text,int> = { path: "/ping", payload: 200 }
-"#;
+let r: Route<text,int> = { path: `/ping`, payload: 200 }
+";
     for valid in [
         "let n: int = body(r)",
         "let s: text = r.path",
@@ -65,12 +65,12 @@ let r: Route<text,int> = { path: "/ping", payload: 200 }
 
 #[test]
 fn nested_fields_and_parameter_identity() {
-    let prefix = r#"type Box<T> = { data: T }
+    let prefix = r"type Box<T> = { data: T }
 type Bag<U> = { items: Box<U>[] }
 type Tag<T> = { code: int }
-let box: Box<text> = { data: "ok" }
+let box: Box<text> = { data: `ok` }
 let t: Tag<int> = { code: 10 }
-"#;
+";
     assert!(accepts(&format!(
         "{prefix}let bag: Bag<text> = {{items: [box]}}"
     )));
@@ -84,16 +84,16 @@ let t: Tag<int> = { code: 10 }
 fn fixed_http_signature_rejects_wrong_types_and_arity() {
     for args in [
         "8080",
-        r#"8080, "/", false"#,
-        r#""8080", "/", "ok""#,
+        r"8080, `/`, false",
+        r"`8080`, `/`, `ok`",
         "8080, 0, 1",
     ] {
         assert!(!accepts(&format!(
-            "use \"std/http\"\nlet _ = http.serve_fixed({args}) or exit \"error\""
+            "use `std/http`\nlet _ = http.serve_fixed({args}) or exit `error`"
         )));
     }
     assert!(accepts(
-        "use \"std/http\"\nlet _ = http.serve_fixed(8080, \"/\", \"ok\") or exit \"error\""
+        "use `std/http`\nlet _ = http.serve_fixed(8080, `/`, `ok`) or exit `error`"
     ));
 }
 
@@ -102,13 +102,7 @@ fn assignment_checks_both_plain_and_compound_writes() {
     for value in ["= 2", "+= 2", "-= 1", "*= 3"] {
         assert!(accepts(&format!("let mut x: int = 1\nx {value}")));
     }
-    for value in [
-        "= \"bad\"",
-        "+= \"bad\"",
-        "-= false",
-        "*= true",
-        "/= \"bad\"",
-    ] {
+    for value in ["= `bad`", "+= `bad`", "-= false", "*= true", "/= `bad`"] {
         assert!(!accepts(&format!("let mut x: int = 1\nx {value}")));
     }
     let parsed = parse("let mut x: float<m> = 1.0<m>\nx += 1.0<s>", "units.prpl");
@@ -144,7 +138,7 @@ fn validate_nested_calls_and_result_predicates() {
     assert!(!accepts("let result = [1] |> filter(n => n + 1)"));
     assert!(accepts("let result = [1] |> filter(n => n > 0)"));
     assert!(!accepts(
-        "enum Code { Exact(int) }\nlet c = Code.Exact(\"bad\")"
+        "enum Code { Exact(int) }\nlet c = Code.Exact(`bad`)"
     ));
     for builtin in ["is_ok", "is_err"] {
         let input = format!("fn invalid(): int {{ return {builtin}(1) }}");
@@ -176,9 +170,9 @@ fn generic_return_allows_defaults_and_rejects_wrong_record_identity() {
 
 #[test]
 fn mismatch_diagnostics_preserve_order_and_nominal_value_parameters() {
-    let source = r#"type Money<currency: text> = { cents: int }
-let usd: Money<"USD"> = { cents: 1 }
-let eur: Money<"EUR"> = usd"#;
+    let source = r"type Money<currency: text> = { cents: int }
+let usd: Money<`USD`> = { cents: 1 }
+let eur: Money<`EUR`> = usd";
     assert!(!accepts(source));
     let input = "type Pair<K,V> = { key: K, value: V }\nfn bad(): Pair<text,int> { return {key: 1, value: false} }";
     let parsed = parse(input, "types.prpl");
@@ -243,7 +237,7 @@ fn builtin_constraints_report_the_correct_argument() {
         "int(true)",
         "float(1)",
         "len([1])",
-        "len(\"a\")",
+        "len(`a`)",
     ] {
         assert!(accepts(call), "{call}");
     }

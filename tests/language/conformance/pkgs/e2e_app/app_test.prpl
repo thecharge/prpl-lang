@@ -1,14 +1,14 @@
 // covers: S-TST-10, S-TST-11, S-TST-12, S-TST-6, S-TST-5, S-TST-14
 // command: test
 // args: --coverage
-use "std/testing"
+use `std/testing`
 @e2e
-test "the program greets" {
-    let r = testing.run("main.prpl", { args: ["hi"] })
-    assert(r.exit == 0 && r.stdout == "hello\n")
-    let bad = testing.run("main.prpl", { args: ["no"] })
-    assert(bad.exit == 1 && bad.stderr == "say hi\n")
-    let two = testing.run("main.prpl", { args: ["hi", "x"] })
+test `the program greets` {
+    let r = testing.run(`main.prpl`, { args: [`hi`] })
+    assert(r.exit == 0 && r.stdout == `hello\n`)
+    let bad = testing.run(`main.prpl`, { args: [`no`] })
+    assert(bad.exit == 1 && bad.stderr == `say hi\n`)
+    let two = testing.run(`main.prpl`, { args: [`hi`, `x`] })
     assert(two.exit == 1)
 }
 // expect-contains: PASS the program greets [e2e]

@@ -83,7 +83,7 @@ assert(!(false && (1 % 0 == 0)))
         run_program(&program, &VmConfig::default()).stdout
     );
     assert_eq!(direct.total_calls, 4);
-    let (_, invalid) = lower(r#"assert(false, "not true")"#);
+    let (_, invalid) = lower(r"assert(false, `not true`)");
     assert_eq!(engine.run_module(&invalid).unwrap_err(), "F001: not true");
 }
 
@@ -129,14 +129,14 @@ fn repl_stores_values_and_recovers_after_invalid_input() {
     for binding in [
         "let enabled = 2 > 1",
         "let absent = (null)",
-        r#"let note = ("say \"hello\"\n\{ok\}")"#,
+        r"let note = (`say \`hello\`\n\{ok\}`)",
     ] {
         session.eval_line(binding).unwrap();
     }
     let listing = session.eval_line(":env").unwrap().unwrap();
     assert_eq!(
         listing,
-        "let enabled = true\nlet absent = null\nlet note = \"say \\\"hello\\\"\\n\\{ok\\}\""
+        "let enabled = true\nlet absent = null\nlet note = `say \\`hello\\`\\n\\{ok\\}`"
     );
     let invalid = "let value =";
     let expected = prpl_syntax::parse(invalid, "<repl>").diags[0].to_string();
@@ -144,7 +144,7 @@ fn repl_stores_values_and_recovers_after_invalid_input() {
     assert_eq!(session.eval_line(":env").unwrap().unwrap(), listing);
     assert_eq!(
         session.eval_line("note").unwrap().unwrap(),
-        "say \"hello\"\n{ok}"
+        "say `hello`\n{ok}"
     );
 }
 

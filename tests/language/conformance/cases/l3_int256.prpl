@@ -1,9 +1,9 @@
 // covers: S-L3-1, S-L3-2, S-TYP-7
 // level: 3
-use "std/bits"
+use `std/bits`
 @pack
 type Int256 = { limbs: u64[4] }
-@allow_mutation("a running carry")
+@allow_mutation(`a running carry`)
 fn add256(a: Int256, b: Int256): Int256 {
     let mut out: u64[4] = [0, 0, 0, 0]
     let mut carry: u64 = 0

@@ -10,14 +10,14 @@ type ServerLimits = {
 let service_limits: Board<ServerLimits> = board.open()
 
 fn configured_limits(): ServerLimits {
-    let limits = board.get(service_limits, "server") or { memory_bytes: 25000000000, body_bytes: 33554432, segment_count: 4, rows_per_segment: 64, queue_depth: 2 }
+    let limits = board.get(service_limits, `server`) or { memory_bytes: 25000000000, body_bytes: 33554432, segment_count: 4, rows_per_segment: 64, queue_depth: 2 }
     return limits
 }
 
 fn read_limits(path: text): ServerLimits {
-    let raw = read(path) or exit "cannot read server settings"
-    let doc = json.decode(raw) or exit "invalid server settings"
-    let limits = doc as ServerLimits or exit "invalid server limits"
-    assert(limits.body_bytes < limits.memory_bytes, "body exceeds server memory")
+    let raw = read(path) or exit `cannot read server settings`
+    let doc = json.decode(raw) or exit `invalid server settings`
+    let limits = doc as ServerLimits or exit `invalid server limits`
+    assert(limits.body_bytes < limits.memory_bytes, `body exceeds server memory`)
     return limits
 }

@@ -1,15 +1,15 @@
 // covers: S-VAL-7, S-VAL-8
-let user = { name: "Ada", role: "admin", age: 36, nickname: null }
+let user = { name: `Ada`, role: `admin`, age: 36, nickname: null }
 let { name, age } = user
 let { role: job } = user
-let { nickname = "none" } = user
+let { nickname = `none` } = user
 let { name: who, ...rest } = user
 let [best, second, ...others] = [90, 85, 70, 60]
 let [_, runner_up] = [90, 85]
 let [a, b, c] = [1]
-print("{name} {age} {job} {nickname} {who}")
+print(`{name} {age} {job} {nickname} {who}`)
 print(rest)
-print("{best} {second} {others} {runner_up}")
+print(`{best} {second} {others} {runner_up}`)
 print(b)
 // expect: Ada 36 admin none Ada
 // expect: { role: "admin", age: 36, nickname: null }

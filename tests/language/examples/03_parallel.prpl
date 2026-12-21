@@ -4,9 +4,9 @@ fn check(url: text): int {
     return len(url)
 }
 
-let urls = ["a.example", "bb.example", "ccc.example", "dddd.example", "e.example", "ff.example"]
+let urls = [`a.example`, `bb.example`, `ccc.example`, `dddd.example`, `e.example`, `ff.example`]
 let sizes = for url in urls cap 3 {
     yield check(url)
 }
 print(sizes)
-print("total {sum(sizes)}")
+print(`total {sum(sizes)}`)

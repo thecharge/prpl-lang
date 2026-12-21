@@ -31,5 +31,5 @@ fn main() {
     ]
     let full = replay(log)
     let undone = replay(log[0..2])
-    print("full={full} undone={undone}")
+    print(`full={full} undone={undone}`)
 }

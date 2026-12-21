@@ -12,7 +12,7 @@ use std::path::Path;
 
 #[test]
 fn all_builtins_are_registered_with_taint_metadata() {
-    assert_eq!(BUILTINS.len(), 51);
+    assert_eq!(BUILTINS.len(), 52);
     for intrinsic in ["dot_i8", "norm2_i8"] {
         assert_eq!(lookup_builtin(intrinsic).unwrap().name, intrinsic);
     }

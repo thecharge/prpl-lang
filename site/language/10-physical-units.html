@@ -112,16 +112,16 @@
 <p>Binary floats (<code>0.1 + 0.2</code>) introduce rounding drift.</p>
 <p><code>std/decimal</code> uses explicit functions (<code>decimal.add</code>, <code>decimal.mul</code>, <code>decimal.round</code>) so money math is always exact base-10.</p>
 <p>See <a href="../guides/types-and-conversions.html">Types, Units, Decimal &amp; ISO Conversions</a> for full invoice and physics calculators.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiUGh5c2ljYWwgVW5pdCBBbGdlYnJhIiB7CiAgICBsZXQgZGlzdCA9IDEwMC4wPG0-CiAgICBsZXQgZWxhcHNlZCA9IDEwLjA8cz4KICAgIGxldCBzcGVlZCA9IGRpc3QgLyBlbGFwc2VkCiAgICBhc3NlcnQoc3BlZWQgPT0gMTAuMDxtL3M-LCAibWV0ZXJzIGRpdmlkZWQgYnkgc2Vjb25kcyBlcXVhbHMgbS9zIikKICAgIHByaW50KCJzcGVlZD17c3BlZWR9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Physical Unit Algebra&quot;</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgUGh5c2ljYWwgVW5pdCBBbGdlYnJhYCB7CiAgICBsZXQgZGlzdCA9IDEwMC4wPG0-CiAgICBsZXQgZWxhcHNlZCA9IDEwLjA8cz4KICAgIGxldCBzcGVlZCA9IGRpc3QgLyBlbGFwc2VkCiAgICBhc3NlcnQoc3BlZWQgPT0gMTAuMDxtL3M-LCBgbWV0ZXJzIGRpdmlkZWQgYnkgc2Vjb25kcyBlcXVhbHMgbS9zYCkKICAgIHByaW50KGBzcGVlZD17c3BlZWR9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Physical Unit Algebra`</span> {
     <span class="tok-kw">let</span> dist <span class="tok-op">=</span> <span class="tok-num">100.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span>
     <span class="tok-kw">let</span> elapsed <span class="tok-op">=</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>s<span class="tok-op">&gt;</span>
     <span class="tok-kw">let</span> speed <span class="tok-op">=</span> dist <span class="tok-op">/</span> elapsed
-    <span class="tok-bi">assert</span>(speed <span class="tok-op">==</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, <span class="tok-str">&quot;meters divided by seconds equals m/s&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;speed=<span class="tok-interp">{speed}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(speed <span class="tok-op">==</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, <span class="tok-str">`meters divided by seconds equals m/s`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`speed={speed}`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">speed=10.0 m/s</code></pre></div>
-<p>Verified test: <code>Physical Unit Algebra</code> (<code>18cd70b9de8e</code>).</p>
+<p>Verified test: <code>Physical Unit Algebra</code> (<code>fc9d81db1983</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/09-streams-and-pipelines.html"><span class="dir">← Previous</span><span class="title">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</span></a><a class="next" href="../language/11-proofs-and-targets.html"><span class="dir">Next →</span><span class="title">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>

@@ -1,7 +1,7 @@
 // covers: S-PKG-12, S-PKG-13, S-PKG-14, S-PKG-15, S-PKG-21
-use "liba"
-use "libb"
-use "json2"
+use `liba`
+use `libb`
+use `json2`
 print(liba.json_version())
 print(libb.json_version())
 print(json2.version())

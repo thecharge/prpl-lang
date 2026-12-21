@@ -32,9 +32,9 @@ print(squares)
 print(label)
 fn if_label(big: bool): text {
     if big {
-        return "big"
+        return `big`
     }
-    return "small"
+    return `small`
 }
 // expect: [0.0, 3.0]
 // expect: 3.0

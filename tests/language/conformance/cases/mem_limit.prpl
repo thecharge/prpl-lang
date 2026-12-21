@@ -1,6 +1,6 @@
 // covers: S-MEM-18, S-MEM-21
 // level: 2
-use "std/mem"
+use `std/mem`
 fn numbers(n: int): int[] {
     let xs = for i in 0..n {
         yield i
@@ -11,7 +11,7 @@ let fits = mem.limit(10_000, () => len(numbers(10))) or -1
 print(fits)
 let big = mem.limit(1_000, () => len(numbers(500)))
 if big is MemoryError.Full(needed, limit) {
-    print("needed {needed} more bytes, limit {limit}")
+    print(`needed {needed} more bytes, limit {limit}`)
 }
 if big is MemoryError {
     print(big.message)

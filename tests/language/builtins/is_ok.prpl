@@ -2,5 +2,5 @@
 // lesson: Check whether a value passes validation.
 print(is_ok(42 as int))
 // expect: true
-print(is_ok("bad" as int))
+print(is_ok(`bad` as int))
 // expect: false

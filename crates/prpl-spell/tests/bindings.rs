@@ -11,8 +11,8 @@ fn separate_modules_may_have_the_same_name() {
     let other = Path::new("other");
     bindings.register(money, "a.prpl", old, new).unwrap();
     bindings.register(other, "b.prpl", old, old).unwrap();
-    let before = "use \"money\"\nuse \"other\"\nprint(money.inpt(), other.inpt())";
-    let after = "use \"money\"\nuse \"other\"\nprint(money.input(), other.inpt())";
+    let before = "use `money`\nuse `other`\nprint(money.inpt(), other.inpt())";
+    let after = "use `money`\nuse `other`\nprint(money.input(), other.inpt())";
     let verify = |text| {
         bindings.verify(Path::new("app"), "main.prpl", before, text, |_, name| {
             Some(name.into())
@@ -25,8 +25,8 @@ fn separate_modules_may_have_the_same_name() {
 
 #[test]
 fn reject_edits_to_unknown_imports() {
-    let before = "use \"remote\"\nprint(remote.inpt())";
-    let after = "use \"remote\"\nprint(remote.input())";
+    let before = "use `remote`\nprint(remote.inpt())";
+    let after = "use `remote`\nprint(remote.input())";
     assert!(
         ModuleBindings::default()
             .verify(Path::new("app"), "main.prpl", before, after, |_, _| None)

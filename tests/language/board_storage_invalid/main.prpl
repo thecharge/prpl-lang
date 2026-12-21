@@ -1,6 +1,6 @@
-use "std/board"
+use `std/board`
 
 fn main() {
-    let labels: Board<text> = board.open({ storage: "unknown" })
+    let labels: Board<text> = board.open({ storage: `unknown` })
     print(board.len(labels))
 }

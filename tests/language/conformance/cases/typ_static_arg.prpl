@@ -4,7 +4,7 @@ fn twice(n: int): int {
     return n * 2
 }
 fn never_called() {
-    print(twice("x"))
+    print(twice(`x`))
 }
 print(1)
 // expect-error: E005

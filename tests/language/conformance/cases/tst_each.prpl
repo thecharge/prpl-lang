@@ -4,7 +4,7 @@
 fn double(n: int): int {
     return n * 2
 }
-test "double {c.n} is {c.want}" for c in [{ n: 1, want: 2 }, { n: 5, want: 10 }, { n: 0, want: 0 }] {
+test `double {c.n} is {c.want}` for c in [{ n: 1, want: 2 }, { n: 5, want: 10 }, { n: 0, want: 0 }] {
     assert(double(c.n) == c.want)
 }
 // expect-contains: PASS double 1 is 2

@@ -19,26 +19,26 @@ flowchart LR
 type Person = {
     name: text(1, 50)
     age: int(0, 150)
-    city: text = "unknown"
+    city: text = `unknown`
 }
 
 @e2e
 
-test "One-Pass CSV Schema Validation" {
-    let people = read("data/people.csv") as Person[] or []
+test `One-Pass CSV Schema Validation` {
+    let people = read(`data/people.csv`) as Person[] or []
     let mut adults = 0
     for p in people {
         let { name, age, city } = p
         if age >= 18 {
             adults += 1
-            print("{name} ({city}) is {age}")
+            print(`{name} ({city}) is {age}`)
         }
     }
     // Negative case: invalid input recovers safely with `or` instead of crashing.
-    let bad_row = { name: "", age: 999 }
-    let recovered = bad_row as Person or { name: "Guest", age: 0, city: "unknown" }
-    assert(adults == 2 && recovered.name == "Guest", "valid CSV rows and safe error recovery")
-    print("adults = {adults} / {people.len}")
+    let bad_row = { name: ``, age: 999 }
+    let recovered = bad_row as Person or { name: `Guest`, age: 0, city: `unknown` }
+    assert(adults == 2 && recovered.name == `Guest`, `valid CSV rows and safe error recovery`)
+    print(`adults = {adults} / {people.len}`)
 }
 ```
 
@@ -50,4 +50,4 @@ Chen (Taipei) is 41
 adults = 2 / 4
 ```
 
-Verified test: `One-Pass CSV Schema Validation` (`5e0d5b7f34a6`).
+Verified test: `One-Pass CSV Schema Validation` (`e9e2c58c9251`).

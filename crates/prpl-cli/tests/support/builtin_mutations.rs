@@ -105,7 +105,7 @@ fn solver_rejects_false_obligations_and_accepts_recovery() {
         ("x >= 0", true),
     ] {
         let source = format!(
-            "prove \"contract\" {{\n    let x: int = any()\n    assume(x >= 0)\n    assert({assertion})\n}}\n"
+            "prove `contract` {{\n    let x: int = any()\n    assume(x >= 0)\n    assert({assertion})\n}}\n"
         );
         work.write_prpl("proof.prpl", &source);
         let result = Command::new(cli())

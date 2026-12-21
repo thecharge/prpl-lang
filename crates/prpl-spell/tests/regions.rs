@@ -111,13 +111,13 @@ fn rejects_shadowing_and_updates_references_inside_interpolations() {
         (conflict.to_owned(), 0)
     );
 
-    let source = "let performace = 2\nprint(performace)\nprint(\"performace {performace}\")\n";
+    let source = "let performace = 2\nprint(performace)\nprint(`performace {performace}`)\n";
     let issues = checker.check_prpl("main.prpl", source);
     let (fixed, count) = checker.checked_fixes(source, &issues).unwrap();
     assert_eq!(count, 3);
     assert_eq!(
         fixed,
-        "let performance = 2\nprint(performance)\nprint(\"performace {performance}\")\n"
+        "let performance = 2\nprint(performance)\nprint(`performace {performance}`)\n"
     );
     let actions = prpl_spell::editor_corrections(source, &issues);
     assert_eq!(actions.len(), 1);

@@ -10,10 +10,10 @@ fn exit_evaluates_its_message_on_both_engines() {
     for (source, status, message) in [
         ("exit\n", 0, ""),
         ("let missing = null or exit\n", 1, "null\n"),
-        ("exit \"literal\"\n", 1, "literal\n"),
-        ("let n = 7\nexit \"field {n}\"\n", 1, "field 7\n"),
+        ("exit `literal`\n", 1, "literal\n"),
+        ("let n = 7\nexit `field {n}`\n", 1, "field 7\n"),
         (
-            "let reason = \"invalid count\"\nexit reason\n",
+            "let reason = `invalid count`\nexit reason\n",
             1,
             "invalid count\n",
         ),
@@ -59,16 +59,16 @@ print(power(-2, 63))
 
 #[test]
 fn dynamic_memory_budgets_handle_units_and_overflow() {
-    let source = r#"use "std/mem"
+    let source = r"use `std/mem`
 fn budget(value: text): int {
     return mem.limit(value, () => len(fill(20, 1))) or -1
 }
-print(budget("1B"))
-print(budget("1bogus"))
-print(budget("18446744073709551616B"))
-print(budget("18014398509481984KiB"))
-print(budget(" 1_024 B "))
-"#;
+print(budget(`1B`))
+print(budget(`1bogus`))
+print(budget(`18446744073709551616B`))
+print(budget(`18014398509481984KiB`))
+print(budget(` 1_024 B `))
+";
     let workspace = TempWorkspace::new("dynamic-memory-budget");
     workspace.write_manifest(&prpl_test_support::ManifestBuilder::new("limits", "0.1.0").level(2));
     check_execution(&workspace, source, 0, "-1\n20\n20\n20\n20\n", "");
@@ -147,8 +147,8 @@ fn specialized_text_lengths_count_unicode_scalars_on_both_engines() {
     let workspace = TempWorkspace::new("unicode-text-length");
     let source = concat!(
         "fn count(value: text): int { return len(value) }\n",
-        "print(count(\"😀é\"))\nprint(count(\"\"))\n",
-        "print(count(\"e\u{301}\"))\n",
+        "print(count(`😀é`))\nprint(count(``))\n",
+        "print(count(`e\u{301}`))\n",
     );
     check_execution(&workspace, source, 0, "2\n0\n2\n", "");
 }
@@ -164,11 +164,11 @@ fn testing_directories_use_private_roots_and_recover_after_failure() {
     let binary = workspace.path().join("program");
     workspace.write_prpl(
         "main.prpl",
-        r#"use "std/testing"
-let first_path = testing.tempdir() or exit "cannot create directory"
+        r"use `std/testing`
+let first_path = testing.tempdir() or exit `cannot create directory`
 print(first_path)
-print(testing.tempdir() or exit "cannot create directory")
-"#,
+print(testing.tempdir() or exit `cannot create directory`)
+",
     );
     let build = Command::new(&cli)
         .current_dir(workspace.path())
@@ -219,16 +219,16 @@ fn file_handles_recover_after_missing_inputs_and_repeated_closes() {
     workspace.write_manifest(
         &prpl_test_support::ManifestBuilder::new("handles", "0.1.0")
             .level(3)
-            .raw_section("[capabilities]\nfs = \"write\""),
+            .raw_section("[capabilities]\nfs = `write`"),
     );
-    let source = r#"print(is_err(open("missing.txt")))
-let original = create("fresh.txt") or exit "create failed"
+    let source = r"print(is_err(open(`missing.txt`)))
+let original = create(`fresh.txt`) or exit `create failed`
 close(original)
-let current = open("fresh.txt") or exit "open failed"
+let current = open(`fresh.txt`) or exit `open failed`
 close(original)
 close(current)
-print(is_ok(open("fresh.txt")))
-"#;
+print(is_ok(open(`fresh.txt`)))
+";
     check_execution(&workspace, source, 0, "true\ntrue\n", "");
 }
 
@@ -262,7 +262,7 @@ fn builtin_constraints_respect_user_functions_and_recover() {
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_prpl").into());
     for bad in [
         "assume(false)",
-        "test \"invalid\" { assume(false) }",
+        "test `invalid` { assume(false) }",
         "upper(7)",
         "1 |> upper()",
         "range(1)",
@@ -295,15 +295,15 @@ fn builtin_constraints_respect_user_functions_and_recover() {
         "7\n8\n",
         "",
     );
-    let callback = r#"fn size(): int {
+    let callback = r"fn size(): int {
     let xs = filter([1], x => { return x > 0 })
     return len(xs)
 }
 print(size())
-print(filter("ab", x => x == "a"))
-print("ab" |> filter(x => x == "b"))"#;
+print(filter(`ab`, x => x == `a`))
+print(`ab` |> filter(x => x == `b`))";
     check_execution(&work, callback, 0, "1\n[\"a\"]\n[\"b\"]\n", "");
-    let source = "fn upper(x: int): int { return x + 1 }\nfn upper(x: text): int { return 12 }\nfn upper(x: int, y: int): int { return x + y }\nprint(upper(7))\nprint(upper(\"test\"))\nprint(2 |> upper(3))\n";
+    let source = "fn upper(x: int): int { return x + 1 }\nfn upper(x: text): int { return 12 }\nfn upper(x: int, y: int): int { return x + y }\nprint(upper(7))\nprint(upper(`test`))\nprint(2 |> upper(3))\n";
     check_execution(&work, source, 0, "8\n12\n5\n", "");
 }
 
@@ -313,7 +313,7 @@ fn denied_environment_reads_use_the_declared_default_without_host_access() {
     work.write_manifest(&prpl_test_support::ManifestBuilder::new("defaults", "0.1.0").level(3));
     check_execution(
         &work,
-        "print(env(\"PATH\") or \"isolated\")\n",
+        "print(env(`PATH`) or `isolated`)\n",
         0,
         "isolated\n",
         "",
@@ -372,10 +372,10 @@ fn arithmetic_and_resource_limits_recover_on_both_engines() {
         "",
     );
     work.write_manifest(&prpl_test_support::ManifestBuilder::new("limits", "0.1.0").level(3));
-    let source = r#"use "std/mem"
+    let source = r"use `std/mem`
 print(mem.limit(1, () => len(range(0, 5))) or -1)
 print(mem.limit(10000, () => len(range(0, 5))) or -1)
-"#;
+";
     check_execution(&work, source, 0, "-1\n5\n", "");
 }
 
@@ -387,7 +387,7 @@ fn shadowed_intrinsics_retain_the_user_arity_and_body() {
     for source in [
         "fn len(): int { return 7 }\nfn call(): int { return len() }\nprint(call())",
         "fn len(xs: int[]): int { return 7 }\nlet data = [1, 2]\nprint(len(data))",
-        "fn len(a: text): int { return 7 }\nfn call(): int { return len(\"abc\") }\nprint(call())",
+        "fn len(a: text): int { return 7 }\nfn call(): int { return len(`abc`) }\nprint(call())",
         "fn div(n: int): int { return n }\nfn call(): int { return div(7) }\nprint(call())",
         "fn abs(i: int): int { return 7 }\nprint(abs(1))",
         "fn div(a: int, b: int): int { return a + b }\nprint(div(3, 4))",
@@ -407,12 +407,12 @@ fn shadowed_intrinsics_retain_the_user_arity_and_body() {
 #[test]
 fn text_comparisons_preserve_order_and_short_circuit() {
     let workspace = TempWorkspace::new("text-comparison");
-    let source = r#"
+    let source = r"
 fn sample(n: int): text { print(n)
-    return "word" }
+    return `word` }
 fn compare(enabled: bool): bool { return enabled && sample(1) == sample(2) }
 print(compare(false))
 print(compare(true))
-"#;
+";
     check_execution(&workspace, source, 0, "false\n1\n2\ntrue\n", "");
 }

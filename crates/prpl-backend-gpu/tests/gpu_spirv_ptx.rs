@@ -92,21 +92,21 @@ for i in 1..17 {
 }
 
 fn build_and_verify_saxpy_kernel() -> (GpuKernelSpec, String) {
-    let saxpy_src = r#"
-use "std/gpu"
+    let saxpy_src = r"
+use `std/gpu`
 @gpu
-@allow_mutation("the kernel writes its output buffer")
+@allow_mutation(`the kernel writes its output buffer`)
 export fn saxpy(i: u32, a: f32, x: f32[], mut y: f32[]) {
     y[i] = a * x[i] + y[i]
 }
-@allow_mutation("the output buffer")
+@allow_mutation(`the output buffer`)
 let mut y = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 let x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0]
 gpu.run(saxpy, 16, 2.0, x, y)
 for v in y {
     print(v)
 }
-"#;
+";
     let saxpy_parsed = parse(saxpy_src, "saxpy.prpl");
     assert!(saxpy_parsed.diags.is_empty(), "{:?}", saxpy_parsed.diags);
     let (_, saxpy_comp_diags) = check_compliance_and_security_at_level(
@@ -181,17 +181,14 @@ fn rejects_missing_or_unsupported_gpu_kernels_and_bad_spirv() {
 fn gpu_frontend_purity_mutual_recursion_wait_and_capabilities() {
     let cases = [
         (
-            "@gpu\nexport fn bad_str(i: u32) {\n    let s = \"hi\"\n}\n",
+            "@gpu\nexport fn bad_str(i: u32) {\n    let s = `hi`\n}\n",
             "heap string",
         ),
         (
             "@gpu\nfn bad_defer(i: u32) {\n    defer abs(-1)\n}\n",
             "defer",
         ),
-        (
-            "@gpu\nfn bad_exit(i: u32) {\n    exit \"boom\"\n}\n",
-            "exit",
-        ),
+        ("@gpu\nfn bad_exit(i: u32) {\n    exit `boom`\n}\n", "exit"),
         (
             "@gpu\nfn bad_lambda(i: u32) {\n    let f = (x: int) => x + 1\n}\n",
             "closure",
@@ -201,7 +198,7 @@ fn gpu_frontend_purity_mutual_recursion_wait_and_capabilities() {
             "slice",
         ),
         (
-            "@allow_unsafe(\"ffi\")\nextern fn c_ext(x: int): int\n@gpu\nfn bad_ext(i: int): int {\n    return c_ext(i)\n}\n",
+            "@allow_unsafe(`ffi`)\nextern fn c_ext(x: int): int\n@gpu\nfn bad_ext(i: int): int {\n    return c_ext(i)\n}\n",
             "extern fn",
         ),
         (
@@ -213,7 +210,7 @@ fn gpu_frontend_purity_mutual_recursion_wait_and_capabilities() {
             "recursion",
         ),
         (
-            "use \"std/gpu\"\nfn host_only(i: int) {\n    let a = i + 1\n}\ngpu.run(host_only, 2)\n",
+            "use `std/gpu`\nfn host_only(i: int) {\n    let a = i + 1\n}\ngpu.run(host_only, 2)\n",
             "marked @gpu",
         ),
     ];
@@ -243,8 +240,8 @@ fn gpu_frontend_purity_mutual_recursion_wait_and_capabilities() {
 }
 
 fn verify_gpu_wait_soundness_and_capabilities() {
-    let wait_src = r#"
-use "std/gpu"
+    let wait_src = r"
+use `std/gpu`
 @gpu
 fn k(i: int) {
     let a = i + 1
@@ -252,7 +249,7 @@ fn k(i: int) {
 fn driver() {
     gpu.run(k, 4)
 }
-"#;
+";
     let wp = parse(wait_src, "wait.prpl");
     let mem = check_memory_boundaries(
         &wp.program,
@@ -267,7 +264,7 @@ fn driver() {
     assert_eq!(drv.wait_kind, WaitKind::MayWait);
 
     // Ghost gpu.map rejected by soundness
-    let map_src = "use \"std/gpu\"\ngpu.map(1)\n";
+    let map_src = "use `std/gpu`\ngpu.map(1)\n";
     let mp = parse(map_src, "map.prpl");
     let sdiags = check_soundness_passes(&mp.program, "map.prpl");
     assert!(
@@ -283,8 +280,8 @@ fn driver() {
     )
     .expect("pkg.toml");
     let entry = tmp.path().join("main.prpl");
-    fs::write(&entry, "use \"std/gpu\"\n").expect("main.prpl");
-    let ep = parse("use \"std/gpu\"\n", &entry.display().to_string());
+    fs::write(&entry, "use `std/gpu`\n").expect("main.prpl");
+    let ep = parse("use `std/gpu`\n", &entry.display().to_string());
     let gdiags = check_package_graph(&entry, &ep.program);
     assert!(
         gdiags
@@ -295,7 +292,7 @@ fn driver() {
 
     // VM faults cleanly on negative count or non-@gpu kernel
     let neg_cnt = parse(
-        "use \"std/gpu\"\n@gpu\nfn k(i: int) { let a = i }\ngpu.run(k, -1)\n",
+        "use `std/gpu`\n@gpu\nfn k(i: int) { let a = i }\ngpu.run(k, -1)\n",
         "neg_cnt.prpl",
     );
     let vm_out = run_program(&neg_cnt.program, &VmConfig::default());
@@ -362,7 +359,7 @@ fn run_lavapipe_vulkan_e2e(
             "set -euo pipefail; \
              spirv-val /spv/affine_step.spv; \
              spirv-val /spv/saxpy.spv; \
-             cd \"$(mktemp -d)\"; \
+             cd `$(mktemp -d)`; \
              clang-16 -std=c11 -O2 -Wall -Wextra -Werror /runner.c -lvulkan -o ./vk_run; \
              ./vk_run /spv/affine_step.spv affine_step 16; \
              echo ---SAXPY---; \

@@ -1,8 +1,8 @@
 // The code that the book tests. Prices are whole cents.
-use "std/http"
+use `std/http`
 
 export type Item = {
-    name: text(1, 40, "A name has 1 to 40 letters")
+    name: text(1, 40, `A name has 1 to 40 letters`)
     cents: int(0, 1_000_000)
     count: int(1, 100)
 }
@@ -38,9 +38,9 @@ export fn money(cents: int): text {
     let whole = div(cents, 100)
     let rest = cents % 100
     if rest < 10 {
-        return "{whole}.0{rest}"
+        return `{whole}.0{rest}`
     }
-    return "{whole}.{rest}"
+    return `{whole}.{rest}`
 }
 
 export enum ShopError {
@@ -62,17 +62,17 @@ export fn load_cart(path: text): Item[] or ShopError {
 }
 
 export fn receipt(items: Item[], d: Discount): text {
-    let mut out = ""
+    let mut out = ``
     for i in items {
-        out += "{i.name} x{i.count} {money(line_total(i))}\n"
+        out += `{i.name} x{i.count} {money(line_total(i))}\n`
     }
-    out += "total {money(apply(cart_total(items), d))}"
+    out += `total {money(apply(cart_total(items), d))}`
     return out
 }
 
 export fn demo_cart(): Item[] {
     return [
-        { name: "Tea", cents: 250, count: 2 },
-        { name: "Cake", cents: 400, count: 1 },
+        { name: `Tea`, cents: 250, count: 2 },
+        { name: `Cake`, cents: 400, count: 1 },
     ]
 }

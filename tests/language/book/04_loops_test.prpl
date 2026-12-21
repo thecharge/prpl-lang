@@ -1,16 +1,16 @@
 /// # Do something for each value
 /// `for` is the only loop. This form runs once for each value in a list.
-@doc("04-loops/01-each")
-test "do something for each value" {
-    for fruit in ["apple", "pear"] {
-        print("I like {fruit}")
+@doc(`04-loops/01-each`)
+test `do something for each value` {
+    for fruit in [`apple`, `pear`] {
+        print(`I like {fruit}`)
     }
 }
 
 /// # Count
 /// `0..3` means 0, 1, and 2. The last number is not part of it.
-@doc("04-loops/02-count")
-test "count" {
+@doc(`04-loops/02-count`)
+test `count` {
     let mut total = 0
     for i in 0..3 {
         print(i)
@@ -22,8 +22,8 @@ test "count" {
 /// # Repeat while a test is true
 /// Put a test after `for` to repeat while it is true.
 /// Plain `for` with no test repeats until `stop`.
-@doc("04-loops/03-while")
-test "repeat while a test is true" {
+@doc(`04-loops/03-while`)
+test `repeat while a test is true` {
     let mut n = 1
     for n < 100 {
         n = n * 3
@@ -34,8 +34,8 @@ test "repeat while a test is true" {
 
 /// # Skip a value or stop the loop
 /// `skip` goes to the next value. `stop` ends the loop.
-@doc("04-loops/04-skip-stop")
-test "skip a value or stop the loop" {
+@doc(`04-loops/04-skip-stop`)
+test `skip a value or stop the loop` {
     for n in 1..10 {
         if n % 2 == 0 {
             skip
@@ -49,8 +49,8 @@ test "skip a value or stop the loop" {
 
 /// # Make a list with a loop
 /// A loop can give a list. Each `yield` adds one value to it.
-@doc("04-loops/05-collect")
-test "make a list with a loop" {
+@doc(`04-loops/05-collect`)
+test `make a list with a loop` {
     let squares = for n in 1..5 {
         yield n * n
     }

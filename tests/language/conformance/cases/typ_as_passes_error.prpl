@@ -1,8 +1,8 @@
 // covers: S-TYP-23, S-TYP-25, S-CHK-2
 // level: 2
 type Row = { name: text, age: int }
-let rows = read("does_not_exist.csv") as Row[]
+let rows = read(`does_not_exist.csv`) as Row[]
 if rows is IoError {
-    print("the read error passed through")
+    print(`the read error passed through`)
 }
 // expect: the read error passed through

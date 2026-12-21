@@ -4,12 +4,12 @@
 // args: --coverage
 fn grade(score: int): text {
     if score >= 50 {
-        return "pass"
+        return `pass`
     }
-    return "fail"
+    return `fail`
 }
-test "a high score passes" {
-    assert(grade(80) == "pass")
+test `a high score passes` {
+    assert(grade(80) == `pass`)
 }
 // expect-contains: PASS a high score passes
 // expect-contains: coverage: 2 of 3 statements ran (66.7%)

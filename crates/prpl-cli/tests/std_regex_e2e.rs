@@ -30,22 +30,22 @@ fn run_prpl(source: &str, mode: &[&str]) -> String {
 
 #[test]
 fn hybrid_regex_operations_and_redos_immunity_match_across_vm_c11_and_llvm() {
-    let program = r##"
-use "std/regex"
+    let program = r"
+use `std/regex`
 
 fn main() {
-    let m1 = regex.is_match("[a-z]+-[0-9]+", "order-42")
-    let m2 = regex.is_match_i("prpl", "Hello PRPL!")
-    let found = regex.find_all("[0-9]+", "a12b345c6")
-    let replaced = regex.replace("[0-9]+", "a12b345c", "#")
-    let parts = regex.split(",[ ]*", "red, green,  blue")
-    let redos_hay = "a".repeat(20000)
-    let redos_hit = regex.is_match("(a+)+b", redos_hay)
-    print("{m1}|{m2}|{replaced}|{redos_hit}")
+    let m1 = regex.is_match(`[a-z]+-[0-9]+`, `order-42`)
+    let m2 = regex.is_match_i(`prpl`, `Hello PRPL!`)
+    let found = regex.find_all(`[0-9]+`, `a12b345c6`)
+    let replaced = regex.replace(`[0-9]+`, `a12b345c`, `#`)
+    let parts = regex.split(`,[ ]*`, `red, green,  blue`)
+    let redos_hay = `a`.repeat(20000)
+    let redos_hit = regex.is_match(`(a+)+b`, redos_hay)
+    print(`{m1}|{m2}|{replaced}|{redos_hit}`)
     print(found)
     print(parts)
 }
-"##;
+";
     let expected = "\
 true|true|a#b#c|false
 [\"12\", \"345\", \"6\"]

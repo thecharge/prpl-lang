@@ -37,7 +37,7 @@ Signature `fn(...args: any): void`
 
 ```prpl
 // reject: print(1 + true)
-print("hello")
+print(`hello`)
 print(0, false)
 ```
 
@@ -57,9 +57,9 @@ Signature `fn(path: text): Data or IoError`
 ```prpl
 // reject: read()
 // input: sample
-let raw = read("input.txt") or exit "read failed"
+let raw = read(`input.txt`) or exit `read failed`
 print(raw)
-print(is_err(read("missing.txt")))
+print(is_err(read(`missing.txt`)))
 ```
 
 The command prints the following result.
@@ -79,11 +79,11 @@ Signature `fn(file?: File): text or IoError`
 // reject: read_line(1)
 // input: archive
 // stdin: sample
-let line = read_line() or exit "read failed"
+let line = read_line() or exit `read failed`
 print(line)
 print(is_err(read_line()))
-let file = open("input.txt") or exit "cannot open input"
-print(read_line(file) or exit "cannot read input")
+let file = open(`input.txt`) or exit `cannot open input`
+print(read_line(file) or exit `cannot read input`)
 print(is_err(read_line(file)))
 close(file)
 print(is_err(read_line(file)))
@@ -108,11 +108,11 @@ Signature `fn(path: text): stream<text> or IoError`
 ```prpl
 // reject: read_lines()
 // input: sample
-let parts = read_lines("input.txt") or exit "read failed"
+let parts = read_lines(`input.txt`) or exit `read failed`
 for part in parts {
     print(part)
 }
-let lines = read_lines("input.txt") or exit "read failed"
+let lines = read_lines(`input.txt`) or exit `read failed`
 print(len(collect(lines)))
 ```
 
@@ -132,11 +132,11 @@ Signature `fn(path: text, chunk_bytes: int): stream<text> or IoError`
 ```prpl
 // reject: read_chunks()
 // input: sample
-let parts = read_chunks("input.txt", 1024) or exit "read failed"
+let parts = read_chunks(`input.txt`, 1024) or exit `read failed`
 for part in parts {
     print(part)
 }
-let single = read_chunks("input.txt", 1) or exit "read failed"
+let single = read_chunks(`input.txt`, 1) or exit `read failed`
 print(len(collect(single)))
 ```
 
@@ -157,13 +157,13 @@ Signature `fn(path: text, content: text | text[], mode?: text): void or IoError`
 // reject: write()
 // output-file: output.txt
 // contents: "sample"
-write("output.txt", "") or exit "write failed"
-write("output.txt", "", "remove") or exit "remove failed"
-write("output.txt", "sample", "atomic") or exit "write failed"
-write("output.txt", ["output.txt"], "atomic_lines") or exit "copy failed"
-assert(text(read("output.txt") or exit "read failed") == "sample\n")
-write("output.txt", "sample", "atomic") or exit "write failed"
-print("saved")
+write(`output.txt`, ``) or exit `write failed`
+write(`output.txt`, ``, `remove`) or exit `remove failed`
+write(`output.txt`, `sample`, `atomic`) or exit `write failed`
+write(`output.txt`, [`output.txt`], `atomic_lines`) or exit `copy failed`
+assert(text(read(`output.txt`) or exit `read failed`) == `sample\n`)
+write(`output.txt`, `sample`, `atomic`) or exit `write failed`
+print(`saved`)
 ```
 
 The command prints the following result.
@@ -182,9 +182,9 @@ Signature `fn(rows: T[], path: text): void or IoError`
 // reject: write_csv()
 // output-file: output.csv
 // contents: "label,id\n\"red,blue\",7\n"
-write_csv([{ label: "", id: 0 }], "output.csv") or exit "write failed"
-write_csv([{ label: "red,blue", id: 7 }], "output.csv") or exit "write failed"
-print("saved")
+write_csv([{ label: ``, id: 0 }], `output.csv`) or exit `write failed`
+write_csv([{ label: `red,blue`, id: 7 }], `output.csv`) or exit `write failed`
+print(`saved`)
 ```
 
 The command prints the following result.
@@ -202,10 +202,10 @@ Signature `fn(path: text): File or IoError`
 ```prpl
 // reject: open()
 // input: sample
-let handle = open("input.txt") or exit "cannot access file"
+let handle = open(`input.txt`) or exit `cannot access file`
 close(handle)
-print("closed")
-let other = open("input.txt") or exit "open failed"
+print(`closed`)
+let other = open(`input.txt`) or exit `open failed`
 close(other)
 ```
 
@@ -225,10 +225,10 @@ Signature `fn(path: text): File or IoError`
 // reject: create()
 // output-file: output.txt
 // contents: ""
-let handle = create("output.txt") or exit "cannot access file"
+let handle = create(`output.txt`) or exit `cannot access file`
 close(handle)
-print("closed")
-let other = create("output.txt") or exit "create failed"
+print(`closed`)
+let other = create(`output.txt`) or exit `create failed`
 close(other)
 ```
 
@@ -247,10 +247,10 @@ Signature `fn(file: File): void`
 ```prpl
 // reject: close()
 // input: sample
-let handle = open("input.txt") or exit "cannot access file"
+let handle = open(`input.txt`) or exit `cannot access file`
 close(handle)
-print("closed")
-let other = open("input.txt") or exit "open failed"
+print(`closed`)
+let other = open(`input.txt`) or exit `open failed`
 close(other)
 ```
 
@@ -431,6 +431,25 @@ The command prints the following result.
 0
 ```
 
+### `decimal`
+
+Convert an integer, float, or numeric text into an exact base-10 decimal.
+
+Signature `fn(x: int | float | text | decimal): decimal`
+
+```prpl
+// reject: decimal()
+print(decimal(3) + 0.25d)
+print(decimal(`19.99`) * 2)
+```
+
+The command prints the following result.
+
+```text
+3.25
+39.98
+```
+
 ### `float`
 
 Convert an integer to a floating-point value.
@@ -477,8 +496,8 @@ Signature `fn(x: text | T[]): int`
 
 ```prpl
 // reject: len()
-print(len("é"))
-print(len(""))
+print(len(`é`))
+print(len(``))
 ```
 
 The command prints the following result.
@@ -496,8 +515,8 @@ Signature `fn(s: text): int`
 
 ```prpl
 // reject: byte_len()
-print(byte_len("é"))
-print(byte_len(""))
+print(byte_len(`é`))
+print(byte_len(``))
 ```
 
 The command prints the following result.
@@ -671,8 +690,8 @@ Signature `fn(s: text): text`
 
 ```prpl
 // reject: upper()
-print(upper("Straße Abé αя"))
-print(len(upper("")))
+print(upper(`Straße Abé αя`))
+print(len(upper(``)))
 ```
 
 The command prints the following result.
@@ -690,8 +709,8 @@ Signature `fn(s: text): text`
 
 ```prpl
 // reject: lower()
-print(lower("İ ΟΣ ΟΣΑ Б"))
-print(len(lower("")))
+print(lower(`İ ΟΣ ΟΣΑ Б`))
+print(len(lower(``)))
 ```
 
 The command prints the following result.
@@ -729,7 +748,7 @@ Signature `fn(r: T or E): bool`
 ```prpl
 // reject: is_ok()
 print(is_ok(42 as int))
-print(is_ok("bad" as int))
+print(is_ok(`bad` as int))
 ```
 
 The command prints the following result.
@@ -747,7 +766,7 @@ Signature `fn(r: T or E): bool`
 
 ```prpl
 // reject: is_err()
-print(is_err("bad" as int))
+print(is_err(`bad` as int))
 print(is_err(0 as int))
 ```
 
@@ -785,8 +804,8 @@ Signature `fn(cond: bool, msg?: text): void`
 
 ```prpl
 // reject: assert()
-assert(2 + 2 == 4, "wrong sum")
-print("passed")
+assert(2 + 2 == 4, `wrong sum`)
+print(`passed`)
 assert(true)
 ```
 
@@ -803,9 +822,9 @@ Let the solver choose an arbitrary integer for the proof.
 Signature `fn(): T`
 
 ```prpl
-// reject: prove "invalid" { any(1) }
+// reject: prove `invalid` { any(1) }
 // command: prove
-prove "identity" {
+prove `identity` {
     let x: int = any()
     assert(x == x)
     let y: bool = any()
@@ -827,9 +846,9 @@ Restrict the values the solver considers before checking the assertion.
 Signature `fn(cond: bool): void`
 
 ```prpl
-// reject: prove "invalid" { assume(1) }
+// reject: prove `invalid` { assume(1) }
 // command: prove
-prove "positive" {
+prove `positive` {
     let x: int = any()
     assume(x > 0)
     assert(x >= 1)
@@ -854,8 +873,8 @@ Signature `fn(key: text): text?`
 ```prpl
 // reject: env()
 // environment: PRPL_EXAMPLE=sample
-print(env("PRPL_EXAMPLE"))
-print(len(env("PRPL_EXAMPLE")) > 0)
+print(env(`PRPL_EXAMPLE`))
+print(len(env(`PRPL_EXAMPLE`)) > 0)
 ```
 
 The command prints the following result.
@@ -934,7 +953,7 @@ Signature `fn(ms: int): void`
 ```prpl
 // reject: sleep()
 sleep(1)
-print("awake")
+print(`awake`)
 sleep(0)
 ```
 
@@ -974,8 +993,8 @@ Signature `fn(T, field): int`
 ```prpl
 // reject: offsetof()
 type Point = { x: u32, y: u32 }
-print(offsetof(Point, "y"))
-print(offsetof(Point, "x"))
+print(offsetof(Point, `y`))
+print(offsetof(Point, `x`))
 ```
 
 The command prints the following result.
@@ -1132,7 +1151,7 @@ This table lists registered names. The executable examples above cover built-in 
 Shift bits and combine two masks.
 
 ```prpl
-use "std/bits"
+use `std/bits`
 print(bits.shl(1, 4))
 print(bits.xor(7, 3))
 ```
@@ -1149,9 +1168,9 @@ The program prints the following result.
 Build lists and join text chunks with an arena-backed buffer.
 
 ```prpl
-use "std/buf"
+use `std/buf`
 let items = buf.extend(buf.push(buf.new(), 1), [2, 3])
-let parts = buf.text_push(buf.text_push(buf.text_new(), "prpl-"), "v1")
+let parts = buf.text_push(buf.text_push(buf.text_new(), `prpl-`), `v1`)
 print(buf.freeze(items))
 print(buf.text_finish(parts))
 ```
@@ -1168,8 +1187,8 @@ prpl-v1
 Convert UTF-8 text to bytes, hex, and an IEEE CRC-32 checksum.
 
 ```prpl
-use "std/bytes"
-let raw = bytes.from_text("123456789")
+use `std/bytes`
+let raw = bytes.from_text(`123456789`)
 let hex = bytes.to_hex(raw)
 let decoded = bytes.from_hex(hex) or []
 print(bytes.crc32(raw))
@@ -1188,12 +1207,12 @@ true
 Derive a key with HKDF-SHA256 and seal data with ChaCha20-Poly1305.
 
 ```prpl
-use "std/crypto"
-let key = crypto.hkdf_sha256("master", "salt", "session", 32) or "err"
-let nonce = "070000004041424344454647"
-let sealed = crypto.encrypt(key, nonce, "hello-aead", "v1") or "err"
-let opened = crypto.decrypt(key, nonce, sealed, "v1") or "err"
-let rejected = crypto.decrypt(key, nonce, sealed, "bad") or "rejected"
+use `std/crypto`
+let key = crypto.hkdf_sha256(`master`, `salt`, `session`, 32) or `err`
+let nonce = `070000004041424344454647`
+let sealed = crypto.encrypt(key, nonce, `hello-aead`, `v1`) or `err`
+let opened = crypto.decrypt(key, nonce, sealed, `v1`) or `err`
+let rejected = crypto.decrypt(key, nonce, sealed, `bad`) or `rejected`
 print(opened)
 print(rejected)
 ```
@@ -1210,9 +1229,9 @@ rejected
 Parse CSV text and validate each row before reading a field.
 
 ```prpl
-use "std/csv"
+use `std/csv`
 type Reading = { id: int }
-let rows = csv.parse("id\n42\n") as Reading[] or exit "invalid row"
+let rows = csv.parse(`id\n42\n`) as Reading[] or exit `invalid row`
 print(rows[0].id)
 ```
 
@@ -1227,9 +1246,9 @@ The program prints the following result.
 Compute exact base-10 totals without binary floating-point drift.
 
 ```prpl
-use "std/decimal"
-let sum = decimal.add("0.1", "0.2") or "err"
-let share = decimal.div("100.00", "3", 2) or "err"
+use `std/decimal`
+let sum = decimal.add(`0.1`, `0.2`) or `err`
+let share = decimal.div(`100.00`, `3`, 2) or `err`
 print(sum)
 print(share)
 ```
@@ -1246,13 +1265,13 @@ The program prints the following result.
 Encode and decode RFC 4648 Base64, Base64URL, Hex, and HTTP Basic Auth headers.
 
 ```prpl
-use "std/encoding"
-let b64 = encoding.base64_encode("PRPL")
-let back = encoding.base64_decode(b64) or "err"
-let url = encoding.base64url_encode("a?b/c")
-let hex = encoding.hex_encode("ok")
-let auth = encoding.basic_auth("opencode", "secret")
-print("{back}:{url}:{hex}:{auth}")
+use `std/encoding`
+let b64 = encoding.base64_encode(`PRPL`)
+let back = encoding.base64_decode(b64) or `err`
+let url = encoding.base64url_encode(`a?b/c`)
+let hex = encoding.hex_encode(`ok`)
+let auth = encoding.basic_auth(`opencode`, `secret`)
+print(`{back}:{url}:{hex}:{auth}`)
 ```
 
 The program prints the following result.
@@ -1266,8 +1285,8 @@ PRPL:YT9iL2M:6f6b:Basic b3BlbmNvZGU6c2VjcmV0
 Escape HTML special characters before rendering untrusted text.
 
 ```prpl
-use "std/html"
-print(html.escape("<script>\"ok\" & 'go'</script>"))
+use `std/html`
+print(html.escape(`<script>"ok" & 'go'</script>`))
 ```
 
 The program prints the following result.
@@ -1281,10 +1300,10 @@ The program prints the following result.
 Validate standard email, IBAN, and SemVer values with recovery.
 
 ```prpl
-use "std/iso"
-let mail = iso.email("ADA@EXAMPLE.COM") or "invalid"
-let iban = iso.iban("DE89 3704 0044 0532 0130 00") or "invalid"
-let bad = iso.semver("not-a-version") or "rejected"
+use `std/iso`
+let mail = iso.email(`ADA@EXAMPLE.COM`) or `invalid`
+let iban = iso.iban(`DE89 3704 0044 0532 0130 00`) or `invalid`
+let bad = iso.semver(`not-a-version`) or `rejected`
 print(mail)
 print(iban)
 print(bad)
@@ -1303,8 +1322,8 @@ rejected
 Decode and format JSON records deterministically.
 
 ```prpl
-use "std/json"
-let obj = json.decode(`{"id":7,"ok":true}`) or {}
+use `std/json`
+let obj = json.decode(`\{"id":7,"ok":true}`) or {}
 print(json.format(obj))
 ```
 
@@ -1319,10 +1338,10 @@ The program prints the following result.
 Store, merge, and query ordered key-value maps.
 
 ```prpl
-use "std/map"
-let m = map.set(map.set(map.new(), "a", 1), "b", 2)
+use `std/map`
+let m = map.set(map.set(map.new(), `a`, 1), `b`, 2)
 print(map.keys(m))
-print(map.get(m, "b"))
+print(map.get(m, `b`))
 ```
 
 The program prints the following result.
@@ -1337,8 +1356,8 @@ The program prints the following result.
 Initialize a single-assignment cell once and keep the first value.
 
 ```prpl
-use "std/once"
-let c = once.set(once.set(once.new(), "ready"), "ignored")
+use `std/once`
+let c = once.set(once.set(once.new(), `ready`), `ignored`)
 print(once.is_set(c))
 print(once.get(c))
 ```
@@ -1355,8 +1374,8 @@ ready
 Reuse bounded objects in a fixed-capacity pool without leaks.
 
 ```prpl
-use "std/pool"
-let p = pool.release(pool.release(pool.new(2), "a"), "b")
+use `std/pool`
+let p = pool.release(pool.release(pool.new(2), `a`), `b`)
 let got = pool.acquire(p)
 print(got.value)
 print(pool.len(got.pool))
@@ -1374,7 +1393,7 @@ b
 Keep only the newest elements in a fixed-size ring buffer.
 
 ```prpl
-use "std/queue"
+use `std/queue`
 let q: Ring<int> = queue.ring(2)
 queue.push(q, 10)
 queue.push(q, 20)
@@ -1393,10 +1412,10 @@ The program prints the following result.
 Match, replace, and split text in guaranteed linear time.
 
 ```prpl
-use "std/regex"
-print(regex.is_match("[a-z]+-[0-9]+", "item-42"))
-print(regex.replace("[0-9]+", "a12b34", "#"))
-print(regex.split(",[ ]*", "x, y,  z"))
+use `std/regex`
+print(regex.is_match(`[a-z]+-[0-9]+`, `item-42`))
+print(regex.replace(`[0-9]+`, `a12b34`, `#`))
+print(regex.split(`,[ ]*`, `x, y,  z`))
 ```
 
 The program prints the following result.
@@ -1412,9 +1431,9 @@ a#b#
 Deduplicate lists and compute ordered set operations.
 
 ```prpl
-use "std/set"
-let a = set.from_list(["x", "y", "x"])
-let b = set.from_list(["y", "z"])
+use `std/set`
+let a = set.from_list([`x`, `y`, `x`])
+let b = set.from_list([`y`, `z`])
 print(set.union(a, b))
 print(set.intersection(a, b))
 ```
@@ -1431,7 +1450,7 @@ The program prints the following result.
 Compute deterministic summary statistics over numeric lists.
 
 ```prpl
-use "std/stats"
+use `std/stats`
 print(stats.mean([10.0, 20.0, 30.0]))
 print(stats.median([3.0, 1.0, 2.0]))
 ```
@@ -1448,11 +1467,11 @@ The program prints the following result.
 Convert mixed scripts with the same rules as the built-in functions.
 
 ```prpl
-use "std/text"
-print(text.upper("Straße αя"))
-print(text.lower("İ ΟΣ ΟΣΑ"))
-print("ß".upper())
-print("ΟΣ".lower())
+use `std/text`
+print(text.upper(`Straße αя`))
+print(text.lower(`İ ΟΣ ΟΣΑ`))
+print(`ß`.upper())
+print(`ΟΣ`.lower())
 ```
 
 The program prints the following result.
@@ -1469,8 +1488,8 @@ SS
 Parse RFC 3339 timestamps and format UTC calendar dates.
 
 ```prpl
-use "std/time"
-let ts = time.parse_rfc3339("2026-12-20T09:15:00Z") or 0
+use `std/time`
+let ts = time.parse_rfc3339(`2026-12-20T09:15:00Z`) or 0
 print(time.format_date(ts))
 print(time.year(ts))
 ```

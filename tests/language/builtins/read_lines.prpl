@@ -1,11 +1,11 @@
 // reject: read_lines()
 // lesson: Visit each line in a text file.
 // input: sample
-let parts = read_lines("input.txt") or exit "read failed"
+let parts = read_lines(`input.txt`) or exit `read failed`
 for part in parts {
     print(part)
 }
 // expect: sample
-let lines = read_lines("input.txt") or exit "read failed"
+let lines = read_lines(`input.txt`) or exit `read failed`
 print(len(collect(lines)))
 // expect: 1
