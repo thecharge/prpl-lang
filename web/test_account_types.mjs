@@ -34,7 +34,7 @@ try {
   // Observe both user-visible diagnostic surfaces after typing, before any command.
   const valid = source + "\nlet reserved: SeatCount = 100";
   const line = valid.split("\n").length;
-  for (const value of ["101", '"wrong"']) {
+  for (const value of ["101", '`wrong`']) {
     await replaceSource(source + "\nlet reserved: SeatCount = " + value);
     await page.waitForFunction(line => {
       const row = [...document.querySelectorAll("#problems li.err")].find(
@@ -59,7 +59,7 @@ try {
     ["broken.example", "use an address such as name@example.org"],
     ["a".repeat(250) + "@b.co", "email must have 6 to 254 characters"],
   ]) {
-    await replaceSource(source.replace('"hello@example.org"', JSON.stringify(email)));
+    await replaceSource(source.replace('`hello@example.org`', '`' + email + '`'));
     await page.waitForFunction(({ mailLine, message }) => {
       const model = window.monaco.editor.getEditors()[0].getModel();
       return window.monaco.editor.getModelMarkers({ owner: "prpl", resource: model.uri })
@@ -92,7 +92,7 @@ try {
   await expectRun("Plovdiv verified=true");
   await edit(source.replace("id | phone>", "id | typo>"));
   await expectRun("unknown Omit field typo");
-  await edit(source.replace("id: 9, name: null", 'id: 9, name: "hidden"'));
+  await edit(source.replace("id: 9, name: null", 'id: 9, name: `hidden`'));
   await expectRun("E005");
   await edit(source.replace("if entry is Address { return entry.city }", "return entry.city"));
   await expectRun("requires narrowing");
@@ -107,7 +107,7 @@ try {
   await page.evaluate(names => {
     for (const name of names) {
       const model = window.monaco.editor.getModels().find(m => m.uri.path.endsWith("/" + name));
-      model.setValue('type Seats = int(1, 100)\nlet count: Seats = "wrong"');
+      model.setValue('type Seats = int(1, 100)\nlet count: Seats = `wrong`');
     }
   }, files);
   await page.waitForFunction(names => names.every(name => {

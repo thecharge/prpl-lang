@@ -283,70 +283,70 @@
     "id": "T41",
     "category": "strings_asserts",
     "prompt": "Compute 1 squared, assert it equals 1, and print 'sq=1'.",
-    "reference": "let v = 1 * 1\nassert(v == 1, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 1 * 1\nassert(v == 1, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=1\n"
   },
   {
     "id": "T42",
     "category": "strings_asserts",
     "prompt": "Compute 2 squared, assert it equals 4, and print 'sq=4'.",
-    "reference": "let v = 2 * 2\nassert(v == 4, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 2 * 2\nassert(v == 4, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=4\n"
   },
   {
     "id": "T43",
     "category": "strings_asserts",
     "prompt": "Compute 3 squared, assert it equals 9, and print 'sq=9'.",
-    "reference": "let v = 3 * 3\nassert(v == 9, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 3 * 3\nassert(v == 9, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=9\n"
   },
   {
     "id": "T44",
     "category": "strings_asserts",
     "prompt": "Compute 4 squared, assert it equals 16, and print 'sq=16'.",
-    "reference": "let v = 4 * 4\nassert(v == 16, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 4 * 4\nassert(v == 16, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=16\n"
   },
   {
     "id": "T45",
     "category": "strings_asserts",
     "prompt": "Compute 5 squared, assert it equals 25, and print 'sq=25'.",
-    "reference": "let v = 5 * 5\nassert(v == 25, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 5 * 5\nassert(v == 25, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=25\n"
   },
   {
     "id": "T46",
     "category": "strings_asserts",
     "prompt": "Compute 6 squared, assert it equals 36, and print 'sq=36'.",
-    "reference": "let v = 6 * 6\nassert(v == 36, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 6 * 6\nassert(v == 36, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=36\n"
   },
   {
     "id": "T47",
     "category": "strings_asserts",
     "prompt": "Compute 7 squared, assert it equals 49, and print 'sq=49'.",
-    "reference": "let v = 7 * 7\nassert(v == 49, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 7 * 7\nassert(v == 49, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=49\n"
   },
   {
     "id": "T48",
     "category": "strings_asserts",
     "prompt": "Compute 8 squared, assert it equals 64, and print 'sq=64'.",
-    "reference": "let v = 8 * 8\nassert(v == 64, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 8 * 8\nassert(v == 64, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=64\n"
   },
   {
     "id": "T49",
     "category": "strings_asserts",
     "prompt": "Compute 9 squared, assert it equals 81, and print 'sq=81'.",
-    "reference": "let v = 9 * 9\nassert(v == 81, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 9 * 9\nassert(v == 81, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=81\n"
   },
   {
     "id": "T50",
     "category": "strings_asserts",
     "prompt": "Compute 10 squared, assert it equals 100, and print 'sq=100'.",
-    "reference": "let v = 10 * 10\nassert(v == 100, \"square\")\nprint(\"sq={v}\")\n",
+    "reference": "let v = 10 * 10\nassert(v == 100, `square`)\nprint(`sq={v}`)\n",
     "expected_stdout": "sq=100\n"
   }
 ]

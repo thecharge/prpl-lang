@@ -14,6 +14,25 @@ from mutation_cargo import attempt, candidate_target, select, target_args
 
 
 class History(unittest.TestCase):
+    def test_local_unit_suite_precedes_fuzzy_match_but_respects_detector_record(self):
+        with tempfile.TemporaryDirectory(dir=".") as root:
+            folder = Path(root).resolve()
+            source = folder / "src" / "fetch.rs"
+            source.parent.mkdir()
+            (folder / "tests").mkdir()
+            (folder / "tests" / "pkg_fetch.rs").touch()
+            source.with_name("lib.rs").touch()
+            record = folder / "record"
+            package = str(folder)
+            source.write_text("#[test] fn check() {}")
+            self.assertEqual(candidate_target(package, source, record), package)
+            source.write_text("fn run() {}")
+            self.assertEqual(candidate_target(package, source, record), package + "::pkg_fetch")
+            source.with_name("tests.rs").write_text("#[test] fn check() {}")
+            self.assertEqual(candidate_target(package, source, record), package)
+            record.write_text(package + "::prior")
+            self.assertEqual(candidate_target(package, source, record), package + "::prior")
+
     def test_related_suite_is_a_deterministic_hint_and_exact_sibling_wins(self):
         with tempfile.TemporaryDirectory(dir=".") as root:
             folder = Path(root).resolve()

@@ -13,16 +13,16 @@ Each invoice is validated with `std/iso` (IBAN mod-97, ISO-4217, email) and `std
 Every settled record receives a sortable `iso.uuid_v7()` and reconciles to 12 decimal places.
 
 ```prpl
-use "std/decimal"
-use "std/iso"
-use "std/map"
-use "std/time"
+use `std/decimal`
+use `std/iso`
+use `std/map`
+use `std/time`
 
 export fn validate_invoice(inv: record): bool {
-    let iban = "{map.get(inv, "iban") or ""}"
-    let ccy = "{map.get(inv, "currency") or ""}"
-    let email = "{map.get(inv, "counterparty_email") or ""}"
-    let ts = "{map.get(inv, "issued_at") or ""}"
+    let iban = `{map.get(inv, `iban`) or ``}`
+    let ccy = `{map.get(inv, `currency`) or ``}`
+    let email = `{map.get(inv, `counterparty_email`) or ``}`
+    let ts = `{map.get(inv, `issued_at`) or ``}`
     if !iso.iban(iban) || !iso.currency(ccy) || !iso.email(email) {
         return false
     }
@@ -31,21 +31,21 @@ export fn validate_invoice(inv: record): bool {
 }
 
 export fn settle_invoice_12dp(inv: record, rates: record): record {
-    let ccy = "{map.get(inv, "currency") or "EUR"}"
-    let rate = "{map.get(rates, ccy) or "1.000000000000"}"
-    let vat_rate = "{map.get(inv, "vat_rate") or "0"}"
-    let disc_rate = "{map.get(inv, "discount_rate") or "0"}"
-    let subtotal = sum_lines_12dp(map.get(inv, "lines") or [])
-    let discount = decimal.round(decimal.mul(subtotal, disc_rate) or "0", 12) or "0"
-    let net = decimal.sub(subtotal, discount) or "0"
-    let vat = decimal.round(decimal.mul(net, vat_rate) or "0", 12) or "0"
-    let total = decimal.add(net, vat) or "0"
-    let eur_total = decimal.div(total, rate, 12) or "0"
+    let ccy = `{map.get(inv, `currency`) or `EUR`}`
+    let rate = `{map.get(rates, ccy) or `1.000000000000`}`
+    let vat_rate = `{map.get(inv, `vat_rate`) or `0`}`
+    let disc_rate = `{map.get(inv, `discount_rate`) or `0`}`
+    let subtotal = sum_lines_12dp(map.get(inv, `lines`) or [])
+    let discount = decimal.round(decimal.mul(subtotal, disc_rate) or `0`, 12) or `0`
+    let net = decimal.sub(subtotal, discount) or `0`
+    let vat = decimal.round(decimal.mul(net, vat_rate) or `0`, 12) or `0`
+    let total = decimal.add(net, vat) or `0`
+    let eur_total = decimal.div(total, rate, 12) or `0`
     return {
-        invoice_no: "{map.get(inv, "invoice_no") or ""}",
+        invoice_no: `{map.get(inv, `invoice_no`) or ``}`,
         tx_id: iso.uuid_v7(),
         currency: ccy,
-        total: decimal.round(total, 12) or "0",
+        total: decimal.round(total, 12) or `0`,
         eur_total: eur_total,
     }
 }
@@ -136,16 +136,16 @@ python3 examples/classical_mechanics/bench_mechanics.py
 ## 3. Temporal Conversions and Validation (`std/time`)
 
 `std/time` separates monotonic clocks (`monotonic_ns`) from UTC wall clocks (`utc_now_ms`).
-Invalid calendar dates such as `"2023-02-29"` return `ValidationError` and recover cleanly with `or`.
+Invalid calendar dates such as `` `2023-02-29` `` return `ValidationError` and recover cleanly with `or`.
 
 ```prpl
-use "std/time"
+use `std/time`
 
-let ts_ms   = time.parse_rfc3339("2026-12-20T09:30:00+02:00") or exit "bad timestamp"
+let ts_ms   = time.parse_rfc3339(`2026-12-20T09:30:00+02:00`) or exit `bad timestamp`
 let unix_s  = time.to_unix_secs(ts_ms)
 let utc     = time.format_rfc3339(time.from_unix_secs(unix_s))
 let iso_day = time.format_date(ts_ms)
-// utc = "2026-12-20T07:30:00Z", iso_day = "2026-12-20"
+// utc = `2026-12-20T07:30:00Z`, iso_day = `2026-12-20`
 ```
 
 ## 4. Built-in ISO Domain Validation (`std/iso`)
@@ -153,14 +153,14 @@ let iso_day = time.format_date(ts_ms)
 Use `std/iso` instead of hand-written regexes for everyday business identifiers.
 
 ```prpl
-use "std/iso"
+use `std/iso`
 
-let email = iso.email("Billing@SNDV.xyz") or exit "bad email"
-let phone = iso.e164("+4930123456") or exit "bad phone"
-let iban  = iso.iban("DE89 3704 0044 0532 0130 00") or exit "bad iban"
-let bad   = iso.iban("DE89370400440532013001") or "REJECTED"
+let email = iso.email(`Billing@SNDV.xyz`) or exit `bad email`
+let phone = iso.e164(`+4930123456`) or exit `bad phone`
+let iban  = iso.iban(`DE89 3704 0044 0532 0130 00`) or exit `bad iban`
+let bad   = iso.iban(`DE89370400440532013001`) or `REJECTED`
 let id    = iso.uuid_v7()
-// email="Billing@sndv.xyz", iban="DE89370400440532013000", bad="REJECTED"
+// email=`Billing@sndv.xyz`, iban=`DE89370400440532013000`, bad=`REJECTED`
 ```
 
 ## 5. Type-to-Type Conversions & Collections (`std/set`, `std/map`, `std/json`)
@@ -168,14 +168,14 @@ let id    = iso.uuid_v7()
 Primitive conversions are always explicit and recoverable with `or` defaults.
 
 ```prpl
-use "std/json"
-use "std/map"
-use "std/set"
+use `std/json`
+use `std/map`
+use `std/set`
 
-let parsed_int   = int("4096") or 0
-let parsed_float = float("3.14159") or 0.0
-let formatted    = "{parsed_int}:{parsed_float}"
-let tags         = set.from_list(["eu", "sepa", "eu", "fast"])
-let summary      = map.set(map.set(map.new(), "currency", "EUR"), "tags", tags)
+let parsed_int   = int(`4096`) or 0
+let parsed_float = float(`3.14159`) or 0.0
+let formatted    = `{parsed_int}:{parsed_float}`
+let tags         = set.from_list([`eu`, `sepa`, `eu`, `fast`])
+let summary      = map.set(map.set(map.new(), `currency`, `EUR`), `tags`, tags)
 print(json.format(summary))
 ```

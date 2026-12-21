@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -144,7 +145,7 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
         total <span class="tok-op">+</span><span class="tok-op">=</span> square(i)
     }
     <span class="tok-bi">assert</span>(total <span class="tok-op">==</span> <span class="tok-num">55</span>, <span class="tok-str">`sum of squares 1..5 is 55`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`Hello, PRPL! sum_of_squares = {total}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`Hello, PRPL! sum_of_squares = <span class="tok-interp">{total}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Hello, PRPL! sum_of_squares = 55</code></pre></div>
@@ -187,7 +188,7 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
     <span class="tok-kw">let</span> neg <span class="tok-op">=</span> <span class="tok-op">-</span>half
     <span class="tok-bi">assert</span>(channels <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> pow_val <span class="tok-op">==</span> <span class="tok-num">512</span> <span class="tok-op">&amp;&amp;</span> poly <span class="tok-op">==</span> <span class="tok-num">19</span>, <span class="tok-str">`power and binary bounds`</span>)
     <span class="tok-bi">assert</span>(sign <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> half <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> neg <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">10</span>, <span class="tok-str">`ternary, div, and unary minus`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`port={port} pow={pow_val} poly={poly} sign={sign}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`port=<span class="tok-interp">{port}</span> pow=<span class="tok-interp">{pow_val}</span> poly=<span class="tok-interp">{poly}</span> sign=<span class="tok-interp">{sign}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">port=445 pow=512 poly=19 sign=-1</code></pre></div>
@@ -204,10 +205,10 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 </ol>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgVW5pZmllZCBCYWNrdGljayBTdHJpbmdzIGFuZCBUZW1wbGF0aW5nYCB7CiAgICBsZXQgbGFuZyA9IGBQUlBMYAogICAgbGV0IHBhdGggPSBgQzpcXHVzZXJzXFxhZGFcXFx7bGl0ZXJhbH1gCiAgICBsZXQgYmFubmVyID0gYFdlbGNvbWUgdG8gIntsYW5nfSIgdjEuMApTaW5nbGUgJ3F1b3RlcycgYW5kICJkb3VibGUiIHF1b3RlcyBuZWVkIHplcm8gZXNjYXBpbmcuClBhdGg6IHtwYXRofWAKCiAgICBsZXQgbXV0IHVwcGVyX2NoYXJzID0gMAogICAgZm9yIGNoIGluIGxhbmcgewogICAgICAgIGlmIGNoID09IGNoLnVwcGVyKCkgewogICAgICAgICAgICB1cHBlcl9jaGFycyArPSAxCiAgICAgICAgfQogICAgfQogICAgbGV0IGNodW5rcyA9IGBhYmNkZWZgLmNodW5rcygyKQogICAgYXNzZXJ0KHBhdGguY29udGFpbnMoYFx7bGl0ZXJhbH1gKSwgYGVzY2FwZWQgYnJhY2VzIHN0YXkgbGl0ZXJhbGApCiAgICBhc3NlcnQodXBwZXJfY2hhcnMgPT0gNCAmJiBjaHVua3MgPT0gW2BhYmAsIGBjZGAsIGBlZmBdLCBgaXRlcmFibGUgYW5kIGNodW5rYWJsZSB0ZXh0YCkKICAgIGFzc2VydChiYW5uZXIubGluZXMubGVuID09IDMsIGBtdWx0aWxpbmUgYmFja3RpY2sgdGV4dGApCiAgICBwcmludChgcGF0aD17cGF0aH0gY2h1bmtzPXtjaHVua3N9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Unified Backtick Strings and Templating`</span> {
     <span class="tok-kw">let</span> lang <span class="tok-op">=</span> <span class="tok-str">`PRPL`</span>
-    <span class="tok-kw">let</span> path <span class="tok-op">=</span> <span class="tok-str">`C:\\users\\ada\\\{literal}`</span>
-    <span class="tok-kw">let</span> banner <span class="tok-op">=</span> <span class="tok-str">`Welcome to &quot;{lang}&quot; v1.0
+    <span class="tok-kw">let</span> path <span class="tok-op">=</span> <span class="tok-str">`C:<span class="tok-esc">\\</span>users<span class="tok-esc">\\</span>ada<span class="tok-esc">\\</span><span class="tok-esc">\{</span>literal}`</span>
+    <span class="tok-kw">let</span> banner <span class="tok-op">=</span> <span class="tok-str">`Welcome to &quot;<span class="tok-interp">{lang}</span>&quot; v1.0
 Single &#x27;quotes&#x27; and &quot;double&quot; quotes need zero escaping.
-Path: {path}`</span>
+Path: <span class="tok-interp">{path}</span>`</span>
 
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> upper_chars <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> ch <span class="tok-kw">in</span> lang {
@@ -216,10 +217,10 @@ Path: {path}`</span>
         }
     }
     <span class="tok-kw">let</span> chunks <span class="tok-op">=</span> <span class="tok-str">`abcdef`</span>.chunks(<span class="tok-num">2</span>)
-    <span class="tok-bi">assert</span>(path.contains(<span class="tok-str">`\{literal}`</span>), <span class="tok-str">`escaped braces stay literal`</span>)
+    <span class="tok-bi">assert</span>(path.contains(<span class="tok-str">`<span class="tok-esc">\{</span>literal}`</span>), <span class="tok-str">`escaped braces stay literal`</span>)
     <span class="tok-bi">assert</span>(upper_chars <span class="tok-op">==</span> <span class="tok-num">4</span> <span class="tok-op">&amp;&amp;</span> chunks <span class="tok-op">==</span> [<span class="tok-str">`ab`</span>, <span class="tok-str">`cd`</span>, <span class="tok-str">`ef`</span>], <span class="tok-str">`iterable and chunkable text`</span>)
     <span class="tok-bi">assert</span>(banner.lines.len <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">`multiline backtick text`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`path={path} chunks={chunks}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`path=<span class="tok-interp">{path}</span> chunks=<span class="tok-interp">{chunks}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">path=C:\users\ada\{literal} chunks=[&quot;ab&quot;, &quot;cd&quot;, &quot;ef&quot;]</code></pre></div>
@@ -256,7 +257,7 @@ Path: {path}`</span>
     <span class="tok-bi">assert</span>(extended.version <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> extended.active, <span class="tok-str">`record spread overrides fields`</span>)
     <span class="tok-bi">assert</span>(tag <span class="tok-op">==</span> <span class="tok-str">`ok`</span> <span class="tok-op">&amp;&amp;</span> id <span class="tok-op">==</span> <span class="tok-num">99</span> <span class="tok-op">&amp;&amp;</span> tail <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>], <span class="tok-str">`nested record and list destructuring`</span>)
     <span class="tok-bi">assert</span>(head <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> last <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">`middle rest destructuring`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`id={id} tail={tail} combined={combined}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`id=<span class="tok-interp">{id}</span> tail=<span class="tok-interp">{tail}</span> combined=<span class="tok-interp">{combined}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] combined=[10, 20, 99, 40, 50]</code></pre></div>
@@ -316,7 +317,7 @@ Path: {path}`</span>
     <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> acc.active, <span class="tok-str">`CSV rows and default field`</span>)
     <span class="tok-bi">assert</span>(err_msg <span class="tok-op">==</span> <span class="tok-str">`id must be between 1 and 9999`</span>, <span class="tok-str">`custom validation message`</span>)
     <span class="tok-bi">assert</span>(recovered.id <span class="tok-op">==</span> <span class="tok-num">1</span>, <span class="tok-str">`safe recovery without crashing`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`adults={adults} err={err_msg} recovered={recovered.id}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`adults=<span class="tok-interp">{adults}</span> err=<span class="tok-interp">{err_msg}</span> recovered=<span class="tok-interp">{recovered.id}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">adults=2 err=id must be between 1 and 9999 recovered=1</code></pre></div>
@@ -375,7 +376,7 @@ Path: {path}`</span>
     <span class="tok-kw">let</span> editor_p <span class="tok-op">=</span> map.get(perms, role_key(<span class="tok-tyid">Role</span>.<span class="tok-tyid">Editor</span>)) <span class="tok-kw">or</span> <span class="tok-str">`none`</span>
     <span class="tok-bi">assert</span>(extracted <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> fallback <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">`enum matching and safe fallback`</span>)
     <span class="tok-bi">assert</span>(admin_p <span class="tok-op">==</span> <span class="tok-str">`read-write`</span> <span class="tok-op">&amp;&amp;</span> editor_p <span class="tok-op">==</span> <span class="tok-str">`none`</span>, <span class="tok-str">`enum-keyed map lookup and fallback`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`extracted={extracted} admin={admin_p} editor={editor_p}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`extracted=<span class="tok-interp">{extracted}</span> admin=<span class="tok-interp">{admin_p}</span> editor=<span class="tok-interp">{editor_p}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">extracted=42 admin=read-write editor=none</code></pre></div>
@@ -421,7 +422,7 @@ Path: {path}`</span>
     <span class="tok-kw">let</span> hits <span class="tok-op">=</span> board.get(b, <span class="tok-str">`hits`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
 
     <span class="tok-bi">assert</span>(bounded <span class="tok-op">==</span> <span class="tok-num">55</span> <span class="tok-op">&amp;&amp;</span> items <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> hits <span class="tok-op">==</span> <span class="tok-num">7</span>, <span class="tok-str">`mem.limit, Ring, and Board`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`bounded={bounded} ring={items} board={hits}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`bounded=<span class="tok-interp">{bounded}</span> ring=<span class="tok-interp">{items}</span> board=<span class="tok-interp">{hits}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">bounded=55 ring=[20, 30, 40] board=7</code></pre></div>
@@ -453,7 +454,7 @@ Path: {path}`</span>
         <span class="tok-kw">yield</span> square(x)
     }
     <span class="tok-bi">assert</span>(squares <span class="tok-op">==</span> [<span class="tok-num">4</span>, <span class="tok-num">9</span>, <span class="tok-num">16</span>, <span class="tok-num">25</span>], <span class="tok-str">`deterministic parallel cap loop`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`squares={squares}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`squares=<span class="tok-interp">{squares}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">squares=[4, 9, 16, 25]</code></pre></div>
@@ -515,7 +516,7 @@ Path: {path}`</span>
         <span class="tok-op">|&gt;</span> <span class="tok-bi">collect</span>()
     <span class="tok-bi">assert</span>(purchases <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> skipped <span class="tok-op">==</span> <span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> total <span class="tok-op">==</span> <span class="tok-num">69</span>.94d, <span class="tok-str">`lazy JSONL stream with safe recovery`</span>)
     <span class="tok-bi">assert</span>(top_three <span class="tok-op">==</span> [<span class="tok-num">60</span>, <span class="tok-num">80</span>, <span class="tok-num">100</span>], <span class="tok-str">`lazy generator pipeline`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`purchases={purchases} skipped={skipped} total={total} top={top_three}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`purchases=<span class="tok-interp">{purchases}</span> skipped=<span class="tok-interp">{skipped}</span> total=<span class="tok-interp">{total}</span> top=<span class="tok-interp">{top_three}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">purchases=2 skipped=1 total=69.94 top=[60, 80, 100]</code></pre></div>
@@ -542,7 +543,7 @@ Path: {path}`</span>
     <span class="tok-kw">let</span> quad <span class="tok-op">=</span> <span class="tok-num">1</span>.5d <span class="tok-op">+</span> <span class="tok-num">2</span>.5d<span class="tok-op">^</span><span class="tok-num">2</span>
     <span class="tok-bi">assert</span>(speed <span class="tok-op">==</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, <span class="tok-str">`meters divided by seconds equals m/s`</span>)
     <span class="tok-bi">assert</span>(exact <span class="tok-op">==</span> <span class="tok-num">0</span>.3d <span class="tok-op">&amp;&amp;</span> invoice <span class="tok-op">==</span> <span class="tok-num">64</span>.7676d <span class="tok-op">&amp;&amp;</span> quad <span class="tok-op">==</span> <span class="tok-num">7</span>.75d, <span class="tok-str">`exact base-10 math`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`speed={speed} exact={exact} invoice={invoice} quad={quad}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`speed=<span class="tok-interp">{speed}</span> exact=<span class="tok-interp">{exact}</span> invoice=<span class="tok-interp">{invoice}</span> quad=<span class="tok-interp">{quad}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">speed=10.0 m/s exact=0.30 invoice=64.7676 quad=7.75</code></pre></div>
@@ -575,7 +576,7 @@ Path: {path}`</span>
     <span class="tok-kw">let</span> mid <span class="tok-op">=</span> clamp_unit(<span class="tok-num">42</span>)
     <span class="tok-kw">let</span> hi <span class="tok-op">=</span> clamp_unit(<span class="tok-num">250</span>)
     <span class="tok-bi">assert</span>(lo <span class="tok-op">==</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> hi <span class="tok-op">==</span> <span class="tok-num">100</span>, <span class="tok-str">`clamp_unit invariant holds`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`clamped={lo},{mid},{hi}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`clamped=<span class="tok-interp">{lo}</span>,<span class="tok-interp">{mid}</span>,<span class="tok-interp">{hi}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">clamped=0,42,100</code></pre></div>
@@ -644,12 +645,12 @@ Path: {path}`</span>
     <span class="tok-kw">let</span> st <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/chunks`</span>, token: <span class="tok-str">``</span> })
     <span class="tok-bi">assert</span>(health.status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">`health endpoint returns 200`</span>)
     <span class="tok-bi">assert</span>(denied.status <span class="tok-op">==</span> <span class="tok-num">401</span>, <span class="tok-str">`middleware rejects unauthorized requests`</span>)
-    <span class="tok-bi">assert</span>(ok.status <span class="tok-op">==</span> <span class="tok-num">200</span> <span class="tok-op">&amp;&amp;</span> ok.body <span class="tok-op">==</span> <span class="tok-str">`\{&quot;id&quot;:&quot;42&quot;}`</span>, <span class="tok-str">`named route params resolve`</span>)
+    <span class="tok-bi">assert</span>(ok.status <span class="tok-op">==</span> <span class="tok-num">200</span> <span class="tok-op">&amp;&amp;</span> ok.body <span class="tok-op">==</span> <span class="tok-str">`<span class="tok-esc">\{</span>&quot;id&quot;:&quot;42&quot;}`</span>, <span class="tok-str">`named route params resolve`</span>)
     <span class="tok-bi">assert</span>(bad.status <span class="tok-op">==</span> <span class="tok-num">400</span>, <span class="tok-str">`schema validation rejects invalid payload`</span>)
     <span class="tok-bi">assert</span>(created.status <span class="tok-op">==</span> <span class="tok-num">201</span>, <span class="tok-str">`valid payload reaches handler`</span>)
     <span class="tok-bi">assert</span>(ev.content_type <span class="tok-op">==</span> <span class="tok-str">`text/event-stream`</span>, <span class="tok-str">`SSE sets event-stream content type`</span>)
     <span class="tok-bi">assert</span>(st.content_type <span class="tok-op">==</span> <span class="tok-str">`text/plain`</span>, <span class="tok-str">`chunked stream preserves content type`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`http app ok: {health.status} {ok.status} {created.status} {ev.content_type}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`http app ok: <span class="tok-interp">{health.status}</span> <span class="tok-interp">{ok.status}</span> <span class="tok-interp">{created.status}</span> <span class="tok-interp">{ev.content_type}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">http app ok: 200 200 201 text/event-stream</code></pre></div>
@@ -661,5 +662,6 @@ Path: {path}`</span>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

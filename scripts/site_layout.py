@@ -181,6 +181,7 @@ def page_shell(
     if 'class="mermaid"' in body_html:
         scripts.append(f'<script src="{prefix}assets/mermaid.min.js" defer></script>')
     scripts.append(f'<script src="{prefix}assets/site.js" defer></script>')
+    scripts.append(f'<script src="{prefix}assets/explore.js" defer></script>')
     for s in extra_scripts or []:
         scripts.append(f'<script type="module" src="{prefix}{s}"></script>')
     script_block = "\n  ".join(scripts)
@@ -206,6 +207,7 @@ def page_shell(
     <nav>
       <a href="{prefix}docs.html">Documentation</a>
       <a href="{prefix}language/index.html">Language Book</a>
+      <a href="{prefix}examples/README.html">Examples</a>
       <a href="{prefix}guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="{prefix}benchmarks.html">Benchmarks</a>
       <a href="{prefix}guides/language-comparison.html">Comparison</a>

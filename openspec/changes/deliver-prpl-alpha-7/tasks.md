@@ -120,6 +120,10 @@
 - [ ] 9.8 Repeat qualification on a clean revision after correcting the failures found on `7dd5792`.
   The first campaign reached its deadline after 462 of 585 mutations. It recorded 184 caught, 89 unviable,
   161 missed and 28 timed out. No qualifying receipt was issued.
+  The second campaign on `ff8511d` finished all 557 mutations with 451 caught, 93 unviable, eight missed and five timeouts.
+  Added tests for archive listings, WASM sections, debugger output, linking, decimal powers and escaped delimiters.
+  The scheduler now tries adjacent unit tests before fuzzy integration matches. Package fallback remains mandatory.
+  The updated candidate passed all 900 workspace tests with zero skips, Clippy, formatting and the standards checks.
   Keep the 20-minute limit, complete inventory, checked baselines and fallback package tests.
   Rebuild the CLI and WASM, repeat workspace and browser checks, then verify the receipt before packaging and rehearsal.
 - [x] 9.9 Correct decimal debugger inspection and report F004 for decimal division by zero.
@@ -128,3 +132,21 @@
   All 17 scheduling, history and package tests passed. Inconclusive predictions still run the package checks.
 - [x] 9.11 Open deep-linked projects directly and index other files in batches.
   The vector browser suite passed edited graph queries and cancellation during a project switch.
+
+## 10. Examples, language reference and performance lab
+
+- [x] 10.1 Require backticks for PRPL text across the examples, guides, generated lessons and release fixtures.
+  The parser accepted all 159 example files. The lexer checked 141 documentation snippets.
+  Each rendered snippet matched its IDE link. All 50 constrained decoding tasks passed the oracle.
+- [x] 10.2 Preserve CSV field delimiters, embedded commas, doubled quotes and multiline fields.
+  The VM and native format checks passed. Chrome checked a quoted field, an invalid count and recovery.
+  Both language servers passed the CSV protocol test. No CSV codec change was needed.
+- [x] 10.3 Add the illustrated example gallery, searchable source reader and language chapter navigation.
+  Chrome checked the portal, lessons, six file formats, CSV editing, examples, HTTP, vector search and IDE journeys.
+  The regenerated site passed the documentation checks with zero drift and zero broken links.
+- [x] 10.4 Compare measured values using separate scales for each unit in the performance lab.
+  Chrome checked all 15 workloads, the DBpedia comparison and keyboard access. The charts use existing measurements.
+- [ ] 10.5 Resolve the conflict between the backtick-only language and the unchanged alpha.6 source gate before delivery.
+  The pinned compiler accepted 226 original source and level combinations. All 226 migrated combinations still check.
+  The candidate rejects 222 unchanged combinations with E001. The first failure is `examples/01_hello.prpl` at Level 1.
+  Keep the original archive and compatibility checks intact. Do not introduce a legacy parser.

@@ -763,3 +763,21 @@ fn escape_prpl_text(s: &str) -> String {
 fn debugger_escapes_text_before_replaying_it_in_source() {
     assert_eq!(escape_prpl_text("a\n\t`{x}`\\"), "a\\n\\t\\`\\{x\\}\\`\\\\");
 }
+
+#[test]
+fn debugger_replays_decimal_boolean_and_text_globals_without_interpolation() {
+    let globals = BTreeMap::from([
+        ("amount".to_owned(), VmValue::Decimal("1.25".into())),
+        ("enabled".to_owned(), VmValue::Bool(true)),
+        ("message".to_owned(), VmValue::Text("a`{amount}\n".into())),
+    ]);
+    let replay = |expr| evaluate_expr_with_globals(&globals, expr).unwrap();
+    assert!(matches!(replay("amount + 1.25d"), VmValue::Decimal(s) if s == "2.50"));
+    assert!(matches!(replay("enabled"), VmValue::Bool(true)));
+    assert!(matches!(replay("message"), VmValue::Text(s) if s == "a`{amount}\n"));
+    assert_eq!(
+        value_to_prpl_literal(&VmValue::Bool(false)).as_deref(),
+        Some("false")
+    );
+    assert_eq!(value_to_prpl_literal(&VmValue::Float(f64::NAN)), None);
+}

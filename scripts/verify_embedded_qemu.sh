@@ -35,9 +35,9 @@ for r in readings {
     total += r
 }
 let f10 = fib(10)
-assert(total == 100, "sensor sum is 100")
-assert(f10 == 55, "fib(10) is 55")
-print("mcu_total={total} fib10={f10}")
+assert(total == 100, `sensor sum is 100`)
+assert(f10 == 55, `fib(10) is 55`)
+print(`mcu_total={total} fib10={f10}`)
 PRPL
 
 # 1. Build bare-metal ARM Cortex-M4 and RISC-V 32 IMAC objects via CLI (runs nm -u audit + emits .h)
@@ -48,8 +48,8 @@ test -f "$TMP_DIR/mcu_rv32.h"
 
 # Verify negative subset rejection (std/http + read + cap must fail closed)
 cat > "$TMP_DIR/bad_embedded.prpl" <<'PRPL'
-use "std/http"
-let r = http.get("https://example.invalid") or exit "net"
+use `std/http`
+let r = http.get(`https://example.invalid`) or exit `net`
 PRPL
 if "$PRPL_BIN" build --profile embedded --arch cortex-m4 "$TMP_DIR/bad_embedded.prpl" -o "$TMP_DIR/bad.o" 2>/dev/null; then
   echo "FAIL: --profile embedded unexpectedly allowed std/http!" >&2

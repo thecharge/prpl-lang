@@ -60,9 +60,9 @@ const hovers = ["station", "count", "online"].map(name => {
 });
 const stale = source.replace("station: text", "city: text") + "\nprint(row.station)\n";
 const renamed = complete(stale, "row");
-const namedRow = 'type Reading = { station: text }\nlet row: Reading = { station: "north" }\n';
+const namedRow = 'type Reading = { station: text }\nlet row: Reading = { station: `north` }\n';
 change(namedRow + "print(row.keys, row.values, row.len)");
-const missingSource = namedRow + 'print("😀", row.missing, row.absent)';
+const missingSource = namedRow + 'print(`😀`, row.missing, row.absent)';
 change(missingSource);
 change(stale);
 change(stale.replaceAll("station", "city"));

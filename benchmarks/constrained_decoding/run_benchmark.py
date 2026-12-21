@@ -78,7 +78,7 @@ def generate_50_tasks() -> list[dict[str, str]]:
                 "category": "strings_asserts",
                 "prompt": f"Compute {k} squared, assert it equals {val}, and print 'sq={val}'.",
                 "reference": (
-                    f'let v = {k} * {k}\nassert(v == {val}, "square")\nprint("sq={{v}}")\n'
+                    f'let v = {k} * {k}\nassert(v == {val}, `square`)\nprint(`sq={{v}}`)\n'
                 ),
                 "expected_stdout": f"sq={val}\n",
             }

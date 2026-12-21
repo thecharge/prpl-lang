@@ -69,6 +69,13 @@ def candidate_target(package, source, record):
     sibling = Path("crates") / package / "tests" / source.name
     if sibling.is_file() and not sibling.is_symlink():
         return f"{package}::{source.stem}"
+    # Prefer unit tests beside the implementation over a partial filename match.
+    library = sibling.parent.parent / "src" / "lib.rs"
+    if library.is_file() and any(
+        path.is_file() and not path.is_symlink() and b"#[test]" in path.read_bytes()
+        for path in (source, source.with_name("tests.rs"))
+    ):
+        return package
     # A related integration suite can provide the first detector even
     # when its filename carries a tier or a scenario suffix.
     matches = [p for p in sibling.parent.glob("*.rs")

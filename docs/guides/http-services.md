@@ -53,27 +53,27 @@ Call `http.app()` to build the compiled dispatcher function.
 
 | Decorator | Purpose |
 | :--- | :--- |
-| `@group("/api/v1")` | Add a shared path prefix to routes or middleware. |
-| `@get("/tasks/:id")` | Match `GET` requests and extract `req.params.id`. |
-| `@post("/tasks")` | Match `POST` requests. |
-| `@put("/tasks/:id")` | Match `PUT` requests. |
-| `@delete("/tasks/:id")` | Match `DELETE` requests. |
-| `@patch("/tasks/:id")` | Match `PATCH` requests. |
-| `@sse("/events")` | Return a `text/event-stream` response with `http.sse(...)`. |
-| `@stream("/chunks")` | Return a chunked stream with `http.stream(...)`. |
+| `` @group(`/api/v1`) `` | Add a shared path prefix to routes or middleware. |
+| `` @get(`/tasks/:id`) `` | Match `GET` requests and extract `req.params.id`. |
+| `` @post(`/tasks`) `` | Match `POST` requests. |
+| `` @put(`/tasks/:id`) `` | Match `PUT` requests. |
+| `` @delete(`/tasks/:id`) `` | Match `DELETE` requests. |
+| `` @patch(`/tasks/:id`) `` | Match `PATCH` requests. |
+| `` @sse(`/events`) `` | Return a `text/event-stream` response with `http.sse(...)`. |
+| `` @stream(`/chunks`) `` | Return a chunked stream with `http.stream(...)`. |
 
 ```prpl
-use "std/http"
+use `std/http`
 
-@group("/api/v1")
-@get("/tasks/:id")
+@group(`/api/v1`)
+@get(`/tasks/:id`)
 fn get_task(req: record): record {
     return http.json(200, { id: req.params.id })
 }
 
-@sse("/events")
+@sse(`/events`)
 fn events(req: record): record {
-    return http.sse([{ event: "ping", data: "ok" }])
+    return http.sse([{ event: `ping`, data: `ok` }])
 }
 ```
 
@@ -84,9 +84,9 @@ PRPL parses `req.body` and checks it against `BodyType` before your handler runs
 Invalid payloads return `400 Bad Request` automatically.
 
 ```prpl
-@group("/api/v1")
+@group(`/api/v1`)
 @validate(CreateTaskInput)
-@post("/tasks")
+@post(`/tasks`)
 fn create_task(req: record): record {
     let input = req.body
     return http.json(201, { title: input.title, priority: input.priority })
@@ -102,21 +102,21 @@ Return `{}` or `null` to continue to the next step.
 Return a response to stop the request early, such as `401 Unauthorized`.
 
 ```prpl
-use "std/http"
-use "std/log"
+use `std/http`
+use `std/log`
 
 @middleware
 fn log_request(req: record): record {
-    log.info("http.request", { method: req.method, path: req.path })
+    log.info(`http.request`, { method: req.method, path: req.path })
     return {}
 }
 
-@group("/api/v1")
+@group(`/api/v1`)
 @middleware
 fn require_auth(req: record): record {
-    let auth = req.headers.get("authorization", "")
-    if auth != "Bearer secret123" {
-        return http.json(401, { code: "UNAUTHORIZED", message: "missing token" })
+    let auth = req.headers.get(`authorization`, ``)
+    if auth != `Bearer secret123` {
+        return http.json(401, { code: `UNAUTHORIZED`, message: `missing token` })
     }
     return {}
 }
@@ -129,14 +129,14 @@ Use `or` to recover with a default or return an error response right away.
 
 ```prpl
 fn api_error(status: int, code: text, message: text): record {
-    log.warn("http.error", { status: status, code: code, message: message })
+    log.warn(`http.error`, { status: status, code: code, message: message })
     return http.json(status, { code: code, message: message })
 }
 
-@group("/api/v1")
-@get("/tasks/:id")
+@group(`/api/v1`)
+@get(`/tasks/:id`)
 fn read_task(req: record): record {
-    let id = req.params.id as int or return api_error(400, "BAD_ID", "id must be an integer")
+    let id = req.params.id as int or return api_error(400, `BAD_ID`, `id must be an integer`)
     return http.json(200, { id: id })
 }
 ```

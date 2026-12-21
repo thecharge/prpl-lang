@@ -49,7 +49,7 @@ function queries() {
   send("textDocument/didOpen", { textDocument: { ...library, text: schema } });
   send("textDocument/didOpen", { textDocument: { ...textDocument, text: "" } });
   function complete(id, last) {
-    const text = 'use "money"\n' + last;
+    const text = 'use `money`\n' + last;
     send("textDocument/didChange", { textDocument, contentChanges: [{ text }] });
     send("textDocument/completion", { textDocument, position: { line: 1, character: last.length } }, id);
   }

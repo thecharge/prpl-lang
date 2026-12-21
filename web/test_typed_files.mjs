@@ -24,7 +24,7 @@ try {
   }
   await page.check("#optimize");
   await page.click('[data-cmd="run"]');
-  await page.waitForFunction(() => document.querySelector("#output").textContent.includes("fib(20) =  6765"));
+  await page.waitForFunction(() => document.querySelector("#output").textContent.includes("fib_fast(40) =  102334155"));
   assert.match(await page.locator("#wat-view").textContent(), /\(module/);
   console.log("The Web IDE ran the six-format example and exposed all six virtual output files.");
 } finally {

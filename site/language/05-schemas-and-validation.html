@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -114,7 +115,7 @@
     </aside>
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</strong></div>
-<h1 id="chapter-5-typed-schemas-multi-type-spreads-and-safe-validation">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</h1>
+<h1 id="chapter-5-typed-schemas-multi-type-spreads-and-safe-validation">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring">04</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-current="page">05</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`">07</a><a href="08-cap-concurrency.html" title="Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded" aria-label="Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a></nav>
 <p>External input from files or HTTP arrives as untrusted <code>Data</code>.</p>
 <p>Compose schemas by spreading multiple types (<code>...Identity</code>, <code>...Contact</code>).</p>
 <p>Attach custom error messages to range bounds like <code>int(1, 9999, \</code>id out of bounds\<code>)</code>.</p>
@@ -169,7 +170,7 @@
     <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> acc.active, <span class="tok-str">`CSV rows and default field`</span>)
     <span class="tok-bi">assert</span>(err_msg <span class="tok-op">==</span> <span class="tok-str">`id must be between 1 and 9999`</span>, <span class="tok-str">`custom validation message`</span>)
     <span class="tok-bi">assert</span>(recovered.id <span class="tok-op">==</span> <span class="tok-num">1</span>, <span class="tok-str">`safe recovery without crashing`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`adults={adults} err={err_msg} recovered={recovered.id}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`adults=<span class="tok-interp">{adults}</span> err=<span class="tok-interp">{err_msg}</span> recovered=<span class="tok-interp">{recovered.id}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">adults=2 err=id must be between 1 and 9999 recovered=1</code></pre></div>
@@ -181,5 +182,6 @@
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

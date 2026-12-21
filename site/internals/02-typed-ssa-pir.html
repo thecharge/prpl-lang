@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -129,7 +130,7 @@
     <span class="tok-kw">let</span> b <span class="tok-op">=</span> <span class="tok-num">7</span>
     <span class="tok-kw">let</span> product <span class="tok-op">=</span> a <span class="tok-op">*</span> b
     <span class="tok-bi">assert</span>(product <span class="tok-op">==</span> <span class="tok-num">42</span>, <span class="tok-str">`ssa constant folding matches runtime`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`pir result = {product}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`pir result = <span class="tok-interp">{product}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">pir result = 42</code></pre></div>
@@ -141,5 +142,6 @@
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

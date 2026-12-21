@@ -8,7 +8,7 @@ test `Byte-Level BPE loads Hugging Face tokenizer.json and round-trips arbitrary
     }
     assert(n == 2048, `tokenizer.json must load 2048 tokens`)
     let samples = [
-        `fn main() \{ print("Hello, PRPL! 🚀\\n") }`,
+        `fn main() \{ print(\`Hello, PRPL! 🚀\\n\`) }`,
         `SELECT id, payload FROM durable_events WHERE run_id = '01950a' ORDER BY seq;\n`,
         `  indented	code  with   spaces & symbols: <= >= != -> \{}`,
         `UTF-8 multilingual: café naïve résumé 日本語 Кириллица 🔥✨`

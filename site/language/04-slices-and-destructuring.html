@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -114,7 +115,7 @@
     </aside>
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</strong></div>
-<h1 id="chapter-4-lists-slices-spreads-records-and-destructuring">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</h1>
+<h1 id="chapter-4-lists-slices-spreads-records-and-destructuring">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-current="page">04</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation">05</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`">07</a><a href="08-cap-concurrency.html" title="Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded" aria-label="Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a></nav>
 <p>A <code>list</code> is an ordered array (<code>[10, 20, 30]</code>).</p>
 <p>A <code>record</code> is a named-field object (<code>{ name: \</code>Ada\<code>, age: 36 }</code>).</p>
 <p>Both are immutable by default and support <code>...</code> spreads.</p>
@@ -146,7 +147,7 @@
     <span class="tok-bi">assert</span>(extended.version <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> extended.active, <span class="tok-str">`record spread overrides fields`</span>)
     <span class="tok-bi">assert</span>(tag <span class="tok-op">==</span> <span class="tok-str">`ok`</span> <span class="tok-op">&amp;&amp;</span> id <span class="tok-op">==</span> <span class="tok-num">99</span> <span class="tok-op">&amp;&amp;</span> tail <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>], <span class="tok-str">`nested record and list destructuring`</span>)
     <span class="tok-bi">assert</span>(head <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> last <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">`middle rest destructuring`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`id={id} tail={tail} combined={combined}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`id=<span class="tok-interp">{id}</span> tail=<span class="tok-interp">{tail}</span> combined=<span class="tok-interp">{combined}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] combined=[10, 20, 99, 40, 50]</code></pre></div>
@@ -157,5 +158,6 @@
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#step-by-step-slicing-spreading-and-destructuring">Step-by-Step: Slicing, Spreading, and Destructuring</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

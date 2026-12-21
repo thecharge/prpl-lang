@@ -354,8 +354,8 @@ mod cross_pthread_tests {
             target: CrossTarget::WindowsX86_64,
             ..BuildOptions::default()
         };
-        if let Ok((_, args_win)) = build_compiler_args(c_path, out_bin, &opts_win) {
-            assert!(!args_win.iter().any(|a| a == "-pthread"));
-        }
+        let (_, args_win) = build_compiler_args(c_path, out_bin, &opts_win).expect("windows args");
+        assert!(!args_win.iter().any(|a| a == "-pthread"));
+        assert!(!args_win.iter().any(|a| a == "-ldl"));
     }
 }

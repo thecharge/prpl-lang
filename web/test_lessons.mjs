@@ -33,7 +33,7 @@ async function exercise(page, width) {
   const csv = page.locator('[data-lesson="csv"]');
   await page.keyboard.press("Tab");
   await focused(starter.locator("textarea"));
-  await replaceInput(page, 'print(greet("Ada"))');
+  await replaceInput(page, 'print(greet(`Ada`))');
   await run(page, starter, "success", "Hello, Ada!");
   await page.keyboard.press("Tab");
   await focused(starter.getByRole("button", {name: "Reset"}));
@@ -45,6 +45,9 @@ async function exercise(page, width) {
   const invalid = original.replace(",42,", ",bad,");
   assert.notEqual(invalid, original);
   await csv.screenshot({path: evidence + "/" + width + "-ready.png"});
+  await replaceInput(page, original.replace("North", '"North, ""A"""'));
+  await run(page, csv, "success", 'North, "A": 42, online=true');
+  await page.keyboard.press("Shift+Tab");
   await replaceInput(page, invalid);
   await run(page, csv, "error", "[0].count: expected int");
   await csv.screenshot({path: evidence + "/" + width + "-error.png"});

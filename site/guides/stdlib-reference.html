@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -211,7 +212,7 @@ true</code></pre></div>
 <span class="tok-bi">write</span>(<span class="tok-str">`output.txt`</span>, <span class="tok-str">``</span>, <span class="tok-str">`remove`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`remove failed`</span>
 <span class="tok-bi">write</span>(<span class="tok-str">`output.txt`</span>, <span class="tok-str">`sample`</span>, <span class="tok-str">`atomic`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`write failed`</span>
 <span class="tok-bi">write</span>(<span class="tok-str">`output.txt`</span>, [<span class="tok-str">`output.txt`</span>], <span class="tok-str">`atomic_lines`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`copy failed`</span>
-<span class="tok-bi">assert</span>(<span class="tok-ty">text</span>(<span class="tok-bi">read</span>(<span class="tok-str">`output.txt`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`read failed`</span>) <span class="tok-op">==</span> <span class="tok-str">`sample\n`</span>)
+<span class="tok-bi">assert</span>(<span class="tok-ty">text</span>(<span class="tok-bi">read</span>(<span class="tok-str">`output.txt`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`read failed`</span>) <span class="tok-op">==</span> <span class="tok-str">`sample<span class="tok-esc">\n</span>`</span>)
 <span class="tok-bi">write</span>(<span class="tok-str">`output.txt`</span>, <span class="tok-str">`sample`</span>, <span class="tok-str">`atomic`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`write failed`</span>
 <span class="tok-bi">print</span>(<span class="tok-str">`saved`</span>)</code></pre></div>
 <p>The command prints the following result.</p>
@@ -760,7 +761,7 @@ rejected</code></pre></div>
 <p>Parse CSV text and validate each row before reading a field.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvY3N2YAp0eXBlIFJlYWRpbmcgPSB7IGlkOiBpbnQgfQpsZXQgcm93cyA9IGNzdi5wYXJzZShgaWRcbjQyXG5gKSBhcyBSZWFkaW5nW10gb3IgZXhpdCBgaW52YWxpZCByb3dgCnByaW50KHJvd3NbMF0uaWQp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/csv`</span>
 <span class="tok-kw">type</span> <span class="tok-tyid">Reading</span> <span class="tok-op">=</span> { id: <span class="tok-ty">int</span> }
-<span class="tok-kw">let</span> rows <span class="tok-op">=</span> csv.parse(<span class="tok-str">`id\n42\n`</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Reading</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`invalid row`</span>
+<span class="tok-kw">let</span> rows <span class="tok-op">=</span> csv.parse(<span class="tok-str">`id<span class="tok-esc">\n</span>42<span class="tok-esc">\n</span>`</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Reading</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`invalid row`</span>
 <span class="tok-bi">print</span>(rows[<span class="tok-num">0</span>].id)</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">42</code></pre></div>
@@ -782,7 +783,7 @@ rejected</code></pre></div>
 <span class="tok-kw">let</span> url <span class="tok-op">=</span> encoding.base64url_encode(<span class="tok-str">`a?b/c`</span>)
 <span class="tok-kw">let</span> hex <span class="tok-op">=</span> encoding.hex_encode(<span class="tok-str">`ok`</span>)
 <span class="tok-kw">let</span> auth <span class="tok-op">=</span> encoding.basic_auth(<span class="tok-str">`opencode`</span>, <span class="tok-str">`secret`</span>)
-<span class="tok-bi">print</span>(<span class="tok-str">`{back}:{url}:{hex}:{auth}`</span>)</code></pre></div>
+<span class="tok-bi">print</span>(<span class="tok-str">`<span class="tok-interp">{back}</span>:<span class="tok-interp">{url}</span>:<span class="tok-interp">{hex}</span>:<span class="tok-interp">{auth}</span>`</span>)</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">PRPL:YT9iL2M:6f6b:Basic b3BlbmNvZGU6c2VjcmV0</code></pre></div>
 <h4 id="std-html"><code>std/html</code></h4>
@@ -807,7 +808,7 @@ rejected</code></pre></div>
 <h4 id="std-json"><code>std/json</code></h4>
 <p>Decode and format JSON records deterministically.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvanNvbmAKbGV0IG9iaiA9IGpzb24uZGVjb2RlKGBceyJpZCI6Nywib2siOnRydWV9YCkgb3Ige30KcHJpbnQoanNvbi5mb3JtYXQob2JqKSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
-<span class="tok-kw">let</span> obj <span class="tok-op">=</span> json.decode(<span class="tok-str">`\{&quot;id&quot;:7,&quot;ok&quot;:true}`</span>) <span class="tok-kw">or</span> {}
+<span class="tok-kw">let</span> obj <span class="tok-op">=</span> json.decode(<span class="tok-str">`<span class="tok-esc">\{</span>&quot;id&quot;:7,&quot;ok&quot;:true}`</span>) <span class="tok-kw">or</span> {}
 <span class="tok-bi">print</span>(json.format(obj))</code></pre></div>
 <p>The program prints the following result.</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">{&quot;id&quot;:7,&quot;ok&quot;:true}</code></pre></div>
@@ -905,5 +906,6 @@ SS
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

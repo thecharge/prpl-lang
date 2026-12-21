@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {preview, SITE_DIR} from "./preview_server.mjs";
+import {verifyExplore} from "./explore_journeys.mjs";
 
 const {server, baseUrl, browser} = await preview();
 const pages = fs.readdirSync(SITE_DIR, {recursive:true}).filter(file => file.endsWith(".html"));
@@ -15,6 +16,7 @@ try {
   await firstVisit.getByText("prpl run --vm hello/main.prpl", {exact: true}).first().waitFor();
   await firstVisit.getByText("Hello, PRPL!", {exact: true}).first().waitFor();
   await firstVisit.close();
+  await verifyExplore(browser, baseUrl);
   for (const zoom of [1, 2]) {
     const page = await browser.newPage({deviceScaleFactor:zoom, reducedMotion:"reduce"});
     page.setDefaultTimeout(12000);

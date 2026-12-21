@@ -77,6 +77,8 @@ def build_projects() -> list[dict]:
             "files": {
                 "00_hello.prpl": (ex_dir / "browser/examples/00_hello.prpl").read_text(),
                 "01_adults.prpl": (ex_dir / "browser/examples/01_adults.prpl").read_text(),
+                "orders_bounded.prpl": read_opt(ex_dir / "browser/examples/orders_bounded.prpl"),
+                "adults_bounded.prpl": read_opt(ex_dir / "browser/examples/adults_bounded.prpl"),
                 "data/people.csv": people_csv,
                 "data/events.jsonl": read_opt(docs_dir / "data" / "events.jsonl"),
                 "02_types_strings_slices.prpl": read_opt(ex_dir / "02_types_strings_slices.prpl"),
@@ -379,10 +381,11 @@ def build_projects() -> list[dict]:
         {
             "id": "shop",
             "name": "Checkout & Decimal Pricing · Test, Prove, Mutate",
-            "default_file": "shop_test.prpl",
+            "default_file": "checkout_test.prpl",
             "default_level": 2,
             "files": {
                 "pkg.toml": (ex_dir / "browser/shop/pkg.toml").read_text(),
+                "checkout_test.prpl": read_opt(ex_dir / "browser/shop/checkout_test.prpl"),
                 "shop_test.prpl": (ex_dir / "browser/shop/shop_test.prpl").read_text(),
             },
         },

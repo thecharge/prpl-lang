@@ -5,17 +5,17 @@ Add `@span` to any function and run with `--otel` to capture structured OTLP JSO
 
 ## Instrumenting Functions with `@span`
 
-Attach `@span("name")` to functions or stages you want to measure.
+Attach `` @span(`name`) `` to functions or stages you want to measure.
 PRPL records start time, duration, attributes, peak memory, and parent-child span links automatically.
 
 ```prpl
-@span("parse_batch")
+@span(`parse_batch`)
 fn count_items(xs: int[]): int {
     return xs.len
 }
 
 let n = count_items([10, 20, 30])
-print("counted={n}")
+print(`counted={n}`)
 ```
 
 ## Exporting OTLP JSON Traces

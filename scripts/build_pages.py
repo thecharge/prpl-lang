@@ -35,6 +35,7 @@ from pathlib import Path
 from performance_lab import vector_charts, span_chart
 from site_alpha6_benchmarks import copy_alpha6_receipts
 from site_design_system import brand_css, build_design_system_html
+from site_explore import explore_doc, lab_chart
 from site_experiments import HOME, write_experiments
 from site_opentui_rune import build_opentui_rune_html
 from site_pulse import build_pulse_html
@@ -79,13 +80,15 @@ def vector_section() -> str:
 def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     body = """\
     <header class="lab-hero">
-      <span class="lab-hero-eyebrow"><span class="lab-hero-dot" aria-hidden="true"></span>Verified Release Benchmarks</span>
+      <div><span class="lab-hero-eyebrow">Recorded benchmarks</span>
       <h1>Performance Lab</h1>
-      <p class="lab-hero-lead">Every suite below runs real workloads on identical host hardware or cgroup-pinned containers. Memory is measured from the Linux kernel (<code>/proc/&lt;pid&gt;/status VmHWM</code>) and every chart links directly to its raw JSON receipt.</p>
+      <p class="lab-hero-lead">Compare memory, latency and throughput across 15 workloads.
+      Switch the client count to see how vector search scales.</p></div>
+      """ + lab_chart(VECTOR_REFERENCE) + """
     </header>
     <nav class="lab-links" aria-label="Experiments">
-      <a href="#gauntlet">9-Suite Interactive Lab</a>
-      <a href="#deep-dives">Deep-Dive Dossiers</a>
+      <a href="#gauntlet">15 suites</a>
+      <a href="#deep-dives">Methods</a>
       <a href="#vector-comparison">Vector 100K vs Qdrant</a>
       <a href="#http-ping">HTTP Ping</a>
       <a href="#router-lab">HTTP Router</a>
@@ -93,7 +96,7 @@ def build_benchmarks_html() -> tuple[str, list[tuple[int, str, str]]]:
     </nav>
     """ + gauntlet_table(ROOT, VECTOR_REFERENCE).strip() + """
     <section class="bench-panel" id="deep-dives">
-      <h2>Deep-Dive Technical Dossiers</h2>
+      <h2>Replays and methods</h2>
       <p>Expand any dossier below to inspect live telemetry waterfalls, recall curves, router microbenchmarks, and historical 1 GiB streaming captures.</p>
       <details class="bench-disclosure" id="dossier-http-ping">
         <summary>Dossier 01 · HTTP Ping Live Two-Worker Replay &amp; Latency Distribution</summary>
@@ -326,14 +329,15 @@ def build_site(out_dir: Path) -> None:
         + (ROOT / "scripts/pages_assets/vector_db.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/http_ping.css").read_text(encoding="utf-8")
         + (ROOT / "scripts/pages_assets/experiments.css").read_text(encoding="utf-8")
-        + (ROOT / "scripts/pages_assets/benchmarks-lab.css").read_text(encoding="utf-8"),
+        + (ROOT / "scripts/pages_assets/benchmarks-lab.css").read_text(encoding="utf-8")
+        + (ROOT / "scripts/pages_assets/explore.css").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
 
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
     for js_name in (
-        "site.js", "animations.js", "design_system.js", "pulse_wasm.js", "opentui_rune_wasm.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
+        "site.js", "explore.js", "animations.js", "design_system.js", "pulse_wasm.js", "opentui_rune_wasm.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
         "benchmark-summary.js", "benchmark-trace.js", "benchmark-grep.js", "benchmark-levenshtein.js",
     ):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
@@ -421,8 +425,21 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
 
     # 1b. Dedicated Documentation Hub (`site/docs.html`)
     docs_hub_body = """\
-    <h1>PRPL Documentation</h1>
-    <p>Start with the navigation cards below, jump straight into the <a href="PRPL-Syntax.html">Syntax Reference</a>, or run your first PRPL snippet live.</p>
+    <header class="guide-head"><div><h1>PRPL Documentation</h1>
+    <p>Write a function, check its types and run it in the browser.</p>
+    <a class="btn-primary" href="language/01-hello-and-install.html">Start chapter 01 →</a>
+    <a href="examples/README.html">Browse examples</a></div>
+    <svg viewBox="0 0 360 184" role="img" aria-label="PRPL source can run on the VM or compile to WebAssembly and C11.">
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M22 48h84v92H22z M30 40h84v92h-8 M38 32h84v92h-8"/>
+        <path class="ink" d="M53 74L39 86l14 12m21-24 14 12-14 12m-5-30-10 36"/>
+        <path d="M122 88h50q16 0 16-16V52q0-20 20-20h40m-126 56h126m-76 0q16 0 16 16v20q0 20 20 20h40"/>
+        <path class="ink" d="M240 26l8 6-8 6m0 44 8 6-8 6m0 44 8 6-8 6"/>
+      </g>
+      <g class="ink" fill="currentColor"><circle cx="188" cy="88" r="5"/>
+        <text x="42" y="162">PRPL</text><text x="264" y="38">VM</text>
+        <text x="264" y="94">WASM</text><text x="264" y="150">C11</text></g>
+    </svg></header>
 
     <h2 id="getting-started">1. Getting Started &amp; Core Syntax</h2>
     <div class="cards">
@@ -753,7 +770,7 @@ def write_docs(out_dir: Path, groups, flat) -> None:
             title = extract_md_title(md_file)
             rel = f"{section_name}/{md_file.stem}.html"
             scripts = []
-            body = inject_animations(body, scripts)
+            body = explore_doc(rel, inject_animations(body, scripts))
             if rel == "guides/typed-csv.html":
                 body += lesson("csv", "Edit the CSV row")
                 scripts.append("assets/lessons.js")

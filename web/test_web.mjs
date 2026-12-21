@@ -53,15 +53,24 @@ test("initPrplWasm initializes once and returns cached=true on subsequent calls"
 test("WASM security checks recognize an exact-length service key and a private key header", () => {
   const marker = ["-----BEGIN ", "ENCRYPTED PRIVATE KEY", "-----"].join("");
   for (const sample of [marker, "sk-" + "a".repeat(20)]) {
-    const result = runPrplTool("sec", `print(${JSON.stringify(sample)})`);
+    const result = runPrplTool("sec", 'print(`' + sample + '`)');
     assert.equal(result.exit_code, 1);
     assert.deepEqual(result.findings.map(({ code, line }) => [code, line]), [["E035", 1]]);
   }
-  assert.equal(runPrplTool("sec", 'print("-----BEGIN PUBLIC KEY-----")').exit_code, 0);
+  assert.equal(runPrplTool("sec", 'print(`-----BEGIN PUBLIC KEY-----`)').exit_code, 0);
+});
+
+test("Only backticks delimit PRPL text, including multiline interpolation", () => {
+  for (const delimiter of ['"', "'", '"""', "'".repeat(3)]) {
+    const result = runPrplVm("print(" + delimiter + "old" + delimiter + ")");
+    assert.equal(result.exit_code, 3);
+    assert.match(result.stderr, /E001: unsupported quote delimiter/);
+  }
+  assert.equal(runPrplVm('let n = 7\nprint(`hello\n{n}`)').stdout, "hello\n7\n");
 });
 
 test("WASM checks the last Port value after a record spread", () => {
-  const define = 'type Listener = { port: int(1, 65535, "choose a port") }\n';
+  const define = 'type Listener = { port: int(1, 65535, `choose a port`) }\n';
   const base = "let base = { port: 0 }\n";
   const run = fields => runPrplVm(define + base + "let listener: Listener = { " + fields + " }\nprint(listener.port)\n");
   const invalid = run("...base");
@@ -74,7 +83,7 @@ test("WASM checks the last Port value after a record spread", () => {
 
 test("WASM checks Port fields in recursive records", () => {
   const run = port => runPrplVm([
-    'type Node = { port: int(1, 65535, "choose a port"), next?: Node }',
+    'type Node = { port: int(1, 65535, `choose a port`), next?: Node }',
     `let base = { port: 1, next: { port: ${port} } }`,
     "let root: Node = { ...base }",
     "print(root.next.port)",
@@ -140,7 +149,7 @@ test("Rust WASM VM forwards cli args, failStage, and trace flags", () => {
   assert.equal(rArgs.stdout, "hello\n");
 
   const srcStage =
-    '@stage("fetch")\nfn fetch(): int or NodeError {\n    return 1\n}\nlet x = fetch() or -1\nprint(x)\n';
+    '@stage(`fetch`)\nfn fetch(): int or NodeError {\n    return 1\n}\nlet x = fetch() or -1\nprint(x)\n';
   const rStageFail = runPrplVm(srcStage, {
     fileName: "s.prpl",
     level: 3,
@@ -162,7 +171,7 @@ test("Rust WASM VM forwards cli args, failStage, and trace flags", () => {
 
 test("Browser WASM-JIT matches Tier-0 VM byte-for-byte and handles errors", async () => {
   const src =
-    'fn fib(n: int): int {\n    if n <= 1 {\n        return n\n    }\n    return fib(n - 1) + fib(n - 2)\n}\nprint("fib=", fib(10))\n';
+    'fn fib(n: int): int {\n    if n <= 1 {\n        return n\n    }\n    return fib(n - 1) + fib(n - 2)\n}\nprint(`fib=`, fib(10))\n';
   const vm = runPrplVm(src, { fileName: "fib.prpl", level: 1 });
   const jit = await runPrplWasmJit(src);
   assert.equal(jit.exit_code, 0);
@@ -200,7 +209,7 @@ test("runPrplTool executes every PRPL tool subcommand accurately", () => {
     "fn dbl(x: int): int {\n    return x * 2\n}\nfn unused(): int {\n    return 1\n}\nprint(dbl(4))\n";
   assert.equal(runPrplTool("check", good).exit_code, 0);
   assert.equal(runPrplTool("check", "fn gen(): yield int {\n    yield 1\n}\n", { level: 1 }).exit_code, 3);
-  assert.equal(runPrplTool("prove", 'prove "triv" {\n    assert(1 + 1 == 2)\n}\n').exit_code, 0);
+  assert.equal(runPrplTool("prove", 'prove `triv` {\n    assert(1 + 1 == 2)\n}\n').exit_code, 0);
 
   const mutBad = "let x = 1\nx = 2\n";
   const fixed = runPrplTool("fix", mutBad, { fileName: "a.prpl", level: 1 });
@@ -216,7 +225,7 @@ test("runPrplTool executes every PRPL tool subcommand accurately", () => {
   assert.ok(astRes.output.includes('"dbl"'));
 
   const fakePrefix = "AK" + "IA";
-  const secRes = runPrplTool("sec", `let k = "${fakePrefix}TESTDUMMY0000001"\n`, { fileName: "s.prpl" });
+  const secRes = runPrplTool("sec", 'let k = `' + fakePrefix + 'TESTDUMMY0000001`\n', { fileName: "s.prpl" });
   assert.equal(secRes.exit_code, 1);
   assert.ok(secRes.output.includes("E035"));
 
@@ -234,7 +243,7 @@ test("runPrplTool executes every PRPL tool subcommand accurately", () => {
   assert.ok(profRes.output.includes("Ada"));
 
   const testSrc =
-    'fn grade(s: int): text {\n    if s >= 50 {\n        return "pass"\n    }\n    return "fail"\n}\ntest "ok" {\n    assert(grade(80) == "pass")\n}\n';
+    'fn grade(s: int): text {\n    if s >= 50 {\n        return `pass`\n    }\n    return `fail`\n}\ntest `ok` {\n    assert(grade(80) == `pass`)\n}\n';
   const testRes = runPrplTool("test", testSrc, {
     fileName: "t.prpl",
     tier: "unit",
@@ -484,7 +493,10 @@ function verifyProjectOutput(project, active, fileName, entry, result) {
     assert.equal(fileName, "server/mini_qdrant_server.prpl");
     assert.equal(JSON.parse(result.stdout).result[0].id, 2);
   }
-  if (project.id === "shop") assert.match(result.stdout, /Grade for 50: pass/);
+  if (project.id === "shop") {
+    if (fileName === "shop_test.prpl") assert.match(result.stdout, /Grade for 50: pass/);
+    else assert.match(result.stdout, /Checkout items=2 total=117\.709200/);
+  }
 }
 
 test("Run resolves each bundled source file to its configured entry point and checks the result", async () => {

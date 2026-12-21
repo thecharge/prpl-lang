@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -114,7 +115,7 @@
     </aside>
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 3: Unified Backtick Strings</strong></div>
-<h1 id="chapter-3-unified-backtick-strings">Chapter 3: Unified Backtick Strings</h1>
+<h1 id="chapter-3-unified-backtick-strings">Chapter 3: Unified Backtick Strings</h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings" aria-current="page">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring">04</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation">05</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`">07</a><a href="08-cap-concurrency.html" title="Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded" aria-label="Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a></nav>
 <p>PRPL has one string literal form: backticks (<code> `...` </code>).</p>
 <p>Backtick strings span one line or many lines and support <code>{expr}</code> templating.</p>
 <p>Double quotes (<code>&quot;</code>) and single quotes (<code>&#x27;</code>) are rejected with <code>E001</code>.</p>
@@ -126,10 +127,10 @@
 </ol>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgVW5pZmllZCBCYWNrdGljayBTdHJpbmdzIGFuZCBUZW1wbGF0aW5nYCB7CiAgICBsZXQgbGFuZyA9IGBQUlBMYAogICAgbGV0IHBhdGggPSBgQzpcXHVzZXJzXFxhZGFcXFx7bGl0ZXJhbH1gCiAgICBsZXQgYmFubmVyID0gYFdlbGNvbWUgdG8gIntsYW5nfSIgdjEuMApTaW5nbGUgJ3F1b3RlcycgYW5kICJkb3VibGUiIHF1b3RlcyBuZWVkIHplcm8gZXNjYXBpbmcuClBhdGg6IHtwYXRofWAKCiAgICBsZXQgbXV0IHVwcGVyX2NoYXJzID0gMAogICAgZm9yIGNoIGluIGxhbmcgewogICAgICAgIGlmIGNoID09IGNoLnVwcGVyKCkgewogICAgICAgICAgICB1cHBlcl9jaGFycyArPSAxCiAgICAgICAgfQogICAgfQogICAgbGV0IGNodW5rcyA9IGBhYmNkZWZgLmNodW5rcygyKQogICAgYXNzZXJ0KHBhdGguY29udGFpbnMoYFx7bGl0ZXJhbH1gKSwgYGVzY2FwZWQgYnJhY2VzIHN0YXkgbGl0ZXJhbGApCiAgICBhc3NlcnQodXBwZXJfY2hhcnMgPT0gNCAmJiBjaHVua3MgPT0gW2BhYmAsIGBjZGAsIGBlZmBdLCBgaXRlcmFibGUgYW5kIGNodW5rYWJsZSB0ZXh0YCkKICAgIGFzc2VydChiYW5uZXIubGluZXMubGVuID09IDMsIGBtdWx0aWxpbmUgYmFja3RpY2sgdGV4dGApCiAgICBwcmludChgcGF0aD17cGF0aH0gY2h1bmtzPXtjaHVua3N9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Unified Backtick Strings and Templating`</span> {
     <span class="tok-kw">let</span> lang <span class="tok-op">=</span> <span class="tok-str">`PRPL`</span>
-    <span class="tok-kw">let</span> path <span class="tok-op">=</span> <span class="tok-str">`C:\\users\\ada\\\{literal}`</span>
-    <span class="tok-kw">let</span> banner <span class="tok-op">=</span> <span class="tok-str">`Welcome to &quot;{lang}&quot; v1.0
+    <span class="tok-kw">let</span> path <span class="tok-op">=</span> <span class="tok-str">`C:<span class="tok-esc">\\</span>users<span class="tok-esc">\\</span>ada<span class="tok-esc">\\</span><span class="tok-esc">\{</span>literal}`</span>
+    <span class="tok-kw">let</span> banner <span class="tok-op">=</span> <span class="tok-str">`Welcome to &quot;<span class="tok-interp">{lang}</span>&quot; v1.0
 Single &#x27;quotes&#x27; and &quot;double&quot; quotes need zero escaping.
-Path: {path}`</span>
+Path: <span class="tok-interp">{path}</span>`</span>
 
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> upper_chars <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> ch <span class="tok-kw">in</span> lang {
@@ -138,10 +139,10 @@ Path: {path}`</span>
         }
     }
     <span class="tok-kw">let</span> chunks <span class="tok-op">=</span> <span class="tok-str">`abcdef`</span>.chunks(<span class="tok-num">2</span>)
-    <span class="tok-bi">assert</span>(path.contains(<span class="tok-str">`\{literal}`</span>), <span class="tok-str">`escaped braces stay literal`</span>)
+    <span class="tok-bi">assert</span>(path.contains(<span class="tok-str">`<span class="tok-esc">\{</span>literal}`</span>), <span class="tok-str">`escaped braces stay literal`</span>)
     <span class="tok-bi">assert</span>(upper_chars <span class="tok-op">==</span> <span class="tok-num">4</span> <span class="tok-op">&amp;&amp;</span> chunks <span class="tok-op">==</span> [<span class="tok-str">`ab`</span>, <span class="tok-str">`cd`</span>, <span class="tok-str">`ef`</span>], <span class="tok-str">`iterable and chunkable text`</span>)
     <span class="tok-bi">assert</span>(banner.lines.len <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">`multiline backtick text`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`path={path} chunks={chunks}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`path=<span class="tok-interp">{path}</span> chunks=<span class="tok-interp">{chunks}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">path=C:\users\ada\{literal} chunks=[&quot;ab&quot;, &quot;cd&quot;, &quot;ef&quot;]</code></pre></div>
@@ -152,5 +153,6 @@ Path: {path}`</span>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#step-by-step-writing-and-templating-strings">Step-by-Step: Writing and Templating Strings</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

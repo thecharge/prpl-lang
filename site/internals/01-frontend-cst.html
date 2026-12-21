@@ -16,6 +16,7 @@
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -133,7 +134,7 @@
     <span class="tok-kw">let</span> stages <span class="tok-op">=</span> [<span class="tok-str">`lex`</span>, <span class="tok-str">`cst`</span>, <span class="tok-str">`ast`</span>, <span class="tok-str">`check`</span>, <span class="tok-str">`pir`</span>]
     <span class="tok-bi">assert</span>(stages.len <span class="tok-op">==</span> <span class="tok-num">5</span>, <span class="tok-str">`five core frontend stages`</span>)
     <span class="tok-kw">let</span> joined <span class="tok-op">=</span> stages.join(<span class="tok-str">` -&gt; `</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`stages = {joined}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`stages = <span class="tok-interp">{joined}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">stages = lex -&gt; cst -&gt; ast -&gt; check -&gt; pir</code></pre></div>
@@ -145,5 +146,6 @@
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

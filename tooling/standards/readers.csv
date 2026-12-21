@@ -133,6 +133,7 @@ crates/prpl-pkg/tests/pkg_loader_and_manifest.rs,configuration,6
 crates/prpl-spell/src/lib.rs,configuration,1
 crates/prpl-stdlib/src/pure_modules.rs,environment,1
 crates/prpl-syntax/src/lib.rs,environment,2
+crates/prpl-syntax/tests/example_sources.rs,environment,2
 crates/prpl-test-support/src/lib.rs,configuration,5
 crates/prpl-test/src/curriculum.rs,configuration,1
 crates/prpl-test/src/doc_render.rs,configuration,9

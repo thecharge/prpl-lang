@@ -14,28 +14,28 @@ fn square(n: int): int {
     return n * n
 }
 
-test "cap scales from 1 thread to 4 workers with identical order" {
+test `cap scales from 1 thread to 4 workers with identical order` {
     let inputs = [1, 2, 3, 4, 5, 6]
     let single = for x in inputs cap 1 { yield square(x) }
     let multi = for x in inputs cap 4 { yield square(x) }
-    assert(single == multi, "cap output order is always deterministic")
+    assert(single == multi, `cap output order is always deterministic`)
 }
 ```
 
-## 2. Across Machines: `@stage("name")` and `cluster.toml`
+## 2. Across Machines: `` @stage(`name`) `` and `cluster.toml`
 
-At Level 3, mark remote work functions with `@stage("worker")`.
+At Level 3, mark remote work functions with `` @stage(`worker`) ``.
 Always handle remote failures (`NodeError`) with `or` so a dead worker never crashes your coordinator:
 
 ```prpl
-@stage("worker")
+@stage(`worker`)
 @checkpoint
 fn process_chunk(id: int, weight: int): int {
     return id * weight
 }
 
 let out = process_chunk(7, 6) or 0
-print("stage_result={out}")
+print(`stage_result={out}`)
 ```
 
 Connect machines by declaring stage endpoints in `cluster.toml`:

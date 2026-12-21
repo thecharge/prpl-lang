@@ -16,30 +16,30 @@ Decorators transform functions and tests at compile time inside a capability-fre
 
 | Decorator | Category | Purpose |
 | :--- | :--- | :--- |
-| `@get("/p")`, `@post("/p")`, `@put("/p")`, `@patch("/p")`, `@delete("/p")` | HTTP | Register a typed HTTP route handler |
-| `@sse("/p")`, `@stream("/p")` | HTTP | Register a Server-Sent Events or chunked stream route |
-| `@group("/prefix")` | HTTP | Apply a common path prefix to grouped routes |
+| `` @get(`/p`) ``, `` @post(`/p`) ``, `` @put(`/p`) ``, `` @patch(`/p`) ``, `` @delete(`/p`) `` | HTTP | Register a typed HTTP route handler |
+| `` @sse(`/p`) ``, `` @stream(`/p`) `` | HTTP | Register a Server-Sent Events or chunked stream route |
+| `` @group(`/prefix`) `` | HTTP | Apply a common path prefix to grouped routes |
 | `@middleware` | HTTP | Run auth, RBAC, or logging before route handlers |
 | `@validate(Schema)` | HTTP | Validate JSON request bodies and return HTTP 400 on error |
-| `@span("name")` | Observability | Emit an OpenTelemetry span with duration and peak RSS |
-| `@stage("name")` | Distributed | Mark a remote RPC boundary (`--serve-stage`) |
+| `` @span(`name`) `` | Observability | Emit an OpenTelemetry span with duration and peak RSS |
+| `` @stage(`name`) `` | Distributed | Mark a remote RPC boundary (`--serve-stage`) |
 | `@checkpoint` | Distributed | Persist atomic SHA-256 stage checkpoints to disk |
 | `@idempotent`, `@retry(N)` | Resilience | Retry fallible calls up to `N` attempts on failure |
 | `@isolate` | Safety | Isolate fault recovery around a fallible call |
 | `@gpu` | Hardware | Compile pure numeric kernel to SPIR-V, PTX, and WGSL |
 | `@unit`, `@integration`, `@e2e` | Testing | Assign a test block to a test tier |
-| `@allow_mutation("reason")` | Audit | Document intentional local mutation in strict packages |
+| `` @allow_mutation(`reason`) `` | Audit | Document intentional local mutation in strict packages |
 
 ### Complete Runnable Decorator Example
 
 ```prpl
-use "std/http"
+use `std/http`
 
 type CreateOrder = { item: text(1, 64), qty: int(1, 1000) }
 
-@span("orders.create")
+@span(`orders.create`)
 @validate(CreateOrder)
-@post("/orders")
+@post(`/orders`)
 fn create_order(req: record): record {
     return http.json(201, { item: req.body.item, qty: req.body.qty })
 }

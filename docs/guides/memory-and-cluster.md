@@ -15,7 +15,7 @@ If allocations exceed the ceiling, PRPL runs registered `defer` blocks and retur
 Handle that failure cleanly with `or`:
 
 ```prpl
-use "std/mem"
+use `std/mem`
 
 let total = mem.limit(14<MB>) {
     let mut acc = 0
@@ -31,7 +31,7 @@ An unhandled overflow traps cleanly with fault `F005` (exit code `2`) instead of
 ## What Are `Ring` and `Board`?
 
 - **`Ring<T>`** (`queue.ring(N)`): A fixed-capacity circular queue. Pushing past capacity overwrites the oldest entry in `O(1)` time. Use it for rolling metrics, logs, and recent events.
-- **`Board<T>`** (`board.open("name")`): A thread-safe MVCC key-value store shared across workers. Readers never block writers.
+- **`Board<T>`** (`` board.open(`name`) ``): A thread-safe MVCC key-value store shared across workers. Readers never block writers.
 
 ## Swapping Memory Backends and Disk Spill (`pkg.toml`)
 

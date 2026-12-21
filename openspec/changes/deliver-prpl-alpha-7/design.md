@@ -11,6 +11,9 @@ Beta requirements remain separate.
 
 Use the parser, checker and compiler tables for language features and documentation.
 Exercise the public CLI and regenerated lessons with the same compiler.
+Use backticks for every PRPL string, including multiline and interpolated strings.
+Reject other delimiters without a compatibility switch. Keep CSV field quoting and doubled quotes in the data codec.
+Test the same quoted field in the browser and the native tools.
 For indexed updates, evaluate the value and index once before writing the checked arithmetic result.
 The VM dispatches through its existing binary operators. C11 uses the same helpers as scalar assignment.
 
@@ -45,4 +48,6 @@ GPU support varies. Verify nonblank frames and continue on CPU after device loss
 A callback interval measures browser pacing and excludes GPU execution time.
 The binary checkpoint reader follows the C writer's current layout and checksum.
 The JSON checkpoint format remains separate.
+The alpha.6 archive contains double-quoted PRPL programs. The unchanged-source compatibility check blocks their rejection.
+Keep that failure visible alongside the results for migrated examples.
 Any change to the candidate invalidates its release evidence. Rebuild and repeat affected checks before qualification.

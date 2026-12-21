@@ -16,9 +16,9 @@ fn check_item(item: &Item, level: u8, file: &str, diags: &mut Vec<Diagnostic>) {
     match item {
         Item::Use { path, line } => {
             if matches!(path.as_str(), "std/pool" | "std/gpu") {
-                require_level(level, 3, &format!("use \"{path}\""), *line, file, diags);
+                require_level(level, 3, &format!("use `{path}`"), *line, file, diags);
             } else if matches!(path.as_str(), "std/board" | "std/queue" | "std/mem") {
-                require_level(level, 2, &format!("use \"{path}\""), *line, file, diags);
+                require_level(level, 2, &format!("use `{path}`"), *line, file, diags);
             }
         }
         Item::Export {

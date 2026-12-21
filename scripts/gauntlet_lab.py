@@ -142,7 +142,7 @@ def gauntlet_table(root, reference):
     extra_rows = alpha6_summary_rows(root)
     return f"""
     <section class="bench-panel" id="gauntlet">
-      <h2>Unified 15-suite performance scoreboard</h2>
+      <h2>Choose a workload</h2>
       <div class="story-tabs" role="tablist" aria-label="Benchmark suites">
         <button type="button" class="story-tab" role="tab" aria-selected="true" data-suite="vector_db"><span class="story-tab-num">01</span> Vector DB</button>
         <button type="button" class="story-tab" role="tab" aria-selected="false" data-suite="gateway"><span class="story-tab-num">02</span> HTTP Gateway</button>
@@ -168,7 +168,7 @@ def gauntlet_table(root, reference):
             <p class="story-summary" id="story-summary">Uploads 100,000 embeddings and runs serial and 100-client search on one host.</p>
           </div>
           <div class="story-win">
-            <span class="story-win-label" id="story-win-label">Clear advantage</span>
+            <span class="story-win-label" id="story-win-label">Peak memory</span>
             <strong class="story-win-value" id="story-win-value">{round(100*(1 - serial['peakKiB']/qserial['peakKiB']))}% less RAM</strong>
             <span class="story-win-sub" id="story-win-sub">{serial['peakKiB']/1024:,.0f} vs {qserial['peakKiB']/1024:,.0f} MiB · {serial['recall']*100:.2f}% Recall@10</span>
           </div>

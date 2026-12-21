@@ -275,7 +275,7 @@ let mut s = 0
 for x in xs {
     s += x
 }
-print(\"clean_host_sum={s}\")
+print(\`clean_host_sum={s}\`)
 PRPL
         ./prpl-clean/bin/prpl check ./hello.prpl
         OUT_VM=\"\$(./prpl-clean/bin/prpl run --vm ./hello.prpl)\"

@@ -1,6 +1,6 @@
 // prpl-jq: production query-capable streaming jq clone in pure Level 3 PRPL
 // Zero-escape-hatch pure functional query engine + bounded 14 MB zero-storage
-// streaming, @span OTel tracing, and @stage("jq") distributed cluster RPC.
+// streaming, @span OTel tracing, and @stage(`jq`) distributed cluster RPC.
 use `std/board`
 use `std/fs`
 use `std/json`

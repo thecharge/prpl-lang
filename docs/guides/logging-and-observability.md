@@ -8,8 +8,8 @@ PRPL HTTP servers emit structured newline-delimited JSON logs (`level`, `time`, 
 For application logs, format structured records with `std/json` and `std/time`:
 
 ```prpl
-use "std/json"
-use "std/time"
+use `std/json`
+use `std/time`
 
 fn log_event(level: text, msg: text, req_id: text) {
     let entry = {
@@ -24,11 +24,11 @@ fn log_event(level: text, msg: text, req_id: text) {
 
 ## 2. Automatic OpenTelemetry Spans (`@span`)
 
-Attach `@span("name")` to any function or HTTP handler:
+Attach `` @span(`name`) `` to any function or HTTP handler:
 
 ```prpl
-@span("orders.create")
-@post("/orders")
+@span(`orders.create`)
+@post(`/orders`)
 fn create_order(req: record): record {
     return http.json(201, { ok: true })
 }

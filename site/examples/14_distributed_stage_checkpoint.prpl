@@ -1,4 +1,4 @@
-// 14: Distributed `@stage("scan")` and Resumable `@checkpoint`
+// 14: Distributed @stage(`scan`) and Resumable `@checkpoint`
 // Run locally or serve worker: ./app --serve-stage scan --listen 127.0.0.1:9001
 
 @stage(`scan`)

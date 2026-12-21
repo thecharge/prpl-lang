@@ -16,6 +16,7 @@
     <nav>
       <a href="docs.html">Documentation</a>
       <a href="language/index.html">Language Book</a>
+      <a href="examples/README.html">Examples</a>
       <a href="guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="benchmarks.html">Benchmarks</a>
       <a href="guides/language-comparison.html">Comparison</a>
@@ -114,8 +115,21 @@
     </aside>
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <strong>Documentation</strong></div>
-    <h1>PRPL Documentation</h1>
-    <p>Start with the navigation cards below, jump straight into the <a href="PRPL-Syntax.html">Syntax Reference</a>, or run your first PRPL snippet live.</p>
+    <header class="guide-head"><div><h1>PRPL Documentation</h1>
+    <p>Write a function, check its types and run it in the browser.</p>
+    <a class="btn-primary" href="language/01-hello-and-install.html">Start chapter 01 →</a>
+    <a href="examples/README.html">Browse examples</a></div>
+    <svg viewBox="0 0 360 184" role="img" aria-label="PRPL source can run on the VM or compile to WebAssembly and C11.">
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M22 48h84v92H22z M30 40h84v92h-8 M38 32h84v92h-8"/>
+        <path class="ink" d="M53 74L39 86l14 12m21-24 14 12-14 12m-5-30-10 36"/>
+        <path d="M122 88h50q16 0 16-16V52q0-20 20-20h40m-126 56h126m-76 0q16 0 16 16v20q0 20 20 20h40"/>
+        <path class="ink" d="M240 26l8 6-8 6m0 44 8 6-8 6m0 44 8 6-8 6"/>
+      </g>
+      <g class="ink" fill="currentColor"><circle cx="188" cy="88" r="5"/>
+        <text x="42" y="162">PRPL</text><text x="264" y="38">VM</text>
+        <text x="264" y="94">WASM</text><text x="264" y="150">C11</text></g>
+    </svg></header>
 
     <h2 id="getting-started">1. Getting Started &amp; Core Syntax</h2>
     <div class="cards">
@@ -236,7 +250,7 @@
     <section class="prpl-lesson" data-lesson="starter" aria-labelledby="starter-heading">
       <h2 id="starter-heading">Run your first program</h2>
       <label for="starter-input">main.prpl</label>
-      <textarea id="starter-input" rows="3" spellcheck="false">print(greet(&quot;PRPL&quot;))
+      <textarea id="starter-input" rows="3" spellcheck="false">print(greet(`PRPL`))
 </textarea>
       <div class="lesson-actions">
         <button type="button" class="btn-primary" data-run>Run</button>
@@ -348,6 +362,7 @@
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#getting-started">1. Getting Started &amp; Core Syntax</a></li><li class="lvl2"><a href="#guides-and-reference">2. CLI, Standard Library, Architecture &amp; Tooling</a></li><li class="lvl2"><a href="#architecture-and-specs">3. Architecture, Patterns &amp; Targets</a></li><li class="lvl2"><a href="#starter-heading">Run your first program</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
+  <script src="assets/explore.js" defer></script>
   <script type="module" src="assets/lessons.js"></script>
 </body>
 </html>

@@ -10,10 +10,10 @@ import { PrplWasmLsp } from "./pkg/prpl_wasm_web.js";
 import { runPrplTool } from "./wasm-bridge.js";
 
 const types = 'type Person = { name: text }\ntype Team = { lead: Person }\n';
-const binding = 'let team: Team = { lead: { name: "Ada" } }\n';
+const binding = 'let team: Team = { lead: { name: `Ada` } }\n';
 const manifest = readFileSync(new URL("../examples/account_types/pkg.toml", import.meta.url), "utf8");
 const library = types + 'fn used(): int { return 7 }\nfn unused(): int { return 2 }\n';
-const entry = 'let { name } = { name: "Ada" }\nprint(used(), name)\n';
+const entry = 'let { name } = { name: `Ada` }\nprint(used(), name)\n';
 
 function editing(root, virtual) {
   const uri = name => pathToFileURL(join(root, name)).href;
@@ -40,7 +40,7 @@ function editing(root, virtual) {
   open("ignore_test.prpl", "type TestOnly = { wrong: int }");
   query(7, "let owner: Pe");
   query(8, "let owner: Person", "definition");
-  query(9, 'fn helper(secret: int): int { return secret }\nlet { name: alias } = { name: "Ada" }\nal');
+  query(9, 'fn helper(secret: int): int { return secret }\nlet { name: alias } = { name: `Ada` }\nal');
   query(10, "Foreign", "hover");
   query(1, types + binding + "fn show(): text { return team.lead.");
   query(2, types + binding + "fn show(team: Person): text { return team.na");
@@ -52,14 +52,14 @@ function editing(root, virtual) {
   query(5, binding + "team.lead.c");
   change("people.prpl", types);
   query(6, binding + "team.lead.");
-  change("main.prpl", 'print("🌍 Person", Person) // Person');
+  change("main.prpl", 'print(`🌍 Person`, Person) // Person');
   change("other/people.prpl", types);
   send("textDocument/rename", {
     textDocument: { uri: uri("main.prpl") }, position: { line: 0, character: 20 }, newName: "Resident",
   }, 12);
   change("main.prpl", "print(1)\nlet later = 7");
   send("textDocument/completion", { textDocument: { uri: uri("main.prpl") }, position: { line: 0, character: 0 } }, 13);
-  change("main.prpl", 'export fn demo(): int { return 1 }\ntest "🌍 demo" { assert(true) }\nprove "limit" { assert(true) }');
+  change("main.prpl", 'export fn demo(): int { return 1 }\ntest `🌍 demo` { assert(true) }\nprove `limit` { assert(true) }');
   send("textDocument/documentSymbol", { textDocument: { uri: uri("main.prpl") } }, 14);
   return messages;
 }
@@ -89,7 +89,7 @@ function checkReplies(replies) {
   assert.ok(changes.every(([uri]) => !uri.includes("/other/")));
   const edits = changes.find(([uri]) => uri.endsWith("/main.prpl"))[1];
   assert.equal(edits.length, 1);
-  assert.equal(edits[0].range.start.character, 'print("🌍 Person", '.length);
+  assert.equal(edits[0].range.start.character, 'print(`🌍 Person`, '.length);
   assert.ok(!labels(13).includes("later"));
   const outline = result(14).map(({ name, selectionRange: { start, end } }) =>
     [name, start.line, start.character, end.character]);

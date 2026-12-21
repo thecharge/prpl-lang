@@ -1,6 +1,7 @@
 # PRPL Examples
 
-Every example below is standalone and tested automatically. Run any example with `prpl run <file>` or `prpl test <file>`.
+Run a single file with `prpl run <file>`. Use the project commands below for packages and tests.
+PRPL strings use backticks for one line or many. Insert an expression with `{...}`.
 
 ## Live WebAssembly examples
 
@@ -52,12 +53,12 @@ The host runs the local release CLI or `prpl` on PATH. Set `PRPL_BIN` to select 
 | `classical_mechanics/` | 1 | SI-unit kinematics, energy & orbital solver (`float<m/s>`, LLVM `-O3`) | `prpl test examples/classical_mechanics/mechanics_test.prpl` |
 | `vector_db/` | 4 | 100K/1M HNSW SQ8 vector search engine with Qdrant REST API parity | `prpl test examples/vector_db/kernel/lib_test.prpl` |
 
-## Language & Capability Examples (`01`–`24`)
+## Language & Capability Examples (`01`–`27`)
 
 | # | Example | Capability |
 | --- | --- | --- |
 | 01 | `01_hello.prpl` | Level 1 Hello World, functions, string interpolation |
-| 02 | `02_types_strings_slices.prpl` | Core Day-1 types, pure raw `` `...` `` strings, iterable/streamable `text`, unified `..`/`..=` slices, nested destructuring |
+| 02 | `02_types_strings_slices.prpl` | Core Day-1 types, templated `` `...` `` strings, iterable/streamable `text`, unified `..`/`..=` slices, nested destructuring |
 | 03 | `03_errors_enum_is.prpl` | Level 1 `enum`, `if ... is` flow narrowing, `T or E` error handling |
 | 04 | `04_validation_as.prpl` | `type` constraints and streaming `as T` schema validation |
 | 05 | `05_mem_limit.prpl` | Unit-typed `mem.limit(14<MB>) { ... }` zero-storage boundary |
@@ -69,7 +70,7 @@ The host runs the local release CLI or `prpl` on PATH. Set `PRPL_BIN` to select 
 | 11 | `11_physical_units.prpl` | Compile-time dimensional unit algebra (`float<m/s>`) |
 | 12 | `12_prove_smt.prpl` | Formal SMT verification (`prpl prove` with vendored Z3) |
 | 13 | `13_gpu_kernel.prpl` | Pure `@gpu` SAXPY compute kernel (`--backend gpu` SPIR-V & PTX) |
-| 14 | `14_distributed_stage_checkpoint.prpl` | Distributed `@stage("scan")` + `@checkpoint` / `prpl resume` |
+| 14 | `14_distributed_stage_checkpoint.prpl` | Distributed `` @stage(`scan`) `` + `@checkpoint` / `prpl resume` |
 | 15 | `15_otel_observability.prpl` | End-to-end OpenTelemetry (`@span`, `--otel file`) |
 | 16 | `16_wasm_target.prpl` | WebAssembly compilation (`--target wasm32-wasip1`) |
 | 17 | `17_embedded_no_std.prpl` | Bare-metal `no_std` embedded target (`--profile embedded`) |
@@ -80,6 +81,9 @@ The host runs the local release CLI or `prpl` on PATH. Set `PRPL_BIN` to select 
 | 22 | `levenshtein_myers/` | Pure PRPL 64-bit `std/bits` Myers bit-parallel + `for ... cap 16` (`0.66 ms`, `0.50 MB` RSS) |
 | 23 | `http_ping/` | Typed routes, offline preview and a two-thread Linux loopback server |
 | 24 | `account_types/` | Record spreads, field overrides, Omit and union lists |
+| 25 | `25_pattern_pipeline_builder.prpl` | An immutable server configuration and a lazy stream pipeline |
+| 26 | `26_pattern_decorator.prpl` | Custom decorators with retries, tracing and idempotency |
+| 27 | `27_gpu_multi_kernel.prpl` | Multiple GPU kernels with a CPU fallback |
 
 ## Account types
 
@@ -98,8 +102,8 @@ A second import reports `[0].window: finish must follow start`.
 Select **Test** to run seven named tests, including malformed JSON and a missing field in the second row.
 The optional account email and each email contact use the same `EmailAddress` type.
 Edit the `email` literal in `let mail` while the editor is open.
-Try `"a@b.c"` for the length message and `"broken.example"` for the format message.
-Restore `"hello@example.org"` to clear the diagnostic.
+Try `` `a@b.c` `` for the length message and `` `broken.example` `` for the format message.
+Restore `` `hello@example.org` `` to clear the diagnostic.
 The example accepts an ASCII address with a dotted domain. Length limits count Unicode scalar values.
 
 Change the upper seat limit from 100 to 101 and select **Test** again.
@@ -134,7 +138,7 @@ Passing a number as the body of a text route produces `E005`.
 ```prpl
 type Route<T> = { path: text, payload: T }
 fn payload<T>(route: Route<T>): T { return route.payload }
-let route: Route<text> = { path: "/ping", payload: "pong" }
+let route: Route<text> = { path: `/ping`, payload: `pong` }
 print(payload(route))
 ```
 

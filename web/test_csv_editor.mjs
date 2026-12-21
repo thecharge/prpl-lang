@@ -101,7 +101,7 @@ try {
   const starter = page.locator('[data-lesson="starter"]');
   await starter.locator("[data-run]").click();
   await starter.locator("output").filter({ hasText: "Hello, PRPL!" }).waitFor();
-  await starter.locator("textarea").fill('print(greet("Ada"))');
+  await starter.locator("textarea").fill('print(greet(`Ada`))');
   await starter.locator("[data-run]").click();
   await starter.locator("output").filter({ hasText: "Hello, Ada!" }).waitFor();
   const links = await page.locator("main a[href*='stdlib-reference.html#']").evaluateAll(nodes => nodes.map(a => a.hash.slice(1)));
@@ -125,7 +125,7 @@ try {
     const library = models.find(m => m.uri.path.endsWith("/greeting.prpl"));
     library.setValue("type Person = { name: text }\ntype Team = { lead: Person }");
   });
-  const snippet = 'let team: Team = { lead: { name: "Ada" } }\nprint(team.lead)';
+  const snippet = 'let team: Team = { lead: { name: `Ada` } }\nprint(team.lead)';
   await edit(snippet, snippet.lastIndexOf(")"));
   await page.keyboard.type(".");
   await page.locator(".suggest-widget.visible .label-name").filter({ hasText: /^name$/ }).first().waitFor({ timeout: 10000 });

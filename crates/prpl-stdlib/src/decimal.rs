@@ -323,6 +323,7 @@ fn scaled_decimal_arithmetic() {
 fn integer_powers_and_reciprocals() {
     assert_eq!(pow("1.20", 0).unwrap(), "1");
     assert_eq!(pow("-2", 5).unwrap(), "-32");
+    assert_eq!(pow("2", 6).unwrap(), "64");
     assert_eq!(pow("3", 4).unwrap(), "81");
     assert_eq!(pow("2", -3).unwrap(), "0.125000000000000000");
     assert_eq!(pow("-1", i64::MIN).unwrap(), "1.000000000000000000");

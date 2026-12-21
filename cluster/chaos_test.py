@@ -161,7 +161,7 @@ def run_chaos_suite() -> int:
         with tempfile.TemporaryDirectory(prefix="prpl_chaos_ref_") as tmp:
             prog = Path(tmp) / "ref.prpl"
             prog.write_text(
-                'let mut s = 0\nfor i in 1..8 {\n    s += i * i\n}\nprint("total={s}")\n',
+                'let mut s = 0\nfor i in 1..8 {\n    s += i * i\n}\nprint(`total={s}`)\n',
                 encoding="utf-8",
             )
             vm = subprocess.run(

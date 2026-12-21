@@ -14,7 +14,7 @@ function animateBarNumber(el, from, to, decimals, unit) {
     el.textContent = formatVal(to, decimals, unit);
     return;
   }
-  const duration = 640;
+  const duration = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--duration-slow"));
   const start = performance.now();
   function tick(now) {
     const t = Math.min(1, (now - start) / duration);
@@ -51,38 +51,55 @@ function wireStoryStage() {
   const reproEl = document.getElementById("story-repro");
   const replayBtn = document.getElementById("lab-replay-btn");
 
-  let activeId = suites[0].id;
+  let activeId = new URL(location.href).searchParams.get("suite") || suites[0].id;
 
-  function renderSuite(id, forceFromZero = false) {
+  function describeSuite(suite) {
+    kickerEl.textContent = suite.kicker;
+    titleEl.textContent = suite.title;
+    summaryEl.textContent = suite.summary;
+    winLabelEl.textContent = suite.winLabel === "Clear advantage" ? "Recorded result" : suite.winLabel;
+    winValEl.textContent = suite.winValue;
+    winSubEl.textContent = suite.winSub;
+    axisEl.textContent = suite.axis;
+    ideLink.href = suite.ideHref;
+    ideLink.textContent = suite.ideHref.includes("#project=") ? "Try in Web IDE →" :
+      suite.ideHref.endsWith(".toml") ? "View manifest →" : "Open guide →";
+    jsonLink.href = suite.jsonHref;
+    sourceEl.textContent = suite.source;
+    if (howEl) howEl.textContent = suite.how || suite.summary;
+    if (whyEl) whyEl.textContent = suite.why || "";
+    if (reproEl) reproEl.textContent = suite.repro || "./benchmarks/run_gauntlet.sh";
+  }
+
+  function renderSuite(id) {
     const suite = suites.find((s) => s.id === id) || suites[0];
     activeId = suite.id;
 
     for (const tab of tabs) {
+      tab.tabIndex = tab.dataset.suite === suite.id ? 0 : -1;
+      if (!tab.tabIndex) stage.setAttribute("aria-labelledby", tab.id);
       tab.setAttribute("aria-selected", tab.dataset.suite === suite.id ? "true" : "false");
     }
     for (const row of rows) {
       row.classList.toggle("is-highlighted", row.dataset.suiteRow === suite.id);
     }
 
-    kickerEl.textContent = suite.kicker;
-    titleEl.textContent = suite.title;
-    summaryEl.textContent = suite.summary;
-    winLabelEl.textContent = suite.winLabel;
-    winValEl.textContent = suite.winValue;
-    winSubEl.textContent = suite.winSub;
-    axisEl.textContent = suite.axis;
-    ideLink.href = suite.ideHref;
-    jsonLink.href = suite.jsonHref;
-    sourceEl.textContent = suite.source;
-    if (howEl) howEl.textContent = suite.how || suite.summary;
-    if (whyEl) whyEl.textContent = suite.why || "";
-    if (reproEl) reproEl.textContent = suite.repro || "./benchmarks/run_gauntlet.sh";
-
-    const maxVal = Math.max(...suite.bars.map((b) => b.value), 1);
+    describeSuite(suite);
+    const units = [...new Set(suite.bars.map(bar => bar.unit))];
     stage.classList.remove("is-animated");
 
     barsEl.innerHTML = "";
-    const barNodes = suite.bars.map((bar) => {
+    const barNodes = units.flatMap(unit => {
+      const group = suite.bars.filter(bar => bar.unit === unit);
+      const maximum = Math.max(...group.map(bar => bar.value));
+      const axis = document.createElement("div");
+      axis.className = "bar-unit";
+      axis.textContent = group.length > 1 ? "0 – " + formatVal(maximum, Math.max(...group.map(b => b.decimals || 0)), unit) : unit;
+      barsEl.appendChild(axis);
+      return group.map(bar => drawBar(bar, maximum, group.length));
+    });
+
+    function drawBar(bar, maxVal, count) {
       const row = document.createElement("div");
       row.className = "story-bar-row";
       row.dataset.focus = bar.focus ? "true" : "false";
@@ -101,10 +118,14 @@ function wireStoryStage() {
       num.className = "story-bar-num";
       num.textContent = formatVal(REDUCED ? bar.value : 0, bar.decimals || 0, bar.unit || "");
 
-      row.append(label, track, num);
+      if (count > 1) row.append(label, track, num);
+      else {
+        row.classList.add("single-reading");
+        row.append(label, num);
+      }
       barsEl.appendChild(row);
-      return { bar, fill, num, pct: Math.min(100, (100 * bar.value) / maxVal) };
-    });
+      return { bar, fill, num, pct: maxVal ? (100 * bar.value) / maxVal : 0 };
+    }
 
     if (REDUCED) {
       for (const n of barNodes) n.fill.style.width = `${n.pct.toFixed(1)}%`;
@@ -116,24 +137,42 @@ function wireStoryStage() {
       requestAnimationFrame(() => {
         for (const n of barNodes) {
           n.fill.style.width = `${n.pct.toFixed(1)}%`;
-          animateBarNumber(n.num, forceFromZero ? 0 : 0, n.bar.value, n.bar.decimals || 0, n.bar.unit || "");
+          animateBarNumber(n.num, 0, n.bar.value, n.bar.decimals || 0, n.bar.unit || "");
         }
         stage.classList.add("is-animated");
       });
     });
   }
 
-  for (const tab of tabs) {
-    tab.addEventListener("click", () => renderSuite(tab.dataset.suite));
+  function choose(id) {
+    renderSuite(id);
+    const url = new URL(location.href);
+    url.searchParams.set("suite", activeId);
+    history.replaceState(null, "", url);
+  }
+
+  for (const [i, tab] of tabs.entries()) {
+    tab.id = "suite-" + tab.dataset.suite;
+    tab.setAttribute("aria-controls", stage.id);
+    tab.addEventListener("click", () => choose(tab.dataset.suite));
+    tab.addEventListener("keydown", event => {
+      const index = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (index == null) return;
+      event.preventDefault();
+      const next = tabs[(index + tabs.length) % tabs.length];
+      choose(next.dataset.suite);
+      next.focus();
+    });
   }
   for (const row of rows) {
     row.addEventListener("click", (ev) => {
       if (ev.target.closest("a")) return;
-      renderSuite(row.dataset.suiteRow);
+      choose(row.dataset.suiteRow);
+      stage.scrollIntoView({block: "start"});
     });
   }
   if (replayBtn) {
-    replayBtn.addEventListener("click", () => renderSuite(activeId, true));
+    replayBtn.addEventListener("click", () => renderSuite(activeId));
   }
 
   renderSuite(activeId);
@@ -169,6 +208,8 @@ function wireStickyNav() {
   for (const item of targets) {
     item.link.addEventListener("click", (ev) => {
       ev.preventDefault();
+      const details = item.el.closest("details");
+      if (details) details.open = true;
       item.el.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" });
       history.replaceState(null, "", item.link.getAttribute("href"));
     });

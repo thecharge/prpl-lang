@@ -28,9 +28,7 @@ PRPL_BUILTINS = {
 PRPL_TOKEN_RE = re.compile(
     r'(?P<doc>///[^\n]*)'
     r'|(?P<comment>//[^\n]*)'
-    r'|(?P<mlstr>"""[\s\S]*?""")'
-    r'|(?P<tpl>`[^`]*`)'
-    r'|(?P<str>"(?:\\.|[^"\\\n])*")'
+    r'|(?P<str>`(?:\\[\s\S]|[^`\\])*`)'
     r'|(?P<dec>@[A-Za-z_][A-Za-z0-9_]*)'
     r'|(?P<num>\b(?:0x[0-9a-fA-F_]+|0b[01_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)\b)'
     r'|(?P<ident>\b[A-Za-z_][A-Za-z0-9_]*\b)'
@@ -103,7 +101,7 @@ def highlight_prpl_string(raw: str) -> str:
 
 
 TOKEN_STYLES = {
-    "doc": "doc", "comment": "com", "tpl": "str", "dec": "dec", "num": "num", "op": "op",
+    "doc": "doc", "comment": "com", "dec": "dec", "num": "num", "op": "op",
 }
 
 
@@ -120,7 +118,7 @@ def identifier_style(name: str, suffix: str) -> str | None:
 def highlight_prpl(code: str) -> str:
     def render(match: re.Match[str]) -> str:
         kind, token = match.lastgroup, match.group()
-        if kind in ("str", "mlstr"):
+        if kind == "str":
             return highlight_prpl_string(token)
         style = identifier_style(token, code[match.end():]) if kind == "ident" else TOKEN_STYLES.get(kind)
         escaped = html.escape(token)

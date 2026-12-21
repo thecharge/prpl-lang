@@ -147,3 +147,11 @@ fn interpolation_skips_literal_braces_and_counts_multiline_escapes() {
         .collect::<Vec<_>>();
     assert_eq!(values, ["a", "f(`}`)"]);
 }
+
+#[test]
+fn escaped_backticks_keep_the_interpolation_on_one_line() {
+    let mut chars = r"`a\`b`}".char_indices();
+    let mut line = 1;
+    assert_eq!(interpolation_end(&mut chars, &mut line), Some(6));
+    assert_eq!(line, 1);
+}

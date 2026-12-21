@@ -68,12 +68,9 @@ pub fn try_push_section(out: &mut Vec<u8>, id: u8, payload: &[u8]) -> Result<(),
 
 /// Append a binary WebAssembly section (`id` + LEB128 byte length + payload).
 pub fn push_section(out: &mut Vec<u8>, id: u8, payload: &[u8]) {
-    let Ok(len) = u32::try_from(payload.len()) else {
+    if try_push_section(out, id, payload).is_err() {
         unreachable!("WASM section exceeds u32::MAX bytes");
-    };
-    out.push(id);
-    push_uleb128(out, len);
-    out.extend_from_slice(payload);
+    }
 }
 
 /// Instruction encoder for one WebAssembly function body (emits binary + WAT in a single pass).
@@ -250,4 +247,15 @@ impl FuncBody {
         out.extend_from_slice(&body);
         out
     }
+}
+
+#[test]
+fn checked_sections_append_id_leb_length_and_payload() {
+    let mut buffer = vec![0x61];
+    let payload = [0x55; 128];
+    try_push_section(&mut buffer, 11, &payload).unwrap();
+    assert_eq!(buffer[..4], [0x61, 11, 0x80, 0x01]);
+    assert_eq!(buffer[4..], payload);
+    try_push_section(&mut buffer, 0, &[]).unwrap();
+    assert_eq!(buffer[132..], [0, 0]);
 }

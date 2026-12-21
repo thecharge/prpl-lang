@@ -494,6 +494,23 @@ fn validate_tar_entry_path(name: &str, ver: &str, entry_path: &str) -> crate::Pk
     Ok(())
 }
 
+fn list_archive(name: &str, ver: &str, path: &str, mode: &str) -> crate::PkgResult<Vec<u8>> {
+    let output = Command::new("tar")
+        .args([mode, path])
+        .output()
+        .map_err(|_| {
+            Box::new(prpl_diag::dependencies::archive_inspection(
+                "pkg.toml", 1, name, ver,
+            ))
+        })?;
+    if !output.status.success() {
+        return Err(Box::new(prpl_diag::dependencies::archive_listing(
+            "pkg.toml", 1, name, ver,
+        )));
+    }
+    Ok(output.stdout)
+}
+
 fn extract_registry_tarball(
     name: &str,
     ver: &str,
@@ -502,19 +519,9 @@ fn extract_registry_tarball(
 ) -> crate::PkgResult<()> {
     // Reject Tar Slip, symlinks/hardlinks, device/FIFO nodes, and spaces/-> tricks (RS7).
     let archive_str = archive_path.to_str().unwrap_or("");
-    let verbose = Command::new("tar").args(["-tvzf", archive_str]).output();
-    let names = Command::new("tar").args(["-tzf", archive_str]).output();
-    let (Ok(v_out), Ok(n_out)) = (verbose, names) else {
-        return Err(Box::new(prpl_diag::dependencies::archive_inspection(
-            "pkg.toml", 1, name, ver,
-        )));
-    };
-    if !v_out.status.success() || !n_out.status.success() {
-        return Err(Box::new(prpl_diag::dependencies::archive_listing(
-            "pkg.toml", 1, name, ver,
-        )));
-    }
-    for line in String::from_utf8_lossy(&v_out.stdout).lines() {
+    let verbose = list_archive(name, ver, archive_str, "-tvzf")?;
+    let names = list_archive(name, ver, archive_str, "-tzf")?;
+    for line in String::from_utf8_lossy(&verbose).lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -526,7 +533,7 @@ fn extract_registry_tarball(
             )));
         }
     }
-    for entry_path in String::from_utf8_lossy(&n_out.stdout).lines() {
+    for entry_path in String::from_utf8_lossy(&names).lines() {
         validate_tar_entry_path(name, ver, entry_path.trim_end_matches('\r'))?;
     }
     let untar = Command::new("tar")
@@ -897,11 +904,14 @@ fn registry_archive_restores_a_directory_and_its_regular_files() {
             .unwrap()
             .success()
     );
+    let names = list_archive("demo", "1.0", archive.to_str().unwrap(), "-tzf").unwrap();
+    assert_eq!(names, b"src/\nsrc/main.prpl\n");
     extract_registry_tarball("demo", "1.0", &archive, &dst).unwrap();
     assert_eq!(
         fs::read_to_string(dst.join("src/main.prpl")).unwrap(),
         "print(42)"
     );
     fs::write(&archive, "invalid").unwrap();
+    assert!(list_archive("demo", "1.0", archive.to_str().unwrap(), "-tzf").is_err());
     assert!(extract_registry_tarball("demo", "1.0", &archive, &dst).is_err());
 }
