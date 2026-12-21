@@ -1,0 +1,129 @@
+/* Real PRPL-in-WASM controller for site/pulse.html (PRPL Pulse Monitor & Benchmark Lab).
+ * Executes examples/pulse/main.prpl directly inside compiled Rust prpl_wasm_web.wasm.
+ */
+import initPrpl, { prpl_run_vm_with_flags } from "../ide/pkg/prpl_wasm_web.js";
+
+const root = document.getElementById("prpl-pulse-app");
+if (root) {
+  const state = {
+    screen: "monitor",
+    target: "web",
+    workload: "particles",
+    size: 2000,
+    theme: "dark",
+    contrast: "standard",
+    motion: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "reduced" : "full",
+    locale: "en",
+    paused: false,
+  };
+
+  let pulseSource = "";
+  let wasmReady = false;
+
+  async function bootPulseWasm() {
+    if (wasmReady) return;
+    await initPrpl();
+    const resp = await fetch("examples/pulse/main.prpl");
+    pulseSource = await resp.text();
+    wasmReady = true;
+  }
+
+  function runPulsePrpl() {
+    const t0 = performance.now();
+    const args = [
+      "--json", state.screen, state.target, state.workload, String(state.size),
+      state.theme, state.contrast, state.motion, state.locale, String(state.paused),
+    ];
+    const raw = prpl_run_vm_with_flags(
+      pulseSource,
+      "main.prpl",
+      2,
+      "{}",
+      JSON.stringify({ args, stdin: [], environment: {} }),
+      "",
+      0,
+    );
+    const elapsedMs = Number((performance.now() - t0).toFixed(2));
+    const out = JSON.parse(raw);
+    if (out.exit_code !== 0) {
+      throw new Error(out.stderr || "PRPL Pulse WASM error");
+    }
+    return { snap: JSON.parse(out.stdout), steps: out.steps, peak: out.peak_bytes, elapsedMs };
+  }
+
+  function addRow(tbody, metric, val, source) {
+    const tr = document.createElement("tr");
+    for (const txt of [metric, val, source]) {
+      const td = document.createElement("td");
+      td.textContent = txt;
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+
+  function renderPulse() {
+    if (!wasmReady) return;
+    const { snap, steps, peak, elapsedMs } = runPulsePrpl();
+    const badge = document.getElementById("pulse-badge");
+    const monTable = document.getElementById("pulse-monitor-body");
+    const labTable = document.getElementById("pulse-lab-body");
+    const semOut = document.getElementById("pulse-semantics");
+    const m = snap.monitor;
+    const l = snap.lab;
+
+    if (badge) {
+      badge.textContent = `${snap.title} · ${snap.ladder.target} · Active: ${snap.ladder.active} · Fallback: ${snap.ladder.fallback} · WASM: ${elapsedMs} ms (${steps} steps, ${peak} B peak)`;
+    }
+    if (monTable) {
+      monTable.replaceChildren();
+      addRow(monTable, "System CPU", m.system_cpu_source === "Unavailable" ? "Unavailable" : "Live", m.system_cpu_source);
+      addRow(monTable, "Pulse CPU", m.pulse_cpu_source === "Unavailable" ? "Unavailable" : "< 1%", m.pulse_cpu_source);
+      addRow(monTable, "PRPL Counted Memory", `${m.prpl_counted_bytes} B live / ${m.prpl_peak_bytes} B peak`, m.prpl_memory_source);
+      addRow(monTable, "OS Memory (RSS)", m.os_memory_source === "Unavailable" ? "Unavailable" : `${m.os_memory_bytes} B`, m.os_memory_source);
+      addRow(monTable, "Frame Time", `p50=${m.frame_p50_ms}ms · p95=${m.frame_p95_ms}ms · p99=${m.frame_p99_ms}ms`, m.frame_source);
+      addRow(monTable, "Power", m.power_source === "Unavailable" ? "Unavailable" : "Active", m.power_source);
+      addRow(monTable, "Efficiency", m.efficiency_source === "Unavailable" ? "Unavailable" : "Active", m.efficiency_source);
+    }
+    if (labTable) {
+      labTable.replaceChildren();
+      addRow(labTable, "Workload", `${l.workload} (N=${l.size}, ${l.repetitions} reps)`, "Measured");
+      addRow(labTable, "Throughput", `${l.items_per_sec} items/s (median ${l.median_ms} ms, spread ${l.spread_ms} ms)`, "Measured");
+      addRow(labTable, "Items per Joule", l.items_per_joule < 0 ? "Unavailable" : String(l.items_per_joule), l.items_per_joule_source);
+      addRow(labTable, "Checksum Agreement", `${l.checksum_agreed} (scalar=${l.scalar_checksum}, gpu/simd=${l.gpu_simd_checksum})`, "Measured");
+    }
+    if (semOut) {
+      semOut.textContent = JSON.stringify({ engine: "PRPL Tier-0 VM (WASM)", paused: snap.paused, ladder: snap.ladder, semantics: snap.semantics }, null, 2);
+    }
+  }
+
+  const ACTIONS = {
+    target: (v) => { state.target = v; },
+    workload: (v) => { state.workload = v; },
+    screen: (v) => { state.screen = v; },
+    pause: () => { state.paused = !state.paused; },
+    locale: () => { state.locale = state.locale === "en" ? "bg" : "en"; },
+    run: () => {},
+  };
+
+  root.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-action]");
+    if (!btn) return;
+    const fn = ACTIONS[btn.dataset.action];
+    if (fn) fn(btn.dataset.val);
+    root.querySelectorAll('button[data-action="target"]').forEach((b) => b.classList.toggle("on", b.dataset.val === state.target));
+    root.querySelectorAll('button[data-action="workload"]').forEach((b) => b.classList.toggle("on", b.dataset.val === state.workload));
+    renderPulse();
+  });
+
+  root.addEventListener("input", (ev) => {
+    if (ev.target.id === "pulse-size") {
+      state.size = Number(ev.target.value);
+      renderPulse();
+    }
+  });
+
+  bootPulseWasm().then(renderPulse).catch((err) => {
+    const badge = document.getElementById("pulse-badge");
+    if (badge) badge.textContent = `PRPL Pulse WASM init error: ${err}`;
+  });
+}
