@@ -39,7 +39,7 @@ from site_explore import explore_doc, lab_chart
 from site_experiments import HOME, write_experiments
 from site_opentui_rune import build_opentui_rune_html
 from site_pulse import build_pulse_html
-from site_showcase import render_hero_code_poster
+from site_showcase import render_intro, render_code_poster
 from gauntlet_lab import gauntlet_table
 from router_lab import router_table
 from vector_evidence import engine_rows
@@ -357,34 +357,16 @@ def build_site(out_dir: Path) -> None:
 
 def write_landing_pages(out_dir: Path, groups, flat) -> None:
 
-    # 1. Plain-English Home page with clean hero copy + 3-tab syntax-highlighted code poster
     home_body = f"""\
-    <section class="home-intro home-intro-code">
-      <div class="intro-copy">
-        <span class="eyebrow">PRPL v{html.escape(workspace_version())} · MIT License</span>
-        <h1>Fast, typed software with bounded memory.</h1>
-        <p>Write clean code with unified backtick strings, native Decimal math, built-in tests, and zero garbage collector.</p>
-        <div class="hero-actions">
-          <a class="btn-primary" href="ide/index.html">Open Browser IDE →</a>
-          <a class="btn-secondary" href="hopf-loom.html">Hopf Loom · 3D</a>
-          <a class="btn-secondary" href="echo-vault.html">Play Echo Vault</a>
-          <a class="btn-secondary" href="yesterday.html">Yesterday · Life</a>
-          <a class="btn-secondary" href="PRPL-Syntax.html">Language Reference</a>
-          <a class="btn-secondary" href="language/01-hello-and-install.html">12-Chapter Book</a>
-          <a class="btn-secondary" href="benchmarks.html">Performance Lab</a>
-        </div>
-        <div class="hero-install" aria-label="Quick Linux and macOS install command">
-          <span class="install-label">Install in one command (Linux &amp; macOS · SHA-256 verified · <a href="README.html#install-and-hello-world">Quick Start &amp; Source Build</a>):</span>
-          <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh</code></pre>
-        </div>
-      </div>
-{render_hero_code_poster()}
-    </section>
+{render_intro()}
     {HOME}
+    <details class="home-samples">
+      <summary>Explore the code</summary>
+{render_code_poster()}
+    </details>
 
     <div class="section-head">
-      <span class="eyebrow">Start Exploring</span>
-      <h2>Types, Syntax, Book &amp; Performance Lab</h2>
+      <h2>Resources</h2>
     </div>
     <div class="cards">
       <a class="card" href="guides/types-and-conversions.html">
@@ -414,7 +396,7 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
       </a>
       <a class="card" href="benchmarks.html">
         <span class="eyebrow">Performance Lab</span>
-        <h3>11-Suite Interactive Benchmarks</h3>
+        <h3>15 interactive benchmarks</h3>
         <p>Reproducible head-to-head workloads vs Qdrant, Bun, VictoriaMetrics, PostgreSQL, and tiktoken with raw JSON receipts.</p>
       </a>
     </div>"""

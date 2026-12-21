@@ -8,13 +8,13 @@
       "path": "01-basics/01-double",
       "title": "Double a number",
       "prose": "`double` gives two times its input.",
-      "recipe": "test \"double a number\" {\n    assert(double(4) == 8)\n}",
+      "recipe": "test `double a number` {\n    assert(double(4) == 8)\n}",
       "helpers": [],
       "output": "",
       "test": "double a number",
       "file": "book_test.prpl",
       "line": 11,
-      "fingerprint": "db8c853d135b"
+      "fingerprint": "856b2f4d773a"
     }
   ]
 }

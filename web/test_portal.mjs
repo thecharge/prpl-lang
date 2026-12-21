@@ -10,6 +10,36 @@ try {
   assert.ok(pages.length >= 45);
   const firstVisit = await browser.newPage();
   await firstVisit.goto(baseUrl);
+  const intro = firstVisit.locator(".home-intro");
+  assert.equal(await intro.locator("a, button").count(), 2);
+  assert.equal(await firstVisit.locator(".home-intro + .lab-feature a :is(img, svg)").count(), 5);
+  const sample = await intro.locator("code").textContent();
+  const launch = intro.locator(".btn-primary");
+  const encoded = new URL(await launch.getAttribute("href"), baseUrl).hash;
+  assert.equal(Buffer.from(encoded.slice("#code=".length), "base64url").toString(), sample);
+  const examples = firstVisit.locator(".home-samples");
+  assert.equal(await examples.locator(".code-poster").isVisible(), false);
+  await examples.locator("summary").click();
+  const projects = JSON.parse(fs.readFileSync(SITE_DIR + "/ide/projects.json", "utf8"));
+  const ide = await browser.newPage();
+  for (const tab of ["Web API", "Math", "JSONL"]) {
+    await examples.getByText(tab, {exact: true}).click();
+    const pane = examples.locator(".poster-pane:visible");
+    const link = await pane.locator(".poster-link").getAttribute("href");
+    const project = projects.find(item => link === "ide/index.html#project=" + item.id);
+    assert.equal(project.files[project.default_file].trim(), await pane.locator("code").textContent());
+    await ide.goto(new URL(link, baseUrl).href);
+    await ide.waitForFunction(id => document.querySelector("#project")?.value === id, project.id);
+    await ide.locator('[data-cmd="test"]').first().click();
+    await ide.locator("#output").filter({hasText: "test " + project.default_file})
+      .filter({hasText: "1 passed, 0 failed, in both memory backends"}).waitFor();
+  }
+  await ide.close();
+  await launch.click();
+  await firstVisit.waitForSelector(".monaco-editor .view-line");
+  await firstVisit.locator('[data-cmd="run"]').click();
+  await firstVisit.locator("#output").filter({hasText: "Hello, PRPL!"}).waitFor();
+  await firstVisit.goto(baseUrl);
   await firstVisit.locator('a[href="README.html#install-and-hello-world"]').first().click();
   assert.equal(new URL(firstVisit.url()).hash, "#install-and-hello-world");
   await firstVisit.locator("#install-and-hello-world").waitFor();

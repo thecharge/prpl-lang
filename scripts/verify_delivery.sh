@@ -99,9 +99,11 @@ bash benchmarks/grep_rg/test_parity.sh "$(dirname "$candidate")/prpl-grep"
 python3 -B scripts/stage_cache.py run --stage compatibility --compiler "$candidate" \
     --inputs scripts/verify_compatibility.py tests/language crates/prpl-config -- \
     python3 -B scripts/verify_compatibility.py "$candidate" "${compat_options[@]}"
+conformance_inputs=(tests/language/conformance docs/guides/conformance-cases.md scripts/run_conformance.py
+    scripts/conformance_inputs.py scripts/conformance_contracts.py scripts/conformance_reference.py)
 if prpl_should_run_test differential; then
     record_gate differential python3 -B scripts/stage_cache.py run --stage differential --compiler "$candidate" \
-        --inputs tests/conformance scripts/run_conformance.py -- \
+        --inputs "${conformance_inputs[@]}" -- \
         env PRPL_BIN="$candidate" python3 -B scripts/run_conformance.py --differential
 fi
 record_gate examples python3 -B scripts/stage_cache.py run --stage examples --compiler "$candidate" \
@@ -139,7 +141,8 @@ fi
 
 # Run after timing. Coverage builds must never supply the release binaries.
 python3 -B scripts/stage_cache.py run --stage coverage \
-    --inputs crates tooling/standards/coverage.toml scripts/verify_core_coverage.sh scripts/check_core_coverage.py -- \
+    --inputs crates tooling/standards/coverage.toml scripts/verify_core_coverage.sh scripts/check_core_coverage.py \
+    scripts/coverage_rustc.sh "${conformance_inputs[@]}" tests/hooks/test_candidate_cli.py tests/hooks/test_language_book.py -- \
     scripts/verify_core_coverage.sh
 tooling/standards/run.sh tests/hooks/test_editor_mutations.py
 python3 -B scripts/stage_cache.py run --stage stryker-web \

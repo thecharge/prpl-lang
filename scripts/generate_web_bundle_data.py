@@ -11,6 +11,7 @@ import argparse
 import json
 from pathlib import Path
 
+from site_showcase import showcase_projects
 from site_sources import public_file
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -401,6 +402,7 @@ def build_projects() -> list[dict]:
         },
     ]
 
+    projects.extend(showcase_projects())
     return projects
 
 

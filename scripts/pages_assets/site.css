@@ -306,12 +306,17 @@ aside.toc a {
 aside.toc a:hover { color: var(--c-accent); }
 .toc-empty { color: var(--c-dim); margin: 0; font-family: var(--font-mono); font-size: 0.75rem; }
 
-/* Architectural warm-amber home hero slab inspired by sndv.xyz */
+/* Keep the landing page focused on a single runnable sample. */
+.docs-shell:has(.home-intro) { display: block; }
+.docs-shell:has(.home-intro) > aside,
+.content:has(.home-intro) > .breadcrumbs { display: none; }
+main.content:has(.home-intro) { max-width: 1200px; }
 .home-intro {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 1.75rem;
-  padding: 2rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .94fr);
+  align-items: center;
+  gap: clamp(1.5rem, 3vw, 3rem);
+  padding: clamp(1.25rem, 4vw, 4rem);
   background: var(--c-accent);
   color: var(--c-accent-fg);
   border: 1px solid var(--c-line);
@@ -319,32 +324,28 @@ aside.toc a:hover { color: var(--c-accent); }
   margin-bottom: 2rem;
 }
 .home-intro :focus-visible { outline-color: var(--c-accent-fg); }
-.home-intro .eyebrow {
-  color: var(--c-accent-fg);
-  opacity: 0.82;
-  margin-bottom: 0.9rem;
-}
 .home-intro h1 {
   font-family: var(--font-display);
-  font-size: clamp(2.15rem, 3.6vw, 3.35rem);
+  font-size: clamp(2.2rem, 4.1vw, 3.6rem);
   font-weight: 800;
-  line-height: 0.98;
+  line-height: 1.04;
   letter-spacing: -0.04em;
   color: var(--c-accent-fg);
   margin: 0 0 1rem;
 }
 .home-intro .intro-copy p {
   margin: 0 0 0.75rem;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   line-height: 1.58;
   color: var(--c-accent-fg);
-  max-width: 48ch;
+  max-width: 39ch;
 }
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  margin-top: 1.15rem;
+  align-items: center;
+  gap: 1.4rem;
+  margin-top: 1.6rem;
 }
 
 .btn-primary,
@@ -383,6 +384,8 @@ aside.toc a:hover { color: var(--c-accent); }
 
 /* High-contrast button overrides inside warm-amber hero slab */
 .home-intro .btn-primary {
+  font-size: .92rem;
+  padding: .7rem 1.15rem;
   background: var(--c-bg);
   color: var(--c-ink);
   border-color: var(--c-bg);
@@ -392,15 +395,36 @@ aside.toc a:hover { color: var(--c-accent); }
   color: var(--c-accent);
   filter: none;
 }
-.home-intro .btn-secondary {
-  background: transparent;
-  color: var(--c-accent-fg);
-  border: 1px solid var(--c-accent-fg);
-}
-.home-intro .btn-secondary:hover {
-  background: var(--c-bg);
+.install-link { color: inherit; font-weight: 600; text-underline-offset: .25em; font-size: .94rem; }
+.install-link:hover { color: inherit; text-decoration-thickness: 2px; }
+.hello-sample {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  min-width: 0;
+  background: var(--c-paper);
   color: var(--c-ink);
-  border-color: var(--c-bg);
+  border-radius: var(--radius-sm);
+  font: .94rem/1.65 var(--font-mono);
+}
+.hello-sample figcaption { color: var(--c-muted); font: inherit; font-size: .8rem; padding: 1rem 1.5rem 0; }
+.hello-sample pre {
+  padding: 1.25rem 1.5rem;
+  margin: 0;
+  border: none;
+  background: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.hello-sample samp { border-top: 1px solid var(--c-line); padding: .85rem 1.5rem; font: inherit; }
+.hello-sample samp span { color: var(--c-accent); margin-right: .4rem; }
+@media (max-width: 840px) {
+  .home-intro { grid-template-columns: minmax(0, 1fr); }
+  .home-intro h1 { font-size: clamp(1.8rem, 7vw, 2.8rem); }
+  .home-intro .intro-copy p { font-size: .96rem; }
+  .hello-sample { font-size: clamp(.74rem, 3vw, .94rem); }
+  .hello-sample pre, .hello-sample samp, .hello-sample figcaption { padding-inline: 1rem; }
 }
 
 /* Dark lead card embedded in amber hero right column */
@@ -907,7 +931,6 @@ pre code {
   aside.toc { display: none; }
 }
 @media (max-width: 860px) {
-  .home-intro { grid-template-columns: 1fr; padding: 1.4rem; }
 }
 @media (max-width: 780px) {
   .docs-shell { grid-template-columns: 1fr; }
@@ -957,7 +980,7 @@ main img, main canvas, main svg { max-width: 100%; }
   .hero-actions a { white-space: normal; }
 }
 @media (max-width: 360px) {
-  .home-intro .eyebrow, main.content > .eyebrow, .brand-ver { display: none; }
+  main.content > .eyebrow, .brand-ver { display: none; }
   main.content { padding: .75rem; }
   .bench-panel { padding: .65rem; overflow-x: auto; }
   .wf-row { grid-template-columns: minmax(0, 1fr); }
@@ -977,13 +1000,13 @@ main img, main canvas, main svg { max-width: 100%; }
   .topo-packet { display: none; }
 }
 
-/* Hero 3-Tab Syntax-Highlighted PRPL Code Poster (Zero-JS, Strict-CSP) */
-.home-intro-code {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  align-items: start;
-}
-@media (max-width: 960px) {
-  .home-intro-code { grid-template-columns: minmax(0, 1fr); }
+/* Larger examples stay below the demos until a reader opens them. */
+.home-samples { margin-block: 2rem; }
+.home-samples summary { cursor: pointer; font: 700 1.2rem var(--font-display); }
+.home-samples[open] summary { margin-bottom: 1rem; }
+.poster-radio:focus-visible ~ .poster-bar .poster-tabs {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 3px;
 }
 .code-poster {
   position: relative;
@@ -1080,29 +1103,6 @@ main img, main canvas, main svg { max-width: 100%; }
 .poster-link:hover { text-decoration: underline; }
 .poster-doc { color: var(--c-blue); font-weight: 500; text-decoration: none; white-space: nowrap; }
 .poster-doc:hover { text-decoration: underline; }
-
-.hero-install {
-  margin-top: 1.15rem;
-  max-width: 100%;
-}
-.install-label {
-  display: block;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--c-accent-fg);
-  opacity: 0.85;
-  margin-bottom: 0.35rem;
-}
-.hero-install pre {
-  margin: 0;
-  padding: 0.55rem 0.75rem;
-  font-size: 0.76rem;
-  background: var(--c-paper);
-  border: 1px solid var(--c-line);
-  border-radius: 6px;
-  overflow-x: auto;
-  color: var(--c-sage);
-}
 
 /* Static PRPL Syntax Highlighting Tokens (sndv.xyz dark palette) */
 .tok-kw { color: var(--c-violet); font-weight: 600; }

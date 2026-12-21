@@ -7,7 +7,7 @@
 `double` gives two times its input.
 
 ```prpl
-test "double a number" {
+test `double a number` {
     assert(double(4) == 8)
 }
 ```

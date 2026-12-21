@@ -4,16 +4,17 @@ from html import escape
 from pathlib import Path
 import shutil
 
+from site_explore import life_poster
 from site_layout import page_shell
 from site_sources import ROOT
 
-HOME = """<section class="lab-feature">
+HOME = f"""<section class="lab-feature">
   <a href="hopf-loom.html" class="feature-loom">
     <img src="assets/loom.webp" alt="" width="800" height="533">
     <div><small>01 / Geometry · Live WASM</small><h2>Hopf Loom ↗</h2>
     <p>Turn 48 circles into a sculpture with 1,128 links. Pull them apart and watch the count change.</p></div>
   </a>
-  <a href="yesterday.html"><div><small>02 / Conway’s Life · Live WASM</small>
+  <a href="yesterday.html">{life_poster()}<div><small>02 / Conway’s Life · Live WASM</small>
     <h2>Yesterday ↗</h2><p>Draw a future. Search 2⁶⁰ possible pasts and replay the closest match.</p></div></a>
   <a href="bloody-good.html"><img src="assets/bloody-good.webp" alt="" width="800" height="450">
     <div><small>03 / Reverse motion · Live WASM</small>

@@ -1,8 +1,9 @@
 .lab-feature, .lab-box, .lab-film, .life-results { display:grid; gap:1rem }
-.lab-feature { grid-template-columns:1.55fr 1fr; margin-top:1.4rem }
+.lab-feature { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:1.4rem }
 .lab-feature a { background:var(--c-paper); padding:1.4rem; display:flex; align-items:center; gap:1rem; text-decoration:none; border:1px solid var(--c-line); color:var(--c-ink); border-radius:var(--radius-sm) }
 .lab-feature a:hover { border-color:var(--c-accent) }
-.lab-feature img { width:42%; height:auto; border-radius:var(--radius-sm) }
+.lab-feature :is(img, svg) { width:42%; height:auto; border-radius:var(--radius-sm) }
+.lab-feature svg { flex-shrink:0; background:var(--c-bg) }
 .lab-feature h2, .lab-film h2 { font-size:1.45rem; border:0; margin:.4rem 0 }
 .lab-feature p { margin:0; color:var(--c-muted); line-height:1.5 }
 .docs-shell:has(.experiment) { grid-template-columns:260px minmax(0,1fr) }
@@ -76,7 +77,7 @@ main.content:has(.experiment) { max-width:1350px; padding-top:1rem }
   .life-results .life-grid { max-width:350px }
   .life-main,.life-actions,.lab-controls,.life-results { padding:.85rem }
   .lab-feature a { flex-wrap:wrap }
-  .lab-feature img { width:100% }
+  .lab-feature :is(img, svg) { width:100% }
   .loom-stage { min-height:clamp(360px,100vw,470px) }
   .experiment button:not(.life-grid button) { padding:.55rem .45rem }
   .stage-tools,.stage-tag { left:.6rem }

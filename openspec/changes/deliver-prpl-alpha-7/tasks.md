@@ -181,3 +181,10 @@
   Added scenarios for the showcase, language reference, navigation and authenticated release evidence.
   All ten OpenSpec items now validate. The spelling workspace used a quoted import and failed three checks.
   After migration, all three spelling tests, the editor protocols, generated books and feature tiers passed.
+- The `c46ec59` rehearsal passed the 432 compatibility checks and all 127 VM and C11 comparisons.
+  Two generated documentation fixtures still showed quoted tests. Regenerated both with backticks and kept the intentional hand edit.
+  All 167 cases and 127 comparisons passed locally. Coverage and differential receipts now include the actual conformance files.
+- The home page now offers one primary action and a small install link above five demo thumbnails.
+  The three larger programs open as IDE projects below the gallery. The JSONL project includes its orders file.
+  All three passed in both browser memory backends. All five demos passed and Chrome checked 71 pages at both zoom levels.
+  Repeat the complete qualification and release rehearsal on the new revision. Keep beta and publication separate.

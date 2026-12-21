@@ -13,7 +13,7 @@ dev/formal-checks.html,checked,Match the formulas and model properties to their 
 docs.html,fixed,"Follow the first chapter link. Locate the example library and the VM, WASM and C11 targets.",2ffa7145cfba55a72a2ff33c2e222c0c6ba5f5317b9a316265c1df9ebe0fac19
 echo-vault.html,checked,Move through the arena and rewind the game before retrying.,f5e447f98a2bda2f2580f04f51476fc4fd601a484011fd2aa0990627527532f2
 event-horizon.html,checked,Adjust the terminal theme and compare the exported ANSI frame.,a8ebf0e6a517f231a6bf2f4057bc73e94624673374603618ed67ab829f73d275
-examples/README.html,fixed,"Select each demo. Filter the source list, read the hello program and open the IDE.",922fc96f94a9f8193aa5822114dec5c97914241289ec9f7317ba81f94fba49d5
+examples/README.html,fixed,"Select each demo. Filter the source list, read the hello program and open the IDE.",159b54c466c1818d30d8091f5c755a62cf2fc5e05260c2f3e2695b24670247b8
 guidelines/CODING_GUIDELINES.html,checked,Identify ownership requirements and quality checks.,aedd8d84c1f1dfd5ac9e548203284966d94ca7da0e9525f956caba9293c4b2ca
 guidelines/THREAT_MODEL.html,checked,Map risks to automated security checks.,bd53b1a167b351f595c1c323c739d60e1cfb29af52ba7043e503f93af05b54fa
 guides/building-from-source.html,checked,Confirm the Rust and wasm-bindgen versions against Cargo.,db15560b6920238de9e39f106aefafa5f7edb39b817d70f8f9cebb2bca1906b9
@@ -47,7 +47,7 @@ guides/typed-csv.html,checked,Change a count and verify field completion and bin
 guides/types-and-conversions.html,checked,Reviewed generated types and conversions guide,37ca9a2de1905c6bd5829d26ef80da336509eae390ab74f0d9d7f104fbb2d1fc
 hopf-loom.html,checked,Separate the rings and check the link count before exporting the mesh.,1e1217f0dcb77bd53057871e8e0cfd3beaca372cbc5c274dcaf3564eebab3ddf
 ide/index.html,checked,Locate the example chooser and run control.,c8fc2bafe01645733617738249349b7fce492a17b8f289a47f1bc3f1a96235db
-index.html,checked,Replace a universal speed claim and correct the compiler installation description.,d0df3c195a788d4ca1c2a9f74358978e6495513f3a9b027a36c6145f39ec5224
+index.html,checked,Replace a universal speed claim and correct the compiler installation description.,9f2c455e0f88804fb61bf66b7bb7d42ae013e574857d1493c667f011b5ba27c7
 internals/01-frontend-cst.html,checked,Follow the source through parsing and checking.,747c75d2de20a91be8caab49e8358317d5a4bf82020fba3a50bd03c6550bf3b2
 internals/02-typed-ssa-pir.html,checked,Identify the intermediate form before optimization.,c39ba4d3de6267fef58db1c54d2059a84aafc37d49af876744eb3e322f8063db
 internals/03-c11-runtime.html,checked,Compare page count and size in the lesson.,816309624ee12de701549af6c24d2678014051132b5d0400f6aaf608f4c17b90

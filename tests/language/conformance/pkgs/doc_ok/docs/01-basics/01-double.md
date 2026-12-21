@@ -5,7 +5,7 @@
 ## Recipe
 
 ```prpl
-test "double a number" {
+test `double a number` {
     print(double(sample()))
     assert(double(4) == 8)
 }
@@ -29,4 +29,4 @@ fn sample(): int {
 
 ---
 
-Verified by the test `double a number` in `book_test.prpl` (line 9). It passes in the tree and slab backends. Fingerprint: `eb450d64eb37`.
+Verified by the test `double a number` in `book_test.prpl` (line 9). It passes in the tree and slab backends. Fingerprint: `c29f64f59f73`.
