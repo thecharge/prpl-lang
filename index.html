@@ -115,39 +115,61 @@
     </aside>
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <strong>Home</strong></div>
-    <section class="home-intro home-intro-code">
+    <section class="home-intro">
       <div class="intro-copy">
-        <span class="eyebrow">PRPL v1.0.0-alpha.7 · MIT License</span>
-        <h1>Fast, typed software with bounded memory.</h1>
-        <p>Write clean code with unified backtick strings, native Decimal math, built-in tests, and zero garbage collector.</p>
+        <h1>Typed code.<br>Bounded memory.</h1>
+        <p>Run PRPL in your browser or compile it to a native binary without a garbage collector.</p>
         <div class="hero-actions">
-          <a class="btn-primary" href="ide/index.html">Open Browser IDE →</a>
-          <a class="btn-secondary" href="hopf-loom.html">Hopf Loom · 3D</a>
-          <a class="btn-secondary" href="echo-vault.html">Play Echo Vault</a>
-          <a class="btn-secondary" href="yesterday.html">Yesterday · Life</a>
-          <a class="btn-secondary" href="PRPL-Syntax.html">Language Reference</a>
-          <a class="btn-secondary" href="language/01-hello-and-install.html">12-Chapter Book</a>
-          <a class="btn-secondary" href="benchmarks.html">Performance Lab</a>
-        </div>
-        <div class="hero-install" aria-label="Quick Linux and macOS install command">
-          <span class="install-label">Install in one command (Linux &amp; macOS · SHA-256 verified · <a href="README.html#install-and-hello-world">Quick Start &amp; Source Build</a>):</span>
-          <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh</code></pre>
+          <a class="btn-primary" href="ide/index.html#code=Zm4gZ3JlZXQobmFtZTogdGV4dCk6IHRleHQgewogICAgcmV0dXJuIGBIZWxsbywge25hbWV9IWAKfQoKcHJpbnQoZ3JlZXQoYFBSUExgKSk">Try PRPL →</a>
+          <a class="install-link" href="README.html#install-and-hello-world">Install PRPL</a>
         </div>
       </div>
-      <div class="code-poster" aria-label="PRPL code examples">
-        <input class="poster-radio" type="radio" name="hero-tab" id="tab-api" checked>
-        <input class="poster-radio" type="radio" name="hero-tab" id="tab-safe">
-        <input class="poster-radio" type="radio" name="hero-tab" id="tab-data">
+      <figure class="hello-sample">
+        <figcaption>01_hello.prpl</figcaption>
+        <pre><code class="language-prpl"><span class="tok-kw">fn</span> greet(name: <span class="tok-ty">text</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">return</span> <span class="tok-str">`Hello, {name}!`</span>
+}
+
+print(greet(<span class="tok-str">`PRPL`</span>))</code></pre>
+        <samp><span aria-hidden="true">›</span> Hello, PRPL!</samp>
+      </figure>
+    </section>
+    <section class="lab-feature">
+  <a href="hopf-loom.html" class="feature-loom">
+    <img src="assets/loom.webp" alt="" width="800" height="533">
+    <div><small>01 / Geometry · Live WASM</small><h2>Hopf Loom ↗</h2>
+    <p>Turn 48 circles into a sculpture with 1,128 links. Pull them apart and watch the count change.</p></div>
+  </a>
+  <a href="yesterday.html"><svg viewBox="-13 -30 176 99" aria-hidden="true"><rect x="0" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="20" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="30" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="60" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="70" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="100" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="110" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="0" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="140" y="0" width="8" height="8" rx="1" class="cell-0"/><rect x="0" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="20" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="30" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="60" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="70" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="100" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="110" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="10" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="140" y="10" width="8" height="8" rx="1" class="cell-0"/><rect x="0" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="20" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="30" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="60" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="70" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="100" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="110" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="20" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="140" y="20" width="8" height="8" rx="1" class="cell-0"/><rect x="0" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="10" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="20" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="30" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="40" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="50" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="60" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="70" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="80" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="90" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="100" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="110" y="30" width="8" height="8" rx="1" class="cell-0"/><rect x="120" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="130" y="30" width="8" height="8" rx="1" class="cell-1"/><rect x="140" y="30" width="8" height="8" rx="1" class="cell-1"/></svg><div><small>02 / Conway’s Life · Live WASM</small>
+    <h2>Yesterday ↗</h2><p>Draw a future. Search 2⁶⁰ possible pasts and replay the closest match.</p></div></a>
+  <a href="bloody-good.html"><img src="assets/bloody-good.webp" alt="" width="800" height="450">
+    <div><small>03 / Reverse motion · Live WASM</small>
+    <h2>Bloody Good ↗</h2><p>Send 616 drops of blood back through time to form the PRPL wordmark.</p></div></a>
+  <a href="event-horizon.html"><img src="assets/event-horizon.webp" alt="" width="800" height="452">
+    <div><small>04 / Design system · Live WASM</small>
+    <h2>Event Horizon ↗</h2><p>Steer a black hole in a terminal built from twelve characters.</p></div></a>
+  <a href="echo-vault.html" class="vault-feature">
+    <img src="assets/echo-vault.webp" alt="" width="800" height="450">
+    <div><small>05 / Play · PRPL → WASM</small><h2>Echo Vault ↗</h2>
+    <p>Fight seven sentries in a raycast arena. Rewind five seconds and change the outcome.</p></div></a>
+</section>
+
+    <details class="home-samples">
+      <summary>Explore the code</summary>
+      <div class="code-poster" role="group" aria-label="PRPL code examples">
+        <input class="poster-radio" type="radio" name="sample" id="tab-api" checked>
+        <input class="poster-radio" type="radio" name="sample" id="tab-safe">
+        <input class="poster-radio" type="radio" name="sample" id="tab-data">
         <div class="poster-bar">
           <span class="poster-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <div class="poster-tabs" role="tablist">
-            <label class="poster-tab" for="tab-api">Web</label>
+          <div class="poster-tabs">
+            <label class="poster-tab" for="tab-api">Web API</label>
             <label class="poster-tab" for="tab-safe">Math</label>
-            <label class="poster-tab" for="tab-data">Lazy</label>
+            <label class="poster-tab" for="tab-data">JSONL</label>
           </div>
         </div>
         <div class="poster-pane pane-0">
-          <div class="poster-caption">Health probe, OpenAPI 3.1, typed user CRUD, metrics, and bad-input tests.</div>
+          <div class="poster-caption">Health probe, OpenAPI 3.1, typed user CRUD, metrics, and bad-input tests. Choose Test in the IDE to run the example.</div>
           <div class="poster-code-wrap">
             <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/board`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
@@ -233,12 +255,12 @@
 }</code></pre>
           </div>
           <div class="poster-foot">
-            <a class="poster-link" href="ide/index.html">Open in Browser IDE →</a>
+            <a class="poster-link" href="ide/index.html#project=api_crud_metrics">Open in Browser IDE →</a>
             <a class="poster-doc" href="guides/http-services.html">HTTP Services Guide</a>
           </div>
         </div>
         <div class="poster-pane pane-1">
-          <div class="poster-caption">Irreducible quadratic solver with ^, ternary ? :, |> pipes, and a 4 MB arena.</div>
+          <div class="poster-caption">Irreducible quadratic solver with ^, ternary ? :, |> pipes, and a 4 MB arena. Choose Test in the IDE to run the example.</div>
           <div class="poster-code-wrap">
             <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
@@ -291,12 +313,12 @@
 }</code></pre>
           </div>
           <div class="poster-foot">
-            <a class="poster-link" href="ide/index.html">Open in Browser IDE →</a>
+            <a class="poster-link" href="ide/index.html#project=quadratic_math">Open in Browser IDE →</a>
             <a class="poster-doc" href="PRPL-Syntax.html">Language Reference</a>
           </div>
         </div>
         <div class="poster-pane pane-2">
-          <div class="poster-caption">Lazy JSONL file stream with typed validation, exact Decimal totals, and safe error skipping.</div>
+          <div class="poster-caption">Lazy JSONL file stream with typed validation, exact Decimal totals, and safe error skipping. Choose Test in the IDE to run the example.</div>
           <div class="poster-code-wrap">
             <pre><code class="language-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
 <span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
@@ -343,36 +365,15 @@
 }</code></pre>
           </div>
           <div class="poster-foot">
-            <a class="poster-link" href="ide/index.html">Open in Browser IDE →</a>
-            <a class="poster-doc" href="benchmarks.html">Performance Lab (11 Suites)</a>
+            <a class="poster-link" href="ide/index.html#project=lazy_jsonl_data">Open in Browser IDE →</a>
+            <a class="poster-doc" href="benchmarks.html">Performance Lab</a>
           </div>
         </div>
       </div>
-    </section>
-    <section class="lab-feature">
-  <a href="hopf-loom.html" class="feature-loom">
-    <img src="assets/loom.webp" alt="" width="800" height="533">
-    <div><small>01 / Geometry · Live WASM</small><h2>Hopf Loom ↗</h2>
-    <p>Turn 48 circles into a sculpture with 1,128 links. Pull them apart and watch the count change.</p></div>
-  </a>
-  <a href="yesterday.html"><div><small>02 / Conway’s Life · Live WASM</small>
-    <h2>Yesterday ↗</h2><p>Draw a future. Search 2⁶⁰ possible pasts and replay the closest match.</p></div></a>
-  <a href="bloody-good.html"><img src="assets/bloody-good.webp" alt="" width="800" height="450">
-    <div><small>03 / Reverse motion · Live WASM</small>
-    <h2>Bloody Good ↗</h2><p>Send 616 drops of blood back through time to form the PRPL wordmark.</p></div></a>
-  <a href="event-horizon.html"><img src="assets/event-horizon.webp" alt="" width="800" height="452">
-    <div><small>04 / Design system · Live WASM</small>
-    <h2>Event Horizon ↗</h2><p>Steer a black hole in a terminal built from twelve characters.</p></div></a>
-  <a href="echo-vault.html" class="vault-feature">
-    <img src="assets/echo-vault.webp" alt="" width="800" height="450">
-    <div><small>05 / Play · PRPL → WASM</small><h2>Echo Vault ↗</h2>
-    <p>Fight seven sentries in a raycast arena. Rewind five seconds and change the outcome.</p></div></a>
-</section>
-
+    </details>
 
     <div class="section-head">
-      <span class="eyebrow">Start Exploring</span>
-      <h2>Types, Syntax, Book &amp; Performance Lab</h2>
+      <h2>Resources</h2>
     </div>
     <div class="cards">
       <a class="card" href="guides/types-and-conversions.html">
@@ -402,7 +403,7 @@
       </a>
       <a class="card" href="benchmarks.html">
         <span class="eyebrow">Performance Lab</span>
-        <h3>11-Suite Interactive Benchmarks</h3>
+        <h3>15 interactive benchmarks</h3>
         <p>Reproducible head-to-head workloads vs Qdrant, Bun, VictoriaMetrics, PostgreSQL, and tiktoken with raw JSON receipts.</p>
       </a>
     </div>
