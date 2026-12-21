@@ -176,6 +176,13 @@ target/debug/prpl doc docs/books_doc_test.prpl
 <p>Both compare the current examples at all three levels against the previous release.</p>
 <p>Both verify the previous archive checksum before running its tools.</p>
 <p>Both also check the original sources from the pinned release.</p>
+<p>Alpha.7 requires backticks for PRPL text. CSV data keeps its field quoting rules.</p>
+<p>The inventory in <code>tests/language/alpha7_backticks.csv</code> pins 222 alpha.6 source and level combinations.</p>
+<p>Each original must pass alpha.6 and produce E001 at the listed quote location under alpha.7.</p>
+<p>Each migrated copy must pass alpha.7 at the same level.</p>
+<p>All other previously accepted originals must still pass unchanged.</p>
+<p>The verifier checks the inventory digest and records the required diagnostics.</p>
+<p>This contract applies only to the alpha.6 to alpha.7 transition.</p>
 <p>The alpha.2 jq example promised a generic return type for six concrete values.</p>
 <p>The checker now reports each invalid return once.</p>
 <p>The corrected example declares the actual possible results and must pass the output checks.</p>
