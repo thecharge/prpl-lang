@@ -1,0 +1,17 @@
+{
+  "suite": "web_multi_session_isolation",
+  "requests": 400,
+  "concurrent_tenants": 4,
+  "cross_session_leaks": 0,
+  "cross_session_hijack_status": 403,
+  "oom_contained": true,
+  "prpl": {
+    "binary_bytes": 317840,
+    "throughput_req_per_sec": 4202.5,
+    "p50_ms": 1.721,
+    "p95_ms": 3.093,
+    "post_load_arena_bytes": 0,
+    "os_vm_rss_bytes": 2048000,
+    "os_vm_hwm_peak_rss_bytes": 2048000
+  }
+}

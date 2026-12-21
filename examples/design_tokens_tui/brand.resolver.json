@@ -1,0 +1,12 @@
+{
+  "version": "2025.10",
+  "sets": {
+    "core": { "sources": ["brand.tokens.json"] }
+  },
+  "modifiers": {
+    "theme": { "default": "dark", "contexts": ["dark", "light"] },
+    "contrast": { "default": "standard", "contexts": ["standard", "more"] },
+    "motion": { "default": "full", "contexts": ["full", "reduced", "none"] }
+  },
+  "resolutionOrder": ["core", "theme", "contrast", "motion"]
+}
