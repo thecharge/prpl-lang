@@ -43,30 +43,30 @@ fn file_count(entries: FsEntry[], idx: int): int {
 
 fn sample_tree(): FsEntry[] {
     return [
-        { name: "repo", kind: NodeKind.Folder([1, 2, 6]) },
-        { name: "src", kind: NodeKind.Folder([3, 4]) },
-        { name: "docs", kind: NodeKind.Folder([5]) },
-        { name: "main.prpl", kind: NodeKind.File(420) },
-        { name: "lib.prpl", kind: NodeKind.File(380) },
-        { name: "guide.md", kind: NodeKind.File(200) },
-        { name: "pkg.toml", kind: NodeKind.File(120) },
+        { name: `repo`, kind: NodeKind.Folder([1, 2, 6]) },
+        { name: `src`, kind: NodeKind.Folder([3, 4]) },
+        { name: `docs`, kind: NodeKind.Folder([5]) },
+        { name: `main.prpl`, kind: NodeKind.File(420) },
+        { name: `lib.prpl`, kind: NodeKind.File(380) },
+        { name: `guide.md`, kind: NodeKind.File(200) },
+        { name: `pkg.toml`, kind: NodeKind.File(120) },
     ]
 }
 
 fn main() {
     let tree = sample_tree()
-    print("composite: files={file_count(tree, 0)} total_bytes={total_size(tree, 0)}")
+    print(`composite: files={file_count(tree, 0)} total_bytes={total_size(tree, 0)}`)
 }
 
-test "composite tree aggregates leaf sizes and counts recursively" {
+test `composite tree aggregates leaf sizes and counts recursively` {
     let tree = sample_tree()
-    assert(file_count(tree, 0) == 4, "counts all nested files")
-    assert(total_size(tree, 0) == 1120, "sums all leaf byte sizes")
-    assert(total_size(tree, 1) == 800, "subtree query works uniformly")
+    assert(file_count(tree, 0) == 4, `counts all nested files`)
+    assert(total_size(tree, 0) == 1120, `sums all leaf byte sizes`)
+    assert(total_size(tree, 1) == 800, `subtree query works uniformly`)
 }
 
-test "empty composite folder has zero size and zero files" {
-    let empty: FsEntry[] = [{ name: "empty", kind: NodeKind.Folder([]) }]
-    assert(total_size(empty, 0) == 0, "empty folder size is 0")
-    assert(file_count(empty, 0) == 0, "empty folder has 0 files")
+test `empty composite folder has zero size and zero files` {
+    let empty: FsEntry[] = [{ name: `empty`, kind: NodeKind.Folder([]) }]
+    assert(total_size(empty, 0) == 0, `empty folder size is 0`)
+    assert(file_count(empty, 0) == 0, `empty folder has 0 files`)
 }

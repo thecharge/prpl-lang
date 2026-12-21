@@ -114,7 +114,7 @@
 <span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> lib.prpl <span class="tok-op">-o</span> libapp.so
 <span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> wasm32-wasip1 app.prpl <span class="tok-op">-o</span> app.wasm
 <span class="tok-kw">prpl</span> build <span class="tok-op">--container</span> app.prpl <span class="tok-op">-o</span> oci_bundle</code></pre></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gY2xhbXBfdW5pdCh4OiBpbnQpOiBpbnQgewogICAgaWYgeCA8IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBpZiB4ID4gMTAwIHsKICAgICAgICByZXR1cm4gMTAwCiAgICB9CiAgICByZXR1cm4geAp9Cgp0ZXN0ICJGb3JtYWwgSW52YXJpYW50cyBhbmQgVmVyaWZpZWQgQ2xhbXBpbmciIHsKICAgIGxldCBsbyA9IGNsYW1wX3VuaXQoLTQwKQogICAgbGV0IG1pZCA9IGNsYW1wX3VuaXQoNDIpCiAgICBsZXQgaGkgPSBjbGFtcF91bml0KDI1MCkKICAgIGFzc2VydChsbyA9PSAwICYmIG1pZCA9PSA0MiAmJiBoaSA9PSAxMDAsICJjbGFtcF91bml0IGludmFyaWFudCBob2xkcyIpCiAgICBwcmludCgiY2xhbXBlZD17bG99LHttaWR9LHtoaX0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> clamp_unit(x: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gY2xhbXBfdW5pdCh4OiBpbnQpOiBpbnQgewogICAgaWYgeCA8IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBpZiB4ID4gMTAwIHsKICAgICAgICByZXR1cm4gMTAwCiAgICB9CiAgICByZXR1cm4geAp9Cgp0ZXN0IGBGb3JtYWwgSW52YXJpYW50cyBhbmQgVmVyaWZpZWQgQ2xhbXBpbmdgIHsKICAgIGxldCBsbyA9IGNsYW1wX3VuaXQoLTQwKQogICAgbGV0IG1pZCA9IGNsYW1wX3VuaXQoNDIpCiAgICBsZXQgaGkgPSBjbGFtcF91bml0KDI1MCkKICAgIGFzc2VydChsbyA9PSAwICYmIG1pZCA9PSA0MiAmJiBoaSA9PSAxMDAsIGBjbGFtcF91bml0IGludmFyaWFudCBob2xkc2ApCiAgICBwcmludChgY2xhbXBlZD17bG99LHttaWR9LHtoaX1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> clamp_unit(x: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">if</span> x <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
         <span class="tok-kw">return</span> <span class="tok-num">0</span>
     }
@@ -124,16 +124,16 @@
     <span class="tok-kw">return</span> x
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;Formal Invariants and Verified Clamping&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`Formal Invariants and Verified Clamping`</span> {
     <span class="tok-kw">let</span> lo <span class="tok-op">=</span> clamp_unit(<span class="tok-op">-</span><span class="tok-num">40</span>)
     <span class="tok-kw">let</span> mid <span class="tok-op">=</span> clamp_unit(<span class="tok-num">42</span>)
     <span class="tok-kw">let</span> hi <span class="tok-op">=</span> clamp_unit(<span class="tok-num">250</span>)
-    <span class="tok-bi">assert</span>(lo <span class="tok-op">==</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> hi <span class="tok-op">==</span> <span class="tok-num">100</span>, <span class="tok-str">&quot;clamp_unit invariant holds&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;clamped=<span class="tok-interp">{lo}</span>,<span class="tok-interp">{mid}</span>,<span class="tok-interp">{hi}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(lo <span class="tok-op">==</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> hi <span class="tok-op">==</span> <span class="tok-num">100</span>, <span class="tok-str">`clamp_unit invariant holds`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`clamped={lo},{mid},{hi}`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">clamped=0,42,100</code></pre></div>
-<p>Verified test: <code>Formal Invariants and Verified Clamping</code> (<code>9b21772312bc</code>).</p>
+<p>Verified test: <code>Formal Invariants and Verified Clamping</code> (<code>e3560ea1a075</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/10-physical-units.html"><span class="dir">← Previous</span><span class="title">Chapter 10: Physical Units and Exact Decimal Math</span></a><a class="next" href="../language/12-http-services.html"><span class="dir">Next →</span><span class="title">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>

@@ -24,9 +24,9 @@ let good = resolve_port(8080)
 let bad = resolve_port(90000)
 
 if good is ParseError {
-    exit "unexpected error"
+    exit `unexpected error`
 }
 if bad is ParseError.TooLarge(n) {
-    assert(n == 90000, "narrowed payload matches")
-    print("port ok={good} rejected={n}")
+    assert(n == 90000, `narrowed payload matches`)
+    print(`port ok={good} rejected={n}`)
 }

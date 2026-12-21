@@ -1,11 +1,11 @@
-test "parse_git_head extracts branch name or short SHA" {
-    assert(parse_git_head("ref: refs/heads/main\n") == "main", "main branch parse failed")
-    assert(parse_git_head("ref: refs/heads/feat/alpha6\n") == "feat/alpha6", "nested branch parse failed")
-    assert(parse_git_head("0123456789abcdef\n") == "0123456", "detached HEAD parse failed")
+test `parse_git_head extracts branch name or short SHA` {
+    assert(parse_git_head(`ref: refs/heads/main\n`) == `main`, `main branch parse failed`)
+    assert(parse_git_head(`ref: refs/heads/feat/alpha6\n`) == `feat/alpha6`, `nested branch parse failed`)
+    assert(parse_git_head(`0123456789abcdef\n`) == `0123456`, `detached HEAD parse failed`)
 }
 
-test "read_file_safe rejects path traversal" {
-    let res = read_file_safe("../../etc/passwd")
-    assert(!res.ok, "traversal must be rejected")
-    assert(res.status == 400, "traversal must return 400")
+test `read_file_safe rejects path traversal` {
+    let res = read_file_safe(`../../etc/passwd`)
+    assert(!res.ok, `traversal must be rejected`)
+    assert(res.status == 400, `traversal must return 400`)
 }

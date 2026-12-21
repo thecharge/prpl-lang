@@ -31,5 +31,5 @@ fn main() {
         measured = measured + div(pwm, 10)
         last_pwm = pwm
     }
-    print("rp2040_measured={measured} last_pwm={last_pwm}")
+    print(`rp2040_measured={measured} last_pwm={last_pwm}`)
 }

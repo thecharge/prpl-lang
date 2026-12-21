@@ -1,10 +1,10 @@
 // Press Run (Ctrl+Enter) to execute this PRPL program.
 fn greet(name: text): text {
-    return "Hello, {name}!"
+    return `Hello, {name}!`
 }
 
 let scores = [10, 20, 30, 40, 50]
 let top = scores[1..=3]
 let rev = scores[-1..=2]
-print(greet("PRPL"))
-print("top = {top}, reverse = {rev}, sum = {top.sum()}")
+print(greet(`PRPL`))
+print(`top = {top}, reverse = {rev}, sum = {top.sum()}`)

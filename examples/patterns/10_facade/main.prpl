@@ -41,7 +41,7 @@ fn charge_billing(qty: int, unit_cents: int, budget_cents: int): int or OrderErr
 }
 
 fn allocate_shipment(sku: text, qty: int): text {
-    return "TRK-{sku}-{qty}"
+    return `TRK-{sku}-{qty}`
 }
 
 fn place_order(req: OrderRequest): OrderReceipt or OrderError {
@@ -54,32 +54,32 @@ fn place_order(req: OrderRequest): OrderReceipt or OrderError {
 fn format_outcome(req: OrderRequest): text {
     let res = place_order(req)
     if res is OrderError.OutOfStock(avail) {
-        return "rejected: out of stock (avail={avail})"
+        return `rejected: out of stock (avail={avail})`
     }
     if res is OrderError.InsufficientFunds(need) {
-        return "rejected: need {need}c"
+        return `rejected: need {need}c`
     }
     if res is OrderError.InvalidQuantity(q) {
-        return "rejected: invalid qty {q}"
+        return `rejected: invalid qty {q}`
     }
-    return "ok: {res.tracking} charged={res.charged_cents}c"
+    return `ok: {res.tracking} charged={res.charged_cents}c`
 }
 
 fn main() {
-    let ok_req: OrderRequest = { sku: "KB9", qty: 2, unit_cents: 4500, budget_cents: 12000, stock_avail: 5 }
-    let low_req: OrderRequest = { sku: "KB9", qty: 8, unit_cents: 4500, budget_cents: 50000, stock_avail: 5 }
-    print("facade: {format_outcome(ok_req)} | {format_outcome(low_req)}")
+    let ok_req: OrderRequest = { sku: `KB9`, qty: 2, unit_cents: 4500, budget_cents: 12000, stock_avail: 5 }
+    let low_req: OrderRequest = { sku: `KB9`, qty: 8, unit_cents: 4500, budget_cents: 50000, stock_avail: 5 }
+    print(`facade: {format_outcome(ok_req)} | {format_outcome(low_req)}`)
 }
 
-test "facade coordinates inventory, billing, and shipping into one receipt" {
-    let req: OrderRequest = { sku: "M1", qty: 3, unit_cents: 1000, budget_cents: 5000, stock_avail: 10 }
+test `facade coordinates inventory, billing, and shipping into one receipt` {
+    let req: OrderRequest = { sku: `M1`, qty: 3, unit_cents: 1000, budget_cents: 5000, stock_avail: 10 }
     let summary = format_outcome(req)
-    assert(summary == "ok: TRK-M1-3 charged=3500c", "subsystems produce expected receipt")
+    assert(summary == `ok: TRK-M1-3 charged=3500c`, `subsystems produce expected receipt`)
 }
 
-test "facade short-circuits with typed errors on stock or budget failures" {
-    let no_stock = place_order({ sku: "M1", qty: 12, unit_cents: 100, budget_cents: 9999, stock_avail: 4 })
-    let no_funds = place_order({ sku: "M1", qty: 2, unit_cents: 3000, budget_cents: 2000, stock_avail: 10 })
-    assert(no_stock is OrderError.OutOfStock(_), "out-of-stock rejected")
-    assert(no_funds is OrderError.InsufficientFunds(_), "over-budget rejected")
+test `facade short-circuits with typed errors on stock or budget failures` {
+    let no_stock = place_order({ sku: `M1`, qty: 12, unit_cents: 100, budget_cents: 9999, stock_avail: 4 })
+    let no_funds = place_order({ sku: `M1`, qty: 2, unit_cents: 3000, budget_cents: 2000, stock_avail: 10 })
+    assert(no_stock is OrderError.OutOfStock(_), `out-of-stock rejected`)
+    assert(no_funds is OrderError.InsufficientFunds(_), `over-budget rejected`)
 }

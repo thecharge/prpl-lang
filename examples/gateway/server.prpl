@@ -1,6 +1,6 @@
-use "std/board"
-use "std/http"
-use "std/mem"
+use `std/board`
+use `std/http`
+use `std/mem`
 
 type Response = { status: int, content_type: text, body: text }
 
@@ -14,76 +14,76 @@ type GatewayConfig = {
 let config_store: Board<text> = board.open()
 
 fn env_or(name: text, fallback: text): text {
-    let value = env(name) or ""
-    if value != "" { return value }
+    let value = env(name) or ``
+    if value != `` { return value }
     return fallback
 }
 
 fn load_config(args: text[]): GatewayConfig {
-    let listen = env_or("GATEWAY_LISTEN", args.get(0) or "127.0.0.1:8080")
-    let primary = env_or("GATEWAY_PRIMARY", args.get(1) or "127.0.0.1:8081")
-    let backup = env_or("GATEWAY_BACKUP", args.get(2) or "127.0.0.1:8082")
-    let limit_raw = env_or("GATEWAY_MAX_REQUESTS", args.get(3) or "0")
+    let listen = env_or(`GATEWAY_LISTEN`, args.get(0) or `127.0.0.1:8080`)
+    let primary = env_or(`GATEWAY_PRIMARY`, args.get(1) or `127.0.0.1:8081`)
+    let backup = env_or(`GATEWAY_BACKUP`, args.get(2) or `127.0.0.1:8082`)
+    let limit_raw = env_or(`GATEWAY_MAX_REQUESTS`, args.get(3) or `0`)
     let max_requests = int(limit_raw)
     return { listen: listen, primary: primary, backup: backup, max_requests: max_requests }
 }
 
 @idempotent
 @retry(2)
-@span("gateway.forward")
+@span(`gateway.forward`)
 fn forward_to(upstream: text, path: text): Response? {
-    let url = "http://{upstream}{path}"
+    let url = `http://{upstream}{path}`
     let res = http.get(url) or return null
     if res.status >= 500 { return null }
     return {
         status: res.status,
-        content_type: "application/json",
+        content_type: `application/json`,
         body: res.body,
     }
 }
 
-@span("gateway.failover")
+@span(`gateway.failover`)
 fn route_with_failover(path: text): Response {
-    let primary = board.get(config_store, "primary") or "127.0.0.1:8081"
+    let primary = board.get(config_store, `primary`) or `127.0.0.1:8081`
     let first = forward_to(primary, path)
     if first != null {
-        return first or http.json(502, { error: "bad gateway" })
+        return first or http.json(502, { error: `bad gateway` })
     }
-    let backup = board.get(config_store, "backup") or "127.0.0.1:8082"
-    let alt = forward_to(backup, path) or return http.json(503, { error: "all upstreams unavailable" })
+    let backup = board.get(config_store, `backup`) or `127.0.0.1:8082`
+    let alt = forward_to(backup, path) or return http.json(503, { error: `all upstreams unavailable` })
     return alt
 }
 
-@get("/health")
+@get(`/health`)
 fn health(req: record): record {
     return http.json(200, {
-            status: "ok",
-            primary: board.get(config_store, "primary") or "",
-            backup: board.get(config_store, "backup") or "",
+            status: `ok`,
+            primary: board.get(config_store, `primary`) or ``,
+            backup: board.get(config_store, `backup`) or ``,
         })
 }
 
-@get("/items/:int")
+@get(`/items/:int`)
 fn proxy_item(req: record): record {
     return route_with_failover(req.path)
 }
 
-@get("/assets/*")
+@get(`/assets/*`)
 fn proxy_asset(req: record): record {
     return route_with_failover(req.path)
 }
 
 export fn main(args: text[]) {
     let cfg = load_config(args)
-    board.put(config_store, "primary", cfg.primary)
-    board.put(config_store, "backup", cfg.backup)
+    board.put(config_store, `primary`, cfg.primary)
+    board.put(config_store, `backup`, cfg.backup)
     let served = mem.limit(64<MB>) {
         return http.serve(
             cfg.listen,
             http.app(),
             cfg.max_requests,
-            { read_routes: ["GET /items/:int", "GET /assets/*", "GET /health"] },
+            { read_routes: [`GET /items/:int`, `GET /assets/*`, `GET /health`] },
         )
-    } or exit "gateway failed to listen"
-    print("gateway served {served}")
+    } or exit `gateway failed to listen`
+    print(`gateway served {served}`)
 }

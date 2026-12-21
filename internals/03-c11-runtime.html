@@ -115,16 +115,16 @@
     Owner --&gt; Slab[&quot;Slab Pool (segregated classes + CLOCK eviction)&quot;]
     Tree --&gt; Zero[&quot;NO_SPILL volatile zero-wipe on exit&quot;]
     Slab --&gt; Spill[&quot;Bounded cold spill or F005 trap&quot;]</div></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiUHVyZS1NSVQgQzExIFJ1bnRpbWUiIHsKICAgIGxldCBwYWdlcyA9IDQKICAgIGxldCBwYWdlX2tpYiA9IDY0CiAgICBsZXQgdG90YWxfa2liID0gcGFnZXMgKiBwYWdlX2tpYgogICAgYXNzZXJ0KHRvdGFsX2tpYiA9PSAyNTYsICJmb3VyIDY0IEtpQiBhcmVuYSBwYWdlcyIpCiAgICBwcmludCgiYXJlbmEgPSB7dG90YWxfa2lifSBLaUIiKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Pure-MIT C11 Runtime&quot;</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgUHVyZS1NSVQgQzExIFJ1bnRpbWVgIHsKICAgIGxldCBwYWdlcyA9IDQKICAgIGxldCBwYWdlX2tpYiA9IDY0CiAgICBsZXQgdG90YWxfa2liID0gcGFnZXMgKiBwYWdlX2tpYgogICAgYXNzZXJ0KHRvdGFsX2tpYiA9PSAyNTYsIGBmb3VyIDY0IEtpQiBhcmVuYSBwYWdlc2ApCiAgICBwcmludChgYXJlbmEgPSB7dG90YWxfa2lifSBLaUJgKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Pure-MIT C11 Runtime`</span> {
     <span class="tok-kw">let</span> pages <span class="tok-op">=</span> <span class="tok-num">4</span>
     <span class="tok-kw">let</span> page_kib <span class="tok-op">=</span> <span class="tok-num">64</span>
     <span class="tok-kw">let</span> total_kib <span class="tok-op">=</span> pages <span class="tok-op">*</span> page_kib
-    <span class="tok-bi">assert</span>(total_kib <span class="tok-op">==</span> <span class="tok-num">256</span>, <span class="tok-str">&quot;four 64 KiB arena pages&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;arena = <span class="tok-interp">{total_kib}</span> KiB&quot;</span>)
+    <span class="tok-bi">assert</span>(total_kib <span class="tok-op">==</span> <span class="tok-num">256</span>, <span class="tok-str">`four 64 KiB arena pages`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`arena = {total_kib} KiB`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">arena = 256 KiB</code></pre></div>
-<p>Verified test: <code>Pure-MIT C11 Runtime</code> (<code>68cf8b420d6e</code>).</p>
+<p>Verified test: <code>Pure-MIT C11 Runtime</code> (<code>c81fdfc00270</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../internals/02-typed-ssa-pir.html"><span class="dir">← Previous</span><span class="title">Internals 2: Typed SSA PIR and Optimizer</span></a><a class="next" href="../internals/04-smt-and-wasm.html"><span class="dir">Next →</span><span class="title">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>

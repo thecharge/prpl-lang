@@ -1,7 +1,7 @@
 // GoF Pattern 05: Singleton (Creational)
 // Guarantees single-flight lazy initialization through an explicit MVCC `Board<T>` capability.
 
-use "std/board"
+use `std/board`
 
 type AppConfig = {
     env: text,
@@ -10,31 +10,31 @@ type AppConfig = {
 }
 
 fn get_instance(mut store: Board<AppConfig>, env: text, boot_token: int): AppConfig {
-    return board.get_or_make(store, "app_config", () => {
+    return board.get_or_make(store, `app_config`, () => {
             return { env: env, pool_size: 16, boot_token: boot_token }
         })
 }
 
 fn main() {
     let mut store: Board<AppConfig> = board.open()
-    let first = get_instance(store, "production", 101)
-    let second = get_instance(store, "staging", 999)
-    print("singleton: first_token={first.boot_token} second_token={second.boot_token} env={second.env}")
+    let first = get_instance(store, `production`, 101)
+    let second = get_instance(store, `staging`, 999)
+    print(`singleton: first_token={first.boot_token} second_token={second.boot_token} env={second.env}`)
 }
 
-test "singleton initializes exactly once via board.get_or_make" {
+test `singleton initializes exactly once via board.get_or_make` {
     let mut store: Board<AppConfig> = board.open()
-    let a = get_instance(store, "prod", 42)
-    let b = get_instance(store, "dev", 77)
-    let stored = board.get(store, "app_config") or { env: "none", pool_size: 0, boot_token: 0 }
-    assert(a.boot_token == 42 && b.boot_token == 42, "second call reuses first instance")
-    assert(b.env == "prod" && stored.boot_token == 42, "single instance persisted on board")
+    let a = get_instance(store, `prod`, 42)
+    let b = get_instance(store, `dev`, 77)
+    let stored = board.get(store, `app_config`) or { env: `none`, pool_size: 0, boot_token: 0 }
+    assert(a.boot_token == 42 && b.boot_token == 42, `second call reuses first instance`)
+    assert(b.env == `prod` && stored.boot_token == 42, `single instance persisted on board`)
 }
 
-test "separate boards isolate singleton instances across environments" {
+test `separate boards isolate singleton instances across environments` {
     let mut prod_store: Board<AppConfig> = board.open()
     let mut test_store: Board<AppConfig> = board.open()
-    let p = get_instance(prod_store, "prod", 1)
-    let t = get_instance(test_store, "test", 2)
-    assert(p.env == "prod" && t.env == "test", "explicit capability enables clean isolation")
+    let p = get_instance(prod_store, `prod`, 1)
+    let t = get_instance(test_store, `test`, 2)
+    assert(p.env == `prod` && t.env == `test`, `explicit capability enables clean isolation`)
 }

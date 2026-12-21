@@ -11,10 +11,10 @@ fn clamp_unit(x: int): int {
     return x
 }
 
-prove "clamp_unit stays within [0, 100] for every 64-bit integer" {
+prove `clamp_unit stays within [0, 100] for every 64-bit integer` {
     let x: int = any()
     let y = clamp_unit(x)
-    assert(y >= 0 && y <= 100, "clamped result is in bounds")
+    assert(y >= 0 && y <= 100, `clamped result is in bounds`)
 }
 
-print("clamp_unit(150)={clamp_unit(150)} clamp_unit(-5)={clamp_unit(-5)}")
+print(`clamp_unit(150)={clamp_unit(150)} clamp_unit(-5)={clamp_unit(-5)}`)

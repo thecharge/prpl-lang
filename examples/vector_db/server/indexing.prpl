@@ -12,7 +12,7 @@ fn index_vector(item: Collection, index: int, row: PointStruct) {
         let construction = segment_construction(item.settings.ef_construct, item.settings.m, item.segments.len)
         kernel.put_row(graph, local_row(item, index), graph_scaled(item, row.vector), graph_metric(item.vectors.distance), item.settings.m, construction)
         return true
-    } or exit "vector indexing budget exceeded"
+    } or exit `vector indexing budget exceeded`
     assert(indexed)
 }
 
@@ -25,7 +25,7 @@ fn advance_index(item: Collection, first: int, end: int) {
         let done = mem.limit(256<MB>) {
             index_group(item, start, until)
             return true
-        } or exit "vector indexing budget exceeded"
+        } or exit `vector indexing budget exceeded`
         assert(done)
     }
 }
@@ -44,10 +44,10 @@ fn index_partition(item: Collection, graph: Board<int[]>, start: int, end: int) 
     let count = div(end - start + stride - 1, stride)
     let local = local_row(item, start)
     let { settings, vectors: params } = item
-    let [deleted] = board.get(graph, "pending_deletes") or [0]
+    let [deleted] = board.get(graph, `pending_deletes`) or [0]
     if deleted == 0 && local >= 2 * settings.m && count > 1 {
         let vectors = for i in 0..count {
-            let point = lookup(item, start + i * stride) or exit "missing pending point"
+            let point = lookup(item, start + i * stride) or exit `missing pending point`
             yield graph_scaled(item, point.vector)
         }
         let construction = segment_construction(settings.ef_construct, settings.m, stride)
@@ -58,7 +58,7 @@ fn index_partition(item: Collection, graph: Board<int[]>, start: int, end: int) 
         let done = mem.limit(128<MB>) {
             link_pending(item, graph, start + i * stride)
             return true
-        } or exit "vector indexing budget exceeded"
+        } or exit `vector indexing budget exceeded`
         assert(done)
     }
 }
@@ -66,24 +66,24 @@ fn index_partition(item: Collection, graph: Board<int[]>, start: int, end: int) 
 // A replacement stays searchable by exact score until its new links are published.
 fn queue_replacement(item: Collection, index: int) {
     let { graph } = segment_for(item, index)
-    let pending = board.get(graph, "updates") or []
-    if !pending.contains(index) { board.put(graph, "updates", pending.push(index)) }
+    let pending = board.get(graph, `updates`) or []
+    if !pending.contains(index) { board.put(graph, `updates`, pending.push(index)) }
 }
 
 fn replacement_count(item: Collection): int {
     let mut total = 0
     for segment in item.segments {
-        let pending = board.get(segment.graph, "updates") or []
+        let pending = board.get(segment.graph, `updates`) or []
         total += pending.len
     }
     return total
 }
 
 fn refresh_one(item: Collection, graph: Board<int[]>): bool {
-    let pending = board.get(graph, "updates") or []
+    let pending = board.get(graph, `updates`) or []
     if pending.len == 0 { return false }
     let index = pending[pending.len - 1]
-    board.put(graph, "updates", pending[0..pending.len - 1])
+    board.put(graph, `updates`, pending[0..pending.len - 1])
     let point = lookup(item, index) or return true
     let { settings, vectors } = item
     let construction = segment_construction(settings.ef_construct, settings.m, item.segments.len)
@@ -146,7 +146,7 @@ export fn maintain_graph(): bool {
 fn include_replacements(item: Collection, selection: Selection, ranked: int[]): int[] {
     let mut rows = ranked
     for segment in item.segments {
-        let pending = board.get(segment.graph, "updates") or []
+        let pending = board.get(segment.graph, `updates`) or []
         for index in pending {
             if removed(item, index) || rows.contains(index) { skip }
             if !selection.filtered || selection.rows.contains(index) { rows = rows.push(index) }
@@ -180,14 +180,14 @@ fn link_pending(item: Collection, graph: Board<int[]>, index: int) {
     let slot = local_row(item, index)
     let { settings, vectors } = item
     let construction = segment_construction(settings.ef_construct, settings.m, item.segments.len)
-    let code = board.get(graph, "removed:{slot}") or []
+    let code = board.get(graph, `removed:{slot}`) or []
     if code.len > 0 {
         kernel.put_code(graph, slot, code, graph_metric(vectors.distance), settings.m, construction)
-        board.put(graph, "removed:{slot}", [slot])
+        board.put(graph, `removed:{slot}`, [slot])
         change_pending(graph, -1)
         return
     }
-    let point = lookup(item, index) or exit "missing pending point"
+    let point = lookup(item, index) or exit `missing pending point`
     kernel.put_row(graph, slot, graph_scaled(item, point.vector), graph_metric(vectors.distance), settings.m, construction)
 }
 
@@ -214,7 +214,7 @@ fn segment_queue(item: Collection, start: int, limits: ServerLimits, radius: flo
         for slot in 0..limits.rows_per_segment {
             let index = begin + slot * stride
             if index >= item.count { stop }
-            let point = lookup(item, index) or exit "missing pending point"
+            let point = lookup(item, index) or exit `missing pending point`
             rows = rows.push(point.vector)
         }
         batches = batches.push({ radius: radius, first: local_row(item, begin), vectors: rows, distance: item.vectors.distance, m: item.settings.m, construction: segment_construction(item.settings.ef_construct, item.settings.m, stride) })
@@ -246,7 +246,7 @@ export fn consume_batch(graph: Board<int[]>, work: SegmentQueue): bool {
         let done = mem.limit(128<MB>) {
             append_group(graph, job)
             return true
-        } or exit "vector indexing budget exceeded"
+        } or exit `vector indexing budget exceeded`
         assert(done)
     }
     return true
@@ -263,7 +263,7 @@ fn append_group(graph: Board<int[]>, job: IndexBatch) {
                 let code = kernel.quantize_sq8(raw[i], -radius, radius)
                 kernel.put_code(graph, first + i, code, metric, m, construction)
                 return true
-            } or exit "vector indexing budget exceeded"
+            } or exit `vector indexing budget exceeded`
             assert(done)
         }
     }

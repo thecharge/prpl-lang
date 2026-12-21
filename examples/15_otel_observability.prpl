@@ -1,7 +1,7 @@
 // 15: End-to-End OpenTelemetry (`@span` + `--otel file --otel-out spans.jsonl`)
 // Run: prpl run --otel file --otel-out ./prpl_otel_example.jsonl examples/15_otel_observability.prpl
 
-@span("compute_step")
+@span(`compute_step`)
 fn compute_step(n: int): int {
     let mut acc = 0
     for i in 1..=n {
@@ -10,7 +10,7 @@ fn compute_step(n: int): int {
     return acc
 }
 
-@span("pipeline_root")
+@span(`pipeline_root`)
 fn run_traced(): int {
     let a = compute_step(50)
     let b = compute_step(100)
@@ -18,5 +18,5 @@ fn run_traced(): int {
 }
 
 let out = run_traced()
-assert(out == 6325, "traced pipeline sum matches")
-print("otel_traced_sum={out}")
+assert(out == 6325, `traced pipeline sum matches`)
+print(`otel_traced_sum={out}`)

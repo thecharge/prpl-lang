@@ -1,29 +1,29 @@
-use "std/board"
-use "std/crypto"
-use "std/http"
-use "std/iso"
-use "std/json"
-use "std/map"
-use "std/os"
-use "std/time"
+use `std/board`
+use `std/crypto`
+use `std/http`
+use `std/iso`
+use `std/json`
+use `std/map`
+use `std/os`
+use `std/time`
 
 let MCP_SERVERS: Board<text> = board.open()
 let RBAC_TOKENS: Board<text> = board.open()
 
 fn is_allowed_mcp_stdio(cmd: text): bool {
-    return cmd == "prpl" || cmd == "mcp-server"
+    return cmd == `prpl` || cmd == `mcp-server`
 }
 
 /// Register an external MCP JSON-RPC 2.0 server (`http` or allowlisted `stdio` transport).
 export fn mcp_register_server(name: text, transport: text, endpoint: text): record {
-    if transport == "stdio" {
+    if transport == `stdio` {
         if !is_allowed_mcp_stdio(endpoint) {
-            return { ok: false, error: "MCP stdio command '{endpoint}' is not in the allowlist" }
+            return { ok: false, error: `MCP stdio command '{endpoint}' is not in the allowlist` }
         }
-    } else if transport == "http" {
-        let _ = iso.url(endpoint) or return { ok: false, error: "MCP http endpoint must be a valid http(s) URL" }
+    } else if transport == `http` {
+        let _ = iso.url(endpoint) or return { ok: false, error: `MCP http endpoint must be a valid http(s) URL` }
     } else {
-        return { ok: false, error: "unsupported MCP transport '{transport}'" }
+        return { ok: false, error: `unsupported MCP transport '{transport}'` }
     }
     let entry = {
         ok: true,
@@ -41,7 +41,7 @@ export fn mcp_list_servers(): list < record > {
     let keys = board.keys(MCP_SERVERS)
     let mut out = []
     for k in keys {
-        let raw = board.get(MCP_SERVERS, k) or ""
+        let raw = board.get(MCP_SERVERS, k) or ``
         let doc = json.decode(raw) or {}
         out = out.push(doc)
     }
@@ -50,31 +50,31 @@ export fn mcp_list_servers(): list < record > {
 
 /// Invoke an MCP JSON-RPC 2.0 method (`tools/list`, `tools/call`) on a registered server.
 export fn mcp_call(server_name: text, method: text, params: record, req_id: text): record {
-    let raw = board.get(MCP_SERVERS, server_name) or ""
+    let raw = board.get(MCP_SERVERS, server_name) or ``
     if len(raw) == 0 {
-        return { ok: false, status: 404, error: "unknown MCP server '{server_name}'" }
+        return { ok: false, status: 404, error: `unknown MCP server '{server_name}'` }
     }
     let srv = json.decode(raw) or {}
     let rpc_body = json.format({
-            jsonrpc: "2.0",
+            jsonrpc: `2.0`,
             id: req_id,
             method: method,
             params: params,
         })
-    let transport = "{map.get(srv, "transport") or "http"}"
-    let endpoint = "{map.get(srv, "endpoint") or ""}"
-    if transport == "stdio" {
-        let out = os.run(endpoint, [rpc_body]) or return { ok: false, status: 502, error: "MCP stdio spawn failed" }
-        let parsed = json.decode("{out.stdout}") or { raw_stdout: "{out.stdout}", exit_code: out.exit_code }
+    let transport = `{map.get(srv, `transport`) or `http`}`
+    let endpoint = `{map.get(srv, `endpoint`) or ``}`
+    if transport == `stdio` {
+        let out = os.run(endpoint, [rpc_body]) or return { ok: false, status: 502, error: `MCP stdio spawn failed` }
+        let parsed = json.decode(`{out.stdout}`) or { raw_stdout: `{out.stdout}`, exit_code: out.exit_code }
         return { ok: out.exit_code == 0, status: 200, result: parsed }
     }
     let resp = http.fetch(endpoint, {
-            method: "POST",
-            headers: { "content-type": "application/json", "x-request-id": req_id },
+            method: `POST`,
+            headers: { `content-type`: `application/json`, `x-request-id`: req_id },
             body: rpc_body,
             timeout_ms: 5000,
-        }) or return { ok: false, status: 502, error: "MCP HTTP upstream unreachable" }
-    let parsed = json.decode("{resp.body}") or { raw_body: "{resp.body}" }
+        }) or return { ok: false, status: 502, error: `MCP HTTP upstream unreachable` }
+    let parsed = json.decode(`{resp.body}`) or { raw_body: `{resp.body}` }
     return { ok: resp.status >= 200 && resp.status < 300, status: resp.status, result: parsed }
 }
 
@@ -88,18 +88,18 @@ export fn rbac_register_principal(tenant_id: text, role: text, token: text): rec
         token_hash: token_hash,
         created_at_ms: time.utc_now_ms(),
     }
-    board.put(RBAC_TOKENS, "{tenant_id}:{token_hash}", json.format(entry))
+    board.put(RBAC_TOKENS, `{tenant_id}:{token_hash}`, json.format(entry))
     return { id: entry.id, tenant_id: tenant_id, role: role }
 }
 
 fn role_allows(role: text, scope: text): bool {
-    if role == "admin" {
+    if role == `admin` {
         return true
     }
-    if role == "developer" {
-        return scope != "admin:manage"
+    if role == `developer` {
+        return scope != `admin:manage`
     }
-    return scope == "session:read"
+    return scope == `session:read`
 }
 
 /// Return true once at least one RBAC principal is registered.
@@ -110,20 +110,20 @@ export fn rbac_is_active(): bool {
 /// Authorize a tenant request against the RBAC store using constant-time hash comparison.
 export fn rbac_authorize(tenant_id: text, bearer_token: text, required_scope: text): record {
     if !rbac_is_active() {
-        return { allowed: true, tenant_id: "default", role: "admin" }
+        return { allowed: true, tenant_id: `default`, role: `admin` }
     }
     if len(bearer_token) == 0 {
-        return { allowed: false, tenant_id: tenant_id, role: "anonymous" }
+        return { allowed: false, tenant_id: tenant_id, role: `anonymous` }
     }
     let token_hash = crypto.sha256(bearer_token)
-    let key = "{tenant_id}:{token_hash}"
-    let raw = board.get(RBAC_TOKENS, key) or ""
+    let key = `{tenant_id}:{token_hash}`
+    let raw = board.get(RBAC_TOKENS, key) or ``
     if len(raw) == 0 {
-        return { allowed: false, tenant_id: tenant_id, role: "anonymous" }
+        return { allowed: false, tenant_id: tenant_id, role: `anonymous` }
     }
     let doc = json.decode(raw) or {}
-    let stored = "{map.get(doc, "token_hash") or ""}"
-    let role = "{map.get(doc, "role") or "readonly"}"
+    let stored = `{map.get(doc, `token_hash`) or ``}`
+    let role = `{map.get(doc, `role`) or `readonly`}`
     let matched = crypto.constant_time_eq(stored, token_hash) && role_allows(role, required_scope)
     return { allowed: matched, tenant_id: tenant_id, role: role }
 }

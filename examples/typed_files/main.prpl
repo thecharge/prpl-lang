@@ -1,19 +1,19 @@
 // Change the field values and inspect the six output files.
-use "std/data"
+use `std/data`
 
 type Reading = { station: text, count: int, online: bool }
 
-let first: Reading = { station: "north, west|east", count: 42, online: true }
+let first: Reading = { station: `north, west|east`, count: 42, online: true }
 let readings: Reading[] = [first]
-for format in ["csv", "psv", "tsv", "jsonl", "json", "yaml"] {
-    let path = "readings.{format}"
-    let document = data.format(readings, format) or exit "cannot encode readings"
-    write(path, document) or exit "cannot write file"
-    let contents = read(path) or exit "cannot read file"
-    let decoded = data.parse(contents, format) or exit "cannot parse readings"
-    let checked = decoded as Reading[] or exit "invalid reading"
-    assert(checked[0].station == first.station, "station changed")
-    assert(checked[0].count == 42, "count changed")
-    assert(checked[0].online, "online changed")
-    print("{format} {checked[0].station} {checked[0].count}")
+for format in [`csv`, `psv`, `tsv`, `jsonl`, `json`, `yaml`] {
+    let path = `readings.{format}`
+    let document = data.format(readings, format) or exit `cannot encode readings`
+    write(path, document) or exit `cannot write file`
+    let contents = read(path) or exit `cannot read file`
+    let decoded = data.parse(contents, format) or exit `cannot parse readings`
+    let checked = decoded as Reading[] or exit `invalid reading`
+    assert(checked[0].station == first.station, `station changed`)
+    assert(checked[0].count == 42, `count changed`)
+    assert(checked[0].online, `online changed`)
+    print(`{format} {checked[0].station} {checked[0].count}`)
 }

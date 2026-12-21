@@ -1,20 +1,20 @@
-use "std/text"
-use "std/fs"
-use "std/json"
-use "std/http"
-use "std/board"
-use "std/regex"
-use "kernel"
-use "std/bits"
-use "std/queue"
-use "std/mem"
+use `std/text`
+use `std/fs`
+use `std/json`
+use `std/http`
+use `std/board`
+use `std/regex`
+use `kernel`
+use `std/bits`
+use `std/queue`
+use `std/mem`
 
 // A single process owns the collection catalog and journal.
 let mut database: Board<Collection[]> = board.open()
 
 fn success<T>(result: T, start: int): Response {
     let elapsed = float(now_ns() - start) / 1000000000.0
-    return { status: 200, content_type: "application/json", body: json.format({ result: result, status: "ok", time: elapsed }) }
+    return { status: 200, content_type: `application/json`, body: json.format({ result: result, status: `ok`, time: elapsed }) }
 }
 
 // Wait for derived indexes before admitting the next request.
@@ -25,61 +25,61 @@ fn indexed_response(response: Response): Response {
 
 fn failure(status: int, reason: text, start: int): Response {
     let elapsed = float(now_ns() - start) / 1000000000.0
-    return { status: status, content_type: "application/json", body: json.format({ status: { error: reason }, time: elapsed }) }
+    return { status: status, content_type: `application/json`, body: json.format({ status: { error: reason }, time: elapsed }) }
 }
 
 fn create_collection(body: record, name: text, items: Collection[], start: int): Response {
-    let data = body as CreateCollectionReq or return failure(400, "invalid collection", start)
+    let data = body as CreateCollectionReq or return failure(400, `invalid collection`, start)
     let metric = data.vectors.distance
     if distance_from_name(metric) == null {
-        return failure(400, "invalid distance", start)
+        return failure(400, `invalid distance`, start)
     }
     let raw = body
-    let quantile = scalar_quantile(raw.get("quantization_config", null))
+    let quantile = scalar_quantile(raw.get(`quantization_config`, null))
     if data.shard_number != 1 || quantile < 0.0 {
-        return failure(501, "unsupported shard or scalar settings", start)
+        return failure(501, `unsupported shard or scalar settings`, start)
     }
-    if items.len >= 8 { return failure(400, "collection limit", start) }
+    if items.len >= 8 { return failure(400, `collection limit`, start) }
     let settings = data.hnsw_config or { m: 16, ef_construct: 100, full_scan_threshold: 10000 }
-    if settings.ef_construct < settings.m { return failure(400, "invalid graph settings", start) }
+    if settings.ef_construct < settings.m { return failure(400, `invalid graph settings`, start) }
     let fresh = empty_collection(name, data.vectors, settings, quantile)
-    board.put(database, "collections", items.push(fresh))
+    board.put(database, `collections`, items.push(fresh))
     return success(true, start)
 }
 
 fn current_collections(): Collection[] {
-    return board.get(database, "collections") or []
+    return board.get(database, `collections`) or []
 }
 
 fn save(items: Collection[]) {
-    board.put(database, "collections", items)
+    board.put(database, `collections`, items)
 }
 
 fn route_collection(req: Request, name: text, start: int): Response {
-    let items = board.get(database, "collections") or []
+    let items = board.get(database, `collections`) or []
     let mut others: Collection[] = []
     let mut found = -1
     for i in 0..items.len {
         if items[i].name == name { found = i } else { others = others.push(items[i]) }
     }
-    if req.path == "/collections/{name}" && req.method == "PUT" {
-        if found >= 0 { return failure(409, "collection exists", start) }
+    if req.path == `/collections/{name}` && req.method == `PUT` {
+        if found >= 0 { return failure(409, `collection exists`, start) }
         return create_collection(req.body, name, items, start)
     }
     return existing(req, name, start, items, others, found)
 }
 
 fn existing(req: Request, name: text, start: int, items: Collection[], others: Collection[], found: int): Response {
-    if found < 0 && req.method == "DELETE" && req.path == "/collections/{name}" { return success(false, start) }
-    if found < 0 { return failure(404, "collection missing", start) }
+    if found < 0 && req.method == `DELETE` && req.path == `/collections/{name}` { return success(false, start) }
+    if found < 0 { return failure(404, `collection missing`, start) }
     let item = items[found]
-    if req.path == "/collections/{name}" {
-        if req.method == "GET" {
+    if req.path == `/collections/{name}` {
+        if req.method == `GET` {
             return collection_info(item, start)
         }
-        if req.method == "DELETE" {
+        if req.method == `DELETE` {
             recycle_collection(item)
-            board.put(database, "collections", others)
+            board.put(database, `collections`, others)
             return success(true, start)
         }
     }
@@ -87,31 +87,31 @@ fn existing(req: Request, name: text, start: int, items: Collection[], others: C
 }
 
 fn item_route(req: Request, name: text, item: Collection, others: Collection[], start: int): Response {
-    if req.path == "/collections/{name}/index" && req.method == "PUT" { return add_index(req.body, item, others, start) }
-    if req.path.starts_with("/collections/{name}/index/") && req.method == "DELETE" {
+    if req.path == `/collections/{name}/index` && req.method == `PUT` { return add_index(req.body, item, others, start) }
+    if req.path.starts_with(`/collections/{name}/index/`) && req.method == `DELETE` {
         return drop_index(req.path, item, others, start)
     }
-    if req.path.starts_with("/collections/{name}/points/payload") {
+    if req.path.starts_with(`/collections/{name}/points/payload`) {
         return payload_route(req, name, item, others, start)
     }
     return route_points(req, name, item, others, start)
 }
 
 fn route_points(req: Request, name: text, item: Collection, others: Collection[], start: int): Response {
-    if req.path == "/collections/{name}/points/delete" && req.method == "POST" {
-        if !["", "wait=false", "wait=true"].contains(req.query) { return failure(400, "invalid options", start) }
-        return delete_points(req.body, item, others, start, req.query != "")
+    if req.path == `/collections/{name}/points/delete` && req.method == `POST` {
+        if ![``, `wait=false`, `wait=true`].contains(req.query) { return failure(400, `invalid options`, start) }
+        return delete_points(req.body, item, others, start, req.query != ``)
     }
-    if req.path == "/collections/{name}/points" && req.method == "PUT" {
-        if !["", "wait=false", "wait=true"].contains(req.query) { return failure(501, "durable writes unavailable", start) }
+    if req.path == `/collections/{name}/points` && req.method == `PUT` {
+        if ![``, `wait=false`, `wait=true`].contains(req.query) { return failure(501, `durable writes unavailable`, start) }
         // The journal commits before reply. Pending vectors remain visible during indexing.
-        if req.query != "" { return apply_points(req.body, item, others, start, true) }
+        if req.query != `` { return apply_points(req.body, item, others, start, true) }
         return indexed_response(apply_points(req.body, item, others, start, true))
     }
-    if req.method == "POST" && req.path == "/collections/{name}/points/search" {
+    if req.method == `POST` && req.path == `/collections/{name}/points/search` {
         return search(req.body, item, false, start)
     }
-    if req.method == "POST" && req.path == "/collections/{name}/points/query" {
+    if req.method == `POST` && req.path == `/collections/{name}/points/query` {
         return search(req.body, item, true, start)
     }
     return point_read(req, name, item, start)
@@ -119,73 +119,73 @@ fn route_points(req: Request, name: text, item: Collection, others: Collection[]
 
 fn dispatch(req: Request): Response {
     let start = now_ns()
-    if req.path == "/collections" && req.method == "GET" {
-        let items = board.get(database, "collections") or []
+    if req.path == `/collections` && req.method == `GET` {
+        let items = board.get(database, `collections`) or []
         let mut names = []
         for item in items { names = names.push({ name: item.name }) }
         return success({ collections: names }, start)
     }
-    let parts = req.path.split("/")
-    if parts.len < 3 || parts[1] != "collections" { return failure(404, "unknown route", start) }
-    if !regex.is_match(`^[a-zA-Z0-9_-]{1,64}$`, parts[2]) { return failure(400, "invalid name", start) }
+    let parts = req.path.split(`/`)
+    if parts.len < 3 || parts[1] != `collections` { return failure(404, `unknown route`, start) }
+    if !regex.is_match(`^[a-zA-Z0-9_-]\{1,64}$`, parts[2]) { return failure(400, `invalid name`, start) }
     return route_collection(req, parts[2], start)
 }
 
 fn server_key(args: text[]): text? {
     if args.len <= 2 { return null }
-    assert(args.len == 4 || args.len == 6 || args.len == 8, "expected key file")
+    assert(args.len == 4 || args.len == 6 || args.len == 8, `expected key file`)
     let at = args.len - 2
-    assert(args[at] == "--api-key-file", "expected key file")
-    let raw = read(args[at + 1]) or exit "cannot read key file"
+    assert(args[at] == `--api-key-file`, `expected key file`)
+    let raw = read(args[at + 1]) or exit `cannot read key file`
     let key = text(raw).trim()
-    assert(regex.is_match(`^[!-~]{1,256}$`, key), "invalid key file")
+    assert(regex.is_match(`^[!-~]\{1,256}$`, key), `invalid key file`)
     return key
 }
 
 export fn main(arguments: text[]) {
-    if arguments.len == 1 && arguments[0] == "--demo" {
+    if arguments.len == 1 && arguments[0] == `--demo` {
         run_example_requests()
         return
     }
     let mut args = arguments
-    if arguments.len >= 4 && arguments[arguments.len - 2] == "--config" {
-        board.put(service_limits, "server", read_limits(arguments[arguments.len - 1]))
+    if arguments.len >= 4 && arguments[arguments.len - 2] == `--config` {
+        board.put(service_limits, `server`, read_limits(arguments[arguments.len - 1]))
         args = arguments[0..arguments.len - 2]
     }
     let { memory_bytes, body_bytes } = configured_limits()
-    let port = args.get(1) or "6333"
-    assert(regex.is_match(`^[0-9]{1,5}$`, port), "invalid port")
+    let port = args.get(1) or `6333`
+    assert(regex.is_match(`^[0-9]\{1,5}$`, port), `invalid port`)
     let served = mem.limit(memory_bytes) {
         let key = server_key(args)
         if args.len >= 6 {
-            assert(args[2] == "--storage", "expected storage directory")
-            assert(fs.lock_directory(args[3]), "storage lock unavailable")
+            assert(args[2] == `--storage`, `expected storage directory`)
+            assert(fs.lock_directory(args[3]), `storage lock unavailable`)
             if args.len == 8 {
-                assert(args[4] == "--storage-snapshot", "expected storage snapshot")
-                board.put(journal, "root", args[3])
-                board.put(journal, "cold_snapshot", args[5])
+                assert(args[4] == `--storage-snapshot`, `expected storage snapshot`)
+                board.put(journal, `root`, args[3])
+                board.put(journal, `cold_snapshot`, args[5])
             } else {
                 recover(args[3])
             }
         }
-        let directory = board.get(journal, "root") or ""
-        let reads = ["POST /collections/*/points/search", "POST /collections/*/points/query", "POST /collections/*/points", "GET /collections/*/points/*", "POST /collections/*/points/scroll", "POST /collections/*/points/count", "GET /collections", "GET /collections/*"]
-        return http.serve("127.0.0.1:{port}", handle_request, 0, { max_body_bytes: body_bytes, stream_json: true, read_routes: reads, api_key: key, download_dir: directory, upload_dir: directory, startup: resume_journal, maintenance: maintain_graph, maintenance_targets: pending_graphs, maintenance_worker: build_partition, maintenance_inputs: pending_batches, maintenance_consumer: consume_batch })
-    } or exit "cannot listen"
+        let directory = board.get(journal, `root`) or ``
+        let reads = [`POST /collections/*/points/search`, `POST /collections/*/points/query`, `POST /collections/*/points`, `GET /collections/*/points/*`, `POST /collections/*/points/scroll`, `POST /collections/*/points/count`, `GET /collections`, `GET /collections/*`]
+        return http.serve(`127.0.0.1:{port}`, handle_request, 0, { max_body_bytes: body_bytes, stream_json: true, read_routes: reads, api_key: key, download_dir: directory, upload_dir: directory, startup: resume_journal, maintenance: maintain_graph, maintenance_targets: pending_graphs, maintenance_worker: build_partition, maintenance_inputs: pending_batches, maintenance_consumer: consume_batch })
+    } or exit `cannot listen`
     print(served)
 }
 
 fn collection_info(item: Collection, start: int): Response {
     let count = item.active
     let pending = item.count - indexed_prefix(item) + replacement_count(item) - pending_deletes(item)
-    let mut state = "green"
-    if pending > 0 { state = "yellow" }
+    let mut state = `green`
+    if pending > 0 { state = `yellow` }
     let segments = segment_count(item)
     for segment in item.segments {
         let size = segment_size(segment)
         if size == 0 { skip }
-        let entry = board.get(segment.graph, "entry") or return failure(503, "index unavailable", start)
-        if entry[0] >= size || entry[1] < 0 { return failure(503, "invalid index", start) }
+        let entry = board.get(segment.graph, `entry`) or return failure(503, `index unavailable`, start)
+        if entry[0] >= size || entry[1] < 0 { return failure(503, `invalid index`, start) }
     }
     let config = {
         params: { vectors: item.vectors, shard_number: 1, replication_factor: 1, on_disk_payload: false },
@@ -193,7 +193,7 @@ fn collection_info(item: Collection, start: int): Response {
         optimizer_config: { default_segment_number: 1, flush_interval_sec: 0 }
     }
     return success({
-            status: state, optimizer_status: "ok", segments_count: segments,
+            status: state, optimizer_status: `ok`, segments_count: segments,
             points_count: count, indexed_vectors_count: count - pending, config: config, payload_schema: schema_info(item)
         }, start)
 }

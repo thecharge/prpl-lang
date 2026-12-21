@@ -1,32 +1,32 @@
 // The private storage directory has one writer. A pending marker owns one archive.
 fn finish_snapshot(root: text) {
-    let marker = "{root}/snapshot-pending"
+    let marker = `{root}/snapshot-pending`
     if fs.modified_seconds(marker) < 0 { return }
-    let raw = read(marker) or exit "cannot read snapshot intent"
+    let raw = read(marker) or exit `cannot read snapshot intent`
     let leaf = text(raw)
-    assert(regex.is_match(`^backup-[0-9]+[.]snapshot$`, leaf), "invalid snapshot intent")
-    let path = fs.safe_path(root, leaf) or exit "invalid snapshot intent"
-    if !fs.exists(path + ".json") && fs.modified_seconds(path) >= 0 {
-        write(path, "", "remove") or exit "cannot retire incomplete snapshot"
+    assert(regex.is_match(`^backup-[0-9]+[.]snapshot$`, leaf), `invalid snapshot intent`)
+    let path = fs.safe_path(root, leaf) or exit `invalid snapshot intent`
+    if !fs.exists(path + `.json`) && fs.modified_seconds(path) >= 0 {
+        write(path, ``, `remove`) or exit `cannot retire incomplete snapshot`
     }
-    write(marker, "", "remove") or exit "cannot clear snapshot intent"
+    write(marker, ``, `remove`) or exit `cannot clear snapshot intent`
 }
 
 fn disposable_file(leaf: text): bool {
-    if ["snapshot-header.json", "snapshot-seal", "restore-header"].contains(leaf) { return true }
-    if regex.is_match(`^[.]prpl-upload-[A-Za-z0-9]{6}$`, leaf) { return true }
-    return regex.is_match(`^(head|[0-9]+[.]json|snapshot-header[.]json|snapshot-seal|snapshot-pending|restore-header|backup-[0-9]+[.]snapshot([.]json)?)[.]tmp[.]([0-9]+[.][0-9]+|[A-Za-z0-9]{6})$`, leaf)
+    if [`snapshot-header.json`, `snapshot-seal`, `restore-header`].contains(leaf) { return true }
+    if regex.is_match(`^[.]prpl-upload-[A-Za-z0-9]\{6}$`, leaf) { return true }
+    return regex.is_match(`^(head|[0-9]+[.]json|snapshot-header[.]json|snapshot-seal|snapshot-pending|restore-header|backup-[0-9]+[.]snapshot([.]json)?)[.]tmp[.]([0-9]+[.][0-9]+|[A-Za-z0-9]\{6})$`, leaf)
 }
 
 fn recover_files(root: text) {
     finish_snapshot(root)
     let options = { hidden: true, no_ignore: true, max_depth: 1 }
     for path in fs.walk_opts(root, options) {
-        let parts = path.split("/")
+        let parts = path.split(`/`)
         let leaf = parts[parts.len - 1]
         if !disposable_file(leaf) { skip }
-        let target = fs.safe_path(root, leaf) or exit "invalid scratch path"
+        let target = fs.safe_path(root, leaf) or exit `invalid scratch path`
         if path != target || fs.modified_seconds(path) < 0 { skip }
-        write(target, "", "remove") or exit "cannot remove abandoned file"
+        write(target, ``, `remove`) or exit `cannot remove abandoned file`
     }
 }

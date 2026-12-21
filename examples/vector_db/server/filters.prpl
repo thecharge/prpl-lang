@@ -16,7 +16,7 @@ fn below_upper(value: float, limits: Bounds): bool {
 
 fn valid_bounds<T>(raw: T): bool {
     for key in raw.keys {
-        if !["gt", "gte", "lt", "lte"].contains(key) { return false }
+        if ![`gt`, `gte`, `lt`, `lte`].contains(key) { return false }
         if raw.get(key, null) == null { return false }
     }
     return raw.keys.len > 0
@@ -27,7 +27,7 @@ fn range_rows<T>(item: Collection, field: text, raw: T): int[] {
     if !valid_bounds(raw) { return [-1] }
     let mut rows: int[] = []
     for key in board.keys(item.postings) {
-        if !key.starts_with(field + ":") { skip }
+        if !key.starts_with(field + `:`) { skip }
         let number = json.decode(key.slice(field.len + 1, key.len)) or return [-1]
         let value = float(number)
         if within(value, limits) {
@@ -39,26 +39,26 @@ fn range_rows<T>(item: Collection, field: text, raw: T): int[] {
 }
 
 fn matches_for<T>(item: Collection, condition: T): int[] {
-    if !json.format(condition).starts_with(`{`) { return [-1] }
+    if !json.format(condition).starts_with(`\{`) { return [-1] }
     if condition.keys.len != 2 { return [-1] }
-    let field = condition.get("key", "")
+    let field = condition.get(`key`, ``)
     let kind = board.get(item.fields, field) or return [-1]
-    let equal = condition.get("match", null)
-    let interval = condition.get("range", null)
+    let equal = condition.get(`match`, null)
+    let interval = condition.get(`range`, null)
     if interval != null {
-        if equal != null || kind == "keyword" { return [-1] }
+        if equal != null || kind == `keyword` { return [-1] }
         return range_rows(item, field, interval)
     }
-    if equal == null || !json.format(equal).starts_with(`{`) { return [-1] }
+    if equal == null || !json.format(equal).starts_with(`\{`) { return [-1] }
     if equal.keys.len != 1 { return [-1] }
-    let value = equal.get("value", null)
+    let value = equal.get(`value`, null)
     let key = index_key(field, kind, value)
-    if key == "" { return [-1] }
+    if key == `` { return [-1] }
     return board.get(item.postings, key) or []
 }
 
 fn collect_hits<T>(item: Collection, clauses: T, counts: Board<int>): bool {
-    if !json.format(clauses).starts_with("[") { return false }
+    if !json.format(clauses).starts_with(`[`) { return false }
     for condition in clauses {
         let group = matches_for(item, condition)
         for row in group {
@@ -74,13 +74,13 @@ fn collect_hits<T>(item: Collection, clauses: T, counts: Board<int>): bool {
 fn select_rows<T>(item: Collection, raw: T): Selection {
     let invalid: Selection = { valid: false, rows: [], filtered: true }
     if raw == null { return { valid: true, rows: [], filtered: false } }
-    if !json.format(raw).starts_with(`{`) { return invalid }
+    if !json.format(raw).starts_with(`\{`) { return invalid }
     for field in raw.keys {
-        if !["must", "should", "must_not"].contains(field) { return invalid }
+        if ![`must`, `should`, `must_not`].contains(field) { return invalid }
     }
-    let must = raw.get("must", [])
-    let should = raw.get("should", [])
-    let excluded = raw.get("must_not", [])
+    let must = raw.get(`must`, [])
+    let should = raw.get(`should`, [])
+    let excluded = raw.get(`must_not`, [])
     let required: Board<int> = board.open()
     let preferred: Board<int> = board.open()
     let denied: Board<int> = board.open()

@@ -1,27 +1,27 @@
-use "std/json"
-use "std/csv"
-use "std/mem"
+use `std/json`
+use `std/csv`
+use `std/mem`
 
 type Envelope = { sequence: int(1, 1000000), readings: text }
 
 type Reading = { station: text(1, 256), value: int(-10000, 10000) }
 
 fn transform(raw: text): text {
-    let doc = json.decode(raw) or exit "invalid JSON"
-    let envelope = doc as Envelope or exit "invalid envelope"
+    let doc = json.decode(raw) or exit `invalid JSON`
+    let envelope = doc as Envelope or exit `invalid envelope`
     let { sequence, readings } = envelope
-    let rows = csv.parse(readings) as Reading[] or exit "invalid readings"
+    let rows = csv.parse(readings) as Reading[] or exit `invalid readings`
     let values = for row in rows { yield row.value }
     let total = sum(values)
-    return "{sequence},{rows.len},{total}"
+    return `{sequence},{rows.len},{total}`
 }
 
 export fn main(args: text[]) {
     for path in args {
         let result = mem.limit(32<MB>) {
-            let raw = read(path) or exit "cannot read input"
+            let raw = read(path) or exit `cannot read input`
             return transform(raw)
-        } or exit "request memory limit exceeded"
+        } or exit `request memory limit exceeded`
         print(result)
     }
 }

@@ -9,5 +9,5 @@ fn main() {
     let humid_p10 = 610
     let mv = 3312
     let crc = checksum16(temp_c10, humid_p10, mv)
-    print("esp32c3_temp={temp_c10} mv={mv} crc={crc}")
+    print(`esp32c3_temp={temp_c10} mv={mv} crc={crc}`)
 }

@@ -1,4 +1,4 @@
-@span("search.parse_query")
+@span(`search.parse_query`)
 fn parse_query(raw: record): SearchReq? {
     let query = raw as SearchReq or return null
     return query
@@ -6,25 +6,25 @@ fn parse_query(raw: record): SearchReq? {
 
 fn search(body: record, item: Collection, universal: bool, start: int): Response {
     let doc = body
-    let selection = select_rows(item, doc.get("filter", null))
-    if !selection.valid { return failure(400, "invalid or unindexed filter", start) }
+    let selection = select_rows(item, doc.get(`filter`, null))
+    if !selection.valid { return failure(400, `invalid or unindexed filter`, start) }
     let mut raw = body
     if universal {
         raw = {
-            vector: nearest_query(doc.get("query", null)),
-            params: doc.get("params", null),
-            limit: doc.get("limit", 10),
-            offset: doc.get("offset", 0),
-            with_payload: doc.get("with_payload", false),
-            with_vector: doc.get("with_vector", false),
-            score_threshold: doc.get("score_threshold", null)
+            vector: nearest_query(doc.get(`query`, null)),
+            params: doc.get(`params`, null),
+            limit: doc.get(`limit`, 10),
+            offset: doc.get(`offset`, 0),
+            with_payload: doc.get(`with_payload`, false),
+            with_vector: doc.get(`with_vector`, false),
+            score_threshold: doc.get(`score_threshold`, null)
         }
     }
-    let request = parse_query(raw) or return failure(400, "invalid query", start)
-    if request.vector.len != item.vectors.size { return failure(400, "wrong dimensions", start) }
+    let request = parse_query(raw) or return failure(400, `invalid query`, start)
+    if request.vector.len != item.vectors.size { return failure(400, `wrong dimensions`, start) }
     let params = request.params or { hnsw_ef: 128, exact: false, quantization: null }
     let quant = params.quantization or { oversampling: 2.0 }
-    if quant.oversampling < 1.0 || quant.oversampling > 64.0 { return failure(400, "invalid oversampling", start) }
+    if quant.oversampling < 1.0 || quant.oversampling > 64.0 { return failure(400, `invalid oversampling`, start) }
     if item.active == 0 { return empty_hits(universal, start) }
     return find_hits(request, item, universal, start, selection)
 }
@@ -32,15 +32,15 @@ fn search(body: record, item: Collection, universal: bool, start: int): Response
 fn find_hits(request: SearchReq, item: Collection, universal: bool, start: int, selection: Selection): Response {
     let rows = mem.limit(14<MB>) {
         return select_candidates(request, item, selection)
-    } or return failure(503, "search budget exceeded", start)
+    } or return failure(503, `search budget exceeded`, start)
     return rerank_hits(request, item, universal, start, rows)
 }
 
-@span("search.rerank")
+@span(`search.rerank`)
 fn rerank_hits(request: SearchReq, item: Collection, universal: bool, start: int, rows: int[]): Response {
     let metric = item.vectors.distance
     let scores = score_rows(item, rows, request.vector)
-    let distance = distance_from_name(metric) or exit "invalid stored metric"
+    let distance = distance_from_name(metric) or exit `invalid stored metric`
     let nearest = smaller_first(distance)
     let mut indices: int[] = []
     for i in 0..rows.len {
@@ -55,7 +55,7 @@ fn rerank_hits(request: SearchReq, item: Collection, universal: bool, start: int
     return project_hits(request, item, universal, start, order, scores, rows)
 }
 
-@span("search.walk_layer")
+@span(`search.walk_layer`)
 fn select_candidates(request: SearchReq, item: Collection, selection: Selection): int[] {
     let params = request.params or { hnsw_ef: 128, exact: false, quantization: null }
     if selection.filtered && (params.exact || selection.rows.len < item.settings.full_scan_threshold) { return selection.rows }
@@ -105,7 +105,7 @@ fn project_hits(request: SearchReq, item: Collection, universal: bool, start: in
     let mut hits = []
     for pos in request.offset..order.len {
         let index = order[pos]
-        let point = lookup(item, rows[index]) or exit "missing point"
+        let point = lookup(item, rows[index]) or exit `missing point`
         let mut payload = null
         let mut vector: float[]? = null
         if request.with_payload { payload = json.decode(point.payload) or null }
@@ -122,17 +122,17 @@ fn empty_hits(universal: bool, start: int): Response {
 }
 
 fn nearest_query<T>(query: T): T {
-    if query is record { return query.get("nearest", null) }
+    if query is record { return query.get(`nearest`, null) }
     return query
 }
 
 fn score_rows(item: Collection, rows: int[], query: float[]): float[] {
     let metric = item.vectors.distance
     let vectors = for row in rows {
-        let point = lookup(item, row) or exit "missing point"
+        let point = lookup(item, row) or exit `missing point`
         yield point.vector
     }
-    if metric == "Cosine" {
+    if metric == `Cosine` {
         let query_sq = kernel.vector_norm_sq(query)
         let scores = for vector in vectors cap 4 {
             yield kernel.score_cosine_norm(vector, query, query_sq)

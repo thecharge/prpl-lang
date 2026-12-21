@@ -1,8 +1,8 @@
 fn scalar_quantile<T>(raw: T): float {
     if raw == null { return 0.0 }
-    let scalar = raw.get("scalar", null)
+    let scalar = raw.get(`scalar`, null)
     if scalar == null { return -1.0 }
-    if scalar.get("type", "") != "int8" { return -1.0 }
+    if scalar.get(`type`, ``) != `int8` { return -1.0 }
     let options = scalar as ScalarQuantConfig or return -1.0
     if options.quantile < 0.5 || options.quantile > 1.0 || !options.always_ram { return -1.0 }
     return options.quantile
@@ -21,7 +21,7 @@ fn graph_metric(metric: text): text {
 }
 
 fn graph_radius(item: Collection): float {
-    return board.get(item.scale, "radius") or 1.0
+    return board.get(item.scale, `radius`) or 1.0
 }
 
 // Keep the first batch's scale for all later batches and queries.
@@ -40,11 +40,11 @@ fn calibrate(item: Collection, points: PointStruct[]) {
     let mut index = count - 1
     if item.quantile > 0.0 { index = int(item.quantile * float(count - 1)) }
     let radius = ordered[index]
-    if radius > 0.0 { board.put(item.scale, "radius", radius) }
+    if radius > 0.0 { board.put(item.scale, `radius`, radius) }
 }
 
 fn scaled(item: Collection, values: float[]): float[] {
-    let radius = board.get(item.scale, "radius") or 1.0
+    let radius = board.get(item.scale, `radius`) or 1.0
     return scale_values(values, radius)
 }
 
@@ -66,17 +66,17 @@ fn scale_for_graph(values: float[], radius: float, metric: text): float[] {
 
 fn scalar_settings(item: Collection): record? {
     if item.quantile == 0.0 { return null }
-    let key = `{"scalar":{"type":"int8","always_ram":true,"quantile":`
+    let key = `\{"scalar":\{"type":"int8","always_ram":true,"quantile":`
     return json.decode(key + text(item.quantile) + `}}`) or null
 }
 
-test "calibration includes alternating coordinates" {
-    let metric: VectorParams = { size: 8192, distance: "Cosine" }
+test `calibration includes alternating coordinates` {
+    let metric: VectorParams = { size: 8192, distance: `Cosine` }
     let settings: HnswConfig = { m: 4, ef_construct: 8, full_scan_threshold: 1 }
-    let item = empty_collection("scale", metric, settings, 0.99)
+    let item = empty_collection(`scale`, metric, settings, 0.99)
     let values = for i in 0..8192 {
         yield float(i % 2) / 4.0
     }
     calibrate(item, checked_row(1, values, {}))
-    assert((board.get(item.scale, "radius") or 0.0) == 0.25)
+    assert((board.get(item.scale, `radius`) or 0.0) == 0.25)
 }

@@ -1,19 +1,19 @@
-use "engine"
-use "std/http"
-use "std/json"
-use "std/map"
-use "std/mem"
+use `engine`
+use `std/http`
+use `std/json`
+use `std/map`
+use `std/mem`
 
 fn reply_json(status: int, body: text): record {
     return {
         status: status,
-        headers: { "content-type": "application/json", "cache-control": "no-store" },
+        headers: { `content-type`: `application/json`, `cache-control`: `no-store` },
         body: body,
     }
 }
 
-@span("health")
-@get("/health")
+@span(`health`)
+@get(`/health`)
 fn get_health(req: record): record {
     let body = json.format({
             healthy: true,
@@ -24,180 +24,180 @@ fn get_health(req: record): record {
     return reply_json(200, body)
 }
 
-@span("openapi_doc")
-@get("/doc")
+@span(`openapi_doc`)
+@get(`/doc`)
 fn get_doc(req: record): record {
-    return reply_json(200, http.openapi("PRPL Durable Execution & AI Agent Orchestrator", "1.0.0"))
+    return reply_json(200, http.openapi(`PRPL Durable Execution & AI Agent Orchestrator`, `1.0.0`))
 }
 
-@span("workflow_start")
-@post("/api/v1/namespaces/:ns/workflows")
+@span(`workflow_start`)
+@post(`/api/v1/namespaces/:ns/workflows`)
 fn post_start_workflow(req: record): record {
-    let payload = json.decode(req.body) or return reply_json(400, `{"error":"invalid_json"}`)
-    let wf_type = "{map.get(payload, "workflow_type") or "agent_workflow"}"
-    let input = json.format(map.get(payload, "input") or {})
+    let payload = json.decode(req.body) or return reply_json(400, `\{"error":"invalid_json"}`)
+    let wf_type = `{map.get(payload, `workflow_type`) or `agent_workflow`}`
+    let input = json.format(map.get(payload, `input`) or {})
     let wf = engine.start_workflow(req.params.ns, wf_type, input)
     return reply_json(200, json.format(wf))
 }
 
-@span("workflow_get")
-@get("/api/v1/namespaces/:ns/workflows/:id")
+@span(`workflow_get`)
+@get(`/api/v1/namespaces/:ns/workflows/:id`)
 fn get_workflow(req: record): record {
     let _ = engine.sweep_due_timers()
     let wf = engine.load_workflow_ns(req.params.ns, req.params.id)
-    if wf.status == "NOT_FOUND" {
-        return reply_json(404, `{"error":"workflow_not_found"}`)
+    if wf.status == `NOT_FOUND` {
+        return reply_json(404, `\{"error":"workflow_not_found"}`)
     }
     return reply_json(200, json.format(wf))
 }
 
-@span("workflow_describe")
-@get("/api/v1/namespaces/:ns/workflows/:id/describe")
+@span(`workflow_describe`)
+@get(`/api/v1/namespaces/:ns/workflows/:id/describe`)
 fn get_workflow_describe(req: record): record {
     return get_workflow(req)
 }
 
-@span("workflow_terminate")
-@post("/api/v1/namespaces/:ns/workflows/:id/terminate")
+@span(`workflow_terminate`)
+@post(`/api/v1/namespaces/:ns/workflows/:id/terminate`)
 fn post_workflow_terminate(req: record): record {
     let payload = json.decode(req.body) or {}
-    let reason = "{map.get(payload, "reason") or "terminated_by_operator"}"
+    let reason = `{map.get(payload, `reason`) or `terminated_by_operator`}`
     let wf = engine.terminate_workflow(req.params.id, reason)
-    if wf.status == "NOT_FOUND" {
-        return reply_json(404, `{"error":"workflow_not_found"}`)
+    if wf.status == `NOT_FOUND` {
+        return reply_json(404, `\{"error":"workflow_not_found"}`)
     }
     return reply_json(200, json.format(wf))
 }
 
-@span("workflow_reset")
-@post("/api/v1/namespaces/:ns/workflows/:id/reset")
+@span(`workflow_reset`)
+@post(`/api/v1/namespaces/:ns/workflows/:id/reset`)
 fn post_workflow_reset(req: record): record {
     let payload = json.decode(req.body) or {}
-    let reason = "{map.get(payload, "reason") or "operator_reset"}"
+    let reason = `{map.get(payload, `reason`) or `operator_reset`}`
     let wf = engine.reset_workflow(req.params.id, reason)
-    if wf.status == "NOT_FOUND" {
-        return reply_json(404, `{"error":"workflow_not_found"}`)
+    if wf.status == `NOT_FOUND` {
+        return reply_json(404, `\{"error":"workflow_not_found"}`)
     }
     return reply_json(200, json.format(wf))
 }
 
-@span("workflow_query")
-@post("/api/v1/namespaces/:ns/workflows/:id/query")
+@span(`workflow_query`)
+@post(`/api/v1/namespaces/:ns/workflows/:id/query`)
 fn post_workflow_query(req: record): record {
     let _ = engine.sweep_due_timers()
     let wf = engine.load_workflow_ns(req.params.ns, req.params.id)
-    if wf.status == "NOT_FOUND" {
-        return reply_json(404, `{"error":"workflow_not_found"}`)
+    if wf.status == `NOT_FOUND` {
+        return reply_json(404, `\{"error":"workflow_not_found"}`)
     }
     return reply_json(200, json.format({ workflow_id: wf.workflow_id, status: wf.status, event_count: len(wf.events) }))
 }
 
-@span("workflow_signal")
-@post("/api/v1/namespaces/:ns/workflows/:id/signal")
+@span(`workflow_signal`)
+@post(`/api/v1/namespaces/:ns/workflows/:id/signal`)
 fn post_workflow_signal(req: record): record {
-    let payload = json.decode(req.body) or return reply_json(400, `{"error":"invalid_json"}`)
-    let ev_type = "{map.get(payload, "event_type") or "ActivityTaskCompleted"}"
-    let ev_data = "{map.get(payload, "payload") or ""}"
-    let next_st = "{map.get(payload, "status") or "RUNNING"}"
+    let payload = json.decode(req.body) or return reply_json(400, `\{"error":"invalid_json"}`)
+    let ev_type = `{map.get(payload, `event_type`) or `ActivityTaskCompleted`}`
+    let ev_data = `{map.get(payload, `payload`) or ``}`
+    let next_st = `{map.get(payload, `status`) or `RUNNING`}`
     let wf = engine.record_event(req.params.id, ev_type, ev_data, next_st)
-    if wf.status == "NOT_FOUND" {
-        return reply_json(404, `{"error":"workflow_not_found"}`)
+    if wf.status == `NOT_FOUND` {
+        return reply_json(404, `\{"error":"workflow_not_found"}`)
     }
     return reply_json(200, json.format(wf))
 }
 
-@span("workflow_compensate")
-@post("/api/v1/namespaces/:ns/workflows/:id/compensate")
+@span(`workflow_compensate`)
+@post(`/api/v1/namespaces/:ns/workflows/:id/compensate`)
 fn post_workflow_compensate(req: record): record {
     let payload = json.decode(req.body) or {}
-    let reason = "{map.get(payload, "reason") or "failure_triggered_saga"}"
+    let reason = `{map.get(payload, `reason`) or `failure_triggered_saga`}`
     let wf = engine.compensate_saga(req.params.id, reason)
-    if wf.status == "NOT_FOUND" {
-        return reply_json(404, `{"error":"workflow_not_found"}`)
+    if wf.status == `NOT_FOUND` {
+        return reply_json(404, `\{"error":"workflow_not_found"}`)
     }
     return reply_json(200, json.format(wf))
 }
 
-@span("workflow_history")
-@get("/api/v1/namespaces/:ns/workflows/:id/history")
+@span(`workflow_history`)
+@get(`/api/v1/namespaces/:ns/workflows/:id/history`)
 fn get_workflow_history(req: record): record {
     let wf = engine.load_workflow_ns(req.params.ns, req.params.id)
-    if wf.status == "NOT_FOUND" {
-        return reply_json(404, `{"error":"workflow_not_found"}`)
+    if wf.status == `NOT_FOUND` {
+        return reply_json(404, `\{"error":"workflow_not_found"}`)
     }
     return reply_json(200, json.format({ workflow_id: wf.workflow_id, events: wf.events }))
 }
 
-@span("task_queue_enqueue")
-@post("/api/v1/namespaces/:ns/task-queues/:q/tasks")
+@span(`task_queue_enqueue`)
+@post(`/api/v1/namespaces/:ns/task-queues/:q/tasks`)
 fn post_enqueue_task(req: record): record {
-    let payload = json.decode(req.body) or return reply_json(400, `{"error":"invalid_json"}`)
-    let wf_id = "{map.get(payload, "workflow_id") or ""}"
-    let act = "{map.get(payload, "activity_type") or "agent_tool"}"
-    let data = json.format(map.get(payload, "payload") or {})
+    let payload = json.decode(req.body) or return reply_json(400, `\{"error":"invalid_json"}`)
+    let wf_id = `{map.get(payload, `workflow_id`) or ``}`
+    let act = `{map.get(payload, `activity_type`) or `agent_tool`}`
+    let data = json.format(map.get(payload, `payload`) or {})
     let task = engine.enqueue_task(req.params.q, wf_id, act, data)
     return reply_json(200, json.format(task))
 }
 
-@span("task_queue_poll")
-@post("/api/v1/namespaces/:ns/task-queues/:q/poll")
+@span(`task_queue_poll`)
+@post(`/api/v1/namespaces/:ns/task-queues/:q/poll`)
 fn post_poll_task(req: record): record {
     let payload = json.decode(req.body) or {}
-    let worker = "{map.get(payload, "worker_id") or "worker-1"}"
+    let worker = `{map.get(payload, `worker_id`) or `worker-1`}`
     let task = engine.poll_task(req.params.q, worker)
     return reply_json(200, json.format(task))
 }
 
-@span("task_queue_complete")
-@post("/api/v1/namespaces/:ns/task-queues/:q/complete")
+@span(`task_queue_complete`)
+@post(`/api/v1/namespaces/:ns/task-queues/:q/complete`)
 fn post_complete_task(req: record): record {
-    let payload = json.decode(req.body) or return reply_json(400, `{"error":"invalid_json"}`)
-    let tid = "{map.get(payload, "task_id") or ""}"
-    let res_json = json.format(map.get(payload, "result") or {})
+    let payload = json.decode(req.body) or return reply_json(400, `\{"error":"invalid_json"}`)
+    let tid = `{map.get(payload, `task_id`) or ``}`
+    let res_json = json.format(map.get(payload, `result`) or {})
     let done = engine.complete_task(tid, res_json)
-    if done.status == "NOT_FOUND" {
-        return reply_json(404, `{"error":"task_not_found"}`)
+    if done.status == `NOT_FOUND` {
+        return reply_json(404, `\{"error":"task_not_found"}`)
     }
     return reply_json(200, json.format(done))
 }
 
-@span("workflow_timer")
-@post("/api/v1/namespaces/:ns/workflows/:id/timers")
+@span(`workflow_timer`)
+@post(`/api/v1/namespaces/:ns/workflows/:id/timers`)
 fn post_workflow_timer(req: record): record {
-    let payload = json.decode(req.body) or return reply_json(400, `{"error":"invalid_json"}`)
-    let timer_id = "{map.get(payload, "timer_id") or "t1"}"
-    let delay_ms = int("{map.get(payload, "delay_ms") or 100}") or 100
-    let fired = "{map.get(payload, "fired") or "false"}" == "true"
+    let payload = json.decode(req.body) or return reply_json(400, `\{"error":"invalid_json"}`)
+    let timer_id = `{map.get(payload, `timer_id`) or `t1`}`
+    let delay_ms = int(`{map.get(payload, `delay_ms`) or 100}`) or 100
+    let fired = `{map.get(payload, `fired`) or `false`}` == `true`
     let wf = engine.record_timer(req.params.id, timer_id, delay_ms, fired)
-    if wf.status == "NOT_FOUND" {
-        return reply_json(404, `{"error":"workflow_not_found"}`)
+    if wf.status == `NOT_FOUND` {
+        return reply_json(404, `\{"error":"workflow_not_found"}`)
     }
     return reply_json(200, json.format(wf))
 }
 
-@span("workflow_checkpoint")
-@post("/api/v1/namespaces/:ns/workflows/:id/checkpoints")
+@span(`workflow_checkpoint`)
+@post(`/api/v1/namespaces/:ns/workflows/:id/checkpoints`)
 fn post_workflow_checkpoint(req: record): record {
-    let payload = json.decode(req.body) or return reply_json(400, `{"error":"invalid_json"}`)
-    let act_id = "{map.get(payload, "activity_id") or "act-1"}"
-    let tool = "{map.get(payload, "tool") or "read_file"}"
-    let out_json = json.format(map.get(payload, "output") or {})
+    let payload = json.decode(req.body) or return reply_json(400, `\{"error":"invalid_json"}`)
+    let act_id = `{map.get(payload, `activity_id`) or `act-1`}`
+    let tool = `{map.get(payload, `tool`) or `read_file`}`
+    let out_json = json.format(map.get(payload, `output`) or {})
     let cp = engine.checkpoint_tool_call(req.params.id, act_id, tool, out_json)
     return reply_json(200, json.format(cp))
 }
 
 fn main() {
     let served = mem.limit(64<MB>) {
-        let dsn = env("ORCHESTRATOR_PG_DSN") or ""
+        let dsn = env(`ORCHESTRATOR_PG_DSN`) or ``
         if len(dsn) > 0 {
             let ok = engine.init_database(dsn)
             if !ok {
-                exit "failed to initialize PostgreSQL schema"
+                exit `failed to initialize PostgreSQL schema`
             }
         }
-        let listen = env("ORCHESTRATOR_ADDR") or "127.0.0.1:7233"
-        let max_reqs = int(env("ORCHESTRATOR_MAX_REQS") or "0") or 0
-        return http.serve(listen, http.app(), max_reqs) or exit "orchestrator serve failed"
-    } or exit "orchestrator exceeded 64 MB memory budget"
-    print("served={served}")
+        let listen = env(`ORCHESTRATOR_ADDR`) or `127.0.0.1:7233`
+        let max_reqs = int(env(`ORCHESTRATOR_MAX_REQS`) or `0`) or 0
+        return http.serve(listen, http.app(), max_reqs) or exit `orchestrator serve failed`
+    } or exit `orchestrator exceeded 64 MB memory budget`
+    print(`served={served}`)
 }

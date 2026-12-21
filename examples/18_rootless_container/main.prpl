@@ -1,5 +1,5 @@
 // 18: Rootless Minimal OCI Container (`prpl build --container`)
 
 fn main() {
-    print("rootless_container_ok=true")
+    print(`rootless_container_ok=true`)
 }

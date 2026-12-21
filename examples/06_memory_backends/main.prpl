@@ -1,6 +1,6 @@
 // 06: Memory Backends (`tree` / `slab` / `spill_policy = "forbid"` / `isolated_arena`)
 
-use "std/mem"
+use `std/mem`
 
 fn compute_batch(n: int): int {
     let mut total = 0
@@ -12,6 +12,6 @@ fn compute_batch(n: int): int {
 
 let res = mem.limit(4<MB>) {
     return compute_batch(20)
-} or exit "memory budget exceeded"
-assert(res == 2870, "sum of squares matches")
-print("memory_backends_ok={res}")
+} or exit `memory budget exceeded`
+assert(res == 2870, `sum of squares matches`)
+print(`memory_backends_ok={res}`)

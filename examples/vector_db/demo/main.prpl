@@ -1,21 +1,21 @@
-use "kernel"
-use "std/bits"
-use "std/queue"
-use "std/board"
-use "std/mem"
+use `kernel`
+use `std/bits`
+use `std/queue`
+use `std/board`
+use `std/mem`
 
 // Edit the query or change the search width. Compare the trace with the final ranking.
 fn main() {
     let query = [1.0, 0.0, 0.1, 0.2, 0.3]
     let points = [[-1.0, 0.0, 0.1, 0.2, 0.3], [0.6, 0.8, 0.1, 0.2, 0.3], [0.0, 1.0, 0.1, 0.2, 0.3], [0.999, 0.0, 0.1, 0.2, 0.3], [1.0, 0.0, 0.1, 0.2, 0.3]]
-    for metric in ["Cosine", "Dot", "Euclid", "Manhattan"] {
+    for metric in [`Cosine`, `Dot`, `Euclid`, `Manhattan`] {
         let graph = kernel.build_index(points, metric, 4, 12)
         let mut trace: Ring<int> = queue.ring(64)
         let order = mem.limit(14<MB>) {
             let rows = kernel.candidates(graph, query, metric, 5, trace)
             return kernel.rerank(points, rows, query, metric, 3)
-        } or exit "search memory limit"
+        } or exit `search memory limit`
         let visits = queue.items(trace)
-        print("{metric} rows={order} scored={visits}")
+        print(`{metric} rows={order} scored={visits}`)
     }
 }

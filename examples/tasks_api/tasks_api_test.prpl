@@ -1,58 +1,58 @@
-use "std/http"
-use "std/json"
+use `std/http`
+use `std/json`
 
-test "tasks_api auth, validation, CRUD, LRU cache, pagination, and SSE" {
+test `tasks_api auth, validation, CRUD, LRU cache, pagination, and SSE` {
     let app = api_dispatch
-    let auth = { authorization: "Bearer dev-secret-token" }
+    let auth = { authorization: `Bearer dev-secret-token` }
 
     // 1. Auth middleware rejects missing Bearer token
-    let unauth = app({ method: "GET", path: "/api/v1/tasks", headers: {}, query_params: {}, body: null })
-    assert(unauth.status == 401, "expected 401 without Bearer token")
+    let unauth = app({ method: `GET`, path: `/api/v1/tasks`, headers: {}, query_params: {}, body: null })
+    assert(unauth.status == 401, `expected 401 without Bearer token`)
 
     // 2. @validate(CreateTaskInput) rejects invalid payload with 400
     let bad = app({
-            method: "POST",
-            path: "/api/v1/tasks",
+            method: `POST`,
+            path: `/api/v1/tasks`,
             headers: auth,
             query_params: {},
-            body: { title: "", priority: 9 },
+            body: { title: ``, priority: 9 },
         })
-    assert(bad.status == 400, "expected 400 for invalid title/priority")
+    assert(bad.status == 400, `expected 400 for invalid title/priority`)
 
     // 3. Create 3 tasks
-    let c1 = app({ method: "POST", path: "/api/v1/tasks", headers: auth, query_params: {}, body: { title: "Ship epoll", priority: 1 } })
-    let c2 = app({ method: "POST", path: "/api/v1/tasks", headers: auth, query_params: {}, body: { title: "Ship TLS", priority: 2 } })
-    let c3 = app({ method: "POST", path: "/api/v1/tasks", headers: auth, query_params: {}, body: { title: "Ship docs", priority: 3 } })
-    assert(c1.status == 201 && c2.status == 201 && c3.status == 201, "expected 201 Created")
+    let c1 = app({ method: `POST`, path: `/api/v1/tasks`, headers: auth, query_params: {}, body: { title: `Ship epoll`, priority: 1 } })
+    let c2 = app({ method: `POST`, path: `/api/v1/tasks`, headers: auth, query_params: {}, body: { title: `Ship TLS`, priority: 2 } })
+    let c3 = app({ method: `POST`, path: `/api/v1/tasks`, headers: auth, query_params: {}, body: { title: `Ship docs`, priority: 3 } })
+    assert(c1.status == 201 && c2.status == 201 && c3.status == 201, `expected 201 Created`)
 
     // 4. GET /api/v1/tasks/1 hits LRU cache
-    let g1 = app({ method: "GET", path: "/api/v1/tasks/1", headers: auth, query_params: {}, body: null })
-    assert(g1.status == 200 && g1.body.contains(`"cache_hit":true`), "expected LRU cache hit")
+    let g1 = app({ method: `GET`, path: `/api/v1/tasks/1`, headers: auth, query_params: {}, body: null })
+    assert(g1.status == 200 && g1.body.contains(`"cache_hit":true`), `expected LRU cache hit`)
 
     // 5. Evict LRU entry -> next GET is cache miss, then cache hit
     cache_evict(1)
-    let g2 = app({ method: "GET", path: "/api/v1/tasks/1", headers: auth, query_params: {}, body: null })
-    assert(g2.status == 200 && g2.body.contains(`"cache_hit":false`), "expected LRU cache miss after eviction")
-    let g3 = app({ method: "GET", path: "/api/v1/tasks/1", headers: auth, query_params: {}, body: null })
-    assert(g3.status == 200 && g3.body.contains(`"cache_hit":true`), "expected LRU cache repopulated")
+    let g2 = app({ method: `GET`, path: `/api/v1/tasks/1`, headers: auth, query_params: {}, body: null })
+    assert(g2.status == 200 && g2.body.contains(`"cache_hit":false`), `expected LRU cache miss after eviction`)
+    let g3 = app({ method: `GET`, path: `/api/v1/tasks/1`, headers: auth, query_params: {}, body: null })
+    assert(g3.status == 200 && g3.body.contains(`"cache_hit":true`), `expected LRU cache repopulated`)
 
     // 6. Pagination (?page=1&limit=2 and ?page=2&limit=2)
-    let p1 = app({ method: "GET", path: "/api/v1/tasks", headers: auth, query_params: { page: "1", limit: "2" }, body: null })
-    assert(p1.status == 200 && p1.body.contains(`"has_more":true`) && p1.body.contains(`"total":3`), "expected page 1 has_more=true")
-    let p2 = app({ method: "GET", path: "/api/v1/tasks", headers: auth, query_params: { page: "2", limit: "2" }, body: null })
-    assert(p2.status == 200 && p2.body.contains(`"has_more":false`), "expected page 2 has_more=false")
+    let p1 = app({ method: `GET`, path: `/api/v1/tasks`, headers: auth, query_params: { page: `1`, limit: `2` }, body: null })
+    assert(p1.status == 200 && p1.body.contains(`"has_more":true`) && p1.body.contains(`"total":3`), `expected page 1 has_more=true`)
+    let p2 = app({ method: `GET`, path: `/api/v1/tasks`, headers: auth, query_params: { page: `2`, limit: `2` }, body: null })
+    assert(p2.status == 200 && p2.body.contains(`"has_more":false`), `expected page 2 has_more=false`)
 
     // 7. Update & Delete
-    let u1 = app({ method: "PUT", path: "/api/v1/tasks/1", headers: auth, query_params: {}, body: { title: "Shipped epoll", done: true, priority: 1 } })
-    assert(u1.status == 200 && u1.body.contains(`"done":true`), "expected PUT update")
-    let d1 = app({ method: "DELETE", path: "/api/v1/tasks/1", headers: auth, query_params: {}, body: null })
-    assert(d1.status == 200, "expected DELETE 200")
-    let missing = app({ method: "GET", path: "/api/v1/tasks/1", headers: auth, query_params: {}, body: null })
-    assert(missing.status == 404, "expected 404 after DELETE")
+    let u1 = app({ method: `PUT`, path: `/api/v1/tasks/1`, headers: auth, query_params: {}, body: { title: `Shipped epoll`, done: true, priority: 1 } })
+    assert(u1.status == 200 && u1.body.contains(`"done":true`), `expected PUT update`)
+    let d1 = app({ method: `DELETE`, path: `/api/v1/tasks/1`, headers: auth, query_params: {}, body: null })
+    assert(d1.status == 200, `expected DELETE 200`)
+    let missing = app({ method: `GET`, path: `/api/v1/tasks/1`, headers: auth, query_params: {}, body: null })
+    assert(missing.status == 404, `expected 404 after DELETE`)
 
     // 8. SSE event stream & public /health
-    let ev = app({ method: "GET", path: "/api/v1/events", headers: auth, query_params: {}, body: null })
-    assert(ev.status == 200 && ev.content_type == "text/event-stream", "expected SSE event stream")
-    let h = app({ method: "GET", path: "/health", headers: {}, query_params: {}, body: null })
-    assert(h.status == 200 && h.body.contains(`"tasks":2`), "expected 2 remaining tasks in health")
+    let ev = app({ method: `GET`, path: `/api/v1/events`, headers: auth, query_params: {}, body: null })
+    assert(ev.status == 200 && ev.content_type == `text/event-stream`, `expected SSE event stream`)
+    let h = app({ method: `GET`, path: `/health`, headers: {}, query_params: {}, body: null })
+    assert(h.status == 200 && h.body.contains(`"tasks":2`), `expected 2 remaining tasks in health`)
 }

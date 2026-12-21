@@ -26,33 +26,33 @@ fn adapt_legacy(raw: LegacySensor): MetricReading {
         id: raw.sensor_code,
         temp_c_x10: c_x10,
         kpa: kpa,
-        source: "legacy-adapter",
+        source: `legacy-adapter`,
     }
 }
 
 fn format_temp(reading: TempSummary): text {
     let whole = div(reading.temp_c_x10, 10)
     let frac = (reading.temp_c_x10 % 10).abs
-    return "{reading.id}:{whole}.{frac}C"
+    return `{reading.id}:{whole}.{frac}C`
 }
 
 fn main() {
-    let boiler: LegacySensor = { sensor_code: "BLR-1", temp_f_x10: 2120, psi_x10: 147 }
-    let cold: LegacySensor = { sensor_code: "FRZ-2", temp_f_x10: 320, psi_x10: 100 }
+    let boiler: LegacySensor = { sensor_code: `BLR-1`, temp_f_x10: 2120, psi_x10: 147 }
+    let cold: LegacySensor = { sensor_code: `FRZ-2`, temp_f_x10: 320, psi_x10: 100 }
     let m1 = adapt_legacy(boiler)
     let m2 = adapt_legacy(cold)
-    print("adapter: {format_temp(m1)} ({m1.kpa}kPa) | {format_temp(m2)} ({m2.kpa}kPa)")
+    print(`adapter: {format_temp(m1)} ({m1.kpa}kPa) | {format_temp(m2)} ({m2.kpa}kPa)`)
 }
 
-test "adapter converts freezing and boiling points accurately" {
-    let freeze = adapt_legacy({ sensor_code: "S0", temp_f_x10: 320, psi_x10: 145 })
-    let boil = adapt_legacy({ sensor_code: "S1", temp_f_x10: 2120, psi_x10: 145 })
-    assert(freeze.temp_c_x10 == 0, "32F is 0C")
-    assert(boil.temp_c_x10 == 1000, "212F is 100C")
-    assert(format_temp(boil) == "S1:100.0C", "width subtyping accepts MetricReading as TempSummary")
+test `adapter converts freezing and boiling points accurately` {
+    let freeze = adapt_legacy({ sensor_code: `S0`, temp_f_x10: 320, psi_x10: 145 })
+    let boil = adapt_legacy({ sensor_code: `S1`, temp_f_x10: 2120, psi_x10: 145 })
+    assert(freeze.temp_c_x10 == 0, `32F is 0C`)
+    assert(boil.temp_c_x10 == 1000, `212F is 100C`)
+    assert(format_temp(boil) == `S1:100.0C`, `width subtyping accepts MetricReading as TempSummary`)
 }
 
-test "adapter preserves negative crossover temperature at minus forty" {
-    let arctic = adapt_legacy({ sensor_code: "ARC", temp_f_x10: -400, psi_x10: 0 })
-    assert(arctic.temp_c_x10 == -400 && arctic.kpa == 0, "-40F equals -40C")
+test `adapter preserves negative crossover temperature at minus forty` {
+    let arctic = adapt_legacy({ sensor_code: `ARC`, temp_f_x10: -400, psi_x10: 0 })
+    assert(arctic.temp_c_x10 == -400 && arctic.kpa == 0, `-40F equals -40C`)
 }

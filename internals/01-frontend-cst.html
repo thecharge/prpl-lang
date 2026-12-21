@@ -120,15 +120,15 @@
     Opt --&gt; WasmLite[&quot;Browser WASM-Lite JIT&quot;]
     Opt --&gt; SMT[&quot;Vendored Z3 SMT-LIB2 Prover&quot;]
     CST --&gt; VM[&quot;Tier-0 Reference VM (prpl-vm)&quot;]</div></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiRnJvbnRlbmQgQ1NUIFBpcGVsaW5lIiB7CiAgICBsZXQgc3RhZ2VzID0gWyJsZXgiLCAiY3N0IiwgImFzdCIsICJjaGVjayIsICJwaXIiXQogICAgYXNzZXJ0KHN0YWdlcy5sZW4gPT0gNSwgImZpdmUgY29yZSBmcm9udGVuZCBzdGFnZXMiKQogICAgbGV0IGpvaW5lZCA9IHN0YWdlcy5qb2luKCIgLT4gIikKICAgIHByaW50KCJzdGFnZXMgPSB7am9pbmVkfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Frontend CST Pipeline&quot;</span> {
-    <span class="tok-kw">let</span> stages <span class="tok-op">=</span> [<span class="tok-str">&quot;lex&quot;</span>, <span class="tok-str">&quot;cst&quot;</span>, <span class="tok-str">&quot;ast&quot;</span>, <span class="tok-str">&quot;check&quot;</span>, <span class="tok-str">&quot;pir&quot;</span>]
-    <span class="tok-bi">assert</span>(stages.len <span class="tok-op">==</span> <span class="tok-num">5</span>, <span class="tok-str">&quot;five core frontend stages&quot;</span>)
-    <span class="tok-kw">let</span> joined <span class="tok-op">=</span> stages.join(<span class="tok-str">&quot; -&gt; &quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;stages = <span class="tok-interp">{joined}</span>&quot;</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgRnJvbnRlbmQgQ1NUIFBpcGVsaW5lYCB7CiAgICBsZXQgc3RhZ2VzID0gW2BsZXhgLCBgY3N0YCwgYGFzdGAsIGBjaGVja2AsIGBwaXJgXQogICAgYXNzZXJ0KHN0YWdlcy5sZW4gPT0gNSwgYGZpdmUgY29yZSBmcm9udGVuZCBzdGFnZXNgKQogICAgbGV0IGpvaW5lZCA9IHN0YWdlcy5qb2luKGAgLT4gYCkKICAgIHByaW50KGBzdGFnZXMgPSB7am9pbmVkfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Frontend CST Pipeline`</span> {
+    <span class="tok-kw">let</span> stages <span class="tok-op">=</span> [<span class="tok-str">`lex`</span>, <span class="tok-str">`cst`</span>, <span class="tok-str">`ast`</span>, <span class="tok-str">`check`</span>, <span class="tok-str">`pir`</span>]
+    <span class="tok-bi">assert</span>(stages.len <span class="tok-op">==</span> <span class="tok-num">5</span>, <span class="tok-str">`five core frontend stages`</span>)
+    <span class="tok-kw">let</span> joined <span class="tok-op">=</span> stages.join(<span class="tok-str">` -&gt; `</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`stages = {joined}`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">stages = lex -&gt; cst -&gt; ast -&gt; check -&gt; pir</code></pre></div>
-<p>Verified test: <code>Frontend CST Pipeline</code> (<code>b3b7023fb495</code>).</p>
+<p>Verified test: <code>Frontend CST Pipeline</code> (<code>528ba41daf53</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../internals/index.html"><span class="dir">← Previous</span><span class="title">Internals Index</span></a><a class="next" href="../internals/02-typed-ssa-pir.html"><span class="dir">Next →</span><span class="title">Internals 2: Typed SSA PIR and Optimizer</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>

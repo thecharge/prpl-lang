@@ -1,7 +1,7 @@
 // GoF Pattern 12: Proxy (Structural)
 // Guards an expensive metric lookup with role-based access control and `Board<int>` caching.
 
-use "std/board"
+use `std/board`
 
 enum Role {
     Admin,
@@ -54,23 +54,23 @@ fn unwrap_score(mut cache: Board<int>, role: Role, key: text, compute: fn(text):
 
 fn main() {
     let mut cache: Board<int> = board.open()
-    let first = unwrap_score(cache, Role.Admin, "latency", expensive_score)
-    let cached = unwrap_score(cache, Role.Analyst, "latency", alt_score)
-    let denied = unwrap_score(cache, Role.Guest, "latency", expensive_score)
-    print("proxy: first={first} cached={cached} guest={denied}")
+    let first = unwrap_score(cache, Role.Admin, `latency`, expensive_score)
+    let cached = unwrap_score(cache, Role.Analyst, `latency`, alt_score)
+    let denied = unwrap_score(cache, Role.Guest, `latency`, expensive_score)
+    print(`proxy: first={first} cached={cached} guest={denied}`)
 }
 
-test "proxy caches computed result for subsequent authorized callers" {
+test `proxy caches computed result for subsequent authorized callers` {
     let mut cache: Board<int> = board.open()
-    let v1 = unwrap_score(cache, Role.Admin, "cpu", expensive_score)
-    let v2 = unwrap_score(cache, Role.Analyst, "cpu", alt_score)
-    assert(v1 == 307 && v2 == 307, "second authorized read hits cache instead of recomputing")
+    let v1 = unwrap_score(cache, Role.Admin, `cpu`, expensive_score)
+    let v2 = unwrap_score(cache, Role.Analyst, `cpu`, alt_score)
+    assert(v1 == 307 && v2 == 307, `second authorized read hits cache instead of recomputing`)
 }
 
-test "proxy blocks guest callers and blank keys with typed errors" {
+test `proxy blocks guest callers and blank keys with typed errors` {
     let mut cache: Board<int> = board.open()
-    let denied = fetch_metric(cache, Role.Guest, "cpu", expensive_score)
-    let blank = fetch_metric(cache, Role.Admin, "  ", expensive_score)
-    assert(denied is ProxyError.Unauthorized(_), "guest access denied")
-    assert(blank is ProxyError.EmptyKey, "empty key rejected")
+    let denied = fetch_metric(cache, Role.Guest, `cpu`, expensive_score)
+    let blank = fetch_metric(cache, Role.Admin, `  `, expensive_score)
+    assert(denied is ProxyError.Unauthorized(_), `guest access denied`)
+    assert(blank is ProxyError.EmptyKey, `empty key rejected`)
 }

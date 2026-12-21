@@ -16,5 +16,5 @@ fn sum_squares(limit: int): int {
     return acc
 }
 
-print("fib(20) = ", fib(20))
-print("sum_squares(100) = ", sum_squares(100))
+print(`fib(20) = `, fib(20))
+print(`sum_squares(100) = `, sum_squares(100))

@@ -1,6 +1,6 @@
-use "std/http"
-use "std/json"
-use "std/log"
+use `std/http`
+use `std/json`
+use `std/log`
 
 type HttpReq = {
     method: text,
@@ -15,19 +15,19 @@ type HttpResp = {
     body: text,
 }
 
-@span("http.handle")
+@span(`http.handle`)
 export fn handle_request(req: HttpReq): HttpResp {
-    if req.path == "/health" {
+    if req.path == `/health` {
         return {
             status: 200,
-            content_type: "application/json",
-            body: json.format({ ok: true, service: "prpl-http-api", version: "1.0.0-alpha.1" })
+            content_type: `application/json`,
+            body: json.format({ ok: true, service: `prpl-http-api`, version: `1.0.0-alpha.1` })
         }
     }
-    if req.path == "/echo" {
+    if req.path == `/echo` {
         return {
             status: 200,
-            content_type: "application/json",
+            content_type: `application/json`,
             body: json.format({
                     method: req.method,
                     path: req.path,
@@ -38,44 +38,44 @@ export fn handle_request(req: HttpReq): HttpResp {
     }
     return {
         status: 404,
-        content_type: "application/json",
-        body: json.format({ error: "not_found", path: req.path })
+        content_type: `application/json`,
+        body: json.format({ error: `not_found`, path: req.path })
     }
 }
 
-@mutate_skip("CLI entrypoint binds live TCP socket; tested by live TCP E2E harness")
+@mutate_skip(`CLI entrypoint binds live TCP socket; tested by live TCP E2E harness`)
 export fn main(args: list < text >) {
-    if (args.get(0) or "") == "--demo" {
-        let response = handle_request({ method: "POST", path: "/echo", query: "v=1", body: "hello" })
+    if (args.get(0) or ``) == `--demo` {
+        let response = handle_request({ method: `POST`, path: `/echo`, query: `v=1`, body: `hello` })
         print(response.status, response.body)
         return
     }
-    let addr = args.get(0) or "127.0.0.1:18080"
-    let max_req_txt = args.get(1) or "0"
+    let addr = args.get(0) or `127.0.0.1:18080`
+    let max_req_txt = args.get(1) or `0`
     let max_req = int(max_req_txt)
-    let _ = log.info("http server starting", { addr: addr, max_requests: max_req })
-    let served = http.serve(addr, handle_request, max_req) or exit "http.serve failed"
-    let _ = log.info("http server stopped", { served: served })
+    let _ = log.info(`http server starting`, { addr: addr, max_requests: max_req })
+    let served = http.serve(addr, handle_request, max_req) or exit `http.serve failed`
+    let _ = log.info(`http server stopped`, { served: served })
 }
 
-test "health route returns 200 JSON" {
-    let res = handle_request({ method: "GET", path: "/health", query: "", body: "" })
-    assert(res.status == 200, "health status is 200")
-    assert(res.content_type == "application/json", "health content type")
-    assert(res.body.contains("prpl-http-api"), "health body has service name")
+test `health route returns 200 JSON` {
+    let res = handle_request({ method: `GET`, path: `/health`, query: ``, body: `` })
+    assert(res.status == 200, `health status is 200`)
+    assert(res.content_type == `application/json`, `health content type`)
+    assert(res.body.contains(`prpl-http-api`), `health body has service name`)
 }
 
-test "echo route mirrors method query and body" {
-    let res = handle_request({ method: "POST", path: "/echo", query: "v=1", body: "hello" })
-    assert(res.status == 200, "echo status is 200")
-    assert(res.body.contains("POST"), "echo body has method")
-    assert(res.body.contains("v=1"), "echo body has query")
-    assert(res.body.contains("hello"), "echo body has payload")
+test `echo route mirrors method query and body` {
+    let res = handle_request({ method: `POST`, path: `/echo`, query: `v=1`, body: `hello` })
+    assert(res.status == 200, `echo status is 200`)
+    assert(res.body.contains(`POST`), `echo body has method`)
+    assert(res.body.contains(`v=1`), `echo body has query`)
+    assert(res.body.contains(`hello`), `echo body has payload`)
 }
 
-test "unknown route returns 404" {
-    let res = handle_request({ method: "GET", path: "/missing", query: "", body: "" })
-    assert(res.status == 404, "missing status is 404")
-    assert(res.body.contains("not_found"), "missing body has error")
-    assert(res.body.contains("/missing"), "missing body has path")
+test `unknown route returns 404` {
+    let res = handle_request({ method: `GET`, path: `/missing`, query: ``, body: `` })
+    assert(res.status == 404, `missing status is 404`)
+    assert(res.body.contains(`not_found`), `missing body has error`)
+    assert(res.body.contains(`/missing`), `missing body has path`)
 }

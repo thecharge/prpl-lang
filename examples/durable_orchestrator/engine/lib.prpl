@@ -1,31 +1,31 @@
-use "std/board"
-use "std/db"
-use "std/iso"
-use "std/json"
-use "std/time"
+use `std/board`
+use `std/db`
+use `std/iso`
+use `std/json`
+use `std/time`
 
-let wf_cache: Board<text> = board.open("durable_wf_cache")
-let pg_dsn_store: Board<text> = board.open("durable_pg_dsn")
-let task_store: Board<text> = board.open("durable_tasks")
-let checkpoint_store: Board<text> = board.open("durable_checkpoints")
-let timer_store: Board<text> = board.open("durable_timers")
+let wf_cache: Board<text> = board.open(`durable_wf_cache`)
+let pg_dsn_store: Board<text> = board.open(`durable_pg_dsn`)
+let task_store: Board<text> = board.open(`durable_tasks`)
+let checkpoint_store: Board<text> = board.open(`durable_checkpoints`)
+let timer_store: Board<text> = board.open(`durable_timers`)
 
 /// Initialize PostgreSQL schema (`workflows`, `workflow_events`, `task_queue`, `durable_timers`, `durable_checkpoints`).
 export fn init_database(dsn: text): bool {
-    board.put(pg_dsn_store, "dsn", dsn)
+    board.put(pg_dsn_store, `dsn`, dsn)
     if len(dsn) == 0 {
         return true
     }
-    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, namespace TEXT NOT NULL, workflow_type TEXT NOT NULL, status TEXT NOT NULL, created_ms BIGINT NOT NULL, updated_ms BIGINT NOT NULL)") or return false
-    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS workflow_events (seq BIGSERIAL PRIMARY KEY, workflow_id TEXT NOT NULL, event_type TEXT NOT NULL, payload TEXT NOT NULL, ts_ms BIGINT NOT NULL)") or return false
-    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS task_queue (task_id TEXT PRIMARY KEY, queue_name TEXT NOT NULL, workflow_id TEXT NOT NULL, activity_type TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, worker_id TEXT NOT NULL, ts_ms BIGINT NOT NULL)") or return false
-    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS durable_timers (timer_key TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, timer_id TEXT NOT NULL, fire_at_ms BIGINT NOT NULL, status TEXT NOT NULL)") or return false
-    let _ = db.exec(dsn, "CREATE TABLE IF NOT EXISTS durable_checkpoints (cp_key TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, activity_id TEXT NOT NULL, tool_name TEXT NOT NULL, output_json TEXT NOT NULL)") or return false
+    let _ = db.exec(dsn, `CREATE TABLE IF NOT EXISTS workflows (id TEXT PRIMARY KEY, namespace TEXT NOT NULL, workflow_type TEXT NOT NULL, status TEXT NOT NULL, created_ms BIGINT NOT NULL, updated_ms BIGINT NOT NULL)`) or return false
+    let _ = db.exec(dsn, `CREATE TABLE IF NOT EXISTS workflow_events (seq BIGSERIAL PRIMARY KEY, workflow_id TEXT NOT NULL, event_type TEXT NOT NULL, payload TEXT NOT NULL, ts_ms BIGINT NOT NULL)`) or return false
+    let _ = db.exec(dsn, `CREATE TABLE IF NOT EXISTS task_queue (task_id TEXT PRIMARY KEY, queue_name TEXT NOT NULL, workflow_id TEXT NOT NULL, activity_type TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, worker_id TEXT NOT NULL, ts_ms BIGINT NOT NULL)`) or return false
+    let _ = db.exec(dsn, `CREATE TABLE IF NOT EXISTS durable_timers (timer_key TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, timer_id TEXT NOT NULL, fire_at_ms BIGINT NOT NULL, status TEXT NOT NULL)`) or return false
+    let _ = db.exec(dsn, `CREATE TABLE IF NOT EXISTS durable_checkpoints (cp_key TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, activity_id TEXT NOT NULL, tool_name TEXT NOT NULL, output_json TEXT NOT NULL)`) or return false
     return true
 }
 
 fn active_dsn(): text {
-    return board.get(pg_dsn_store, "dsn") or ""
+    return board.get(pg_dsn_store, `dsn`) or ``
 }
 
 fn pg_exec(sql: text, params: list < any >): bool {
@@ -45,19 +45,19 @@ export fn start_workflow(ns: text, wf_type: text, input_json: text): record {
         workflow_id: id,
         namespace: ns,
         workflow_type: wf_type,
-        status: "RUNNING",
+        status: `RUNNING`,
         created_ms: now_ms,
         updated_ms: now_ms,
-        events: [{ event_type: "WorkflowExecutionStarted", payload: input_json, ts_ms: now_ms }],
+        events: [{ event_type: `WorkflowExecutionStarted`, payload: input_json, ts_ms: now_ms }],
     }
     board.put(wf_cache, id, json.format(wf))
     let _ = pg_exec(
-        "INSERT INTO workflows (id, namespace, workflow_type, status, created_ms, updated_ms) VALUES ($1, $2, $3, $4, $5, $6)",
-        [id, ns, wf_type, "RUNNING", now_ms, now_ms],
+        `INSERT INTO workflows (id, namespace, workflow_type, status, created_ms, updated_ms) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, ns, wf_type, `RUNNING`, now_ms, now_ms],
     )
     let _ = pg_exec(
-        "INSERT INTO workflow_events (workflow_id, event_type, payload, ts_ms) VALUES ($1, $2, $3, $4)",
-        [id, "WorkflowExecutionStarted", input_json, now_ms],
+        `INSERT INTO workflow_events (workflow_id, event_type, payload, ts_ms) VALUES ($1, $2, $3, $4)`,
+        [id, `WorkflowExecutionStarted`, input_json, now_ms],
     )
     return wf
 }
@@ -65,7 +65,7 @@ export fn start_workflow(ns: text, wf_type: text, input_json: text): record {
 /// Append a durable activity/signal event to a workflow execution.
 export fn record_event(wf_id: text, event_type: text, payload_json: text, next_status: text): record {
     let wf = load_workflow(wf_id)
-    if wf.status == "NOT_FOUND" {
+    if wf.status == `NOT_FOUND` {
         return wf
     }
     let now_ms = time.utc_now_ms()
@@ -81,9 +81,9 @@ export fn record_event(wf_id: text, event_type: text, payload_json: text, next_s
         events: evts,
     }
     board.put(wf_cache, wf_id, json.format(updated))
-    let _ = pg_exec("UPDATE workflows SET status = $1, updated_ms = $2 WHERE id = $3", [next_status, now_ms, wf_id])
+    let _ = pg_exec(`UPDATE workflows SET status = $1, updated_ms = $2 WHERE id = $3`, [next_status, now_ms, wf_id])
     let _ = pg_exec(
-        "INSERT INTO workflow_events (workflow_id, event_type, payload, ts_ms) VALUES ($1, $2, $3, $4)",
+        `INSERT INTO workflow_events (workflow_id, event_type, payload, ts_ms) VALUES ($1, $2, $3, $4)`,
         [wf_id, event_type, payload_json, now_ms],
     )
     return updated
@@ -92,7 +92,7 @@ export fn record_event(wf_id: text, event_type: text, payload_json: text, next_s
 /// Execute reverse-order Saga compensation for all completed activities in a failed workflow.
 export fn compensate_saga(wf_id: text, reason: text): record {
     let wf = load_workflow(wf_id)
-    if wf.status == "NOT_FOUND" {
+    if wf.status == `NOT_FOUND` {
         return wf
     }
     let mut compensated = []
@@ -101,41 +101,41 @@ export fn compensate_saga(wf_id: text, reason: text): record {
     for i in 0..n {
         let rev_idx = n - 1 - i
         let e = evts[rev_idx]
-        if "{e.event_type}" == "ActivityTaskCompleted" {
-            compensated = compensated.push("{e.payload}")
+        if `{e.event_type}` == `ActivityTaskCompleted` {
+            compensated = compensated.push(`{e.payload}`)
         }
     }
     let payload = json.format({ reason: reason, compensated_steps: compensated })
-    return record_event(wf_id, "SagaCompensated", payload, "COMPENSATED")
+    return record_event(wf_id, `SagaCompensated`, payload, `COMPENSATED`)
 }
 
 /// Replay a workflow deterministically from PostgreSQL (after SIGKILL / cold restart) or hot cache.
 export fn load_workflow(wf_id: text): record {
     let cached = board.get(wf_cache, wf_id)
     if cached != null {
-        return json.decode(cached) or { status: "NOT_FOUND" }
+        return json.decode(cached) or { status: `NOT_FOUND` }
     }
     let dsn = active_dsn()
     if len(dsn) == 0 {
-        return { status: "NOT_FOUND" }
+        return { status: `NOT_FOUND` }
     }
-    let rows = db.query_with(dsn, "SELECT id, namespace, workflow_type, status, created_ms, updated_ms FROM workflows WHERE id = $1", [wf_id]) or []
+    let rows = db.query_with(dsn, `SELECT id, namespace, workflow_type, status, created_ms, updated_ms FROM workflows WHERE id = $1`, [wf_id]) or []
     if len(rows) == 0 {
-        return { status: "NOT_FOUND" }
+        return { status: `NOT_FOUND` }
     }
-    let ev_rows = db.query_with(dsn, "SELECT event_type, payload, ts_ms FROM workflow_events WHERE workflow_id = $1 ORDER BY seq ASC", [wf_id]) or []
+    let ev_rows = db.query_with(dsn, `SELECT event_type, payload, ts_ms FROM workflow_events WHERE workflow_id = $1 ORDER BY seq ASC`, [wf_id]) or []
     let r = rows[0]
     let mut evts = []
     for er in ev_rows {
-        evts = evts.push({ event_type: "{er.event_type}", payload: "{er.payload}", ts_ms: int("{er.ts_ms}") or 0 })
+        evts = evts.push({ event_type: `{er.event_type}`, payload: `{er.payload}`, ts_ms: int(`{er.ts_ms}`) or 0 })
     }
     let replayed = {
-        workflow_id: "{r.id}",
-        namespace: "{r.namespace}",
-        workflow_type: "{r.workflow_type}",
-        status: "{r.status}",
-        created_ms: int("{r.created_ms}") or 0,
-        updated_ms: int("{r.updated_ms}") or 0,
+        workflow_id: `{r.id}`,
+        namespace: `{r.namespace}`,
+        workflow_type: `{r.workflow_type}`,
+        status: `{r.status}`,
+        created_ms: int(`{r.created_ms}`) or 0,
+        updated_ms: int(`{r.updated_ms}`) or 0,
         events: evts,
     }
     board.put(wf_cache, wf_id, json.format(replayed))
@@ -152,24 +152,24 @@ export fn enqueue_task(queue_name: text, wf_id: text, activity_type: text, paylo
         workflow_id: wf_id,
         activity_type: activity_type,
         payload: payload_json,
-        status: "PENDING",
-        worker_id: "",
+        status: `PENDING`,
+        worker_id: ``,
         ts_ms: now_ms,
     }
     board.put(task_store, tid, json.format(task))
     let _ = pg_exec(
-        "INSERT INTO task_queue (task_id, queue_name, workflow_id, activity_type, payload, status, worker_id, ts_ms) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-        [tid, queue_name, wf_id, activity_type, payload_json, "PENDING", "", now_ms],
+        `INSERT INTO task_queue (task_id, queue_name, workflow_id, activity_type, payload, status, worker_id, ts_ms) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [tid, queue_name, wf_id, activity_type, payload_json, `PENDING`, ``, now_ms],
     )
-    let _ = record_event(wf_id, "ActivityTaskScheduled", json.format({ task_id: tid, activity_type: activity_type }), "RUNNING")
+    let _ = record_event(wf_id, `ActivityTaskScheduled`, json.format({ task_id: tid, activity_type: activity_type }), `RUNNING`)
     return task
 }
 
 /// Load a workflow enforcing namespace isolation.
 export fn load_workflow_ns(ns: text, wf_id: text): record {
     let wf = load_workflow(wf_id)
-    if wf.status == "NOT_FOUND" || "{wf.namespace}" != ns {
-        return { status: "NOT_FOUND" }
+    if wf.status == `NOT_FOUND` || `{wf.namespace}` != ns {
+        return { status: `NOT_FOUND` }
     }
     return wf
 }
@@ -180,69 +180,69 @@ export fn poll_task(queue_name: text, worker_id: text): record {
     if len(dsn) > 0 {
         let rows = db.query_with(
             dsn,
-            "UPDATE task_queue SET status = 'IN_PROGRESS', worker_id = $1 WHERE task_id = (SELECT task_id FROM task_queue WHERE queue_name = $2 AND status = 'PENDING' ORDER BY ts_ms ASC LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING task_id, queue_name, workflow_id, activity_type, payload, status, worker_id, ts_ms",
+            `UPDATE task_queue SET status = 'IN_PROGRESS', worker_id = $1 WHERE task_id = (SELECT task_id FROM task_queue WHERE queue_name = $2 AND status = 'PENDING' ORDER BY ts_ms ASC LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING task_id, queue_name, workflow_id, activity_type, payload, status, worker_id, ts_ms`,
             [worker_id, queue_name],
         ) or []
         if len(rows) == 0 {
-            return { status: "EMPTY" }
+            return { status: `EMPTY` }
         }
         let r = rows[0]
         let claimed = {
-            task_id: "{r.task_id}",
-            queue_name: "{r.queue_name}",
-            workflow_id: "{r.workflow_id}",
-            activity_type: "{r.activity_type}",
-            payload: "{r.payload}",
-            status: "IN_PROGRESS",
+            task_id: `{r.task_id}`,
+            queue_name: `{r.queue_name}`,
+            workflow_id: `{r.workflow_id}`,
+            activity_type: `{r.activity_type}`,
+            payload: `{r.payload}`,
+            status: `IN_PROGRESS`,
             worker_id: worker_id,
-            ts_ms: int("{r.ts_ms}") or time.utc_now_ms(),
+            ts_ms: int(`{r.ts_ms}`) or time.utc_now_ms(),
         }
-        board.put(task_store, "{r.task_id}", json.format(claimed))
+        board.put(task_store, `{r.task_id}`, json.format(claimed))
         return claimed
     }
     for k in board.keys(task_store) {
         let raw = board.get(task_store, k)
         if raw != null {
             let t = json.decode(raw) or {}
-            if "{t.queue_name}" == queue_name && "{t.status}" == "PENDING" {
+            if `{t.queue_name}` == queue_name && `{t.status}` == `PENDING` {
                 let claimed = {
-                    task_id: "{t.task_id}",
+                    task_id: `{t.task_id}`,
                     queue_name: queue_name,
-                    workflow_id: "{t.workflow_id}",
-                    activity_type: "{t.activity_type}",
-                    payload: "{t.payload}",
-                    status: "IN_PROGRESS",
+                    workflow_id: `{t.workflow_id}`,
+                    activity_type: `{t.activity_type}`,
+                    payload: `{t.payload}`,
+                    status: `IN_PROGRESS`,
                     worker_id: worker_id,
                     ts_ms: time.utc_now_ms(),
                 }
-                board.put(task_store, "{t.task_id}", json.format(claimed))
+                board.put(task_store, `{t.task_id}`, json.format(claimed))
                 return claimed
             }
         }
     }
-    return { status: "EMPTY" }
+    return { status: `EMPTY` }
 }
 
 /// Complete a claimed worker task and append `ActivityTaskCompleted` to the owning workflow.
 export fn complete_task(task_id: text, result_json: text): record {
     let raw = board.get(task_store, task_id)
     if raw == null {
-        return { status: "NOT_FOUND" }
+        return { status: `NOT_FOUND` }
     }
     let t = json.decode(raw) or {}
     let done = {
         task_id: task_id,
-        queue_name: "{t.queue_name}",
-        workflow_id: "{t.workflow_id}",
-        activity_type: "{t.activity_type}",
+        queue_name: `{t.queue_name}`,
+        workflow_id: `{t.workflow_id}`,
+        activity_type: `{t.activity_type}`,
         payload: result_json,
-        status: "COMPLETED",
-        worker_id: "{t.worker_id}",
+        status: `COMPLETED`,
+        worker_id: `{t.worker_id}`,
         ts_ms: time.utc_now_ms(),
     }
     board.put(task_store, task_id, json.format(done))
-    let _ = pg_exec("UPDATE task_queue SET status = $1 WHERE task_id = $2", ["COMPLETED", task_id])
-    let _ = record_event("{t.workflow_id}", "ActivityTaskCompleted", result_json, "RUNNING")
+    let _ = pg_exec(`UPDATE task_queue SET status = $1 WHERE task_id = $2`, [`COMPLETED`, task_id])
+    let _ = record_event(`{t.workflow_id}`, `ActivityTaskCompleted`, result_json, `RUNNING`)
     return done
 }
 
@@ -250,20 +250,20 @@ export fn complete_task(task_id: text, result_json: text): record {
 export fn record_timer(wf_id: text, timer_id: text, delay_ms: int, fired: bool): record {
     let now_ms = time.utc_now_ms()
     let fire_at_ms = now_ms + delay_ms
-    let key = "{wf_id}:{timer_id}"
-    let mut ev = "TimerStarted"
-    let mut st = "PENDING"
+    let key = `{wf_id}:{timer_id}`
+    let mut ev = `TimerStarted`
+    let mut st = `PENDING`
     if fired || delay_ms <= 0 {
-        ev = "TimerFired"
-        st = "FIRED"
+        ev = `TimerFired`
+        st = `FIRED`
     }
     board.put(timer_store, key, json.format({ workflow_id: wf_id, timer_id: timer_id, fire_at_ms: fire_at_ms, status: st }))
     let _ = pg_exec(
-        "INSERT INTO durable_timers (timer_key, workflow_id, timer_id, fire_at_ms, status) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (timer_key) DO UPDATE SET fire_at_ms = EXCLUDED.fire_at_ms, status = EXCLUDED.status",
+        `INSERT INTO durable_timers (timer_key, workflow_id, timer_id, fire_at_ms, status) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (timer_key) DO UPDATE SET fire_at_ms = EXCLUDED.fire_at_ms, status = EXCLUDED.status`,
         [key, wf_id, timer_id, fire_at_ms, st],
     )
     let payload = json.format({ timer_id: timer_id, delay_ms: delay_ms, fire_at_ms: fire_at_ms })
-    return record_event(wf_id, ev, payload, "RUNNING")
+    return record_event(wf_id, ev, payload, `RUNNING`)
 }
 
 /// Sweep all pending wall-clock timers (PostgreSQL + local cache) and fire any with `fire_at_ms <= now_ms`.
@@ -274,13 +274,13 @@ export fn sweep_due_timers(): int {
     if len(dsn) > 0 {
         let rows = db.query_with(
             dsn,
-            "UPDATE durable_timers SET status = 'FIRED' WHERE status = 'PENDING' AND fire_at_ms <= $1 RETURNING timer_key, workflow_id, timer_id, fire_at_ms",
+            `UPDATE durable_timers SET status = 'FIRED' WHERE status = 'PENDING' AND fire_at_ms <= $1 RETURNING timer_key, workflow_id, timer_id, fire_at_ms`,
             [now_ms],
         ) or []
         for r in rows {
-            let due = int("{r.fire_at_ms}") or now_ms
-            board.put(timer_store, "{r.timer_key}", json.format({ workflow_id: "{r.workflow_id}", timer_id: "{r.timer_id}", fire_at_ms: due, status: "FIRED" }))
-            let _ = record_event("{r.workflow_id}", "TimerFired", json.format({ timer_id: "{r.timer_id}", fire_at_ms: due, auto_swept: true }), "RUNNING")
+            let due = int(`{r.fire_at_ms}`) or now_ms
+            board.put(timer_store, `{r.timer_key}`, json.format({ workflow_id: `{r.workflow_id}`, timer_id: `{r.timer_id}`, fire_at_ms: due, status: `FIRED` }))
+            let _ = record_event(`{r.workflow_id}`, `TimerFired`, json.format({ timer_id: `{r.timer_id}`, fire_at_ms: due, auto_swept: true }), `RUNNING`)
             fired_count = fired_count + 1
         }
         return fired_count
@@ -289,10 +289,10 @@ export fn sweep_due_timers(): int {
         let raw = board.get(timer_store, k)
         if raw != null {
             let t = json.decode(raw) or {}
-            let due = int("{t.fire_at_ms}") or 0
-            if "{t.status}" == "PENDING" && now_ms >= due {
-                board.put(timer_store, k, json.format({ workflow_id: "{t.workflow_id}", timer_id: "{t.timer_id}", fire_at_ms: due, status: "FIRED" }))
-                let _ = record_event("{t.workflow_id}", "TimerFired", json.format({ timer_id: "{t.timer_id}", fire_at_ms: due, auto_swept: true }), "RUNNING")
+            let due = int(`{t.fire_at_ms}`) or 0
+            if `{t.status}` == `PENDING` && now_ms >= due {
+                board.put(timer_store, k, json.format({ workflow_id: `{t.workflow_id}`, timer_id: `{t.timer_id}`, fire_at_ms: due, status: `FIRED` }))
+                let _ = record_event(`{t.workflow_id}`, `TimerFired`, json.format({ timer_id: `{t.timer_id}`, fire_at_ms: due, auto_swept: true }), `RUNNING`)
                 fired_count = fired_count + 1
             }
         }
@@ -302,35 +302,35 @@ export fn sweep_due_timers(): int {
 
 /// Terminate a running workflow (Temporal-compatible `TerminateWorkflowExecution`).
 export fn terminate_workflow(wf_id: text, reason: text): record {
-    return record_event(wf_id, "WorkflowExecutionTerminated", json.format({ reason: reason }), "TERMINATED")
+    return record_event(wf_id, `WorkflowExecutionTerminated`, json.format({ reason: reason }), `TERMINATED`)
 }
 
 /// Reset a workflow to its initial `WorkflowExecutionStarted` state (Temporal-compatible `ResetWorkflowExecution`).
 export fn reset_workflow(wf_id: text, reason: text): record {
-    return record_event(wf_id, "WorkflowExecutionReset", json.format({ reason: reason }), "RUNNING")
+    return record_event(wf_id, `WorkflowExecutionReset`, json.format({ reason: reason }), `RUNNING`)
 }
 
 /// Record an idempotent AI agent tool-call checkpoint persisted in PostgreSQL (returns cached result on replay).
 export fn checkpoint_tool_call(wf_id: text, activity_id: text, tool_name: text, output_json: text): record {
-    let key = "{wf_id}:{activity_id}"
+    let key = `{wf_id}:{activity_id}`
     let cached = board.get(checkpoint_store, key)
     if cached != null {
         return { workflow_id: wf_id, activity_id: activity_id, tool: tool_name, replayed: true, output: cached }
     }
     let dsn = active_dsn()
     if len(dsn) > 0 {
-        let rows = db.query_with(dsn, "SELECT output_json FROM durable_checkpoints WHERE cp_key = $1", [key]) or []
+        let rows = db.query_with(dsn, `SELECT output_json FROM durable_checkpoints WHERE cp_key = $1`, [key]) or []
         if len(rows) > 0 {
-            let out = "{rows[0].output_json}"
+            let out = `{rows[0].output_json}`
             board.put(checkpoint_store, key, out)
             return { workflow_id: wf_id, activity_id: activity_id, tool: tool_name, replayed: true, output: out }
         }
     }
     board.put(checkpoint_store, key, output_json)
     let _ = pg_exec(
-        "INSERT INTO durable_checkpoints (cp_key, workflow_id, activity_id, tool_name, output_json) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (cp_key) DO NOTHING",
+        `INSERT INTO durable_checkpoints (cp_key, workflow_id, activity_id, tool_name, output_json) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (cp_key) DO NOTHING`,
         [key, wf_id, activity_id, tool_name, output_json],
     )
-    let _ = record_event(wf_id, "AgentToolCheckpointed", json.format({ activity_id: activity_id, tool: tool_name, output: output_json }), "RUNNING")
+    let _ = record_event(wf_id, `AgentToolCheckpointed`, json.format({ activity_id: activity_id, tool: tool_name, output: output_json }), `RUNNING`)
     return { workflow_id: wf_id, activity_id: activity_id, tool: tool_name, replayed: false, output: output_json }
 }

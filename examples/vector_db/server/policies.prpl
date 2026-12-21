@@ -7,10 +7,10 @@ enum Distance {
 }
 
 fn distance_from_name(name: text): Distance? {
-    if name == "Cosine" { return Distance.Cosine }
-    if name == "Dot" { return Distance.Dot }
-    if name == "Euclid" { return Distance.Euclid }
-    if name == "Manhattan" { return Distance.Manhattan }
+    if name == `Cosine` { return Distance.Cosine }
+    if name == `Dot` { return Distance.Dot }
+    if name == `Euclid` { return Distance.Euclid }
+    if name == `Manhattan` { return Distance.Manhattan }
     return null
 }
 
@@ -26,9 +26,9 @@ enum StorageMode {
 }
 
 fn storage_options(mode: StorageMode): record {
-    if mode is StorageMode.Exclusive { return { storage: "exclusive" } }
-    if mode is StorageMode.Shared { return { storage: "cow" } }
-    return { storage: "dedup" }
+    if mode is StorageMode.Exclusive { return { storage: `exclusive` } }
+    if mode is StorageMode.Shared { return { storage: `cow` } }
+    return { storage: `dedup` }
 }
 
 fn new_segment(): Segment {
@@ -49,10 +49,10 @@ fn index_state(item: Collection, first: int): IndexState {
     return IndexState.Ready
 }
 
-test "metric direction and invalid names" {
+test `metric direction and invalid names` {
     assert(smaller_first(Distance.Manhattan))
     assert(smaller_first(Distance.Euclid))
     assert(!smaller_first(Distance.Cosine))
     assert(!smaller_first(Distance.Dot))
-    assert(distance_from_name("unknown") == null)
+    assert(distance_from_name(`unknown`) == null)
 }

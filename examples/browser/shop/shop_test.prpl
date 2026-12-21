@@ -5,22 +5,22 @@ fn double(n: int): int {
 
 fn grade(score: int): text {
     if score >= 50 {
-        return "pass"
+        return `pass`
     }
-    return "fail"
+    return `fail`
 }
 
-print("Grade for 50:", grade(50))
+print(`Grade for 50:`, grade(50))
 
-test "double is always even" {
+test `double is always even` {
     let n: int(-1_000, 1_000) = any()
-    assert(double(n) % 2 == 0, "result stays even")
+    assert(double(n) % 2 == 0, `result stays even`)
 }
 
-test "grade {c.score} is {c.want}" for c in [
-    { score: 50, want: "pass" },
-    { score: 49, want: "fail" },
-    { score: 95, want: "pass" },
+test `grade {c.score} is {c.want}` for c in [
+    { score: 50, want: `pass` },
+    { score: 49, want: `fail` },
+    { score: 95, want: `pass` },
 ] {
     assert(grade(c.score) == c.want)
 }

@@ -1,8 +1,8 @@
-use "std/board"
-use "std/json"
-use "std/text"
-use "std/time"
-use "storage"
+use `std/board`
+use `std/json`
+use `std/text`
+use `std/time`
+use `storage`
 
 let RULES_BOARD: Board<text> = board.open()
 
@@ -13,7 +13,7 @@ fn to_f64(val: any): float {
     if val is int {
         return float(val)
     }
-    let decoded = json.decode("{val}") or return 0.0
+    let decoded = json.decode(`{val}`) or return 0.0
     if decoded is float {
         return decoded
     }
@@ -37,7 +37,7 @@ fn rate_value(pts: list < record >): float {
         return 0.0
     }
     let dv = to_f64(pts[n - 1].v) - to_f64(pts[0].v)
-    let dt_ms = (int("{pts[n - 1].t}") or 1) - (int("{pts[0].t}") or 0)
+    let dt_ms = (int(`{pts[n - 1].t}`) or 1) - (int(`{pts[0].t}`) or 0)
     if dt_ms <= 0 {
         return 0.0
     }
@@ -45,7 +45,7 @@ fn rate_value(pts: list < record >): float {
 }
 
 fn strip_label_selector(raw: text): text {
-    let idx_parts = text.split(raw, `{`)
+    let idx_parts = text.split(raw, `\{`)
     return text.trim(idx_parts[0])
 }
 
@@ -54,10 +54,10 @@ fn series_matches_selector(series_key: text, raw_selector: text): bool {
     if series_key == q {
         return true
     }
-    let parts = text.split(q, `{`)
+    let parts = text.split(q, `\{`)
     let base = text.trim(parts[0])
-    let open_brace = `{`
-    let base_lbl = "{base}{open_brace}"
+    let open_brace = `\{`
+    let base_lbl = `{base}{open_brace}`
     if len(parts) < 2 {
         return series_key == base || series_key.starts_with(base_lbl)
     }
@@ -69,7 +69,7 @@ fn series_matches_selector(series_key: text, raw_selector: text): bool {
     if len(label_expr) == 0 {
         return true
     }
-    for cond in text.split(label_expr, ",") {
+    for cond in text.split(label_expr, `,`) {
         let c = text.trim(cond)
         if len(c) > 0 && !series_key.contains(c) {
             return false
@@ -100,7 +100,7 @@ fn irate_value(pts: list < record >): float {
         return 0.0
     }
     let dv = to_f64(pts[n - 1].v) - to_f64(pts[n - 2].v)
-    let dt_ms = (int("{pts[n - 1].t}") or 1) - (int("{pts[n - 2].t}") or 0)
+    let dt_ms = (int(`{pts[n - 1].t}`) or 1) - (int(`{pts[n - 2].t}`) or 0)
     if dt_ms <= 0 {
         return 0.0
     }
@@ -161,16 +161,16 @@ fn agg_sum_avg_extrema(op: text, pts: list < record >): float {
             hi = v
         }
     }
-    if op == "sum" {
+    if op == `sum` {
         return acc
     }
-    if op == "avg" {
+    if op == `avg` {
         return acc / float(n)
     }
-    if op == "min" {
+    if op == `min` {
         return lo
     }
-    if op == "max" {
+    if op == `max` {
         return hi
     }
     return latest_value(pts)
@@ -182,30 +182,30 @@ fn agg_values(op: text, raw_metric: text): float {
     if n == 0 {
         return 0.0
     }
-    if op == "count" {
+    if op == `count` {
         return float(n)
     }
-    if op == "rate" {
+    if op == `rate` {
         return rate_value(pts)
     }
-    if op == "irate" {
+    if op == `irate` {
         return irate_value(pts)
     }
-    if op == "increase" {
+    if op == `increase` {
         return to_f64(pts[n - 1].v) - to_f64(pts[0].v)
     }
-    if op == "stddev" {
+    if op == `stddev` {
         return stddev_value(pts)
     }
     return agg_sum_avg_extrema(op, pts)
 }
 
 fn eval_two_arg_fn(q: text, now_s: int): record {
-    for op in ["histogram_quantile", "quantile"] {
-        let prefix = "{op}("
-        if q.starts_with(prefix) && q.ends_with(")") {
+    for op in [`histogram_quantile`, `quantile`] {
+        let prefix = `{op}(`
+        if q.starts_with(prefix) && q.ends_with(`)`) {
             let inner = q[len(prefix)..(len(q) - 1)]
-            let parts = text.split(inner, ",")
+            let parts = text.split(inner, `,`)
             if len(parts) >= 2 {
                 let phi = to_f64(text.trim(parts[0]))
                 let metric = strip_label_selector(text.trim(parts[1]))
@@ -213,10 +213,10 @@ fn eval_two_arg_fn(q: text, now_s: int): record {
                 return {
                     matched: true,
                     resp: {
-                        status: "success",
+                        status: `success`,
                         data: {
-                            resultType: "vector",
-                            result: [{ metric: { "__name__": metric, op: op, quantile: "{phi}" }, value: ["{now_s}", "{val}"] }],
+                            resultType: `vector`,
+                            result: [{ metric: { `__name__`: metric, op: op, quantile: `{phi}` }, value: [`{now_s}`, `{val}`] }],
                         },
                     },
                 }
@@ -227,17 +227,17 @@ fn eval_two_arg_fn(q: text, now_s: int): record {
 }
 
 fn strip_subquery_window(raw: text): text {
-    let parts = text.split(raw, "[")
+    let parts = text.split(raw, `[`)
     return text.trim(parts[0])
 }
 
 fn eval_over_time_subquery(q: text, now_s: int): record {
-    for op in ["max_over_time", "min_over_time", "avg_over_time", "sum_over_time"] {
-        let prefix = "{op}("
-        if q.starts_with(prefix) && q.ends_with(")") {
+    for op in [`max_over_time`, `min_over_time`, `avg_over_time`, `sum_over_time`] {
+        let prefix = `{op}(`
+        if q.starts_with(prefix) && q.ends_with(`)`) {
             let inner = text.trim(q[len(prefix)..(len(q) - 1)])
             let base = strip_subquery_window(inner)
-            let agg_op = text.split(op, "_")[0]
+            let agg_op = text.split(op, `_`)[0]
             let sub = eval_instant(base)
             let res_list = sub.data.result
             let mut val = 0.0
@@ -249,10 +249,10 @@ fn eval_over_time_subquery(q: text, now_s: int): record {
             return {
                 matched: true,
                 resp: {
-                    status: "success",
+                    status: `success`,
                     data: {
-                        resultType: "vector",
-                        result: [{ metric: { "__name__": base, op: op, subquery: "true" }, value: ["{now_s}", "{val}"] }],
+                        resultType: `vector`,
+                        result: [{ metric: { `__name__`: base, op: op, subquery: `true` }, value: [`{now_s}`, `{val}`] }],
                     },
                 },
             }
@@ -273,17 +273,17 @@ export fn eval_instant(expr: text): record {
     if two_arg.matched {
         return two_arg.resp
     }
-    for op in ["sum", "avg", "max", "min", "count", "rate", "irate", "increase", "stddev"] {
-        let prefix = "{op}("
-        if q.starts_with(prefix) && q.ends_with(")") {
+    for op in [`sum`, `avg`, `max`, `min`, `count`, `rate`, `irate`, `increase`, `stddev`] {
+        let prefix = `{op}(`
+        if q.starts_with(prefix) && q.ends_with(`)`) {
             let selector = strip_subquery_window(q[len(prefix)..(len(q) - 1)])
             let metric = strip_label_selector(selector)
             let val = agg_values(op, selector)
             return {
-                status: "success",
+                status: `success`,
                 data: {
-                    resultType: "vector",
-                    result: [{ metric: { "__name__": metric, op: op }, value: [now_s, "{val}"] }],
+                    resultType: `vector`,
+                    result: [{ metric: { `__name__`: metric, op: op }, value: [now_s, `{val}`] }],
                 },
             }
         }
@@ -292,21 +292,21 @@ export fn eval_instant(expr: text): record {
     let clean = strip_label_selector(selector)
     let pts = select_series_points(selector)
     if len(pts) == 0 {
-        return { status: "success", data: { resultType: "vector", result: [] } }
+        return { status: `success`, data: { resultType: `vector`, result: [] } }
     }
     let val = latest_value(pts)
     return {
-        status: "success",
+        status: `success`,
         data: {
-            resultType: "vector",
-            result: [{ metric: { "__name__": clean }, value: [now_s, "{val}"] }],
+            resultType: `vector`,
+            result: [{ metric: { `__name__`: clean }, value: [now_s, `{val}`] }],
         },
     }
 }
 
 /// Register a Prometheus recording rule `{ record, expr }` and evaluate it immediately into TSDB storage.
 export fn add_recording_rule(record_name: text, expr: text): record {
-    let rule = { record: record_name, expr: expr, kind: "recording" }
+    let rule = { record: record_name, expr: expr, kind: `recording` }
     board.put(RULES_BOARD, record_name, json.format(rule))
     let res = eval_instant(expr)
     let items = res.data.result
@@ -314,7 +314,7 @@ export fn add_recording_rule(record_name: text, expr: text): record {
     if len(items) > 0 {
         val = to_f64(items[0].value[1])
     }
-    storage.ingest_lines("{record_name} {val}")
+    storage.ingest_lines(`{record_name} {val}`)
     return { record: record_name, expr: expr, last_value: val }
 }
 
@@ -323,13 +323,13 @@ export fn list_recording_rules(): record {
     let keys = board.keys(RULES_BOARD)
     let mut rules = []
     for k in keys {
-        let raw = board.get(RULES_BOARD, k) or ""
+        let raw = board.get(RULES_BOARD, k) or ``
         let doc = json.decode(raw) or {}
-        rules = rules.push({ name: k, query: "{doc.expr}", type: "recording", health: "ok" })
+        rules = rules.push({ name: k, query: `{doc.expr}`, type: `recording`, health: `ok` })
     }
     return {
-        status: "success",
-        data: { groups: [{ name: "prpl_recording_rules", rules: rules }] },
+        status: `success`,
+        data: { groups: [{ name: `prpl_recording_rules`, rules: rules }] },
     }
 }
 
@@ -339,14 +339,14 @@ export fn eval_range(expr: text): record {
     let pts = storage.get_series(q)
     let mut pairs = []
     for p in pts {
-        let ts_s = div(int("{p.t}") or 0, 1000)
-        pairs = pairs.push([ts_s, "{p.v}"])
+        let ts_s = div(int(`{p.t}`) or 0, 1000)
+        pairs = pairs.push([ts_s, `{p.v}`])
     }
     return {
-        status: "success",
+        status: `success`,
         data: {
-            resultType: "matrix",
-            result: [{ metric: { "__name__": q }, values: pairs }],
+            resultType: `matrix`,
+            result: [{ metric: { `__name__`: q }, values: pairs }],
         },
     }
 }

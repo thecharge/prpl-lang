@@ -1,22 +1,22 @@
 // Multi-kernel @gpu example: emits BOTH kernels to SPIR-V 1.3, PTX 8.0, and WebGPU WGSL,
 // and executes with bit-exact host CPU fallback parity.
-use "std/gpu"
+use `std/gpu`
 
 @gpu
-@allow_mutation("in-place SAXPY output buffer update on GPU")
+@allow_mutation(`in-place SAXPY output buffer update on GPU`)
 fn saxpy(i: int, a: float, x: float[], mut y: float[]) {
     y[i] = a * x[i] + y[i]
 }
 
 @gpu
-@allow_mutation("in-place elementwise vector multiply on GPU")
+@allow_mutation(`in-place elementwise vector multiply on GPU`)
 fn vec_mul(i: int, x: float[], mut y: float[]) {
     y[i] = y[i] * x[i]
 }
 
 let x = [1.0, 2.0, 3.0, 4.0]
-@allow_mutation("host staging output vector for multi-kernel GPU dispatch")
+@allow_mutation(`host staging output vector for multi-kernel GPU dispatch`)
 let mut y = [10.0, 20.0, 30.0, 40.0]
 gpu.run(saxpy, 4, 2.0, x, y)
 gpu.run(vec_mul, 4, x, y)
-print("multi_gpu={y}")
+print(`multi_gpu={y}`)

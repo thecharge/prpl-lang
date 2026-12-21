@@ -10,5 +10,5 @@ fn main() {
     for s in samples {
         filtered = ema_update(filtered, s)
     }
-    print("stm32f4_filtered={filtered}")
+    print(`stm32f4_filtered={filtered}`)
 }

@@ -1,18 +1,18 @@
-use "std/encoding"
+use `std/encoding`
 
-test "built-in encoding.basic_auth matches RFC 7617" {
-    assert(encoding.basic_auth("opencode", "prpl-pass") == "Basic b3BlbmNvZGU6cHJwbC1wYXNz", "basic auth mismatch")
-    assert(encoding.base64_encode("foo") == "Zm9v", "RFC 4648 vector")
+test `built-in encoding.basic_auth matches RFC 7617` {
+    assert(encoding.basic_auth(`opencode`, `prpl-pass`) == `Basic b3BlbmNvZGU6cHJwbC1wYXNz`, `basic auth mismatch`)
+    assert(encoding.base64_encode(`foo`) == `Zm9v`, `RFC 4648 vector`)
 }
 
-test "ChaCha20-Poly1305 credential vault seals and unseals" {
-    let ok = seal_credential("openai-compatible", "api", "sk-vault-test-99")
-    assert(ok, "seal_credential must succeed")
-    assert(unseal_credential("openai-compatible") == "sk-vault-test-99", "unseal must recover exact key")
-    assert(unseal_credential("unknown-provider") == "", "missing provider must return empty")
+test `ChaCha20-Poly1305 credential vault seals and unseals` {
+    let ok = seal_credential(`openai-compatible`, `api`, `sk-vault-test-99`)
+    assert(ok, `seal_credential must succeed`)
+    assert(unseal_credential(`openai-compatible`) == `sk-vault-test-99`, `unseal must recover exact key`)
+    assert(unseal_credential(`unknown-provider`) == ``, `missing provider must return empty`)
 }
 
-test "MCP store registers and lists servers" {
-    let added = put_mcp("prpl-docs", { name: "prpl-docs", type: "local" })
-    assert(added.status == "connected", "mcp status must be connected")
+test `MCP store registers and lists servers` {
+    let added = put_mcp(`prpl-docs`, { name: `prpl-docs`, type: `local` })
+    assert(added.status == `connected`, `mcp status must be connected`)
 }

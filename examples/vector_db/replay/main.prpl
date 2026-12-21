@@ -1,9 +1,9 @@
-use "kernel"
-use "std/bits"
-use "std/queue"
-use "std/board"
-use "std/json"
-use "std/mem"
+use `kernel`
+use `std/bits`
+use `std/queue`
+use `std/board`
+use `std/json`
+use `std/mem`
 
 // Reproduce the seven-dimensional kernel test. Record each layer separately.
 fn main() {
@@ -11,8 +11,8 @@ fn main() {
         yield [float(i) / 48.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]
     }
     let query = points[32]
-    let graph = kernel.build_index(points, "Euclid", 4, 12)
-    let bounds = board.get(graph, "entry") or exit "missing entry"
+    let graph = kernel.build_index(points, `Euclid`, 4, 12)
+    let bounds = board.get(graph, `entry`) or exit `missing entry`
     let mut entry = bounds[0]
     let top = bounds[1]
     let mut visits: int[] = []
@@ -22,7 +22,7 @@ fn main() {
         let mut width = 1
         if level == 0 { width = 6 }
         let mut trace: Ring<int> = queue.ring(256)
-        rows = kernel.layer_rows(graph, query, "Euclid", level, entry, width, trace)
+        rows = kernel.layer_rows(graph, query, `Euclid`, level, entry, width, trace)
         let seen = queue.items(trace)
         let mut links = []
         for row in 0..points.len {
@@ -34,10 +34,10 @@ fn main() {
         for row in seen { visits = visits.push(row) }
     }
     let mut check: Ring<int> = queue.ring(256)
-    let expected = kernel.candidates(graph, query, "Euclid", 6, check)
-    assert(json.format(rows) == json.format(expected), "candidate mismatch")
-    assert(json.format(visits) == json.format(queue.items(check)), "visit mismatch")
-    let ranked = kernel.rerank(points, rows, query, "Euclid", 3)
-    assert(ranked[0] == 32, "wrong nearest point")
+    let expected = kernel.candidates(graph, query, `Euclid`, 6, check)
+    assert(json.format(rows) == json.format(expected), `candidate mismatch`)
+    assert(json.format(visits) == json.format(queue.items(check)), `visit mismatch`)
+    let ranked = kernel.rerank(points, rows, query, `Euclid`, 3)
+    assert(ranked[0] == 32, `wrong nearest point`)
     print(json.format({ target: 32, count: points.len, ranked: ranked }))
 }

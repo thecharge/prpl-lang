@@ -116,35 +116,35 @@
     Cast --&gt;|Valid| Typed[&quot;Typed Person&quot;]
     Cast --&gt;|Invalid| Safe[&quot;or fallback / skip (no crash)&quot;]</div></div>
 <h2 id="verified-schema-and-recovery-example">Verified Schema and Recovery Example</h2>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9ICJ1bmtub3duIgp9CgpAZTJlCgp0ZXN0ICJPbmUtUGFzcyBDU1YgU2NoZW1hIFZhbGlkYXRpb24iIHsKICAgIGxldCBwZW9wbGUgPSByZWFkKCJkYXRhL3Blb3BsZS5jc3YiKSBhcyBQZXJzb25bXSBvciBbXQogICAgbGV0IG11dCBhZHVsdHMgPSAwCiAgICBmb3IgcCBpbiBwZW9wbGUgewogICAgICAgIGxldCB7IG5hbWUsIGFnZSwgY2l0eSB9ID0gcAogICAgICAgIGlmIGFnZSA-PSAxOCB7CiAgICAgICAgICAgIGFkdWx0cyArPSAxCiAgICAgICAgICAgIHByaW50KCJ7bmFtZX0gKHtjaXR5fSkgaXMge2FnZX0iKQogICAgICAgIH0KICAgIH0KICAgIC8vIE5lZ2F0aXZlIGNhc2U6IGludmFsaWQgaW5wdXQgcmVjb3ZlcnMgc2FmZWx5IHdpdGggYG9yYCBpbnN0ZWFkIG9mIGNyYXNoaW5nLgogICAgbGV0IGJhZF9yb3cgPSB7IG5hbWU6ICIiLCBhZ2U6IDk5OSB9CiAgICBsZXQgcmVjb3ZlcmVkID0gYmFkX3JvdyBhcyBQZXJzb24gb3IgeyBuYW1lOiAiR3Vlc3QiLCBhZ2U6IDAsIGNpdHk6ICJ1bmtub3duIiB9CiAgICBhc3NlcnQoYWR1bHRzID09IDIgJiYgcmVjb3ZlcmVkLm5hbWUgPT0gIkd1ZXN0IiwgInZhbGlkIENTViByb3dzIGFuZCBzYWZlIGVycm9yIHJlY292ZXJ5IikKICAgIHByaW50KCJhZHVsdHMgPSB7YWR1bHRzfSAvIHtwZW9wbGUubGVufSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9IGB1bmtub3duYAp9CgpAZTJlCgp0ZXN0IGBPbmUtUGFzcyBDU1YgU2NoZW1hIFZhbGlkYXRpb25gIHsKICAgIGxldCBwZW9wbGUgPSByZWFkKGBkYXRhL3Blb3BsZS5jc3ZgKSBhcyBQZXJzb25bXSBvciBbXQogICAgbGV0IG11dCBhZHVsdHMgPSAwCiAgICBmb3IgcCBpbiBwZW9wbGUgewogICAgICAgIGxldCB7IG5hbWUsIGFnZSwgY2l0eSB9ID0gcAogICAgICAgIGlmIGFnZSA-PSAxOCB7CiAgICAgICAgICAgIGFkdWx0cyArPSAxCiAgICAgICAgICAgIHByaW50KGB7bmFtZX0gKHtjaXR5fSkgaXMge2FnZX1gKQogICAgICAgIH0KICAgIH0KICAgIC8vIE5lZ2F0aXZlIGNhc2U6IGludmFsaWQgaW5wdXQgcmVjb3ZlcnMgc2FmZWx5IHdpdGggYG9yYCBpbnN0ZWFkIG9mIGNyYXNoaW5nLgogICAgbGV0IGJhZF9yb3cgPSB7IG5hbWU6IGBgLCBhZ2U6IDk5OSB9CiAgICBsZXQgcmVjb3ZlcmVkID0gYmFkX3JvdyBhcyBQZXJzb24gb3IgeyBuYW1lOiBgR3Vlc3RgLCBhZ2U6IDAsIGNpdHk6IGB1bmtub3duYCB9CiAgICBhc3NlcnQoYWR1bHRzID09IDIgJiYgcmVjb3ZlcmVkLm5hbWUgPT0gYEd1ZXN0YCwgYHZhbGlkIENTViByb3dzIGFuZCBzYWZlIGVycm9yIHJlY292ZXJ5YCkKICAgIHByaW50KGBhZHVsdHMgPSB7YWR1bHRzfSAvIHtwZW9wbGUubGVufWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
     name: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">50</span>)
     age: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">150</span>)
-    city: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">&quot;unknown&quot;</span>
+    city: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">`unknown`</span>
 }
 
 <span class="tok-dec">@e2e</span>
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;One-Pass CSV Schema Validation&quot;</span> {
-    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> []
+<span class="tok-kw">test</span> <span class="tok-str">`One-Pass CSV Schema Validation`</span> {
+    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">`data/people.csv`</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> []
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> adults <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> p <span class="tok-kw">in</span> people {
         <span class="tok-kw">let</span> { name, age, city } <span class="tok-op">=</span> p
         <span class="tok-kw">if</span> age <span class="tok-op">&gt;=</span> <span class="tok-num">18</span> {
             adults <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
-            <span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{name}</span> (<span class="tok-interp">{city}</span>) is <span class="tok-interp">{age}</span>&quot;</span>)
+            <span class="tok-bi">print</span>(<span class="tok-str">`{name} ({city}) is {age}`</span>)
         }
     }
     <span class="tok-com">// Negative case: invalid input recovers safely with `or` instead of crashing.</span>
-    <span class="tok-kw">let</span> bad_row <span class="tok-op">=</span> { name: <span class="tok-str">&quot;&quot;</span>, age: <span class="tok-num">999</span> }
-    <span class="tok-kw">let</span> recovered <span class="tok-op">=</span> bad_row <span class="tok-kw">as</span> <span class="tok-tyid">Person</span> <span class="tok-kw">or</span> { name: <span class="tok-str">&quot;Guest&quot;</span>, age: <span class="tok-num">0</span>, city: <span class="tok-str">&quot;unknown&quot;</span> }
-    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> recovered.name <span class="tok-op">==</span> <span class="tok-str">&quot;Guest&quot;</span>, <span class="tok-str">&quot;valid CSV rows and safe error recovery&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;adults = <span class="tok-interp">{adults}</span> / <span class="tok-interp">{people.len}</span>&quot;</span>)
+    <span class="tok-kw">let</span> bad_row <span class="tok-op">=</span> { name: <span class="tok-str">``</span>, age: <span class="tok-num">999</span> }
+    <span class="tok-kw">let</span> recovered <span class="tok-op">=</span> bad_row <span class="tok-kw">as</span> <span class="tok-tyid">Person</span> <span class="tok-kw">or</span> { name: <span class="tok-str">`Guest`</span>, age: <span class="tok-num">0</span>, city: <span class="tok-str">`unknown`</span> }
+    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> recovered.name <span class="tok-op">==</span> <span class="tok-str">`Guest`</span>, <span class="tok-str">`valid CSV rows and safe error recovery`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`adults = {adults} / {people.len}`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Ada (London) is 36
 Chen (Taipei) is 41
 adults = 2 / 4</code></pre></div>
-<p>Verified test: <code>One-Pass CSV Schema Validation</code> (<code>5e0d5b7f34a6</code>).</p>
+<p>Verified test: <code>One-Pass CSV Schema Validation</code> (<code>e9e2c58c9251</code>).</p>
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/04-slices-and-destructuring.html"><span class="dir">← Previous</span><span class="title">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</span></a><a class="next" href="../language/06-errors-enums-and-is.html"><span class="dir">Next →</span><span class="title">Chapter 6: Explicit Errors, Enums, and Pattern Checks</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>

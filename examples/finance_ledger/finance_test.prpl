@@ -1,40 +1,40 @@
-use "std/decimal"
-use "std/fs"
-use "std/json"
-use "std/map"
+use `std/decimal`
+use `std/fs`
+use `std/json`
+use `std/map`
 
-test "12-decimal financial ledger settles multi-currency ECB invoices with zero drift" {
-    let mut fx_path = "examples/finance_ledger/data/ecb_fx_rates.json"
-    let mut inv_path = "examples/finance_ledger/data/invoices.json"
+test `12-decimal financial ledger settles multi-currency ECB invoices with zero drift` {
+    let mut fx_path = `examples/finance_ledger/data/ecb_fx_rates.json`
+    let mut inv_path = `examples/finance_ledger/data/invoices.json`
     if !fs.exists(fx_path) {
-        fx_path = "data/ecb_fx_rates.json"
-        inv_path = "data/invoices.json"
+        fx_path = `data/ecb_fx_rates.json`
+        inv_path = `data/invoices.json`
     }
-    let fx_raw = read(fx_path) or exit "missing fx fixture"
-    let inv_raw = read(inv_path) or exit "missing invoice fixture"
-    let rates = map.get(json.decode("{fx_raw}") or {}, "rates") or {}
-    let invoices = json.decode("{inv_raw}") or []
-    assert(len(invoices) == 4, "must load 4 multi-currency invoices")
+    let fx_raw = read(fx_path) or exit `missing fx fixture`
+    let inv_raw = read(inv_path) or exit `missing invoice fixture`
+    let rates = map.get(json.decode(`{fx_raw}`) or {}, `rates`) or {}
+    let invoices = json.decode(`{inv_raw}`) or []
+    assert(len(invoices) == 4, `must load 4 multi-currency invoices`)
     for inv in invoices {
-        assert(validate_invoice(inv), "all fixture invoices must pass IBAN/BIC/ISO-4217/RFC3339 validation")
+        assert(validate_invoice(inv), `all fixture invoices must pass IBAN/BIC/ISO-4217/RFC3339 validation`)
     }
     let s1 = settle_invoice_12dp(invoices[0], rates)
-    assert(s1.currency == "EUR", "first invoice is EUR")
-    assert(s1.total == s1.eur_total, "EUR invoice must match EUR total to 12 decimal places")
+    assert(s1.currency == `EUR`, `first invoice is EUR`)
+    assert(s1.total == s1.eur_total, `EUR invoice must match EUR total to 12 decimal places`)
     let rec = reconcile_ledger(invoices, rates, 1)
-    assert(rec.settled_invoices == 4, "must settle all 4 invoices")
-    assert(rec.trial_balance_ok, "double-entry trial balance must reconcile exactly")
-    assert(rec.variance_eur == "0.000000000000", "variance must be exact 0.000000000000")
+    assert(rec.settled_invoices == 4, `must settle all 4 invoices`)
+    assert(rec.trial_balance_ok, `double-entry trial balance must reconcile exactly`)
+    assert(rec.variance_eur == `0.000000000000`, `variance must be exact 0.000000000000`)
 }
 
-test "invalid IBAN or currency is rejected before settlement" {
+test `invalid IBAN or currency is rejected before settlement` {
     let bad = {
-        invoice_no: "INV-BAD",
-        issued_at: "2026-03-15T09:30:00Z",
-        counterparty_email: "treasury@nordic-grid.de",
-        iban: "DE00INVALIDIBAN",
-        bic: "COBADEFFXXX",
-        currency: "EUR",
+        invoice_no: `INV-BAD`,
+        issued_at: `2026-03-15T09:30:00Z`,
+        counterparty_email: `treasury@nordic-grid.de`,
+        iban: `DE00INVALIDIBAN`,
+        bic: `COBADEFFXXX`,
+        currency: `EUR`,
     }
-    assert(!validate_invoice(bad), "malformed IBAN must fail validation")
+    assert(!validate_invoice(bad), `malformed IBAN must fail validation`)
 }

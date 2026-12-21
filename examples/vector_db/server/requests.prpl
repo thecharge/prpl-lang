@@ -1,14 +1,14 @@
 // Exercise the same handlers without binding a socket or opening persistent storage.
 fn run_example_requests() {
-    let path = "/collections/books"
-    let create_request: Request = { method: "PUT", path: path, query: "", body: { vectors: { size: 2, distance: "Dot" } } }
+    let path = `/collections/books`
+    let create_request: Request = { method: `PUT`, path: path, query: ``, body: { vectors: { size: 2, distance: `Dot` } } }
     let create = handle_request(create_request)
     assert(create.status == 200, create.body)
     let rows = [{ id: 1, vector: [1.0, 0.0] }, { id: 2, vector: [0.0, 1.0] }]
-    let write_request: Request = { method: "PUT", path: "{path}/points", query: "", body: { points: rows } }
+    let write_request: Request = { method: `PUT`, path: `{path}/points`, query: ``, body: { points: rows } }
     let write = handle_request(write_request)
     assert(write.status == 200, write.body)
-    let search_request: Request = { method: "POST", path: "{path}/points/search", query: "", body: { vector: [0.0, 1.0], limit: 1 } }
+    let search_request: Request = { method: `POST`, path: `{path}/points/search`, query: ``, body: { vector: [0.0, 1.0], limit: 1 } }
     let search = handle_request(search_request)
     assert(search.status == 200, search.body)
     print(search.body)

@@ -27,7 +27,7 @@ fn step_draft(total: int, ev: OrderEvent): OrderState or StateError {
     if ev is OrderEvent.Cancel(reason) {
         return OrderState.Cancelled(reason)
     }
-    return StateError.IllegalTransition("draft requires pay or cancel")
+    return StateError.IllegalTransition(`draft requires pay or cancel`)
 }
 
 fn step_paid(ev: OrderEvent): OrderState or StateError {
@@ -37,7 +37,7 @@ fn step_paid(ev: OrderEvent): OrderState or StateError {
     if ev is OrderEvent.Cancel(reason) {
         return OrderState.Cancelled(reason)
     }
-    return StateError.IllegalTransition("paid requires ship or cancel")
+    return StateError.IllegalTransition(`paid requires ship or cancel`)
 }
 
 fn transition(st: OrderState, ev: OrderEvent): OrderState or StateError {
@@ -51,28 +51,28 @@ fn transition(st: OrderState, ev: OrderEvent): OrderState or StateError {
         if ev is OrderEvent.Deliver {
             return OrderState.Delivered(tracking)
         }
-        return StateError.IllegalTransition("shipped only allows deliver")
+        return StateError.IllegalTransition(`shipped only allows deliver`)
     }
-    return StateError.IllegalTransition("terminal state cannot transition")
+    return StateError.IllegalTransition(`terminal state cannot transition`)
 }
 
 fn label(st: OrderState): text {
     if st is OrderState.Draft(total) {
-        return "Draft({total}c)"
+        return `Draft({total}c)`
     }
     if st is OrderState.Paid(total) {
-        return "Paid({total}c)"
+        return `Paid({total}c)`
     }
     if st is OrderState.Shipped(trk) {
-        return "Shipped({trk})"
+        return `Shipped({trk})`
     }
     if st is OrderState.Delivered(trk) {
-        return "Delivered({trk})"
+        return `Delivered({trk})`
     }
     if st is OrderState.Cancelled(reason) {
-        return "Cancelled({reason})"
+        return `Cancelled({reason})`
     }
-    return "Unknown"
+    return `Unknown`
 }
 
 fn run_lifecycle(events: list < OrderEvent >): OrderState or StateError {
@@ -86,25 +86,25 @@ fn run_lifecycle(events: list < OrderEvent >): OrderState or StateError {
 fn format_lifecycle(events: list < OrderEvent >): text {
     let ok = run_lifecycle(events)
     if ok is StateError.IllegalTransition(msg) {
-        return "error({msg})"
+        return `error({msg})`
     }
     return label(ok)
 }
 
 fn main() {
-    let summary = format_lifecycle([OrderEvent.Pay, OrderEvent.Ship("TRK-77"), OrderEvent.Deliver])
-    let bad = format_lifecycle([OrderEvent.Ship("TRK-00")])
-    print("state: final={summary} bad={bad}")
+    let summary = format_lifecycle([OrderEvent.Pay, OrderEvent.Ship(`TRK-77`), OrderEvent.Deliver])
+    let bad = format_lifecycle([OrderEvent.Ship(`TRK-00`)])
+    print(`state: final={summary} bad={bad}`)
 }
 
-test "order state machine advances through valid fulfillment lifecycle" {
-    let done = run_lifecycle([OrderEvent.Pay, OrderEvent.Ship("TRK-1"), OrderEvent.Deliver])
-    assert(done is OrderState.Delivered(_), "reaches Delivered state")
+test `order state machine advances through valid fulfillment lifecycle` {
+    let done = run_lifecycle([OrderEvent.Pay, OrderEvent.Ship(`TRK-1`), OrderEvent.Deliver])
+    assert(done is OrderState.Delivered(_), `reaches Delivered state`)
 }
 
-test "order state machine rejects illegal transitions from draft and delivered" {
-    let skip_pay = transition(OrderState.Draft(1000), OrderEvent.Ship("TRK-X"))
-    let cancel_done = transition(OrderState.Delivered("TRK-1"), OrderEvent.Cancel("late"))
-    assert(skip_pay is StateError.IllegalTransition(_), "cannot ship unpaid draft")
-    assert(cancel_done is StateError.IllegalTransition(_), "cannot cancel delivered order")
+test `order state machine rejects illegal transitions from draft and delivered` {
+    let skip_pay = transition(OrderState.Draft(1000), OrderEvent.Ship(`TRK-X`))
+    let cancel_done = transition(OrderState.Delivered(`TRK-1`), OrderEvent.Cancel(`late`))
+    assert(skip_pay is StateError.IllegalTransition(_), `cannot ship unpaid draft`)
+    assert(cancel_done is StateError.IllegalTransition(_), `cannot cancel delivered order`)
 }
