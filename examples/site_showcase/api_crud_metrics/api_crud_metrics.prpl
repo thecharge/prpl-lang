@@ -12,6 +12,28 @@ type CreateUser = {
 let USERS: Board<text> = board.open(`showcase_users`)
 let STATS: Board<int> = board.open(`showcase_stats`)
 
+@post(`/users`)
+fn create_user(req: record): record {
+    return save_user(req.body, iso.uuid_v7(), 201)
+}
+
+@put(`/users/:id`)
+fn update_user(req: record): record {
+    let id = req.params.id
+    let _ = board.get(USERS, id) or return fail(404, `not_found`)
+    return save_user(req.body, id, 200)
+}
+
+fn save_user(body: text, id: text, status: int): record {
+    let raw = json.decode(body) or return fail(400, `invalid_json`)
+    let input = raw as CreateUser or return fail(400, `invalid_user`)
+    let email = iso.email(input.email) or return fail(400, `invalid_email`)
+    let user = { id: id, name: input.name, email: email }
+    board.put(USERS, id, json.format(user))
+    bump(status == 201? `created`: `updated`)
+    return http.json(status, user)
+}
+
 fn bump(key: text) {
     let cur = board.get(STATS, key) or 0
     board.put(STATS, key, cur + 1)
@@ -36,20 +58,9 @@ fn openapi(req: record): record {
 fn metrics(req: record): record {
     return http.json(200, {
             created: board.get(STATS, `created`) or 0,
+            updated: board.get(STATS, `updated`) or 0,
             errors: board.get(STATS, `errors`) or 0,
         })
-}
-
-@post(`/users`)
-fn create_user(req: record): record {
-    let raw = json.decode(req.body) or return fail(400, `invalid_json`)
-    let input = raw as CreateUser or return fail(400, `invalid_user`)
-    let email = iso.email(input.email) or return fail(400, `invalid_email`)
-    let id = iso.uuid_v7()
-    let user = { id: id, name: input.name, email: email }
-    board.put(USERS, id, json.format(user))
-    bump(`created`)
-    return http.json(201, user)
 }
 
 @get(`/users/:id`)
@@ -65,6 +76,17 @@ fn delete_user(req: record): record {
     return http.json(200, { deleted: true })
 }
 
+fn main() {
+    let created = create_user({ body: json.format({ name: `Ada`, email: `ada@example.com` }) })
+    let user = json.decode(created.body) or return
+    let params = { id: user.id }
+    let updated = update_user({ params: params, body: json.format({ name: `Ada Lovelace`, email: user.email }) })
+    let fetched = get_user({ params: params })
+    let deleted = delete_user({ params: params })
+    print(`POST {created.status} PUT {updated.status} GET {fetched.status} DELETE {deleted.status}`)
+    print(metrics({}).body)
+}
+
 test `health, OpenAPI, CRUD, metrics, and bad-input recovery` {
     assert(health({}).status == 200, `health must return 200`)
     assert(openapi({}).status == 200, `openapi must return 200`)
@@ -77,6 +99,14 @@ test `health, OpenAPI, CRUD, metrics, and bad-input recovery` {
     let user = json.decode(created.body) or { id: `` }
     assert(get_user({ params: { id: user.id } }).status == 200, `read user`)
     assert(get_user({ params: { id: `missing` } }).status == 404, `missing user returns 404`)
+    let params = { id: user.id }
+    assert(update_user({ params: params, body: json.format({}) }).status == 400, `reject incomplete update`)
+    assert(get_user({ params: params }).body == created.body, `invalid update preserves user`)
+    let body = json.format({ name: `Ada Lovelace`, email: user.email })
+    assert(update_user({ params: params, body: body }).status == 200, `update recovers`)
+    let saved = json.decode(get_user({ params: params }).body) or { name: `` }
+    assert(saved.name == `Ada Lovelace`, `read updated user`)
     assert(delete_user({ params: { id: user.id } }).status == 200, `delete user`)
+    assert(update_user({ params: params, body: body }).status == 404, `cannot update deleted user`)
     assert(metrics({}).status == 200, `metrics returns 200`)
 }
