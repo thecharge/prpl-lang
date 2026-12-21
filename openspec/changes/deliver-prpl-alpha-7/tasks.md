@@ -176,3 +176,8 @@
 - Migrated PRPL literals in the container, Python, HTTP and compiler policy fixtures.
   Eight container cases, the blocked write check and both Python interop tests passed.
   Repeat qualification, packaging and rehearsal on the clean revision. Keep beta separate.
+- The `fc46e4e` packaging measurement passed in 147.1 seconds. The rehearsal passed deep assurance and packaging.
+  Delivery stopped at strict OpenSpec validation. The documentation overhaul lacked a specification delta.
+  Added scenarios for the showcase, language reference, navigation and authenticated release evidence.
+  All ten OpenSpec items now validate. The spelling workspace used a quoted import and failed three checks.
+  After migration, all three spelling tests, the editor protocols, generated books and feature tiers passed.

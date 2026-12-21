@@ -18,7 +18,7 @@ class SpellingWorkspace(unittest.TestCase):
         self.lib = self.root / "money/lib.prpl"
         self.main = self.root / "app/main.prpl"
         self.lib.write_text(self.lib.read_text() + "\n// 🌍\nexport fn inpt(): int { return 3 }\n")
-        self.main.write_text('use "money"\nprint(money.inpt())\n')
+        self.main.write_text("use `money`\nprint(money.inpt())\n")
 
     def check_output(self):
         result = subprocess.check_output([self.cli, "run", "--vm", self.main], cwd=self.root)
