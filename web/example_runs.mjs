@@ -4,6 +4,7 @@ export async function verifyExampleRuns(page) {
   const cases = [
     ["web_multi_session", "delta_bytes=0"],
     ["design_tokens_tui", "experience_tui_ok=true"],
+    ["pulse", "pulse_ok=true"],
     ["prpl_grep", "matched_lines=3"],
     ["prpl_jq", '"checkout"'],
     ["http_api_service", "hello"],

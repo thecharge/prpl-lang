@@ -130,6 +130,16 @@ def build_projects() -> list[dict]:
             },
         },
         {
+            "id": "pulse",
+            "name": "PRPL Pulse · Monitor & CPU/GPU Benchmark Lab (T1–T6)",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": {
+                "pkg.toml": read_opt(ex_dir / "pulse" / "pkg.toml"),
+                "main.prpl": read_opt(ex_dir / "pulse" / "main.prpl"),
+            },
+        },
+        {
             "id": "patterns_creational",
             "name": "GoF Patterns: Creational (5/23)",
             "default_file": "01_factory_method/main.prpl",

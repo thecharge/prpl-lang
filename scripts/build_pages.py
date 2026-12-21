@@ -35,6 +35,7 @@ from pathlib import Path
 from performance_lab import vector_charts, span_chart
 from site_alpha6_benchmarks import copy_alpha6_receipts
 from site_design_system import build_design_system_html
+from site_pulse import build_pulse_html
 from site_showcase import render_hero_code_poster
 from gauntlet_lab import gauntlet_table
 from router_lab import router_table
@@ -328,7 +329,7 @@ def build_site(out_dir: Path) -> None:
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
     for js_name in (
-        "site.js", "animations.js", "design_system.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
+        "site.js", "animations.js", "design_system.js", "pulse_wasm.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
         "benchmark-summary.js", "benchmark-trace.js", "benchmark-grep.js", "benchmark-levenshtein.js",
     ):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
@@ -391,7 +392,12 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
       <a class="card" href="design-system.html">
         <span class="card-kicker">Experience Contract &amp; Day-0 Kit</span>
         <h3>Design System &amp; Live TUI Lab</h3>
-        <p>One DTCG 2025.10 contract across TUI, Web, Desktop Slint, Mobile, Embedded LVGL, CH32V003 1-bit, and GPU/CPU fallback.</p>
+        <p>Runs real PRPL in WebAssembly across TUI, Web, Desktop Slint, Mobile, Embedded LVGL, CH32V003 1-bit, and GPU/CPU fallback.</p>
+      </a>
+      <a class="card" href="pulse.html">
+        <span class="card-kicker">Reference Monitor &amp; Bench App</span>
+        <h3>PRPL Pulse (Live WASM + C11)</h3>
+        <p>Monitors CPU, memory, frames, and power with honest provenance labels and runs 3 checksum-verified Lab workloads in WASM.</p>
       </a>
       <a class="card" href="benchmarks.html">
         <span class="eyebrow">Performance Lab</span>
@@ -628,6 +634,21 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
             flat,
             ds_toc,
             extra_scripts=["assets/design_system.js"],
+        ),
+        encoding="utf-8",
+    )
+    pulse_body, pulse_toc = build_pulse_html(ROOT)
+    (out_dir / "pulse.html").write_text(
+        page_shell(
+            "PRPL Pulse — Live Monitor & Benchmark Lab",
+            pulse_body,
+            "",
+            "pulse.html",
+            "Pulse",
+            groups,
+            flat,
+            pulse_toc,
+            extra_scripts=["assets/pulse_wasm.js"],
         ),
         encoding="utf-8",
     )
