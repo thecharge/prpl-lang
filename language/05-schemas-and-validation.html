@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Chapter 5: Typed Schemas and One-Pass Data Validation — PRPL Docs</title>
+  <title>Chapter 5: Typed Schemas and Safe Validation — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/language/05-schemas-and-validation.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -29,53 +29,51 @@
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
-<div class="nav-group-title">Getting Started</div>
+<div class="nav-group-title">Start Here</div>
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
-<li><a href="../PRPL-Syntax.html">Syntax Cheat Sheet</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (31 Modules)</a></li>
 <li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../benchmarks.html">Performance Lab (11 Suites)</a></li>
-<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
-<li><a href="../examples/README.html">Runnable Examples</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
-<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
-<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html" class="active">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html" class="active">Chapter 5: Typed Schemas and Safe Validation</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
 <li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
-<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
-<div class="nav-group-title">Capability Guides</div>
+<div class="nav-group-title">Systems &amp; Production Guides</div>
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
-<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
-<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
-<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
 <li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
-<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
@@ -83,10 +81,15 @@
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
-<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Conversions, and Validation Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -101,16 +104,19 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 5: Typed Schemas and One-Pass Data Validation</strong></div>
-<h1 id="chapter-5-typed-schemas-and-one-pass-data-validation">Chapter 5: Typed Schemas and One-Pass Data Validation</h1>
-<p>Reading an external file returns opaque <code>Data</code> that your code cannot touch until validated.</p>
-<p>Define a <code>type</code> schema with numeric bounds, text length limits, and default values.</p>
-<p>Apply <code>as Person[]</code> to validate CSV or JSON in a single pass with clear field-path errors.</p>
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 5: Typed Schemas and Safe Validation</strong></div>
+<h1 id="chapter-5-typed-schemas-and-safe-validation">Chapter 5: Typed Schemas and Safe Validation</h1>
+<p>External input from files or HTTP arrives as untrusted <code>Data</code>.</p>
+<p>Define a <code>type</code> schema with field bounds and defaults, then validate with <code>as</code>.</p>
+<h2 id="recover-safely-instead-of-crashing">Recover Safely Instead of Crashing</h2>
+<p>Always pair <code>as</code> with <code>or</code> to handle invalid rows cleanly.</p>
+<p>Use <code>or return fallback</code> or <code>or skip</code> to keep running when one input fails.</p>
 <div class="mermaid-wrap"><div class="mermaid">flowchart LR
-    Raw[&quot;read(file) -&gt; Data (Untrusted)&quot;] --&gt; Cast[&quot;as Person[]&quot;]
-    Cast --&gt;|Valid| Typed[&quot;Typed Person[]&quot;]
-    Cast --&gt;|Invalid| Err[&quot;ValidationError handled by or&quot;]</div></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9ICJ1bmtub3duIgp9CgpAZTJlCgp0ZXN0ICJPbmUtUGFzcyBDU1YgU2NoZW1hIFZhbGlkYXRpb24iIHsKICAgIGxldCBwZW9wbGUgPSByZWFkKCJkYXRhL3Blb3BsZS5jc3YiKSBhcyBQZXJzb25bXSBvciBleGl0ICJtaXNzaW5nIGRhdGEvcGVvcGxlLmNzdiIKICAgIGxldCBtdXQgYWR1bHRzID0gMAogICAgZm9yIHAgaW4gcGVvcGxlIHsKICAgICAgICBsZXQgeyBuYW1lLCBhZ2UsIGNpdHkgfSA9IHAKICAgICAgICBpZiBhZ2UgPj0gMTggewogICAgICAgICAgICBhZHVsdHMgKz0gMQogICAgICAgICAgICBwcmludCgie25hbWV9ICh7Y2l0eX0pIGlzIHthZ2V9IikKICAgICAgICB9CiAgICB9CiAgICBhc3NlcnQoYWR1bHRzID09IDIsICJ0d28gYWR1bHRzIGluIHNhbXBsZSIpCiAgICBwcmludCgiYWR1bHRzID0ge2FkdWx0c30gLyB7cGVvcGxlLmxlbn0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
+    Raw[&quot;Untrusted Input&quot;] --&gt; Cast[&quot;as Person&quot;]
+    Cast --&gt;|Valid| Typed[&quot;Typed Person&quot;]
+    Cast --&gt;|Invalid| Safe[&quot;or fallback / skip (no crash)&quot;]</div></div>
+<h2 id="verified-schema-and-recovery-example">Verified Schema and Recovery Example</h2>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9ICJ1bmtub3duIgp9CgpAZTJlCgp0ZXN0ICJPbmUtUGFzcyBDU1YgU2NoZW1hIFZhbGlkYXRpb24iIHsKICAgIGxldCBwZW9wbGUgPSByZWFkKCJkYXRhL3Blb3BsZS5jc3YiKSBhcyBQZXJzb25bXSBvciBbXQogICAgbGV0IG11dCBhZHVsdHMgPSAwCiAgICBmb3IgcCBpbiBwZW9wbGUgewogICAgICAgIGxldCB7IG5hbWUsIGFnZSwgY2l0eSB9ID0gcAogICAgICAgIGlmIGFnZSA-PSAxOCB7CiAgICAgICAgICAgIGFkdWx0cyArPSAxCiAgICAgICAgICAgIHByaW50KCJ7bmFtZX0gKHtjaXR5fSkgaXMge2FnZX0iKQogICAgICAgIH0KICAgIH0KICAgIC8vIE5lZ2F0aXZlIGNhc2U6IGludmFsaWQgaW5wdXQgcmVjb3ZlcnMgc2FmZWx5IHdpdGggYG9yYCBpbnN0ZWFkIG9mIGNyYXNoaW5nLgogICAgbGV0IGJhZF9yb3cgPSB7IG5hbWU6ICIiLCBhZ2U6IDk5OSB9CiAgICBsZXQgcmVjb3ZlcmVkID0gYmFkX3JvdyBhcyBQZXJzb24gb3IgeyBuYW1lOiAiR3Vlc3QiLCBhZ2U6IDAsIGNpdHk6ICJ1bmtub3duIiB9CiAgICBhc3NlcnQoYWR1bHRzID09IDIgJiYgcmVjb3ZlcmVkLm5hbWUgPT0gIkd1ZXN0IiwgInZhbGlkIENTViByb3dzIGFuZCBzYWZlIGVycm9yIHJlY292ZXJ5IikKICAgIHByaW50KCJhZHVsdHMgPSB7YWR1bHRzfSAvIHtwZW9wbGUubGVufSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
     name: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">50</span>)
     age: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">150</span>)
     city: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">&quot;unknown&quot;</span>
@@ -119,7 +125,7 @@
 <span class="tok-dec">@e2e</span>
 
 <span class="tok-kw">test</span> <span class="tok-str">&quot;One-Pass CSV Schema Validation&quot;</span> {
-    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;missing data/people.csv&quot;</span>
+    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> []
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> adults <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> p <span class="tok-kw">in</span> people {
         <span class="tok-kw">let</span> { name, age, city } <span class="tok-op">=</span> p
@@ -128,18 +134,21 @@
             <span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{name}</span> (<span class="tok-interp">{city}</span>) is <span class="tok-interp">{age}</span>&quot;</span>)
         }
     }
-    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;two adults in sample&quot;</span>)
+    <span class="tok-com">// Negative case: invalid input recovers safely with `or` instead of crashing.</span>
+    <span class="tok-kw">let</span> bad_row <span class="tok-op">=</span> { name: <span class="tok-str">&quot;&quot;</span>, age: <span class="tok-num">999</span> }
+    <span class="tok-kw">let</span> recovered <span class="tok-op">=</span> bad_row <span class="tok-kw">as</span> <span class="tok-tyid">Person</span> <span class="tok-kw">or</span> { name: <span class="tok-str">&quot;Guest&quot;</span>, age: <span class="tok-num">0</span>, city: <span class="tok-str">&quot;unknown&quot;</span> }
+    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> recovered.name <span class="tok-op">==</span> <span class="tok-str">&quot;Guest&quot;</span>, <span class="tok-str">&quot;valid CSV rows and safe error recovery&quot;</span>)
     <span class="tok-bi">print</span>(<span class="tok-str">&quot;adults = <span class="tok-interp">{adults}</span> / <span class="tok-interp">{people.len}</span>&quot;</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Ada (London) is 36
 Chen (Taipei) is 41
 adults = 2 / 4</code></pre></div>
-<p>Verified test: <code>One-Pass CSV Schema Validation</code> (<code>11761ed80ea1</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/04-slices-and-destructuring.html"><span class="dir">← Previous</span><span class="title">Chapter 4: Core Types, Unified Slices, and Destructuring</span></a><a class="next" href="../language/06-errors-enums-and-is.html"><span class="dir">Next →</span><span class="title">Chapter 6: Explicit Errors, Enums, and Pattern Checks</span></a></nav>
+<p>Verified test: <code>One-Pass CSV Schema Validation</code> (<code>5e0d5b7f34a6</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/04-slices-and-destructuring.html"><span class="dir">← Previous</span><span class="title">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</span></a><a class="next" href="../language/06-errors-enums-and-is.html"><span class="dir">Next →</span><span class="title">Chapter 6: Explicit Errors, Enums, and Pattern Checks</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#recover-safely-instead-of-crashing">Recover Safely Instead of Crashing</a></li><li class="lvl2"><a href="#verified-schema-and-recovery-example">Verified Schema and Recovery Example</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>

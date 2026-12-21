@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>FFI and Multi-Language Interop (C and Python) — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/guides/ffi-and-interop.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../assets/site.css">
+</head>
+<body data-prefix="../">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
+    <nav>
+      <a href="../docs.html">Documentation</a>
+      <a href="../language/index.html">Language Book</a>
+      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="../benchmarks.html">Benchmarks</a>
+      <a href="../guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Start Here</div>
+<ul class="nav-list">
+<li><a href="../index.html">Overview</a></li>
+<li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../benchmarks.html">Performance Lab (11 Suites)</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="../language/index.html">Language Book Index</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="../language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Systems &amp; Production Guides</div>
+<ul class="nav-list">
+<li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html" class="active">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>FFI and Multi-Language Interop (C and Python)</strong></div>
+<h1 id="ffi-and-multi-language-interop-c-and-python">FFI and Multi-Language Interop (C and Python)</h1>
+<p>PRPL compiles directly to native shared libraries (<code>.so</code> / <code>.dylib</code>) with a generated C header (<code>.h</code>).</p>
+<p>Call PRPL functions from C, C++, Python (<code>ctypes</code>), Go (<code>cgo</code>), or Rust without a VM or runtime wrapper.</p>
+<h2 id="1-build-a-shared-library-and-c-header">1. Build a Shared Library and C Header</h2>
+<p>Export any PRPL function with <code>export fn</code> and build with <code>--shared</code>:</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Ly8gbWF0aF9saWIucHJwbApleHBvcnQgZm4gYWRkX3NjYWxlZChhOiBpbnQsIGI6IGludCwgc2NhbGU6IGludCk6IGludCB7CiAgICByZXR1cm4gKGEgKyBiKSAqIHNjYWxlCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-com">// math_lib.prpl</span>
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> add_scaled(a: <span class="tok-ty">int</span>, b: <span class="tok-ty">int</span>, scale: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">return</span> (a <span class="tok-op">+</span> b) <span class="tok-op">*</span> scale
+}</code></pre></div>
+<p>Compile the native shared library and header:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> <span class="tok-op">--optimize</span> math_lib.prpl <span class="tok-op">-o</span> libmath_lib.so</code></pre></div>
+<p>The compiler produces two files:</p>
+<ul>
+<li><code>libmath_lib.so</code> (or <code>.dylib</code> on macOS)</li>
+<li><code>libmath_lib.h</code> with thread-safe one-time runtime initialization and C function signatures.</li>
+</ul>
+<h2 id="2-call-prpl-from-python-ctypes">2. Call PRPL from Python (<code>ctypes</code>)</h2>
+<p>Load the shared library in Python with zero external packages:</p>
+<div class="code-block"><div class="code-bar"><span>python</span></div><pre><code class="lang-python">import ctypes
+
+lib = ctypes.CDLL(&quot;./libmath_lib.so&quot;)
+lib.prpl_add_scaled.argtypes = [ctypes.c_int64, ctypes.c_int64, ctypes.c_int64]
+lib.prpl_add_scaled.restype = ctypes.c_int64
+
+print(lib.prpl_add_scaled(10, 5, 3))  # 45</code></pre></div>
+<h2 id="3-call-prpl-from-c">3. Call PRPL from C</h2>
+<p>Include the generated header and link against the shared library:</p>
+<div class="code-block"><div class="code-bar"><span>c</span></div><pre><code class="lang-c">#include &lt;stdio.h&gt;
+#include &quot;libmath_lib.h&quot;
+
+int main(void) {
+    printf(&quot;result = %lld\n&quot;, (long long)prpl_add_scaled(10, 5, 3));
+    return 0;
+}</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">cc main.c <span class="tok-op">-L</span>. <span class="tok-op">-lmath_lib</span> <span class="tok-op">-Wl</span>,-rpath,. <span class="tok-op">-o</span> call_prpl &amp;&amp; ./call_prpl</code></pre></div>
+<h2 id="4-production-example-byte-level-bpe-tokenizer-examples-bpe-tokenizer">4. Production Example: Byte-Level BPE Tokenizer (<code>examples/bpe_tokenizer</code>)</h2>
+<p><code>examples/bpe_tokenizer</code> compiles PRPL&#x27;s <code>std/bpe</code> engine into a shared <code>.so</code> library and exposes a Python <code>ctypes</code> wrapper (<code>examples/bpe_tokenizer/python/prpl_bpe.py</code>).</p>
+<p>Run the head-to-head benchmark against Hugging Face <code>tokenizers</code> and OpenAI <code>tiktoken</code>:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> examples/bpe_tokenizer/bench_bpe.py</code></pre></div>
+<p>See the verified throughput receipt in the <a href="../benchmarks.html">Performance Lab</a>.</p>
+<h2 id="5-error-handling-across-ffi-boundaries">5. Error Handling Across FFI Boundaries</h2>
+<ul>
+<li>Invalid inputs return explicit error codes or null pointers rather than unwinding across C frames.</li>
+<li>Every shared library initializes its C11 runtime atomically on first call (<code>atomic_exchange</code>).</li>
+<li>Keep buffer lifetimes explicit: pass caller-owned output buffers for zero-copy array returns.</li>
+</ul>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/editors-and-lsp.html"><span class="dir">← Previous</span><span class="title">Editors, LSP &amp; DAP Debugger</span></a><a class="next" href="../guides/gpu-and-embedded.html"><span class="dir">Next →</span><span class="title">GPU &amp; Embedded MCU Boards</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-build-a-shared-library-and-c-header">1. Build a Shared Library and C Header</a></li><li class="lvl2"><a href="#2-call-prpl-from-python-ctypes">2. Call PRPL from Python (ctypes)</a></li><li class="lvl2"><a href="#3-call-prpl-from-c">3. Call PRPL from C</a></li><li class="lvl2"><a href="#4-production-example-byte-level-bpe-tokenizer-examples-bpe-tokenizer">4. Production Example: Byte-Level BPE Tokenizer (examples/bpe_tokenizer)</a></li><li class="lvl2"><a href="#5-error-handling-across-ffi-boundaries">5. Error Handling Across FFI Boundaries</a></li></ul></aside>
+  </div>
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>
