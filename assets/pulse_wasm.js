@@ -134,13 +134,47 @@ if (root) {
     run: () => {},
   };
 
+  function syncPressed() {
+    root.querySelectorAll('button[data-action="target"]').forEach((b) => {
+      const on = b.dataset.val === state.target;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    root.querySelectorAll('button[data-action="workload"]').forEach((b) => {
+      const on = b.dataset.val === state.workload;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    root.querySelectorAll('button[data-action="pause"]').forEach((b) => {
+      b.setAttribute("aria-pressed", String(state.paused));
+    });
+  }
+
   root.addEventListener("click", (ev) => {
     const btn = ev.target.closest("button[data-action]");
     if (!btn) return;
     const fn = ACTIONS[btn.dataset.action];
     if (fn) fn(btn.dataset.val);
-    root.querySelectorAll('button[data-action="target"]').forEach((b) => b.classList.toggle("on", b.dataset.val === state.target));
-    root.querySelectorAll('button[data-action="workload"]').forEach((b) => b.classList.toggle("on", b.dataset.val === state.workload));
+    syncPressed();
+    renderPulse();
+  });
+
+  const KEY_TARGETS = ["tui", "web", "desktop", "mobile", "embedded", "gpu"];
+  document.addEventListener("keydown", (ev) => {
+    if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+    if (ev.key >= "1" && ev.key <= "6") {
+      state.target = KEY_TARGETS[Number(ev.key) - 1];
+    } else if (ev.key === " ") {
+      ev.preventDefault();
+      state.paused = !state.paused;
+    } else if (ev.key === "r" || ev.key === "R") {
+      state.screen = "lab";
+    } else if (ev.key === "l" || ev.key === "L") {
+      state.locale = state.locale === "en" ? "bg" : "en";
+    } else {
+      return;
+    }
+    syncPressed();
     renderPulse();
   });
 
@@ -151,7 +185,10 @@ if (root) {
     }
   });
 
-  bootPulseWasm().then(renderPulse).catch((err) => {
+  bootPulseWasm().then(() => {
+    syncPressed();
+    renderPulse();
+  }).catch((err) => {
     const badge = document.getElementById("pulse-badge");
     if (badge) badge.textContent = `PRPL Pulse WASM init error: ${err}`;
   });

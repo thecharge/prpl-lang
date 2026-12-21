@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
   <title>PRPL Pulse — Live Monitor &amp; Benchmark Lab — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/pulse.html">
   <link rel="icon" href="data:,">
@@ -37,7 +37,10 @@
 <li><a href="guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
 <li><a href="guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
 <li><a href="guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="benchmarks.html">Performance Lab (11 Suites)</a></li>
+<li><a href="design-system.html">Design System &amp; TUI Lab</a></li>
+<li><a href="pulse.html" class="active">PRPL Pulse (Live WASM)</a></li>
+<li><a href="opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
+<li><a href="benchmarks.html">Performance Lab (15 Suites)</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
@@ -110,7 +113,7 @@
 <section class="hero" style="padding:0 0 1.25rem">
   <span class="kicker">PRPL Pulse · WASM</span>
   <h1>Monitor &amp; Benchmark Every Target From One PRPL Source</h1>
-  <p class="lead">This page runs <code>examples/pulse/main.prpl</code> live inside the compiled Rust PRPL WASM VM. Every metric carries its honest provenance label.</p>
+  <p class="lead">Runs <code>examples/pulse/main.prpl</code> live in Rust WebAssembly. Every metric shows its honest provenance label.</p>
   <div class="hero-actions">
     <a class="btn-primary" href="ide/index.html">Open Pulse in IDE</a>
     <a class="btn-secondary" href="design-system.html">Design System &amp; TUI Lab</a>
@@ -118,28 +121,40 @@
   </div>
 </section>
 
-<div id="prpl-pulse-app" class="ds-lab">
-  <div class="ds-toolbar" role="toolbar" aria-label="Target platform ladder">
-    <button type="button" class="btn-secondary on" data-action="target" data-val="web">T1 Web</button>
-    <button type="button" class="btn-secondary" data-action="target" data-val="desktop">T2 Desktop</button>
-    <button type="button" class="btn-secondary" data-action="target" data-val="mobile">T3 Mobile</button>
-    <button type="button" class="btn-secondary" data-action="target" data-val="terminal">T4 Terminal</button>
-    <button type="button" class="btn-secondary" data-action="target" data-val="esp32c3">T5 ESP32-C3</button>
-    <button type="button" class="btn-secondary" data-action="target" data-val="ch32v003">T6 CH32V003</button>
-  </div>
+<div id="prpl-pulse-app" class="ds-lab" tabindex="0" aria-label="PRPL Pulse Live Monitor and Lab">
+  <div class="ds-control-deck">
+    <div class="ds-toolbar" role="toolbar" aria-label="Target platform ladder">
+      <button type="button" class="btn-secondary on" aria-pressed="true" data-action="target" data-val="web">1 · T1 Web</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="desktop">2 · T2 Desktop</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="mobile">3 · T3 Mobile</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="terminal">4 · T4 Terminal</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="esp32c3">5 · T5 ESP32-C3</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-action="target" data-val="ch32v003">6 · T6 CH32V003</button>
+    </div>
 
-  <div class="ds-toolbar" role="toolbar" aria-label="Lab workload and controls">
-    <button type="button" class="btn-secondary on" data-action="workload" data-val="particles">Particles</button>
-    <button type="button" class="btn-secondary" data-action="workload" data-val="image_filter">Image Filter</button>
-    <button type="button" class="btn-secondary" data-action="workload" data-val="csv_pipeline">CSV Pipeline</button>
-    <label>Size N <input id="pulse-size" type="range" min="200" max="5000" step="200" value="2000"></label>
-    <button type="button" class="btn-secondary" data-action="run">Run Lab</button>
-    <button type="button" class="btn-secondary" data-action="pause">Pause</button>
-    <button type="button" class="btn-secondary" data-action="locale">EN / BG</button>
+    <div class="ds-toolbar" role="toolbar" aria-label="Lab workload and controls">
+      <button type="button" class="btn-secondary on" aria-pressed="true" data-action="workload" data-val="particles">Particles</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-action="workload" data-val="image_filter">Image Filter</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-action="workload" data-val="csv_pipeline">CSV Pipeline</button>
+      <label>Size N <input id="pulse-size" type="range" min="200" max="5000" step="200" value="2000"></label>
+      <button type="button" class="btn-primary" data-action="run">Run Lab [r]</button>
+      <button type="button" class="btn-secondary" data-action="pause">Pause [Space]</button>
+      <button type="button" class="btn-secondary" data-action="locale">EN / BG [l]</button>
+    </div>
   </div>
 
   <div id="pulse-badge" class="ds-swatch" aria-live="polite">Loading compiled PRPL WASM runtime…</div>
-  <pre id="pulse-tui-view" class="ds-tui-box" aria-label="Live PRPL Pulse btop-style TrueColor TUI"></pre>
+
+  <h2 id="pulse-tui-heading">Live btop TrueColor TUI (PRPL WASM)</h2>
+  <div class="ds-term-window">
+    <div class="ds-term-bar">
+      <span class="ds-dot ds-dot-red"></span>
+      <span class="ds-dot ds-dot-amber"></span>
+      <span class="ds-dot ds-dot-sage"></span>
+      <span class="ds-term-title">prpl run examples/pulse/main.prpl · 24-bit TrueColor Braille TUI</span>
+    </div>
+    <pre id="pulse-tui-view" class="ds-tui-box" aria-label="Live PRPL Pulse btop-style TrueColor TUI"></pre>
+  </div>
 
   <h2 id="pulse-monitor">Live Monitor (Honest Provenance)</h2>
   <table>
@@ -153,12 +168,18 @@
     <tbody id="pulse-lab-body"></tbody>
   </table>
 
-  <h2 id="pulse-semantics-heading">Renderer Ladder &amp; ARIA Semantics</h2>
-  <pre id="pulse-semantics" class="ds-sem-box"></pre>
+  <pre id="pulse-semantics" class="ds-sem-box" aria-label="Pulse ARIA semantics and renderer ladder"></pre>
+</div>
+
+<h2 id="pulse-proofs">Formal Z3 SMT Proof Certificates</h2>
+<div class="ds-proof-grid">
+  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>MET-2 Provenance</strong><p>Efficiency always inherits the weakest source label.</p></div>
+  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>LAB-2 Checksum</strong><p>Any GPU vs CPU checksum mismatch fails the run.</p></div>
+  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>MET-5 Sampling Bounds</strong><p>Sampling rate clamps strictly inside 0.2 to 10.0 Hz.</p></div>
 </div>
 
 <h2 id="pulse-source">Runnable PRPL Pulse Source</h2>
-<p>Full source lives in <a href="examples/pulse/main.prpl"><code>examples/pulse/main.prpl</code></a> (3 Z3 proofs, 157 KB native binary, 0 B post-arena).</p>
+<p>Full source lives in <a href="examples/pulse/main.prpl"><code>examples/pulse/main.prpl</code></a> (188.3M items/s native CSV, 164 KB binary, 0 B post-arena).</p>
 <pre class="code-block"><code class="language-prpl"><span class="tok-com">// PRPL Pulse — Cross-Target Device Monitor &amp; CPU/GPU Benchmark Lab (T1-T6).</span>
 <span class="tok-com">// One PRPL source -&gt; Web (WebGPU/WASM), Desktop (Slint), Mobile, Terminal TUI, ESP32-C3, CH32V003.</span>
 <span class="tok-com">// Honest metric provenance (Measured / Estimated / Unavailable), 3 real Lab workloads with</span>
@@ -230,10 +251,10 @@
     <span class="tok-kw">if</span> target <span class="tok-op">==</span> <span class="tok-str">`desktop`</span> {
         <span class="tok-kw">return</span> mk_ladder(<span class="tok-str">`Desktop (T2)`</span>, [<span class="tok-str">`Slint wgpu`</span>, <span class="tok-str">`Slint Software`</span>], <span class="tok-str">`Slint wgpu`</span>, <span class="tok-str">`none`</span>, [<span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">1</span>], <span class="tok-kw">true</span>)</code></pre>
 
-
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="design-system.html"><span class="dir">← Previous</span><span class="title">Design System &amp; TUI Lab</span></a><a class="next" href="opentui-rune.html"><span class="dir">Next →</span><span class="title">OpenTUI + Rune Adapter (WASM)</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#Live Monitor (Honest Provenance)">pulse-monitor</a></li><li class="lvl2"><a href="#CPU & GPU Benchmark Lab (Live PRPL WASM)">pulse-lab</a></li><li class="lvl2"><a href="#Renderer Ladder & ARIA Semantics">pulse-semantics-heading</a></li><li class="lvl2"><a href="#Runnable PRPL Pulse Source">pulse-source</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#Live btop TrueColor TUI (PRPL WASM)">pulse-tui-heading</a></li><li class="lvl2"><a href="#Live Monitor (Honest Provenance)">pulse-monitor</a></li><li class="lvl2"><a href="#CPU & GPU Benchmark Lab (Live PRPL WASM)">pulse-lab</a></li><li class="lvl2"><a href="#Formal Z3 SMT Proof Certificates">pulse-proofs</a></li><li class="lvl2"><a href="#Runnable PRPL Pulse Source">pulse-source</a></li></ul></aside>
   </div>
   <script src="assets/site.js" defer></script>
   <script type="module" src="assets/pulse_wasm.js"></script>

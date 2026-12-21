@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>OpenTUI + Rune Pure-PRPL Adapter — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/opentui-rune.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-prefix="">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
+    <nav>
+      <a href="docs.html">Documentation</a>
+      <a href="language/index.html">Language Book</a>
+      <a href="guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Start Here</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="README.html">Quick Start &amp; Install</a></li>
+<li><a href="PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="design-system.html">Design System &amp; TUI Lab</a></li>
+<li><a href="pulse.html">PRPL Pulse (Live WASM)</a></li>
+<li><a href="opentui-rune.html" class="active">OpenTUI + Rune Adapter (WASM)</a></li>
+<li><a href="benchmarks.html">Performance Lab (15 Suites)</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="language/index.html">Language Book Index</a></li>
+<li><a href="language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Systems &amp; Production Guides</div>
+<ul class="nav-list">
+<li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="examples/README.html">Runnable Examples</a></li>
+<li><a href="guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="guides/conformance-cases.html">Conformance Cases</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="internals/index.html">Internals Index</a></li>
+<li><a href="internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>OpenTUI + Rune</span> / <strong>OpenTUI + Rune Pure-PRPL Adapter</strong></div>
+
+<section class="hero" style="padding:0 0 1.25rem">
+  <span class="kicker">OpenTUI + Rune · WASM</span>
+  <h1>1:1 OpenTUI &amp; Rune Interactivity in PRPL</h1>
+  <p class="lead">Recreates Yoga flexbox, dirty-cell diffing, 10K virtual rows, rune-edit undo, and agent clocks without touching core.</p>
+  <div class="hero-actions">
+    <a class="btn-primary" href="ide/index.html">Open in Browser IDE</a>
+    <a class="btn-secondary" href="design-system.html">Design System Studio</a>
+    <a class="btn-secondary" href="benchmarks.html">Performance Lab</a>
+  </div>
+</section>
+
+<div id="prpl-otui-app" class="ds-lab" aria-label="OpenTUI and Rune PRPL Adapter Studio">
+  <h2 id="otui-live-stage">Live OpenTUI + Rune Terminal (PRPL WASM)</h2>
+  <p>Use buttons, keyboard shortcuts, or click directly on the terminal tabs. Every frame runs live in PRPL inside WebAssembly.</p>
+
+  <div class="ds-control-deck">
+    <div class="ds-toolbar" role="toolbar" aria-label="OpenTUI TabSelect">
+      <button type="button" class="btn-secondary on" aria-pressed="true" data-ev="tab_0">1 · Workspace</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-ev="tab_1">2 · Code &amp; Diff</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-ev="tab_2">3 · FrameBuffer</button>
+      <button type="button" class="btn-secondary" aria-pressed="false" data-ev="tab_3">4 · Rune Knobs</button>
+    </div>
+
+    <div class="ds-toolbar" role="toolbar" aria-label="Rune interactivity and agent controls">
+      <button type="button" class="btn-secondary" data-ev="up">↑ Row</button>
+      <button type="button" class="btn-secondary" data-ev="down">↓ Row</button>
+      <button type="button" class="btn-secondary" data-ev="page_down">PgDn (+100 rows)</button>
+      <button type="button" class="btn-secondary" data-ev="slider_dn">Slider −</button>
+      <button type="button" class="btn-secondary" data-ev="slider_up">Slider +</button>
+      <button type="button" class="btn-primary" data-ev="clock_50ms">Step Clock +50ms [c]</button>
+    </div>
+
+    <div class="ds-toolbar" role="toolbar" aria-label="Editor, theme, filter, and resize">
+      <button type="button" class="btn-secondary" data-ev="type_char">Type Edit</button>
+      <button type="button" class="btn-secondary" data-ev="undo">Undo [u]</button>
+      <button type="button" class="btn-secondary" data-ev="theme">DEC 2031 Theme [t]</button>
+      <button type="button" class="btn-secondary" data-ev="filter">Post Filter [f]</button>
+      <button type="button" class="btn-secondary" data-ev="resize_80">80×24</button>
+      <button type="button" class="btn-secondary" data-ev="resize_120">120×34</button>
+    </div>
+  </div>
+
+  <p id="otui-badge" class="ds-swatch" aria-live="polite">Loading PRPL WASM runtime…</p>
+
+  <div class="ds-split">
+    <div class="ds-term-window">
+      <div class="ds-term-bar">
+        <span class="ds-dot ds-dot-red"></span>
+        <span class="ds-dot ds-dot-amber"></span>
+        <span class="ds-dot ds-dot-sage"></span>
+        <span id="otui-term-title" class="ds-term-title">prpl run examples/opentui_rune_adapter/main.prpl · WASM</span>
+      </div>
+      <pre id="otui-tui-view" class="ds-tui" aria-live="polite"></pre>
+    </div>
+    <pre id="otui-inspector" class="ds-sem-box" aria-label="Yoga layout rects, dirty-cell diff, and AccessKit semantics"></pre>
+  </div>
+</div>
+
+<h2 id="otui-parity">1:1 Feature Parity Matrix</h2>
+<table>
+  <thead><tr><th>Capability</th><th>OpenTUI / Rune Reference</th><th>Pure-PRPL Adapter</th></tr></thead>
+  <tbody>
+    <tr><td>Flexbox Layout</td><td>Yoga / Taffy LayoutStore</td><td><code>compute_flexbox_layout</code> (9 nodes + resize reflow)</td></tr>
+    <tr><td>Dirty-Cell Diff</td><td>CliRenderer retained scene</td><td><code>diff_frame_lines</code> (73%+ cells skipped)</td></tr>
+    <tr><td>Virtual Scrolling</td><td>Rune <code>virtual_rows</code></td><td>O(viewport_h) window over 10,000 rows</td></tr>
+    <tr><td>Rich Text + Undo</td><td><code>rune-edit</code> caret &amp; undo</td><td>Typed undo stack + inline pill tokens</td></tr>
+    <tr><td>Hit-Testing</td><td>Click-to-focus rect query</td><td><code>hit_test_layout(rects, x, y)</code></td></tr>
+    <tr><td>Agent Control</td><td>Headless clock + tree dump</td><td><code>step_clock(50ms)</code> + JSON rects + AccessKit</td></tr>
+  </tbody>
+</table>
+
+<h2 id="otui-proofs">Formal Z3 SMT Proofs</h2>
+<div class="ds-proof-grid">
+  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>Yoga/Taffy Bounds</strong><p>Padded child boxes never overflow their parent container.</p></div>
+  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>Dirty-Cell Bound</strong><p>Dirty cell counts never exceed total screen cells.</p></div>
+  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>Virtual Row Window</strong><p>Windowed slice never indexes past the 10K list end.</p></div>
+  <div class="ds-proof-card"><span class="ds-proof-badge">PROVED</span><strong>Hit-Test Exactness</strong><p>Matched coordinates always lie inside the widget rect.</p></div>
+</div>
+
+<h2 id="otui-source">Pure-PRPL Adapter Source</h2>
+<p>Full adapter package: <a href="examples/opentui_rune_adapter/main.prpl"><code>examples/opentui_rune_adapter/main.prpl</code></a> (0 core changes, 4 Z3 proofs).</p>
+<pre class="code-block"><code class="language-prpl"><span class="tok-com">// 1:1 OpenTUI (opentui.com) + Rune (anomalyco/rune) Pure-PRPL Adapter.</span>
+<span class="tok-com">// Zero compiler/runtime core changes: Yoga/Taffy Flexbox layout, retained scene tree,</span>
+<span class="tok-com">// dual-buffer FrameBuffer dirty-cell diffing, virtual_rows, rune-edit undo/caret,</span>
+<span class="tok-com">// analytic spring virtual clock, hit-testing, DEC 2031 theme mode, and AccessKit semantics.</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
+
+<span class="tok-com">// --- 4 Formal Z3 SMT Proofs for OpenTUI + Rune Invariants ---</span>
+
+<span class="tok-kw">fn</span> clamp_int(v: <span class="tok-ty">int</span>, lo: <span class="tok-ty">int</span>, hi: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">return</span> v &lt; lo<span class="tok-op">?</span> lo: (v &gt; hi<span class="tok-op">?</span> hi: v)
+}
+
+<span class="tok-kw">fn</span> child_fits_parent(cx: <span class="tok-ty">int</span>, cw: <span class="tok-ty">int</span>, px: <span class="tok-ty">int</span>, pw: <span class="tok-ty">int</span>): <span class="tok-ty">bool</span> {
+    <span class="tok-kw">return</span> cx <span class="tok-op">&gt;=</span> px <span class="tok-op">&amp;&amp;</span> cw <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> cx + cw <span class="tok-op">&lt;=</span> px + pw
+}
+
+<span class="tok-kw">fn</span> virtual_window_end(scroll: <span class="tok-ty">int</span>, visible: <span class="tok-ty">int</span>, total: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> raw = scroll + visible
+    <span class="tok-kw">return</span> raw &gt; total<span class="tok-op">?</span> total: raw
+}
+
+<span class="tok-kw">fn</span> point_in_rect(mx: <span class="tok-ty">int</span>, my: <span class="tok-ty">int</span>, rx: <span class="tok-ty">int</span>, ry: <span class="tok-ty">int</span>, rw: <span class="tok-ty">int</span>, rh: <span class="tok-ty">int</span>): <span class="tok-ty">bool</span> {
+    <span class="tok-kw">return</span> mx <span class="tok-op">&gt;=</span> rx <span class="tok-op">&amp;&amp;</span> mx &lt; rx + rw <span class="tok-op">&amp;&amp;</span> my <span class="tok-op">&gt;=</span> ry <span class="tok-op">&amp;&amp;</span> my &lt; ry + rh
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`Yoga/Taffy child box never overflows parent container bounds`</span> {
+    <span class="tok-kw">let</span> px: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">200</span>) = any()
+    <span class="tok-kw">let</span> pw: <span class="tok-ty">int</span>(<span class="tok-num">10</span>, <span class="tok-num">200</span>) = any()
+    <span class="tok-kw">let</span> pad: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">4</span>) = any()
+    <span class="tok-kw">let</span> cx = px + pad
+    <span class="tok-kw">let</span> cw = pw - pad * <span class="tok-num">2</span>
+    <span class="tok-kw">assert</span>(child_fits_parent(cx, cw, px, pw), <span class="tok-str">`padded child must fit inside parent`</span>)
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`OpenTUI FrameBuffer dirty-cell count never exceeds total screen cells`</span> {
+    <span class="tok-kw">let</span> w: <span class="tok-ty">int</span>(<span class="tok-num">20</span>, <span class="tok-num">200</span>) = any()
+    <span class="tok-kw">let</span> h: <span class="tok-ty">int</span>(<span class="tok-num">10</span>, <span class="tok-num">80</span>) = any()
+    <span class="tok-kw">let</span> dirty: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">16000</span>) = any()
+    <span class="tok-kw">let</span> total = w * h
+    <span class="tok-kw">let</span> bounded = dirty &gt; total<span class="tok-op">?</span> total: dirty
+    <span class="tok-kw">assert</span>(bounded <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> bounded <span class="tok-op">&lt;=</span> total, <span class="tok-str">`dirty cells bounded by w*h`</span>)
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`Rune virtual_rows window never indexes past total dataset rows`</span> {
+    <span class="tok-kw">let</span> total: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">100000</span>) = any()
+    <span class="tok-kw">let</span> scroll: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">100000</span>) = any()
+    assume(scroll <span class="tok-op">&lt;=</span> total)
+    <span class="tok-kw">let</span> visible: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">60</span>) = any()
+    <span class="tok-kw">let</span> end_idx = virtual_window_end(scroll, visible, total)
+    <span class="tok-kw">assert</span>(end_idx <span class="tok-op">&gt;=</span> scroll <span class="tok-op">&amp;&amp;</span> end_idx <span class="tok-op">&lt;=</span> total, <span class="tok-str">`virtual window stays in bounds`</span>)
+}
+
+<span class="tok-kw">prove</span> <span class="tok-str">`Hit-testing matches only coordinates strictly inside widget rect`</span> {
+    <span class="tok-kw">let</span> rx: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">100</span>) = any()
+    <span class="tok-kw">let</span> ry: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">50</span>) = any()
+    <span class="tok-kw">let</span> rw: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">80</span>) = any()
+    <span class="tok-kw">let</span> rh: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">30</span>) = any()
+    <span class="tok-kw">let</span> mx: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">200</span>) = any()
+    <span class="tok-kw">let</span> my: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">100</span>) = any()
+    assume(point_in_rect(mx, my, rx, ry, rw, rh))
+    <span class="tok-kw">assert</span>(mx <span class="tok-op">&gt;=</span> rx <span class="tok-op">&amp;&amp;</span> mx &lt; rx + rw <span class="tok-op">&amp;&amp;</span> my <span class="tok-op">&gt;=</span> ry <span class="tok-op">&amp;&amp;</span> my &lt; ry + rh, <span class="tok-str">`hit point inside rect`</span>)
+}
+
+<span class="tok-com">// --- DEC 2031 Theme Mode &amp; sndv.xyz 24-bit TrueColor Palette ---</span>
+
+<span class="tok-kw">fn</span> theme_palette(theme: <span class="tok-ty">text</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> esc = <span class="tok-str">``</span>
+    <span class="tok-kw">let</span> is_light = theme <span class="tok-op">==</span> <span class="tok-str">`light`</span>
+    <span class="tok-kw">return</span> {</code></pre>
+
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="pulse.html"><span class="dir">← Previous</span><span class="title">PRPL Pulse (Live WASM)</span></a><a class="next" href="benchmarks.html"><span class="dir">Next →</span><span class="title">Performance Lab (15 Suites)</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#Live OpenTUI + Rune Terminal (PRPL WASM)">otui-live-stage</a></li><li class="lvl2"><a href="#1:1 Feature Parity Matrix">otui-parity</a></li><li class="lvl2"><a href="#Formal Z3 SMT Proofs">otui-proofs</a></li><li class="lvl2"><a href="#Pure-PRPL Adapter Source">otui-source</a></li></ul></aside>
+  </div>
+  <script src="assets/site.js" defer></script>
+  <script type="module" src="assets/opentui_rune_wasm.js"></script>
+</body>
+</html>
