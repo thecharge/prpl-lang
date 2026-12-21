@@ -35,6 +35,7 @@ from pathlib import Path
 from performance_lab import vector_charts, span_chart
 from site_alpha6_benchmarks import copy_alpha6_receipts
 from site_design_system import build_design_system_html
+from site_opentui_rune import build_opentui_rune_html
 from site_pulse import build_pulse_html
 from site_showcase import render_hero_code_poster
 from gauntlet_lab import gauntlet_table
@@ -329,7 +330,7 @@ def build_site(out_dir: Path) -> None:
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
     for js_name in (
-        "site.js", "animations.js", "design_system.js", "pulse_wasm.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
+        "site.js", "animations.js", "design_system.js", "pulse_wasm.js", "opentui_rune_wasm.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
         "benchmark-summary.js", "benchmark-trace.js", "benchmark-grep.js", "benchmark-levenshtein.js",
     ):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
@@ -652,6 +653,21 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
         ),
         encoding="utf-8",
     )
+    otui_body, otui_toc = build_opentui_rune_html(ROOT)
+    (out_dir / "opentui-rune.html").write_text(
+        page_shell(
+            "OpenTUI + Rune Pure-PRPL Adapter",
+            otui_body,
+            "",
+            "opentui-rune.html",
+            "OpenTUI + Rune",
+            groups,
+            flat,
+            otui_toc,
+            extra_scripts=["assets/opentui_rune_wasm.js"],
+        ),
+        encoding="utf-8",
+    )
 
 
 def inject_animations(body: str, scripts: list[str]) -> str:
@@ -670,6 +686,16 @@ def inject_animations(body: str, scripts: list[str]) -> str:
     if used:
         scripts.append("assets/animations.js")
     return body
+
+
+def _copy_docs_assets(out_dir: Path) -> None:
+    docs_assets = ROOT / "docs" / "assets"
+    if not docs_assets.is_dir():
+        return
+    (out_dir / "assets").mkdir(parents=True, exist_ok=True)
+    for img_file in sorted(docs_assets.iterdir()):
+        if public_file(img_file) and img_file.suffix.lower() in {".png", ".svg", ".webp"}:
+            shutil.copy2(img_file, out_dir / "assets" / img_file.name)
 
 
 def write_docs(out_dir: Path, groups, flat) -> None:
@@ -727,6 +753,8 @@ def write_docs(out_dir: Path, groups, flat) -> None:
                 page_shell(title, body, "../", rel, section_label, groups, flat, toc, scripts),
                 encoding="utf-8",
             )
+
+    _copy_docs_assets(out_dir)
 
     # Copy examples/*.prpl & subdirs referenced by guides/README so internal links stay valid
     for ex_file in sorted((ROOT / "examples").rglob("*")):

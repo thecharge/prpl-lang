@@ -1,0 +1,18 @@
+{
+  "suite": "opentui_rune_adapter",
+  "title": "OpenTUI + Rune Pure-PRPL Adapter (Yoga/Taffy + Dirty Diff + Virtual Rows)",
+  "core_changes": 0,
+  "proofs_proved": 4,
+  "tests_passed": 3,
+  "frames_benchmarked": 2000,
+  "elapsed_ms": 34.87,
+  "frames_per_sec": 57359.6,
+  "us_per_frame": 17.43,
+  "dirty_diff_saved_pct": 72,
+  "total_cells": 2112000,
+  "dirty_cells": 574368,
+  "peak_rss_kb": 159328,
+  "post_arena_bytes": 0,
+  "reference_budget_120hz_us": 8333.3,
+  "headroom_vs_120hz_x": 478.1
+}

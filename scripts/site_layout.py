@@ -8,7 +8,7 @@ from site_markdown import extract_md_title
 from site_sources import ROOT, public_file, workspace_version
 
 CSP_META = (
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; "
     "object-src 'none'; base-uri 'self'"
 )
@@ -25,7 +25,10 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
         ("Types, Units & Conversions", "guides/types-and-conversions.html"),
         ("Standard Library (32 Modules)", "guides/stdlib-reference.html"),
         ("Diagnostics Catalog (E001–F009)", "guides/diagnostics.html"),
-        ("Performance Lab (11 Suites)", "benchmarks.html"),
+        ("Design System & TUI Lab", "design-system.html"),
+        ("PRPL Pulse (Live WASM)", "pulse.html"),
+        ("OpenTUI + Rune Adapter (WASM)", "opentui-rune.html"),
+        ("Performance Lab (15 Suites)", "benchmarks.html"),
     ]
 
     lang_items: list[tuple[str, str]] = [("Language Book Index", "language/index.html")]

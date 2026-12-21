@@ -246,12 +246,12 @@ fn render_tui_frame(tok: record, st: record, loc: Locale): text {
     let temp_fill = st.temp_c - 15
     let bar = tui_bar(temp_fill, 15)
     let wave = tui_braille_curve(tok.motion == `none`? MotionPref.None: (tok.motion == `reduced`? MotionPref.Reduced: MotionPref.Full))
-    let c_acc = tok.theme == `dark`? `\x1b[38;2;248;187;92m`: `\x1b[38;2;138;82;5m`
-    let c_blu = tok.theme == `dark`? `\x1b[38;2;151;196;207m`: `\x1b[38;2;30;90;107m`
-    let c_sag = tok.theme == `dark`? `\x1b[38;2;140;174;175m`: `\x1b[38;2;37;93;95m`
-    let c_vio = tok.theme == `dark`? `\x1b[38;2;167;155;200m`: `\x1b[38;2;82;66;124m`
-    let c_dim = tok.theme == `dark`? `\x1b[38;2;185;186;187m`: `\x1b[38;2;102;102;102m`
-    let c_rst = `\x1b[0m`
+    let c_acc = tok.theme == `dark`? `[38;2;248;187;92m`: `[38;2;138;82;5m`
+    let c_blu = tok.theme == `dark`? `[38;2;151;196;207m`: `[38;2;30;90;107m`
+    let c_sag = tok.theme == `dark`? `[38;2;140;174;175m`: `[38;2;37;93;95m`
+    let c_vio = tok.theme == `dark`? `[38;2;167;155;200m`: `[38;2;82;66;124m`
+    let c_dim = tok.theme == `dark`? `[38;2;185;186;187m`: `[38;2;102;102;102m`
+    let c_rst = `[0m`
     return `{c_acc}╭─[1] PRPL Day-0 Kit · {sem.name} ({sem.role}) ─[{tok.theme}/{tok.contrast}/{tok.motion}]─╮{c_rst}
 {c_acc}│{c_rst} {c_blu}Climate Target{c_rst} {c_acc}{st.temp_c}°C{c_rst} {c_acc}{bar}{c_rst}  {c_sag}Eco:{c_rst} {eco_txt}  {c_vio}Mode:{c_rst} {mode_txt}
 {c_acc}│{c_rst} {c_blu}Spring Curve  {c_rst} {c_blu}{wave}{c_rst} {c_dim}{tok.motion_kind}{c_rst}

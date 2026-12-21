@@ -318,7 +318,35 @@ try {
   await page.waitForFunction(() =>
     document.querySelector("#output")?.textContent.includes("deeplink_ok=123"),
   );
-  console.log(`PASS 10/10: Book Try-in-Editor (${tryBtns} buttons, 0 "(no output)") + #code= deep-link verified`);
+
+  // 11. Verify live PRPL-in-WASM interactive pages (Design System, PRPL Pulse, OpenTUI+Rune)
+  await page.goto(`${baseUrl}/design-system.html`, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => (document.querySelector("#ds-target-preview")?.textContent || "").includes("PRPL Day-0 Kit"),
+    { timeout: 15000 },
+  );
+  assert.ok(await page.locator("#ds-target-preview span").count() >= 15, "Design System must render TrueColor ANSI spans");
+  await page.keyboard.press("2");
+  await page.waitForFunction(() => (document.querySelector("#ds-target-preview")?.textContent || "").includes("@layer tokens"));
+
+  await page.goto(`${baseUrl}/pulse.html`, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => (document.querySelector("#pulse-tui-view")?.textContent || "").includes("PRPL Pulse"),
+    { timeout: 15000 },
+  );
+  assert.ok(await page.locator("#pulse-tui-view span").count() >= 15, "Pulse must render TrueColor ANSI spans");
+  await page.keyboard.press(" ");
+  await page.waitForFunction(() => (document.querySelector("#pulse-semantics")?.textContent || "").includes('"paused": true'));
+
+  await page.goto(`${baseUrl}/opentui-rune.html`, { waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => (document.querySelector("#otui-tui-view")?.textContent || "").includes("OpenTUI + Rune"),
+    { timeout: 15000 },
+  );
+  assert.ok(await page.locator("#otui-tui-view span").count() >= 15, "OpenTUI+Rune must render TrueColor ANSI spans");
+  await page.keyboard.press("2");
+  await page.waitForFunction(() => (document.querySelector("#otui-tui-view")?.textContent || "").includes("Unified Diff"));
+  console.log(`PASS 10/10: Book Try-in-Editor (${tryBtns} buttons, 0 "(no output)"), #code= deep-link, and 3 live WASM studios verified`);
 
   assert.deepEqual(errors, [], `Unexpected browser errors:\n${errors.join("\n")}`);
   console.log("\n=== ALL 10 REAL CHROME PLAYWRIGHT E2E STEPS PASSED (0 console/page errors) ===");

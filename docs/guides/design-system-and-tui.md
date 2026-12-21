@@ -38,6 +38,25 @@ It models all three reference screens from one typed PRPL source:
 2. **Settings screen:** General/Network/Alerts tabs, advanced disclosure, Wi-Fi select, masked secret password, and email alert field.
 3. **Reset screen:** Consequential factory-reset confirmation dialog (`alertdialog`) and polite/assertive status notice.
 
+## Live Verified Screenshots
+
+Headless Chrome renders both interactive pages directly from PRPL inside WebAssembly with zero console errors.
+
+![Live btop TrueColor TUI and multi-target Design System Studio running in PRPL WASM](../assets/design-system-tui-live.png)
+
+![Live PRPL Pulse Monitor and Benchmark Lab running in PRPL WASM](../assets/pulse-live-wasm.png)
+
+## Keyboard Shortcuts and Accessibility
+
+Both studios support full keyboard control, `aria-pressed` states, and polite live regions:
+
+| Page | Keys | Action |
+| :--- | :--- | :--- |
+| Design System | `1`–`5` | Switch target (`TUI`, `Web`, `Desktop`, `LVGL`, `CH32V003`) |
+| Design System | `+` / `-`, `e`, `m` | Adjust target temperature, toggle Eco mode, cycle HVAC mode |
+| Design System | `t`, `c`, `l` | Toggle dark/light theme, high contrast, and EN/BG locale |
+| PRPL Pulse | `1`–`6`, `Space`, `r`, `l` | Switch target (`T1`–`T6`), pause monitor, open lab, switch locale |
+
 ## Run, Test, and Prove Locally
 
 ```bash
@@ -47,4 +66,17 @@ prpl run examples/design_tokens_tui/main.prpl
 python3 examples/design_tokens_tui/bench_design_system.py
 ```
 
-All three Z3 formal proofs (`RGB565 16-bit bounds`, `spring physical stability`, and `WCAG 2.3.1 flash limit`) pass before code runs.
+Verified Z3 SMT proof output from `prpl prove`:
+
+```text
+PROVED RGB565 quantization always fits in 16 bits for every 8-bit channel: 1 obligation(s)
+PROVED climate target temperature slider always stays inside 16..30 C: 1 obligation(s)
+PROVED positive stiffness, damping, and mass guarantee a stable spring: 1 obligation(s)
+PROVED WCAG 2.3.1 rejects any animation above 3 flashes per second: 1 obligation(s)
+4 proved, 0 not proved
+
+PROVED MET-2 efficiency inherits the weakest source provenance label: 2 obligation(s)
+PROVED LAB-2 checksum mismatch always fails backend agreement: 1 obligation(s)
+PROVED MET-5 sampling rate stays strictly inside 0.2 to 10.0 Hz: 1 obligation(s)
+3 proved, 0 not proved
+```

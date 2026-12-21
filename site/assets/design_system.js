@@ -1,6 +1,6 @@
-/* Real PRPL-in-WASM controller for site/design-system.html.
- * Zero duplicated JS color/spring/state math: executes examples/design_tokens_tui/main.prpl
- * directly inside the compiled Rust PRPL WASM engine (ide/pkg/prpl_wasm_web.js).
+/* Real PRPL-in-WASM Studio controller for site/design-system.html.
+ * Executes examples/design_tokens_tui/main.prpl inside compiled Rust prpl_wasm_web.wasm.
+ * Features: 24-bit TrueColor ANSI btop rendering, live spring animation, keyboard shortcuts, ARIA state.
  */
 import initPrpl, { prpl_run_vm_with_flags } from "../ide/pkg/prpl_wasm_web.js";
 
@@ -23,6 +23,8 @@ if (root) {
 
   let prplSource = "";
   let wasmReady = false;
+  let lastSpringPts = [];
+  let animHandle = 0;
 
   async function bootPrplWasm() {
     if (wasmReady) return;
@@ -54,31 +56,6 @@ if (root) {
     return { data: JSON.parse(out.stdout), steps: out.steps, peak: out.peak_bytes };
   }
 
-  function renderSpringSvg(spring) {
-    const svg = document.getElementById("ds-spring-svg");
-    const stats = document.getElementById("ds-spring-stats");
-    const lut = document.getElementById("ds-spring-lut");
-    if (!svg || !stats || !lut) return;
-    const pts = spring.pts.map((y, i) => `${(28 + (i / 20) * 380).toFixed(1)},${(128 - y * 92).toFixed(1)}`);
-    const ns = "http://www.w3.org/2000/svg";
-    const mk = (tag, attrs, txt) => {
-      const el = document.createElementNS(ns, tag);
-      for (const [ak, av] of Object.entries(attrs)) el.setAttribute(ak, String(av));
-      if (txt) el.textContent = txt;
-      return el;
-    };
-    svg.replaceChildren(
-      mk("rect", { x: 0, y: 0, width: 430, height: 156, rx: 8, fill: "var(--c-paper, #0f141c)" }),
-      mk("line", { x1: 28, y1: 36, x2: 408, y2: 36, stroke: "var(--c-line, #2a3342)", "stroke-dasharray": "4 4" }),
-      mk("line", { x1: 28, y1: 128, x2: 408, y2: 128, stroke: "var(--c-line, #2a3342)" }),
-      mk("text", { x: 8, y: 40, fill: "var(--c-dim, #9aa4b2)", "font-size": 10 }, "1.0"),
-      mk("text", { x: 8, y: 132, fill: "var(--c-dim, #9aa4b2)", "font-size": 10 }, "0.0"),
-      mk("polyline", { fill: "none", stroke: "var(--c-accent, #75b8ff)", "stroke-width": 2.5, points: pts.join(" ") }),
-    );
-    stats.textContent = `PRPL WASM: ω = ${(spring.w0_x10 / 10).toFixed(1)} rad/s · settle ≈ ${spring.settle_ms} ms · motion = ${state.motion}`;
-    lut.textContent = `MCU Q2.14 LUT (from PRPL): {${spring.q214.join(", ")}}`;
-  }
-
   function renderAnsiToNode(container, ansiText) {
     container.replaceChildren();
     const re = /\x1b\[(?:38;2;(\d+);(\d+);(\d+)|0)m/g;
@@ -103,6 +80,76 @@ if (root) {
     }
   }
 
+  function playSpringPuck() {
+    const puck = document.getElementById("ds-spring-puck");
+    if (!puck || !lastSpringPts.length) return;
+    cancelAnimationFrame(animHandle);
+    if (state.motion === "none") {
+      puck.style.transform = "translateX(220px)";
+      return;
+    }
+    const durMs = state.motion === "reduced" ? 120 : 480;
+    const t0 = performance.now();
+    const step = (now) => {
+      const u = Math.min(1, (now - t0) / durMs);
+      const idx = Math.min(lastSpringPts.length - 1, Math.floor(u * (lastSpringPts.length - 1)));
+      const y = lastSpringPts[idx];
+      puck.style.transform = `translateX(${(y * 220).toFixed(1)}px)`;
+      if (u < 1) animHandle = requestAnimationFrame(step);
+    };
+    puck.style.transform = "translateX(0px)";
+    animHandle = requestAnimationFrame(step);
+  }
+
+  function renderSpringSvg(spring) {
+    const svg = document.getElementById("ds-spring-svg");
+    const stats = document.getElementById("ds-spring-stats");
+    const lut = document.getElementById("ds-spring-lut");
+    if (!svg || !stats || !lut) return;
+    lastSpringPts = spring.pts;
+    const pts = spring.pts.map((y, i) => `${(28 + (i / 20) * 380).toFixed(1)},${(128 - y * 92).toFixed(1)}`);
+    const ns = "http://www.w3.org/2000/svg";
+    const mk = (tag, attrs, txt) => {
+      const el = document.createElementNS(ns, tag);
+      for (const [ak, av] of Object.entries(attrs)) el.setAttribute(ak, String(av));
+      if (txt) el.textContent = txt;
+      return el;
+    };
+    svg.replaceChildren(
+      mk("rect", { x: 0, y: 0, width: 430, height: 156, rx: 6, fill: "var(--c-paper, #242424)" }),
+      mk("line", { x1: 28, y1: 36, x2: 408, y2: 36, stroke: "var(--c-line, #666666)", "stroke-dasharray": "4 4" }),
+      mk("line", { x1: 28, y1: 128, x2: 408, y2: 128, stroke: "var(--c-line, #666666)" }),
+      mk("text", { x: 6, y: 40, fill: "var(--c-dim, #b9babb)", "font-size": 10 }, "1.0"),
+      mk("text", { x: 6, y: 132, fill: "var(--c-dim, #b9babb)", "font-size": 10 }, "0.0"),
+      mk("polyline", { fill: "none", stroke: "var(--c-accent, #f8bb5c)", "stroke-width": 2.5, points: pts.join(" ") }),
+    );
+    stats.textContent = `PRPL WASM: ω = ${(spring.w0_x10 / 10).toFixed(1)} rad/s · settle ≈ ${spring.settle_ms} ms · motion = ${state.motion}`;
+    lut.textContent = `MCU Q2.14 LUT (from PRPL): {${spring.q214.join(", ")}}`;
+  }
+
+  function renderPaletteStrip(tok) {
+    const strip = document.getElementById("ds-palette-strip");
+    if (!strip) return;
+    strip.replaceChildren();
+    const items = [
+      ["surface", tok.surface.hex, tok.surface_565],
+      ["text", tok.text.hex, tok.text_565],
+      ["accent", tok.accent.hex, tok.accent_565],
+      ["teal", tok.ok.hex, tok.ok_565],
+    ];
+    for (const [name, hex, c565] of items) {
+      const chip = document.createElement("div");
+      chip.className = "ds-chip";
+      const dot = document.createElement("span");
+      dot.className = "ds-chip-dot";
+      dot.style.background = hex;
+      const lbl = document.createElement("span");
+      lbl.textContent = `${name} ${hex} (${c565})`;
+      chip.append(dot, lbl);
+      strip.appendChild(chip);
+    }
+  }
+
   function renderAll() {
     if (!wasmReady) return;
     const { data, steps, peak } = runPrplDesignEngine();
@@ -110,6 +157,7 @@ if (root) {
     const semOut = document.getElementById("ds-semantics-out");
     const swatch = document.getElementById("ds-contrast-swatch");
     const cOut = document.getElementById("ds-contrast-out");
+    const titleBar = document.getElementById("ds-term-title");
 
     const views = {
       tui: data.tui,
@@ -122,9 +170,10 @@ if (root) {
     pre.className = "ds-tui-box";
     pre.style.background = data.tokens.surface.hex;
     pre.style.color = data.tokens.text.hex;
-    pre.style.borderColor = data.tokens.accent.hex;
+    pre.style.borderColor = "transparent";
     renderAnsiToNode(pre, views[state.target] || data.tui);
     if (host) host.replaceChildren(pre);
+    if (titleBar) titleBar.textContent = `PRPL WASM · ${state.target.toUpperCase()} · ${steps} steps · ${peak} B peak`;
     if (semOut) semOut.textContent = JSON.stringify({ engine: data.engine, steps, peak_bytes: peak, semantics: data.semantics, state: data.state }, null, 2);
     if (swatch) {
       swatch.style.background = data.tokens.surface.hex;
@@ -136,6 +185,7 @@ if (root) {
     if (cOut) {
       cOut.textContent = `α=${data.composite.alpha.toFixed(2)} · GPU WGSL == CPU Fallback: ${data.composite.gpu_cpu_parity} · ${steps} VM steps · ${peak} B peak`;
     }
+    renderPaletteStrip(data.tokens);
     renderSpringSvg(data.spring);
   }
 
@@ -153,6 +203,7 @@ if (root) {
     eco: () => { state.eco = !state.eco; },
     mode: () => { state.mode = NEXT_MODE[state.mode]; },
     "confirm-reset": () => { state.screen = "control"; state.temp = 21; state.eco = false; state.mode = "auto"; },
+    "play-spring": () => { playSpringPuck(); },
     "preset-spring": (v) => {
       state.k = v === "default" ? 700 : 800;
       state.zeta = v === "default" ? 90 : 60;
@@ -163,13 +214,41 @@ if (root) {
     },
   };
 
+  function syncPressed() {
+    root.querySelectorAll('button[data-action="target"]').forEach((b) => {
+      const on = b.dataset.val === state.target;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    root.querySelectorAll('button[data-action="screen"]').forEach((b) => {
+      const on = b.dataset.val === state.screen;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+  }
+
   root.addEventListener("click", (ev) => {
     const btn = ev.target.closest("button[data-action]");
     if (!btn) return;
     const handler = ACTIONS[btn.dataset.action];
     if (handler) handler(btn.dataset.val);
-    root.querySelectorAll('button[data-action="target"]').forEach((b) => b.classList.toggle("on", b.dataset.val === state.target));
-    root.querySelectorAll('button[data-action="screen"]').forEach((b) => b.classList.toggle("on", b.dataset.val === state.screen));
+    syncPressed();
+    if (btn.dataset.action !== "play-spring") renderAll();
+  });
+
+  const KEY_MAP = {
+    "1": ["target", "tui"], "2": ["target", "web"], "3": ["target", "desktop"],
+    "4": ["target", "lvgl"], "5": ["target", "micro"],
+    "+": ["temp-up"], "=": ["temp-up"], "-": ["temp-dn"],
+    e: ["eco"], m: ["mode"], t: ["theme"], c: ["contrast"], l: ["locale"],
+  };
+  document.addEventListener("keydown", (ev) => {
+    if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+    const pair = KEY_MAP[ev.key.toLowerCase()] || KEY_MAP[ev.key];
+    if (!pair) return;
+    ev.preventDefault();
+    ACTIONS[pair[0]](pair[1]);
+    syncPressed();
     renderAll();
   });
 
@@ -181,7 +260,7 @@ if (root) {
     renderAll();
   });
 
-  bootPrplWasm().then(renderAll).catch((err) => {
+  bootPrplWasm().then(() => { renderAll(); playSpringPuck(); }).catch((err) => {
     const host = document.getElementById("ds-target-preview");
     if (host) host.textContent = `PRPL WASM init error: ${err}`;
   });

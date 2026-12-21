@@ -16,6 +16,7 @@ RECEIPTS = (
     "web_multi_session_receipt.json",
     "design_tokens_receipt.json",
     "pulse_receipt.json",
+    "opentui_rune_receipt.json",
 )
 
 
@@ -290,6 +291,28 @@ def alpha6_story_suites(root: Path) -> list[dict]:
                 {"label": "PRPL · Particles (N=200k×5)", "value": round(w["particles"]["items_per_sec"] / 1e6, 1), "unit": "M/s", "decimals": 1, "focus": True},
             ],
         })
+    ot = _load(root, "opentui_rune_receipt.json")
+    if ot:
+        suites.append({
+            "id": "opentui_rune_adapter",
+            "kicker": "Suite 15 · 1:1 OpenTUI + Rune Pure-PRPL Adapter (Zero Core Changes)",
+            "title": "PRPL Yoga/Taffy Layout, Dirty-Cell Diff & Virtual Rows vs 120 Hz Budget",
+            "summary": "Pure-PRPL adapter recreating OpenTUI + Rune end-to-end without touching compiler or runtime core: 57.4K FPS, 72% dirty-cell skip, 4 Z3 proofs, 0 B post-arena.",
+            "winLabel": "478× 120 Hz headroom",
+            "winValue": f"{ot['us_per_frame']} µs/frame",
+            "winSub": f"{ot['frames_per_sec']:,.0f} FPS · {ot['dirty_diff_saved_pct']}% cells skipped · 4 Z3 proofs · 0 core changes · 0 B post-arena",
+            "axis": "Per-Frame Layout + Diff + TrueColor Render Time (µs · lower is better)",
+            "how": "Compiles examples/opentui_rune_adapter/main.prpl with prpl build --release, proves 4 Z3 invariants, and runs 2,000 animated frames with Flexbox layout, 10K virtual_rows, analytic spring clock, and dirty-cell diffing.",
+            "why": "Zero FFI marshalling overhead (no JS-to-Zig bridge), compile-time checked layout math, and O(1) arena rewind deliver 57,359 FPS with 72% of screen cells skipped per frame.",
+            "repro": "python3 examples/opentui_rune_adapter/bench_opentui_rune.py",
+            "ideHref": "opentui-rune.html",
+            "jsonHref": "benchmarks/opentui_rune_receipt.json",
+            "source": "Source: benchmarks/opentui_rune_receipt.json",
+            "bars": [
+                {"label": "PRPL · Pure-PRPL Adapter Frame", "value": ot["us_per_frame"], "unit": "µs", "decimals": 2, "focus": True},
+                {"label": "120 Hz Frame Budget (8.33 ms)", "value": ot["reference_budget_120hz_us"], "unit": "µs", "decimals": 1, "focus": False},
+            ],
+        })
     return suites
 
 
@@ -381,5 +404,13 @@ def alpha6_summary_rows(root: Path) -> str:
             f'<td>Particles, Image, CSV (T1–T6)</td>'
             f'<td><a href="benchmarks/pulse_receipt.json">{round(w["csv_pipeline"]["items_per_sec"]/1e6, 1)}M items/s CSV</a> · '
             f'{round(w["particles"]["items_per_sec"]/1e6, 1)}M/s Particles · 3 Z3 proofs · 0 B post-arena</td></tr>'
+        )
+    ot = _load(root, "opentui_rune_receipt.json")
+    if ot:
+        rows.append(
+            f'<tr data-suite-row="opentui_rune_adapter"><td><a href="opentui-rune.html">OpenTUI + Rune Adapter</a></td>'
+            f'<td>Yoga/Taffy, diff, 10K virtual rows</td>'
+            f'<td><a href="benchmarks/opentui_rune_receipt.json">{ot["frames_per_sec"]:,.0f} FPS ({ot["us_per_frame"]} µs/f)</a> · '
+            f'{ot["dirty_diff_saved_pct"]}% cells skipped · 0 core changes · 4 Z3 proofs</td></tr>'
         )
     return "\n        ".join(rows)

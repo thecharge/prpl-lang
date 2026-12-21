@@ -1,0 +1,9 @@
+[package]
+name = "opentui_rune_adapter"
+version = "0.1.0"
+level = 2
+
+[memory]
+backend = "arena"
+limit = "4MB"
+spill_policy = "forbid"
