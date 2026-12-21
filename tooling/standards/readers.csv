@@ -265,6 +265,7 @@ tests/hooks/test_hooks.py,environment,1
 tests/hooks/test_language_book.py,configuration,1
 tests/hooks/test_mutation_history.py,environment,2
 tests/hooks/test_mutation_packages.py,environment,1
+tests/hooks/test_mutation_packages.py,configuration,1
 tests/hooks/test_mutation_scheduling.py,environment,4
 tests/hooks/test_package_workspace.py,environment,1
 tests/hooks/test_pipeline.py,environment,3

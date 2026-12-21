@@ -3,9 +3,5 @@ timeout_multiplier = 3.0
 minimum_test_timeout = 20
 test_tool = "nextest"
 # A failed test already proves the mutation was caught. Stop its remaining processes.
-# Exclude multi-minute sanitizer/conformance suites per mutant (they still run in full in ./release.sh).
-additional_cargo_test_args = [
-  "--max-fail=1:immediate",
-  "-E",
-  "not test(/executable_builtin_catalog|embedded_catalog_matches_the_registered_profile|generates_catalog_doc|asan|tsan|conformance|generated_trees|embedded_realloc|cross_compilation|100mb_ndjson|differential_vm_vs_c11|http_ergonomics/)",
-]
+# Run every baseline test. The nextest policy schedules slower suites last.
+additional_cargo_test_args = ["--max-fail=1:immediate"]

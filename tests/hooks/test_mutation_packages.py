@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -15,6 +16,23 @@ import release_receipts as receipts
 
 
 class PackageWorkers(unittest.TestCase):
+    def test_release_baseline_has_no_test_exclusions(self):
+        policy = tomllib.loads((plan.ROOT / ".cargo/mutants.toml").read_text())
+        self.assertEqual(policy["additional_cargo_test_args"], ["--max-fail=1:immediate"])
+
+    def test_parallel_builds_share_each_group_without_oversubscription(self):
+        for cpus, jobs in [(2, "1"), (8, "2"), (16, "4")]:
+            with self.subTest(cpus=cpus), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                (root / "changes.diff").touch()
+                with patch.object(os, "sched_getaffinity", return_value=set(range(cpus))), \
+                        patch.object(subprocess, "Popen") as start:
+                    start.return_value.wait.return_value = 0
+                    self.assertEqual(packages.launch(root, root / "report", [["a"], ["b"]]), 0)
+                    self.assertEqual(start.call_count, 2)
+                    for call in start.call_args_list:
+                        self.assertEqual(call.kwargs["env"]["CARGO_MUTANTS_JOBS"], jobs)
+
     def test_native_baselines_do_not_share_a_worker(self):
         counts = {"prpl-cli": 43, "prpl-backend-c11": 43, "vm": 158, "syntax": 100, "other": 94}
         rows = [dict(package=p) for p, count in counts.items() for _ in range(count)]

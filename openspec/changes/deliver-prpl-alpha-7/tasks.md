@@ -126,6 +126,9 @@
   The updated candidate passed all 900 workspace tests with zero skips, Clippy, formatting and the standards checks.
   The third run on `9061af1` failed the C11 baseline during TLS recovery. Three workers tested 448 of 566 mutations.
   No receipt was issued. New tests reproduce the host TLS failure and check the static fallback.
+  Run `f9ee998` reached 566 mutations. One VM test timed out after repeated Cargo package cache waits.
+  The report recorded 462 caught, 103 unviable and no misses. The timeout prevents qualification.
+  The old nextest filter also skipped 25 baseline tests. Remove it and share each group across fewer concurrent builds.
   Keep the 20-minute limit, complete inventory, checked baselines and fallback package tests.
   Rebuild the CLI and WASM, repeat workspace and browser checks, then verify the receipt before packaging and rehearsal.
 - [x] 9.9 Correct decimal debugger inspection and report F004 for decimal division by zero.
