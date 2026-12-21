@@ -147,6 +147,14 @@ pub fn walk_expr<V: Visitor + ?Sized>(v: &mut V, expr: &PirExpr) -> Result<(), V
         | PirExpr::CheckRecord { expr: base, .. }
         | PirExpr::CheckRange { expr: base, .. }
         | PirExpr::Spread(base) => v.expr(base),
+        PirExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => [cond.as_ref(), then_expr.as_ref(), else_expr.as_ref()]
+            .into_iter()
+            .try_for_each(|e| v.expr(e)),
         PirExpr::Range { start, end, .. }
         | PirExpr::Binary {
             left: start,
@@ -159,10 +167,7 @@ pub fn walk_expr<V: Visitor + ?Sized>(v: &mut V, expr: &PirExpr) -> Result<(), V
             ..
         } => v.pair(start, end),
         PirExpr::List { items, .. } => items.iter().try_for_each(|(_, expr)| v.expr(expr)),
-        PirExpr::RecordLit { fields, .. } => fields.iter().try_for_each(|field| {
-            let (PirRecordField::Spread(expr) | PirRecordField::Field { value: expr, .. }) = field;
-            v.expr(expr)
-        }),
+        PirExpr::RecordLit { fields, .. } => visit_record_lit(v, fields),
         PirExpr::Format(values) => parts(v, values),
         PirExpr::Call { args, .. } => args.iter().try_for_each(|expr| v.expr(expr)),
         PirExpr::MethodCall { receiver, args, .. }
@@ -173,19 +178,13 @@ pub fn walk_expr<V: Visitor + ?Sized>(v: &mut V, expr: &PirExpr) -> Result<(), V
         } => std::iter::once(receiver.as_ref())
             .chain(args)
             .try_for_each(|expr| v.expr(expr)),
-        PirExpr::Slice { base, items, .. } => {
-            v.expr(base)?;
-            items.iter().try_for_each(|item| visit_slice(v, item))
-        }
+        PirExpr::Slice { base, items, .. } => visit_slice_expr(v, base, items),
         PirExpr::OrElse {
             left,
             fallback,
             action,
             ..
-        } => {
-            v.pair(left, fallback)?;
-            visit_or_action(v, action)
-        }
+        } => visit_or_else(v, left, fallback, action),
         PirExpr::Lambda { body, .. } => v.block(body),
         PirExpr::ForExpr(stmt) => v.stmt(stmt),
         PirExpr::Int(_)
@@ -198,6 +197,35 @@ pub fn walk_expr<V: Visitor + ?Sized>(v: &mut V, expr: &PirExpr) -> Result<(), V
         | PirExpr::Field { .. }
         | PirExpr::ListLen(_) => Ok(()),
     }
+}
+
+fn visit_record_lit<V: Visitor + ?Sized>(
+    v: &mut V,
+    fields: &[PirRecordField],
+) -> Result<(), V::Break> {
+    fields.iter().try_for_each(|field| {
+        let (PirRecordField::Spread(expr) | PirRecordField::Field { value: expr, .. }) = field;
+        v.expr(expr)
+    })
+}
+
+fn visit_slice_expr<V: Visitor + ?Sized>(
+    v: &mut V,
+    base: &PirExpr,
+    items: &[PirIndexItem],
+) -> Result<(), V::Break> {
+    v.expr(base)?;
+    items.iter().try_for_each(|item| visit_slice(v, item))
+}
+
+fn visit_or_else<V: Visitor + ?Sized>(
+    v: &mut V,
+    left: &PirExpr,
+    fallback: &PirExpr,
+    action: &PirOrAction,
+) -> Result<(), V::Break> {
+    v.pair(left, fallback)?;
+    visit_or_action(v, action)
 }
 
 fn visit_or_action<V: Visitor + ?Sized>(v: &mut V, action: &PirOrAction) -> Result<(), V::Break> {

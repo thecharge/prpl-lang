@@ -503,6 +503,17 @@ pub enum PirExpr {
         /// Source binding line.
         line: usize,
     },
+    /// Single-line ternary conditional `cond ? then_expr : else_expr`.
+    Ternary {
+        /// Boolean condition.
+        cond: Box<PirExpr>,
+        /// Value when `cond` is true.
+        then_expr: Box<PirExpr>,
+        /// Value when `cond` is false.
+        else_expr: Box<PirExpr>,
+        /// Result type.
+        ty: Ty,
+    },
     /// Integer range `start..end` (half-open) or `start..=end` (inclusive).
     Range {
         /// Inclusive start.

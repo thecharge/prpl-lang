@@ -89,6 +89,7 @@ crates/prpl-cli/tests/support/builtin_mutations.rs,environment,2
 crates/prpl-cli/tests/support/embedded_catalog.rs,environment,4
 crates/prpl-cli/tests/support/guide.rs,environment,2
 crates/prpl-cli/tests/support/mod.rs,environment,2
+crates/prpl-cli/tests/ternary_and_pow_e2e.rs,environment,1
 crates/prpl-cli/tests/text_format_e2e.rs,environment,1
 crates/prpl-cli/tests/types_and_conversions_e2e.rs,environment,2
 crates/prpl-cli/tests/vertical_slice_e2e.rs,environment,3

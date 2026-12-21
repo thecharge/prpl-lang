@@ -137,6 +137,16 @@ pub fn walk_expr<V: AstVisitor + ?Sized>(v: &mut V, expr: &Expr) {
         | Expr::As { expr: inner, .. }
         | Expr::Is { expr: inner, .. }
         | Expr::Field { value: inner, .. } => v.visit_expr(inner),
+        Expr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            v.visit_expr(cond);
+            v.visit_expr(then_expr);
+            v.visit_expr(else_expr);
+        }
         Expr::Binary { left, right, .. }
         | Expr::Pipe { left, right, .. }
         | Expr::Range {
@@ -147,16 +157,7 @@ pub fn walk_expr<V: AstVisitor + ?Sized>(v: &mut V, expr: &Expr) {
             v.visit_expr(left);
             v.visit_expr(right);
         }
-        Expr::Or { left, action, .. } => {
-            v.visit_expr(left);
-            match action {
-                OrAction::Default(e) | OrAction::Return(Some(e)) | OrAction::Exit(Some(e)) => {
-                    v.visit_expr(e);
-                }
-                OrAction::Return(None) | OrAction::Exit(None) | OrAction::Skip | OrAction::Stop => {
-                }
-            }
-        }
+        Expr::Or { left, action, .. } => walk_or(v, left, action),
         Expr::Call { callee, args, .. } => {
             v.visit_expr(callee);
             walk_arguments(v, args);
@@ -165,23 +166,35 @@ pub fn walk_expr<V: AstVisitor + ?Sized>(v: &mut V, expr: &Expr) {
             v.visit_expr(value);
             walk_index_items(v, indices);
         }
-        Expr::Lambda { body, .. } => match body {
-            LambdaBody::Expr(e) => v.visit_expr(e),
-            LambdaBody::Block(b) => v.visit_block(b),
-        },
-        Expr::For { kind, body, .. } => {
-            match kind {
-                ForKind::Each { iter, .. } | ForKind::While(iter) => v.visit_expr(iter),
-                ForKind::Forever => {}
-            }
-            v.visit_block(body);
-        }
+        Expr::Lambda { body, .. } => walk_lambda_body(v, body),
+        Expr::For { kind, body, .. } => walk_for(v, kind, body),
         Expr::Int { .. }
         | Expr::Float { .. }
         | Expr::Bool { .. }
         | Expr::Null { .. }
         | Expr::Ident { .. } => {}
     }
+}
+
+fn walk_or<V: AstVisitor + ?Sized>(v: &mut V, left: &Expr, action: &OrAction) {
+    v.visit_expr(left);
+    if let OrAction::Default(e) | OrAction::Return(Some(e)) | OrAction::Exit(Some(e)) = action {
+        v.visit_expr(e);
+    }
+}
+
+fn walk_lambda_body<V: AstVisitor + ?Sized>(v: &mut V, body: &LambdaBody) {
+    match body {
+        LambdaBody::Expr(e) => v.visit_expr(e),
+        LambdaBody::Block(b) => v.visit_block(b),
+    }
+}
+
+fn walk_for<V: AstVisitor + ?Sized>(v: &mut V, kind: &ForKind, body: &Block) {
+    if let ForKind::Each { iter, .. } | ForKind::While(iter) = kind {
+        v.visit_expr(iter);
+    }
+    v.visit_block(body);
 }
 
 fn walk_index_items<V: AstVisitor + ?Sized>(v: &mut V, indices: &[IndexItem]) {

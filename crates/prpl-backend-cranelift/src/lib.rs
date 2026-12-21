@@ -328,30 +328,53 @@ impl PirRunner<'_> {
             PirExpr::Int(n) => Ok(*n),
             PirExpr::Bool(b) => Ok(i64::from(*b)),
             PirExpr::Var(n, _) => Ok(*env.get(n).unwrap_or(&0)),
-            PirExpr::Unary { op, expr } => {
-                let v = self.eval_expr(expr, env)?;
-                match op {
-                    UnaryOp::Neg => v
-                        .checked_neg()
-                        .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned()),
-                    UnaryOp::Not => Ok(i64::from(v == 0)),
-                }
-            }
+            PirExpr::Unary { op, expr } => self.eval_unary(*op, expr, env),
             PirExpr::Binary {
                 op, left, right, ..
+            } => self.eval_binary(*op, left, right, env),
+            PirExpr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
             } => {
-                let l = self.eval_expr(left, env)?;
-                if *op == BinOp::And && l == 0 {
-                    return Ok(0);
-                }
-                if *op == BinOp::Or && l != 0 {
-                    return Ok(1);
-                }
-                eval_bin(*op, l, self.eval_expr(right, env)?)
+                let branch = if self.eval_expr(cond, env)? != 0 {
+                    then_expr
+                } else {
+                    else_expr
+                };
+                self.eval_expr(branch, env)
             }
             PirExpr::Call { callee, args, .. } => self.call(callee, args, env),
             _ => Ok(0),
         }
+    }
+
+    fn eval_unary(&mut self, op: UnaryOp, expr: &PirExpr, env: &Locals) -> Result<i64, String> {
+        let v = self.eval_expr(expr, env)?;
+        match op {
+            UnaryOp::Neg => v
+                .checked_neg()
+                .ok_or_else(|| prpl_diag::error_text!(integer_overflow).to_owned()),
+            UnaryOp::Not => Ok(i64::from(v == 0)),
+        }
+    }
+
+    fn eval_binary(
+        &mut self,
+        op: BinOp,
+        left: &PirExpr,
+        right: &PirExpr,
+        env: &Locals,
+    ) -> Result<i64, String> {
+        let l = self.eval_expr(left, env)?;
+        if op == BinOp::And && l == 0 {
+            return Ok(0);
+        }
+        if op == BinOp::Or && l != 0 {
+            return Ok(1);
+        }
+        eval_bin(op, l, self.eval_expr(right, env)?)
     }
 
     fn call(&mut self, callee: &str, args: &[PirExpr], env: &Locals) -> Result<i64, String> {

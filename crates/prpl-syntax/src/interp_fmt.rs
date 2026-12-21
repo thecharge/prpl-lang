@@ -92,3 +92,25 @@ pub(crate) fn split_interp_format_spec(source: &str) -> (&str, Option<&str>) {
         (source, None)
     }
 }
+
+/// Byte ranges of embedded expressions in a PRPL interpolated string token.
+pub fn interpolation_ranges(token: &str) -> Vec<std::ops::Range<usize>> {
+    let mut chars = token.char_indices();
+    let mut ranges = Vec::new();
+    let mut line = 1;
+    while let Some((offset, ch)) = chars.next() {
+        match ch {
+            '\\' => {
+                chars.next();
+            }
+            '{' => {
+                let Some(end) = interpolation_end(&mut chars, &mut line) else {
+                    break;
+                };
+                ranges.push(offset + 1..end);
+            }
+            _ => {}
+        }
+    }
+    ranges
+}

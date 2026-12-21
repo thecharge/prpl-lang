@@ -678,6 +678,17 @@ pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String 
             right,
             ty,
         } => emit_binary_expr(*op, left, right, ty, var_prefix),
+        PirExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => format!(
+            "(({}) ? ({}) : ({}))",
+            emit_expr_with_prefix(cond, var_prefix),
+            emit_expr_with_prefix(then_expr, var_prefix),
+            emit_expr_with_prefix(else_expr, var_prefix)
+        ),
         PirExpr::Call {
             callee, args, line, ..
         } => emit_call_expr(callee, args, var_prefix, *line),

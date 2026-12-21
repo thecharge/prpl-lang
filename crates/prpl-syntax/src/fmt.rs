@@ -430,6 +430,7 @@ fn is_unary_minus_ctx(prev2: Option<&Token>) -> bool {
                 | K::Caret
                 | K::AmpAmp
                 | K::PipePipe
+                | K::Question
                 | K::FatArrow
                 | K::KwReturn
                 | K::KwYield

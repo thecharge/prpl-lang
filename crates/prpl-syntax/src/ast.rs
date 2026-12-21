@@ -549,6 +549,17 @@ pub enum Expr {
         /// 1-based line.
         line: usize,
     },
+    /// Single-line ternary conditional `cond ? then_expr : else_expr`.
+    Ternary {
+        /// Boolean condition.
+        cond: Box<Expr>,
+        /// Value when `cond` is true.
+        then_expr: Box<Expr>,
+        /// Value when `cond` is false.
+        else_expr: Box<Expr>,
+        /// 1-based line.
+        line: usize,
+    },
     /// Integer range `a..b` (half-open) or `a..=b` (inclusive).
     Range {
         /// Inclusive start.

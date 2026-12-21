@@ -263,6 +263,29 @@ impl SsaBuilder {
                 self.emit_clean(Ty::Float, SsaInst::ConstFloat(*value))
             }
             PirExpr::Spread(inner) => self.lower_expr(inner),
+            PirExpr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ty,
+            } => {
+                let c = self.lower_expr(cond);
+                let tv = self.lower_expr(then_expr);
+                let ev = self.lower_expr(else_expr);
+                let t1 = self.arena.get(tv).map_or(TaintTag::Clean, |sv| sv.taint);
+                let t2 = self.arena.get(ev).map_or(TaintTag::Clean, |sv| sv.taint);
+                let taint = if t1 == TaintTag::Clean { t2 } else { t1 };
+                self.emit(
+                    ty.clone(),
+                    taint,
+                    None,
+                    SsaInst::Select {
+                        cond: c,
+                        then_val: tv,
+                        else_val: ev,
+                    },
+                )
+            }
             PirExpr::ForExpr(stmt) => {
                 self.lower_stmt(stmt);
                 self.emit_clean(

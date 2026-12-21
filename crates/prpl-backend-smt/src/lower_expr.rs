@@ -29,6 +29,20 @@ pub(crate) fn eval_expr(
         PirExpr::Binary {
             op, left, right, ..
         } => eval_binary(ctx, *op, left, right, env, pc),
+        PirExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            let c = eval_expr(ctx, cond, env, pc);
+            let c_bool = sym_val_as_bool(&c);
+            let t_pc = smt_and(pc, &c_bool);
+            let e_pc = smt_and(pc, &smt_not(&c_bool));
+            let t = eval_expr(ctx, then_expr, env, &t_pc);
+            let e = eval_expr(ctx, else_expr, env, &e_pc);
+            merge_sym_val(ctx, &c_bool, &t, &e)
+        }
         PirExpr::List { items, .. } => {
             let elems = items
                 .iter()

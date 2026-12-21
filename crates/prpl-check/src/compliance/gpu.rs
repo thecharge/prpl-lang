@@ -139,18 +139,21 @@ impl GpuWalker<'_, '_> {
             Expr::Str { line, .. } => self.emit_e022(*line, "heap string allocation"),
             Expr::List { line, .. } => self.emit_e022(*line, "heap list allocation"),
             Expr::Lambda { line, .. } => self.emit_e022(*line, "closure allocation"),
-            Expr::Record { fields, line } => {
-                for f in fields {
-                    match f {
-                        RecordFieldInit::Spread(_) => self.emit_e022(*line, "record spread"),
-                        RecordFieldInit::Field { value, .. } => self.check_expr(value),
-                    }
-                }
-            }
+            Expr::Record { fields, line } => self.check_record_fields(fields, *line),
             Expr::Unary { expr: inner, .. }
             | Expr::As { expr: inner, .. }
             | Expr::Is { expr: inner, .. }
             | Expr::Field { value: inner, .. } => self.check_expr(inner),
+            Expr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => {
+                self.check_expr(cond);
+                self.check_expr(then_expr);
+                self.check_expr(else_expr);
+            }
             Expr::Binary { left, right, .. }
             | Expr::Range {
                 start: left,
@@ -166,17 +169,28 @@ impl GpuWalker<'_, '_> {
                 value,
                 indices,
                 line,
-            } => {
-                self.check_expr(value);
-                for item in indices {
-                    match item {
-                        IndexItem::Single(idx) => self.check_expr(idx),
-                        IndexItem::Slice { .. } => self.emit_e022(*line, "slice allocation"),
-                    }
-                }
-            }
+            } => self.check_index(value, indices, *line),
             Expr::For { kind, body, line } => self.check_for(kind, body, *line),
             Expr::Call { callee, args, line } => self.check_call(callee, args, *line),
+        }
+    }
+
+    fn check_record_fields(&mut self, fields: &[RecordFieldInit], line: usize) {
+        for f in fields {
+            match f {
+                RecordFieldInit::Spread(_) => self.emit_e022(line, "record spread"),
+                RecordFieldInit::Field { value, .. } => self.check_expr(value),
+            }
+        }
+    }
+
+    fn check_index(&mut self, value: &Expr, indices: &[IndexItem], line: usize) {
+        self.check_expr(value);
+        for item in indices {
+            match item {
+                IndexItem::Single(idx) => self.check_expr(idx),
+                IndexItem::Slice { .. } => self.emit_e022(line, "slice allocation"),
+            }
         }
     }
 

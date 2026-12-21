@@ -17,23 +17,16 @@ use prpl_syntax::primary::Primary;
 impl LowerCtx<'_> {
     pub(super) fn lower_expr(&mut self, expr: &Expr) -> (PirExpr, Ty) {
         match expr {
-            Expr::Unary { op, expr, .. } => {
-                let (inner, ty) = self.lower_expr(expr);
-                let out_ty = match op {
-                    UnaryOp::Not => Ty::Bool,
-                    UnaryOp::Neg => ty,
-                };
-                (
-                    PirExpr::Unary {
-                        op: *op,
-                        expr: Box::new(inner),
-                    },
-                    out_ty,
-                )
-            }
+            Expr::Unary { op, expr, .. } => self.lower_unary(*op, expr),
             Expr::Binary {
                 op, left, right, ..
             } => self.lower_binary(*op, left, right),
+            Expr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => self.lower_ternary(cond, then_expr, else_expr),
             Expr::Range {
                 start,
                 end,
@@ -76,6 +69,37 @@ impl LowerCtx<'_> {
                 self.lower_primary(value)
             }
         }
+    }
+
+    fn lower_unary(&mut self, op: UnaryOp, expr: &Expr) -> (PirExpr, Ty) {
+        let (inner, ty) = self.lower_expr(expr);
+        let out_ty = match op {
+            UnaryOp::Not => Ty::Bool,
+            UnaryOp::Neg => ty,
+        };
+        (
+            PirExpr::Unary {
+                op,
+                expr: Box::new(inner),
+            },
+            out_ty,
+        )
+    }
+
+    fn lower_ternary(&mut self, cond: &Expr, then_expr: &Expr, else_expr: &Expr) -> (PirExpr, Ty) {
+        let (c, _) = self.lower_expr(cond);
+        let (t, tty) = self.lower_expr(then_expr);
+        let (e, ety) = self.lower_expr(else_expr);
+        let ty = if tty == ety { tty } else { Ty::Unknown };
+        (
+            PirExpr::Ternary {
+                cond: Box::new(c),
+                then_expr: Box::new(t),
+                else_expr: Box::new(e),
+                ty: ty.clone(),
+            },
+            ty,
+        )
     }
 
     fn lower_primary(&mut self, value: Primary<'_>) -> (PirExpr, Ty) {

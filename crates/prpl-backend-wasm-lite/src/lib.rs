@@ -462,6 +462,12 @@ fn emit_expr_i64(ctx: &mut CompileCtx<'_>, expr: &PirExpr) -> Result<(), String>
         PirExpr::Binary {
             op, left, right, ..
         } => emit_binary(ctx, *op, left, right)?,
+        PirExpr::Ternary {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => emit_ternary(ctx, cond, then_expr, else_expr)?,
         PirExpr::Call {
             callee,
             args,
@@ -481,6 +487,23 @@ fn emit_expr_i64(ctx: &mut CompileCtx<'_>, expr: &PirExpr) -> Result<(), String>
             ));
         }
     }
+    Ok(())
+}
+
+fn emit_ternary(
+    ctx: &mut CompileCtx<'_>,
+    cond: &PirExpr,
+    then_expr: &PirExpr,
+    else_expr: &PirExpr,
+) -> Result<(), String> {
+    emit_expr_i64(ctx, cond)?;
+    ctx.body.op(0x50); // i64.eqz
+    ctx.body.op(0x45); // i32.eqz
+    ctx.body.if_i64();
+    emit_expr_i64(ctx, then_expr)?;
+    ctx.body.else_op();
+    emit_expr_i64(ctx, else_expr)?;
+    ctx.body.end();
     Ok(())
 }
 

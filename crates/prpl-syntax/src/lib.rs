@@ -20,9 +20,9 @@ pub mod visitor;
 pub use ast::{Program, Stmt};
 pub use cst::SyntaxNode;
 pub use fmt::{format_source, is_canonical};
+pub use interp_fmt::interpolation_ranges;
 pub use lexer::lex;
 pub use parser::{ParseOutput, parse};
-pub use parser_expr::interpolation_ranges;
 pub use token::{RESERVED_KEYWORDS, Span, SyntaxKind, Token};
 pub use visitor::{AstVisitor, walk_block, walk_expr, walk_item, walk_program, walk_stmt};
 

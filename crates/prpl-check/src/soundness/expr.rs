@@ -55,6 +55,17 @@ impl SoundnessCtx<'_> {
                 right,
                 line,
             } => self.infer_binary(*op, left, right, *line, env, scope),
+            Expr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => {
+                let _ = self.infer_expr(cond, env, scope);
+                let t = self.infer_expr(then_expr, env, scope);
+                let e = self.infer_expr(else_expr, env, scope);
+                if t == e { t } else { SoundTy::Unknown }
+            }
             Expr::Call { callee, args, line } => self.infer_call(callee, args, *line, env, scope),
             Expr::For { kind, body, .. } => self.infer_for(kind, body, env, scope),
             Expr::Lambda { .. } | Expr::Range { .. } => SoundTy::Unknown,

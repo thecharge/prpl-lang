@@ -26,6 +26,12 @@ impl Vm<'_> {
                 right,
                 line,
             } => self.eval_binary(*op, left, right, *line),
+            Expr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => self.eval_ternary(cond, then_expr, else_expr),
             Expr::Range {
                 start,
                 end,
@@ -38,16 +44,9 @@ impl Vm<'_> {
                 indices,
                 line,
             } => self.eval_index(value, indices, *line),
-            Expr::As { expr, ty, .. } => {
-                let v = self.eval_expr(expr)?;
-                Ok(self.validate_as(v, ty, ""))
-            }
+            Expr::As { expr, ty, .. } => self.eval_as(expr, ty),
             Expr::Or { left, action, line } => self.eval_or(left, action, *line),
-            Expr::Is { expr, target, .. } => {
-                let v = self.eval_expr(expr)?;
-                let mut dummy = Vec::new();
-                Ok(Value::Bool(self.matches_type(&v, target, &mut dummy)))
-            }
+            Expr::Is { expr, target, .. } => self.eval_is(expr, target),
             Expr::Pipe { left, right, line } => self.eval_pipe(left, right, *line),
             Expr::Call { callee, args, line } => self.eval_call(callee, args, *line),
             Expr::Lambda { params, body, .. } => Ok(self.make_closure(params, body)),
@@ -64,6 +63,34 @@ impl Vm<'_> {
                 self.eval_primary(value)
             }
         }
+    }
+
+    fn eval_ternary(
+        &mut self,
+        cond: &Expr,
+        then_expr: &Expr,
+        else_expr: &Expr,
+    ) -> Result<Value, Control> {
+        if matches!(self.eval_expr(cond)?, Value::Bool(true)) {
+            self.eval_expr(then_expr)
+        } else {
+            self.eval_expr(else_expr)
+        }
+    }
+
+    fn eval_as(&mut self, expr: &Expr, ty: &prpl_syntax::ast::TypeExpr) -> Result<Value, Control> {
+        let v = self.eval_expr(expr)?;
+        Ok(self.validate_as(v, ty, ""))
+    }
+
+    fn eval_is(
+        &mut self,
+        expr: &Expr,
+        target: &prpl_syntax::ast::IsTarget,
+    ) -> Result<Value, Control> {
+        let v = self.eval_expr(expr)?;
+        let mut dummy = Vec::new();
+        Ok(Value::Bool(self.matches_type(&v, target, &mut dummy)))
     }
 
     fn eval_primary(&mut self, value: Primary<'_>) -> Result<Value, Control> {

@@ -140,7 +140,7 @@ impl Parser<'_> {
     }
 
     fn parse_or_expr(&mut self) -> Expr {
-        let mut left = self.parse_pipe_expr();
+        let mut left = self.parse_ternary_expr();
         while self.at(SyntaxKind::KwOr) {
             let line = self.bump().line;
             let action = match self.cur().kind {
@@ -149,7 +149,7 @@ impl Parser<'_> {
                     if self.is_or_action_end() {
                         OrAction::Return(None)
                     } else {
-                        OrAction::Return(Some(Box::new(self.parse_pipe_expr())))
+                        OrAction::Return(Some(Box::new(self.parse_ternary_expr())))
                     }
                 }
                 SyntaxKind::KwExit => {
@@ -157,7 +157,7 @@ impl Parser<'_> {
                     if self.is_or_action_end() {
                         OrAction::Exit(None)
                     } else {
-                        OrAction::Exit(Some(Box::new(self.parse_pipe_expr())))
+                        OrAction::Exit(Some(Box::new(self.parse_ternary_expr())))
                     }
                 }
                 SyntaxKind::KwSkip => {
@@ -168,7 +168,7 @@ impl Parser<'_> {
                     self.bump();
                     OrAction::Stop
                 }
-                _ => OrAction::Default(Box::new(self.parse_pipe_expr())),
+                _ => OrAction::Default(Box::new(self.parse_ternary_expr())),
             };
             let is_terminal = !matches!(action, OrAction::Default(_));
             left = Expr::Or {
@@ -181,6 +181,26 @@ impl Parser<'_> {
             }
         }
         left
+    }
+
+    fn parse_ternary_expr(&mut self) -> Expr {
+        let cond = self.parse_pipe_expr();
+        if self.at(SyntaxKind::Question) {
+            let line = self.bump().line;
+            self.skip_blank_lines();
+            let then_expr = self.parse_expr();
+            self.skip_blank_lines();
+            self.expect(SyntaxKind::Colon, "':'");
+            self.skip_blank_lines();
+            let else_expr = self.parse_ternary_expr();
+            return Expr::Ternary {
+                cond: Box::new(cond),
+                then_expr: Box::new(then_expr),
+                else_expr: Box::new(else_expr),
+                line,
+            };
+        }
+        cond
     }
 
     fn is_or_action_end(&self) -> bool {
@@ -975,26 +995,4 @@ impl Parser<'_> {
         self.expect(SyntaxKind::RBracket, "']'");
         Pattern::List(items)
     }
-}
-
-/// Byte ranges of embedded expressions in a double-quoted PRPL string token.
-pub fn interpolation_ranges(token: &str) -> Vec<std::ops::Range<usize>> {
-    let mut chars = token.char_indices();
-    let mut ranges = Vec::new();
-    let mut line = 1;
-    while let Some((offset, ch)) = chars.next() {
-        match ch {
-            '\\' => {
-                chars.next();
-            }
-            '{' => {
-                let Some(end) = interpolation_end(&mut chars, &mut line) else {
-                    break;
-                };
-                ranges.push(offset + 1..end);
-            }
-            _ => {}
-        }
-    }
-    ranges
 }

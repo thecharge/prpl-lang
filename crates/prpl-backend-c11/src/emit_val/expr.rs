@@ -38,6 +38,24 @@ impl ValEmitter<'_> {
             PirExpr::Binary {
                 op, left, right, ..
             } => self.emit_binary(out, pad, *op, left, right),
+            PirExpr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => {
+                let rv = self.fresh("tern");
+                let cv = self.emit_expr(out, cond, pad);
+                let _ = writeln!(out, "{pad}prpl_val_t {rv} = pv_null();");
+                let _ = writeln!(out, "{pad}if (pv_truthy({cv})) {{");
+                let tv = self.emit_expr(out, then_expr, &format!("{pad}    "));
+                let _ = writeln!(out, "{pad}    {rv} = {tv};");
+                let _ = writeln!(out, "{pad}}} else {{");
+                let ev = self.emit_expr(out, else_expr, &format!("{pad}    "));
+                let _ = writeln!(out, "{pad}    {rv} = {ev};");
+                let _ = writeln!(out, "{pad}}}");
+                rv
+            }
             PirExpr::Format(parts) => {
                 let (n, array) = self.emit_print_parts(out, pad, parts);
                 let result = self.fresh("str");

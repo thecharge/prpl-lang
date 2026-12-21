@@ -16,6 +16,12 @@ impl Checker<'_> {
                 right,
                 line,
             } => self.check_binary(*op, left, right, *line),
+            Expr::Ternary {
+                cond,
+                then_expr,
+                else_expr,
+                line,
+            } => self.check_ternary(cond, then_expr, else_expr, *line),
             Expr::Range { start, end, .. } => {
                 let _ = self.check_expr(start);
                 let _ = self.check_expr(end);
@@ -30,18 +36,7 @@ impl Checker<'_> {
                 Ty::Bool
             }
             Expr::Or { left, action, line } => self.check_or(left, action, *line),
-            Expr::Pipe { left, right, .. } => match right.as_ref() {
-                Expr::Call { callee, args, .. } => {
-                    let mut piped = Vec::with_capacity(args.len() + 1);
-                    piped.push((false, (**left).clone()));
-                    piped.extend(args.iter().cloned());
-                    self.check_call(callee, &piped)
-                }
-                other => {
-                    let piped = vec![(false, (**left).clone())];
-                    self.check_call(other, &piped)
-                }
-            },
+            Expr::Pipe { left, right, .. } => self.check_pipe(left, right),
             Expr::Index { value, indices, .. } => self.check_index(value, indices),
             Expr::Lambda { params, body, line } => self.check_lambda(params, body, *line),
             Expr::Call { callee, args, .. } => self.check_call(callee, args),
@@ -93,6 +88,39 @@ impl Checker<'_> {
         match op {
             UnaryOp::Not => Ty::Bool,
             UnaryOp::Neg => t,
+        }
+    }
+
+    fn check_ternary(
+        &mut self,
+        cond: &Expr,
+        then_expr: &Expr,
+        else_expr: &Expr,
+        line: usize,
+    ) -> Ty {
+        let cond_ty = self.check_expr(cond);
+        if cond_ty != Ty::Bool && cond_ty != Ty::Unknown {
+            self.result
+                .diags
+                .push(prpl_diag::statements::condition_type(self.file, line));
+        }
+        let t = self.check_expr(then_expr);
+        let e = self.check_expr(else_expr);
+        if t == e { t } else { Ty::Unknown }
+    }
+
+    fn check_pipe(&mut self, left: &Expr, right: &Expr) -> Ty {
+        match right {
+            Expr::Call { callee, args, .. } => {
+                let mut piped = Vec::with_capacity(args.len() + 1);
+                piped.push((false, left.clone()));
+                piped.extend(args.iter().cloned());
+                self.check_call(callee, &piped)
+            }
+            other => {
+                let piped = vec![(false, left.clone())];
+                self.check_call(other, &piped)
+            }
         }
     }
 

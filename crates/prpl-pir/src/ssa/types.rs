@@ -221,6 +221,15 @@ pub enum SsaInst {
         /// Action kind tag (`default`, `return`, `exit`, `skip`, `stop`).
         action: String,
     },
+    /// Ternary conditional select `cond ? then_val : else_val`.
+    Select {
+        /// Boolean condition value.
+        cond: ValueId,
+        /// Value selected when `cond` is true.
+        then_val: ValueId,
+        /// Value selected when `cond` is false.
+        else_val: ValueId,
+    },
     /// Module or value method call `receiver.method(args...)`.
     MethodCall {
         /// Receiver value.

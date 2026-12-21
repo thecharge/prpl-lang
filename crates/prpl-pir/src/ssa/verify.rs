@@ -104,11 +104,15 @@ fn verify_inst_operands(f: &SsaFn, vid: ValueId, val_count: usize) -> Result<(),
         }
         SsaInst::OrUnwrap { val, fallback, .. } => {
             check_ref(*val)?;
-            if let Some(fb) = fallback {
-                check_ref(*fb)?;
-            }
-            Ok(())
+            fallback.map_or(Ok(()), check_ref)
         }
+        SsaInst::Select {
+            cond,
+            then_val,
+            else_val,
+        } => [*cond, *then_val, *else_val]
+            .into_iter()
+            .try_for_each(check_ref),
         SsaInst::Call { args, .. }
         | SsaInst::Print(args)
         | SsaInst::FormatStr(args)
