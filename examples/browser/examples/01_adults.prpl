@@ -1,16 +1,33 @@
-// One-pass CSV validation with typed schema limits & defaults
+// Typed CSV pipeline: one-pass schema validation, lazy pipes, bounded arena, and streaming JSONL output.
+use `std/mem`
+
 type Person = {
-    name: text(1, 50)
-    age: int(0, 150)
+    name: text(1, 50, `name must be 1 to 50 characters`)
+    age: int(0, 150, `age must be between 0 and 150`)
     city: text = `unknown`
 }
 
-let people = read(`data/people.csv`) as Person[] or exit `Cannot read data/people.csv`
-let mut adults = 0
-for p in people {
-    if p.age >= 18 {
-        adults += 1
-        print(`{p.name} ({p.city}) is {p.age}`)
+fn load_adults(path: text): Person[] {
+    return mem.limit(4<MB>) {
+        let people = read(path) as Person[] or exit `Cannot read {path}`
+        return people
+            |> filter(p => p.age >= 18)
+            |> collect()
+    } or exit `CSV pipeline exceeded 4 MB budget`
+}
+
+let adults = load_adults(`data/people.csv`)
+for p in adults {
+    let tier = p.age >= 30? `senior`: `adult`
+    print(`{p.name} ({p.city}) — {p.age} [{tier}]`)
+}
+let _ = write_jsonl(adults, `adults.jsonl`) or exit `Cannot write adults.jsonl`
+print(`adults_count={len(adults)} written=adults.jsonl`)
+
+test `filters valid adults from CSV and writes validated JSONL` {
+    let rows = load_adults(`data/people.csv`)
+    assert(len(rows) >= 1, `at least one adult in data/people.csv`)
+    for r in rows {
+        assert(r.age >= 18, `every filtered row is an adult`)
     }
 }
-print(`{adults} adults out of {people.len} people`)
