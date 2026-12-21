@@ -34,6 +34,7 @@ from pathlib import Path
 
 from performance_lab import vector_charts, span_chart
 from site_alpha6_benchmarks import copy_alpha6_receipts
+from site_design_system import build_design_system_html
 from site_showcase import render_hero_code_poster
 from gauntlet_lab import gauntlet_table
 from router_lab import router_table
@@ -327,7 +328,7 @@ def build_site(out_dir: Path) -> None:
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
     for js_name in (
-        "site.js", "animations.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
+        "site.js", "animations.js", "design_system.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
         "benchmark-summary.js", "benchmark-trace.js", "benchmark-grep.js", "benchmark-levenshtein.js",
     ):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
@@ -386,6 +387,11 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
         <span class="eyebrow">Book</span>
         <h3>12-Chapter Language Book</h3>
         <p>Step-by-step guide from hello world to bounded arenas, streams, OpenAPI HTTP servers, and MCUs.</p>
+      </a>
+      <a class="card" href="design-system.html">
+        <span class="card-kicker">Experience Contract &amp; Day-0 Kit</span>
+        <h3>Design System &amp; Live TUI Lab</h3>
+        <p>One DTCG 2025.10 contract across TUI, Web, Desktop Slint, Mobile, Embedded LVGL, CH32V003 1-bit, and GPU/CPU fallback.</p>
       </a>
       <a class="card" href="benchmarks.html">
         <span class="eyebrow">Performance Lab</span>
@@ -607,6 +613,21 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
                 "assets/http_ping.js",
                 "assets/vector_db.js",
             ],
+        ),
+        encoding="utf-8",
+    )
+    ds_body, ds_toc = build_design_system_html(ROOT)
+    (out_dir / "design-system.html").write_text(
+        page_shell(
+            "PRPL Design System, Day-0 Kit & Live TUI Lab",
+            ds_body,
+            "",
+            "design-system.html",
+            "Design System",
+            groups,
+            flat,
+            ds_toc,
+            extra_scripts=["assets/design_system.js"],
         ),
         encoding="utf-8",
     )

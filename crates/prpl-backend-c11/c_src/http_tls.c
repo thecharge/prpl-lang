@@ -73,8 +73,9 @@ static bool prpl_tls_load_syms(void *h) {
     *(void **)&g_prpl_tls.ssl_read = prpl_tls_sym(h, "SSL_read");
     *(void **)&g_prpl_tls.ssl_write = prpl_tls_sym(h, "SSL_write");
     return g_prpl_tls.client_method && g_prpl_tls.server_method && g_prpl_tls.ctx_new &&
-           g_prpl_tls.ctx_free && g_prpl_tls.ssl_new && g_prpl_tls.ssl_free &&
-           g_prpl_tls.ssl_set_fd && g_prpl_tls.ssl_connect && g_prpl_tls.ssl_accept &&
+           g_prpl_tls.ctx_free && g_prpl_tls.ctx_default_paths && g_prpl_tls.ctx_set_verify &&
+           g_prpl_tls.ssl_new && g_prpl_tls.ssl_free && g_prpl_tls.ssl_set_fd &&
+           g_prpl_tls.ssl_connect && g_prpl_tls.ssl_accept && g_prpl_tls.ssl_set1_host &&
            g_prpl_tls.ssl_read && g_prpl_tls.ssl_write;
 }
 
@@ -110,9 +111,8 @@ static bool prpl_tls_client_open(int fd, const char *host, void **ssl_out, void 
     }
     if (g_prpl_tls.ssl_ctrl)
         g_prpl_tls.ssl_ctrl(ssl, 55 /* SSL_CTRL_SET_TLSEXT_HOSTNAME */, 0, (void *)host);
-    if (g_prpl_tls.ssl_set1_host)
-        g_prpl_tls.ssl_set1_host(ssl, host);
-    if (!g_prpl_tls.ssl_set_fd(ssl, fd) || g_prpl_tls.ssl_connect(ssl) != 1) {
+    if (g_prpl_tls.ssl_set1_host(ssl, host) != 1 || !g_prpl_tls.ssl_set_fd(ssl, fd) ||
+        g_prpl_tls.ssl_connect(ssl) != 1) {
         g_prpl_tls.ssl_free(ssl);
         g_prpl_tls.ctx_free(ctx);
         return false;
@@ -274,6 +274,46 @@ static void prpl_tls_handle_conn(void *ctx, int cfd, prpl_val_t handler) {
     close(cfd);
 }
 
+static char *prpl_tls_read_pipe(int fd, size_t *out_len) {
+    size_t cap = 8192u, len = 0;
+    char *buf = malloc(cap);
+    while (buf) {
+        if (len + 4096u > cap) {
+            size_t next = cap * 2u;
+            if (next > 4u * 1024u * 1024u)
+                break;
+            char *grown = realloc(buf, next);
+            if (!grown) {
+                free(buf);
+                return NULL;
+            }
+            buf = grown;
+            cap = next;
+        }
+        ssize_t n = read(fd, buf + len, cap - len - 1u);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        len += (size_t)n;
+    }
+    *out_len = len;
+    return buf;
+}
+
+static void prpl_tls_write_pipe(int fd, const char *wire, size_t wlen) {
+    size_t off = 0;
+    while (off < wlen) {
+        ssize_t n = write(fd, wire + off, wlen - off);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        off += (size_t)n;
+    }
+    close(fd);
+}
+
 static char *prpl_tls_sclient_exec(const char *host, const char *port, const char *wire,
                                    size_t wlen, size_t *out_len) {
     int in_p[2], out_p[2];
@@ -299,8 +339,8 @@ static char *prpl_tls_sclient_exec(const char *host, const char *port, const cha
         close(in_p[1]);
         close(out_p[0]);
         close(out_p[1]);
-        execlp("openssl", "openssl", "s_client", "-quiet", "-verify_return_error", "-servername",
-               host, "-connect", target, (char *)NULL);
+        execlp("openssl", "openssl", "s_client", "-quiet", "-no_ign_eof", "-verify_return_error",
+               "-verify_hostname", host, "-servername", host, "-connect", target, (char *)NULL);
         _exit(127);
     }
     close(in_p[0]);
@@ -310,25 +350,13 @@ static char *prpl_tls_sclient_exec(const char *host, const char *port, const cha
         close(out_p[0]);
         return NULL;
     }
-    size_t off = 0;
-    while (off < wlen) {
-        ssize_t n = write(in_p[1], wire + off, wlen - off);
-        if (n <= 0)
-            break;
-        off += (size_t)n;
-    }
-    close(in_p[1]);
-    size_t cap = 4096u, len = 0;
-    char *buf = malloc(cap);
-    while (buf && len + 1u < cap) {
-        ssize_t n = read(out_p[0], buf + len, cap - len - 1u);
-        if (n <= 0)
-            break;
-        len += (size_t)n;
-    }
+    prpl_tls_write_pipe(in_p[1], wire, wlen);
+    size_t len = 0;
+    char *buf = prpl_tls_read_pipe(out_p[0], &len);
     close(out_p[0]);
     int status = 0;
-    waitpid(pid, &status, 0);
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
     if (!buf || !len || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
         free(buf);
         return NULL;

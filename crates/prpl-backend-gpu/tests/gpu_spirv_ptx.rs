@@ -34,7 +34,8 @@ fn spirv_ptx_and_lavapipe_vulkan_affine_and_saxpy_match_vm() {
 
 fn assert_affine_ptx(ptx: &str) {
     for needle in [
-        ".version 8.0",
+        ".version 7.0",
+        ".target sm_52",
         ".reqntid 64, 1, 1",
         "mad.lo.u32 %gid, %ctaid, %ntid, %tid;",
         ".visible .entry affine_step",

@@ -260,33 +260,63 @@ static double prpl_emb_fabs(double x) { return x < 0.0 ? -x : x; }
 static int prpl_emb_isnan(double x) { return x != x; }
 static int prpl_emb_isinf(double x) { return !prpl_emb_isnan(x) && prpl_emb_isnan(x - x); }
 static double prpl_emb_floor(double x) {
-    if (prpl_emb_isnan(x) || prpl_emb_isinf(x) || prpl_emb_fabs(x) >= 4503599627370496.0)
+    if (x == 0.0 || prpl_emb_isnan(x) || prpl_emb_isinf(x) ||
+        prpl_emb_fabs(x) >= 4503599627370496.0)
         return x;
     int64_t t = (int64_t)x;
     return (double)t > x ? (double)(t - 1) : (double)t;
 }
 static double prpl_emb_ceil(double x) {
-    if (prpl_emb_isnan(x) || prpl_emb_isinf(x) || prpl_emb_fabs(x) >= 4503599627370496.0)
+    if (x == 0.0 || prpl_emb_isnan(x) || prpl_emb_isinf(x) ||
+        prpl_emb_fabs(x) >= 4503599627370496.0)
         return x;
     int64_t t = (int64_t)x;
     return (double)t < x ? (double)(t + 1) : (double)t;
 }
 static double prpl_emb_round(double x) {
-    return x >= 0.0 ? prpl_emb_floor(x + 0.5) : prpl_emb_ceil(x - 0.5);
+    if (x == 0.0 || prpl_emb_isnan(x) || prpl_emb_isinf(x) ||
+        prpl_emb_fabs(x) >= 4503599627370496.0)
+        return x;
+    if (x > 0.0) {
+        double f = prpl_emb_floor(x);
+        return (x - f >= 0.5) ? (f + 1.0) : f;
+    }
+    double c = prpl_emb_ceil(x);
+    return (c - x >= 0.5) ? (c - 1.0) : c;
 }
 static long long prpl_emb_llround(double x) { return (long long)prpl_emb_round(x); }
 static double prpl_emb_fmod(double a, double b) {
-    if (b == 0.0 || prpl_emb_isnan(a) || prpl_emb_isnan(b))
+    if (b == 0.0 || prpl_emb_isnan(a) || prpl_emb_isnan(b) || prpl_emb_isinf(a))
         return 0.0 / 0.0;
-    double q = a / b;
-    double trunc_q = (q >= 0.0) ? prpl_emb_floor(q) : prpl_emb_ceil(q);
-    return a - trunc_q * b;
+    if (prpl_emb_isinf(b))
+        return a;
+    double abs_a = prpl_emb_fabs(a);
+    double abs_b = prpl_emb_fabs(b);
+    if (abs_a < abs_b)
+        return a;
+    while (abs_a >= abs_b) {
+        double scaled = abs_b;
+        while (scaled <= abs_a * 0.5)
+            scaled *= 2.0;
+        abs_a -= scaled;
+    }
+    return a < 0.0 ? -abs_a : abs_a;
 }
 static double prpl_emb_sqrt(double x) {
     if (x <= 0.0)
-        return x == 0.0 ? 0.0 : 0.0 / 0.0;
-    double g = x >= 1.0 ? x : 1.0;
-    for (int i = 0; i < 48; ++i)
+        return x == 0.0 ? x : 0.0 / 0.0;
+    if (prpl_emb_isinf(x) || prpl_emb_isnan(x))
+        return x;
+    uint64_t bits = 0u;
+    memcpy(&bits, &x, sizeof(bits));
+    int exp = (int)((bits >> 52u) & 0x7FFu) - 1023;
+    int half = (exp >= 0) ? (exp / 2) : ((exp - 1) / 2);
+    uint64_t guess_bits = ((uint64_t)(half + 1023) << 52u) | (bits & UINT64_C(0x000FFFFFFFFFFFFF));
+    double g = 0.0;
+    memcpy(&g, &guess_bits, sizeof(g));
+    if (g <= 0.0)
+        g = 1.0;
+    for (int i = 0; i < 8; ++i)
         g = 0.5 * (g + x / g);
     return g;
 }

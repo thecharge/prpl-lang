@@ -95,6 +95,8 @@ define_templates! {
     spirv_y_store => "rspirv y store: {}",
     spirv_fbinop => "rspirv fbinop: {}",
     wgsl_64bit_storage => "WGSL 1.0 does not support 64-bit integer storage buffers for AffineI64; use --gpu-format spirv or ptx",
+    wgsl_workgroup_limit => "WGSL workgroup_size exceeds WebGPU default limit 256",
+    lsp_frame_too_large => "LSP frame exceeds 64 MiB cap",
 
     // prpl-backend-llvm
     llvm_wasm_compile => "LLVM wasm compile failed: {}",

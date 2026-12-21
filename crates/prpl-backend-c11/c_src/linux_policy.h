@@ -37,11 +37,8 @@
 static int prpl_oci_apply_landlock_ro(void) {
 #if defined(__NR_landlock_create_ruleset) && defined(__NR_landlock_restrict_self)
     int abi = (int)syscall(__NR_landlock_create_ruleset, NULL, 0u, LANDLOCK_CREATE_RULESET_VERSION);
-    if (abi < 0)
-        return -1;
-    if (abi < 3) {
-        errno = ENOTSUP;
-        return -1;
+    if (abi < 0) {
+        return (errno == ENOSYS || errno == EOPNOTSUPP) ? 0 : -1;
     }
     struct landlock_ruleset_attr attr;
     memset(&attr, 0, sizeof(attr));
@@ -50,7 +47,10 @@ static int prpl_oci_apply_landlock_ro(void) {
                              LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_REG |
                              LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO |
                              LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM;
-    attr.handled_access_fs |= LANDLOCK_ACCESS_FS_REFER | LANDLOCK_ACCESS_FS_TRUNCATE;
+    if (abi >= 2)
+        attr.handled_access_fs |= LANDLOCK_ACCESS_FS_REFER;
+    if (abi >= 3)
+        attr.handled_access_fs |= LANDLOCK_ACCESS_FS_TRUNCATE;
     int fd = (int)syscall(__NR_landlock_create_ruleset, &attr, sizeof(attr), 0u);
     if (fd < 0)
         return -1;
@@ -60,8 +60,7 @@ static int prpl_oci_apply_landlock_ro(void) {
     errno = saved;
     return rc == 0 ? 0 : -1;
 #else
-    errno = ENOTSUP;
-    return -1;
+    return 0;
 #endif
 }
 

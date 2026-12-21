@@ -14,14 +14,16 @@ FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
       gcc libc6-dev libstdc++6 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd -u 10001 -r -s /usr/sbin/nologin prpl
+    && useradd -u 10001 -m -d /home/prpl -s /usr/sbin/nologin prpl \
+    && mkdir -p /work && chown 10001:10001 /work
 COPY --from=builder /src/target/release/prpl /usr/local/bin/prpl
 COPY man/prpl.1 /usr/local/share/man/man1/prpl.1
 LABEL org.opencontainers.image.title="PRPL Toolchain" \
-      org.opencontainers.image.version="1.0.0-alpha.5" \
+      org.opencontainers.image.version="1.0.0-alpha.7" \
       org.opencontainers.image.authors="Radoslav Sandov" \
       org.opencontainers.image.url="https://sndv.xyz" \
       org.opencontainers.image.source="https://github.com/thecharge/prpl-lang" \
       org.opencontainers.image.licenses="MIT"
+WORKDIR /work
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/prpl"]

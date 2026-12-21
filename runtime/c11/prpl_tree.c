@@ -219,13 +219,18 @@ static bool pool_ptr_index(const prpl_pool_t *pool, const void *ptr, size_t *out
     if (!pool || !ptr || !pool->buf || pool->slot_size == 0u || pool->capacity == 0u) {
         return false;
     }
-    for (size_t i = 0; i < pool->capacity; ++i) {
-        if ((const void *)(pool->buf + (i * pool->slot_size)) == ptr) {
-            *out_idx = i;
-            return true;
-        }
+    uintptr_t base = (uintptr_t)pool->buf;
+    uintptr_t p = (uintptr_t)ptr;
+    size_t total = pool->capacity * pool->slot_size;
+    if (p < base || (size_t)(p - base) >= total) {
+        return false;
     }
-    return false;
+    size_t offset = (size_t)(p - base);
+    if ((offset % pool->slot_size) != 0u) {
+        return false;
+    }
+    *out_idx = offset / pool->slot_size;
+    return true;
 }
 
 bool prpl_pool_init(prpl_pool_t *pool, size_t slot_size, size_t capacity) {

@@ -147,7 +147,14 @@ impl LspServer {
                     .map_or_else(Vec::new, |t| build_format_edits(t));
                 vec![ok_response(id, Value::Array(edits))]
             }
-            _ => Vec::new(),
+            _ => match id {
+                Some(req_id) if !req_id.is_null() => vec![json!({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": { "code": -32601, "message": format!("Method not found: {method}") }
+                })],
+                _ => Vec::new(),
+            },
         }
     }
 
@@ -304,7 +311,21 @@ pub fn run_stdio_server(kb_json: Option<&str>) -> std::io::Result<()> {
         if msg.get("method").and_then(Value::as_str) == Some("exit") {
             break;
         }
-        for resp in server.handle_message(&msg) {
+        let responses =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| server.handle_message(&msg)))
+                .unwrap_or_else(|_| {
+                    let id = msg.get("id").cloned().unwrap_or(Value::Null);
+                    if id.is_null() {
+                        Vec::new()
+                    } else {
+                        vec![json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": { "code": -32603, "message": "Internal analysis error" }
+                        })]
+                    }
+                });
+        for resp in responses {
             write_lsp_frame(&mut writer, &resp)?;
         }
     }
@@ -324,13 +345,21 @@ pub fn read_lsp_frame<R: BufRead>(reader: &mut R) -> std::io::Result<Option<Valu
         if trimmed.is_empty() {
             break;
         }
-        if let Some(rest) = trimmed.strip_prefix("Content-Length:") {
-            content_len = rest.trim().parse::<usize>().ok();
+        if let Some((k, v)) = trimmed.split_once(':')
+            && k.trim().eq_ignore_ascii_case("content-length")
+        {
+            content_len = v.trim().parse::<usize>().ok();
         }
     }
     let Some(len) = content_len else {
         return Ok(None);
     };
+    if len > 64 * 1024 * 1024 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            prpl_diag::error_text!(lsp_frame_too_large),
+        ));
+    }
     let mut buf = vec![0u8; len];
     reader.read_exact(&mut buf)?;
     let val = serde_json::from_slice(&buf).unwrap_or(Value::Null);

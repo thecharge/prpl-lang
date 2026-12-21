@@ -196,6 +196,19 @@ pub fn build_compiler_args(
         safe_compiler_path(out_bin),
         "-lm".into(),
     ]);
+    if !matches!(
+        opts.target,
+        CrossTarget::WindowsX86_64 | CrossTarget::WindowsAarch64
+    ) {
+        args.push("-pthread".into());
+    }
+    if matches!(
+        opts.target,
+        CrossTarget::LinuxX86_64 | CrossTarget::LinuxAarch64 | CrossTarget::LinuxRiscv64
+    ) || (matches!(opts.target, CrossTarget::HostNative) && cfg!(target_os = "linux"))
+    {
+        args.push("-ldl".into());
+    }
     Ok((program, args))
 }
 

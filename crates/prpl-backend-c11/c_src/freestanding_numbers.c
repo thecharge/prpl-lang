@@ -72,32 +72,70 @@ static int prpl_decimal_exponent(const char **cursor) {
     return negative ? -magnitude : magnitude;
 }
 
+static double prpl_pow10_exact(unsigned p) {
+    double scale = 1.0, factor = 10.0;
+    while (p > 0u) {
+        if (p & 1u)
+            scale *= factor;
+        p >>= 1u;
+        if (p > 0u)
+            factor *= factor;
+    }
+    return scale;
+}
+
 static double prpl_scale_decimal(double mantissa, int64_t exponent) {
     if (mantissa == 0.0)
         return 0.0;
-    if (exponent > 308)
+    if (exponent > 310)
         return __builtin_huge_val();
     if (exponent < -350)
         return 0.0;
-    if (exponent < -256) {
-        mantissa /= 1e256;
+    if (exponent > 280) {
+        mantissa *= prpl_pow10_exact(280u);
+        exponent -= 280;
+    } else if (exponent < -256) {
+        mantissa /= prpl_pow10_exact(256u);
         exponent += 256;
     }
     unsigned power = (unsigned)(exponent < 0 ? -exponent : exponent);
-    double scale = 1.0, factor = 10.0;
-    while (power > 0) {
-        if (power & 1u)
-            scale *= factor;
-        power >>= 1;
-        if (power > 0)
-            factor *= factor;
-    }
+    double scale = prpl_pow10_exact(power);
     return exponent < 0 ? mantissa / scale : mantissa * scale;
+}
+
+static bool prpl_match_ci3(const char *p, const char *lit) {
+    for (int i = 0; i < 3; ++i) {
+        char c = p[i];
+        if (c >= 'A' && c <= 'Z')
+            c = (char)(c - 'A' + 'a');
+        if (c != lit[i])
+            return false;
+    }
+    return true;
+}
+
+static bool prpl_parse_special_f64(const char *p, bool negative, char **end, double *out) {
+    if (prpl_match_ci3(p, "inf")) {
+        if (end)
+            *end = (char *)(p + 3);
+        *out = negative ? -__builtin_huge_val() : __builtin_huge_val();
+        return true;
+    }
+    if (prpl_match_ci3(p, "nan")) {
+        if (end)
+            *end = (char *)(p + 3);
+        *out = 0.0 / 0.0;
+        return true;
+    }
+    return false;
 }
 
 static double prpl_fs_strtod(const char *input, char **end) {
     const char *p = prpl_skip_ascii_space(input);
     bool negative = prpl_take_sign(&p);
+    double special = 0.0;
+    if (prpl_parse_special_f64(p, negative, end, &special))
+        return special;
     bool fraction = false, consumed = false;
     uint64_t mantissa = 0;
     int64_t exponent = 0;
@@ -107,7 +145,7 @@ static double prpl_fs_strtod(const char *input, char **end) {
             continue;
         }
         consumed = true;
-        if (mantissa < UINT64_C(100000000000000000)) {
+        if (mantissa < UINT64_C(1000000000000000000)) {
             mantissa = mantissa * 10u + (unsigned)(*p - '0');
             exponent -= fraction;
         } else if (!fraction) {

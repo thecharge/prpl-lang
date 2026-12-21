@@ -14,6 +14,7 @@ RECEIPTS = (
     "finance_ledger_receipt.json",
     "classical_mechanics_receipt.json",
     "web_multi_session_receipt.json",
+    "design_tokens_receipt.json",
 )
 
 
@@ -238,6 +239,30 @@ def alpha6_story_suites(root: Path) -> list[dict]:
                 {"label": "PRPL · p50 Latency", "value": pr["p50_ms"], "unit": "ms", "decimals": 3, "focus": False},
             ],
         })
+    ds = _load(root, "design_tokens_receipt.json")
+    if ds:
+        pr = ds["prpl"]
+        bin_kb = round(pr["binary_bytes"] / 1024)
+        suites.append({
+            "id": "design_tokens_tui",
+            "kicker": "Suite 13 · Experience Contract & Day-0 Kit (7 Targets + Z3)",
+            "title": "PRPL DTCG 2025.10 Token, TUI, Web, Desktop, MCU & GPU/CPU Engine",
+            "summary": "Smart Climate Controller compiled from one PRPL contract into TUI, Web CSS, Desktop Slint, Mobile Swift/Compose, LVGL RGB565, CH32V003 1-bit, and GPU/CPU fallback with 4 Z3 proofs and 0 waivers.",
+            "winLabel": "Zero waivers",
+            "winValue": f"{pr['avg_render_emit_ms']} ms",
+            "winSub": f"4/4 Z3 proved ({pr['z3_prove_ms']} ms) · 7 targets emitted · {bin_kb} KB native · 0 B post-arena",
+            "axis": "Per-Run Multi-Target Render + Emit Time (ms · lower is better)",
+            "how": "Runs prpl prove (4 Z3 obligations: RGB565 16-bit bounds, climate slider bounds, spring stability, WCAG 2.3.1 <=3 Hz flash safety), builds the native C11 binary, and measures 100 full multi-target render+emit runs asserting mem_used=0.",
+            "why": f"Static {bin_kb} KB native binary with compile-time DTCG color/contrast math, Q2.14 flash spring tables, and O(1) 4 MB arena rewind emits all 7 targets in {pr['avg_render_emit_ms']} ms.",
+            "repro": "python3 examples/design_tokens_tui/bench_design_system.py",
+            "ideHref": "design-system.html",
+            "jsonHref": "benchmarks/design_tokens_receipt.json",
+            "source": "Source: benchmarks/design_tokens_receipt.json",
+            "bars": [
+                {"label": "PRPL · 7-Target Render+Emit", "value": pr["avg_render_emit_ms"], "unit": "ms", "decimals": 3, "focus": True},
+                {"label": "PRPL · Z3 4-Obligation Prove", "value": pr["z3_prove_ms"], "unit": "ms", "decimals": 1, "focus": False},
+            ],
+        })
     return suites
 
 
@@ -310,5 +335,14 @@ def alpha6_summary_rows(root: Path) -> str:
             f'<td>4 tenants, 400 reqs, Z3</td>'
             f'<td><a href="benchmarks/web_multi_session_receipt.json">{pr["throughput_req_per_sec"]:,.0f} req/s</a> · '
             f'{pr["p50_ms"]} ms p50 · {pr["os_vm_hwm_peak_rss_bytes"]/1_048_576:.2f} MiB peak · 0 leaks</td></tr>'
+        )
+    ds = _load(root, "design_tokens_receipt.json")
+    if ds:
+        pr = ds["prpl"]
+        rows.append(
+            f'<tr data-suite-row="design_tokens_tui"><td><a href="design-system.html">Experience Contract &amp; Day-0 Kit</a></td>'
+            f'<td>TUI, Web, Slint, MCU, GPU</td>'
+            f'<td><a href="benchmarks/design_tokens_receipt.json">{pr["avg_render_emit_ms"]} ms</a> · '
+            f'4 Z3 proofs · 0 waivers · 0 B post-arena</td></tr>'
         )
     return "\n        ".join(rows)

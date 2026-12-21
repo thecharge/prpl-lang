@@ -95,8 +95,10 @@ static bool prpl_wasm_ensure_heap(size_t min_cap) {
 #define PRPL_WASM_FL_BUCKETS 18u
 typedef struct prpl_wasm_free_node {
     struct prpl_wasm_free_node *next;
+    size_t size;
 } prpl_wasm_free_node;
 static prpl_wasm_free_node *g_prpl_wasm_freelist[PRPL_WASM_FL_BUCKETS];
+static prpl_wasm_free_node *g_prpl_wasm_large_free = NULL;
 
 static int prpl_wasm_fl_bucket(size_t need) {
     size_t cap = 16u;
@@ -123,6 +125,16 @@ static void *malloc(size_t n) {
             g_prpl_wasm_freelist[bucket] = node->next;
             return (void *)node;
         }
+    } else {
+        prpl_wasm_free_node **prev = &g_prpl_wasm_large_free;
+        while (*prev) {
+            if ((*prev)->size >= need) {
+                prpl_wasm_free_node *found = *prev;
+                *prev = found->next;
+                return (void *)found;
+            }
+            prev = &(*prev)->next;
+        }
     }
     if (need > (size_t)PRPL_WASM_MAX_HEAP_BYTES - 8u)
         return NULL;
@@ -146,6 +158,11 @@ static void free(void *ptr) {
         prpl_wasm_free_node *node = (prpl_wasm_free_node *)ptr;
         node->next = g_prpl_wasm_freelist[bucket];
         g_prpl_wasm_freelist[bucket] = node;
+    } else if (sz >= sizeof(prpl_wasm_free_node)) {
+        prpl_wasm_free_node *node = (prpl_wasm_free_node *)ptr;
+        node->size = sz;
+        node->next = g_prpl_wasm_large_free;
+        g_prpl_wasm_large_free = node;
     }
 }
 static void *calloc(size_t cnt, size_t sz) {

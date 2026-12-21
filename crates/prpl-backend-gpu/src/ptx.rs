@@ -3,9 +3,9 @@
 use crate::{GpuBinOp, GpuKernelKind, GpuKernelSpec};
 use std::fmt::Write as _;
 
-/// Emit a standalone PTX 8.0 module containing a single compute kernel.
+/// Emit a standalone PTX 7.0 module targeting `sm_52+` (JITs forward to all modern NVIDIA GPUs).
 pub fn emit_ptx(kernel: &GpuKernelSpec) -> Result<String, String> {
-    let mut out = String::from(".version 8.0\n.target sm_80\n.address_size 64\n\n");
+    let mut out = String::from(".version 7.0\n.target sm_52\n.address_size 64\n\n");
     emit_ptx_entry(&mut out, kernel)?;
     Ok(out)
 }
