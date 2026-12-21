@@ -274,20 +274,20 @@ def alpha6_story_suites(root: Path) -> list[dict]:
             "kicker": "Suite 14 · PRPL Pulse Monitor & 3-Workload Lab (T1–T6)",
             "title": "PRPL Pulse Device Monitor & CPU/GPU Benchmark App",
             "summary": "One PRPL source across Web, Desktop, Mobile, Terminal, ESP32-C3, and CH32V003 with honest provenance labels, 3 checksum-verified workloads, and 3 Z3 proofs.",
-            "winLabel": "Real PRPL WASM + C11",
-            "winValue": f"{w['csv_pipeline']['wall_ms']} ms",
-            "winSub": f"Particles {w['particles']['wall_ms']} ms · Image {w['image_filter']['wall_ms']} ms · CSV {w['csv_pipeline']['wall_ms']} ms · {bin_kb} KB native · 0 B post-arena",
-            "axis": "Workload Wall Time at N=20,000 × 5 reps (ms · lower is better)",
-            "how": "Runs prpl prove (3 Z3 obligations: MET-2 provenance dominance, LAB-2 checksum agreement, MET-5 sampling bounds), compiles native C11, and runs all 3 Lab workloads at N=20,000 × 5 reps.",
-            "why": f"Static {bin_kb} KB binary uses ~220 KB OS RSS and 0 B post-arena memory, running live in both native CLI and Browser WASM on pulse.html.",
+            "winLabel": "Native -O3 C11 + WASM",
+            "winValue": f"{round(w['csv_pipeline']['items_per_sec'] / 1e6, 1)}M items/s",
+            "winSub": f"CSV {round(w['csv_pipeline']['items_per_sec'] / 1e6, 1)}M/s · Image {round(w['image_filter']['items_per_sec'] / 1e6, 1)}M/s · Particles {round(w['particles']['items_per_sec'] / 1e6, 1)}M/s · {bin_kb} KB native · 0 B post-arena",
+            "axis": "Native C11 --release Lab Throughput at N=200,000 × 5 reps (M items/s · higher is better)",
+            "how": "Runs prpl prove (3 Z3 obligations: MET-2 provenance dominance, LAB-2 checksum agreement, MET-5 sampling bounds), compiles native C11 --release, and measures all 3 Lab workloads at N=200,000 × 5 reps with nanosecond monotonic clock.",
+            "why": f"Static {bin_kb} KB binary uses ~230 KB OS RSS and 0 B post-arena memory, emitting a btop-grade TrueColor Unicode Braille TUI and running live in Browser WASM on pulse.html.",
             "repro": "python3 examples/pulse/bench_pulse.py",
             "ideHref": "pulse.html",
             "jsonHref": "benchmarks/pulse_receipt.json",
             "source": "Source: benchmarks/pulse_receipt.json",
             "bars": [
-                {"label": "PRPL · CSV Pipeline (N=20k×5)", "value": w["csv_pipeline"]["wall_ms"], "unit": "ms", "decimals": 3, "focus": True},
-                {"label": "PRPL · Image Filter (N=20k×5)", "value": w["image_filter"]["wall_ms"], "unit": "ms", "decimals": 3, "focus": True},
-                {"label": "PRPL · Particles (N=20k×5)", "value": w["particles"]["wall_ms"], "unit": "ms", "decimals": 3, "focus": True},
+                {"label": "PRPL · CSV Pipeline (N=200k×5)", "value": round(w["csv_pipeline"]["items_per_sec"] / 1e6, 1), "unit": "M/s", "decimals": 1, "focus": True},
+                {"label": "PRPL · Image Filter (N=200k×5)", "value": round(w["image_filter"]["items_per_sec"] / 1e6, 1), "unit": "M/s", "decimals": 1, "focus": True},
+                {"label": "PRPL · Particles (N=200k×5)", "value": round(w["particles"]["items_per_sec"] / 1e6, 1), "unit": "M/s", "decimals": 1, "focus": True},
             ],
         })
     return suites
@@ -379,7 +379,7 @@ def alpha6_summary_rows(root: Path) -> str:
         rows.append(
             f'<tr data-suite-row="prpl_pulse"><td><a href="pulse.html">PRPL Pulse Monitor &amp; Lab</a></td>'
             f'<td>Particles, Image, CSV (T1–T6)</td>'
-            f'<td><a href="benchmarks/pulse_receipt.json">{w["csv_pipeline"]["wall_ms"]} ms CSV</a> · '
-            f'{w["particles"]["wall_ms"]} ms Particles · 3 Z3 proofs · 0 B post-arena</td></tr>'
+            f'<td><a href="benchmarks/pulse_receipt.json">{round(w["csv_pipeline"]["items_per_sec"]/1e6, 1)}M items/s CSV</a> · '
+            f'{round(w["particles"]["items_per_sec"]/1e6, 1)}M/s Particles · 3 Z3 proofs · 0 B post-arena</td></tr>'
         )
     return "\n        ".join(rows)

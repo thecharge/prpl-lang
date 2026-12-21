@@ -51,6 +51,7 @@ def build_pulse_html(root: Path) -> tuple[str, list[tuple[int, str, str]]]:
   </div>
 
   <div id="pulse-badge" class="ds-swatch" aria-live="polite">Loading compiled PRPL WASM runtime…</div>
+  <pre id="pulse-tui-view" class="ds-tui-box" aria-label="Live PRPL Pulse btop-style TrueColor TUI"></pre>
 
   <h2 id="pulse-monitor">Live Monitor (Honest Provenance)</h2>
   <table>

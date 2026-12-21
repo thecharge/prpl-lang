@@ -1,7 +1,7 @@
 page,status,instruction,sha256
 PRPL-Syntax.html,checked,Locate syntax rules and follow the examples for record composition.,3d040b50cda8528b8df93b8ba82b462c60ed6d958f8be4cd114b42e846b3b3fd
 README.html,checked,Install the archive and replay the three starter commands from the linked programming skill.,f6c3c5b3894d9aea57872583f52988b2d57fc492146645b3c65cc08afbab88ff
-benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,36a106679c6c8dd61fc5e4f2467b6af4e3027dd8fd9d93f9ba5ea8c759a60d1a
+benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,678e932efd4250605f8a68bcf1f452eb6c75a4bba4f25c5bc646bbbdd29eadfa
 design-system.html,checked,Reviewed plain-English Day-0 Kit and interactive TUI lab page.,ce7bf8c07e9fe2c9577407be1353cb5b8c579202125b4317e2d0d0ceb2ad20f1
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,392fd25a53cf8ab14dd5475cf1564b73ea868b4949fd1a9d7d5f462b13825ecf
 dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,a6db335b439c1fc28f07336611a2e2995bf8fe659db21d4d7fd5f9243caa00fd
@@ -63,4 +63,4 @@ language/11-proofs-and-targets.html,checked,State proof limits and the source di
 language/12-http-services.html,checked,"Verified Chapter 12 HTTP route decorators, SSE, and stream recipe",6ffb1c9a377b61a832d4df7218c5c00a961eabd9779b392be48914fc198adcb6
 language/book.html,checked,Regenerate the combined chapters from passing lesson tests.,bc3946a91588ce787db86d2ae7ae6253131a0b0cd65d11a84ade81e5d58553b8
 language/index.html,checked,Follow the lesson order from installation to proofs.,ffa3aee34c56301cb9015a4d6c7ed87ce5cb9c1dc2e1f74cd974782799d6cadb
-pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,7d45c1153741900e827eb85936a25de23e0ee54359bbed3d25a59f5758a1bdaf
+pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,5a2c440db47935631957004a9167d8f138ac173b7cc60ec27d80db81d11fe3fd

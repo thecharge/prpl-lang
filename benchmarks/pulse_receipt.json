@@ -10,29 +10,32 @@
     "ch32v003"
   ],
   "prpl": {
-    "binary_bytes": 160928,
-    "z3_prove_ms": 102.36,
+    "binary_bytes": 167744,
+    "z3_prove_ms": 106.18,
     "workloads": {
       "particles": {
-        "wall_ms": 3.581,
-        "items_per_sec": 20000000,
-        "checksum": 655470647,
+        "wall_ms": 21.421,
+        "median_us": 1796,
+        "items_per_sec": 111358574,
+        "checksum": 555090198,
         "prpl_counted_bytes": 0,
-        "os_rss_bytes": 225280
+        "os_rss_bytes": 237568
       },
       "image_filter": {
-        "wall_ms": 2.006,
-        "items_per_sec": 20000000,
-        "checksum": 761460441,
+        "wall_ms": 17.148,
+        "median_us": 1498,
+        "items_per_sec": 133511348,
+        "checksum": 514253194,
         "prpl_counted_bytes": 0,
-        "os_rss_bytes": 221184
+        "os_rss_bytes": 237568
       },
       "csv_pipeline": {
-        "wall_ms": 1.529,
-        "items_per_sec": 20000000,
-        "checksum": 2541843,
+        "wall_ms": 11.536,
+        "median_us": 1062,
+        "items_per_sec": 188323917,
+        "checksum": 25418343,
         "prpl_counted_bytes": 0,
-        "os_rss_bytes": 225280
+        "os_rss_bytes": 233472
       }
     }
   }
