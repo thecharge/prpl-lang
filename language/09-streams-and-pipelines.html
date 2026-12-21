@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O — PRPL Docs</title>
+  <title>Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/language/09-streams-and-pipelines.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -45,15 +45,15 @@
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html" class="active">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html" class="active">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
@@ -104,15 +104,30 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</strong></div>
-<h1 id="chapter-9-lazy-streams-pipelines-and-file-i-o">Chapter 9: Lazy Streams, Pipelines (<code>|&gt;</code>), and File I/O</h1>
-<p>A function returning <code>: yield T</code> is a lazy generator that produces one item at a time.</p>
-<p>Chain generators with <code>|&gt;</code> (<code>filter</code>, <code>map</code>, <code>take</code>) so memory stays O(1) while streaming.</p>
-<h2 id="file-i-o-and-capabilities">File I/O and Capabilities</h2>
-<p>Read files with <code>read(path)</code> and write files with <code>write(path, content)</code> (<code>std/fs</code>).</p>
-<p>Declare <code>fs = &quot;read&quot;</code> or <code>fs = &quot;write&quot;</code> under <code>[capabilities]</code> in <code>pkg.toml</code>.</p>
-<p>Use <code>fs.safe_path(root, rel)</code> to block <code>../</code> path traversal automatically.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gZXZlbl9udW1iZXJzKGxpbWl0OiBpbnQpOiB5aWVsZCBpbnQgewogICAgZm9yIGkgaW4gMC4ubGltaXQgewogICAgICAgIGlmIGkgJSAyID09IDAgewogICAgICAgICAgICB5aWVsZCBpCiAgICAgICAgfQogICAgfQp9Cgp0ZXN0IGBMYXp5IEdlbmVyYXRvcnMgYW5kIFB1bGwtQmFzZWQgUGlwZWxpbmVzYCB7CiAgICBsZXQgdG9wX3RocmVlID0gZXZlbl9udW1iZXJzKDIwKQogICAgICAgIHw-IGZpbHRlcih4ID0-IHggPiA0KQogICAgICAgIHw-IG1hcCh4ID0-IHggKiAxMCkKICAgICAgICB8PiB0YWtlKDMpCiAgICAgICAgfD4gY29sbGVjdCgpCiAgICBhc3NlcnQodG9wX3RocmVlID09IFs2MCwgODAsIDEwMF0sIGBsYXp5IGdlbmVyYXRvciBwaXBlbGluZWApCiAgICBwcmludChgdG9wX3RocmVlPXt0b3BfdGhyZWV9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> even_numbers(limit: <span class="tok-ty">int</span>): <span class="tok-kw">yield</span> <span class="tok-ty">int</span> {
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</strong></div>
+<h1 id="chapter-9-lazy-streams-jsonl-pipelines-and-streaming-writers">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</h1>
+<p>A <code>: yield T</code> function is a lazy generator that produces one item at a time.</p>
+<p>Chain streams with <code>|&gt;</code> (<code>filter</code>, <code>map</code>, <code>take</code>) so memory stays O(1).</p>
+<h2 id="true-streaming-validated-file-writers">True Streaming Validated File Writers</h2>
+<p>Stream validated rows directly to disk without buffering the whole file in RAM:</p>
+<p><code>write_csv</code>, <code>write_psv</code>, <code>write_tsv</code>, <code>write_json</code>, and <code>write_jsonl</code>.</p>
+<h2 id="step-by-step-stream-a-typed-jsonl-file">Step-by-Step: Stream a Typed JSONL File</h2>
+<ol>
+<li>Open a JSONL file lazily with <code>read_lines(path)</code>.</li>
+<li>Decode and validate each line with <code>json.decode(line)</code> and <code>as EventRow</code>, using <code>or skip</code> on bad lines.</li>
+<li>Filter and aggregate with O(1) memory.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWFwYAoKdXNlIGBzdGQvanNvbmAKCnR5cGUgRXZlbnRSb3cgPSB7CiAgICBpZDogaW50KDEsIDEwMDAwMCkKICAgIGtpbmQ6IHRleHQoMSwgMzIpCiAgICBhbW91bnQ6IHRleHQoMSwgMzIpCn0KCmZuIGV2ZW5fbnVtYmVycyhsaW1pdDogaW50KTogeWllbGQgaW50IHsKICAgIGZvciBpIGluIDAuLmxpbWl0IHsKICAgICAgICBpZiBpICUgMiA9PSAwIHsKICAgICAgICAgICAgeWllbGQgaQogICAgICAgIH0KICAgIH0KfQoKQGUyZQoKdGVzdCBgTGF6eSBKU09OTCBTdHJlYW1pbmcgUGlwZWxpbmUgYW5kIFNhZmUgUmVjb3ZlcnlgIHsKICAgIGxldCBsaW5lcyA9IHJlYWRfbGluZXMoYGRhdGEvZXZlbnRzLmpzb25sYCkgb3IgZXhpdCBgbWlzc2luZyBldmVudHNgCiAgICBsZXQgbXV0IHB1cmNoYXNlcyA9IDAKICAgIGxldCBtdXQgc2tpcHBlZCA9IDAKICAgIGxldCBtdXQgdG90YWwgPSAwZAogICAgZm9yIGxpbmUgaW4gbGluZXMgewogICAgICAgIGxldCBvYmogPSBqc29uLmRlY29kZShsaW5lKQogICAgICAgIGlmIGlzX2VycihvYmopIHsKICAgICAgICAgICAgc2tpcHBlZCArPSAxCiAgICAgICAgICAgIHNraXAKICAgICAgICB9CiAgICAgICAgbGV0IHJvdyA9IG9iaiBhcyBFdmVudFJvdyBvciBza2lwCiAgICAgICAgaWYgcm93LmtpbmQgPT0gYHB1cmNoYXNlYCB7CiAgICAgICAgICAgIHB1cmNoYXNlcyArPSAxCiAgICAgICAgICAgIGxldCBhbXQgPSByb3cuYW1vdW50IGFzIGRlY2ltYWwgb3IgMGQKICAgICAgICAgICAgdG90YWwgPSB0b3RhbCArIGFtdAogICAgICAgIH0KICAgIH0KICAgIGxldCB0b3BfdGhyZWUgPSBldmVuX251bWJlcnMoMjApCiAgICAgICAgfD4gZmlsdGVyKHggPT4geCA-IDQpCiAgICAgICAgfD4gbWFwKHggPT4geCAqIDEwKQogICAgICAgIHw-IHRha2UoMykKICAgICAgICB8PiBjb2xsZWN0KCkKICAgIGFzc2VydChwdXJjaGFzZXMgPT0gMiAmJiBza2lwcGVkID09IDEgJiYgdG90YWwgPT0gNjkuOTRkLCBgbGF6eSBKU09OTCBzdHJlYW0gd2l0aCBzYWZlIHJlY292ZXJ5YCkKICAgIGFzc2VydCh0b3BfdGhyZWUgPT0gWzYwLCA4MCwgMTAwXSwgYGxhenkgZ2VuZXJhdG9yIHBpcGVsaW5lYCkKICAgIHByaW50KGBwdXJjaGFzZXM9e3B1cmNoYXNlc30gc2tpcHBlZD17c2tpcHBlZH0gdG90YWw9e3RvdGFsfSB0b3A9e3RvcF90aHJlZX1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
+
+<span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+
+<span class="tok-kw">type</span> <span class="tok-tyid">EventRow</span> <span class="tok-op">=</span> {
+    id: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">100000</span>)
+    kind: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">32</span>)
+    amount: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">32</span>)
+}
+
+<span class="tok-kw">fn</span> even_numbers(limit: <span class="tok-ty">int</span>): <span class="tok-kw">yield</span> <span class="tok-ty">int</span> {
     <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>limit {
         <span class="tok-kw">if</span> i <span class="tok-op">%</span> <span class="tok-num">2</span> <span class="tok-op">==</span> <span class="tok-num">0</span> {
             <span class="tok-kw">yield</span> i
@@ -120,22 +135,42 @@
     }
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">`Lazy Generators and Pull-Based Pipelines`</span> {
+<span class="tok-dec">@e2e</span>
+
+<span class="tok-kw">test</span> <span class="tok-str">`Lazy JSONL Streaming Pipeline and Safe Recovery`</span> {
+    <span class="tok-kw">let</span> lines <span class="tok-op">=</span> read_lines(<span class="tok-str">`data/events.jsonl`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`missing events`</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> purchases <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> skipped <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total <span class="tok-op">=</span> 0d
+    <span class="tok-kw">for</span> line <span class="tok-kw">in</span> lines {
+        <span class="tok-kw">let</span> obj <span class="tok-op">=</span> json.decode(line)
+        <span class="tok-kw">if</span> <span class="tok-bi">is_err</span>(obj) {
+            skipped <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
+            <span class="tok-kw">skip</span>
+        }
+        <span class="tok-kw">let</span> row <span class="tok-op">=</span> obj <span class="tok-kw">as</span> <span class="tok-tyid">EventRow</span> <span class="tok-kw">or</span> <span class="tok-kw">skip</span>
+        <span class="tok-kw">if</span> row.kind <span class="tok-op">==</span> <span class="tok-str">`purchase`</span> {
+            purchases <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
+            <span class="tok-kw">let</span> amt <span class="tok-op">=</span> row.amount <span class="tok-kw">as</span> decimal <span class="tok-kw">or</span> 0d
+            total <span class="tok-op">=</span> total <span class="tok-op">+</span> amt
+        }
+    }
     <span class="tok-kw">let</span> top_three <span class="tok-op">=</span> even_numbers(<span class="tok-num">20</span>)
         <span class="tok-op">|&gt;</span> <span class="tok-bi">filter</span>(x <span class="tok-op">=&gt;</span> x <span class="tok-op">&gt;</span> <span class="tok-num">4</span>)
         <span class="tok-op">|&gt;</span> <span class="tok-bi">map</span>(x <span class="tok-op">=&gt;</span> x <span class="tok-op">*</span> <span class="tok-num">10</span>)
         <span class="tok-op">|&gt;</span> <span class="tok-bi">take</span>(<span class="tok-num">3</span>)
         <span class="tok-op">|&gt;</span> <span class="tok-bi">collect</span>()
+    <span class="tok-bi">assert</span>(purchases <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> skipped <span class="tok-op">==</span> <span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> total <span class="tok-op">==</span> <span class="tok-num">69</span>.94d, <span class="tok-str">`lazy JSONL stream with safe recovery`</span>)
     <span class="tok-bi">assert</span>(top_three <span class="tok-op">==</span> [<span class="tok-num">60</span>, <span class="tok-num">80</span>, <span class="tok-num">100</span>], <span class="tok-str">`lazy generator pipeline`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`top_three={top_three}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`purchases={purchases} skipped={skipped} total={total} top={top_three}`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">top_three=[60, 80, 100]</code></pre></div>
-<p>Verified test: <code>Lazy Generators and Pull-Based Pipelines</code> (<code>c2ff5cc6109f</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/08-cap-concurrency.html"><span class="dir">← Previous</span><span class="title">Chapter 8: Structured Concurrency with cap</span></a><a class="next" href="../language/10-physical-units.html"><span class="dir">Next →</span><span class="title">Chapter 10: Physical Units and Exact Decimal Math</span></a></nav>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">purchases=2 skipped=1 total=69.94 top=[60, 80, 100]</code></pre></div>
+<p>Verified test: <code>Lazy JSONL Streaming Pipeline and Safe Recovery</code> (<code>cc71461b0e6a</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/08-cap-concurrency.html"><span class="dir">← Previous</span><span class="title">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</span></a><a class="next" href="../language/10-physical-units.html"><span class="dir">Next →</span><span class="title">Chapter 10: Physical Units and Native Decimal Math</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#file-i-o-and-capabilities">File I/O and Capabilities</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#true-streaming-validated-file-writers">True Streaming Validated File Writers</a></li><li class="lvl2"><a href="#step-by-step-stream-a-typed-jsonl-file">Step-by-Step: Stream a Typed JSONL File</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

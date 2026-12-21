@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Chapter 7: Memory Model, Arenas, Ring, and Board — PRPL Docs</title>
+  <title>Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/language/07-memory-ring-and-board.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -45,15 +45,15 @@
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html" class="active">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html" class="active">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
@@ -104,19 +104,21 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 7: Memory Model, Arenas, Ring, and Board</strong></div>
-<h1 id="chapter-7-memory-model-arenas-ring-and-board">Chapter 7: Memory Model, Arenas, <code>Ring</code>, and <code>Board</code></h1>
-<p>PRPL has no garbage collector. Every scope allocates in a region and frees it in O(1) time on exit.</p>
-<p><code>mem.limit(14&lt;MB&gt;)</code> bounds <strong>all</strong> allocations inside the block: strings, lists, records, and buffers.</p>
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</strong></div>
+<h1 id="chapter-7-zero-gc-memory-backends-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory Backends, <code>mem.limit</code>, <code>Ring</code>, and <code>Board</code></h1>
+<p>PRPL uses zero garbage collection.</p>
+<p>Scoped arenas free every allocation in O(1) time when a block exits.</p>
+<p><code>mem.limit(14&lt;MB&gt;)</code> caps all allocations inside the block.</p>
 <h2 id="swappable-memory-backends-pkg-toml">Swappable Memory Backends (<code>pkg.toml</code>)</h2>
-<p>Configure the backend and spill policy in <code>pkg.toml</code> without changing your PRPL source code:</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Setting (<code>[memory]</code> in <code>pkg.toml</code>)</th><th>Options</th><th>Behavior</th></tr></thead><tbody><tr><td><code>backend</code></td><td><code>tree</code>, <code>slab</code>, <code>fixed_slab</code>, <code>heap</code></td><td>Scoped 64 KiB arena tree, segregated slab, static embedded slab, or OS heap</td></tr><tr><td><code>spill</code></td><td><code>disk</code>, <code>forbid</code></td><td>Spill cold pages to temp disk when full, or trap <code>MemoryError</code> (<code>F005</code>)</td></tr></tbody></table></div>
-<h2 id="bounded-structures-ring-and-board">Bounded Structures: <code>Ring</code> and <code>Board</code></h2>
-<ul>
-<li><strong><code>Ring&lt;T&gt;</code></strong> (<code>queue.ring(N)</code>): A fixed-size circular buffer that overwrites the oldest entry when full.</li>
-<li><strong><code>Board&lt;T&gt;</code></strong> (<code>board.open()</code>): A thread-safe MVCC key-value store for sharing state across workers.</li>
-</ul>
-<p>See <a href="../guides/memory-and-cluster.html">Memory Engines &amp; Cluster</a> for full visual architecture diagrams and <code>pkg.toml</code> recipes.</p>
+<p>Choose a backend in <code>[memory]</code> without changing PRPL code.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Backend</th><th>Best For</th><th>Limits &amp; Spill</th></tr></thead><tbody><tr><td><code>tree</code></td><td>Request-scoped APIs and pipelines</td><td>64 KiB arena pages; O(1) bulk reset; optional disk spill</td></tr><tr><td><code>slab</code></td><td>Long-lived services with mixed object sizes</td><td>Segregated size classes with CLOCK eviction</td></tr><tr><td><code>fixed_slab</code></td><td>Bare-metal embedded MCUs (<code>no_std</code>)</td><td>Static pre-allocated buffer; zero OS heap</td></tr><tr><td><code>heap</code></td><td>FFI interop and standard allocator parity</td><td>Direct OS allocator under <code>mem.limit</code> accounting</td></tr></tbody></table></div>
+<p>&lt;!-- ANIM:memory-backends --&gt;</p>
+<h2 id="step-by-step-bound-memory-ring-and-board">Step-by-Step: Bound Memory, Ring, and Board</h2>
+<ol>
+<li>Wrap work in <code>mem.limit(14&lt;MB&gt;) { ... } or exit ...</code>.</li>
+<li>Use <code>Ring&lt;T&gt;</code> (<code>queue.ring(N)</code>) for fixed sliding windows.</li>
+<li>Use <code>Board&lt;T&gt;</code> (<code>board.open()</code>) for lock-free MVCC state across workers.</li>
+</ol>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKdXNlIGBzdGQvcXVldWVgCgp1c2UgYHN0ZC9ib2FyZGAKCnRlc3QgYEJvdW5kZWQgTWVtb3J5LCBSaW5nIEJ1ZmZlciwgYW5kIE1WQ0MgQm9hcmRgIHsKICAgIGxldCBib3VuZGVkID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgICAgIGxldCBtdXQgdG90YWwgPSAwCiAgICAgICAgZm9yIGkgaW4gMS4uPTEwIHsKICAgICAgICAgICAgdG90YWwgKz0gaQogICAgICAgIH0KICAgICAgICByZXR1cm4gdG90YWwKICAgIH0gb3IgZXhpdCBgbWVtb3J5IGJ1ZGdldCBleGNlZWRlZGAKCiAgICBsZXQgbXV0IHI6IFJpbmc8aW50PiA9IHF1ZXVlLnJpbmcoMykKICAgIHF1ZXVlLnB1c2gociwgMTApCiAgICBxdWV1ZS5wdXNoKHIsIDIwKQogICAgcXVldWUucHVzaChyLCAzMCkKICAgIHF1ZXVlLnB1c2gociwgNDApCiAgICBsZXQgaXRlbXMgPSBxdWV1ZS5pdGVtcyhyKQoKICAgIGxldCBtdXQgYjogQm9hcmQ8aW50PiA9IGJvYXJkLm9wZW4oKQogICAgYm9hcmQucHV0KGIsIGBoaXRzYCwgNykKICAgIGxldCBoaXRzID0gYm9hcmQuZ2V0KGIsIGBoaXRzYCkgb3IgMAoKICAgIGFzc2VydChib3VuZGVkID09IDU1ICYmIGl0ZW1zID09IFsyMCwgMzAsIDQwXSAmJiBoaXRzID09IDcsIGBtZW0ubGltaXQsIFJpbmcsIGFuZCBCb2FyZGApCiAgICBwcmludChgYm91bmRlZD17Ym91bmRlZH0gcmluZz17aXRlbXN9IGJvYXJkPXtoaXRzfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
 <span class="tok-kw">use</span> <span class="tok-str">`std/queue`</span>
@@ -149,10 +151,10 @@
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">bounded=55 ring=[20, 30, 40] board=7</code></pre></div>
 <p>Verified test: <code>Bounded Memory, Ring Buffer, and MVCC Board</code> (<code>b6f3dd1443fa</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/06-errors-enums-and-is.html"><span class="dir">← Previous</span><span class="title">Chapter 6: Explicit Errors, Enums, and Pattern Checks</span></a><a class="next" href="../language/08-cap-concurrency.html"><span class="dir">Next →</span><span class="title">Chapter 8: Structured Concurrency with cap</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/06-errors-enums-and-is.html"><span class="dir">← Previous</span><span class="title">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</span></a><a class="next" href="../language/08-cap-concurrency.html"><span class="dir">Next →</span><span class="title">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#swappable-memory-backends-pkg-toml">Swappable Memory Backends (pkg.toml)</a></li><li class="lvl2"><a href="#bounded-structures-ring-and-board">Bounded Structures: Ring and Board</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#swappable-memory-backends-pkg-toml">Swappable Memory Backends (pkg.toml)</a></li><li class="lvl2"><a href="#step-by-step-bound-memory-ring-and-board">Step-by-Step: Bound Memory, Ring, and Board</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

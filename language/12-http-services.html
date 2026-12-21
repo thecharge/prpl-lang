@@ -45,15 +45,15 @@
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html" class="active">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
@@ -106,12 +106,18 @@
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</strong></div>
 <h1 id="chapter-12-http-services-validation-tls-auth-and-openapi">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</h1>
-<p>Build production HTTP APIs with <code>@group</code>, <code>@get</code>, <code>@post</code>, <code>@put</code>, <code>@patch</code>, <code>@delete</code>, <code>@sse</code>, <code>@stream</code>, and <code>@middleware</code>.</p>
-<p>Add <code>@validate(Schema)</code> to reject bad JSON with HTTP 400 before your handler runs.</p>
-<p>Call <code>http.openapi(title, version)</code> to generate an OpenAPI 3.1 spec directly from your routes.</p>
-<p>Use <code>http.serve_tls(...)</code> for HTTPS/TLS, <code>encoding.basic_auth(...)</code> for Basic Auth, and <code>crypto.hmac_sha256(...)</code> for signed tokens/JWTs.</p>
-<p>See the complete <a href="../guides/http-services.html">HTTP Services Guide</a> for all built-in HTTP APIs, streaming, and auth recipes.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHR0cGAKCnR5cGUgQ3JlYXRlVXNlciA9IHsgbmFtZTogdGV4dCgxLCAzMiksIGFnZTogaW50KDE4LCAxMjApIH0KCkBncm91cChgL2FwaS92MWApCkBtaWRkbGV3YXJlCmZuIGJvb2tfcmVxdWlyZV90b2tlbihyZXE6IHJlY29yZCk6IHJlY29yZD8gewogICAgaWYgcmVxLnRva2VuICE9IGBva2AgewogICAgICAgIHJldHVybiBodHRwLmpzb24oNDAxLCB7IGVycm9yOiBgdW5hdXRob3JpemVkYCB9KQogICAgfQogICAgcmV0dXJuIG51bGwKfQoKQGdyb3VwKGAvYXBpL3YxYCkKQGdldChgL3VzZXJzLzppZGApCmZuIGJvb2tfZ2V0X3VzZXIocmVxOiByZWNvcmQpOiByZWNvcmQgewogICAgcmV0dXJuIGh0dHAuanNvbigyMDAsIHsgaWQ6IHJlcS5wYXJhbXMuaWQgfSkKfQoKQGdyb3VwKGAvYXBpL3YxYCkKQHZhbGlkYXRlKENyZWF0ZVVzZXIpCkBwb3N0KGAvdXNlcnNgKQpmbiBib29rX2NyZWF0ZV91c2VyKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLmpzb24oMjAxLCB7IGNyZWF0ZWQ6IHJlcS5ib2R5Lm5hbWUgfSkKfQoKQHNzZShgL2V2ZW50c2ApCmZuIGJvb2tfZXZlbnRzKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLnNzZShbeyBldmVudDogYHRpY2tgLCBkYXRhOiBgMWAgfV0pCn0KCkBzdHJlYW0oYC9jaHVua3NgKQpmbiBib29rX2NodW5rcyhyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5zdHJlYW0oW2BhYCwgYGJgXSwgYHRleHQvcGxhaW5gKQp9Cgp0ZXN0IGBIVFRQIFJvdXRlIERlY29yYXRvcnMsIFNTRSwgYW5kIFN0cmVhbXNgIHsKICAgIGxldCBhcHAgPSBodHRwLmFwcCgpCiAgICBsZXQgZGVuaWVkID0gYXBwKHsgbWV0aG9kOiBgR0VUYCwgcGF0aDogYC9hcGkvdjEvdXNlcnMvNDJgLCB0b2tlbjogYG5vYCB9KQogICAgbGV0IG9rID0gYXBwKHsgbWV0aG9kOiBgR0VUYCwgcGF0aDogYC9hcGkvdjEvdXNlcnMvNDJgLCB0b2tlbjogYG9rYCB9KQogICAgbGV0IGJhZCA9IGFwcCh7IG1ldGhvZDogYFBPU1RgLCBwYXRoOiBgL2FwaS92MS91c2Vyc2AsIHRva2VuOiBgb2tgLCBib2R5OiB7IG5hbWU6IGBgLCBhZ2U6IDEyIH0gfSkKICAgIGxldCBjcmVhdGVkID0gYXBwKHsgbWV0aG9kOiBgUE9TVGAsIHBhdGg6IGAvYXBpL3YxL3VzZXJzYCwgdG9rZW46IGBva2AsIGJvZHk6IHsgbmFtZTogYEFkYWAsIGFnZTogMzYgfSB9KQogICAgbGV0IGV2ID0gYXBwKHsgbWV0aG9kOiBgR0VUYCwgcGF0aDogYC9ldmVudHNgLCB0b2tlbjogYGAgfSkKICAgIGxldCBzdCA9IGFwcCh7IG1ldGhvZDogYEdFVGAsIHBhdGg6IGAvY2h1bmtzYCwgdG9rZW46IGBgIH0pCiAgICBhc3NlcnQoZGVuaWVkLnN0YXR1cyA9PSA0MDEsIGBtaWRkbGV3YXJlIHJlamVjdHMgdW5hdXRob3JpemVkIHJlcXVlc3RzYCkKICAgIGFzc2VydChvay5zdGF0dXMgPT0gMjAwICYmIG9rLmJvZHkgPT0gYFx7ImlkIjoiNDIifWAsIGBuYW1lZCByb3V0ZSBwYXJhbXMgcmVzb2x2ZWApCiAgICBhc3NlcnQoYmFkLnN0YXR1cyA9PSA0MDAsIGBzY2hlbWEgdmFsaWRhdGlvbiByZWplY3RzIGludmFsaWQgcGF5bG9hZGApCiAgICBhc3NlcnQoY3JlYXRlZC5zdGF0dXMgPT0gMjAxLCBgdmFsaWQgcGF5bG9hZCByZWFjaGVzIGhhbmRsZXJgKQogICAgYXNzZXJ0KGV2LmNvbnRlbnRfdHlwZSA9PSBgdGV4dC9ldmVudC1zdHJlYW1gLCBgU1NFIHNldHMgZXZlbnQtc3RyZWFtIGNvbnRlbnQgdHlwZWApCiAgICBhc3NlcnQoc3QuY29udGVudF90eXBlID09IGB0ZXh0L3BsYWluYCwgYGNodW5rZWQgc3RyZWFtIHByZXNlcnZlcyBjb250ZW50IHR5cGVgKQogICAgcHJpbnQoYGh0dHAgYXBwIG9rOiB7b2suc3RhdHVzfSB7Y3JlYXRlZC5zdGF0dXN9IHtldi5jb250ZW50X3R5cGV9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
+<p>Build production HTTP APIs with typed route decorators and zero external frameworks.</p>
+<h2 id="built-in-http-capabilities">Built-In HTTP Capabilities</h2>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Capability</th><th>Built-In API</th><th>Notes</th></tr></thead><tbody><tr><td>Routing &amp; Groups</td><td><code>@get</code>, <code>@post</code>, <code>@put</code>, <code>@patch</code>, <code>@delete</code>, <code>@group</code></td><td>Named <code>:id</code> path params and typed responses</td></tr><tr><td>Validation</td><td><code>@validate(Schema)</code></td><td>Rejects invalid JSON with HTTP 400 automatically</td></tr><tr><td>OpenAPI 3.1</td><td><code>http.openapi(title, version)</code></td><td>Generates Swagger JSON directly from declared routes</td></tr><tr><td>TLS &amp; Auth</td><td><code>http.serve_tls</code>, <code>encoding.basic_auth</code>, <code>crypto.hmac_sha256</code></td><td>Native HTTPS, Basic Auth, Bearer, and signed JWTs</td></tr><tr><td>Streaming &amp; Fetch</td><td><code>@sse</code>, <code>@stream</code>, <code>http.fetch</code></td><td>Server-Sent Events, chunked responses, web-standard fetch</td></tr></tbody></table></div>
+<h2 id="step-by-step-test-routes-middleware-and-validation">Step-by-Step: Test Routes, Middleware, and Validation</h2>
+<ol>
+<li>Expose <code>/health</code> for readiness probes and protect <code>/api/v1</code> with <code>@middleware</code>.</li>
+<li>Attach <code>@validate(CreateUser)</code> to reject bad payloads before the handler runs.</li>
+<li>Call <code>http.app()</code> inside a <code>test</code> block to verify status codes without opening a socket.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHR0cGAKCnVzZSBgc3RkL2pzb25gCgp0eXBlIENyZWF0ZVVzZXIgPSB7IG5hbWU6IHRleHQoMSwgMzIpLCBhZ2U6IGludCgxOCwgMTIwKSB9CgpAZ3JvdXAoYC9hcGkvdjFgKQpAbWlkZGxld2FyZQpmbiBib29rX3JlcXVpcmVfdG9rZW4ocmVxOiByZWNvcmQpOiByZWNvcmQ_IHsKICAgIGlmIHJlcS50b2tlbiAhPSBgb2tgIHsKICAgICAgICByZXR1cm4gaHR0cC5qc29uKDQwMSwgeyBlcnJvcjogYHVuYXV0aG9yaXplZGAgfSkKICAgIH0KICAgIHJldHVybiBudWxsCn0KCkBncm91cChgL2FwaS92MWApCkBnZXQoYC91c2Vycy86aWRgKQpmbiBib29rX2dldF91c2VyKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLmpzb24oMjAwLCB7IGlkOiByZXEucGFyYW1zLmlkIH0pCn0KCkBncm91cChgL2FwaS92MWApCkB2YWxpZGF0ZShDcmVhdGVVc2VyKQpAcG9zdChgL3VzZXJzYCkKZm4gYm9va19jcmVhdGVfdXNlcihyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMSwgeyBjcmVhdGVkOiByZXEuYm9keS5uYW1lIH0pCn0KCkBnZXQoYC9oZWFsdGhgKQpmbiBib29rX2hlYWx0aChyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMCwgeyBzdGF0dXM6IGBva2AgfSkKfQoKQHNzZShgL2V2ZW50c2ApCmZuIGJvb2tfZXZlbnRzKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLnNzZShbeyBldmVudDogYHRpY2tgLCBkYXRhOiBgMWAgfV0pCn0KCkBzdHJlYW0oYC9jaHVua3NgKQpmbiBib29rX2NodW5rcyhyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5zdHJlYW0oW2BhYCwgYGJgXSwgYHRleHQvcGxhaW5gKQp9Cgp0ZXN0IGBIVFRQIFJvdXRlIERlY29yYXRvcnMsIEhlYWx0aCwgVmFsaWRhdGlvbiwgYW5kIFN0cmVhbXNgIHsKICAgIGxldCBhcHAgPSBodHRwLmFwcCgpCiAgICBsZXQgaGVhbHRoID0gYXBwKHsgbWV0aG9kOiBgR0VUYCwgcGF0aDogYC9oZWFsdGhgLCB0b2tlbjogYGAgfSkKICAgIGxldCBkZW5pZWQgPSBhcHAoeyBtZXRob2Q6IGBHRVRgLCBwYXRoOiBgL2FwaS92MS91c2Vycy80MmAsIHRva2VuOiBgbm9gIH0pCiAgICBsZXQgb2sgPSBhcHAoeyBtZXRob2Q6IGBHRVRgLCBwYXRoOiBgL2FwaS92MS91c2Vycy80MmAsIHRva2VuOiBgb2tgIH0pCiAgICBsZXQgYmFkID0gYXBwKHsgbWV0aG9kOiBgUE9TVGAsIHBhdGg6IGAvYXBpL3YxL3VzZXJzYCwgdG9rZW46IGBva2AsIGJvZHk6IHsgbmFtZTogYGAsIGFnZTogMTIgfSB9KQogICAgbGV0IGNyZWF0ZWQgPSBhcHAoeyBtZXRob2Q6IGBQT1NUYCwgcGF0aDogYC9hcGkvdjEvdXNlcnNgLCB0b2tlbjogYG9rYCwgYm9keTogeyBuYW1lOiBgQWRhYCwgYWdlOiAzNiB9IH0pCiAgICBsZXQgZXYgPSBhcHAoeyBtZXRob2Q6IGBHRVRgLCBwYXRoOiBgL2V2ZW50c2AsIHRva2VuOiBgYCB9KQogICAgbGV0IHN0ID0gYXBwKHsgbWV0aG9kOiBgR0VUYCwgcGF0aDogYC9jaHVua3NgLCB0b2tlbjogYGAgfSkKICAgIGFzc2VydChoZWFsdGguc3RhdHVzID09IDIwMCwgYGhlYWx0aCBlbmRwb2ludCByZXR1cm5zIDIwMGApCiAgICBhc3NlcnQoZGVuaWVkLnN0YXR1cyA9PSA0MDEsIGBtaWRkbGV3YXJlIHJlamVjdHMgdW5hdXRob3JpemVkIHJlcXVlc3RzYCkKICAgIGFzc2VydChvay5zdGF0dXMgPT0gMjAwICYmIG9rLmJvZHkgPT0gYFx7ImlkIjoiNDIifWAsIGBuYW1lZCByb3V0ZSBwYXJhbXMgcmVzb2x2ZWApCiAgICBhc3NlcnQoYmFkLnN0YXR1cyA9PSA0MDAsIGBzY2hlbWEgdmFsaWRhdGlvbiByZWplY3RzIGludmFsaWQgcGF5bG9hZGApCiAgICBhc3NlcnQoY3JlYXRlZC5zdGF0dXMgPT0gMjAxLCBgdmFsaWQgcGF5bG9hZCByZWFjaGVzIGhhbmRsZXJgKQogICAgYXNzZXJ0KGV2LmNvbnRlbnRfdHlwZSA9PSBgdGV4dC9ldmVudC1zdHJlYW1gLCBgU1NFIHNldHMgZXZlbnQtc3RyZWFtIGNvbnRlbnQgdHlwZWApCiAgICBhc3NlcnQoc3QuY29udGVudF90eXBlID09IGB0ZXh0L3BsYWluYCwgYGNodW5rZWQgc3RyZWFtIHByZXNlcnZlcyBjb250ZW50IHR5cGVgKQogICAgcHJpbnQoYGh0dHAgYXBwIG9rOiB7aGVhbHRoLnN0YXR1c30ge29rLnN0YXR1c30ge2NyZWF0ZWQuc3RhdHVzfSB7ZXYuY29udGVudF90eXBlfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
+
+<span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
 
 <span class="tok-kw">type</span> <span class="tok-tyid">CreateUser</span> <span class="tok-op">=</span> { name: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">32</span>), age: <span class="tok-ty">int</span>(<span class="tok-num">18</span>, <span class="tok-num">120</span>) }
 
@@ -137,6 +143,11 @@
     <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, { created: req.body.name })
 }
 
+<span class="tok-dec">@get</span>(<span class="tok-str">`/health`</span>)
+<span class="tok-kw">fn</span> book_health(req: record): record {
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { status: <span class="tok-str">`ok`</span> })
+}
+
 <span class="tok-dec">@sse</span>(<span class="tok-str">`/events`</span>)
 <span class="tok-kw">fn</span> book_events(req: record): record {
     <span class="tok-kw">return</span> http.sse([{ event: <span class="tok-str">`tick`</span>, data: <span class="tok-str">`1`</span> }])
@@ -147,29 +158,31 @@
     <span class="tok-kw">return</span> http.stream([<span class="tok-str">`a`</span>, <span class="tok-str">`b`</span>], <span class="tok-str">`text/plain`</span>)
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">`HTTP Route Decorators, SSE, and Streams`</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`HTTP Route Decorators, Health, Validation, and Streams`</span> {
     <span class="tok-kw">let</span> app <span class="tok-op">=</span> http.app()
+    <span class="tok-kw">let</span> health <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/health`</span>, token: <span class="tok-str">``</span> })
     <span class="tok-kw">let</span> denied <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/api/v1/users/42`</span>, token: <span class="tok-str">`no`</span> })
     <span class="tok-kw">let</span> ok <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/api/v1/users/42`</span>, token: <span class="tok-str">`ok`</span> })
     <span class="tok-kw">let</span> bad <span class="tok-op">=</span> app({ method: <span class="tok-str">`POST`</span>, path: <span class="tok-str">`/api/v1/users`</span>, token: <span class="tok-str">`ok`</span>, body: { name: <span class="tok-str">``</span>, age: <span class="tok-num">12</span> } })
     <span class="tok-kw">let</span> created <span class="tok-op">=</span> app({ method: <span class="tok-str">`POST`</span>, path: <span class="tok-str">`/api/v1/users`</span>, token: <span class="tok-str">`ok`</span>, body: { name: <span class="tok-str">`Ada`</span>, age: <span class="tok-num">36</span> } })
     <span class="tok-kw">let</span> ev <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/events`</span>, token: <span class="tok-str">``</span> })
     <span class="tok-kw">let</span> st <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/chunks`</span>, token: <span class="tok-str">``</span> })
+    <span class="tok-bi">assert</span>(health.status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">`health endpoint returns 200`</span>)
     <span class="tok-bi">assert</span>(denied.status <span class="tok-op">==</span> <span class="tok-num">401</span>, <span class="tok-str">`middleware rejects unauthorized requests`</span>)
     <span class="tok-bi">assert</span>(ok.status <span class="tok-op">==</span> <span class="tok-num">200</span> <span class="tok-op">&amp;&amp;</span> ok.body <span class="tok-op">==</span> <span class="tok-str">`\{&quot;id&quot;:&quot;42&quot;}`</span>, <span class="tok-str">`named route params resolve`</span>)
     <span class="tok-bi">assert</span>(bad.status <span class="tok-op">==</span> <span class="tok-num">400</span>, <span class="tok-str">`schema validation rejects invalid payload`</span>)
     <span class="tok-bi">assert</span>(created.status <span class="tok-op">==</span> <span class="tok-num">201</span>, <span class="tok-str">`valid payload reaches handler`</span>)
     <span class="tok-bi">assert</span>(ev.content_type <span class="tok-op">==</span> <span class="tok-str">`text/event-stream`</span>, <span class="tok-str">`SSE sets event-stream content type`</span>)
     <span class="tok-bi">assert</span>(st.content_type <span class="tok-op">==</span> <span class="tok-str">`text/plain`</span>, <span class="tok-str">`chunked stream preserves content type`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`http app ok: {ok.status} {created.status} {ev.content_type}`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`http app ok: {health.status} {ok.status} {created.status} {ev.content_type}`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">http app ok: 200 201 text/event-stream</code></pre></div>
-<p>Verified test: <code>HTTP Route Decorators, SSE, and Streams</code> (<code>ef974e40da0d</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/11-proofs-and-targets.html"><span class="dir">← Previous</span><span class="title">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</span></a><a class="next" href="../language/book.html"><span class="dir">Next →</span><span class="title">Complete Single-Page Book</span></a></nav>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">http app ok: 200 200 201 text/event-stream</code></pre></div>
+<p>Verified test: <code>HTTP Route Decorators, Health, Validation, and Streams</code> (<code>ea0abcbda268</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/11-proofs-and-targets.html"><span class="dir">← Previous</span><span class="title">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</span></a><a class="next" href="../language/book.html"><span class="dir">Next →</span><span class="title">Complete Single-Page Book</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#built-in-http-capabilities">Built-In HTTP Capabilities</a></li><li class="lvl2"><a href="#step-by-step-test-routes-middleware-and-validation">Step-by-Step: Test Routes, Middleware, and Validation</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

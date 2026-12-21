@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Chapter 3: Strings and Text — PRPL Docs</title>
+  <title>Chapter 3: Unified Backtick Strings — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/language/03-strings-and-text.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -45,15 +45,15 @@
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html" class="active">Chapter 3: Strings and Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/03-strings-and-text.html" class="active">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
@@ -104,22 +104,23 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 3: Strings and Text</strong></div>
-<h1 id="chapter-3-strings-and-text">Chapter 3: Strings and Text</h1>
-<p>PRPL has three string forms, each with one clear job:</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Form</th><th>Interpolation <code>{x}</code></th><th>Escapes <code>\n</code></th><th>Multiline</th><th>Best Used For</th></tr></thead><tbody><tr><td><code>&quot;hi {name}&quot;</code></td><td>Yes</td><td>Yes</td><td>No</td><td>Everyday text and formatting</td></tr><tr><td><code>&quot;&quot;&quot;...&quot;&quot;&quot;</code></td><td>Yes</td><td>Yes</td><td>Yes</td><td>Multi-line templates and messages</td></tr><tr><td><code> `raw\text` </code></td><td>No</td><td>No</td><td>Yes</td><td>Regexes, JSON literals, file paths</td></tr></tbody></table></div>
-<h2 id="why-backticks-disable-interpolation">Why Backticks Disable Interpolation</h2>
-<p>Backticks never interpret <code>{...}</code> or <code>\</code>.</p>
-<p>That lets you write JSON (<code>{&quot;ok&quot;:true}</code>) or regexes (<code>\d+</code>) without escaping anything.</p>
-<h2 id="formatting-cleanly">Formatting Cleanly</h2>
-<p>Bind complex expressions to a variable first, then interpolate the variable name (<code>&quot;{label}&quot;</code>).</p>
-<p>Every <code>text</code> value also supports <code>for ch in s</code>, <code>.upper()</code>, <code>.lower()</code>, <code>.lines</code>, and <code>.chunks(n)</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgUmF3IEJhY2t0aWNrcywgTXVsdGlsaW5lIFRleHQsIGFuZCBTdHJlYW1hYmxlIFRleHRgIHsKICAgIGxldCBsYW5nID0gYFBSUExgCiAgICBsZXQgcmF3X3BhdGggPSBgQzpcXHVzZXJzXFxhZGFcXFx7bGl0ZXJhbH1gCiAgICBsZXQgYmFubmVyID0gYFdlbGNvbWUgdG8gIntsYW5nfSIgdjEuMApTaW5nbGUgJ3F1b3RlcycgYW5kICJkb3VibGUiIHF1b3RlcyB3b3JrIGNsZWFubHkuClJhdyBwYXRoOiB7cmF3X3BhdGh9YAoKICAgIGxldCBtdXQgdXBwZXJfY2hhcnMgPSAwCiAgICBmb3IgY2ggaW4gbGFuZyB7CiAgICAgICAgaWYgY2ggPT0gY2gudXBwZXIoKSB7CiAgICAgICAgICAgIHVwcGVyX2NoYXJzICs9IDEKICAgICAgICB9CiAgICB9CiAgICBsZXQgY2h1bmtzID0gYGFiY2RlZmAuY2h1bmtzKDIpCiAgICBhc3NlcnQocmF3X3BhdGguY29udGFpbnMoYFx7bGl0ZXJhbH1gKSwgYGJhY2t0aWNrcyBzdGF5IDEwMCUgcmF3YCkKICAgIGFzc2VydCh1cHBlcl9jaGFycyA9PSA0ICYmIGNodW5rcyA9PSBbYGFiYCwgYGNkYCwgYGVmYF0sIGBpdGVyYWJsZSBhbmQgY2h1bmthYmxlIHRleHRgKQogICAgYXNzZXJ0KGJhbm5lci5saW5lcy5sZW4gPT0gMywgYG11bHRpbGluZSB0cmlwbGUtcXVvdGVkIHRleHRgKQogICAgcHJpbnQoYHJhdz17cmF3X3BhdGh9IGNodW5rcz17Y2h1bmtzfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Raw Backticks, Multiline Text, and Streamable Text`</span> {
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 3: Unified Backtick Strings</strong></div>
+<h1 id="chapter-3-unified-backtick-strings">Chapter 3: Unified Backtick Strings</h1>
+<p>PRPL has one string literal form: backticks (<code> `...` </code>).</p>
+<p>Backtick strings span one line or many lines and support <code>{expr}</code> templating.</p>
+<p>Double quotes (<code>&quot;</code>) and single quotes (<code>&#x27;</code>) are rejected with <code>E001</code>.</p>
+<h2 id="step-by-step-writing-and-templating-strings">Step-by-Step: Writing and Templating Strings</h2>
+<ol>
+<li>Wrap any single-line or multiline text in backticks.</li>
+<li>Insert values with <code>{expr}</code>. Escape a literal brace as <code>\{</code> or backtick as <code> \` </code>.</li>
+<li>Iterate characters with <code>for ch in text</code> or split fixed blocks with <code>.chunks(n)</code>.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgVW5pZmllZCBCYWNrdGljayBTdHJpbmdzIGFuZCBUZW1wbGF0aW5nYCB7CiAgICBsZXQgbGFuZyA9IGBQUlBMYAogICAgbGV0IHBhdGggPSBgQzpcXHVzZXJzXFxhZGFcXFx7bGl0ZXJhbH1gCiAgICBsZXQgYmFubmVyID0gYFdlbGNvbWUgdG8gIntsYW5nfSIgdjEuMApTaW5nbGUgJ3F1b3RlcycgYW5kICJkb3VibGUiIHF1b3RlcyBuZWVkIHplcm8gZXNjYXBpbmcuClBhdGg6IHtwYXRofWAKCiAgICBsZXQgbXV0IHVwcGVyX2NoYXJzID0gMAogICAgZm9yIGNoIGluIGxhbmcgewogICAgICAgIGlmIGNoID09IGNoLnVwcGVyKCkgewogICAgICAgICAgICB1cHBlcl9jaGFycyArPSAxCiAgICAgICAgfQogICAgfQogICAgbGV0IGNodW5rcyA9IGBhYmNkZWZgLmNodW5rcygyKQogICAgYXNzZXJ0KHBhdGguY29udGFpbnMoYFx7bGl0ZXJhbH1gKSwgYGVzY2FwZWQgYnJhY2VzIHN0YXkgbGl0ZXJhbGApCiAgICBhc3NlcnQodXBwZXJfY2hhcnMgPT0gNCAmJiBjaHVua3MgPT0gW2BhYmAsIGBjZGAsIGBlZmBdLCBgaXRlcmFibGUgYW5kIGNodW5rYWJsZSB0ZXh0YCkKICAgIGFzc2VydChiYW5uZXIubGluZXMubGVuID09IDMsIGBtdWx0aWxpbmUgYmFja3RpY2sgdGV4dGApCiAgICBwcmludChgcGF0aD17cGF0aH0gY2h1bmtzPXtjaHVua3N9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Unified Backtick Strings and Templating`</span> {
     <span class="tok-kw">let</span> lang <span class="tok-op">=</span> <span class="tok-str">`PRPL`</span>
-    <span class="tok-kw">let</span> raw_path <span class="tok-op">=</span> <span class="tok-str">`C:\\users\\ada\\\{literal}`</span>
+    <span class="tok-kw">let</span> path <span class="tok-op">=</span> <span class="tok-str">`C:\\users\\ada\\\{literal}`</span>
     <span class="tok-kw">let</span> banner <span class="tok-op">=</span> <span class="tok-str">`Welcome to &quot;{lang}&quot; v1.0
-Single &#x27;quotes&#x27; and &quot;double&quot; quotes work cleanly.
-Raw path: {raw_path}`</span>
+Single &#x27;quotes&#x27; and &quot;double&quot; quotes need zero escaping.
+Path: {path}`</span>
 
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> upper_chars <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> ch <span class="tok-kw">in</span> lang {
@@ -128,18 +129,18 @@ Raw path: {raw_path}`</span>
         }
     }
     <span class="tok-kw">let</span> chunks <span class="tok-op">=</span> <span class="tok-str">`abcdef`</span>.chunks(<span class="tok-num">2</span>)
-    <span class="tok-bi">assert</span>(raw_path.contains(<span class="tok-str">`\{literal}`</span>), <span class="tok-str">`backticks stay 100% raw`</span>)
+    <span class="tok-bi">assert</span>(path.contains(<span class="tok-str">`\{literal}`</span>), <span class="tok-str">`escaped braces stay literal`</span>)
     <span class="tok-bi">assert</span>(upper_chars <span class="tok-op">==</span> <span class="tok-num">4</span> <span class="tok-op">&amp;&amp;</span> chunks <span class="tok-op">==</span> [<span class="tok-str">`ab`</span>, <span class="tok-str">`cd`</span>, <span class="tok-str">`ef`</span>], <span class="tok-str">`iterable and chunkable text`</span>)
-    <span class="tok-bi">assert</span>(banner.lines.len <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">`multiline triple-quoted text`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`raw={raw_path} chunks={chunks}`</span>)
+    <span class="tok-bi">assert</span>(banner.lines.len <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">`multiline backtick text`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`path={path} chunks={chunks}`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">raw=C:\users\ada\{literal} chunks=[&quot;ab&quot;, &quot;cd&quot;, &quot;ef&quot;]</code></pre></div>
-<p>Verified test: <code>Raw Backticks, Multiline Text, and Streamable Text</code> (<code>98f9f668cae2</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/02-bindings-and-math.html"><span class="dir">← Previous</span><span class="title">Chapter 2: Variables, Functions, Operators, and Checked Math</span></a><a class="next" href="../language/04-slices-and-destructuring.html"><span class="dir">Next →</span><span class="title">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</span></a></nav>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">path=C:\users\ada\{literal} chunks=[&quot;ab&quot;, &quot;cd&quot;, &quot;ef&quot;]</code></pre></div>
+<p>Verified test: <code>Unified Backtick Strings and Templating</code> (<code>0d6ce7322c2c</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/02-bindings-and-math.html"><span class="dir">← Previous</span><span class="title">Chapter 2: Variables, Functions, Operators, and Checked Math</span></a><a class="next" href="../language/04-slices-and-destructuring.html"><span class="dir">Next →</span><span class="title">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#why-backticks-disable-interpolation">Why Backticks Disable Interpolation</a></li><li class="lvl2"><a href="#formatting-cleanly">Formatting Cleanly</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#step-by-step-writing-and-templating-strings">Step-by-Step: Writing and Templating Strings</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Chapter 11: Testing, Property Tests, Formal Proofs, and Targets — PRPL Docs</title>
+  <title>Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/language/11-proofs-and-targets.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -45,15 +45,15 @@
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
-<li><a href="../language/11-proofs-and-targets.html" class="active">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html" class="active">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
@@ -104,12 +104,16 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</strong></div>
-<h1 id="chapter-11-testing-property-tests-formal-proofs-and-targets">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</h1>
-<p>PRPL separates runtime testing from formal mathematical proofs:</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Keyword / Decorator</th><th>What It Checks</th><th>Command</th></tr></thead><tbody><tr><td><code>test &quot;name&quot; { ... }</code></td><td>Concrete unit, integration, or E2E assertions</td><td><code>prpl test app.prpl</code></td></tr><tr><td><code>@property</code> / <code>--fuzz</code></td><td>Hundreds of randomized inputs for edge cases</td><td><code>prpl test --fuzz app.prpl</code></td></tr><tr><td><code>prove &quot;name&quot; { ... }</code></td><td>Mathematical proof over <strong>all</strong> inputs via vendored Z3</td><td><code>prpl prove app.prpl</code></td></tr></tbody></table></div>
-<h2 id="multi-target-compilation">Multi-Target Compilation</h2>
-<p>Compile the same <code>.prpl</code> file to native binaries, shared C libraries (<code>--shared</code>), WebAssembly, or OCI containers:</p>
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</strong></div>
+<h1 id="chapter-11-testing-property-tests-fuzzing-smt-proofs-and-targets">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</h1>
+<p>PRPL builds four verification layers directly into the compiler.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Layer</th><th>What It Checks</th><th>Command</th></tr></thead><tbody><tr><td><code>test</code></td><td>Unit, integration, or E2E assertions</td><td><code>prpl test app.prpl</code></td></tr><tr><td><code>test ... for</code></td><td>Parameterized table and property tests</td><td><code>prpl test app.prpl</code></td></tr><tr><td><code>--fuzz</code></td><td>Type-driven boundary fuzzing</td><td><code>prpl test --fuzz app.prpl</code></td></tr><tr><td><code>prove</code></td><td>Formal SMT proof over all inputs (vendored Z3)</td><td><code>prpl prove app.prpl</code></td></tr></tbody></table></div>
+<h2 id="step-by-step-verify-and-build-for-any-target">Step-by-Step: Verify and Build for Any Target</h2>
+<ol>
+<li>Write concrete <code>test</code> blocks for normal and boundary inputs.</li>
+<li>Run <code>prpl test --fuzz app.prpl</code> to search edge cases automatically.</li>
+<li>Compile one source file to native, shared C ABI, WASM, GPU, or OCI container:</li>
+</ol>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build app.prpl <span class="tok-op">-o</span> app
 <span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> lib.prpl <span class="tok-op">-o</span> libapp.so
 <span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> wasm32-wasip1 app.prpl <span class="tok-op">-o</span> app.wasm
@@ -134,10 +138,10 @@
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">clamped=0,42,100</code></pre></div>
 <p>Verified test: <code>Formal Invariants and Verified Clamping</code> (<code>e3560ea1a075</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/10-physical-units.html"><span class="dir">← Previous</span><span class="title">Chapter 10: Physical Units and Exact Decimal Math</span></a><a class="next" href="../language/12-http-services.html"><span class="dir">Next →</span><span class="title">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/10-physical-units.html"><span class="dir">← Previous</span><span class="title">Chapter 10: Physical Units and Native Decimal Math</span></a><a class="next" href="../language/12-http-services.html"><span class="dir">Next →</span><span class="title">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#multi-target-compilation">Multi-Target Compilation</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#step-by-step-verify-and-build-for-any-target">Step-by-Step: Verify and Build for Any Target</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>
