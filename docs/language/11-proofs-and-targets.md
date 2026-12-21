@@ -1,14 +1,17 @@
-# Chapter 11: Testing, Property Tests, Formal Proofs, and Targets
-PRPL separates runtime testing from formal mathematical proofs:
+# Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets
+PRPL builds four verification layers directly into the compiler.
 
-| Keyword / Decorator | What It Checks | Command |
+| Layer | What It Checks | Command |
 | :--- | :--- | :--- |
-| `test "name" { ... }` | Concrete unit, integration, or E2E assertions | `prpl test app.prpl` |
-| `@property` / `--fuzz` | Hundreds of randomized inputs for edge cases | `prpl test --fuzz app.prpl` |
-| `prove "name" { ... }` | Mathematical proof over **all** inputs via vendored Z3 | `prpl prove app.prpl` |
+| `test` | Unit, integration, or E2E assertions | `prpl test app.prpl` |
+| `test ... for` | Parameterized table and property tests | `prpl test app.prpl` |
+| `--fuzz` | Type-driven boundary fuzzing | `prpl test --fuzz app.prpl` |
+| `prove` | Formal SMT proof over all inputs (vendored Z3) | `prpl prove app.prpl` |
 
-## Multi-Target Compilation
-Compile the same `.prpl` file to native binaries, shared C libraries (`--shared`), WebAssembly, or OCI containers:
+## Step-by-Step: Verify and Build for Any Target
+1. Write concrete `test` blocks for normal and boundary inputs.
+2. Run `prpl test --fuzz app.prpl` to search edge cases automatically.
+3. Compile one source file to native, shared C ABI, WASM, GPU, or OCI container:
 ```bash
 prpl build app.prpl -o app
 prpl build --shared lib.prpl -o libapp.so

@@ -1,20 +1,24 @@
-# Chapter 7: Memory Model, Arenas, `Ring`, and `Board`
-PRPL has no garbage collector. Every scope allocates in a region and frees it in O(1) time on exit.
-`mem.limit(14<MB>)` bounds **all** allocations inside the block: strings, lists, records, and buffers.
+# Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
+PRPL uses zero garbage collection.
+Scoped arenas free every allocation in O(1) time when a block exits.
+`mem.limit(14<MB>)` caps all allocations inside the block.
 
 ## Swappable Memory Backends (`pkg.toml`)
-Configure the backend and spill policy in `pkg.toml` without changing your PRPL source code:
+Choose a backend in `[memory]` without changing PRPL code.
 
-| Setting (`[memory]` in `pkg.toml`) | Options | Behavior |
+| Backend | Best For | Limits & Spill |
 | :--- | :--- | :--- |
-| `backend` | `tree`, `slab`, `fixed_slab`, `heap` | Scoped 64 KiB arena tree, segregated slab, static embedded slab, or OS heap |
-| `spill` | `disk`, `forbid` | Spill cold pages to temp disk when full, or trap `MemoryError` (`F005`) |
+| `tree` | Request-scoped APIs and pipelines | 64 KiB arena pages; O(1) bulk reset; optional disk spill |
+| `slab` | Long-lived services with mixed object sizes | Segregated size classes with CLOCK eviction |
+| `fixed_slab` | Bare-metal embedded MCUs (`no_std`) | Static pre-allocated buffer; zero OS heap |
+| `heap` | FFI interop and standard allocator parity | Direct OS allocator under `mem.limit` accounting |
 
-## Bounded Structures: `Ring` and `Board`
-- **`Ring<T>`** (`queue.ring(N)`): A fixed-size circular buffer that overwrites the oldest entry when full.
-- **`Board<T>`** (`board.open()`): A thread-safe MVCC key-value store for sharing state across workers.
+<!-- ANIM:memory-backends -->
 
-See [Memory Engines & Cluster](../guides/memory-and-cluster.html) for full visual architecture diagrams and `pkg.toml` recipes.
+## Step-by-Step: Bound Memory, Ring, and Board
+1. Wrap work in `mem.limit(14<MB>) { ... } or exit ...`.
+2. Use `Ring<T>` (`queue.ring(N)`) for fixed sliding windows.
+3. Use `Board<T>` (`board.open()`) for lock-free MVCC state across workers.
 
 ```prpl
 use `std/mem`

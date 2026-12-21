@@ -42,11 +42,22 @@ pub(super) fn reference(examples: &str, recipes: &str) -> String {
             .iter()
             .map(|member| member.name)
             .collect();
+        let mark = |ok: bool| if ok { "Yes" } else { "-" };
+        let gpu_ok = matches!(short, "math" | "bits");
+        let compat = format!(
+            "{} | {} | {} | {} | {} | {}",
+            mark(true),
+            mark(module.targets.native),
+            mark(module.targets.native),
+            mark(module.targets.wasm),
+            mark(gpu_ok),
+            mark(module.targets.embedded),
+        );
         let mut rows = all.chunks(12);
         let first = names(rows.next().unwrap_or_default().iter().copied());
         writeln!(
             modules,
-            "| `{}` | {} | {first} |",
+            "| `{}` | {} | {compat} | {first} |",
             module.path,
             module.capability.unwrap_or("None")
         )
@@ -54,7 +65,7 @@ pub(super) fn reference(examples: &str, recipes: &str) -> String {
         for row in rows {
             writeln!(
                 modules,
-                "| `{}` | | {} |",
+                "| `{}` | | | | | | | | {} |",
                 module.path,
                 names(row.iter().copied())
             )

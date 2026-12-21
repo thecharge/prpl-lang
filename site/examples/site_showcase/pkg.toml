@@ -1,9 +1,7 @@
 [package]
 name = "site_showcase"
-version = "1.0.0-alpha.6"
+version = "0.1.0"
 level = 2
-license = "MIT"
-description = "Verified runnable showcase programs displayed on the PRPL home page."
 
 [capabilities]
-net = true
+fs = "read"

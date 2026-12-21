@@ -16,9 +16,10 @@ prpl run hello/main.prpl
 prpl test hello/main_test.prpl
 ```
 
-## Your First Function and Test
-Every PRPL file can include runnable `test` blocks right next to your code.
-No extra test runner or config file is needed.
+## Step-by-Step: Your First Function and Test
+1. Define a typed function with `fn name(arg: type): return_type`.
+2. Call it inside a `test` block and check the result with `assert(...)`.
+3. Run `prpl test main.prpl` to verify both code and output.
 
 ```prpl
 fn square(n: int): int {

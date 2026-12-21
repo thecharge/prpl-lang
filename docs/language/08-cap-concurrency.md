@@ -1,7 +1,19 @@
-# Chapter 8: Structured Concurrency with `cap`
-Run parallel work safely using `for item in items cap N`.
-`cap 1` runs on one thread. `cap 4` runs up to 4 workers. `cap 0` scales to available CPU cores.
+# Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded
+Run bounded parallel work with `for item in items cap N`.
+`cap 1` runs on one thread. `cap 4` runs up to 4 workers. `cap auto` matches CPU cores.
 Results always return in deterministic input order.
+
+## Beyond One Machine: `@stage`, `@gpu`, and Embedded
+- Mark resumable distributed stages with `@stage` and configure peers in `cluster.toml`.
+- Mark pure numeric kernels with `@gpu` for SPIR-V / PTX compilation.
+- Target MCUs with `--profile embedded` and board TOML pin definitions.
+
+<!-- ANIM:execution-topology -->
+
+## Step-by-Step: Bounded Parallel Map
+1. Write a pure function for one work item.
+2. Loop with `cap 2` and `yield` each result.
+3. Check that output preserves exact input order.
 
 ```prpl
 fn square(n: int): int {

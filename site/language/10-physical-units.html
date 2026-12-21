@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Chapter 10: Physical Units and Exact Decimal Math — PRPL Docs</title>
+  <title>Chapter 10: Physical Units and Native Decimal Math — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/language/10-physical-units.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -45,15 +45,15 @@
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
-<li><a href="../language/10-physical-units.html" class="active">Chapter 10: Physical Units and Exact Decimal Math</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html" class="active">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
@@ -104,28 +104,38 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 10: Physical Units and Exact Decimal Math</strong></div>
-<h1 id="chapter-10-physical-units-and-exact-decimal-math">Chapter 10: Physical Units and Exact Decimal Math</h1>
-<p>Attach SI units (<code>&lt;m&gt;</code>, <code>&lt;s&gt;</code>, <code>&lt;kg&gt;</code>, <code>&lt;m/s&gt;</code>) directly to numbers.</p>
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 10: Physical Units and Native Decimal Math</strong></div>
+<h1 id="chapter-10-physical-units-and-native-decimal-math">Chapter 10: Physical Units and Native <code>Decimal</code> Math</h1>
+<p>Attach SI units (<code>&lt;m&gt;</code>, <code>&lt;s&gt;</code>, <code>&lt;kg&gt;</code>, <code>&lt;m/s&gt;</code>) directly to floats.</p>
 <p>The compiler verifies dimensional algebra at compile time and erases units at runtime.</p>
-<h2 id="why-exact-money-uses-std-decimal">Why Exact Money Uses <code>std/decimal</code></h2>
-<p>Binary floats (<code>0.1 + 0.2</code>) introduce rounding drift.</p>
-<p><code>std/decimal</code> uses explicit functions (<code>decimal.add</code>, <code>decimal.mul</code>, <code>decimal.round</code>) so money math is always exact base-10.</p>
-<p>See <a href="../guides/types-and-conversions.html">Types, Units, Decimal &amp; ISO Conversions</a> for full invoice and physics calculators.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgUGh5c2ljYWwgVW5pdCBBbGdlYnJhYCB7CiAgICBsZXQgZGlzdCA9IDEwMC4wPG0-CiAgICBsZXQgZWxhcHNlZCA9IDEwLjA8cz4KICAgIGxldCBzcGVlZCA9IGRpc3QgLyBlbGFwc2VkCiAgICBhc3NlcnQoc3BlZWQgPT0gMTAuMDxtL3M-LCBgbWV0ZXJzIGRpdmlkZWQgYnkgc2Vjb25kcyBlcXVhbHMgbS9zYCkKICAgIHByaW50KGBzcGVlZD17c3BlZWR9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Physical Unit Algebra`</span> {
+<h2 id="first-class-decimal-literals-and-native-math">First-Class <code>Decimal</code> Literals and Native Math</h2>
+<p>Suffix exact base-10 numbers with <code>d</code> (<code>19.99d</code>, <code>10d</code>) or cast with <code>decimal(x)</code>.</p>
+<p>Use <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>^</code>, and comparisons directly—no <code>.add</code> or <code>.mul</code> boilerplate.</p>
+<p>Mixed expressions like <code>a + b^2</code> widen <code>int</code> and <code>float</code> to <code>decimal</code> automatically.</p>
+<h2 id="step-by-step-units-and-exact-financial-math">Step-by-Step: Units and Exact Financial Math</h2>
+<ol>
+<li>Divide <code>100.0&lt;m&gt;</code> by <code>10.0&lt;s&gt;</code> to produce <code>10.0&lt;m/s&gt;</code>.</li>
+<li>Compute exact invoice totals and <code>a + b^2</code> using <code>d</code> literals.</li>
+<li>Verify <code>0.10d + 0.20d == 0.3d</code> with zero floating-point drift.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgUGh5c2ljYWwgVW5pdHMgYW5kIE5hdGl2ZSBEZWNpbWFsIEVxdWF0aW9uc2AgewogICAgbGV0IGRpc3QgPSAxMDAuMDxtPgogICAgbGV0IGVsYXBzZWQgPSAxMC4wPHM-CiAgICBsZXQgc3BlZWQgPSBkaXN0IC8gZWxhcHNlZAogICAgbGV0IGV4YWN0ID0gMC4xMGQgKyAwLjIwZAogICAgbGV0IGludm9pY2UgPSAoMTkuOTlkICogMykgKiAoMSArIDAuMDhkKQogICAgbGV0IHF1YWQgPSAxLjVkICsgMi41ZF4yCiAgICBhc3NlcnQoc3BlZWQgPT0gMTAuMDxtL3M-LCBgbWV0ZXJzIGRpdmlkZWQgYnkgc2Vjb25kcyBlcXVhbHMgbS9zYCkKICAgIGFzc2VydChleGFjdCA9PSAwLjNkICYmIGludm9pY2UgPT0gNjQuNzY3NmQgJiYgcXVhZCA9PSA3Ljc1ZCwgYGV4YWN0IGJhc2UtMTAgbWF0aGApCiAgICBwcmludChgc3BlZWQ9e3NwZWVkfSBleGFjdD17ZXhhY3R9IGludm9pY2U9e2ludm9pY2V9IHF1YWQ9e3F1YWR9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Physical Units and Native Decimal Equations`</span> {
     <span class="tok-kw">let</span> dist <span class="tok-op">=</span> <span class="tok-num">100.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span>
     <span class="tok-kw">let</span> elapsed <span class="tok-op">=</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>s<span class="tok-op">&gt;</span>
     <span class="tok-kw">let</span> speed <span class="tok-op">=</span> dist <span class="tok-op">/</span> elapsed
+    <span class="tok-kw">let</span> exact <span class="tok-op">=</span> <span class="tok-num">0</span>.10d <span class="tok-op">+</span> <span class="tok-num">0</span>.20d
+    <span class="tok-kw">let</span> invoice <span class="tok-op">=</span> (<span class="tok-num">19</span>.99d <span class="tok-op">*</span> <span class="tok-num">3</span>) <span class="tok-op">*</span> (<span class="tok-num">1</span> <span class="tok-op">+</span> <span class="tok-num">0</span>.08d)
+    <span class="tok-kw">let</span> quad <span class="tok-op">=</span> <span class="tok-num">1</span>.5d <span class="tok-op">+</span> <span class="tok-num">2</span>.5d<span class="tok-op">^</span><span class="tok-num">2</span>
     <span class="tok-bi">assert</span>(speed <span class="tok-op">==</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, <span class="tok-str">`meters divided by seconds equals m/s`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`speed={speed}`</span>)
+    <span class="tok-bi">assert</span>(exact <span class="tok-op">==</span> <span class="tok-num">0</span>.3d <span class="tok-op">&amp;&amp;</span> invoice <span class="tok-op">==</span> <span class="tok-num">64</span>.7676d <span class="tok-op">&amp;&amp;</span> quad <span class="tok-op">==</span> <span class="tok-num">7</span>.75d, <span class="tok-str">`exact base-10 math`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`speed={speed} exact={exact} invoice={invoice} quad={quad}`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">speed=10.0 m/s</code></pre></div>
-<p>Verified test: <code>Physical Unit Algebra</code> (<code>fc9d81db1983</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/09-streams-and-pipelines.html"><span class="dir">← Previous</span><span class="title">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</span></a><a class="next" href="../language/11-proofs-and-targets.html"><span class="dir">Next →</span><span class="title">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</span></a></nav>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">speed=10.0 m/s exact=0.30 invoice=64.7676 quad=7.75</code></pre></div>
+<p>Verified test: <code>Physical Units and Native Decimal Equations</code> (<code>b8d28d4aad90</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/09-streams-and-pipelines.html"><span class="dir">← Previous</span><span class="title">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</span></a><a class="next" href="../language/11-proofs-and-targets.html"><span class="dir">Next →</span><span class="title">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#why-exact-money-uses-std-decimal">Why Exact Money Uses std/decimal</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#first-class-decimal-literals-and-native-math">First-Class Decimal Literals and Native Math</a></li><li class="lvl2"><a href="#step-by-step-units-and-exact-financial-math">Step-by-Step: Units and Exact Financial Math</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

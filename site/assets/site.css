@@ -1159,6 +1159,88 @@ main img, main canvas, main svg { max-width: 100%; }
   background: var(--c-surface);
 }
 .ref-collapse summary { cursor: pointer; }
+
+/* Interactive Memory & Execution Topology browser animations */
+.prpl-anim-lab {
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  padding: 1rem 1.1rem;
+  margin: 1.25rem 0;
+}
+.anim-tabs, .anim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.75rem;
+}
+.anim-controls { margin-top: 0.75rem; margin-bottom: 0; }
+.anim-tab, .anim-btn {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  padding: 0.32rem 0.68rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--c-line);
+  background: var(--c-bg);
+  color: var(--c-ink);
+  cursor: pointer;
+}
+.anim-tab.active, .anim-btn:hover {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}
+.anim-sub {
+  margin: 0.2rem 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--c-muted);
+}
+.anim-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.anim-cell {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  padding: 0.55rem 0.5rem;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--c-line);
+  color: var(--c-dim);
+  transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+}
+.anim-cell.live {
+  border-style: solid;
+  border-color: var(--c-accent);
+  background: color-mix(in srgb, var(--c-accent) 16%, transparent);
+  color: var(--c-ink);
+}
+.anim-cell.spill {
+  border-style: solid;
+  border-color: #d9534f;
+  background: color-mix(in srgb, #d9534f 18%, transparent);
+  color: var(--c-ink);
+}
+.anim-bar-wrap {
+  height: 8px;
+  background: var(--c-bg);
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 0.5rem;
+}
+.anim-bar-fill {
+  height: 100%;
+  background: var(--c-accent);
+  transition: width 0.25s ease;
+}
+.anim-bar-fill.warn { background: #d9534f; }
+.anim-status {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--c-muted);
+}
 .prpl-lesson {
   background: var(--c-panel);
   border: 1px solid var(--c-line);

@@ -45,15 +45,15 @@
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html" class="active">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
@@ -116,9 +116,12 @@
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> init hello
 <span class="tok-kw">prpl</span> run hello/main.prpl
 <span class="tok-kw">prpl</span> test hello/main_test.prpl</code></pre></div>
-<h2 id="your-first-function-and-test">Your First Function and Test</h2>
-<p>Every PRPL file can include runnable <code>test</code> blocks right next to your code.</p>
-<p>No extra test runner or config file is needed.</p>
+<h2 id="step-by-step-your-first-function-and-test">Step-by-Step: Your First Function and Test</h2>
+<ol>
+<li>Define a typed function with <code>fn name(arg: type): return_type</code>.</li>
+<li>Call it inside a <code>test</code> block and check the result with <code>assert(...)</code>.</li>
+<li>Run <code>prpl test main.prpl</code> to verify both code and output.</li>
+</ol>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCBgSGVsbG8gV29ybGQgYW5kIEZpcnN0IEZ1bmN0aW9uYCB7CiAgICBsZXQgbXV0IHRvdGFsID0gMAogICAgZm9yIGkgaW4gMS4uNiB7CiAgICAgICAgdG90YWwgKz0gc3F1YXJlKGkpCiAgICB9CiAgICBhc3NlcnQodG90YWwgPT0gNTUsIGBzdW0gb2Ygc3F1YXJlcyAxLi41IGlzIDU1YCkKICAgIHByaW50KGBIZWxsbywgUFJQTCEgc3VtX29mX3NxdWFyZXMgPSB7dG90YWx9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> n <span class="tok-op">*</span> n
 }
@@ -137,7 +140,7 @@
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/index.html"><span class="dir">← Previous</span><span class="title">Language Book Index</span></a><a class="next" href="../language/02-bindings-and-math.html"><span class="dir">Next →</span><span class="title">Chapter 2: Variables, Functions, Operators, and Checked Math</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#install-prpl">Install PRPL</a></li><li class="lvl2"><a href="#create-and-run-your-first-program">Create and Run Your First Program</a></li><li class="lvl2"><a href="#your-first-function-and-test">Your First Function and Test</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#install-prpl">Install PRPL</a></li><li class="lvl2"><a href="#create-and-run-your-first-program">Create and Run Your First Program</a></li><li class="lvl2"><a href="#step-by-step-your-first-function-and-test">Step-by-Step: Your First Function and Test</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

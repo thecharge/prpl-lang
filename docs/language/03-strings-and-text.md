@@ -1,27 +1,20 @@
-# Chapter 3: Strings and Text
-PRPL has three string forms, each with one clear job:
+# Chapter 3: Unified Backtick Strings
+PRPL has one string literal form: backticks (`` `...` ``).
+Backtick strings span one line or many lines and support `{expr}` templating.
+Double quotes (`"`) and single quotes (`'`) are rejected with `E001`.
 
-| Form | Interpolation `{x}` | Escapes `\n` | Multiline | Best Used For |
-| :--- | :--- | :--- | :--- | :--- |
-| `"hi {name}"` | Yes | Yes | No | Everyday text and formatting |
-| `"""..."""` | Yes | Yes | Yes | Multi-line templates and messages |
-| `` `raw\text` `` | No | No | Yes | Regexes, JSON literals, file paths |
-
-## Why Backticks Disable Interpolation
-Backticks never interpret `{...}` or `\`.
-That lets you write JSON (`{"ok":true}`) or regexes (`\d+`) without escaping anything.
-
-## Formatting Cleanly
-Bind complex expressions to a variable first, then interpolate the variable name (`"{label}"`).
-Every `text` value also supports `for ch in s`, `.upper()`, `.lower()`, `.lines`, and `.chunks(n)`.
+## Step-by-Step: Writing and Templating Strings
+1. Wrap any single-line or multiline text in backticks.
+2. Insert values with `{expr}`. Escape a literal brace as `\{` or backtick as `` \` ``.
+3. Iterate characters with `for ch in text` or split fixed blocks with `.chunks(n)`.
 
 ```prpl
-test `Raw Backticks, Multiline Text, and Streamable Text` {
+test `Unified Backtick Strings and Templating` {
     let lang = `PRPL`
-    let raw_path = `C:\\users\\ada\\\{literal}`
+    let path = `C:\\users\\ada\\\{literal}`
     let banner = `Welcome to "{lang}" v1.0
-Single 'quotes' and "double" quotes work cleanly.
-Raw path: {raw_path}`
+Single 'quotes' and "double" quotes need zero escaping.
+Path: {path}`
 
     let mut upper_chars = 0
     for ch in lang {
@@ -30,17 +23,17 @@ Raw path: {raw_path}`
         }
     }
     let chunks = `abcdef`.chunks(2)
-    assert(raw_path.contains(`\{literal}`), `backticks stay 100% raw`)
+    assert(path.contains(`\{literal}`), `escaped braces stay literal`)
     assert(upper_chars == 4 && chunks == [`ab`, `cd`, `ef`], `iterable and chunkable text`)
-    assert(banner.lines.len == 3, `multiline triple-quoted text`)
-    print(`raw={raw_path} chunks={chunks}`)
+    assert(banner.lines.len == 3, `multiline backtick text`)
+    print(`path={path} chunks={chunks}`)
 }
 ```
 
 Output:
 
 ```text
-raw=C:\users\ada\{literal} chunks=["ab", "cd", "ef"]
+path=C:\users\ada\{literal} chunks=["ab", "cd", "ef"]
 ```
 
-Verified test: `Raw Backticks, Multiline Text, and Streamable Text` (`98f9f668cae2`).
+Verified test: `Unified Backtick Strings and Templating` (`0d6ce7322c2c`).

@@ -1181,48 +1181,48 @@ Use a dot after a value to access a property or call a method.
 
 ## Standard modules
 
-Use `use "std/text"` to import the text module.
-This table lists registered names. The executable examples above cover built-in functions.
+Use ``use `std/text` `` to import the text module.
+This table lists registered members and backend target compatibility for every standard module.
 
-| Module | Capability | Registered members |
-| --- | --- | --- |
-| `std/bits` | None | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry` |
-| `std/bits` | | `sub_borrow`, `wrap_add`, `wrap_sub`, `wrap_mul` |
-| `std/text` | None | `upper`, `lower`, `trim`, `split`, `byte_at`, `sha256`, `byte_len`, `replace`, `contains`, `starts_with`, `ends_with`, `slice` |
-| `std/text` | | `join`, `fmt`, `url_encode`, `shell_escape`, `regex_escape` |
-| `std/time` | None | `parse_rfc3339`, `parse_date`, `format_rfc3339`, `format_date`, `utc_now_ms`, `utc_now_ns`, `monotonic_ns`, `from_secs`, `from_hours`, `from_days`, `add_ms`, `diff_ms` |
-| `std/time` | | `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second` |
-| `std/decimal` | None | `parse`, `add`, `sub`, `mul`, `div`, `round`, `cmp`, `from_int`, `to_float` |
-| `std/iso` | None | `email`, `e164`, `country_code`, `currency`, `iban`, `uuid`, `uuid_v7`, `uuid_v4`, `url`, `ip_addr`, `semver` |
-| `std/map` | None | `new`, `set`, `get`, `has`, `remove`, `keys`, `values`, `len`, `merge` |
-| `std/set` | None | `new`, `from_list`, `add`, `remove`, `has`, `len`, `union`, `intersection`, `difference` |
-| `std/buf` | None | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
-| `std/bytes` | None | `from_text`, `to_text`, `to_hex`, `from_hex`, `len`, `slice`, `concat`, `eq`, `crc32`, `char_code`, `from_char_code` |
-| `std/crypto` | None | `sha256`, `hmac_sha256`, `hkdf_sha256`, `encrypt`, `decrypt`, `constant_time_eq`, `random_hex` |
-| `std/bpe` | None | `load`, `load_handle`, `vocab_size`, `encode`, `encode_with`, `encode_flat`, `decode`, `decode_with` |
-| `std/encoding` | None |  |
-| `std/csv` | None |  |
-| `std/data` | None | `parse`, `format` |
-| `std/json` | None | `parse`, `decode`, `format` |
-| `std/stats` | None | `mean`, `median`, `variance`, `stddev` |
-| `std/html` | None | `escape` |
-| `std/queue` | None | `ring`, `push`, `pop`, `items`, `len`, `Ring` |
-| `std/meta` | None | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
-| `std/once` | None | `new`, `is_set`, `set`, `get`, `get_or` |
-| `std/regex` | fs:read | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
-| `std/http` | net | `Router`, `route`, `app`, `openapi`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post` |
-| `std/http` | | `put`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
-| `std/db` | fs:write | `query`, `query_with`, `exec`, `copy_in`, `listen`, `notify`, `redis`, `DbError` |
-| `std/fs` | fs:read | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds` |
-| `std/fs` | | `sha256`, `safe_path` |
-| `std/os` | exec | `env`, `args`, `run` |
-| `std/board` | None | `open`, `get`, `put`, `get_or_make`, `delete`, `keys`, `len`, `Board` |
-| `std/mem` | None | `limit`, `used`, `peak`, `rss_bytes`, `MemoryError` |
-| `std/pool` | None | `new`, `release`, `acquire`, `len`, `capacity` |
-| `std/gpu` | gpu | `run` |
-| `std/testing` | None | `snapshot`, `tempdir`, `run`, `mock`, `mock_down` |
-| `std/probe` | None | `steps`, `bytes` |
-| `std/log` | None | `debug`, `info`, `warn`, `error`, `child`, `set_level` |
+| Module | Capability | VM | C11 | LLVM | WASM | GPU | Embedded | Registered members |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| `std/bits` | None | Yes | Yes | Yes | Yes | Yes | Yes | `and`, `or`, `xor`, `not`, `shl`, `shr`, `rotl`, `rotr`, `popcount`, `clz`, `ctz`, `add_carry` |
+| `std/bits` | | | | | | | | `sub_borrow`, `wrap_add`, `wrap_sub`, `wrap_mul` |
+| `std/text` | None | Yes | Yes | Yes | Yes | - | Yes | `upper`, `lower`, `trim`, `split`, `byte_at`, `sha256`, `byte_len`, `replace`, `contains`, `starts_with`, `ends_with`, `slice` |
+| `std/text` | | | | | | | | `join`, `fmt`, `url_encode`, `shell_escape`, `regex_escape` |
+| `std/time` | None | Yes | Yes | Yes | Yes | - | Yes | `parse_rfc3339`, `parse_date`, `format_rfc3339`, `format_date`, `utc_now_ms`, `utc_now_ns`, `monotonic_ns`, `from_secs`, `from_hours`, `from_days`, `add_ms`, `diff_ms` |
+| `std/time` | | | | | | | | `from_unix_secs`, `to_unix_secs`, `year`, `month`, `day`, `hour`, `minute`, `second` |
+| `std/decimal` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `add`, `sub`, `mul`, `div`, `round`, `cmp`, `from_int`, `to_float` |
+| `std/iso` | None | Yes | Yes | Yes | Yes | - | Yes | `email`, `e164`, `country_code`, `currency`, `iban`, `uuid`, `uuid_v7`, `uuid_v4`, `url`, `ip_addr`, `semver` |
+| `std/map` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `set`, `get`, `has`, `remove`, `keys`, `values`, `len`, `merge` |
+| `std/set` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `from_list`, `add`, `remove`, `has`, `len`, `union`, `intersection`, `difference` |
+| `std/buf` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `push`, `extend`, `len`, `is_empty`, `freeze`, `text_new`, `text_push`, `text_finish` |
+| `std/bytes` | None | Yes | Yes | Yes | Yes | - | Yes | `from_text`, `to_text`, `to_hex`, `from_hex`, `len`, `slice`, `concat`, `eq`, `crc32`, `char_code`, `from_char_code` |
+| `std/crypto` | None | Yes | Yes | Yes | Yes | - | Yes | `sha256`, `hmac_sha256`, `hkdf_sha256`, `encrypt`, `decrypt`, `constant_time_eq`, `random_hex` |
+| `std/bpe` | None | Yes | Yes | Yes | Yes | - | - | `load`, `load_handle`, `vocab_size`, `encode`, `encode_with`, `encode_flat`, `decode`, `decode_with` |
+| `std/encoding` | None | Yes | Yes | Yes | Yes | - | Yes |  |
+| `std/csv` | None | Yes | Yes | Yes | Yes | - | Yes |  |
+| `std/data` | None | Yes | Yes | Yes | Yes | - | - | `parse`, `format` |
+| `std/json` | None | Yes | Yes | Yes | Yes | - | Yes | `parse`, `decode`, `format` |
+| `std/stats` | None | Yes | Yes | Yes | Yes | - | Yes | `mean`, `median`, `variance`, `stddev` |
+| `std/html` | None | Yes | Yes | Yes | Yes | - | Yes | `escape` |
+| `std/queue` | None | Yes | Yes | Yes | Yes | - | Yes | `ring`, `push`, `pop`, `items`, `len`, `Ring` |
+| `std/meta` | None | Yes | Yes | Yes | Yes | - | Yes | `version`, `author`, `about`, `license`, `git_rev`, `lock_sha256` |
+| `std/once` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `is_set`, `set`, `get`, `get_or` |
+| `std/regex` | fs:read | Yes | Yes | Yes | Yes | - | - | `is_match`, `is_match_i`, `find_all`, `replace`, `split`, `search_file`, `search_files` |
+| `std/http` | net | Yes | Yes | Yes | Yes | - | - | `Router`, `route`, `app`, `openapi`, `json`, `text`, `sse`, `stream`, `params`, `with_params`, `get`, `post` |
+| `std/http` | | | | | | | | `put`, `delete`, `request`, `fetch`, `fetch_stream`, `serve`, `serve_tls`, `serve_fixed`, `HttpError`, `Response` |
+| `std/db` | fs:write | Yes | Yes | Yes | - | - | - | `query`, `query_with`, `exec`, `copy_in`, `listen`, `notify`, `redis`, `DbError` |
+| `std/fs` | fs:read | Yes | Yes | Yes | Yes | - | - | `read`, `write`, `exists`, `is_dir`, `is_file`, `file_size`, `walk`, `walk_opts`, `is_stdin_pipe`, `is_stdout_tty`, `lock_directory`, `modified_seconds` |
+| `std/fs` | | | | | | | | `sha256`, `safe_path` |
+| `std/os` | exec | Yes | Yes | Yes | - | - | - | `env`, `args`, `run` |
+| `std/board` | None | Yes | Yes | Yes | Yes | - | - | `open`, `get`, `put`, `get_or_make`, `delete`, `keys`, `len`, `Board` |
+| `std/mem` | None | Yes | Yes | Yes | Yes | - | Yes | `limit`, `used`, `peak`, `rss_bytes`, `MemoryError` |
+| `std/pool` | None | Yes | Yes | Yes | Yes | - | Yes | `new`, `release`, `acquire`, `len`, `capacity` |
+| `std/gpu` | gpu | Yes | Yes | Yes | - | - | - | `run` |
+| `std/testing` | None | Yes | Yes | Yes | Yes | - | - | `snapshot`, `tempdir`, `run`, `mock`, `mock_down` |
+| `std/probe` | None | Yes | Yes | Yes | Yes | - | Yes | `steps`, `bytes` |
+| `std/log` | None | Yes | Yes | Yes | Yes | - | - | `debug`, `info`, `warn`, `error`, `child`, `set_level` |
 
 ## Module examples
 

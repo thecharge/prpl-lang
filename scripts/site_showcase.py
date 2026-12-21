@@ -12,8 +12,8 @@ SHOWCASE_DIR = ROOT / "examples" / "site_showcase"
 EXAMPLES = (
     (
         "tab-api",
-        "Web API + OpenAPI + Metrics",
-        "User account CRUD, auto-generated OpenAPI 3.1, live memory metrics, error handling, and tests.",
+        "Web",
+        "Health probe, OpenAPI 3.1, typed user CRUD, metrics, and bad-input tests.",
         SHOWCASE_DIR / "api_crud_metrics.prpl",
         "ide/index.html",
         "Open in Browser IDE →",
@@ -22,8 +22,8 @@ EXAMPLES = (
     ),
     (
         "tab-safe",
-        "Quadratic Math + Pipes + Memory",
-        "Irreducible quadratic solver using |> pipelines, bounded 4 MB arena, and edge-case tests.",
+        "Math",
+        "Irreducible quadratic solver with ^, ternary ? :, |> pipes, and a 4 MB arena.",
         SHOWCASE_DIR / "quadratic_math.prpl",
         "ide/index.html",
         "Open in Browser IDE →",
@@ -32,8 +32,8 @@ EXAMPLES = (
     ),
     (
         "tab-data",
-        "Lazy JSONL + Safe Validation",
-        "Lazy yield stream with typed schema validation that skips malformed rows without crashing.",
+        "Lazy",
+        "Lazy JSONL file stream with typed validation, exact Decimal totals, and safe error skipping.",
         SHOWCASE_DIR / "lazy_jsonl_data.prpl",
         "ide/index.html",
         "Open in Browser IDE →",

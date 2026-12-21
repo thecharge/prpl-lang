@@ -45,15 +45,15 @@
 <li><a href="language/index.html">Language Book Index</a></li>
 <li><a href="language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
-<li><a href="language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
-<li><a href="language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
-<li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
-<li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
-<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
-<li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
-<li><a href="language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
@@ -147,7 +147,7 @@
       <a class="card" href="guides/stdlib-reference.html">
         <span class="eyebrow">Stdlib</span>
         <h3>Standard Library Reference</h3>
-        <p>All 28 std/* modules including std/time, std/decimal, std/iso, std/http, std/json, and std/board.</p>
+        <p>All 32 std/* modules and 56 built-ins with backend target matrix (VM, C11, LLVM, WASM, GPU, Embedded).</p>
       </a>
       <a class="card" href="guides/http-services.html">
         <span class="eyebrow">HTTP APIs</span>
@@ -255,18 +255,23 @@
     <h2 id="syntax">Syntax and types</h2>
     <p>Each section pairs a test with its output. Follow the links to read the code.</p>
     <ul class="reference-list"><li><a href="PRPL-Syntax.html#1-reserved-keywords">1. Reserved Keywords</a></li>
-<li><a href="PRPL-Syntax.html#2-operators-and-precedence-including-unary">2. Operators and Precedence (Including Unary)</a></li>
+<li><a href="PRPL-Syntax.html#2-operators-and-precedence">2. Operators and Precedence</a></li>
 <li><a href="PRPL-Syntax.html#3-progressive-levels">3. Progressive Levels</a></li>
-<li><a href="PRPL-Syntax.html#4-variables-let-let-mut-and-functions">4. Variables (`let` / `let mut`) and Functions</a></li>
-<li><a href="PRPL-Syntax.html#5-type-system-overview">5. Type System Overview</a></li>
-<li><a href="PRPL-Syntax.html#6-strings-and-text">6. Strings and Text</a></li>
-<li><a href="PRPL-Syntax.html#7-lists-slices-and-destructuring">7. Lists, Slices, and Destructuring</a></li>
-<li><a href="PRPL-Syntax.html#8-schemas-enums-and-safe-error-recovery">8. Schemas, Enums, and Safe Error Recovery</a></li>
-<li><a href="PRPL-Syntax.html#9-memory-budgets-and-concurrency">9. Memory Budgets and Concurrency</a></li>
-<li><a href="PRPL-Syntax.html#10-physical-units">10. Physical Units</a></li>
-<li><a href="PRPL-Syntax.html#11-decorators-reference">11. Decorators Reference</a></li>
-<li><a href="PRPL-Syntax.html#12-testing-vs-property-tests-vs-smt-proofs">12. Testing vs Property Tests vs SMT Proofs</a></li>
-<li><a href="PRPL-Syntax.html#13-standard-library-diagnostics">13. Standard Library &amp; Diagnostics</a></li></ul>
+<li><a href="PRPL-Syntax.html#4-variables-functions-ternary-and-checked-math">4. Variables, Functions, Ternary, and Checked Math</a></li>
+<li><a href="PRPL-Syntax.html#5-exhaustive-type-system">5. Exhaustive Type System</a></li>
+<li><a href="PRPL-Syntax.html#6-unified-backtick-strings">6. Unified Backtick Strings</a></li>
+<li><a href="PRPL-Syntax.html#7-lists-slices-destructuring-spreads-and-records">7. Lists, Slices, Destructuring, Spreads, and Records</a></li>
+<li><a href="PRPL-Syntax.html#8-schemas-multi-type-spreads-and-custom-validation">8. Schemas, Multi-Type Spreads, and Custom Validation</a></li>
+<li><a href="PRPL-Syntax.html#9-enums-enum-keyed-structures-and-error-recovery">9. Enums, Enum-Keyed Structures, and Error Recovery</a></li>
+<li><a href="PRPL-Syntax.html#10-zero-gc-memory-backends-mem-limit-ring-and-board">10. Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`</a></li>
+<li><a href="PRPL-Syntax.html#11-structured-concurrency-cap-distributed-stage-gpu-and-embedded">11. Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded</a></li>
+<li><a href="PRPL-Syntax.html#12-lazy-streams-pipelines-and-streaming-writers">12. Lazy Streams, Pipelines (`|&gt;`), and Streaming Writers</a></li>
+<li><a href="PRPL-Syntax.html#13-physical-units-and-native-decimal-math">13. Physical Units and Native `Decimal` Math</a></li>
+<li><a href="PRPL-Syntax.html#14-decorators-reference">14. Decorators Reference</a></li>
+<li><a href="PRPL-Syntax.html#15-testing-property-tests-fuzzing-smt-proofs-and-targets">15. Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="PRPL-Syntax.html#16-http-services-validation-tls-auth-and-openapi">16. HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="PRPL-Syntax.html#17-packages-and-pkg-toml-configuration">17. Packages and `pkg.toml` Configuration</a></li>
+<li><a href="PRPL-Syntax.html#18-standard-library-diagnostics-and-interop">18. Standard Library, Diagnostics, and Interop</a></li></ul>
     <h2 id="builtins">Built-in functions</h2>
     <p>Choose a function to see its signature, example and expected result.
     Lines starting with <code>// reject:</code> show invalid calls.</p>

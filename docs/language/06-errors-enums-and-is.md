@@ -1,18 +1,31 @@
-# Chapter 6: Explicit Errors, Enums, and Pattern Checks
-PRPL has no hidden exceptions and no silent null pointer crashes.
-Handle fallible values directly at the call site using `or`.
+# Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps
+PRPL has no hidden exceptions and no silent null crashes.
+Handle fallible values directly at the call site with `or`.
 
-| Form | Effect on Failure |
-| :--- | :--- |
-| `expr or fallback` | Substitute a safe default value |
-| `expr or return err` | Propagate the failure to the caller |
-| `expr or exit "msg"` | Print a clean error and exit with code 1 |
-| `expr or skip` / `stop` | Continue or break out of the enclosing loop |
-
-## Level 1 `enum` and `is`
-Model fixed states with `enum` and unpack variants safely with `if value is Enum.Variant(x)`.
+## Step-by-Step: Enums, Pattern Narrowing, and Enum-Keyed Maps
+1. Declare closed states with `enum Role { Admin, Editor, Viewer }`.
+2. Unpack payloads safely with `if val is ParseOutcome.Ready(v)`.
+3. Map enum keys cleanly with `std/map` and recover missing keys with `or`.
 
 ```prpl
+use `std/map`
+
+enum Role {
+    Admin
+    Editor
+    Viewer
+}
+
+fn role_key(r: Role): text {
+    if r is Role.Admin {
+        return `admin`
+    }
+    if r is Role.Editor {
+        return `editor`
+    }
+    return `viewer`
+}
+
 fn safe_delta(a: int, b: int): int {
     if b <= 0 {
         return 0
@@ -25,7 +38,7 @@ enum ParseOutcome {
     Missing(text)
 }
 
-test `Explicit Error Handling, Enums, and Pattern Checks` {
+test `Explicit Errors, Enums, and Enum-Keyed Maps` {
     let ok_val = safe_delta(50, 8)
     let fallback = safe_delta(50, 0)
     let outcome = ParseOutcome.Ready(ok_val)
@@ -33,15 +46,21 @@ test `Explicit Error Handling, Enums, and Pattern Checks` {
     if outcome is ParseOutcome.Ready(v) {
         extracted = v
     }
+    let perms = map.new()
+        |> map.set(role_key(Role.Admin), `read-write`)
+        |> map.set(role_key(Role.Viewer), `read-only`)
+    let admin_p = map.get(perms, role_key(Role.Admin)) or `none`
+    let editor_p = map.get(perms, role_key(Role.Editor)) or `none`
     assert(extracted == 42 && fallback == 0, `enum matching and safe fallback`)
-    print(`extracted={extracted} fallback={fallback}`)
+    assert(admin_p == `read-write` && editor_p == `none`, `enum-keyed map lookup and fallback`)
+    print(`extracted={extracted} admin={admin_p} editor={editor_p}`)
 }
 ```
 
 Output:
 
 ```text
-extracted=42 fallback=0
+extracted=42 admin=read-write editor=none
 ```
 
-Verified test: `Explicit Error Handling, Enums, and Pattern Checks` (`f39eb3b90300`).
+Verified test: `Explicit Errors, Enums, and Enum-Keyed Maps` (`f6164459e0ce`).

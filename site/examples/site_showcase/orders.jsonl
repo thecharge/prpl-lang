@@ -1,0 +1,5 @@
+{"id":"ord-1","amount":"25.00"}
+{not-valid-json
+{"id":"ord-2","amount":"-5.00"}
+{"id":"ord-3","amount":"75.50"}
+{"id":"","amount":"10.00"}

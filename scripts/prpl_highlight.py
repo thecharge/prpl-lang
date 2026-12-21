@@ -4,29 +4,29 @@ import html
 import re
 
 KEYWORDS = {
-    "use", "fn", "let", "mut", "type", "enum", "return", "if", "else", "for", "in",
-    "while", "match", "cap", "yield", "or", "is", "as", "and", "not", "true", "false",
-    "null", "exit", "continue", "break", "defer", "prove", "requires", "ensures",
-    "test", "assert", "mem",
+    "use", "export", "extern", "fn", "let", "mut", "type", "enum", "return", "if",
+    "else", "for", "in", "cap", "yield", "or", "is", "as", "true", "false",
+    "null", "exit", "skip", "stop", "defer", "prove", "test", "assert", "mem",
 }
 
 TYPES = {
     "int", "i8", "i16", "i32", "i64", "i128", "i256",
     "u8", "u16", "u32", "u64", "u128", "u256", "usize",
-    "float", "f16", "bf16", "f32", "f64", "f128", "Decimal",
-    "text", "bytes", "char", "bool", "void", "Data", "stream",
-    "Ring", "Board", "Map", "Set", "Request", "Response",
-    "Instant", "Duration", "Timestamp", "Date", "Time", "DateTime",
-    "Email", "E164", "Iban", "Currency", "Money", "Uuid", "Url", "IpAddr",
+    "float", "f16", "bf16", "f32", "f64", "f128", "decimal", "Decimal",
+    "text", "bytes", "char", "bool", "void", "Data", "stream", "list", "record",
+    "Ring", "Board", "Map", "Set", "Request", "Response", "Error", "ValidationError",
+    "Instant", "Duration", "Timestamp", "Date", "Time", "DateTime", "Timezone",
+    "Email", "E164", "CountryCode", "LanguageTag", "Currency", "Iban", "Bic",
+    "Uuid", "Ulid", "Url", "IpAddr", "Cidr", "MacAddr", "Hostname", "SemVer", "MimeType",
 }
 
 TOKEN_RE = re.compile(
     r"(?P<comment>//[^\n]*)"
-    r"|(?P<string>\"(?:\\.|[^\"\\])*\")"
+    r"|(?P<string>`(?:\\.|[^`\\])*`)"
     r"|(?P<decorator>@[A-Za-z_][A-Za-z0-9_]*)"
     r"|(?P<unit><[A-Za-z][A-Za-z0-9_/*^-]*>)"
-    r"|(?P<number>\b\d+(?:\.\d+)?(?:_[0-9]+)*\b)"
-    r"|(?P<op>\|>|\.\.\.|->|==|!=|<=|>=)"
+    r"|(?P<number>\b(?:0x[0-9a-fA-F_]+|0b[01_]+|\d+(?:_\d+)*(?:\.\d+(?:_\d+)*)?(?:[eE][+-]?\d+)?[dD]?)\b)"
+    r"|(?P<op>\|>|\.\.\.|\.\.=|\.\.|=>|==|!=|<=|>=|&&|\|\||\^|\?)"
     r"|(?P<ident>\b[A-Za-z_][A-Za-z0-9_]*\b)"
 )
 

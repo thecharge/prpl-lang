@@ -2,9 +2,47 @@ use `std/mem`
 use `std/queue`
 use `std/board`
 use `std/http`
+use `std/map`
+use `std/json`
 
 type Port = int(1, 65535, `choose a port`)
 type TcpPort = Port
+
+type Identity = {
+    id: int(1, 9999, `id must be between 1 and 9999`)
+}
+
+type Contact = {
+    email: text(3, 120, `email length out of bounds`)
+}
+
+type Account = {
+    ...Identity
+    ...Contact
+    active: bool = true
+}
+
+enum Role {
+    Admin
+    Editor
+    Viewer
+}
+
+fn role_key(r: Role): text {
+    if r is Role.Admin {
+        return `admin`
+    }
+    if r is Role.Editor {
+        return `editor`
+    }
+    return `viewer`
+}
+
+type EventRow = {
+    id: int(1, 100000)
+    kind: text(1, 32)
+    amount: text(1, 32)
+}
 
 fn service_port(): int {
     return 443
@@ -72,9 +110,10 @@ fn even_numbers(limit: int): yield int {
 /// prpl test hello/main_test.prpl
 /// ```
 ///
-/// ## Your First Function and Test
-/// Every PRPL file can include runnable `test` blocks right next to your code.
-/// No extra test runner or config file is needed.
+/// ## Step-by-Step: Your First Function and Test
+/// 1. Define a typed function with `fn name(arg: type): return_type`.
+/// 2. Call it inside a `test` block and check the result with `assert(...)`.
+/// 3. Run `prpl test main.prpl` to verify both code and output.
 @doc(`language/01-hello-and-install`)
 test `Hello World and First Function` {
     let mut total = 0
@@ -86,68 +125,50 @@ test `Hello World and First Function` {
 }
 
 /// # Chapter 2: Variables, Functions, Operators, and Checked Math
-/// Use `let` to declare a variable. Variables are immutable by default.
-/// Add `mut` (`let mut x = 0`) when a variable must change later.
+/// Use `let` to declare an immutable variable.
+/// Add `mut` (`let mut x = 0`) only when a variable must change.
 /// Write each statement on its own line.
 ///
-/// ## Operators (Including Unary)
-/// PRPL supports unary `-x` (negate) and `!x` (boolean NOT).
-/// Binary operators include `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, and `|>`.
-/// See the [Language Reference](../PRPL-Syntax.html) for the full operator table and all reserved keywords.
-///
-/// ## Checked Arithmetic
-/// Integer math checks overflow on every step and traps `F002` instead of wrapping silently.
-/// Use `div(a, b)` for integer division because `/` always returns a `float`.
-/// Bounded types like `int(1, 65535)` verify ranges on every assignment.
-///
-/// ## Function Declarations
-/// Write parameter types and return types with a colon: `fn add(a: int, b: int): int`.
+/// ## Step-by-Step: Operators, Power, and Ternary
+/// 1. Use unary `-x` for negation and `!flag` for boolean NOT.
+/// 2. Use `^` for right-associative powers (`2^3^2 == 512`, `a + b^2`).
+/// 3. Use `cond ? a : b` for lazy single-line conditional branches.
+/// 4. Use `div(a, b)` for whole-number division because `/` returns a `float` or `decimal`.
+/// See the [Language Reference](../PRPL-Syntax.html) for the full precedence table and all 27 keywords.
 @doc(`language/02-bindings-and-math`)
 test `Bindings, Functions, and Checked Math` {
     let mut port: TcpPort = service_port()
     assert(port == 443, `the computed port fits its declared range`)
-    print(`Port: {port}`)
     port = next_port(port)
     port += 1
     assert(port == 445, `the next port fits the same range`)
-    print(`Next port: {port}`)
     let channels: int(0b0001, 0x10) = 0B10_10
-    assert(channels == 10, `binary and hexadecimal bounds accept ten`)
-    print(`Selected channels: {channels}`)
-    let base = 10
-    let mut acc = base
-    for step in 1..=4 {
-        acc += step
-    }
-    let half = div(acc, 2)
+    let pow_val = 2^3^2
+    let poly = 3 + 4^2
+    let sign = -5 < 0 ? -1 : 1
+    let half = div(20, 2)
     let neg = -half
-    assert(acc == 20 && half == 10 && neg == -10, `checked integer math, div, and unary minus`)
-    print(`acc={acc} half={half}`)
+    assert(channels == 10 && pow_val == 512 && poly == 19, `power and binary bounds`)
+    assert(sign == -1 && half == 10 && neg == -10, `ternary, div, and unary minus`)
+    print(`port={port} pow={pow_val} poly={poly} sign={sign}`)
 }
 
-/// # Chapter 3: Strings and Text
-/// PRPL has three string forms, each with one clear job:
+/// # Chapter 3: Unified Backtick Strings
+/// PRPL has one string literal form: backticks (`` `...` ``).
+/// Backtick strings span one line or many lines and support `{expr}` templating.
+/// Double quotes (`"`) and single quotes (`'`) are rejected with `E001`.
 ///
-/// | Form | Interpolation `{x}` | Escapes `\n` | Multiline | Best Used For |
-/// | :--- | :--- | :--- | :--- | :--- |
-/// | `"hi {name}"` | Yes | Yes | No | Everyday text and formatting |
-/// | `"""..."""` | Yes | Yes | Yes | Multi-line templates and messages |
-/// | `` `raw\text` `` | No | No | Yes | Regexes, JSON literals, file paths |
-///
-/// ## Why Backticks Disable Interpolation
-/// Backticks never interpret `{...}` or `\`.
-/// That lets you write JSON (`{"ok":true}`) or regexes (`\d+`) without escaping anything.
-///
-/// ## Formatting Cleanly
-/// Bind complex expressions to a variable first, then interpolate the variable name (`"{label}"`).
-/// Every `text` value also supports `for ch in s`, `.upper()`, `.lower()`, `.lines`, and `.chunks(n)`.
+/// ## Step-by-Step: Writing and Templating Strings
+/// 1. Wrap any single-line or multiline text in backticks.
+/// 2. Insert values with `{expr}`. Escape a literal brace as `\{` or backtick as `` \` ``.
+/// 3. Iterate characters with `for ch in text` or split fixed blocks with `.chunks(n)`.
 @doc(`language/03-strings-and-text`)
-test `Raw Backticks, Multiline Text, and Streamable Text` {
+test `Unified Backtick Strings and Templating` {
     let lang = `PRPL`
-    let raw_path = `C:\\users\\ada\\\{literal}`
+    let path = `C:\\users\\ada\\\{literal}`
     let banner = `Welcome to "{lang}" v1.0
-Single 'quotes' and "double" quotes work cleanly.
-Raw path: {raw_path}`
+Single 'quotes' and "double" quotes need zero escaping.
+Path: {path}`
 
     let mut upper_chars = 0
     for ch in lang {
@@ -156,108 +177,96 @@ Raw path: {raw_path}`
         }
     }
     let chunks = `abcdef`.chunks(2)
-    assert(raw_path.contains(`\{literal}`), `backticks stay 100% raw`)
+    assert(path.contains(`\{literal}`), `escaped braces stay literal`)
     assert(upper_chars == 4 && chunks == [`ab`, `cd`, `ef`], `iterable and chunkable text`)
-    assert(banner.lines.len == 3, `multiline triple-quoted text`)
-    print(`raw={raw_path} chunks={chunks}`)
+    assert(banner.lines.len == 3, `multiline backtick text`)
+    print(`path={path} chunks={chunks}`)
 }
 
-/// # Chapter 4: Lists (Arrays), Slices, Records, and Destructuring
-/// A `list` is PRPL's ordered array type: `[10, 20, 30]`.
-/// A `record` is a named-field object: `{ name: "Ada", age: 36 }`.
-/// Both are immutable by default and expose `.len` and `.is_empty`.
+/// # Chapter 4: Lists, Slices, Spreads, Records, and Destructuring
+/// A `list` is an ordered array (`[10, 20, 30]`).
+/// A `record` is a named-field object (`{ name: \`Ada\`, age: 36 }`).
+/// Both are immutable by default and support `...` spreads.
 ///
-/// ## Indexing and Slicing
-/// Use `..` to exclude the end index and `..=` to include it.
-/// Negative indices count from the end (`arr[-1]` is the last item).
-///
-/// | Syntax | Meaning | Result on `[10, 20, 30, 40, 50]` |
-/// | :--- | :--- | :--- |
-/// | `arr[1]` | Single item (0-based) | `20` |
-/// | `arr[-1]` | Last item | `50` |
-/// | `arr[0..3]` | Exclusive slice | `[10, 20, 30]` |
-/// | `arr[1..=2]` | Inclusive slice | `[20, 30]` |
-/// | `arr[-2..]` | Last two items | `[40, 50]` |
-/// | `arr[::-1]` | Reversed copy | `[50, 40, 30, 20, 10]` |
-/// | `arr[0..5:2]` | Step by 2 | `[10, 30, 50]` |
-///
-/// ## Destructuring and Rest (`...`)
-/// Unpack record fields by name and list elements by position.
-/// Use `...rest` to collect remaining items into a sub-list.
+/// ## Step-by-Step: Slicing, Spreading, and Destructuring
+/// 1. Slice with `arr[0..3]` (exclusive), `arr[1..=2]` (inclusive), or `arr[::-1]` (reverse).
+/// 2. Combine lists with `[...a, ...b]` and extend records with `{ ...base, key: val }`.
+/// 3. Unpack nested records and lists with `let { a, items: [head, ...tail] } = obj`.
 @doc(`language/04-slices-and-destructuring`)
-test `Core Types, Unified Slices, and Nested Destructuring` {
+test `Lists, Slices, Spreads, and Nested Destructuring` {
     let arr = [10, 20, 30, 40, 50]
+    let combined = [...arr[0..2], 99, ...arr[-2..]]
+    assert(combined == [10, 20, 99, 40, 50], `list spread combines slices`)
     assert(arr[1] == 20 && arr[-1] == 50, `positive and negative indexing`)
     assert(arr[0..3] == [10, 20, 30] && arr[1..=2] == [20, 30], `half-open and inclusive slices`)
-    assert(arr[-2..] == [40, 50], `open-ended negative slice`)
-    assert(arr[-1..=2] == [50, 40, 30], `descending negative inclusive slice`)
     assert(arr[::-1] == [50, 40, 30, 20, 10], `full reverse step slice`)
-    assert(arr[0..5:2] == [10, 30, 50], `positive step slice`)
     assert(`prpl`[::-1] == `lprp`, `reverse text slice`)
 
+    let base_rec = { tag: `ok`, version: 1 }
+    let extended = { ...base_rec, version: 2, active: true }
     let payload = {
-        tag: `ok`,
+        tag: extended.tag,
         meta: { nested_id: 99 },
         items: [1, 2, 3, 4, 5],
     }
     let { tag, meta: { nested_id: id }, items: [_, ...tail] } = payload
     let [head, ...mid, last] = arr
 
+    assert(extended.version == 2 && extended.active, `record spread overrides fields`)
     assert(tag == `ok` && id == 99 && tail == [2, 3, 4, 5], `nested record and list destructuring`)
     assert(head == 10 && mid == [20, 30, 40] && last == 50, `middle rest destructuring`)
-    print(`id={id} tail={tail} mid={mid}`)
+    print(`id={id} tail={tail} combined={combined}`)
 }
 
-/// # Chapter 5: Typed Schemas and Safe Validation
+/// # Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation
 /// External input from files or HTTP arrives as untrusted `Data`.
-/// Define a `type` schema with field bounds and defaults, then validate with `as`.
+/// Compose schemas by spreading multiple types (`...Identity`, `...Contact`).
+/// Attach custom error messages to range bounds like `int(1, 9999, \`id out of bounds\`)`.
 ///
-/// ## Recover Safely Instead of Crashing
-/// Always pair `as` with `or` to handle invalid rows cleanly.
-/// Use `or return fallback` or `or skip` to keep running when one input fails.
+/// ## Step-by-Step: Validate and Recover Safely
+/// 1. Compose a record schema from reusable types with `...TypeA` and `...TypeB`.
+/// 2. Validate untrusted input with `value as Schema`.
+/// 3. Recover cleanly with `or fallback` or `if res is ValidationError`.
 ///
 /// ```mermaid
 /// flowchart LR
-///     Raw["Untrusted Input"] --> Cast["as Person"]
-///     Cast -->|Valid| Typed["Typed Person"]
-///     Cast -->|Invalid| Safe["or fallback / skip (no crash)"]
+///     Raw["Untrusted Input"] --> Cast["as Account"]
+///     Cast -->|Valid| Typed["Typed Account"]
+///     Cast -->|Invalid| Safe["or fallback / is ValidationError"]
 /// ```
-///
-/// ## Verified Schema and Recovery Example
 @e2e
 @doc(`language/05-schemas-and-validation`)
-test `One-Pass CSV Schema Validation` {
+test `Multi-Type Spreads and Custom Validation Messages` {
     let people = read(`data/people.csv`) as Person[] or []
     let mut adults = 0
     for p in people {
-        let { name, age, city } = p
-        if age >= 18 {
+        if p.age >= 18 {
             adults += 1
-            print(`{name} ({city}) is {age}`)
         }
     }
-    // Negative case: invalid input recovers safely with `or` instead of crashing.
-    let bad_row = { name: ``, age: 999 }
-    let recovered = bad_row as Person or { name: `Guest`, age: 0, city: `unknown` }
-    assert(adults == 2 && recovered.name == `Guest`, `valid CSV rows and safe error recovery`)
-    print(`adults = {adults} / {people.len}`)
+    let acc: Account = { id: 42, email: `ada@prpl.dev` }
+    let bad = { id: 0, email: `ada@prpl.dev` } as Account
+    let mut err_msg = `ok`
+    if bad is ValidationError {
+        err_msg = bad.message
+    }
+    let recovered = bad or { id: 1, email: `guest@prpl.dev`, active: false }
+    assert(adults == 2 && acc.active, `CSV rows and default field`)
+    assert(err_msg == `id must be between 1 and 9999`, `custom validation message`)
+    assert(recovered.id == 1, `safe recovery without crashing`)
+    print(`adults={adults} err={err_msg} recovered={recovered.id}`)
 }
 
-/// # Chapter 6: Explicit Errors, Enums, and Pattern Checks
-/// PRPL has no hidden exceptions and no silent null pointer crashes.
-/// Handle fallible values directly at the call site using `or`.
+/// # Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps
+/// PRPL has no hidden exceptions and no silent null crashes.
+/// Handle fallible values directly at the call site with `or`.
 ///
-/// | Form | Effect on Failure |
-/// | :--- | :--- |
-/// | `expr or fallback` | Substitute a safe default value |
-/// | `expr or return err` | Propagate the failure to the caller |
-/// | `expr or exit "msg"` | Print a clean error and exit with code 1 |
-/// | `expr or skip` / `stop` | Continue or break out of the enclosing loop |
-///
-/// ## Level 1 `enum` and `is`
-/// Model fixed states with `enum` and unpack variants safely with `if value is Enum.Variant(x)`.
+/// ## Step-by-Step: Enums, Pattern Narrowing, and Enum-Keyed Maps
+/// 1. Declare closed states with `enum Role { Admin, Editor, Viewer }`.
+/// 2. Unpack payloads safely with `if val is ParseOutcome.Ready(v)`.
+/// 3. Map enum keys cleanly with `std/map` and recover missing keys with `or`.
 @doc(`language/06-errors-enums-and-is`)
-test `Explicit Error Handling, Enums, and Pattern Checks` {
+test `Explicit Errors, Enums, and Enum-Keyed Maps` {
     let ok_val = safe_delta(50, 8)
     let fallback = safe_delta(50, 0)
     let outcome = ParseOutcome.Ready(ok_val)
@@ -265,27 +274,37 @@ test `Explicit Error Handling, Enums, and Pattern Checks` {
     if outcome is ParseOutcome.Ready(v) {
         extracted = v
     }
+    let perms = map.new()
+        |> map.set(role_key(Role.Admin), `read-write`)
+        |> map.set(role_key(Role.Viewer), `read-only`)
+    let admin_p = map.get(perms, role_key(Role.Admin)) or `none`
+    let editor_p = map.get(perms, role_key(Role.Editor)) or `none`
     assert(extracted == 42 && fallback == 0, `enum matching and safe fallback`)
-    print(`extracted={extracted} fallback={fallback}`)
+    assert(admin_p == `read-write` && editor_p == `none`, `enum-keyed map lookup and fallback`)
+    print(`extracted={extracted} admin={admin_p} editor={editor_p}`)
 }
 
-/// # Chapter 7: Memory Model, Arenas, `Ring`, and `Board`
-/// PRPL has no garbage collector. Every scope allocates in a region and frees it in O(1) time on exit.
-/// `mem.limit(14<MB>)` bounds **all** allocations inside the block: strings, lists, records, and buffers.
+/// # Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`
+/// PRPL uses zero garbage collection.
+/// Scoped arenas free every allocation in O(1) time when a block exits.
+/// `mem.limit(14<MB>)` caps all allocations inside the block.
 ///
 /// ## Swappable Memory Backends (`pkg.toml`)
-/// Configure the backend and spill policy in `pkg.toml` without changing your PRPL source code:
+/// Choose a backend in `[memory]` without changing PRPL code.
 ///
-/// | Setting (`[memory]` in `pkg.toml`) | Options | Behavior |
+/// | Backend | Best For | Limits & Spill |
 /// | :--- | :--- | :--- |
-/// | `backend` | `tree`, `slab`, `fixed_slab`, `heap` | Scoped 64 KiB arena tree, segregated slab, static embedded slab, or OS heap |
-/// | `spill` | `disk`, `forbid` | Spill cold pages to temp disk when full, or trap `MemoryError` (`F005`) |
+/// | `tree` | Request-scoped APIs and pipelines | 64 KiB arena pages; O(1) bulk reset; optional disk spill |
+/// | `slab` | Long-lived services with mixed object sizes | Segregated size classes with CLOCK eviction |
+/// | `fixed_slab` | Bare-metal embedded MCUs (`no_std`) | Static pre-allocated buffer; zero OS heap |
+/// | `heap` | FFI interop and standard allocator parity | Direct OS allocator under `mem.limit` accounting |
 ///
-/// ## Bounded Structures: `Ring` and `Board`
-/// - **`Ring<T>`** (`queue.ring(N)`): A fixed-size circular buffer that overwrites the oldest entry when full.
-/// - **`Board<T>`** (`board.open()`): A thread-safe MVCC key-value store for sharing state across workers.
+/// <!-- ANIM:memory-backends -->
 ///
-/// See [Memory Engines & Cluster](../guides/memory-and-cluster.html) for full visual architecture diagrams and `pkg.toml` recipes.
+/// ## Step-by-Step: Bound Memory, Ring, and Board
+/// 1. Wrap work in `mem.limit(14<MB>) { ... } or exit ...`.
+/// 2. Use `Ring<T>` (`queue.ring(N)`) for fixed sliding windows.
+/// 3. Use `Board<T>` (`board.open()`) for lock-free MVCC state across workers.
 @doc(`language/07-memory-ring-and-board`)
 test `Bounded Memory, Ring Buffer, and MVCC Board` {
     let bounded = mem.limit(14<MB>) {
@@ -311,10 +330,22 @@ test `Bounded Memory, Ring Buffer, and MVCC Board` {
     print(`bounded={bounded} ring={items} board={hits}`)
 }
 
-/// # Chapter 8: Structured Concurrency with `cap`
-/// Run parallel work safely using `for item in items cap N`.
-/// `cap 1` runs on one thread. `cap 4` runs up to 4 workers. `cap 0` scales to available CPU cores.
+/// # Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded
+/// Run bounded parallel work with `for item in items cap N`.
+/// `cap 1` runs on one thread. `cap 4` runs up to 4 workers. `cap auto` matches CPU cores.
 /// Results always return in deterministic input order.
+///
+/// ## Beyond One Machine: `@stage`, `@gpu`, and Embedded
+/// - Mark resumable distributed stages with `@stage` and configure peers in `cluster.toml`.
+/// - Mark pure numeric kernels with `@gpu` for SPIR-V / PTX compilation.
+/// - Target MCUs with `--profile embedded` and board TOML pin definitions.
+///
+/// <!-- ANIM:execution-topology -->
+///
+/// ## Step-by-Step: Bounded Parallel Map
+/// 1. Write a pure function for one work item.
+/// 2. Loop with `cap 2` and `yield` each result.
+/// 3. Check that output preserves exact input order.
 @doc(`language/08-cap-concurrency`)
 test `Bounded Parallel Loops with cap` {
     let inputs = [2, 3, 4, 5]
@@ -325,53 +356,88 @@ test `Bounded Parallel Loops with cap` {
     print(`squares={squares}`)
 }
 
-/// # Chapter 9: Lazy Streams, Pipelines (`|>`), and File I/O
-/// A function returning `: yield T` is a lazy generator that produces one item at a time.
-/// Chain generators with `|>` (`filter`, `map`, `take`) so memory stays O(1) while streaming.
+/// # Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers
+/// A `: yield T` function is a lazy generator that produces one item at a time.
+/// Chain streams with `|>` (`filter`, `map`, `take`) so memory stays O(1).
 ///
-/// ## File I/O and Capabilities
-/// Read files with `read(path)` and write files with `write(path, content)` (`std/fs`).
-/// Declare `fs = "read"` or `fs = "write"` under `[capabilities]` in `pkg.toml`.
-/// Use `fs.safe_path(root, rel)` to block `../` path traversal automatically.
+/// ## True Streaming Validated File Writers
+/// Stream validated rows directly to disk without buffering the whole file in RAM:
+/// `write_csv`, `write_psv`, `write_tsv`, `write_json`, and `write_jsonl`.
+///
+/// ## Step-by-Step: Stream a Typed JSONL File
+/// 1. Open a JSONL file lazily with `read_lines(path)`.
+/// 2. Decode and validate each line with `json.decode(line)` and `as EventRow`, using `or skip` on bad lines.
+/// 3. Filter and aggregate with O(1) memory.
+@e2e
 @doc(`language/09-streams-and-pipelines`)
-test `Lazy Generators and Pull-Based Pipelines` {
+test `Lazy JSONL Streaming Pipeline and Safe Recovery` {
+    let lines = read_lines(`data/events.jsonl`) or exit `missing events`
+    let mut purchases = 0
+    let mut skipped = 0
+    let mut total = 0d
+    for line in lines {
+        let obj = json.decode(line)
+        if is_err(obj) {
+            skipped += 1
+            skip
+        }
+        let row = obj as EventRow or skip
+        if row.kind == `purchase` {
+            purchases += 1
+            let amt = row.amount as decimal or 0d
+            total = total + amt
+        }
+    }
     let top_three = even_numbers(20)
         |> filter(x => x > 4)
         |> map(x => x * 10)
         |> take(3)
         |> collect()
+    assert(purchases == 2 && skipped == 1 && total == 69.94d, `lazy JSONL stream with safe recovery`)
     assert(top_three == [60, 80, 100], `lazy generator pipeline`)
-    print(`top_three={top_three}`)
+    print(`purchases={purchases} skipped={skipped} total={total} top={top_three}`)
 }
 
-/// # Chapter 10: Physical Units and Exact Decimal Math
-/// Attach SI units (`<m>`, `<s>`, `<kg>`, `<m/s>`) directly to numbers.
+/// # Chapter 10: Physical Units and Native `Decimal` Math
+/// Attach SI units (`<m>`, `<s>`, `<kg>`, `<m/s>`) directly to floats.
 /// The compiler verifies dimensional algebra at compile time and erases units at runtime.
 ///
-/// ## Why Exact Money Uses `std/decimal`
-/// Binary floats (`0.1 + 0.2`) introduce rounding drift.
-/// `std/decimal` uses explicit functions (`decimal.add`, `decimal.mul`, `decimal.round`) so money math is always exact base-10.
-/// See [Types, Units, Decimal & ISO Conversions](../guides/types-and-conversions.html) for full invoice and physics calculators.
+/// ## First-Class `Decimal` Literals and Native Math
+/// Suffix exact base-10 numbers with `d` (`19.99d`, `10d`) or cast with `decimal(x)`.
+/// Use `+`, `-`, `*`, `/`, `^`, and comparisons directly—no `.add` or `.mul` boilerplate.
+/// Mixed expressions like `a + b^2` widen `int` and `float` to `decimal` automatically.
+///
+/// ## Step-by-Step: Units and Exact Financial Math
+/// 1. Divide `100.0<m>` by `10.0<s>` to produce `10.0<m/s>`.
+/// 2. Compute exact invoice totals and `a + b^2` using `d` literals.
+/// 3. Verify `0.10d + 0.20d == 0.3d` with zero floating-point drift.
 @doc(`language/10-physical-units`)
-test `Physical Unit Algebra` {
+test `Physical Units and Native Decimal Equations` {
     let dist = 100.0<m>
     let elapsed = 10.0<s>
     let speed = dist / elapsed
+    let exact = 0.10d + 0.20d
+    let invoice = (19.99d * 3) * (1 + 0.08d)
+    let quad = 1.5d + 2.5d^2
     assert(speed == 10.0<m/s>, `meters divided by seconds equals m/s`)
-    print(`speed={speed}`)
+    assert(exact == 0.3d && invoice == 64.7676d && quad == 7.75d, `exact base-10 math`)
+    print(`speed={speed} exact={exact} invoice={invoice} quad={quad}`)
 }
 
-/// # Chapter 11: Testing, Property Tests, Formal Proofs, and Targets
-/// PRPL separates runtime testing from formal mathematical proofs:
+/// # Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets
+/// PRPL builds four verification layers directly into the compiler.
 ///
-/// | Keyword / Decorator | What It Checks | Command |
+/// | Layer | What It Checks | Command |
 /// | :--- | :--- | :--- |
-/// | `test "name" { ... }` | Concrete unit, integration, or E2E assertions | `prpl test app.prpl` |
-/// | `@property` / `--fuzz` | Hundreds of randomized inputs for edge cases | `prpl test --fuzz app.prpl` |
-/// | `prove "name" { ... }` | Mathematical proof over **all** inputs via vendored Z3 | `prpl prove app.prpl` |
+/// | `test` | Unit, integration, or E2E assertions | `prpl test app.prpl` |
+/// | `test ... for` | Parameterized table and property tests | `prpl test app.prpl` |
+/// | `--fuzz` | Type-driven boundary fuzzing | `prpl test --fuzz app.prpl` |
+/// | `prove` | Formal SMT proof over all inputs (vendored Z3) | `prpl prove app.prpl` |
 ///
-/// ## Multi-Target Compilation
-/// Compile the same `.prpl` file to native binaries, shared C libraries (`--shared`), WebAssembly, or OCI containers:
+/// ## Step-by-Step: Verify and Build for Any Target
+/// 1. Write concrete `test` blocks for normal and boundary inputs.
+/// 2. Run `prpl test --fuzz app.prpl` to search edge cases automatically.
+/// 3. Compile one source file to native, shared C ABI, WASM, GPU, or OCI container:
 /// ```bash
 /// prpl build app.prpl -o app
 /// prpl build --shared lib.prpl -o libapp.so
@@ -501,6 +567,11 @@ fn book_create_user(req: record): record {
     return http.json(201, { created: req.body.name })
 }
 
+@get(`/health`)
+fn book_health(req: record): record {
+    return http.json(200, { status: `ok` })
+}
+
 @sse(`/events`)
 fn book_events(req: record): record {
     return http.sse([{ event: `tick`, data: `1` }])
@@ -512,25 +583,38 @@ fn book_chunks(req: record): record {
 }
 
 /// # Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI
-/// Build production HTTP APIs with `@group`, `@get`, `@post`, `@put`, `@patch`, `@delete`, `@sse`, `@stream`, and `@middleware`.
-/// Add `@validate(Schema)` to reject bad JSON with HTTP 400 before your handler runs.
-/// Call `http.openapi(title, version)` to generate an OpenAPI 3.1 spec directly from your routes.
-/// Use `http.serve_tls(...)` for HTTPS/TLS, `encoding.basic_auth(...)` for Basic Auth, and `crypto.hmac_sha256(...)` for signed tokens/JWTs.
-/// See the complete [HTTP Services Guide](../guides/http-services.md) for all built-in HTTP APIs, streaming, and auth recipes.
+/// Build production HTTP APIs with typed route decorators and zero external frameworks.
+///
+/// ## Built-In HTTP Capabilities
+///
+/// | Capability | Built-In API | Notes |
+/// | :--- | :--- | :--- |
+/// | Routing & Groups | `@get`, `@post`, `@put`, `@patch`, `@delete`, `@group` | Named `:id` path params and typed responses |
+/// | Validation | `@validate(Schema)` | Rejects invalid JSON with HTTP 400 automatically |
+/// | OpenAPI 3.1 | `http.openapi(title, version)` | Generates Swagger JSON directly from declared routes |
+/// | TLS & Auth | `http.serve_tls`, `encoding.basic_auth`, `crypto.hmac_sha256` | Native HTTPS, Basic Auth, Bearer, and signed JWTs |
+/// | Streaming & Fetch | `@sse`, `@stream`, `http.fetch` | Server-Sent Events, chunked responses, web-standard fetch |
+///
+/// ## Step-by-Step: Test Routes, Middleware, and Validation
+/// 1. Expose `/health` for readiness probes and protect `/api/v1` with `@middleware`.
+/// 2. Attach `@validate(CreateUser)` to reject bad payloads before the handler runs.
+/// 3. Call `http.app()` inside a `test` block to verify status codes without opening a socket.
 @doc(`language/12-http-services`)
-test `HTTP Route Decorators, SSE, and Streams` {
+test `HTTP Route Decorators, Health, Validation, and Streams` {
     let app = http.app()
+    let health = app({ method: `GET`, path: `/health`, token: `` })
     let denied = app({ method: `GET`, path: `/api/v1/users/42`, token: `no` })
     let ok = app({ method: `GET`, path: `/api/v1/users/42`, token: `ok` })
     let bad = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: ``, age: 12 } })
     let created = app({ method: `POST`, path: `/api/v1/users`, token: `ok`, body: { name: `Ada`, age: 36 } })
     let ev = app({ method: `GET`, path: `/events`, token: `` })
     let st = app({ method: `GET`, path: `/chunks`, token: `` })
+    assert(health.status == 200, `health endpoint returns 200`)
     assert(denied.status == 401, `middleware rejects unauthorized requests`)
     assert(ok.status == 200 && ok.body == `\{"id":"42"}`, `named route params resolve`)
     assert(bad.status == 400, `schema validation rejects invalid payload`)
     assert(created.status == 201, `valid payload reaches handler`)
     assert(ev.content_type == `text/event-stream`, `SSE sets event-stream content type`)
     assert(st.content_type == `text/plain`, `chunked stream preserves content type`)
-    print(`http app ok: {ok.status} {created.status} {ev.content_type}`)
+    print(`http app ok: {health.status} {ok.status} {created.status} {ev.content_type}`)
 }

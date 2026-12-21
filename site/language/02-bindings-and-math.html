@@ -45,15 +45,15 @@
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html" class="active">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
@@ -106,20 +106,18 @@
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 2: Variables, Functions, Operators, and Checked Math</strong></div>
 <h1 id="chapter-2-variables-functions-operators-and-checked-math">Chapter 2: Variables, Functions, Operators, and Checked Math</h1>
-<p>Use <code>let</code> to declare a variable. Variables are immutable by default.</p>
-<p>Add <code>mut</code> (<code>let mut x = 0</code>) when a variable must change later.</p>
+<p>Use <code>let</code> to declare an immutable variable.</p>
+<p>Add <code>mut</code> (<code>let mut x = 0</code>) only when a variable must change.</p>
 <p>Write each statement on its own line.</p>
-<h2 id="operators-including-unary">Operators (Including Unary)</h2>
-<p>PRPL supports unary <code>-x</code> (negate) and <code>!x</code> (boolean NOT).</p>
-<p>Binary operators include <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code>, <code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>&amp;&amp;</code>, <code>||</code>, and <code>|&gt;</code>.</p>
-<p>See the <a href="../PRPL-Syntax.html">Language Reference</a> for the full operator table and all reserved keywords.</p>
-<h2 id="checked-arithmetic">Checked Arithmetic</h2>
-<p>Integer math checks overflow on every step and traps <code>F002</code> instead of wrapping silently.</p>
-<p>Use <code>div(a, b)</code> for integer division because <code>/</code> always returns a <code>float</code>.</p>
-<p>Bounded types like <code>int(1, 65535)</code> verify ranges on every assignment.</p>
-<h2 id="function-declarations">Function Declarations</h2>
-<p>Write parameter types and return types with a colon: <code>fn add(a: int, b: int): int</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQb3J0ID0gaW50KDEsIDY1NTM1LCBgY2hvb3NlIGEgcG9ydGApCgp0eXBlIFRjcFBvcnQgPSBQb3J0CgpmbiBzZXJ2aWNlX3BvcnQoKTogaW50IHsKICAgIHJldHVybiA0NDMKfQoKZm4gbmV4dF9wb3J0KHBvcnQ6IFRjcFBvcnQpOiBUY3BQb3J0IHsKICAgIHJldHVybiBwb3J0ICsgMQp9Cgp0ZXN0IGBCaW5kaW5ncywgRnVuY3Rpb25zLCBhbmQgQ2hlY2tlZCBNYXRoYCB7CiAgICBsZXQgbXV0IHBvcnQ6IFRjcFBvcnQgPSBzZXJ2aWNlX3BvcnQoKQogICAgYXNzZXJ0KHBvcnQgPT0gNDQzLCBgdGhlIGNvbXB1dGVkIHBvcnQgZml0cyBpdHMgZGVjbGFyZWQgcmFuZ2VgKQogICAgcHJpbnQoYFBvcnQ6IHtwb3J0fWApCiAgICBwb3J0ID0gbmV4dF9wb3J0KHBvcnQpCiAgICBwb3J0ICs9IDEKICAgIGFzc2VydChwb3J0ID09IDQ0NSwgYHRoZSBuZXh0IHBvcnQgZml0cyB0aGUgc2FtZSByYW5nZWApCiAgICBwcmludChgTmV4dCBwb3J0OiB7cG9ydH1gKQogICAgbGV0IGNoYW5uZWxzOiBpbnQoMGIwMDAxLCAweDEwKSA9IDBCMTBfMTAKICAgIGFzc2VydChjaGFubmVscyA9PSAxMCwgYGJpbmFyeSBhbmQgaGV4YWRlY2ltYWwgYm91bmRzIGFjY2VwdCB0ZW5gKQogICAgcHJpbnQoYFNlbGVjdGVkIGNoYW5uZWxzOiB7Y2hhbm5lbHN9YCkKICAgIGxldCBiYXNlID0gMTAKICAgIGxldCBtdXQgYWNjID0gYmFzZQogICAgZm9yIHN0ZXAgaW4gMS4uPTQgewogICAgICAgIGFjYyArPSBzdGVwCiAgICB9CiAgICBsZXQgaGFsZiA9IGRpdihhY2MsIDIpCiAgICBsZXQgbmVnID0gLWhhbGYKICAgIGFzc2VydChhY2MgPT0gMjAgJiYgaGFsZiA9PSAxMCAmJiBuZWcgPT0gLTEwLCBgY2hlY2tlZCBpbnRlZ2VyIG1hdGgsIGRpdiwgYW5kIHVuYXJ5IG1pbnVzYCkKICAgIHByaW50KGBhY2M9e2FjY30gaGFsZj17aGFsZn1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>, <span class="tok-str">`choose a port`</span>)
+<h2 id="step-by-step-operators-power-and-ternary">Step-by-Step: Operators, Power, and Ternary</h2>
+<ol>
+<li>Use unary <code>-x</code> for negation and <code>!flag</code> for boolean NOT.</li>
+<li>Use <code>^</code> for right-associative powers (<code>2^3^2 == 512</code>, <code>a + b^2</code>).</li>
+<li>Use <code>cond ? a : b</code> for lazy single-line conditional branches.</li>
+<li>Use <code>div(a, b)</code> for whole-number division because <code>/</code> returns a <code>float</code> or <code>decimal</code>.</li>
+</ol>
+<p>See the <a href="../PRPL-Syntax.html">Language Reference</a> for the full precedence table and all 27 keywords.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQb3J0ID0gaW50KDEsIDY1NTM1LCBgY2hvb3NlIGEgcG9ydGApCgp0eXBlIFRjcFBvcnQgPSBQb3J0CgpmbiBzZXJ2aWNlX3BvcnQoKTogaW50IHsKICAgIHJldHVybiA0NDMKfQoKZm4gbmV4dF9wb3J0KHBvcnQ6IFRjcFBvcnQpOiBUY3BQb3J0IHsKICAgIHJldHVybiBwb3J0ICsgMQp9Cgp0ZXN0IGBCaW5kaW5ncywgRnVuY3Rpb25zLCBhbmQgQ2hlY2tlZCBNYXRoYCB7CiAgICBsZXQgbXV0IHBvcnQ6IFRjcFBvcnQgPSBzZXJ2aWNlX3BvcnQoKQogICAgYXNzZXJ0KHBvcnQgPT0gNDQzLCBgdGhlIGNvbXB1dGVkIHBvcnQgZml0cyBpdHMgZGVjbGFyZWQgcmFuZ2VgKQogICAgcG9ydCA9IG5leHRfcG9ydChwb3J0KQogICAgcG9ydCArPSAxCiAgICBhc3NlcnQocG9ydCA9PSA0NDUsIGB0aGUgbmV4dCBwb3J0IGZpdHMgdGhlIHNhbWUgcmFuZ2VgKQogICAgbGV0IGNoYW5uZWxzOiBpbnQoMGIwMDAxLCAweDEwKSA9IDBCMTBfMTAKICAgIGxldCBwb3dfdmFsID0gMl4zXjIKICAgIGxldCBwb2x5ID0gMyArIDReMgogICAgbGV0IHNpZ24gPSAtNSA8IDAgPyAtMSA6IDEKICAgIGxldCBoYWxmID0gZGl2KDIwLCAyKQogICAgbGV0IG5lZyA9IC1oYWxmCiAgICBhc3NlcnQoY2hhbm5lbHMgPT0gMTAgJiYgcG93X3ZhbCA9PSA1MTIgJiYgcG9seSA9PSAxOSwgYHBvd2VyIGFuZCBiaW5hcnkgYm91bmRzYCkKICAgIGFzc2VydChzaWduID09IC0xICYmIGhhbGYgPT0gMTAgJiYgbmVnID09IC0xMCwgYHRlcm5hcnksIGRpdiwgYW5kIHVuYXJ5IG1pbnVzYCkKICAgIHByaW50KGBwb3J0PXtwb3J0fSBwb3c9e3Bvd192YWx9IHBvbHk9e3BvbHl9IHNpZ249e3NpZ259YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>, <span class="tok-str">`choose a port`</span>)
 
 <span class="tok-kw">type</span> <span class="tok-tyid">TcpPort</span> <span class="tok-op">=</span> <span class="tok-tyid">Port</span>
 
@@ -134,34 +132,26 @@
 <span class="tok-kw">test</span> <span class="tok-str">`Bindings, Functions, and Checked Math`</span> {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> port: <span class="tok-tyid">TcpPort</span> <span class="tok-op">=</span> service_port()
     <span class="tok-bi">assert</span>(port <span class="tok-op">==</span> <span class="tok-num">443</span>, <span class="tok-str">`the computed port fits its declared range`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`Port: {port}`</span>)
     port <span class="tok-op">=</span> next_port(port)
     port <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
     <span class="tok-bi">assert</span>(port <span class="tok-op">==</span> <span class="tok-num">445</span>, <span class="tok-str">`the next port fits the same range`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`Next port: {port}`</span>)
     <span class="tok-kw">let</span> channels: <span class="tok-ty">int</span>(<span class="tok-num">0b0001</span>, <span class="tok-num">0x10</span>) <span class="tok-op">=</span> 0B10_10
-    <span class="tok-bi">assert</span>(channels <span class="tok-op">==</span> <span class="tok-num">10</span>, <span class="tok-str">`binary and hexadecimal bounds accept ten`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`Selected channels: {channels}`</span>)
-    <span class="tok-kw">let</span> base <span class="tok-op">=</span> <span class="tok-num">10</span>
-    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc <span class="tok-op">=</span> base
-    <span class="tok-kw">for</span> step <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">4</span> {
-        acc <span class="tok-op">+</span><span class="tok-op">=</span> step
-    }
-    <span class="tok-kw">let</span> half <span class="tok-op">=</span> <span class="tok-bi">div</span>(acc, <span class="tok-num">2</span>)
+    <span class="tok-kw">let</span> pow_val <span class="tok-op">=</span> <span class="tok-num">2</span><span class="tok-op">^</span><span class="tok-num">3</span><span class="tok-op">^</span><span class="tok-num">2</span>
+    <span class="tok-kw">let</span> poly <span class="tok-op">=</span> <span class="tok-num">3</span> <span class="tok-op">+</span> <span class="tok-num">4</span><span class="tok-op">^</span><span class="tok-num">2</span>
+    <span class="tok-kw">let</span> sign <span class="tok-op">=</span> <span class="tok-op">-</span><span class="tok-num">5</span> <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">?</span> <span class="tok-op">-</span><span class="tok-num">1</span> : <span class="tok-num">1</span>
+    <span class="tok-kw">let</span> half <span class="tok-op">=</span> <span class="tok-bi">div</span>(<span class="tok-num">20</span>, <span class="tok-num">2</span>)
     <span class="tok-kw">let</span> neg <span class="tok-op">=</span> <span class="tok-op">-</span>half
-    <span class="tok-bi">assert</span>(acc <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> half <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> neg <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">10</span>, <span class="tok-str">`checked integer math, div, and unary minus`</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">`acc={acc} half={half}`</span>)
+    <span class="tok-bi">assert</span>(channels <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> pow_val <span class="tok-op">==</span> <span class="tok-num">512</span> <span class="tok-op">&amp;&amp;</span> poly <span class="tok-op">==</span> <span class="tok-num">19</span>, <span class="tok-str">`power and binary bounds`</span>)
+    <span class="tok-bi">assert</span>(sign <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> half <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> neg <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">10</span>, <span class="tok-str">`ternary, div, and unary minus`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`port={port} pow={pow_val} poly={poly} sign={sign}`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Port: 443
-Next port: 445
-Selected channels: 10
-acc=20 half=10</code></pre></div>
-<p>Verified test: <code>Bindings, Functions, and Checked Math</code> (<code>2911d7a1586f</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/01-hello-and-install.html"><span class="dir">← Previous</span><span class="title">Chapter 1: Install and Hello World</span></a><a class="next" href="../language/03-strings-and-text.html"><span class="dir">Next →</span><span class="title">Chapter 3: Strings and Text</span></a></nav>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">port=445 pow=512 poly=19 sign=-1</code></pre></div>
+<p>Verified test: <code>Bindings, Functions, and Checked Math</code> (<code>e5858cf82773</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/01-hello-and-install.html"><span class="dir">← Previous</span><span class="title">Chapter 1: Install and Hello World</span></a><a class="next" href="../language/03-strings-and-text.html"><span class="dir">Next →</span><span class="title">Chapter 3: Unified Backtick Strings</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#operators-including-unary">Operators (Including Unary)</a></li><li class="lvl2"><a href="#checked-arithmetic">Checked Arithmetic</a></li><li class="lvl2"><a href="#function-declarations">Function Declarations</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#step-by-step-operators-power-and-ternary">Step-by-Step: Operators, Power, and Ternary</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

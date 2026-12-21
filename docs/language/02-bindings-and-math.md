@@ -1,20 +1,14 @@
 # Chapter 2: Variables, Functions, Operators, and Checked Math
-Use `let` to declare a variable. Variables are immutable by default.
-Add `mut` (`let mut x = 0`) when a variable must change later.
+Use `let` to declare an immutable variable.
+Add `mut` (`let mut x = 0`) only when a variable must change.
 Write each statement on its own line.
 
-## Operators (Including Unary)
-PRPL supports unary `-x` (negate) and `!x` (boolean NOT).
-Binary operators include `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, and `|>`.
-See the [Language Reference](../PRPL-Syntax.html) for the full operator table and all reserved keywords.
-
-## Checked Arithmetic
-Integer math checks overflow on every step and traps `F002` instead of wrapping silently.
-Use `div(a, b)` for integer division because `/` always returns a `float`.
-Bounded types like `int(1, 65535)` verify ranges on every assignment.
-
-## Function Declarations
-Write parameter types and return types with a colon: `fn add(a: int, b: int): int`.
+## Step-by-Step: Operators, Power, and Ternary
+1. Use unary `-x` for negation and `!flag` for boolean NOT.
+2. Use `^` for right-associative powers (`2^3^2 == 512`, `a + b^2`).
+3. Use `cond ? a : b` for lazy single-line conditional branches.
+4. Use `div(a, b)` for whole-number division because `/` returns a `float` or `decimal`.
+See the [Language Reference](../PRPL-Syntax.html) for the full precedence table and all 27 keywords.
 
 ```prpl
 type Port = int(1, 65535, `choose a port`)
@@ -32,33 +26,25 @@ fn next_port(port: TcpPort): TcpPort {
 test `Bindings, Functions, and Checked Math` {
     let mut port: TcpPort = service_port()
     assert(port == 443, `the computed port fits its declared range`)
-    print(`Port: {port}`)
     port = next_port(port)
     port += 1
     assert(port == 445, `the next port fits the same range`)
-    print(`Next port: {port}`)
     let channels: int(0b0001, 0x10) = 0B10_10
-    assert(channels == 10, `binary and hexadecimal bounds accept ten`)
-    print(`Selected channels: {channels}`)
-    let base = 10
-    let mut acc = base
-    for step in 1..=4 {
-        acc += step
-    }
-    let half = div(acc, 2)
+    let pow_val = 2^3^2
+    let poly = 3 + 4^2
+    let sign = -5 < 0 ? -1 : 1
+    let half = div(20, 2)
     let neg = -half
-    assert(acc == 20 && half == 10 && neg == -10, `checked integer math, div, and unary minus`)
-    print(`acc={acc} half={half}`)
+    assert(channels == 10 && pow_val == 512 && poly == 19, `power and binary bounds`)
+    assert(sign == -1 && half == 10 && neg == -10, `ternary, div, and unary minus`)
+    print(`port={port} pow={pow_val} poly={poly} sign={sign}`)
 }
 ```
 
 Output:
 
 ```text
-Port: 443
-Next port: 445
-Selected channels: 10
-acc=20 half=10
+port=445 pow=512 poly=19 sign=-1
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`2911d7a1586f`).
+Verified test: `Bindings, Functions, and Checked Math` (`e5858cf82773`).

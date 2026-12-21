@@ -327,7 +327,7 @@ def build_site(out_dir: Path) -> None:
     # Copy external strict-CSP JS modules & Mermaid
     assets_src = ROOT / "scripts" / "pages_assets"
     for js_name in (
-        "site.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
+        "site.js", "animations.js", "lessons.js", "lessons.json", "benchmarks.js", "benchmarks-motion.js", "vector_db.js", "http_ping.js", "benchmark-chart.js",
         "benchmark-summary.js", "benchmark-trace.js", "benchmark-grep.js", "benchmark-levenshtein.js",
     ):
         shutil.copy2(assets_src / js_name, out_dir / "assets" / js_name)
@@ -351,16 +351,16 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
     <section class="home-intro home-intro-code">
       <div class="intro-copy">
         <span class="eyebrow">PRPL v{html.escape(workspace_version())} · MIT License</span>
-        <h1>Fast, safe software without a garbage collector.</h1>
-        <p>PRPL reads like a scripting language and compiles to a single native binary. Enjoy predictable memory, built-in tests, and zero GC pauses.</p>
+        <h1>Fast, typed software with bounded memory.</h1>
+        <p>Write clean code with unified backtick strings, native Decimal math, built-in tests, and zero garbage collector.</p>
         <div class="hero-actions">
-          <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
-          <a class="btn-secondary" href="guides/types-and-conversions.html">Explore Types &amp; Units</a>
+          <a class="btn-primary" href="ide/index.html">Open Browser IDE →</a>
           <a class="btn-secondary" href="PRPL-Syntax.html">Language Reference</a>
-          <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
+          <a class="btn-secondary" href="language/01-hello-and-install.html">12-Chapter Book</a>
+          <a class="btn-secondary" href="benchmarks.html">Performance Lab</a>
         </div>
         <div class="hero-install" aria-label="Quick Linux and macOS install command">
-          <span class="install-label">Install verified prebuilt binary to <code>~/.local/bin/prpl</code> (Linux x86_64/arm64 &amp; macOS · SHA-256 checked · <a href="README.html#install-and-hello-world">or build from source</a>):</span>
+          <span class="install-label">Install in one command (Linux &amp; macOS · SHA-256 verified · <a href="README.html">Quick Start &amp; Source Build</a>):</span>
           <pre><code>curl -fsSL https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh</code></pre>
         </div>
       </div>
@@ -442,7 +442,7 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
       <a class="card" href="guides/stdlib-reference.html">
         <span class="eyebrow">Stdlib</span>
         <h3>Standard Library Reference</h3>
-        <p>All 28 std/* modules including std/time, std/decimal, std/iso, std/http, std/json, and std/board.</p>
+        <p>All 32 std/* modules and 56 built-ins with backend target matrix (VM, C11, LLVM, WASM, GPU, Embedded).</p>
       </a>
       <a class="card" href="guides/http-services.html">
         <span class="eyebrow">HTTP APIs</span>
@@ -612,6 +612,24 @@ def write_benchmark_page(out_dir: Path, groups, flat) -> None:
     )
 
 
+def inject_animations(body: str, scripts: list[str]) -> str:
+    markers = (
+        ("<!-- ANIM:memory-backends -->", "memory-backends", "Interactive Memory Backends Simulator"),
+        ("<!-- ANIM:execution-topology -->", "execution-topology", "Interactive Execution Topology Simulator"),
+    )
+    used = False
+    for token, kind, label in markers:
+        if token in body:
+            body = body.replace(
+                token,
+                f'<div class="prpl-anim-lab" data-anim="{kind}" aria-label="{label}"></div>',
+            )
+            used = True
+    if used:
+        scripts.append("assets/animations.js")
+    return body
+
+
 def write_docs(out_dir: Path, groups, flat) -> None:
     # 3. Root README.md & PRPL-Syntax.md
     for src_md, out_rel, page_title, crumb in (
@@ -659,6 +677,7 @@ def write_docs(out_dir: Path, groups, flat) -> None:
             title = extract_md_title(md_file)
             rel = f"{section_name}/{md_file.stem}.html"
             scripts = []
+            body = inject_animations(body, scripts)
             if rel == "guides/typed-csv.html":
                 body += lesson("csv", "Edit the CSV row")
                 scripts.append("assets/lessons.js")
