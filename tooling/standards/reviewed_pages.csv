@@ -2,7 +2,7 @@ page,status,instruction,sha256
 PRPL-Syntax.html,checked,Locate syntax rules and follow the examples for record composition.,2e049b61febf0af56d6ef1bd6d0a922e503af04fd739986b6fbfa6ba9f369939
 README.html,checked,Install the archive and replay the three starter commands from the linked programming skill.,d461493ec7abe6514784aa99d5bf83abd6298e43e6681b6b7bcc92c7465193c8
 benchmarks.html,checked,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.,0273ef53bba3c37bcbdbf10778b18940de99a0d090e29ac1c7c5cae66eafe9c9
-design-system.html,checked,Reviewed plain-English Day-0 Kit and interactive TUI lab page.,c1bb091a6bec0be81319690a406b6784d788bf8834d608f098c92653f9272eb2
+design-system.html,checked,Reviewed plain-English Day-0 Kit and interactive TUI lab page.,6fd34184e813d645416f538ecf81a1346a5f29fbc7a221ef0c4f4423e63757f8
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,cac7e43e5143d25a7ad85469e640b759f386e9f090bd14d0a6cc797c3276c16d
 dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,6b3eda5154ad311933dbd66e31888334246fb21d6b08826dfa10b139e0e44d3b
 dev/REGEX_ENGINE_RESEARCH.html,checked,Compare the three regex engine tiers and their worst-case bounds.,de2aa79d1ceadb3e42c3b5b091d63f8e7d6ffd16e238ed1cdf52c68449c0588d
@@ -63,5 +63,5 @@ language/11-proofs-and-targets.html,checked,State proof limits and the source di
 language/12-http-services.html,checked,"Verified Chapter 12 HTTP route decorators, SSE, and stream recipe",b3df42ed01ff86774a80e79797e79a7d7b425a70a6bba806fbce617c37586b85
 language/book.html,checked,Regenerate the combined chapters from passing lesson tests.,72c1e188df9142ddf1c88c9f9ab90161895d0d5ef95ecc5d103b0d1ab218f5c2
 language/index.html,checked,Follow the lesson order from installation to proofs.,b96afdeadf78eb2ee6c9df79a6e248a9ec6862a6ac1e9cee65c311285ac04ab9
-opentui-rune.html,checked,Reviewed live WASM OpenTUI and Rune pure-PRPL adapter page.,5c27d312d7707b502243753407e1f47ab0c050d82d1129d174480478ce8d5ea3
-pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,b798f299d6c1ea6a1a5a6ac67bc5b49485a015775fff4de8316cd7840345f354
+opentui-rune.html,checked,Reviewed live WASM OpenTUI and Rune pure-PRPL adapter page.,3fb29c4e52cbfbf339efa27ab3d323717c422f1ee9a9b9938e41780e6a97ab5e
+pulse.html,checked,Reviewed PRPL Pulse live WASM monitor and benchmark page.,d27267d28c1bd822e94c38e9ead617e2d78b33c3ac7f70215089c05a887052e0

@@ -8,8 +8,8 @@ from prpl_highlight import highlight_prpl
 
 def build_design_system_html(root: Path) -> tuple[str, list[tuple[int, str, str]]]:
     example_src = (root / "examples/design_tokens_tui/main.prpl").read_text(encoding="utf-8")
-    excerpt = "\n".join(example_src.splitlines()[:78])
-    highlighted = highlight_prpl(excerpt)
+    display_src = example_src.replace("\x1b", "\\x1b")
+    highlighted = highlight_prpl(display_src)
 
     toc = [
         (2, "live-multi-target-lab", "Live btop TUI & Multi-Target Studio"),

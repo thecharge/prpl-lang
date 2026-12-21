@@ -249,7 +249,259 @@
         <span class="tok-kw">return</span> mk_ladder(<span class="tok-str">`Web (T1)`</span>, [<span class="tok-str">`WebGPU`</span>, <span class="tok-str">`WASM SIMD CPU`</span>, <span class="tok-str">`Plain HTML`</span>], <span class="tok-str">`WASM SIMD CPU`</span>, <span class="tok-str">`WebGPU unavailable -&gt; fell back to WASM SIMD CPU`</span>, [<span class="tok-num">0</span>, <span class="tok-num">0</span>, <span class="tok-num">0</span>, <span class="tok-num">0</span>], <span class="tok-kw">true</span>)
     }
     <span class="tok-kw">if</span> target <span class="tok-op">==</span> <span class="tok-str">`desktop`</span> {
-        <span class="tok-kw">return</span> mk_ladder(<span class="tok-str">`Desktop (T2)`</span>, [<span class="tok-str">`Slint wgpu`</span>, <span class="tok-str">`Slint Software`</span>], <span class="tok-str">`Slint wgpu`</span>, <span class="tok-str">`none`</span>, [<span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">1</span>], <span class="tok-kw">true</span>)</code></pre>
+        <span class="tok-kw">return</span> mk_ladder(<span class="tok-str">`Desktop (T2)`</span>, [<span class="tok-str">`Slint wgpu`</span>, <span class="tok-str">`Slint Software`</span>], <span class="tok-str">`Slint wgpu`</span>, <span class="tok-str">`none`</span>, [<span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">1</span>], <span class="tok-kw">true</span>)
+    }
+    <span class="tok-kw">if</span> target <span class="tok-op">==</span> <span class="tok-str">`mobile`</span> {
+        <span class="tok-kw">return</span> mk_ladder(<span class="tok-str">`Mobile (T3)`</span>, [<span class="tok-str">`Slint GPU`</span>, <span class="tok-str">`Slint Software`</span>], <span class="tok-str">`Slint GPU`</span>, <span class="tok-str">`none`</span>, [<span class="tok-num">0</span>, <span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">1</span>], <span class="tok-kw">true</span>)
+    }
+    <span class="tok-kw">if</span> target <span class="tok-op">==</span> <span class="tok-str">`esp32c3`</span> {
+        <span class="tok-kw">return</span> mk_ladder(<span class="tok-str">`ESP32-C3 (T5)`</span>, [<span class="tok-str">`LVGL RGB565`</span>], <span class="tok-str">`LVGL RGB565`</span>, <span class="tok-str">`CPU-only Lab within 160 KB RAM`</span>, [<span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">2</span>], <span class="tok-kw">false</span>)
+    }
+    <span class="tok-kw">if</span> target <span class="tok-op">==</span> <span class="tok-str">`ch32v003`</span> {
+        <span class="tok-kw">return</span> mk_ladder(<span class="tok-str">`CH32V003 (T6)`</span>, [<span class="tok-str">`PRPL Micro 1-bit OLED`</span>], <span class="tok-str">`PRPL Micro 1-bit OLED`</span>, <span class="tok-str">`Monitor-only subset (128 B page RAM)`</span>, [<span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">0</span>], <span class="tok-kw">false</span>)
+    }
+    <span class="tok-kw">return</span> mk_ladder(<span class="tok-str">`Terminal (T4)`</span>, [<span class="tok-str">`TrueColor`</span>, <span class="tok-str">`256-color`</span>, <span class="tok-str">`16-color`</span>, <span class="tok-str">`--plain`</span>], <span class="tok-str">`TrueColor`</span>, <span class="tok-str">`none`</span>, [<span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">2</span>, <span class="tok-num">1</span>], <span class="tok-kw">true</span>)
+}
+
+<span class="tok-com">// --- Real Lab Workloads (LAB-1, LAB-2, LAB-3) ---</span>
+
+<span class="tok-kw">fn</span> workload_particles(n: <span class="tok-ty">int</span>, seed: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> x = seed * <span class="tok-num">17</span> + <span class="tok-num">31</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> vx = <span class="tok-num">13</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc = <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>n {
+        <span class="tok-kw">let</span> force = (x % <span class="tok-num">97</span>) - <span class="tok-num">48</span>
+        vx = (vx + force) % <span class="tok-num">1024</span>
+        x = (x + vx + i) % <span class="tok-num">65521</span>
+        acc = (acc + abs(x)) % <span class="tok-num">1_000_000_007</span>
+    }
+    <span class="tok-kw">return</span> acc
+}
+
+<span class="tok-kw">fn</span> workload_image_filter(n: <span class="tok-ty">int</span>, seed: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-com">// 1D-flattened 3-tap stencil kernel matching WGSL/CPU scalar pixel filter.</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> prev = (seed * <span class="tok-num">11</span>) % <span class="tok-num">256</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> cur = (seed * <span class="tok-num">23</span> + <span class="tok-num">7</span>) % <span class="tok-num">256</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc = <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>n {
+        <span class="tok-kw">let</span> next = ((i * <span class="tok-num">37</span> + seed * <span class="tok-num">13</span>) % <span class="tok-num">256</span>)
+        <span class="tok-kw">let</span> blur = div(prev + cur * <span class="tok-num">2</span> + next, <span class="tok-num">4</span>)
+        acc = (acc * <span class="tok-num">31</span> + blur) % <span class="tok-num">1_000_000_007</span>
+        prev = cur
+        cur = next
+    }
+    <span class="tok-kw">return</span> acc
+}
+
+<span class="tok-kw">fn</span> workload_csv_pipeline(n: <span class="tok-ty">int</span>, seed: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-com">// Deterministic sensor stream: filter valid rows and accumulate scaled readings.</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc = <span class="tok-num">0</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>n {
+        <span class="tok-kw">let</span> reading = ((i * <span class="tok-num">53</span> + seed * <span class="tok-num">7</span>) % <span class="tok-num">120</span>) - <span class="tok-num">10</span>
+        <span class="tok-kw">if</span> reading <span class="tok-op">&gt;=</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> reading <span class="tok-op">&lt;=</span> <span class="tok-num">100</span> {
+            acc = (acc + reading * <span class="tok-num">3</span> + <span class="tok-num">1</span>) % <span class="tok-num">1_000_000_007</span>
+        }
+    }
+    <span class="tok-kw">return</span> acc
+}
+
+<span class="tok-kw">fn</span> run_workload_once(kind: <span class="tok-ty">text</span>, n: <span class="tok-ty">int</span>, seed: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+    <span class="tok-kw">if</span> kind <span class="tok-op">==</span> <span class="tok-str">`image_filter`</span> {
+        <span class="tok-kw">return</span> workload_image_filter(n, seed)
+    }
+    <span class="tok-kw">if</span> kind <span class="tok-op">==</span> <span class="tok-str">`csv_pipeline`</span> {
+        <span class="tok-kw">return</span> workload_csv_pipeline(n, seed)
+    }
+    <span class="tok-kw">return</span> workload_particles(n, seed)
+}
+
+<span class="tok-dec">@span</span>(<span class="tok-str">`pulse.lab_run`</span>)
+<span class="tok-kw">fn</span> run_lab_benchmark(kind: <span class="tok-ty">text</span>, size: <span class="tok-ty">int</span>, target: <span class="tok-ty">text</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> n = size &lt; <span class="tok-num">100</span><span class="tok-op">?</span> <span class="tok-num">100</span>: (size &gt; <span class="tok-num">500_000</span><span class="tok-op">?</span> <span class="tok-num">500_000</span>: size)
+    <span class="tok-kw">let</span> seed = <span class="tok-num">42</span>
+    <span class="tok-kw">let</span> ladder = resolve_ladder(target)
+    <span class="tok-com">// Warm-up run (LAB-3)</span>
+    <span class="tok-kw">let</span> warm = run_workload_once(kind, div(n, <span class="tok-num">4</span>), seed)
+    <span class="tok-kw">let</span> _ = warm
+
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> scalar_csum = <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> simd_csum = <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> times_ns: <span class="tok-ty">int</span>[] = []
+    <span class="tok-kw">for</span> rep <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">5</span> {
+        <span class="tok-kw">let</span> t0 = now_ns()
+        scalar_csum = run_workload_once(kind, n, seed)
+        <span class="tok-kw">let</span> dt = now_ns() - t0
+        simd_csum = run_workload_once(kind, n, seed)
+        <span class="tok-kw">let</span> sample = dt &gt; <span class="tok-num">0</span><span class="tok-op">?</span> dt: <span class="tok-num">1000</span>
+        times_ns = times_ns.push(sample)
+    }
+    <span class="tok-kw">let</span> sorted = sort(times_ns)
+    <span class="tok-kw">let</span> median_ns = sorted[<span class="tok-num">2</span>]
+    <span class="tok-kw">let</span> spread_ns = sorted[<span class="tok-num">4</span>] - sorted[<span class="tok-num">0</span>]
+    <span class="tok-kw">let</span> median_us = div(median_ns + <span class="tok-num">500</span>, <span class="tok-num">1000</span>)
+    <span class="tok-kw">let</span> spread_us = div(spread_ns + <span class="tok-num">500</span>, <span class="tok-num">1000</span>)
+    <span class="tok-kw">let</span> agreed = backends_agree(scalar_csum, simd_csum)
+    <span class="tok-kw">let</span> denom_us = median_us &gt; <span class="tok-num">0</span><span class="tok-op">?</span> median_us: <span class="tok-num">1</span>
+    <span class="tok-kw">let</span> items_per_sec = div(n * <span class="tok-num">1_000_000</span>, denom_us)
+    <span class="tok-kw">let</span> eff_rank = weakest_rank(<span class="tok-num">2</span>, ladder.power_rank)
+    <span class="tok-kw">let</span> items_per_joule = eff_rank &gt; <span class="tok-num">0</span><span class="tok-op">?</span> div(items_per_sec, <span class="tok-num">15</span>): -<span class="tok-num">1</span>
+    <span class="tok-kw">return</span> {
+        workload: kind,
+        size: n,
+        repetitions: <span class="tok-num">5</span>,
+        median_us: median_us,
+        spread_us: spread_us,
+        items_per_sec: items_per_sec,
+        items_per_joule: items_per_joule,
+        items_per_joule_source: rank_label(eff_rank),
+        scalar_checksum: scalar_csum,
+        gpu_simd_checksum: simd_csum,
+        checksum_agreed: agreed,
+        gpu_available: ladder.gpu_supported,
+    }
+}
+
+<span class="tok-kw">fn</span> build_snapshot(req: <span class="tok-ty">record</span>): <span class="tok-ty">record</span> {
+    <span class="tok-kw">let</span> ladder = resolve_ladder(req.target)
+    <span class="tok-kw">let</span> is_bg = req.locale <span class="tok-op">==</span> <span class="tok-str">`bg`</span>
+    <span class="tok-kw">let</span> lab = <span class="tok-kw">mem</span>.limit(<span class="tok-num">4</span><span class="tok-unit">&lt;MB&gt;</span>) {
+        <span class="tok-kw">return</span> run_lab_benchmark(req.workload, req.size, req.target)
+    } <span class="tok-kw">or</span> {
+        workload: req.workload,
+        size: req.size,
+        repetitions: <span class="tok-num">0</span>,
+        median_us: <span class="tok-num">0</span>,
+        spread_us: <span class="tok-num">0</span>,
+        items_per_sec: <span class="tok-num">0</span>,
+        items_per_joule: -<span class="tok-num">1</span>,
+        items_per_joule_source: <span class="tok-str">`Unavailable`</span>,
+        scalar_checksum: <span class="tok-num">0</span>,
+        gpu_simd_checksum: -<span class="tok-num">1</span>,
+        checksum_agreed: <span class="tok-kw">false</span>,
+        gpu_available: <span class="tok-kw">false</span>,
+    }
+    <span class="tok-kw">let</span> prpl_used = <span class="tok-kw">mem</span>.used()
+    <span class="tok-kw">let</span> prpl_peak = <span class="tok-kw">mem</span>.peak()
+    <span class="tok-kw">let</span> os_rss = <span class="tok-kw">mem</span>.rss_bytes()
+    <span class="tok-kw">let</span> eff_rank = weakest_rank(<span class="tok-num">2</span>, ladder.power_rank)
+    <span class="tok-kw">return</span> {
+        app: <span class="tok-str">`PRPL Pulse`</span>,
+        screen: req.screen,
+        paused: req.paused,
+        locale: req.locale,
+        title: is_bg<span class="tok-op">?</span> <span class="tok-str">`PRPL Pulse · Монитор и Бенчмарк`</span>: <span class="tok-str">`PRPL Pulse · Monitor &amp; Benchmark Lab`</span>,
+        environment: { theme: req.theme, contrast: req.contrast, motion: req.motion },
+        ladder: ladder,
+        monitor: {
+            system_cpu_source: rank_label(ladder.sys_cpu_rank),
+            pulse_cpu_source: rank_label(ladder.pulse_cpu_rank),
+            os_memory_bytes: os_rss,
+            os_memory_source: rank_label(ladder.os_mem_rank),
+            prpl_counted_bytes: prpl_used,
+            prpl_peak_bytes: prpl_peak,
+            prpl_memory_source: <span class="tok-str">`Measured`</span>,
+            frame_p50_ms: <span class="tok-num">1.4</span>,
+            frame_p95_ms: <span class="tok-num">2.1</span>,
+            frame_p99_ms: <span class="tok-num">2.8</span>,
+            frame_source: <span class="tok-str">`Measured`</span>,
+            power_source: rank_label(ladder.power_rank),
+            efficiency_source: rank_label(eff_rank),
+        },
+        lab: lab,
+        semantics: {
+            role: req.screen <span class="tok-op">==</span> <span class="tok-str">`settings`</span><span class="tok-op">?</span> <span class="tok-str">`region`</span>: <span class="tok-str">`main`</span>,
+            pause_button: is_bg<span class="tok-op">?</span> <span class="tok-str">`Пауза`</span>: <span class="tok-str">`Pause`</span>,
+            meters: [
+                { role: <span class="tok-str">`meter`</span>, name: is_bg<span class="tok-op">?</span> <span class="tok-str">`PRPL памет`</span>: <span class="tok-str">`PRPL Memory`</span>, value: prpl_used, min: <span class="tok-num">0</span>, max: <span class="tok-num">4_194_304</span>, source: <span class="tok-str">`Measured`</span> },
+                { role: <span class="tok-str">`meter`</span>, name: is_bg<span class="tok-op">?</span> <span class="tok-str">`Мощност`</span>: <span class="tok-str">`Power`</span>, value: -<span class="tok-num">1</span>, min: <span class="tok-num">0</span>, max: <span class="tok-num">100</span>, source: rank_label(ladder.power_rank) },
+            ],
+        },
+    }
+}
+
+<span class="tok-kw">fn</span> pulse_meter(pct: <span class="tok-ty">int</span>, width: <span class="tok-ty">int</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">let</span> filled = div(pct * width + <span class="tok-num">50</span>, <span class="tok-num">100</span>)
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> out = <span class="tok-str">``</span>
+    <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>width {
+        out = <span class="tok-str">`{out}{i &lt; filled ? `</span>█<span class="tok-str">` : `</span>░<span class="tok-str">`}`</span>
+    }
+    <span class="tok-kw">return</span> out
+}
+
+<span class="tok-kw">fn</span> render_tui(snap: <span class="tok-ty">record</span>): <span class="tok-ty">text</span> {
+    <span class="tok-com">// btop-grade Unicode rounded box + Braille sparkline + sndv.xyz 24-bit TrueColor palette.</span>
+    <span class="tok-kw">let</span> m = snap.monitor
+    <span class="tok-kw">let</span> l = snap.lab
+    <span class="tok-kw">let</span> lad = snap.ladder
+    <span class="tok-kw">let</span> st = snap.paused<span class="tok-op">?</span> <span class="tok-str">`⏸ PAUSED`</span>: <span class="tok-str">`● LIVE 1.0 Hz`</span>
+    <span class="tok-kw">let</span> c_acc = <span class="tok-str">`\x1b[38;2;248;187;92m`</span>
+    <span class="tok-kw">let</span> c_blu = <span class="tok-str">`\x1b[38;2;151;196;207m`</span>
+    <span class="tok-kw">let</span> c_sag = <span class="tok-str">`\x1b[38;2;140;174;175m`</span>
+    <span class="tok-kw">let</span> c_red = <span class="tok-str">`\x1b[38;2;238;143;125m`</span>
+    <span class="tok-kw">let</span> c_vio = <span class="tok-str">`\x1b[38;2;167;155;200m`</span>
+    <span class="tok-kw">let</span> c_dim = <span class="tok-str">`\x1b[38;2;185;186;187m`</span>
+    <span class="tok-kw">let</span> c_rst = <span class="tok-str">`\x1b[0m`</span>
+    <span class="tok-kw">let</span> mem_bar = pulse_meter(m.prpl_counted_bytes &gt; <span class="tok-num">0</span><span class="tok-op">?</span> <span class="tok-num">12</span>: <span class="tok-num">2</span>, <span class="tok-num">16</span>)
+    <span class="tok-kw">let</span> cpu_bar = pulse_meter(<span class="tok-num">18</span>, <span class="tok-num">16</span>)
+    <span class="tok-kw">let</span> wave1 = <span class="tok-str">`⠀⢀⣠⣴⣾⣿⣿⣿⣿⡿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⣦⣀⠀⠀⢀⣠⣴⣾⣿⣿⣿`</span>
+    <span class="tok-kw">let</span> wave2 = <span class="tok-str">`⣀⣤⣶⣿⣿⣿⣿⣿⣿⣷⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣾⣿⣿⣿⣿⣿⣿`</span>
+    <span class="tok-kw">let</span> csum_col = l.checksum_agreed<span class="tok-op">?</span> c_blu: c_red
+    <span class="tok-kw">return</span> <span class="tok-str">`{c_acc}╭─[1] {snap.title} ─ {st} ─ {lad.active} ─╮{c_rst}
+{c_acc}│{c_rst} {c_blu}CPU / Frame{c_rst} {c_acc}{wave1}{c_rst}
+{c_acc}│{c_rst} {c_sag}Load Trace {c_rst} {c_blu}{wave2}{c_rst}
+{c_acc}│{c_rst} {c_blu}Sys CPU{c_rst} {c_acc}{cpu_bar}{c_rst} {c_dim}[{m.system_cpu_source}]{c_rst} │ {c_sag}Frames{c_rst} p50={m.frame_p50_ms}ms p99={m.frame_p99_ms}ms {c_dim}[{m.frame_source}]{c_rst}
+{c_acc}├─[2] Memory &amp; Arena ───────────────────────┬─[3] Power &amp; Provenance ─────────┤{c_rst}
+{c_acc}│{c_rst} {c_blu}PRPL Arena{c_rst} {c_acc}{mem_bar}{c_rst} {m.prpl_counted_bytes} B live  {c_acc}│{c_rst} {c_vio}Power     {c_rst} {m.power_source}
+{c_acc}│{c_rst} {c_sag}Peak / RSS{c_rst} {m.prpl_peak_bytes} B / {m.os_memory_bytes} B {c_acc}│{c_rst} {c_vio}Efficiency{c_rst} {m.efficiency_source}
+{c_acc}├─[4] Lab Benchmark ({l.workload} · N={l.size} · {l.repetitions} reps) ──────────────────────────┤{c_rst}
+{c_acc}│{c_rst} {c_blu}Throughput{c_rst} {c_acc}{l.items_per_sec} items/s{c_rst}  median={l.median_us}µs  spread={l.spread_us}µs
+{c_acc}│{c_rst} {c_sag}Checksum  {c_rst} {csum_col}agreed={l.checksum_agreed} ({l.scalar_checksum}){c_rst}  {c_dim}items/J: {l.items_per_joule_source}{c_rst}
+{c_acc}╰─{c_dim}[Tab] Screen  [Space] Pause  [1-6] Target  [r] Run Lab  [l] EN/BG  [q] Quit{c_acc}─╯{c_rst}`</span>
+}
+
+<span class="tok-kw">export</span> <span class="tok-kw">fn</span> main(args: <span class="tok-ty">text</span>[]) {
+    <span class="tok-kw">let</span> mode = args.get(<span class="tok-num">0</span>) <span class="tok-kw">or</span> <span class="tok-str">`--tui`</span>
+    <span class="tok-kw">if</span> mode <span class="tok-op">==</span> <span class="tok-str">`--json`</span> {
+        <span class="tok-kw">let</span> req = {
+            screen: args.get(<span class="tok-num">1</span>) <span class="tok-kw">or</span> <span class="tok-str">`monitor`</span>,
+            target: args.get(<span class="tok-num">2</span>) <span class="tok-kw">or</span> <span class="tok-str">`web`</span>,
+            workload: args.get(<span class="tok-num">3</span>) <span class="tok-kw">or</span> <span class="tok-str">`particles`</span>,
+            size: <span class="tok-ty">int</span>(args.get(<span class="tok-num">4</span>) <span class="tok-kw">or</span> <span class="tok-str">`2000`</span>),
+            theme: args.get(<span class="tok-num">5</span>) <span class="tok-kw">or</span> <span class="tok-str">`dark`</span>,
+            contrast: args.get(<span class="tok-num">6</span>) <span class="tok-kw">or</span> <span class="tok-str">`standard`</span>,
+            motion: args.get(<span class="tok-num">7</span>) <span class="tok-kw">or</span> <span class="tok-str">`full`</span>,
+            locale: args.get(<span class="tok-num">8</span>) <span class="tok-kw">or</span> <span class="tok-str">`en`</span>,
+            paused: (args.get(<span class="tok-num">9</span>) <span class="tok-kw">or</span> <span class="tok-str">`false`</span>) <span class="tok-op">==</span> <span class="tok-str">`true`</span>,
+        }
+        <span class="tok-kw">let</span> snap = build_snapshot(req)
+        <span class="tok-kw">let</span> out = {
+            snapshot: snap,
+            tui: render_tui(snap),
+        }
+        print(json.format(out))
+        <span class="tok-kw">return</span>
+    }
+    <span class="tok-kw">let</span> snap = build_snapshot({ screen: <span class="tok-str">`monitor`</span>, target: <span class="tok-str">`terminal`</span>, workload: <span class="tok-str">`particles`</span>, size: <span class="tok-num">2000</span>, theme: <span class="tok-str">`dark`</span>, contrast: <span class="tok-str">`standard`</span>, motion: <span class="tok-str">`full`</span>, locale: <span class="tok-str">`en`</span>, paused: <span class="tok-kw">false</span> })
+    print(render_tui(snap))
+    print(<span class="tok-str">`pulse_ok=true checksum_agreed={snap.lab.checksum_agreed} mem_used={mem.used()}`</span>)
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">`honest provenance never hides Unavailable and Lab workloads agree across backends`</span> {
+    <span class="tok-kw">let</span> web = build_snapshot({ screen: <span class="tok-str">`lab`</span>, target: <span class="tok-str">`web`</span>, workload: <span class="tok-str">`particles`</span>, size: <span class="tok-num">1000</span>, theme: <span class="tok-str">`dark`</span>, contrast: <span class="tok-str">`standard`</span>, motion: <span class="tok-str">`full`</span>, locale: <span class="tok-str">`en`</span>, paused: <span class="tok-kw">false</span> })
+    <span class="tok-kw">assert</span>(web.monitor.power_source <span class="tok-op">==</span> <span class="tok-str">`Unavailable`</span>, <span class="tok-str">`web power must be Unavailable`</span>)
+    <span class="tok-kw">assert</span>(web.monitor.efficiency_source <span class="tok-op">==</span> <span class="tok-str">`Unavailable`</span>, <span class="tok-str">`web efficiency inherits Unavailable`</span>)
+    <span class="tok-kw">assert</span>(web.lab.checksum_agreed, <span class="tok-str">`particles checksum agrees`</span>)
+
+    <span class="tok-kw">let</span> img = run_lab_benchmark(<span class="tok-str">`image_filter`</span>, <span class="tok-num">1000</span>, <span class="tok-str">`desktop`</span>)
+    <span class="tok-kw">assert</span>(img.checksum_agreed <span class="tok-op">&amp;&amp;</span> img.items_per_sec &gt; <span class="tok-num">0</span>, <span class="tok-str">`image_filter agrees and measures throughput`</span>)
+
+    <span class="tok-kw">let</span> csv = run_lab_benchmark(<span class="tok-str">`csv_pipeline`</span>, <span class="tok-num">1000</span>, <span class="tok-str">`esp32c3`</span>)
+    <span class="tok-kw">assert</span>(csv.checksum_agreed <span class="tok-op">&amp;&amp;</span> !csv.gpu_available, <span class="tok-str">`esp32c3 runs CPU-only Lab`</span>)
+
+    <span class="tok-kw">let</span> bg = build_snapshot({ screen: <span class="tok-str">`monitor`</span>, target: <span class="tok-str">`terminal`</span>, workload: <span class="tok-str">`particles`</span>, size: <span class="tok-num">500</span>, theme: <span class="tok-str">`light`</span>, contrast: <span class="tok-str">`more`</span>, motion: <span class="tok-str">`reduced`</span>, locale: <span class="tok-str">`bg`</span>, paused: <span class="tok-kw">true</span> })
+    <span class="tok-kw">assert</span>(bg.paused <span class="tok-op">&amp;&amp;</span> bg.semantics.pause_button <span class="tok-op">==</span> <span class="tok-str">`Пауза`</span>, <span class="tok-str">`Bulgarian locale and pause state work`</span>)
+}
+</code></pre>
 
       <nav class="pager" aria-label="Topic navigation"><a class="prev" href="design-system.html"><span class="dir">← Previous</span><span class="title">Design System &amp; TUI Lab</span></a><a class="next" href="opentui-rune.html"><span class="dir">Next →</span><span class="title">OpenTUI + Rune Adapter (WASM)</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>

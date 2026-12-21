@@ -8,8 +8,8 @@ from prpl_highlight import highlight_prpl
 
 def build_opentui_rune_html(root: Path) -> tuple[str, list[tuple[int, str, str]]]:
     src = (root / "examples/opentui_rune_adapter/main.prpl").read_text(encoding="utf-8")
-    excerpt = "\n".join(src.splitlines()[:70])
-    highlighted = highlight_prpl(excerpt)
+    display_src = src.replace("\x1b", "\\x1b")
+    highlighted = highlight_prpl(display_src)
 
     toc = [
         (2, "otui-live-stage", "Live OpenTUI + Rune Terminal (PRPL WASM)"),
