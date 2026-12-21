@@ -165,3 +165,14 @@
   All 222 affected originals require E001 at the pinned file and line. No parser compatibility mode exists.
   Local report `target/delivery/compatibility-1797858575715972441.json` includes the checks and paired timings.
   All 24 delivery tests passed. Repeat with the packaged binaries in the release workflow.
+
+## Release rehearsal evidence
+
+- The `1de00d3` packaging measurement passed in 165.4 seconds. Both compiler binaries and all four archives matched.
+  The clean Docker install, CLI, LSP and browser completion checks passed.
+- The first `./release.sh --dry-run` passed 901 workspace tests and stopped at 74% on the C11 Mull gate.
+  The minimum is 80%. New tests cover board history, trace encoding, scheduler bounds, handle reuse and spill cleanup.
+  The complete runtime gate then passed at 83%, including sanitizers, ARM64 and CBMC.
+- Migrated PRPL literals in the container, Python, HTTP and compiler policy fixtures.
+  Eight container cases, the blocked write check and both Python interop tests passed.
+  Repeat qualification, packaging and rehearsal on the clean revision. Keep beta separate.

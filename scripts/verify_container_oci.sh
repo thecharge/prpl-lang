@@ -119,11 +119,11 @@ echo "PASS [1/2]: Container security scan + ${PASSED}/${#CASES[@]} conformance c
 # Negative sandbox test: attempt unauthorized file write inside container (even with a writable tmpfs, Landlock blocks write!)
 scratch="/$run_id"
 cat > "$TMP_DIR/deny_write.prpl" <<PRPL
-let ok = write("$scratch/should_be_blocked.txt", "pwn") or false
+let ok = write(\`$scratch/should_be_blocked.txt\`, \`pwn\`) or false
 if ok {
-    print("UNEXPECTED_WRITE")
+    print(\`UNEXPECTED_WRITE\`)
 } else {
-    print("BLOCKED_BY_SANDBOX")
+    print(\`BLOCKED_BY_SANDBOX\`)
 }
 PRPL
 neg_bundle="$TMP_DIR/oci_neg"

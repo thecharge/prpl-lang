@@ -20,14 +20,14 @@ def free_port():
 def main():
     prpl = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "target/release/prpl")
     port = free_port()
-    src = f'''use "std/http"
+    src = f'''use `std/http`
 
 fn handle(req: record): record {{
-    return {{ status: 200, content_type: "text/plain", body: "ok" }}
+    return {{ status: 200, content_type: `text/plain`, body: `ok` }}
 }}
 
 export fn main() {{
-    let _ = http.serve("127.0.0.1:{port}", handle, 0, {{ read_routes: ["GET /ping"] }}) or exit "serve failed"
+    let _ = http.serve(`127.0.0.1:{port}`, handle, 0, {{ read_routes: [`GET /ping`] }}) or exit `serve failed`
 }}
 '''
     with tempfile.TemporaryDirectory(dir=ROOT / "target") as tmp:

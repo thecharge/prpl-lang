@@ -4,6 +4,7 @@
 #include "test_config.h"
 
 #undef NDEBUG
+#include "test_runtime_edges.h"
 #include "test_workspace.h"
 #include <assert.h>
 #include <errno.h>
@@ -962,14 +963,6 @@ static void test_slab_spill_and_destroy(void) {
     free(ds);
 }
 
-static void test_allocation_overflow(void) {
-    /* Pool overflow & ring overflow bounds */
-    prpl_pool_t bad_pool;
-    assert(!prpl_pool_init(&bad_pool, 32u, (SIZE_MAX / 32u) + 1u));
-    prpl_ring_i64_t bad_ring;
-    assert(!prpl_ring_init(&bad_ring, (SIZE_MAX / sizeof(int64_t)) + 1u));
-}
-
 int main(void) {
     prpl_test_workspace workspace = prpl_test_enter();
     test_owner_math_and_stack_guard();
@@ -993,7 +986,7 @@ int main(void) {
     test_otel_json_and_flush();
     test_scheduler_worker_limits();
     test_slab_spill_and_destroy();
-    test_allocation_overflow();
+    test_runtime_edges();
     printf("libprpl_rt C11 runtime suite: ALL PASS\n");
     prpl_test_leave(workspace);
     return 0;

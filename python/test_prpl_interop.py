@@ -15,7 +15,7 @@ type Person = {
     name: text(1, 50)
     age: int(0, 150)
     score: float
-    city: text = "unknown"
+    city: text = `unknown`
 }
 let _marker = 1
 """
@@ -24,11 +24,11 @@ let _marker = 1
 class TestPrplPyO3AndParquet(unittest.TestCase):
     def test_in_process_prpl_execution_and_type_checking(self) -> None:
         out = prpl_native.run_prpl(
-            'let xs = [10, 20, 30]\nlet mut s = 0\nfor x in xs {\n    s += x\n}\nprint("sum={s}")\n'
+            'let xs = [10, 20, 30]\nlet mut s = 0\nfor x in xs {\n    s += x\n}\nprint(`sum={s}`)\n'
         )
         self.assertEqual(out, "sum=60\n")
 
-        diags = prpl_native.check_prpl('let bad: int = "not_an_int"\n')
+        diags = prpl_native.check_prpl('let bad: int = `not_an_int`\n')
         self.assertTrue(any("E005" in d for d in diags), f"expected E005, got {diags}")
 
     def test_zero_copy_parquet_and_arrow_validation(self) -> None:

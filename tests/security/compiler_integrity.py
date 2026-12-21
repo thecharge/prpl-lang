@@ -76,7 +76,7 @@ def verify_native_driver(compiler):
     with tempfile.TemporaryDirectory() as temp:
         project = Path(temp)
         main = project / "main.prpl"
-        main.write_text('print("verified")\n')
+        main.write_text('print(`verified`)\n')
         # A genuine installed driver in a project directory must also be ignored.
         driver = shutil.which("zig") or shutil.which("cc")
         assert driver, "Install Zig or a native C compiler for the recovery test"

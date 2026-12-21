@@ -67,22 +67,22 @@ def main():
     up_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
     up_thread.start()
 
-    src = f'''use "std/http"
+    src = f'''use `std/http`
 
 fn handle(req: record): record {{
-    if req.path == "/sleep" {{
+    if req.path == `/sleep` {{
         sleep(150)
-        return {{ status: 200, content_type: "text/plain", body: "slept" }}
+        return {{ status: 200, content_type: `text/plain`, body: `slept` }}
     }}
-    if req.path == "/proxy" {{
-        let r = http.get("http://127.0.0.1:{up_port}/slow") or {{ status: 502, body: "err" }}
-        return {{ status: r.status, content_type: "text/plain", body: r.body }}
+    if req.path == `/proxy` {{
+        let r = http.get(`http://127.0.0.1:{up_port}/slow`) or {{ status: 502, body: `err` }}
+        return {{ status: r.status, content_type: `text/plain`, body: r.body }}
     }}
-    return {{ status: 404, content_type: "text/plain", body: "missing" }}
+    return {{ status: 404, content_type: `text/plain`, body: `missing` }}
 }}
 
 export fn main() {{
-    let _ = http.serve("127.0.0.1:{srv_port}", handle, 0, {{ read_routes: ["GET /sleep", "GET /proxy"] }}) or exit "serve failed"
+    let _ = http.serve(`127.0.0.1:{srv_port}`, handle, 0, {{ read_routes: [`GET /sleep`, `GET /proxy`] }}) or exit `serve failed`
 }}
 '''
     with tempfile.TemporaryDirectory(dir=ROOT / "target") as tmp:

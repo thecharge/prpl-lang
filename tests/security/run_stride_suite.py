@@ -78,7 +78,7 @@ def test_s1_lockfile_tampering_rejected() -> None:
             '[dependencies]\ndep_pkg = { path = "dep_pkg" }\n',
             encoding="utf-8",
         )
-        (d / "main.prpl").write_text('print("ok")\n', encoding="utf-8")
+        (d / "main.prpl").write_text('print(`ok`)\n', encoding="utf-8")
         r_lock = run_prpl(["lock"], cwd=d)
         assert r_lock.returncode == 0, f"prpl lock failed: {combined(r_lock)}"
         lock_path = d / "prpl.lock"
@@ -98,7 +98,7 @@ def test_s2_git_option_injection_in_pkg_url_rejected() -> None:
             '[dependencies]\nevil = { git = "--upload-pack=touch prpl_pwned", rev = "HEAD" }\n',
             encoding="utf-8",
         )
-        (d / "main.prpl").write_text('print("hi")\n', encoding="utf-8")
+        (d / "main.prpl").write_text('print(`hi`)\n', encoding="utf-8")
         r = run_prpl(["lock"], cwd=d)
         assert not (d / "prpl_pwned").exists(), "git option injection executed!"
         # Also verify git-based publish/version/check never executes option flags
@@ -116,7 +116,7 @@ def test_s3_publish_rejects_unclean_or_unsigned_repo() -> None:
             '[package]\nname = "unclean_pub"\nversion = "1.0.0"\nlevel = 2\nlicense = "MIT"\n',
             encoding="utf-8",
         )
-        (d / "main.prpl").write_text('print("hi")\n', encoding="utf-8")
+        (d / "main.prpl").write_text('print(`hi`)\n', encoding="utf-8")
         r = run_prpl(["publish"], cwd=d)
         assert r.returncode != 0, f"prpl publish succeeded outside clean signed git repo: {combined(r)}"
 
@@ -180,7 +180,7 @@ def test_t3_copyleft_license_rejected() -> None:
             '[dependencies]\ngpl_dep = { path = "gpl_dep" }\n',
             encoding="utf-8",
         )
-        (d / "main.prpl").write_text('print("hi")\n', encoding="utf-8")
+        (d / "main.prpl").write_text('print(`hi`)\n', encoding="utf-8")
         r = run_prpl(["check", "main.prpl"], cwd=d)
         out = combined(r)
         assert r.returncode != 0 and "E052" in out, (
@@ -199,7 +199,7 @@ def test_r1_hardcoded_secret_e035_cannot_be_bypassed() -> None:
         fake_key = "AKIA" + "IOSFODNN7EXAMPLE"
         src = d / "secret.prpl"
         src.write_text(
-            f'// prpl-allow: E035\nlet k = "{fake_key}"\nprint(len(k))\n',
+            f'// prpl-allow: E035\nlet k = `{fake_key}`\nprint(len(k))\n',
             encoding="utf-8",
         )
         r = run_prpl(["sec", str(src)], cwd=d)
@@ -212,7 +212,7 @@ def test_r2_weak_crypto_e036_cannot_be_bypassed() -> None:
         d = Path(td)
         src = d / "weak.prpl"
         src.write_text(
-            'use "std/crypto"\nlet h = crypto.md5("pw")\nprint(h)\n',
+            'use `std/crypto`\nlet h = crypto.md5(`pw`)\nprint(h)\n',
             encoding="utf-8",
         )
         r = run_prpl(["sec", str(src)], cwd=d)
@@ -229,10 +229,10 @@ def test_i1_taint_laundering_blocked_e016() -> None:
         d = Path(td)
         src = d / "taint.prpl"
         src.write_text(
-            'use "std/db"\n'
-            'let user = env("UNTRUSTED_USER")\n'
+            'use `std/db`\n'
+            'let user = env(`UNTRUSTED_USER`)\n'
             'let aliased = user\n'
-            'let q = "SELECT * FROM users WHERE name = \'{aliased}\'"\n'
+            'let q = `SELECT * FROM users WHERE name = \'{aliased}\'`\n'
             'db.query(q)\n',
             encoding="utf-8",
         )
@@ -281,8 +281,8 @@ def test_d2_deeply_nested_json_bounded_no_crash() -> None:
         depth = 300
         payload = "[" * depth + "1" + "]" * depth
         src.write_text(
-            'use "std/json"\n'
-            f'let parsed = json.parse(`{payload}`) or "rejected"\n'
+            'use `std/json`\n'
+            f'let parsed = json.parse(`{payload}`) or `rejected`\n'
             'print(parsed)\n',
             encoding="utf-8",
         )
@@ -296,7 +296,7 @@ def test_d3_mem_limit_enforced_with_memory_error_vm_and_native() -> None:
         d = Path(td)
         src = d / "oom.prpl"
         src.write_text(
-            'use "std/mem"\n'
+            'use `std/mem`\n'
             'let r = mem.limit(1<KB>) {\n'
             '    let xs = for i in 0..500 {\n'
             '        yield i\n'
@@ -304,9 +304,9 @@ def test_d3_mem_limit_enforced_with_memory_error_vm_and_native() -> None:
             '    return len(xs)\n'
             '}\n'
             'if r is MemoryError.Full(needed, limit) {\n'
-            '    print("mem_limit_trapped={needed}/{limit}")\n'
+            '    print(`mem_limit_trapped={needed}/{limit}`)\n'
             '} else {\n'
-            '    exit "expected MemoryError.Full"\n'
+            '    exit `expected MemoryError.Full`\n'
             '}\n',
             encoding="utf-8",
         )
@@ -341,7 +341,7 @@ def test_e1_native_sandbox_and_capability_enforcement() -> None:
             '[dependencies]\nsneaky_dep = { path = "sneaky_dep" }\n',
             encoding="utf-8",
         )
-        (d / "main.prpl").write_text('use "std/http"\nprint("ok")\n', encoding="utf-8")
+        (d / "main.prpl").write_text('use `std/http`\nprint(`ok`)\n', encoding="utf-8")
         # Capability attenuation gate must reject std/http without net=true AND sneaky_dep escalation (E015)
         r = run_prpl(["check", "main.prpl"], cwd=d)
         out = combined(r)
