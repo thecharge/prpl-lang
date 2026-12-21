@@ -37,19 +37,19 @@ fn even_fibs(count: int, limit: int): int[] {
 fn main() {
     let stepped = collect_step_squares(1, 10, 3)
     let fibs = even_fibs(12, 4)
-    print("iterator: squares={stepped} even_fibs={fibs}")
+    print(`iterator: squares={stepped} even_fibs={fibs}`)
 }
 
-test "yield generators stream stepped ranges and fibonacci values lazily" {
+test `yield generators stream stepped ranges and fibonacci values lazily` {
     let sq = collect_step_squares(2, 9, 2)
     let fibs = even_fibs(12, 4)
-    assert(sq == [4, 16, 36, 64], "stepped range squares")
-    assert(fibs == [0, 2, 8, 34], "first four even fibonacci numbers")
+    assert(sq == [4, 16, 36, 64], `stepped range squares`)
+    assert(fibs == [0, 2, 8, 34], `first four even fibonacci numbers`)
 }
 
-test "iterator handles empty or invalid step ranges cleanly" {
+test `iterator handles empty or invalid step ranges cleanly` {
     let bad_step = collect_step_squares(0, 10, 0)
     let empty_bounds = collect_step_squares(10, 5, 2)
-    assert(bad_step == [], "non-positive step yields empty list")
-    assert(empty_bounds == [], "inverted bounds yield empty list")
+    assert(bad_step == [], `non-positive step yields empty list`)
+    assert(empty_bounds == [], `inverted bounds yield empty list`)
 }

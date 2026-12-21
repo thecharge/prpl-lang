@@ -3,9 +3,9 @@
 // using PRPL's active memory engine (tree, slab, or heap).
 // Set PRPL_LEV_INPUT=/path/to/words.txt to benchmark all unique pairs from a file.
 
-use "std/mem"
-use "std/text"
-use "std/json"
+use `std/mem`
+use `std/text`
+use `std/json`
 
 fn min3(a: int, b: int, c: int): int {
     if a <= b && a <= c { return a }
@@ -27,7 +27,7 @@ fn common_suffix(s1: text, s2: text, l1: int, l2: int, rem: int): int {
     return rem
 }
 
-@allow_mutation("in-place 2-row Wagner-Fischer DP buffers")
+@allow_mutation(`in-place 2-row Wagner-Fischer DP buffers`)
 fn lev_dp(s1: text, s2: text, pre: int, n1: int, n2: int): int {
     let mut prev = fill(n1 + 1, 0)
     let mut curr = fill(n1 + 1, 0)
@@ -66,7 +66,7 @@ export fn levenshtein(a: text, b: text): int {
     return lev_ordered(a, b)
 }
 
-@allow_mutation("all-pairs distance accumulator")
+@allow_mutation(`all-pairs distance accumulator`)
 fn all_pairs_sum(words: list < text >): int {
     let n = len(words)
     let mut total = 0
@@ -79,18 +79,18 @@ fn all_pairs_sum(words: list < text >): int {
     return total
 }
 
-test "classic edit distance cases" {
-    assert(levenshtein("kitten", "sitting") == 3, "kitten -> sitting")
-    assert(levenshtein("saturday", "sunday") == 3, "saturday -> sunday")
-    assert(levenshtein("prpl", "prpl") == 0, "identical")
-    assert(levenshtein("", "abc") == 3, "empty left")
-    assert(levenshtein("flaw", "lawn") == 2, "flaw -> lawn")
+test `classic edit distance cases` {
+    assert(levenshtein(`kitten`, `sitting`) == 3, `kitten -> sitting`)
+    assert(levenshtein(`saturday`, `sunday`) == 3, `saturday -> sunday`)
+    assert(levenshtein(`prpl`, `prpl`) == 0, `identical`)
+    assert(levenshtein(``, `abc`) == 3, `empty left`)
+    assert(levenshtein(`flaw`, `lawn`) == 2, `flaw -> lawn`)
 }
 
 mem.limit(14<MB>) {
-    let input_path = env("PRPL_LEV_INPUT") or ""
+    let input_path = env(`PRPL_LEV_INPUT`) or ``
     if len(input_path) > 0 {
-        let raw = text.split(read(input_path), "\n")
+        let raw = text.split(read(input_path), `\n`)
         let mut words = []
         for line in raw {
             if len(line) > 0 {
@@ -112,7 +112,7 @@ mem.limit(14<MB>) {
             if dt < best_ns { best_ns = dt }
             sum_ns = sum_ns + dt
         }
-        assert(checksum == 554324, "checksum mismatch")
+        assert(checksum == 554324, `checksum mismatch`)
         print(json.format({
                     min_ms: float(best_ns) / 1000000.0,
                     mean_ms: float(sum_ns) / float(runs) / 1000000.0,
@@ -120,8 +120,8 @@ mem.limit(14<MB>) {
                     pairs: pairs,
                 }))
     } else {
-        let d = levenshtein("kitten", "sitting")
-        assert(d == 3, "kitten -> sitting must equal 3")
-        print("levenshtein_example_ok={d}")
+        let d = levenshtein(`kitten`, `sitting`)
+        assert(d == 3, `kitten -> sitting must equal 3`)
+        print(`levenshtein_example_ok={d}`)
     }
 }

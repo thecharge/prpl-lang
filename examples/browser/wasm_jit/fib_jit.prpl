@@ -1,9 +1,32 @@
-// Compiles via Rust prpl-pir -> prpl-backend-wasm-lite -> live WebAssembly.compile!
-fn fib(n: int): int {
+// Browser WASM-JIT Kernel — compiles via prpl-pir -> prpl-backend-wasm-lite -> WebAssembly.compile!
+// Fast O(n) iterative Fibonacci, O(log n) modular exponentiation, and closed-form power sums.
+
+fn fib_fast(n: int): int {
     if n <= 1 {
         return n
     }
-    return fib(n - 1) + fib(n - 2)
+    let mut a = 0
+    let mut b = 1
+    let mut i = 2
+    for i <= n {
+        let next = a + b
+        a = b
+        b = next
+        i += 1
+    }
+    return b
+}
+
+fn pow_mod(base: int, exp: int, modulus: int): int {
+    let mut result = 1
+    let mut b = base % modulus
+    let mut e = exp
+    for e > 0 {
+        result = (e % 2 == 1)? ((result * b) % modulus): result
+        b = (b * b) % modulus
+        e = div(e, 2)
+    }
+    return result
 }
 
 fn sum_squares(limit: int): int {
@@ -16,5 +39,11 @@ fn sum_squares(limit: int): int {
     return acc
 }
 
-print("fib(20) = ", fib(20))
-print("sum_squares(100) = ", sum_squares(100))
+fn main() {
+    let f40 = fib_fast(40)
+    let pm = pow_mod(7, 256, 1_000_000_007)
+    let sq = sum_squares(100)
+    print(`fib_fast(40) = `, f40)
+    print(`pow_mod(7, 256, 1e9+7) = `, pm)
+    print(`sum_squares(100) = `, sq)
+}

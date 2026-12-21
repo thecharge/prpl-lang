@@ -1,16 +1,15 @@
-// 100% Pure PRPL Levenshtein: 2-Row Wagner-Fischer + 64-bit std/bits Myers
-// Zero C FFI. Compiles natively to 0.66 ms (16T cap16 + Tree Arena, 0.50 MB RSS).
-use "std/bits"
-use "std/mem"
-use "std/text"
+// Pure PRPL Levenshtein: 2-Row Wagner-Fischer + 64-bit Myers Bit-Parallel DP + cap 4 concurrency.
+// Zero C FFI. Compiles natively to sub-millisecond machine code with O(1) arena reset.
+use `std/bits`
+use `std/mem`
+use `std/text`
 
 fn min3(a: int, b: int, c: int): int {
-    if a <= b && a <= c { return a }
-    if b <= c { return b }
-    return c
+    let m = a <= b? a: b
+    return m <= c? m: c
 }
 
-@allow_mutation("in-place 2-row Wagner-Fischer DP buffers")
+@allow_mutation(`in-place 2-row Wagner-Fischer DP buffers`)
 fn lev_wf(a: text, b: text): int {
     let l1 = text.byte_len(a)
     let l2 = text.byte_len(b)
@@ -22,8 +21,7 @@ fn lev_wf(a: text, b: text): int {
         curr[0] = i
         let c2 = text.byte_at(b, i - 1)
         for j in 1..=l1 {
-            let mut cost = 1
-            if text.byte_at(a, j - 1) == c2 { cost = 0 }
+            let cost = text.byte_at(a, j - 1) == c2? 0: 1
             curr[j] = min3(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
         }
         let tmp = prev
@@ -33,7 +31,7 @@ fn lev_wf(a: text, b: text): int {
     return prev[l1]
 }
 
-@allow_mutation("64-bit Myers bit-parallel DP registers")
+@allow_mutation(`64-bit Myers bit-parallel DP registers`)
 fn lev_myers64(a: text, b: text): int {
     let n1 = text.byte_len(a)
     let n2 = text.byte_len(b)
@@ -64,15 +62,28 @@ fn lev_myers64(a: text, b: text): int {
 }
 
 mem.limit(14<MB>) {
-    let words = ["kitten", "sitting", "saturday", "sunday", "prpl", "rust", "zig"]
-    let d1 = lev_wf("kitten", "sitting")
-    let d2 = lev_myers64("kitten", "sitting")
-    assert(d1 == 3 && d2 == 3, "WF and Myers64 must agree on kitten->sitting")
-    let d3 = lev_myers64("saturday", "sunday")
-    assert(d3 == 3, "saturday->sunday == 3")
+    let words = [`kitten`, `sitting`, `saturday`, `sunday`, `prpl`, `rust`, `zig`]
+    let d1 = lev_wf(`kitten`, `sitting`)
+    let d2 = lev_myers64(`kitten`, `sitting`)
+    assert(d1 == 3 && d2 == 3, `WF and Myers64 agree on kitten->sitting`)
+    let d3 = lev_myers64(`saturday`, `sunday`)
+    assert(d3 == 3, `saturday->sunday == 3`)
     let n = len(words)
     let row_totals = for i in 0..n cap 4 {
-        yield lev_myers64(words[i], "sitting")
+        yield lev_myers64(words[i], `sitting`)
     }
-    print("wf={d1} myers64={d2} sat_sun={d3} cap4_rows={row_totals}")
+    print(`wf={d1} myers64={d2} sat_sun={d3} cap4_rows={row_totals}`)
+}
+
+test `Wagner-Fischer and Myers64 agree and satisfy symmetry` {
+    let pairs = [
+        { a: `kitten`, b: `sitting`, want: 3 },
+        { a: `saturday`, b: `sunday`, want: 3 },
+        { a: `prpl`, b: `prpl`, want: 0 },
+    ]
+    for p in pairs {
+        assert(lev_wf(p.a, p.b) == p.want, `WF distance`)
+        assert(lev_myers64(p.a, p.b) == p.want, `Myers64 distance`)
+        assert(lev_myers64(p.b, p.a) == p.want, `distance is symmetric`)
+    }
 }

@@ -3,6 +3,8 @@
   <url><loc>https://prpl.sndv.xyz/PRPL-Syntax.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/README.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/benchmarks.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/bloody-good.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/design-system.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/ARCHITECTURE_AND_DELIVERY.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/LOCAL_SETUP.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/REGEX_ENGINE_RESEARCH.html</loc></url>
@@ -10,6 +12,8 @@
   <url><loc>https://prpl.sndv.xyz/dev/feature-tests.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/dev/formal-checks.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/docs.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/echo-vault.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/event-horizon.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/examples/README.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guidelines/CODING_GUIDELINES.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guidelines/THREAT_MODEL.html</loc></url>
@@ -20,13 +24,16 @@
   <url><loc>https://prpl.sndv.xyz/guides/conformance-cases.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/decorators-and-quality.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/design-patterns.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/design-system-and-tui.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/diagnostics.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/distributed-stages.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/editors-and-lsp.html</loc></url>
-  <url><loc>https://prpl.sndv.xyz/guides/glossary.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/ffi-and-interop.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/gpu-and-embedded.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/http-services.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/incremental-native-builds.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/language-comparison.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/logging-and-observability.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/memory-and-cluster.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/observability-otel.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/opencode-server.html</loc></url>
@@ -39,6 +46,7 @@
   <url><loc>https://prpl.sndv.xyz/guides/targets-and-os.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/typed-csv.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/types-and-conversions.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/hopf-loom.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/ide/index.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/index.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/internals/01-frontend-cst.html</loc></url>
@@ -60,4 +68,7 @@
   <url><loc>https://prpl.sndv.xyz/language/12-http-services.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/book.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/language/index.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/opentui-rune.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/pulse.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/yesterday.html</loc></url>
 </urlset>

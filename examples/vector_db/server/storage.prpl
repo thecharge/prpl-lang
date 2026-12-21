@@ -3,7 +3,7 @@ let empty_tables: Board<Collection> = board.open()
 
 fn erase_keys<T>(table: Board<T>) {
     for key in board.keys(table) {
-        assert(board.delete(table, key), "missing storage key")
+        assert(board.delete(table, key), `missing storage key`)
     }
 }
 
@@ -24,7 +24,7 @@ fn empty_collection(name: text, vectors: VectorParams, settings: HnswConfig, qua
     let count = board.keys(empty_tables).len
     if count > 0 {
         let key = text(count - 1)
-        let old = board.get(empty_tables, key) or exit "missing empty tables"
+        let old = board.get(empty_tables, key) or exit `missing empty tables`
         board.delete(empty_tables, key)
         return {
             name: name, vectors: vectors, segments: old.segments, identifiers: old.identifiers, fields: old.fields,

@@ -13,5 +13,5 @@ fn fib(n: int): int {
 }
 
 let f10 = fib(10)
-assert(f10 == 55, "fib(10) == 55")
-print("wasm_fib10={f10}")
+assert(f10 == 55, `fib(10) == 55`)
+print(`wasm_fib10={f10}`)

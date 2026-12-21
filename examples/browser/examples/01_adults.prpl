@@ -2,15 +2,23 @@
 type Person = {
     name: text(1, 50)
     age: int(0, 150)
-    city: text = "unknown"
+    city: text = `unknown`
 }
 
-let people = read("data/people.csv") as Person[] or exit "Cannot read data/people.csv"
-let mut adults = 0
-for p in people {
-    if p.age >= 18 {
-        adults += 1
-        print("{p.name} ({p.city}) is {p.age}")
+let people = read(`data/people.csv`) as Person[] or exit `Cannot read data/people.csv`
+// Open adults_bounded.prpl to limit the pipeline to a four megabyte arena.
+let adults = people |> filter(p => p.age >= 18) |> collect()
+for p in adults {
+    let tier = p.age >= 30? `senior`: `adult`
+    print(`{p.name} ({p.city}) — {p.age} [{tier}]`)
+}
+print(`{len(adults)} adults out of {len(people)} people`)
+let _ = write_jsonl(adults, `adults.jsonl`) or exit `Cannot write adults.jsonl`
+print(`adults_count={len(adults)} written=adults.jsonl`)
+
+test `every exported row belongs to an adult` {
+    assert(len(adults) > 0, `sample includes an adult`)
+    for person in adults {
+        assert(person.age >= 18, `age filter`)
     }
 }
-print("{adults} adults out of {people.len} people")

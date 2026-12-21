@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
   <title>Types, Conversions, and Validation Guide — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/types-and-conversions.html">
   <link rel="icon" href="data:,">
@@ -12,10 +12,11 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -29,53 +30,55 @@
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
-<div class="nav-group-title">Getting Started</div>
+<div class="nav-group-title">Start Here</div>
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
-<li><a href="../PRPL-Syntax.html">Syntax Cheat Sheet</a></li>
-<li><a href="../guides/types-and-conversions.html" class="active">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (31 Modules)</a></li>
 <li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../benchmarks.html">Performance Lab (11 Suites)</a></li>
-<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
-<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="../guides/types-and-conversions.html" class="active">Types, Units &amp; Conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
+<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
+<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
+<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
-<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
-<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
-<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
-<div class="nav-group-title">Capability Guides</div>
+<div class="nav-group-title">Systems &amp; Production Guides</div>
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
-<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
-<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
-<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
 <li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
-<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
@@ -83,10 +86,20 @@
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
-<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-<li><a href="../guides/types-and-conversions.html" class="active">Types, Conversions, and Validation Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
+<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
+<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
+<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
+<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -111,16 +124,16 @@
 <p>The full package in <code>examples/finance_ledger/</code> settles multi-currency B2B invoices using real ECB FX reference rates (<code>EUR</code>, <code>USD</code>, <code>GBP</code>, <code>CHF</code>, <code>JPY</code>).</p>
 <p>Each invoice is validated with <code>std/iso</code> (IBAN mod-97, ISO-4217, email) and <code>std/time</code> (RFC 3339).</p>
 <p>Every settled record receives a sortable <code>iso.uuid_v7()</code> and reconciles to 12 decimal places.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvZGVjaW1hbCIKdXNlICJzdGQvaXNvIgp1c2UgInN0ZC9tYXAiCnVzZSAic3RkL3RpbWUiCgpleHBvcnQgZm4gdmFsaWRhdGVfaW52b2ljZShpbnY6IHJlY29yZCk6IGJvb2wgewogICAgbGV0IGliYW4gPSAie21hcC5nZXQoaW52LCAiaWJhbiIpIG9yICIifSIKICAgIGxldCBjY3kgPSAie21hcC5nZXQoaW52LCAiY3VycmVuY3kiKSBvciAiIn0iCiAgICBsZXQgZW1haWwgPSAie21hcC5nZXQoaW52LCAiY291bnRlcnBhcnR5X2VtYWlsIikgb3IgIiJ9IgogICAgbGV0IHRzID0gInttYXAuZ2V0KGludiwgImlzc3VlZF9hdCIpIG9yICIifSIKICAgIGlmICFpc28uaWJhbihpYmFuKSB8fCAhaXNvLmN1cnJlbmN5KGNjeSkgfHwgIWlzby5lbWFpbChlbWFpbCkgewogICAgICAgIHJldHVybiBmYWxzZQogICAgfQogICAgbGV0IHBhcnNlZF90cyA9IHRpbWUucGFyc2VfcmZjMzMzOSh0cykgb3IgcmV0dXJuIGZhbHNlCiAgICByZXR1cm4gcGFyc2VkX3RzID4gMAp9CgpleHBvcnQgZm4gc2V0dGxlX2ludm9pY2VfMTJkcChpbnY6IHJlY29yZCwgcmF0ZXM6IHJlY29yZCk6IHJlY29yZCB7CiAgICBsZXQgY2N5ID0gInttYXAuZ2V0KGludiwgImN1cnJlbmN5Iikgb3IgIkVVUiJ9IgogICAgbGV0IHJhdGUgPSAie21hcC5nZXQocmF0ZXMsIGNjeSkgb3IgIjEuMDAwMDAwMDAwMDAwIn0iCiAgICBsZXQgdmF0X3JhdGUgPSAie21hcC5nZXQoaW52LCAidmF0X3JhdGUiKSBvciAiMCJ9IgogICAgbGV0IGRpc2NfcmF0ZSA9ICJ7bWFwLmdldChpbnYsICJkaXNjb3VudF9yYXRlIikgb3IgIjAifSIKICAgIGxldCBzdWJ0b3RhbCA9IHN1bV9saW5lc18xMmRwKG1hcC5nZXQoaW52LCAibGluZXMiKSBvciBbXSkKICAgIGxldCBkaXNjb3VudCA9IGRlY2ltYWwucm91bmQoZGVjaW1hbC5tdWwoc3VidG90YWwsIGRpc2NfcmF0ZSkgb3IgIjAiLCAxMikgb3IgIjAiCiAgICBsZXQgbmV0ID0gZGVjaW1hbC5zdWIoc3VidG90YWwsIGRpc2NvdW50KSBvciAiMCIKICAgIGxldCB2YXQgPSBkZWNpbWFsLnJvdW5kKGRlY2ltYWwubXVsKG5ldCwgdmF0X3JhdGUpIG9yICIwIiwgMTIpIG9yICIwIgogICAgbGV0IHRvdGFsID0gZGVjaW1hbC5hZGQobmV0LCB2YXQpIG9yICIwIgogICAgbGV0IGV1cl90b3RhbCA9IGRlY2ltYWwuZGl2KHRvdGFsLCByYXRlLCAxMikgb3IgIjAiCiAgICByZXR1cm4gewogICAgICAgIGludm9pY2Vfbm86ICJ7bWFwLmdldChpbnYsICJpbnZvaWNlX25vIikgb3IgIiJ9IiwKICAgICAgICB0eF9pZDogaXNvLnV1aWRfdjcoKSwKICAgICAgICBjdXJyZW5jeTogY2N5LAogICAgICAgIHRvdGFsOiBkZWNpbWFsLnJvdW5kKHRvdGFsLCAxMikgb3IgIjAiLAogICAgICAgIGV1cl90b3RhbDogZXVyX3RvdGFsLAogICAgfQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/decimal&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/iso&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/map&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/time&quot;</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZGVjaW1hbGAKdXNlIGBzdGQvaXNvYAp1c2UgYHN0ZC9tYXBgCnVzZSBgc3RkL3RpbWVgCgpleHBvcnQgZm4gdmFsaWRhdGVfaW52b2ljZShpbnY6IHJlY29yZCk6IGJvb2wgewogICAgbGV0IGliYW4gPSBge21hcC5nZXQoaW52LCBgaWJhbmApIG9yIGBgfWAKICAgIGxldCBjY3kgPSBge21hcC5nZXQoaW52LCBgY3VycmVuY3lgKSBvciBgYH1gCiAgICBsZXQgZW1haWwgPSBge21hcC5nZXQoaW52LCBgY291bnRlcnBhcnR5X2VtYWlsYCkgb3IgYGB9YAogICAgbGV0IHRzID0gYHttYXAuZ2V0KGludiwgYGlzc3VlZF9hdGApIG9yIGBgfWAKICAgIGlmICFpc28uaWJhbihpYmFuKSB8fCAhaXNvLmN1cnJlbmN5KGNjeSkgfHwgIWlzby5lbWFpbChlbWFpbCkgewogICAgICAgIHJldHVybiBmYWxzZQogICAgfQogICAgbGV0IHBhcnNlZF90cyA9IHRpbWUucGFyc2VfcmZjMzMzOSh0cykgb3IgcmV0dXJuIGZhbHNlCiAgICByZXR1cm4gcGFyc2VkX3RzID4gMAp9CgpleHBvcnQgZm4gc2V0dGxlX2ludm9pY2VfMTJkcChpbnY6IHJlY29yZCwgcmF0ZXM6IHJlY29yZCk6IHJlY29yZCB7CiAgICBsZXQgY2N5ID0gYHttYXAuZ2V0KGludiwgYGN1cnJlbmN5YCkgb3IgYEVVUmB9YAogICAgbGV0IHJhdGUgPSBge21hcC5nZXQocmF0ZXMsIGNjeSkgb3IgYDEuMDAwMDAwMDAwMDAwYH1gCiAgICBsZXQgdmF0X3JhdGUgPSBge21hcC5nZXQoaW52LCBgdmF0X3JhdGVgKSBvciBgMGB9YAogICAgbGV0IGRpc2NfcmF0ZSA9IGB7bWFwLmdldChpbnYsIGBkaXNjb3VudF9yYXRlYCkgb3IgYDBgfWAKICAgIGxldCBzdWJ0b3RhbCA9IHN1bV9saW5lc18xMmRwKG1hcC5nZXQoaW52LCBgbGluZXNgKSBvciBbXSkKICAgIGxldCBkaXNjb3VudCA9IGRlY2ltYWwucm91bmQoZGVjaW1hbC5tdWwoc3VidG90YWwsIGRpc2NfcmF0ZSkgb3IgYDBgLCAxMikgb3IgYDBgCiAgICBsZXQgbmV0ID0gZGVjaW1hbC5zdWIoc3VidG90YWwsIGRpc2NvdW50KSBvciBgMGAKICAgIGxldCB2YXQgPSBkZWNpbWFsLnJvdW5kKGRlY2ltYWwubXVsKG5ldCwgdmF0X3JhdGUpIG9yIGAwYCwgMTIpIG9yIGAwYAogICAgbGV0IHRvdGFsID0gZGVjaW1hbC5hZGQobmV0LCB2YXQpIG9yIGAwYAogICAgbGV0IGV1cl90b3RhbCA9IGRlY2ltYWwuZGl2KHRvdGFsLCByYXRlLCAxMikgb3IgYDBgCiAgICByZXR1cm4gewogICAgICAgIGludm9pY2Vfbm86IGB7bWFwLmdldChpbnYsIGBpbnZvaWNlX25vYCkgb3IgYGB9YCwKICAgICAgICB0eF9pZDogaXNvLnV1aWRfdjcoKSwKICAgICAgICBjdXJyZW5jeTogY2N5LAogICAgICAgIHRvdGFsOiBkZWNpbWFsLnJvdW5kKHRvdGFsLCAxMikgb3IgYDBgLAogICAgICAgIGV1cl90b3RhbDogZXVyX3RvdGFsLAogICAgfQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/decimal`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/time`</span>
 
 <span class="tok-kw">export</span> <span class="tok-kw">fn</span> validate_invoice(inv: record): <span class="tok-ty">bool</span> {
-    <span class="tok-kw">let</span> iban <span class="tok-op">=</span> <span class="tok-str">&quot;<span class="tok-interp">{map.get(inv, &quot;</span></span>iban<span class="tok-str">&quot;) or &quot;</span><span class="tok-str">&quot;}&quot;</span>
-    <span class="tok-kw">let</span> ccy <span class="tok-op">=</span> <span class="tok-str">&quot;<span class="tok-interp">{map.get(inv, &quot;</span></span>currency<span class="tok-str">&quot;) or &quot;</span><span class="tok-str">&quot;}&quot;</span>
-    <span class="tok-kw">let</span> email <span class="tok-op">=</span> <span class="tok-str">&quot;<span class="tok-interp">{map.get(inv, &quot;</span></span>counterparty_email<span class="tok-str">&quot;) or &quot;</span><span class="tok-str">&quot;}&quot;</span>
-    <span class="tok-kw">let</span> ts <span class="tok-op">=</span> <span class="tok-str">&quot;<span class="tok-interp">{map.get(inv, &quot;</span></span>issued_at<span class="tok-str">&quot;) or &quot;</span><span class="tok-str">&quot;}&quot;</span>
+    <span class="tok-kw">let</span> iban <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>iban<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>
+    <span class="tok-kw">let</span> ccy <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>currency<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>
+    <span class="tok-kw">let</span> email <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>counterparty_email<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>
+    <span class="tok-kw">let</span> ts <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>issued_at<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>
     <span class="tok-kw">if</span> <span class="tok-op">!</span>iso.iban(iban) <span class="tok-op">||</span> <span class="tok-op">!</span>iso.currency(ccy) <span class="tok-op">||</span> <span class="tok-op">!</span>iso.email(email) {
         <span class="tok-kw">return</span> <span class="tok-kw">false</span>
     }
@@ -129,21 +142,21 @@
 }
 
 <span class="tok-kw">export</span> <span class="tok-kw">fn</span> settle_invoice_12dp(inv: record, rates: record): record {
-    <span class="tok-kw">let</span> ccy <span class="tok-op">=</span> <span class="tok-str">&quot;<span class="tok-interp">{map.get(inv, &quot;</span></span>currency<span class="tok-str">&quot;) or &quot;</span><span class="tok-tyid">EUR</span><span class="tok-str">&quot;}&quot;</span>
-    <span class="tok-kw">let</span> rate <span class="tok-op">=</span> <span class="tok-str">&quot;<span class="tok-interp">{map.get(rates, ccy) or &quot;</span></span><span class="tok-num">1.000000000000</span><span class="tok-str">&quot;}&quot;</span>
-    <span class="tok-kw">let</span> vat_rate <span class="tok-op">=</span> <span class="tok-str">&quot;<span class="tok-interp">{map.get(inv, &quot;</span></span>vat_rate<span class="tok-str">&quot;) or &quot;</span><span class="tok-num">0</span><span class="tok-str">&quot;}&quot;</span>
-    <span class="tok-kw">let</span> disc_rate <span class="tok-op">=</span> <span class="tok-str">&quot;<span class="tok-interp">{map.get(inv, &quot;</span></span>discount_rate<span class="tok-str">&quot;) or &quot;</span><span class="tok-num">0</span><span class="tok-str">&quot;}&quot;</span>
-    <span class="tok-kw">let</span> subtotal <span class="tok-op">=</span> sum_lines_12dp(map.get(inv, <span class="tok-str">&quot;lines&quot;</span>) <span class="tok-kw">or</span> [])
-    <span class="tok-kw">let</span> discount <span class="tok-op">=</span> decimal.<span class="tok-bi">round</span>(decimal.mul(subtotal, disc_rate) <span class="tok-kw">or</span> <span class="tok-str">&quot;0&quot;</span>, <span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-str">&quot;0&quot;</span>
-    <span class="tok-kw">let</span> net <span class="tok-op">=</span> decimal.sub(subtotal, discount) <span class="tok-kw">or</span> <span class="tok-str">&quot;0&quot;</span>
-    <span class="tok-kw">let</span> vat <span class="tok-op">=</span> decimal.<span class="tok-bi">round</span>(decimal.mul(net, vat_rate) <span class="tok-kw">or</span> <span class="tok-str">&quot;0&quot;</span>, <span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-str">&quot;0&quot;</span>
-    <span class="tok-kw">let</span> total <span class="tok-op">=</span> decimal.add(net, vat) <span class="tok-kw">or</span> <span class="tok-str">&quot;0&quot;</span>
-    <span class="tok-kw">let</span> eur_total <span class="tok-op">=</span> decimal.<span class="tok-bi">div</span>(total, rate, <span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-str">&quot;0&quot;</span>
+    <span class="tok-kw">let</span> ccy <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>currency<span class="tok-str">`) or `</span><span class="tok-tyid">EUR</span><span class="tok-str">`}`</span>
+    <span class="tok-kw">let</span> rate <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(rates, ccy) or `</span></span><span class="tok-num">1.000000000000</span><span class="tok-str">`}`</span>
+    <span class="tok-kw">let</span> vat_rate <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>vat_rate<span class="tok-str">`) or `</span><span class="tok-num">0</span><span class="tok-str">`}`</span>
+    <span class="tok-kw">let</span> disc_rate <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>discount_rate<span class="tok-str">`) or `</span><span class="tok-num">0</span><span class="tok-str">`}`</span>
+    <span class="tok-kw">let</span> subtotal <span class="tok-op">=</span> sum_lines_12dp(map.get(inv, <span class="tok-str">`lines`</span>) <span class="tok-kw">or</span> [])
+    <span class="tok-kw">let</span> discount <span class="tok-op">=</span> decimal.<span class="tok-bi">round</span>(decimal.mul(subtotal, disc_rate) <span class="tok-kw">or</span> <span class="tok-str">`0`</span>, <span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-str">`0`</span>
+    <span class="tok-kw">let</span> net <span class="tok-op">=</span> decimal.sub(subtotal, discount) <span class="tok-kw">or</span> <span class="tok-str">`0`</span>
+    <span class="tok-kw">let</span> vat <span class="tok-op">=</span> decimal.<span class="tok-bi">round</span>(decimal.mul(net, vat_rate) <span class="tok-kw">or</span> <span class="tok-str">`0`</span>, <span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-str">`0`</span>
+    <span class="tok-kw">let</span> total <span class="tok-op">=</span> decimal.add(net, vat) <span class="tok-kw">or</span> <span class="tok-str">`0`</span>
+    <span class="tok-kw">let</span> eur_total <span class="tok-op">=</span> decimal.<span class="tok-bi">div</span>(total, rate, <span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-str">`0`</span>
     <span class="tok-kw">return</span> {
-        invoice_no: <span class="tok-str">&quot;<span class="tok-interp">{map.get(inv, &quot;</span></span>invoice_no<span class="tok-str">&quot;) or &quot;</span><span class="tok-str">&quot;}&quot;</span>,
+        invoice_no: <span class="tok-str">`<span class="tok-interp">{map.get(inv, `</span></span>invoice_no<span class="tok-str">`) or `</span><span class="tok-str">`}`</span>,
         tx_id: iso.uuid_v7(),
         currency: ccy,
-        total: decimal.<span class="tok-bi">round</span>(total, <span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-str">&quot;0&quot;</span>,
+        total: decimal.<span class="tok-bi">round</span>(total, <span class="tok-num">12</span>) <span class="tok-kw">or</span> <span class="tok-str">`0`</span>,
         eur_total: eur_total,
     }
 }</code></pre></div>
@@ -194,41 +207,42 @@
 <span class="tok-kw">python3</span> examples/classical_mechanics/bench_mechanics.py</code></pre></div>
 <h2 id="3-temporal-conversions-and-validation-std-time">3. Temporal Conversions and Validation (<code>std/time</code>)</h2>
 <p><code>std/time</code> separates monotonic clocks (<code>monotonic_ns</code>) from UTC wall clocks (<code>utc_now_ms</code>).</p>
-<p>Invalid calendar dates such as <code>&quot;2023-02-29&quot;</code> return <code>ValidationError</code> and recover cleanly with <code>or</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvdGltZSIKCmxldCB0c19tcyAgID0gdGltZS5wYXJzZV9yZmMzMzM5KCIyMDI2LTEyLTIwVDA5OjMwOjAwKzAyOjAwIikgb3IgZXhpdCAiYmFkIHRpbWVzdGFtcCIKbGV0IHVuaXhfcyAgPSB0aW1lLnRvX3VuaXhfc2Vjcyh0c19tcykKbGV0IHV0YyAgICAgPSB0aW1lLmZvcm1hdF9yZmMzMzM5KHRpbWUuZnJvbV91bml4X3NlY3ModW5peF9zKSkKbGV0IGlzb19kYXkgPSB0aW1lLmZvcm1hdF9kYXRlKHRzX21zKQovLyB1dGMgPSAiMjAyNi0xMi0yMFQwNzozMDowMFoiLCBpc29fZGF5ID0gIjIwMjYtMTItMjAi">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/time&quot;</span>
+<p>Invalid calendar dates such as <code> `2023-02-29` </code> return <code>ValidationError</code> and recover cleanly with <code>or</code>.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvdGltZWAKCmxldCB0c19tcyAgID0gdGltZS5wYXJzZV9yZmMzMzM5KGAyMDI2LTEyLTIwVDA5OjMwOjAwKzAyOjAwYCkgb3IgZXhpdCBgYmFkIHRpbWVzdGFtcGAKbGV0IHVuaXhfcyAgPSB0aW1lLnRvX3VuaXhfc2Vjcyh0c19tcykKbGV0IHV0YyAgICAgPSB0aW1lLmZvcm1hdF9yZmMzMzM5KHRpbWUuZnJvbV91bml4X3NlY3ModW5peF9zKSkKbGV0IGlzb19kYXkgPSB0aW1lLmZvcm1hdF9kYXRlKHRzX21zKQovLyB1dGMgPSBgMjAyNi0xMi0yMFQwNzozMDowMFpgLCBpc29fZGF5ID0gYDIwMjYtMTItMjBg">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/time`</span>
 
-<span class="tok-kw">let</span> ts_ms   <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">&quot;2026-12-20T09:30:00+02:00&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;bad timestamp&quot;</span>
+<span class="tok-kw">let</span> ts_ms   <span class="tok-op">=</span> time.parse_rfc3339(<span class="tok-str">`2026-12-20T09:30:00+02:00`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad timestamp`</span>
 <span class="tok-kw">let</span> unix_s  <span class="tok-op">=</span> time.to_unix_secs(ts_ms)
 <span class="tok-kw">let</span> utc     <span class="tok-op">=</span> time.format_rfc3339(time.from_unix_secs(unix_s))
 <span class="tok-kw">let</span> iso_day <span class="tok-op">=</span> time.format_date(ts_ms)
-<span class="tok-com">// utc = &quot;2026-12-20T07:30:00Z&quot;, iso_day = &quot;2026-12-20&quot;</span></code></pre></div>
+<span class="tok-com">// utc = `2026-12-20T07:30:00Z`, iso_day = `2026-12-20`</span></code></pre></div>
 <h2 id="4-built-in-iso-domain-validation-std-iso">4. Built-in ISO Domain Validation (<code>std/iso</code>)</h2>
 <p>Use <code>std/iso</code> instead of hand-written regexes for everyday business identifiers.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvaXNvIgoKbGV0IGVtYWlsID0gaXNvLmVtYWlsKCJCaWxsaW5nQFNORFYueHl6Iikgb3IgZXhpdCAiYmFkIGVtYWlsIgpsZXQgcGhvbmUgPSBpc28uZTE2NCgiKzQ5MzAxMjM0NTYiKSBvciBleGl0ICJiYWQgcGhvbmUiCmxldCBpYmFuICA9IGlzby5pYmFuKCJERTg5IDM3MDQgMDA0NCAwNTMyIDAxMzAgMDAiKSBvciBleGl0ICJiYWQgaWJhbiIKbGV0IGJhZCAgID0gaXNvLmliYW4oIkRFODkzNzA0MDA0NDA1MzIwMTMwMDEiKSBvciAiUkVKRUNURUQiCmxldCBpZCAgICA9IGlzby51dWlkX3Y3KCkKLy8gZW1haWw9IkJpbGxpbmdAc25kdi54eXoiLCBpYmFuPSJERTg5MzcwNDAwNDQwNTMyMDEzMDAwIiwgYmFkPSJSRUpFQ1RFRCI">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/iso&quot;</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaXNvYAoKbGV0IGVtYWlsID0gaXNvLmVtYWlsKGBCaWxsaW5nQFNORFYueHl6YCkgb3IgZXhpdCBgYmFkIGVtYWlsYApsZXQgcGhvbmUgPSBpc28uZTE2NChgKzQ5MzAxMjM0NTZgKSBvciBleGl0IGBiYWQgcGhvbmVgCmxldCBpYmFuICA9IGlzby5pYmFuKGBERTg5IDM3MDQgMDA0NCAwNTMyIDAxMzAgMDBgKSBvciBleGl0IGBiYWQgaWJhbmAKbGV0IGJhZCAgID0gaXNvLmliYW4oYERFODkzNzA0MDA0NDA1MzIwMTMwMDFgKSBvciBgUkVKRUNURURgCmxldCBpZCAgICA9IGlzby51dWlkX3Y3KCkKLy8gZW1haWw9YEJpbGxpbmdAc25kdi54eXpgLCBpYmFuPWBERTg5MzcwNDAwNDQwNTMyMDEzMDAwYCwgYmFkPWBSRUpFQ1RFRGA">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/iso`</span>
 
-<span class="tok-kw">let</span> email <span class="tok-op">=</span> iso.email(<span class="tok-str">&quot;Billing@SNDV.xyz&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;bad email&quot;</span>
-<span class="tok-kw">let</span> phone <span class="tok-op">=</span> iso.e164(<span class="tok-str">&quot;+4930123456&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;bad phone&quot;</span>
-<span class="tok-kw">let</span> iban  <span class="tok-op">=</span> iso.iban(<span class="tok-str">&quot;DE89 3704 0044 0532 0130 00&quot;</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;bad iban&quot;</span>
-<span class="tok-kw">let</span> bad   <span class="tok-op">=</span> iso.iban(<span class="tok-str">&quot;DE89370400440532013001&quot;</span>) <span class="tok-kw">or</span> <span class="tok-str">&quot;REJECTED&quot;</span>
+<span class="tok-kw">let</span> email <span class="tok-op">=</span> iso.email(<span class="tok-str">`Billing@SNDV.xyz`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad email`</span>
+<span class="tok-kw">let</span> phone <span class="tok-op">=</span> iso.e164(<span class="tok-str">`+4930123456`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad phone`</span>
+<span class="tok-kw">let</span> iban  <span class="tok-op">=</span> iso.iban(<span class="tok-str">`DE89 3704 0044 0532 0130 00`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`bad iban`</span>
+<span class="tok-kw">let</span> bad   <span class="tok-op">=</span> iso.iban(<span class="tok-str">`DE89370400440532013001`</span>) <span class="tok-kw">or</span> <span class="tok-str">`REJECTED`</span>
 <span class="tok-kw">let</span> id    <span class="tok-op">=</span> iso.uuid_v7()
-<span class="tok-com">// email=&quot;Billing@sndv.xyz&quot;, iban=&quot;DE89370400440532013000&quot;, bad=&quot;REJECTED&quot;</span></code></pre></div>
+<span class="tok-com">// email=`Billing@sndv.xyz`, iban=`DE89370400440532013000`, bad=`REJECTED`</span></code></pre></div>
 <h2 id="5-type-to-type-conversions-collections-std-set-std-map-std-json">5. Type-to-Type Conversions &amp; Collections (<code>std/set</code>, <code>std/map</code>, <code>std/json</code>)</h2>
 <p>Primitive conversions are always explicit and recoverable with <code>or</code> defaults.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvanNvbiIKdXNlICJzdGQvbWFwIgp1c2UgInN0ZC9zZXQiCgpsZXQgcGFyc2VkX2ludCAgID0gaW50KCI0MDk2Iikgb3IgMApsZXQgcGFyc2VkX2Zsb2F0ID0gZmxvYXQoIjMuMTQxNTkiKSBvciAwLjAKbGV0IGZvcm1hdHRlZCAgICA9ICJ7cGFyc2VkX2ludH06e3BhcnNlZF9mbG9hdH0iCmxldCB0YWdzICAgICAgICAgPSBzZXQuZnJvbV9saXN0KFsiZXUiLCAic2VwYSIsICJldSIsICJmYXN0Il0pCmxldCBzdW1tYXJ5ICAgICAgPSBtYXAuc2V0KG1hcC5zZXQobWFwLm5ldygpLCAiY3VycmVuY3kiLCAiRVVSIiksICJ0YWdzIiwgdGFncykKcHJpbnQoanNvbi5mb3JtYXQoc3VtbWFyeSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/json&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/map&quot;</span>
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/set&quot;</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvanNvbmAKdXNlIGBzdGQvbWFwYAp1c2UgYHN0ZC9zZXRgCgpsZXQgcGFyc2VkX2ludCAgID0gaW50KGA0MDk2YCkgb3IgMApsZXQgcGFyc2VkX2Zsb2F0ID0gZmxvYXQoYDMuMTQxNTlgKSBvciAwLjAKbGV0IGZvcm1hdHRlZCAgICA9IGB7cGFyc2VkX2ludH06e3BhcnNlZF9mbG9hdH1gCmxldCB0YWdzICAgICAgICAgPSBzZXQuZnJvbV9saXN0KFtgZXVgLCBgc2VwYWAsIGBldWAsIGBmYXN0YF0pCmxldCBzdW1tYXJ5ICAgICAgPSBtYXAuc2V0KG1hcC5zZXQobWFwLm5ldygpLCBgY3VycmVuY3lgLCBgRVVSYCksIGB0YWdzYCwgdGFncykKcHJpbnQoanNvbi5mb3JtYXQoc3VtbWFyeSkp">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/set`</span>
 
-<span class="tok-kw">let</span> parsed_int   <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-str">&quot;4096&quot;</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
-<span class="tok-kw">let</span> parsed_float <span class="tok-op">=</span> <span class="tok-ty">float</span>(<span class="tok-str">&quot;3.14159&quot;</span>) <span class="tok-kw">or</span> <span class="tok-num">0.0</span>
-<span class="tok-kw">let</span> formatted    <span class="tok-op">=</span> <span class="tok-str">&quot;<span class="tok-interp">{parsed_int}</span>:<span class="tok-interp">{parsed_float}</span>&quot;</span>
-<span class="tok-kw">let</span> tags         <span class="tok-op">=</span> set.from_list([<span class="tok-str">&quot;eu&quot;</span>, <span class="tok-str">&quot;sepa&quot;</span>, <span class="tok-str">&quot;eu&quot;</span>, <span class="tok-str">&quot;fast&quot;</span>])
-<span class="tok-kw">let</span> summary      <span class="tok-op">=</span> map.set(map.set(map.new(), <span class="tok-str">&quot;currency&quot;</span>, <span class="tok-str">&quot;EUR&quot;</span>), <span class="tok-str">&quot;tags&quot;</span>, tags)
+<span class="tok-kw">let</span> parsed_int   <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-str">`4096`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
+<span class="tok-kw">let</span> parsed_float <span class="tok-op">=</span> <span class="tok-ty">float</span>(<span class="tok-str">`3.14159`</span>) <span class="tok-kw">or</span> <span class="tok-num">0.0</span>
+<span class="tok-kw">let</span> formatted    <span class="tok-op">=</span> <span class="tok-str">`<span class="tok-interp">{parsed_int}</span>:<span class="tok-interp">{parsed_float}</span>`</span>
+<span class="tok-kw">let</span> tags         <span class="tok-op">=</span> set.from_list([<span class="tok-str">`eu`</span>, <span class="tok-str">`sepa`</span>, <span class="tok-str">`eu`</span>, <span class="tok-str">`fast`</span>])
+<span class="tok-kw">let</span> summary      <span class="tok-op">=</span> map.set(map.set(map.new(), <span class="tok-str">`currency`</span>, <span class="tok-str">`EUR`</span>), <span class="tok-str">`tags`</span>, tags)
 <span class="tok-bi">print</span>(json.format(summary))</code></pre></div>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../PRPL-Syntax.html"><span class="dir">← Previous</span><span class="title">Syntax Cheat Sheet</span></a><a class="next" href="../guides/stdlib-reference.html"><span class="dir">Next →</span><span class="title">Standard Library (31 Modules)</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../PRPL-Syntax.html"><span class="dir">← Previous</span><span class="title">Language Reference</span></a><a class="next" href="../guides/stdlib-reference.html"><span class="dir">Next →</span><span class="title">Standard Library (32 Modules)</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
     <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-exact-12-decimal-financial-ledger-examples-finance-ledger">1. Exact 12-Decimal Financial Ledger (examples/finance_ledger/)</a></li><li class="lvl3"><a href="#verified-12-decimal-benchmark-benchmarks-finance-ledger-receipt-json">Verified 12-Decimal Benchmark (benchmarks/finance_ledger_receipt.json)</a></li><li class="lvl2"><a href="#2-classical-mechanics-physical-unit-conversions-examples-classical-mechanics">2. Classical Mechanics &amp; Physical Unit Conversions (examples/classical_mechanics/)</a></li><li class="lvl3"><a href="#explicit-unit-conversion-matrix">Explicit Unit Conversion Matrix</a></li><li class="lvl3"><a href="#kinematics-energy-and-orbital-mechanics-calculators">Kinematics, Energy, and Orbital Mechanics Calculators</a></li><li class="lvl3"><a href="#verified-physics-benchmark-benchmarks-classical-mechanics-receipt-json">Verified Physics Benchmark (benchmarks/classical_mechanics_receipt.json)</a></li><li class="lvl2"><a href="#3-temporal-conversions-and-validation-std-time">3. Temporal Conversions and Validation (std/time)</a></li><li class="lvl2"><a href="#4-built-in-iso-domain-validation-std-iso">4. Built-in ISO Domain Validation (std/iso)</a></li><li class="lvl2"><a href="#5-type-to-type-conversions-collections-std-set-std-map-std-json">5. Type-to-Type Conversions &amp; Collections (std/set, std/map, std/json)</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

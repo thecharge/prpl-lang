@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Chapter 4: Core Types, Unified Slices, and Destructuring — PRPL Docs</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Chapter 4: Lists, Slices, Spreads, Records, and Destructuring — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/language/04-slices-and-destructuring.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -12,10 +12,11 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -29,53 +30,55 @@
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
-<div class="nav-group-title">Getting Started</div>
+<div class="nav-group-title">Start Here</div>
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
-<li><a href="../PRPL-Syntax.html">Syntax Cheat Sheet</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (31 Modules)</a></li>
 <li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../benchmarks.html">Performance Lab (11 Suites)</a></li>
-<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
-<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
+<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
+<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
+<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
-<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
-<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html" class="active">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
-<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html" class="active">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
-<div class="nav-group-title">Capability Guides</div>
+<div class="nav-group-title">Systems &amp; Production Guides</div>
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
-<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
-<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
-<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
 <li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
-<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
@@ -83,10 +86,20 @@
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
-<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Conversions, and Validation Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
+<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
+<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
+<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
+<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -101,44 +114,50 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 4: Core Types, Unified Slices, and Destructuring</strong></div>
-<h1 id="chapter-4-core-types-unified-slices-and-destructuring">Chapter 4: Core Types, Unified Slices, and Destructuring</h1>
-<p>PRPL combines Python-style slicing with TypeScript-style nested destructuring.</p>
-<p>Every core type exposes clean Day-1 properties (<code>.len</code>, <code>.is_empty</code>, <code>.abs</code>) and immutable methods.</p>
-<h2 id="unified-range-and-slice-syntax">Unified Range and Slice Syntax</h2>
-<p>Both <code>for</code> loops and <code>[...]</code> slices use <code>..</code> (half-open) and <code>..=</code> (inclusive).</p>
-<p>The <code>...</code> token is reserved exclusively for spread, rest patterns, and variadic arguments.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Syntax</th><th>Meaning</th><th>Example on <code>[10, 20, 30, 40, 50]</code></th></tr></thead><tbody><tr><td><code>arr[1]</code></td><td>Single element (0-based)</td><td><code>20</code></td></tr><tr><td><code>arr[-1]</code></td><td>Last element via negative index</td><td><code>50</code></td></tr><tr><td><code>arr[0..3]</code></td><td>Half-open slice</td><td><code>[10, 20, 30]</code></td></tr><tr><td><code>arr[1..=2]</code></td><td>Inclusive slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[-2..]</code></td><td>Last two elements</td><td><code>[40, 50]</code></td></tr><tr><td><code>arr[-1..=2]</code></td><td>Descending reverse slice</td><td><code>[50, 40, 30]</code></td></tr><tr><td><code>arr[::-1]</code></td><td>Full reversed copy</td><td><code>[50, 40, 30, 20, 10]</code></td></tr><tr><td><code>arr[0..5:2]</code></td><td>Stepped stride slice</td><td><code>[10, 30, 50]</code></td></tr></tbody></table></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiQ29yZSBUeXBlcywgVW5pZmllZCBTbGljZXMsIGFuZCBOZXN0ZWQgRGVzdHJ1Y3R1cmluZyIgewogICAgbGV0IGFyciA9IFsxMCwgMjAsIDMwLCA0MCwgNTBdCiAgICBhc3NlcnQoYXJyWzFdID09IDIwICYmIGFyclstMV0gPT0gNTAsICJwb3NpdGl2ZSBhbmQgbmVnYXRpdmUgaW5kZXhpbmciKQogICAgYXNzZXJ0KGFyclswLi4zXSA9PSBbMTAsIDIwLCAzMF0gJiYgYXJyWzEuLj0yXSA9PSBbMjAsIDMwXSwgImhhbGYtb3BlbiBhbmQgaW5jbHVzaXZlIHNsaWNlcyIpCiAgICBhc3NlcnQoYXJyWy0yLi5dID09IFs0MCwgNTBdLCAib3Blbi1lbmRlZCBuZWdhdGl2ZSBzbGljZSIpCiAgICBhc3NlcnQoYXJyWy0xLi49Ml0gPT0gWzUwLCA0MCwgMzBdLCAiZGVzY2VuZGluZyBuZWdhdGl2ZSBpbmNsdXNpdmUgc2xpY2UiKQogICAgYXNzZXJ0KGFycls6Oi0xXSA9PSBbNTAsIDQwLCAzMCwgMjAsIDEwXSwgImZ1bGwgcmV2ZXJzZSBzdGVwIHNsaWNlIikKICAgIGFzc2VydChhcnJbMC4uNToyXSA9PSBbMTAsIDMwLCA1MF0sICJwb3NpdGl2ZSBzdGVwIHNsaWNlIikKICAgIGFzc2VydCgicHJwbCJbOjotMV0gPT0gImxwcnAiLCAicmV2ZXJzZSB0ZXh0IHNsaWNlIikKCiAgICBsZXQgcGF5bG9hZCA9IHsKICAgICAgICB0YWc6ICJvayIsCiAgICAgICAgbWV0YTogeyBuZXN0ZWRfaWQ6IDk5IH0sCiAgICAgICAgaXRlbXM6IFsxLCAyLCAzLCA0LCA1XSwKICAgIH0KICAgIGxldCB7IHRhZywgbWV0YTogeyBuZXN0ZWRfaWQ6IGlkIH0sIGl0ZW1zOiBbXywgLi4udGFpbF0gfSA9IHBheWxvYWQKICAgIGxldCBbaGVhZCwgLi4ubWlkLCBsYXN0XSA9IGFycgoKICAgIGFzc2VydCh0YWcgPT0gIm9rIiAmJiBpZCA9PSA5OSAmJiB0YWlsID09IFsyLCAzLCA0LCA1XSwgIm5lc3RlZCByZWNvcmQgYW5kIGxpc3QgZGVzdHJ1Y3R1cmluZyIpCiAgICBhc3NlcnQoaGVhZCA9PSAxMCAmJiBtaWQgPT0gWzIwLCAzMCwgNDBdICYmIGxhc3QgPT0gNTAsICJtaWRkbGUgcmVzdCBkZXN0cnVjdHVyaW5nIikKICAgIHByaW50KCJpZD17aWR9IHRhaWw9e3RhaWx9IG1pZD17bWlkfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Core Types, Unified Slices, and Nested Destructuring&quot;</span> {
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</strong></div>
+<h1 id="chapter-4-lists-slices-spreads-records-and-destructuring">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</h1><nav aria-label="Chapter navigation" class="chapter-steps"><a href="01-hello-and-install.html" title="Chapter 1: Install and Hello World" aria-label="Chapter 1: Install and Hello World">01</a><a href="02-bindings-and-math.html" title="Chapter 2: Variables, Functions, Operators, and Checked Math" aria-label="Chapter 2: Variables, Functions, Operators, and Checked Math">02</a><a href="03-strings-and-text.html" title="Chapter 3: Unified Backtick Strings" aria-label="Chapter 3: Unified Backtick Strings">03</a><a href="04-slices-and-destructuring.html" title="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-label="Chapter 4: Lists, Slices, Spreads, Records, and Destructuring" aria-current="page">04</a><a href="05-schemas-and-validation.html" title="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation" aria-label="Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation">05</a><a href="06-errors-enums-and-is.html" title="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps" aria-label="Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps">06</a><a href="07-memory-ring-and-board.html" title="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`" aria-label="Chapter 7: Zero-GC Memory Backends, `mem.limit`, `Ring`, and `Board`">07</a><a href="08-cap-concurrency.html" title="Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded" aria-label="Chapter 8: Structured Concurrency (`cap`), Distributed `@stage`, GPU, and Embedded">08</a><a href="09-streams-and-pipelines.html" title="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers" aria-label="Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers">09</a><a href="10-physical-units.html" title="Chapter 10: Physical Units and Native `Decimal` Math" aria-label="Chapter 10: Physical Units and Native `Decimal` Math">10</a><a href="11-proofs-and-targets.html" title="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets" aria-label="Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets">11</a><a href="12-http-services.html" title="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI" aria-label="Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI">12</a></nav>
+<p>A <code>list</code> is an ordered array (<code>[10, 20, 30]</code>).</p>
+<p>A <code>record</code> is a named-field object (<code>{ name: \</code>Ada\<code>, age: 36 }</code>).</p>
+<p>Both are immutable by default and support <code>...</code> spreads.</p>
+<h2 id="step-by-step-slicing-spreading-and-destructuring">Step-by-Step: Slicing, Spreading, and Destructuring</h2>
+<ol>
+<li>Slice with <code>arr[0..3]</code> (exclusive), <code>arr[1..=2]</code> (inclusive), or <code>arr[::-1]</code> (reverse).</li>
+<li>Combine lists with <code>[...a, ...b]</code> and extend records with <code>{ ...base, key: val }</code>.</li>
+<li>Unpack nested records and lists with <code>let { a, items: [head, ...tail] } = obj</code>.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgTGlzdHMsIFNsaWNlcywgU3ByZWFkcywgYW5kIE5lc3RlZCBEZXN0cnVjdHVyaW5nYCB7CiAgICBsZXQgYXJyID0gWzEwLCAyMCwgMzAsIDQwLCA1MF0KICAgIGxldCBjb21iaW5lZCA9IFsuLi5hcnJbMC4uMl0sIDk5LCAuLi5hcnJbLTIuLl1dCiAgICBhc3NlcnQoY29tYmluZWQgPT0gWzEwLCAyMCwgOTksIDQwLCA1MF0sIGBsaXN0IHNwcmVhZCBjb21iaW5lcyBzbGljZXNgKQogICAgYXNzZXJ0KGFyclsxXSA9PSAyMCAmJiBhcnJbLTFdID09IDUwLCBgcG9zaXRpdmUgYW5kIG5lZ2F0aXZlIGluZGV4aW5nYCkKICAgIGFzc2VydChhcnJbMC4uM10gPT0gWzEwLCAyMCwgMzBdICYmIGFyclsxLi49Ml0gPT0gWzIwLCAzMF0sIGBoYWxmLW9wZW4gYW5kIGluY2x1c2l2ZSBzbGljZXNgKQogICAgYXNzZXJ0KGFycls6Oi0xXSA9PSBbNTAsIDQwLCAzMCwgMjAsIDEwXSwgYGZ1bGwgcmV2ZXJzZSBzdGVwIHNsaWNlYCkKICAgIGFzc2VydChgcHJwbGBbOjotMV0gPT0gYGxwcnBgLCBgcmV2ZXJzZSB0ZXh0IHNsaWNlYCkKCiAgICBsZXQgYmFzZV9yZWMgPSB7IHRhZzogYG9rYCwgdmVyc2lvbjogMSB9CiAgICBsZXQgZXh0ZW5kZWQgPSB7IC4uLmJhc2VfcmVjLCB2ZXJzaW9uOiAyLCBhY3RpdmU6IHRydWUgfQogICAgbGV0IHBheWxvYWQgPSB7CiAgICAgICAgdGFnOiBleHRlbmRlZC50YWcsCiAgICAgICAgbWV0YTogeyBuZXN0ZWRfaWQ6IDk5IH0sCiAgICAgICAgaXRlbXM6IFsxLCAyLCAzLCA0LCA1XSwKICAgIH0KICAgIGxldCB7IHRhZywgbWV0YTogeyBuZXN0ZWRfaWQ6IGlkIH0sIGl0ZW1zOiBbXywgLi4udGFpbF0gfSA9IHBheWxvYWQKICAgIGxldCBbaGVhZCwgLi4ubWlkLCBsYXN0XSA9IGFycgoKICAgIGFzc2VydChleHRlbmRlZC52ZXJzaW9uID09IDIgJiYgZXh0ZW5kZWQuYWN0aXZlLCBgcmVjb3JkIHNwcmVhZCBvdmVycmlkZXMgZmllbGRzYCkKICAgIGFzc2VydCh0YWcgPT0gYG9rYCAmJiBpZCA9PSA5OSAmJiB0YWlsID09IFsyLCAzLCA0LCA1XSwgYG5lc3RlZCByZWNvcmQgYW5kIGxpc3QgZGVzdHJ1Y3R1cmluZ2ApCiAgICBhc3NlcnQoaGVhZCA9PSAxMCAmJiBtaWQgPT0gWzIwLCAzMCwgNDBdICYmIGxhc3QgPT0gNTAsIGBtaWRkbGUgcmVzdCBkZXN0cnVjdHVyaW5nYCkKICAgIHByaW50KGBpZD17aWR9IHRhaWw9e3RhaWx9IGNvbWJpbmVkPXtjb21iaW5lZH1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Lists, Slices, Spreads, and Nested Destructuring`</span> {
     <span class="tok-kw">let</span> arr <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
-    <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;positive and negative indexing&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">3</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>] <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;half-open and inclusive slices&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[<span class="tok-op">-</span><span class="tok-num">2</span><span class="tok-op">..</span>] <span class="tok-op">==</span> [<span class="tok-num">40</span>, <span class="tok-num">50</span>], <span class="tok-str">&quot;open-ended negative slice&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[<span class="tok-op">-</span><span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">50</span>, <span class="tok-num">40</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;descending negative inclusive slice&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> [<span class="tok-num">50</span>, <span class="tok-num">40</span>, <span class="tok-num">30</span>, <span class="tok-num">20</span>, <span class="tok-num">10</span>], <span class="tok-str">&quot;full reverse step slice&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">5</span>:<span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">30</span>, <span class="tok-num">50</span>], <span class="tok-str">&quot;positive step slice&quot;</span>)
-    <span class="tok-bi">assert</span>(<span class="tok-str">&quot;prpl&quot;</span>[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-str">&quot;lprp&quot;</span>, <span class="tok-str">&quot;reverse text slice&quot;</span>)
+    <span class="tok-kw">let</span> combined <span class="tok-op">=</span> [<span class="tok-op">...</span>arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">2</span>], <span class="tok-num">99</span>, <span class="tok-op">...</span>arr[<span class="tok-op">-</span><span class="tok-num">2</span><span class="tok-op">..</span>]]
+    <span class="tok-bi">assert</span>(combined <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">99</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>], <span class="tok-str">`list spread combines slices`</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">`positive and negative indexing`</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">3</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>] <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>], <span class="tok-str">`half-open and inclusive slices`</span>)
+    <span class="tok-bi">assert</span>(arr[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> [<span class="tok-num">50</span>, <span class="tok-num">40</span>, <span class="tok-num">30</span>, <span class="tok-num">20</span>, <span class="tok-num">10</span>], <span class="tok-str">`full reverse step slice`</span>)
+    <span class="tok-bi">assert</span>(<span class="tok-str">`prpl`</span>[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-str">`lprp`</span>, <span class="tok-str">`reverse text slice`</span>)
 
+    <span class="tok-kw">let</span> base_rec <span class="tok-op">=</span> { tag: <span class="tok-str">`ok`</span>, version: <span class="tok-num">1</span> }
+    <span class="tok-kw">let</span> extended <span class="tok-op">=</span> { <span class="tok-op">...</span>base_rec, version: <span class="tok-num">2</span>, active: <span class="tok-kw">true</span> }
     <span class="tok-kw">let</span> payload <span class="tok-op">=</span> {
-        tag: <span class="tok-str">&quot;ok&quot;</span>,
+        tag: extended.tag,
         meta: { nested_id: <span class="tok-num">99</span> },
         items: [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>],
     }
     <span class="tok-kw">let</span> { tag, meta: { nested_id: id }, items: [_, <span class="tok-op">...</span>tail] } <span class="tok-op">=</span> payload
     <span class="tok-kw">let</span> [head, <span class="tok-op">...</span>mid, last] <span class="tok-op">=</span> arr
 
-    <span class="tok-bi">assert</span>(tag <span class="tok-op">==</span> <span class="tok-str">&quot;ok&quot;</span> <span class="tok-op">&amp;&amp;</span> id <span class="tok-op">==</span> <span class="tok-num">99</span> <span class="tok-op">&amp;&amp;</span> tail <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>], <span class="tok-str">&quot;nested record and list destructuring&quot;</span>)
-    <span class="tok-bi">assert</span>(head <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> last <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;middle rest destructuring&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;id=<span class="tok-interp">{id}</span> tail=<span class="tok-interp">{tail}</span> mid=<span class="tok-interp">{mid}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(extended.version <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> extended.active, <span class="tok-str">`record spread overrides fields`</span>)
+    <span class="tok-bi">assert</span>(tag <span class="tok-op">==</span> <span class="tok-str">`ok`</span> <span class="tok-op">&amp;&amp;</span> id <span class="tok-op">==</span> <span class="tok-num">99</span> <span class="tok-op">&amp;&amp;</span> tail <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>], <span class="tok-str">`nested record and list destructuring`</span>)
+    <span class="tok-bi">assert</span>(head <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> last <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">`middle rest destructuring`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`id=<span class="tok-interp">{id}</span> tail=<span class="tok-interp">{tail}</span> combined=<span class="tok-interp">{combined}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40]</code></pre></div>
-<p>Verified test: <code>Core Types, Unified Slices, and Nested Destructuring</code> (<code>3ae8b6cb0a24</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/03-strings-and-text.html"><span class="dir">← Previous</span><span class="title">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</span></a><a class="next" href="../language/05-schemas-and-validation.html"><span class="dir">Next →</span><span class="title">Chapter 5: Typed Schemas and One-Pass Data Validation</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] combined=[10, 20, 99, 40, 50]</code></pre></div>
+<p>Verified test: <code>Lists, Slices, Spreads, and Nested Destructuring</code> (<code>729fcd2d08a1</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/03-strings-and-text.html"><span class="dir">← Previous</span><span class="title">Chapter 3: Unified Backtick Strings</span></a><a class="next" href="../language/05-schemas-and-validation.html"><span class="dir">Next →</span><span class="title">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#unified-range-and-slice-syntax">Unified Range and Slice Syntax</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#step-by-step-slicing-spreading-and-destructuring">Step-by-Step: Slicing, Spreading, and Destructuring</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

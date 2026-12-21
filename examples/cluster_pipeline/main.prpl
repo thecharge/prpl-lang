@@ -1,10 +1,10 @@
 // Real PRPL Cluster & Multithreading Package
 // Demonstrates same-node bounded parallelism (cap 4), MVCC Board, Ring buffer,
-// multi-node @stage("map_shard") TCP RPC, Pino-style std/log, and @span OTel tracing.
-use "std/board"
-use "std/log"
-use "std/mem"
-use "std/queue"
+// multi-node @stage(`map_shard`) TCP RPC, Pino-style std/log, and @span OTel tracing.
+use `std/board`
+use `std/log`
+use `std/mem`
+use `std/queue`
 
 type Shard = {
     id: int,
@@ -19,9 +19,9 @@ type ShardSummary = {
     max_val: int,
 }
 
-@span("map_shard")
-@stage("map_shard")
-@allow_mutation("aggregate shard metrics inside bounded stage worker")
+@span(`map_shard`)
+@stage(`map_shard`)
+@allow_mutation(`aggregate shard metrics inside bounded stage worker`)
 fn process_shard(s: Shard): ShardSummary {
     let mut total = 0
     let mut best = 0
@@ -31,11 +31,11 @@ fn process_shard(s: Shard): ShardSummary {
             best = v
         }
     }
-    let _ = log.info("shard processed", {
+    let _ = log.info(`shard processed`, {
             shard: s.id,
             node: s.node,
             total: total,
-            api_key: env("PRPL_DEMO_KEY") or "runtime-token-example",
+            api_key: env(`PRPL_DEMO_KEY`) or `runtime-token-example`,
         })
     return {
         shard_id: s.id,
@@ -45,8 +45,8 @@ fn process_shard(s: Shard): ShardSummary {
     }
 }
 
-@span("cluster_reduce")
-@allow_mutation("collect ring window and MVCC board totals across workers")
+@span(`cluster_reduce`)
+@allow_mutation(`collect ring window and MVCC board totals across workers`)
 fn run_cluster(shards: list < Shard >): int {
     let mut window: Ring<int> = queue.ring(4)
     let mut totals: Board<int> = board.open()
@@ -61,11 +61,11 @@ fn run_cluster(shards: list < Shard >): int {
     for s in shards {
         let summary = process_shard(s)
         queue.push(window, summary.total)
-        board.put(totals, "shard_{summary.shard_id}", summary.total)
+        board.put(totals, `shard_{summary.shard_id}`, summary.total)
         grand_total += summary.total
     }
 
-    let _ = log.info("cluster pipeline complete", {
+    let _ = log.info(`cluster pipeline complete`, {
             shards: shards.len,
             ring_len: queue.len(window),
             grand_total: grand_total,
@@ -75,23 +75,23 @@ fn run_cluster(shards: list < Shard >): int {
 
 fn sample_shards(): list < Shard > {
     return [
-        { id: 1, node: "worker-a", values: [10, 25, 40, 15] },
-        { id: 2, node: "worker-b", values: [30, 50, 20, 60] },
-        { id: 3, node: "worker-a", values: [5, 15, 35, 45] },
-        { id: 4, node: "worker-b", values: [100, 20, 30, 50] },
+        { id: 1, node: `worker-a`, values: [10, 25, 40, 15] },
+        { id: 2, node: `worker-b`, values: [30, 50, 20, 60] },
+        { id: 3, node: `worker-a`, values: [5, 15, 35, 45] },
+        { id: 4, node: `worker-b`, values: [100, 20, 30, 50] },
     ]
 }
 
-test "cluster processes all 4 shards deterministically" {
+test `cluster processes all 4 shards deterministically` {
     let total = run_cluster(sample_shards())
-    assert(total == 550, "sum across 4 shards is 550")
+    assert(total == 550, `sum across 4 shards is 550`)
 }
 
-test "pino logger redacts secret fields and preserves trace context" {
-    let line = log.info("auth check", { user: "ada", token: "secret-123" })
-    assert(line.contains("[REDACTED]"), "secret token must be redacted")
-    assert(!line.contains("secret-123"), "raw secret must never appear in logs")
-    assert(line.contains("\"level\":30"), "info uses Pino level 30")
+test `pino logger redacts secret fields and preserves trace context` {
+    let line = log.info(`auth check`, { user: `ada`, token: `secret-123` })
+    assert(line.contains(`[REDACTED]`), `secret token must be redacted`)
+    assert(!line.contains(`secret-123`), `raw secret must never appear in logs`)
+    assert(line.contains(`"level":30`), `info uses Pino level 30`)
 }
 
 fn run_bounded(): int {
@@ -102,5 +102,5 @@ fn run_bounded(): int {
 
 fn main() {
     let total = run_bounded()
-    print("cluster_total={total}")
+    print(`cluster_total={total}`)
 }

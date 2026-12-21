@@ -1,5 +1,5 @@
-use "std/board"
-use "std/queue"
+use `std/board`
+use `std/queue`
 
 // Bounded LRU cache built natively on PRPL Board<Task> + Ring<int> eviction order.
 let lru_entries: Board<Task> = board.open()
@@ -12,24 +12,24 @@ fn bump_stat(name: text) {
 }
 
 export fn cache_get(id: int): Task? {
-    let key = "{id}"
+    let key = `{id}`
     let hit = board.get(lru_entries, key)
     if hit != null {
-        bump_stat("hits")
+        bump_stat(`hits`)
         return hit
     }
-    bump_stat("misses")
+    bump_stat(`misses`)
     return null
 }
 
 export fn cache_put(task: Task) {
-    let key = "{task.id}"
+    let key = `{task.id}`
     if board.len(lru_entries) >= 64 && board.get(lru_entries, key) == null {
         let evicted = queue.pop(lru_order)
         if evicted != null {
             let old_id = evicted or 0
-            board.delete(lru_entries, "{old_id}")
-            bump_stat("evictions")
+            board.delete(lru_entries, `{old_id}`)
+            bump_stat(`evictions`)
         }
     }
     board.put(lru_entries, key, task)
@@ -37,15 +37,15 @@ export fn cache_put(task: Task) {
 }
 
 export fn cache_evict(id: int) {
-    board.delete(lru_entries, "{id}")
+    board.delete(lru_entries, `{id}`)
 }
 
 export fn cache_metrics(): record {
     return {
         size: board.len(lru_entries),
         capacity: 64,
-        hits: board.get(lru_stats, "hits") or 0,
-        misses: board.get(lru_stats, "misses") or 0,
-        evictions: board.get(lru_stats, "evictions") or 0,
+        hits: board.get(lru_stats, `hits`) or 0,
+        misses: board.get(lru_stats, `misses`) or 0,
+        evictions: board.get(lru_stats, `evictions`) or 0,
     }
 }

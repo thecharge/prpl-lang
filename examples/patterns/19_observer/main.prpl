@@ -1,7 +1,7 @@
 // GoF Pattern 19: Observer (Behavioral)
 // Broadcasts typed `PriceTick` events to registered subscribers and persists counters on `Board<int>`.
 
-use "std/board"
+use `std/board`
 
 type PriceTick = {
     symbol: text,
@@ -17,17 +17,17 @@ fn notify_one(sub: Subscriber, tick: PriceTick, mut counts: Board<int>): text {
     if sub is Subscriber.AuditLog(name) {
         let prev = board.get(counts, name) or 0
         board.put(counts, name, prev + 1)
-        return "{name}: {tick.symbol}={tick.cents}c"
+        return `{name}: {tick.symbol}={tick.cents}c`
     }
     if sub is Subscriber.ThresholdAlert(name, limit) {
         if tick.cents >= limit {
             let prev = board.get(counts, name) or 0
             board.put(counts, name, prev + 1)
-            return "{name}: ALERT {tick.symbol}>={limit}c"
+            return `{name}: ALERT {tick.symbol}>={limit}c`
         }
-        return "{name}: ok"
+        return `{name}: ok`
     }
-    return "none"
+    return `none`
 }
 
 fn publish(subs: list < Subscriber >, tick: PriceTick, mut counts: Board<int>): text[] {
@@ -41,34 +41,34 @@ fn publish(subs: list < Subscriber >, tick: PriceTick, mut counts: Board<int>): 
 fn main() {
     let mut counts: Board<int> = board.open()
     let subs = [
-        Subscriber.AuditLog("audit"),
-        Subscriber.ThresholdAlert("risk", 1500),
+        Subscriber.AuditLog(`audit`),
+        Subscriber.ThresholdAlert(`risk`, 1500),
     ]
-    let n1 = publish(subs, { symbol: "PRPL", cents: 1200 }, counts)
-    let n2 = publish(subs, { symbol: "PRPL", cents: 1650 }, counts)
-    let alerts = board.get(counts, "risk") or 0
-    print("observer: tick1={n1} tick2={n2} risk_alerts={alerts}")
+    let n1 = publish(subs, { symbol: `PRPL`, cents: 1200 }, counts)
+    let n2 = publish(subs, { symbol: `PRPL`, cents: 1650 }, counts)
+    let alerts = board.get(counts, `risk`) or 0
+    print(`observer: tick1={n1} tick2={n2} risk_alerts={alerts}`)
 }
 
-test "publishing price ticks notifies every subscriber and updates alert counters" {
+test `publishing price ticks notifies every subscriber and updates alert counters` {
     let mut counts: Board<int> = board.open()
     let subs = [
-        Subscriber.AuditLog("log"),
-        Subscriber.ThresholdAlert("watch", 1000),
+        Subscriber.AuditLog(`log`),
+        Subscriber.ThresholdAlert(`watch`, 1000),
     ]
-    let r1 = publish(subs, { symbol: "ACME", cents: 900 }, counts)
-    let r2 = publish(subs, { symbol: "ACME", cents: 1200 }, counts)
-    let log_hits = board.get(counts, "log") or 0
-    let watch_hits = board.get(counts, "watch") or 0
-    assert(r1 == ["log: ACME=900c", "watch: ok"], "below threshold stays ok")
-    assert(r2 == ["log: ACME=1200c", "watch: ALERT ACME>=1000c"], "above threshold alerts")
-    assert(log_hits == 2 && watch_hits == 1, "board counts deliveries accurately")
+    let r1 = publish(subs, { symbol: `ACME`, cents: 900 }, counts)
+    let r2 = publish(subs, { symbol: `ACME`, cents: 1200 }, counts)
+    let log_hits = board.get(counts, `log`) or 0
+    let watch_hits = board.get(counts, `watch`) or 0
+    assert(r1 == [`log: ACME=900c`, `watch: ok`], `below threshold stays ok`)
+    assert(r2 == [`log: ACME=1200c`, `watch: ALERT ACME>=1000c`], `above threshold alerts`)
+    assert(log_hits == 2 && watch_hits == 1, `board counts deliveries accurately`)
 }
 
-test "threshold subscriber stays silent when no alerts are triggered" {
+test `threshold subscriber stays silent when no alerts are triggered` {
     let mut counts: Board<int> = board.open()
-    let subs = [Subscriber.ThresholdAlert("quiet", 5000)]
-    let out = publish(subs, { symbol: "ACME", cents: 100 }, counts)
-    let hits = board.get(counts, "quiet") or 0
-    assert(out == ["quiet: ok"] && hits == 0, "no alert recorded below threshold")
+    let subs = [Subscriber.ThresholdAlert(`quiet`, 5000)]
+    let out = publish(subs, { symbol: `ACME`, cents: 100 }, counts)
+    let hits = board.get(counts, `quiet`) or 0
+    assert(out == [`quiet: ok`] && hits == 0, `no alert recorded below threshold`)
 }

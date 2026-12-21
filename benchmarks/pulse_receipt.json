@@ -1,0 +1,42 @@
+{
+  "suite": "prpl_pulse_monitor_lab",
+  "z3_obligations_proved": 3,
+  "targets": [
+    "web",
+    "desktop",
+    "mobile",
+    "terminal",
+    "esp32c3",
+    "ch32v003"
+  ],
+  "prpl": {
+    "binary_bytes": 167744,
+    "z3_prove_ms": 106.18,
+    "workloads": {
+      "particles": {
+        "wall_ms": 21.421,
+        "median_us": 1796,
+        "items_per_sec": 111358574,
+        "checksum": 555090198,
+        "prpl_counted_bytes": 0,
+        "os_rss_bytes": 237568
+      },
+      "image_filter": {
+        "wall_ms": 17.148,
+        "median_us": 1498,
+        "items_per_sec": 133511348,
+        "checksum": 514253194,
+        "prpl_counted_bytes": 0,
+        "os_rss_bytes": 237568
+      },
+      "csv_pipeline": {
+        "wall_ms": 11.536,
+        "median_us": 1062,
+        "items_per_sec": 188323917,
+        "checksum": 25418343,
+        "prpl_counted_bytes": 0,
+        "os_rss_bytes": 233472
+      }
+    }
+  }
+}

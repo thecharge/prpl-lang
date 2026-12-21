@@ -1,10 +1,25 @@
 // Press Run (Ctrl+Enter) to execute this PRPL program.
 fn greet(name: text): text {
-    return "Hello, {name}!"
+    return `Hello, {name}!`
 }
 
 let scores = [10, 20, 30, 40, 50]
 let top = scores[1..=3]
 let rev = scores[-1..=2]
-print(greet("PRPL"))
-print("top = {top}, reverse = {rev}, sum = {top.sum()}")
+print(greet(`PRPL`))
+print(`top = {top}, reverse = {rev}, sum = {top.sum()}`)
+
+// Compute the first two order totals. Open orders_bounded.prpl for the arena version.
+fn total(price: decimal, qty: int): decimal {
+    let discount = qty >= 10? 0.10d: 0.00d
+    return price * qty * (1 - discount) * 1.20d
+}
+
+let orders = [total(19.99d, 2), total(49.50d, 12), total(4.25d, 5)]
+let squares = [2 ^ 2, 3 ^ 2, 4 ^ 2]
+print(`orders={len(orders)} first_total={orders[0]} bulk_total={orders[1]} squares={squares}`)
+
+test `bulk discount starts at ten` {
+    assert(total(10.00d, 9) == 108.00d, `standard tier`)
+    assert(total(10.00d, 10) == 108.00d, `bulk tier`)
+}

@@ -1,12 +1,12 @@
-// 14: Distributed `@stage("scan")` and Resumable `@checkpoint`
+// 14: Distributed @stage(`scan`) and Resumable `@checkpoint`
 // Run locally or serve worker: ./app --serve-stage scan --listen 127.0.0.1:9001
 
-@stage("scan")
-@allow_mutation("counts matching error lines inside bounded stage batch")
+@stage(`scan`)
+@allow_mutation(`counts matching error lines inside bounded stage batch`)
 fn count_errors(batch: text): int {
     let mut hits = 0
-    for line in batch.split("\n") {
-        if line.contains("ERROR") {
+    for line in batch.split(`\n`) {
+        if line.contains(`ERROR`) {
             hits += 1
         }
     }
@@ -15,10 +15,10 @@ fn count_errors(batch: text): int {
 
 @checkpoint
 fn run_job(seed: int): int {
-    let hits = count_errors("INFO ok\nERROR disk\nERROR net") or 0
+    let hits = count_errors(`INFO ok\nERROR disk\nERROR net`) or 0
     return seed + hits
 }
 
 let total = run_job(10)
-assert(total == 12, "stage + checkpoint returns expected total")
-print("stage_checkpoint_total={total}")
+assert(total == 12, `stage + checkpoint returns expected total`)
+print(`stage_checkpoint_total={total}`)

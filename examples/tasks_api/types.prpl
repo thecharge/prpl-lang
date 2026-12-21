@@ -1,10 +1,10 @@
 // Native PRPL request, response, domain, pagination, and error types.
 // Every range and length constraint is enforced at compile time and via `as T`.
 
-export type TaskId = int(1, 1000000, "task id must be between 1 and 1000000")
-export type PageNumber = int(1, 100000, "page must be >= 1")
-export type PageLimit = int(1, 100, "limit must be between 1 and 100")
-export type Priority = int(1, 5, "priority must be between 1 and 5")
+export type TaskId = int(1, 1000000, `task id must be between 1 and 1000000`)
+export type PageNumber = int(1, 100000, `page must be >= 1`)
+export type PageLimit = int(1, 100, `limit must be between 1 and 100`)
+export type Priority = int(1, 5, `priority must be between 1 and 5`)
 
 export type CreateTaskInput = {
     title: text(1, 120),
@@ -52,7 +52,7 @@ export type HttpRequest = {
     body: any,
 }
 
-export type HttpStatus = int(100, 599, "HTTP status must be 100..599")
+export type HttpStatus = int(100, 599, `HTTP status must be 100..599`)
 
 export type HttpResponse = {
     status: HttpStatus,

@@ -1,0 +1,9 @@
+[package]
+name = "quadratic_math"
+version = "0.1.0"
+level = 2
+
+[spell]
+extra_words = [
+    "cpx", "imag",
+]

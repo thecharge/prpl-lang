@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
   <title>PRPL Language Book — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/language/book.html">
   <link rel="icon" href="data:,">
@@ -12,10 +12,11 @@
 <body data-prefix="../">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.6</span></a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
     <nav>
       <a href="../docs.html">Documentation</a>
       <a href="../language/index.html">Language Book</a>
+      <a href="../examples/README.html">Examples</a>
       <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
       <a href="../benchmarks.html">Benchmarks</a>
       <a href="../guides/language-comparison.html">Comparison</a>
@@ -29,53 +30,55 @@
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
-<div class="nav-group-title">Getting Started</div>
+<div class="nav-group-title">Start Here</div>
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
-<li><a href="../PRPL-Syntax.html">Syntax Cheat Sheet</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (31 Modules)</a></li>
 <li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../benchmarks.html">Performance Lab (11 Suites)</a></li>
-<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
-<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
+<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
+<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
+<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
-<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
-<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
-<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
-<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html" class="active">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
-<div class="nav-group-title">Capability Guides</div>
+<div class="nav-group-title">Systems &amp; Production Guides</div>
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
-<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
-<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
-<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
 <li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
-<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
@@ -83,10 +86,20 @@
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
-<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Conversions, and Validation Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
+<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
+<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
+<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
+<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -103,54 +116,53 @@
     <main class="content" id="main-content" tabindex="-1">
       <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>PRPL Language Book</strong></div>
 <h1 id="prpl-language-book">PRPL Language Book</h1>
-<h2 id="chapter-1-hello-world-install-and-first-program">Chapter 1: Hello World, Install, and First Program</h2>
-<p>Run a PRPL program in the VM or compile it to a native executable.</p>
-<p>The book shows each lesson test and its recorded output.</p>
-<h3 id="create-your-first-project">Create your first project</h3>
-<p>Install PRPL using the Linux instructions in the packaging guide.</p>
-<p>Open a terminal in a writable directory. Run <code>prpl --version</code> to check your installation.</p>
-<p>Choose a directory without an existing <code>hello</code> folder.</p>
+<h2 id="chapter-1-install-and-hello-world">Chapter 1: Install and Hello World</h2>
+<p>Install PRPL with one command, create a project, and run it.</p>
+<h3 id="install-prpl">Install PRPL</h3>
+<p>On Linux x86_64, download <code>install.sh</code> from the PRPL release page.</p>
+<p>The installer checks the archive against the published SHA-256 digest.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">bash install.sh
+export PATH=&quot;$HOME/.local/bin:$PATH&quot;
+<span class="tok-kw">prpl</span> <span class="tok-op">--version</span></code></pre></div>
+<h3 id="create-and-run-your-first-program">Create and Run Your First Program</h3>
+<p>Create a new project folder and run it directly:</p>
 <div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> init hello
-<span class="tok-kw">prpl</span> run <span class="tok-op">--vm</span> hello/main.prpl
-<span class="tok-kw">prpl</span> test <span class="tok-op">--vm</span> hello/main_test.prpl</code></pre></div>
-<h3 id="how-the-toolchain-works">How the Toolchain Works</h3>
-<div class="mermaid-wrap"><div class="mermaid">flowchart LR
-    Src[&quot;PRPL Source (.prpl)&quot;] --&gt; Check[&quot;prpl check / fmt&quot;]
-    Check --&gt; VM[&quot;prpl run --vm (Tier-0 VM)&quot;]
-    Check --&gt; Build[&quot;prpl build (Native C11 / WASM / GPU)&quot;]
-    Check --&gt; Test[&quot;prpl test / mutate / prove / doc&quot;]
-    Check --&gt; IDE[&quot;Browser WASM IDE&quot;]</div></div>
-<h3 id="your-first-15-minute-program">Your First 15-Minute Program</h3>
-<p>Write a typed function with <code>fn</code>, loop with <code>for i in 1..6</code>, and print results clearly.</p>
-<p>Use the browser editor to try the starter project without installing PRPL.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCAiSGVsbG8gV29ybGQgYW5kIEZpcnN0IEZ1bmN0aW9uIiB7CiAgICBsZXQgbXV0IHRvdGFsID0gMAogICAgZm9yIGkgaW4gMS4uNiB7CiAgICAgICAgdG90YWwgKz0gc3F1YXJlKGkpCiAgICB9CiAgICBhc3NlcnQodG90YWwgPT0gNTUsICJzdW0gb2Ygc3F1YXJlcyAxLi41IGlzIDU1IikKICAgIHByaW50KCJIZWxsbywgUFJQTCEgc3VtX29mX3NxdWFyZXMgPSB7dG90YWx9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<span class="tok-kw">prpl</span> run hello/main.prpl
+<span class="tok-kw">prpl</span> test hello/main_test.prpl</code></pre></div>
+<h3 id="step-by-step-your-first-function-and-test">Step-by-Step: Your First Function and Test</h3>
+<ol>
+<li>Define a typed function with <code>fn name(arg: type): return_type</code>.</li>
+<li>Call it inside a <code>test</code> block and check the result with <code>assert(...)</code>.</li>
+<li>Run <code>prpl test main.prpl</code> to verify both code and output.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCBgSGVsbG8gV29ybGQgYW5kIEZpcnN0IEZ1bmN0aW9uYCB7CiAgICBsZXQgbXV0IHRvdGFsID0gMAogICAgZm9yIGkgaW4gMS4uNiB7CiAgICAgICAgdG90YWwgKz0gc3F1YXJlKGkpCiAgICB9CiAgICBhc3NlcnQodG90YWwgPT0gNTUsIGBzdW0gb2Ygc3F1YXJlcyAxLi41IGlzIDU1YCkKICAgIHByaW50KGBIZWxsbywgUFJQTCEgc3VtX29mX3NxdWFyZXMgPSB7dG90YWx9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> n <span class="tok-op">*</span> n
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;Hello World and First Function&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`Hello World and First Function`</span> {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..</span><span class="tok-num">6</span> {
         total <span class="tok-op">+</span><span class="tok-op">=</span> square(i)
     }
-    <span class="tok-bi">assert</span>(total <span class="tok-op">==</span> <span class="tok-num">55</span>, <span class="tok-str">&quot;sum of squares 1..5 is 55&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;Hello, PRPL! sum_of_squares = <span class="tok-interp">{total}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(total <span class="tok-op">==</span> <span class="tok-num">55</span>, <span class="tok-str">`sum of squares 1..5 is 55`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`Hello, PRPL! sum_of_squares = <span class="tok-interp">{total}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Hello, PRPL! sum_of_squares = 55</code></pre></div>
-<p>Verified test: <code>Hello World and First Function</code> (<code>5ba7042a0656</code>).</p>
-<h2 id="chapter-2-bindings-functions-and-checked-math">Chapter 2: Bindings, Functions, and Checked Math</h2>
-<p>PRPL uses <code>let</code> for immutable bindings by default.</p>
-<p>There is no <code>const</code> keyword because <code>let</code> values never change unless you add <code>mut</code>.</p>
+<p>Verified test: <code>Hello World and First Function</code> (<code>1cbd0630a312</code>).</p>
+<h2 id="chapter-2-variables-functions-operators-and-checked-math">Chapter 2: Variables, Functions, Operators, and Checked Math</h2>
+<p>Use <code>let</code> to declare an immutable variable.</p>
+<p>Add <code>mut</code> (<code>let mut x = 0</code>) only when a variable must change.</p>
 <p>Write each statement on its own line.</p>
-<h3 id="checked-arithmetic">Checked Arithmetic</h3>
-<p>Whole-number math checks overflow on every step and traps <code>F002</code> instead of wrapping silently.</p>
-<p>Use <code>div(a, b)</code> for integer division because <code>/</code> always performs floating-point division.</p>
-<p>Use <code>0b</code> for binary and <code>0x</code> for hexadecimal. Uppercase prefixes also work.</p>
-<p>An underscore can separate digits. A range includes both endpoints.</p>
-<p>Reassigning a bounded integer checks the new value. A compound assignment checks its result.</p>
-<h3 id="function-declarations">Function Declarations</h3>
-<p>Declare parameter types and return types with a colon, as in <code>fn add(a: int, b: int): int</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQb3J0ID0gaW50KDEsIDY1NTM1LCAiY2hvb3NlIGEgcG9ydCIpCgp0eXBlIFRjcFBvcnQgPSBQb3J0CgpmbiBzZXJ2aWNlX3BvcnQoKTogaW50IHsKICAgIHJldHVybiA0NDMKfQoKZm4gbmV4dF9wb3J0KHBvcnQ6IFRjcFBvcnQpOiBUY3BQb3J0IHsKICAgIHJldHVybiBwb3J0ICsgMQp9Cgp0ZXN0ICJCaW5kaW5ncywgRnVuY3Rpb25zLCBhbmQgQ2hlY2tlZCBNYXRoIiB7CiAgICBsZXQgbXV0IHBvcnQ6IFRjcFBvcnQgPSBzZXJ2aWNlX3BvcnQoKQogICAgYXNzZXJ0KHBvcnQgPT0gNDQzLCAidGhlIGNvbXB1dGVkIHBvcnQgZml0cyBpdHMgZGVjbGFyZWQgcmFuZ2UiKQogICAgcHJpbnQoIlBvcnQ6IHtwb3J0fSIpCiAgICBwb3J0ID0gbmV4dF9wb3J0KHBvcnQpCiAgICBwb3J0ICs9IDEKICAgIGFzc2VydChwb3J0ID09IDQ0NSwgInRoZSBuZXh0IHBvcnQgZml0cyB0aGUgc2FtZSByYW5nZSIpCiAgICBwcmludCgiTmV4dCBwb3J0OiB7cG9ydH0iKQogICAgbGV0IGNoYW5uZWxzOiBpbnQoMGIwMDAxLCAweDEwKSA9IDBCMTBfMTAKICAgIGFzc2VydChjaGFubmVscyA9PSAxMCwgImJpbmFyeSBhbmQgaGV4YWRlY2ltYWwgYm91bmRzIGFjY2VwdCB0ZW4iKQogICAgcHJpbnQoIlNlbGVjdGVkIGNoYW5uZWxzOiB7Y2hhbm5lbHN9IikKICAgIGxldCBiYXNlID0gMTAKICAgIGxldCBtdXQgYWNjID0gYmFzZQogICAgZm9yIHN0ZXAgaW4gMS4uPTQgewogICAgICAgIGFjYyArPSBzdGVwCiAgICB9CiAgICBsZXQgaGFsZiA9IGRpdihhY2MsIDIpCiAgICBhc3NlcnQoYWNjID09IDIwICYmIGhhbGYgPT0gMTAsICJjaGVja2VkIGludGVnZXIgbWF0aCBhbmQgZGl2IikKICAgIHByaW50KCJhY2M9e2FjY30gaGFsZj17aGFsZn0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>, <span class="tok-str">&quot;choose a port&quot;</span>)
+<h3 id="step-by-step-operators-power-and-ternary">Step-by-Step: Operators, Power, and Ternary</h3>
+<ol>
+<li>Use unary <code>-x</code> for negation and <code>!flag</code> for boolean NOT.</li>
+<li>Use <code>^</code> for right-associative powers (<code>2^3^2 == 512</code>, <code>a + b^2</code>).</li>
+<li>Use <code>cond ? a : b</code> for lazy single-line conditional branches.</li>
+<li>Use <code>div(a, b)</code> for whole-number division because <code>/</code> returns a <code>float</code> or <code>decimal</code>.</li>
+</ol>
+<p>See the <a href="../PRPL-Syntax.html">Language Reference</a> for the full precedence table and all 27 keywords.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQb3J0ID0gaW50KDEsIDY1NTM1LCBgY2hvb3NlIGEgcG9ydGApCgp0eXBlIFRjcFBvcnQgPSBQb3J0CgpmbiBzZXJ2aWNlX3BvcnQoKTogaW50IHsKICAgIHJldHVybiA0NDMKfQoKZm4gbmV4dF9wb3J0KHBvcnQ6IFRjcFBvcnQpOiBUY3BQb3J0IHsKICAgIHJldHVybiBwb3J0ICsgMQp9Cgp0ZXN0IGBCaW5kaW5ncywgRnVuY3Rpb25zLCBhbmQgQ2hlY2tlZCBNYXRoYCB7CiAgICBsZXQgbXV0IHBvcnQ6IFRjcFBvcnQgPSBzZXJ2aWNlX3BvcnQoKQogICAgYXNzZXJ0KHBvcnQgPT0gNDQzLCBgdGhlIGNvbXB1dGVkIHBvcnQgZml0cyBpdHMgZGVjbGFyZWQgcmFuZ2VgKQogICAgcG9ydCA9IG5leHRfcG9ydChwb3J0KQogICAgcG9ydCArPSAxCiAgICBhc3NlcnQocG9ydCA9PSA0NDUsIGB0aGUgbmV4dCBwb3J0IGZpdHMgdGhlIHNhbWUgcmFuZ2VgKQogICAgbGV0IGNoYW5uZWxzOiBpbnQoMGIwMDAxLCAweDEwKSA9IDBCMTBfMTAKICAgIGxldCBwb3dfdmFsID0gMl4zXjIKICAgIGxldCBwb2x5ID0gMyArIDReMgogICAgbGV0IHNpZ24gPSAtNSA8IDAgPyAtMSA6IDEKICAgIGxldCBoYWxmID0gZGl2KDIwLCAyKQogICAgbGV0IG5lZyA9IC1oYWxmCiAgICBhc3NlcnQoY2hhbm5lbHMgPT0gMTAgJiYgcG93X3ZhbCA9PSA1MTIgJiYgcG9seSA9PSAxOSwgYHBvd2VyIGFuZCBiaW5hcnkgYm91bmRzYCkKICAgIGFzc2VydChzaWduID09IC0xICYmIGhhbGYgPT0gMTAgJiYgbmVnID09IC0xMCwgYHRlcm5hcnksIGRpdiwgYW5kIHVuYXJ5IG1pbnVzYCkKICAgIHByaW50KGBwb3J0PXtwb3J0fSBwb3c9e3Bvd192YWx9IHBvbHk9e3BvbHl9IHNpZ249e3NpZ259YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>, <span class="tok-str">`choose a port`</span>)
 
 <span class="tok-kw">type</span> <span class="tok-tyid">TcpPort</span> <span class="tok-op">=</span> <span class="tok-tyid">Port</span>
 
@@ -162,45 +174,41 @@
     <span class="tok-kw">return</span> port <span class="tok-op">+</span> <span class="tok-num">1</span>
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;Bindings, Functions, and Checked Math&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`Bindings, Functions, and Checked Math`</span> {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> port: <span class="tok-tyid">TcpPort</span> <span class="tok-op">=</span> service_port()
-    <span class="tok-bi">assert</span>(port <span class="tok-op">==</span> <span class="tok-num">443</span>, <span class="tok-str">&quot;the computed port fits its declared range&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;Port: <span class="tok-interp">{port}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(port <span class="tok-op">==</span> <span class="tok-num">443</span>, <span class="tok-str">`the computed port fits its declared range`</span>)
     port <span class="tok-op">=</span> next_port(port)
     port <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
-    <span class="tok-bi">assert</span>(port <span class="tok-op">==</span> <span class="tok-num">445</span>, <span class="tok-str">&quot;the next port fits the same range&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;Next port: <span class="tok-interp">{port}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(port <span class="tok-op">==</span> <span class="tok-num">445</span>, <span class="tok-str">`the next port fits the same range`</span>)
     <span class="tok-kw">let</span> channels: <span class="tok-ty">int</span>(<span class="tok-num">0b0001</span>, <span class="tok-num">0x10</span>) <span class="tok-op">=</span> 0B10_10
-    <span class="tok-bi">assert</span>(channels <span class="tok-op">==</span> <span class="tok-num">10</span>, <span class="tok-str">&quot;binary and hexadecimal bounds accept ten&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;Selected channels: <span class="tok-interp">{channels}</span>&quot;</span>)
-    <span class="tok-kw">let</span> base <span class="tok-op">=</span> <span class="tok-num">10</span>
-    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc <span class="tok-op">=</span> base
-    <span class="tok-kw">for</span> step <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">4</span> {
-        acc <span class="tok-op">+</span><span class="tok-op">=</span> step
-    }
-    <span class="tok-kw">let</span> half <span class="tok-op">=</span> <span class="tok-bi">div</span>(acc, <span class="tok-num">2</span>)
-    <span class="tok-bi">assert</span>(acc <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> half <span class="tok-op">==</span> <span class="tok-num">10</span>, <span class="tok-str">&quot;checked integer math and div&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;acc=<span class="tok-interp">{acc}</span> half=<span class="tok-interp">{half}</span>&quot;</span>)
+    <span class="tok-kw">let</span> pow_val <span class="tok-op">=</span> <span class="tok-num">2</span><span class="tok-op">^</span><span class="tok-num">3</span><span class="tok-op">^</span><span class="tok-num">2</span>
+    <span class="tok-kw">let</span> poly <span class="tok-op">=</span> <span class="tok-num">3</span> <span class="tok-op">+</span> <span class="tok-num">4</span><span class="tok-op">^</span><span class="tok-num">2</span>
+    <span class="tok-kw">let</span> sign <span class="tok-op">=</span> <span class="tok-op">-</span><span class="tok-num">5</span> <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">?</span> <span class="tok-op">-</span><span class="tok-num">1</span> : <span class="tok-num">1</span>
+    <span class="tok-kw">let</span> half <span class="tok-op">=</span> <span class="tok-bi">div</span>(<span class="tok-num">20</span>, <span class="tok-num">2</span>)
+    <span class="tok-kw">let</span> neg <span class="tok-op">=</span> <span class="tok-op">-</span>half
+    <span class="tok-bi">assert</span>(channels <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> pow_val <span class="tok-op">==</span> <span class="tok-num">512</span> <span class="tok-op">&amp;&amp;</span> poly <span class="tok-op">==</span> <span class="tok-num">19</span>, <span class="tok-str">`power and binary bounds`</span>)
+    <span class="tok-bi">assert</span>(sign <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> half <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> neg <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">10</span>, <span class="tok-str">`ternary, div, and unary minus`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`port=<span class="tok-interp">{port}</span> pow=<span class="tok-interp">{pow_val}</span> poly=<span class="tok-interp">{poly}</span> sign=<span class="tok-interp">{sign}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Port: 443
-Next port: 445
-Selected channels: 10
-acc=20 half=10</code></pre></div>
-<p>Verified test: <code>Bindings, Functions, and Checked Math</code> (<code>cd2c31309062</code>).</p>
-<h2 id="chapter-3-raw-strings-multiline-text-and-streamable-text">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</h2>
-<p>Choose a string form based on how you want to handle line breaks and backslashes.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Literal</th><th>Interpolation <code>{expr}</code></th><th>Backslash Escapes <code>\</code></th><th>Multiline</th></tr></thead><tbody><tr><td><code>&quot;hello {name}&quot;</code></td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td><code>&quot;&quot;&quot;...&quot;&quot;&quot;</code></td><td>Yes</td><td>Yes</td><td>Yes</td></tr><tr><td><code> `C:\raw\{literal}` </code></td><td>No</td><td>No</td><td>Yes</td></tr></tbody></table></div>
-<h3 id="pure-raw-backtick-strings">Pure Raw Backtick Strings</h3>
-<p>Backticks preserve braces and backslashes. Use them for paths or regular expressions.</p>
-<h3 id="iterable-and-streamable-text">Iterable and Streamable <code>text</code></h3>
-<p>Every <code>text</code> value works directly in <code>for ch in s</code> loops, pipelines (<code>s |&gt; ...</code>), <code>.chars()</code>, <code>.lines()</code>, and <code>.chunks(n)</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiUmF3IEJhY2t0aWNrcywgTXVsdGlsaW5lIFRleHQsIGFuZCBTdHJlYW1hYmxlIFRleHQiIHsKICAgIGxldCBsYW5nID0gIlBSUEwiCiAgICBsZXQgcmF3X3BhdGggPSBgQzpcdXNlcnNcYWRhXHtsaXRlcmFsfWAKICAgIGxldCBiYW5uZXIgPSAiIiJXZWxjb21lIHRvICJ7bGFuZ30iIHYxLjAKU2luZ2xlICdxdW90ZXMnIGFuZCAiZG91YmxlIiBxdW90ZXMgd29yayBjbGVhbmx5LgpSYXcgcGF0aDoge3Jhd19wYXRofSIiIgoKICAgIGxldCBtdXQgdXBwZXJfY2hhcnMgPSAwCiAgICBmb3IgY2ggaW4gbGFuZyB7CiAgICAgICAgaWYgY2ggPT0gY2gudXBwZXIoKSB7CiAgICAgICAgICAgIHVwcGVyX2NoYXJzICs9IDEKICAgICAgICB9CiAgICB9CiAgICBsZXQgY2h1bmtzID0gImFiY2RlZiIuY2h1bmtzKDIpCiAgICBhc3NlcnQocmF3X3BhdGguY29udGFpbnMoYHtsaXRlcmFsfWApLCAiYmFja3RpY2tzIHN0YXkgMTAwJSByYXciKQogICAgYXNzZXJ0KHVwcGVyX2NoYXJzID09IDQgJiYgY2h1bmtzID09IFsiYWIiLCAiY2QiLCAiZWYiXSwgIml0ZXJhYmxlIGFuZCBjaHVua2FibGUgdGV4dCIpCiAgICBhc3NlcnQoYmFubmVyLmxpbmVzLmxlbiA9PSAzLCAibXVsdGlsaW5lIHRyaXBsZS1xdW90ZWQgdGV4dCIpCiAgICBwcmludCgicmF3PXtyYXdfcGF0aH0gY2h1bmtzPXtjaHVua3N9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Raw Backticks, Multiline Text, and Streamable Text&quot;</span> {
-    <span class="tok-kw">let</span> lang <span class="tok-op">=</span> <span class="tok-str">&quot;PRPL&quot;</span>
-    <span class="tok-kw">let</span> raw_path <span class="tok-op">=</span> <span class="tok-str">`C:\users\ada\{literal}`</span>
-    <span class="tok-kw">let</span> banner <span class="tok-op">=</span> <span class="tok-str">&quot;&quot;&quot;Welcome to &quot;<span class="tok-interp">{lang}</span>&quot; v1.0
-Single &#x27;quotes&#x27; and &quot;double&quot; quotes work cleanly.
-Raw path: <span class="tok-interp">{raw_path}</span>&quot;&quot;&quot;</span>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">port=445 pow=512 poly=19 sign=-1</code></pre></div>
+<p>Verified test: <code>Bindings, Functions, and Checked Math</code> (<code>e5858cf82773</code>).</p>
+<h2 id="chapter-3-unified-backtick-strings">Chapter 3: Unified Backtick Strings</h2>
+<p>PRPL has one string literal form: backticks (<code> `...` </code>).</p>
+<p>Backtick strings span one line or many lines and support <code>{expr}</code> templating.</p>
+<p>Double quotes (<code>&quot;</code>) and single quotes (<code>&#x27;</code>) are rejected with <code>E001</code>.</p>
+<h3 id="step-by-step-writing-and-templating-strings">Step-by-Step: Writing and Templating Strings</h3>
+<ol>
+<li>Wrap any single-line or multiline text in backticks.</li>
+<li>Insert values with <code>{expr}</code>. Escape a literal brace as <code>\{</code> or backtick as <code> \` </code>.</li>
+<li>Iterate characters with <code>for ch in text</code> or split fixed blocks with <code>.chunks(n)</code>.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgVW5pZmllZCBCYWNrdGljayBTdHJpbmdzIGFuZCBUZW1wbGF0aW5nYCB7CiAgICBsZXQgbGFuZyA9IGBQUlBMYAogICAgbGV0IHBhdGggPSBgQzpcXHVzZXJzXFxhZGFcXFx7bGl0ZXJhbH1gCiAgICBsZXQgYmFubmVyID0gYFdlbGNvbWUgdG8gIntsYW5nfSIgdjEuMApTaW5nbGUgJ3F1b3RlcycgYW5kICJkb3VibGUiIHF1b3RlcyBuZWVkIHplcm8gZXNjYXBpbmcuClBhdGg6IHtwYXRofWAKCiAgICBsZXQgbXV0IHVwcGVyX2NoYXJzID0gMAogICAgZm9yIGNoIGluIGxhbmcgewogICAgICAgIGlmIGNoID09IGNoLnVwcGVyKCkgewogICAgICAgICAgICB1cHBlcl9jaGFycyArPSAxCiAgICAgICAgfQogICAgfQogICAgbGV0IGNodW5rcyA9IGBhYmNkZWZgLmNodW5rcygyKQogICAgYXNzZXJ0KHBhdGguY29udGFpbnMoYFx7bGl0ZXJhbH1gKSwgYGVzY2FwZWQgYnJhY2VzIHN0YXkgbGl0ZXJhbGApCiAgICBhc3NlcnQodXBwZXJfY2hhcnMgPT0gNCAmJiBjaHVua3MgPT0gW2BhYmAsIGBjZGAsIGBlZmBdLCBgaXRlcmFibGUgYW5kIGNodW5rYWJsZSB0ZXh0YCkKICAgIGFzc2VydChiYW5uZXIubGluZXMubGVuID09IDMsIGBtdWx0aWxpbmUgYmFja3RpY2sgdGV4dGApCiAgICBwcmludChgcGF0aD17cGF0aH0gY2h1bmtzPXtjaHVua3N9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Unified Backtick Strings and Templating`</span> {
+    <span class="tok-kw">let</span> lang <span class="tok-op">=</span> <span class="tok-str">`PRPL`</span>
+    <span class="tok-kw">let</span> path <span class="tok-op">=</span> <span class="tok-str">`C:<span class="tok-esc">\\</span>users<span class="tok-esc">\\</span>ada<span class="tok-esc">\\</span><span class="tok-esc">\{</span>literal}`</span>
+    <span class="tok-kw">let</span> banner <span class="tok-op">=</span> <span class="tok-str">`Welcome to &quot;<span class="tok-interp">{lang}</span>&quot; v1.0
+Single &#x27;quotes&#x27; and &quot;double&quot; quotes need zero escaping.
+Path: <span class="tok-interp">{path}</span>`</span>
 
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> upper_chars <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> ch <span class="tok-kw">in</span> lang {
@@ -208,88 +216,140 @@ Raw path: <span class="tok-interp">{raw_path}</span>&quot;&quot;&quot;</span>
             upper_chars <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
         }
     }
-    <span class="tok-kw">let</span> chunks <span class="tok-op">=</span> <span class="tok-str">&quot;abcdef&quot;</span>.chunks(<span class="tok-num">2</span>)
-    <span class="tok-bi">assert</span>(raw_path.contains(<span class="tok-str">`{literal}`</span>), <span class="tok-str">&quot;backticks stay 100% raw&quot;</span>)
-    <span class="tok-bi">assert</span>(upper_chars <span class="tok-op">==</span> <span class="tok-num">4</span> <span class="tok-op">&amp;&amp;</span> chunks <span class="tok-op">==</span> [<span class="tok-str">&quot;ab&quot;</span>, <span class="tok-str">&quot;cd&quot;</span>, <span class="tok-str">&quot;ef&quot;</span>], <span class="tok-str">&quot;iterable and chunkable text&quot;</span>)
-    <span class="tok-bi">assert</span>(banner.lines.len <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">&quot;multiline triple-quoted text&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;raw=<span class="tok-interp">{raw_path}</span> chunks=<span class="tok-interp">{chunks}</span>&quot;</span>)
+    <span class="tok-kw">let</span> chunks <span class="tok-op">=</span> <span class="tok-str">`abcdef`</span>.chunks(<span class="tok-num">2</span>)
+    <span class="tok-bi">assert</span>(path.contains(<span class="tok-str">`<span class="tok-esc">\{</span>literal}`</span>), <span class="tok-str">`escaped braces stay literal`</span>)
+    <span class="tok-bi">assert</span>(upper_chars <span class="tok-op">==</span> <span class="tok-num">4</span> <span class="tok-op">&amp;&amp;</span> chunks <span class="tok-op">==</span> [<span class="tok-str">`ab`</span>, <span class="tok-str">`cd`</span>, <span class="tok-str">`ef`</span>], <span class="tok-str">`iterable and chunkable text`</span>)
+    <span class="tok-bi">assert</span>(banner.lines.len <span class="tok-op">==</span> <span class="tok-num">3</span>, <span class="tok-str">`multiline backtick text`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`path=<span class="tok-interp">{path}</span> chunks=<span class="tok-interp">{chunks}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">raw=C:\users\ada\{literal} chunks=[&quot;ab&quot;, &quot;cd&quot;, &quot;ef&quot;]</code></pre></div>
-<p>Verified test: <code>Raw Backticks, Multiline Text, and Streamable Text</code> (<code>063e007964f5</code>).</p>
-<h2 id="chapter-4-core-types-unified-slices-and-destructuring">Chapter 4: Core Types, Unified Slices, and Destructuring</h2>
-<p>PRPL combines Python-style slicing with TypeScript-style nested destructuring.</p>
-<p>Every core type exposes clean Day-1 properties (<code>.len</code>, <code>.is_empty</code>, <code>.abs</code>) and immutable methods.</p>
-<h3 id="unified-range-and-slice-syntax">Unified Range and Slice Syntax</h3>
-<p>Both <code>for</code> loops and <code>[...]</code> slices use <code>..</code> (half-open) and <code>..=</code> (inclusive).</p>
-<p>The <code>...</code> token is reserved exclusively for spread, rest patterns, and variadic arguments.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Syntax</th><th>Meaning</th><th>Example on <code>[10, 20, 30, 40, 50]</code></th></tr></thead><tbody><tr><td><code>arr[1]</code></td><td>Single element (0-based)</td><td><code>20</code></td></tr><tr><td><code>arr[-1]</code></td><td>Last element via negative index</td><td><code>50</code></td></tr><tr><td><code>arr[0..3]</code></td><td>Half-open slice</td><td><code>[10, 20, 30]</code></td></tr><tr><td><code>arr[1..=2]</code></td><td>Inclusive slice</td><td><code>[20, 30]</code></td></tr><tr><td><code>arr[-2..]</code></td><td>Last two elements</td><td><code>[40, 50]</code></td></tr><tr><td><code>arr[-1..=2]</code></td><td>Descending reverse slice</td><td><code>[50, 40, 30]</code></td></tr><tr><td><code>arr[::-1]</code></td><td>Full reversed copy</td><td><code>[50, 40, 30, 20, 10]</code></td></tr><tr><td><code>arr[0..5:2]</code></td><td>Stepped stride slice</td><td><code>[10, 30, 50]</code></td></tr></tbody></table></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiQ29yZSBUeXBlcywgVW5pZmllZCBTbGljZXMsIGFuZCBOZXN0ZWQgRGVzdHJ1Y3R1cmluZyIgewogICAgbGV0IGFyciA9IFsxMCwgMjAsIDMwLCA0MCwgNTBdCiAgICBhc3NlcnQoYXJyWzFdID09IDIwICYmIGFyclstMV0gPT0gNTAsICJwb3NpdGl2ZSBhbmQgbmVnYXRpdmUgaW5kZXhpbmciKQogICAgYXNzZXJ0KGFyclswLi4zXSA9PSBbMTAsIDIwLCAzMF0gJiYgYXJyWzEuLj0yXSA9PSBbMjAsIDMwXSwgImhhbGYtb3BlbiBhbmQgaW5jbHVzaXZlIHNsaWNlcyIpCiAgICBhc3NlcnQoYXJyWy0yLi5dID09IFs0MCwgNTBdLCAib3Blbi1lbmRlZCBuZWdhdGl2ZSBzbGljZSIpCiAgICBhc3NlcnQoYXJyWy0xLi49Ml0gPT0gWzUwLCA0MCwgMzBdLCAiZGVzY2VuZGluZyBuZWdhdGl2ZSBpbmNsdXNpdmUgc2xpY2UiKQogICAgYXNzZXJ0KGFycls6Oi0xXSA9PSBbNTAsIDQwLCAzMCwgMjAsIDEwXSwgImZ1bGwgcmV2ZXJzZSBzdGVwIHNsaWNlIikKICAgIGFzc2VydChhcnJbMC4uNToyXSA9PSBbMTAsIDMwLCA1MF0sICJwb3NpdGl2ZSBzdGVwIHNsaWNlIikKICAgIGFzc2VydCgicHJwbCJbOjotMV0gPT0gImxwcnAiLCAicmV2ZXJzZSB0ZXh0IHNsaWNlIikKCiAgICBsZXQgcGF5bG9hZCA9IHsKICAgICAgICB0YWc6ICJvayIsCiAgICAgICAgbWV0YTogeyBuZXN0ZWRfaWQ6IDk5IH0sCiAgICAgICAgaXRlbXM6IFsxLCAyLCAzLCA0LCA1XSwKICAgIH0KICAgIGxldCB7IHRhZywgbWV0YTogeyBuZXN0ZWRfaWQ6IGlkIH0sIGl0ZW1zOiBbXywgLi4udGFpbF0gfSA9IHBheWxvYWQKICAgIGxldCBbaGVhZCwgLi4ubWlkLCBsYXN0XSA9IGFycgoKICAgIGFzc2VydCh0YWcgPT0gIm9rIiAmJiBpZCA9PSA5OSAmJiB0YWlsID09IFsyLCAzLCA0LCA1XSwgIm5lc3RlZCByZWNvcmQgYW5kIGxpc3QgZGVzdHJ1Y3R1cmluZyIpCiAgICBhc3NlcnQoaGVhZCA9PSAxMCAmJiBtaWQgPT0gWzIwLCAzMCwgNDBdICYmIGxhc3QgPT0gNTAsICJtaWRkbGUgcmVzdCBkZXN0cnVjdHVyaW5nIikKICAgIHByaW50KCJpZD17aWR9IHRhaWw9e3RhaWx9IG1pZD17bWlkfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Core Types, Unified Slices, and Nested Destructuring&quot;</span> {
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">path=C:\users\ada\{literal} chunks=[&quot;ab&quot;, &quot;cd&quot;, &quot;ef&quot;]</code></pre></div>
+<p>Verified test: <code>Unified Backtick Strings and Templating</code> (<code>0d6ce7322c2c</code>).</p>
+<h2 id="chapter-4-lists-slices-spreads-records-and-destructuring">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</h2>
+<p>A <code>list</code> is an ordered array (<code>[10, 20, 30]</code>).</p>
+<p>A <code>record</code> is a named-field object (<code>{ name: \</code>Ada\<code>, age: 36 }</code>).</p>
+<p>Both are immutable by default and support <code>...</code> spreads.</p>
+<h3 id="step-by-step-slicing-spreading-and-destructuring">Step-by-Step: Slicing, Spreading, and Destructuring</h3>
+<ol>
+<li>Slice with <code>arr[0..3]</code> (exclusive), <code>arr[1..=2]</code> (inclusive), or <code>arr[::-1]</code> (reverse).</li>
+<li>Combine lists with <code>[...a, ...b]</code> and extend records with <code>{ ...base, key: val }</code>.</li>
+<li>Unpack nested records and lists with <code>let { a, items: [head, ...tail] } = obj</code>.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgTGlzdHMsIFNsaWNlcywgU3ByZWFkcywgYW5kIE5lc3RlZCBEZXN0cnVjdHVyaW5nYCB7CiAgICBsZXQgYXJyID0gWzEwLCAyMCwgMzAsIDQwLCA1MF0KICAgIGxldCBjb21iaW5lZCA9IFsuLi5hcnJbMC4uMl0sIDk5LCAuLi5hcnJbLTIuLl1dCiAgICBhc3NlcnQoY29tYmluZWQgPT0gWzEwLCAyMCwgOTksIDQwLCA1MF0sIGBsaXN0IHNwcmVhZCBjb21iaW5lcyBzbGljZXNgKQogICAgYXNzZXJ0KGFyclsxXSA9PSAyMCAmJiBhcnJbLTFdID09IDUwLCBgcG9zaXRpdmUgYW5kIG5lZ2F0aXZlIGluZGV4aW5nYCkKICAgIGFzc2VydChhcnJbMC4uM10gPT0gWzEwLCAyMCwgMzBdICYmIGFyclsxLi49Ml0gPT0gWzIwLCAzMF0sIGBoYWxmLW9wZW4gYW5kIGluY2x1c2l2ZSBzbGljZXNgKQogICAgYXNzZXJ0KGFycls6Oi0xXSA9PSBbNTAsIDQwLCAzMCwgMjAsIDEwXSwgYGZ1bGwgcmV2ZXJzZSBzdGVwIHNsaWNlYCkKICAgIGFzc2VydChgcHJwbGBbOjotMV0gPT0gYGxwcnBgLCBgcmV2ZXJzZSB0ZXh0IHNsaWNlYCkKCiAgICBsZXQgYmFzZV9yZWMgPSB7IHRhZzogYG9rYCwgdmVyc2lvbjogMSB9CiAgICBsZXQgZXh0ZW5kZWQgPSB7IC4uLmJhc2VfcmVjLCB2ZXJzaW9uOiAyLCBhY3RpdmU6IHRydWUgfQogICAgbGV0IHBheWxvYWQgPSB7CiAgICAgICAgdGFnOiBleHRlbmRlZC50YWcsCiAgICAgICAgbWV0YTogeyBuZXN0ZWRfaWQ6IDk5IH0sCiAgICAgICAgaXRlbXM6IFsxLCAyLCAzLCA0LCA1XSwKICAgIH0KICAgIGxldCB7IHRhZywgbWV0YTogeyBuZXN0ZWRfaWQ6IGlkIH0sIGl0ZW1zOiBbXywgLi4udGFpbF0gfSA9IHBheWxvYWQKICAgIGxldCBbaGVhZCwgLi4ubWlkLCBsYXN0XSA9IGFycgoKICAgIGFzc2VydChleHRlbmRlZC52ZXJzaW9uID09IDIgJiYgZXh0ZW5kZWQuYWN0aXZlLCBgcmVjb3JkIHNwcmVhZCBvdmVycmlkZXMgZmllbGRzYCkKICAgIGFzc2VydCh0YWcgPT0gYG9rYCAmJiBpZCA9PSA5OSAmJiB0YWlsID09IFsyLCAzLCA0LCA1XSwgYG5lc3RlZCByZWNvcmQgYW5kIGxpc3QgZGVzdHJ1Y3R1cmluZ2ApCiAgICBhc3NlcnQoaGVhZCA9PSAxMCAmJiBtaWQgPT0gWzIwLCAzMCwgNDBdICYmIGxhc3QgPT0gNTAsIGBtaWRkbGUgcmVzdCBkZXN0cnVjdHVyaW5nYCkKICAgIHByaW50KGBpZD17aWR9IHRhaWw9e3RhaWx9IGNvbWJpbmVkPXtjb21iaW5lZH1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Lists, Slices, Spreads, and Nested Destructuring`</span> {
     <span class="tok-kw">let</span> arr <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
-    <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;positive and negative indexing&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">3</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>] <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;half-open and inclusive slices&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[<span class="tok-op">-</span><span class="tok-num">2</span><span class="tok-op">..</span>] <span class="tok-op">==</span> [<span class="tok-num">40</span>, <span class="tok-num">50</span>], <span class="tok-str">&quot;open-ended negative slice&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[<span class="tok-op">-</span><span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">50</span>, <span class="tok-num">40</span>, <span class="tok-num">30</span>], <span class="tok-str">&quot;descending negative inclusive slice&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> [<span class="tok-num">50</span>, <span class="tok-num">40</span>, <span class="tok-num">30</span>, <span class="tok-num">20</span>, <span class="tok-num">10</span>], <span class="tok-str">&quot;full reverse step slice&quot;</span>)
-    <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">5</span>:<span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">30</span>, <span class="tok-num">50</span>], <span class="tok-str">&quot;positive step slice&quot;</span>)
-    <span class="tok-bi">assert</span>(<span class="tok-str">&quot;prpl&quot;</span>[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-str">&quot;lprp&quot;</span>, <span class="tok-str">&quot;reverse text slice&quot;</span>)
+    <span class="tok-kw">let</span> combined <span class="tok-op">=</span> [<span class="tok-op">...</span>arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">2</span>], <span class="tok-num">99</span>, <span class="tok-op">...</span>arr[<span class="tok-op">-</span><span class="tok-num">2</span><span class="tok-op">..</span>]]
+    <span class="tok-bi">assert</span>(combined <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">99</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>], <span class="tok-str">`list spread combines slices`</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">20</span> <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">`positive and negative indexing`</span>)
+    <span class="tok-bi">assert</span>(arr[<span class="tok-num">0</span><span class="tok-op">..</span><span class="tok-num">3</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>] <span class="tok-op">&amp;&amp;</span> arr[<span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>], <span class="tok-str">`half-open and inclusive slices`</span>)
+    <span class="tok-bi">assert</span>(arr[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> [<span class="tok-num">50</span>, <span class="tok-num">40</span>, <span class="tok-num">30</span>, <span class="tok-num">20</span>, <span class="tok-num">10</span>], <span class="tok-str">`full reverse step slice`</span>)
+    <span class="tok-bi">assert</span>(<span class="tok-str">`prpl`</span>[::<span class="tok-op">-</span><span class="tok-num">1</span>] <span class="tok-op">==</span> <span class="tok-str">`lprp`</span>, <span class="tok-str">`reverse text slice`</span>)
 
+    <span class="tok-kw">let</span> base_rec <span class="tok-op">=</span> { tag: <span class="tok-str">`ok`</span>, version: <span class="tok-num">1</span> }
+    <span class="tok-kw">let</span> extended <span class="tok-op">=</span> { <span class="tok-op">...</span>base_rec, version: <span class="tok-num">2</span>, active: <span class="tok-kw">true</span> }
     <span class="tok-kw">let</span> payload <span class="tok-op">=</span> {
-        tag: <span class="tok-str">&quot;ok&quot;</span>,
+        tag: extended.tag,
         meta: { nested_id: <span class="tok-num">99</span> },
         items: [<span class="tok-num">1</span>, <span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>],
     }
     <span class="tok-kw">let</span> { tag, meta: { nested_id: id }, items: [_, <span class="tok-op">...</span>tail] } <span class="tok-op">=</span> payload
     <span class="tok-kw">let</span> [head, <span class="tok-op">...</span>mid, last] <span class="tok-op">=</span> arr
 
-    <span class="tok-bi">assert</span>(tag <span class="tok-op">==</span> <span class="tok-str">&quot;ok&quot;</span> <span class="tok-op">&amp;&amp;</span> id <span class="tok-op">==</span> <span class="tok-num">99</span> <span class="tok-op">&amp;&amp;</span> tail <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>], <span class="tok-str">&quot;nested record and list destructuring&quot;</span>)
-    <span class="tok-bi">assert</span>(head <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> last <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">&quot;middle rest destructuring&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;id=<span class="tok-interp">{id}</span> tail=<span class="tok-interp">{tail}</span> mid=<span class="tok-interp">{mid}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(extended.version <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> extended.active, <span class="tok-str">`record spread overrides fields`</span>)
+    <span class="tok-bi">assert</span>(tag <span class="tok-op">==</span> <span class="tok-str">`ok`</span> <span class="tok-op">&amp;&amp;</span> id <span class="tok-op">==</span> <span class="tok-num">99</span> <span class="tok-op">&amp;&amp;</span> tail <span class="tok-op">==</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>], <span class="tok-str">`nested record and list destructuring`</span>)
+    <span class="tok-bi">assert</span>(head <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> last <span class="tok-op">==</span> <span class="tok-num">50</span>, <span class="tok-str">`middle rest destructuring`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`id=<span class="tok-interp">{id}</span> tail=<span class="tok-interp">{tail}</span> combined=<span class="tok-interp">{combined}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40]</code></pre></div>
-<p>Verified test: <code>Core Types, Unified Slices, and Nested Destructuring</code> (<code>3ae8b6cb0a24</code>).</p>
-<h2 id="chapter-5-typed-schemas-and-one-pass-data-validation">Chapter 5: Typed Schemas and One-Pass Data Validation</h2>
-<p>Reading an external file returns opaque <code>Data</code> that your code cannot touch until validated.</p>
-<p>Define a <code>type</code> schema with numeric bounds, text length limits, and default values.</p>
-<p>Apply <code>as Person[]</code> to validate CSV or JSON in a single pass with clear field-path errors.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] combined=[10, 20, 99, 40, 50]</code></pre></div>
+<p>Verified test: <code>Lists, Slices, Spreads, and Nested Destructuring</code> (<code>729fcd2d08a1</code>).</p>
+<h2 id="chapter-5-typed-schemas-multi-type-spreads-and-safe-validation">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</h2>
+<p>External input from files or HTTP arrives as untrusted <code>Data</code>.</p>
+<p>Compose schemas by spreading multiple types (<code>...Identity</code>, <code>...Contact</code>).</p>
+<p>Attach custom error messages to range bounds like <code>int(1, 9999, \</code>id out of bounds\<code>)</code>.</p>
+<h3 id="step-by-step-validate-and-recover-safely">Step-by-Step: Validate and Recover Safely</h3>
+<ol>
+<li>Compose a record schema from reusable types with <code>...TypeA</code> and <code>...TypeB</code>.</li>
+<li>Validate untrusted input with <code>value as Schema</code>.</li>
+<li>Recover cleanly with <code>or fallback</code> or <code>if res is ValidationError</code>.</li>
+</ol>
 <div class="mermaid-wrap"><div class="mermaid">flowchart LR
-    Raw[&quot;read(file) -&gt; Data (Untrusted)&quot;] --&gt; Cast[&quot;as Person[]&quot;]
-    Cast --&gt;|Valid| Typed[&quot;Typed Person[]&quot;]
-    Cast --&gt;|Invalid| Err[&quot;ValidationError handled by or&quot;]</div></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQZXJzb24gPSB7CiAgICBuYW1lOiB0ZXh0KDEsIDUwKQogICAgYWdlOiBpbnQoMCwgMTUwKQogICAgY2l0eTogdGV4dCA9ICJ1bmtub3duIgp9CgpAZTJlCgp0ZXN0ICJPbmUtUGFzcyBDU1YgU2NoZW1hIFZhbGlkYXRpb24iIHsKICAgIGxldCBwZW9wbGUgPSByZWFkKCJkYXRhL3Blb3BsZS5jc3YiKSBhcyBQZXJzb25bXSBvciBleGl0ICJtaXNzaW5nIGRhdGEvcGVvcGxlLmNzdiIKICAgIGxldCBtdXQgYWR1bHRzID0gMAogICAgZm9yIHAgaW4gcGVvcGxlIHsKICAgICAgICBsZXQgeyBuYW1lLCBhZ2UsIGNpdHkgfSA9IHAKICAgICAgICBpZiBhZ2UgPj0gMTggewogICAgICAgICAgICBhZHVsdHMgKz0gMQogICAgICAgICAgICBwcmludCgie25hbWV9ICh7Y2l0eX0pIGlzIHthZ2V9IikKICAgICAgICB9CiAgICB9CiAgICBhc3NlcnQoYWR1bHRzID09IDIsICJ0d28gYWR1bHRzIGluIHNhbXBsZSIpCiAgICBwcmludCgiYWR1bHRzID0ge2FkdWx0c30gLyB7cGVvcGxlLmxlbn0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
+    Raw[&quot;Untrusted Input&quot;] --&gt; Cast[&quot;as Account&quot;]
+    Cast --&gt;|Valid| Typed[&quot;Typed Account&quot;]
+    Cast --&gt;|Invalid| Safe[&quot;or fallback / is ValidationError&quot;]</div></div>
+<h3 id="verified-schema-and-recovery-example">Verified Schema and Recovery Example</h3>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBJZGVudGl0eSA9IHsKICAgIGlkOiBpbnQoMSwgOTk5OSwgYGlkIG11c3QgYmUgYmV0d2VlbiAxIGFuZCA5OTk5YCkKfQoKdHlwZSBDb250YWN0ID0gewogICAgZW1haWw6IHRleHQoMywgMTIwLCBgZW1haWwgbGVuZ3RoIG91dCBvZiBib3VuZHNgKQp9Cgp0eXBlIEFjY291bnQgPSB7CiAgICAuLi5JZGVudGl0eQogICAgLi4uQ29udGFjdAogICAgYWN0aXZlOiBib29sID0gdHJ1ZQp9Cgp0eXBlIFBlcnNvbiA9IHsKICAgIG5hbWU6IHRleHQoMSwgNTApCiAgICBhZ2U6IGludCgwLCAxNTApCiAgICBjaXR5OiB0ZXh0ID0gYHVua25vd25gCn0KCkBlMmUKCnRlc3QgYE11bHRpLVR5cGUgU3ByZWFkcyBhbmQgQ3VzdG9tIFZhbGlkYXRpb24gTWVzc2FnZXNgIHsKICAgIGxldCBwZW9wbGUgPSByZWFkKGBkYXRhL3Blb3BsZS5jc3ZgKSBhcyBQZXJzb25bXSBvciBbXQogICAgbGV0IG11dCBhZHVsdHMgPSAwCiAgICBmb3IgcCBpbiBwZW9wbGUgewogICAgICAgIGlmIHAuYWdlID49IDE4IHsKICAgICAgICAgICAgYWR1bHRzICs9IDEKICAgICAgICB9CiAgICB9CiAgICBsZXQgYWNjOiBBY2NvdW50ID0geyBpZDogNDIsIGVtYWlsOiBgYWRhQHBycGwuZGV2YCB9CiAgICBsZXQgYmFkID0geyBpZDogMCwgZW1haWw6IGBhZGFAcHJwbC5kZXZgIH0gYXMgQWNjb3VudAogICAgbGV0IG11dCBlcnJfbXNnID0gYG9rYAogICAgaWYgYmFkIGlzIFZhbGlkYXRpb25FcnJvciB7CiAgICAgICAgZXJyX21zZyA9IGJhZC5tZXNzYWdlCiAgICB9CiAgICBsZXQgcmVjb3ZlcmVkID0gYmFkIG9yIHsgaWQ6IDEsIGVtYWlsOiBgZ3Vlc3RAcHJwbC5kZXZgLCBhY3RpdmU6IGZhbHNlIH0KICAgIGFzc2VydChhZHVsdHMgPT0gMiAmJiBhY2MuYWN0aXZlLCBgQ1NWIHJvd3MgYW5kIGRlZmF1bHQgZmllbGRgKQogICAgYXNzZXJ0KGVycl9tc2cgPT0gYGlkIG11c3QgYmUgYmV0d2VlbiAxIGFuZCA5OTk5YCwgYGN1c3RvbSB2YWxpZGF0aW9uIG1lc3NhZ2VgKQogICAgYXNzZXJ0KHJlY292ZXJlZC5pZCA9PSAxLCBgc2FmZSByZWNvdmVyeSB3aXRob3V0IGNyYXNoaW5nYCkKICAgIHByaW50KGBhZHVsdHM9e2FkdWx0c30gZXJyPXtlcnJfbXNnfSByZWNvdmVyZWQ9e3JlY292ZXJlZC5pZH1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Identity</span> <span class="tok-op">=</span> {
+    id: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">9999</span>, <span class="tok-str">`id must be between 1 and 9999`</span>)
+}
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Contact</span> <span class="tok-op">=</span> {
+    email: <span class="tok-ty">text</span>(<span class="tok-num">3</span>, <span class="tok-num">120</span>, <span class="tok-str">`email length out of bounds`</span>)
+}
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Account</span> <span class="tok-op">=</span> {
+    <span class="tok-op">...</span><span class="tok-tyid">Identity</span>
+    <span class="tok-op">...</span><span class="tok-tyid">Contact</span>
+    active: <span class="tok-ty">bool</span> <span class="tok-op">=</span> <span class="tok-kw">true</span>
+}
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Person</span> <span class="tok-op">=</span> {
     name: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">50</span>)
     age: <span class="tok-ty">int</span>(<span class="tok-num">0</span>, <span class="tok-num">150</span>)
-    city: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">&quot;unknown&quot;</span>
+    city: <span class="tok-ty">text</span> <span class="tok-op">=</span> <span class="tok-str">`unknown`</span>
 }
 
 <span class="tok-dec">@e2e</span>
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;One-Pass CSV Schema Validation&quot;</span> {
-    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">&quot;data/people.csv&quot;</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;missing data/people.csv&quot;</span>
+<span class="tok-kw">test</span> <span class="tok-str">`Multi-Type Spreads and Custom Validation Messages`</span> {
+    <span class="tok-kw">let</span> people <span class="tok-op">=</span> <span class="tok-bi">read</span>(<span class="tok-str">`data/people.csv`</span>) <span class="tok-kw">as</span> <span class="tok-tyid">Person</span>[] <span class="tok-kw">or</span> []
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> adults <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">for</span> p <span class="tok-kw">in</span> people {
-        <span class="tok-kw">let</span> { name, age, city } <span class="tok-op">=</span> p
-        <span class="tok-kw">if</span> age <span class="tok-op">&gt;=</span> <span class="tok-num">18</span> {
+        <span class="tok-kw">if</span> p.age <span class="tok-op">&gt;=</span> <span class="tok-num">18</span> {
             adults <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
-            <span class="tok-bi">print</span>(<span class="tok-str">&quot;<span class="tok-interp">{name}</span> (<span class="tok-interp">{city}</span>) is <span class="tok-interp">{age}</span>&quot;</span>)
         }
     }
-    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span>, <span class="tok-str">&quot;two adults in sample&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;adults = <span class="tok-interp">{adults}</span> / <span class="tok-interp">{people.len}</span>&quot;</span>)
+    <span class="tok-kw">let</span> acc: <span class="tok-tyid">Account</span> <span class="tok-op">=</span> { id: <span class="tok-num">42</span>, email: <span class="tok-str">`ada@prpl.dev`</span> }
+    <span class="tok-kw">let</span> bad <span class="tok-op">=</span> { id: <span class="tok-num">0</span>, email: <span class="tok-str">`ada@prpl.dev`</span> } <span class="tok-kw">as</span> <span class="tok-tyid">Account</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> err_msg <span class="tok-op">=</span> <span class="tok-str">`ok`</span>
+    <span class="tok-kw">if</span> bad <span class="tok-kw">is</span> <span class="tok-tyid">ValidationError</span> {
+        err_msg <span class="tok-op">=</span> bad.message
+    }
+    <span class="tok-kw">let</span> recovered <span class="tok-op">=</span> bad <span class="tok-kw">or</span> { id: <span class="tok-num">1</span>, email: <span class="tok-str">`guest@prpl.dev`</span>, active: <span class="tok-kw">false</span> }
+    <span class="tok-bi">assert</span>(adults <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> acc.active, <span class="tok-str">`CSV rows and default field`</span>)
+    <span class="tok-bi">assert</span>(err_msg <span class="tok-op">==</span> <span class="tok-str">`id must be between 1 and 9999`</span>, <span class="tok-str">`custom validation message`</span>)
+    <span class="tok-bi">assert</span>(recovered.id <span class="tok-op">==</span> <span class="tok-num">1</span>, <span class="tok-str">`safe recovery without crashing`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`adults=<span class="tok-interp">{adults}</span> err=<span class="tok-interp">{err_msg}</span> recovered=<span class="tok-interp">{recovered.id}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Ada (London) is 36
-Chen (Taipei) is 41
-adults = 2 / 4</code></pre></div>
-<p>Verified test: <code>One-Pass CSV Schema Validation</code> (<code>11761ed80ea1</code>).</p>
-<h2 id="chapter-6-explicit-errors-enums-and-pattern-checks">Chapter 6: Explicit Errors, Enums, and Pattern Checks</h2>
-<p>PRPL has no hidden exceptions and no silent null pointer crashes.</p>
-<p>Handle fallible values directly at the call site using <code>or</code>.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Form</th><th>Effect on Failure</th></tr></thead><tbody><tr><td><code>expr or fallback</code></td><td>Substitute a safe default value</td></tr><tr><td><code>expr or return err</code></td><td>Propagate the failure to the caller</td></tr><tr><td><code>expr or exit &quot;msg&quot;</code></td><td>Print a clean error and exit with code 1</td></tr><tr><td><code>expr or skip</code> / <code>stop</code></td><td>Continue or break out of the enclosing loop</td></tr></tbody></table></div>
-<h3 id="level-1-enum-and-is">Level 1 <code>enum</code> and <code>is</code></h3>
-<p>Model fixed states with <code>enum</code> and unpack variants safely with <code>if value is Enum.Variant(x)</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc2FmZV9kZWx0YShhOiBpbnQsIGI6IGludCk6IGludCB7CiAgICBpZiBiIDw9IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICByZXR1cm4gYSAtIGIKfQoKZW51bSBQYXJzZU91dGNvbWUgewogICAgUmVhZHkoaW50KQogICAgTWlzc2luZyh0ZXh0KQp9Cgp0ZXN0ICJFeHBsaWNpdCBFcnJvciBIYW5kbGluZywgRW51bXMsIGFuZCBQYXR0ZXJuIENoZWNrcyIgewogICAgbGV0IG9rX3ZhbCA9IHNhZmVfZGVsdGEoNTAsIDgpCiAgICBsZXQgZmFsbGJhY2sgPSBzYWZlX2RlbHRhKDUwLCAwKQogICAgbGV0IG91dGNvbWUgPSBQYXJzZU91dGNvbWUuUmVhZHkob2tfdmFsKQogICAgbGV0IG11dCBleHRyYWN0ZWQgPSAwCiAgICBpZiBvdXRjb21lIGlzIFBhcnNlT3V0Y29tZS5SZWFkeSh2KSB7CiAgICAgICAgZXh0cmFjdGVkID0gdgogICAgfQogICAgYXNzZXJ0KGV4dHJhY3RlZCA9PSA0MiAmJiBmYWxsYmFjayA9PSAwLCAiZW51bSBtYXRjaGluZyBhbmQgc2FmZSBmYWxsYmFjayIpCiAgICBwcmludCgiZXh0cmFjdGVkPXtleHRyYWN0ZWR9IGZhbGxiYWNrPXtmYWxsYmFja30iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> safe_delta(a: <span class="tok-ty">int</span>, b: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">adults=2 err=id must be between 1 and 9999 recovered=1</code></pre></div>
+<p>Verified test: <code>Multi-Type Spreads and Custom Validation Messages</code> (<code>1ecd203dc141</code>).</p>
+<h2 id="chapter-6-explicit-errors-enums-and-enum-keyed-maps">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</h2>
+<p>PRPL has no hidden exceptions and no silent null crashes.</p>
+<p>Handle fallible values directly at the call site with <code>or</code>.</p>
+<h3 id="step-by-step-enums-pattern-narrowing-and-enum-keyed-maps">Step-by-Step: Enums, Pattern Narrowing, and Enum-Keyed Maps</h3>
+<ol>
+<li>Declare closed states with <code>enum Role { Admin, Editor, Viewer }</code>.</li>
+<li>Unpack payloads safely with <code>if val is ParseOutcome.Ready(v)</code>.</li>
+<li>Map enum keys cleanly with <code>std/map</code> and recover missing keys with <code>or</code>.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWFwYAoKZW51bSBSb2xlIHsKICAgIEFkbWluCiAgICBFZGl0b3IKICAgIFZpZXdlcgp9CgpmbiByb2xlX2tleShyOiBSb2xlKTogdGV4dCB7CiAgICBpZiByIGlzIFJvbGUuQWRtaW4gewogICAgICAgIHJldHVybiBgYWRtaW5gCiAgICB9CiAgICBpZiByIGlzIFJvbGUuRWRpdG9yIHsKICAgICAgICByZXR1cm4gYGVkaXRvcmAKICAgIH0KICAgIHJldHVybiBgdmlld2VyYAp9CgpmbiBzYWZlX2RlbHRhKGE6IGludCwgYjogaW50KTogaW50IHsKICAgIGlmIGIgPD0gMCB7CiAgICAgICAgcmV0dXJuIDAKICAgIH0KICAgIHJldHVybiBhIC0gYgp9CgplbnVtIFBhcnNlT3V0Y29tZSB7CiAgICBSZWFkeShpbnQpCiAgICBNaXNzaW5nKHRleHQpCn0KCnRlc3QgYEV4cGxpY2l0IEVycm9ycywgRW51bXMsIGFuZCBFbnVtLUtleWVkIE1hcHNgIHsKICAgIGxldCBva192YWwgPSBzYWZlX2RlbHRhKDUwLCA4KQogICAgbGV0IGZhbGxiYWNrID0gc2FmZV9kZWx0YSg1MCwgMCkKICAgIGxldCBvdXRjb21lID0gUGFyc2VPdXRjb21lLlJlYWR5KG9rX3ZhbCkKICAgIGxldCBtdXQgZXh0cmFjdGVkID0gMAogICAgaWYgb3V0Y29tZSBpcyBQYXJzZU91dGNvbWUuUmVhZHkodikgewogICAgICAgIGV4dHJhY3RlZCA9IHYKICAgIH0KICAgIGxldCBwZXJtcyA9IG1hcC5uZXcoKQogICAgICAgIHw-IG1hcC5zZXQocm9sZV9rZXkoUm9sZS5BZG1pbiksIGByZWFkLXdyaXRlYCkKICAgICAgICB8PiBtYXAuc2V0KHJvbGVfa2V5KFJvbGUuVmlld2VyKSwgYHJlYWQtb25seWApCiAgICBsZXQgYWRtaW5fcCA9IG1hcC5nZXQocGVybXMsIHJvbGVfa2V5KFJvbGUuQWRtaW4pKSBvciBgbm9uZWAKICAgIGxldCBlZGl0b3JfcCA9IG1hcC5nZXQocGVybXMsIHJvbGVfa2V5KFJvbGUuRWRpdG9yKSkgb3IgYG5vbmVgCiAgICBhc3NlcnQoZXh0cmFjdGVkID09IDQyICYmIGZhbGxiYWNrID09IDAsIGBlbnVtIG1hdGNoaW5nIGFuZCBzYWZlIGZhbGxiYWNrYCkKICAgIGFzc2VydChhZG1pbl9wID09IGByZWFkLXdyaXRlYCAmJiBlZGl0b3JfcCA9PSBgbm9uZWAsIGBlbnVtLWtleWVkIG1hcCBsb29rdXAgYW5kIGZhbGxiYWNrYCkKICAgIHByaW50KGBleHRyYWN0ZWQ9e2V4dHJhY3RlZH0gYWRtaW49e2FkbWluX3B9IGVkaXRvcj17ZWRpdG9yX3B9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
+
+<span class="tok-kw">enum</span> <span class="tok-tyid">Role</span> {
+    <span class="tok-tyid">Admin</span>
+    <span class="tok-tyid">Editor</span>
+    <span class="tok-tyid">Viewer</span>
+}
+
+<span class="tok-kw">fn</span> role_key(r: <span class="tok-tyid">Role</span>): <span class="tok-ty">text</span> {
+    <span class="tok-kw">if</span> r <span class="tok-kw">is</span> <span class="tok-tyid">Role</span>.<span class="tok-tyid">Admin</span> {
+        <span class="tok-kw">return</span> <span class="tok-str">`admin`</span>
+    }
+    <span class="tok-kw">if</span> r <span class="tok-kw">is</span> <span class="tok-tyid">Role</span>.<span class="tok-tyid">Editor</span> {
+        <span class="tok-kw">return</span> <span class="tok-str">`editor`</span>
+    }
+    <span class="tok-kw">return</span> <span class="tok-str">`viewer`</span>
+}
+
+<span class="tok-kw">fn</span> safe_delta(a: <span class="tok-ty">int</span>, b: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">if</span> b <span class="tok-op">&lt;=</span> <span class="tok-num">0</span> {
         <span class="tok-kw">return</span> <span class="tok-num">0</span>
     }
@@ -301,7 +361,7 @@ adults = 2 / 4</code></pre></div>
     <span class="tok-tyid">Missing</span>(<span class="tok-ty">text</span>)
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;Explicit Error Handling, Enums, and Pattern Checks&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`Explicit Errors, Enums, and Enum-Keyed Maps`</span> {
     <span class="tok-kw">let</span> ok_val <span class="tok-op">=</span> safe_delta(<span class="tok-num">50</span>, <span class="tok-num">8</span>)
     <span class="tok-kw">let</span> fallback <span class="tok-op">=</span> safe_delta(<span class="tok-num">50</span>, <span class="tok-num">0</span>)
     <span class="tok-kw">let</span> outcome <span class="tok-op">=</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Ready</span>(ok_val)
@@ -309,37 +369,46 @@ adults = 2 / 4</code></pre></div>
     <span class="tok-kw">if</span> outcome <span class="tok-kw">is</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Ready</span>(v) {
         extracted <span class="tok-op">=</span> v
     }
-    <span class="tok-bi">assert</span>(extracted <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> fallback <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">&quot;enum matching and safe fallback&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;extracted=<span class="tok-interp">{extracted}</span> fallback=<span class="tok-interp">{fallback}</span>&quot;</span>)
+    <span class="tok-kw">let</span> perms <span class="tok-op">=</span> map.new()
+        <span class="tok-op">|&gt;</span> map.set(role_key(<span class="tok-tyid">Role</span>.<span class="tok-tyid">Admin</span>), <span class="tok-str">`read-write`</span>)
+        <span class="tok-op">|&gt;</span> map.set(role_key(<span class="tok-tyid">Role</span>.<span class="tok-tyid">Viewer</span>), <span class="tok-str">`read-only`</span>)
+    <span class="tok-kw">let</span> admin_p <span class="tok-op">=</span> map.get(perms, role_key(<span class="tok-tyid">Role</span>.<span class="tok-tyid">Admin</span>)) <span class="tok-kw">or</span> <span class="tok-str">`none`</span>
+    <span class="tok-kw">let</span> editor_p <span class="tok-op">=</span> map.get(perms, role_key(<span class="tok-tyid">Role</span>.<span class="tok-tyid">Editor</span>)) <span class="tok-kw">or</span> <span class="tok-str">`none`</span>
+    <span class="tok-bi">assert</span>(extracted <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> fallback <span class="tok-op">==</span> <span class="tok-num">0</span>, <span class="tok-str">`enum matching and safe fallback`</span>)
+    <span class="tok-bi">assert</span>(admin_p <span class="tok-op">==</span> <span class="tok-str">`read-write`</span> <span class="tok-op">&amp;&amp;</span> editor_p <span class="tok-op">==</span> <span class="tok-str">`none`</span>, <span class="tok-str">`enum-keyed map lookup and fallback`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`extracted=<span class="tok-interp">{extracted}</span> admin=<span class="tok-interp">{admin_p}</span> editor=<span class="tok-interp">{editor_p}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">extracted=42 fallback=0</code></pre></div>
-<p>Verified test: <code>Explicit Error Handling, Enums, and Pattern Checks</code> (<code>4f041225cf70</code>).</p>
-<h2 id="chapter-7-zero-gc-memory-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory, <code>mem.limit</code>, <code>Ring</code>, and <code>Board</code></h2>
-<p>PRPL allocates values inside scoped regions and frees each region in O(1) time on exit.</p>
-<p>Use <code>mem.limit(14&lt;MB&gt;) { ... }</code> with PRPL unit literals to enforce an exact memory ceiling.</p>
-<p>Fixed-capacity <code>Ring</code> buffers and MVCC <code>Board</code> stores share data safely without a garbage collector.</p>
-<div class="mermaid-wrap"><div class="mermaid">stateDiagram-v2
-    [*] --&gt; ScopeEnter: Enter block or mem.limit(14&lt;MB&gt;)
-    ScopeEnter --&gt; Allocate: Bump-allocate in 64 KiB page
-    Allocate --&gt; Adopt: Return or yield promotes result
-    Allocate --&gt; ScopeExit: Normal exit, error, or defer unwind
-    Adopt --&gt; ScopeExit
-    ScopeExit --&gt; [*]: O(1) page reset</div></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvbWVtIgoKdXNlICJzdGQvcXVldWUiCgp1c2UgInN0ZC9ib2FyZCIKCnRlc3QgIkJvdW5kZWQgTWVtb3J5LCBSaW5nIEJ1ZmZlciwgYW5kIE1WQ0MgQm9hcmQiIHsKICAgIGxldCBib3VuZGVkID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgICAgIGxldCBtdXQgdG90YWwgPSAwCiAgICAgICAgZm9yIGkgaW4gMS4uPTEwIHsKICAgICAgICAgICAgdG90YWwgKz0gaQogICAgICAgIH0KICAgICAgICByZXR1cm4gdG90YWwKICAgIH0gb3IgZXhpdCAibWVtb3J5IGJ1ZGdldCBleGNlZWRlZCIKCiAgICBsZXQgbXV0IHI6IFJpbmc8aW50PiA9IHF1ZXVlLnJpbmcoMykKICAgIHF1ZXVlLnB1c2gociwgMTApCiAgICBxdWV1ZS5wdXNoKHIsIDIwKQogICAgcXVldWUucHVzaChyLCAzMCkKICAgIHF1ZXVlLnB1c2gociwgNDApCiAgICBsZXQgaXRlbXMgPSBxdWV1ZS5pdGVtcyhyKQoKICAgIGxldCBtdXQgYjogQm9hcmQ8aW50PiA9IGJvYXJkLm9wZW4oKQogICAgYm9hcmQucHV0KGIsICJoaXRzIiwgNykKICAgIGxldCBoaXRzID0gYm9hcmQuZ2V0KGIsICJoaXRzIikgb3IgMAoKICAgIGFzc2VydChib3VuZGVkID09IDU1ICYmIGl0ZW1zID09IFsyMCwgMzAsIDQwXSAmJiBoaXRzID09IDcsICJtZW0ubGltaXQsIFJpbmcsIGFuZCBCb2FyZCIpCiAgICBwcmludCgiYm91bmRlZD17Ym91bmRlZH0gcmluZz17aXRlbXN9IGJvYXJkPXtoaXRzfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/mem&quot;</span>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">extracted=42 admin=read-write editor=none</code></pre></div>
+<p>Verified test: <code>Explicit Errors, Enums, and Enum-Keyed Maps</code> (<code>f6164459e0ce</code>).</p>
+<h2 id="chapter-7-zero-gc-memory-backends-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory Backends, <code>mem.limit</code>, <code>Ring</code>, and <code>Board</code></h2>
+<p>PRPL uses zero garbage collection.</p>
+<p>Scoped arenas free every allocation in O(1) time when a block exits.</p>
+<p><code>mem.limit(14&lt;MB&gt;)</code> caps all allocations inside the block.</p>
+<h3 id="swappable-memory-backends-pkg-toml">Swappable Memory Backends (<code>pkg.toml</code>)</h3>
+<p>Choose a backend in <code>[memory]</code> without changing PRPL code.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Backend</th><th>Best For</th><th>Limits &amp; Spill</th></tr></thead><tbody><tr><td><code>tree</code></td><td>Request-scoped APIs and pipelines</td><td>64 KiB arena pages; O(1) bulk reset; optional disk spill</td></tr><tr><td><code>slab</code></td><td>Long-lived services with mixed object sizes</td><td>Segregated size classes with CLOCK eviction</td></tr><tr><td><code>fixed_slab</code></td><td>Bare-metal embedded MCUs (<code>no_std</code>)</td><td>Static pre-allocated buffer; zero OS heap</td></tr><tr><td><code>heap</code></td><td>FFI interop and standard allocator parity</td><td>Direct OS allocator under <code>mem.limit</code> accounting</td></tr></tbody></table></div>
+<p>&lt;!-- ANIM:memory-backends --&gt;</p>
+<h3 id="step-by-step-bound-memory-ring-and-board">Step-by-Step: Bound Memory, Ring, and Board</h3>
+<ol>
+<li>Wrap work in <code>mem.limit(14&lt;MB&gt;) { ... } or exit ...</code>.</li>
+<li>Use <code>Ring&lt;T&gt;</code> (<code>queue.ring(N)</code>) for fixed sliding windows.</li>
+<li>Use <code>Board&lt;T&gt;</code> (<code>board.open()</code>) for lock-free MVCC state across workers.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKdXNlIGBzdGQvcXVldWVgCgp1c2UgYHN0ZC9ib2FyZGAKCnRlc3QgYEJvdW5kZWQgTWVtb3J5LCBSaW5nIEJ1ZmZlciwgYW5kIE1WQ0MgQm9hcmRgIHsKICAgIGxldCBib3VuZGVkID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgICAgIGxldCBtdXQgdG90YWwgPSAwCiAgICAgICAgZm9yIGkgaW4gMS4uPTEwIHsKICAgICAgICAgICAgdG90YWwgKz0gaQogICAgICAgIH0KICAgICAgICByZXR1cm4gdG90YWwKICAgIH0gb3IgZXhpdCBgbWVtb3J5IGJ1ZGdldCBleGNlZWRlZGAKCiAgICBsZXQgbXV0IHI6IFJpbmc8aW50PiA9IHF1ZXVlLnJpbmcoMykKICAgIHF1ZXVlLnB1c2gociwgMTApCiAgICBxdWV1ZS5wdXNoKHIsIDIwKQogICAgcXVldWUucHVzaChyLCAzMCkKICAgIHF1ZXVlLnB1c2gociwgNDApCiAgICBsZXQgaXRlbXMgPSBxdWV1ZS5pdGVtcyhyKQoKICAgIGxldCBtdXQgYjogQm9hcmQ8aW50PiA9IGJvYXJkLm9wZW4oKQogICAgYm9hcmQucHV0KGIsIGBoaXRzYCwgNykKICAgIGxldCBoaXRzID0gYm9hcmQuZ2V0KGIsIGBoaXRzYCkgb3IgMAoKICAgIGFzc2VydChib3VuZGVkID09IDU1ICYmIGl0ZW1zID09IFsyMCwgMzAsIDQwXSAmJiBoaXRzID09IDcsIGBtZW0ubGltaXQsIFJpbmcsIGFuZCBCb2FyZGApCiAgICBwcmludChgYm91bmRlZD17Ym91bmRlZH0gcmluZz17aXRlbXN9IGJvYXJkPXtoaXRzfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/queue&quot;</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/queue`</span>
 
-<span class="tok-kw">use</span> <span class="tok-str">&quot;std/board&quot;</span>
+<span class="tok-kw">use</span> <span class="tok-str">`std/board`</span>
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;Bounded Memory, Ring Buffer, and MVCC Board&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`Bounded Memory, Ring Buffer, and MVCC Board`</span> {
     <span class="tok-kw">let</span> bounded <span class="tok-op">=</span> mem.limit(<span class="tok-num">14</span><span class="tok-op">&lt;</span><span class="tok-tyid">MB</span><span class="tok-op">&gt;</span>) {
         <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total <span class="tok-op">=</span> <span class="tok-num">0</span>
         <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">1</span><span class="tok-op">..=</span><span class="tok-num">10</span> {
             total <span class="tok-op">+</span><span class="tok-op">=</span> i
         }
         <span class="tok-kw">return</span> total
-    } <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;memory budget exceeded&quot;</span>
+    } <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`memory budget exceeded`</span>
 
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> r: <span class="tok-ty">Ring</span><span class="tok-op">&lt;</span><span class="tok-ty">int</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> queue.ring(<span class="tok-num">3</span>)
     queue.push(r, <span class="tok-num">10</span>)
@@ -349,39 +418,70 @@ adults = 2 / 4</code></pre></div>
     <span class="tok-kw">let</span> items <span class="tok-op">=</span> queue.items(r)
 
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> b: <span class="tok-ty">Board</span><span class="tok-op">&lt;</span><span class="tok-ty">int</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> board.<span class="tok-bi">open</span>()
-    board.put(b, <span class="tok-str">&quot;hits&quot;</span>, <span class="tok-num">7</span>)
-    <span class="tok-kw">let</span> hits <span class="tok-op">=</span> board.get(b, <span class="tok-str">&quot;hits&quot;</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
+    board.put(b, <span class="tok-str">`hits`</span>, <span class="tok-num">7</span>)
+    <span class="tok-kw">let</span> hits <span class="tok-op">=</span> board.get(b, <span class="tok-str">`hits`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
 
-    <span class="tok-bi">assert</span>(bounded <span class="tok-op">==</span> <span class="tok-num">55</span> <span class="tok-op">&amp;&amp;</span> items <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> hits <span class="tok-op">==</span> <span class="tok-num">7</span>, <span class="tok-str">&quot;mem.limit, Ring, and Board&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;bounded=<span class="tok-interp">{bounded}</span> ring=<span class="tok-interp">{items}</span> board=<span class="tok-interp">{hits}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(bounded <span class="tok-op">==</span> <span class="tok-num">55</span> <span class="tok-op">&amp;&amp;</span> items <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> hits <span class="tok-op">==</span> <span class="tok-num">7</span>, <span class="tok-str">`mem.limit, Ring, and Board`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`bounded=<span class="tok-interp">{bounded}</span> ring=<span class="tok-interp">{items}</span> board=<span class="tok-interp">{hits}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">bounded=55 ring=[20, 30, 40] board=7</code></pre></div>
-<p>Verified test: <code>Bounded Memory, Ring Buffer, and MVCC Board</code> (<code>209649f665d4</code>).</p>
-<h2 id="chapter-8-structured-concurrency-with-cap">Chapter 8: Structured Concurrency with <code>cap</code></h2>
-<p>Run parallel work safely using <code>for item in items cap N</code>.</p>
-<p>Use <code>cap N</code> to limit how many iterations can run together.</p>
-<p>The result still needs space for each square. Larger inputs can need more memory.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCAiQm91bmRlZCBQYXJhbGxlbCBMb29wcyB3aXRoIGNhcCIgewogICAgbGV0IGlucHV0cyA9IFsyLCAzLCA0LCA1XQogICAgbGV0IHNxdWFyZXMgPSBmb3IgeCBpbiBpbnB1dHMgY2FwIDIgewogICAgICAgIHlpZWxkIHNxdWFyZSh4KQogICAgfQogICAgYXNzZXJ0KHNxdWFyZXMgPT0gWzQsIDksIDE2LCAyNV0sICJkZXRlcm1pbmlzdGljIHBhcmFsbGVsIGNhcCBsb29wIikKICAgIHByaW50KCJzcXVhcmVzPXtzcXVhcmVzfSIpCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<p>Verified test: <code>Bounded Memory, Ring Buffer, and MVCC Board</code> (<code>b6f3dd1443fa</code>).</p>
+<h2 id="chapter-8-structured-concurrency-cap-distributed-stage-gpu-and-embedded">Chapter 8: Structured Concurrency (<code>cap</code>), Distributed <code>@stage</code>, GPU, and Embedded</h2>
+<p>Run bounded parallel work with <code>for item in items cap N</code>.</p>
+<p><code>cap 1</code> runs on one thread. <code>cap 4</code> runs up to 4 workers. <code>cap auto</code> matches CPU cores.</p>
+<p>Results always return in deterministic input order.</p>
+<h3 id="beyond-one-machine-stage-gpu-and-embedded">Beyond One Machine: <code>@stage</code>, <code>@gpu</code>, and Embedded</h3>
+<ul>
+<li>Mark resumable distributed stages with <code>@stage</code> and configure peers in <code>cluster.toml</code>.</li>
+<li>Mark pure numeric kernels with <code>@gpu</code> for SPIR-V / PTX compilation.</li>
+<li>Target MCUs with <code>--profile embedded</code> and board TOML pin definitions.</li>
+</ul>
+<p>&lt;!-- ANIM:execution-topology --&gt;</p>
+<h3 id="step-by-step-bounded-parallel-map">Step-by-Step: Bounded Parallel Map</h3>
+<ol>
+<li>Write a pure function for one work item.</li>
+<li>Loop with <code>cap 2</code> and <code>yield</code> each result.</li>
+<li>Check that output preserves exact input order.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCBgQm91bmRlZCBQYXJhbGxlbCBMb29wcyB3aXRoIGNhcGAgewogICAgbGV0IGlucHV0cyA9IFsyLCAzLCA0LCA1XQogICAgbGV0IHNxdWFyZXMgPSBmb3IgeCBpbiBpbnB1dHMgY2FwIDIgewogICAgICAgIHlpZWxkIHNxdWFyZSh4KQogICAgfQogICAgYXNzZXJ0KHNxdWFyZXMgPT0gWzQsIDksIDE2LCAyNV0sIGBkZXRlcm1pbmlzdGljIHBhcmFsbGVsIGNhcCBsb29wYCkKICAgIHByaW50KGBzcXVhcmVzPXtzcXVhcmVzfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> n <span class="tok-op">*</span> n
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;Bounded Parallel Loops with cap&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`Bounded Parallel Loops with cap`</span> {
     <span class="tok-kw">let</span> inputs <span class="tok-op">=</span> [<span class="tok-num">2</span>, <span class="tok-num">3</span>, <span class="tok-num">4</span>, <span class="tok-num">5</span>]
     <span class="tok-kw">let</span> squares <span class="tok-op">=</span> <span class="tok-kw">for</span> x <span class="tok-kw">in</span> inputs <span class="tok-kw">cap</span> <span class="tok-num">2</span> {
         <span class="tok-kw">yield</span> square(x)
     }
-    <span class="tok-bi">assert</span>(squares <span class="tok-op">==</span> [<span class="tok-num">4</span>, <span class="tok-num">9</span>, <span class="tok-num">16</span>, <span class="tok-num">25</span>], <span class="tok-str">&quot;deterministic parallel cap loop&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;squares=<span class="tok-interp">{squares}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(squares <span class="tok-op">==</span> [<span class="tok-num">4</span>, <span class="tok-num">9</span>, <span class="tok-num">16</span>, <span class="tok-num">25</span>], <span class="tok-str">`deterministic parallel cap loop`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`squares=<span class="tok-interp">{squares}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">squares=[4, 9, 16, 25]</code></pre></div>
-<p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>eff2d8ac3238</code>).</p>
-<h2 id="chapter-9-lazy-streams-and-pipelines">Chapter 9: Lazy Streams and Pipelines</h2>
-<p>Functions with <code>: yield T</code> compile into stackless state machines that produce one item at a time.</p>
-<p>Chain streams with <code>|&gt;</code> to filter, map, and take values.</p>
-<p>Collecting all results can still consume memory proportional to the output size.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gZXZlbl9udW1iZXJzKGxpbWl0OiBpbnQpOiB5aWVsZCBpbnQgewogICAgZm9yIGkgaW4gMC4ubGltaXQgewogICAgICAgIGlmIGkgJSAyID09IDAgewogICAgICAgICAgICB5aWVsZCBpCiAgICAgICAgfQogICAgfQp9Cgp0ZXN0ICJMYXp5IEdlbmVyYXRvcnMgYW5kIFB1bGwtQmFzZWQgUGlwZWxpbmVzIiB7CiAgICBsZXQgdG9wX3RocmVlID0gZXZlbl9udW1iZXJzKDIwKQogICAgICAgIHw-IGZpbHRlcih4ID0-IHggPiA0KQogICAgICAgIHw-IG1hcCh4ID0-IHggKiAxMCkKICAgICAgICB8PiB0YWtlKDMpCiAgICAgICAgfD4gY29sbGVjdCgpCiAgICBhc3NlcnQodG9wX3RocmVlID09IFs2MCwgODAsIDEwMF0sICJsYXp5IGdlbmVyYXRvciBwaXBlbGluZSIpCiAgICBwcmludCgidG9wX3RocmVlPXt0b3BfdGhyZWV9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> even_numbers(limit: <span class="tok-ty">int</span>): <span class="tok-kw">yield</span> <span class="tok-ty">int</span> {
+<p>Verified test: <code>Bounded Parallel Loops with cap</code> (<code>a46b4f726dbe</code>).</p>
+<h2 id="chapter-9-lazy-streams-jsonl-pipelines-and-streaming-writers">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</h2>
+<p>A <code>: yield T</code> function is a lazy generator that produces one item at a time.</p>
+<p>Chain streams with <code>|&gt;</code> (<code>filter</code>, <code>map</code>, <code>take</code>) so memory stays O(1).</p>
+<h3 id="true-streaming-validated-file-writers">True Streaming Validated File Writers</h3>
+<p>Stream validated rows directly to disk without buffering the whole file in RAM:</p>
+<p><code>write_csv</code>, <code>write_psv</code>, <code>write_tsv</code>, <code>write_json</code>, and <code>write_jsonl</code>.</p>
+<h3 id="step-by-step-stream-a-typed-jsonl-file">Step-by-Step: Stream a Typed JSONL File</h3>
+<ol>
+<li>Open a JSONL file lazily with <code>read_lines(path)</code>.</li>
+<li>Decode and validate each line with <code>json.decode(line)</code> and <code>as EventRow</code>, using <code>or skip</code> on bad lines.</li>
+<li>Filter and aggregate with O(1) memory.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWFwYAoKdXNlIGBzdGQvanNvbmAKCnR5cGUgRXZlbnRSb3cgPSB7CiAgICBpZDogaW50KDEsIDEwMDAwMCkKICAgIGtpbmQ6IHRleHQoMSwgMzIpCiAgICBhbW91bnQ6IHRleHQoMSwgMzIpCn0KCmZuIGV2ZW5fbnVtYmVycyhsaW1pdDogaW50KTogeWllbGQgaW50IHsKICAgIGZvciBpIGluIDAuLmxpbWl0IHsKICAgICAgICBpZiBpICUgMiA9PSAwIHsKICAgICAgICAgICAgeWllbGQgaQogICAgICAgIH0KICAgIH0KfQoKQGUyZQoKdGVzdCBgTGF6eSBKU09OTCBTdHJlYW1pbmcgUGlwZWxpbmUgYW5kIFNhZmUgUmVjb3ZlcnlgIHsKICAgIGxldCBsaW5lcyA9IHJlYWRfbGluZXMoYGRhdGEvZXZlbnRzLmpzb25sYCkgb3IgZXhpdCBgbWlzc2luZyBldmVudHNgCiAgICBsZXQgbXV0IHB1cmNoYXNlcyA9IDAKICAgIGxldCBtdXQgc2tpcHBlZCA9IDAKICAgIGxldCBtdXQgdG90YWwgPSAwZAogICAgZm9yIGxpbmUgaW4gbGluZXMgewogICAgICAgIGxldCBvYmogPSBqc29uLmRlY29kZShsaW5lKQogICAgICAgIGlmIGlzX2VycihvYmopIHsKICAgICAgICAgICAgc2tpcHBlZCArPSAxCiAgICAgICAgICAgIHNraXAKICAgICAgICB9CiAgICAgICAgbGV0IHJvdyA9IG9iaiBhcyBFdmVudFJvdyBvciBza2lwCiAgICAgICAgaWYgcm93LmtpbmQgPT0gYHB1cmNoYXNlYCB7CiAgICAgICAgICAgIHB1cmNoYXNlcyArPSAxCiAgICAgICAgICAgIGxldCBhbXQgPSByb3cuYW1vdW50IGFzIGRlY2ltYWwgb3IgMGQKICAgICAgICAgICAgdG90YWwgPSB0b3RhbCArIGFtdAogICAgICAgIH0KICAgIH0KICAgIGxldCB0b3BfdGhyZWUgPSBldmVuX251bWJlcnMoMjApCiAgICAgICAgfD4gZmlsdGVyKHggPT4geCA-IDQpCiAgICAgICAgfD4gbWFwKHggPT4geCAqIDEwKQogICAgICAgIHw-IHRha2UoMykKICAgICAgICB8PiBjb2xsZWN0KCkKICAgIGFzc2VydChwdXJjaGFzZXMgPT0gMiAmJiBza2lwcGVkID09IDEgJiYgdG90YWwgPT0gNjkuOTRkLCBgbGF6eSBKU09OTCBzdHJlYW0gd2l0aCBzYWZlIHJlY292ZXJ5YCkKICAgIGFzc2VydCh0b3BfdGhyZWUgPT0gWzYwLCA4MCwgMTAwXSwgYGxhenkgZ2VuZXJhdG9yIHBpcGVsaW5lYCkKICAgIHByaW50KGBwdXJjaGFzZXM9e3B1cmNoYXNlc30gc2tpcHBlZD17c2tpcHBlZH0gdG90YWw9e3RvdGFsfSB0b3A9e3RvcF90aHJlZX1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
+
+<span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
+
+<span class="tok-kw">type</span> <span class="tok-tyid">EventRow</span> <span class="tok-op">=</span> {
+    id: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">100000</span>)
+    kind: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">32</span>)
+    amount: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">32</span>)
+}
+
+<span class="tok-kw">fn</span> even_numbers(limit: <span class="tok-ty">int</span>): <span class="tok-kw">yield</span> <span class="tok-ty">int</span> {
     <span class="tok-kw">for</span> i <span class="tok-kw">in</span> <span class="tok-num">0</span><span class="tok-op">..</span>limit {
         <span class="tok-kw">if</span> i <span class="tok-op">%</span> <span class="tok-num">2</span> <span class="tok-op">==</span> <span class="tok-num">0</span> {
             <span class="tok-kw">yield</span> i
@@ -389,40 +489,79 @@ adults = 2 / 4</code></pre></div>
     }
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;Lazy Generators and Pull-Based Pipelines&quot;</span> {
+<span class="tok-dec">@e2e</span>
+
+<span class="tok-kw">test</span> <span class="tok-str">`Lazy JSONL Streaming Pipeline and Safe Recovery`</span> {
+    <span class="tok-kw">let</span> lines <span class="tok-op">=</span> read_lines(<span class="tok-str">`data/events.jsonl`</span>) <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">`missing events`</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> purchases <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> skipped <span class="tok-op">=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> <span class="tok-kw">mut</span> total <span class="tok-op">=</span> 0d
+    <span class="tok-kw">for</span> line <span class="tok-kw">in</span> lines {
+        <span class="tok-kw">let</span> obj <span class="tok-op">=</span> json.decode(line)
+        <span class="tok-kw">if</span> <span class="tok-bi">is_err</span>(obj) {
+            skipped <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
+            <span class="tok-kw">skip</span>
+        }
+        <span class="tok-kw">let</span> row <span class="tok-op">=</span> obj <span class="tok-kw">as</span> <span class="tok-tyid">EventRow</span> <span class="tok-kw">or</span> <span class="tok-kw">skip</span>
+        <span class="tok-kw">if</span> row.kind <span class="tok-op">==</span> <span class="tok-str">`purchase`</span> {
+            purchases <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
+            <span class="tok-kw">let</span> amt <span class="tok-op">=</span> row.amount <span class="tok-kw">as</span> decimal <span class="tok-kw">or</span> 0d
+            total <span class="tok-op">=</span> total <span class="tok-op">+</span> amt
+        }
+    }
     <span class="tok-kw">let</span> top_three <span class="tok-op">=</span> even_numbers(<span class="tok-num">20</span>)
         <span class="tok-op">|&gt;</span> <span class="tok-bi">filter</span>(x <span class="tok-op">=&gt;</span> x <span class="tok-op">&gt;</span> <span class="tok-num">4</span>)
         <span class="tok-op">|&gt;</span> <span class="tok-bi">map</span>(x <span class="tok-op">=&gt;</span> x <span class="tok-op">*</span> <span class="tok-num">10</span>)
         <span class="tok-op">|&gt;</span> <span class="tok-bi">take</span>(<span class="tok-num">3</span>)
         <span class="tok-op">|&gt;</span> <span class="tok-bi">collect</span>()
-    <span class="tok-bi">assert</span>(top_three <span class="tok-op">==</span> [<span class="tok-num">60</span>, <span class="tok-num">80</span>, <span class="tok-num">100</span>], <span class="tok-str">&quot;lazy generator pipeline&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;top_three=<span class="tok-interp">{top_three}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(purchases <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> skipped <span class="tok-op">==</span> <span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> total <span class="tok-op">==</span> <span class="tok-num">69</span>.94d, <span class="tok-str">`lazy JSONL stream with safe recovery`</span>)
+    <span class="tok-bi">assert</span>(top_three <span class="tok-op">==</span> [<span class="tok-num">60</span>, <span class="tok-num">80</span>, <span class="tok-num">100</span>], <span class="tok-str">`lazy generator pipeline`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`purchases=<span class="tok-interp">{purchases}</span> skipped=<span class="tok-interp">{skipped}</span> total=<span class="tok-interp">{total}</span> top=<span class="tok-interp">{top_three}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">top_three=[60, 80, 100]</code></pre></div>
-<p>Verified test: <code>Lazy Generators and Pull-Based Pipelines</code> (<code>d5913b9d328a</code>).</p>
-<h2 id="chapter-10-physical-units-and-compile-time-dimensions">Chapter 10: Physical Units and Compile-Time Dimensions</h2>
-<p>Attach physical units like <code>&lt;m&gt;</code>, <code>&lt;s&gt;</code>, <code>&lt;kg&gt;</code>, and <code>&lt;MB&gt;</code> directly to numeric values.</p>
-<p>The compiler checks dimensional algebra at compile time and erases unit overhead completely at runtime.</p>
-<p>Adding meters to seconds fails before compilation finishes instead of failing in production.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCAiUGh5c2ljYWwgVW5pdCBBbGdlYnJhIiB7CiAgICBsZXQgZGlzdCA9IDEwMC4wPG0-CiAgICBsZXQgZWxhcHNlZCA9IDEwLjA8cz4KICAgIGxldCBzcGVlZCA9IGRpc3QgLyBlbGFwc2VkCiAgICBhc3NlcnQoc3BlZWQgPT0gMTAuMDxtL3M-LCAibWV0ZXJzIGRpdmlkZWQgYnkgc2Vjb25kcyBlcXVhbHMgbS9zIikKICAgIHByaW50KCJzcGVlZD17c3BlZWR9IikKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">&quot;Physical Unit Algebra&quot;</span> {
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">purchases=2 skipped=1 total=69.94 top=[60, 80, 100]</code></pre></div>
+<p>Verified test: <code>Lazy JSONL Streaming Pipeline and Safe Recovery</code> (<code>cc71461b0e6a</code>).</p>
+<h2 id="chapter-10-physical-units-and-native-decimal-math">Chapter 10: Physical Units and Native <code>Decimal</code> Math</h2>
+<p>Attach SI units (<code>&lt;m&gt;</code>, <code>&lt;s&gt;</code>, <code>&lt;kg&gt;</code>, <code>&lt;m/s&gt;</code>) directly to floats.</p>
+<p>The compiler verifies dimensional algebra at compile time and erases units at runtime.</p>
+<h3 id="first-class-decimal-literals-and-native-math">First-Class <code>Decimal</code> Literals and Native Math</h3>
+<p>Suffix exact base-10 numbers with <code>d</code> (<code>19.99d</code>, <code>10d</code>) or cast with <code>decimal(x)</code>.</p>
+<p>Use <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>^</code>, and comparisons directly—no <code>.add</code> or <code>.mul</code> boilerplate.</p>
+<p>Mixed expressions like <code>a + b^2</code> widen <code>int</code> and <code>float</code> to <code>decimal</code> automatically.</p>
+<h3 id="step-by-step-units-and-exact-financial-math">Step-by-Step: Units and Exact Financial Math</h3>
+<ol>
+<li>Divide <code>100.0&lt;m&gt;</code> by <code>10.0&lt;s&gt;</code> to produce <code>10.0&lt;m/s&gt;</code>.</li>
+<li>Compute exact invoice totals and <code>a + b^2</code> using <code>d</code> literals.</li>
+<li>Verify <code>0.10d + 0.20d == 0.3d</code> with zero floating-point drift.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgUGh5c2ljYWwgVW5pdHMgYW5kIE5hdGl2ZSBEZWNpbWFsIEVxdWF0aW9uc2AgewogICAgbGV0IGRpc3QgPSAxMDAuMDxtPgogICAgbGV0IGVsYXBzZWQgPSAxMC4wPHM-CiAgICBsZXQgc3BlZWQgPSBkaXN0IC8gZWxhcHNlZAogICAgbGV0IGV4YWN0ID0gMC4xMGQgKyAwLjIwZAogICAgbGV0IGludm9pY2UgPSAoMTkuOTlkICogMykgKiAoMSArIDAuMDhkKQogICAgbGV0IHF1YWQgPSAxLjVkICsgMi41ZF4yCiAgICBhc3NlcnQoc3BlZWQgPT0gMTAuMDxtL3M-LCBgbWV0ZXJzIGRpdmlkZWQgYnkgc2Vjb25kcyBlcXVhbHMgbS9zYCkKICAgIGFzc2VydChleGFjdCA9PSAwLjNkICYmIGludm9pY2UgPT0gNjQuNzY3NmQgJiYgcXVhZCA9PSA3Ljc1ZCwgYGV4YWN0IGJhc2UtMTAgbWF0aGApCiAgICBwcmludChgc3BlZWQ9e3NwZWVkfSBleGFjdD17ZXhhY3R9IGludm9pY2U9e2ludm9pY2V9IHF1YWQ9e3F1YWR9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Physical Units and Native Decimal Equations`</span> {
     <span class="tok-kw">let</span> dist <span class="tok-op">=</span> <span class="tok-num">100.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span>
     <span class="tok-kw">let</span> elapsed <span class="tok-op">=</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>s<span class="tok-op">&gt;</span>
     <span class="tok-kw">let</span> speed <span class="tok-op">=</span> dist <span class="tok-op">/</span> elapsed
-    <span class="tok-bi">assert</span>(speed <span class="tok-op">==</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, <span class="tok-str">&quot;meters divided by seconds equals m/s&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;speed=<span class="tok-interp">{speed}</span>&quot;</span>)
+    <span class="tok-kw">let</span> exact <span class="tok-op">=</span> <span class="tok-num">0</span>.10d <span class="tok-op">+</span> <span class="tok-num">0</span>.20d
+    <span class="tok-kw">let</span> invoice <span class="tok-op">=</span> (<span class="tok-num">19</span>.99d <span class="tok-op">*</span> <span class="tok-num">3</span>) <span class="tok-op">*</span> (<span class="tok-num">1</span> <span class="tok-op">+</span> <span class="tok-num">0</span>.08d)
+    <span class="tok-kw">let</span> quad <span class="tok-op">=</span> <span class="tok-num">1</span>.5d <span class="tok-op">+</span> <span class="tok-num">2</span>.5d<span class="tok-op">^</span><span class="tok-num">2</span>
+    <span class="tok-bi">assert</span>(speed <span class="tok-op">==</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, <span class="tok-str">`meters divided by seconds equals m/s`</span>)
+    <span class="tok-bi">assert</span>(exact <span class="tok-op">==</span> <span class="tok-num">0</span>.3d <span class="tok-op">&amp;&amp;</span> invoice <span class="tok-op">==</span> <span class="tok-num">64</span>.7676d <span class="tok-op">&amp;&amp;</span> quad <span class="tok-op">==</span> <span class="tok-num">7</span>.75d, <span class="tok-str">`exact base-10 math`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`speed=<span class="tok-interp">{speed}</span> exact=<span class="tok-interp">{exact}</span> invoice=<span class="tok-interp">{invoice}</span> quad=<span class="tok-interp">{quad}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">speed=10.0 m/s</code></pre></div>
-<p>Verified test: <code>Physical Unit Algebra</code> (<code>18cd70b9de8e</code>).</p>
-<h2 id="chapter-11-formal-proofs-packages-and-multi-target-builds">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</h2>
-<p>Pure functions support automated mathematical proofs using <code>prove</code> and the bundled Z3 SMT solver.</p>
-<p>A proof covers the stated property under its assumptions. A timeout leaves the property unresolved.</p>
-<p>Run these commands from the source checkout. Install Zig for the container build.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> prove examples/12_prove_smt.prpl
-<span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> wasm32-wasip1 examples/16_wasm_target.prpl <span class="tok-op">-o</span> app.wasm
-<span class="tok-kw">prpl</span> build <span class="tok-op">--container</span> examples/18_rootless_container/main.prpl <span class="tok-op">-o</span> oci_bundle</code></pre></div>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gY2xhbXBfdW5pdCh4OiBpbnQpOiBpbnQgewogICAgaWYgeCA8IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBpZiB4ID4gMTAwIHsKICAgICAgICByZXR1cm4gMTAwCiAgICB9CiAgICByZXR1cm4geAp9Cgp0ZXN0ICJGb3JtYWwgSW52YXJpYW50cyBhbmQgVmVyaWZpZWQgQ2xhbXBpbmciIHsKICAgIGxldCBsbyA9IGNsYW1wX3VuaXQoLTQwKQogICAgbGV0IG1pZCA9IGNsYW1wX3VuaXQoNDIpCiAgICBsZXQgaGkgPSBjbGFtcF91bml0KDI1MCkKICAgIGFzc2VydChsbyA9PSAwICYmIG1pZCA9PSA0MiAmJiBoaSA9PSAxMDAsICJjbGFtcF91bml0IGludmFyaWFudCBob2xkcyIpCiAgICBwcmludCgiY2xhbXBlZD17bG99LHttaWR9LHtoaX0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> clamp_unit(x: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">speed=10.0 m/s exact=0.30 invoice=64.7676 quad=7.75</code></pre></div>
+<p>Verified test: <code>Physical Units and Native Decimal Equations</code> (<code>b8d28d4aad90</code>).</p>
+<h2 id="chapter-11-testing-property-tests-fuzzing-smt-proofs-and-targets">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</h2>
+<p>PRPL builds four verification layers directly into the compiler.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Layer</th><th>What It Checks</th><th>Command</th></tr></thead><tbody><tr><td><code>test</code></td><td>Unit, integration, or E2E assertions</td><td><code>prpl test app.prpl</code></td></tr><tr><td><code>test ... for</code></td><td>Parameterized table and property tests</td><td><code>prpl test app.prpl</code></td></tr><tr><td><code>--fuzz</code></td><td>Type-driven boundary fuzzing</td><td><code>prpl test --fuzz app.prpl</code></td></tr><tr><td><code>prove</code></td><td>Formal SMT proof over all inputs (vendored Z3)</td><td><code>prpl prove app.prpl</code></td></tr></tbody></table></div>
+<h3 id="step-by-step-verify-and-build-for-any-target">Step-by-Step: Verify and Build for Any Target</h3>
+<ol>
+<li>Write concrete <code>test</code> blocks for normal and boundary inputs.</li>
+<li>Run <code>prpl test --fuzz app.prpl</code> to search edge cases automatically.</li>
+<li>Compile one source file to native, shared C ABI, WASM, GPU, or OCI container:</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build app.prpl <span class="tok-op">-o</span> app
+<span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> lib.prpl <span class="tok-op">-o</span> libapp.so
+<span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> wasm32-wasip1 app.prpl <span class="tok-op">-o</span> app.wasm
+<span class="tok-kw">prpl</span> build <span class="tok-op">--container</span> app.prpl <span class="tok-op">-o</span> oci_bundle</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gY2xhbXBfdW5pdCh4OiBpbnQpOiBpbnQgewogICAgaWYgeCA8IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBpZiB4ID4gMTAwIHsKICAgICAgICByZXR1cm4gMTAwCiAgICB9CiAgICByZXR1cm4geAp9Cgp0ZXN0IGBGb3JtYWwgSW52YXJpYW50cyBhbmQgVmVyaWZpZWQgQ2xhbXBpbmdgIHsKICAgIGxldCBsbyA9IGNsYW1wX3VuaXQoLTQwKQogICAgbGV0IG1pZCA9IGNsYW1wX3VuaXQoNDIpCiAgICBsZXQgaGkgPSBjbGFtcF91bml0KDI1MCkKICAgIGFzc2VydChsbyA9PSAwICYmIG1pZCA9PSA0MiAmJiBoaSA9PSAxMDAsIGBjbGFtcF91bml0IGludmFyaWFudCBob2xkc2ApCiAgICBwcmludChgY2xhbXBlZD17bG99LHttaWR9LHtoaX1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> clamp_unit(x: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">if</span> x <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
         <span class="tok-kw">return</span> <span class="tok-num">0</span>
     }
@@ -432,83 +571,97 @@ adults = 2 / 4</code></pre></div>
     <span class="tok-kw">return</span> x
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;Formal Invariants and Verified Clamping&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`Formal Invariants and Verified Clamping`</span> {
     <span class="tok-kw">let</span> lo <span class="tok-op">=</span> clamp_unit(<span class="tok-op">-</span><span class="tok-num">40</span>)
     <span class="tok-kw">let</span> mid <span class="tok-op">=</span> clamp_unit(<span class="tok-num">42</span>)
     <span class="tok-kw">let</span> hi <span class="tok-op">=</span> clamp_unit(<span class="tok-num">250</span>)
-    <span class="tok-bi">assert</span>(lo <span class="tok-op">==</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> hi <span class="tok-op">==</span> <span class="tok-num">100</span>, <span class="tok-str">&quot;clamp_unit invariant holds&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;clamped=<span class="tok-interp">{lo}</span>,<span class="tok-interp">{mid}</span>,<span class="tok-interp">{hi}</span>&quot;</span>)
+    <span class="tok-bi">assert</span>(lo <span class="tok-op">==</span> <span class="tok-num">0</span> <span class="tok-op">&amp;&amp;</span> mid <span class="tok-op">==</span> <span class="tok-num">42</span> <span class="tok-op">&amp;&amp;</span> hi <span class="tok-op">==</span> <span class="tok-num">100</span>, <span class="tok-str">`clamp_unit invariant holds`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`clamped=<span class="tok-interp">{lo}</span>,<span class="tok-interp">{mid}</span>,<span class="tok-interp">{hi}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">clamped=0,42,100</code></pre></div>
-<p>Verified test: <code>Formal Invariants and Verified Clamping</code> (<code>9b21772312bc</code>).</p>
-<h2 id="chapter-12-http-services-validation-sse-and-streams">Chapter 12: HTTP Services, Validation, SSE, and Streams</h2>
-<p>Group routes with <code>@group</code>, <code>@get</code>, <code>@post</code>, <code>@sse</code>, <code>@stream</code>, and <code>@middleware</code>.</p>
-<p>Add <code>@validate(Schema)</code> to reject bad payloads with status 400 before handlers run.</p>
-<p>Call <code>http.app()</code> to build a static radix router with automatic OpenTelemetry spans.</p>
-<p>Native Linux builds use <code>epoll</code> persistent workers and support TLS with <code>http.serve_tls</code>.</p>
-<p>Read the full <a href="../guides/http-services.html">HTTP Services Guide</a> for logging, metrics, and error handling.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvaHR0cCIKCnR5cGUgQ3JlYXRlVXNlciA9IHsgbmFtZTogdGV4dCgxLCAzMiksIGFnZTogaW50KDE4LCAxMjApIH0KCkBncm91cCgiL2FwaS92MSIpCkBtaWRkbGV3YXJlCmZuIGJvb2tfcmVxdWlyZV90b2tlbihyZXE6IHJlY29yZCk6IHJlY29yZD8gewogICAgaWYgcmVxLnRva2VuICE9ICJvayIgewogICAgICAgIHJldHVybiBodHRwLmpzb24oNDAxLCB7IGVycm9yOiAidW5hdXRob3JpemVkIiB9KQogICAgfQogICAgcmV0dXJuIG51bGwKfQoKQGdyb3VwKCIvYXBpL3YxIikKQGdldCgiL3VzZXJzLzppZCIpCmZuIGJvb2tfZ2V0X3VzZXIocmVxOiByZWNvcmQpOiByZWNvcmQgewogICAgcmV0dXJuIGh0dHAuanNvbigyMDAsIHsgaWQ6IHJlcS5wYXJhbXMuaWQgfSkKfQoKQGdyb3VwKCIvYXBpL3YxIikKQHZhbGlkYXRlKENyZWF0ZVVzZXIpCkBwb3N0KCIvdXNlcnMiKQpmbiBib29rX2NyZWF0ZV91c2VyKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLmpzb24oMjAxLCB7IGNyZWF0ZWQ6IHJlcS5ib2R5Lm5hbWUgfSkKfQoKQHNzZSgiL2V2ZW50cyIpCmZuIGJvb2tfZXZlbnRzKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLnNzZShbeyBldmVudDogInRpY2siLCBkYXRhOiAiMSIgfV0pCn0KCkBzdHJlYW0oIi9jaHVua3MiKQpmbiBib29rX2NodW5rcyhyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5zdHJlYW0oWyJhIiwgImIiXSwgInRleHQvcGxhaW4iKQp9Cgp0ZXN0ICJIVFRQIFJvdXRlIERlY29yYXRvcnMsIFNTRSwgYW5kIFN0cmVhbXMiIHsKICAgIGxldCBhcHAgPSBodHRwLmFwcCgpCiAgICBsZXQgZGVuaWVkID0gYXBwKHsgbWV0aG9kOiAiR0VUIiwgcGF0aDogIi9hcGkvdjEvdXNlcnMvNDIiLCB0b2tlbjogIm5vIiB9KQogICAgbGV0IG9rID0gYXBwKHsgbWV0aG9kOiAiR0VUIiwgcGF0aDogIi9hcGkvdjEvdXNlcnMvNDIiLCB0b2tlbjogIm9rIiB9KQogICAgbGV0IGJhZCA9IGFwcCh7IG1ldGhvZDogIlBPU1QiLCBwYXRoOiAiL2FwaS92MS91c2VycyIsIHRva2VuOiAib2siLCBib2R5OiB7IG5hbWU6ICIiLCBhZ2U6IDEyIH0gfSkKICAgIGxldCBjcmVhdGVkID0gYXBwKHsgbWV0aG9kOiAiUE9TVCIsIHBhdGg6ICIvYXBpL3YxL3VzZXJzIiwgdG9rZW46ICJvayIsIGJvZHk6IHsgbmFtZTogIkFkYSIsIGFnZTogMzYgfSB9KQogICAgbGV0IGV2ID0gYXBwKHsgbWV0aG9kOiAiR0VUIiwgcGF0aDogIi9ldmVudHMiLCB0b2tlbjogIiIgfSkKICAgIGxldCBzdCA9IGFwcCh7IG1ldGhvZDogIkdFVCIsIHBhdGg6ICIvY2h1bmtzIiwgdG9rZW46ICIiIH0pCiAgICBhc3NlcnQoZGVuaWVkLnN0YXR1cyA9PSA0MDEsICJtaWRkbGV3YXJlIHJlamVjdHMgdW5hdXRob3JpemVkIHJlcXVlc3RzIikKICAgIGFzc2VydChvay5zdGF0dXMgPT0gMjAwICYmIG9rLmJvZHkgPT0gYHsiaWQiOiI0MiJ9YCwgIm5hbWVkIHJvdXRlIHBhcmFtcyByZXNvbHZlIikKICAgIGFzc2VydChiYWQuc3RhdHVzID09IDQwMCwgInNjaGVtYSB2YWxpZGF0aW9uIHJlamVjdHMgaW52YWxpZCBwYXlsb2FkIikKICAgIGFzc2VydChjcmVhdGVkLnN0YXR1cyA9PSAyMDEsICJ2YWxpZCBwYXlsb2FkIHJlYWNoZXMgaGFuZGxlciIpCiAgICBhc3NlcnQoZXYuY29udGVudF90eXBlID09ICJ0ZXh0L2V2ZW50LXN0cmVhbSIsICJTU0Ugc2V0cyBldmVudC1zdHJlYW0gY29udGVudCB0eXBlIikKICAgIGFzc2VydChzdC5jb250ZW50X3R5cGUgPT0gInRleHQvcGxhaW4iLCAiY2h1bmtlZCBzdHJlYW0gcHJlc2VydmVzIGNvbnRlbnQgdHlwZSIpCiAgICBwcmludCgiaHR0cCBhcHAgb2s6IHtvay5zdGF0dXN9IHtjcmVhdGVkLnN0YXR1c30ge2V2LmNvbnRlbnRfdHlwZX0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/http&quot;</span>
+<p>Verified test: <code>Formal Invariants and Verified Clamping</code> (<code>e3560ea1a075</code>).</p>
+<h2 id="chapter-12-http-services-validation-tls-auth-and-openapi">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</h2>
+<p>Build production HTTP APIs with typed route decorators and zero external frameworks.</p>
+<h3 id="built-in-http-capabilities">Built-In HTTP Capabilities</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Capability</th><th>Built-In API</th><th>Notes</th></tr></thead><tbody><tr><td>Routing &amp; Groups</td><td><code>@get</code>, <code>@post</code>, <code>@put</code>, <code>@patch</code>, <code>@delete</code>, <code>@group</code></td><td>Named <code>:id</code> path params and typed responses</td></tr><tr><td>Validation</td><td><code>@validate(Schema)</code></td><td>Rejects invalid JSON with HTTP 400 automatically</td></tr><tr><td>OpenAPI 3.1</td><td><code>http.openapi(title, version)</code></td><td>Generates Swagger JSON directly from declared routes</td></tr><tr><td>TLS &amp; Auth</td><td><code>http.serve_tls</code>, <code>encoding.basic_auth</code>, <code>crypto.hmac_sha256</code></td><td>Native HTTPS, Basic Auth, Bearer, and signed JWTs</td></tr><tr><td>Streaming &amp; Fetch</td><td><code>@sse</code>, <code>@stream</code>, <code>http.fetch</code></td><td>Server-Sent Events, chunked responses, web-standard fetch</td></tr></tbody></table></div>
+<h3 id="step-by-step-test-routes-middleware-and-validation">Step-by-Step: Test Routes, Middleware, and Validation</h3>
+<ol>
+<li>Expose <code>/health</code> for readiness probes and protect <code>/api/v1</code> with <code>@middleware</code>.</li>
+<li>Attach <code>@validate(CreateUser)</code> to reject bad payloads before the handler runs.</li>
+<li>Call <code>http.app()</code> inside a <code>test</code> block to verify status codes without opening a socket.</li>
+</ol>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvaHR0cGAKCnVzZSBgc3RkL2pzb25gCgp0eXBlIENyZWF0ZVVzZXIgPSB7IG5hbWU6IHRleHQoMSwgMzIpLCBhZ2U6IGludCgxOCwgMTIwKSB9CgpAZ3JvdXAoYC9hcGkvdjFgKQpAbWlkZGxld2FyZQpmbiBib29rX3JlcXVpcmVfdG9rZW4ocmVxOiByZWNvcmQpOiByZWNvcmQ_IHsKICAgIGlmIHJlcS50b2tlbiAhPSBgb2tgIHsKICAgICAgICByZXR1cm4gaHR0cC5qc29uKDQwMSwgeyBlcnJvcjogYHVuYXV0aG9yaXplZGAgfSkKICAgIH0KICAgIHJldHVybiBudWxsCn0KCkBncm91cChgL2FwaS92MWApCkBnZXQoYC91c2Vycy86aWRgKQpmbiBib29rX2dldF91c2VyKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLmpzb24oMjAwLCB7IGlkOiByZXEucGFyYW1zLmlkIH0pCn0KCkBncm91cChgL2FwaS92MWApCkB2YWxpZGF0ZShDcmVhdGVVc2VyKQpAcG9zdChgL3VzZXJzYCkKZm4gYm9va19jcmVhdGVfdXNlcihyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMSwgeyBjcmVhdGVkOiByZXEuYm9keS5uYW1lIH0pCn0KCkBnZXQoYC9oZWFsdGhgKQpmbiBib29rX2hlYWx0aChyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5qc29uKDIwMCwgeyBzdGF0dXM6IGBva2AgfSkKfQoKQHNzZShgL2V2ZW50c2ApCmZuIGJvb2tfZXZlbnRzKHJlcTogcmVjb3JkKTogcmVjb3JkIHsKICAgIHJldHVybiBodHRwLnNzZShbeyBldmVudDogYHRpY2tgLCBkYXRhOiBgMWAgfV0pCn0KCkBzdHJlYW0oYC9jaHVua3NgKQpmbiBib29rX2NodW5rcyhyZXE6IHJlY29yZCk6IHJlY29yZCB7CiAgICByZXR1cm4gaHR0cC5zdHJlYW0oW2BhYCwgYGJgXSwgYHRleHQvcGxhaW5gKQp9Cgp0ZXN0IGBIVFRQIFJvdXRlIERlY29yYXRvcnMsIEhlYWx0aCwgVmFsaWRhdGlvbiwgYW5kIFN0cmVhbXNgIHsKICAgIGxldCBhcHAgPSBodHRwLmFwcCgpCiAgICBsZXQgaGVhbHRoID0gYXBwKHsgbWV0aG9kOiBgR0VUYCwgcGF0aDogYC9oZWFsdGhgLCB0b2tlbjogYGAgfSkKICAgIGxldCBkZW5pZWQgPSBhcHAoeyBtZXRob2Q6IGBHRVRgLCBwYXRoOiBgL2FwaS92MS91c2Vycy80MmAsIHRva2VuOiBgbm9gIH0pCiAgICBsZXQgb2sgPSBhcHAoeyBtZXRob2Q6IGBHRVRgLCBwYXRoOiBgL2FwaS92MS91c2Vycy80MmAsIHRva2VuOiBgb2tgIH0pCiAgICBsZXQgYmFkID0gYXBwKHsgbWV0aG9kOiBgUE9TVGAsIHBhdGg6IGAvYXBpL3YxL3VzZXJzYCwgdG9rZW46IGBva2AsIGJvZHk6IHsgbmFtZTogYGAsIGFnZTogMTIgfSB9KQogICAgbGV0IGNyZWF0ZWQgPSBhcHAoeyBtZXRob2Q6IGBQT1NUYCwgcGF0aDogYC9hcGkvdjEvdXNlcnNgLCB0b2tlbjogYG9rYCwgYm9keTogeyBuYW1lOiBgQWRhYCwgYWdlOiAzNiB9IH0pCiAgICBsZXQgZXYgPSBhcHAoeyBtZXRob2Q6IGBHRVRgLCBwYXRoOiBgL2V2ZW50c2AsIHRva2VuOiBgYCB9KQogICAgbGV0IHN0ID0gYXBwKHsgbWV0aG9kOiBgR0VUYCwgcGF0aDogYC9jaHVua3NgLCB0b2tlbjogYGAgfSkKICAgIGFzc2VydChoZWFsdGguc3RhdHVzID09IDIwMCwgYGhlYWx0aCBlbmRwb2ludCByZXR1cm5zIDIwMGApCiAgICBhc3NlcnQoZGVuaWVkLnN0YXR1cyA9PSA0MDEsIGBtaWRkbGV3YXJlIHJlamVjdHMgdW5hdXRob3JpemVkIHJlcXVlc3RzYCkKICAgIGFzc2VydChvay5zdGF0dXMgPT0gMjAwICYmIG9rLmJvZHkgPT0gYFx7ImlkIjoiNDIifWAsIGBuYW1lZCByb3V0ZSBwYXJhbXMgcmVzb2x2ZWApCiAgICBhc3NlcnQoYmFkLnN0YXR1cyA9PSA0MDAsIGBzY2hlbWEgdmFsaWRhdGlvbiByZWplY3RzIGludmFsaWQgcGF5bG9hZGApCiAgICBhc3NlcnQoY3JlYXRlZC5zdGF0dXMgPT0gMjAxLCBgdmFsaWQgcGF5bG9hZCByZWFjaGVzIGhhbmRsZXJgKQogICAgYXNzZXJ0KGV2LmNvbnRlbnRfdHlwZSA9PSBgdGV4dC9ldmVudC1zdHJlYW1gLCBgU1NFIHNldHMgZXZlbnQtc3RyZWFtIGNvbnRlbnQgdHlwZWApCiAgICBhc3NlcnQoc3QuY29udGVudF90eXBlID09IGB0ZXh0L3BsYWluYCwgYGNodW5rZWQgc3RyZWFtIHByZXNlcnZlcyBjb250ZW50IHR5cGVgKQogICAgcHJpbnQoYGh0dHAgYXBwIG9rOiB7aGVhbHRoLnN0YXR1c30ge29rLnN0YXR1c30ge2NyZWF0ZWQuc3RhdHVzfSB7ZXYuY29udGVudF90eXBlfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/http`</span>
+
+<span class="tok-kw">use</span> <span class="tok-str">`std/json`</span>
 
 <span class="tok-kw">type</span> <span class="tok-tyid">CreateUser</span> <span class="tok-op">=</span> { name: <span class="tok-ty">text</span>(<span class="tok-num">1</span>, <span class="tok-num">32</span>), age: <span class="tok-ty">int</span>(<span class="tok-num">18</span>, <span class="tok-num">120</span>) }
 
-<span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
+<span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
 <span class="tok-dec">@middleware</span>
 <span class="tok-kw">fn</span> book_require_token(req: record): record<span class="tok-op">?</span> {
-    <span class="tok-kw">if</span> req.token <span class="tok-op">!=</span> <span class="tok-str">&quot;ok&quot;</span> {
-        <span class="tok-kw">return</span> http.json(<span class="tok-num">401</span>, { error: <span class="tok-str">&quot;unauthorized&quot;</span> })
+    <span class="tok-kw">if</span> req.token <span class="tok-op">!=</span> <span class="tok-str">`ok`</span> {
+        <span class="tok-kw">return</span> http.json(<span class="tok-num">401</span>, { error: <span class="tok-str">`unauthorized`</span> })
     }
     <span class="tok-kw">return</span> <span class="tok-kw">null</span>
 }
 
-<span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
-<span class="tok-dec">@get</span>(<span class="tok-str">&quot;/users/:id&quot;</span>)
+<span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
+<span class="tok-dec">@get</span>(<span class="tok-str">`/users/:id`</span>)
 <span class="tok-kw">fn</span> book_get_user(req: record): record {
     <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { id: req.params.id })
 }
 
-<span class="tok-dec">@group</span>(<span class="tok-str">&quot;/api/v1&quot;</span>)
+<span class="tok-dec">@group</span>(<span class="tok-str">`/api/v1`</span>)
 <span class="tok-dec">@validate</span>(<span class="tok-tyid">CreateUser</span>)
-<span class="tok-dec">@post</span>(<span class="tok-str">&quot;/users&quot;</span>)
+<span class="tok-dec">@post</span>(<span class="tok-str">`/users`</span>)
 <span class="tok-kw">fn</span> book_create_user(req: record): record {
     <span class="tok-kw">return</span> http.json(<span class="tok-num">201</span>, { created: req.body.name })
 }
 
-<span class="tok-dec">@sse</span>(<span class="tok-str">&quot;/events&quot;</span>)
+<span class="tok-dec">@get</span>(<span class="tok-str">`/health`</span>)
+<span class="tok-kw">fn</span> book_health(req: record): record {
+    <span class="tok-kw">return</span> http.json(<span class="tok-num">200</span>, { status: <span class="tok-str">`ok`</span> })
+}
+
+<span class="tok-dec">@sse</span>(<span class="tok-str">`/events`</span>)
 <span class="tok-kw">fn</span> book_events(req: record): record {
-    <span class="tok-kw">return</span> http.sse([{ event: <span class="tok-str">&quot;tick&quot;</span>, data: <span class="tok-str">&quot;1&quot;</span> }])
+    <span class="tok-kw">return</span> http.sse([{ event: <span class="tok-str">`tick`</span>, data: <span class="tok-str">`1`</span> }])
 }
 
-<span class="tok-dec">@stream</span>(<span class="tok-str">&quot;/chunks&quot;</span>)
+<span class="tok-dec">@stream</span>(<span class="tok-str">`/chunks`</span>)
 <span class="tok-kw">fn</span> book_chunks(req: record): record {
-    <span class="tok-kw">return</span> http.stream([<span class="tok-str">&quot;a&quot;</span>, <span class="tok-str">&quot;b&quot;</span>], <span class="tok-str">&quot;text/plain&quot;</span>)
+    <span class="tok-kw">return</span> http.stream([<span class="tok-str">`a`</span>, <span class="tok-str">`b`</span>], <span class="tok-str">`text/plain`</span>)
 }
 
-<span class="tok-kw">test</span> <span class="tok-str">&quot;HTTP Route Decorators, SSE, and Streams&quot;</span> {
+<span class="tok-kw">test</span> <span class="tok-str">`HTTP Route Decorators, Health, Validation, and Streams`</span> {
     <span class="tok-kw">let</span> app <span class="tok-op">=</span> http.app()
-    <span class="tok-kw">let</span> denied <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;GET&quot;</span>, path: <span class="tok-str">&quot;/api/v1/users/42&quot;</span>, token: <span class="tok-str">&quot;no&quot;</span> })
-    <span class="tok-kw">let</span> ok <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;GET&quot;</span>, path: <span class="tok-str">&quot;/api/v1/users/42&quot;</span>, token: <span class="tok-str">&quot;ok&quot;</span> })
-    <span class="tok-kw">let</span> bad <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;POST&quot;</span>, path: <span class="tok-str">&quot;/api/v1/users&quot;</span>, token: <span class="tok-str">&quot;ok&quot;</span>, body: { name: <span class="tok-str">&quot;&quot;</span>, age: <span class="tok-num">12</span> } })
-    <span class="tok-kw">let</span> created <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;POST&quot;</span>, path: <span class="tok-str">&quot;/api/v1/users&quot;</span>, token: <span class="tok-str">&quot;ok&quot;</span>, body: { name: <span class="tok-str">&quot;Ada&quot;</span>, age: <span class="tok-num">36</span> } })
-    <span class="tok-kw">let</span> ev <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;GET&quot;</span>, path: <span class="tok-str">&quot;/events&quot;</span>, token: <span class="tok-str">&quot;&quot;</span> })
-    <span class="tok-kw">let</span> st <span class="tok-op">=</span> app({ method: <span class="tok-str">&quot;GET&quot;</span>, path: <span class="tok-str">&quot;/chunks&quot;</span>, token: <span class="tok-str">&quot;&quot;</span> })
-    <span class="tok-bi">assert</span>(denied.status <span class="tok-op">==</span> <span class="tok-num">401</span>, <span class="tok-str">&quot;middleware rejects unauthorized requests&quot;</span>)
-    <span class="tok-bi">assert</span>(ok.status <span class="tok-op">==</span> <span class="tok-num">200</span> <span class="tok-op">&amp;&amp;</span> ok.body <span class="tok-op">==</span> <span class="tok-str">`{&quot;id&quot;:&quot;42&quot;}`</span>, <span class="tok-str">&quot;named route params resolve&quot;</span>)
-    <span class="tok-bi">assert</span>(bad.status <span class="tok-op">==</span> <span class="tok-num">400</span>, <span class="tok-str">&quot;schema validation rejects invalid payload&quot;</span>)
-    <span class="tok-bi">assert</span>(created.status <span class="tok-op">==</span> <span class="tok-num">201</span>, <span class="tok-str">&quot;valid payload reaches handler&quot;</span>)
-    <span class="tok-bi">assert</span>(ev.content_type <span class="tok-op">==</span> <span class="tok-str">&quot;text/event-stream&quot;</span>, <span class="tok-str">&quot;SSE sets event-stream content type&quot;</span>)
-    <span class="tok-bi">assert</span>(st.content_type <span class="tok-op">==</span> <span class="tok-str">&quot;text/plain&quot;</span>, <span class="tok-str">&quot;chunked stream preserves content type&quot;</span>)
-    <span class="tok-bi">print</span>(<span class="tok-str">&quot;http app ok: <span class="tok-interp">{ok.status}</span> <span class="tok-interp">{created.status}</span> <span class="tok-interp">{ev.content_type}</span>&quot;</span>)
+    <span class="tok-kw">let</span> health <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/health`</span>, token: <span class="tok-str">``</span> })
+    <span class="tok-kw">let</span> denied <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/api/v1/users/42`</span>, token: <span class="tok-str">`no`</span> })
+    <span class="tok-kw">let</span> ok <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/api/v1/users/42`</span>, token: <span class="tok-str">`ok`</span> })
+    <span class="tok-kw">let</span> bad <span class="tok-op">=</span> app({ method: <span class="tok-str">`POST`</span>, path: <span class="tok-str">`/api/v1/users`</span>, token: <span class="tok-str">`ok`</span>, body: { name: <span class="tok-str">``</span>, age: <span class="tok-num">12</span> } })
+    <span class="tok-kw">let</span> created <span class="tok-op">=</span> app({ method: <span class="tok-str">`POST`</span>, path: <span class="tok-str">`/api/v1/users`</span>, token: <span class="tok-str">`ok`</span>, body: { name: <span class="tok-str">`Ada`</span>, age: <span class="tok-num">36</span> } })
+    <span class="tok-kw">let</span> ev <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/events`</span>, token: <span class="tok-str">``</span> })
+    <span class="tok-kw">let</span> st <span class="tok-op">=</span> app({ method: <span class="tok-str">`GET`</span>, path: <span class="tok-str">`/chunks`</span>, token: <span class="tok-str">``</span> })
+    <span class="tok-bi">assert</span>(health.status <span class="tok-op">==</span> <span class="tok-num">200</span>, <span class="tok-str">`health endpoint returns 200`</span>)
+    <span class="tok-bi">assert</span>(denied.status <span class="tok-op">==</span> <span class="tok-num">401</span>, <span class="tok-str">`middleware rejects unauthorized requests`</span>)
+    <span class="tok-bi">assert</span>(ok.status <span class="tok-op">==</span> <span class="tok-num">200</span> <span class="tok-op">&amp;&amp;</span> ok.body <span class="tok-op">==</span> <span class="tok-str">`<span class="tok-esc">\{</span>&quot;id&quot;:&quot;42&quot;}`</span>, <span class="tok-str">`named route params resolve`</span>)
+    <span class="tok-bi">assert</span>(bad.status <span class="tok-op">==</span> <span class="tok-num">400</span>, <span class="tok-str">`schema validation rejects invalid payload`</span>)
+    <span class="tok-bi">assert</span>(created.status <span class="tok-op">==</span> <span class="tok-num">201</span>, <span class="tok-str">`valid payload reaches handler`</span>)
+    <span class="tok-bi">assert</span>(ev.content_type <span class="tok-op">==</span> <span class="tok-str">`text/event-stream`</span>, <span class="tok-str">`SSE sets event-stream content type`</span>)
+    <span class="tok-bi">assert</span>(st.content_type <span class="tok-op">==</span> <span class="tok-str">`text/plain`</span>, <span class="tok-str">`chunked stream preserves content type`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`http app ok: <span class="tok-interp">{health.status}</span> <span class="tok-interp">{ok.status}</span> <span class="tok-interp">{created.status}</span> <span class="tok-interp">{ev.content_type}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
-<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">http app ok: 200 201 text/event-stream</code></pre></div>
-<p>Verified test: <code>HTTP Route Decorators, SSE, and Streams</code> (<code>434552efa930</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/12-http-services.html"><span class="dir">← Previous</span><span class="title">Chapter 12: HTTP Services, Validation, SSE, and Streams</span></a><a class="next" href="../guides/building-from-source.html"><span class="dir">Next →</span><span class="title">Building PRPL From Source</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">http app ok: 200 200 201 text/event-stream</code></pre></div>
+<p>Verified test: <code>HTTP Route Decorators, Health, Validation, and Streams</code> (<code>ea0abcbda268</code>).</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/12-http-services.html"><span class="dir">← Previous</span><span class="title">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</span></a><a class="next" href="../guides/building-from-source.html"><span class="dir">Next →</span><span class="title">Building PRPL From Source</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl1"><a href="#chapter-1-hello-world-install-and-first-program">Chapter 1: Hello World, Install, and First Program</a></li><li class="lvl2"><a href="#create-your-first-project">Create your first project</a></li><li class="lvl2"><a href="#how-the-toolchain-works">How the Toolchain Works</a></li><li class="lvl2"><a href="#your-first-15-minute-program">Your First 15-Minute Program</a></li><li class="lvl1"><a href="#chapter-2-bindings-functions-and-checked-math">Chapter 2: Bindings, Functions, and Checked Math</a></li><li class="lvl2"><a href="#checked-arithmetic">Checked Arithmetic</a></li><li class="lvl2"><a href="#function-declarations">Function Declarations</a></li><li class="lvl1"><a href="#chapter-3-raw-strings-multiline-text-and-streamable-text">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li><li class="lvl2"><a href="#pure-raw-backtick-strings">Pure Raw Backtick Strings</a></li><li class="lvl2"><a href="#iterable-and-streamable-text">Iterable and Streamable text</a></li><li class="lvl1"><a href="#chapter-4-core-types-unified-slices-and-destructuring">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li><li class="lvl2"><a href="#unified-range-and-slice-syntax">Unified Range and Slice Syntax</a></li><li class="lvl1"><a href="#chapter-5-typed-schemas-and-one-pass-data-validation">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li><li class="lvl1"><a href="#chapter-6-explicit-errors-enums-and-pattern-checks">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li><li class="lvl2"><a href="#level-1-enum-and-is">Level 1 enum and is</a></li><li class="lvl1"><a href="#chapter-7-zero-gc-memory-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li><li class="lvl1"><a href="#chapter-8-structured-concurrency-with-cap">Chapter 8: Structured Concurrency with cap</a></li><li class="lvl1"><a href="#chapter-9-lazy-streams-and-pipelines">Chapter 9: Lazy Streams and Pipelines</a></li><li class="lvl1"><a href="#chapter-10-physical-units-and-compile-time-dimensions">Chapter 10: Physical Units and Compile-Time Dimensions</a></li><li class="lvl1"><a href="#chapter-11-formal-proofs-packages-and-multi-target-builds">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li><li class="lvl1"><a href="#chapter-12-http-services-validation-sse-and-streams">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl1"><a href="#chapter-1-install-and-hello-world">Chapter 1: Install and Hello World</a></li><li class="lvl2"><a href="#install-prpl">Install PRPL</a></li><li class="lvl2"><a href="#create-and-run-your-first-program">Create and Run Your First Program</a></li><li class="lvl2"><a href="#step-by-step-your-first-function-and-test">Step-by-Step: Your First Function and Test</a></li><li class="lvl1"><a href="#chapter-2-variables-functions-operators-and-checked-math">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li><li class="lvl2"><a href="#step-by-step-operators-power-and-ternary">Step-by-Step: Operators, Power, and Ternary</a></li><li class="lvl1"><a href="#chapter-3-unified-backtick-strings">Chapter 3: Unified Backtick Strings</a></li><li class="lvl2"><a href="#step-by-step-writing-and-templating-strings">Step-by-Step: Writing and Templating Strings</a></li><li class="lvl1"><a href="#chapter-4-lists-slices-spreads-records-and-destructuring">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li><li class="lvl2"><a href="#step-by-step-slicing-spreading-and-destructuring">Step-by-Step: Slicing, Spreading, and Destructuring</a></li><li class="lvl1"><a href="#chapter-5-typed-schemas-multi-type-spreads-and-safe-validation">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li><li class="lvl2"><a href="#step-by-step-validate-and-recover-safely">Step-by-Step: Validate and Recover Safely</a></li><li class="lvl2"><a href="#verified-schema-and-recovery-example">Verified Schema and Recovery Example</a></li><li class="lvl1"><a href="#chapter-6-explicit-errors-enums-and-enum-keyed-maps">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li><li class="lvl2"><a href="#step-by-step-enums-pattern-narrowing-and-enum-keyed-maps">Step-by-Step: Enums, Pattern Narrowing, and Enum-Keyed Maps</a></li><li class="lvl1"><a href="#chapter-7-zero-gc-memory-backends-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li><li class="lvl2"><a href="#swappable-memory-backends-pkg-toml">Swappable Memory Backends (pkg.toml)</a></li><li class="lvl2"><a href="#step-by-step-bound-memory-ring-and-board">Step-by-Step: Bound Memory, Ring, and Board</a></li><li class="lvl1"><a href="#chapter-8-structured-concurrency-cap-distributed-stage-gpu-and-embedded">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li><li class="lvl2"><a href="#beyond-one-machine-stage-gpu-and-embedded">Beyond One Machine: @stage, @gpu, and Embedded</a></li><li class="lvl2"><a href="#step-by-step-bounded-parallel-map">Step-by-Step: Bounded Parallel Map</a></li><li class="lvl1"><a href="#chapter-9-lazy-streams-jsonl-pipelines-and-streaming-writers">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li><li class="lvl2"><a href="#true-streaming-validated-file-writers">True Streaming Validated File Writers</a></li><li class="lvl2"><a href="#step-by-step-stream-a-typed-jsonl-file">Step-by-Step: Stream a Typed JSONL File</a></li><li class="lvl1"><a href="#chapter-10-physical-units-and-native-decimal-math">Chapter 10: Physical Units and Native Decimal Math</a></li><li class="lvl2"><a href="#first-class-decimal-literals-and-native-math">First-Class Decimal Literals and Native Math</a></li><li class="lvl2"><a href="#step-by-step-units-and-exact-financial-math">Step-by-Step: Units and Exact Financial Math</a></li><li class="lvl1"><a href="#chapter-11-testing-property-tests-fuzzing-smt-proofs-and-targets">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li><li class="lvl2"><a href="#step-by-step-verify-and-build-for-any-target">Step-by-Step: Verify and Build for Any Target</a></li><li class="lvl1"><a href="#chapter-12-http-services-validation-tls-auth-and-openapi">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li><li class="lvl2"><a href="#built-in-http-capabilities">Built-In HTTP Capabilities</a></li><li class="lvl2"><a href="#step-by-step-test-routes-middleware-and-validation">Step-by-Step: Test Routes, Middleware, and Validation</a></li></ul></aside>
   </div>
   <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
+  <script src="../assets/explore.js" defer></script>
 </body>
 </html>

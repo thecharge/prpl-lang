@@ -19,11 +19,11 @@ enum MementoError {
 }
 
 fn new_editor(title: text): Editor {
-    return { title: title, content: "", cursor: 0 }
+    return { title: title, content: ``, cursor: 0 }
 }
 
 fn write_text(ed: Editor, chunk: text): Editor {
-    let next_body = "{ed.content}{chunk}"
+    let next_body = `{ed.content}{chunk}`
     return { ...ed, content: next_body, cursor: next_body.len }
 }
 
@@ -51,34 +51,34 @@ fn restore_latest(history: Memento[]): Editor or MementoError {
 fn restore_body(history: Memento[]): text {
     let restored = restore_latest(history)
     if restored is MementoError {
-        return "<empty>"
+        return `<empty>`
     }
-    return "{restored.content}@{restored.cursor}"
+    return `{restored.content}@{restored.cursor}`
 }
 
 fn main() {
     let mut history: Memento[] = []
-    let v1 = new_editor("notes") |> write_text("alpha")
-    history = history.push(save_memento(v1, "v1"))
-    let v2 = v1 |> write_text(" + beta")
-    history = history.push(save_memento(v2, "v2"))
-    let v3 = v2 |> write_text(" + typo")
+    let v1 = new_editor(`notes`) |> write_text(`alpha`)
+    history = history.push(save_memento(v1, `v1`))
+    let v2 = v1 |> write_text(` + beta`)
+    history = history.push(save_memento(v2, `v2`))
+    let v3 = v2 |> write_text(` + typo`)
     let rolled_back = restore_body(history)
-    print("memento: latest='{v3.content}' restored='{rolled_back}'")
+    print(`memento: latest='{v3.content}' restored='{rolled_back}'`)
 }
 
-test "caretaker restores exact prior snapshot state after further edits" {
+test `caretaker restores exact prior snapshot state after further edits` {
     let mut history: Memento[] = []
-    let ed1 = new_editor("spec") |> write_text("init")
-    history = history.push(save_memento(ed1, "checkpoint-1"))
-    let ed2 = ed1 |> write_text(" corrupted")
+    let ed1 = new_editor(`spec`) |> write_text(`init`)
+    history = history.push(save_memento(ed1, `checkpoint-1`))
+    let ed2 = ed1 |> write_text(` corrupted`)
     let restored = restore_body(history)
-    assert(ed2.content == "init corrupted", "current editor modified")
-    assert(restored == "init@4", "restored snapshot matches checkpoint-1")
+    assert(ed2.content == `init corrupted`, `current editor modified`)
+    assert(restored == `init@4`, `restored snapshot matches checkpoint-1`)
 }
 
-test "restoring from empty caretaker history returns EmptyHistory error" {
+test `restoring from empty caretaker history returns EmptyHistory error` {
     let empty: Memento[] = []
     let res = restore_latest(empty)
-    assert(res is MementoError.EmptyHistory, "empty history yields typed error")
+    assert(res is MementoError.EmptyHistory, `empty history yields typed error`)
 }

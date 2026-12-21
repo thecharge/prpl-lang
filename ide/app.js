@@ -100,7 +100,7 @@ function showPanel(name) {
 }
 
 function isTestSnippet(snippet) {
-  return /(?:^|\n)\s*test\s+"/.test(snippet);
+  return /(?:^|\n)\s*test\s+`/.test(snippet);
 }
 
 function sanitizeDomTree(root) {
@@ -378,6 +378,23 @@ function closeProjectModels() {
   state.diagnostics.clear();
 }
 
+// Keep the entry file interactive while Monaco and the language server index
+// the remaining files. A new project always owns a new files object.
+function indexProjectFiles(files) {
+  const sources = Object.keys(files).filter(name => name.endsWith(".prpl"));
+  let next = 0;
+  function step() {
+    if (files !== state.files) return;
+    const start = performance.now();
+    while (next < sources.length) {
+      ensureModel(sources[next++]);
+      if (performance.now() - start >= 8) break;
+    }
+    if (next < sources.length) setTimeout(step, 0);
+  }
+  setTimeout(step, 0);
+}
+
 function loadProject(projId) {
   const proj = state.projects.find((p) => p.id === projId) || state.projects[0];
   if (!proj) return;
@@ -402,10 +419,8 @@ function loadProject(projId) {
     setPill("#wasm-status", "Rust WASM Ready", "on");
   }
   updateCompilerOptions();
-  for (const name of Object.keys(state.files)) {
-    if (name.endsWith(".prpl")) ensureModel(name);
-  }
   openFile(proj.default_file || Object.keys(state.files)[0]);
+  indexProjectFiles(state.files);
   appendOutput(
     `$ loaded project: ${proj.name}`,
     messages.projectOpened(state.activeFile),
@@ -451,6 +466,7 @@ async function renderDocTab(tab) {
     btn.textContent = messages.tryInEditor;
     btn.onclick = () => {
       const snippet = codeEl.textContent || "";
+      if (!state.currentProject) loadProject(state.projects[0].id);
       state.files["scratch.prpl"] = snippet;
       const existing = state.models.get(fileUri("scratch.prpl"));
       if (existing) existing.setValue(snippet);
@@ -494,6 +510,7 @@ function applyUrlHash() {
       const bin = atob(normalized);
       const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
       const snippet = new TextDecoder().decode(bytes);
+      if (!state.currentProject) loadProject(state.projects[0].id);
       state.files["scratch.prpl"] = snippet;
       const existing = state.models.get(fileUri("scratch.prpl"));
       if (existing) existing.setValue(snippet);
@@ -721,8 +738,7 @@ async function boot() {
         },
       });
     }
-    loadProject(state.projects[0].id);
-    applyUrlHash();
+    if (!applyUrlHash()) loadProject(state.projects[0].id);
     window.addEventListener("hashchange", applyUrlHash);
 
     // Expose hook ONLY on loopback / explicit E2E sessions (not production GitHub Pages)

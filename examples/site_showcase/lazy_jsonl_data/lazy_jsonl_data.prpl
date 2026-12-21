@@ -1,0 +1,48 @@
+use `std/json`
+use `std/mem`
+
+type OrderEvent = {
+    id: text(1, 32, `order id required`)
+    amount: text(1, 32, `amount required`)
+}
+
+fn parse_order(line: text): record {
+    let raw = json.decode(line) or return { ok: false, reason: `bad_json` }
+    let ev = raw as OrderEvent or return { ok: false, reason: `bad_schema` }
+    let amt = ev.amount as decimal or return { ok: false, reason: `bad_decimal` }
+    if amt <= 0d {
+        return { ok: false, reason: `non_positive` }
+    }
+    return { ok: true, id: ev.id, amount: amt }
+}
+
+fn summarize_jsonl(path: text): record {
+    return mem.limit(4<MB>) {
+        let lines = read_lines(path) or return { valid: 0, rejected: 0, total: 0d }
+        let mut valid = 0
+        let mut rejected = 0
+        let mut total = 0d
+        for item in lines |> map(line => parse_order(line)) {
+            if item.ok {
+                valid += 1
+                total = total + item.amount
+            } else {
+                rejected += 1
+            }
+        }
+        return { valid: valid, rejected: rejected, total: total }
+    } or { valid: 0, rejected: 0, total: 0d }
+}
+
+fn main() {
+    let summary = summarize_jsonl(`orders.jsonl`)
+    print(`Accepted {summary.valid}, skipped {summary.rejected}, total {summary.total}`)
+}
+
+@e2e
+test `lazy JSONL file stream validates types, sums decimals, and skips bad rows` {
+    let summary = summarize_jsonl(`orders.jsonl`)
+    assert(summary.valid == 2, `accepts 2 valid orders`)
+    assert(summary.rejected == 3, `skips malformed json, empty id, and negative amount`)
+    assert(summary.total == 100.50d, `exact base-10 total is 100.50`)
+}

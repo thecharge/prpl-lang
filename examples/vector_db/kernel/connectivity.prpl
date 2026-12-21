@@ -11,7 +11,7 @@ fn reserve_edge(graph: Board<int[]>, row: int, neighbors: int[], degree: int) {
         }
     }
     let prior = board.get(graph, tree_slot(parent)) or []
-    assert(prior.len < degree, "no free parent edge")
+    assert(prior.len < degree, `no free parent edge`)
     board.put(graph, tree_slot(parent), prior.push(row))
     board.put(graph, tree_slot(row), [parent])
 }
@@ -25,7 +25,7 @@ fn limit_edges(sorted: int[], keep: int[], degree: int): int[] {
             return [...sorted[0..index], ...sorted[index + 1..sorted.len]]
         }
     }
-    assert(false, "protected edges exceed layer degree")
+    assert(false, `protected edges exceed layer degree`)
     return sorted
 }
 
@@ -40,14 +40,14 @@ fn ensure_edges(graph: Board<int[]>, row: int, selected: int[], degree: int, met
     return edges
 }
 
-test "duplicate neighborhoods preserve bounded reciprocal paths" {
+test `duplicate neighborhoods preserve bounded reciprocal paths` {
     let points = for i in 0..40 {
         yield [1.0, 0.0, 0.0, 0.0, 0.0]
     }
-    let graph = build_index(points, "Cosine", 4, 24)
+    let graph = build_index(points, `Cosine`, 4, 24)
     let query = [0.0, 1.0, 0.0, 0.0, 0.0]
-    put_row(graph, 40, query, "Cosine", 4, 24)
-    put_row(graph, 0, [-1.0, 0.0, 0.0, 0.0, 0.0], "Cosine", 4, 24)
+    put_row(graph, 40, query, `Cosine`, 4, 24)
+    put_row(graph, 0, [-1.0, 0.0, 0.0, 0.0, 0.0], `Cosine`, 4, 24)
     for row in 0..41 {
         let edges = board.get(graph, edge_slot(0, row)) or []
         assert(edges.len > 0 && edges.len <= 8)
@@ -59,21 +59,21 @@ test "duplicate neighborhoods preserve bounded reciprocal paths" {
         }
     }
     let mut trace: Ring<int> = queue.ring(64)
-    let rows = layer_rows(graph, query, "Cosine", 0, 0, 41, trace)
+    let rows = layer_rows(graph, query, `Cosine`, 0, 0, 41, trace)
     assert(rows.len == 41 && rows[0] == 40)
 }
 
-test "near duplicates leave room for a different direction" {
+test `near duplicates leave room for a different direction` {
     let graph: Board<int[]> = board.open()
     let mut ranked: Candidate[] = []
-    let query = store_code(graph, 9, [0.0, 0.0], "Euclid")
+    let query = store_code(graph, 9, [0.0, 0.0], `Euclid`)
     for row in 0..9 {
         let mut point = [0.1, 0.0]
         if row == 8 { point = [0.0, 0.2] }
-        store_code(graph, row, point, "Euclid")
-        ranked = ranked.push(estimate(graph, row, query, "Euclid", 0.0))
+        store_code(graph, row, point, `Euclid`)
+        ranked = ranked.push(estimate(graph, row, query, `Euclid`, 0.0))
     }
-    connect(graph, 0, 9, ranked, 8, "Euclid")
+    connect(graph, 0, 9, ranked, 8, `Euclid`)
     let links = board.get(graph, edge_slot(0, 9)) or []
     assert(links.len == 8 && links[0] == 0 && links[7] == 8)
 }
@@ -102,8 +102,8 @@ fn covered_pair(graph: Board<int[]>, code: int[], norm: float, gain: float, chos
     }
     if chosen.len % 2 == 1 && found {
         let last = chosen[chosen.len - 1]
-        let mut metric = "Cosine"
-        if norm == 0.0 { metric = "Dot" }
+        let mut metric = `Cosine`
+        if norm == 0.0 { metric = `Dot` }
         if estimate_gain(graph, last, code, metric, norm) > gain { return true }
     }
     return false
@@ -111,9 +111,9 @@ fn covered_pair(graph: Board<int[]>, code: int[], norm: float, gain: float, chos
 
 fn covered_by(graph: Board<int[]>, row: int, gain: float, chosen: int[], metric: text): bool {
     if chosen.len < 2 { return false }
-    let code = board.get(graph, code_slot(row)) or exit "missing candidate"
+    let code = board.get(graph, code_slot(row)) or exit `missing candidate`
     let norm = stored_norm(graph, row, metric)
-    if metric == "Dot" || metric == "Cosine" {
+    if metric == `Dot` || metric == `Cosine` {
         return covered_pair(graph, code, norm, gain, chosen)
     }
     let mut found = false
@@ -158,13 +158,13 @@ fn select_links(graph: Board<int[]>, ranked: Candidate[], row: int, degree: int,
     return result
 }
 
-test "one closer neighbor cannot remove the only alternate route" {
+test `one closer neighbor cannot remove the only alternate route` {
     let graph: Board<int[]> = board.open()
-    store_code(graph, 0, [0.1, 0.0], "Euclid")
-    store_code(graph, 1, [0.2, 0.0], "Euclid")
-    store_code(graph, 2, [0.3, 0.0], "Euclid")
+    store_code(graph, 0, [0.1, 0.0], `Euclid`)
+    store_code(graph, 1, [0.2, 0.0], `Euclid`)
+    store_code(graph, 2, [0.3, 0.0], `Euclid`)
     let query = quantize_sq8([0.0, 0.0], -1.0, 1.0)
-    let candidate = estimate(graph, 2, query, "Euclid", 0.0)
-    assert(!covered(graph, candidate, [0], "Euclid"))
-    assert(covered(graph, candidate, [0, 1], "Euclid"))
+    let candidate = estimate(graph, 2, query, `Euclid`, 0.0)
+    assert(!covered(graph, candidate, [0], `Euclid`))
+    assert(covered(graph, candidate, [0, 1], `Euclid`))
 }

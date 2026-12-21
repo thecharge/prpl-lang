@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Hopf Loom — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/hopf-loom.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-prefix="">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
+    <nav>
+      <a href="docs.html">Documentation</a>
+      <a href="language/index.html">Language Book</a>
+      <a href="examples/README.html">Examples</a>
+      <a href="guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Start Here</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="README.html">Quick Start &amp; Install</a></li>
+<li><a href="PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="design-system.html">Design System &amp; TUI Lab</a></li>
+<li><a href="pulse.html">PRPL Pulse (Live WASM)</a></li>
+<li><a href="opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
+<li><a href="benchmarks.html">Performance Lab (15 Suites)</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="language/index.html">Language Book Index</a></li>
+<li><a href="language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Systems &amp; Production Guides</div>
+<ul class="nav-list">
+<li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="examples/README.html">Runnable Examples</a></li>
+<li><a href="hopf-loom.html" class="active">Hopf Loom · 3D WASM</a></li>
+<li><a href="yesterday.html">Yesterday · Life WASM</a></li>
+<li><a href="bloody-good.html">Bloody Good · Motion WASM</a></li>
+<li><a href="event-horizon.html">Event Horizon · TUI WASM</a></li>
+<li><a href="echo-vault.html">Echo Vault · Play WASM</a></li>
+<li><a href="guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="guides/conformance-cases.html">Conformance Cases</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="internals/index.html">Internals Index</a></li>
+<li><a href="internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Examples</span> / <strong>Hopf Loom</strong></div>
+<section class="experiment" data-name="hopf_loom">
+
+<div class="lab-title"><div><small>01 / Computational geometry</small><h1>Hopf Loom</h1></div>
+<a href="yesterday.html">Next · Yesterday →</a></div>
+<p class="lab-deck">Every circle passes through every other circle. Pull the weave apart to break the links.</p>
+<div class="lab-box">
+  <div class="loom-stage">
+    <canvas id="sculpture" width="900" height="620" tabindex="0" aria-label="Rotating linked rings. Drag or use arrow keys to turn."></canvas>
+    <div class="stage-tag">PRPL / 3D <span id="render-mode"></span></div>
+    <div class="loom-meter"><span>FPS <b id="fps">…</b></span><span>Mesh <b id="mesh-size">…</b></span>
+      <span>PRPL peak <b id="vm-peak">…</b></span></div>
+    <div class="stage-tools">
+      <button id="motion">Pause</button><button id="invert" aria-pressed="false">4D orbit</button>
+      <button id="reset-view">Reset view</button>
+      <button id="isolate" aria-pressed="false">Isolate two</button>
+    </div>
+  </div>
+  <div class="lab-controls">
+    <small>Centerline links</small>
+    <strong id="links">—</strong><span id="pairs">Computing geometry…</span>
+    <div class="lab-presets">
+      <button data-loom="48,5,80,0">Bloom</button><button data-loom="72,9,95,0">Nova</button>
+      <button data-loom="36,1,0,0">Torus</button><button data-loom="48,5,80,500">Split</button>
+    </div>
+    <label>Rings <output>48</output><input id="rings" type="range" min="2" max="80" value="48"></label>
+    <label>Waves <output>5</output><input id="waves" type="range" min="1" max="12" value="5"></label>
+    <label>Depth <output>80</output><input id="depth" type="range" min="0" max="100" value="80"></label>
+    <label>Separation <output>0</output><input id="split" type="range" min="0" max="500" step="5" value="0"></label>
+    <button class="hot" id="cad" disabled>SolidCraft script ↓ JSON</button>
+    <button id="stl" disabled>Download mesh ↓ STL</button>
+  </div>
+</div>
+
+          <div class="lab-status"><span id="runtime" role="status">Starting PRPL in WebAssembly…</span>
+          <a href="design-system.html">Design system</a>
+          <a href="#source">Edit PRPL ↓</a></div>
+          <pre id="failure" role="alert" hidden></pre>
+
+<div class="lab-film">
+  <video controls playsinline loop muted preload="none" poster="assets/loom.webp" aria-label="Blender orbit around PRPL rings" src="assets/loom.mp4"></video>
+  <div><small>Native C11 / Blender / FFmpeg</small><h2>Same program, different lens</h2>
+  <p>Play the six-second film. Blender sweeps metal tubes along 192 sets of paths from the native PRPL binary.</p>
+  <p>The live view above runs PRPL in a WebAssembly worker. Drag to orbit. Use the arrow keys to turn.</p></div>
+</div>
+<h2>How can every pair link?</h2>
+<p>FPS counts scene draws over the last sample interval. Mesh counts the current vertex and index arrays.
+PRPL peak shows the VM’s highest tracked allocation during geometry generation. These exclude browser and GPU overhead.</p>
+<p>Imagine circles on a sphere in four dimensions. A stereographic projection brings them into three dimensions.
+PRPL builds each projected circle from two perpendicular axes and samples 128 points around it.</p>
+<p>PRPL intersects each ring with the plane of another. Exactly one intersection inside the disk signals a link.
+Near contact or tangency, the program reports uncertainty. Separation moves alternate rings through each other.</p>
+<p>Choose <b>4D orbit</b> to rotate the view through the fourth dimension.
+The WebGL camera projects the rings through infinity and back. The links survive the journey.</p>
+<p>Counts describe all centerlines. Thick display tubes can overlap.
+The STL exports the selected tubes in model units before camera transforms, without manufacturing clearances.</p>
+<h2>From circles to solid bodies</h2>
+<p>Download the original Bloom model as an <a href="assets/bloom.solidcraft" download>editable SolidCraft document</a>
+or a <a href="assets/bloom.step" download>STEP assembly</a>. Each ring is a separate body.</p>
+<p>For your current settings, download the SolidCraft script. PRPL generates the full set of rings at 20 mm per model unit.
+The shared <code>wire</code> parameter sets their radius. Check clearances before fabrication.</p>
+<pre><code>solidcraft-cli run hopf-loom.json --save loom.solidcraft --out loom.step</code></pre>
+
+          <details id="source"><summary>Edit and run the PRPL source</summary>
+          <p>Changes stay in this tab. The worker runs the same source with the current controls.</p>
+          <textarea id="program" aria-label="PRPL source" spellcheck="false">// Hopf Loom. Every unshifted circle threads every other circle.
+// Inputs are the ring count, wave count, wave depth and separation in hundredths.
+use `std/json`
+
+type Point = { x: float, y: float, z: float }
+
+type Circle = { center: Point, u: Point, v: Point, normal: Point, radius: float }
+
+type Design = { count: int, waves: int, depth: int, split: int }
+
+enum InputError {
+    Shape,
+    Range,
+}
+
+fn allowed(n: int): bool {
+    return n &gt;= 2 &amp;&amp; n &lt;= 80
+}
+
+fn valid_shape(n: int, k: int, d: int, s: int): bool {
+    return allowed(n) &amp;&amp; k &gt;= 1 &amp;&amp; k &lt;= 12 &amp;&amp; d &gt;= 0 &amp;&amp; d &lt;= 100 &amp;&amp; s &gt;= 0 &amp;&amp; s &lt;= 500
+}
+
+fn design(args: text[]): Design or InputError {
+    if len(args) == 0 { return { count: 48, waves: 5, depth: 80, split: 0 } }
+    if len(args) != 4 { return InputError.Shape }
+    for raw in args {
+        let value = int(raw) or return InputError.Shape
+        if `{value}` != raw { return InputError.Shape }
+    }
+    let n = int(args[0]) or return InputError.Shape
+    let k = int(args[1]) or return InputError.Shape
+    let d = int(args[2]) or return InputError.Shape
+    let s = int(args[3]) or return InputError.Shape
+    if !valid_shape(n, k, d, s) { return InputError.Range }
+    return { count: n, waves: k, depth: d, split: s }
+}
+
+// Reduce one turn to a quarter turn before evaluating the sine series.
+fn sine(angle: float): float {
+    let pi = 3.141592653589793
+    let mut x = angle
+    if angle &gt; pi { x = x - 6.283185307179586 }
+    if x &gt; 1.5707963267948966 { x = 3.141592653589793 - x }
+    if x &lt; -1.5707963267948966 { x = -3.141592653589793 - x }
+    let mut term = x
+    let mut total = x
+    for i in 1..10 {
+        term = -term * x * x / float(2 * i * (2 * i + 1))
+        total = total + term
+    }
+    return total
+}
+
+fn wave(index: int, count: int): float {
+    let angle = 6.283185307179586&lt;rad&gt; * float(index % count) / float(count)
+    return sine(float(angle))
+}
+
+fn cosine(index: int, count: int): float {
+    return wave(4 * index + count, 4 * count)
+}
+
+// A projected Hopf fiber has center a*e and radius sqrt(1+a²).
+// The second axis combines the horizontal tangent with a vertical rise of a.
+fn fiber(i: int, spec: Design): Circle {
+    let c = cosine(i, spec.count)
+    let s = wave(i, spec.count)
+    let a = 1.35 + float(spec.depth) * 0.01 * cosine(i * spec.waves, spec.count)
+    let radius = sqrt(1.0 + a * a)
+    let shift = float(spec.split) * 0.005 * (i % 2 == 0? 1.0: -1.0)
+    return {
+        center: { x: a * c, y: a * s, z: shift },
+        u: { x: radius * c, y: radius * s, z: 0.0 },
+        v: { x: -s, y: c, z: a },
+        normal: { x: a * s, y: -a * c, z: 1.0 },
+        radius: radius,
+    }
+}
+
+fn dot(a: Point, b: Point): float {
+    return a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+fn offset(a: Point, b: Point): Point {
+    return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+}
+
+fn sample(ring: Circle, c: float, s: float): Point {
+    return {
+        x: ring.center.x + c * ring.u.x + s * ring.v.x,
+        y: ring.center.y + c * ring.u.y + s * ring.v.y,
+        z: ring.center.z + c * ring.u.z + s * ring.v.z,
+    }
+}
+
+fn power(disk: Circle, point: Point): float {
+    let delta = offset(point, disk.center)
+    return dot(delta, delta) - disk.radius * disk.radius
+}
+
+// Intersect the second circle with the plane of the first.
+// A single crossing inside its disk means the two centerlines link.
+// Return -1 near contact, where rounding could change the result.
+fn crossing(disk: Circle, ring: Circle): int {
+    let a = dot(disk.normal, ring.u)
+    let b = dot(disk.normal, ring.v)
+    let h = dot(disk.normal, offset(disk.center, ring.center))
+    let norm = a * a + b * b
+    let delta = norm - h * h
+    if delta &lt; -1.0e-10 { return 0 }
+    if delta &lt;= 1.0e-10 { return -1 }
+    let root = sqrt(delta)
+    let p = sample(ring, (a * h - b * root) / norm, (b * h + a * root) / norm)
+    let q = sample(ring, (a * h + b * root) / norm, (b * h - a * root) / norm)
+    let first = power(disk, p)
+    let second = power(disk, q)
+    if abs(first) &lt; 1.0e-8 || abs(second) &lt; 1.0e-8 { return -1 }
+    return first * second &lt; 0.0? 1: 0
+}
+
+fn inspect(rings: Circle[]): record {
+    let mut linked = 0
+    let mut uncertain = 0
+    for i in 0..len(rings) {
+        let disk = rings[i]
+        for j in (i + 1)..len(rings) {
+            let code = crossing(disk, rings[j])
+            if code == 1 { linked += 1 }
+            if code == -1 { uncertain += 1 }
+        }
+    }
+    return { linked: linked, uncertain: uncertain, pairs: div(len(rings) * (len(rings) - 1), 2) }
+}
+
+fn path(ring: Circle, sweep: float[][]): Point[] {
+    let points = for step in sweep { yield sample(ring, step[0], step[1]) }
+    return points
+}
+
+fn frame(spec: Design): record {
+    let rings = for i in 0..spec.count { yield fiber(i, spec) }
+    let sweep = for j in 0..128 { yield [cosine(j, 128), wave(j, 128)] }
+    let paths = for ring in rings { yield path(ring, sweep) }
+    return { rings: rings, paths: paths, sweep: sweep, stats: inspect(rings) }
+}
+
+// atan(a) = 2 atan(a / (1 + sqrt(1 + a²))). The reduced argument stays below 0.67.
+fn tilt_degrees(ring: Circle): float {
+    let t = ring.v.z / (1.0 + ring.radius)
+    let mut term = t
+    let mut angle = t
+    for i in 1..36 {
+        term = -term * t * t
+        angle = angle + term / float(2 * i + 1)
+    }
+    return angle * 360.0 / 3.141592653589793
+}
+
+// Keep one editable wire radius across all bodies. One model unit spans 20 mm.
+fn solid_model(spec: Design): record {
+    let mut commands: record[] = []
+    let wire = { name: `wire`, expression: `0.24 mm` }
+    commands = commands.push({ command: `parameters.change`, params: wire })
+    for i in 0..spec.count {
+        let ring = fiber(i, spec)
+        let name = `Fiber{i}`
+        let body = { major: 20.0 * ring.radius, minor: `wire`, operation: `new`, body_name: name }
+        let pose = {
+            bodies: [name],
+            axis: [ring.u.x / ring.radius, ring.u.y / ring.radius, 0.0],
+            angle: `{tilt_degrees(ring)} deg`,
+            translate: [20.0 * ring.center.x, 20.0 * ring.center.y, 20.0 * ring.center.z],
+        }
+        commands = commands.push({ command: `solid.torus`, params: body })
+        commands = commands.push({ command: `solid.move`, params: pose })
+    }
+    return { commands: commands }
+}
+
+export fn main(args: text[]) {
+    let cad = len(args) &gt; 0 &amp;&amp; args[0] == `--cad`
+    let input = cad? args[1..]: args
+    let spec = design(input) or exit `Expected rings 2..80, waves 1..12, depth 0..100 and split 0..500.`
+    if cad {
+        print(json.format(solid_model(spec)))
+        return
+    }
+    print(json.format(frame(spec)))
+}
+
+prove `a valid ring index fits within the 80 ring budget` {
+    let n: int = any()
+    let i: int = any()
+    assume(allowed(n))
+    assume(i &gt;= 0 &amp;&amp; i &lt; n)
+    assert(i &gt;= 0 &amp;&amp; i &lt;= 79, `bounded index`)
+}
+
+@unit
+test `reject malformed and extreme arguments then accept the boundary` {
+    assert(design([`2`]) is InputError.Shape, `missing arguments`)
+    assert(design([`?`, `1`, `0`, `0`]) is InputError.Shape, `malformed number`)
+    assert(design([`81`, `1`, `0`, `0`]) is InputError.Range, `too many rings`)
+    assert(!valid_shape(2, 0, 0, 0) &amp;&amp; !valid_shape(2, 1, 101, 0), `wave bounds`)
+    assert(!valid_shape(2, 1, 0, -1) &amp;&amp; !valid_shape(2, 1, 0, 501), `split bounds`)
+    let upper = design([`80`, `12`, `100`, `500`]) or exit `upper limit`
+    assert(upper.count == 80, `recover after rejection`)
+}
+
+@unit
+test `unit circle and plane intersections` {
+    assert(abs(cosine(0, 4) - 1.0) &lt; 1.0e-12, `first axis`)
+    assert(abs(wave(3, 4) + 1.0) &lt; 1.0e-12, `negative axis`)
+    let spec = design([]) or exit `invalid defaults`
+    let a = fiber(0, spec)
+    let b = fiber(24, spec)
+    assert(crossing(a, a) == -1, `coincident rings are ambiguous`)
+    assert(crossing(a, b) == 1 &amp;&amp; crossing(b, a) == 1, `symmetric link`)
+}
+
+@integration
+test `every point lies on its circle and in its plane` {
+    let spec = design([`9`, `4`, `100`, `25`]) or exit `invalid design`
+    let scene = frame(spec)
+    for i in 0..spec.count {
+        let ring = scene.rings[i]
+        let points = scene.paths[i]
+        assert(len(points) == 128, `sample count`)
+        for point in points {
+            assert(abs(power(ring, point)) &lt; 1.0e-9, `constant radius`)
+            assert(abs(dot(ring.normal, offset(point, ring.center))) &lt; 1.0e-9, `in plane`)
+        }
+    }
+}
+
+@e2e
+test `the CAD script shares a wire radius and moves every body` {
+    let spec = design([`2`, `1`, `35`, `0`]) or exit `two rings`
+    let model = solid_model(spec)
+    assert(len(model.commands) == 5, `one parameter and two command pairs`)
+    assert(model.commands[1].params.minor == `wire`, `shared parameter`)
+    assert(model.commands[4].command == `solid.move`, `position last ring`)
+    assert(abs(tilt_degrees(fiber(1, spec)) - 45.0) &lt; 1.0e-8, `unit slope`)
+}
+
+@e2e
+test `every pair links once before separation` {
+    let spec = design([]) or exit `invalid defaults`
+    let stats = frame(spec).stats
+    assert(stats.pairs == 1128 &amp;&amp; stats.linked == 1128 &amp;&amp; stats.uncertain == 0, `all pairs`)
+}
+
+@e2e
+test `two stacks keep only links within each stack` {
+    let spec = design([`48`, `5`, `80`, `500`]) or exit `invalid design`
+    let stats = frame(spec).stats
+    assert(stats.linked == 552 &amp;&amp; stats.uncertain == 0, `two sets of 24 choose two`)
+}
+</textarea>
+          <button id="run-source" class="hot">Run edits</button> <button id="restore">Restore original</button>
+          <a href="examples/hopf_loom/main.prpl" download>Download source</a> · <a href="examples/hopf_loom/pkg.toml" download>pkg.toml</a> · <a href="examples/hopf_loom/prpl.dict" download>prpl.dict</a>
+          </details></section>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="examples/README.html"><span class="dir">← Previous</span><span class="title">Runnable Examples</span></a><a class="next" href="yesterday.html"><span class="dir">Next →</span><span class="title">Yesterday · Life WASM</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>
+  </div>
+  <script src="assets/site.js" defer></script>
+  <script src="assets/explore.js" defer></script>
+  <script type="module" src="assets/experiments.js"></script>
+</body>
+</html>

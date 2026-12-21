@@ -12,5 +12,5 @@ fn filter_reading(raw: int, lo: int, hi: int): int {
 }
 
 let reading = filter_reading(420, 0, 255)
-assert(reading == 255, "clamped embedded reading")
-print("embedded_reading={reading}")
+assert(reading == 255, `clamped embedded reading`)
+print(`embedded_reading={reading}`)

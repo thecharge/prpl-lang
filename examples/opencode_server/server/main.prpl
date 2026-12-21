@@ -1,14 +1,14 @@
-use "config"
-use "protocol"
-use "std/http"
-use "std/json"
-use "std/map"
-use "std/mem"
-use "workspace"
+use `config`
+use `protocol`
+use `std/http`
+use `std/json`
+use `std/map`
+use `std/mem`
+use `workspace`
 
 @middleware
 fn require_basic_auth(req: record): record? {
-    let hdr = req.headers.get("authorization", "")
+    let hdr = req.headers.get(`authorization`, ``)
     if !config.verify_basic_auth(hdr) {
         return protocol.unauthorized(protocol.request_id(req))
     }
@@ -16,16 +16,16 @@ fn require_basic_auth(req: record): record? {
 }
 
 fn required_rbac_scope(method: text, path: text): text {
-    if path.starts_with("/rbac") || path.starts_with("/auth") {
-        return "admin:manage"
+    if path.starts_with(`/rbac`) || path.starts_with(`/auth`) {
+        return `admin:manage`
     }
-    if (path == "/config" && method == "PATCH") || (path.starts_with("/mcp") && method == "POST") {
-        return "admin:manage"
+    if (path == `/config` && method == `PATCH`) || (path.starts_with(`/mcp`) && method == `POST`) {
+        return `admin:manage`
     }
-    if method == "GET" {
-        return "session:read"
+    if method == `GET` {
+        return `session:read`
     }
-    return "session:write"
+    return `session:write`
 }
 
 @middleware
@@ -33,259 +33,259 @@ fn require_rbac(req: record): record? {
     if !rbac_is_active() {
         return null
     }
-    let path = "{req.path}"
-    if path == "/global/health" || path == "/api/info" || path == "/doc" || path == "/openapi.json" || path == "/rbac/whoami" {
+    let path = `{req.path}`
+    if path == `/global/health` || path == `/api/info` || path == `/doc` || path == `/openapi.json` || path == `/rbac/whoami` {
         return null
     }
-    let tenant = req.headers.get("x-tenant-id", req.headers.get("X-Tenant-Id", "default"))
-    let token = req.headers.get("x-api-token", req.headers.get("X-Api-Token", ""))
-    let scope = required_rbac_scope("{req.method}", path)
+    let tenant = req.headers.get(`x-tenant-id`, req.headers.get(`X-Tenant-Id`, `default`))
+    let token = req.headers.get(`x-api-token`, req.headers.get(`X-Api-Token`, ``))
+    let scope = required_rbac_scope(`{req.method}`, path)
     let auth = rbac_authorize(tenant, token, scope)
     if !auth.allowed {
         let req_id = protocol.request_id(req)
         return {
             status: 403,
-            headers: { "content-type": "application/json", "x-request-id": req_id },
-            body: json.format({ error: "forbidden", tenant_id: tenant, scope: scope }),
+            headers: { `content-type`: `application/json`, `x-request-id`: req_id },
+            body: json.format({ error: `forbidden`, tenant_id: tenant, scope: scope }),
         }
     }
     return null
 }
 
-@span("health")
-@get("/global/health")
+@span(`health`)
+@get(`/global/health`)
 fn get_health(req: record): record {
     let req_id = protocol.request_id(req)
     let body = json.format({
             healthy: true,
-            version: "2.5.1",
-            protocol: "v2",
+            version: `2.5.1`,
+            protocol: `v2`,
             memory_used_bytes: mem.used(),
             memory_peak_bytes: mem.peak(),
             memory_limit_bytes: 4194304,
             request_id: req_id,
         })
-    return protocol.json_ok(req_id, body, "false")
+    return protocol.json_ok(req_id, body, `false`)
 }
 
-@span("api_info")
-@get("/api/info")
+@span(`api_info`)
+@get(`/api/info`)
 fn get_api_info(req: record): record {
     return get_health(req)
 }
 
-@span("api_location")
-@get("/api/location")
+@span(`api_location`)
+@get(`/api/location`)
 fn get_api_location(req: record): record {
     let body = json.format({
             project: workspace.current_project(),
             directory: workspace.root_dir(),
         })
-    return protocol.json_ok(protocol.request_id(req), body, "false")
+    return protocol.json_ok(protocol.request_id(req), body, `false`)
 }
 
-@span("openapi_doc")
-@get("/doc")
+@span(`openapi_doc`)
+@get(`/doc`)
 fn get_doc(req: record): record {
     return protocol.json_ok(
         protocol.request_id(req),
-        http.openapi("OpenCode Server (PRPL 1:1 4 MB Substitute)", "2.5.1"),
-        "false",
+        http.openapi(`OpenCode Server (PRPL 1:1 4 MB Substitute)`, `2.5.1`),
+        `false`,
     )
 }
 
-@span("openapi_json")
-@get("/openapi.json")
+@span(`openapi_json`)
+@get(`/openapi.json`)
 fn get_openapi_json(req: record): record {
     return get_doc(req)
 }
 
-@span("instance_dispose")
-@post("/instance/dispose")
+@span(`instance_dispose`)
+@post(`/instance/dispose`)
 fn post_instance_dispose(req: record): record {
-    emit_event("server.instance.disposed", { directory: workspace.root_dir() })
-    return protocol.json_ok(protocol.request_id(req), "true", "false")
+    emit_event(`server.instance.disposed`, { directory: workspace.root_dir() })
+    return protocol.json_ok(protocol.request_id(req), `true`, `false`)
 }
 
-@span("provider_auth_methods")
-@get("/provider/auth")
+@span(`provider_auth_methods`)
+@get(`/provider/auth`)
 fn get_provider_auth(req: record): record {
-    let providers = map.get(config.active(), "providers") or []
+    let providers = map.get(config.active(), `providers`) or []
     let mut out = map.new()
     for p in providers {
-        let pid = map.get(p, "id")
+        let pid = map.get(p, `id`)
         if pid != null {
-            out = map.set(out, "{pid}", [{ type: "api", label: "API Key" }])
+            out = map.set(out, `{pid}`, [{ type: `api`, label: `API Key` }])
         }
     }
-    return protocol.json_ok(protocol.request_id(req), json.format(out), "false")
+    return protocol.json_ok(protocol.request_id(req), json.format(out), `false`)
 }
 
-@span("config_get")
-@get("/config")
+@span(`config_get`)
+@get(`/config`)
 fn get_config(req: record): record {
-    return protocol.json_ok(protocol.request_id(req), config.active_json(), "false")
+    return protocol.json_ok(protocol.request_id(req), config.active_json(), `false`)
 }
 
-@span("config_patch")
-@patch("/config")
+@span(`config_patch`)
+@patch(`/config`)
 fn patch_config(req: record): record {
     let req_id = protocol.request_id(req)
-    let patch = json.decode(req.body) or return protocol.bad_request("invalid_json", "config patch must be valid JSON", req_id)
+    let patch = json.decode(req.body) or return protocol.bad_request(`invalid_json`, `config patch must be valid JSON`, req_id)
     let encoded = config.merge_patch(patch)
-    emit_event("config.updated", { keys: map.keys(patch) })
-    return protocol.json_ok(req_id, encoded, "false")
+    emit_event(`config.updated`, { keys: map.keys(patch) })
+    return protocol.json_ok(req_id, encoded, `false`)
 }
 
-@span("config_providers")
-@get("/config/providers")
+@span(`config_providers`)
+@get(`/config/providers`)
 fn get_config_providers(req: record): record {
     let cfg = config.active()
     let body = json.format({
-            providers: map.get(cfg, "providers") or [],
-            default: { primary: map.get(cfg, "model") or "openai-compatible/prpl-coder" },
+            providers: map.get(cfg, `providers`) or [],
+            default: { primary: map.get(cfg, `model`) or `openai-compatible/prpl-coder` },
         })
-    return protocol.json_ok(protocol.request_id(req), body, "false")
+    return protocol.json_ok(protocol.request_id(req), body, `false`)
 }
 
-@span("provider_list")
-@get("/provider")
+@span(`provider_list`)
+@get(`/provider`)
 fn list_providers(req: record): record {
     let cfg = config.active()
-    let providers = map.get(cfg, "providers") or []
+    let providers = map.get(cfg, `providers`) or []
     let mut connected = []
     for p in providers {
-        let pid = map.get(p, "id")
+        let pid = map.get(p, `id`)
         if pid != null {
-            connected = connected.push("{pid}")
+            connected = connected.push(`{pid}`)
         }
     }
     let body = json.format({
             all: providers,
-            default: { primary: map.get(cfg, "model") or "openai-compatible/prpl-coder" },
+            default: { primary: map.get(cfg, `model`) or `openai-compatible/prpl-coder` },
             connected: connected,
         })
-    return protocol.json_ok(protocol.request_id(req), body, "false")
+    return protocol.json_ok(protocol.request_id(req), body, `false`)
 }
 
-@span("auth_put")
-@put("/auth/:id")
+@span(`auth_put`)
+@put(`/auth/:id`)
 fn put_auth(req: record): record {
     let req_id = protocol.request_id(req)
     let provider_id = req.params.id
-    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "auth body must be valid JSON", req_id)
-    let raw_type = map.get(payload, "type")
+    let payload = json.decode(req.body) or return protocol.bad_request(`invalid_json`, `auth body must be valid JSON`, req_id)
+    let raw_type = map.get(payload, `type`)
     if raw_type == null {
-        return protocol.bad_request("missing_auth_type", "auth payload requires 'type' ('api' or 'oauth')", req_id)
+        return protocol.bad_request(`missing_auth_type`, `auth payload requires 'type' ('api' or 'oauth')`, req_id)
     }
-    let mut secret = ""
-    let raw_key = map.get(payload, "key")
+    let mut secret = ``
+    let raw_key = map.get(payload, `key`)
     if raw_key != null {
-        secret = "{raw_key}"
+        secret = `{raw_key}`
     } else {
-        let raw_access = map.get(payload, "access")
+        let raw_access = map.get(payload, `access`)
         if raw_access != null {
-            secret = "{raw_access}"
+            secret = `{raw_access}`
         }
     }
     if len(secret) == 0 {
-        return protocol.bad_request("missing_credential", "auth payload requires non-empty 'key' or 'access'", req_id)
+        return protocol.bad_request(`missing_credential`, `auth payload requires non-empty 'key' or 'access'`, req_id)
     }
-    if !config.seal_credential(provider_id, "{raw_type}", secret) {
-        return protocol.bad_request("encrypt_failed", "unable to seal credential", req_id)
+    if !config.seal_credential(provider_id, `{raw_type}`, secret) {
+        return protocol.bad_request(`encrypt_failed`, `unable to seal credential`, req_id)
     }
-    emit_event("auth.updated", { providerID: provider_id, type: "{raw_type}" })
-    return protocol.json_ok(req_id, "true", "false")
+    emit_event(`auth.updated`, { providerID: provider_id, type: `{raw_type}` })
+    return protocol.json_ok(req_id, `true`, `false`)
 }
 
-@span("agent_list")
-@get("/agent")
+@span(`agent_list`)
+@get(`/agent`)
 fn list_agents(req: record): record {
-    let agents = map.get(config.active(), "agents") or []
-    return protocol.json_ok(protocol.request_id(req), json.format(agents), "false")
+    let agents = map.get(config.active(), `agents`) or []
+    return protocol.json_ok(protocol.request_id(req), json.format(agents), `false`)
 }
 
-@span("command_list")
-@get("/command")
+@span(`command_list`)
+@get(`/command`)
 fn list_commands(req: record): record {
-    let cmds = map.get(config.active(), "commands") or []
-    return protocol.json_ok(protocol.request_id(req), json.format(cmds), "false")
+    let cmds = map.get(config.active(), `commands`) or []
+    return protocol.json_ok(protocol.request_id(req), json.format(cmds), `false`)
 }
 
-@span("mcp_list")
-@get("/mcp")
+@span(`mcp_list`)
+@get(`/mcp`)
 fn get_mcp(req: record): record {
-    return protocol.json_ok(protocol.request_id(req), json.format(config.list_mcp()), "false")
+    return protocol.json_ok(protocol.request_id(req), json.format(config.list_mcp()), `false`)
 }
 
-@span("mcp_add")
-@post("/mcp")
+@span(`mcp_add`)
+@post(`/mcp`)
 fn post_mcp(req: record): record {
     let req_id = protocol.request_id(req)
-    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "mcp payload must be valid JSON", req_id)
-    let raw_name = map.get(payload, "name")
+    let payload = json.decode(req.body) or return protocol.bad_request(`invalid_json`, `mcp payload must be valid JSON`, req_id)
+    let raw_name = map.get(payload, `name`)
     if raw_name == null {
-        return protocol.bad_request("missing_name", "mcp server requires 'name'", req_id)
+        return protocol.bad_request(`missing_name`, `mcp server requires 'name'`, req_id)
     }
-    let name = "{raw_name}"
+    let name = `{raw_name}`
     let status_obj = config.put_mcp(name, payload)
-    emit_event("mcp.updated", { name: name, status: "connected" })
-    return protocol.json_ok(req_id, json.format(status_obj), "false")
+    emit_event(`mcp.updated`, { name: name, status: `connected` })
+    return protocol.json_ok(req_id, json.format(status_obj), `false`)
 }
 
-@span("project_list")
-@get("/project")
+@span(`project_list`)
+@get(`/project`)
 fn list_projects(req: record): record {
-    return protocol.json_ok(protocol.request_id(req), json.format([workspace.current_project()]), "false")
+    return protocol.json_ok(protocol.request_id(req), json.format([workspace.current_project()]), `false`)
 }
 
-@span("project_current")
-@get("/project/current")
+@span(`project_current`)
+@get(`/project/current`)
 fn get_project_current(req: record): record {
-    return protocol.json_ok(protocol.request_id(req), json.format(workspace.current_project()), "false")
+    return protocol.json_ok(protocol.request_id(req), json.format(workspace.current_project()), `false`)
 }
 
-@span("path_get")
-@get("/path")
+@span(`path_get`)
+@get(`/path`)
 fn get_path(req: record): record {
     let root = workspace.root_dir()
     let body = json.format({
-            home: env("HOME") or root,
+            home: env(`HOME`) or root,
             state: root,
             config: config.file_path(),
             worktree: root,
             directory: root,
         })
-    return protocol.json_ok(protocol.request_id(req), body, "false")
+    return protocol.json_ok(protocol.request_id(req), body, `false`)
 }
 
-@span("vcs_get")
-@get("/vcs")
+@span(`vcs_get`)
+@get(`/vcs`)
 fn get_vcs(req: record): record {
-    return protocol.json_ok(protocol.request_id(req), json.format({ branch: workspace.vcs_branch() }), "false")
+    return protocol.json_ok(protocol.request_id(req), json.format({ branch: workspace.vcs_branch() }), `false`)
 }
 
-@span("file_list")
-@get("/file")
+@span(`file_list`)
+@get(`/file`)
 fn get_file_list(req: record): record {
     let req_id = protocol.request_id(req)
-    let res = workspace.list_files(req.query_params.get("path", ""), 100)
+    let res = workspace.list_files(req.query_params.get(`path`, ``), 100)
     if !res.ok {
-        if res.code == "invalid_path" {
+        if res.code == `invalid_path` {
             return protocol.bad_request(res.code, res.msg, req_id)
         }
         return protocol.not_found(res.code, res.msg, req_id)
     }
-    return protocol.json_ok(req_id, json.format(res.items), "false")
+    return protocol.json_ok(req_id, json.format(res.items), `false`)
 }
 
-@span("file_content")
-@get("/file/content")
+@span(`file_content`)
+@get(`/file/content`)
 fn get_file_content(req: record): record {
     let req_id = protocol.request_id(req)
-    let rel = req.query_params.get("path", "")
+    let rel = req.query_params.get(`path`, ``)
     if len(rel) == 0 {
-        return protocol.bad_request("missing_path", "query parameter 'path' is required", req_id)
+        return protocol.bad_request(`missing_path`, `query parameter 'path' is required`, req_id)
     }
     let res = workspace.read_file_safe(rel)
     if !res.ok {
@@ -294,134 +294,134 @@ fn get_file_content(req: record): record {
         }
         return protocol.not_found(res.code, res.msg, req_id)
     }
-    return protocol.json_ok(req_id, json.format({ type: "text", content: res.content }), "false")
+    return protocol.json_ok(req_id, json.format({ type: `text`, content: res.content }), `false`)
 }
 
-@span("file_status")
-@get("/file/status")
+@span(`file_status`)
+@get(`/file/status`)
 fn get_file_status(req: record): record {
-    return protocol.json_ok(protocol.request_id(req), json.format(workspace.file_status(100)), "false")
+    return protocol.json_ok(protocol.request_id(req), json.format(workspace.file_status(100)), `false`)
 }
 
-@span("find_text")
-@get("/find")
+@span(`find_text`)
+@get(`/find`)
 fn get_find_text(req: record): record {
     let req_id = protocol.request_id(req)
-    let pattern = req.query_params.get("pattern", "")
+    let pattern = req.query_params.get(`pattern`, ``)
     if len(pattern) == 0 {
-        return protocol.bad_request("missing_pattern", "query parameter 'pattern' is required", req_id)
+        return protocol.bad_request(`missing_pattern`, `query parameter 'pattern' is required`, req_id)
     }
-    return protocol.json_ok(req_id, json.format(workspace.find_text(pattern, 50)), "false")
+    return protocol.json_ok(req_id, json.format(workspace.find_text(pattern, 50)), `false`)
 }
 
-@span("find_file")
-@get("/find/file")
+@span(`find_file`)
+@get(`/find/file`)
 fn get_find_file(req: record): record {
     let req_id = protocol.request_id(req)
-    let q = req.query_params.get("query", "")
+    let q = req.query_params.get(`query`, ``)
     if len(q) == 0 {
-        return protocol.bad_request("missing_query", "query parameter 'query' is required", req_id)
+        return protocol.bad_request(`missing_query`, `query parameter 'query' is required`, req_id)
     }
-    return protocol.json_ok(req_id, json.format(workspace.find_files(q, 100)), "false")
+    return protocol.json_ok(req_id, json.format(workspace.find_files(q, 100)), `false`)
 }
 
-@span("find_symbol")
-@get("/find/symbol")
+@span(`find_symbol`)
+@get(`/find/symbol`)
 fn get_find_symbol(req: record): record {
     let req_id = protocol.request_id(req)
-    let q = req.query_params.get("query", "")
-    return protocol.json_ok(req_id, json.format(workspace.find_symbols(q, 50)), "false")
+    let q = req.query_params.get(`query`, ``)
+    return protocol.json_ok(req_id, json.format(workspace.find_symbols(q, 50)), `false`)
 }
 
-@span("log_post")
-@post("/log")
+@span(`log_post`)
+@post(`/log`)
 fn post_log(req: record): record {
     let req_id = protocol.request_id(req)
-    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "log body must be valid JSON", req_id)
-    let svc = map.get(payload, "service")
-    let lvl = map.get(payload, "level")
-    let msg = map.get(payload, "message")
+    let payload = json.decode(req.body) or return protocol.bad_request(`invalid_json`, `log body must be valid JSON`, req_id)
+    let svc = map.get(payload, `service`)
+    let lvl = map.get(payload, `level`)
+    let msg = map.get(payload, `message`)
     if svc == null || lvl == null || msg == null {
-        return protocol.bad_request("missing_log_fields", "log requires 'service', 'level', and 'message'", req_id)
+        return protocol.bad_request(`missing_log_fields`, `log requires 'service', 'level', and 'message'`, req_id)
     }
-    emit_event("log.entry", { service: "{svc}", level: "{lvl}", message: "{msg}", request_id: req_id })
-    return protocol.json_ok(req_id, "true", "false")
+    emit_event(`log.entry`, { service: `{svc}`, level: `{lvl}`, message: `{msg}`, request_id: req_id })
+    return protocol.json_ok(req_id, `true`, `false`)
 }
 
-@span("mcp_servers_list")
-@get("/mcp/servers")
+@span(`mcp_servers_list`)
+@get(`/mcp/servers`)
 fn get_mcp_servers(req: record): record {
-    return protocol.json_ok(protocol.request_id(req), json.format(mcp_list_servers()), "false")
+    return protocol.json_ok(protocol.request_id(req), json.format(mcp_list_servers()), `false`)
 }
 
-@span("mcp_servers_register")
-@post("/mcp/servers")
+@span(`mcp_servers_register`)
+@post(`/mcp/servers`)
 fn post_mcp_servers(req: record): record {
     let req_id = protocol.request_id(req)
-    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "MCP server body must be JSON", req_id)
-    let name = "{map.get(payload, "name") or ""}"
-    let transport = "{map.get(payload, "transport") or "http"}"
-    let endpoint = "{map.get(payload, "endpoint") or ""}"
+    let payload = json.decode(req.body) or return protocol.bad_request(`invalid_json`, `MCP server body must be JSON`, req_id)
+    let name = `{map.get(payload, `name`) or ``}`
+    let transport = `{map.get(payload, `transport`) or `http`}`
+    let endpoint = `{map.get(payload, `endpoint`) or ``}`
     if len(name) == 0 || len(endpoint) == 0 {
-        return protocol.bad_request("missing_fields", "MCP server requires 'name' and 'endpoint'", req_id)
+        return protocol.bad_request(`missing_fields`, `MCP server requires 'name' and 'endpoint'`, req_id)
     }
     let reg = mcp_register_server(name, transport, endpoint)
     if !reg.ok {
-        return protocol.bad_request("invalid_mcp_server", "{reg.error}", req_id)
+        return protocol.bad_request(`invalid_mcp_server`, `{reg.error}`, req_id)
     }
-    return protocol.json_ok(req_id, json.format(reg), "false")
+    return protocol.json_ok(req_id, json.format(reg), `false`)
 }
 
-@span("mcp_tool_call")
-@post("/mcp/call")
+@span(`mcp_tool_call`)
+@post(`/mcp/call`)
 fn post_mcp_call(req: record): record {
     let req_id = protocol.request_id(req)
-    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "MCP call body must be JSON", req_id)
-    let srv = "{map.get(payload, "server") or ""}"
-    let method = "{map.get(payload, "method") or "tools/list"}"
-    let params = map.get(payload, "params") or {}
+    let payload = json.decode(req.body) or return protocol.bad_request(`invalid_json`, `MCP call body must be JSON`, req_id)
+    let srv = `{map.get(payload, `server`) or ``}`
+    let method = `{map.get(payload, `method`) or `tools/list`}`
+    let params = map.get(payload, `params`) or {}
     let res = mcp_call(srv, method, params, req_id)
-    return protocol.json_ok(req_id, json.format(res), "false")
+    return protocol.json_ok(req_id, json.format(res), `false`)
 }
 
-@span("rbac_register")
-@post("/rbac/tenants")
+@span(`rbac_register`)
+@post(`/rbac/tenants`)
 fn post_rbac_tenant(req: record): record {
     let req_id = protocol.request_id(req)
-    let payload = json.decode(req.body) or return protocol.bad_request("invalid_json", "RBAC body must be JSON", req_id)
-    let tenant = "{map.get(payload, "tenant_id") or ""}"
-    let role = "{map.get(payload, "role") or "readonly"}"
-    let token = "{map.get(payload, "token") or ""}"
+    let payload = json.decode(req.body) or return protocol.bad_request(`invalid_json`, `RBAC body must be JSON`, req_id)
+    let tenant = `{map.get(payload, `tenant_id`) or ``}`
+    let role = `{map.get(payload, `role`) or `readonly`}`
+    let token = `{map.get(payload, `token`) or ``}`
     if len(tenant) == 0 || len(token) == 0 {
-        return protocol.bad_request("missing_fields", "RBAC requires 'tenant_id' and 'token'", req_id)
+        return protocol.bad_request(`missing_fields`, `RBAC requires 'tenant_id' and 'token'`, req_id)
     }
-    return protocol.json_ok(req_id, json.format(rbac_register_principal(tenant, role, token)), "false")
+    return protocol.json_ok(req_id, json.format(rbac_register_principal(tenant, role, token)), `false`)
 }
 
-@span("rbac_whoami")
-@get("/rbac/whoami")
+@span(`rbac_whoami`)
+@get(`/rbac/whoami`)
 fn get_rbac_whoami(req: record): record {
     let req_id = protocol.request_id(req)
-    let tenant = req.headers.get("x-tenant-id", req.headers.get("X-Tenant-Id", "default"))
-    let token = req.headers.get("x-api-token", req.headers.get("X-Api-Token", ""))
-    let scope = req.query_params.get("scope", "session:read")
+    let tenant = req.headers.get(`x-tenant-id`, req.headers.get(`X-Tenant-Id`, `default`))
+    let token = req.headers.get(`x-api-token`, req.headers.get(`X-Api-Token`, ``))
+    let scope = req.query_params.get(`scope`, `session:read`)
     let auth = rbac_authorize(tenant, token, scope)
     if !auth.allowed {
         return {
             status: 403,
-            headers: { "content-type": "application/json", "x-request-id": req_id },
-            body: json.format({ error: "forbidden", tenant_id: tenant, scope: scope }),
+            headers: { `content-type`: `application/json`, `x-request-id`: req_id },
+            body: json.format({ error: `forbidden`, tenant_id: tenant, scope: scope }),
         }
     }
-    return protocol.json_ok(req_id, json.format(auth), "false")
+    return protocol.json_ok(req_id, json.format(auth), `false`)
 }
 
 fn main() {
     let served = mem.limit(4<MB>) {
         let _ = config.load_file()
         restore_state_from_disk()
-        let max_reqs = int(env("OPENCODE_MAX_REQS") or "0") or 0
-        return http.serve(config.listen_addr(), http.app(), max_reqs) or exit "opencode serve failed"
-    } or exit "opencode server exceeded 4 MB memory budget"
-    print("served={served}")
+        let max_reqs = int(env(`OPENCODE_MAX_REQS`) or `0`) or 0
+        return http.serve(config.listen_addr(), http.app(), max_reqs) or exit `opencode serve failed`
+    } or exit `opencode server exceeded 4 MB memory budget`
+    print(`served={served}`)
 }

@@ -1,0 +1,56 @@
+use `std/mem`
+
+fn solve_quadratic(a: float, b: float, c: float): record {
+    if a == 0.0 {
+        return { ok: false, kind: `error`, msg: `a must not be zero` }
+    }
+    let disc = b ^ 2 - 4.0 * a * c
+    let re = -b / (2.0 * a)
+    if disc < 0.0 {
+        let im = sqrt(-disc) / (2.0 * a)
+        return { ok: true, kind: `irreducible`, real: re, imag: im }
+    }
+    let root = sqrt(disc)
+    return {
+        ok: true,
+        kind: `reducible`,
+        r1: (-b + root) / (2.0 * a),
+        r2: (-b - root) / (2.0 * a),
+    }
+}
+
+fn only_irreducible(eqs: record[]): record[] {
+    return mem.limit(4<MB>) {
+        return eqs
+            |> map(q => solve_quadratic(q.a, q.b, q.c))
+            |> filter(r => r.ok && r.kind == `irreducible`)
+            |> collect()
+    } or []
+}
+
+fn main() {
+    let batch = [{ a: 1.0, b: 2.0, c: 5.0 }, { a: 1.0, b: -5.0, c: 6.0 }]
+    for pair in only_irreducible(batch) {
+        print(`Complex roots {pair.real} +/- {pair.imag}i`)
+    }
+}
+
+test `irreducible quadratic solver with ^, ternary, pipes, and 4 MB arena` {
+    let cpx = solve_quadratic(1.0, 2.0, 5.0)
+    assert(cpx.ok && cpx.kind == `irreducible` && cpx.real == -1.0 && cpx.imag == 2.0, `complex roots -1 +/- 2i`)
+
+    let real = solve_quadratic(1.0, -5.0, 6.0)
+    let label = real.kind == `reducible`? `real`: `complex`
+    assert(label == `real` && real.r1 == 3.0 && real.r2 == 2.0, `real roots 3 and 2`)
+
+    let bad = solve_quadratic(0.0, 2.0, 1.0)
+    assert(!bad.ok && bad.kind == `error`, `a == 0 rejected safely`)
+
+    let batch = [
+        { a: 1.0, b: 2.0, c: 5.0 },
+        { a: 1.0, b: -5.0, c: 6.0 },
+        { a: 0.0, b: 1.0, c: 1.0 },
+        { a: 1.0, b: 0.0, c: 4.0 },
+    ]
+    assert(len(only_irreducible(batch)) == 2, `2 irreducible quadratics kept`)
+}

@@ -6,7 +6,7 @@ type ServerCfg = {
 }
 
 fn default_config(): ServerCfg {
-    return { host: "localhost", port: 8080, retries: 3 }
+    return { host: `localhost`, port: 8080, retries: 3 }
 }
 
 fn with_port(cfg: ServerCfg, p: int): ServerCfg {
@@ -30,5 +30,5 @@ fn main() {
     for n in evens {
         total = total + n
     }
-    print("host={cfg.host} port={cfg.port} retries={cfg.retries} sum={total}")
+    print(`host={cfg.host} port={cfg.port} retries={cfg.retries} sum={total}`)
 }

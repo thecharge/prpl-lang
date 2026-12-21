@@ -1,0 +1,6 @@
+[package]
+name = "yesterday"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Find the closest reachable image and recover its past in Conway's Game of Life."

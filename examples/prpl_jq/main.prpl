@@ -1,12 +1,12 @@
 // prpl-jq: production query-capable streaming jq clone in pure Level 3 PRPL
 // Zero-escape-hatch pure functional query engine + bounded 14 MB zero-storage
-// streaming, @span OTel tracing, and @stage("jq") distributed cluster RPC.
-use "std/board"
-use "std/fs"
-use "std/json"
-use "std/mem"
-use "std/meta"
-use "std/regex"
+// streaming, @span OTel tracing, and @stage(`jq`) distributed cluster RPC.
+use `std/board`
+use `std/fs`
+use `std/json`
+use `std/mem`
+use `std/meta`
+use `std/regex`
 
 // Filters can change the input type. An empty sum or a null atom yields null.
 type JsonValue = (bool | int | float | text | {} | list < JsonValue >)?
@@ -40,7 +40,7 @@ fn default_jq_opts(): JqOpts {
         stats: false,
         help: false,
         version: false,
-        filter: ".",
+        filter: `.`,
         paths: [],
         arg_keys: [],
         arg_vals: [],
@@ -49,38 +49,38 @@ fn default_jq_opts(): JqOpts {
 }
 
 fn print_jq_help() {
-    print("Usage: prpl-jq [OPTIONS] FILTER [FILE ...]")
-    print("  -r, --raw-output      Output strings without JSON quotes")
-    print("  -c, --compact-output  Compact single-line JSON output (default)")
-    print("  -s, --slurp           Read all inputs into an array before filtering")
-    print("  -n, --null-input      Run filter once with null input")
-    print("  -e, --exit-status     Set exit status based on output (0/1/4)")
-    print("  --arg NAME VAL        Bind $NAME to string VAL")
-    print("  --argjson NAME JSON   Bind $NAME to JSON value")
-    print("  --stats               Print streamed items and peak RSS bytes")
-    print("  -V, --version         Print version and author")
+    print(`Usage: prpl-jq [OPTIONS] FILTER [FILE ...]`)
+    print(`  -r, --raw-output      Output strings without JSON quotes`)
+    print(`  -c, --compact-output  Compact single-line JSON output (default)`)
+    print(`  -s, --slurp           Read all inputs into an array before filtering`)
+    print(`  -n, --null-input      Run filter once with null input`)
+    print(`  -e, --exit-status     Set exit status based on output (0/1/4)`)
+    print(`  --arg NAME VAL        Bind $NAME to string VAL`)
+    print(`  --argjson NAME JSON   Bind $NAME to JSON value`)
+    print(`  --stats               Print streamed items and peak RSS bytes`)
+    print(`  -V, --version         Print version and author`)
 }
 
 fn apply_jq_flag_1(o: JqOpts, a: text): JqOpts {
-    if a == "-r" || a == "--raw-output" { return { ...o, raw_output: true } }
-    if a == "-s" || a == "--slurp" { return { ...o, slurp: true } }
-    if a == "-n" || a == "--null-input" { return { ...o, null_input: true } }
-    if a == "-e" || a == "--exit-status" { return { ...o, exit_status: true } }
+    if a == `-r` || a == `--raw-output` { return { ...o, raw_output: true } }
+    if a == `-s` || a == `--slurp` { return { ...o, slurp: true } }
+    if a == `-n` || a == `--null-input` { return { ...o, null_input: true } }
+    if a == `-e` || a == `--exit-status` { return { ...o, exit_status: true } }
     return o
 }
 
 fn apply_jq_flag_2(o: JqOpts, a: text): JqOpts {
-    if a == "--stats" { return { ...o, stats: true } }
-    if a == "-h" || a == "--help" { return { ...o, help: true } }
-    if a == "-V" || a == "--version" { return { ...o, version: true } }
+    if a == `--stats` { return { ...o, stats: true } }
+    if a == `-h` || a == `--help` { return { ...o, help: true } }
+    if a == `-V` || a == `--version` { return { ...o, version: true } }
     return o
 }
 
 fn is_jq_flag(a: text): bool {
     let flags = [
-        "-r", "--raw-output", "-c", "--compact-output", "-s", "--slurp",
-        "-n", "--null-input", "-e", "--exit-status", "--stats",
-        "-h", "--help", "-V", "--version",
+        `-r`, `--raw-output`, `-c`, `--compact-output`, `-s`, `--slurp`,
+        `-n`, `--null-input`, `-e`, `--exit-status`, `--stats`,
+        `-h`, `--help`, `-V`, `--version`,
     ]
     return flags.contains(a)
 }
@@ -91,12 +91,12 @@ fn parse_jq_step(args: list < text >, i: int, o: JqOpts, pos: list < text >): Jq
         return o
     }
     let a = args[i]
-    if (a == "--arg" || a == "--argjson") && i + 2 < args.len {
+    if (a == `--arg` || a == `--argjson`) && i + 2 < args.len {
         let next_o = {
             ...o,
             arg_keys: o.arg_keys.push(args[i + 1]),
             arg_vals: o.arg_vals.push(args[i + 2]),
-            arg_is_json: o.arg_is_json.push(a == "--argjson"),
+            arg_is_json: o.arg_is_json.push(a == `--argjson`),
         }
         return parse_jq_step(args, i + 3, next_o, pos)
     }
@@ -144,22 +144,22 @@ fn decode_str_lit(s: text): text {
 
 fn json_type_of<T>(val: T): text {
     let enc = json.format(val)
-    if enc == "null" { return "null" }
-    if enc == "true" || enc == "false" { return "boolean" }
-    if enc.starts_with(`"`) { return "string" }
-    if enc.starts_with("[") { return "array" }
-    if enc.starts_with(`{`) { return "object" }
-    return "number"
+    if enc == `null` { return `null` }
+    if enc == `true` || enc == `false` { return `boolean` }
+    if enc.starts_with(`"`) { return `string` }
+    if enc.starts_with(`[`) { return `array` }
+    if enc.starts_with(`\{`) { return `object` }
+    return `number`
 }
 
 fn is_jq_truthy<T>(val: T): bool {
     let enc = json.format(val)
-    return enc != "null" && enc != "false"
+    return enc != `null` && enc != `false`
 }
 
 fn update_depth(ch: text, depth: int): int {
-    if ch == "(" || ch == "[" || ch == `{` { return depth + 1 }
-    if ch == ")" || ch == "]" || ch == `}` { return depth - 1 }
+    if ch == `(` || ch == `[` || ch == `\{` { return depth + 1 }
+    if ch == `)` || ch == `]` || ch == `}` { return depth - 1 }
     return depth
 }
 
@@ -167,7 +167,7 @@ fn split_scan_str(s: text, sep: text, i: int, start: int, depth: int, esc: bool,
     if i >= s.len { return parts.push(s.slice(start, s.len)) }
     let ch = s.slice(i, i + 1)
     if esc { return split_scan_str(s, sep, i + 1, start, depth, false, parts) }
-    if ch == `\` { return split_scan_str(s, sep, i + 1, start, depth, true, parts) }
+    if ch == `\\` { return split_scan_str(s, sep, i + 1, start, depth, true, parts) }
     if ch == `"` { return split_scan_code(s, sep, i + 1, start, depth, parts) }
     return split_scan_str(s, sep, i + 1, start, depth, false, parts)
 }
@@ -193,15 +193,15 @@ fn append_all<T>(dst: list < T >, src: list < T >, i: int): list < T > {
 }
 
 fn resolve_path_step_val<T>(cur: T, seg: text): T {
-    if seg == "" || cur == null { return cur }
-    if seg.starts_with("[") && seg.ends_with("]") {
+    if seg == `` || cur == null { return cur }
+    if seg.starts_with(`[`) && seg.ends_with(`]`) {
         let idx = int(seg.slice(1, seg.len - 1).trim())
         return cur.get(idx)
     }
-    if seg.contains("[") {
-        let parts = seg.split("[")
+    if seg.contains(`[`) {
+        let parts = seg.split(`[`)
         let sub = cur.get(parts[0], null)
-        return resolve_path_step_val(sub, "[{parts[1]}")
+        return resolve_path_step_val(sub, `[{parts[1]}`)
     }
     return cur.get(seg, null)
 }
@@ -213,39 +213,39 @@ fn walk_dot_segs_val<T>(cur: T, segs: list < text >, i: int): T {
 
 fn eval_dot_path_val<T>(val: T, expr: text): T {
     let t = expr.trim()
-    if t == "." || !t.starts_with(".") { return val }
-    let segs = t.slice(1, t.len).split(".")
+    if t == `.` || !t.starts_with(`.`) { return val }
+    let segs = t.slice(1, t.len).split(`.`)
     return walk_dot_segs_val(val, segs, 0)
 }
 
 fn eval_atom_val<T, B>(val: T, expr: text, vars: B): JsonValue {
     let t = expr.trim()
-    if t.starts_with("$") { return board.get(vars, t.slice(1, t.len)) }
-    if t.starts_with(".") { return eval_dot_path_val(val, t) }
-    if t == "null" { return null }
-    if t == "true" { return true }
-    if t == "false" { return false }
+    if t.starts_with(`$`) { return board.get(vars, t.slice(1, t.len)) }
+    if t.starts_with(`.`) { return eval_dot_path_val(val, t) }
+    if t == `null` { return null }
+    if t == `true` { return true }
+    if t == `false` { return false }
     if t.starts_with(`"`) && t.ends_with(`"`) { return decode_str_lit(t) }
     return json.decode(t) or int(t)
 }
 
 fn compare_vals<T>(lhs: T, op: text, rhs: T): bool {
-    if op == "==" { return json.format(lhs) == json.format(rhs) }
-    if op == "!=" { return json.format(lhs) != json.format(rhs) }
-    if op == ">" { return lhs > rhs }
-    if op == ">=" { return lhs >= rhs }
-    if op == "<" { return lhs < rhs }
-    if op == "<=" { return lhs <= rhs }
+    if op == `==` { return json.format(lhs) == json.format(rhs) }
+    if op == `!=` { return json.format(lhs) != json.format(rhs) }
+    if op == `>` { return lhs > rhs }
+    if op == `>=` { return lhs >= rhs }
+    if op == `<` { return lhs < rhs }
+    if op == `<=` { return lhs <= rhs }
     return false
 }
 
 fn eval_comparison_val<T, B>(val: T, expr: text, vars: B): bool {
     let t = expr.trim()
-    if split_top_level(t, "|").len > 1 {
+    if split_top_level(t, `|`).len > 1 {
         let res = eval_filter_vals([val], t, vars)
         return res.len > 0 && is_jq_truthy(res[0])
     }
-    let ops = ["==", "!=", ">=", "<=", ">", "<"]
+    let ops = [`==`, `!=`, `>=`, `<=`, `>`, `<`]
     for op in ops {
         let parts = split_top_level(t, op)
         if parts.len >= 2 {
@@ -259,25 +259,25 @@ fn eval_comparison_val<T, B>(val: T, expr: text, vars: B): bool {
 }
 
 fn eval_and_clause_val<T, B>(val: T, clause: text, vars: B): bool {
-    for p in split_top_level(clause, " and ") {
+    for p in split_top_level(clause, ` and `) {
         if !eval_comparison_val(val, p.trim(), vars) { return false }
     }
     return true
 }
 
 fn eval_predicate_val<T, B>(val: T, pred: text, vars: B): bool {
-    for b in split_top_level(pred, " or ") {
+    for b in split_top_level(pred, ` or `) {
         if eval_and_clause_val(val, b.trim(), vars) { return true }
     }
     return false
 }
 
 fn jq_type_rank(t: text): int {
-    if t == "null" { return 0 }
-    if t == "boolean" { return 1 }
-    if t == "number" { return 2 }
-    if t == "string" { return 3 }
-    if t == "array" { return 4 }
+    if t == `null` { return 0 }
+    if t == `boolean` { return 1 }
+    if t == `number` { return 2 }
+    if t == `string` { return 3 }
+    if t == `array` { return 4 }
     return 5
 }
 
@@ -287,8 +287,8 @@ fn jq_less_than<T>(a: T, b: T): bool {
     let ra = jq_type_rank(ta)
     let rb = jq_type_rank(tb)
     if ra != rb { return ra < rb }
-    if ta == "number" || ta == "string" { return a < b }
-    if ta == "boolean" { return !a && b }
+    if ta == `number` || ta == `string` { return a < b }
+    if ta == `boolean` { return !a && b }
     return json.format(a) < json.format(b)
 }
 
@@ -359,36 +359,36 @@ fn dedup_sorted_step<T>(sorted: list < T >, i: int, prev: text, acc: list < T >)
 
 fn eval_unique<T>(val: list < T >): list < T > {
     let sorted = sort_pairs_by_key(val, val).items
-    return dedup_sorted_step(sorted, 0, "", [])
+    return dedup_sorted_step(sorted, 0, ``, [])
 }
 
 fn eval_add_list<T>(xs: list < T >): (int | float | text)? {
     if xs.len == 0 { return null }
     let t = json_type_of(xs[0])
-    if t == "string" { return xs.join("") }
+    if t == `string` { return xs.join(``) }
     return sum(xs)
 }
 
 fn eval_object_ctor<T, B>(val: T, stage: text, vars: B): {} {
     let inner = stage.slice(1, stage.len - 1).trim()
-    if inner == "" { return {} }
-    let fields = split_top_level(inner, ",")
+    if inner == `` { return {} }
+    let fields = split_top_level(inner, `,`)
     let pairs = fields.map(raw_f => {
             let f = raw_f.trim()
-            let kv = split_top_level(f, ":")
+            let kv = split_top_level(f, `:`)
             if kv.len >= 2 {
                 let k = decode_str_lit(kv[0].trim())
                 let res = eval_filter_vals([val], kv[1].trim(), vars)
                 let v = res.get(0) or null
-                return "{json.format(k)}:{json.format(v)}"
+                return `{json.format(k)}:{json.format(v)}`
             }
             let k = decode_str_lit(f)
-            let v = eval_dot_path_val(val, ".{k}")
-            return "{json.format(k)}:{json.format(v)}"
+            let v = eval_dot_path_val(val, `.{k}`)
+            return `{json.format(k)}:{json.format(v)}`
         })
-    let open_b = `{`
+    let open_b = `\{`
     let close_b = `}`
-    let raw_obj = "{open_b}{pairs.join(",")}{close_b}"
+    let raw_obj = `{open_b}{pairs.join(`,`)}{close_b}`
     return json.decode(raw_obj) or {}
 }
 
@@ -400,19 +400,19 @@ fn eval_array_ctor_step<T, B>(val: T, parts: list < text >, i: int, vars: B, acc
 
 fn eval_array_ctor<T, B>(val: T, stage: text, vars: B): list < T > {
     let inner = stage.slice(1, stage.len - 1).trim()
-    if inner == "" { return [] }
-    return eval_array_ctor_step(val, split_top_level(inner, ","), 0, vars, [])
+    if inner == `` { return [] }
+    return eval_array_ctor_step(val, split_top_level(inner, `,`), 0, vars, [])
 }
 
 fn eval_try_catch<T, B>(val: T, stage: text, vars: B): list < T > {
     let body = stage.slice(4, stage.len).trim()
-    let parts = split_top_level(body, " catch ")
+    let parts = split_top_level(body, ` catch `)
     let inner = parts[0].trim()
     let t = json_type_of(val)
-    let is_bad_index = inner.starts_with(".") && inner != "." && !inner.starts_with(".[") && t != "object" && t != "null"
+    let is_bad_index = inner.starts_with(`.`) && inner != `.` && !inner.starts_with(`.[`) && t != `object` && t != `null`
     if is_bad_index {
         if parts.len >= 2 {
-            let err_msg = "Cannot index {t} with string"
+            let err_msg = `Cannot index {t} with string`
             return eval_filter_vals([err_msg], parts[1].trim(), vars)
         }
         return []
@@ -431,19 +431,19 @@ fn eval_map_stage_val<T, B>(val: list < T >, inner: text, vars: B): list < T > {
 }
 
 fn eval_text_match_builtins<T>(val: T, stage: text): list < T > {
-    if stage.starts_with("test(") && stage.ends_with(")") {
+    if stage.starts_with(`test(`) && stage.ends_with(`)`) {
         let pat = decode_str_lit(stage.slice(5, stage.len - 1))
         return [regex.is_match(pat, text(val))]
     }
-    if stage.starts_with("startswith(") && stage.ends_with(")") {
+    if stage.starts_with(`startswith(`) && stage.ends_with(`)`) {
         let pref = decode_str_lit(stage.slice(11, stage.len - 1))
         return [text(val).starts_with(pref)]
     }
-    if stage.starts_with("endswith(") && stage.ends_with(")") {
+    if stage.starts_with(`endswith(`) && stage.ends_with(`)`) {
         let suff = decode_str_lit(stage.slice(9, stage.len - 1))
         return [text(val).ends_with(suff)]
     }
-    if stage.starts_with("contains(") && stage.ends_with(")") {
+    if stage.starts_with(`contains(`) && stage.ends_with(`)`) {
         let sub = decode_str_lit(stage.slice(9, stage.len - 1))
         return [text(val).contains(sub)]
     }
@@ -453,40 +453,40 @@ fn eval_text_match_builtins<T>(val: T, stage: text): list < T > {
 fn eval_text_builtins<T>(val: T, stage: text): list < T > {
     let matched = eval_text_match_builtins(val, stage)
     if matched != null { return matched }
-    if stage == "ascii_upcase" { return [text(val).upper()] }
-    if stage == "ascii_downcase" { return [text(val).lower()] }
-    if stage == "tostring" {
-        if json_type_of(val) == "string" { return [val] }
+    if stage == `ascii_upcase` { return [text(val).upper()] }
+    if stage == `ascii_downcase` { return [text(val).lower()] }
+    if stage == `tostring` {
+        if json_type_of(val) == `string` { return [val] }
         return [json.format(val)]
     }
-    if stage == "tonumber" { return [json.decode(text(val)) or int(text(val))] }
+    if stage == `tonumber` { return [json.decode(text(val)) or int(text(val))] }
     return null
 }
 
 fn eval_simple_builtins<T>(val: T, stage: text): list < T > {
-    if stage == "keys" { return [sort(val.keys)] }
-    if stage == "length" {
+    if stage == `keys` { return [sort(val.keys)] }
+    if stage == `length` {
         if val == null { return [0] }
         return [len(val)]
     }
-    if stage == "type" { return [json_type_of(val)] }
-    if stage == "reverse" { return [val[::-1]] }
-    if stage == "add" { return [eval_add_list(val)] }
-    if stage == "not" { return [!is_jq_truthy(val)] }
-    if stage == "empty" { return [] }
+    if stage == `type` { return [json_type_of(val)] }
+    if stage == `reverse` { return [val[::-1]] }
+    if stage == `add` { return [eval_add_list(val)] }
+    if stage == `not` { return [!is_jq_truthy(val)] }
+    if stage == `empty` { return [] }
     return null
 }
 
 fn eval_order_builtins<T>(val: T, stage: text): list < T > {
-    if stage == "sort" { return [sort_pairs_by_key(val, val).items] }
-    if stage == "unique" { return [eval_unique(val)] }
-    if stage == "first" { return [val.get(0) or null] }
-    if stage == "last" { return [val.get(-1) or null] }
-    if stage == "min" {
+    if stage == `sort` { return [sort_pairs_by_key(val, val).items] }
+    if stage == `unique` { return [eval_unique(val)] }
+    if stage == `first` { return [val.get(0) or null] }
+    if stage == `last` { return [val.get(-1) or null] }
+    if stage == `min` {
         let s = sort_pairs_by_key(val, val).items
         return [s.get(0) or null]
     }
-    if stage == "max" {
+    if stage == `max` {
         let s = sort_pairs_by_key(val, val).items
         return [s.get(-1) or null]
     }
@@ -494,14 +494,14 @@ fn eval_order_builtins<T>(val: T, stage: text): list < T > {
 }
 
 fn eval_param_builtins<T, B>(val: T, stage: text, vars: B): list < T > {
-    if stage.starts_with("has(") && stage.ends_with(")") {
+    if stage.starts_with(`has(`) && stage.ends_with(`)`) {
         let key = decode_str_lit(stage.slice(4, stage.len - 1))
         return [val.has(key)]
     }
-    if stage.starts_with("sort_by(") && stage.ends_with(")") {
+    if stage.starts_with(`sort_by(`) && stage.ends_with(`)`) {
         return [eval_sort_by(val, stage.slice(8, stage.len - 1).trim(), vars)]
     }
-    if stage.starts_with("group_by(") && stage.ends_with(")") {
+    if stage.starts_with(`group_by(`) && stage.ends_with(`)`) {
         return [eval_group_by(val, stage.slice(9, stage.len - 1).trim(), vars)]
     }
     return null
@@ -516,32 +516,32 @@ fn eval_collection_builtins<T, B>(val: T, stage: text, vars: B): list < T > {
 }
 
 fn eval_structural_stage<T, B>(val: T, stage: text, vars: B): list < T > {
-    if stage.starts_with("(") && stage.ends_with(")") {
+    if stage.starts_with(`(`) && stage.ends_with(`)`) {
         return eval_filter_vals([val], stage.slice(1, stage.len - 1), vars)
     }
-    if stage.starts_with("try ") { return eval_try_catch(val, stage, vars) }
-    if stage.starts_with(`{`) && stage.ends_with(`}`) {
+    if stage.starts_with(`try `) { return eval_try_catch(val, stage, vars) }
+    if stage.starts_with(`\{`) && stage.ends_with(`}`) {
         return [eval_object_ctor(val, stage, vars)]
     }
-    if stage.starts_with("[") && stage.ends_with("]") {
+    if stage.starts_with(`[`) && stage.ends_with(`]`) {
         return [eval_array_ctor(val, stage, vars)]
     }
     return null
 }
 
 fn eval_control_stage<T, B>(val: T, stage: text, vars: B): list < T > {
-    if stage == ".[]" { return val }
-    if stage.ends_with("[]") && stage.starts_with(".") {
+    if stage == `.[]` { return val }
+    if stage.ends_with(`[]`) && stage.starts_with(`.`) {
         let base = eval_dot_path_val(val, stage.slice(0, stage.len - 2))
         if base == null { return [] }
         return base
     }
-    if stage.starts_with("select(") && stage.ends_with(")") {
+    if stage.starts_with(`select(`) && stage.ends_with(`)`) {
         let inner = stage.slice(7, stage.len - 1).trim()
         if eval_predicate_val(val, inner, vars) { return [val] }
         return []
     }
-    if stage.starts_with("map(") && stage.ends_with(")") {
+    if stage.starts_with(`map(`) && stage.ends_with(`)`) {
         return eval_map_stage_val(val, stage.slice(4, stage.len - 1).trim(), vars)
     }
     return null
@@ -549,7 +549,7 @@ fn eval_control_stage<T, B>(val: T, stage: text, vars: B): list < T > {
 
 fn eval_single_stage_val<T, B>(val: T, raw_stage: text, vars: B): list < T > {
     let stage = raw_stage.trim()
-    if stage == "" || stage == "." { return [val] }
+    if stage == `` || stage == `.` { return [val] }
     let st = eval_structural_stage(val, stage, vars)
     if st != null { return st }
     let ct = eval_control_stage(val, stage, vars)
@@ -574,7 +574,7 @@ fn eval_stages_step<T, B>(cur: list < T >, stages: list < text >, i: int, vars: 
 }
 
 fn eval_filter_vals<T, B>(initial: list < T >, filter: text, vars: B): list < T > {
-    return eval_stages_step(initial, split_top_level(filter, "|"), 0, vars)
+    return eval_stages_step(initial, split_top_level(filter, `|`), 0, vars)
 }
 
 fn format_jq_output<T>(val: T, raw_output: bool): text {
@@ -586,19 +586,19 @@ fn format_jq_output<T>(val: T, raw_output: bool): text {
 }
 
 fn extract_prefilter_needle(filter: text): text {
-    let stages = split_top_level(filter, "|")
-    if stages.len == 0 { return "" }
+    let stages = split_top_level(filter, `|`)
+    if stages.len == 0 { return `` }
     let s0 = stages[0].trim()
-    if !s0.starts_with("select(") || !s0.ends_with(")") { return "" }
+    if !s0.starts_with(`select(`) || !s0.ends_with(`)`) { return `` }
     let inner = s0.slice(7, s0.len - 1).trim()
-    if inner.contains(" or ") || inner.contains("!=") { return "" }
-    let eq_parts = split_top_level(inner, "==")
-    if eq_parts.len != 2 { return "" }
+    if inner.contains(` or `) || inner.contains(`!=`) { return `` }
+    let eq_parts = split_top_level(inner, `==`)
+    if eq_parts.len != 2 { return `` }
     let rhs = eq_parts[1].trim()
     if rhs.len >= 3 && rhs.starts_with(`"`) && rhs.ends_with(`"`) {
         return rhs
     }
-    return ""
+    return ``
 }
 
 fn pack_chunk_result(emitted: int, last_truthy: bool): int {
@@ -609,12 +609,12 @@ fn pack_chunk_result(emitted: int, last_truthy: bool): int {
 
 fn is_simple_dot_filter(filter: text): bool {
     let t = filter.trim()
-    return regex.is_match(`^\.[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$`, t)
+    return regex.is_match(`^\\.[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$`, t)
 }
 
 fn emit_dot_line(line: text, segs: list < text >, raw_output: bool): int {
     let trimmed = line.trim()
-    if trimmed == "" { return 0 }
+    if trimmed == `` { return 0 }
     let parsed = json.decode(trimmed) or return 0
     let o = walk_dot_segs_val(parsed, segs, 0)
     print(format_jq_output(o, raw_output))
@@ -622,29 +622,29 @@ fn emit_dot_line(line: text, segs: list < text >, raw_output: bool): int {
     return -1
 }
 
-@span("jq_chunk")
-@stage("jq")
-@allow_mutation("count emitted NDJSON rows in bounded 256 KiB chunk")
+@span(`jq_chunk`)
+@stage(`jq`)
+@allow_mutation(`count emitted NDJSON rows in bounded 256 KiB chunk`)
 fn process_ndjson_chunk(chunk: text, filter: text, raw_output: bool): int {
     let mut emitted = 0
     let mut last_truthy = false
     if is_simple_dot_filter(filter) {
         let t = filter.trim()
-        let segs = t.slice(1, t.len).split(".")
-        for line in chunk.split("\n") {
+        let segs = t.slice(1, t.len).split(`.`)
+        for line in chunk.split(`\n`) {
             let p = emit_dot_line(line, segs, raw_output)
             emitted += packed_abs(p)
             last_truthy = packed_truthy(p, last_truthy)
         }
         return pack_chunk_result(emitted, last_truthy)
     }
-    let stages = split_top_level(filter, "|")
+    let stages = split_top_level(filter, `|`)
     let needle = extract_prefilter_needle(filter)
     let vars: Board<text> = board.open()
-    for line in chunk.split("\n") {
+    for line in chunk.split(`\n`) {
         let trimmed = line.trim()
-        if trimmed == "" { skip }
-        if needle != "" && !trimmed.contains(needle) && !trimmed.contains(`\u`) { skip }
+        if trimmed == `` { skip }
+        if needle != `` && !trimmed.contains(needle) && !trimmed.contains(`\\u`) { skip }
         let parsed = json.decode(trimmed) or skip
         let outs = eval_stages_step([parsed], stages, 0, vars)
         for o in outs {
@@ -673,16 +673,16 @@ fn packed_truthy(p: int, prev: bool): bool {
     return prev
 }
 
-@span("jq_stream")
-@allow_mutation("accumulate scalar row count across bounded chunks")
+@span(`jq_stream`)
+@allow_mutation(`accumulate scalar row count across bounded chunks`)
 fn run_stream_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
-    let stages = split_top_level(o.filter, "|")
+    let stages = split_top_level(o.filter, `|`)
     let mut emitted = 0
     let mut last_truthy = false
-    if path == "-" || o.arg_keys.len > 0 {
+    if path == `-` || o.arg_keys.len > 0 {
         for line in read_lines(path) {
             let trimmed = line.trim()
-            if trimmed == "" { skip }
+            if trimmed == `` { skip }
             let parsed = json.decode(trimmed) or skip
             let r = emit_items_step(eval_stages_step([parsed], stages, 0, vars), 0, o.raw_output, last_truthy)
             emitted += r.emitted
@@ -697,17 +697,17 @@ fn run_stream_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
     }
     if o.stats {
         let rss = mem.rss_bytes()
-        print("STATS emitted={emitted} rss_bytes={rss}")
+        print(`STATS emitted={emitted} rss_bytes={rss}`)
     }
     return { emitted: emitted, last_truthy: last_truthy }
 }
 
-@allow_mutation("slurp NDJSON lines into array for -s mode")
+@allow_mutation(`slurp NDJSON lines into array for -s mode`)
 fn run_slurp_file<B>(path: text, o: JqOpts, vars: B): RunSummary {
     let mut items = []
     for line in read_lines(path) {
         let trimmed = line.trim()
-        if trimmed == "" { skip }
+        if trimmed == `` { skip }
         let parsed = json.decode(trimmed) or skip
         items = items.push(parsed)
     }
@@ -730,8 +730,8 @@ fn pick_truthy(r: RunSummary, prev: bool): bool {
 fn run_paths_step<B>(paths: list < text >, i: int, o: JqOpts, vars: B, emitted: int, last_t: bool): int {
     if i >= paths.len { return compute_exit_code(o.exit_status, emitted, last_t) }
     let p = paths[i]
-    if p != "-" && !fs.exists(p) {
-        print("prpl-jq: file not found: {p}")
+    if p != `-` && !fs.exists(p) {
+        print(`prpl-jq: file not found: {p}`)
         return 2
     }
     if o.slurp {
@@ -749,46 +749,46 @@ fn execute_jq(o: JqOpts): int {
         return compute_exit_code(o.exit_status, r.emitted, r.last_truthy)
     }
     if o.paths.len == 0 && fs.is_stdin_pipe() {
-        return run_paths_step(["-"], 0, o, vars, 0, false)
+        return run_paths_step([`-`], 0, o, vars, 0, false)
     }
     if o.paths.len == 0 {
-        print("prpl-jq: provide an input file path, pipe stdin, or use -n")
+        print(`prpl-jq: provide an input file path, pipe stdin, or use -n`)
         return 2
     }
     return run_paths_step(o.paths, 0, o, vars, 0, false)
 }
 
-test "object and array construction, type, sort_by, group_by, test, try/catch" {
+test `object and array construction, type, sort_by, group_by, test, try/catch` {
     let vars: Board<text> = board.open()
-    board.put(vars, "want", "checkout")
-    let row = json.decode(`{"service":"checkout","level":"error","latency_ms":420,"meta":{"region":"eu"},"tags":[10,20,30]}`) or {}
-    let obj = eval_filter_vals([row], `{svc: .service, reg: .meta.region}`, vars)
-    assert(json.format(obj[0]) == `{"svc":"checkout","reg":"eu"}`, "object constructor")
+    board.put(vars, `want`, `checkout`)
+    let row = json.decode(`\{"service":"checkout","level":"error","latency_ms":420,"meta":\{"region":"eu"},"tags":[10,20,30]}`) or {}
+    let obj = eval_filter_vals([row], `\{svc: .service, reg: .meta.region}`, vars)
+    assert(json.format(obj[0]) == `\{"svc":"checkout","reg":"eu"}`, `object constructor`)
     let arr = eval_filter_vals([row], `[.service, .latency_ms]`, vars)
-    assert(json.format(arr[0]) == `["checkout",420]`, "array constructor")
+    assert(json.format(arr[0]) == `["checkout",420]`, `array constructor`)
     let rx = eval_filter_vals([row], `select(.service | test("^check")) | .service`, vars)
-    assert(json.format(rx[0]) == `"checkout"`, "regex test inside select")
+    assert(json.format(rx[0]) == `"checkout"`, `regex test inside select`)
     let arg_hit = eval_filter_vals([row], `select(.service == $want) | .latency_ms`, vars)
-    assert(json.format(arg_hit[0]) == "420", "--arg variable lookup")
+    assert(json.format(arg_hit[0]) == `420`, `--arg variable lookup`)
     let caught = eval_filter_vals([42], `try .foo catch "fallback"`, vars)
-    assert(json.format(caught[0]) == `"fallback"`, "try/catch handles invalid index")
+    assert(json.format(caught[0]) == `"fallback"`, `try/catch handles invalid index`)
 }
 
-test "sort, unique, min, max, sort_by, group_by" {
+test `sort, unique, min, max, sort_by, group_by` {
     let vars: Board<text> = board.open()
-    let rows = json.decode(`[{"s":"b","n":30},{"s":"a","n":10},{"s":"b","n":20}]`) or []
+    let rows = json.decode(`[\{"s":"b","n":30},\{"s":"a","n":10},\{"s":"b","n":20}]`) or []
     let sb = eval_filter_vals([rows], `sort_by(.n) | map(.n)`, vars)
-    assert(json.format(sb[0]) == "[10,20,30]", "sort_by numeric")
+    assert(json.format(sb[0]) == `[10,20,30]`, `sort_by numeric`)
     let gb = eval_filter_vals([rows], `group_by(.s) | map(length)`, vars)
-    assert(json.format(gb[0]) == "[1,2]", "group_by counts")
+    assert(json.format(gb[0]) == `[1,2]`, `group_by counts`)
     let uq = eval_filter_vals([rows], `map(.s) | unique`, vars)
-    assert(json.format(uq[0]) == `["a","b"]`, "unique deduplicates sorted")
+    assert(json.format(uq[0]) == `["a","b"]`, `unique deduplicates sorted`)
 }
 
 fn main(args: list < text >): int {
     let o = parse_jq_args(args)
     if o.version {
-        print("prpl-jq {meta.version()} ({meta.about()})")
+        print(`prpl-jq {meta.version()} ({meta.about()})`)
         return 0
     }
     if o.help {
