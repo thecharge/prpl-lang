@@ -1,4 +1,4 @@
-// Interactive prpl-grep demo + full CLI source in main.prpl (click Test!)
+// Linear-time Thompson NFA Log Search (ReDoS-proof) with OTel @span and 14 MB arena ceiling.
 use `std/fs`
 use `std/mem`
 use `std/meta`
@@ -24,11 +24,20 @@ fn search_logs(pattern: text): int {
     return matches.sum()
 }
 
+fn run_search(): int {
+    return mem.limit(14<MB>) {
+        return search_logs(`(ERROR|WARN).*timeout=[0-9]+`)
+    } or 0
+}
+
 print(`prpl-grep {meta.version()} ({meta.about()})`)
-let hits = mem.limit(14<MB>) {
-    return search_logs(`(ERROR|WARN).*timeout=[0-9]+`)
-} or 0
+let hits = run_search()
 assert(hits == 3, `three timeout alerts matched`)
 let redos_safe = regex.is_match(`(a+)+b`, `aaaaaaaaaaaaaaaaaaaaaaaaaaaaac`)
 assert(!redos_safe, `Thompson NFA rejects ReDoS input in linear time`)
 print(`matched_lines={hits} redos_blocked=true`)
+
+test `timeout regex matches all 3 log alerts and resists ReDoS` {
+    assert(run_search() == 3, `exact 3 timeout lines matched`)
+    assert(!regex.is_match(`(a+)+b`, `aaaaaaaaaaaaaaaaaaaaaaaaaaaaac`), `linear-time NFA`)
+}

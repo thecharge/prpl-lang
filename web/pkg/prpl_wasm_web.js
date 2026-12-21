@@ -268,7 +268,6 @@ export function prpl_mutate(source, file_name, files_json) {
 }
 
 /**
- * Verify `prove "..." { ... }` blocks in the Browser WASM sandbox using bounded property trials.
  * @param {string} source
  * @param {string} file_name
  * @param {string} files_json

@@ -205,7 +205,7 @@ try {
     `Terminal must stay inside 720p viewport: ${JSON.stringify(layoutCheck)}`,
   );
   await page.click('#toolbar button[data-cmd="run"]');
-  await page.waitForFunction(() => document.querySelector("#output")?.textContent.includes("Hello, PRPL!"));
+  await page.waitForFunction(() => document.querySelector("#output")?.textContent.includes("orders=3 first_total="));
   console.log("PASS 3/10: Browser IDE booted with 00_hello.prpl starter, strict CSP, drawer, and 720p viewport");
 
   // 4. Verify XSS sanitizer AND browser CSP block hostile <script>, onerror, and javascript: hrefs
@@ -238,7 +238,7 @@ try {
   // 5. Run 01_adults.prpl + verify live dot-triggered Rust WASM LSP autocomplete
   await page.locator("#files li", { hasText: "01_adults.prpl" }).click();
   await page.click('#toolbar button[data-cmd="run"]');
-  await page.waitForFunction(() => document.querySelector("#output")?.textContent.includes("2 adults out of 4"));
+  await page.waitForFunction(() => document.querySelector("#output")?.textContent.includes("adults_count=2 written=adults.jsonl"));
   const dotCompletions = await page.evaluate(() => {
     const { state } = window.__PRPL_IDE__;
     const uri = "file:///workspace/dot_test.prpl";
@@ -265,26 +265,31 @@ try {
   assert.ok(otelText.includes("scan_ndjson_batch") || otelText.includes("bounded_14mb_pipeline"), `Expected @span names in OTel tab, got: ${otelText}`);
   console.log(`PASS 6/10: jq_streaming ran & live OTel Spans tab rendered ${otelCount} real spans`);
 
-  // 7. Verify Prove button on 12_prove_smt.prpl
+  // 7. Verify Prove button on 12_prove_smt.prpl AND web_multi_session
   await page.selectOption("#project", "examples");
   await page.locator("#files li", { hasText: "12_prove_smt.prpl" }).click();
   await page.click('#toolbar button[data-cmd="prove"]');
   await page.waitForFunction(() =>
     document.querySelector("#output")?.textContent.includes("PROVED clamp_unit"),
   );
-  console.log("PASS 7/10: Prove button verified 12_prove_smt.prpl in browser WASM");
+  await page.selectOption("#project", "web_multi_session");
+  await page.click('#toolbar button[data-cmd="prove"]');
+  await page.waitForFunction(() =>
+    document.querySelector("#output")?.textContent.includes("3 proved, 0 not proved"),
+  );
+  console.log("PASS 7/10: Prove button verified 12_prove_smt.prpl and web_multi_session in browser WASM");
 
   // 8. Browser WASM-JIT (prpl-backend-wasm-lite -> WebAssembly.compile)
   await page.selectOption("#project", "wasm_jit");
   await page.selectOption("#engine", "jit");
   await page.click('#toolbar button[data-cmd="run"]');
   await page.waitForFunction(() =>
-    document.querySelector("#output")?.textContent.includes("fib(20) =  6765"),
+    document.querySelector("#output")?.textContent.includes("fib_fast(40) =  102334155"),
   );
   await page.click('#bottom .ptabs button[data-panel="wat"]');
   const watText = await page.locator("#wat-view").textContent();
   assert.ok(watText.includes("(module ;; prpl-backend-wasm-lite"));
-  console.log("PASS 8/10: Browser WASM-JIT compiled & executed fib(20)=6765 live via WebAssembly.compile");
+  console.log("PASS 8/10: Browser WASM-JIT compiled & executed fib_fast(40)=102334155 live via WebAssembly.compile");
 
   // 9. Expand Tools & Options drawer: verify Fix, Coverage, Mutate, AST
   await page.selectOption("#engine", "vm");
@@ -292,14 +297,14 @@ try {
   await page.click("details#more-tools summary");
   await page.click('#tools-drawer button[data-cmd="test"][data-coverage="1"]');
   await page.waitForFunction(() =>
-    document.querySelector("#output")?.textContent.includes("4 passed, 0 failed"),
+    document.querySelector("#output")?.textContent.includes("6 passed, 0 failed"),
   );
   await page.click('#tools-drawer button[data-cmd="mutate"]');
   await page.waitForFunction(() =>
     document.querySelector("#output")?.textContent.includes("mutation score:"),
   );
   await page.click('#tools-drawer button[data-cmd="ast"]');
-  await page.waitForFunction(() => document.querySelector("#ast")?.textContent.includes('"double"'));
+  await page.waitForFunction(() => document.querySelector("#ast")?.textContent.includes('"invoice_total"'));
   await page.click("details#more-tools summary");
   console.log("PASS 9/10: Tools & Options drawer (Coverage, Mutate, AST) verified");
 
@@ -308,7 +313,7 @@ try {
   const tryBtns = await verifyBookJourneys(browser, baseUrl);
 
   // Also test `#code=` URL deep-link directly
-  const b64 = Buffer.from('print("deeplink_ok=123")\n').toString("base64url");
+  const b64 = Buffer.from("print(`deeplink_ok=123`)\n").toString("base64url");
   await page.goto(`${baseUrl}/ide/index.html#code=${b64}`, { waitUntil: "networkidle" });
   await page.waitForFunction(() =>
     document.querySelector("#output")?.textContent.includes("deeplink_ok=123"),

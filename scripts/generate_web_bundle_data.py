@@ -107,6 +107,17 @@ def build_projects() -> list[dict]:
             },
         },
         {
+            "id": "web_multi_session",
+            "default_args": "--demo",
+            "name": "Web Multi-Session · Memory Isolation & Z3 Proofs",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": {
+                "pkg.toml": read_opt(ex_dir / "web_multi_session" / "pkg.toml"),
+                "main.prpl": read_opt(ex_dir / "web_multi_session" / "main.prpl"),
+            },
+        },
+        {
             "id": "patterns_creational",
             "name": "GoF Patterns: Creational (5/23)",
             "default_file": "01_factory_method/main.prpl",
@@ -239,7 +250,7 @@ def build_projects() -> list[dict]:
         },
         {
             "id": "jq_streaming",
-            "name": "14 MB Streaming NDJSON + OTel Spans",
+            "name": "Typed Streaming JSONL + 14 MB Arena & OTel",
             "default_file": "streaming_jq.prpl",
             "default_level": 2,
             "files": {
@@ -345,7 +356,7 @@ def build_projects() -> list[dict]:
         },
         {
             "id": "shop",
-            "name": "Testing, Coverage & Mutation Suite",
+            "name": "Checkout & Decimal Pricing · Test, Prove, Mutate",
             "default_file": "shop_test.prpl",
             "default_level": 2,
             "files": {

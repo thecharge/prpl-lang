@@ -1,81 +1,70 @@
+// Production HTTP/1.1 JSON API with @get/@post routing, OpenAPI, typed validation, and per-request arena.
 use `std/http`
 use `std/json`
 use `std/log`
+use `std/mem`
 
-type HttpReq = {
-    method: text,
-    path: text,
-    query: text,
-    body: text,
+type EchoPayload = {
+    message: text(1, 256, `message must be 1 to 256 characters`)
 }
 
-type HttpResp = {
-    status: int,
-    content_type: text,
-    body: text,
+@span(`http.health`)
+@get(`/health`)
+export fn health(req: record): record {
+    return http.json(200, {
+            ok: true,
+            service: `prpl-http-api`,
+            version: `1.0.0-alpha.7`,
+            mem_used: mem.used(),
+        })
 }
 
-@span(`http.handle`)
-export fn handle_request(req: HttpReq): HttpResp {
-    if req.path == `/health` {
-        return {
-            status: 200,
-            content_type: `application/json`,
-            body: json.format({ ok: true, service: `prpl-http-api`, version: `1.0.0-alpha.1` })
-        }
-    }
-    if req.path == `/echo` {
-        return {
-            status: 200,
-            content_type: `application/json`,
-            body: json.format({
-                    method: req.method,
-                    path: req.path,
-                    query: req.query,
-                    body: req.body
-                })
-        }
-    }
-    return {
-        status: 404,
-        content_type: `application/json`,
-        body: json.format({ error: `not_found`, path: req.path })
-    }
+@get(`/openapi.json`)
+export fn openapi(req: record): record {
+    return http.json(200, http.openapi(`PRPL HTTP API`, `1.0.0-alpha.7`))
+}
+
+@span(`http.echo`)
+@post(`/echo`)
+export fn echo(req: record): record {
+    return mem.limit(1<MB>) {
+        let raw = json.decode(req.body) or return http.json(400, { error: `invalid_json` })
+        let payload = raw as EchoPayload or return http.json(400, { error: `invalid_payload` })
+        return http.json(200, {
+                method: req.method,
+                path: req.path,
+                message: payload.message,
+                mem_used: mem.used(),
+            })
+    } or http.json(503, { error: `memory_limit_exceeded` })
 }
 
 @mutate_skip(`CLI entrypoint binds live TCP socket; tested by live TCP E2E harness`)
-export fn main(args: list < text >) {
+export fn main(args: text[]) {
     if (args.get(0) or ``) == `--demo` {
-        let response = handle_request({ method: `POST`, path: `/echo`, query: `v=1`, body: `hello` })
-        print(response.status, response.body)
+        let h = health({})
+        let e = echo({ method: `POST`, path: `/echo`, body: `\{"message":"hello"}` })
+        print(h.status, e.status, e.body)
         return
     }
     let addr = args.get(0) or `127.0.0.1:18080`
-    let max_req_txt = args.get(1) or `0`
-    let max_req = int(max_req_txt)
+    let max_req = int(args.get(1) or `0`)
     let _ = log.info(`http server starting`, { addr: addr, max_requests: max_req })
-    let served = http.serve(addr, handle_request, max_req) or exit `http.serve failed`
+    let served = http.serve(addr, http.app(), max_req) or exit `http.serve failed`
     let _ = log.info(`http server stopped`, { served: served })
 }
 
-test `health route returns 200 JSON` {
-    let res = handle_request({ method: `GET`, path: `/health`, query: ``, body: `` })
-    assert(res.status == 200, `health status is 200`)
-    assert(res.content_type == `application/json`, `health content type`)
-    assert(res.body.contains(`prpl-http-api`), `health body has service name`)
-}
+test `health, openapi, valid echo, and bad-input recovery` {
+    let h = health({})
+    assert(h.status == 200 && h.body.contains(`prpl-http-api`), `health returns 200`)
+    assert(openapi({}).status == 200, `openapi returns 200`)
 
-test `echo route mirrors method query and body` {
-    let res = handle_request({ method: `POST`, path: `/echo`, query: `v=1`, body: `hello` })
-    assert(res.status == 200, `echo status is 200`)
-    assert(res.body.contains(`POST`), `echo body has method`)
-    assert(res.body.contains(`v=1`), `echo body has query`)
-    assert(res.body.contains(`hello`), `echo body has payload`)
-}
+    let ok = echo({ method: `POST`, path: `/echo`, body: `\{"message":"hello"}` })
+    assert(ok.status == 200 && ok.body.contains(`hello`), `valid echo succeeds`)
 
-test `unknown route returns 404` {
-    let res = handle_request({ method: `GET`, path: `/missing`, query: ``, body: `` })
-    assert(res.status == 404, `missing status is 404`)
-    assert(res.body.contains(`not_found`), `missing body has error`)
-    assert(res.body.contains(`/missing`), `missing body has path`)
+    let bad_json = echo({ method: `POST`, path: `/echo`, body: `\{broken` })
+    assert(bad_json.status == 400, `bad JSON returns 400`)
+
+    let empty_msg = echo({ method: `POST`, path: `/echo`, body: `\{"message":""}` })
+    assert(empty_msg.status == 400, `empty message rejected by schema`)
 }

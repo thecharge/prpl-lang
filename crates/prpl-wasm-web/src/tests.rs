@@ -182,3 +182,33 @@ fn project_inspection_honors_the_entry_directory_and_manifest() {
         0
     );
 }
+
+#[test]
+fn browser_wasm_multi_session_and_cross_program_isolation() {
+    // Session A writes a private key into a board and reads a private virtual file.
+    let prog_a = "use `std/board`\nlet b: Board<text> = board.open(`tenant_state`)\nlet secret = read(`secret.txt`) as text or `none`\nboard.put(b, `secret`, secret)\nprint(board.get(b, `secret`) or `empty`)\n";
+    let files_a = json!({ "secret.txt": "session-a-top-secret" }).to_string();
+    let out_a = response(&prpl_run_vm(prog_a, FILE, 2, &files_a, "[]", "", false));
+    assert_eq!(out_a["exit_code"], 0, "{out_a}");
+    assert_eq!(out_a["stdout"], "session-a-top-secret\n");
+
+    // Session B runs a separate program using the SAME board name and file name;
+    // it must see neither Session A's board state nor Session A's virtual file.
+    let prog_b = "use `std/board`\nlet b: Board<text> = board.open(`tenant_state`)\nlet leaked_board = board.get(b, `secret`) or `clean`\nlet leaked_file = read(`secret.txt`) as text or `clean`\nprint(`{leaked_board}:{leaked_file}`)\n";
+    let out_b = response(&prpl_run_vm(prog_b, FILE, 2, "{}", "[]", "", false));
+    assert_eq!(out_b["exit_code"], 0, "{out_b}");
+    assert_eq!(out_b["stdout"], "clean:clean\n");
+
+    // Verify web_multi_session proves cleanly inside Browser WASM too.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let src = std::fs::read_to_string(root.join("examples/web_multi_session/main.prpl")).unwrap();
+    let toml = std::fs::read_to_string(root.join("examples/web_multi_session/pkg.toml")).unwrap();
+    let files = json!({ "pkg.toml": toml }).to_string();
+    let proved = response(&prpl_prove(&src, "main.prpl", &files));
+    assert_eq!(proved["exit_code"], 0, "{proved}");
+    assert_eq!(proved["proved"], 3, "{proved}");
+}

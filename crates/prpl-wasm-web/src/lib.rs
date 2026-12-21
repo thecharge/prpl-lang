@@ -611,6 +611,15 @@ pub fn prpl_mutate(source: &str, file_name: &str, files_json: &str) -> String {
 }
 
 /// Verify `prove "..." { ... }` blocks in the Browser WASM sandbox using bounded property trials.
+fn is_main_decl(item: &prpl_syntax::ast::Item) -> bool {
+    match item {
+        prpl_syntax::ast::Item::FnDecl(f) => f.name == "main",
+        prpl_syntax::ast::Item::Export { item, .. } => is_main_decl(item),
+        _ => false,
+    }
+}
+
+/// Verify `prove` blocks inside the browser WASM sandbox using bounded trials.
 #[wasm_bindgen]
 pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
     let virtual_files = parse_string_map(files_json);
@@ -634,6 +643,7 @@ pub fn prpl_prove(source: &str, file_name: &str, files_json: &str) -> String {
     for item in &parsed.program.items {
         match item {
             prpl_syntax::ast::Item::ProveDecl(p) => prove_blocks.push(p.clone()),
+            other if is_main_decl(other) => {}
             prpl_syntax::ast::Item::TestDecl(_) | prpl_syntax::ast::Item::Stmt(_) => {}
             other => decls.push(other.clone()),
         }

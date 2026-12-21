@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 
 export async function verifyExampleRuns(page) {
   const cases = [
+    ["web_multi_session", "delta_bytes=0"],
     ["prpl_grep", "matched_lines=3"],
     ["prpl_jq", '"checkout"'],
     ["http_api_service", "hello"],
-    ["shop", "Grade for 50: pass"],
+    ["shop", "Checkout items=2"],
     ["gateway", '{"route":"assets","file":"logo","upstream":"127.0.0.1:8082"}'],
     ["redis_lite", "INCR hits -> :42"],
     ["etl_1brc", "Port;-1;1;4;3;2"],

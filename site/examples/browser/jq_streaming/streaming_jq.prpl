@@ -1,32 +1,59 @@
-// Bounded-memory streaming NDJSON filter with @span OpenTelemetry instrumentation
-use `std/mem`
+// Typed Streaming JSONL + OTel Spans inside a strict 14 MB memory ceiling.
+// Parses real JSONL records, validates each row, skips corrupt lines safely, and reports arena usage.
 use `std/json`
+use `std/mem`
+
+type TelemetryEvent = {
+    svc: text(1, 32, `svc must be 1 to 32 characters`)
+    level: text(1, 16, `level must be 1 to 16 characters`)
+    ms: int(0, 600_000, `ms must be 0..600000`)
+}
+
+fn parse_event(line: text): TelemetryEvent {
+    let raw = json.decode(line) or return { svc: `invalid`, level: `corrupt`, ms: 0 }
+    return raw as TelemetryEvent or { svc: `invalid`, level: `corrupt`, ms: 0 }
+}
 
 @span(`scan_ndjson_batch`)
-fn scan_events(lines: text[]): int {
-    let mut matched = 0
-    for line in lines {
-        if line.contains(`error`) && line.contains(`billing`) {
-            matched += 1
-        }
-    }
-    return matched
+fn scan_billing_errors(lines: text[]): record {
+    let parsed = lines
+        |> map(line => parse_event(line))
+        |> collect()
+    let billing_errs = parsed
+        |> filter(e => e.svc == `billing` && e.level == `error`)
+        |> collect()
+    let corrupt = parsed
+        |> filter(e => e.level == `corrupt`)
+        |> collect()
+    let total_ms = billing_errs
+        |> map(e => e.ms)
+        |> sum()
+    let avg_ms = len(billing_errs) > 0? total_ms / len(billing_errs): 0
+    return { hits: len(billing_errs), corrupt: len(corrupt), avg_ms: avg_ms }
 }
 
 @span(`bounded_14mb_pipeline`)
-fn run_pipeline(): int {
+fn run_pipeline(): record {
     let sample = [
         `\{"svc":"billing","level":"error","ms":420}`,
         `\{"svc":"auth","level":"info","ms":12}`,
         `\{"svc":"billing","level":"error","ms":815}`,
+        `\{malformed json line`,
         `\{"svc":"search","level":"warn","ms":95}`,
         `\{"svc":"billing","level":"error","ms":610}`,
     ]
     return mem.limit(14<MB>) {
-        return scan_events(sample)
-    } or -1
+        return scan_billing_errors(sample)
+    } or { hits: -1, corrupt: 0, avg_ms: 0 }
 }
 
-let hits = run_pipeline()
-assert(hits == 3, `three billing errors matched inside 14<MB> ceiling`)
-print(`jq_streaming_hits={hits} peak_budget=14MB`)
+let stats = run_pipeline()
+assert(stats.hits == 3 && stats.corrupt == 1, `3 billing errors and 1 malformed line handled`)
+print(`jq_streaming_hits={stats.hits} corrupt_skipped={stats.corrupt} avg_ms={stats.avg_ms} mem_used={mem.used()} peak_budget=14MB`)
+
+test `typed JSONL stream filters errors and isolates corrupt rows` {
+    let res = run_pipeline()
+    assert(res.hits == 3, `three billing errors matched`)
+    assert(res.corrupt == 1, `malformed line recovered without crash`)
+    assert(res.avg_ms == 615, `average error latency is 615 ms`)
+}

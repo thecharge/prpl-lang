@@ -2,7 +2,9 @@
 //! O(1) civil calendar arithmetic (Howard Hinnant algorithm), duration helpers, and
 //! separated monotonic vs UTC wall-clock accessors.
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::sync::OnceLock;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const MS_PER_SEC: i64 = 1_000;
@@ -243,27 +245,52 @@ pub fn format_date(ms: i64) -> String {
 /// Current UTC Unix epoch wall-clock time in milliseconds.
 #[must_use]
 pub fn utc_now_ms() -> i64 {
-    let dur = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    i64::try_from(dur.as_millis()).unwrap_or(i64::MAX)
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    {
+        use std::sync::atomic::{AtomicI64, Ordering};
+        static WASM_MS: AtomicI64 = AtomicI64::new(1_766_300_000_000);
+        WASM_MS.fetch_add(1, Ordering::Relaxed)
+    }
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        let dur = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        i64::try_from(dur.as_millis()).unwrap_or(i64::MAX)
+    }
 }
 
 /// Current UTC Unix epoch wall-clock time in nanoseconds.
 #[must_use]
 pub fn utc_now_ns() -> i64 {
-    let dur = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    i64::try_from(dur.as_nanos()).unwrap_or(i64::MAX)
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    {
+        utc_now_ms().saturating_mul(1_000_000)
+    }
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        let dur = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        i64::try_from(dur.as_nanos()).unwrap_or(i64::MAX)
+    }
 }
 
 /// Monotonic elapsed nanoseconds since process start (never jumps backward).
 #[must_use]
 pub fn monotonic_ns() -> i64 {
-    static START: OnceLock<Instant> = OnceLock::new();
-    let origin = START.get_or_init(Instant::now);
-    i64::try_from(origin.elapsed().as_nanos()).unwrap_or(i64::MAX)
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    {
+        use std::sync::atomic::{AtomicI64, Ordering};
+        static WASM_MONO: AtomicI64 = AtomicI64::new(1_000);
+        WASM_MONO.fetch_add(1_000, Ordering::Relaxed)
+    }
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        static START: OnceLock<Instant> = OnceLock::new();
+        let origin = START.get_or_init(Instant::now);
+        i64::try_from(origin.elapsed().as_nanos()).unwrap_or(i64::MAX)
+    }
 }
 
 #[cfg(test)]
