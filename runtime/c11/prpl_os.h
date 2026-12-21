@@ -121,8 +121,13 @@ static inline uint64_t prpl_os_rss_bytes(void) { return 0u; }
 /* ---- Cross-OS Atomic File Replace ---- */
 #if defined(_WIN32)
 static inline int prpl_os_atomic_replace(const char *tmp_path, const char *dst_path) {
-    return MoveFileExA(tmp_path, dst_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0
-                                                                                               : -1;
+    wchar_t wtmp[1024], wdst[1024];
+    int n1 = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, tmp_path, -1, wtmp, 1024);
+    int n2 = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, dst_path, -1, wdst, 1024);
+    if (n1 <= 0 || n2 <= 0) {
+        return -1;
+    }
+    return MoveFileExW(wtmp, wdst, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : -1;
 }
 #elif !defined(__wasm__) && !defined(PRPL_EMBEDDED_NO_STD)
 #include <stdio.h>

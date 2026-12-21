@@ -5,6 +5,7 @@
 // any waiting lane bails out immediately so processing clears without deadlock.
 static bool prpl_http_async_lock(prpl_http_wave *wave, bool write) {
     prpl_http_server *server = wave->server;
+    struct timespec pause = {.tv_sec = 0, .tv_nsec = 100000L}; /* 100 us backoff, no CPU spin */
     for (;;) {
         int rc = write ? pthread_rwlock_trywrlock(&server->state)
                        : pthread_rwlock_tryrdlock(&server->state);
@@ -12,7 +13,7 @@ static bool prpl_http_async_lock(prpl_http_wave *wave, bool write) {
             return true;
         if (atomic_load(&server->revision) != wave->revision || atomic_load(&server->stop))
             return false;
-        sched_yield();
+        nanosleep(&pause, NULL);
     }
 }
 

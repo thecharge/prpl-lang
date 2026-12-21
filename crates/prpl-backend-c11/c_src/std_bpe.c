@@ -541,8 +541,14 @@ static prpl_val_t pv_bpe_encode_flat(const char *joined, const char *sep) {
         if (i == n || is_sep) {
             if (start > 0u) {
                 if (len + 2u > cap) {
-                    cap *= 2u;
-                    buf = (int32_t *)realloc(buf, cap * sizeof(int32_t));
+                    size_t next_cap = cap * 2u;
+                    int32_t *grown = (int32_t *)realloc(buf, next_cap * sizeof(int32_t));
+                    if (!grown) {
+                        free(buf);
+                        return pv_list_new();
+                    }
+                    buf = grown;
+                    cap = next_cap;
                 }
                 buf[len++] = -1;
             }

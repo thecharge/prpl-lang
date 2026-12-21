@@ -128,22 +128,49 @@ bool prpl_format_traceparent(prpl_otel_trace_ctx_t ctx, char *out, size_t out_ca
     return n == 55;
 }
 
+static bool prpl_parse_lower_hex_u64(const char *s, size_t len, uint64_t *out) {
+    uint64_t v = 0u;
+    for (size_t i = 0u; i < len; ++i) {
+        char c = s[i];
+        uint64_t d;
+        if (c >= '0' && c <= '9') {
+            d = (uint64_t)(c - '0');
+        } else if (c >= 'a' && c <= 'f') {
+            d = (uint64_t)(c - 'a' + 10);
+        } else {
+            return false;
+        }
+        v = (v << 4u) | d;
+    }
+    *out = v;
+    return true;
+}
+
+static bool prpl_parse_tp_parts(const char *hdr, uint64_t *ver, uint64_t *hi, uint64_t *lo,
+                                uint64_t *span, uint64_t *flags) {
+    if (hdr[2] != '-' || hdr[35] != '-' || hdr[52] != '-')
+        return false;
+    return prpl_parse_lower_hex_u64(hdr, 2u, ver) && prpl_parse_lower_hex_u64(hdr + 3, 16u, hi) &&
+           prpl_parse_lower_hex_u64(hdr + 19, 16u, lo) &&
+           prpl_parse_lower_hex_u64(hdr + 36, 16u, span) &&
+           prpl_parse_lower_hex_u64(hdr + 53, 2u, flags);
+}
+
 /* Parse W3C `traceparent` header into `prpl_otel_trace_ctx_t`. */
 bool prpl_parse_traceparent(const char *hdr, prpl_otel_trace_ctx_t *out) {
     if (!hdr || !out || strlen(hdr) != 55u) {
         return false;
     }
-    unsigned long long hi = 0, lo = 0, span = 0;
-    unsigned ver = 0, flags = 0;
-    if (sscanf(hdr, "%2x-%16llx%16llx-%16llx-%2x", &ver, &hi, &lo, &span, &flags) != 5) {
+    uint64_t ver = 0u, hi = 0u, lo = 0u, span = 0u, flags = 0u;
+    if (!prpl_parse_tp_parts(hdr, &ver, &hi, &lo, &span, &flags)) {
         return false;
     }
-    if (ver != 0u) {
+    if (ver != 0u || (hi == 0u && lo == 0u) || span == 0u) {
         return false;
     }
-    out->trace_hi = (uint64_t)hi;
-    out->trace_lo = (uint64_t)lo;
-    out->span_id = (uint64_t)span;
+    out->trace_hi = hi;
+    out->trace_lo = lo;
+    out->span_id = span;
     out->flags = (uint8_t)flags;
     return true;
 }
@@ -473,6 +500,41 @@ prpl_node_error_t prpl_checkpoint_verify_and_resume(const prpl_task_checkpoint_t
     return PRPL_NODE_OK;
 }
 
+static int prpl_sync_file_handle(FILE *fp) {
+#if !defined(_WIN32)
+    int fd = fileno(fp);
+    if (fd < 0)
+        return 0;
+#if defined(__APPLE__) && defined(F_FULLFSYNC)
+    return fcntl(fd, F_FULLFSYNC) == 0 ? 0 : fsync(fd);
+#else
+    return fsync(fd);
+#endif
+#else
+    (void)fp;
+    return 0;
+#endif
+}
+
+static void prpl_sync_parent_dir(const char *path) {
+#if !defined(_WIN32)
+    const char *slash = strrchr(path, '/');
+    char dir_path[512];
+    if (!slash || (size_t)(slash - path) >= sizeof(dir_path) - 1u)
+        return;
+    size_t dlen = (size_t)(slash - path);
+    memcpy(dir_path, path, dlen == 0u ? 1u : dlen);
+    dir_path[dlen == 0u ? 1u : dlen] = '\0';
+    int dfd = open(dir_path, O_RDONLY);
+    if (dfd >= 0) {
+        (void)fsync(dfd);
+        close(dfd);
+    }
+#else
+    (void)path;
+#endif
+}
+
 prpl_node_error_t prpl_checkpoint_write_file(const char *path, const prpl_task_checkpoint_t *ckpt) {
     if (!path || !ckpt) {
         return PRPL_NODE_ERR_CORRUPT_CKPT;
@@ -488,8 +550,9 @@ prpl_node_error_t prpl_checkpoint_write_file(const char *path, const prpl_task_c
     }
     size_t wrote = fwrite(ckpt, 1u, sizeof(*ckpt), fp);
     int flush_rc = fflush(fp);
+    int sync_rc = prpl_sync_file_handle(fp);
     int close_rc = fclose(fp);
-    if (wrote != sizeof(*ckpt) || flush_rc != 0 || close_rc != 0) {
+    if (wrote != sizeof(*ckpt) || flush_rc != 0 || sync_rc != 0 || close_rc != 0) {
         unlink(tmp_path);
         return PRPL_NODE_ERR_DISCONNECTED;
     }
@@ -497,6 +560,7 @@ prpl_node_error_t prpl_checkpoint_write_file(const char *path, const prpl_task_c
         unlink(tmp_path);
         return PRPL_NODE_ERR_DISCONNECTED;
     }
+    prpl_sync_parent_dir(path);
     return PRPL_NODE_OK;
 }
 

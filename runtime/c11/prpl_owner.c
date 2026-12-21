@@ -86,6 +86,18 @@ void prpl_owner_add_bytes(uint16_t pkg_id, uint64_t bytes) {
     OWNER_UNLOCK();
 }
 
+void prpl_owner_sub_bytes(uint16_t pkg_id, uint64_t bytes) {
+    OWNER_LOCK();
+    if (pkg_id < g_owner_count) {
+        if (bytes >= g_owners[pkg_id].allocated_bytes) {
+            g_owners[pkg_id].allocated_bytes = 0;
+        } else {
+            g_owners[pkg_id].allocated_bytes -= bytes;
+        }
+    }
+    OWNER_UNLOCK();
+}
+
 static uint64_t f64_to_bits(double x) {
     uint64_t bits = 0;
     memcpy(&bits, &x, sizeof(bits));
@@ -176,10 +188,10 @@ double prpl_pow_f64(double base, double exp_val) {
     if (isinf(exp_val)) {
         return (fabs(base) > 1.0) == (exp_val > 0.0) ? INFINITY : 0.0;
     }
-    if (exp_val == trunc(exp_val) && fabs(exp_val) <= 1048576.0) {
+    if (exp_val == trunc(exp_val) && fabs(exp_val) <= 64.0) {
         return prpl_canon_nan(pow_exact_int(base, (int64_t)exp_val));
     }
-    if (base < 0.0) {
+    if (base < 0.0 && exp_val != trunc(exp_val)) {
         return bits_to_f64(UINT64_C(0x7FF8000000000000));
     }
     return prpl_canon_nan(pow(base, exp_val));

@@ -28,10 +28,17 @@ int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
 }
 
 #elif defined(__OpenBSD__)
+#include <sys/resource.h>
 #include <unistd.h>
 const char *prpl_os_sandbox_backend_name(void) { return "openbsd-pledge-unveil"; }
 
 int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
+    if (cfg && cfg->mem_limit_bytes > 0) {
+        struct rlimit rl = {(rlim_t)cfg->mem_limit_bytes, (rlim_t)cfg->mem_limit_bytes};
+        if (setrlimit(RLIMIT_DATA, &rl) != 0) {
+            return -1;
+        }
+    }
     const char *perm = (cfg && cfg->allow_fs_write) ? "rwc" : "r";
     if (unveil(".", perm) != 0 || unveil(NULL, NULL) != 0) {
         return -1;
@@ -49,9 +56,16 @@ int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
 
 #elif defined(__FreeBSD__)
 #include <sys/capsicum.h>
+#include <sys/resource.h>
 const char *prpl_os_sandbox_backend_name(void) { return "freebsd-capsicum"; }
 
 int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
+    if (cfg && cfg->mem_limit_bytes > 0) {
+        struct rlimit rl = {(rlim_t)cfg->mem_limit_bytes, (rlim_t)cfg->mem_limit_bytes};
+        if (setrlimit(RLIMIT_DATA, &rl) != 0) {
+            return -1;
+        }
+    }
     if (cfg && (cfg->allow_net || cfg->allow_fs_write)) {
         return -1; /* Capsicum requires pre-opened descriptors before cap_enter() */
     }
@@ -60,9 +74,16 @@ int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
 
 #elif defined(__APPLE__)
 #include <sandbox.h>
+#include <sys/resource.h>
 const char *prpl_os_sandbox_backend_name(void) { return "macos-seatbelt"; }
 
 int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
+    if (cfg && cfg->mem_limit_bytes > 0) {
+        struct rlimit rl = {(rlim_t)cfg->mem_limit_bytes, (rlim_t)cfg->mem_limit_bytes};
+        if (setrlimit(RLIMIT_DATA, &rl) != 0) {
+            return -1;
+        }
+    }
     char *errbuf = NULL;
     const char *profile = "(version 1)(allow default)(deny network*)(deny file-write*)";
     if (cfg && cfg->allow_net && cfg->allow_fs_write) {
@@ -86,6 +107,9 @@ int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
 const char *prpl_os_sandbox_backend_name(void) { return "windows-job-object"; }
 
 int prpl_os_sandbox_apply(const prpl_os_sandbox_cfg_t *cfg) {
+    if (cfg && (!cfg->allow_net || !cfg->allow_fs_write)) {
+        return -1; /* Fail closed until AppContainer token isolation is configured. */
+    }
     HANDLE job = CreateJobObjectA(NULL, NULL);
     if (!job) {
         return -1;

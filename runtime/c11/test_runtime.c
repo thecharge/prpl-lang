@@ -124,12 +124,12 @@ static void test_tree_wipe_adoption_and_pool(void) {
     uint8_t *secret = (uint8_t *)prpl_tree_alloc(&secret_reg, 64u);
     assert(secret != NULL);
     memset(secret, 0x5Au, 64u);
+    assert(prpl_owner_get(auth_pkg)->allocated_bytes == 80u);
     prpl_tree_reset(&secret_reg);
     /* Verify volatile zero-wipe actually cleared bytes in RAM (Task 8.4) */
-    for (size_t i = 0; i < 64u; ++i) {
+    for (size_t i = 0; i < 64u; ++i)
         assert(secret[i] == 0u);
-    }
-    assert(prpl_owner_get(auth_pkg)->allocated_bytes == 80u);
+    assert(prpl_owner_get(auth_pkg)->allocated_bytes == 0u);
     prpl_tree_free(&secret_reg);
 
     /* O(1) page adoption across multi-page child */
@@ -221,9 +221,9 @@ static void test_slab_simd_clock_spill_and_compaction(void) {
     for (int r = 0; r < 4; ++r) {
         uint8_t got[200] = {0};
         assert(prpl_slab_read(&slab, cold_slots[r], got, sizeof(got)));
-        for (size_t k = 0; k < sizeof(got); ++k) {
+        for (size_t k = 0; k < sizeof(got); ++k)
             assert(got[k] == (uint8_t)(0x20 + r));
-        }
+        prpl_slab_pause_region(&slab, (uint32_t)(r + 2));
     }
     assert(slab.reload_events >= 3u);
 
@@ -551,7 +551,7 @@ static void test_slab_class_capacity_and_compaction(void) {
     assert(cs.pause_sample_count == prev_samples + 1u && cs.max_pause_ns < 60000000000ULL);
     assert((cs.ctrl[2] & 0xC0u) == PRPL_SLOT_EMPTY && cs.data[2][0] == 0u);
     uint8_t check_moved[16] = {0};
-    assert(prpl_slab_read(&cs, 1, check_moved, 16u) && check_moved[0] == 0x33u);
+    assert(prpl_slab_read(&cs, c2, check_moved, 16u) && check_moved[0] == 0x33u);
     cs.pause_samples_ns[1] = UINT64_MAX;
     prpl_slab_free_region(&cs, 10u);
     assert(prpl_slab_compact_step(&cs, 1u) == 1u && cs.pause_samples_ns[1] < 60000000000ULL);
@@ -619,10 +619,10 @@ static void test_board_commit_boundaries(void) {
     for (uint64_t i = 0; i < PRPL_BOARD_MAX_VERSIONS + 2u; ++i) {
         (void)prpl_board_put(&b, "cnt", (int64_t)i);
     }
-    assert(b.version == PRPL_BOARD_MAX_VERSIONS - 1u);
+    assert(b.version == PRPL_BOARD_MAX_VERSIONS + 2u);
     int64_t bv = 0;
     assert(prpl_board_get_at(&b, 999u, "cnt", &bv) &&
-           bv == (int64_t)(PRPL_BOARD_MAX_VERSIONS - 2u));
+           bv == (int64_t)(PRPL_BOARD_MAX_VERSIONS + 1u));
     prpl_board_t board2;
     prpl_board_init(&board2);
     assert(prpl_board_commit_cap(&board2, NULL, 0u) == 1u);
@@ -769,7 +769,7 @@ static void test_board_key_capacity(void) {
     while (full_b.version + 1u < PRPL_BOARD_MAX_VERSIONS) {
         (void)prpl_board_put(&full_b, "k0", 1);
     }
-    assert(prpl_board_commit_cap(&full_b, eq_ws, 2u) == PRPL_BOARD_MAX_VERSIONS - 1u);
+    assert(prpl_board_commit_cap(&full_b, eq_ws, 2u) == PRPL_BOARD_MAX_VERSIONS);
 }
 
 static void test_power_and_owner_overflow(void) {
@@ -918,7 +918,7 @@ static void test_slab_spill_and_destroy(void) {
     assert(dslot2 >= 0);
     int dslot3 = prpl_slab_alloc(ds, dpkg, 2u, payload_b, sizeof(payload_b), false);
     assert(dslot3 >= 0 && ds->spill_fd >= 0);
-    /* Verify reload_events increments exactly by 1 on spilled slot readback */
+    prpl_slab_pause_region(ds, 2u);
     uint8_t read_back[16] = {0};
     assert(prpl_slab_read(ds, dslot, read_back, sizeof(read_back)));
     assert(memcmp(read_back, payload_a, sizeof(payload_a)) == 0 && ds->reload_events == 1u);

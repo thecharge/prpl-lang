@@ -444,7 +444,15 @@ fn fold_integer_constant(op: BinOp, a: i64, b: i64) -> Option<PirExpr> {
         BinOp::Sub => a.checked_sub(b).map(PirExpr::Int),
         BinOp::Mul => a.checked_mul(b).map(PirExpr::Int),
         BinOp::Div => a.checked_div(b).map(PirExpr::Int),
-        BinOp::Rem => a.checked_rem(b).map(PirExpr::Int),
+        BinOp::Rem => {
+            if b == 0 {
+                None
+            } else if a == i64::MIN && b == -1 {
+                Some(PirExpr::Int(0))
+            } else {
+                a.checked_rem(b).map(PirExpr::Int)
+            }
+        }
         BinOp::Eq => Some(PirExpr::Bool(a == b)),
         BinOp::Ne => Some(PirExpr::Bool(a != b)),
         BinOp::Lt => Some(PirExpr::Bool(a < b)),

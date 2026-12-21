@@ -74,7 +74,7 @@ pub(super) fn apply_binary(
         (BinOp::Eq, _, _) => Ok(Value::Bool(lv == rv)),
         (BinOp::Ne, _, _) => Ok(Value::Bool(lv != rv)),
         (_, Value::Int(a), Value::Int(b)) => integer_binary(op, *a, *b, line),
-        (_, Value::Float(a), Value::Float(b)) => Ok(float_binary(op, *a, *b)),
+        (_, Value::Float(a), Value::Float(b)) => float_binary(op, *a, *b, line),
         #[allow(clippy::cast_precision_loss)]
         (BinOp::Pow, Value::Float(a), Value::Int(b)) => Ok(Value::Float(a.powf(*b as f64))),
         (BinOp::Add, Value::Text(a), Value::Text(b)) => Ok(Value::Text(format!("{a}{b}"))),
@@ -120,6 +120,9 @@ fn integer_binary(op: BinOp, a: i64, b: i64, line: usize) -> Result<Value, Contr
                     prpl_diag::native::DIVISION_BY_ZERO,
                 )));
             }
+            if a == i64::MIN && b == -1 {
+                return Ok(Value::Int(0));
+            }
             checked_int(a.checked_rem(b))
         }
         BinOp::Pow => {
@@ -136,14 +139,33 @@ fn integer_binary(op: BinOp, a: i64, b: i64, line: usize) -> Result<Value, Contr
     }
 }
 
-fn float_binary(op: BinOp, a: f64, b: f64) -> Value {
+fn float_binary(op: BinOp, a: f64, b: f64, line: usize) -> Result<Value, Control> {
     match op {
-        BinOp::Add => Value::Float(a + b),
-        BinOp::Sub => Value::Float(a - b),
-        BinOp::Mul => Value::Float(a * b),
-        BinOp::Div => Value::Float(a / b),
-        BinOp::Pow => Value::Float(a.powf(b)),
-        _ => ordered_result(op, a, b),
+        BinOp::Add => Ok(Value::Float(a + b)),
+        BinOp::Sub => Ok(Value::Float(a - b)),
+        BinOp::Mul => Ok(Value::Float(a * b)),
+        BinOp::Div => {
+            if b == 0.0 {
+                return Err(Control::Fault(VmFault::new(
+                    prpl_diag::code::F004,
+                    line,
+                    prpl_diag::native::DIVISION_BY_ZERO,
+                )));
+            }
+            Ok(Value::Float(a / b))
+        }
+        BinOp::Rem => {
+            if b == 0.0 {
+                return Err(Control::Fault(VmFault::new(
+                    prpl_diag::code::F004,
+                    line,
+                    prpl_diag::native::DIVISION_BY_ZERO,
+                )));
+            }
+            Ok(Value::Float(a % b))
+        }
+        BinOp::Pow => Ok(Value::Float(a.powf(b))),
+        _ => Ok(ordered_result(op, a, b)),
     }
 }
 
@@ -185,7 +207,7 @@ fn apply_float_broadcast(op: BinOp, lv: &Value, rv: &Value, line: usize) -> Resu
 
 fn broadcast_elements(op: BinOp, lv: &Value, rv: &Value, line: usize) -> Result<Value, Control> {
     match (lv, rv) {
-        (Value::Float(a), Value::Float(b)) => Ok(float_binary(op, *a, *b)),
+        (Value::Float(a), Value::Float(b)) => float_binary(op, *a, *b, line),
         (Value::List(xs), Value::Float(_)) => {
             let mut out = Vec::with_capacity(xs.len());
             for x in xs {

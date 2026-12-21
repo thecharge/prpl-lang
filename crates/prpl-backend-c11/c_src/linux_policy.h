@@ -70,12 +70,53 @@ static void prpl_deny_syscall(struct sock_filter *prog, size_t *n, unsigned nr) 
     prog[(*n)++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
 }
 
+static void prpl_deny_fs_meta(struct sock_filter *prog, size_t *n) {
+    static const unsigned syscalls[] = {
+#ifdef __NR_chmod
+        __NR_chmod,
+#endif
+#ifdef __NR_fchmod
+        __NR_fchmod,
+#endif
+#ifdef __NR_fchmodat
+        __NR_fchmodat,
+#endif
+#ifdef __NR_chown
+        __NR_chown,
+#endif
+#ifdef __NR_fchown
+        __NR_fchown,
+#endif
+#ifdef __NR_lchown
+        __NR_lchown,
+#endif
+#ifdef __NR_fchownat
+        __NR_fchownat,
+#endif
+#ifdef __NR_utimensat
+        __NR_utimensat,
+#endif
+#ifdef __NR_setxattr
+        __NR_setxattr,
+#endif
+#ifdef __NR_lsetxattr
+        __NR_lsetxattr,
+#endif
+#ifdef __NR_fsetxattr
+        __NR_fsetxattr,
+#endif
+    };
+    for (size_t i = 0u; i < sizeof(syscalls) / sizeof(syscalls[0]); ++i) {
+        prpl_deny_syscall(prog, n, syscalls[i]);
+    }
+}
+
 static int prpl_apply_seccomp(int allow_net, int allow_fs_write, int allow_exec) {
 #ifndef PRPL_OCI_AUDIT_ARCH
     errno = ENOTSUP;
     return -1;
 #else
-    struct sock_filter prog[32];
+    struct sock_filter prog[64];
     size_t n = 0;
     prog[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS,
                                              (uint32_t)offsetof(struct seccomp_data, arch));
@@ -99,6 +140,9 @@ static int prpl_apply_seccomp(int allow_net, int allow_fs_write, int allow_exec)
     if (!allow_net || !allow_fs_write)
         prpl_deny_syscall(prog, &n, __NR_io_uring_setup);
 #endif
+    if (!allow_fs_write) {
+        prpl_deny_fs_meta(prog, &n);
+    }
     if (!allow_exec) {
 #ifdef __NR_execve
         prpl_deny_syscall(prog, &n, __NR_execve);

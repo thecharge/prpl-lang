@@ -530,7 +530,7 @@ fn resolve_secret_env(configured: Option<&str>, fallback: &str) -> Option<String
 fn short_hash(s: &str) -> String {
     let mut h = Sha256::new();
     h.update(s.as_bytes());
-    hex_lower(&h.finalize())[..8].to_owned()
+    hex_lower(&h.finalize())
 }
 
 fn compute_registry_artifact_hash(pkg_dir: &Path, fallback_tree_hash: &str) -> String {

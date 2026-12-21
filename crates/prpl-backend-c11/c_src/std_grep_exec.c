@@ -242,9 +242,12 @@ static char *pv_rx_buf_append(char *buf, size_t *len, size_t *cap, const void *s
         return buf;
     if (*len + n + 1u > *cap) {
         size_t next = (*len + n + 1u) * 2u;
-        buf = (char *)realloc(buf, next);
-        if (!buf)
+        char *grown = (char *)realloc(buf, next);
+        if (!grown) {
+            free(buf);
             return NULL;
+        }
+        buf = grown;
         *cap = next;
     }
     memcpy(buf + *len, src, n);

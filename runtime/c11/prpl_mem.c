@@ -13,11 +13,19 @@ static prpl_os_mutex_t g_board_mu = PRPL_OS_MUTEX_INIT;
 #define BOARD_UNLOCK() prpl_os_mutex_unlock(&g_board_mu)
 
 bool prpl_mem_limit_charge(prpl_mem_limit_t *lim, uint64_t bytes) {
-    if (!lim || bytes > lim->limit_bytes || lim->used_bytes > (lim->limit_bytes - bytes)) {
+    if (!lim || bytes > lim->limit_bytes) {
         return false;
     }
-    lim->used_bytes += bytes;
-    return true;
+    uint64_t cur = atomic_load_explicit(&lim->used_bytes, memory_order_relaxed);
+    for (;;) {
+        if (cur > (lim->limit_bytes - bytes)) {
+            return false;
+        }
+        if (atomic_compare_exchange_weak_explicit(&lim->used_bytes, &cur, cur + bytes,
+                                                  memory_order_acq_rel, memory_order_relaxed)) {
+            return true;
+        }
+    }
 }
 
 prpl_mem_status_t prpl_mem_limit_charge_checked(prpl_mem_limit_t *lim, uint64_t bytes,
@@ -38,10 +46,13 @@ void prpl_mem_limit_release(prpl_mem_limit_t *lim, uint64_t bytes) {
     if (!lim) {
         return;
     }
-    if (bytes >= lim->used_bytes) {
-        lim->used_bytes = 0;
-    } else {
-        lim->used_bytes -= bytes;
+    uint64_t cur = atomic_load_explicit(&lim->used_bytes, memory_order_relaxed);
+    for (;;) {
+        uint64_t next = (bytes >= cur) ? 0u : (cur - bytes);
+        if (atomic_compare_exchange_weak_explicit(&lim->used_bytes, &cur, next,
+                                                  memory_order_acq_rel, memory_order_relaxed)) {
+            return;
+        }
     }
 }
 
@@ -116,22 +127,30 @@ void prpl_board_init(prpl_board_t *b) {
     memset(b, 0, sizeof(*b));
 }
 
-static void board_upsert(prpl_board_kv_t row[PRPL_BOARD_MAX_KEYS], const char *key, int64_t val) {
+static bool board_upsert(prpl_board_kv_t row[PRPL_BOARD_MAX_KEYS], const char *key, int64_t val) {
     if (!key)
-        return;
+        return false;
     prpl_board_map map = {.slots = row, .capacity = PRPL_BOARD_MAX_KEYS};
     prpl_board_slot *slot = prpl_board_entry(&map, key);
-    if (slot)
-        slot->val = val;
+    if (!slot)
+        return false;
+    slot->val = val;
+    return true;
 }
 
 static uint64_t board_put_unlocked(prpl_board_t *b, const char *key, int64_t val) {
-    if (!b || !key || b->version + 1u >= PRPL_BOARD_MAX_VERSIONS) {
+    if (!b || !key) {
         return b ? b->version : 0u;
     }
+    uint64_t cur_slot = b->version % PRPL_BOARD_MAX_VERSIONS;
     uint64_t next = b->version + 1u;
-    memcpy(b->snaps[next], b->snaps[b->version], sizeof(b->snaps[0]));
-    board_upsert(b->snaps[next], key, val);
+    uint64_t next_slot = next % PRPL_BOARD_MAX_VERSIONS;
+    prpl_board_kv_t staging[PRPL_BOARD_MAX_KEYS];
+    memcpy(staging, b->snaps[cur_slot], sizeof(staging));
+    if (!board_upsert(staging, key, val)) {
+        return b->version;
+    }
+    memcpy(b->snaps[next_slot], staging, sizeof(staging));
     b->version = next;
     return b->version;
 }
@@ -142,10 +161,12 @@ static bool board_get_at_unlocked(const prpl_board_t *b, uint64_t ver, const cha
         return false;
     }
     uint64_t v = ver <= b->version ? ver : b->version;
-    if (v >= PRPL_BOARD_MAX_VERSIONS) {
-        v = PRPL_BOARD_MAX_VERSIONS - 1u;
+    if (b->version >= PRPL_BOARD_MAX_VERSIONS && v <= b->version - PRPL_BOARD_MAX_VERSIONS) {
+        return false;
     }
-    prpl_board_map map = {.slots = (prpl_board_slot *)b->snaps[v], .capacity = PRPL_BOARD_MAX_KEYS};
+    uint64_t slot_idx = v % PRPL_BOARD_MAX_VERSIONS;
+    prpl_board_map map = {.slots = (prpl_board_slot *)b->snaps[slot_idx],
+                          .capacity = PRPL_BOARD_MAX_KEYS};
     const prpl_board_slot *slot = prpl_board_find(&map, key);
     if (slot && out)
         *out = slot->val;
@@ -177,7 +198,13 @@ int64_t prpl_board_get_or_make(prpl_board_t *b, const char *key, int64_t (*maker
         BOARD_UNLOCK();
         return existing;
     }
+    BOARD_UNLOCK();
     int64_t created = maker(ctx);
+    BOARD_LOCK();
+    if (board_get_at_unlocked(b, b->version, key, &existing)) {
+        BOARD_UNLOCK();
+        return existing;
+    }
     board_put_unlocked(b, key, created);
     BOARD_UNLOCK();
     return created;
@@ -216,16 +243,12 @@ uint64_t prpl_board_commit_cap(prpl_board_t *b, const prpl_board_write_t *writes
         qsort(sorted, count, sizeof(prpl_board_write_t), cmp_write_round);
     }
     BOARD_LOCK();
-    if (b->version + 1u >= PRPL_BOARD_MAX_VERSIONS) {
-        uint64_t v = b->version;
-        BOARD_UNLOCK();
-        free(sorted);
-        return v;
-    }
+    uint64_t cur_slot = b->version % PRPL_BOARD_MAX_VERSIONS;
     uint64_t next = b->version + 1u;
-    memcpy(b->snaps[next], b->snaps[b->version], sizeof(b->snaps[0]));
+    uint64_t next_slot = next % PRPL_BOARD_MAX_VERSIONS;
+    memcpy(b->snaps[next_slot], b->snaps[cur_slot], sizeof(b->snaps[0]));
     for (size_t i = 0; i < count; ++i) {
-        board_upsert(b->snaps[next], sorted[i].key, sorted[i].val);
+        (void)board_upsert(b->snaps[next_slot], sorted[i].key, sorted[i].val);
     }
     b->version = next;
     uint64_t ver = b->version;

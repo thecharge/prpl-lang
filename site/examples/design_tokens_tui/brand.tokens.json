@@ -1,0 +1,31 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "color": {
+    "$type": "color",
+    "surface": {
+      "dark": { "$value": { "colorSpace": "srgb", "components": [0.06, 0.08, 0.11], "hex": "#0f141c" } },
+      "light": { "$value": { "colorSpace": "srgb", "components": [0.97, 0.98, 0.99], "hex": "#f7f9fc" } }
+    },
+    "text": {
+      "dark": { "$value": { "colorSpace": "srgb", "components": [0.93, 0.95, 0.98], "hex": "#edf2fa" } },
+      "dark_high": { "$value": { "colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "hex": "#ffffff" } },
+      "light": { "$value": { "colorSpace": "srgb", "components": [0.09, 0.12, 0.17], "hex": "#171f2b" } },
+      "light_high": { "$value": { "colorSpace": "srgb", "components": [0.0, 0.0, 0.0], "hex": "#000000" } }
+    },
+    "accent": {
+      "dark": { "$value": { "colorSpace": "srgb", "components": [0.46, 0.72, 1.0], "hex": "#75b8ff" } },
+      "light": { "$value": { "colorSpace": "srgb", "components": [0.05, 0.30, 0.68], "hex": "#0d4dad" } }
+    },
+    "ok": {
+      "dark": { "$value": { "colorSpace": "srgb", "components": [0.35, 0.85, 0.55], "hex": "#59d98c" } },
+      "light": { "$value": { "colorSpace": "srgb", "components": [0.04, 0.44, 0.22], "hex": "#0a7038" } }
+    }
+  },
+  "motion": {
+    "duration": {
+      "$type": "duration",
+      "fast": { "$value": { "value": 168, "unit": "ms" } },
+      "expressive": { "$value": { "value": 236, "unit": "ms" } }
+    }
+  }
+}

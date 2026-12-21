@@ -118,6 +118,18 @@ def build_projects() -> list[dict]:
             },
         },
         {
+            "id": "design_tokens_tui",
+            "name": "Experience Contract · DTCG Tokens, TUI, Web/Mobile/MCU/GPU",
+            "default_file": "main.prpl",
+            "default_level": 2,
+            "files": {
+                "pkg.toml": read_opt(ex_dir / "design_tokens_tui" / "pkg.toml"),
+                "main.prpl": read_opt(ex_dir / "design_tokens_tui" / "main.prpl"),
+                "brand.tokens.json": read_opt(ex_dir / "design_tokens_tui" / "brand.tokens.json"),
+                "brand.resolver.json": read_opt(ex_dir / "design_tokens_tui" / "brand.resolver.json"),
+            },
+        },
+        {
             "id": "patterns_creational",
             "name": "GoF Patterns: Creational (5/23)",
             "default_file": "01_factory_method/main.prpl",

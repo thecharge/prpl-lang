@@ -66,6 +66,7 @@ uint16_t prpl_owner_register(prpl_backend_kind_t backend, prpl_spill_policy_t sp
                              prpl_isolation_mode_t isolation_mode);
 const prpl_owner_entry_t *prpl_owner_get(uint16_t pkg_id);
 void prpl_owner_add_bytes(uint16_t pkg_id, uint64_t bytes);
+void prpl_owner_sub_bytes(uint16_t pkg_id, uint64_t bytes);
 
 /* Portable IEEE 754 math + canonical NaN + total-order sort (Task 8.1). */
 double prpl_canon_nan(double x);
@@ -93,6 +94,7 @@ typedef struct prpl_tree_page_t {
     struct prpl_tree_page_t *next;
     size_t used;
     size_t cap;
+    bool hardened;
     _Alignas(16) uint8_t data[PRPL_TREE_PAGE_SIZE];
 } prpl_tree_page_t;
 
@@ -154,6 +156,9 @@ typedef struct prpl_slab_t {
     uint16_t owner_pkg[PRPL_SLAB_MAX_SLOTS];
     uint32_t region_id[PRPL_SLAB_MAX_SLOTS];
     bool region_paused[PRPL_SLAB_MAX_SLOTS];
+    uint16_t handle_to_slot[PRPL_SLAB_MAX_SLOTS];
+    uint16_t slot_to_handle[PRPL_SLAB_MAX_SLOTS];
+    uint8_t handle_active[PRPL_SLAB_MAX_SLOTS];
     uint8_t data[PRPL_SLAB_MAX_SLOTS][PRPL_SLAB_SLOT_BYTES];
     size_t ram_budget_bytes;
     size_t live_ram_bytes;
@@ -194,7 +199,7 @@ typedef enum prpl_mem_status_t {
 
 typedef struct prpl_mem_limit_t {
     uint64_t limit_bytes;
-    uint64_t used_bytes;
+    _Atomic uint64_t used_bytes;
     bool zero_storage;
 } prpl_mem_limit_t;
 

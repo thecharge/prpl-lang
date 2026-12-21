@@ -126,7 +126,7 @@ size_t prpl_otel_flush_file(prpl_otel_ring_t *ring, const char *path) {
         return 0u;
     }
     size_t bytes = prpl_otel_encode_otlp_batch(batch, n, frame, sizeof(frame));
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
     if (fd < 0) {
         return 0u;
     }
@@ -135,15 +135,50 @@ size_t prpl_otel_flush_file(prpl_otel_ring_t *ring, const char *path) {
     return (written == (ssize_t)bytes) ? n : 0u;
 }
 
+static size_t prpl_otel_json_escape(const char *src, char *dst, size_t cap) {
+    if (!dst || cap == 0u)
+        return 0u;
+    size_t j = 0u;
+    if (!src) {
+        dst[0] = '\0';
+        return 0u;
+    }
+    for (size_t i = 0u; src[i] != '\0' && j + 7u < cap; ++i) {
+        unsigned char c = (unsigned char)src[i];
+        if (c == '"' || c == '\\') {
+            dst[j++] = '\\';
+            dst[j++] = (char)c;
+        } else if (c == '\n') {
+            dst[j++] = '\\';
+            dst[j++] = 'n';
+        } else if (c == '\r') {
+            dst[j++] = '\\';
+            dst[j++] = 'r';
+        } else if (c == '\t') {
+            dst[j++] = '\\';
+            dst[j++] = 't';
+        } else if (c < 0x20u) {
+            int w = snprintf(dst + j, cap - j, "\\u%04x", (unsigned)c);
+            if (w > 0)
+                j += (size_t)w;
+        } else {
+            dst[j++] = (char)c;
+        }
+    }
+    dst[j] = '\0';
+    return j;
+}
+
 size_t prpl_otel_encode_otlp_json_line(const prpl_otel_rich_span_t *sp, char *out, size_t out_cap) {
     if (!sp || !out || out_cap < 128u) {
         return 0u;
     }
     uint64_t dur_ns =
         (sp->end_mono_ns >= sp->start_mono_ns) ? (sp->end_mono_ns - sp->start_mono_ns) : 0u;
-    const char *name = sp->name ? sp->name : "span";
-    const char *node = sp->node_id ? sp->node_id : "local";
-    const char *tr = sp->transport ? sp->transport : "local";
+    char name_esc[192], node_esc[128], tr_esc[64];
+    prpl_otel_json_escape(sp->name ? sp->name : "span", name_esc, sizeof(name_esc));
+    prpl_otel_json_escape(sp->node_id ? sp->node_id : "local", node_esc, sizeof(node_esc));
+    prpl_otel_json_escape(sp->transport ? sp->transport : "local", tr_esc, sizeof(tr_esc));
     int n = snprintf(out, out_cap,
                      "{\"trace_id\":\"%016" PRIx64 "%016" PRIx64 "\",\"span_id\":\"%016" PRIx64
                      "\",\"parent_span_id\":\"%016" PRIx64 "\",\"name\":\"%s\",\"node_id\":\"%s\","
@@ -152,9 +187,9 @@ size_t prpl_otel_encode_otlp_json_line(const prpl_otel_rich_span_t *sp, char *ou
                      ",\"attributes\":{\"bytes_in\":%" PRId64 ",\"matches\":%" PRId64
                      ",\"rss_bytes\":%" PRId64 ",\"rss_peak_bytes\":%" PRId64
                      ",\"arena_resets\":%" PRIu64 "}}\n",
-                     sp->trace_hi, sp->trace_lo, sp->span_id, sp->parent_span_id, name, node, tr,
-                     sp->start_unix_ns, sp->end_unix_ns, dur_ns, sp->bytes_in, sp->matches,
-                     sp->rss_bytes, sp->rss_peak_bytes, sp->arena_resets);
+                     sp->trace_hi, sp->trace_lo, sp->span_id, sp->parent_span_id, name_esc,
+                     node_esc, tr_esc, sp->start_unix_ns, sp->end_unix_ns, dur_ns, sp->bytes_in,
+                     sp->matches, sp->rss_bytes, sp->rss_peak_bytes, sp->arena_resets);
     if (n <= 0 || (size_t)n >= out_cap) {
         return 0u;
     }

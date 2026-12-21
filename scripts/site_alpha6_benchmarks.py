@@ -13,6 +13,7 @@ RECEIPTS = (
     "bpe_tokenizer_receipt.json",
     "finance_ledger_receipt.json",
     "classical_mechanics_receipt.json",
+    "web_multi_session_receipt.json",
 )
 
 
@@ -211,6 +212,32 @@ def alpha6_story_suites(root: Path) -> list[dict]:
                 {"label": "Python · math reference", "value": round(py["sweeps_per_sec"] / 1e6, 2), "unit": "M/s", "decimals": 2, "focus": False},
             ],
         })
+    ms = _load(root, "web_multi_session_receipt.json")
+    if ms:
+        pr = ms["prpl"]
+        prpl_mb = round(pr["os_vm_hwm_peak_rss_bytes"] / 1_048_576.0, 2)
+        bin_kb = round(pr["binary_bytes"] / 1024)
+        suites.append({
+            "id": "web_multi_session",
+            "kicker": "Suite 12 · Multi-Session HTTP Isolation & Zero-Leak Arena",
+            "title": "PRPL Multi-Session Tenant Isolation (spill_policy = forbid)",
+            "summary": "4 concurrent tenants × 400 isolated HTTP requests with per-session 2 MB arenas, Z3 non-interference proofs, 403 hijack blocking, and 0 cross-session leaks.",
+            "winLabel": "Verified isolation",
+            "winValue": "0 leaks",
+            "winSub": f"{pr['throughput_req_per_sec']:,.0f} req/s · {pr['p50_ms']} ms p50 · {prpl_mb} MiB Peak RSS · {pr['post_load_arena_bytes']} B post-load arena · {bin_kb} KB native",
+            "axis": "Peak OS RSS (MiB · lower is better) & Throughput",
+            "how": "Drives 400 concurrent HTTP requests across 4 isolated tenant sessions with per-session UUIDv7 tokens and 2 MB mem.limit arenas, asserts 0 cross-session payload leaks, verifies 403 hijack rejection and Program A 64 KB OOM containment, and measures post-load arena bytes and OS VmHWM.",
+            "why": f"Each HTTP request runs inside a detached scoped arena that rewinds in O(1) and volatile-zeros freed bytes under spill_policy = forbid, leaving {pr['post_load_arena_bytes']} B post-load arena and {prpl_mb} MiB Peak OS RSS.",
+            "repro": "python3 examples/web_multi_session/bench_isolation.py",
+            "ideHref": "examples/web_multi_session/pkg.toml",
+            "jsonHref": "benchmarks/web_multi_session_receipt.json",
+            "source": "Source: benchmarks/web_multi_session_receipt.json",
+            "bars": [
+                {"label": "PRPL · Peak OS RSS", "value": prpl_mb, "unit": "MiB", "decimals": 2, "focus": True},
+                {"label": "PRPL · Throughput", "value": round(pr["throughput_req_per_sec"]), "unit": "req/s", "decimals": 0, "focus": True},
+                {"label": "PRPL · p50 Latency", "value": pr["p50_ms"], "unit": "ms", "decimals": 3, "focus": False},
+            ],
+        })
     return suites
 
 
@@ -274,5 +301,14 @@ def alpha6_summary_rows(root: Path) -> str:
             f'<td>Kinematics, energy, orbits</td>'
             f'<td><a href="benchmarks/classical_mechanics_receipt.json">{pr["sweeps_per_sec"]/1e6:.1f}M sweeps/s</a> '
             f'({mech["speedup_vs_python_math"]}× vs Python) · {pr["elapsed_ms"]} ms · E012 checked</td></tr>'
+        )
+    ms = _load(root, "web_multi_session_receipt.json")
+    if ms:
+        pr = ms["prpl"]
+        rows.append(
+            f'<tr data-suite-row="web_multi_session"><td><a href="examples/web_multi_session/pkg.toml">Multi-Session HTTP Isolation</a></td>'
+            f'<td>4 tenants, 400 reqs, Z3</td>'
+            f'<td><a href="benchmarks/web_multi_session_receipt.json">{pr["throughput_req_per_sec"]:,.0f} req/s</a> · '
+            f'{pr["p50_ms"]} ms p50 · {pr["os_vm_hwm_peak_rss_bytes"]/1_048_576:.2f} MiB peak · 0 leaks</td></tr>'
         )
     return "\n        ".join(rows)

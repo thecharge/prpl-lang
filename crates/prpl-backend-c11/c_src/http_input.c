@@ -214,6 +214,21 @@ static bool prpl_http_authorized(char *head, const char *sep, const char *key) {
     return found;
 }
 
+static bool prpl_http_header_val_ok(const char *start, const char *end) {
+    for (const char *p = start; p < end; ++p) {
+        unsigned char c = (unsigned char)*p;
+        if (c == '\r' || c == '\n' || (c < 0x20u && c != '\t') || c == 0x7Fu)
+            return false;
+    }
+    return true;
+}
+
+static bool prpl_http_header_line_ok(const char *p, const char *colon, const char *line) {
+    if (!prpl_http_key(p, colon))
+        return false;
+    return prpl_http_header_val_ok(colon + 1, line);
+}
+
 static int prpl_http_frame(prpl_http_input *in, const char *sep) {
     const char *line = strstr(in->bytes, "\r\n");
     if (!line || !prpl_http_start(in->bytes, line))
@@ -226,7 +241,7 @@ static int prpl_http_frame(prpl_http_input *in, const char *sep) {
         if (!line)
             return 400;
         const char *colon = memchr(p, ':', (size_t)(line - p));
-        if (!prpl_http_key(p, colon))
+        if (!prpl_http_header_line_ok(p, colon, line))
             return 400;
         if (colon - p == 10 && !strncasecmp(p, "connection", 10) &&
             prpl_http_close(colon + 1, line))

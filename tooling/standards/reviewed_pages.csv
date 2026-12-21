@@ -1,7 +1,7 @@
 page,status,sha256,instruction
 PRPL-Syntax.html,checked,cd88445632063bb96239460b4bd2f822c5a5418727a1550c7c58c0185d6c46a9,Locate syntax rules and follow the examples for record composition.
 README.html,checked,e71625dbbe61f285169e5a68477ae8817b44d5b1cf7e86aa43e82bc2f654e1c1,Install the archive and replay the three starter commands from the linked programming skill.
-benchmarks.html,checked,0d40d11855cc956ab2563b9cd9e936c38d8f4382f076b44c7c5b215919db0c7f,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.
+benchmarks.html,checked,6eab7fe58ffd3f76b64b3828a2862d0193ee0b17ff10c5296fca093b52d97268,Compare eight search rows with upstream reports. Check the recall warning and both live memory readings against the soak transcript.
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,50a2afe8606e21439a295956a8b6d917053a62f3ee9485a3c9f4ef3108a322f2,Reviewed generated architecture and delivery guide
 dev/LOCAL_SETUP.html,checked,50b7c868c58495e96dd66358583a8be92d791d1949a8f52f2e69d4250b4c0f18,Follow local compiler and browser prerequisites.
 dev/REGEX_ENGINE_RESEARCH.html,checked,d37270e927ee1241ee7a963894880ac4e1091baa58399e258c15af3c93c4efa6,Compare the three regex engine tiers and their worst-case bounds.
