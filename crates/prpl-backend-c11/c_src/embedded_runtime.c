@@ -431,24 +431,35 @@ static void prpl_emb_write(FILE *f, const char *s, size_t n) {
         dst[(*len)++] = s[i];
     dst[*len] = '\0';
 }
+static int prpl_emb_vwrite_fmt(FILE *f, const char *fmt, va_list ap) {
+    if (g_prpl_emb_exited)
+        return 0;
+    char *dst = (f == stderr) ? g_prpl_emb_err : g_prpl_emb_out;
+    uint32_t *len = (f == stderr) ? &g_prpl_emb_err_len : &g_prpl_emb_out_len;
+    uint32_t cap = (f == stderr) ? PRPL_EMB_ERR_CAP : PRPL_EMB_OUT_CAP;
+    if (*len + 1u >= cap)
+        return 0;
+    size_t avail = (size_t)(cap - *len);
+    int n = prpl_emb_vsnprintf(dst + *len, avail, fmt, ap);
+    if (n > 0) {
+        size_t wn = (size_t)n < avail ? (size_t)n : avail - 1u;
+        *len += (uint32_t)wn;
+        dst[*len] = '\0';
+    }
+    return n;
+}
 static int prpl_emb_fprintf(FILE *f, const char *fmt, ...) {
-    char tmp[512];
     va_list ap;
     va_start(ap, fmt);
-    int n = prpl_emb_vsnprintf(tmp, sizeof(tmp), fmt, ap);
+    int n = prpl_emb_vwrite_fmt(f, fmt, ap);
     va_end(ap);
-    size_t wn = (size_t)n < sizeof(tmp) ? (size_t)n : sizeof(tmp) - 1u;
-    prpl_emb_write(f, tmp, wn);
     return n;
 }
 static int prpl_emb_printf(const char *fmt, ...) {
-    char tmp[512];
     va_list ap;
     va_start(ap, fmt);
-    int n = prpl_emb_vsnprintf(tmp, sizeof(tmp), fmt, ap);
+    int n = prpl_emb_vwrite_fmt(stdout, fmt, ap);
     va_end(ap);
-    size_t wn = (size_t)n < sizeof(tmp) ? (size_t)n : sizeof(tmp) - 1u;
-    prpl_emb_write(stdout, tmp, wn);
     return n;
 }
 static int prpl_emb_puts(const char *s) {

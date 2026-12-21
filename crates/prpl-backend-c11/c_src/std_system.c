@@ -259,11 +259,27 @@ static prpl_val_t prpl_test_tempdir(void) {
 
 #if !defined(__wasm__) && !defined(PRPL_WASM_NO_FS) && !defined(PRPL_EMBEDDED_NO_STD) &&           \
     (defined(__unix__) || defined(__APPLE__))
+static int prpl_open_cloexec_pipe(int pfd[2]) {
+#if defined(__linux__)
+    if (pipe(pfd) != 0)
+        return -1;
+    (void)fcntl(pfd[0], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
+    return 0;
+#else
+    if (pipe(pfd) != 0)
+        return -1;
+    (void)fcntl(pfd[0], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(pfd[1], F_SETFD, FD_CLOEXEC);
+    return 0;
+#endif
+}
+
 static int prpl_test_capture(char **exec_argv, prpl_sbuf_t *out_sb) {
     int pfd[2] = {-1, -1};
     int exit_code = 1;
 
-    if (pipe(pfd) == 0) {
+    if (prpl_open_cloexec_pipe(pfd) == 0) {
         pid_t pid = fork();
         if (pid == 0) {
             close(pfd[0]);
@@ -274,18 +290,24 @@ static int prpl_test_capture(char **exec_argv, prpl_sbuf_t *out_sb) {
         } else if (pid > 0) {
             close(pfd[1]);
             char rbuf[4096];
-            ssize_t nr;
-            while ((nr = read(pfd[0], rbuf, sizeof(rbuf))) > 0) {
-                sb_append_n(out_sb, rbuf, (size_t)nr);
+            for (;;) {
+                ssize_t nr = read(pfd[0], rbuf, sizeof(rbuf));
+                if (nr > 0) {
+                    sb_append_n(out_sb, rbuf, (size_t)nr);
+                } else if (nr < 0 && errno == EINTR) {
+                    continue;
+                } else {
+                    break;
+                }
             }
             close(pfd[0]);
             int wstatus = 0;
-            if (waitpid(pid, &wstatus, 0) > 0) {
-                if (WIFEXITED(wstatus))
-                    exit_code = WEXITSTATUS(wstatus);
-                else
-                    exit_code = 1;
-            }
+            pid_t wr;
+            do {
+                wr = waitpid(pid, &wstatus, 0);
+            } while (wr < 0 && errno == EINTR);
+            if (wr > 0 && WIFEXITED(wstatus))
+                exit_code = WEXITSTATUS(wstatus);
         } else {
             close(pfd[0]);
             close(pfd[1]);

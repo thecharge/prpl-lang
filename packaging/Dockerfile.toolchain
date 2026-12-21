@@ -12,7 +12,7 @@ RUN cargo build --release --locked -p prpl-cli
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      gcc libc6-dev libstdc++6 ca-certificates \
+      gcc libc6-dev libstdc++6 ca-certificates tini \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -u 10001 -m -d /home/prpl -s /usr/sbin/nologin prpl \
     && mkdir -p /work && chown 10001:10001 /work
@@ -26,4 +26,4 @@ LABEL org.opencontainers.image.title="PRPL Toolchain" \
       org.opencontainers.image.licenses="MIT"
 WORKDIR /work
 USER 10001:10001
-ENTRYPOINT ["/usr/local/bin/prpl"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/prpl"]

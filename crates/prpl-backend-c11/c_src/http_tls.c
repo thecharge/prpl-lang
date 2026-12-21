@@ -2,7 +2,8 @@
  * Loaded lazily via dlopen() so static musl / embedded / WASM builds have
  * zero link-time TLS dependencies and degrade cleanly with HttpError. */
 
-#if defined(__linux__) && !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
+#if (defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)) &&                          \
+    !defined(PRPL_EMBEDDED_NO_STD) && !defined(__wasm__)
 #include <dlfcn.h>
 #include <fcntl.h>
 
@@ -86,6 +87,14 @@ static bool prpl_tls_init(void) {
         void *h = dlopen("libssl.so.3", RTLD_LAZY | RTLD_LOCAL);
         if (!h)
             h = dlopen("libssl.so", RTLD_LAZY | RTLD_LOCAL);
+#if defined(__APPLE__)
+        if (!h)
+            h = dlopen("libssl.3.dylib", RTLD_LAZY | RTLD_LOCAL);
+        if (!h)
+            h = dlopen("/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib", RTLD_LAZY | RTLD_LOCAL);
+        if (!h)
+            h = dlopen("/usr/local/opt/openssl@3/lib/libssl.3.dylib", RTLD_LAZY | RTLD_LOCAL);
+#endif
         if (h)
             g_prpl_tls.ok = prpl_tls_load_syms(h);
     }

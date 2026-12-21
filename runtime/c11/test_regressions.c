@@ -1,5 +1,6 @@
 /* Regression tests for Bug Map R1-R18 (runtime/c11 hardening & correctness). */
 #include "prpl_rt.h"
+extern bool prpl_cluster_mac_self_test(void);
 
 #include <assert.h>
 #include <math.h>
@@ -92,6 +93,9 @@ int main(void) {
     char json_line[512];
     size_t n = prpl_otel_encode_otlp_json_line(&sp, json_line, sizeof(json_line));
     assert(n > 0 && strstr(json_line, "bad\\\"name\\\\inject\\n") != NULL);
+
+    /* R15: Cluster frame keyed MAC covers trace_ctx and rejects tampering. */
+    assert(prpl_cluster_mac_self_test());
 
     printf("runtime_regressions_ok=true\n");
     return 0;

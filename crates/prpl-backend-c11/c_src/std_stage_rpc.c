@@ -48,8 +48,13 @@ static uint64_t prpl_stage_auth_hash(const uint8_t *payload, size_t len, uint64_
 static bool prpl_sock_send_all(int fd, const void *buf, size_t len) {
     const uint8_t *p = (const uint8_t *)buf;
     size_t sent = 0;
+#ifdef MSG_NOSIGNAL
+    int flags = MSG_NOSIGNAL;
+#else
+    int flags = 0;
+#endif
     while (sent < len) {
-        ssize_t n = send(fd, p + sent, len - sent, 0);
+        ssize_t n = send(fd, p + sent, len - sent, flags);
         if (n < 0) {
             if (errno == EINTR)
                 continue;

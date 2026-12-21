@@ -225,9 +225,11 @@ pub(crate) fn driver_flags(
         opt_flag,
         "-Wall".into(),
         "-Wextra".into(),
-        "-Werror".into(),
         "-Wno-unused-function".into(),
     ]);
+    if cfg!(test) || any_san {
+        args.push("-Werror".into());
+    }
     if opts.opt_level >= 3 {
         args.push("-fno-math-errno".into());
     }

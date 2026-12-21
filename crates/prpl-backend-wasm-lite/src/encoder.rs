@@ -49,14 +49,30 @@ pub fn push_sleb128_i32(buf: &mut Vec<u8>, val: i32) {
 
 /// Append a length-prefixed UTF-8 string.
 pub fn push_name(buf: &mut Vec<u8>, s: &str) {
-    push_uleb128(buf, u32::try_from(s.len()).unwrap_or(0));
+    let Ok(len) = u32::try_from(s.len()) else {
+        unreachable!("WASM name exceeds u32::MAX bytes");
+    };
+    push_uleb128(buf, len);
     buf.extend_from_slice(s.as_bytes());
+}
+
+/// Append a binary WebAssembly section (`id` + LEB128 byte length + payload) with overflow check (W4).
+pub fn try_push_section(out: &mut Vec<u8>, id: u8, payload: &[u8]) -> Result<(), String> {
+    let len = u32::try_from(payload.len())
+        .map_err(|_| prpl_diag::error_text!(wasm_section_too_large).to_string())?;
+    out.push(id);
+    push_uleb128(out, len);
+    out.extend_from_slice(payload);
+    Ok(())
 }
 
 /// Append a binary WebAssembly section (`id` + LEB128 byte length + payload).
 pub fn push_section(out: &mut Vec<u8>, id: u8, payload: &[u8]) {
+    let Ok(len) = u32::try_from(payload.len()) else {
+        unreachable!("WASM section exceeds u32::MAX bytes");
+    };
     out.push(id);
-    push_uleb128(out, u32::try_from(payload.len()).unwrap_or(0));
+    push_uleb128(out, len);
     out.extend_from_slice(payload);
 }
 

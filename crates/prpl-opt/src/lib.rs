@@ -443,12 +443,11 @@ fn fold_integer_constant(op: BinOp, a: i64, b: i64) -> Option<PirExpr> {
         BinOp::Add => a.checked_add(b).map(PirExpr::Int),
         BinOp::Sub => a.checked_sub(b).map(PirExpr::Int),
         BinOp::Mul => a.checked_mul(b).map(PirExpr::Int),
-        BinOp::Div => a.checked_div(b).map(PirExpr::Int),
+        // Int / Int is rejected by the checker (RS6) and falls through to `_ => None`.
+        // INT64_MIN % -1 faults with F002 at runtime (RS3/W5); do not fold to 0.
         BinOp::Rem => {
-            if b == 0 {
+            if b == 0 || (a == i64::MIN && b == -1) {
                 None
-            } else if a == i64::MIN && b == -1 {
-                Some(PirExpr::Int(0))
             } else {
                 a.checked_rem(b).map(PirExpr::Int)
             }

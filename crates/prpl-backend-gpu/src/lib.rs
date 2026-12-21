@@ -104,6 +104,61 @@ impl GpuKernelSpec {
         Ok(())
     }
 
+    /// Return a WGSL/PTX-safe entry-point identifier, mangling reserved words (`G4`).
+    #[must_use]
+    pub fn safe_entry_name(&self) -> String {
+        const RESERVED: &[&str] = &[
+            "filter",
+            "module",
+            "handle",
+            "target",
+            "fn",
+            "let",
+            "var",
+            "const",
+            "struct",
+            "type",
+            "return",
+            "entry",
+            "reg",
+            "param",
+            "global",
+            "local",
+            "shared",
+            "private",
+            "workgroup",
+            "uniform",
+            "storage",
+            "override",
+            "alias",
+            "discard",
+            "loop",
+            "switch",
+        ];
+        if RESERVED.contains(&self.name.as_str())
+            || self.name.starts_with(|c: char| c.is_ascii_digit())
+            || !self
+                .name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            let clean: String = self
+                .name
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '_' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            format!("prpl_k_{clean}")
+        } else {
+            self.name.clone()
+        }
+    }
+
     /// Construct an affine `i64` kernel specification.
     pub fn affine_i64(name: impl Into<String>, scale: i64, bias: i64, local_size_x: u32) -> Self {
         Self {

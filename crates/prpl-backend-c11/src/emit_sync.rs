@@ -767,9 +767,16 @@ fn emit_binary_expr(
         let cmp = if op == BinOp::Eq { "==" } else { "!=" };
         return format!("(strcmp({l}, {r}) {cmp} 0)");
     }
-    if *ty == Ty::Int
-        && let Some(expr) = checked_binary_i64(op, &l, &r)
-    {
+    let is_int = *ty == Ty::Int
+        || matches!(
+            left,
+            PirExpr::Int(_) | PirExpr::Var(_, Ty::Int) | PirExpr::Field { ty: Ty::Int, .. }
+        )
+        || matches!(
+            right,
+            PirExpr::Int(_) | PirExpr::Var(_, Ty::Int) | PirExpr::Field { ty: Ty::Int, .. }
+        );
+    if is_int && let Some(expr) = checked_binary_i64(op, &l, &r) {
         return expr;
     }
     let Some(sym) = c_infix_symbol(op) else {

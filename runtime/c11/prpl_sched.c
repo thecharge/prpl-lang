@@ -6,7 +6,11 @@
 #define _POSIX_C_SOURCE 200809L
 #include "prpl_rt.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <pthread.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -39,6 +43,66 @@ static void *cap_worker_entry(void *raw) {
     return NULL;
 }
 
+#ifdef _WIN32
+typedef struct win_cap_ctx_t {
+    cap_job_t job;
+    _Atomic size_t *remaining;
+    HANDLE done_ev;
+} win_cap_ctx_t;
+
+static VOID CALLBACK win_cap_worker(PTP_CALLBACK_INSTANCE inst, PVOID raw) {
+    (void)inst;
+    win_cap_ctx_t *wc = (win_cap_ctx_t *)raw;
+    (void)cap_worker_entry(&wc->job);
+    if (atomic_fetch_sub_explicit(wc->remaining, 1u, memory_order_acq_rel) == 1u) {
+        SetEvent(wc->done_ev);
+    }
+}
+
+static bool prpl_cap_run_win32(size_t rounds, size_t n_workers, prpl_sched_mode_t mode,
+                               prpl_cap_round_fn_t fn, void *ctx, double *ordered_out) {
+    win_cap_ctx_t *jobs = (win_cap_ctx_t *)calloc(n_workers, sizeof(win_cap_ctx_t));
+    HANDLE done_ev = CreateEventA(NULL, TRUE, FALSE, NULL);
+    if (!jobs || !done_ev) {
+        if (done_ev)
+            CloseHandle(done_ev);
+        free(jobs);
+        return false;
+    }
+    _Atomic size_t next_round = 0u;
+    _Atomic size_t remaining = n_workers;
+    for (size_t w = 0; w < n_workers; ++w) {
+        jobs[w].job.rounds = rounds;
+        jobs[w].job.worker_id = w;
+        jobs[w].job.worker_count = n_workers;
+        jobs[w].job.mode = mode;
+        jobs[w].job.next_round = &next_round;
+        jobs[w].job.fn = fn;
+        jobs[w].job.ctx = ctx;
+        jobs[w].job.ordered_out = ordered_out;
+        jobs[w].remaining = &remaining;
+        jobs[w].done_ev = done_ev;
+        if (!TrySubmitThreadpoolCallback(win_cap_worker, &jobs[w], NULL)) {
+            (void)cap_worker_entry(&jobs[w].job);
+            if (atomic_fetch_sub_explicit(&remaining, 1u, memory_order_acq_rel) == 1u) {
+                SetEvent(done_ev);
+            }
+        }
+    }
+    WaitForSingleObject(done_ev, INFINITE);
+    CloseHandle(done_ev);
+    free(jobs);
+    return true;
+}
+#endif
+
+static size_t prpl_clamp_workers(size_t workers, size_t rounds) {
+    size_t n = workers == 0u ? 1u : workers;
+    if (n > 256u)
+        n = 256u;
+    return n > rounds ? rounds : n;
+}
+
 bool prpl_cap_parallel_map(size_t rounds, size_t workers, prpl_sched_mode_t mode,
                            prpl_cap_round_fn_t fn, void *ctx, double *ordered_out) {
     if (rounds == 0u) {
@@ -47,19 +111,16 @@ bool prpl_cap_parallel_map(size_t rounds, size_t workers, prpl_sched_mode_t mode
     if (!fn || !ordered_out) {
         return false;
     }
-    size_t n_workers = workers == 0u ? 1u : workers;
-    if (n_workers > 256u) {
-        n_workers = 256u;
-    }
-    if (n_workers > rounds) {
-        n_workers = rounds;
-    }
+    size_t n_workers = prpl_clamp_workers(workers, rounds);
     if (n_workers == 1u) {
         for (size_t r = 0; r < rounds; ++r) {
             ordered_out[r] = fn(r, ctx);
         }
         return true;
     }
+#ifdef _WIN32
+    return prpl_cap_run_win32(rounds, n_workers, mode, fn, ctx, ordered_out);
+#else
     pthread_t *threads = (pthread_t *)calloc(n_workers, sizeof(pthread_t));
     cap_job_t *jobs = (cap_job_t *)calloc(n_workers, sizeof(cap_job_t));
     if (!threads || !jobs) {
@@ -92,6 +153,7 @@ bool prpl_cap_parallel_map(size_t rounds, size_t workers, prpl_sched_mode_t mode
     free(threads);
     free(jobs);
     return true;
+#endif
 }
 
 static double tree_sum_slice(const double *vals, size_t n) {

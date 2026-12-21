@@ -85,10 +85,27 @@ static bool prpl_wasm_ensure_heap(size_t min_cap) {
     size_t old_pages = (size_t)__builtin_wasm_memory_grow(0, pages);
     if (old_pages == (size_t)-1)
         return false;
+    uint8_t *grown_base = (uint8_t *)(uintptr_t)(old_pages * 65536u);
+    size_t grown_bytes = pages * 65536u;
     if (!g_prpl_wasm_heap_base) {
-        g_prpl_wasm_heap_base = (uint8_t *)(uintptr_t)(old_pages * 65536u);
+        g_prpl_wasm_heap_base = grown_base;
+        g_prpl_wasm_heap_cap = grown_bytes;
+    } else if (g_prpl_wasm_heap_base + g_prpl_wasm_heap_cap == grown_base) {
+        g_prpl_wasm_heap_cap += grown_bytes;
+    } else {
+        /* External host grew memory between our calls: start a disjoint region (W1). */
+        size_t need = min_cap - g_prpl_wasm_heap_used;
+        if (grown_bytes < need) {
+            size_t more = ((need - grown_bytes) + 65535u) / 65536u;
+            size_t p2 = (size_t)__builtin_wasm_memory_grow(0, more);
+            if (p2 == (size_t)-1)
+                return false;
+            grown_bytes += more * 65536u;
+        }
+        g_prpl_wasm_heap_base = grown_base;
+        g_prpl_wasm_heap_used = 0u;
+        g_prpl_wasm_heap_cap = grown_bytes;
     }
-    g_prpl_wasm_heap_cap += pages * 65536u;
     return true;
 }
 

@@ -147,6 +147,11 @@ static bool prpl_http_admit(int listener, prpl_http_worker_slot *workers, size_t
                 continue;
             return false;
         }
+        (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
+#ifdef SO_NOSIGPIPE
+        int nosig = 1;
+        (void)setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, sizeof(nosig));
+#endif
         if (!prpl_http_assign(&workers[index], fd))
             return false;
         next = (index + 1) % width;

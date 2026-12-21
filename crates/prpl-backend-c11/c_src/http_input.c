@@ -316,7 +316,23 @@ static int prpl_http_head_step(int fd, prpl_http_input *in, const prpl_http_limi
 }
 
 static int prpl_http_head(int fd, prpl_http_input *in, const prpl_http_limits *limits) {
+    int64_t deadline_ns = pv_monotonic_now_ns() + INT64_C(5000000000);
     while (in->size < PRPL_HTTP_HEAD) {
+        int64_t rem_ns = deadline_ns - pv_monotonic_now_ns();
+        if (rem_ns <= 0)
+            return 408;
+        struct pollfd pfd = {.fd = fd, .events = POLLIN};
+        int wait_ms = (int)(rem_ns / INT64_C(1000000));
+        if (wait_ms < 1)
+            wait_ms = 1;
+        int pr = poll(&pfd, 1, wait_ms);
+        if (pr == 0)
+            return 408;
+        if (pr < 0) {
+            if (errno == EINTR)
+                continue;
+            return in->size ? 400 : -1;
+        }
         char *tail = in->bytes + in->size;
         ssize_t got = prpl_http_recv(fd, tail, PRPL_HTTP_HEAD - in->size, MSG_PEEK);
         if (got <= 0)

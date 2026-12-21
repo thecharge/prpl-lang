@@ -87,11 +87,10 @@ fn invalid_launch_metadata_fails_before_emission() {
             assert_eq!(error, "invalid GPU kernel specification");
         }
     }
-    assert!(
-        emit_wgsl(&GpuKernelSpec::saxpy_f32("update", 1))
-            .unwrap()
-            .contains("y[i] = u.a * x[i] + y[i];")
-    );
+    let wgsl = emit_wgsl(&GpuKernelSpec::saxpy_f32("update", 1)).unwrap();
+    assert!(wgsl.contains("let prod = u.a * x[i];") && wgsl.contains("y[i] = prod + y[i];"));
+    let mangled = emit_wgsl(&GpuKernelSpec::saxpy_f32("filter", 1)).unwrap();
+    assert!(mangled.contains("fn prpl_k_filter("));
     assert!(
         emit_wgsl(&GpuKernelSpec::affine_i64("step", 1, 1, 1))
             .unwrap_err()

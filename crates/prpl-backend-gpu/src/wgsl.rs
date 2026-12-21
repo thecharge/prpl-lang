@@ -9,9 +9,10 @@ pub fn emit_wgsl(spec: &GpuKernelSpec) -> Result<String, String> {
     if wg > 256 {
         return Err(prpl_diag::error_text!(wgsl_workgroup_limit).to_owned());
     }
-    let name = &spec.name;
+    let name = spec.safe_entry_name();
     let body = match &spec.kind {
         GpuKernelKind::AffineI64 { .. } => {
+            // G6: WGSL forbids 64-bit integer storage buffers by specification.
             return Err(prpl_diag::error_text!(wgsl_64bit_storage).to_owned());
         }
         GpuKernelKind::SaxpyF32 => format!(
@@ -23,7 +24,9 @@ pub fn emit_wgsl(spec: &GpuKernelSpec) -> Result<String, String> {
              fn {name}(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(num_workgroups) num_wg: vec3<u32>) {{\n\
                  let i = gid.x + gid.y * (num_wg.x * {wg}u);\n\
                  if (i < min(arrayLength(&x), arrayLength(&y))) {{\n\
-                     y[i] = u.a * x[i] + y[i];\n\
+                     // G5: separate product statement to discourage unintended FMA fusion vs CPU.\n\
+                     let prod = u.a * x[i];\n\
+                     y[i] = prod + y[i];\n\
                  }}\n\
              }}\n"
         ),

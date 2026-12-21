@@ -247,4 +247,7 @@ define_templates! {
     sandbox_escape => "path escapes sandbox",
     sandbox_symlink => "symlink access denied in sandbox",
     invalid_sandbox_root => "sandbox root invalid",
+    unsupported_operands => "unsupported operand types for binary operator",
+    wasm_section_too_large => "WebAssembly section exceeds 4 GiB limit",
+    lsp_exit_without_shutdown => "LSP exit notification received before shutdown",
 }

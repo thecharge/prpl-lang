@@ -34,16 +34,16 @@ fn emit_gid_preamble(out: &mut String) {
 }
 
 fn emit_affine_i64_ptx(out: &mut String, kernel: &GpuKernelSpec, scale: i64, bias: i64) {
+    let entry = kernel.safe_entry_name();
     let _ = writeln!(
         out,
-        ".visible .entry {}(.param .u64 in_ptr, .param .u64 out_ptr, .param .u32 n)",
-        kernel.name
+        ".visible .entry {entry}(.param .u64 in_ptr, .param .u64 out_ptr, .param .u32 n)"
     );
     let _ = writeln!(out, ".reqntid {}, 1, 1\n{{", kernel.local_size_x);
     out.push_str("    .reg .u32 %ctaid, %ntid, %tid, %gid, %n;\n");
-    out.push_str("    .reg .s64 %val, %res;\n");
+    out.push_str("    .reg .s64 %val, %hi, %sign, %res;\n");
     out.push_str("    .reg .u64 %in, %out, %off;\n");
-    out.push_str("    .reg .pred %p;\n");
+    out.push_str("    .reg .pred %p, %ovf;\n");
     emit_gid_preamble(out);
     out.push_str("    ld.param.u64 %in, [in_ptr];\n");
     out.push_str("    ld.param.u64 %out, [out_ptr];\n");
@@ -51,7 +51,12 @@ fn emit_affine_i64_ptx(out: &mut String, kernel: &GpuKernelSpec, scale: i64, bia
     out.push_str("    add.u64 %in, %in, %off;\n");
     out.push_str("    add.u64 %out, %out, %off;\n");
     out.push_str("    ld.global.s64 %val, [%in];\n");
+    // G1: trap on signed 64-bit multiply overflow instead of silent wraparound.
     let _ = writeln!(out, "    mul.lo.s64 %res, %val, {scale};");
+    let _ = writeln!(out, "    mul.hi.s64 %hi, %val, {scale};");
+    out.push_str("    shr.s64 %sign, %res, 63;\n");
+    out.push_str("    setp.ne.s64 %ovf, %hi, %sign;\n");
+    out.push_str("    @%ovf trap;\n");
     let _ = writeln!(out, "    add.s64 %res, %res, {bias};");
     out.push_str("    st.global.s64 [%out], %res;\n");
     out.push_str("DONE:\n    ret;\n}\n");

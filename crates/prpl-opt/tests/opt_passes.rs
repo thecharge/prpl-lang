@@ -216,9 +216,13 @@ assert(b1 && !b2 && b3 && c1 && c2 && c3 && c4 && c5 && c6 && b_eq && b_ne, `boo
 
     // Assert exact folded AST values for every operator to kill fold_bin_const / fold_expr mutants
     let folded_map = collect_main_lets(&opt.main_stmts);
-    assert_folded_ints(
-        &folded_map,
-        &[("s1", 7), ("s2", 42), ("s3", 5), ("s4", 3), ("s5", -9)],
+    assert_folded_ints(&folded_map, &[("s1", 7), ("s2", 42), ("s4", 3), ("s5", -9)]);
+    assert!(
+        matches!(
+            folded_map.get("s3"),
+            Some(PirExpr::Binary { op: BinOp::Div, .. })
+        ),
+        "RS6: Int / Int must not be folded by the optimizer"
     );
     assert_folded_bools(
         &folded_map,

@@ -82,8 +82,13 @@ impl LspServer {
                 self.shutdown_requested = true;
                 vec![ok_response(id, Value::Null)]
             }
+            "$/cancelRequest" | "$/setTrace" => Vec::new(),
             "textDocument/didOpen" => self.on_did_open(&params),
             "textDocument/didChange" => self.on_did_change(&params),
+            "textDocument/didSave" => {
+                let uri = doc_uri(&params);
+                self.refresh_dependents(&uri)
+            }
             "textDocument/didClose" => self.on_did_close(&params),
             _ => self.document_request(method, &params, id),
         }
@@ -177,7 +182,9 @@ impl LspServer {
         if self.docs.get(&uri).is_some_and(|prev| prev == &text) {
             return Vec::new();
         }
-        self.update_doc(&uri, text)
+        // L5: analyze only the edited buffer on keystrokes; dependents refresh on save/open/close.
+        self.docs.insert(uri.clone(), text.clone());
+        self.analyze_buffer(&uri, &text)
     }
 
     fn on_did_close(&mut self, params: &Value) -> Vec<Value> {
@@ -309,6 +316,11 @@ pub fn run_stdio_server(kb_json: Option<&str>) -> std::io::Result<()> {
 
     while let Some(msg) = read_lsp_frame(&mut reader)? {
         if msg.get("method").and_then(Value::as_str) == Some("exit") {
+            if !server.is_shutdown() {
+                return Err(std::io::Error::other(prpl_diag::error_text!(
+                    lsp_exit_without_shutdown
+                )));
+            }
             break;
         }
         let responses =

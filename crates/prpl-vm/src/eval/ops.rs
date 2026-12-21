@@ -84,7 +84,11 @@ pub(super) fn apply_binary(
             out.extend(b.clone());
             Ok(Value::List(out))
         }
-        _ => Ok(Value::Null),
+        _ => Err(Control::Fault(VmFault::new(
+            prpl_diag::code::F003,
+            line,
+            prpl_diag::error_text!(unsupported_operands),
+        ))),
     }
 }
 

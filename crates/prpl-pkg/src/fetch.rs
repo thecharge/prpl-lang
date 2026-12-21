@@ -469,47 +469,72 @@ fn download_https_registry_tarball(
     extract_registry_tarball(name, ver, &archive_path, pkg_dir)
 }
 
+fn validate_tar_entry_path(name: &str, ver: &str, entry_path: &str) -> crate::PkgResult<()> {
+    if entry_path.is_empty()
+        || entry_path.contains('\0')
+        || entry_path.starts_with('/')
+        || entry_path.starts_with('\\')
+    {
+        return Err(Box::new(prpl_diag::dependencies::unsafe_archive_entry(
+            "pkg.toml", 1, name, ver, entry_path,
+        )));
+    }
+    for comp in Path::new(entry_path).components() {
+        if matches!(
+            comp,
+            std::path::Component::ParentDir
+                | std::path::Component::RootDir
+                | std::path::Component::Prefix(_)
+        ) {
+            return Err(Box::new(prpl_diag::dependencies::unsafe_archive_entry(
+                "pkg.toml", 1, name, ver, entry_path,
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn extract_registry_tarball(
     name: &str,
     ver: &str,
     archive_path: &Path,
     pkg_dir: &Path,
 ) -> crate::PkgResult<()> {
-    // Reject Tar Slip (leading '/', '..' path segments, or symlinks/hardlinks) before extraction.
-    let listing = Command::new("tar")
-        .args(["-tvzf", archive_path.to_str().unwrap_or("")])
-        .output();
-    let Ok(list_out) = listing else {
+    // Reject Tar Slip, symlinks/hardlinks, device/FIFO nodes, and spaces/-> tricks (RS7).
+    let archive_str = archive_path.to_str().unwrap_or("");
+    let verbose = Command::new("tar").args(["-tvzf", archive_str]).output();
+    let names = Command::new("tar").args(["-tzf", archive_str]).output();
+    let (Ok(v_out), Ok(n_out)) = (verbose, names) else {
         return Err(Box::new(prpl_diag::dependencies::archive_inspection(
             "pkg.toml", 1, name, ver,
         )));
     };
-    if !list_out.status.success() {
+    if !v_out.status.success() || !n_out.status.success() {
         return Err(Box::new(prpl_diag::dependencies::archive_listing(
             "pkg.toml", 1, name, ver,
         )));
     }
-    for line in String::from_utf8_lossy(&list_out.stdout).lines() {
+    for line in String::from_utf8_lossy(&v_out.stdout).lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
         let kind = trimmed.as_bytes()[0];
-        let entry_path = trimmed.split_whitespace().last().unwrap_or("");
-        if kind == b'l'
-            || kind == b'h'
-            || entry_path.starts_with('/')
-            || entry_path.split('/').any(|seg| seg == "..")
-        {
+        if kind != b'-' && kind != b'd' {
             return Err(Box::new(prpl_diag::dependencies::unsafe_archive_entry(
-                "pkg.toml", 1, name, ver, entry_path,
+                "pkg.toml", 1, name, ver, trimmed,
             )));
         }
+    }
+    for entry_path in String::from_utf8_lossy(&n_out.stdout).lines() {
+        validate_tar_entry_path(name, ver, entry_path.trim_end_matches('\r'))?;
     }
     let untar = Command::new("tar")
         .args([
             "-xzf",
-            archive_path.to_str().unwrap_or(""),
+            archive_str,
+            "--no-same-owner",
+            "--no-same-permissions",
             "-C",
             pkg_dir.to_str().unwrap_or(""),
         ])

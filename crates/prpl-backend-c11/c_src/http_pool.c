@@ -823,13 +823,29 @@ static bool prpl_http_start_worker(prpl_http_worker_slot *slot, prpl_http_server
     return false;
 }
 
+static atomic_bool *g_prpl_http_sig_stop = NULL;
+
+static void prpl_http_sig_handler(int sig) {
+    (void)sig;
+    atomic_bool *flag = g_prpl_http_sig_stop;
+    if (flag)
+        atomic_store(flag, true);
+}
+
 static bool prpl_http_run(prpl_http_server *server) {
     int flags = fcntl(server->listener, F_GETFL);
     if (flags < 0 || fcntl(server->listener, F_SETFL, flags | O_NONBLOCK) < 0)
         return false;
+    (void)signal(SIGPIPE, SIG_IGN);
     size_t available = prpl_http_remaining();
     atomic_init(&server->available, available > INT64_MAX ? INT64_MAX : (int64_t)available);
     atomic_init(&server->stop, false);
+    g_prpl_http_sig_stop = &server->stop;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = prpl_http_sig_handler;
+    (void)sigaction(SIGTERM, &sa, NULL);
+    (void)sigaction(SIGINT, &sa, NULL);
     server->parent = prpl_storage_take();
     server->depth = prpl_depth;
     server->outer = prpl_current_scope;

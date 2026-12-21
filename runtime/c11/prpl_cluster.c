@@ -88,15 +88,6 @@ typedef struct {
     uint8_t region_data[PRPL_CKPT_MAX_REGION];
 } prpl_task_checkpoint_t;
 
-static uint32_t prpl_fnv1a_32(const uint8_t *buf, size_t len) {
-    uint32_t h = 2166136261u;
-    for (size_t i = 0; i < len; ++i) {
-        h ^= (uint32_t)buf[i];
-        h *= 16777619u;
-    }
-    return h;
-}
-
 /* Probe whether a Linux InfiniBand / SoftRoCE (`rxe`) device is present. */
 bool prpl_detect_softroce_device(void) {
     struct stat st;
@@ -175,7 +166,57 @@ bool prpl_parse_traceparent(const char *hdr, prpl_otel_trace_ctx_t *out) {
     return true;
 }
 
-/* Build and checksum a `@stage("name")` wire frame carrying W3C OTel trace context. */
+static uint8_t g_prpl_cluster_key[32] = {
+    0x70, 0x72, 0x70, 0x6c, 0x2d, 0x63, 0x6c, 0x75, 0x73, 0x74, 0x65, 0x72, 0x2d, 0x6d, 0x61, 0x63,
+    0x2d, 0x6b, 0x65, 0x79, 0x2d, 0x76, 0x31, 0x2d, 0x64, 0x65, 0x66, 0x61, 0x75, 0x6c, 0x74, 0x21,
+};
+static size_t g_prpl_cluster_key_len = 32u;
+
+void prpl_cluster_set_key(const uint8_t *key, size_t len) {
+    if (!key || len == 0u) {
+        return;
+    }
+    size_t n = len > sizeof(g_prpl_cluster_key) ? sizeof(g_prpl_cluster_key) : len;
+    memcpy(g_prpl_cluster_key, key, n);
+    g_prpl_cluster_key_len = n;
+}
+
+static uint32_t prpl_cluster_keyed_mac(const uint8_t *data, size_t len, uint32_t domain) {
+    /* Keyed ipad/opad MAC over full frame/checkpoint bytes (R15). */
+    const uint8_t *k = g_prpl_cluster_key;
+    size_t klen = g_prpl_cluster_key_len;
+    uint64_t h1 = UINT64_C(0x6a09e667f3bcc908) ^ ((uint64_t)domain << 32);
+    uint64_t h2 = UINT64_C(0xbb67ae8584caa73b) ^ (uint64_t)len;
+    for (size_t i = 0; i < klen; ++i) {
+        h1 = (h1 ^ ((uint64_t)k[i] ^ 0x36u)) * UINT64_C(0x100000001b3);
+        h2 = (h2 ^ ((uint64_t)k[i] ^ 0x5cu)) * UINT64_C(0x100000001b3);
+    }
+    for (size_t i = 0; i < len; ++i) {
+        h1 = (h1 ^ (uint64_t)data[i]) * UINT64_C(0x100000001b3);
+        h1 ^= h1 >> 33;
+    }
+    uint64_t out = (h2 ^ h1) * UINT64_C(0xff51afd7ed558ccd);
+    out ^= out >> 33;
+    return (uint32_t)(out ^ (out >> 32));
+}
+
+static uint32_t prpl_stage_frame_mac(const prpl_stage_frame_t *frame) {
+    /* Covers magic, transport, epoch, payload_len, stage_name, trace_ctx, and payload (R15). */
+    prpl_stage_frame_t tmp = *frame;
+    tmp.checksum = 0u;
+    size_t mac_len = offsetof(prpl_stage_frame_t, payload) + tmp.payload_len;
+    return prpl_cluster_keyed_mac((const uint8_t *)&tmp, mac_len, 0x53544731u);
+}
+
+static uint32_t prpl_ckpt_mac(const prpl_task_checkpoint_t *ckpt) {
+    /* Covers magic, fn_id, state_id, epoch, parent_sha256, trace_ctx, region_len, region_data. */
+    prpl_task_checkpoint_t tmp = *ckpt;
+    tmp.checksum = 0u;
+    size_t mac_len = offsetof(prpl_task_checkpoint_t, region_data) + tmp.region_len;
+    return prpl_cluster_keyed_mac((const uint8_t *)&tmp, mac_len, 0x434b5054u);
+}
+
+/* Build and authenticate a `@stage("name")` wire frame carrying W3C OTel trace context. */
 prpl_node_error_t prpl_stage_frame_pack(prpl_stage_frame_t *frame, const char *stage_name,
                                         prpl_transport_kind_t transport, uint32_t epoch,
                                         prpl_otel_trace_ctx_t trace_ctx, const uint8_t *payload,
@@ -193,8 +234,7 @@ prpl_node_error_t prpl_stage_frame_pack(prpl_stage_frame_t *frame, const char *s
     if (payload_len > 0u && payload != NULL) {
         memcpy(frame->payload, payload, payload_len);
     }
-    frame->checksum = prpl_fnv1a_32(frame->payload, payload_len) ^ frame->epoch ^ frame->transport ^
-                      prpl_fnv1a_32((const uint8_t *)frame->stage_name, strlen(frame->stage_name));
+    frame->checksum = prpl_stage_frame_mac(frame);
     return PRPL_NODE_OK;
 }
 
@@ -205,14 +245,25 @@ prpl_node_error_t prpl_stage_frame_verify(const prpl_stage_frame_t *frame, uint3
     if (frame->epoch < min_epoch) {
         return PRPL_NODE_ERR_PARTITIONED;
     }
-    uint32_t expected = prpl_fnv1a_32(frame->payload, frame->payload_len) ^ frame->epoch ^
-                        frame->transport ^
-                        prpl_fnv1a_32((const uint8_t *)frame->stage_name,
-                                      strnlen(frame->stage_name, PRPL_STAGE_MAX_NAME));
-    if (expected != frame->checksum) {
+    if (prpl_stage_frame_mac(frame) != frame->checksum) {
         return PRPL_NODE_ERR_CORRUPT_CKPT;
     }
     return PRPL_NODE_OK;
+}
+
+bool prpl_cluster_mac_self_test(void) {
+    prpl_stage_frame_t frame;
+    prpl_otel_trace_ctx_t tctx = {.trace_hi = 11u, .trace_lo = 22u, .span_id = 33u, .flags = 1u};
+    const uint8_t msg[] = "payload";
+    if (prpl_stage_frame_pack(&frame, "worker", PRPL_TRANSPORT_QUIC_TCP, 7u, tctx, msg, 7u) !=
+        PRPL_NODE_OK) {
+        return false;
+    }
+    if (prpl_stage_frame_verify(&frame, 7u) != PRPL_NODE_OK) {
+        return false;
+    }
+    frame.trace_ctx.span_id ^= 1u;
+    return prpl_stage_frame_verify(&frame, 7u) == PRPL_NODE_ERR_CORRUPT_CKPT;
 }
 
 /* Transport 1: Real POSIX Shared Memory (`shm_open` + `ftruncate` + `mmap`) zero-copy exchange. */
@@ -265,8 +316,13 @@ prpl_node_error_t prpl_shm_consume_frame(const char *shm_name, prpl_stage_frame_
 
 static bool prpl_write_all(int fd, const uint8_t *buf, size_t len) {
     size_t sent = 0;
+#ifdef MSG_NOSIGNAL
+    int flags = MSG_NOSIGNAL;
+#else
+    int flags = 0;
+#endif
     while (sent < len) {
-        ssize_t n = send(fd, buf + sent, len - sent, 0);
+        ssize_t n = send(fd, buf + sent, len - sent, flags);
         if (n < 0) {
             if (errno == EINTR) {
                 continue;
@@ -435,15 +491,23 @@ prpl_node_error_t prpl_quic_dgram_stage_rpc(uint16_t port, uint32_t timeout_ms,
     addr.sin_port = htons(port);
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
+    if (connect(fd, (const struct sockaddr *)&addr, (socklen_t)sizeof(addr)) != 0) {
+        close(fd);
+        return PRPL_NODE_ERR_DISCONNECTED;
+    }
     size_t wire_len = offsetof(prpl_stage_frame_t, payload) + req->payload_len;
-    ssize_t sent =
-        sendto(fd, req, wire_len, 0, (const struct sockaddr *)&addr, (socklen_t)sizeof(addr));
+#ifdef MSG_NOSIGNAL
+    int sflags = MSG_NOSIGNAL;
+#else
+    int sflags = 0;
+#endif
+    ssize_t sent = send(fd, req, wire_len, sflags);
     if (sent != (ssize_t)wire_len) {
         close(fd);
         return PRPL_NODE_ERR_DISCONNECTED;
     }
     memset(resp, 0, sizeof(*resp));
-    ssize_t got = recvfrom(fd, resp, sizeof(*resp), 0, NULL, NULL);
+    ssize_t got = recv(fd, resp, sizeof(*resp), 0);
     int err = errno;
     close(fd);
     if (got < 0) {
@@ -476,7 +540,7 @@ prpl_node_error_t prpl_checkpoint_serialize(prpl_task_checkpoint_t *out, uint32_
     if (region_len > 0u && region_bytes != NULL) {
         memcpy(out->region_data, region_bytes, region_len);
     }
-    out->checksum = prpl_fnv1a_32(out->region_data, region_len) ^ fn_id ^ state_id ^ epoch;
+    out->checksum = prpl_ckpt_mac(out);
     return PRPL_NODE_OK;
 }
 
@@ -492,9 +556,7 @@ prpl_node_error_t prpl_checkpoint_verify_and_resume(const prpl_task_checkpoint_t
     if (memcmp(ckpt->parent_sha256, expected_parent_sha256, 32u) != 0) {
         return PRPL_NODE_ERR_CORRUPT_CKPT;
     }
-    uint32_t expect = prpl_fnv1a_32(ckpt->region_data, ckpt->region_len) ^ ckpt->fn_id ^
-                      ckpt->state_id ^ ckpt->epoch;
-    if (expect != ckpt->checksum) {
+    if (prpl_ckpt_mac(ckpt) != ckpt->checksum) {
         return PRPL_NODE_ERR_CORRUPT_CKPT;
     }
     return PRPL_NODE_OK;
