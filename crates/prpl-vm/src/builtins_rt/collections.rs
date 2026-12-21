@@ -211,7 +211,7 @@ fn eval_decimal_cast(arg: Option<&Value>, line: usize) -> Result<Value, Control>
     let raw = match arg {
         Some(Value::Decimal(s)) => return Ok(Value::Decimal(s.clone())),
         Some(Value::Int(i)) => return Ok(Value::Decimal(prpl_stdlib::decimal::from_int(*i))),
-        Some(Value::Float(f)) if f.is_finite() => format!("{f}"),
+        Some(Value::Float(f)) => format!("{f}"),
         Some(Value::Text(s)) => s.trim().to_owned(),
         _ => {
             return Err(Control::Fault(VmFault::new(
@@ -372,4 +372,26 @@ fn signed_product(name: &str, args: &[Value], line: usize) -> Result<Value, Cont
         total += i64::from(left) * i64::from(right);
     }
     Ok(Value::Int(total))
+}
+
+#[test]
+fn decimal_builtin_converts_values_and_reports_the_call_site() {
+    for (input, expected) in [
+        (Value::Decimal("3.00".into()), "3.00"),
+        (Value::Int(-7), "-7"),
+        (Value::Float(1.125), "1.125"),
+        (Value::Text(" 0.0070 ".into()), "0.0070"),
+    ] {
+        let result = eval_math_builtin("decimal", &[input], 17).unwrap();
+        assert!(matches!(result, Some(Value::Decimal(s)) if s == expected));
+    }
+    for bad in [
+        Value::Null,
+        Value::Text("1..0".into()),
+        Value::Float(f64::NEG_INFINITY),
+        Value::Float(f64::NAN),
+    ] {
+        assert!(matches!(eval_math_builtin("decimal", &[bad], 17),
+            Err(Control::Fault(f)) if f.line == 17 && f.code == "F002" && f.message == prpl_diag::native::INVALID_DECIMAL));
+    }
 }

@@ -700,3 +700,12 @@ pub(super) fn named_scalar_ty(name: &str, enums: &BTreeMap<String, BTreeSet<Stri
         _ => SoundTy::Unknown,
     }
 }
+
+#[test]
+fn decimal_aliases_round_trip_to_the_same_scalar_name() {
+    for name in ["decimal", "Decimal"] {
+        let ty = named_scalar_ty(name, &BTreeMap::new());
+        assert!(matches!(ty, SoundTy::Decimal));
+        assert_eq!(scalar_name(&ty), Some("decimal"));
+    }
+}

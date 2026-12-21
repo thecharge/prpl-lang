@@ -626,3 +626,16 @@ impl ValEmitter<'_> {
 }
 
 mod loops;
+
+#[test]
+fn assignment_helpers_distinguish_replacement_and_arithmetic() {
+    for (op, expected) in [
+        (AssignOp::Set, None),
+        (AssignOp::Add, Some("pv_add")),
+        (AssignOp::Sub, Some("pv_sub")),
+        (AssignOp::Mul, Some("pv_mul")),
+        (AssignOp::Div, Some("pv_div")),
+    ] {
+        assert_eq!(assignment_operator(op), expected);
+    }
+}

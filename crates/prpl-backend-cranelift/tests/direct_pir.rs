@@ -173,3 +173,10 @@ fn repl_reports_file_errors_and_resets_history() {
     assert_eq!(reply(":reset"), "REPL state cleared.");
     assert_eq!(reply(":env"), "(empty REPL environment)");
 }
+
+#[test]
+fn ternaries_evaluate_only_the_selected_branch() {
+    let mut engine = TierUpJitEngine::new(2);
+    let (_, module) = lower("print(2 > 1 ? 42 : 7 / 0)\nprint(1 > 2 ? 8 / 0 : 17)");
+    assert_eq!(engine.run_module(&module).unwrap().stdout, "42\n17\n");
+}

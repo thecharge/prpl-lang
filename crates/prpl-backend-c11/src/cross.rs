@@ -325,6 +325,17 @@ mod cross_pthread_tests {
             1
         );
 
+        assert_eq!(
+            args_native.iter().any(|a| a == "-ldl"),
+            cfg!(target_os = "linux")
+        );
+        assert!(args_native.iter().any(|a| a == "-Werror"));
+        let target = BuildOptions {
+            target: CrossTarget::LinuxAarch64,
+            ..BuildOptions::default()
+        };
+        let (_, linux) = build_compiler_args(c_path, out_bin, &target).expect("linux args");
+        assert!(linux.iter().any(|a| a == "-ldl"));
         let opts_tsan = BuildOptions {
             tsan: true,
             ..BuildOptions::default()

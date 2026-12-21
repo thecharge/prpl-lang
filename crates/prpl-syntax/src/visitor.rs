@@ -203,3 +203,26 @@ fn walk_index_items<V: AstVisitor + ?Sized>(v: &mut V, indices: &[IndexItem]) {
         v.visit_expr(expr);
     }
 }
+
+#[test]
+fn visitor_reaches_decimal_literals_in_fallbacks_lambdas_and_loops() {
+    struct Decimals(Vec<String>);
+    impl AstVisitor for Decimals {
+        fn visit_expr(&mut self, expr: &Expr) {
+            if let Some(crate::primary::Primary::Decimal(raw)) = expr.primary() {
+                self.0.push(raw.to_owned());
+            }
+            walk_expr(self, expr);
+        }
+    }
+    let source = "let f = x => x or 1_000.20d\nfor v in [2D] { print(3.0d) }";
+    let parsed = crate::parse(source, "decimals.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let mut values = Decimals(vec![]);
+    walk_program(&mut values, &parsed.program);
+    assert_eq!(values.0, ["1000.20", "2", "3.0"]);
+    for src in ["12days", "8D_1", "5d4"] {
+        let (tokens, _) = crate::lex(src, "suffix.prpl");
+        assert_eq!(tokens[0].kind, crate::SyntaxKind::IntLit);
+    }
+}

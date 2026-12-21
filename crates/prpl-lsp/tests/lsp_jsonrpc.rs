@@ -345,3 +345,82 @@ fn workspace_declarations_report_completion_and_outline_kinds() {
         );
     }
 }
+
+#[test]
+fn server_ignores_control_messages_and_preserves_request_ids() {
+    let mut server = LspServer::default();
+    for method in ["$/cancelRequest", "$/setTrace", "textDocument/didSave"] {
+        assert!(
+            server
+                .handle_message(&json!({"id": 4, "method":method, "params":{}}))
+                .is_empty()
+        );
+    }
+    assert!(
+        server
+            .handle_message(&json!({"id":null,"method":"unknown"}))
+            .is_empty()
+    );
+    let errors = server.handle_message(&json!({"id":17,"method":"unknown"}));
+    assert_eq!(errors[0]["id"], 17);
+    assert_eq!(errors[0]["error"]["code"], -32601);
+    let response = server.handle_message(&json!({"id":5,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///absent.prpl"}}}));
+    assert_eq!(response[0]["result"], json!([]));
+}
+
+#[test]
+fn frame_bounds_are_inclusive_and_unrelated_headers_do_not_supply_lengths() {
+    let read = |s: &str| read_lsp_frame(&mut Cursor::new(s.as_bytes()));
+    assert_eq!(read("X-Ignore: 4\r\n\r\nnull").unwrap(), None);
+    assert_eq!(
+        read("Content-Length: 2\r\nX-Ignore: 3\r\n\r\n{}").unwrap(),
+        Some(json!({}))
+    );
+    for (bytes, error) in [
+        (64 * 1024 * 1024, std::io::ErrorKind::UnexpectedEof),
+        (64 * 1024 * 1024 + 1, std::io::ErrorKind::InvalidData),
+    ] {
+        let header = format!("Content-Length: {bytes}\r\n\r\n");
+        assert_eq!(read(&header).unwrap_err().kind(), error);
+    }
+}
+
+#[test]
+fn stdio_exit_requires_prior_shutdown() {
+    use std::process::{Command, Stdio};
+    const CHILD: &str = "PRPL_TEST_LSP_CHILD";
+    if let Some(mode) = std::env::var_os(CHILD) {
+        let result = prpl_lsp::run_stdio_server(None);
+        assert_eq!(result.is_ok(), mode == "shutdown");
+        return;
+    }
+    for mode in ["shutdown", "exit"] {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "stdio_exit_requires_prior_shutdown",
+                "--nocapture",
+            ])
+            .env(CHILD, mode)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        if mode == "shutdown" {
+            write_lsp_frame(
+                &mut input,
+                &json!({"jsonrpc":"2.0","id":9,"method":"shutdown"}),
+            )
+            .unwrap();
+        }
+        write_lsp_frame(&mut input, &json!({"jsonrpc":"2.0","method":"exit"})).unwrap();
+        drop(input);
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).contains("Content-Length:"),
+            mode == "shutdown"
+        );
+    }
+}

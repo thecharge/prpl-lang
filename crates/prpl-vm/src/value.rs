@@ -223,9 +223,12 @@ impl Value {
             Self::Enum { enum_name, .. } if enum_name.is_empty() => "enum",
             Self::Enum { enum_name, .. } => enum_name,
             Self::Err { kind, .. } => kind,
-            Self::Unsigned(_) | Self::Int(_) | Self::Float(_) | Self::Bool(_) | Self::Text(_) => {
-                self.primitive_name().expect("primitive type")
-            }
+            Self::Unsigned(_)
+            | Self::Int(_)
+            | Self::Float(_)
+            | Self::Decimal(_)
+            | Self::Bool(_)
+            | Self::Text(_) => self.primitive_name().expect("primitive type"),
             resource => resource.resource_type(),
         }
     }

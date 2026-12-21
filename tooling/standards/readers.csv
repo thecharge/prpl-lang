@@ -114,6 +114,7 @@ crates/prpl-interop/tests/arrow_python_interop.rs,environment,1
 crates/prpl-lsp/src/board_lsp.rs,configuration,1
 crates/prpl-lsp/tests/board_lsp_e2e.rs,environment,2
 crates/prpl-lsp/tests/board_lsp_e2e.rs,configuration,1
+crates/prpl-lsp/tests/lsp_jsonrpc.rs,environment,1
 crates/prpl-lsp/tests/package_fields.rs,environment,1
 crates/prpl-pir/src/lib.rs,environment,1
 crates/prpl-pir/tests/pir_all.rs,environment,2

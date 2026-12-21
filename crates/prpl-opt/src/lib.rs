@@ -444,14 +444,8 @@ fn fold_integer_constant(op: BinOp, a: i64, b: i64) -> Option<PirExpr> {
         BinOp::Sub => a.checked_sub(b).map(PirExpr::Int),
         BinOp::Mul => a.checked_mul(b).map(PirExpr::Int),
         // Int / Int is rejected by the checker (RS6) and falls through to `_ => None`.
-        // INT64_MIN % -1 faults with F002 at runtime (RS3/W5); do not fold to 0.
-        BinOp::Rem => {
-            if b == 0 || (a == i64::MIN && b == -1) {
-                None
-            } else {
-                a.checked_rem(b).map(PirExpr::Int)
-            }
-        }
+        // Leave zero divisors and MIN % -1 for the target runtime.
+        BinOp::Rem => a.checked_rem(b).map(PirExpr::Int),
         BinOp::Eq => Some(PirExpr::Bool(a == b)),
         BinOp::Ne => Some(PirExpr::Bool(a != b)),
         BinOp::Lt => Some(PirExpr::Bool(a < b)),
@@ -598,4 +592,14 @@ fn inlining_substitutes_arguments_inside_nested_calls() {
     };
     assert_eq!((line, callee.as_str()), (7, "next"));
     assert!(matches!(args.as_slice(), [PirExpr::Int(17)]));
+}
+
+#[test]
+fn remainder_folding_leaves_exceptions_to_the_backend() {
+    assert!(matches!(
+        fold_integer_constant(BinOp::Rem, -7, 3),
+        Some(PirExpr::Int(-1))
+    ));
+    assert!(fold_integer_constant(BinOp::Rem, 3, 0).is_none());
+    assert!(fold_integer_constant(BinOp::Rem, i64::MIN, -1).is_none());
 }

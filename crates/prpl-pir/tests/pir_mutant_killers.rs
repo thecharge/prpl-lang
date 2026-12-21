@@ -769,3 +769,69 @@ fn list_length_shortcut_respects_named_and_local_functions() {
         );
     }
 }
+
+#[test]
+fn ternary_keeps_the_common_type_and_propagates_either_input_taint() {
+    for source in ["true ? env(`A`) : `clean`", "false ? `clean` : env(`B`)"] {
+        let src = format!("let n = true ? 1 : 2\nlet value = {source}");
+        let parsed = parse(&src, "select.prpl");
+        assert!(parsed.diags.is_empty());
+        let pir = lower_program(
+            &parsed.program,
+            &check_program(&parsed.program, "select.prpl"),
+        );
+        assert!(matches!(
+            pir.main_stmts[0],
+            PirStmt::Let { ty: Ty::Int, .. }
+        ));
+        let ssa = lower_to_ssa(&pir);
+        verify_ssa_module(&ssa).unwrap();
+        let main = ssa.functions.iter().find(|f| f.name == "__main").unwrap();
+        let tags: Vec<_> = main
+            .arena
+            .values
+            .iter()
+            .filter(|v| matches!(v.inst, SsaInst::Select { .. }))
+            .map(|v| v.taint)
+            .collect();
+        assert_eq!(
+            tags,
+            [prpl_pir::TaintTag::Clean, prpl_pir::TaintTag::Tainted]
+        );
+    }
+}
+
+#[test]
+fn record_visitor_reaches_nested_fields_in_order() {
+    use prpl_pir::visit::{Visitor, walk_expr};
+    struct Collector(Vec<i64>);
+    impl Visitor for Collector {
+        type Break = ();
+        fn expr(&mut self, e: &PirExpr) -> Result<(), ()> {
+            if let PirExpr::Int(i) = e {
+                self.0.push(*i);
+            }
+            walk_expr(self, e)
+        }
+    }
+    let parsed = parse("let value = { a: 2, b: { c: 5 } }", "visit.prpl");
+    assert!(parsed.diags.is_empty());
+    let pir = lower_program(
+        &parsed.program,
+        &check_program(&parsed.program, "visit.prpl"),
+    );
+    let mut visitor = Collector(vec![]);
+    visitor.block(&pir.main_stmts).unwrap();
+    assert_eq!(visitor.0, [2, 5]);
+}
+
+#[test]
+fn decimal_yields_have_a_decimal_list_type() {
+    let parsed = parse("let prices = for v in [1, 2] { yield 1.25d }", "price.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let pir = lower_program(
+        &parsed.program,
+        &check_program(&parsed.program, "price.prpl"),
+    );
+    assert!(matches!(&pir.main_stmts[0], PirStmt::Let {ty: Ty::List(t), ..} if **t == Ty::Decimal));
+}

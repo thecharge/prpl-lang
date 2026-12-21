@@ -266,7 +266,7 @@ impl Checker<'_> {
             | BinOp::Ge
             | BinOp::And
             | BinOp::Or => Ty::Bool,
-            _ if lt == Ty::Decimal || rt == Ty::Decimal => Ty::Decimal,
+            _ if rt == Ty::Decimal => Ty::Decimal,
             _ => lt,
         }
     }

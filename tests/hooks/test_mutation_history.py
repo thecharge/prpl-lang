@@ -10,10 +10,26 @@ from unittest.mock import patch
 
 from test_pipeline import plan, probe
 from mutation_history import MARKER, learn, outliers, sources
-from mutation_cargo import attempt, select, target_args
+from mutation_cargo import attempt, candidate_target, select, target_args
 
 
 class History(unittest.TestCase):
+    def test_related_suite_is_a_deterministic_hint_and_exact_sibling_wins(self):
+        with tempfile.TemporaryDirectory(dir=".") as root:
+            folder = Path(root).resolve()
+            tests = folder / "tests"
+            tests.mkdir()
+            source = Path("checkpoint.rs")
+            record = folder / "record"
+            package = str(folder)
+            (tests / "p7_checkpoint_resume.rs").touch()
+            self.assertEqual(candidate_target(package, source, record), package + "::p7_checkpoint_resume")
+            (tests / "other_checkpoint.rs").touch()
+            self.assertEqual(candidate_target(package, source, record), package + "::other_checkpoint")
+            (tests / "checkpoint.rs").touch()
+            self.assertEqual(candidate_target(package, source, record), package + "::checkpoint")
+
+
     def test_baseline_marker_cannot_select_a_target(self):
         source = "crates/probe/src/lib.rs"
         diff = "+++ b/" + source

@@ -972,3 +972,24 @@ fn main() {
     assert!(out.status.success());
     assert_eq!(out.stdout, b"second\nfirst\n-1\n9.0\n");
 }
+
+#[test]
+fn decimal_literals_and_type_queries_use_boxed_values() {
+    use super::{PirExpr, ValEmitter, expr_needs_val};
+    let module = lower("print(1)");
+    let mut emitter = ValEmitter::new(&module);
+    let decimal = PirExpr::Decimal("1.20".into());
+    assert!(expr_needs_val(&decimal));
+    assert!(!expr_needs_val(&PirExpr::Int(1)));
+    let mut out = String::new();
+    let test = PirExpr::Is {
+        expr: Box::new(decimal),
+        target: prpl_pir::PirIsTarget::Named {
+            path: vec!["decimal".into()],
+            bindings: vec![],
+        },
+    };
+    let code = emitter.emit_expr(&mut out, &test, "");
+    assert!(out.contains(r#"pv_dec("1.20")"#), "{out}");
+    assert!(code.contains(".tag == PV_DECIMAL"), "{code}");
+}

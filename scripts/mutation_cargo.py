@@ -69,6 +69,12 @@ def candidate_target(package, source, record):
     sibling = Path("crates") / package / "tests" / source.name
     if sibling.is_file() and not sibling.is_symlink():
         return f"{package}::{source.stem}"
+    # A related integration suite can provide the first detector even
+    # when its filename carries a tier or a scenario suffix.
+    matches = [p for p in sibling.parent.glob("*.rs")
+               if source.stem in p.stem.split("_") and p.is_file() and not p.is_symlink()]
+    if matches:
+        return f"{package}::{min(matches).stem}"
     return ""
 
 

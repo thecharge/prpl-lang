@@ -26,7 +26,7 @@
 ## 5. Full Verification & Qualification
 - [ ] 5.1 Run full `cargo nextest`, mutation qualification (100% kill rate), `check_docs_standards.py` (Vale/STE `<= 20` words/sentence, 0 broken links, 0 drift), and all Playwright browser suites (`e2e_playwright.mjs`, `test_portal.mjs`, `test_http_ping.mjs`, `test_vector_db.mjs`).
 
-  - The local alpha.7 workspace run passed all 857 nextest cases with zero skips.
+  - The local alpha.7 workspace run passed all 895 nextest cases with zero skips.
   - Chrome passed the 10-step IDE suite, HTTP replay, vector search and five live demos.
     The portal suite passed 71 pages at 100% and 200% zoom across three widths.
   - Documentation standards passed on 62 Markdown files. The generated portal had zero drift and zero broken links.
@@ -47,8 +47,8 @@
 - [x] 6.3 Restore the candidate CLI and language book hook suites. Check stale quoted fixtures and syntax expectations.
   The local run reported five failures and one error in the CLI suite and 18 failures in the book suite.
   The rebuilt alpha.7 CLI passed all 14 candidate tests and seven book tests. Book regeneration matched.
-- [ ] 6.4 Update the quoted pair fixture in `benchmarks/http_ping/verify_example.py` and rerun `scripts/verify_examples.sh`.
-  The verifier passed Yesterday, then stopped at E001 on the double-quoted key in the HTTP fixture.
+- [x] 6.4 Update the quoted pair fixture in `benchmarks/http_ping/verify_example.py` and rerun `scripts/verify_examples.sh`.
+  The alpha.7 CLI passed the full verifier, including HTTP, snapshot recovery, sanitizers and memory limits.
 - [x] 6.5 Verify local browser editing, invalid input recovery and exact replay with `node web/test_experiments.mjs`.
   - Chrome ran both sources through the browser WASM VM. Reversing the correction recovered one exact past.
   - An invalid edit showed a diagnostic. Removing the separation changed 552 links to 1,128. Restore recovered 552.
@@ -112,3 +112,19 @@
   Seven focused tests passed, including trace corruption, maximum payloads and recovery from invalid JSON.
 - [x] 9.5 Repair the vector verifier's shutdown and quote expectations.
   The native server drained requests on termination. The sanitizer and VM digest checks matched Node at all tested lengths.
+
+- [x] 9.6 Restore grammar fixture coverage for backtick text and conditional expressions.
+  Baseline verification passed 29 code blocks, 25 rejection cases, 262 rules and six subsystem tier checks.
+- [x] 9.7 Check formal evidence. Both solvers verified 16 queries. Carcara checked ten certificates.
+  Alive2 and the three Quint and Apalache specifications passed.
+- [ ] 9.8 Repeat qualification on a clean revision after correcting the failures found on `7dd5792`.
+  The first campaign reached its deadline after 462 of 585 mutations. It recorded 184 caught, 89 unviable,
+  161 missed and 28 timed out. No qualifying receipt was issued.
+  Keep the 20-minute limit, complete inventory, checked baselines and fallback package tests.
+  Rebuild the CLI and WASM, repeat workspace and browser checks, then verify the receipt before packaging and rehearsal.
+- [x] 9.9 Correct decimal debugger inspection and report F004 for decimal division by zero.
+  Tests cover conversion, comparison, arithmetic and non-finite inputs. The updated workspace passed 895 tests.
+- [x] 9.10 Separate native package baselines and try related integration tests first.
+  All 17 scheduling, history and package tests passed. Inconclusive predictions still run the package checks.
+- [x] 9.11 Open deep-linked projects directly and index other files in batches.
+  The vector browser suite passed edited graph queries and cancellation during a project switch.

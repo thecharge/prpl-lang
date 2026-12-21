@@ -424,3 +424,32 @@ fn t3() { let x: int = mem.limit(64, fn() { return 1 }) }
         "unhandled mem.limit Result must trigger E006: {sdiags:?}"
     );
 }
+
+#[test]
+fn gpu_checks_descend_into_index_and_record_expressions() {
+    for stmt in ["let part = xs[1:2]", "let copy = { ...xs }"] {
+        let src = format!("@gpu\nfn kernel(xs: int[]) {{\n    {stmt}\n}}\n");
+        let parsed = parse(&src, "g.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        assert_eq!(compliance_codes(&src), ["E022"], "{stmt}");
+    }
+}
+
+#[test]
+fn field_queries_retain_nested_decimal_and_branch_types() {
+    use prpl_check::{SoundTy, field_receiver_type};
+    for (expr, expected) in [
+        ("true ? `a` : `b`", SoundTy::Text),
+        ("2 + amount", SoundTy::Decimal),
+        ("amount + 2", SoundTy::Decimal),
+    ] {
+        let src = format!("fn test_field(amount: decimal) {{\n    let x = ({expr}).probe\n}}");
+        let parsed = parse(&src, "test.prpl");
+        assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+        assert_eq!(
+            field_receiver_type(&parsed.program, "test.prpl", "probe"),
+            Some(expected),
+            "{expr}"
+        );
+    }
+}

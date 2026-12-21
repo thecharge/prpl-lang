@@ -15,6 +15,14 @@ import release_receipts as receipts
 
 
 class PackageWorkers(unittest.TestCase):
+    def test_native_baselines_do_not_share_a_worker(self):
+        counts = {"prpl-cli": 43, "prpl-backend-c11": 43, "vm": 158, "syntax": 100, "other": 94}
+        rows = [dict(package=p) for p, count in counts.items() for _ in range(count)]
+        groups = packages.partition(rows, 4, 16)
+        self.assertCountEqual([p for group in groups for p in group], counts.keys())
+        self.assertFalse(any({"prpl-cli", "prpl-backend-c11"}.issubset(g) for g in groups))
+
+
     def test_partition_is_disjoint_and_bounded(self):
         rows = [{"package": package} for package in "aaaabbccd"]
         self.assertEqual(packages.partition(rows, 20, 2), [["a", "d"], ["b", "c"]])

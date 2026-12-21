@@ -318,3 +318,15 @@ mod tests {
         assert!(parse_rfc3339("not-a-timestamp").is_err());
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn wall_clock_units_and_monotonic_progress() {
+    let before = utc_now_ms();
+    let now = utc_now_ns();
+    let after = utc_now_ms();
+    assert!(now > 0 && (before..=after).contains(&(now / 1_000_000)));
+    let first = monotonic_ns();
+    std::thread::sleep(std::time::Duration::from_millis(1));
+    assert!(first >= 0 && monotonic_ns() > first);
+}

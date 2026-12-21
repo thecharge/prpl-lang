@@ -139,8 +139,7 @@ impl<'a> Lexer<'a> {
             self.file, start_line,
         ));
         let quote = self.bytes[self.pos];
-        let triple =
-            quote == b'"' && self.peek_at(1) == Some(b'"') && self.peek_at(2) == Some(b'"');
+        let triple = self.bytes[self.pos..].starts_with(br#"""""#);
         if triple {
             self.advance_byte();
             self.advance_byte();
@@ -151,10 +150,7 @@ impl<'a> Lexer<'a> {
                     self.advance_char();
                     continue;
                 }
-                if self.bytes[self.pos] == b'"'
-                    && self.peek_at(1) == Some(b'"')
-                    && self.peek_at(2) == Some(b'"')
-                {
+                if self.bytes[self.pos..].starts_with(br#"""""#) {
                     self.advance_byte();
                     self.advance_byte();
                     self.advance_byte();
@@ -388,4 +384,35 @@ mod tests {
         assert!(!lex("\"one\ntwo\"", "text.prpl").1.is_empty());
         assert!(!lex("'single'", "text.prpl").1.is_empty());
     }
+}
+
+#[test]
+fn invalid_quote_recovery_consumes_one_literal_and_preserves_following_code() {
+    for literal in [
+        r#""a\"b""#,
+        "'c'",
+        r#""""a"b""c\"""d
+e""""#,
+        r#""""unfinished"#,
+        "'open",
+    ] {
+        let src = format!("{literal}\nlet ok = true");
+        let (tokens, errors) = lex(&src, "quotes.prpl");
+        assert_eq!(errors.len(), 1, "{src}");
+        assert_eq!(tokens[0].kind, SyntaxKind::Error);
+        if literal.ends_with("unfinished") {
+            assert_eq!(tokens[0].text, src);
+        } else {
+            assert_eq!(tokens[0].text, literal);
+            assert!(
+                tokens
+                    .iter()
+                    .any(|t| t.text == "let" && t.line == literal.lines().count() + 1)
+            );
+        }
+    }
+    let (tokens, errors) = lex("`a {f(`b {x}`)} c`", "nested.prpl");
+    assert!(errors.is_empty());
+    assert_eq!(tokens[0].kind, SyntaxKind::StringLit);
+    assert_eq!(tokens[0].text, "`a {f(`b {x}`)} c`");
 }

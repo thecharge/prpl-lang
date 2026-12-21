@@ -758,3 +758,8 @@ fn escape_prpl_text(s: &str) -> String {
     }
     out
 }
+
+#[test]
+fn debugger_escapes_text_before_replaying_it_in_source() {
+    assert_eq!(escape_prpl_text("a\n\t`{x}`\\"), "a\\n\\t\\`\\{x\\}\\`\\\\");
+}

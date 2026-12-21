@@ -737,3 +737,17 @@ fn fuzz_scalar(name: &str, iter: usize, rng: &mut SeededRng) -> String {
         _ => "0".to_owned(),
     }
 }
+
+#[test]
+fn decimal_generators_preserve_type_suffixes_and_signs() {
+    let mut rng = SeededRng::new(73);
+    for name in ["decimal", "Decimal"] {
+        assert_eq!(fuzz_scalar(name, 0, &mut rng), "0d");
+        assert_eq!(fuzz_scalar(name, 1, &mut rng), "-1.5d");
+        assert!(
+            fuzz_scalar(name, 2, &mut rng)
+                .strip_suffix(".5d")
+                .is_some_and(|s| s.parse::<i64>().is_ok())
+        );
+    }
+}

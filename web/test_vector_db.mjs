@@ -97,6 +97,19 @@ try {
   });
   await page.click('[data-cmd="run"]');
   await checkRows("0,");
+  // Switching during indexing must cancel queued work from the previous project.
+  await page.evaluate(() => {
+    const {loadProject} = window.__PRPL_IDE__;
+    loadProject("vector_db");
+    loadProject("shop");
+  });
+  await page.waitForFunction(() => {
+    const {state} = window.__PRPL_IDE__;
+    const files = Object.keys(state.files).filter(name => name.endsWith(".prpl"));
+    return state.currentProject.id === "shop" && files.length > 0 &&
+      state.models.size === files.length && files.every(name =>
+        state.models.get("file:///workspace/" + name)?.getValue() === state.files[name]);
+  });
   console.log("The benchmark link, archive and editable WASM graph search passed.");
 } finally {
   await browser.close();

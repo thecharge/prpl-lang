@@ -335,7 +335,7 @@ fn validate_decimal(v: Value, field_path: &str) -> Value {
     let raw = match v {
         Value::Decimal(s) => return Value::Decimal(s),
         Value::Int(i) => return Value::Decimal(prpl_stdlib::decimal::from_int(i)),
-        Value::Float(f) if f.is_finite() => format!("{f}"),
+        Value::Float(f) => format!("{f}"),
         Value::Text(s) | Value::Data { raw: s, .. } => s.trim().to_owned(),
         _ => return validation_err(field_path, prpl_diag::native::INVALID_DECIMAL),
     };
@@ -412,4 +412,36 @@ fn blank_cells_distinguish_required_text_optional_defaults_and_numbers() {
     assert_eq!(format_bound(&LimitBound::Int(-3)), "-3");
     assert_eq!(format_bound(&LimitBound::Float(1.5)), "1.5");
     assert_eq!(format_bound(&LimitBound::Ident("max".into())), "max");
+}
+
+#[test]
+fn decimal_fields_preserve_scale_and_identify_bad_inputs() {
+    for name in ["decimal", "Decimal"] {
+        let validate = |v| validate_primitive(v, Some(name), "price");
+        for (v, expected) in [
+            (Value::Decimal("42.00".into()), "42.00"),
+            (Value::Int(-5), "-5"),
+            (Value::Float(0.25), "0.25"),
+            (Value::Text(" 3.40 ".into()), "3.40"),
+            (
+                Value::Data {
+                    raw: " 0.079 ".into(),
+                    format: "text".into(),
+                },
+                "0.079",
+            ),
+        ] {
+            assert!(matches!(validate(v), Value::Decimal(raw) if raw == expected));
+        }
+        for bad in [
+            Value::Bool(true),
+            Value::Text("one".into()),
+            Value::Float(f64::NAN),
+            Value::Float(f64::INFINITY),
+        ] {
+            assert!(matches!(validate(bad), Value::Err {kind, message, fields}
+                if kind == "ValidationError" && message == prpl_diag::native::INVALID_DECIMAL
+                && fields["path"] == Value::Text("price".into())));
+        }
+    }
 }

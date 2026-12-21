@@ -245,20 +245,16 @@ pub fn pow(base: &str, exp: i64) -> Result<String, &'static str> {
         let _ = cmp(base, "0")?;
         return Ok("1".to_owned());
     }
-    let negative = exp < 0;
-    let mut n = exp.unsigned_abs();
-    let mut acc = "1".to_owned();
-    let mut cur = base.to_owned();
-    while n > 0 {
-        if n & 1 == 1 {
-            acc = mul(&acc, &cur)?;
-        }
-        n >>= 1;
-        if n > 0 {
-            cur = mul(&cur, &cur)?;
+    // Start at the leading one bit, then square once per remaining bit.
+    let magnitude = exp.unsigned_abs();
+    let mut acc = mul("1", base)?;
+    for bit in (0..magnitude.ilog2()).rev() {
+        acc = mul(&acc, &acc)?;
+        if magnitude & (1 << bit) != 0 {
+            acc = mul(&acc, base)?;
         }
     }
-    if negative {
+    if exp.is_negative() {
         div("1", &acc, 18)
     } else {
         Ok(acc)
@@ -310,4 +306,28 @@ mod tests {
         assert!(div("1", "0", 2).is_err());
         assert!(parse("12.3.4").is_err());
     }
+}
+
+#[test]
+fn scaled_decimal_arithmetic() {
+    assert_eq!(neg("1.250").unwrap(), "-1.250");
+    assert_eq!(div_auto("3", "8").unwrap(), "0.375");
+    assert_eq!(div_auto("20", "2").unwrap(), "10");
+    assert_eq!(trim_trailing_zeros("120".into()), "120");
+    for s in [".00", "-.00"] {
+        assert_eq!(trim_trailing_zeros(s.into()), "0");
+    }
+}
+
+#[test]
+fn integer_powers_and_reciprocals() {
+    assert_eq!(pow("1.20", 0).unwrap(), "1");
+    assert_eq!(pow("-2", 5).unwrap(), "-32");
+    assert_eq!(pow("3", 4).unwrap(), "81");
+    assert_eq!(pow("2", -3).unwrap(), "0.125000000000000000");
+    assert_eq!(pow("-1", i64::MIN).unwrap(), "1.000000000000000000");
+    assert!(pow("invalid", 0).is_err());
+    assert_eq!(pow("0", -1), Err(prpl_diag::native::DECIMAL_DIV_ZERO));
+    assert_eq!(from_int(-5), "-5");
+    assert_eq!(to_float("0.25").unwrap().to_bits(), 0.25_f64.to_bits());
 }

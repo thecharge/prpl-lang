@@ -419,3 +419,24 @@ pub fn execute_saxpy_f32_software(
     }
     Ok(())
 }
+
+#[test]
+fn portable_entry_names_and_workgroup_boundary() {
+    for (name, expected) in [
+        ("compute_2", "compute_2"),
+        ("fn", "prpl_k_fn"),
+        ("2nd", "prpl_k_2nd"),
+        ("x.y_2", "prpl_k_x_y_2"),
+    ] {
+        let mut spec = GpuKernelSpec {
+            name: name.into(),
+            kind: GpuKernelKind::SaxpyF32,
+            local_size_x: 256,
+        };
+        assert_eq!(spec.safe_entry_name(), expected);
+        let source = emit_wgsl(&spec).unwrap();
+        assert!(source.contains(expected) && source.contains("256"));
+        spec.local_size_x = 257;
+        assert!(emit_wgsl(&spec).is_err());
+    }
+}

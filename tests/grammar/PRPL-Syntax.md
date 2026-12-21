@@ -5,7 +5,7 @@ This is the syntax on one page. `SPEC.md` is the normative definition. `prpl.gbn
 ## 1. The whole language in one look
 
 ```prpl
-let name = "Ada"
+let name = `Ada`
 let mut count = 0
 count += 1
 
@@ -14,10 +14,10 @@ fn double(n: int): int {
 }
 
 for i in 0..10 {
-    print("{i}")
+    print(`{i}`)
 }
 
-let people = read("people.csv") as Person[] or exit "Cannot read people.csv"
+let people = read(`people.csv`) as Person[] or exit `Cannot read people.csv`
 
 for p in people {
     if p.age < 18 {
@@ -84,12 +84,12 @@ PRPL has 27 keywords. You cannot use them as names.
 
 ```prpl
 for i in 0..10 {
-    print("{i}")
+    print(`{i}`)
 }
 
 for url in urls cap 8 {
     let page = http.get(url) or skip
-    print("{url}: {len(page.body)}")
+    print(`{url}: {len(page.body)}`)
 }
 
 let mut tries = 0
@@ -99,7 +99,7 @@ for tries < 3 {
 
 for {
     let line = read_line() or stop
-    if line == "quit" {
+    if line == `quit` {
         stop
     }
     print(line)
@@ -141,9 +141,9 @@ fn area(s: Shape): float {
 
 fn describe(id: int | text): text {
     if id is int {
-        return "number {id}"
+        return `number {id}`
     }
-    return "name {id}"
+    return `name {id}`
 }
 ```
 
@@ -165,14 +165,14 @@ fn load_user(path: text): User or LoadError {
     return user
 }
 
-let user = load_user("ada.json")
+let user = load_user(`ada.json`)
 if user is LoadError.NotFound(path) {
-    exit "Missing file: {path}"
+    exit `Missing file: {path}`
 }
 if user is LoadError.BadData(path) {
-    exit "Bad data in {path}"
+    exit `Bad data in {path}`
 }
-print("Hello {user.name}")
+print(`Hello {user.name}`)
 ```
 
 | Form | What happens on an error or `null` |
@@ -197,7 +197,7 @@ fn sort_in_place(mut xs: int[]) {
     xs = sort(xs)
 }
 
-let user = { name: "Ada", role: "admin", age: 36 }
+let user = { name: `Ada`, role: `admin`, age: 36 }
 let { name, age } = user
 let { role: job, ...rest } = user
 let [first, ...others] = [90, 85, 70]
@@ -249,7 +249,7 @@ fn retry(times: int(1, 10), f: fn(): float or HttpError): fn(): float or HttpErr
 @retry(3)
 @idempotent
 fn fetch_price(id: int): float or HttpError {
-    let res = http.get("https://shop.example/price/{id}") or return
+    let res = http.get(`https://shop.example/price/{id}`) or return
     return res.body as float or return HttpError.BadBody
 }
 ```
@@ -292,8 +292,8 @@ shop/
 ```
 
 ```prpl
-use "shop/calc"
-use "std/http"
+use `shop/calc`
+use `std/http`
 
 print(calc.add(2, 3))
 ```
@@ -306,31 +306,31 @@ print(calc.add(2, 3))
 ## 9b. Tests
 
 ```prpl
-use "std/testing"
+use `std/testing`
 
-test "double {c.n} is {c.want}" for c in [{ n: 1, want: 2 }, { n: 5, want: 10 }] {
+test `double {c.n} is {c.want}` for c in [{ n: 1, want: 2 }, { n: 5, want: 10 }] {
     assert(double(c.n) == c.want)
 }
 
-test "a factory sets some fields" {
-    let tea: Item = { ...any(), name: "Tea", count: 2 }
+test `a factory sets some fields` {
+    let tea: Item = { ...any(), name: `Tea`, count: 2 }
     assert(cart_total([tea]) == tea.cents * 2)
 }
 
-test "the receipt" {
-    testing.mock("https://prices.test/usd", "1.10")
+test `the receipt` {
+    testing.mock(`https://prices.test/usd`, `1.10`)
     testing.snapshot(receipt(demo_cart()))
 }
 
 @integration
-test "files" {
+test `files` {
     let dir = testing.tempdir()
-    write("{dir}/a.txt", "hi") or exit "cannot write"
+    write(`{dir}/a.txt`, `hi`) or exit `cannot write`
 }
 
 @e2e
-test "the program" {
-    let r = testing.run("main.prpl", { args: ["--cart", "demo"] })
+test `the program` {
+    let r = testing.run(`main.prpl`, { args: [`--cart`, `demo`] })
     assert(r.exit == 0)
 }
 ```
@@ -372,11 +372,11 @@ mode = "file"
 ## 9d. Memory limits
 
 ```prpl
-use "std/mem"
+use `std/mem`
 
 let parts = mem.limit(1_000_000, () => load_all(files))
 if parts is MemoryError.Full(needed, limit) {
-    print("out of memory: {needed} more bytes, limit {limit}")
+    print(`out of memory: {needed} more bytes, limit {limit}`)
 }
 ```
 
@@ -387,15 +387,15 @@ if parts is MemoryError.Full(needed, limit) {
 - A loop that gives a `let mut` from outside it a new list or record each round keeps every old value. That is warning W003.
 
 ```prpl
-use "std/queue"
-use "std/board"
+use `std/queue`
+use `std/board`
 
 type Reading = { minute: int, celsius: float }
 
 let recent: Ring<Reading> = queue.ring(60)
 queue.push(recent, { minute: 1, celsius: 21.5 })
-let cache: Board<int> = board.open("squares")
-board.put(cache, "four", 16)
+let cache: Board<int> = board.open(`squares`)
+board.put(cache, `four`, 16)
 ```
 
 - `queue.ring(n)` keeps the last `n` values. Each slot is paid for once. Values must have a fixed size, or the error is E048.
@@ -451,7 +451,8 @@ You can still use these words as names.
 | `@` | A decorator | `@pack` |
 | `.` | A field or a package name | `user.name`, `http.get` |
 | `//` | A comment | `// note` |
-| `"""` | Text over many lines | `"""` ... `"""` |
+| Backticks | Text on one or more lines | `` `hello` `` |
+| `? :` | Choose one expression | `ok ? 1 : 0` |
 
 ## 12. Removed from Draft 5
 
@@ -474,24 +475,24 @@ This file uses every form of the language. It parses with the grammar.
 
 ```prpl
 // 1. Packages
-use "std/http"
-use "app/models"
+use `std/http`
+use `app/models`
 
 export fn version(): text {
-    return "1.0"
+    return `1.0`
 }
 
 // 2. Types
 type Point = { x: float, y: float }
 
 type Person = {
-    name: text(1, 50, "Name must have 1 to 50 letters")
+    name: text(1, 50, `Name must have 1 to 50 letters`)
     age: int(0, 150)
     bio?: text
-    city: text = "unknown"
+    city: text = `unknown`
 }
 
-type Even = int check(n => n % 2 == 0, "must be even")
+type Even = int check(n => n % 2 == 0, `must be even`)
 type Id = int | text
 type Member = Named & Aged
 type Page<T> = { items: T[], next?: text }
@@ -504,7 +505,7 @@ enum Shape {
 }
 
 // 3. Values
-let name = "Ada"
+let name = `Ada`
 let mut count = 0
 count += 1
 let note: text? = null
@@ -514,13 +515,15 @@ let big = 1_000_000
 let mask = 0xFF
 let area = 3.14159 * 2.0 ^ 2
 let both = count > 0 && !done || false
-let story = """
+let rank = both ? 1 : done ? 2 : 3
+let score = both ? done ? 1 : 2 : 3
+let story = `
 Line one
 Line two
-"""
+`
 
 // 4. Destructuring and spread
-let user = { name: "Ada", age: 36 }
+let user = { name: `Ada`, age: 36 }
 let { age } = user
 let { name: who, ...rest } = user
 let [first, ...others] = [1, 2, 3]
@@ -533,8 +536,8 @@ fn add(a: int, b: int): int {
 }
 
 fn greet(who: text, title?: text): text {
-    let t = title or "friend"
-    return "Hello, {t} {who}"
+    let t = title or `friend`
+    return `Hello, {t} {who}`
 }
 
 fn sum_all(...values: float[]): float {
@@ -563,25 +566,25 @@ fn load(path: text): Person or LoadError {
     return p
 }
 
-let port = env("PORT") as int(1, 65535) or 8080
-let people = read("people.csv") as Person[] or exit "Cannot read people.csv"
+let port = env(`PORT`) as int(1, 65535) or 8080
+let people = read(`people.csv`) as Person[] or exit `Cannot read people.csv`
 
-let loaded = load("ada.json")
+let loaded = load(`ada.json`)
 if loaded is LoadError.NotFound(path) {
-    exit "Missing {path}"
+    exit `Missing {path}`
 }
 if loaded is LoadError.BadData(path) {
-    exit "Bad data in {path}"
+    exit `Bad data in {path}`
 }
-print("Hello {loaded.name}")
+print(`Hello {loaded.name}`)
 
 // 7. Choices
 if count > 5 {
-    print("big")
+    print(`big`)
 } else if count > 0 {
-    print("small")
+    print(`small`)
 } else {
-    print("zero")
+    print(`zero`)
 }
 
 fn shape_area(s: Shape): float {
@@ -595,7 +598,7 @@ fn shape_area(s: Shape): float {
 
 // 8. The only loop
 for i in 0..10 {
-    print("{i}")
+    print(`{i}`)
 }
 for p in people {
     if p.age < 18 {
@@ -605,14 +608,14 @@ for p in people {
 }
 for file in files cap 8 {
     let rows = read(file) as Person[] or skip
-    print("{file}: {len(rows)}")
+    print(`{file}: {len(rows)}`)
 }
 for count < 10 {
     count += 1
 }
 for {
     let line = read_line() or stop
-    if line == "quit" {
+    if line == `quit` {
         stop
     }
 }
@@ -641,7 +644,7 @@ let row = grid[0, :]
 
 // 11. Cleanup and checks
 fn copy_file(from: text, to: text): void or IoError {
-    assert(len(from) > 0, "from must not be empty")
+    assert(len(from) > 0, `from must not be empty`)
     let src = open(from) or return
     defer close(src)
     let dst = create(to) or return
@@ -651,7 +654,7 @@ fn copy_file(from: text, to: text): void or IoError {
 }
 
 // 12. Decorators
-@allow_mutation("a running total is clearer here")
+@allow_mutation(`a running total is clearer here`)
 fn total(xs: float[]): float {
     let mut acc = 0.0
     for v in xs {
@@ -661,11 +664,11 @@ fn total(xs: float[]): float {
 }
 
 // 13. Tests and proofs
-test "add works" {
-    assert(add(2, 3) == 5, "2 + 3 is 5")
+test `add works` {
+    assert(add(2, 3) == 5, `2 + 3 is 5`)
 }
 
-prove "add is commutative" {
+prove `add is commutative` {
     let a: int(0, 1_000) = any()
     let b: int(0, 1_000) = any()
     assert(add(a, b) == add(b, a))
@@ -675,7 +678,7 @@ prove "add is commutative" {
 @pack
 type Header = { tag: u8, size: u32 }
 
-@allow_unsafe("call external checksum")
+@allow_unsafe(`call external checksum`)
 extern fn checksum(seed: u32, data: u8[], size: usize): u32
 
 fn checksum_of(n: usize): u32 {
@@ -695,7 +698,7 @@ fn saxpy(i: u32, a: f32, x: f32[], mut y: f32[]) {
     y[i] = a * x[i] + y[i]
 }
 
-@stage("train")
+@stage(`train`)
 fn train_step(batch: Batch): Weights or TrainError {
     return update(batch)
 }

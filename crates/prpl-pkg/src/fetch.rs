@@ -867,3 +867,41 @@ fn curl_settings_reject_line_boundaries_and_nul_before_escaping() {
 
 #[cfg(test)]
 mod transport_tests;
+
+#[test]
+fn archive_paths_and_cache_keys_preserve_package_identity() {
+    for path in ["", "file\0name", "/root", "\\root", "../other"] {
+        assert!(validate_tar_entry_path("demo", "1.0", path).is_err());
+    }
+    assert!(validate_tar_entry_path("demo", "1.0", "src/main.prpl").is_ok());
+    assert_eq!(
+        short_hash("abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+}
+
+#[test]
+fn registry_archive_restores_a_directory_and_its_regular_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src");
+    let dst = dir.path().join("out");
+    let archive = dir.path().join("demo.tar.gz");
+    fs::create_dir(&src).unwrap();
+    fs::create_dir(&dst).unwrap();
+    fs::write(src.join("main.prpl"), "print(42)").unwrap();
+    assert!(
+        Command::new("tar")
+            .current_dir(dir.path())
+            .args(["-czf", "demo.tar.gz", "src"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    extract_registry_tarball("demo", "1.0", &archive, &dst).unwrap();
+    assert_eq!(
+        fs::read_to_string(dst.join("src/main.prpl")).unwrap(),
+        "print(42)"
+    );
+    fs::write(&archive, "invalid").unwrap();
+    assert!(extract_registry_tarball("demo", "1.0", &archive, &dst).is_err());
+}

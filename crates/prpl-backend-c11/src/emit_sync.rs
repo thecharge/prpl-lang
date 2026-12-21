@@ -866,3 +866,18 @@ fn emit_unary_with_prefix(op: UnaryOp, expr: &PirExpr, var_prefix: &str) -> Stri
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn checked_arithmetic_uses_operand_and_result_types() {
+    let a = PirExpr::Var("a".into(), Ty::Unknown);
+    let b = PirExpr::Var("b".into(), Ty::Unknown);
+    for (lhs, rhs, ty, checked) in [
+        (&a, &b, Ty::Int, true),
+        (&PirExpr::Int(7), &b, Ty::Unknown, true),
+        (&a, &PirExpr::Int(5), Ty::Unknown, true),
+        (&a, &b, Ty::Float, false),
+    ] {
+        let c = emit_binary_expr(BinOp::Add, lhs, rhs, &ty, "");
+        assert_eq!(c.starts_with("prpl_add_i64("), checked, "{c}");
+    }
+}

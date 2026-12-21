@@ -314,3 +314,11 @@ fn explicit_entry_runs_once_after_the_top_level_without_host_export_collisions()
     let bytes = emit_wasm_bytes(&module).expect("compile entry point");
     assert_eq!(run_in_node_wasm(&bytes), "42\n7\n");
 }
+
+#[test]
+fn conditional_skips_faulting_branches_in_wasm() {
+    compare(
+        "print(2 > 1 ? 17 : 1 % 0)\nprint(0 > 1 ? 1 % 0 : 32)",
+        "17\n32\n",
+    );
+}

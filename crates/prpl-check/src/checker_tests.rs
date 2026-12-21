@@ -118,3 +118,34 @@ fn callbacks_do_not_inherit_return_or_generator_context() {
     assert_eq!(nested.diags[0].code, "E032");
     assert_eq!(nested.diags[0].line, 1);
 }
+
+#[test]
+fn decimal_types_and_ternary_results_are_retained_by_the_first_pass() {
+    let source = "let x = decimal(5)\nlet y = 2 + x\nlet z = x + 2\nlet picked = true ? 3 : 1\nlet mixed = false ? 1 : `two`";
+    let parsed = parse(source, "types.prpl");
+    assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
+    let mut checker = Checker::new("types.prpl");
+    checker.collect_decls(&parsed.program);
+    checker.check_items(&parsed.program);
+    assert!(
+        checker.result.diags.is_empty(),
+        "{:?}",
+        checker.result.diags
+    );
+    for name in ["x", "y", "z"] {
+        assert_eq!(checker.lookup(name).unwrap().ty, Ty::Decimal);
+    }
+    for name in ["decimal", "Decimal"] {
+        let ty = prpl_syntax::ast::TypeExpr::Named {
+            path: vec![name.into()],
+            args: vec![],
+        };
+        assert_eq!(checker.resolve_type(&ty), Ty::Decimal);
+    }
+    assert_eq!(checker.lookup("picked").unwrap().ty, Ty::Int);
+    assert_eq!(checker.lookup("mixed").unwrap().ty, Ty::Unknown);
+    let bad = checked("let x = 1 ? 2 : 3");
+    assert!(bad.diags.iter().any(|d| d.code == "E005" && d.line == 1));
+    let unknown = checked("let x = missing ? 2 : 3");
+    assert!(!unknown.diags.iter().any(|d| d.code == "E005"));
+}

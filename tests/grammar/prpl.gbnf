@@ -87,7 +87,8 @@ for-expr ::= "for " bind-pat " in " expr cap? " " block | "for " expr " " block 
 cap ::= " cap " ("auto" | int-lit)
 
 # The word or stays on the same line as its left side.
-or-expr ::= pipe-expr (" or " pipe-expr)* (" or " or-action)?
+or-expr ::= ternary (" or " ternary)* (" or " or-action)?
+ternary ::= pipe-expr (" ?" op-end expr " :" op-end ternary)?
 or-action ::= "return " expr | "return" | "exit " expr | "exit" | "skip" | "stop"
 
 # A line that starts with |> continues the line above.

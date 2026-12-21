@@ -363,3 +363,20 @@ fn execution_requires_a_real_compiler() {
         "",
     );
 }
+
+#[test]
+fn source_fixtures_use_prpl_text_delimiters_and_preserve_names() {
+    assert_eq!(
+        ProgramFixture::hello("alpha"),
+        "fn main() {\n    print(`alpha`)\n}\n"
+    );
+    let source = ProgramFixture::exported_module("std/io", "identity");
+    assert_eq!(
+        source.lines().collect::<Vec<_>>(),
+        [
+            "use `std/io`",
+            "export fn identity(x: int): int { return x }",
+            "fn helper(): int { return 1 }",
+        ]
+    );
+}

@@ -7,10 +7,10 @@
 ## 1. Values
 
 ```prpl
-let name = "Ada"
+let name = `Ada`
 let mut score = 0
 score += 10
-print("{name} has {score} points")
+print(`{name} has {score} points`)
 ```
 
 - `let` declares every value. It never changes. `let mut` can change.
@@ -22,15 +22,15 @@ print("{name} has {score} points")
 
 ```prpl
 type Person = {
-    name: text(1, 50, "Name must have 1 to 50 letters")
+    name: text(1, 50, `Name must have 1 to 50 letters`)
     age: int(0, 150)
-    city: text = "unknown"
+    city: text = `unknown`
     bio?: text
 }
 
-type Even = int check(n => n % 2 == 0, "must be even")
+type Even = int check(n => n % 2 == 0, `must be even`)
 
-let people = read("people.csv") as Person[] or exit "Bad CSV file"
+let people = read(`people.csv`) as Person[] or exit `Bad CSV file`
 ```
 
 - `int(0, 150)` allows 0 to 150. `_` means no limit: `int(1, _)`.
@@ -76,12 +76,12 @@ fn load_user(path: text): Person or LoadError {
     return user
 }
 
-let user = load_user("ada.json")
+let user = load_user(`ada.json`)
 if user is LoadError.NotFound(p) {
-    exit "Missing {p}"
+    exit `Missing {p}`
 }
 if user is LoadError.BadData(p) {
-    exit "Bad data in {p}"
+    exit `Bad data in {p}`
 }
 print(user.name)
 ```
@@ -102,7 +102,7 @@ print(user.name)
 
 ```prpl
 for i in 0..10 {
-    print("{i}")
+    print(`{i}`)
 }
 
 for url in urls cap 8 {
@@ -117,7 +117,7 @@ for n < 5 {
 
 for {
     let line = read_line() or stop
-    if line == "quit" {
+    if line == `quit` {
         stop
     }
 }
@@ -172,15 +172,15 @@ fn total(...values: float[]): float {
 
 ```prpl
 fn greet(name: text, title?: text): text {
-    let t = title or "friend"
-    return "Hello, {t} {name}"
+    let t = title or `friend`
+    return `Hello, {t} {name}`
 }
 
 let square = (x: float) => x * x
 
 @isolate
 fn handle(n: int): int or Fault {
-    assert(n > 0, "n must be positive")
+    assert(n > 0, `n must be positive`)
     return n
 }
 ```
@@ -192,8 +192,8 @@ fn handle(n: int): int or Fault {
 ## 9. Packages
 
 ```prpl
-use "std/http"
-use "shop/calc"
+use `std/http`
+use `shop/calc`
 
 export fn ping(url: text): bool {
     let res = http.get(url) or return false
@@ -208,11 +208,11 @@ export fn ping(url: text): bool {
 ## 10. Tests and proofs
 
 ```prpl
-test "double works" {
-    assert(double(4) == 8, "4 doubled is 8")
+test `double works` {
+    assert(double(4) == 8, `4 doubled is 8`)
 }
 
-prove "clamp stays inside" {
+prove `clamp stays inside` {
     let x: int = any()
     let lo: int(0, 100) = any()
     let hi: int(0, 100) = any()
@@ -225,20 +225,20 @@ prove "clamp stays inside" {
 - Test files end in `_test.prpl`.
 
 ```prpl
-use "std/testing"
+use `std/testing`
 
-test "half of {c.n}" for c in [{ n: 4, want: 2 }, { n: 8, want: 4 }] {
+test `half of {c.n}` for c in [{ n: 4, want: 2 }, { n: 8, want: 4 }] {
     assert(div(c.n, 2) == c.want)
 }
 
-test "factory" {
-    let p: Person = { ...any(), name: "Ana" }
+test `factory` {
+    let p: Person = { ...any(), name: `Ana` }
     testing.snapshot(card(p.name))
 }
 
 @e2e
-test "program" {
-    let r = testing.run("main.prpl", { args: ["hi"] })
+test `program` {
+    let r = testing.run(`main.prpl`, { args: [`hi`] })
     assert(r.exit == 0)
 }
 ```
@@ -250,7 +250,7 @@ test "program" {
 
 ## 11. Rules for AI models
 
-1. Never write `async`, `await`, `while`, `match`, `class`, semicolons, or `? :`.
+1. Never write `async`, `await`, `while`, `match`, `class`, or semicolons. Use `condition ? yes : no` to choose a value.
 2. Always write `return`.
 3. Use `||` and `&&` for true and false. Use `or` only for errors and `null`.
 4. Write `let mut` if a value changes.

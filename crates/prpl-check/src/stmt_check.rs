@@ -286,3 +286,9 @@ fn describe_ty(ty: &Ty) -> String {
         Ty::Unknown => "any".to_owned(),
     }
 }
+
+#[test]
+fn nested_decimal_diagnostic_names_the_element_type() {
+    let prices = Ty::Result(Box::new(Ty::List(Box::new(Ty::Decimal))));
+    assert_eq!(describe_ty(&prices), "decimal[] or Error");
+}

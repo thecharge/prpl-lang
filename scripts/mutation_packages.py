@@ -26,12 +26,17 @@ def partition(rows, jobs, available):
         raise ValueError("Missing packages or worker slots")
     groups = [[] for _ in range(size)]
     loads = [0] * size
-    for package in sorted(counts, key=lambda name: (-counts[name], name)):
+    # Account for the native compilation baselines as well as mutation count.
+    # The combined CLI/C11 baseline occupied 718s on four cores in alpha.7.
+    # These are scheduling weights only. All packages still run their full baseline.
+    startup = {"prpl-cli": 110, "prpl-backend-c11": 70}
+    costs = {name: count + startup.get(name, 0) for name, count in counts.items()}
+    for package in sorted(counts, key=lambda name: (-costs[name], name)):
         if not re.fullmatch(r"[\w-]+", package):
             raise ValueError("Invalid package name")
         lane = loads.index(min(loads))
         groups[lane].append(package)
-        loads[lane] += counts[package]
+        loads[lane] += costs[package]
     return groups
 
 

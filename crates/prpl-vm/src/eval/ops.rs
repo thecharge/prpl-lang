@@ -411,7 +411,7 @@ fn is_float_broadcast_pair(op: BinOp, lv: &Value, rv: &Value) -> bool {
 }
 
 fn decimal_fault(msg: &str, line: usize) -> Control {
-    let code = if msg == prpl_diag::native::DIVISION_BY_ZERO {
+    let code = if msg == prpl_diag::native::DECIMAL_DIV_ZERO {
         prpl_diag::code::F004
     } else {
         prpl_diag::code::F002

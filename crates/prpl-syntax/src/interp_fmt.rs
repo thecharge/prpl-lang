@@ -130,3 +130,20 @@ pub fn interpolation_ranges(token: &str) -> Vec<std::ops::Range<usize>> {
     }
     ranges
 }
+
+#[test]
+fn interpolation_skips_literal_braces_and_counts_multiline_escapes() {
+    let prefix = "f(`a}\\`\\\nb\nc`, { key: 1 })\n";
+    let source = format!("{prefix}}}tail");
+    let mut chars = source.char_indices();
+    let mut line = 5;
+    assert_eq!(interpolation_end(&mut chars, &mut line), Some(prefix.len()));
+    assert_eq!(line, 8);
+    assert_eq!(chars.as_str(), "tail");
+    let text = "`α{a} \\{escaped} {f(`}`)} {unfinished`";
+    let values = interpolation_ranges(text)
+        .into_iter()
+        .map(|r| &text[r])
+        .collect::<Vec<_>>();
+    assert_eq!(values, ["a", "f(`}`)"]);
+}

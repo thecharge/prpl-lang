@@ -66,7 +66,7 @@
 | Fraction | `3.14`, `6.02e23` | `float` |
 | With a unit | `9.81<m/s^2>` | `float` with that unit |
 
-**S-LEX-7** (R-SYN-10) Text literals use double quotes. `{expr}` inside text inserts a value. `\{` is a literal brace. `"""` starts and ends text over many lines.
+**S-LEX-7** (R-SYN-10) Backticks delimit text on one or more lines. `{expr}` inside text inserts a value. `\{` is a literal brace.
 
 **S-LEX-8** (R-SYN-3) The lexer MUST take the longest match.
 
@@ -398,7 +398,7 @@ fn retry<T, E>(times: int(1, 10), f: fn(): T or E): fn(): T or E {
 @retry(3)
 @idempotent
 fn fetch_price(id: int): float or HttpError {
-    let res = http.get("https://shop.example/price/{id}") or return
+    let res = http.get(`https://shop.example/price/{id}`) or return
     return res.body as float or return HttpError.BadBody
 }
 ```
@@ -661,11 +661,11 @@ mode = "off"                # off, file, or stream
 ### 10.1 Memory boundaries and zero storage
 
 ```prpl
-use "std/mem"
+use `std/mem`
 
 let result = mem.limit(1_000_000, () => grow(50))
 if result is MemoryError.Full(needed, limit) {
-    print("out of memory: {needed} more bytes, limit {limit}")
+    print(`out of memory: {needed} more bytes, limit {limit}`)
 }
 ```
 
@@ -690,7 +690,7 @@ if result is MemoryError.Full(needed, limit) {
 ### 10.2 Ring queues and values that pile up in loops
 
 ```prpl
-use "std/queue"
+use `std/queue`
 
 type Reading = { t: float, value: float }
 
