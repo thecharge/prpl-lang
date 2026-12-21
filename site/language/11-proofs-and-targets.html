@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Chapter 11: Formal Proofs, Packages, and Multi-Target Builds — PRPL Docs</title>
+  <title>Chapter 11: Testing, Property Tests, Formal Proofs, and Targets — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/language/11-proofs-and-targets.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -29,53 +29,51 @@
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
-<div class="nav-group-title">Getting Started</div>
+<div class="nav-group-title">Start Here</div>
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
-<li><a href="../PRPL-Syntax.html">Syntax Cheat Sheet</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (31 Modules)</a></li>
 <li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../benchmarks.html">Performance Lab (11 Suites)</a></li>
-<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
-<li><a href="../examples/README.html">Runnable Examples</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
-<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
-<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
 <li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
-<li><a href="../language/11-proofs-and-targets.html" class="active">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
-<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html" class="active">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
-<div class="nav-group-title">Capability Guides</div>
+<div class="nav-group-title">Systems &amp; Production Guides</div>
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
-<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
-<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
-<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
 <li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
-<li><a href="../guides/memory-and-cluster.html">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
@@ -83,10 +81,15 @@
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
-<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Conversions, and Validation Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -101,14 +104,16 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</strong></div>
-<h1 id="chapter-11-formal-proofs-packages-and-multi-target-builds">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</h1>
-<p>Pure functions support automated mathematical proofs using <code>prove</code> and the bundled Z3 SMT solver.</p>
-<p>A proof covers the stated property under its assumptions. A timeout leaves the property unresolved.</p>
-<p>Run these commands from the source checkout. Install Zig for the container build.</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> prove examples/12_prove_smt.prpl
-<span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> wasm32-wasip1 examples/16_wasm_target.prpl <span class="tok-op">-o</span> app.wasm
-<span class="tok-kw">prpl</span> build <span class="tok-op">--container</span> examples/18_rootless_container/main.prpl <span class="tok-op">-o</span> oci_bundle</code></pre></div>
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</strong></div>
+<h1 id="chapter-11-testing-property-tests-formal-proofs-and-targets">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</h1>
+<p>PRPL separates runtime testing from formal mathematical proofs:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Keyword / Decorator</th><th>What It Checks</th><th>Command</th></tr></thead><tbody><tr><td><code>test &quot;name&quot; { ... }</code></td><td>Concrete unit, integration, or E2E assertions</td><td><code>prpl test app.prpl</code></td></tr><tr><td><code>@property</code> / <code>--fuzz</code></td><td>Hundreds of randomized inputs for edge cases</td><td><code>prpl test --fuzz app.prpl</code></td></tr><tr><td><code>prove &quot;name&quot; { ... }</code></td><td>Mathematical proof over <strong>all</strong> inputs via vendored Z3</td><td><code>prpl prove app.prpl</code></td></tr></tbody></table></div>
+<h2 id="multi-target-compilation">Multi-Target Compilation</h2>
+<p>Compile the same <code>.prpl</code> file to native binaries, shared C libraries (<code>--shared</code>), WebAssembly, or OCI containers:</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build app.prpl <span class="tok-op">-o</span> app
+<span class="tok-kw">prpl</span> build <span class="tok-op">--shared</span> lib.prpl <span class="tok-op">-o</span> libapp.so
+<span class="tok-kw">prpl</span> build <span class="tok-op">--target</span> wasm32-wasip1 app.prpl <span class="tok-op">-o</span> app.wasm
+<span class="tok-kw">prpl</span> build <span class="tok-op">--container</span> app.prpl <span class="tok-op">-o</span> oci_bundle</code></pre></div>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gY2xhbXBfdW5pdCh4OiBpbnQpOiBpbnQgewogICAgaWYgeCA8IDAgewogICAgICAgIHJldHVybiAwCiAgICB9CiAgICBpZiB4ID4gMTAwIHsKICAgICAgICByZXR1cm4gMTAwCiAgICB9CiAgICByZXR1cm4geAp9Cgp0ZXN0ICJGb3JtYWwgSW52YXJpYW50cyBhbmQgVmVyaWZpZWQgQ2xhbXBpbmciIHsKICAgIGxldCBsbyA9IGNsYW1wX3VuaXQoLTQwKQogICAgbGV0IG1pZCA9IGNsYW1wX3VuaXQoNDIpCiAgICBsZXQgaGkgPSBjbGFtcF91bml0KDI1MCkKICAgIGFzc2VydChsbyA9PSAwICYmIG1pZCA9PSA0MiAmJiBoaSA9PSAxMDAsICJjbGFtcF91bml0IGludmFyaWFudCBob2xkcyIpCiAgICBwcmludCgiY2xhbXBlZD17bG99LHttaWR9LHtoaX0iKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> clamp_unit(x: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">if</span> x <span class="tok-op">&lt;</span> <span class="tok-num">0</span> {
         <span class="tok-kw">return</span> <span class="tok-num">0</span>
@@ -129,10 +134,10 @@
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">clamped=0,42,100</code></pre></div>
 <p>Verified test: <code>Formal Invariants and Verified Clamping</code> (<code>9b21772312bc</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/10-physical-units.html"><span class="dir">← Previous</span><span class="title">Chapter 10: Physical Units and Compile-Time Dimensions</span></a><a class="next" href="../language/12-http-services.html"><span class="dir">Next →</span><span class="title">Chapter 12: HTTP Services, Validation, SSE, and Streams</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/10-physical-units.html"><span class="dir">← Previous</span><span class="title">Chapter 10: Physical Units and Exact Decimal Math</span></a><a class="next" href="../language/12-http-services.html"><span class="dir">Next →</span><span class="title">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#multi-target-compilation">Multi-Target Compilation</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

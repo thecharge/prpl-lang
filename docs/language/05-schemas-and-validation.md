@@ -1,14 +1,19 @@
-# Chapter 5: Typed Schemas and One-Pass Data Validation
-Reading an external file returns opaque `Data` that your code cannot touch until validated.
-Define a `type` schema with numeric bounds, text length limits, and default values.
-Apply `as Person[]` to validate CSV or JSON in a single pass with clear field-path errors.
+# Chapter 5: Typed Schemas and Safe Validation
+External input from files or HTTP arrives as untrusted `Data`.
+Define a `type` schema with field bounds and defaults, then validate with `as`.
+
+## Recover Safely Instead of Crashing
+Always pair `as` with `or` to handle invalid rows cleanly.
+Use `or return fallback` or `or skip` to keep running when one input fails.
 
 ```mermaid
 flowchart LR
-    Raw["read(file) -> Data (Untrusted)"] --> Cast["as Person[]"]
-    Cast -->|Valid| Typed["Typed Person[]"]
-    Cast -->|Invalid| Err["ValidationError handled by or"]
+    Raw["Untrusted Input"] --> Cast["as Person"]
+    Cast -->|Valid| Typed["Typed Person"]
+    Cast -->|Invalid| Safe["or fallback / skip (no crash)"]
 ```
+
+## Verified Schema and Recovery Example
 
 ```prpl
 type Person = {
@@ -20,7 +25,7 @@ type Person = {
 @e2e
 
 test "One-Pass CSV Schema Validation" {
-    let people = read("data/people.csv") as Person[] or exit "missing data/people.csv"
+    let people = read("data/people.csv") as Person[] or []
     let mut adults = 0
     for p in people {
         let { name, age, city } = p
@@ -29,7 +34,10 @@ test "One-Pass CSV Schema Validation" {
             print("{name} ({city}) is {age}")
         }
     }
-    assert(adults == 2, "two adults in sample")
+    // Negative case: invalid input recovers safely with `or` instead of crashing.
+    let bad_row = { name: "", age: 999 }
+    let recovered = bad_row as Person or { name: "Guest", age: 0, city: "unknown" }
+    assert(adults == 2 && recovered.name == "Guest", "valid CSV rows and safe error recovery")
     print("adults = {adults} / {people.len}")
 }
 ```
@@ -42,4 +50,4 @@ Chen (Taipei) is 41
 adults = 2 / 4
 ```
 
-Verified test: `One-Pass CSV Schema Validation` (`11761ed80ea1`).
+Verified test: `One-Pass CSV Schema Validation` (`5e0d5b7f34a6`).

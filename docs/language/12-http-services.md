@@ -1,9 +1,9 @@
-# Chapter 12: HTTP Services, Validation, SSE, and Streams
-Group routes with `@group`, `@get`, `@post`, `@sse`, `@stream`, and `@middleware`.
-Add `@validate(Schema)` to reject bad payloads with status 400 before handlers run.
-Call `http.app()` to build a static radix router with automatic OpenTelemetry spans.
-Native Linux builds use `epoll` persistent workers and support TLS with `http.serve_tls`.
-Read the full [HTTP Services Guide](../guides/http-services.md) for logging, metrics, and error handling.
+# Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI
+Build production HTTP APIs with `@group`, `@get`, `@post`, `@put`, `@patch`, `@delete`, `@sse`, `@stream`, and `@middleware`.
+Add `@validate(Schema)` to reject bad JSON with HTTP 400 before your handler runs.
+Call `http.openapi(title, version)` to generate an OpenAPI 3.1 spec directly from your routes.
+Use `http.serve_tls(...)` for HTTPS/TLS, `encoding.basic_auth(...)` for Basic Auth, and `crypto.hmac_sha256(...)` for signed tokens/JWTs.
+See the complete [HTTP Services Guide](../guides/http-services.md) for all built-in HTTP APIs, streaming, and auth recipes.
 
 ```prpl
 use "std/http"

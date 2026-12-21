@@ -1,87 +1,44 @@
-"""Clean, newcomer-friendly 3-tab syntax-highlighted PRPL code poster (zero overflow)."""
+"""Verified 3-tab syntax-highlighted PRPL code poster loaded directly from tested .prpl files."""
+
+from __future__ import annotations
+
+from pathlib import Path
 
 from prpl_highlight import highlight_prpl
+from site_sources import ROOT
+
+SHOWCASE_DIR = ROOT / "examples" / "site_showcase"
 
 EXAMPLES = (
     (
         "tab-api",
-        "Web API",
-        "Validate input, add money safely, and auto-trace every request.",
-        """\
-use "std/http"
-use "std/iso"
-use "std/decimal"
-
-type Order = { email: text, total: text }
-
-@post("/orders")
-@span("orders.create")
-fn create(req: Request): Response {
-    let body  = req.json() as Order or exit
-    let email = iso.email(body.email) or exit
-    let total = decimal.add(body.total, "0.50")
-    let out   = { ...body, email: email, total: total }
-    return http.json(201, out)
-}""",
+        "Web API + OpenAPI + Metrics",
+        "User account CRUD, auto-generated OpenAPI 3.1, live memory metrics, error handling, and tests.",
+        SHOWCASE_DIR / "api_crud_metrics.prpl",
         "ide/index.html",
         "Open in Browser IDE →",
         "guides/http-services.html",
-        "Web API Guide",
-    ),
-    (
-        "tab-data",
-        "Fast Data",
-        "Stream large files in 14 MB of RAM and run across all CPU cores.",
-        """\
-use "std/iso"
-
-fn valid_ibans(lines: stream<text>): stream<text> {
-    for line in lines {
-        let iban = iso.iban(line) or continue
-        yield iban
-    }
-}
-
-fn squares(xs: int[]): int[] {
-    return [for x in xs cap 0 { x * x }]
-}
-
-fn main() {
-    mem.limit(14<MB>) {
-        print(squares([2, 3, 4]))
-    } or exit
-}""",
-        "ide/index.html",
-        "Open in Browser IDE →",
-        "benchmarks.html",
-        "See Benchmarks",
+        "HTTP Services Guide",
     ),
     (
         "tab-safe",
-        "Safe Math & Tests",
-        "Catch unit mismatches and range bugs before your code runs.",
-        """\
-type Port = int(1, 65535)
-
-fn speed(d: float<m>, t: float<s>): float<m/s> {
-    return d / t
-}
-
-fn clamp_port(p: int): Port {
-    if p < 1 { return 1 }
-    if p > 65535 { return 65535 }
-    return p
-}
-
-@unit
-test "speed and port stay valid" {
-    assert(clamp_port(0) == 1)
-    assert(speed(10.0<m>, 2.0<s>) == 5.0<m/s>)
-}""",
+        "Quadratic Math + Pipes + Memory",
+        "Irreducible quadratic solver using |> pipelines, bounded 4 MB arena, and edge-case tests.",
+        SHOWCASE_DIR / "quadratic_math.prpl",
         "ide/index.html",
         "Open in Browser IDE →",
         "PRPL-Syntax.html",
-        "Syntax Guide",
+        "Language Reference",
+    ),
+    (
+        "tab-data",
+        "Lazy JSONL + Safe Validation",
+        "Lazy yield stream with typed schema validation that skips malformed rows without crashing.",
+        SHOWCASE_DIR / "lazy_jsonl_data.prpl",
+        "ide/index.html",
+        "Open in Browser IDE →",
+        "benchmarks.html",
+        "Performance Lab (11 Suites)",
     ),
 )
 
@@ -90,10 +47,11 @@ def render_hero_code_poster() -> str:
     radios = []
     labels = []
     panes = []
-    for idx, (tid, tab_label, caption, code, ide_href, ide_text, doc_href, doc_text) in enumerate(
+    for idx, (tid, tab_label, caption, src_path, ide_href, ide_text, doc_href, doc_text) in enumerate(
         EXAMPLES
     ):
         checked = " checked" if idx == 0 else ""
+        code = src_path.read_text(encoding="utf-8").strip()
         radios.append(
             f'<input class="poster-radio" type="radio" name="hero-tab" id="{tid}"{checked}>'
         )

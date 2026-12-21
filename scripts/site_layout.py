@@ -20,13 +20,12 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
 
     overview = [
         ("Overview", "index.html"),
-        ("Syntax Cheat Sheet", "PRPL-Syntax.html"),
-        ("Types, Units & Conversions", "guides/types-and-conversions.html"),
-        ("Standard Library (31 Modules)", "guides/stdlib-reference.html"),
         ("Quick Start & Install", "README.html"),
+        ("Language Reference", "PRPL-Syntax.html"),
+        ("Types, Units & Conversions", "guides/types-and-conversions.html"),
+        ("Standard Library (32 Modules)", "guides/stdlib-reference.html"),
+        ("Diagnostics Catalog (E001–F009)", "guides/diagnostics.html"),
         ("Performance Lab (11 Suites)", "benchmarks.html"),
-        ("Language Comparison", "guides/language-comparison.html"),
-        ("Runnable Examples", "examples/README.html"),
     ]
 
     lang_items: list[tuple[str, str]] = [("Language Book Index", "language/index.html")]
@@ -40,18 +39,33 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
         lang_items.append(("Complete Single-Page Book", "language/book.html"))
 
     guide_nav_titles = {
-        "diagnostics": "Diagnostics Catalog (E001–F009)",
+        "ffi-and-interop": "FFI & Interop (C / Python)",
+        "gpu-and-embedded": "GPU & Embedded MCU Boards",
+        "logging-and-observability": "Logging & Observability (OTel)",
+        "memory-and-cluster": "Memory Model & Backends",
+        "distributed-stages": "Distributed @stage & Checkpoints",
+        "http-services": "HTTP Services & APIs",
         "config-manifest": "Compiler Config Manifest",
-        "design-patterns": "All 23 GoF Design Patterns",
-        "editors-and-lsp": "Editors & LSP (VS Code, Neovim, Vim)",
+        "editors-and-lsp": "Editors, LSP & DAP Debugger",
     }
+
+    examples_stems = {"design-patterns", "conformance-cases"}
+    overview_stems = {"types-and-conversions", "stdlib-reference", "diagnostics"}
 
     guide_items: list[tuple[str, str]] = []
     for md in sorted(guides_dir.glob("*.md")):
         if not public_file(md):
             continue
+        if md.stem in examples_stems or md.stem in overview_stems:
+            continue
         label = guide_nav_titles.get(md.stem, extract_md_title(md))
         guide_items.append((label, f"guides/{md.stem}.html"))
+
+    example_items: list[tuple[str, str]] = [
+        ("Runnable Examples", "examples/README.html"),
+        ("All 23 GoF Design Patterns", "guides/design-patterns.html"),
+        ("Conformance Cases", "guides/conformance-cases.html"),
+    ]
 
     int_items: list[tuple[str, str]] = [("Internals Index", "internals/index.html")]
     for md in sorted(int_dir.glob("*.md")):
@@ -62,9 +76,10 @@ def build_nav_model() -> tuple[list[tuple[str, list[tuple[str, str]]]], list[tup
         int_items.append((extract_md_title(md), f"internals/{md.stem}.html"))
 
     groups = [
-        ("Getting Started", overview),
+        ("Start Here", overview),
         ("PRPL Language Book", lang_items),
-        ("Capability Guides", guide_items),
+        ("Systems & Production Guides", guide_items),
+        ("Examples & Patterns", example_items),
         ("Compiler Internals", int_items),
     ]
     flat: list[tuple[str, str]] = []

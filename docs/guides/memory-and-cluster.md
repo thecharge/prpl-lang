@@ -1,13 +1,18 @@
-# Memory Backends and `cluster.toml` Guide
+# Memory Model, Backends, and `cluster.toml` Guide
 
-PRPL manages memory with scoped regions instead of a garbage collector.
-The runtime can release allocations in a region together.
+PRPL has no garbage collector.
+Every scope allocates memory in a bounded region and resets it in `O(1)` time on exit.
 
-## Bounded Memory with `mem.limit`
+## Visual Architecture: Scoped Arenas and Swappable Backends
 
-Use `mem.limit` to set a budget for managed allocations in a block.
-Process memory also includes code, stacks, and runtime overhead.
-You can pass a trailing block directly and handle overflow cleanly with `or`.
+![PRPL Scoped Arena Memory Model and Swappable Backends](memory-architecture.svg)
+
+## What `mem.limit` Bounds
+
+`mem.limit(14<MB>)` bounds **all managed allocations** inside the block: strings, lists, records, JSON documents, and temporary buffers.
+It does not only bound scalar variables.
+If allocations exceed the ceiling, PRPL runs registered `defer` blocks and returns `MemoryError.Full(needed, limit)`.
+Handle that failure cleanly with `or`:
 
 ```prpl
 use "std/mem"
@@ -18,32 +23,36 @@ let total = mem.limit(14<MB>) {
         acc += i
     }
     return acc
-} or exit "memory budget exceeded"
+} or 0
 ```
 
-If allocations exceed the limit, PRPL unwinds registered `defer` blocks and returns `MemoryError.Full(needed, limit)`.
-An unhandled limit overflow traps cleanly with runtime fault `F005` and exit code `2`.
+An unhandled overflow traps cleanly with fault `F005` (exit code `2`) instead of crashing with an OS OOM kill.
 
-## Package Memory Contracts (`pkg.toml`)
+## What Are `Ring` and `Board`?
 
-Every package can declare its memory guarantees under `[memory]` in `pkg.toml`.
+- **`Ring<T>`** (`queue.ring(N)`): A fixed-capacity circular queue. Pushing past capacity overwrites the oldest entry in `O(1)` time. Use it for rolling metrics, logs, and recent events.
+- **`Board<T>`** (`board.open("name")`): A thread-safe MVCC key-value store shared across workers. Readers never block writers.
+
+## Swapping Memory Backends and Disk Spill (`pkg.toml`)
+
+Every package can declare its memory contract under `[memory]` in `pkg.toml`.
+You never rewrite application code to switch backends.
 
 | Field | Allowed Values | Purpose |
 | :--- | :--- | :--- |
-| `preferred` | `"tree"`, `"slab"`, `"auto"`, `"fixed_slab"` | Advisory allocator preference |
-| `supported` | List of backend names | Backends the package supports safely |
-| `spill_policy` | `"allow"`, `"forbid"`, `"pin_only"` | Controls whether cold pages may spill to disk |
+| `preferred` | `"tree"`, `"slab"`, `"auto"`, `"fixed_slab"` | Default allocator for this package |
+| `supported` | List of backend names | Backends the package allows |
+| `spill_policy` | `"allow"`, `"forbid"`, `"pin_only"` | Whether cold pages may spill to temp disk when full |
 | `isolation` | `"shared_owner_table"`, `"isolated_arena"` | Keeps package allocations isolated in a private arena |
 | `zero_storage_safe` | `true` or `false` | Requires zero-storage streaming compliance |
 | `pointer_bits` | `"any"`, `32`, or `64` | Constrains target pointer width |
 
-Use `spill_policy = "forbid"` to disallow runtime spill files.
-Protect operating system swap, logs, and crash dumps separately.
+Use `spill_policy = "forbid"` for secrets or cryptographic keys so data never touches temporary disk files.
 
 ## Deployment Overrides (`cluster.toml`)
 
-Operators configure runtime memory behavior per deployment using `cluster.toml`.
-The compiler validates `cluster.toml` against every package's `[memory]` contract (`E049`).
+Operators override backends and budgets per deployment in `cluster.toml`.
+The compiler validates `cluster.toml` against every package's `[memory]` contract at build time (`E049`).
 
 ```toml
 [memory]

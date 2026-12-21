@@ -1,30 +1,24 @@
-# Chapter 1: Hello World, Install, and First Program
-Run a PRPL program in the VM or compile it to a native executable.
-The book shows each lesson test and its recorded output.
+# Chapter 1: Install and Hello World
+Install PRPL with one command, create a project, and run it.
 
-## Create your first project
-Install PRPL using the Linux instructions in the packaging guide.
-Open a terminal in a writable directory. Run `prpl --version` to check your installation.
-Choose a directory without an existing `hello` folder.
+## Install PRPL
+Download the prebuilt Linux or macOS binary (SHA-256 verified):
+```bash
+curl -fsSL https://github.com/thecharge/prpl-lang/releases/latest/download/install.sh | sh
+prpl --version
+```
+
+## Create and Run Your First Program
+Create a new project folder and run it directly:
 ```bash
 prpl init hello
-prpl run --vm hello/main.prpl
-prpl test --vm hello/main_test.prpl
+prpl run hello/main.prpl
+prpl test hello/main_test.prpl
 ```
 
-## How the Toolchain Works
-```mermaid
-flowchart LR
-    Src["PRPL Source (.prpl)"] --> Check["prpl check / fmt"]
-    Check --> VM["prpl run --vm (Tier-0 VM)"]
-    Check --> Build["prpl build (Native C11 / WASM / GPU)"]
-    Check --> Test["prpl test / mutate / prove / doc"]
-    Check --> IDE["Browser WASM IDE"]
-```
-
-## Your First 15-Minute Program
-Write a typed function with `fn`, loop with `for i in 1..6`, and print results clearly.
-Use the browser editor to try the starter project without installing PRPL.
+## Your First Function and Test
+Every PRPL file can include runnable `test` blocks right next to your code.
+No extra test runner or config file is needed.
 
 ```prpl
 fn square(n: int): int {

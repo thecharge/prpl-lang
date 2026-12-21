@@ -1,0 +1,46 @@
+use "std/json"
+use "std/mem"
+
+type OrderEvent = {
+    id: text,
+    amount_cents: int(1, 10000000),
+}
+
+fn stream_jsonl_lines(): yield text {
+    yield `{"id":"ord-1","amount_cents":2500}`
+    yield `{not-valid-json`
+    yield `{"id":"ord-2","amount_cents":-50}`
+    yield `{"id":"ord-3","amount_cents":7500}`
+    yield `{"id":"ord-4","amount_cents":"wrong-type"}`
+}
+
+fn parse_order_safe(line: text): record {
+    let raw = json.decode(line) or return { ok: false, reason: "malformed_json" }
+    let ev = raw as OrderEvent or return { ok: false, reason: "schema_validation_failed" }
+    return { ok: true, id: ev.id, amount_cents: ev.amount_cents }
+}
+
+fn process_orders_stream(): record {
+    return mem.limit(4<MB>) {
+        let parsed = stream_jsonl_lines() |> map(line => parse_order_safe(line)) |> collect()
+        let mut valid = 0
+        let mut rejected = 0
+        let mut total_cents = 0
+        for item in parsed {
+            if item.ok {
+                valid = valid + 1
+                total_cents = total_cents + item.amount_cents
+            } else {
+                rejected = rejected + 1
+            }
+        }
+        return { valid: valid, rejected: rejected, total_cents: total_cents }
+    } or { valid: 0, rejected: 0, total_cents: 0 }
+}
+
+test "lazy JSONL pipeline validates typed rows and skips bad input without crashing" {
+    let summary = process_orders_stream()
+    assert(summary.valid == 2, "must accept the 2 valid orders")
+    assert(summary.rejected == 3, "must reject malformed JSON, negative amount, and wrong type")
+    assert(summary.total_cents == 10000, "valid total must equal 10000 cents")
+}

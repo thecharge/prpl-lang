@@ -1,66 +1,66 @@
-# PRPL v1.0 Syntax Reference
+# PRPL Language Reference
 
 PRPL uses one syntax across three progressive levels. End each statement with a newline.
-Every example below runs in the compiler test suite.
+Every code block below compiles and passes in the PRPL test suite.
 
-## 1-Screen Syntax & Types Cheat Sheet
+## 1. Reserved Keywords
+
+PRPL reserves these words. Do not use them as variable or function names.
+
+| Category | Keywords |
+| :--- | :--- |
+| Declarations | `let`, `mut`, `fn`, `type`, `enum`, `use`, `export` |
+| Control Flow | `if`, `else`, `for`, `in`, `while`, `return`, `yield`, `defer`, `skip`, `stop`, `exit` |
+| Concurrency | `cap` |
+| Validation & Errors | `as`, `is`, `or` |
+| Testing & Proofs | `test`, `prove`, `assert` |
+| Literals | `true`, `false`, `null` |
+
+## 2. Operators and Precedence (Including Unary)
+
+Operators are listed from highest to lowest precedence.
+
+| Precedence | Category | Operators | Notes |
+| :--- | :--- | :--- | :--- |
+| 1 | Member & Call | `x.f`, `x[i]`, `f(a)` | Left-to-right |
+| 2 | **Unary** | `-x`, `!x` | Arithmetic negation and boolean NOT (`bits.not(x)` for bitwise NOT) |
+| 3 | Multiplicative | `*`, `/`, `%` | `/` always returns `float`; use `div(a, b)` for integer division |
+| 4 | Additive | `+`, `-` | Checked integer overflow traps `F002` |
+| 5 | Range | `..`, `..=` | Half-open (`0..5`) and inclusive (`0..=5`) |
+| 6 | Comparison | `==`, `!=`, `<`, `<=`, `>`, `>=` | Returns `bool` |
+| 7 | Logical AND | `&&` | Short-circuiting |
+| 8 | Logical OR | `\|\|` | Short-circuiting |
+| 9 | Pipeline | `\|>` | Passes left value as first argument to right call |
+| 10 | Fallback | `or` | Handles errors or `null` safely (`expr or fallback`) |
+| 11 | Assignment | `=`, `+=`, `-=`, `*=` | Requires `let mut` binding |
 
 ```prpl
-use "std/decimal"
-use "std/iso"
-use "std/time"
+use "std/bits"
 
-type Port = int(1, 65535)
-
-fn price_with_tax(net: text, rate: text): text {
-    let tax = decimal.mul(net, rate) or "0"
-    let sum = decimal.add(net, tax) or "0"
-    return decimal.round(sum, 2) or "0.00"
-}
-
-test "1-screen cheat sheet compiles and passes" {
-    let port: Port = 8080
-    let pi = 3.14159
-    let total = price_with_tax("19.99", "0.20")
-    let mail = iso.email("ADA@EXAMPLE.COM") or "invalid"
-    let ts = time.parse_rfc3339("2026-12-20T09:00:00Z") or 0
-    assert(port == 8080 && total == "23.99" && mail == "ADA@example.com" && ts > 0, "cheat sheet ok")
-    print("port={port} pi={pi:.2} hex={port:04x} total={total}")
+test "unary operators and precedence work as documented" {
+    let x = 7
+    let neg = -x
+    let flag = !false
+    let flipped = bits.not(0)
+    let val = 2 + 3 * 4
+    assert(neg == -7 && flag && flipped == -1 && val == 14, "unary and precedence ok")
 }
 ```
 
-| Construct | Syntax | Example |
+## 3. Progressive Levels
+
+Set `level = 1`, `2`, or `3` in `pkg.toml` to control which features a package can use.
+
+| Level | Focus | Unlocked Features |
 | :--- | :--- | :--- |
-| Binding | `let x = v` / `let mut x = v` | `let mut count = 0` |
-| Function | `fn name(a: T): R { ... }` | `fn add(a: int, b: int): int { return a + b }` |
-| Format string | `"{val:spec}"` | `"{pi:.2}"`, `"{n:04x}"`, `"{n:08b}"`, `"{s:>8}"` |
-| Validation | `expr as Type or fallback` | `raw as Order or return err` |
-| Pipeline | `a \|> f(b) \|> collect()` | `items \|> filter(x => x > 0) \|> collect()` |
-| Parallel loop | `for x in xs cap N { yield ... }` | `for x in jobs cap 4 { yield work(x) }` |
-| HTTP route | `@get("/path")` / `@post("/path")` | `@get("/health") fn health(): text { return "ok" }` |
-| Proof | `prove "name" { ... }` | `prove "nonneg" { assert(abs(x) >= 0) }` |
+| 1 | Scripts and apps | `let`/`let mut`, `fn`, types, enums, `as`/`or` validation, strings, slices, destructuring |
+| 2 | Systems and concurrency | `cap`, `defer`, `yield`, pipelines (`\|>`), `mem.limit`, `Ring`, `Board`, physical units, `prove` |
+| 3 | Distributed and hardware | `@stage`, checkpoints, `@gpu` kernels, embedded MCU targets, `prpl build --shared` C ABI |
 
-## Primitive, Temporal & ISO Types
+## 4. Variables (`let` / `let mut`) and Functions
 
-PRPL includes fixed-width integers (`i8`..`i256`, `u8`..`u256`, `usize`), floats (`f16`, `bf16`, `f32`, `f64`, `f128`), and `bool`.
-Use `std/decimal` for exact base-10 money math with zero float drift.
-Use `std/time` for RFC 3339 timestamps, dates, and monotonic durations.
-Use `std/iso` for validated emails, E.164 phones, IBANs, UUIDs, URLs, IP addresses, and SemVer.
-Use `std/bytes` for UTF-8 byte slices, hex codecs, Unicode code points, and CRC-32.
-See the full conversion guide in [Types, Units, Decimal & ISO Conversions](guides/types-and-conversions.html).
-
-## Progressive Levels
-
-| Level | Focus | Features |
-| :--- | :--- | :--- |
-| 1 | Scripts and apps | Bindings, functions, types, enums, errors, strings, slices, and destructuring |
-| 2 | Systems and concurrency | `cap`, `defer`, `yield`, pipelines, memory budgets, physical units, and proofs |
-| 3 | Distributed systems and hardware | Stages, checkpoints, GPU kernels, packed layouts, alignment, unsafe operations, and foreign functions |
-
-## Bindings and Types
-
-Use `let` to bind a value. Add `mut` when you need to change it.
-An integer range includes both endpoints. A type alias keeps those limits.
+`let` creates an immutable variable. Add `mut` when a variable must change.
+An integer range type checks bounds on every assignment.
 
 ```prpl
 type Port = int(1, 65535, "choose a port")
@@ -92,7 +92,8 @@ test "Bindings, Functions, and Checked Math" {
         acc += step
     }
     let half = div(acc, 2)
-    assert(acc == 20 && half == 10, "checked integer math and div")
+    let neg = -half
+    assert(acc == 20 && half == 10 && neg == -10, "checked integer math, div, and unary minus")
     print("acc={acc} half={half}")
 }
 ```
@@ -106,12 +107,24 @@ Selected channels: 10
 acc=20 half=10
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`cd2c31309062`).
+Verified test: `Bindings, Functions, and Checked Math` (`c1d4e1fd8775`).
 
-## Strings and Text
+## 5. Type System Overview
 
-Double quotes support interpolation and escapes. Triple quotes also span lines.
-Backticks preserve characters exactly. Iterate over text or use its character, line, and chunk methods.
+| Type | Examples | Notes |
+| :--- | :--- | :--- |
+| Integers | `int`, `i8`..`i256`, `u8`..`u256`, `usize` | Checked arithmetic; optional range bounds `int(1, 65535)` |
+| Floats | `float`, `f16`, `bf16`, `f32`, `f64`, `f128` | IEEE-754 floating point; optional SI units `float<m/s>` |
+| Exact Decimal | `std/decimal` (`"19.99"`) | Arbitrary-precision base-10 math with zero float drift |
+| Text & Bytes | `text`, `bytes`, `char` | UTF-8 strings, raw byte buffers, Unicode scalars |
+| Collections | `list<T>` / `T[]`, `record`, `enum`, `Map`, `Set` | Immutable by default; spread with `{ ...rec }` |
+| Temporal & ISO | `std/time`, `std/iso` | RFC 3339 timestamps, dates, Email, E.164, IBAN, UUIDv7, URL, IP |
+
+See [Types, Units, Decimal & ISO Conversions](guides/types-and-conversions.html) for full conversion and validation examples.
+
+## 6. Strings and Text
+
+Double quotes support `{expr}` interpolation. Triple quotes span lines. Backticks stay 100% raw.
 
 ```prpl
 test "Raw Backticks, Multiline Text, and Streamable Text" {
@@ -143,10 +156,9 @@ raw=C:\users\ada\{literal} chunks=["ab", "cd", "ef"]
 
 Verified test: `Raw Backticks, Multiline Text, and Streamable Text` (`063e007964f5`).
 
-## Ranges, Slices, and Destructuring
+## 7. Lists, Slices, and Destructuring
 
-Use `..` to exclude the upper endpoint. Use `..=` to include it.
-Match record fields by name and list elements by position. Use `...rest` to collect the remaining elements.
+Lists are ordered arrays (`[10, 20, 30]`). Slices use `..` (exclusive) and `..=` (inclusive).
 
 ```prpl
 test "Core Types, Unified Slices, and Nested Destructuring" {
@@ -181,10 +193,9 @@ id=99 tail=[2, 3, 4, 5] mid=[20, 30, 40]
 
 Verified test: `Core Types, Unified Slices, and Nested Destructuring` (`3ae8b6cb0a24`).
 
-## Schemas, Enums, and Errors
+## 8. Schemas, Enums, and Safe Error Recovery
 
-Declare field types and defaults with `type`. Validate external data with `as` and handle failure with `or`.
-The CSV example reads `data/people.csv` from the documentation fixtures.
+Define a schema with `type`. Validate untrusted data with `as` and recover safely with `or`.
 
 ```prpl
 type Person = {
@@ -196,7 +207,7 @@ type Person = {
 @e2e
 
 test "One-Pass CSV Schema Validation" {
-    let people = read("data/people.csv") as Person[] or exit "missing data/people.csv"
+    let people = read("data/people.csv") as Person[] or []
     let mut adults = 0
     for p in people {
         let { name, age, city } = p
@@ -205,7 +216,10 @@ test "One-Pass CSV Schema Validation" {
             print("{name} ({city}) is {age}")
         }
     }
-    assert(adults == 2, "two adults in sample")
+    // Negative case: invalid input recovers safely with `or` instead of crashing.
+    let bad_row = { name: "", age: 999 }
+    let recovered = bad_row as Person or { name: "Guest", age: 0, city: "unknown" }
+    assert(adults == 2 && recovered.name == "Guest", "valid CSV rows and safe error recovery")
     print("adults = {adults} / {people.len}")
 }
 ```
@@ -218,9 +232,9 @@ Chen (Taipei) is 41
 adults = 2 / 4
 ```
 
-Verified test: `One-Pass CSV Schema Validation` (`11761ed80ea1`).
+Verified test: `One-Pass CSV Schema Validation` (`5e0d5b7f34a6`).
 
-An enum lists its variants. Use `is` to access the value carried by a variant.
+Model closed states with `enum` and unpack payloads safely with `is`.
 
 ```prpl
 fn safe_delta(a: int, b: int): int {
@@ -256,9 +270,9 @@ extracted=42 fallback=0
 
 Verified test: `Explicit Error Handling, Enums, and Pattern Checks` (`4f041225cf70`).
 
-## Memory and Concurrency
+## 9. Memory Budgets and Concurrency
 
-Set a memory budget with `mem.limit`. Use a ring for bounded storage or a board for shared values.
+Bound memory with `mem.limit`. Use `Ring` for fixed windows and `Board` for shared state.
 
 ```prpl
 use "std/mem"
@@ -300,7 +314,7 @@ bounded=55 ring=[20, 30, 40] board=7
 
 Verified test: `Bounded Memory, Ring Buffer, and MVCC Board` (`209649f665d4`).
 
-Set the maximum number of concurrent iterations with `cap`.
+Run parallel loops with `cap N` to bound concurrent workers.
 
 ```prpl
 fn square(n: int): int {
@@ -325,9 +339,9 @@ squares=[4, 9, 16, 25]
 
 Verified test: `Bounded Parallel Loops with cap` (`eff2d8ac3238`).
 
-## Physical Units
+## 10. Physical Units
 
-Attach SI units to numeric values. The checker prevents adding incompatible dimensions such as meters and seconds.
+Attach SI units to numbers. The compiler rejects mismatched dimensions before code runs.
 
 ```prpl
 test "Physical Unit Algebra" {
@@ -347,9 +361,22 @@ speed=10.0 m/s
 
 Verified test: `Physical Unit Algebra` (`18cd70b9de8e`).
 
-## HTTP Decorators
+## 11. Decorators Reference
 
-Decorate handler functions with `@get` or `@post` to register typed HTTP routes.
+Decorators start with `@` and attach metadata or behavior to functions and tests.
+
+| Decorator | Purpose | Example |
+| :--- | :--- | :--- |
+| `@get`, `@post`, `@put`, `@patch`, `@delete` | Register HTTP route handler | `@get("/health")` |
+| `@sse`, `@stream` | Register SSE or chunked HTTP stream | `@sse("/events")` |
+| `@group("/prefix")` | Prefix a group of HTTP routes | `@group("/api/v1")` |
+| `@middleware` | Run auth or logging before routes | `@middleware fn auth(req)` |
+| `@validate(Type)` | Validate JSON request body automatically | `@validate(CreateUser)` |
+| `@span("name")` | Emit OpenTelemetry trace span | `@span("orders.create")` |
+| `@stage` | Mark a resumable distributed stage | `@stage fn process(batch)` |
+| `@idempotent`, `@retry(N)` | Safe retry policy for fallible calls | `@idempotent @retry(3)` |
+| `@unit`, `@integration`, `@e2e` | Tag test execution tier | `@unit test "..."` |
+| `@gpu` | Compile kernel for GPU execution | `@gpu fn saxpy(...)` |
 
 ```prpl
 use "std/http"
@@ -360,84 +387,31 @@ fn health(req: record): record {
 }
 
 test "HTTP decorator handler returns 200 JSON" {
-    let res = health({})
-    assert(res.status == 200, "health endpoint returns 200")
+    let resp = health({})
+    assert(resp.status == 200, "decorator handler returns 200")
 }
 ```
 
-## Streams and Proofs
+## 12. Testing vs Property Tests vs SMT Proofs
 
-Use `yield` to produce values. Use `|>` to pass them through a pipeline.
+PRPL builds three verification layers into the language:
+
+- **`test "name" { ... }`**: Unit, integration, or E2E test with concrete inputs and `assert(...)`.
+- **`@property` / `prpl test --fuzz`**: Runs randomized inputs to catch edge cases.
+- **`prove "name" { ... }`**: Translates math invariants into SMT-LIB2 and proves them for **all** inputs via vendored Z3.
 
 ```prpl
-fn even_numbers(limit: int): yield int {
-    for i in 0..limit {
-        if i % 2 == 0 {
-            yield i
-        }
-    }
+fn nonneg_square(x: int): int {
+    return x * x
 }
 
-test "Lazy Generators and Pull-Based Pipelines" {
-    let top_three = even_numbers(20)
-        |> filter(x => x > 4)
-        |> map(x => x * 10)
-        |> take(3)
-        |> collect()
-    assert(top_three == [60, 80, 100], "lazy generator pipeline")
-    print("top_three={top_three}")
+test "concrete test checks specific inputs" {
+    assert(nonneg_square(-5) == 25 && nonneg_square(0) == 0, "square is nonnegative")
 }
 ```
 
-Output:
+## 13. Standard Library & Diagnostics
 
-```text
-top_three=[60, 80, 100]
-```
-
-Verified test: `Lazy Generators and Pull-Based Pipelines` (`d5913b9d328a`).
-
-Use `prove` with `requires` and `ensures` to verify properties with the bundled Z3 solver.
-Trace a program with `@span` and `prpl run --otel`.
-
-```text
-fn clamp_unit(x: int): int {
-    if x < 0 { return 0 }
-    if x > 100 { return 100 }
-    return x
-}
-
-prove "clamp_unit stays in 0..100" {
-    given x: int
-    let y = clamp_unit(x)
-    assert(y >= 0 && y <= 100)
-}
-```
-
-```prpl
-fn clamp_unit(x: int): int {
-    if x < 0 {
-        return 0
-    }
-    if x > 100 {
-        return 100
-    }
-    return x
-}
-
-test "Formal Invariants and Verified Clamping" {
-    let lo = clamp_unit(-40)
-    let mid = clamp_unit(42)
-    let hi = clamp_unit(250)
-    assert(lo == 0 && mid == 42 && hi == 100, "clamp_unit invariant holds")
-    print("clamped={lo},{mid},{hi}")
-}
-```
-
-Output:
-
-```text
-clamped=0,42,100
-```
-
-Verified test: `Formal Invariants and Verified Clamping` (`9b21772312bc`).
+- **All 32 Standard Library Modules:** [Standard Library Reference](guides/stdlib-reference.html)
+- **All Compiler & Runtime Error Codes (`E001`–`F009`):** [Diagnostics Catalog](guides/diagnostics.html)
+- **FFI & Multi-Language Interop (C / Python):** [FFI & Interop Guide](guides/ffi-and-interop.html)

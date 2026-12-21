@@ -1,7 +1,7 @@
 # Chapter 8: Structured Concurrency with `cap`
 Run parallel work safely using `for item in items cap N`.
-Use `cap N` to limit how many iterations can run together.
-The result still needs space for each square. Larger inputs can need more memory.
+`cap 1` runs on one thread. `cap 4` runs up to 4 workers. `cap 0` scales to available CPU cores.
+Results always return in deterministic input order.
 
 ```prpl
 fn square(n: int): int {

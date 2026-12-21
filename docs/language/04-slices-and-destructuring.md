@@ -1,21 +1,25 @@
-# Chapter 4: Core Types, Unified Slices, and Destructuring
-PRPL combines Python-style slicing with TypeScript-style nested destructuring.
-Every core type exposes clean Day-1 properties (`.len`, `.is_empty`, `.abs`) and immutable methods.
+# Chapter 4: Lists (Arrays), Slices, Records, and Destructuring
+A `list` is PRPL's ordered array type: `[10, 20, 30]`.
+A `record` is a named-field object: `{ name: "Ada", age: 36 }`.
+Both are immutable by default and expose `.len` and `.is_empty`.
 
-## Unified Range and Slice Syntax
-Both `for` loops and `[...]` slices use `..` (half-open) and `..=` (inclusive).
-The `...` token is reserved exclusively for spread, rest patterns, and variadic arguments.
+## Indexing and Slicing
+Use `..` to exclude the end index and `..=` to include it.
+Negative indices count from the end (`arr[-1]` is the last item).
 
-| Syntax | Meaning | Example on `[10, 20, 30, 40, 50]` |
+| Syntax | Meaning | Result on `[10, 20, 30, 40, 50]` |
 | :--- | :--- | :--- |
-| `arr[1]` | Single element (0-based) | `20` |
-| `arr[-1]` | Last element via negative index | `50` |
-| `arr[0..3]` | Half-open slice | `[10, 20, 30]` |
+| `arr[1]` | Single item (0-based) | `20` |
+| `arr[-1]` | Last item | `50` |
+| `arr[0..3]` | Exclusive slice | `[10, 20, 30]` |
 | `arr[1..=2]` | Inclusive slice | `[20, 30]` |
-| `arr[-2..]` | Last two elements | `[40, 50]` |
-| `arr[-1..=2]` | Descending reverse slice | `[50, 40, 30]` |
-| `arr[::-1]` | Full reversed copy | `[50, 40, 30, 20, 10]` |
-| `arr[0..5:2]` | Stepped stride slice | `[10, 30, 50]` |
+| `arr[-2..]` | Last two items | `[40, 50]` |
+| `arr[::-1]` | Reversed copy | `[50, 40, 30, 20, 10]` |
+| `arr[0..5:2]` | Step by 2 | `[10, 30, 50]` |
+
+## Destructuring and Rest (`...`)
+Unpack record fields by name and list elements by position.
+Use `...rest` to collect remaining items into a sub-list.
 
 ```prpl
 test "Core Types, Unified Slices, and Nested Destructuring" {

@@ -1,7 +1,11 @@
-# Chapter 9: Lazy Streams and Pipelines
-Functions with `: yield T` compile into stackless state machines that produce one item at a time.
-Chain streams with `|>` to filter, map, and take values.
-Collecting all results can still consume memory proportional to the output size.
+# Chapter 9: Lazy Streams, Pipelines (`|>`), and File I/O
+A function returning `: yield T` is a lazy generator that produces one item at a time.
+Chain generators with `|>` (`filter`, `map`, `take`) so memory stays O(1) while streaming.
+
+## File I/O and Capabilities
+Read files with `read(path)` and write files with `write(path, content)` (`std/fs`).
+Declare `fs = "read"` or `fs = "write"` under `[capabilities]` in `pkg.toml`.
+Use `fs.safe_path(root, rel)` to block `../` path traversal automatically.
 
 ```prpl
 fn even_numbers(limit: int): yield int {

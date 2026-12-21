@@ -69,7 +69,9 @@ try {
     "/guides/observability-otel.html",
     "/guides/distributed-stages.html",
     "/guides/packaging-install.html",
-    "/guides/glossary.html",
+    "/guides/ffi-and-interop.html",
+    "/guides/gpu-and-embedded.html",
+    "/guides/logging-and-observability.html",
     "/internals/01-frontend-cst.html",
     "/internals/04-smt-and-wasm.html",
   ]) {
@@ -77,7 +79,7 @@ try {
     assert.equal(resp.status(), 200, `${route} returned ${resp.status()}`);
   }
 
-  await page.goto(`${baseUrl}/language/01-hello-and-install.html`, { waitUntil: "networkidle" });
+  await page.goto(`${baseUrl}/language/05-schemas-and-validation.html`, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelectorAll(".mermaid svg").length >= 1, {
     timeout: 15000,
   });

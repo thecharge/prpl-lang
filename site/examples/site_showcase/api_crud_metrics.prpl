@@ -1,0 +1,93 @@
+use "std/board"
+use "std/http"
+use "std/iso"
+use "std/json"
+use "std/map"
+use "std/mem"
+
+let USERS: Board<text> = board.open("showcase_users")
+let STATS: Board<int> = board.open("showcase_stats")
+
+fn bump_metric(key: text) {
+    let cur = board.get(STATS, key) or 0
+    board.put(STATS, key, cur + 1)
+}
+
+fn error_reply(status: int, code: text): record {
+    bump_metric("errors")
+    return http.json(status, { error: code })
+}
+
+@get("/openapi.json")
+fn get_openapi(req: record): record {
+    return http.json(200, http.openapi("PRPL User Accounts API", "1.0.0"))
+}
+
+@get("/metrics")
+fn get_metrics(req: record): record {
+    return http.json(200, {
+            created: board.get(STATS, "created") or 0,
+            errors: board.get(STATS, "errors") or 0,
+            mem_used_bytes: mem.used(),
+        })
+}
+
+@post("/users")
+fn create_user(req: record): record {
+    let doc = json.decode(req.body) or return error_reply(400, "invalid_json")
+    let name = "{map.get(doc, "name") or ""}"
+    let raw_email = "{map.get(doc, "email") or ""}"
+    if len(name) < 2 {
+        return error_reply(400, "name_too_short")
+    }
+    let email = iso.email(raw_email) or return error_reply(400, "invalid_email")
+    let id = iso.uuid_v7()
+    let user = { id: id, name: name, email: email }
+    board.put(USERS, id, json.format(user))
+    bump_metric("created")
+    return http.json(201, user)
+}
+
+@get("/users/:id")
+fn get_user(req: record): record {
+    let raw = board.get(USERS, req.params.id) or return error_reply(404, "user_not_found")
+    return http.json(200, json.decode(raw) or {})
+}
+
+@delete("/users/:id")
+fn delete_user(req: record): record {
+    if board.get(USERS, req.params.id) == null {
+        return error_reply(404, "user_not_found")
+    }
+    board.delete(USERS, req.params.id)
+    return http.json(200, { deleted: true })
+}
+
+test "user CRUD handles valid accounts, OpenAPI, metrics, and bad input" {
+    let bad = create_user({ body: `{"name":"Ada","email":"not-an-email"}` })
+    assert(bad.status == 400, "invalid email must return 400")
+
+    let bad_json = create_user({ body: `{broken` })
+    assert(bad_json.status == 400, "malformed JSON must return 400")
+
+    let created = create_user({ body: `{"name":"Ada","email":"ADA@EXAMPLE.COM"}` })
+    assert(created.status == 201, "valid user must return 201")
+    let user = json.decode(created.body) or {}
+    let user_id = "{map.get(user, "id") or ""}"
+
+    let fetched = get_user({ params: { id: user_id } })
+    assert(fetched.status == 200, "created user must be readable")
+
+    let missing = get_user({ params: { id: "missing-id" } })
+    assert(missing.status == 404, "unknown user must return 404")
+
+    let removed = delete_user({ params: { id: user_id } })
+    assert(removed.status == 200, "delete must return 200")
+
+    let spec = get_openapi({})
+    assert(spec.status == 200, "OpenAPI endpoint must return 200")
+
+    let metrics_resp = get_metrics({})
+    let metrics_doc = json.decode(metrics_resp.body) or {}
+    assert(map.get(metrics_doc, "created") == 1 && map.get(metrics_doc, "errors") == 3, "metrics must track counts")
+}

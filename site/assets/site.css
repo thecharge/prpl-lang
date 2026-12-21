@@ -992,7 +992,7 @@ main img, main canvas, main svg { max-width: 100%; }
 /* Hero 3-Tab Syntax-Highlighted PRPL Code Poster (Zero-JS, Strict-CSP) */
 .home-intro-code {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  align-items: center;
+  align-items: start;
 }
 @media (max-width: 960px) {
   .home-intro-code { grid-template-columns: minmax(0, 1fr); }
@@ -1056,8 +1056,8 @@ main img, main canvas, main svg { max-width: 100%; }
 }
 .poster-pane { display: none; flex-direction: column; flex: 1; min-width: 0; }
 #tab-api:checked ~ .pane-0,
-#tab-data:checked ~ .pane-1,
-#tab-safe:checked ~ .pane-2 { display: flex; }
+#tab-safe:checked ~ .pane-1,
+#tab-data:checked ~ .pane-2 { display: flex; }
 .poster-caption {
   padding: 0.55rem 0.95rem;
   font-size: 0.82rem;
@@ -1065,7 +1065,7 @@ main img, main canvas, main svg { max-width: 100%; }
   background: var(--c-surface);
   border-bottom: 1px solid var(--c-line);
 }
-.poster-code-wrap { flex: 1; padding: 0.85rem 0.95rem; overflow-x: auto; background: var(--c-paper); }
+.poster-code-wrap { flex: 1; padding: 0.85rem 0.95rem; max-height: 440px; overflow: auto; background: var(--c-paper); }
 .poster-code-wrap pre {
   margin: 0;
   padding: 0;

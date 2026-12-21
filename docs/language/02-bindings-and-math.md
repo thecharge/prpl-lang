@@ -1,17 +1,20 @@
-# Chapter 2: Bindings, Functions, and Checked Math
-PRPL uses `let` for immutable bindings by default.
-There is no `const` keyword because `let` values never change unless you add `mut`.
+# Chapter 2: Variables, Functions, Operators, and Checked Math
+Use `let` to declare a variable. Variables are immutable by default.
+Add `mut` (`let mut x = 0`) when a variable must change later.
 Write each statement on its own line.
 
+## Operators (Including Unary)
+PRPL supports unary `-x` (negate) and `!x` (boolean NOT).
+Binary operators include `+`, `-`, `*`, `/`, `%`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, and `|>`.
+See the [Language Reference](../PRPL-Syntax.html) for the full operator table and all reserved keywords.
+
 ## Checked Arithmetic
-Whole-number math checks overflow on every step and traps `F002` instead of wrapping silently.
-Use `div(a, b)` for integer division because `/` always performs floating-point division.
-Use `0b` for binary and `0x` for hexadecimal. Uppercase prefixes also work.
-An underscore can separate digits. A range includes both endpoints.
-Reassigning a bounded integer checks the new value. A compound assignment checks its result.
+Integer math checks overflow on every step and traps `F002` instead of wrapping silently.
+Use `div(a, b)` for integer division because `/` always returns a `float`.
+Bounded types like `int(1, 65535)` verify ranges on every assignment.
 
 ## Function Declarations
-Declare parameter types and return types with a colon, as in `fn add(a: int, b: int): int`.
+Write parameter types and return types with a colon: `fn add(a: int, b: int): int`.
 
 ```prpl
 type Port = int(1, 65535, "choose a port")
@@ -43,7 +46,8 @@ test "Bindings, Functions, and Checked Math" {
         acc += step
     }
     let half = div(acc, 2)
-    assert(acc == 20 && half == 10, "checked integer math and div")
+    let neg = -half
+    assert(acc == 20 && half == 10 && neg == -10, "checked integer math, div, and unary minus")
     print("acc={acc} half={half}")
 }
 ```
@@ -57,4 +61,4 @@ Selected channels: 10
 acc=20 half=10
 ```
 
-Verified test: `Bindings, Functions, and Checked Math` (`cd2c31309062`).
+Verified test: `Bindings, Functions, and Checked Math` (`c1d4e1fd8775`).

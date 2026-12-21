@@ -23,10 +23,12 @@
   <url><loc>https://prpl.sndv.xyz/guides/diagnostics.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/distributed-stages.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/editors-and-lsp.html</loc></url>
-  <url><loc>https://prpl.sndv.xyz/guides/glossary.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/ffi-and-interop.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/gpu-and-embedded.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/http-services.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/incremental-native-builds.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/language-comparison.html</loc></url>
+  <url><loc>https://prpl.sndv.xyz/guides/logging-and-observability.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/memory-and-cluster.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/observability-otel.html</loc></url>
   <url><loc>https://prpl.sndv.xyz/guides/opencode-server.html</loc></url>

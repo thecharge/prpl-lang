@@ -1,6 +1,21 @@
-# PRPL Capability Examples
+# PRPL Examples
 
-Every example below is standalone and verified automatically by `./scripts/verify_examples.sh`.
+Every example below is standalone and tested automatically. Run any example with `prpl run <file>` or `prpl test <file>`.
+
+## Production Monorepos & Benchmarks
+
+| Project | Packages | What It Demonstrates | Verify Command |
+| :--- | :--- | :--- | :--- |
+| `site_showcase/` | 1 | Home page CRUD + OpenAPI + Metrics, Irreducible Quadratic Math, Lazy JSONL | `prpl test examples/site_showcase/api_crud_metrics.prpl` |
+| `opencode_server/` | 5 | 1:1 OpenCode HTTP/SSE server in 4 MB RAM, RBAC, MCP, AEAD vault | `prpl test examples/opencode_server/server/server_test.prpl` |
+| `observability_otlp/` | 3 | 64 MB OTLP protobuf + PromQL observability engine with DR restore | `prpl test examples/observability_otlp/promql/promql_test.prpl` |
+| `durable_orchestrator/` | 2 | 64 MB PostgreSQL durable workflow engine (`FOR UPDATE SKIP LOCKED`, Saga) | `prpl test examples/durable_orchestrator/engine/engine_test.prpl` |
+| `bpe_tokenizer/` | 2 | Byte-level BPE tokenizer compiled via `prpl build --shared` + Python `ctypes` | `python3 examples/bpe_tokenizer/bench_bpe.py` |
+| `finance_ledger/` | 1 | 10,000 multi-currency 12-decimal ECB invoices (`std/decimal` + `std/iso`) | `prpl test examples/finance_ledger/ledger_test.prpl` |
+| `classical_mechanics/` | 1 | SI-unit kinematics, energy & orbital solver (`float<m/s>`, LLVM `-O3`) | `prpl test examples/classical_mechanics/mechanics_test.prpl` |
+| `vector_db/` | 4 | 100K/1M HNSW SQ8 vector search engine with Qdrant REST API parity | `prpl test examples/vector_db/kernel/lib_test.prpl` |
+
+## Language & Capability Examples (`01`–`24`)
 
 | # | Example | Capability |
 | --- | --- | --- |

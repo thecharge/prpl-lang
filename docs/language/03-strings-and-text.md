@@ -1,17 +1,19 @@
-# Chapter 3: Raw Strings, Multiline Text, and Streamable Text
-Choose a string form based on how you want to handle line breaks and backslashes.
+# Chapter 3: Strings and Text
+PRPL has three string forms, each with one clear job:
 
-| Literal | Interpolation `{expr}` | Backslash Escapes `\` | Multiline |
-| :--- | :--- | :--- | :--- |
-| `"hello {name}"` | Yes | Yes | No |
-| `"""..."""` | Yes | Yes | Yes |
-| `` `C:\raw\{literal}` `` | No | No | Yes |
+| Form | Interpolation `{x}` | Escapes `\n` | Multiline | Best Used For |
+| :--- | :--- | :--- | :--- | :--- |
+| `"hi {name}"` | Yes | Yes | No | Everyday text and formatting |
+| `"""..."""` | Yes | Yes | Yes | Multi-line templates and messages |
+| `` `raw\text` `` | No | No | Yes | Regexes, JSON literals, file paths |
 
-## Pure Raw Backtick Strings
-Backticks preserve braces and backslashes. Use them for paths or regular expressions.
+## Why Backticks Disable Interpolation
+Backticks never interpret `{...}` or `\`.
+That lets you write JSON (`{"ok":true}`) or regexes (`\d+`) without escaping anything.
 
-## Iterable and Streamable `text`
-Every `text` value works directly in `for ch in s` loops, pipelines (`s |> ...`), `.chars()`, `.lines()`, and `.chunks(n)`.
+## Formatting Cleanly
+Bind complex expressions to a variable first, then interpolate the variable name (`"{label}"`).
+Every `text` value also supports `for ch in s`, `.upper()`, `.lower()`, `.lines`, and `.chunks(n)`.
 
 ```prpl
 test "Raw Backticks, Multiline Text, and Streamable Text" {

@@ -1,12 +1,19 @@
-# Chapter 11: Formal Proofs, Packages, and Multi-Target Builds
-Pure functions support automated mathematical proofs using `prove` and the bundled Z3 SMT solver.
-A proof covers the stated property under its assumptions. A timeout leaves the property unresolved.
-Run these commands from the source checkout. Install Zig for the container build.
+# Chapter 11: Testing, Property Tests, Formal Proofs, and Targets
+PRPL separates runtime testing from formal mathematical proofs:
 
+| Keyword / Decorator | What It Checks | Command |
+| :--- | :--- | :--- |
+| `test "name" { ... }` | Concrete unit, integration, or E2E assertions | `prpl test app.prpl` |
+| `@property` / `--fuzz` | Hundreds of randomized inputs for edge cases | `prpl test --fuzz app.prpl` |
+| `prove "name" { ... }` | Mathematical proof over **all** inputs via vendored Z3 | `prpl prove app.prpl` |
+
+## Multi-Target Compilation
+Compile the same `.prpl` file to native binaries, shared C libraries (`--shared`), WebAssembly, or OCI containers:
 ```bash
-prpl prove examples/12_prove_smt.prpl
-prpl build --target wasm32-wasip1 examples/16_wasm_target.prpl -o app.wasm
-prpl build --container examples/18_rootless_container/main.prpl -o oci_bundle
+prpl build app.prpl -o app
+prpl build --shared lib.prpl -o libapp.so
+prpl build --target wasm32-wasip1 app.prpl -o app.wasm
+prpl build --container app.prpl -o oci_bundle
 ```
 
 ```prpl

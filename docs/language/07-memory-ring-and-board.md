@@ -1,17 +1,20 @@
-# Chapter 7: Zero-GC Memory, `mem.limit`, `Ring`, and `Board`
-PRPL allocates values inside scoped regions and frees each region in O(1) time on exit.
-Use `mem.limit(14<MB>) { ... }` with PRPL unit literals to enforce an exact memory ceiling.
-Fixed-capacity `Ring` buffers and MVCC `Board` stores share data safely without a garbage collector.
+# Chapter 7: Memory Model, Arenas, `Ring`, and `Board`
+PRPL has no garbage collector. Every scope allocates in a region and frees it in O(1) time on exit.
+`mem.limit(14<MB>)` bounds **all** allocations inside the block: strings, lists, records, and buffers.
 
-```mermaid
-stateDiagram-v2
-    [*] --> ScopeEnter: Enter block or mem.limit(14<MB>)
-    ScopeEnter --> Allocate: Bump-allocate in 64 KiB page
-    Allocate --> Adopt: Return or yield promotes result
-    Allocate --> ScopeExit: Normal exit, error, or defer unwind
-    Adopt --> ScopeExit
-    ScopeExit --> [*]: O(1) page reset
-```
+## Swappable Memory Backends (`pkg.toml`)
+Configure the backend and spill policy in `pkg.toml` without changing your PRPL source code:
+
+| Setting (`[memory]` in `pkg.toml`) | Options | Behavior |
+| :--- | :--- | :--- |
+| `backend` | `tree`, `slab`, `fixed_slab`, `heap` | Scoped 64 KiB arena tree, segregated slab, static embedded slab, or OS heap |
+| `spill` | `disk`, `forbid` | Spill cold pages to temp disk when full, or trap `MemoryError` (`F005`) |
+
+## Bounded Structures: `Ring` and `Board`
+- **`Ring<T>`** (`queue.ring(N)`): A fixed-size circular buffer that overwrites the oldest entry when full.
+- **`Board<T>`** (`board.open()`): A thread-safe MVCC key-value store for sharing state across workers.
+
+See [Memory Engines & Cluster](../guides/memory-and-cluster.html) for full visual architecture diagrams and `pkg.toml` recipes.
 
 ```prpl
 use "std/mem"

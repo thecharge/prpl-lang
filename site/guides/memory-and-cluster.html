@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>Memory Backends and cluster.toml Guide — PRPL Docs</title>
+  <title>Memory Model, Backends, and cluster.toml Guide — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/memory-and-cluster.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
@@ -29,53 +29,51 @@
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
 <div class="nav-group">
-<div class="nav-group-title">Getting Started</div>
+<div class="nav-group-title">Start Here</div>
 <ul class="nav-list">
 <li><a href="../index.html">Overview</a></li>
-<li><a href="../PRPL-Syntax.html">Syntax Cheat Sheet</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (31 Modules)</a></li>
 <li><a href="../README.html">Quick Start &amp; Install</a></li>
+<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
 <li><a href="../benchmarks.html">Performance Lab (11 Suites)</a></li>
-<li><a href="../guides/language-comparison.html">Language Comparison</a></li>
-<li><a href="../examples/README.html">Runnable Examples</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">PRPL Language Book</div>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
-<li><a href="../language/01-hello-and-install.html">Chapter 1: Hello World, Install, and First Program</a></li>
-<li><a href="../language/02-bindings-and-math.html">Chapter 2: Bindings, Functions, and Checked Math</a></li>
-<li><a href="../language/03-strings-and-text.html">Chapter 3: Raw Strings, Multiline Text, and Streamable Text</a></li>
-<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Core Types, Unified Slices, and Destructuring</a></li>
-<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and One-Pass Data Validation</a></li>
+<li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/03-strings-and-text.html">Chapter 3: Strings and Text</a></li>
+<li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists (Arrays), Slices, Records, and Destructuring</a></li>
+<li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas and Safe Validation</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Pattern Checks</a></li>
-<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory, mem.limit, Ring, and Board</a></li>
+<li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Memory Model, Arenas, Ring, and Board</a></li>
 <li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency with cap</a></li>
-<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams and Pipelines</a></li>
-<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Compile-Time Dimensions</a></li>
-<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Formal Proofs, Packages, and Multi-Target Builds</a></li>
-<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, SSE, and Streams</a></li>
+<li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, Pipelines (|&gt;), and File I/O</a></li>
+<li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Exact Decimal Math</a></li>
+<li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Formal Proofs, and Targets</a></li>
+<li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
 </ul></div>
 <div class="nav-group">
-<div class="nav-group-title">Capability Guides</div>
+<div class="nav-group-title">Systems &amp; Production Guides</div>
 <ul class="nav-list">
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
 <li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
 <li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
-<li><a href="../guides/conformance-cases.html">Language conformance examples</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../guides/distributed-stages.html">Distributed @stage and Checkpoints Guide</a></li>
-<li><a href="../guides/editors-and-lsp.html">Editors &amp; LSP (VS Code, Neovim, Vim)</a></li>
-<li><a href="../guides/glossary.html">Plain-English glossary</a></li>
-<li><a href="../guides/http-services.html">HTTP Services and Production APIs Guide</a></li>
+<li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
 <li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
-<li><a href="../guides/memory-and-cluster.html" class="active">Memory Backends and cluster.toml Guide</a></li>
+<li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/memory-and-cluster.html" class="active">Memory Model &amp; Backends</a></li>
 <li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
@@ -83,10 +81,15 @@
 <li><a href="../guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
 <li><a href="../guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
-<li><a href="../guides/stdlib-reference.html">Built-Ins &amp; Standard Library Reference</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Conversions, and Validation Guide</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="../examples/README.html">Runnable Examples</a></li>
+<li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
 </ul></div>
 <div class="nav-group">
 <div class="nav-group-title">Compiler Internals</div>
@@ -101,15 +104,18 @@
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Memory Backends and cluster.toml Guide</strong></div>
-<h1 id="memory-backends-and-cluster-toml-guide">Memory Backends and <code>cluster.toml</code> Guide</h1>
-<p>PRPL manages memory with scoped regions instead of a garbage collector.</p>
-<p>The runtime can release allocations in a region together.</p>
-<h2 id="bounded-memory-with-mem-limit">Bounded Memory with <code>mem.limit</code></h2>
-<p>Use <code>mem.limit</code> to set a budget for managed allocations in a block.</p>
-<p>Process memory also includes code, stacks, and runtime overhead.</p>
-<p>You can pass a trailing block directly and handle overflow cleanly with <code>or</code>.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvbWVtIgoKbGV0IHRvdGFsID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgbGV0IG11dCBhY2MgPSAwCiAgICBmb3IgaSBpbiAxLi49MTAwIHsKICAgICAgICBhY2MgKz0gaQogICAgfQogICAgcmV0dXJuIGFjYwp9IG9yIGV4aXQgIm1lbW9yeSBidWRnZXQgZXhjZWVkZWQi">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/mem&quot;</span>
+      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>Memory Model, Backends, and cluster.toml Guide</strong></div>
+<h1 id="memory-model-backends-and-cluster-toml-guide">Memory Model, Backends, and <code>cluster.toml</code> Guide</h1>
+<p>PRPL has no garbage collector.</p>
+<p>Every scope allocates memory in a bounded region and resets it in <code>O(1)</code> time on exit.</p>
+<h2 id="visual-architecture-scoped-arenas-and-swappable-backends">Visual Architecture: Scoped Arenas and Swappable Backends</h2>
+<p>!<a href="memory-architecture.svg">PRPL Scoped Arena Memory Model and Swappable Backends</a></p>
+<h2 id="what-mem-limit-bounds">What <code>mem.limit</code> Bounds</h2>
+<p><code>mem.limit(14&lt;MB&gt;)</code> bounds <strong>all managed allocations</strong> inside the block: strings, lists, records, JSON documents, and temporary buffers.</p>
+<p>It does not only bound scalar variables.</p>
+<p>If allocations exceed the ceiling, PRPL runs registered <code>defer</code> blocks and returns <code>MemoryError.Full(needed, limit)</code>.</p>
+<p>Handle that failure cleanly with <code>or</code>:</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlICJzdGQvbWVtIgoKbGV0IHRvdGFsID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgbGV0IG11dCBhY2MgPSAwCiAgICBmb3IgaSBpbiAxLi49MTAwIHsKICAgICAgICBhY2MgKz0gaQogICAgfQogICAgcmV0dXJuIGFjYwp9IG9yIDA">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">&quot;std/mem&quot;</span>
 
 <span class="tok-kw">let</span> total <span class="tok-op">=</span> mem.limit(<span class="tok-num">14</span><span class="tok-op">&lt;</span><span class="tok-tyid">MB</span><span class="tok-op">&gt;</span>) {
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> acc <span class="tok-op">=</span> <span class="tok-num">0</span>
@@ -117,17 +123,21 @@
         acc <span class="tok-op">+</span><span class="tok-op">=</span> i
     }
     <span class="tok-kw">return</span> acc
-} <span class="tok-kw">or</span> <span class="tok-kw">exit</span> <span class="tok-str">&quot;memory budget exceeded&quot;</span></code></pre></div>
-<p>If allocations exceed the limit, PRPL unwinds registered <code>defer</code> blocks and returns <code>MemoryError.Full(needed, limit)</code>.</p>
-<p>An unhandled limit overflow traps cleanly with runtime fault <code>F005</code> and exit code <code>2</code>.</p>
-<h2 id="package-memory-contracts-pkg-toml">Package Memory Contracts (<code>pkg.toml</code>)</h2>
-<p>Every package can declare its memory guarantees under <code>[memory]</code> in <code>pkg.toml</code>.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Field</th><th>Allowed Values</th><th>Purpose</th></tr></thead><tbody><tr><td><code>preferred</code></td><td><code>&quot;tree&quot;</code>, <code>&quot;slab&quot;</code>, <code>&quot;auto&quot;</code>, <code>&quot;fixed_slab&quot;</code></td><td>Advisory allocator preference</td></tr><tr><td><code>supported</code></td><td>List of backend names</td><td>Backends the package supports safely</td></tr><tr><td><code>spill_policy</code></td><td><code>&quot;allow&quot;</code>, <code>&quot;forbid&quot;</code>, <code>&quot;pin_only&quot;</code></td><td>Controls whether cold pages may spill to disk</td></tr><tr><td><code>isolation</code></td><td><code>&quot;shared_owner_table&quot;</code>, <code>&quot;isolated_arena&quot;</code></td><td>Keeps package allocations isolated in a private arena</td></tr><tr><td><code>zero_storage_safe</code></td><td><code>true</code> or <code>false</code></td><td>Requires zero-storage streaming compliance</td></tr><tr><td><code>pointer_bits</code></td><td><code>&quot;any&quot;</code>, <code>32</code>, or <code>64</code></td><td>Constrains target pointer width</td></tr></tbody></table></div>
-<p>Use <code>spill_policy = &quot;forbid&quot;</code> to disallow runtime spill files.</p>
-<p>Protect operating system swap, logs, and crash dumps separately.</p>
+} <span class="tok-kw">or</span> <span class="tok-num">0</span></code></pre></div>
+<p>An unhandled overflow traps cleanly with fault <code>F005</code> (exit code <code>2</code>) instead of crashing with an OS OOM kill.</p>
+<h2 id="what-are-ring-and-board">What Are <code>Ring</code> and <code>Board</code>?</h2>
+<ul>
+<li><strong><code>Ring&lt;T&gt;</code></strong> (<code>queue.ring(N)</code>): A fixed-capacity circular queue. Pushing past capacity overwrites the oldest entry in <code>O(1)</code> time. Use it for rolling metrics, logs, and recent events.</li>
+<li><strong><code>Board&lt;T&gt;</code></strong> (<code>board.open(&quot;name&quot;)</code>): A thread-safe MVCC key-value store shared across workers. Readers never block writers.</li>
+</ul>
+<h2 id="swapping-memory-backends-and-disk-spill-pkg-toml">Swapping Memory Backends and Disk Spill (<code>pkg.toml</code>)</h2>
+<p>Every package can declare its memory contract under <code>[memory]</code> in <code>pkg.toml</code>.</p>
+<p>You never rewrite application code to switch backends.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Field</th><th>Allowed Values</th><th>Purpose</th></tr></thead><tbody><tr><td><code>preferred</code></td><td><code>&quot;tree&quot;</code>, <code>&quot;slab&quot;</code>, <code>&quot;auto&quot;</code>, <code>&quot;fixed_slab&quot;</code></td><td>Default allocator for this package</td></tr><tr><td><code>supported</code></td><td>List of backend names</td><td>Backends the package allows</td></tr><tr><td><code>spill_policy</code></td><td><code>&quot;allow&quot;</code>, <code>&quot;forbid&quot;</code>, <code>&quot;pin_only&quot;</code></td><td>Whether cold pages may spill to temp disk when full</td></tr><tr><td><code>isolation</code></td><td><code>&quot;shared_owner_table&quot;</code>, <code>&quot;isolated_arena&quot;</code></td><td>Keeps package allocations isolated in a private arena</td></tr><tr><td><code>zero_storage_safe</code></td><td><code>true</code> or <code>false</code></td><td>Requires zero-storage streaming compliance</td></tr><tr><td><code>pointer_bits</code></td><td><code>&quot;any&quot;</code>, <code>32</code>, or <code>64</code></td><td>Constrains target pointer width</td></tr></tbody></table></div>
+<p>Use <code>spill_policy = &quot;forbid&quot;</code> for secrets or cryptographic keys so data never touches temporary disk files.</p>
 <h2 id="deployment-overrides-cluster-toml">Deployment Overrides (<code>cluster.toml</code>)</h2>
-<p>Operators configure runtime memory behavior per deployment using <code>cluster.toml</code>.</p>
-<p>The compiler validates <code>cluster.toml</code> against every package&#x27;s <code>[memory]</code> contract (<code>E049</code>).</p>
+<p>Operators override backends and budgets per deployment in <code>cluster.toml</code>.</p>
+<p>The compiler validates <code>cluster.toml</code> against every package&#x27;s <code>[memory]</code> contract at build time (<code>E049</code>).</p>
 <div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[memory]
 backend = &quot;tree&quot;
 budget = &quot;14MB&quot;
@@ -136,10 +146,10 @@ spill = &quot;allow&quot;
 [memory.packages]
 crypto_vault = { backend = &quot;slab&quot;, spill = &quot;forbid&quot;, isolation = &quot;isolated_arena&quot; }</code></pre></div>
 <p>See <a href="../examples/06_memory_backends/cluster.toml">examples/06_memory_backends/cluster.toml</a> for a runnable multi-backend example.</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/language-comparison.html"><span class="dir">← Previous</span><span class="title">Choosing PRPL for a data tool</span></a><a class="next" href="../guides/observability-otel.html"><span class="dir">Next →</span><span class="title">OpenTelemetry Observability Guide</span></a></nav>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/logging-and-observability.html"><span class="dir">← Previous</span><span class="title">Logging &amp; Observability (OTel)</span></a><a class="next" href="../guides/observability-otel.html"><span class="dir">Next →</span><span class="title">OpenTelemetry Observability Guide</span></a></nav>
       <footer class="site-footer">PRPL v1.0.0-alpha.6 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.6" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#bounded-memory-with-mem-limit">Bounded Memory with mem.limit</a></li><li class="lvl2"><a href="#package-memory-contracts-pkg-toml">Package Memory Contracts (pkg.toml)</a></li><li class="lvl2"><a href="#deployment-overrides-cluster-toml">Deployment Overrides (cluster.toml)</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#visual-architecture-scoped-arenas-and-swappable-backends">Visual Architecture: Scoped Arenas and Swappable Backends</a></li><li class="lvl2"><a href="#what-mem-limit-bounds">What mem.limit Bounds</a></li><li class="lvl2"><a href="#what-are-ring-and-board">What Are Ring and Board?</a></li><li class="lvl2"><a href="#swapping-memory-backends-and-disk-spill-pkg-toml">Swapping Memory Backends and Disk Spill (pkg.toml)</a></li><li class="lvl2"><a href="#deployment-overrides-cluster-toml">Deployment Overrides (cluster.toml)</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
 </body>

@@ -356,7 +356,7 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
         <div class="hero-actions">
           <a class="btn-primary" href="ide/index.html">Try PRPL in Browser IDE →</a>
           <a class="btn-secondary" href="guides/types-and-conversions.html">Explore Types &amp; Units</a>
-          <a class="btn-secondary" href="PRPL-Syntax.html">Syntax Cheat Sheet</a>
+          <a class="btn-secondary" href="PRPL-Syntax.html">Language Reference</a>
           <a class="btn-secondary" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub ↗</a>
         </div>
         <div class="hero-install" aria-label="Quick Linux and macOS install command">
@@ -378,9 +378,9 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
         <p>Fixed-width ints (<code>i8</code>–<code>i256</code>), exact <code>Decimal</code>, <code>std/time</code>, <code>std/iso</code>, <code>std/encoding</code>, <code>std/crypto</code>, and checked physical units.</p>
       </a>
       <a class="card" href="PRPL-Syntax.html">
-        <span class="eyebrow">Syntax</span>
-        <h3>1-Screen Syntax Cheat Sheet</h3>
-        <p>Variables, typed records, quoted keys, spreading, HTTP decorators, <code>mem.limit</code>, and Z3 proofs.</p>
+        <span class="eyebrow">Reference</span>
+        <h3>Language Reference</h3>
+        <p>Complete grammar: reserved keywords, all operators (including unary), types, error handling, decorators, and tests.</p>
       </a>
       <a class="card" href="language/01-hello-and-install.html">
         <span class="eyebrow">Book</span>
@@ -389,7 +389,7 @@ def write_landing_pages(out_dir: Path, groups, flat) -> None:
       </a>
       <a class="card" href="benchmarks.html">
         <span class="eyebrow">Performance Lab</span>
-        <h3>9-Suite Interactive Benchmarks</h3>
+        <h3>11-Suite Interactive Benchmarks</h3>
         <p>Reproducible head-to-head workloads vs Qdrant, Bun, VictoriaMetrics, PostgreSQL, and tiktoken with raw JSON receipts.</p>
       </a>
     </div>"""
@@ -643,6 +643,9 @@ def write_docs(out_dir: Path, groups, flat) -> None:
             continue
         dst_dir = out_dir / section_name
         dst_dir.mkdir(parents=True, exist_ok=True)
+        for svg_file in sorted(src_dir.glob("*.svg")):
+            if public_file(svg_file):
+                shutil.copy2(svg_file, dst_dir / svg_file.name)
         for md_file in sorted(src_dir.glob("*.md")):
             if not public_file(md_file):
                 continue

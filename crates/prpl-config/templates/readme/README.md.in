@@ -54,7 +54,9 @@ export PATH="$HOME/.local/bin:$PATH"
 - OpenTelemetry Observability: [docs/guides/observability-otel.md](docs/guides/observability-otel.md).
 - Distributed `@stage` and Checkpoints: [docs/guides/distributed-stages.md](docs/guides/distributed-stages.md).
 - Packaging and Clean-Host Install: [docs/guides/packaging-install.md](docs/guides/packaging-install.md).
-- Plain-English Glossary: [docs/guides/glossary.md](docs/guides/glossary.md).
+- FFI & Multi-Language Interop (C and Python): [docs/guides/ffi-and-interop.md](docs/guides/ffi-and-interop.md).
+- GPU Kernels & Embedded MCU Boards: [docs/guides/gpu-and-embedded.md](docs/guides/gpu-and-embedded.md).
+- Structured Logging & Observability: [docs/guides/logging-and-observability.md](docs/guides/logging-and-observability.md).
 - Runnable Examples: [examples/README.md](examples/README.md).
 - Coding Guidelines: [docs/guidelines/CODING_GUIDELINES.md](docs/guidelines/CODING_GUIDELINES.md).
 - STRIDE Threat Model: [docs/guidelines/THREAT_MODEL.md](docs/guidelines/THREAT_MODEL.md).
