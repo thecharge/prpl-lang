@@ -257,6 +257,15 @@ impl<'a> Lexer<'a> {
         if self.scan_float_exponent() {
             is_float = true;
         }
+        if matches!(self.peek_at(0), Some(b'd' | b'D'))
+            && !matches!(
+                self.peek_at(1),
+                Some(b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_')
+            )
+        {
+            self.advance_byte();
+            return SyntaxKind::DecLit;
+        }
         if is_float {
             SyntaxKind::FloatLit
         } else {

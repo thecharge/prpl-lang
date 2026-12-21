@@ -243,7 +243,7 @@ pub(crate) fn c_type(ty: &Ty) -> String {
     match ty {
         Ty::Int => "int64_t".into(),
         Ty::Float => "double".into(),
-        Ty::Text => "const char *".into(),
+        Ty::Decimal | Ty::Text => "const char *".into(),
         Ty::Bool => "bool".into(),
         Ty::Void | Ty::Data | Ty::Unknown => "void".into(),
         Ty::Record(name) => format!("prpl_rec_{name}"),

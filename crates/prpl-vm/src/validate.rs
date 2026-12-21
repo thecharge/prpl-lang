@@ -331,6 +331,21 @@ fn validate_int(v: Value, field_path: &str) -> Value {
     }
 }
 
+fn validate_decimal(v: Value, field_path: &str) -> Value {
+    let raw = match v {
+        Value::Decimal(s) => return Value::Decimal(s),
+        Value::Int(i) => return Value::Decimal(prpl_stdlib::decimal::from_int(i)),
+        Value::Float(f) if f.is_finite() => format!("{f}"),
+        Value::Text(s) | Value::Data { raw: s, .. } => s.trim().to_owned(),
+        _ => return validation_err(field_path, prpl_diag::native::INVALID_DECIMAL),
+    };
+    if prpl_stdlib::decimal::cmp(&raw, "0").is_ok() {
+        Value::Decimal(raw)
+    } else {
+        validation_err(field_path, prpl_diag::native::INVALID_DECIMAL)
+    }
+}
+
 fn validate_primitive(v: Value, name: Option<&str>, field_path: &str) -> Value {
     match name {
         Some("null") if !matches!(v, Value::Null) => {
@@ -351,6 +366,7 @@ fn validate_primitive(v: Value, name: Option<&str>, field_path: &str) -> Value {
             ),
             _ => validation_err(field_path, prpl_diag::native::EXPECTED_FLOAT),
         },
+        Some("decimal" | "Decimal") => validate_decimal(v, field_path),
         Some("text") => Value::Text(show_value(&v)),
         Some("bool") => match v {
             Value::Bool(_) => v,

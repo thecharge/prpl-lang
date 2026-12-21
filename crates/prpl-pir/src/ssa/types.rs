@@ -84,6 +84,8 @@ pub enum SsaInst {
     ConstInt(i64),
     /// 64-bit IEEE 754 float constant (physical unit erased).
     ConstFloat(f64),
+    /// Exact base-10 decimal constant.
+    ConstDecimal(String),
     /// Boolean constant.
     ConstBool(bool),
     /// UTF-8 string literal constant.

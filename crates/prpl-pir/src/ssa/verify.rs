@@ -134,6 +134,7 @@ fn verify_inst_operands(f: &SsaFn, vid: ValueId, val_count: usize) -> Result<(),
         SsaInst::Param { .. }
         | SsaInst::ConstInt(_)
         | SsaInst::ConstFloat(_)
+        | SsaInst::ConstDecimal(_)
         | SsaInst::ConstBool(_)
         | SsaInst::ConstNull
         | SsaInst::ConstText(_)

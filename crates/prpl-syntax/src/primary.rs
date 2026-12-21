@@ -9,6 +9,8 @@ pub enum Primary<'a> {
     Int(i64, Option<&'a str>),
     /// Floating-point number and optional unit.
     Float(f64, Option<&'a str>),
+    /// Exact base-10 decimal literal.
+    Decimal(&'a str),
     /// Boolean literal.
     Bool(bool),
     /// Null literal.
@@ -37,6 +39,7 @@ impl Expr {
         Some(match self {
             Self::Int { value, unit, .. } => Primary::Int(*value, unit.as_deref()),
             Self::Float { value, unit, .. } => Primary::Float(*value, unit.as_deref()),
+            Self::Decimal { raw, .. } => Primary::Decimal(raw),
             Self::Bool { value, .. } => Primary::Bool(*value),
             Self::Null { .. } => Primary::Null,
             Self::Str { parts, line, .. } => Primary::Text(parts, *line),

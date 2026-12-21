@@ -649,13 +649,14 @@ impl Parser<'_> {
         match self.cur().kind {
             SyntaxKind::IntLit => self.parse_int_lit(),
             SyntaxKind::FloatLit => self.parse_float_lit(),
-            SyntaxKind::KwTrue => {
-                self.bump();
-                Expr::Bool { value: true, line }
+            SyntaxKind::DecLit => {
+                let raw = self.bump().text.replace('_', "");
+                let raw = raw[..raw.len().saturating_sub(1)].to_owned();
+                Expr::Decimal { raw, line }
             }
-            SyntaxKind::KwFalse => {
-                self.bump();
-                Expr::Bool { value: false, line }
+            SyntaxKind::KwTrue | SyntaxKind::KwFalse => {
+                let value = self.bump().kind == SyntaxKind::KwTrue;
+                Expr::Bool { value, line }
             }
             SyntaxKind::KwNull => {
                 self.bump();

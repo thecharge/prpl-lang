@@ -170,6 +170,7 @@ pub fn walk_expr<V: AstVisitor + ?Sized>(v: &mut V, expr: &Expr) {
         Expr::For { kind, body, .. } => walk_for(v, kind, body),
         Expr::Int { .. }
         | Expr::Float { .. }
+        | Expr::Decimal { .. }
         | Expr::Bool { .. }
         | Expr::Null { .. }
         | Expr::Ident { .. } => {}

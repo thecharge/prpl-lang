@@ -484,6 +484,13 @@ pub enum Expr {
         /// 1-based line.
         line: usize,
     },
+    /// Exact base-10 decimal literal (`19.99d`, `10d`).
+    Decimal {
+        /// Canonical base-10 string without underscores or trailing `d`.
+        raw: String,
+        /// 1-based line.
+        line: usize,
+    },
     /// Boolean literal.
     Bool {
         /// Value.

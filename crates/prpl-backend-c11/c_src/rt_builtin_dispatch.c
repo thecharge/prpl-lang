@@ -74,6 +74,12 @@ static prpl_val_t pv_invoke_div(const pv_builtin_args *call) {
     return pv_int(prpl_div_i64(argv[0].as.i, argv[1].as.i, line));
 }
 
+static prpl_val_t pv_invoke_decimal(const pv_builtin_args *call) {
+    if (call->argc < 1)
+        return pv_dec("0");
+    return pv_dec_val_cast(call->argv[0], call->line, true);
+}
+
 static prpl_val_t pv_invoke_float(const pv_builtin_args *call) {
     if (call->argc < 1)
         return pv_null();
@@ -82,7 +88,7 @@ static prpl_val_t pv_invoke_float(const pv_builtin_args *call) {
         return pv_float((double)argv[0].as.i);
     if (argv[0].tag == PV_FLOAT)
         return argv[0];
-    if (argv[0].tag == PV_TEXT)
+    if (argv[0].tag == PV_DECIMAL || argv[0].tag == PV_TEXT)
         return pv_float(strtod(argv[0].as.s, NULL));
     return pv_float(0.0);
 }

@@ -275,6 +275,7 @@ fn describe_ty(ty: &Ty) -> String {
     match ty {
         Ty::Int => "int".to_owned(),
         Ty::Float => "float".to_owned(),
+        Ty::Decimal => "decimal".to_owned(),
         Ty::Text => "text".to_owned(),
         Ty::Bool => "bool".to_owned(),
         Ty::Void => "void".to_owned(),

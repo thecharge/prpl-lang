@@ -64,10 +64,10 @@ pub(super) fn apply_binary(
     if let Some(q) = apply_quantity_binary(op, lv, rv) {
         return Ok(q);
     }
-    if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div)
-        && (is_float_array(lv) || is_float_array(rv))
-        && (is_float_or_array(lv) && is_float_or_array(rv))
-    {
+    if matches!(lv, Value::Decimal(_)) || matches!(rv, Value::Decimal(_)) {
+        return apply_decimal_binary(op, lv, rv, line);
+    }
+    if is_float_broadcast_pair(op, lv, rv) {
         return apply_float_broadcast(op, lv, rv, line);
     }
     match (op, lv, rv) {
@@ -331,7 +331,91 @@ pub(crate) fn as_f64(v: Option<&Value>) -> f64 {
         Some(Value::Float(f)) => *f,
         #[allow(clippy::cast_precision_loss)]
         Some(Value::Int(i)) => *i as f64,
+        Some(Value::Decimal(s)) => prpl_stdlib::decimal::to_float(s).unwrap_or(0.0),
         _ => 0.0,
+    }
+}
+
+fn value_to_decimal_str(v: &Value) -> Option<String> {
+    match v {
+        Value::Decimal(s) => Some(s.clone()),
+        Value::Int(i) => Some(prpl_stdlib::decimal::from_int(*i)),
+        Value::Float(f) if f.is_finite() => Some(format!("{f}")),
+        _ => None,
+    }
+}
+
+fn is_float_broadcast_pair(op: BinOp, lv: &Value, rv: &Value) -> bool {
+    matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div)
+        && (is_float_array(lv) || is_float_array(rv))
+        && is_float_or_array(lv)
+        && is_float_or_array(rv)
+}
+
+fn decimal_fault(msg: &str, line: usize) -> Control {
+    let code = if msg == prpl_diag::native::DIVISION_BY_ZERO {
+        prpl_diag::code::F004
+    } else {
+        prpl_diag::code::F002
+    };
+    Control::Fault(VmFault::new(code, line, msg))
+}
+
+fn apply_decimal_pow(a: &str, rv: &Value, line: usize) -> Result<Value, Control> {
+    let exp = match rv {
+        Value::Int(i) => *i,
+        Value::Decimal(s) => s
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| decimal_fault(prpl_diag::native::INVALID_DECIMAL, line))?,
+        #[allow(clippy::cast_possible_truncation)]
+        Value::Float(f) if f.fract() == 0.0 => *f as i64,
+        _ => return Err(decimal_fault(prpl_diag::native::INVALID_DECIMAL, line)),
+    };
+    prpl_stdlib::decimal::pow(a, exp)
+        .map(Value::Decimal)
+        .map_err(|m| decimal_fault(m, line))
+}
+
+fn apply_decimal_cmp(op: BinOp, a: &str, b: &str, line: usize) -> Result<Value, Control> {
+    let ord = prpl_stdlib::decimal::cmp(a, b).map_err(|m| decimal_fault(m, line))?;
+    Ok(Value::Bool(match op {
+        BinOp::Eq => ord == 0,
+        BinOp::Ne => ord != 0,
+        BinOp::Lt => ord < 0,
+        BinOp::Le => ord <= 0,
+        BinOp::Gt => ord > 0,
+        BinOp::Ge => ord >= 0,
+        _ => false,
+    }))
+}
+
+fn apply_decimal_binary(op: BinOp, lv: &Value, rv: &Value, line: usize) -> Result<Value, Control> {
+    let (Some(a), Some(b)) = (value_to_decimal_str(lv), value_to_decimal_str(rv)) else {
+        return Ok(match op {
+            BinOp::Eq => Value::Bool(false),
+            BinOp::Ne => Value::Bool(true),
+            _ => Value::Null,
+        });
+    };
+    match op {
+        BinOp::Add => prpl_stdlib::decimal::add(&a, &b)
+            .map(Value::Decimal)
+            .map_err(|m| decimal_fault(m, line)),
+        BinOp::Sub => prpl_stdlib::decimal::sub(&a, &b)
+            .map(Value::Decimal)
+            .map_err(|m| decimal_fault(m, line)),
+        BinOp::Mul => prpl_stdlib::decimal::mul(&a, &b)
+            .map(Value::Decimal)
+            .map_err(|m| decimal_fault(m, line)),
+        BinOp::Div => prpl_stdlib::decimal::div_auto(&a, &b)
+            .map(Value::Decimal)
+            .map_err(|m| decimal_fault(m, line)),
+        BinOp::Pow => apply_decimal_pow(&a, rv, line),
+        BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+            apply_decimal_cmp(op, &a, &b, line)
+        }
+        _ => Ok(Value::Null),
     }
 }
 

@@ -133,6 +133,7 @@ impl GpuWalker<'_, '_> {
         match expr {
             Expr::Int { .. }
             | Expr::Float { .. }
+            | Expr::Decimal { .. }
             | Expr::Bool { .. }
             | Expr::Null { .. }
             | Expr::Ident { .. } => {}

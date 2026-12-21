@@ -216,6 +216,55 @@ pub fn cmp(a: &str, b: &str) -> Result<i64, &'static str> {
     big::big_cmp(a, b)
 }
 
+/// Negate a decimal string while preserving its exact scale.
+pub fn neg(raw: &str) -> Result<String, &'static str> {
+    sub("0", raw)
+}
+
+/// Divide two decimal strings to 18 fractional digits, trimming trailing fractional zeros.
+pub fn div_auto(a: &str, b: &str) -> Result<String, &'static str> {
+    let raw = div(a, b, 18)?;
+    Ok(trim_trailing_zeros(raw))
+}
+
+fn trim_trailing_zeros(s: String) -> String {
+    if !s.contains('.') {
+        return s;
+    }
+    let trimmed = s.trim_end_matches('0').trim_end_matches('.');
+    if trimmed.is_empty() || trimmed == "-" {
+        "0".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// Raise a decimal string to an integer exponent (positive, zero, or negative).
+pub fn pow(base: &str, exp: i64) -> Result<String, &'static str> {
+    if exp == 0 {
+        let _ = cmp(base, "0")?;
+        return Ok("1".to_owned());
+    }
+    let negative = exp < 0;
+    let mut n = exp.unsigned_abs();
+    let mut acc = "1".to_owned();
+    let mut cur = base.to_owned();
+    while n > 0 {
+        if n & 1 == 1 {
+            acc = mul(&acc, &cur)?;
+        }
+        n >>= 1;
+        if n > 0 {
+            cur = mul(&cur, &cur)?;
+        }
+    }
+    if negative {
+        div("1", &acc, 18)
+    } else {
+        Ok(acc)
+    }
+}
+
 /// Convert an integer to a canonical decimal string.
 #[must_use]
 pub fn from_int(v: i64) -> String {

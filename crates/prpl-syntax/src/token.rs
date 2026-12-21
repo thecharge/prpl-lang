@@ -63,6 +63,8 @@ pub enum SyntaxKind {
     IntLit,
     /// Floating-point literal (`3.14`, `6.02e23`).
     FloatLit,
+    /// Exact base-10 decimal literal (`19.99d`, `10d`).
+    DecLit,
     /// Double-quoted or triple-quoted interpolated text literal (raw token text).
     StringLit,
     /// Backtick pure raw text literal (zero escapes, zero interpolation).

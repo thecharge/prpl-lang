@@ -3,7 +3,7 @@
 ## 1. Core Language & Compiler Features (All Backends: VM, C11, LLVM, Cranelift, WASM, Embedded)
 - [x] 1.1 Implement single-line ternary expression (`<cond> ? <true_expr> : <false_expr>`) across lexer/parser, type checker, PIR, VM, C11, LLVM, Cranelift, and WASM-lite.
 - [x] 1.2 Implement native power operator (`^`, right-associative, higher precedence than `*`/`/`) for `int`, `float`, and `Decimal` across all backends.
-- [ ] 1.3 Implement first-class `Decimal` arithmetic (`+`, `-`, `*`, `/`, `^`, comparisons) with automatic widening when combined with `int` or `float` (no `.add`/`.mul` boilerplate) across VM, C11, LLVM, WASM, and Embedded.
+- [x] 1.3 Implement first-class `Decimal` arithmetic (`+`, `-`, `*`, `/`, `^`, comparisons) with automatic widening when combined with `int` or `float` (no `.add`/`.mul` boilerplate) across VM, C11, LLVM, WASM, and Embedded.
 - [ ] 1.4 Implement unified single-and-multiline backtick string (`` `...` `` with `{expr}` templating) per confirmed migration policy, removing `"`, `'`, `"""` forms.
 - [ ] 1.5 Implement true streaming, schema-validated writers: `write_csv`, `write_psv`, `write_tsv`, `write_json`, and `write_jsonl` across all backends.
 - [ ] 1.6 Verify & add compiler E2E tests for multi-type spreads (`...TypeA, ...TypeB`), custom validation messages, and enum-keyed records/maps.

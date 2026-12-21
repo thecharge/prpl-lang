@@ -49,6 +49,7 @@ impl Checker<'_> {
             Expr::For { kind, body, .. } => self.check_for(kind, body, true),
             Expr::Int { .. }
             | Expr::Float { .. }
+            | Expr::Decimal { .. }
             | Expr::Bool { .. }
             | Expr::Null { .. }
             | Expr::Str { .. }
@@ -65,6 +66,7 @@ impl Checker<'_> {
         match value {
             Primary::Int(_, _) => Ty::Int,
             Primary::Float(_, _) => Ty::Float,
+            Primary::Decimal(_) => Ty::Decimal,
             Primary::Bool(_) => Ty::Bool,
             Primary::Text(parts, _) => self.check_str(parts),
             Primary::Name(name, line) => self.check_ident(name, line, span),
@@ -264,6 +266,7 @@ impl Checker<'_> {
             | BinOp::Ge
             | BinOp::And
             | BinOp::Or => Ty::Bool,
+            _ if lt == Ty::Decimal || rt == Ty::Decimal => Ty::Decimal,
             _ => lt,
         }
     }
@@ -310,6 +313,7 @@ impl Checker<'_> {
             }
             "fill" => Ty::List(Box::new(second)),
             "float" => Ty::Float,
+            "decimal" => Ty::Decimal,
             "text" => Ty::Text,
             "is_ok" | "is_err" => Ty::Bool,
             _ => Ty::Unknown,

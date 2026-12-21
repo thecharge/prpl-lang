@@ -177,6 +177,17 @@ static const char *pv_decimal(char *end, int64_t value) {
     return end;
 }
 
+static prpl_val_t pv_dec(const char *s) {
+    prpl_val_t v = {.tag = PV_DECIMAL};
+    v.as.s = prpl_rt_strdup(s ? s : "0");
+    return v;
+}
+
+static prpl_val_t pv_dec_val_op(const char *op, prpl_val_t a, prpl_val_t b, int line);
+static int pv_dec_val_cmp(prpl_val_t a, prpl_val_t b);
+static prpl_val_t pv_dec_val_neg(prpl_val_t a, int line);
+static prpl_val_t pv_dec_val_cast(prpl_val_t v, int line, bool fault_on_err);
+
 static void pv_fmt_into(prpl_sbuf_t *sb, prpl_val_t v, bool quoted) {
     char tmp[21];
     switch (v.tag) {
@@ -191,6 +202,9 @@ static void pv_fmt_into(prpl_sbuf_t *sb, prpl_val_t v, bool quoted) {
         break;
     case PV_FLOAT:
         pv_fmt_float(sb, v.as.f);
+        break;
+    case PV_DECIMAL:
+        sb_append(sb, v.as.s);
         break;
     case PV_QTY:
         pv_fmt_quantity(sb, v.as.qty);
@@ -223,7 +237,7 @@ static void pv_fmt_into(prpl_sbuf_t *sb, prpl_val_t v, bool quoted) {
 }
 
 static const char *pv_to_str(prpl_val_t v) {
-    if (v.tag == PV_TEXT)
+    if (v.tag == PV_TEXT || v.tag == PV_DECIMAL)
         return v.as.s;
     if (v.tag == PV_INT) {
         char tmp[21];
@@ -303,6 +317,12 @@ static bool pv_quantities_equal(prpl_qty_t a, prpl_qty_t b) {
 }
 
 static bool pv_eq_raw(prpl_val_t a, prpl_val_t b) {
+    if (a.tag == PV_DECIMAL || b.tag == PV_DECIMAL) {
+        if ((a.tag == PV_DECIMAL || a.tag == PV_INT || a.tag == PV_FLOAT) &&
+            (b.tag == PV_DECIMAL || b.tag == PV_INT || b.tag == PV_FLOAT))
+            return pv_dec_val_cmp(a, b) == 0;
+        return false;
+    }
     if (a.tag != b.tag)
         return false;
     switch (a.tag) {
@@ -333,6 +353,8 @@ static bool pv_eq_raw(prpl_val_t a, prpl_val_t b) {
 }
 
 static int pv_cmp_raw(prpl_val_t a, prpl_val_t b) {
+    if (a.tag == PV_DECIMAL || b.tag == PV_DECIMAL)
+        return pv_dec_val_cmp(a, b);
     if (a.tag == PV_INT && b.tag == PV_INT)
         return (a.as.i > b.as.i) - (a.as.i < b.as.i);
     if (a.tag == PV_FLOAT && b.tag == PV_FLOAT)
@@ -354,12 +376,16 @@ static prpl_val_t pv_neg(prpl_val_t a, int line) {
     }
     if (a.tag == PV_FLOAT)
         return pv_float(-a.as.f);
+    if (a.tag == PV_DECIMAL)
+        return pv_dec_val_neg(a, line);
     return a;
 }
 
 static prpl_val_t pv_broadcast_op(prpl_val_t a, prpl_val_t b, int op, int line);
 
 static prpl_val_t pv_add_other(prpl_val_t a, prpl_val_t b, int line) {
+    if (a.tag == PV_DECIMAL || b.tag == PV_DECIMAL)
+        return pv_dec_val_op("add", a, b, line);
     if (a.tag == PV_QTY && b.tag == PV_QTY) {
         a.as.qty.val += b.as.qty.val;
         return a;
@@ -382,6 +408,8 @@ PRPL_INLINE prpl_val_t pv_add(prpl_val_t a, prpl_val_t b, int line) {
 }
 
 static prpl_val_t pv_sub_other(prpl_val_t a, prpl_val_t b, int line) {
+    if (a.tag == PV_DECIMAL || b.tag == PV_DECIMAL)
+        return pv_dec_val_op("sub", a, b, line);
     if (a.tag == PV_QTY && b.tag == PV_QTY) {
         a.as.qty.val -= b.as.qty.val;
         return a;
@@ -410,6 +438,8 @@ static prpl_qty_t pv_as_quantity(prpl_val_t value) {
 }
 
 static prpl_val_t pv_mul_other(prpl_val_t a, prpl_val_t b, int line) {
+    if (a.tag == PV_DECIMAL || b.tag == PV_DECIMAL)
+        return pv_dec_val_op("mul", a, b, line);
     if (a.tag == PV_QTY || b.tag == PV_QTY) {
         prpl_qty_t left = pv_as_quantity(a), right = pv_as_quantity(b);
         return pv_qty(left.val * right.val, (int8_t)(left.m + right.m), (int8_t)(left.s + right.s),
@@ -429,6 +459,8 @@ PRPL_INLINE prpl_val_t pv_mul(prpl_val_t a, prpl_val_t b, int line) {
 }
 
 static prpl_val_t pv_div(prpl_val_t a, prpl_val_t b, int line) {
+    if (a.tag == PV_DECIMAL || b.tag == PV_DECIMAL)
+        return pv_dec_val_op("div", a, b, line);
     if (a.tag == PV_FLOAT && b.tag == PV_FLOAT) {
         if (b.as.f == 0.0)
             prpl_fault(PRPL_CODE_F004, PRPL_MSG_DIVISION_BY_ZERO, line);
@@ -511,6 +543,8 @@ static prpl_val_t pv_rem(prpl_val_t a, prpl_val_t b, int line) {
 }
 
 static prpl_val_t pv_pow(prpl_val_t a, prpl_val_t b, int line) {
+    if (a.tag == PV_DECIMAL || b.tag == PV_DECIMAL)
+        return pv_dec_val_op("pow", a, b, line);
     if (a.tag == PV_INT && b.tag == PV_INT)
         return pv_int(prpl_pow_i64(a.as.i, b.as.i, line));
     if (a.tag == PV_QTY) {

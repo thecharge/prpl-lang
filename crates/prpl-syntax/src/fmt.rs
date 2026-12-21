@@ -395,7 +395,10 @@ fn is_unary_minus_pair(prev2: Option<&Token>, prev: SyntaxKind, cur: SyntaxKind)
     use SyntaxKind as K;
     prev == K::Minus
         && is_unary_minus_ctx(prev2)
-        && matches!(cur, K::IntLit | K::FloatLit | K::Ident | K::LParen)
+        && matches!(
+            cur,
+            K::IntLit | K::FloatLit | K::DecLit | K::Ident | K::LParen
+        )
 }
 
 fn is_angle_tight_op(kind: SyntaxKind) -> bool {

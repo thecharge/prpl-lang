@@ -306,6 +306,15 @@ pub const BUILTINS: &[BuiltinSpec] = &[
         may_wait: false,
     },
     BuiltinSpec {
+        name: "decimal",
+        parameters: &[Parameter::Convertible],
+        signature: "fn(x: int | float | text | decimal): decimal",
+        taint: TaintRole::Neutral,
+        capability: None,
+        targets: TargetSupport::ALL,
+        may_wait: false,
+    },
+    BuiltinSpec {
         name: "float",
         parameters: &[Parameter::Number],
         signature: "fn(x: int | float): float",

@@ -45,6 +45,8 @@ pub enum Ty {
     Int,
     /// 64-bit IEEE 754 float (`float`).
     Float,
+    /// Exact base-10 decimal (`decimal`).
+    Decimal,
     /// UTF-8 string (`text`).
     Text,
     /// Boolean (`bool`).

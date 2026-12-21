@@ -386,3 +386,137 @@ static prpl_val_t pv_std_decimal(const char *method, int argc, const prpl_val_t 
         return pv_big_or_err(method, sa, sb);
     return pv_dec_binary(method, da, db, argc > 2 ? (int)argv[2].as.i : 0, sa, sb);
 }
+
+static const char *pv_dec_to_raw(prpl_val_t v, char *buf, size_t cap) {
+    if (v.tag == PV_DECIMAL)
+        return v.as.s;
+    if (v.tag == PV_INT) {
+        snprintf(buf, cap, "%" PRId64, v.as.i);
+        return buf;
+    }
+    if (v.tag == PV_FLOAT && isfinite(v.as.f)) {
+        snprintf(buf, cap, "%.15g", v.as.f);
+        return buf;
+    }
+    return NULL;
+}
+
+static prpl_val_t pv_dec_trim_div(prpl_val_t res) {
+    if (res.tag != PV_TEXT || !strchr(res.as.s, '.'))
+        return pv_dec(res.as.s);
+    size_t len = strlen(res.as.s);
+    char *copy = (char *)prpl_rt_alloc(len + 1u);
+    memcpy(copy, res.as.s, len + 1u);
+    while (len > 0 && copy[len - 1] == '0')
+        copy[--len] = '\0';
+    if (len > 0 && copy[len - 1] == '.')
+        copy[--len] = '\0';
+    if (len == 0 || (len == 1 && copy[0] == '-'))
+        return pv_dec("0");
+    return pv_dec(copy);
+}
+
+static int64_t pv_dec_parse_exp(prpl_val_t b, int line) {
+    if (b.tag == PV_INT)
+        return b.as.i;
+    if (b.tag == PV_DECIMAL) {
+        char *end = NULL;
+        int64_t exp = strtoll(b.as.s, &end, 10);
+        if (end && *end == '\0')
+            return exp;
+    } else if (b.tag == PV_FLOAT && floor(b.as.f) == b.as.f) {
+        return (int64_t)b.as.f;
+    }
+    prpl_fault(PRPL_CODE_F002, PRPL_MSG_INVALID_DECIMAL, line);
+    return 0;
+}
+
+static prpl_val_t pv_dec_mul_checked(prpl_val_t x, prpl_val_t y, int line) {
+    prpl_val_t args[2] = {x, y};
+    prpl_val_t res = pv_std_decimal("mul", 2, args);
+    if (res.tag == PV_ERR)
+        prpl_fault(PRPL_CODE_F002, res.as.err->msg, line);
+    return res;
+}
+
+static prpl_val_t pv_dec_val_pow(const char *sa, prpl_val_t b, int line) {
+    int64_t exp = pv_dec_parse_exp(b, line);
+    if (exp == 0)
+        return pv_dec("1");
+    int neg = exp < 0;
+    uint64_t n = neg ? (uint64_t)(-(exp + 1)) + 1u : (uint64_t)exp;
+    prpl_val_t acc = pv_text("1");
+    prpl_val_t cur = pv_text(sa);
+    while (n > 0) {
+        if (n & 1u)
+            acc = pv_dec_mul_checked(acc, cur, line);
+        n >>= 1u;
+        if (n > 0)
+            cur = pv_dec_mul_checked(cur, cur, line);
+    }
+    if (!neg)
+        return pv_dec(acc.as.s);
+    prpl_val_t dargs[3] = {pv_text("1"), acc, pv_int(18)};
+    prpl_val_t q = pv_std_decimal("div", 3, dargs);
+    if (q.tag == PV_ERR)
+        prpl_fault(PRPL_CODE_F004, q.as.err->msg, line);
+    return pv_dec_trim_div(q);
+}
+
+static prpl_val_t pv_dec_val_op(const char *op, prpl_val_t a, prpl_val_t b, int line) {
+    char ba[64], bb[64];
+    const char *sa = pv_dec_to_raw(a, ba, sizeof(ba));
+    if (!sa)
+        return pv_null();
+    if (strcmp(op, "pow") == 0)
+        return pv_dec_val_pow(sa, b, line);
+    const char *sb = pv_dec_to_raw(b, bb, sizeof(bb));
+    if (!sb)
+        return pv_null();
+    prpl_val_t args[3] = {pv_text(sa), pv_text(sb), pv_int(18)};
+    int argc = strcmp(op, "div") == 0 ? 3 : 2;
+    prpl_val_t res = pv_std_decimal(op, argc, args);
+    if (res.tag == PV_ERR) {
+        const char *code = strcmp(op, "div") == 0 ? PRPL_CODE_F004 : PRPL_CODE_F002;
+        prpl_fault(code, res.as.err->msg, line);
+        return pv_null();
+    }
+    return strcmp(op, "div") == 0 ? pv_dec_trim_div(res) : pv_dec(res.as.s);
+}
+
+static int pv_dec_val_cmp(prpl_val_t a, prpl_val_t b) {
+    char ba[64], bb[64];
+    const char *sa = pv_dec_to_raw(a, ba, sizeof(ba));
+    const char *sb = pv_dec_to_raw(b, bb, sizeof(bb));
+    if (!sa || !sb)
+        return 0;
+    prpl_val_t args[2] = {pv_text(sa), pv_text(sb)};
+    prpl_val_t res = pv_std_decimal("cmp", 2, args);
+    return res.tag == PV_INT ? (int)res.as.i : 0;
+}
+
+static prpl_val_t pv_dec_val_neg(prpl_val_t a, int line) {
+    return pv_dec_val_op("sub", pv_dec("0"), a, line);
+}
+
+static prpl_val_t pv_dec_val_cast(prpl_val_t v, int line, bool fault_on_err) {
+    if (v.tag == PV_DECIMAL)
+        return v;
+    char buf[64];
+    const char *raw = NULL;
+    if (v.tag == PV_INT || v.tag == PV_FLOAT)
+        raw = pv_dec_to_raw(v, buf, sizeof(buf));
+    else if (v.tag == PV_TEXT)
+        raw = v.as.s;
+    if (raw) {
+        prpl_val_t arg = pv_text(raw);
+        prpl_val_t parsed = pv_std_decimal("parse", 1, &arg);
+        if (parsed.tag != PV_ERR)
+            return pv_dec(parsed.as.s);
+    }
+    if (fault_on_err) {
+        prpl_fault(PRPL_CODE_F002, PRPL_MSG_INVALID_DECIMAL, line);
+        return pv_null();
+    }
+    return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
+}

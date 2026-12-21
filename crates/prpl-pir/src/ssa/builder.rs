@@ -107,7 +107,7 @@ const fn ty_size_align(ty: &Ty) -> (usize, usize) {
         Ty::Bool => (1, 1),
         Ty::Void => (0, 1),
         Ty::Text | Ty::List(_) | Ty::Data | Ty::Result(_) => (16, 8),
-        Ty::Int | Ty::Float | Ty::Record(_) | Ty::Unknown => (8, 8),
+        Ty::Int | Ty::Float | Ty::Decimal | Ty::Record(_) | Ty::Unknown => (8, 8),
     }
 }
 

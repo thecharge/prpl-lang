@@ -59,6 +59,7 @@ impl LowerCtx<'_> {
             }
             Expr::Int { .. }
             | Expr::Float { .. }
+            | Expr::Decimal { .. }
             | Expr::Bool { .. }
             | Expr::Null { .. }
             | Expr::Str { .. }
@@ -118,6 +119,7 @@ impl LowerCtx<'_> {
                     (PirExpr::Float(value), Ty::Float)
                 }
             }
+            Primary::Decimal(raw) => (PirExpr::Decimal(raw.to_owned()), Ty::Decimal),
             Primary::Bool(value) => (PirExpr::Bool(value), Ty::Bool),
             Primary::Null => (PirExpr::Null, Ty::Unknown),
             Primary::Text(parts, _) => self.lower_str(parts),
@@ -543,6 +545,7 @@ fn yielded_type(stmt: &PirStmt) -> Ty {
         | PirExpr::FieldExpr { ty, .. } => ty.clone(),
         PirExpr::Int(_) => Ty::Int,
         PirExpr::Float(_) => Ty::Float,
+        PirExpr::Decimal(_) => Ty::Decimal,
         PirExpr::Bool(_) => Ty::Bool,
         _ => Ty::Unknown,
     }

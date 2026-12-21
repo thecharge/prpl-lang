@@ -470,6 +470,8 @@ pub enum PirExpr {
     Int(i64),
     /// 64-bit float literal (physical unit erased).
     Float(f64),
+    /// Exact base-10 decimal literal (`19.99d`, `10d`).
+    Decimal(String),
     /// Boolean literal.
     Bool(bool),
     /// `null` literal.

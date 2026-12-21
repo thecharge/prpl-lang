@@ -173,6 +173,7 @@ pub(super) fn eval_math_builtin(
         }
         "int" => eval_int_cast(args.first(), line).map(Some),
         "float" => Ok(Some(Value::Float(as_f64(args.first())))),
+        "decimal" => eval_decimal_cast(args.first(), line).map(Some),
         "sum" => eval_sum(args.first(), line).map(Some),
         "mean" => eval_mean(args.first(), line).map(Some),
         _ => Ok(None),
@@ -204,6 +205,25 @@ fn eval_mean(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
     }
     #[allow(clippy::cast_precision_loss)]
     Ok(Value::Float(tree_sum_f64(&fs) / (fs.len() as f64)))
+}
+
+fn eval_decimal_cast(arg: Option<&Value>, line: usize) -> Result<Value, Control> {
+    let raw = match arg {
+        Some(Value::Decimal(s)) => return Ok(Value::Decimal(s.clone())),
+        Some(Value::Int(i)) => return Ok(Value::Decimal(prpl_stdlib::decimal::from_int(*i))),
+        Some(Value::Float(f)) if f.is_finite() => format!("{f}"),
+        Some(Value::Text(s)) => s.trim().to_owned(),
+        _ => {
+            return Err(Control::Fault(VmFault::new(
+                prpl_diag::code::F002,
+                line,
+                prpl_diag::native::INVALID_DECIMAL,
+            )));
+        }
+    };
+    prpl_stdlib::decimal::cmp(&raw, "0")
+        .map_err(|msg| Control::Fault(VmFault::new(prpl_diag::code::F002, line, msg)))?;
+    Ok(Value::Decimal(raw))
 }
 
 fn eval_int_cast(arg: Option<&Value>, line: usize) -> Result<Value, Control> {

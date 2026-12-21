@@ -457,6 +457,7 @@ pub fn describe_sound_ty(ty: &SoundTy) -> String {
         SoundTy::Int(None, None)
         | SoundTy::UInt64
         | SoundTy::Float(_)
+        | SoundTy::Decimal
         | SoundTy::Text
         | SoundTy::Bool
         | SoundTy::Void
@@ -494,6 +495,7 @@ fn scalar_name(ty: &SoundTy) -> Option<&'static str> {
         SoundTy::Int(_, _) => Some(types::INT),
         SoundTy::UInt64 => Some(types::UINT64),
         SoundTy::Float(_) => Some(types::FLOAT),
+        SoundTy::Decimal => Some("decimal"),
         SoundTy::Text => Some(types::TEXT),
         SoundTy::Bool => Some(types::BOOL),
         SoundTy::Void => Some(types::VOID),
@@ -671,6 +673,7 @@ pub(super) fn named_scalar_ty(name: &str, enums: &BTreeMap<String, BTreeSet<Stri
         types::FLOAT | types::F16 | types::BF16 | types::F32 | types::F64 | types::F128 => {
             SoundTy::Float(UnitDim::default())
         }
+        "decimal" | "Decimal" => SoundTy::Decimal,
         types::TEXT
         | types::CHAR
         | types::EMAIL

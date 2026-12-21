@@ -33,6 +33,8 @@ pub enum SoundTy {
     UInt64,
     /// Float with canonical compile-time physical unit (`1` = dimensionless).
     Float(UnitDim),
+    /// Exact base-10 decimal (`decimal`).
+    Decimal,
     /// UTF-8 text.
     Text,
     /// Boolean.

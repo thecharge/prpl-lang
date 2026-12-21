@@ -11,14 +11,24 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 impl ValEmitter<'_> {
-    pub(crate) fn emit_expr(&mut self, out: &mut String, expr: &PirExpr, pad: &str) -> String {
-        match expr {
+    fn emit_atom(&mut self, expr: &PirExpr) -> Option<String> {
+        Some(match expr {
             PirExpr::Int(n) => format!("pv_int({})", crate::emit_val_ext::integer_literal(*n)),
             PirExpr::Float(f) => format!("pv_float({f:?})"),
+            PirExpr::Decimal(raw) => format!("pv_dec(\"{}\")", escape_c_str(raw)),
             PirExpr::Bool(b) => format!("pv_bool({b})"),
             PirExpr::Null => "pv_null()".to_owned(),
             PirExpr::Text(s) => format!("pv_text(\"{}\")", escape_c_str(s)),
             PirExpr::Var(name, _) => self.emit_variable_value(name),
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn emit_expr(&mut self, out: &mut String, expr: &PirExpr, pad: &str) -> String {
+        if let Some(atom) = self.emit_atom(expr) {
+            return atom;
+        }
+        match expr {
             PirExpr::ListLen(var) => {
                 let vr = self.var_ref(var);
                 format!("pv_attr({vr}, \"len\")")
@@ -819,6 +829,7 @@ impl ValEmitter<'_> {
                     prpl_constants::types::UINT64 => format!("pv_bool(pv_is_uint64({tmp}))"),
                     "int" => format!("pv_bool({tmp}.tag == PV_INT)"),
                     "float" => format!("pv_bool({tmp}.tag == PV_FLOAT)"),
+                    "decimal" | "Decimal" => format!("pv_bool({tmp}.tag == PV_DECIMAL)"),
                     "bool" => format!("pv_bool({tmp}.tag == PV_BOOL)"),
                     "text" => format!("pv_bool({tmp}.tag == PV_TEXT)"),
                     other if self.module.records.contains_key(other) => {

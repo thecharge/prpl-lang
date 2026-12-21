@@ -189,6 +189,7 @@ pub fn walk_expr<V: Visitor + ?Sized>(v: &mut V, expr: &PirExpr) -> Result<(), V
         PirExpr::ForExpr(stmt) => v.stmt(stmt),
         PirExpr::Int(_)
         | PirExpr::Float(_)
+        | PirExpr::Decimal(_)
         | PirExpr::Quantity { .. }
         | PirExpr::Bool(_)
         | PirExpr::Null

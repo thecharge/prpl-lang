@@ -71,6 +71,7 @@ impl SoundnessCtx<'_> {
             Expr::Lambda { .. } | Expr::Range { .. } => SoundTy::Unknown,
             Expr::Int { .. }
             | Expr::Float { .. }
+            | Expr::Decimal { .. }
             | Expr::Bool { .. }
             | Expr::Null { .. }
             | Expr::Str { .. }
@@ -109,6 +110,7 @@ impl SoundnessCtx<'_> {
                     .unwrap_or_default();
                 SoundTy::Float(dim)
             }
+            Primary::Decimal(_) => SoundTy::Decimal,
             Primary::Bool(_) => SoundTy::Bool,
             Primary::Null => SoundTy::Null,
             Primary::Text(parts, _) => {
@@ -139,7 +141,11 @@ impl SoundnessCtx<'_> {
             UnaryOp::Neg => {
                 if !matches!(
                     inner,
-                    SoundTy::Int(_, _) | SoundTy::Float(_) | SoundTy::Generic(_) | SoundTy::Unknown
+                    SoundTy::Int(_, _)
+                        | SoundTy::Float(_)
+                        | SoundTy::Decimal
+                        | SoundTy::Generic(_)
+                        | SoundTy::Unknown
                 ) {
                     self.diags
                         .push(prpl_diag::expressions::unary_minus(self.file, line));
@@ -461,6 +467,13 @@ impl SoundnessCtx<'_> {
         }
         if let (SoundTy::Int(l1, h1), SoundTy::Int(l2, h2)) = (&lt, &rt) {
             return infer_int_interval_binary(op, (*l1, *h1), (*l2, *h2));
+        }
+        if matches!(lt, SoundTy::Decimal) || matches!(rt, SoundTy::Decimal) {
+            return if is_bool_binop(op) {
+                SoundTy::Bool
+            } else {
+                SoundTy::Decimal
+            };
         }
         if is_bool_binop(op) {
             return SoundTy::Bool;

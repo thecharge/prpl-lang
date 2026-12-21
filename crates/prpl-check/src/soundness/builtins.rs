@@ -4,7 +4,10 @@ use prpl_stdlib::builtins::Parameter;
 use prpl_syntax::ast::{Expr, LambdaBody};
 
 fn numeric(value: &SoundTy) -> bool {
-    matches!(value, SoundTy::Int(..) | SoundTy::Float(_))
+    matches!(
+        value,
+        SoundTy::Int(..) | SoundTy::Float(_) | SoundTy::Decimal
+    )
 }
 
 fn list(value: &SoundTy) -> bool {

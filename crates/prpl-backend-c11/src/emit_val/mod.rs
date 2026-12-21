@@ -143,6 +143,7 @@ fn expr_needs_val(expr: &PirExpr) -> bool {
         | PirExpr::IndirectCall { .. }
         | PirExpr::Slice { .. }
         | PirExpr::As { .. }
+        | PirExpr::Decimal(_)
         | PirExpr::Quantity { .. }
         | PirExpr::CheckRecord { .. }
         | PirExpr::CheckRange { .. }

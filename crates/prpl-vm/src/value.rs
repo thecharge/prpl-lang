@@ -71,6 +71,8 @@ pub enum Value {
     Unsigned(u64),
     /// IEEE 754 64-bit float (`float`).
     Float(f64),
+    /// Exact base-10 decimal (`decimal`).
+    Decimal(String),
     /// Physical quantity (`float<unit>`).
     Quantity(f64, BTreeMap<String, i32>),
     /// Boolean (`bool`).
@@ -181,6 +183,7 @@ impl Value {
             Self::Int(_) => Some(types::INT),
             Self::Unsigned(_) => Some(types::UINT64),
             Self::Float(_) => Some(types::FLOAT),
+            Self::Decimal(_) => Some("decimal"),
             Self::Text(_) => Some(types::TEXT),
             Self::Bool(_) => Some(types::BOOL),
             _ => None,
@@ -200,6 +203,9 @@ impl Value {
         }
         if name == types::UINT64 {
             return Some(matches!(self, Self::Unsigned(_) | Self::Int(0..)));
+        }
+        if name == "decimal" || name == "Decimal" {
+            return Some(matches!(self, Self::Decimal(_)));
         }
         matches!(name, types::INT | types::FLOAT | types::TEXT | types::BOOL)
             .then(|| self.primitive_name() == Some(name))
@@ -244,6 +250,7 @@ impl PartialEq for Value {
             (Self::Float(a), Self::Float(b)) => {
                 canonicalize_nan(*a).to_bits() == canonicalize_nan(*b).to_bits()
             }
+            (Self::Decimal(a), Self::Decimal(b)) => prpl_stdlib::decimal::cmp(a, b) == Ok(0),
             (Self::Quantity(a, ua), Self::Quantity(b, ub)) => {
                 canonicalize_nan(*a).to_bits() == canonicalize_nan(*b).to_bits() && ua == ub
             }
@@ -344,7 +351,7 @@ pub fn show_value(val: &Value) -> String {
         Value::Float(v) => format_float(*v),
         Value::Quantity(v, dims) => format_quantity(*v, dims),
         Value::Bool(b) => b.to_string(),
-        Value::Text(s) | Value::Data { raw: s, .. } => s.clone(),
+        Value::Decimal(s) | Value::Text(s) | Value::Data { raw: s, .. } => s.clone(),
         Value::Null => "null".to_owned(),
         Value::Void => String::new(),
         Value::InputList(_) | Value::FloatList(_) => show_value(&val.clone().materialize()),

@@ -669,6 +669,7 @@ pub(crate) fn emit_expr_with_prefix(expr: &PirExpr, var_prefix: &str) -> String 
     match expr {
         PirExpr::Int(v) => crate::emit_val_ext::integer_literal(*v),
         PirExpr::Float(v) | PirExpr::Quantity { value: v, .. } => format!("{v:?}"),
+        PirExpr::Decimal(_) => "0.0".to_owned(),
         PirExpr::Bool(b) => b.to_string(),
         PirExpr::Text(s) => format!("\"{}\"", escape_c_str(s)),
         PirExpr::Unary { op, expr } => emit_unary_with_prefix(*op, expr, var_prefix),

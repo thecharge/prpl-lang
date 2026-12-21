@@ -571,6 +571,18 @@ static prpl_val_t pv_as_int(prpl_val_t v) {
     return pv_err("ValidationError", PRPL_MSG_EXPECTED_INT);
 }
 
+static prpl_val_t pv_as_bool(prpl_val_t v) {
+    if (v.tag == PV_BOOL)
+        return v;
+    if (v.tag == PV_TEXT) {
+        if (strcmp(v.as.s, "true") == 0)
+            return pv_bool(true);
+        if (strcmp(v.as.s, "false") == 0)
+            return pv_bool(false);
+    }
+    return pv_err("ValidationError", PRPL_MSG_EXPECTED_BOOL);
+}
+
 static prpl_val_t pv_as_cast(prpl_val_t v, const char *target) {
     if (v.tag == PV_ERR)
         return v;
@@ -582,19 +594,12 @@ static prpl_val_t pv_as_cast(prpl_val_t v, const char *target) {
         return pv_as_int(v);
     if (strcmp(target, "float") == 0)
         return pv_as_float(v);
+    if (strcmp(target, "decimal") == 0 || strcmp(target, "Decimal") == 0)
+        return pv_dec_val_cast(v, 0, false);
     if (strcmp(target, "text") == 0)
         return pv_text(pv_to_str(v));
-    if (strcmp(target, "bool") == 0) {
-        if (v.tag == PV_BOOL)
-            return v;
-        if (v.tag == PV_TEXT) {
-            if (strcmp(v.as.s, "true") == 0)
-                return pv_bool(true);
-            if (strcmp(v.as.s, "false") == 0)
-                return pv_bool(false);
-        }
-        return pv_err("ValidationError", PRPL_MSG_EXPECTED_BOOL);
-    }
+    if (strcmp(target, "bool") == 0)
+        return pv_as_bool(v);
     return v;
 }
 

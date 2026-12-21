@@ -207,6 +207,7 @@ impl<'a> Checker<'a> {
         let ty = match name {
             "int" | "i64" | "i32" | "u64" | "u32" | "usize" => Ty::Int,
             "float" | "f64" | "f32" => Ty::Float,
+            "decimal" | "Decimal" => Ty::Decimal,
             "text" => Ty::Text,
             "bool" => Ty::Bool,
             "void" => Ty::Void,

@@ -53,6 +53,7 @@ impl Vm<'_> {
             Expr::For { kind, body, line } => self.eval_for(kind, body, *line),
             Expr::Int { .. }
             | Expr::Float { .. }
+            | Expr::Decimal { .. }
             | Expr::Bool { .. }
             | Expr::Null { .. }
             | Expr::Str { .. }
@@ -105,6 +106,7 @@ impl Vm<'_> {
             ),
             Primary::Int(value, unit) => Ok(make_int_value(value, unit)),
             Primary::Float(value, unit) => Ok(make_float_value(value, unit)),
+            Primary::Decimal(raw) => Ok(Value::Decimal(raw.to_owned())),
             Primary::Bool(value) => Ok(Value::Bool(value)),
             Primary::Null => Ok(Value::Null),
             Primary::Name(name, _) => Ok(self.identifier_value(name)),
@@ -212,6 +214,12 @@ impl Vm<'_> {
                 ))
             }),
             (UnaryOp::Neg, Value::Float(f)) => Ok(Value::Float(-f)),
+            (UnaryOp::Neg, Value::Decimal(s)) => {
+                let negated = prpl_stdlib::decimal::neg(&s).map_err(|msg| {
+                    Control::Fault(VmFault::new(prpl_diag::code::F002, line, msg))
+                })?;
+                Ok(Value::Decimal(negated))
+            }
             (UnaryOp::Neg, Value::Quantity(f, dims)) => Ok(Value::Quantity(-f, dims)),
             (_, other) => Ok(other),
         }

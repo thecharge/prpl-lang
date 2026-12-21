@@ -21,6 +21,12 @@ impl SsaBuilder {
             PirExpr::Float(f) => {
                 self.emit(Ty::Float, TaintTag::Clean, None, SsaInst::ConstFloat(*f))
             }
+            PirExpr::Decimal(raw) => self.emit(
+                Ty::Decimal,
+                TaintTag::Clean,
+                None,
+                SsaInst::ConstDecimal(raw.clone()),
+            ),
             PirExpr::Bool(b) => self.emit(Ty::Bool, TaintTag::Clean, None, SsaInst::ConstBool(*b)),
             PirExpr::Text(s) => self.emit(
                 Ty::Text,

@@ -514,6 +514,7 @@ typedef enum {
     PV_INT,
     PV_UINT,
     PV_FLOAT,
+    PV_DECIMAL,
     PV_BOOL,
     PV_TEXT,
     PV_LIST,
