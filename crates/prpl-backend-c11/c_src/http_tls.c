@@ -238,13 +238,13 @@ static bool prpl_tls_read_request(void *ssl, char *buf, size_t cap, size_t *out_
     return false;
 }
 
-static void prpl_tls_dispatch_buf(void *ssl, int cfd, prpl_val_t handler, const char *buf,
+static bool prpl_tls_dispatch_buf(void *ssl, int cfd, prpl_val_t handler, const char *buf,
                                   size_t len) {
     prpl_http_input in = {0};
     const char *sep = strstr(buf, "\r\n\r\n");
     size_t hlen = sep ? (size_t)(sep - buf) + 4u : len;
     if (hlen >= sizeof(in.bytes))
-        return;
+        return false;
     memcpy(in.bytes, buf, hlen);
     in.bytes[hlen] = '\0';
     in.header = hlen;
@@ -258,9 +258,10 @@ static void prpl_tls_dispatch_buf(void *ssl, int cfd, prpl_val_t handler, const 
         if (out.size > 0)
             prpl_tls_write_all(ssl, out.body, out.size);
     }
+    return true;
 }
 
-static void prpl_tls_handle_conn(void *ctx, int cfd, prpl_val_t handler) {
+static bool prpl_tls_handle_conn(void *ctx, int cfd, prpl_val_t handler) {
     struct timeval tv = {.tv_sec = 5, .tv_usec = 0};
     setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -268,19 +269,21 @@ static void prpl_tls_handle_conn(void *ctx, int cfd, prpl_val_t handler) {
     if (!ssl || !g_prpl_tls.ssl_set_fd(ssl, cfd) || g_prpl_tls.ssl_accept(ssl) != 1) {
         prpl_tls_close(ssl, NULL);
         close(cfd);
-        return;
+        return false;
     }
+    bool dispatched = false;
     char *buf = malloc(65536u);
     size_t len = 0;
     if (buf && prpl_tls_read_request(ssl, buf, 65536u, &len)) {
         prpl_scope scope;
         prpl_scope_begin(&scope);
-        prpl_tls_dispatch_buf(ssl, cfd, handler, buf, len);
+        dispatched = prpl_tls_dispatch_buf(ssl, cfd, handler, buf, len);
         prpl_scope_end(&scope, pv_null(), true);
     }
     free(buf);
     prpl_tls_close(ssl, NULL);
     close(cfd);
+    return dispatched;
 }
 
 static char *prpl_tls_read_pipe(int fd, size_t *out_len) {
@@ -514,8 +517,8 @@ static prpl_val_t pv_std_http_serve_tls(const char *addr, prpl_val_t tls_opts, p
                 continue;
             break;
         }
-        prpl_tls_handle_conn(ctx, cfd, handler);
-        served++;
+        if (prpl_tls_handle_conn(ctx, cfd, handler))
+            served++;
     }
     close(srv);
     g_prpl_tls.ctx_free(ctx);

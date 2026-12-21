@@ -150,13 +150,17 @@ fn raw_http_exchange(port: u16, req: &str) -> String {
     buf
 }
 
-fn compile_prpl_bin(source: &str, name: &str, dir: &std::path::Path) -> std::path::PathBuf {
+fn emit_prpl_source(source: &str, name: &str) -> String {
     let parsed = parse(source, name);
     assert!(parsed.diags.is_empty(), "{:?}", parsed.diags);
     let checked = check_program(&parsed.program, name);
     assert!(checked.diags.is_empty(), "{:?}", checked.diags);
     let pir = lower_program(&parsed.program, &checked);
-    let c_code = emit_c11(&pir, None).expect("emit_c11");
+    emit_c11(&pir, None).expect("emit_c11")
+}
+
+fn compile_prpl_bin(source: &str, name: &str, dir: &std::path::Path) -> std::path::PathBuf {
+    let c_code = emit_prpl_source(source, name);
     let bin = dir.join(name.trim_end_matches(".prpl"));
     compile_c11_to_binary(&c_code, &bin).expect("compile");
     bin
@@ -277,6 +281,33 @@ fn generate_self_signed_cert(
 
 #[test]
 fn live_tls_serve_and_untrusted_cert_rejection() {
+    check_tls_server(compile_prpl_bin);
+}
+
+// Zig's static Linux binary uses the openssl process. Also exercise the libssl loop.
+#[cfg(target_os = "linux")]
+#[test]
+fn live_tls_host_rejection_preserves_the_request_budget() {
+    check_tls_server(|source, name, dir| {
+        let file = dir.join("server.c");
+        let bin = dir.join("host-server");
+        std::fs::write(&file, emit_prpl_source(source, name)).unwrap();
+        let build = std::process::Command::new("cc")
+            .arg(file)
+            .args(["-pthread", "-ldl", "-lm", "-o"])
+            .arg(&bin)
+            .output()
+            .unwrap();
+        assert!(
+            build.status.success(),
+            "{}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        bin
+    });
+}
+
+fn check_tls_server(compile: fn(&str, &str, &std::path::Path) -> std::path::PathBuf) {
     let tmp = tempfile::tempdir().expect("tempdir");
     let Some((cert, key)) = generate_self_signed_cert(tmp.path()) else {
         return;
@@ -287,7 +318,7 @@ fn live_tls_serve_and_untrusted_cert_rejection() {
         cert.display(),
         key.display()
     );
-    let bin = compile_prpl_bin(&srv_src, "tls_srv.prpl", tmp.path());
+    let bin = compile(&srv_src, "tls_srv.prpl", tmp.path());
     let child = std::process::Command::new(&bin)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -306,11 +337,15 @@ fn live_tls_serve_and_untrusted_cert_rejection() {
         String::from_utf8_lossy(&rout.stderr)
     );
     assert_eq!(String::from_utf8_lossy(&rout.stdout), "rejected\n");
-    std::thread::sleep(std::time::Duration::from_millis(150));
-
     let curl = std::process::Command::new("curl")
         .args([
             "-sS",
+            // The static fallback starts a new listener after each handshake.
+            "--retry-connrefused",
+            "--retry",
+            "3",
+            "--max-time",
+            "5",
             "--cacert",
             cert.to_str().unwrap(),
             &format!("https://127.0.0.1:{port}/ping"),

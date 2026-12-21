@@ -101,7 +101,9 @@ def attempt(cargo, args, predicted):
     build = "--no-run" in args
     command = [cargo, *args, *selectors]
     if not build and test is not None:
-        command.extend(["-E", f"test(={test})"])
+        # Nextest unions multiple -E expressions. Intersect the existing filters
+        # with the learned name, then fall back to the full package on any doubt.
+        command.extend(["--", "--exact", test])
     # Keep the same inheritable descriptors as execv, including Cargo's jobserver pipes.
     if build:
         command = [cargo, "test", *args[2:], *selectors]

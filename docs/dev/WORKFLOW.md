@@ -77,6 +77,13 @@ Run `python3 -B tests/hooks/test_language_book.py target/debug/prpl` to check mi
 Both compare the current examples at all three levels against the previous release.
 Both verify the previous archive checksum before running its tools.
 Both also check the original sources from the pinned release.
+Alpha.7 requires backticks for PRPL text. CSV data keeps its field quoting rules.
+The inventory in `tests/language/alpha7_backticks.csv` pins 222 alpha.6 source and level combinations.
+Each original must pass alpha.6 and produce E001 at the listed quote location under alpha.7.
+Each migrated copy must pass alpha.7 at the same level.
+All other previously accepted originals must still pass unchanged.
+The verifier checks the inventory digest and records the required diagnostics.
+This contract applies only to the alpha.6 to alpha.7 transition.
 The alpha.2 jq example promised a generic return type for six concrete values.
 The checker now reports each invalid return once.
 The corrected example declares the actual possible results and must pass the output checks.

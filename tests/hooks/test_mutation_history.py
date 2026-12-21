@@ -71,6 +71,15 @@ class History(unittest.TestCase):
             self.assertEqual(sum("Confirmed mutation detector probe::flags linked" in log for log in logs), 11)
             self.assertEqual(len(list(Path(work).glob("[0-9]*"))), 12)
 
+    def test_detector_intersects_the_existing_nextest_filter(self):
+        args = ["nextest", "run", "-E", "not test(/slow/)"]
+        predicted = ("probe::cases", "scope::check", ["--test=cases"])
+        result = subprocess.CompletedProcess(args, 100, b"FAIL [0.01s] (1/1) probe::cases scope::check")
+        with patch.object(subprocess, "run", return_value=result) as run:
+            self.assertEqual(attempt("cargo", args, predicted), 100)
+            self.assertEqual(run.call_args.args[0], ["cargo", *args, "--test=cases", "--", "--exact", "scope::check"])
+        self.assertEqual(args, ["nextest", "run", "-E", "not test(/slow/)"])
+
     def test_inconclusive_predictions_require_full_fallback(self):
         predicted = ("probe::cases", "check", ["--test=cases"])
         for args, code, output in [

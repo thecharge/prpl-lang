@@ -1,6 +1,7 @@
 """Compare the shipped Linux tools with the preceding pinned public release."""
 
 import argparse
+import csv
 import hashlib
 import io
 import json
@@ -24,6 +25,8 @@ BASE_COMMIT = "e431d79efe7da58665dc2f12660858af3984defb"
 ARCHIVE = f"prpl-{BASE}-linux-x86_64.tar.gz"
 DIGEST = "8138a2e5d7aaa060aabd773e8cb6fadcf33077487869455fcf2beccc2348f53b"
 TOOLS = ("prpl", "prpl-jq", "prpl-grep")
+BACKTICKS = ROOT / "tests/language/alpha7_backticks.csv"
+BACKTICKS_SHA = "12d74147ce85546cd0e8e578e2284dc17c6b3b2925a60412bc81665a049d515f"
 
 
 def require(ok, message):
@@ -90,12 +93,45 @@ def compare_diagnostics(old, new, render=diagnostic_output):
 
 
 def check_original(path, level, before, run):
-    """Every original source accepted by the previous compiler must still check."""
+    """Unchanged language constructs must still check in their original sources."""
     if before == 0:
         require(run.returncode == 0, f"original {path} Level {level} no longer checks")
 
 
-def compare_examples(old, new):
+def backtick_contract(version, inventory=BACKTICKS):
+    if (BASE, version) != ("v1.0.0-alpha.6", "v1.0.0-alpha.7"):
+        return {}
+    data = inventory.read_bytes()
+    require(hashlib.sha256(data).hexdigest() == BACKTICKS_SHA, "changed backtick migration inventory")
+    cases = {}
+    for row in csv.DictReader(io.StringIO(data.decode())):
+        for level in row["levels"].split():
+            key = row["source"], level
+            require(key not in cases, f"duplicate migration {key}")
+            cases[key] = (row["diagnostic_file"], int(row["line"]))
+    require(len(cases) == 222, "incomplete backtick migration inventory")
+    return cases
+
+
+def check_example(path, level, codes, run, expected):
+    prior, prior_current, current, original = codes
+    label = f"{path} Level {level}"
+    require(0 not in (prior, prior_current) or current == 0, f"regression in {label}")
+    if expected is None:
+        check_original(path, level, prior, run)
+        return None
+    require(prior == 0 and current == 0 and original == run.returncode == 3,
+            f"expected rejected original and accepted migration for {label}")
+    file, line = expected
+    required = dict(code="E001", severity="error", message="unsupported quote delimiter", file=file, line=line)
+    diagnostics = json.loads(run.stdout)
+    require(isinstance(diagnostics, list) and any(
+        isinstance(item, dict) and required.items() <= item.items() for item in diagnostics
+    ), f"missing E001 for {label} at {file}:{line}")
+    return required
+
+
+def compare_examples(old, new, version):
     files = [p for p in git("ls-tree", "-r", "--name-only", BASE, "examples") if p.endswith(".prpl")]
     require(files, "empty example inventory")
     original = old.parent / "previous"
@@ -103,6 +139,7 @@ def compare_examples(old, new):
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
         archive.extractall(original, filter="data")
     results = {}
+    pending = backtick_contract(version)
     for path in files:
         require((ROOT / path).is_file(), f"missing example {path}")
         for level in ("1", "2", "3"):
@@ -112,11 +149,14 @@ def compare_examples(old, new):
                                       capture_output=True, timeout=30)
                 require(proc.returncode in (0, 3), f"{path} abnormal exit {proc.returncode}")
                 codes.append(proc.returncode)
-            require(not (0 in codes[:2] and codes[2] != 0), f"regression in {path} Level {level}: {proc.stderr[:300]!r}")
-            check_original(path, level, codes[0], proc)
-            results[f"{path}@{level}"] = dict(zip(
+            diagnostic = check_example(path, level, codes, proc, pending.pop((path, level), None))
+            result = dict(zip(
                 ["previous_original", "previous_current", "candidate_current", "candidate_original"],
                 codes, strict=True))
+            if diagnostic:
+                result["required_diagnostic"] = diagnostic
+            results[f"{path}@{level}"] = result
+    require(not pending, f"untested migrations: {sorted(pending)}")
     return results
 
 
@@ -198,7 +238,7 @@ def main():
                     "binaries": {v: {name: sha(folder / name) for name in TOOLS}
                                  for v, folder in [("baseline", old), ("candidate", new)]}}
         evidence["diagnostics"] = compare_diagnostics(old / "prpl", candidate)
-        evidence["examples"] = compare_examples(old / "prpl", candidate)
+        evidence["examples"] = compare_examples(old / "prpl", candidate, version)
         print(f"Checked {len(evidence['examples'])} previous example paths and levels", flush=True)
         evidence.update(workloads(old, new, old))
         timings = compare_builds(ROOT, old, old / "prpl", candidate)

@@ -7,7 +7,7 @@ design-system.html,checked,Reviewed plain-English Day-0 Kit and interactive TUI 
 dev/ARCHITECTURE_AND_DELIVERY.html,checked,Reviewed generated architecture and delivery guide,3045e58cbaad2ba4a1d926bcb600118a56c0b3bdcd2f7e25abef1e8b531fc13f
 dev/LOCAL_SETUP.html,checked,Follow local compiler and browser prerequisites.,d6e3bac955ee2c32b80f86d811db0e6cd7871b7da8272cf83ff5b7ae2b67aeff
 dev/REGEX_ENGINE_RESEARCH.html,checked,Compare the three regex engine tiers and their worst-case bounds.,b3cbeff2499eb72e0cb2e98cbb63aff38318fade4be1333afaed3a96970a1a24
-dev/WORKFLOW.html,checked,Distinguish worker benchmarks from full qualification and verify the exact commit before release.,ae2ea6984a6d785655cf005b9ef348ce7ae1413daa64df4ca66d7fe0d71a63da
+dev/WORKFLOW.html,checked,Distinguish worker benchmarks from full qualification and verify the exact commit before release.,0b82e4727f6414e65095cc98b14dd97eba651abb8e1ffebcdf917f3966e6dcf1
 dev/feature-tests.html,checked,Replay the twelve named cases across the three tiers.,81d398c53fa76989c49087b7c0152c78c92f1427768b7b8e14da7d4a124510ff
 dev/formal-checks.html,checked,Match the formulas and model properties to their commands and loop limits.,a1bae89ef8bf625e9c0c6c6fa5c35e142117d2e9541befc01b1ed9ae5fc14947
 docs.html,fixed,"Follow the first chapter link. Locate the example library and the VM, WASM and C11 targets.",2ffa7145cfba55a72a2ff33c2e222c0c6ba5f5317b9a316265c1df9ebe0fac19

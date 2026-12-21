@@ -22,7 +22,8 @@ from conformance_contracts import compare_engines, spans
 from conformance_reference import verify_reference
 from verify_feature_cases import INVENTORY as FEATURES, render as feature_page
 from verify_compatibility import (
-    check_original, compare_diagnostics, compare_samples, extract_baseline, measure, verify_build_timings,
+    backtick_contract, check_example, check_original, compare_diagnostics, compare_samples,
+    extract_baseline, measure, verify_build_timings,
 )
 
 
@@ -230,6 +231,33 @@ class DeliveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_original("examples/prpl_jq/main.prpl", "3", 0, broken)
         check_original("examples/hello.prpl", "2", 0, subprocess.CompletedProcess([], 0))
+
+    def test_alpha7_requires_the_exact_rejection_and_a_working_migration(self):
+        source = "examples/01_hello.prpl"
+        contract = backtick_contract("v1.0.0-alpha.7")
+        self.assertEqual(len(contract), 222)
+        expected = contract[source, "1"]
+        self.assertEqual(expected, (source, 4))
+        diagnostic = dict(code="E001", severity="error", file=source, line=4, message="unsupported quote delimiter")
+        rejected = subprocess.CompletedProcess([], 3, json.dumps([diagnostic]), "")
+        self.assertEqual(check_example(source, "1", [0, 0, 0, 3], rejected, expected), diagnostic)
+        for field, value in (("code", "E002"), ("severity", "warning"), ("file", "other.prpl"),
+                             ("line", 5), ("message", "unrelated lexer failure")):
+            wrong = subprocess.CompletedProcess([], 3, json.dumps([{**diagnostic, field: value}]), "")
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                check_example(source, "1", [0, 0, 0, 3], wrong, expected)
+        accepted = subprocess.CompletedProcess([], 0, "[]", "")
+        for codes, run in [([0, 0, 0, 0], accepted), ([0, 3, 3, 3], rejected), ([3, 0, 0, 3], rejected)]:
+            with self.subTest(codes=codes), self.assertRaises(ValueError):
+                check_example(source, "1", codes, run, expected)
+        with self.assertRaises(ValueError):
+            check_example(source, "1", [0, 0, 0, 3], rejected, None)
+        self.assertEqual(backtick_contract("v1.0.0-alpha.8"), {})
+        with tempfile.TemporaryDirectory() as work:
+            altered = Path(work) / "changed.csv"
+            altered.write_text("source,levels,diagnostic_file,line\n")
+            with self.assertRaisesRegex(ValueError, "changed backtick"):
+                backtick_contract("v1.0.0-alpha.7", altered)
 
     def test_failed_coverage_leaves_shared_cargo_outputs_untouched(self):
         with tempfile.TemporaryDirectory() as temp:

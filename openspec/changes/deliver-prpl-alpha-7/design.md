@@ -48,6 +48,7 @@ GPU support varies. Verify nonblank frames and continue on CPU after device loss
 A callback interval measures browser pacing and excludes GPU execution time.
 The binary checkpoint reader follows the C writer's current layout and checksum.
 The JSON checkpoint format remains separate.
-The alpha.6 archive contains double-quoted PRPL programs. The unchanged-source compatibility check blocks their rejection.
-Keep that failure visible alongside the results for migrated examples.
+The alpha.6 archive contains double-quoted PRPL programs. Pin all 222 affected source and level pairs.
+Require E001 at the original quote location and require acceptance of the migrated example at the same level.
+All other accepted originals must still check without edits. Apply this contract only to the alpha.7 transition.
 Any change to the candidate invalidates its release evidence. Rebuild and repeat affected checks before qualification.

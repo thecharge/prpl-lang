@@ -1,0 +1,137 @@
+source,levels,diagnostic_file,line
+examples/01_hello.prpl,1 2 3,examples/01_hello.prpl,4
+examples/02_types_strings_slices.prpl,1 2 3,examples/02_types_strings_slices.prpl,4
+examples/02b_custom_types.prpl,2 3,examples/02b_custom_types.prpl,11
+examples/03_errors_enum_is.prpl,1 2 3,examples/03_errors_enum_is.prpl,27
+examples/04_validation_as.prpl,1 2 3,examples/04_validation_as.prpl,11
+examples/05_mem_limit.prpl,2 3,examples/05_mem_limit.prpl,3
+examples/06_memory_backends/main.prpl,2,examples/06_memory_backends/main.prpl,3
+examples/07_ring_and_board.prpl,2,examples/07_ring_and_board.prpl,3
+examples/08_cap_concurrency.prpl,2 3,examples/08_cap_concurrency.prpl,11
+examples/09_defer_cleanup.prpl,2 3,examples/09_defer_cleanup.prpl,4
+examples/10_streams_and_pipelines.prpl,2 3,examples/10_streams_and_pipelines.prpl,17
+examples/11_physical_units.prpl,1 2 3,examples/11_physical_units.prpl,7
+examples/12_prove_smt.prpl,2 3,examples/12_prove_smt.prpl,14
+examples/13_gpu_kernel.prpl,3,examples/13_gpu_kernel.prpl,5
+examples/14_distributed_stage_checkpoint.prpl,3,examples/14_distributed_stage_checkpoint.prpl,4
+examples/15_otel_observability.prpl,1 2,examples/15_otel_observability.prpl,4
+examples/16_wasm_target.prpl,1 2,examples/16_wasm_target.prpl,16
+examples/17_embedded_no_std.prpl,1 2 3,examples/17_embedded_no_std.prpl,15
+examples/18_rootless_container/main.prpl,1 2 3,examples/18_rootless_container/main.prpl,4
+examples/19_jq_streaming_json.prpl,2,examples/19_jq_streaming_json.prpl,4
+examples/20_python_arrow_interop/schema.prpl,1 2 3,examples/20_python_arrow_interop/schema.prpl,10
+examples/21_payments_workspace/app/main.prpl,1 2 3,examples/21_payments_workspace/app/main.prpl,1
+examples/21_payments_workspace/ledger/lib.prpl,2 3,examples/21_payments_workspace/ledger/lib.prpl,1
+examples/22_pattern_factory.prpl,1 2,examples/22_pattern_factory.prpl,46
+examples/23_pattern_strategy.prpl,1 2 3,examples/23_pattern_strategy.prpl,18
+examples/24_pattern_command.prpl,1 2,examples/24_pattern_command.prpl,34
+examples/25_pattern_pipeline_builder.prpl,2,examples/25_pattern_pipeline_builder.prpl,9
+examples/26_pattern_decorator.prpl,2 3,examples/26_pattern_decorator.prpl,10
+examples/27_gpu_multi_kernel.prpl,3,examples/27_gpu_multi_kernel.prpl,3
+examples/account_types/main.prpl,2 3,examples/account_types/main.prpl,2
+examples/bpe_tokenizer/core/bpe_test.prpl,2,examples/bpe_tokenizer/core/bpe_test.prpl,1
+examples/bpe_tokenizer/core/lib.prpl,2,examples/bpe_tokenizer/core/lib.prpl,1
+examples/bpe_tokenizer/ffi/lib.prpl,2,examples/bpe_tokenizer/ffi/lib.prpl,1
+examples/browser/examples/00_hello.prpl,1 2 3,examples/browser/examples/00_hello.prpl,3
+examples/browser/examples/01_adults.prpl,1 2,examples/browser/examples/01_adults.prpl,5
+examples/browser/jq_streaming/streaming_jq.prpl,2,examples/browser/jq_streaming/streaming_jq.prpl,2
+examples/browser/levenshtein/levenshtein_demo.prpl,2 3,examples/browser/levenshtein/levenshtein_demo.prpl,3
+examples/browser/prpl_grep/prpl_grep_demo.prpl,2 3,examples/browser/prpl_grep/prpl_grep_demo.prpl,2
+examples/browser/shop/shop_test.prpl,1 2 3,examples/browser/shop/shop_test.prpl,8
+examples/browser/wasm_jit/fib_jit.prpl,1 2,examples/browser/wasm_jit/fib_jit.prpl,19
+examples/classical_mechanics/main.prpl,2,examples/classical_mechanics/main.prpl,1
+examples/classical_mechanics/mechanics_test.prpl,2,examples/classical_mechanics/mechanics_test.prpl,5
+examples/cluster_pipeline/main.prpl,3,examples/cluster_pipeline/main.prpl,4
+examples/durable_orchestrator/engine/engine_test.prpl,2,examples/durable_orchestrator/engine/engine_test.prpl,1
+examples/durable_orchestrator/engine/lib.prpl,2,examples/durable_orchestrator/engine/lib.prpl,1
+examples/durable_orchestrator/server/main.prpl,2 3,examples/durable_orchestrator/server/main.prpl,1
+examples/embedded_mcu/esp32c3_telemetry_node.prpl,1 2 3,examples/embedded_mcu/esp32c3_telemetry_node.prpl,12
+examples/embedded_mcu/rp2040_pid_controller.prpl,1 2,examples/embedded_mcu/rp2040_pid_controller.prpl,34
+examples/embedded_mcu/stm32f4_sensor_filter.prpl,1 2,examples/embedded_mcu/stm32f4_sensor_filter.prpl,13
+examples/embedded_mcu/wch_ch32v_pwm_control.prpl,1 2,examples/embedded_mcu/wch_ch32v_pwm_control.prpl,19
+examples/etl_1brc/main.prpl,3,examples/etl_1brc/main.prpl,1
+examples/finance_ledger/finance_test.prpl,2,examples/finance_ledger/finance_test.prpl,1
+examples/finance_ledger/lib.prpl,2,examples/finance_ledger/lib.prpl,1
+examples/finance_ledger/main.prpl,2,examples/finance_ledger/main.prpl,1
+examples/gateway/server.prpl,2 3,examples/gateway/server.prpl,1
+examples/http_api_service/main.prpl,2 3,examples/http_api_service/main.prpl,1
+examples/http_ping/main.prpl,2 3,examples/http_ping/main.prpl,1
+examples/levenshtein/main.prpl,2 3,examples/levenshtein/main.prpl,6
+examples/levenshtein_myers/main.prpl,2 3,examples/levenshtein_myers/main.prpl,6
+examples/observability_otlp/promql/lib.prpl,2,examples/observability_otlp/promql/lib.prpl,1
+examples/observability_otlp/promql/promql_test.prpl,2,examples/observability_otlp/promql/promql_test.prpl,1
+examples/observability_otlp/server/main.prpl,2,examples/observability_otlp/server/main.prpl,1
+examples/observability_otlp/storage/lib.prpl,2,examples/observability_otlp/storage/lib.prpl,1
+examples/observability_otlp/storage/storage_test.prpl,2,examples/observability_otlp/storage/storage_test.prpl,1
+examples/opencode_server/config/config_test.prpl,2,examples/opencode_server/config/config_test.prpl,1
+examples/opencode_server/config/lib.prpl,2,examples/opencode_server/config/lib.prpl,1
+examples/opencode_server/protocol/lib.prpl,2 3,examples/opencode_server/protocol/lib.prpl,1
+examples/opencode_server/protocol/protocol_test.prpl,2 3,examples/opencode_server/protocol/protocol_test.prpl,1
+examples/opencode_server/provider/lib.prpl,2,examples/opencode_server/provider/lib.prpl,1
+examples/opencode_server/provider/provider_test.prpl,2,examples/opencode_server/provider/provider_test.prpl,1
+examples/opencode_server/server/agent.prpl,2,examples/opencode_server/server/agent.prpl,1
+examples/opencode_server/server/main.prpl,2,examples/opencode_server/server/main.prpl,1
+examples/opencode_server/server/mcp_rbac.prpl,2,examples/opencode_server/server/mcp_rbac.prpl,1
+examples/opencode_server/server/server_test.prpl,2,examples/opencode_server/server/server_test.prpl,1
+examples/opencode_server/server/sessions.prpl,2,examples/opencode_server/server/sessions.prpl,1
+examples/opencode_server/workspace/lib.prpl,2,examples/opencode_server/workspace/lib.prpl,1
+examples/opencode_server/workspace/workspace_test.prpl,2,examples/opencode_server/workspace/workspace_test.prpl,1
+examples/patterns/01_factory_method/main.prpl,1 2 3,examples/patterns/01_factory_method/main.prpl,43
+examples/patterns/02_abstract_factory/main.prpl,1 2 3,examples/patterns/02_abstract_factory/main.prpl,24
+examples/patterns/03_builder/main.prpl,1 2 3,examples/patterns/03_builder/main.prpl,21
+examples/patterns/04_prototype/main.prpl,2,examples/patterns/04_prototype/main.prpl,4
+examples/patterns/05_singleton/main.prpl,2,examples/patterns/05_singleton/main.prpl,4
+examples/patterns/06_adapter/main.prpl,1 2 3,examples/patterns/06_adapter/main.prpl,29
+examples/patterns/07_bridge/main.prpl,1 2 3,examples/patterns/07_bridge/main.prpl,32
+examples/patterns/08_composite/main.prpl,1 2,examples/patterns/08_composite/main.prpl,46
+examples/patterns/09_decorator/main.prpl,1 2 3,examples/patterns/09_decorator/main.prpl,24
+examples/patterns/10_facade/main.prpl,1 2 3,examples/patterns/10_facade/main.prpl,44
+examples/patterns/11_flyweight/main.prpl,2,examples/patterns/11_flyweight/main.prpl,4
+examples/patterns/12_proxy/main.prpl,2,examples/patterns/12_proxy/main.prpl,4
+examples/patterns/13_chain_of_responsibility/main.prpl,1 2 3,examples/patterns/13_chain_of_responsibility/main.prpl,21
+examples/patterns/14_command/main.prpl,1 2,examples/patterns/14_command/main.prpl,18
+examples/patterns/15_interpreter/main.prpl,2,examples/patterns/15_interpreter/main.prpl,4
+examples/patterns/16_iterator/main.prpl,2,examples/patterns/16_iterator/main.prpl,40
+examples/patterns/17_mediator/main.prpl,2,examples/patterns/17_mediator/main.prpl,4
+examples/patterns/18_memento/main.prpl,1 2,examples/patterns/18_memento/main.prpl,22
+examples/patterns/19_observer/main.prpl,2,examples/patterns/19_observer/main.prpl,4
+examples/patterns/20_state/main.prpl,1 2,examples/patterns/20_state/main.prpl,30
+examples/patterns/21_strategy/main.prpl,1 2 3,examples/patterns/21_strategy/main.prpl,45
+examples/patterns/22_template_method/main.prpl,1 2,examples/patterns/22_template_method/main.prpl,18
+examples/patterns/23_visitor/main.prpl,1 2,examples/patterns/23_visitor/main.prpl,15
+examples/prpl_grep/main.prpl,3,examples/prpl_grep/main.prpl,6
+examples/prpl_jq/main.prpl,3,examples/prpl_jq/main.prpl,4
+examples/redis_lite/server.prpl,2 3,examples/redis_lite/server.prpl,1
+examples/tasks_api/cache.prpl,2,examples/tasks_api/cache.prpl,1
+examples/tasks_api/server.prpl,2,examples/tasks_api/server.prpl,1
+examples/tasks_api/tasks_api_test.prpl,2,examples/tasks_api/tasks_api_test.prpl,1
+examples/tasks_api/types.prpl,2,examples/tasks_api/types.prpl,4
+examples/typed_files/csv_rows/main.prpl,1 2 3,examples/typed_files/csv_rows/main.prpl,1
+examples/typed_files/main.prpl,1 2 3,examples/typed_files/main.prpl,2
+examples/types_and_conversions/main.prpl,1 2 3,examples/types_and_conversions/main.prpl,1
+examples/vector_db/demo/main.prpl,2,examples/vector_db/demo/main.prpl,1
+examples/vector_db/kernel/batch.prpl,2,examples/vector_db/kernel/batch.prpl,3
+examples/vector_db/kernel/connectivity.prpl,2,examples/vector_db/kernel/connectivity.prpl,14
+examples/vector_db/kernel/frontier.prpl,2,examples/vector_db/kernel/batch.prpl,3
+examples/vector_db/kernel/hnsw_sq8.prpl,2,examples/vector_db/kernel/hnsw_sq8.prpl,1
+examples/vector_db/kernel/scoring.prpl,2,examples/vector_db/kernel/scoring.prpl,1
+examples/vector_db/replay/main.prpl,2,examples/vector_db/replay/main.prpl,1
+examples/vector_db/server/fanout.prpl,2,examples/vector_db/server/api_schemas.prpl,14
+examples/vector_db/server/filters.prpl,2,examples/vector_db/server/filters.prpl,19
+examples/vector_db/server/indexes.prpl,2,examples/vector_db/server/indexes.prpl,4
+examples/vector_db/server/indexing.prpl,2,examples/vector_db/server/indexing.prpl,15
+examples/vector_db/server/mini_qdrant_server.prpl,2,examples/vector_db/server/mini_qdrant_server.prpl,1
+examples/vector_db/server/payload.prpl,2,examples/vector_db/server/payload.prpl,5
+examples/vector_db/server/points.prpl,2,examples/vector_db/server/points.prpl,6
+examples/vector_db/server/policies.prpl,2,examples/vector_db/server/policies.prpl,10
+examples/vector_db/server/quantization.prpl,2,examples/vector_db/server/quantization.prpl,3
+examples/vector_db/server/read_points.prpl,2,examples/vector_db/server/read_points.prpl,14
+examples/vector_db/server/recovery_files.prpl,2,examples/vector_db/server/recovery_files.prpl,3
+examples/vector_db/server/requests.prpl,2,examples/vector_db/server/requests.prpl,3
+examples/vector_db/server/restore.prpl,2,examples/vector_db/server/restore.prpl,13
+examples/vector_db/server/search.prpl,2,examples/vector_db/server/search.prpl,1
+examples/vector_db/server/segments.prpl,2,examples/vector_db/server/segments.prpl,29
+examples/vector_db/server/snapshots.prpl,2,examples/vector_db/server/snapshots.prpl,8
+examples/vector_db/server/storage.prpl,2,examples/vector_db/server/storage.prpl,6
+examples/vector_db/server/timestamp.prpl,2,examples/vector_db/server/timestamp.prpl,3
+examples/wasm_edge/main.prpl,2 3,examples/wasm_edge/main.prpl,1

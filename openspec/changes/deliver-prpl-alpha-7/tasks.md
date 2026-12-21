@@ -124,6 +124,8 @@
   Added tests for archive listings, WASM sections, debugger output, linking, decimal powers and escaped delimiters.
   The scheduler now tries adjacent unit tests before fuzzy integration matches. Package fallback remains mandatory.
   The updated candidate passed all 900 workspace tests with zero skips, Clippy, formatting and the standards checks.
+  The third run on `9061af1` failed the C11 baseline during TLS recovery. Three workers tested 448 of 566 mutations.
+  No receipt was issued. New tests reproduce the host TLS failure and check the static fallback.
   Keep the 20-minute limit, complete inventory, checked baselines and fallback package tests.
   Rebuild the CLI and WASM, repeat workspace and browser checks, then verify the receipt before packaging and rehearsal.
 - [x] 9.9 Correct decimal debugger inspection and report F004 for decimal division by zero.
@@ -132,6 +134,11 @@
   All 17 scheduling, history and package tests passed. Inconclusive predictions still run the package checks.
 - [x] 9.11 Open deep-linked projects directly and index other files in batches.
   The vector browser suite passed edited graph queries and cancellation during a project switch.
+- [x] 9.12 Count dispatched requests after TLS negotiation. Check rejection followed by one trusted request.
+  Both TLS paths passed. An overlapping build changed the compiler digest during catalog verification.
+  An isolated rerun passed all 901 workspace tests with zero skipped and a stable compiler digest.
+- [x] 9.13 Intersect learned test names with the original nextest filters. Keep the full fallback for inconclusive predictions.
+  All nine history tests passed, including the moved detector and unrelated failure cases.
 
 ## 10. Examples, language reference and performance lab
 
@@ -146,7 +153,9 @@
   The regenerated site passed the documentation checks with zero drift and zero broken links.
 - [x] 10.4 Compare measured values using separate scales for each unit in the performance lab.
   Chrome checked all 15 workloads, the DBpedia comparison and keyboard access. The charts use existing measurements.
-- [ ] 10.5 Resolve the conflict between the backtick-only language and the unchanged alpha.6 source gate before delivery.
-  The pinned compiler accepted 226 original source and level combinations. All 226 migrated combinations still check.
-  The candidate rejects 222 unchanged combinations with E001. The first failure is `examples/01_hello.prpl` at Level 1.
-  Keep the original archive and compatibility checks intact. Do not introduce a legacy parser.
+- [x] 10.5 Enforce the approved breaking change for the alpha.6 to alpha.7 transition.
+  The previous gate failed on `examples/01_hello.prpl` at Level 1. The updated comparison checked all 432 pairs.
+  The pinned release accepted 226 pairs. The candidate accepts the four unaffected originals and every migrated pair.
+  All 222 affected originals require E001 at the pinned file and line. No parser compatibility mode exists.
+  Local report `target/delivery/compatibility-1797858575715972441.json` includes the checks and paired timings.
+  All 24 delivery tests passed. Repeat with the packaged binaries in the release workflow.
