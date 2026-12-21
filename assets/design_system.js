@@ -79,6 +79,30 @@ if (root) {
     lut.textContent = `MCU Q2.14 LUT (from PRPL): {${spring.q214.join(", ")}}`;
   }
 
+  function renderAnsiToNode(container, ansiText) {
+    container.replaceChildren();
+    const re = /\x1b\[(?:38;2;(\d+);(\d+);(\d+)|0)m/g;
+    let last = 0;
+    let color = "";
+    let m;
+    while ((m = re.exec(ansiText)) !== null) {
+      if (m.index > last) {
+        const span = document.createElement("span");
+        if (color) span.style.color = color;
+        span.textContent = ansiText.slice(last, m.index);
+        container.appendChild(span);
+      }
+      color = m[1] ? `rgb(${m[1]}, ${m[2]}, ${m[3]})` : "";
+      last = re.lastIndex;
+    }
+    if (last < ansiText.length) {
+      const span = document.createElement("span");
+      if (color) span.style.color = color;
+      span.textContent = ansiText.slice(last);
+      container.appendChild(span);
+    }
+  }
+
   function renderAll() {
     if (!wasmReady) return;
     const { data, steps, peak } = runPrplDesignEngine();
@@ -99,7 +123,7 @@ if (root) {
     pre.style.background = data.tokens.surface.hex;
     pre.style.color = data.tokens.text.hex;
     pre.style.borderColor = data.tokens.accent.hex;
-    pre.textContent = views[state.target] || data.tui;
+    renderAnsiToNode(pre, views[state.target] || data.tui);
     if (host) host.replaceChildren(pre);
     if (semOut) semOut.textContent = JSON.stringify({ engine: data.engine, steps, peak_bytes: peak, semantics: data.semantics, state: data.state }, null, 2);
     if (swatch) {

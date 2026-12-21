@@ -28,7 +28,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="prpl_pulse_bench_") as td:
         bin_path = Path(td) / "pulse_bin"
         subprocess.run(
-            ["cargo", "run", "--locked", "-q", "-p", "prpl-cli", "--", "build", "--backend", "c11", "-o", str(bin_path), str(src)],
+            ["cargo", "run", "--locked", "-q", "-p", "prpl-cli", "--", "build", "--backend", "c11", "--release", "-o", str(bin_path), str(src)],
             cwd=ROOT,
             check=True,
         )
@@ -38,16 +38,18 @@ def main() -> None:
         for wl in ("particles", "image_filter", "csv_pipeline"):
             t_wl = time.perf_counter()
             out = subprocess.run(
-                [str(bin_path), "--json", "lab", "desktop", wl, "20000", "dark", "standard", "full", "en", "false"],
+                [str(bin_path), "--json", "lab", "desktop", wl, "200000", "dark", "standard", "full", "en", "false"],
                 capture_output=True,
                 text=True,
                 check=True,
             )
             wall_ms = round((time.perf_counter() - t_wl) * 1000.0, 3)
-            snap = json.loads(out.stdout.strip())
+            payload = json.loads(out.stdout.strip())
+            snap = payload["snapshot"]
             assert snap["lab"]["checksum_agreed"] is True
             results[wl] = {
                 "wall_ms": wall_ms,
+                "median_us": snap["lab"]["median_us"],
                 "items_per_sec": snap["lab"]["items_per_sec"],
                 "checksum": snap["lab"]["scalar_checksum"],
                 "prpl_counted_bytes": snap["monitor"]["prpl_counted_bytes"],

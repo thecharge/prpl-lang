@@ -48,7 +48,32 @@ if (root) {
     if (out.exit_code !== 0) {
       throw new Error(out.stderr || "PRPL Pulse WASM error");
     }
-    return { snap: JSON.parse(out.stdout), steps: out.steps, peak: out.peak_bytes, elapsedMs };
+    const parsed = JSON.parse(out.stdout);
+    return { snap: parsed.snapshot, tui: parsed.tui, steps: out.steps, peak: out.peak_bytes, elapsedMs };
+  }
+
+  function renderAnsiToNode(container, ansiText) {
+    container.replaceChildren();
+    const re = /\x1b\[(?:38;2;(\d+);(\d+);(\d+)|0)m/g;
+    let last = 0;
+    let color = "";
+    let m;
+    while ((m = re.exec(ansiText)) !== null) {
+      if (m.index > last) {
+        const span = document.createElement("span");
+        if (color) span.style.color = color;
+        span.textContent = ansiText.slice(last, m.index);
+        container.appendChild(span);
+      }
+      color = m[1] ? `rgb(${m[1]}, ${m[2]}, ${m[3]})` : "";
+      last = re.lastIndex;
+    }
+    if (last < ansiText.length) {
+      const span = document.createElement("span");
+      if (color) span.style.color = color;
+      span.textContent = ansiText.slice(last);
+      container.appendChild(span);
+    }
   }
 
   function addRow(tbody, metric, val, source) {
@@ -63,8 +88,9 @@ if (root) {
 
   function renderPulse() {
     if (!wasmReady) return;
-    const { snap, steps, peak, elapsedMs } = runPulsePrpl();
+    const { snap, tui, steps, peak, elapsedMs } = runPulsePrpl();
     const badge = document.getElementById("pulse-badge");
+    const tuiHost = document.getElementById("pulse-tui-view");
     const monTable = document.getElementById("pulse-monitor-body");
     const labTable = document.getElementById("pulse-lab-body");
     const semOut = document.getElementById("pulse-semantics");
@@ -72,7 +98,10 @@ if (root) {
     const l = snap.lab;
 
     if (badge) {
-      badge.textContent = `${snap.title} · ${snap.ladder.target} · Active: ${snap.ladder.active} · Fallback: ${snap.ladder.fallback} · WASM: ${elapsedMs} ms (${steps} steps, ${peak} B peak)`;
+      badge.textContent = `${snap.title} · ${snap.ladder.target} · Active: ${snap.ladder.active} · WASM: ${elapsedMs} ms (${steps} steps, ${peak} B peak)`;
+    }
+    if (tuiHost) {
+      renderAnsiToNode(tuiHost, tui);
     }
     if (monTable) {
       monTable.replaceChildren();
@@ -87,7 +116,7 @@ if (root) {
     if (labTable) {
       labTable.replaceChildren();
       addRow(labTable, "Workload", `${l.workload} (N=${l.size}, ${l.repetitions} reps)`, "Measured");
-      addRow(labTable, "Throughput", `${l.items_per_sec} items/s (median ${l.median_ms} ms, spread ${l.spread_ms} ms)`, "Measured");
+      addRow(labTable, "Throughput", `${l.items_per_sec} items/s (median ${l.median_us} µs, spread ${l.spread_us} µs)`, "Measured");
       addRow(labTable, "Items per Joule", l.items_per_joule < 0 ? "Unavailable" : String(l.items_per_joule), l.items_per_joule_source);
       addRow(labTable, "Checksum Agreement", `${l.checksum_agreed} (scalar=${l.scalar_checksum}, gpu/simd=${l.gpu_simd_checksum})`, "Measured");
     }

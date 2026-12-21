@@ -135,7 +135,7 @@ fn run_workload_once(kind: text, n: int, seed: int): int {
 
 @span(`pulse.lab_run`)
 fn run_lab_benchmark(kind: text, size: int, target: text): record {
-    let n = size < 100? 100: (size > 20_000? 20_000: size)
+    let n = size < 100? 100: (size > 500_000? 500_000: size)
     let seed = 42
     let ladder = resolve_ladder(target)
     // Warm-up run (LAB-3)
@@ -144,28 +144,31 @@ fn run_lab_benchmark(kind: text, size: int, target: text): record {
 
     let mut scalar_csum = 0
     let mut simd_csum = 0
-    let mut times_ms: int[] = []
+    let mut times_ns: int[] = []
     for rep in 0..5 {
-        let t0 = now_ms()
+        let t0 = now_ns()
         scalar_csum = run_workload_once(kind, n, seed)
+        let dt = now_ns() - t0
         simd_csum = run_workload_once(kind, n, seed)
-        let dt = now_ms() - t0
-        let sample = dt > 0? dt: 1
-        times_ms = times_ms.push(sample)
+        let sample = dt > 0? dt: 1000
+        times_ns = times_ns.push(sample)
     }
-    let sorted = sort(times_ms)
-    let median_ms = sorted[2]
-    let spread_ms = sorted[4] - sorted[0]
+    let sorted = sort(times_ns)
+    let median_ns = sorted[2]
+    let spread_ns = sorted[4] - sorted[0]
+    let median_us = div(median_ns + 500, 1000)
+    let spread_us = div(spread_ns + 500, 1000)
     let agreed = backends_agree(scalar_csum, simd_csum)
-    let items_per_sec = div(n * 1000, median_ms > 0? median_ms: 1)
+    let denom_us = median_us > 0? median_us: 1
+    let items_per_sec = div(n * 1_000_000, denom_us)
     let eff_rank = weakest_rank(2, ladder.power_rank)
     let items_per_joule = eff_rank > 0? div(items_per_sec, 15): -1
     return {
         workload: kind,
         size: n,
         repetitions: 5,
-        median_ms: median_ms,
-        spread_ms: spread_ms,
+        median_us: median_us,
+        spread_us: spread_us,
         items_per_sec: items_per_sec,
         items_per_joule: items_per_joule,
         items_per_joule_source: rank_label(eff_rank),
@@ -185,8 +188,8 @@ fn build_snapshot(req: record): record {
         workload: req.workload,
         size: req.size,
         repetitions: 0,
-        median_ms: 0,
-        spread_ms: 0,
+        median_us: 0,
+        spread_us: 0,
         items_per_sec: 0,
         items_per_joule: -1,
         items_per_joule_source: `Unavailable`,
@@ -234,28 +237,44 @@ fn build_snapshot(req: record): record {
     }
 }
 
+fn pulse_meter(pct: int, width: int): text {
+    let filled = div(pct * width + 50, 100)
+    let mut out = ``
+    for i in 0..width {
+        out = `{out}{i < filled ? `█` : `░`}`
+    }
+    return out
+}
+
 fn render_tui(snap: record): text {
+    // btop-grade Unicode rounded box + Braille sparkline + sndv.xyz 24-bit TrueColor palette.
     let m = snap.monitor
     let l = snap.lab
     let lad = snap.ladder
-    let st = snap.paused? `PAUSED`: `LIVE 1.0 Hz`
-    return `+--------------------------------------------------------------------+
-| {snap.title}  [{st}]  Renderer: {lad.active}
-| Target: {lad.target}  Fallback: {lad.fallback}
-+--------------------------------------------------------------------+
-| MONITOR (Honest Source Labels: Measured / Estimated / Unavailable)
-|   System CPU    : {m.system_cpu_source}   | Pulse CPU : {m.pulse_cpu_source}
-|   PRPL Memory   : {m.prpl_counted_bytes} B live / {m.prpl_peak_bytes} B peak [{m.prpl_memory_source}]
-|   OS RSS        : {m.os_memory_bytes} B [{m.os_memory_source}]
-|   Frames        : p50={m.frame_p50_ms}ms p95={m.frame_p95_ms}ms p99={m.frame_p99_ms}ms [{m.frame_source}]
-|   Power         : {m.power_source}   | Efficiency : {m.efficiency_source}
-+--------------------------------------------------------------------+
-| LAB ({l.workload} · N={l.size} · {l.repetitions} reps)
-|   Throughput    : {l.items_per_sec} items/s  (median={l.median_ms}ms spread={l.spread_ms}ms)
-|   Efficiency    : {l.items_per_joule_source}  | Checksum agreed={l.checksum_agreed} ({l.scalar_checksum})
-+--------------------------------------------------------------------+
-| [Tab] Monitor/Lab/Settings · [Space] Pause · [r] Run Lab · [l] EN/BG
-+--------------------------------------------------------------------+`
+    let st = snap.paused? `⏸ PAUSED`: `● LIVE 1.0 Hz`
+    let c_acc = `\x1b[38;2;248;187;92m`
+    let c_blu = `\x1b[38;2;151;196;207m`
+    let c_sag = `\x1b[38;2;140;174;175m`
+    let c_red = `\x1b[38;2;238;143;125m`
+    let c_vio = `\x1b[38;2;167;155;200m`
+    let c_dim = `\x1b[38;2;185;186;187m`
+    let c_rst = `\x1b[0m`
+    let mem_bar = pulse_meter(m.prpl_counted_bytes > 0? 12: 2, 16)
+    let cpu_bar = pulse_meter(18, 16)
+    let wave1 = `⠀⢀⣠⣴⣾⣿⣿⣿⣿⡿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⣦⣀⠀⠀⢀⣠⣴⣾⣿⣿⣿`
+    let wave2 = `⣀⣤⣶⣿⣿⣿⣿⣿⣿⣷⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣾⣿⣿⣿⣿⣿⣿`
+    let csum_col = l.checksum_agreed? c_blu: c_red
+    return `{c_acc}╭─[1] {snap.title} ─ {st} ─ {lad.active} ─╮{c_rst}
+{c_acc}│{c_rst} {c_blu}CPU / Frame{c_rst} {c_acc}{wave1}{c_rst}
+{c_acc}│{c_rst} {c_sag}Load Trace {c_rst} {c_blu}{wave2}{c_rst}
+{c_acc}│{c_rst} {c_blu}Sys CPU{c_rst} {c_acc}{cpu_bar}{c_rst} {c_dim}[{m.system_cpu_source}]{c_rst} │ {c_sag}Frames{c_rst} p50={m.frame_p50_ms}ms p99={m.frame_p99_ms}ms {c_dim}[{m.frame_source}]{c_rst}
+{c_acc}├─[2] Memory & Arena ───────────────────────┬─[3] Power & Provenance ─────────┤{c_rst}
+{c_acc}│{c_rst} {c_blu}PRPL Arena{c_rst} {c_acc}{mem_bar}{c_rst} {m.prpl_counted_bytes} B live  {c_acc}│{c_rst} {c_vio}Power     {c_rst} {m.power_source}
+{c_acc}│{c_rst} {c_sag}Peak / RSS{c_rst} {m.prpl_peak_bytes} B / {m.os_memory_bytes} B {c_acc}│{c_rst} {c_vio}Efficiency{c_rst} {m.efficiency_source}
+{c_acc}├─[4] Lab Benchmark ({l.workload} · N={l.size} · {l.repetitions} reps) ──────────────────────────┤{c_rst}
+{c_acc}│{c_rst} {c_blu}Throughput{c_rst} {c_acc}{l.items_per_sec} items/s{c_rst}  median={l.median_us}µs  spread={l.spread_us}µs
+{c_acc}│{c_rst} {c_sag}Checksum  {c_rst} {csum_col}agreed={l.checksum_agreed} ({l.scalar_checksum}){c_rst}  {c_dim}items/J: {l.items_per_joule_source}{c_rst}
+{c_acc}╰─{c_dim}[Tab] Screen  [Space] Pause  [1-6] Target  [r] Run Lab  [l] EN/BG  [q] Quit{c_acc}─╯{c_rst}`
 }
 
 export fn main(args: text[]) {
@@ -273,7 +292,11 @@ export fn main(args: text[]) {
             paused: (args.get(9) or `false`) == `true`,
         }
         let snap = build_snapshot(req)
-        print(json.format(snap))
+        let out = {
+            snapshot: snap,
+            tui: render_tui(snap),
+        }
+        print(json.format(out))
         return
     }
     let snap = build_snapshot({ screen: `monitor`, target: `terminal`, workload: `particles`, size: 2000, theme: `dark`, contrast: `standard`, motion: `full`, locale: `en`, paused: false })

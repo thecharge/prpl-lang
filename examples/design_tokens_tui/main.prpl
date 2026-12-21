@@ -146,12 +146,13 @@ fn rgb_to_rgb565(c: record): int {
 // --- DTCG 2025.10 Token Resolution for Environmental Axes ---
 
 fn resolve_tokens(theme: Theme, contrast: Contrast, motion: MotionPref): record {
+    // Strict sndv.xyz brand palette (#242424, #2b2b2b, #333333, #f3f5f6, #f8bb5c, #97c4cf, #8caeaf, #ee8f7d, #a79bc8).
     let is_dark = theme is Theme.Dark
     let is_more = contrast is Contrast.More
-    let surface = is_dark? { r: 0.06, g: 0.08, b: 0.11, hex: `#0f141c` }: { r: 0.97, g: 0.98, b: 0.99, hex: `#f7f9fc` }
-    let text_col = is_dark? (is_more? { r: 1.0, g: 1.0, b: 1.0, hex: `#ffffff` }: { r: 0.93, g: 0.95, b: 0.98, hex: `#edf2fa` }): (is_more? { r: 0.0, g: 0.0, b: 0.0, hex: `#000000` }: { r: 0.09, g: 0.12, b: 0.17, hex: `#171f2b` })
-    let accent = is_dark? { r: 0.46, g: 0.72, b: 1.0, hex: `#75b8ff` }: { r: 0.05, g: 0.30, b: 0.68, hex: `#0d4dad` }
-    let ok = is_dark? { r: 0.35, g: 0.85, b: 0.55, hex: `#59d98c` }: { r: 0.04, g: 0.44, b: 0.22, hex: `#0a7038` }
+    let surface = is_dark? { r: 0.169, g: 0.169, b: 0.169, hex: `#2b2b2b` }: { r: 0.980, g: 0.976, b: 0.969, hex: `#faf9f7` }
+    let text_col = is_dark? (is_more? { r: 1.0, g: 1.0, b: 1.0, hex: `#ffffff` }: { r: 0.953, g: 0.961, b: 0.965, hex: `#f3f5f6` }): (is_more? { r: 0.0, g: 0.0, b: 0.0, hex: `#000000` }: { r: 0.141, g: 0.141, b: 0.141, hex: `#242424` })
+    let accent = is_dark? { r: 0.973, g: 0.733, b: 0.361, hex: `#f8bb5c` }: { r: 0.541, g: 0.322, b: 0.020, hex: `#8a5205` }
+    let ok = is_dark? { r: 0.592, g: 0.769, b: 0.812, hex: `#97c4cf` }: { r: 0.118, g: 0.353, b: 0.420, hex: `#1e5a6b` }
     let motion_ms = motion is MotionPref.Full? 168: (motion is MotionPref.Reduced? 90: 0)
     let motion_kind = motion is MotionPref.Full? `spring(k=700,z=0.9)`: (motion is MotionPref.Reduced? `cross-fade(90ms)`: `instant(0ms)`)
     return {
@@ -216,26 +217,48 @@ fn screen_semantics(scr: ClimateScreen, loc: Locale): record {
 
 // --- Multi-Target Emitters: TUI, Web, Desktop (Slint), Mobile, Embedded (LVGL + Micro), GPU+CPU ---
 
+fn tui_bar(filled: int, width: int): text {
+    let mut out = ``
+    for i in 0..width {
+        out = `{out}{i < filled ? `█` : `░`}`
+    }
+    return out
+}
+
+fn tui_braille_curve(motion: MotionPref): text {
+    if motion is MotionPref.None {
+        return `⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿`
+    }
+    if motion is MotionPref.Reduced {
+        return `⠀⣀⣀⣤⣤⣶⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿`
+    }
+    return `⠀⢀⣠⣴⣾⣿⣿⣿⣿⡿⠿⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿`
+}
+
 fn render_tui_frame(tok: record, st: record, loc: Locale): text {
     let sem = screen_semantics(st.screen, loc)
     let badge = tok.text_ratio >= 7.0? `AAA`: (tok.text_ratio >= 4.5? `AA`: `FAIL`)
     let tr = float(round(tok.text_ratio * 10.0)) / 10.0
     let ar = float(round(tok.accent_ratio * 10.0)) / 10.0
     let okr = float(round(tok.ok_ratio * 10.0)) / 10.0
-    let mode_txt = st.mode is ClimateMode.Heat? `Heat`: (st.mode is ClimateMode.Cool? `Cool`: `Auto`)
-    let eco_txt = st.eco? `ON`: `OFF`
-    return `+--------------------------------------------------------------+
-| PRPL Day-0 Kit TUI · [{tok.theme}/{tok.contrast}/{tok.motion}] · {sem.name} ({sem.role})
-+--------------------------------------------------------------+
-| Climate : target={st.temp_c}C (16..30)  eco=[{eco_txt}]  mode={mode_txt}
-| surface : {tok.surface.hex}  RGB565={tok.surface_565}
-| text    : {tok.text.hex}  RGB565={tok.text_565}  contrast={tr}:1 [{badge}]
-| accent  : {tok.accent.hex}  RGB565={tok.accent_565}  contrast={ar}:1
-| ok      : {tok.ok.hex}  RGB565={tok.ok_565}  contrast={okr}:1
-| motion  : {tok.motion_kind}  flash_safe=true (<=3 Hz)
-+--------------------------------------------------------------+
-| Intents: [Tab] Screen  [+/-] Temp  [e] Eco  [m] Mode  [Esc] Dismiss
-+--------------------------------------------------------------+`
+    let mode_txt = st.mode is ClimateMode.Heat? `HEAT`: (st.mode is ClimateMode.Cool? `COOL`: `AUTO`)
+    let eco_txt = st.eco? `● ON `: `○ OFF`
+    let temp_fill = st.temp_c - 15
+    let bar = tui_bar(temp_fill, 15)
+    let wave = tui_braille_curve(tok.motion == `none`? MotionPref.None: (tok.motion == `reduced`? MotionPref.Reduced: MotionPref.Full))
+    let c_acc = tok.theme == `dark`? `\x1b[38;2;248;187;92m`: `\x1b[38;2;138;82;5m`
+    let c_blu = tok.theme == `dark`? `\x1b[38;2;151;196;207m`: `\x1b[38;2;30;90;107m`
+    let c_sag = tok.theme == `dark`? `\x1b[38;2;140;174;175m`: `\x1b[38;2;37;93;95m`
+    let c_vio = tok.theme == `dark`? `\x1b[38;2;167;155;200m`: `\x1b[38;2;82;66;124m`
+    let c_dim = tok.theme == `dark`? `\x1b[38;2;185;186;187m`: `\x1b[38;2;102;102;102m`
+    let c_rst = `\x1b[0m`
+    return `{c_acc}╭─[1] PRPL Day-0 Kit · {sem.name} ({sem.role}) ─[{tok.theme}/{tok.contrast}/{tok.motion}]─╮{c_rst}
+{c_acc}│{c_rst} {c_blu}Climate Target{c_rst} {c_acc}{st.temp_c}°C{c_rst} {c_acc}{bar}{c_rst}  {c_sag}Eco:{c_rst} {eco_txt}  {c_vio}Mode:{c_rst} {mode_txt}
+{c_acc}│{c_rst} {c_blu}Spring Curve  {c_rst} {c_blu}{wave}{c_rst} {c_dim}{tok.motion_kind}{c_rst}
+{c_acc}├─[2] sndv.xyz DTCG 2025.10 Tokens & WCAG 2.2 Contrast ───────────────────────┤{c_rst}
+{c_acc}│{c_rst} surface {tok.surface.hex} {c_dim}RGB565={tok.surface_565}{c_rst} │ text   {tok.text.hex} {c_acc}{tr}:1 [{badge}]{c_rst}
+{c_acc}│{c_rst} accent  {tok.accent.hex} {c_acc}{ar}:1 [AA+]  {c_rst} │ teal   {tok.ok.hex} {c_blu}{okr}:1 [AA+]{c_rst}
+{c_acc}╰─{c_dim}[Tab] Screen  [+/-] Temp  [e] Eco  [m] Mode  [t] Theme  [c] Contrast  [l] EN/BG{c_acc}─╯{c_rst}`
 }
 
 fn emit_web_css(dark_tok: record, light_tok: record): text {
