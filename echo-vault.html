@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Echo Vault — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/echo-vault.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-prefix="">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
+    <nav>
+      <a href="docs.html">Documentation</a>
+      <a href="language/index.html">Language Book</a>
+      <a href="guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Start Here</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="README.html">Quick Start &amp; Install</a></li>
+<li><a href="PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="design-system.html">Design System &amp; TUI Lab</a></li>
+<li><a href="pulse.html">PRPL Pulse (Live WASM)</a></li>
+<li><a href="opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
+<li><a href="benchmarks.html">Performance Lab (15 Suites)</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="language/index.html">Language Book Index</a></li>
+<li><a href="language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Systems &amp; Production Guides</div>
+<ul class="nav-list">
+<li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="examples/README.html">Runnable Examples</a></li>
+<li><a href="hopf-loom.html">Hopf Loom · 3D WASM</a></li>
+<li><a href="yesterday.html">Yesterday · Life WASM</a></li>
+<li><a href="bloody-good.html">Bloody Good · Motion WASM</a></li>
+<li><a href="event-horizon.html">Event Horizon · TUI WASM</a></li>
+<li><a href="echo-vault.html" class="active">Echo Vault · Play WASM</a></li>
+<li><a href="guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="guides/conformance-cases.html">Conformance Cases</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="internals/index.html">Internals Index</a></li>
+<li><a href="internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Examples</span> / <strong>Echo Vault</strong></div>
+<section class="experiment" data-name="echo_vault">
+
+<div class="lab-title"><div><small>05 / Arcade · WebAssembly</small><h1>Echo Vault</h1></div>
+<a href="hopf-loom.html">Next · Hopf Loom →</a></div>
+<p class="lab-deck">Destroy seven sentries and reach the green eastern gate. Hold R to rewind the last five seconds.</p>
+<div id="arena" data-mode="loading">
+  <div class="vault-screen">
+    <canvas id="vault" width="512" height="288" tabindex="0" aria-label="First person arena. Press Enter to play. Controls below."></canvas>
+    <div id="banner" hidden></div>
+  </div>
+  <div class="vault-bar">
+    <button id="engage" class="hot" disabled>Compiling…</button>
+    <button id="restart">Reset</button><button id="sound" aria-pressed="false">Sound off</button>
+    <button id="expand">Full screen</button><span id="combat"></span>
+  </div>
+  <div class="vault-touch">
+    <button data-control="q" aria-label="Turn left">↶</button><button data-control="w" aria-label="Forward">↑</button>
+    <button data-control="e" aria-label="Turn right">↷</button><button data-control=" ">Fire</button>
+    <button data-control="a" aria-label="Strafe left">←</button><button data-control="s" aria-label="Back">↓</button>
+    <button data-control="d" aria-label="Strafe right">→</button><button data-control="r">Rewind</button>
+  </div>
+  <div class="vault-keys">WASD move · ← → turn · Space fire · R rewind · P pause · Drag to turn and fire</div>
+</div>
+
+          <div class="lab-status"><span id="runtime" role="status">Starting PRPL in WebAssembly…</span>
+          <a href="design-system.html">Design system</a>
+          <a href="#source">Edit PRPL ↓</a></div>
+          <pre id="failure" role="alert" hidden></pre>
+
+<h2>Change the arena while you play</h2>
+<p>The browser compiles this PRPL source directly to WebAssembly. In <code>tile</code>, change
+<code>b &gt; 1</code> to <code>b &gt; 3</code> to widen the central passage. Run your edit to restart.</p>
+<p>PRPL traces each of 512 sight lines by stepping between grid boundaries. The same walls block movement and shots.
+PRPL also handles pursuit, damage, pickups and victory. The browser draws textures, plays synthesized sound
+and keeps 300 simulation ticks for rewind.</p>
+<p>Red dots are sentries. A bright red eye warns of incoming fire. Green crosses restore health.
+The gate opens when all seven sentries fall. Enter starts or pauses the game.</p>
+
+          <details id="source"><summary>Edit and run the PRPL source</summary>
+          <p>Changes stay in this tab. The worker runs the same source with the current controls.</p>
+          <textarea id="program" aria-label="PRPL source" spellcheck="false">// Echo Vault. All distances use 1024 units per tile. A position is two
+// packed integers, so a complete simulation tick can cross the WASM boundary
+// without a heap, shared memory or a platform-specific layout.
+fn point(x: int, y: int): int { return x * 100000 + y }
+
+fn px(p: int): int { return div(p, 100000) }
+
+fn py(p: int): int { return p % 100000 }
+
+fn center(x: int, y: int): int { return point(x * 1024 + 512, y * 1024 + 512) }
+
+fn mag(x: int): int { return x &lt; 0? -x: x }
+
+fn spawn(slot: int): int {
+    if slot == 0 { return center(2, 8) }
+    if slot == 1 { return center(5, 8) }
+    if slot == 2 { return center(7, 7) }
+    if slot == 3 { return center(3, 2) }
+    if slot == 4 { return center(3, 14) }
+    if slot == 5 { return center(13, 2) }
+    if slot == 6 { return center(13, 14) }
+    if slot == 7 { return center(12, 8) }
+    if slot == 8 { return center(6, 3) }
+    if slot == 9 { return center(10, 13) }
+    return center(15, 8)
+}
+
+fn tile(x: int, y: int): int {
+    if x == 16 &amp;&amp; y == 8 { return 4 }
+    let a = mag(x - 8)
+    let b = mag(y - 8)
+    if a &gt;= 8 || b &gt;= 8 { return 1 }
+    if a == 0 &amp;&amp; b &gt; 1 { return 2 }
+    if a &gt;= 2 &amp;&amp; a &lt;= 5 &amp;&amp; b == 4 { return 1 }
+    if a == 3 &amp;&amp; b == 2 { return 3 }
+    return 0
+}
+
+fn crossing(p: int, v: int): int {
+    if v == 0 { return 1000000 }
+    let offset = p % 1024
+    return div((v &gt; 0? 1024 - offset: offset) * 1024, mag(v))
+}
+
+// Traverse exact grid crossings. The low five digits encode material,
+// face orientation and texture coordinate. The upper digits store depth.
+fn ray(p: int, vx: int, vy: int): int {
+    let mut x = div(px(p), 1024)
+    let mut y = div(py(p), 1024)
+    let mut tx = crossing(px(p), vx)
+    let mut ty = crossing(py(p), vy)
+    let sx = vx == 0? 0: div(1048576, mag(vx))
+    let sy = vy == 0? 0: div(1048576, mag(vy))
+    for step in 0..34 {
+        let side = ty &lt; tx
+        let distance = side? ty: tx
+        if side {
+            y = y + (vy &gt; 0? 1: -1)
+            ty = ty + sy
+        } else {
+            x = x + (vx &gt; 0? 1: -1)
+            tx = tx + sx
+        }
+        let wall = tile(x, y)
+        if wall != 0 {
+            let u = side? px(p) + div(distance * vx, 1024): py(p) + div(distance * vy, 1024)
+            return distance * 100000 + wall * 10000 + (side? 2000: 0) + u % 1024
+        }
+    }
+    return 0
+}
+
+export fn main() {
+    print(ray(spawn(0), 1024, 0))
+}
+
+fn free(x: int, y: int): bool {
+    return tile(div(x, 1024), div(y, 1024)) == 0
+}
+
+fn clear(x: int, y: int): bool {
+    return free(x - 176, y - 176) &amp;&amp; free(x + 176, y - 176) &amp;&amp; free(x - 176, y + 176) &amp;&amp; free(x + 176, y + 176)
+}
+
+fn slide(p: int, dx: int, dy: int): int {
+    let x = px(p)
+    let y = py(p)
+    let next = clear(x + dx, y)? x + dx: x
+    return point(next, clear(next, y + dy)? y + dy: y)
+}
+
+// One 60 Hz tick. The view direction is also a fixed-point unit vector.
+fn walk(p: int, vx: int, vy: int, forward: int, strafe: int): int {
+    let speed = forward != 0 &amp;&amp; strafe != 0? 42: 60
+    return slide(p, div((vx * forward - vy * strafe) * speed, 1024), div((vy * forward + vx * strafe) * speed, 1024))
+}
+
+fn range_sq(p: int, q: int): int {
+    let dx = px(q) - px(p)
+    let dy = py(q) - py(p)
+    return dx * dx + dy * dy
+}
+
+fn sight(p: int, q: int): bool {
+    let dx = px(q) - px(p)
+    let dy = py(q) - py(p)
+    if dx == 0 &amp;&amp; dy == 0 { return true }
+    return div(ray(p, dx, dy), 100000) &gt;= 1024
+}
+
+// A projected hit must fall inside the sentry and in front of the first wall.
+fn target(p: int, q: int, vx: int, vy: int): int {
+    let x = px(q) - px(p)
+    let y = py(q) - py(p)
+    let depth = div(x * vx + y * vy, 1024)
+    if depth &lt;= 0 || mag(x * vy - y * vx) &gt; 327680 { return 0 }
+    if !sight(p, q) { return 0 }
+    return depth
+}
+
+fn pursue(q: int, p: int, slot: int, tick: int): int {
+    let d = range_sq(q, p)
+    if d &lt; 380000 || d &gt; 38000000 { return q }
+    if !sight(q, p) { return q }
+    let dx = px(p) - px(q)
+    let dy = py(p) - py(q)
+    let scale = mag(dx) + mag(dy)
+    let orbit = div(tick + slot * 37, 84) % 2 == 0? 8: -8
+    let speed = 16 + slot
+    return slide(q, div(dx * speed + dy * orbit, scale), div(dy * speed - dx * orbit, scale))
+}
+
+fn charge(slot: int, tick: int): int {
+    return (tick + slot * 31) % 124
+}
+
+fn damage(q: int, p: int, slot: int, tick: int): int {
+    let d = range_sq(q, p)
+    if d &lt; 650000 &amp;&amp; tick % 40 == 0 { return 9 }
+    if charge(slot, tick) != 0 || d &gt; 23000000 { return 0 }
+    return sight(q, p)? 7: 0
+}
+
+fn health(hp: int, hit: int, repair: int): int {
+    let result = hp - hit + repair * 35
+    return result &lt; 0? 0: (result &gt; 100? 100: result)
+}
+
+fn collect(p: int, q: int, hp: int): bool {
+    return hp &lt; 100 &amp;&amp; range_sq(p, q) &lt; 400000
+}
+
+fn remaining(hp: int, hit: int, distance: int): int {
+    let next = hp - hit * (distance &lt; 2200? 2: 1)
+    return next &lt; 0? 0: next
+}
+
+fn result(p: int, hp: int, alive: int): int {
+    if hp == 0 { return -1 }
+    return alive == 0 &amp;&amp; range_sq(p, spawn(10)) &lt; 490000? 1: 0
+}
+
+@unit
+test `walls block shots and movement` {
+    assert(!sight(center(7, 3), center(9, 3)), `barrier`)
+    assert(target(center(7, 3), center(9, 3), 1024, 0) == 0, `blocked`)
+    assert(walk(point(1200, 1536), -1024, 0, 1, 0) == point(1200, 1536), `boundary`)
+}
+
+@integration
+test `fixed point rays find the gate behind the first guard` {
+    assert(ray(spawn(0), 1024, 0) == 1382440512, `exit texture`)
+    assert(target(spawn(0), spawn(1), 1024, 0) == 3072, `target depth`)
+    assert(pursue(spawn(1), spawn(0), 1, 0) != spawn(1), `pursuit`)
+}
+
+@e2e
+test `the exit requires a cleared vault and a living player` {
+    let mut p = spawn(0)
+    for i in 0..222 { p = walk(p, 1024, 0, 1, 0) }
+    assert(result(p, 100, 1) == 0, `locked`)
+    assert(result(p, 100, 0) == 1, `clear`)
+    assert(result(p, health(6, 9, 0), 0) == -1, `dead`)
+}
+</textarea>
+          <button id="run-source" class="hot">Run edits</button> <button id="restore">Restore original</button>
+          <a href="examples/echo_vault/main.prpl" download>Download source</a> · <a href="examples/echo_vault/pkg.toml" download>pkg.toml</a> · <a href="examples/echo_vault/prpl.dict" download>prpl.dict</a>
+          </details></section>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="event-horizon.html"><span class="dir">← Previous</span><span class="title">Event Horizon · TUI WASM</span></a><a class="next" href="guides/design-patterns.html"><span class="dir">Next →</span><span class="title">All 23 GoF Design Patterns</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>
+  </div>
+  <script src="assets/site.js" defer></script>
+  <script type="module" src="assets/experiments.js"></script>
+</body>
+</html>

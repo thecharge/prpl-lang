@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <title>Event Horizon — PRPL Docs</title>
+  <link rel="canonical" href="https://prpl.sndv.xyz/event-horizon.html">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body data-prefix="">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="top">
+    <a class="brand-link" href="index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
+    <nav>
+      <a href="docs.html">Documentation</a>
+      <a href="language/index.html">Language Book</a>
+      <a href="guides/cli-reference.html">CLI &amp; Guides</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="guides/language-comparison.html">Comparison</a>
+      <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
+      <a class="cta" href="ide/index.html">Browser IDE ↗</a>
+    </nav>
+  </header>
+  <div class="docs-shell">
+    <aside class="sidebar" aria-label="Documentation hierarchy">
+      <details class="nav-drawer" open>
+        <summary>Browse documentation</summary>
+<div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
+<div class="nav-group">
+<div class="nav-group-title">Start Here</div>
+<ul class="nav-list">
+<li><a href="index.html">Overview</a></li>
+<li><a href="README.html">Quick Start &amp; Install</a></li>
+<li><a href="PRPL-Syntax.html">Language Reference</a></li>
+<li><a href="guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
+<li><a href="guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
+<li><a href="guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
+<li><a href="design-system.html">Design System &amp; TUI Lab</a></li>
+<li><a href="pulse.html">PRPL Pulse (Live WASM)</a></li>
+<li><a href="opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
+<li><a href="benchmarks.html">Performance Lab (15 Suites)</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">PRPL Language Book</div>
+<ul class="nav-list">
+<li><a href="language/index.html">Language Book Index</a></li>
+<li><a href="language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
+<li><a href="language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
+<li><a href="language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
+<li><a href="language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
+<li><a href="language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
+<li><a href="language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
+<li><a href="language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
+<li><a href="language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
+<li><a href="language/book.html">Complete Single-Page Book</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Systems &amp; Production Guides</div>
+<ul class="nav-list">
+<li><a href="guides/building-from-source.html">Building PRPL From Source</a></li>
+<li><a href="guides/cli-reference.html">PRPL CLI Reference</a></li>
+<li><a href="guides/concurrency-models.html">Concurrency model checks</a></li>
+<li><a href="guides/config-manifest.html">Compiler Config Manifest</a></li>
+<li><a href="guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
+<li><a href="guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
+<li><a href="guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
+<li><a href="guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
+<li><a href="guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
+<li><a href="guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
+<li><a href="guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
+<li><a href="guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
+<li><a href="guides/package-spelling.html">Configure package spelling</a></li>
+<li><a href="guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
+<li><a href="guides/packaging-install.html">Packaging and Clean-Host Install Guide</a></li>
+<li><a href="guides/production-readiness.html">Production Readiness: Resilient, Idempotent, and Continuous Services</a></li>
+<li><a href="guides/security-regression-tests.html">Security regression tests</a></li>
+<li><a href="guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
+<li><a href="guides/typed-csv.html">Validate a CSV field</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Examples &amp; Patterns</div>
+<ul class="nav-list">
+<li><a href="examples/README.html">Runnable Examples</a></li>
+<li><a href="hopf-loom.html">Hopf Loom · 3D WASM</a></li>
+<li><a href="yesterday.html">Yesterday · Life WASM</a></li>
+<li><a href="bloody-good.html">Bloody Good · Motion WASM</a></li>
+<li><a href="event-horizon.html" class="active">Event Horizon · TUI WASM</a></li>
+<li><a href="echo-vault.html">Echo Vault · Play WASM</a></li>
+<li><a href="guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
+<li><a href="guides/conformance-cases.html">Conformance Cases</a></li>
+</ul></div>
+<div class="nav-group">
+<div class="nav-group-title">Compiler Internals</div>
+<ul class="nav-list">
+<li><a href="internals/index.html">Internals Index</a></li>
+<li><a href="internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
+<li><a href="internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
+<li><a href="internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
+<li><a href="internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
+</ul></div>
+<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+      </details>
+    </aside>
+    <main class="content" id="main-content" tabindex="-1">
+      <div class="breadcrumbs"><a href="index.html">PRPL Docs</a> / <span>Examples</span> / <strong>Event Horizon</strong></div>
+<section class="experiment" data-name="event_horizon">
+
+<div class="lab-title"><div><small>04 / Design system TUI</small><h1>Event Horizon</h1></div>
+<a href="echo-vault.html">Next · Echo Vault →</a></div>
+<p class="lab-deck">A black hole drawn with twelve characters. Tilt the disk to see its far side curve over the shadow.</p>
+<div class="terminal" id="terminal" tabindex="0" role="group" aria-label="Interactive terminal. Focus for keyboard shortcuts.">
+  <div class="term-line"><b>PRPL / ORBITAL</b><span id="scope">ACQUIRING…</span><span id="cycle"></span></div>
+  <canvas id="horizon" width="1452" height="820" aria-label="Animated character map of the disk, bright ring and stars"></canvas>
+  <div class="term-line"><span id="signal"></span><span id="palette"></span></div>
+  <div id="keys">
+    <button data-key="1">[1] Edge</button><button data-key="2">[2] Orbit</button><button data-key="3">[3] Wide</button>
+    <button data-key="r">[R] Reverse</button><button data-key="t">[T] Theme</button>
+    <button data-key="c">[C] Contrast</button><button data-key="p">[P] Pause</button>
+    <button data-key="s" disabled>[S] Save ANSI</button>
+  </div>
+</div>
+
+          <div class="lab-status"><span id="runtime" role="status">Starting PRPL in WebAssembly…</span>
+          <a href="design-system.html">Design system</a>
+          <a href="#source">Edit PRPL ↓</a></div>
+          <pre id="failure" role="alert" hidden></pre>
+
+<h2>One frame, two PRPL programs</h2>
+<p>From the repository root, run the interactive terminal with Node and PRPL. Use Q to quit.</p>
+<pre><code>node examples/event_horizon/terminal.mjs</code></pre>
+<p>Focus the terminal to use its shortcuts. Switch between three inclinations, reverse time, or pause and step
+with the arrow keys. Save the current frame as a truecolor ANSI file for a terminal at least 121 columns wide.</p>
+<p>Event Horizon computes the sky, curved disk and 32 phases of each brightness curve.
+This is a stylized lens effect. Run <code>prpl run examples/event_horizon/main.prpl</code> for a plain text frame.</p>
+<p>The <a href="design-system.html">PRPL design system</a> runs alongside the scene.
+Its <a href="examples/design_tokens_tui/main.prpl">token program</a> sets the terminal surface, text,
+accent and motion timing. Try changing the glyphs in <code>symbols</code> below.</p>
+
+          <details id="source"><summary>Edit and run the PRPL source</summary>
+          <p>Changes stay in this tab. The worker runs the same source with the current controls.</p>
+          <textarea id="program" aria-label="PRPL source" spellcheck="false">// Event Horizon. A curved far side and a second inverted image wrap the disk around a shadow.
+use `std/json`
+
+fn magnitude(v: int): int {
+    return v &lt; 0? -v: v
+}
+
+// A cell holds the index of a 32-frame light curve. The first three curves are static.
+fn glow(heat: int, phase: int): int {
+    return heat * 32 + phase % 32
+}
+
+fn intensity(code: int, tick: int): int {
+    let base = div(code, 32)
+    if base &lt; 3 { return base }
+    let wave = (code + tick) % 32
+    let ripple = div(magnitude(wave - 16), 3) - 2
+    let value = base + ripple
+    return value &lt; 1? 1: (value &gt; 11? 11: value)
+}
+
+fn sky(x: int, y: int): int {
+    let hash = (x + 101) * 733 + (y + 53) * 193
+    let star = (hash * hash) % 997
+    if star &lt; 4 { return glow(3, hash) }
+    return star &lt; 56? glow(1, 0): 0
+}
+
+fn disk(x: int, height: int, tilt: int): int {
+    let z = div(height * 32, tilt)
+    let r = int(sqrt(float(x * x + z * z)))
+    if r &lt; 15 || r &gt; 59 { return 0 }
+    let band = div(59 - r, 7)
+    let flare = r &lt; 21? 2: 0
+    let speed = x &lt; 0? 2: 0
+    let phase = 2048 + 5 * r + div(180 * x, r) + div(r * r, 9)
+    return glow(3 + band + flare + speed, phase)
+}
+
+fn pixel(x: int, y: int, tilt: int): int {
+    let d = int(sqrt(float(x * x + y * y)))
+    if d &lt; 12 { return 0 }
+    if d &lt;= 13 { return glow(9, x + 96) }
+    let bend = div(7200, 400 + x * x)
+    if y &lt; 0 {
+        let back = disk(-x, -y - bend, tilt)
+        if - y &gt;= bend &amp;&amp; back &gt; 0 { return back }
+    } else {
+        let front = disk(x, y, tilt)
+        if front &gt; 0 { return front }
+        if d &lt; 16 { return glow(5, 96 - 2 * x) }
+    }
+    return sky(x, y)
+}
+
+fn field(tilt: int): int[][] {
+    return for row in 0..41 {
+        yield for col in 0..121 { yield pixel(col - 60, 2 * row - 40, tilt) }
+    }
+}
+
+fn symbols(): text[] {
+    return [` `, `.`, `:`, `-`, `=`, `+`, `*`, `o`, `O`, `#`, `%`, `@`]
+}
+
+fn frame(cells: int[][], tick: int): text {
+    let chars = symbols()
+    let lines = for row in cells {
+        let line = for cell in row { yield chars[intensity(cell, tick)] }
+        yield line.join(``)
+    }
+    return lines.join(`\n`)
+}
+
+fn valid_mode(mode: text): bool { return mode == `--text` || mode == `--json` }
+
+export fn main(args: text[]) {
+    let mode = args.get(0) or `--text`
+    let raw = args.get(1) or `8`
+    let tilt = int(raw) or exit `Tilt must be an integer from 3 to 12.`
+    if tilt &lt; 3 || tilt &gt; 12 || `{tilt}` != raw { exit `Tilt must be an integer from 3 to 12.` }
+    if len(args) &gt; 2 || !valid_mode(mode) { exit `Use --text or --json and an optional tilt.` }
+    let cells = field(tilt)
+    if mode == `--json` {
+        let curves = for code in 0..448 {
+            yield for tick in 0..32 { yield intensity(code, tick) }
+        }
+        print(json.format({ cells: cells, curves: curves, symbols: symbols() }))
+    } else {
+        print(frame(cells, 0))
+    }
+}
+
+@unit
+test `light curves repeat and stars stay dim` {
+    assert(intensity(glow(1, 0), 16) == 1, `static`)
+    assert(intensity(glow(7, 5), 3) == intensity(glow(7, 5), 35), `period`)
+}
+
+@integration
+test `the light bends over an empty shadow` {
+    assert(pixel(0, 0, 8) == 0, `shadow`)
+    assert(pixel(0, -24, 8) &gt; 0 &amp;&amp; pixel(0, 12, 8) &gt; 0, `disk and rim`)
+}
+
+@e2e
+test `the terminal has 41 rows of 121 characters` {
+    let cells = field(8)
+    assert(len(cells) == 41 &amp;&amp; len(cells[0]) == 121, `dimensions`)
+    assert(len(frame(cells, 0)) == 5001, `including line breaks`)
+}
+</textarea>
+          <button id="run-source" class="hot">Run edits</button> <button id="restore">Restore original</button>
+          <a href="examples/event_horizon/main.prpl" download>Download source</a> · <a href="examples/event_horizon/pkg.toml" download>pkg.toml</a> · <a href="examples/event_horizon/prpl.dict" download>prpl.dict</a>
+          </details></section>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="bloody-good.html"><span class="dir">← Previous</span><span class="title">Bloody Good · Motion WASM</span></a><a class="next" href="echo-vault.html"><span class="dir">Next →</span><span class="title">Echo Vault · Play WASM</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+    </main>
+    <aside class="toc"><h4>On this page</h4><p class="toc-empty">Overview</p></aside>
+  </div>
+  <script src="assets/site.js" defer></script>
+  <script type="module" src="assets/experiments.js"></script>
+</body>
+</html>

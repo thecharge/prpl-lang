@@ -1,0 +1,111 @@
+// Event Horizon. A curved far side and a second inverted image wrap the disk around a shadow.
+use `std/json`
+
+fn magnitude(v: int): int {
+    return v < 0? -v: v
+}
+
+// A cell holds the index of a 32-frame light curve. The first three curves are static.
+fn glow(heat: int, phase: int): int {
+    return heat * 32 + phase % 32
+}
+
+fn intensity(code: int, tick: int): int {
+    let base = div(code, 32)
+    if base < 3 { return base }
+    let wave = (code + tick) % 32
+    let ripple = div(magnitude(wave - 16), 3) - 2
+    let value = base + ripple
+    return value < 1? 1: (value > 11? 11: value)
+}
+
+fn sky(x: int, y: int): int {
+    let hash = (x + 101) * 733 + (y + 53) * 193
+    let star = (hash * hash) % 997
+    if star < 4 { return glow(3, hash) }
+    return star < 56? glow(1, 0): 0
+}
+
+fn disk(x: int, height: int, tilt: int): int {
+    let z = div(height * 32, tilt)
+    let r = int(sqrt(float(x * x + z * z)))
+    if r < 15 || r > 59 { return 0 }
+    let band = div(59 - r, 7)
+    let flare = r < 21? 2: 0
+    let speed = x < 0? 2: 0
+    let phase = 2048 + 5 * r + div(180 * x, r) + div(r * r, 9)
+    return glow(3 + band + flare + speed, phase)
+}
+
+fn pixel(x: int, y: int, tilt: int): int {
+    let d = int(sqrt(float(x * x + y * y)))
+    if d < 12 { return 0 }
+    if d <= 13 { return glow(9, x + 96) }
+    let bend = div(7200, 400 + x * x)
+    if y < 0 {
+        let back = disk(-x, -y - bend, tilt)
+        if - y >= bend && back > 0 { return back }
+    } else {
+        let front = disk(x, y, tilt)
+        if front > 0 { return front }
+        if d < 16 { return glow(5, 96 - 2 * x) }
+    }
+    return sky(x, y)
+}
+
+fn field(tilt: int): int[][] {
+    return for row in 0..41 {
+        yield for col in 0..121 { yield pixel(col - 60, 2 * row - 40, tilt) }
+    }
+}
+
+fn symbols(): text[] {
+    return [` `, `.`, `:`, `-`, `=`, `+`, `*`, `o`, `O`, `#`, `%`, `@`]
+}
+
+fn frame(cells: int[][], tick: int): text {
+    let chars = symbols()
+    let lines = for row in cells {
+        let line = for cell in row { yield chars[intensity(cell, tick)] }
+        yield line.join(``)
+    }
+    return lines.join(`\n`)
+}
+
+fn valid_mode(mode: text): bool { return mode == `--text` || mode == `--json` }
+
+export fn main(args: text[]) {
+    let mode = args.get(0) or `--text`
+    let raw = args.get(1) or `8`
+    let tilt = int(raw) or exit `Tilt must be an integer from 3 to 12.`
+    if tilt < 3 || tilt > 12 || `{tilt}` != raw { exit `Tilt must be an integer from 3 to 12.` }
+    if len(args) > 2 || !valid_mode(mode) { exit `Use --text or --json and an optional tilt.` }
+    let cells = field(tilt)
+    if mode == `--json` {
+        let curves = for code in 0..448 {
+            yield for tick in 0..32 { yield intensity(code, tick) }
+        }
+        print(json.format({ cells: cells, curves: curves, symbols: symbols() }))
+    } else {
+        print(frame(cells, 0))
+    }
+}
+
+@unit
+test `light curves repeat and stars stay dim` {
+    assert(intensity(glow(1, 0), 16) == 1, `static`)
+    assert(intensity(glow(7, 5), 3) == intensity(glow(7, 5), 35), `period`)
+}
+
+@integration
+test `the light bends over an empty shadow` {
+    assert(pixel(0, 0, 8) == 0, `shadow`)
+    assert(pixel(0, -24, 8) > 0 && pixel(0, 12, 8) > 0, `disk and rim`)
+}
+
+@e2e
+test `the terminal has 41 rows of 121 characters` {
+    let cells = field(8)
+    assert(len(cells) == 41 && len(cells[0]) == 121, `dimensions`)
+    assert(len(frame(cells, 0)) == 5001, `including line breaks`)
+}

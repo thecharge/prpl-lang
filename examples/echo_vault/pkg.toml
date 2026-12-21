@@ -1,0 +1,9 @@
+[package]
+name = "echo-vault"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Fixed-point raycasting, pursuit and combat for a rewindable arena."
+
+[spell]
+dictionary_file = "prpl.dict"

@@ -1,0 +1,259 @@
+// Hopf Loom. Every unshifted circle threads every other circle.
+// Inputs are the ring count, wave count, wave depth and separation in hundredths.
+use `std/json`
+
+type Point = { x: float, y: float, z: float }
+
+type Circle = { center: Point, u: Point, v: Point, normal: Point, radius: float }
+
+type Design = { count: int, waves: int, depth: int, split: int }
+
+enum InputError {
+    Shape,
+    Range,
+}
+
+fn allowed(n: int): bool {
+    return n >= 2 && n <= 80
+}
+
+fn valid_shape(n: int, k: int, d: int, s: int): bool {
+    return allowed(n) && k >= 1 && k <= 12 && d >= 0 && d <= 100 && s >= 0 && s <= 500
+}
+
+fn design(args: text[]): Design or InputError {
+    if len(args) == 0 { return { count: 48, waves: 5, depth: 80, split: 0 } }
+    if len(args) != 4 { return InputError.Shape }
+    for raw in args {
+        let value = int(raw) or return InputError.Shape
+        if `{value}` != raw { return InputError.Shape }
+    }
+    let n = int(args[0]) or return InputError.Shape
+    let k = int(args[1]) or return InputError.Shape
+    let d = int(args[2]) or return InputError.Shape
+    let s = int(args[3]) or return InputError.Shape
+    if !valid_shape(n, k, d, s) { return InputError.Range }
+    return { count: n, waves: k, depth: d, split: s }
+}
+
+// Reduce one turn to a quarter turn before evaluating the sine series.
+fn sine(angle: float): float {
+    let pi = 3.141592653589793
+    let mut x = angle
+    if angle > pi { x = x - 6.283185307179586 }
+    if x > 1.5707963267948966 { x = 3.141592653589793 - x }
+    if x < -1.5707963267948966 { x = -3.141592653589793 - x }
+    let mut term = x
+    let mut total = x
+    for i in 1..10 {
+        term = -term * x * x / float(2 * i * (2 * i + 1))
+        total = total + term
+    }
+    return total
+}
+
+fn wave(index: int, count: int): float {
+    let angle = 6.283185307179586<rad> * float(index % count) / float(count)
+    return sine(float(angle))
+}
+
+fn cosine(index: int, count: int): float {
+    return wave(4 * index + count, 4 * count)
+}
+
+// A projected Hopf fiber has center a*e and radius sqrt(1+a²).
+// The second axis combines the horizontal tangent with a vertical rise of a.
+fn fiber(i: int, spec: Design): Circle {
+    let c = cosine(i, spec.count)
+    let s = wave(i, spec.count)
+    let a = 1.35 + float(spec.depth) * 0.01 * cosine(i * spec.waves, spec.count)
+    let radius = sqrt(1.0 + a * a)
+    let shift = float(spec.split) * 0.005 * (i % 2 == 0? 1.0: -1.0)
+    return {
+        center: { x: a * c, y: a * s, z: shift },
+        u: { x: radius * c, y: radius * s, z: 0.0 },
+        v: { x: -s, y: c, z: a },
+        normal: { x: a * s, y: -a * c, z: 1.0 },
+        radius: radius,
+    }
+}
+
+fn dot(a: Point, b: Point): float {
+    return a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+fn offset(a: Point, b: Point): Point {
+    return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+}
+
+fn sample(ring: Circle, c: float, s: float): Point {
+    return {
+        x: ring.center.x + c * ring.u.x + s * ring.v.x,
+        y: ring.center.y + c * ring.u.y + s * ring.v.y,
+        z: ring.center.z + c * ring.u.z + s * ring.v.z,
+    }
+}
+
+fn power(disk: Circle, point: Point): float {
+    let delta = offset(point, disk.center)
+    return dot(delta, delta) - disk.radius * disk.radius
+}
+
+// Intersect the second circle with the plane of the first.
+// A single crossing inside its disk means the two centerlines link.
+// Return -1 near contact, where rounding could change the result.
+fn crossing(disk: Circle, ring: Circle): int {
+    let a = dot(disk.normal, ring.u)
+    let b = dot(disk.normal, ring.v)
+    let h = dot(disk.normal, offset(disk.center, ring.center))
+    let norm = a * a + b * b
+    let delta = norm - h * h
+    if delta < -1.0e-10 { return 0 }
+    if delta <= 1.0e-10 { return -1 }
+    let root = sqrt(delta)
+    let p = sample(ring, (a * h - b * root) / norm, (b * h + a * root) / norm)
+    let q = sample(ring, (a * h + b * root) / norm, (b * h - a * root) / norm)
+    let first = power(disk, p)
+    let second = power(disk, q)
+    if abs(first) < 1.0e-8 || abs(second) < 1.0e-8 { return -1 }
+    return first * second < 0.0? 1: 0
+}
+
+fn inspect(rings: Circle[]): record {
+    let mut linked = 0
+    let mut uncertain = 0
+    for i in 0..len(rings) {
+        let disk = rings[i]
+        for j in (i + 1)..len(rings) {
+            let code = crossing(disk, rings[j])
+            if code == 1 { linked += 1 }
+            if code == -1 { uncertain += 1 }
+        }
+    }
+    return { linked: linked, uncertain: uncertain, pairs: div(len(rings) * (len(rings) - 1), 2) }
+}
+
+fn path(ring: Circle, sweep: float[][]): Point[] {
+    let points = for step in sweep { yield sample(ring, step[0], step[1]) }
+    return points
+}
+
+fn frame(spec: Design): record {
+    let rings = for i in 0..spec.count { yield fiber(i, spec) }
+    let sweep = for j in 0..128 { yield [cosine(j, 128), wave(j, 128)] }
+    let paths = for ring in rings { yield path(ring, sweep) }
+    return { rings: rings, paths: paths, sweep: sweep, stats: inspect(rings) }
+}
+
+// atan(a) = 2 atan(a / (1 + sqrt(1 + a²))). The reduced argument stays below 0.67.
+fn tilt_degrees(ring: Circle): float {
+    let t = ring.v.z / (1.0 + ring.radius)
+    let mut term = t
+    let mut angle = t
+    for i in 1..36 {
+        term = -term * t * t
+        angle = angle + term / float(2 * i + 1)
+    }
+    return angle * 360.0 / 3.141592653589793
+}
+
+// Keep one editable wire radius across all bodies. One model unit spans 20 mm.
+fn solid_model(spec: Design): record {
+    let mut commands: record[] = []
+    let wire = { name: `wire`, expression: `0.24 mm` }
+    commands = commands.push({ command: `parameters.change`, params: wire })
+    for i in 0..spec.count {
+        let ring = fiber(i, spec)
+        let name = `Fiber{i}`
+        let body = { major: 20.0 * ring.radius, minor: `wire`, operation: `new`, body_name: name }
+        let pose = {
+            bodies: [name],
+            axis: [ring.u.x / ring.radius, ring.u.y / ring.radius, 0.0],
+            angle: `{tilt_degrees(ring)} deg`,
+            translate: [20.0 * ring.center.x, 20.0 * ring.center.y, 20.0 * ring.center.z],
+        }
+        commands = commands.push({ command: `solid.torus`, params: body })
+        commands = commands.push({ command: `solid.move`, params: pose })
+    }
+    return { commands: commands }
+}
+
+export fn main(args: text[]) {
+    let cad = len(args) > 0 && args[0] == `--cad`
+    let input = cad? args[1..]: args
+    let spec = design(input) or exit `Expected rings 2..80, waves 1..12, depth 0..100 and split 0..500.`
+    if cad {
+        print(json.format(solid_model(spec)))
+        return
+    }
+    print(json.format(frame(spec)))
+}
+
+prove `a valid ring index fits within the 80 ring budget` {
+    let n: int = any()
+    let i: int = any()
+    assume(allowed(n))
+    assume(i >= 0 && i < n)
+    assert(i >= 0 && i <= 79, `bounded index`)
+}
+
+@unit
+test `reject malformed and extreme arguments then accept the boundary` {
+    assert(design([`2`]) is InputError.Shape, `missing arguments`)
+    assert(design([`?`, `1`, `0`, `0`]) is InputError.Shape, `malformed number`)
+    assert(design([`81`, `1`, `0`, `0`]) is InputError.Range, `too many rings`)
+    assert(!valid_shape(2, 0, 0, 0) && !valid_shape(2, 1, 101, 0), `wave bounds`)
+    assert(!valid_shape(2, 1, 0, -1) && !valid_shape(2, 1, 0, 501), `split bounds`)
+    let upper = design([`80`, `12`, `100`, `500`]) or exit `upper limit`
+    assert(upper.count == 80, `recover after rejection`)
+}
+
+@unit
+test `unit circle and plane intersections` {
+    assert(abs(cosine(0, 4) - 1.0) < 1.0e-12, `first axis`)
+    assert(abs(wave(3, 4) + 1.0) < 1.0e-12, `negative axis`)
+    let spec = design([]) or exit `invalid defaults`
+    let a = fiber(0, spec)
+    let b = fiber(24, spec)
+    assert(crossing(a, a) == -1, `coincident rings are ambiguous`)
+    assert(crossing(a, b) == 1 && crossing(b, a) == 1, `symmetric link`)
+}
+
+@integration
+test `every point lies on its circle and in its plane` {
+    let spec = design([`9`, `4`, `100`, `25`]) or exit `invalid design`
+    let scene = frame(spec)
+    for i in 0..spec.count {
+        let ring = scene.rings[i]
+        let points = scene.paths[i]
+        assert(len(points) == 128, `sample count`)
+        for point in points {
+            assert(abs(power(ring, point)) < 1.0e-9, `constant radius`)
+            assert(abs(dot(ring.normal, offset(point, ring.center))) < 1.0e-9, `in plane`)
+        }
+    }
+}
+
+@e2e
+test `the CAD script shares a wire radius and moves every body` {
+    let spec = design([`2`, `1`, `35`, `0`]) or exit `two rings`
+    let model = solid_model(spec)
+    assert(len(model.commands) == 5, `one parameter and two command pairs`)
+    assert(model.commands[1].params.minor == `wire`, `shared parameter`)
+    assert(model.commands[4].command == `solid.move`, `position last ring`)
+    assert(abs(tilt_degrees(fiber(1, spec)) - 45.0) < 1.0e-8, `unit slope`)
+}
+
+@e2e
+test `every pair links once before separation` {
+    let spec = design([]) or exit `invalid defaults`
+    let stats = frame(spec).stats
+    assert(stats.pairs == 1128 && stats.linked == 1128 && stats.uncertain == 0, `all pairs`)
+}
+
+@e2e
+test `two stacks keep only links within each stack` {
+    let spec = design([`48`, `5`, `80`, `500`]) or exit `invalid design`
+    let stats = frame(spec).stats
+    assert(stats.linked == 552 && stats.uncertain == 0, `two sets of 24 choose two`)
+}

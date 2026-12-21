@@ -5,3 +5,8 @@ level = 2
 
 [capabilities]
 fs = "read"
+
+[spell]
+extra_words = [
+    "cpx", "imag",
+]

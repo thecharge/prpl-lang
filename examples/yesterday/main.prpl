@@ -1,0 +1,339 @@
+// Yesterday | Pass four rows or run the logo. Cells outside the frame stay dead.
+use `std/bits`
+use `std/text`
+use `std/json`
+
+fn logo(): text[] {
+    return [
+        `###.###.###.#..`,
+        `#.#.#.#.#.#.#..`,
+        `###.##..###.#..`,
+        `#...#.#.#...###`,
+    ]
+}
+
+enum ImageError {
+    Shape,
+    Pixel,
+}
+
+// Pack each column from top to bottom. The top cell has weight one.
+fn read_image(rows: text[]): int[] or ImageError {
+    if len(rows) != 4 { return ImageError.Shape }
+    let width = text.byte_len(rows[0])
+    if width < 1 || width > 15 { return ImageError.Shape }
+    let mut columns = fill(width, 0)
+    for y in 0..4 {
+        if text.byte_len(rows[y]) != width { return ImageError.Shape }
+        for x in 0..width {
+            let pixel = text.byte_at(rows[y], x)
+            if pixel != 35 && pixel != 46 { return ImageError.Pixel }
+            if pixel == 35 { columns[x] = columns[x] + bits.shl(1, y) }
+        }
+    }
+    return columns
+}
+
+fn next_cell(cell: int, neighbors: int): bool {
+    return neighbors == 3 || (cell == 1 && neighbors == 2)
+}
+
+fn bit(column: int, y: int): int {
+    return bits.and(bits.shr(column, y), 1)
+}
+
+// The zero bits above and below each column implement the dead border.
+fn evolve(left: int, center: int, right: int): int {
+    let a = bits.shl(left, 1)
+    let b = bits.shl(center, 1)
+    let c = bits.shl(right, 1)
+    let mut result = 0
+    for y in 0..4 {
+        let top = bit(a, y) + bit(b, y) + bit(c, y)
+        let sides = bit(a, y + 1) + bit(c, y + 1)
+        let bottom = bit(a, y + 2) + bit(b, y + 2) + bit(c, y + 2)
+        if next_cell(bit(center, y), top + sides + bottom) {
+            result += bits.shl(1, y)
+        }
+    }
+    return result
+}
+
+// Four base-16 digits hold four independent sums. No digit can exceed nine.
+fn vertical(column: int): int {
+    let a = bit(column, 0)
+    let b = bit(column, 1)
+    let c = bit(column, 2)
+    let d = bit(column, 3)
+    return (a + b) + 16 * (a + b + c) + 256 * (b + c + d) + 4096 * (c + d)
+}
+
+fn inclusive_rule(cell: int, total: int): bool {
+    return total == 3 || (total == 4 && cell == 1)
+}
+
+fn transitions(): int[] {
+    let sums = for column in 0..16 { yield vertical(column) }
+    let table = for i in 0..4096 {
+        let center = div(i, 16) % 16
+        let total = sums[div(i, 256)] + sums[center] + sums[i % 16]
+        let mut output = 0
+        for y in 0..4 {
+            let count = bits.and(bits.shr(total, 4 * y), 15)
+            if inclusive_rule(bit(center, y), count) {
+                output += bits.shl(1, y)
+            }
+        }
+        yield output
+    }
+    return table
+}
+
+// Count every closest history. Break ties only when choosing one to replay.
+type Past = {
+    edits: int,
+    ways: int,
+    live: int,
+    seed: int,
+    common: int,
+    possible: int,
+}
+
+fn empty_past(): Past {
+    return { edits: 0, ways: 1, live: 0, seed: 0, common: 0, possible: 0 }
+}
+
+fn prefer(live: int, seed: int, best_live: int, best_seed: int): bool {
+    return live < best_live || (live == best_live && seed < best_seed)
+}
+
+// Only the last two columns can change the next output column.
+fn extend(prev: Past[], table: int[], weight: int[], target: int, pair: int, limit: int, closing: bool): Past {
+    let center = div(pair, 16)
+    // Both scores fit in 60 cells. Start just beyond any possible score.
+    let mut edits = 61
+    let mut ways = 0
+    let mut live = 61
+    let mut seed = 0
+    let mut common = 0
+    let mut possible = 0
+    for left in 0..limit {
+        let from_pair = left * 16 + center
+        let triple = left * 256 + pair
+        let past = prev[from_pair]
+        let cost = closing? past.edits: past.edits + weight[bits.xor(table[triple], target)]
+        if cost < edits {
+            edits = cost
+            ways = 0
+            live = 61
+            common = past.common
+            possible = 0
+        }
+        if cost == edits {
+            ways += past.ways
+            common = bits.and(common, past.common)
+            possible = bits.or (possible, past.possible)
+            if prefer(past.live, past.seed, live, seed) {
+                live = past.live
+                seed = past.seed
+            }
+        }
+    }
+    if closing {
+        return { edits: edits, ways: ways, live: live, seed: seed, common: common, possible: possible }
+    }
+    return {
+        edits: edits,
+        ways: ways,
+        live: live + weight[center],
+        seed: seed * 16 + center,
+        common: common * 16 + center,
+        possible: possible * 16 + center,
+    }
+}
+
+fn rewind(target: int[], table: int[]): Past {
+    let weight = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4]
+    let mut prev = for i in 0..16 { yield empty_past() }
+    let mut limit = 1
+    for x in 0..len(target) {
+        let next = for pair in 0..256 {
+            yield extend(prev, table, weight, target[x], pair, limit, false)
+        }
+        prev = next
+        limit = 16
+    }
+    // Close the dead border without scoring or storing a sixteenth column.
+    return extend(prev, table, weight, 0, 0, 16, true)
+}
+
+fn unpack(board: int, width: int): int[] {
+    let columns = for x in 0..width {
+        yield bits.and(bits.shr(board, 4 * (width - 1 - x)), 15)
+    }
+    return columns
+}
+
+// Replay directly from neighbor counts, independently of the packed lookup table.
+fn replay(seed: int[]): int[] {
+    let image = for x in 0..len(seed) {
+        let left = x == 0? 0: seed[x - 1]
+        let right = x + 1 == len(seed)? 0: seed[x + 1]
+        yield evolve(left, seed[x], right)
+    }
+    return image
+}
+
+fn distance(a: int[], b: int[]): int {
+    let mut total = 0
+    for x in 0..len(a) {
+        for y in 0..4 {
+            if bit(a[x], y) != bit(b[x], y) { total += 1 }
+        }
+    }
+    return total
+}
+
+fn line(low: int[], high: int[], y: int): text {
+    let mut row = ``
+    for x in 0..len(low) {
+        let cell = bit(low[x], y)
+        let symbol = cell == 1? `#`: `.`
+        row = row + (cell == bit(high[x], y)? symbol: `?`)
+    }
+    return row
+}
+
+fn solve(rows: text[]): record or ImageError {
+    let target = read_image(rows) or return
+    let width = len(target)
+    let past = rewind(target, transitions())
+    let seed = unpack(past.seed, width)
+    let image = replay(seed)
+    let low = unpack(past.common, width)
+    let high = unpack(past.possible, width)
+    let fixed = width * 4 - distance(low, high)
+    assert(distance(target, image) == past.edits, `replay must match the minimum`)
+    return {
+        target: target, seed: seed, image: image, low: low, high: high,
+        fixed: fixed, ways: past.ways, edits: past.edits, live: past.live,
+    }
+}
+
+fn report(rows: text[]): text or ImageError {
+    let past = solve(rows) or return
+    let width = len(past.target)
+    let fixed = past.fixed
+    let mut output = `YESTERDAY  /  {width * 4} cells  /  {2 ^ (width * 4)} possible pasts\n`
+    let verdict = past.edits == 0? `Reachable`: `Impossible`
+    output = output + `{verdict}   Minimum edits = {past.edits}   Best pasts = {past.ways}   Fixed cells = {fixed}\n`
+    output = output + `\nTarget            Yesterday         One tick later    Shared past\n`
+    let gap = ` `.repeat(18 - width)
+    for y in 0..4 {
+        let a = line(past.target, past.target, y)
+        let b = line(past.seed, past.seed, y)
+        let c = line(past.image, past.image, y)
+        let d = line(past.low, past.high, y)
+        output = output + `{a}{gap}{b}{gap}{c}{gap}{d}\n`
+    }
+    return output + `\n# alive   . dead   ? varies across best pasts\nReplay verified with {past.live} starting cells.`
+}
+
+export fn main(args: text[]) {
+    if len(args) > 0 && args[0] == `--json` {
+        let input = len(args) == 1? logo(): args[1..]
+        let answer = solve(input) or exit `Invalid frame.`
+        print(json.format(answer))
+        return
+    }
+    let rows = len(args) == 0? logo(): args
+    let result = report(rows) or exit `Use four equal rows of 1 to 15 dots or hashes.`
+    print(result)
+}
+
+prove `including the center gives the same Life rule` {
+    let cell: int = any()
+    let neighbors: int = any()
+    assume(cell == 0 || cell == 1)
+    assume(neighbors >= 0 && neighbors <= 8)
+    assert(next_cell(cell, neighbors) == inclusive_rule(cell, neighbors + cell), `same next cell`)
+}
+
+@unit
+test `dead edges, births, survival and overcrowding` {
+    assert(replay([15]) == [6], `the two endpoints die`)
+    assert(replay([6, 6]) == [6, 6], `a square stays still`)
+    assert(replay([2, 2, 2]) == [0, 7, 0], `a blinker turns vertical`)
+    assert(replay([0, 7, 0]) == [2, 2, 2], `a blinker turns back`)
+    assert(evolve(15, 15, 15) == 0, `too many neighbors`)
+}
+
+@unit
+test `reject malformed images and recover without losing a column bit` {
+    assert(read_image([]) is ImageError.Shape, `missing rows`)
+    assert(read_image([``, ``, ``, ``]) is ImageError.Shape, `zero width`)
+    assert(read_image([`..`, `.`, `.`, `.`]) is ImageError.Shape, `ragged`)
+    assert(read_image([`................`, `.`, `.`, `.`]) is ImageError.Shape, `too wide`)
+    assert(read_image([`.`, `?`, `.`, `.`]) is ImageError.Pixel, `unknown pixel`)
+    let valid = read_image([`#`, `#`, `#`, `#`]) or exit `valid image rejected`
+    assert(valid == [15], `all four bits survive`)
+}
+
+@integration
+test `all 4096 packed neighborhoods match direct simulation` {
+    let table = transitions()
+    for i in 0..4096 {
+        let expected = evolve(div(i, 256), div(i, 16) % 16, i % 16)
+        assert(table[i] == expected, `wrong transition at {i}`)
+    }
+}
+
+@integration
+test `compare every one-column target against every possible past` {
+    let table = transitions()
+    for target in 0..16 {
+        let mut minimum = 5
+        let mut count = 0
+        for seed in 0..16 {
+            let cost = distance([target], replay([seed]))
+            if cost < minimum {
+                minimum = cost
+                count = 0
+            }
+            if cost == minimum { count += 1 }
+        }
+        let past = rewind([target], table)
+        assert(past.edits == minimum && past.ways == count, `wrong optimum for {target}`)
+        assert(distance([target], replay([past.seed])) == minimum, `wrong witness for {target}`)
+    }
+}
+
+@integration
+test `a square has 21 exact histories including three-cell seeds` {
+    let past = rewind([6, 6], transitions())
+    assert(past.edits == 0 && past.ways == 21, `all exact histories`)
+    assert(past.live == 3 && past.seed == 38, `sparsest then smallest`)
+    assert(past.common == 0 && past.possible == 255, `every cell can vary`)
+}
+
+@e2e
+test `a blank frame has more than ten billion exact histories` {
+    let past = rewind(fill(15, 0), transitions())
+    assert(past.edits == 0 && past.ways == 10986933580, `count beyond 32 bits`)
+    assert(past.seed == 0 && past.live == 0, `an empty past works`)
+}
+
+@e2e
+test `recover from a bad frame and find an exact predecessor` {
+    assert(report([`?`, `.`, `.`, `.`]) is ImageError.Pixel, `reject unknown cells`)
+    let result = report([`..`, `##`, `##`, `..`]) or exit `bad square`
+    assert(result.contains(`Reachable   Minimum edits = 0   Best pasts = 21   Fixed cells = 0`), `square`)
+}
+
+@e2e
+test `the PRPL logo misses by four pixels in exactly three histories` {
+    let result = report(logo()) or exit `bad logo`
+    assert(result.contains(`Impossible   Minimum edits = 4   Best pasts = 3   Fixed cells = 58`), `optimum`)
+    assert(result.contains(`#...#.#.#...###   #..#.#.#.#.#..#   ....#.#.#....#.   #..#.#.#.#.#.??`), `ambiguity`)
+    assert(result.contains(`Replay verified with 27 starting cells.`), `witness`)
+}

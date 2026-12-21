@@ -1,0 +1,9 @@
+[package]
+name = "bloody-good"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Reverse a ballistic spray into the PRPL wordmark."
+
+[spell]
+dictionary_file = "prpl.dict"

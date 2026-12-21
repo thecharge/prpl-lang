@@ -1,0 +1,184 @@
+// Echo Vault. All distances use 1024 units per tile. A position is two
+// packed integers, so a complete simulation tick can cross the WASM boundary
+// without a heap, shared memory or a platform-specific layout.
+fn point(x: int, y: int): int { return x * 100000 + y }
+
+fn px(p: int): int { return div(p, 100000) }
+
+fn py(p: int): int { return p % 100000 }
+
+fn center(x: int, y: int): int { return point(x * 1024 + 512, y * 1024 + 512) }
+
+fn mag(x: int): int { return x < 0? -x: x }
+
+fn spawn(slot: int): int {
+    if slot == 0 { return center(2, 8) }
+    if slot == 1 { return center(5, 8) }
+    if slot == 2 { return center(7, 7) }
+    if slot == 3 { return center(3, 2) }
+    if slot == 4 { return center(3, 14) }
+    if slot == 5 { return center(13, 2) }
+    if slot == 6 { return center(13, 14) }
+    if slot == 7 { return center(12, 8) }
+    if slot == 8 { return center(6, 3) }
+    if slot == 9 { return center(10, 13) }
+    return center(15, 8)
+}
+
+fn tile(x: int, y: int): int {
+    if x == 16 && y == 8 { return 4 }
+    let a = mag(x - 8)
+    let b = mag(y - 8)
+    if a >= 8 || b >= 8 { return 1 }
+    if a == 0 && b > 1 { return 2 }
+    if a >= 2 && a <= 5 && b == 4 { return 1 }
+    if a == 3 && b == 2 { return 3 }
+    return 0
+}
+
+fn crossing(p: int, v: int): int {
+    if v == 0 { return 1000000 }
+    let offset = p % 1024
+    return div((v > 0? 1024 - offset: offset) * 1024, mag(v))
+}
+
+// Traverse exact grid crossings. The low five digits encode material,
+// face orientation and texture coordinate. The upper digits store depth.
+fn ray(p: int, vx: int, vy: int): int {
+    let mut x = div(px(p), 1024)
+    let mut y = div(py(p), 1024)
+    let mut tx = crossing(px(p), vx)
+    let mut ty = crossing(py(p), vy)
+    let sx = vx == 0? 0: div(1048576, mag(vx))
+    let sy = vy == 0? 0: div(1048576, mag(vy))
+    for step in 0..34 {
+        let side = ty < tx
+        let distance = side? ty: tx
+        if side {
+            y = y + (vy > 0? 1: -1)
+            ty = ty + sy
+        } else {
+            x = x + (vx > 0? 1: -1)
+            tx = tx + sx
+        }
+        let wall = tile(x, y)
+        if wall != 0 {
+            let u = side? px(p) + div(distance * vx, 1024): py(p) + div(distance * vy, 1024)
+            return distance * 100000 + wall * 10000 + (side? 2000: 0) + u % 1024
+        }
+    }
+    return 0
+}
+
+export fn main() {
+    print(ray(spawn(0), 1024, 0))
+}
+
+fn free(x: int, y: int): bool {
+    return tile(div(x, 1024), div(y, 1024)) == 0
+}
+
+fn clear(x: int, y: int): bool {
+    return free(x - 176, y - 176) && free(x + 176, y - 176) && free(x - 176, y + 176) && free(x + 176, y + 176)
+}
+
+fn slide(p: int, dx: int, dy: int): int {
+    let x = px(p)
+    let y = py(p)
+    let next = clear(x + dx, y)? x + dx: x
+    return point(next, clear(next, y + dy)? y + dy: y)
+}
+
+// One 60 Hz tick. The view direction is also a fixed-point unit vector.
+fn walk(p: int, vx: int, vy: int, forward: int, strafe: int): int {
+    let speed = forward != 0 && strafe != 0? 42: 60
+    return slide(p, div((vx * forward - vy * strafe) * speed, 1024), div((vy * forward + vx * strafe) * speed, 1024))
+}
+
+fn range_sq(p: int, q: int): int {
+    let dx = px(q) - px(p)
+    let dy = py(q) - py(p)
+    return dx * dx + dy * dy
+}
+
+fn sight(p: int, q: int): bool {
+    let dx = px(q) - px(p)
+    let dy = py(q) - py(p)
+    if dx == 0 && dy == 0 { return true }
+    return div(ray(p, dx, dy), 100000) >= 1024
+}
+
+// A projected hit must fall inside the sentry and in front of the first wall.
+fn target(p: int, q: int, vx: int, vy: int): int {
+    let x = px(q) - px(p)
+    let y = py(q) - py(p)
+    let depth = div(x * vx + y * vy, 1024)
+    if depth <= 0 || mag(x * vy - y * vx) > 327680 { return 0 }
+    if !sight(p, q) { return 0 }
+    return depth
+}
+
+fn pursue(q: int, p: int, slot: int, tick: int): int {
+    let d = range_sq(q, p)
+    if d < 380000 || d > 38000000 { return q }
+    if !sight(q, p) { return q }
+    let dx = px(p) - px(q)
+    let dy = py(p) - py(q)
+    let scale = mag(dx) + mag(dy)
+    let orbit = div(tick + slot * 37, 84) % 2 == 0? 8: -8
+    let speed = 16 + slot
+    return slide(q, div(dx * speed + dy * orbit, scale), div(dy * speed - dx * orbit, scale))
+}
+
+fn charge(slot: int, tick: int): int {
+    return (tick + slot * 31) % 124
+}
+
+fn damage(q: int, p: int, slot: int, tick: int): int {
+    let d = range_sq(q, p)
+    if d < 650000 && tick % 40 == 0 { return 9 }
+    if charge(slot, tick) != 0 || d > 23000000 { return 0 }
+    return sight(q, p)? 7: 0
+}
+
+fn health(hp: int, hit: int, repair: int): int {
+    let result = hp - hit + repair * 35
+    return result < 0? 0: (result > 100? 100: result)
+}
+
+fn collect(p: int, q: int, hp: int): bool {
+    return hp < 100 && range_sq(p, q) < 400000
+}
+
+fn remaining(hp: int, hit: int, distance: int): int {
+    let next = hp - hit * (distance < 2200? 2: 1)
+    return next < 0? 0: next
+}
+
+fn result(p: int, hp: int, alive: int): int {
+    if hp == 0 { return -1 }
+    return alive == 0 && range_sq(p, spawn(10)) < 490000? 1: 0
+}
+
+@unit
+test `walls block shots and movement` {
+    assert(!sight(center(7, 3), center(9, 3)), `barrier`)
+    assert(target(center(7, 3), center(9, 3), 1024, 0) == 0, `blocked`)
+    assert(walk(point(1200, 1536), -1024, 0, 1, 0) == point(1200, 1536), `boundary`)
+}
+
+@integration
+test `fixed point rays find the gate behind the first guard` {
+    assert(ray(spawn(0), 1024, 0) == 1382440512, `exit texture`)
+    assert(target(spawn(0), spawn(1), 1024, 0) == 3072, `target depth`)
+    assert(pursue(spawn(1), spawn(0), 1, 0) != spawn(1), `pursuit`)
+}
+
+@e2e
+test `the exit requires a cleared vault and a living player` {
+    let mut p = spawn(0)
+    for i in 0..222 { p = walk(p, 1024, 0, 1, 0) }
+    assert(result(p, 100, 1) == 0, `locked`)
+    assert(result(p, 100, 0) == 1, `clear`)
+    assert(result(p, health(6, 9, 0), 0) == -1, `dead`)
+}

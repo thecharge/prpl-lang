@@ -1,0 +1,9 @@
+[package]
+name = "event-horizon"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "A live character display of a rotating disk and its lensed image."
+
+[spell]
+dictionary_file = "prpl.dict"
