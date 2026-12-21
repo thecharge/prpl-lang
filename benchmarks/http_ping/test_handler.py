@@ -22,11 +22,27 @@ def connect(port, proc):
     raise RuntimeError("The HTTP example failed to start")
 
 
+def check_echo(port, body, status, expected):
+    client = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        client.request("POST", "/echo?v=1", body=body, headers={"Content-Type": "application/json"})
+        response = client.getresponse()
+        data = json.load(response)
+        if status == 200:
+            used = data.pop("mem_used", None)
+            if type(used) is not int or not 0 <= used <= 1_048_576:
+                raise ValueError(f"Invalid request memory usage: {used}")
+        if response.status != status or data != expected:
+            raise ValueError(f"Unexpected echo reply: {response.status} {data}")
+    finally:
+        client.close()
+
+
 def verify(command):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    proc = subprocess.Popen([*command, f"127.0.0.1:{port}", "1"], cwd=ROOT)
+    proc = subprocess.Popen([*command, f"127.0.0.1:{port}", "3"], cwd=ROOT)
     try:
         with connect(port, proc) as stream:
             stream.sendall(b"POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhi")
@@ -34,15 +50,10 @@ def verify(command):
             reply = stream.recv(1024)
             if reply and not reply.startswith(b"HTTP/1.1 400 "):
                 raise ValueError("The handler received an incomplete request")
-        client = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
-        try:
-            client.request("POST", "/echo?v=1", body="hello")
-            response = client.getresponse()
-            expected = {"method": "POST", "path": "/echo", "query": "v=1", "body": "hello"}
-            if response.status != 200 or json.load(response) != expected:
-                raise ValueError("The handler lost request data")
-        finally:
-            client.close()
+        check_echo(port, "hello", 400, {"error": "invalid_json"})
+        check_echo(port, '{"message":""}', 400, {"error": "invalid_payload"})
+        expected = {"method": "POST", "path": "/echo", "query": "v=1", "message": "hello"}
+        check_echo(port, '{"message":"hello"}', 200, expected)
         if proc.wait(timeout=5):
             raise ValueError("The server failed after its request limit")
     finally:

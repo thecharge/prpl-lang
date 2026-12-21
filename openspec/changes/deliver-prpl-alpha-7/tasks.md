@@ -188,3 +188,19 @@
   The three larger programs open as IDE projects below the gallery. The JSONL project includes its orders file.
   All three passed in both browser memory backends. All five demos passed and Chrome checked 71 pages at both zoom levels.
   Repeat the complete qualification and release rehearsal on the new revision. Keep beta and publication separate.
+
+## 11. Local candidate recovery
+
+- [x] 11.1 Match mixed Decimal operations, comparisons and reciprocal powers on VM, C11 and LLVM.
+  The packaged `4b7bb35` rejected a millionth and rounded a 17-digit float. Two unequal values compared equal.
+  Its negative power lost the 18-place scale. The rebuilt CLI passed `decimal_native_math_e2e` with native caching disabled.
+- [x] 11.2 Reject overflowing division with F002 and retain F004 for zero divisors.
+  The native compiler printed incorrect quotients for overflowing scale factors and mantissas.
+  Both engines rejected four invalid calculations and recovered with exact rounding and division.
+- [x] 11.3 Replay the packaged HTTP example's typed JSON contract after an interrupted request.
+  The `4b7bb35` rehearsal stopped at the stale plain-text expectation in `benchmarks/http_ping/test_handler.py`.
+  The native and VM servers rejected malformed JSON and empty messages before serving the complete request.
+- [x] 11.4 Restore the document path check after the backtick transition. Require E039 and subsequent valid generation.
+  The old fixture stopped at E001. The rebuilt CLI passed all 21 STRIDE tests and four IDE checks.
+- [ ] 11.5 Verify mutations, measure packaging and complete the full local rehearsal on the corrected commit.
+  Require the authenticated rehearsal receipt, matching archives and a clean checkout. Stop before publication.

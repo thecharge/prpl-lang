@@ -4,12 +4,10 @@
 typedef __int128 pv_dec_i128_t;
 typedef unsigned __int128 pv_dec_u128_t;
 #define PRPL_DEC_MAX_SCALE 28
-#define PRPL_DEC_FAST_DIGITS 36
 #else
 typedef int64_t pv_dec_i128_t;
 typedef uint64_t pv_dec_u128_t;
 #define PRPL_DEC_MAX_SCALE 12
-#define PRPL_DEC_FAST_DIGITS 16
 #endif
 
 typedef struct {
@@ -19,18 +17,19 @@ typedef struct {
 
 static prpl_val_t pv_big_op(const char *method, const char *sa, const char *sb);
 
-static pv_dec_i128_t pv_dec_pow10(int exp) {
-    pv_dec_i128_t p = 1;
-    for (int i = 0; i < exp; i++)
-        p *= 10;
-    return p;
+static bool pv_dec_scale(pv_dec_i128_t value, int places, pv_dec_i128_t *result) {
+    pv_dec_i128_t factor = 1;
+    for (int i = 0; i < places; i++)
+        if (__builtin_mul_overflow(factor, 10, &factor))
+            return false;
+    return !__builtin_mul_overflow(value, factor, result);
 }
 
 static int pv_dec_is_space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
 
 static int pv_dec_parse_body(const char *raw, size_t len, pv_dec_i128_t *out_acc, int *out_scale) {
     pv_dec_i128_t acc = 0;
-    int scale = 0, seen_dot = 0, seen_digit = 0, total_digits = 0;
+    int scale = 0, seen_dot = 0, seen_digit = 0;
     for (size_t i = 0; i < len; i++) {
         char c = raw[i];
         if (c == '.' && !seen_dot) {
@@ -40,11 +39,10 @@ static int pv_dec_parse_body(const char *raw, size_t len, pv_dec_i128_t *out_acc
         if (c < '0' || c > '9')
             return 0;
         seen_digit = 1;
-        if (++total_digits > PRPL_DEC_FAST_DIGITS)
+        if (__builtin_mul_overflow(acc, 10, &acc) || __builtin_add_overflow(acc, c - '0', &acc))
             return 0;
         if (seen_dot && ++scale > PRPL_DEC_MAX_SCALE)
             return 0;
-        acc = acc * 10 + (c - '0');
     }
     *out_acc = acc;
     *out_scale = scale;
@@ -79,7 +77,9 @@ static int pv_dec_parse_str(const char *raw, pv_dec_t *out) {
 static prpl_val_t pv_dec_format(pv_dec_t d) {
     char buf[96];
     int neg = d.mantissa < 0;
-    pv_dec_u128_t abs = neg ? (pv_dec_u128_t)(-d.mantissa) : (pv_dec_u128_t)d.mantissa;
+    pv_dec_u128_t abs = (pv_dec_u128_t)d.mantissa;
+    if (neg)
+        abs = 0u - abs;
     char digits[64];
     int n = 0;
     if (abs == 0) {
@@ -120,14 +120,15 @@ static prpl_val_t pv_dec_div_op(pv_dec_t a, pv_dec_t b, int scale) {
     if (b.mantissa == 0)
         return pv_err("ValidationError", PRPL_MSG_DECIMAL_DIV_ZERO);
     int shift = scale + b.scale - a.scale;
-    pv_dec_i128_t num = (shift >= 0) ? a.mantissa * pv_dec_pow10(shift) : a.mantissa;
-    pv_dec_i128_t den = (shift < 0) ? b.mantissa * pv_dec_pow10(-shift) : b.mantissa;
+    pv_dec_i128_t num = a.mantissa, den = b.mantissa;
+    if (shift >= 0 ? !pv_dec_scale(num, shift, &num) : !pv_dec_scale(den, -shift, &den))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
     pv_dec_i128_t q = num / den;
     pv_dec_i128_t r = num % den;
     if (r < 0)
         r = -r;
     pv_dec_i128_t aden = den < 0 ? -den : den;
-    if (r * 2 >= aden)
+    if (r >= aden - r)
         q += ((num < 0) ^ (den < 0)) ? -1 : 1;
     pv_dec_t out = {q, scale};
     return pv_dec_format(out);
@@ -137,10 +138,21 @@ static prpl_val_t pv_dec_round_op(pv_dec_t d, int scale) {
     if (scale < 0 || scale > PRPL_DEC_MAX_SCALE)
         return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
     if (d.scale <= scale) {
-        pv_dec_t out = {d.mantissa * pv_dec_pow10(scale - d.scale), scale};
+        pv_dec_t out = {0, scale};
+        if (!pv_dec_scale(d.mantissa, scale - d.scale, &out.mantissa)) {
+            prpl_sbuf_t padded = {0};
+            sb_append(&padded, pv_dec_format(d).as.s);
+            if (d.scale == 0)
+                sb_append(&padded, ".");
+            for (int i = d.scale; i < scale; i++)
+                sb_append(&padded, "0");
+            return pv_text(padded.data);
+        }
         return pv_dec_format(out);
     }
-    pv_dec_i128_t f = pv_dec_pow10(d.scale - scale);
+    pv_dec_i128_t f;
+    if (!pv_dec_scale(1, d.scale - scale, &f))
+        return pv_err("ValidationError", PRPL_MSG_INVALID_DECIMAL);
     pv_dec_i128_t q = d.mantissa / f;
     pv_dec_i128_t r = d.mantissa % f;
     if (r < 0)
@@ -165,8 +177,8 @@ static prpl_val_t pv_dec_binary(const char *method, pv_dec_t da, pv_dec_t db, in
     }
     int s = da.scale > db.scale ? da.scale : db.scale;
     pv_dec_i128_t ma = 0, mb = 0;
-    if (__builtin_mul_overflow(da.mantissa, pv_dec_pow10(s - da.scale), &ma) ||
-        __builtin_mul_overflow(db.mantissa, pv_dec_pow10(s - db.scale), &mb))
+    if (!pv_dec_scale(da.mantissa, s - da.scale, &ma) ||
+        !pv_dec_scale(db.mantissa, s - db.scale, &mb))
         return pv_big_op(method, sa, sb);
     if (strcmp(method, "add") == 0) {
         pv_dec_i128_t sum = 0;
@@ -387,6 +399,38 @@ static prpl_val_t pv_std_decimal(const char *method, int argc, const prpl_val_t 
     return pv_dec_binary(method, da, db, argc > 2 ? (int)argv[2].as.i : 0, sa, sb);
 }
 
+/* Expand %g's exponent using its round-trip digits. Decimal never accepts exponent syntax. */
+static const char *pv_dec_float(double value, char *buf, size_t cap) {
+    pv_float_digits(buf, cap, value);
+    const char *suffix = strchr(buf, 'e');
+    if (!suffix)
+        return buf;
+    int exp = (int)strtoll(suffix + 1, NULL, 10);
+    const char *start = buf + (buf[0] == '-');
+    size_t digits = (size_t)(suffix - start) - (start[1] == '.');
+    /* A positive %g exponent is at least the precision, so all digits precede the point. */
+    size_t zeros = exp < 0 ? (size_t)(-exp - 1) : (size_t)exp + 1u - digits;
+    char *plain = (char *)prpl_rt_alloc(digits + zeros + 4u);
+    char *out = plain;
+    if (buf[0] == '-')
+        *out++ = '-';
+    if (exp < 0) {
+        *out++ = '0';
+        *out++ = '.';
+        memset(out, '0', zeros);
+        out += zeros;
+    }
+    for (const char *p = start; p < suffix; p++)
+        if (*p != '.')
+            *out++ = *p;
+    if (exp >= 0) {
+        memset(out, '0', zeros);
+        out += zeros;
+    }
+    *out = '\0';
+    return plain;
+}
+
 static const char *pv_dec_to_raw(prpl_val_t v, char *buf, size_t cap) {
     if (v.tag == PV_DECIMAL)
         return v.as.s;
@@ -394,10 +438,8 @@ static const char *pv_dec_to_raw(prpl_val_t v, char *buf, size_t cap) {
         snprintf(buf, cap, "%" PRId64, v.as.i);
         return buf;
     }
-    if (v.tag == PV_FLOAT && (v.as.f - v.as.f) == 0.0) {
-        snprintf(buf, cap, "%.15g", v.as.f);
-        return buf;
-    }
+    if (v.tag == PV_FLOAT && (v.as.f - v.as.f) == 0.0)
+        return pv_dec_float(v.as.f, buf, cap);
     return NULL;
 }
 
@@ -439,6 +481,12 @@ static prpl_val_t pv_dec_mul_checked(prpl_val_t x, prpl_val_t y, int line) {
     return res;
 }
 
+static void pv_dec_fault(prpl_val_t error, int line) {
+    const char *msg = error.as.err->msg;
+    prpl_fault(strcmp(msg, PRPL_MSG_DECIMAL_DIV_ZERO) == 0 ? PRPL_CODE_F004 : PRPL_CODE_F002, msg,
+               line);
+}
+
 static prpl_val_t pv_dec_val_pow(const char *sa, prpl_val_t b, int line) {
     int64_t exp = pv_dec_parse_exp(b, line);
     if (exp == 0)
@@ -459,8 +507,8 @@ static prpl_val_t pv_dec_val_pow(const char *sa, prpl_val_t b, int line) {
     prpl_val_t dargs[3] = {pv_text("1"), acc, pv_int(18)};
     prpl_val_t q = pv_std_decimal("div", 3, dargs);
     if (q.tag == PV_ERR)
-        prpl_fault(PRPL_CODE_F004, q.as.err->msg, line);
-    return pv_dec_trim_div(q);
+        pv_dec_fault(q, line);
+    return pv_dec(q.as.s);
 }
 
 static prpl_val_t pv_dec_val_op(const char *op, prpl_val_t a, prpl_val_t b, int line) {
@@ -477,8 +525,7 @@ static prpl_val_t pv_dec_val_op(const char *op, prpl_val_t a, prpl_val_t b, int 
     int argc = strcmp(op, "div") == 0 ? 3 : 2;
     prpl_val_t res = pv_std_decimal(op, argc, args);
     if (res.tag == PV_ERR) {
-        const char *code = strcmp(op, "div") == 0 ? PRPL_CODE_F004 : PRPL_CODE_F002;
-        prpl_fault(code, res.as.err->msg, line);
+        pv_dec_fault(res, line);
         return pv_null();
     }
     return strcmp(op, "div") == 0 ? pv_dec_trim_div(res) : pv_dec(res.as.s);

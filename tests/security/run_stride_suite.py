@@ -72,7 +72,7 @@ def test_s1_lockfile_tampering_rejected() -> None:
             '[package]\nname = "dep_pkg"\nversion = "1.0.0"\nlevel = 2\nlicense = "MIT"\n',
             encoding="utf-8",
         )
-        (dep / "lib.prpl").write_text('export fn greet(): text { return "ok" }\n', encoding="utf-8")
+        (dep / "lib.prpl").write_text('export fn greet(): text { return `ok` }\n', encoding="utf-8")
         (d / "pkg.toml").write_text(
             '[package]\nname = "tamper_demo"\nversion = "1.0.0"\nlevel = 2\nlicense = "MIT"\n\n'
             '[dependencies]\ndep_pkg = { path = "dep_pkg" }\n',
@@ -84,7 +84,7 @@ def test_s1_lockfile_tampering_rejected() -> None:
         lock_path = d / "prpl.lock"
         assert lock_path.is_file(), "prpl.lock was not created"
         # Corrupt the locked dependency source after lock generation and verify lock --check fails
-        (dep / "lib.prpl").write_text('export fn greet(): text { return "TAMPERED" }\n', encoding="utf-8")
+        (dep / "lib.prpl").write_text('export fn greet(): text { return `TAMPERED` }\n', encoding="utf-8")
         r_chk = run_prpl(["lock", "--check"], cwd=d)
         assert r_chk.returncode != 0, f"tampered dependency passed lock --check: {combined(r_chk)}"
 
@@ -247,8 +247,8 @@ def test_i2_doc_target_path_traversal_rejected_e039() -> None:
         src = d / "evil_doc.prpl"
         src.write_text(
             '/// Traversal test.\n'
-            '@doc("../../etc/pwned")\n'
-            'test "bad path" {\n'
+            '@doc(`../../etc/pwned`)\n'
+            'test `bad path` {\n'
             '    assert(true)\n'
             '}\n',
             encoding="utf-8",
@@ -256,6 +256,16 @@ def test_i2_doc_target_path_traversal_rejected_e039() -> None:
         r = run_prpl(["doc", str(src)], cwd=d)
         out = combined(r)
         assert r.returncode != 0 and "E039" in out, f"doc path traversal not rejected with E039: {out}"
+        src.write_text(
+            '/// Check the restored lesson.\n'
+            '@doc(`language/recovered`)\n'
+            'test `valid path` {\n'
+            '    assert(true)\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        restored = run_prpl(["doc", str(src)], cwd=d)
+        assert restored.returncode == 0, combined(restored)
 
 
 # ---------------------------------------------------------------------------

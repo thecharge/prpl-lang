@@ -32,6 +32,14 @@ static void sb_append_n(prpl_sbuf_t *sb, const char *s, size_t n) {
 
 static void sb_append(prpl_sbuf_t *sb, const char *s) { sb_append_n(sb, s, strlen(s)); }
 
+static void pv_float_digits(char *buf, size_t cap, double f) {
+    for (int precision = 15; precision <= 17; precision++) {
+        snprintf(buf, cap, "%.*g", precision, f);
+        if (strtod(buf, NULL) == f)
+            break;
+    }
+}
+
 static void pv_fmt_float(prpl_sbuf_t *sb, double f) {
     char tmp[64];
     if (isnan(f)) {
@@ -44,13 +52,7 @@ static void pv_fmt_float(prpl_sbuf_t *sb, double f) {
     }
     if (f == 0.0)
         f = 0.0;
-    snprintf(tmp, sizeof(tmp), "%.15g", f);
-    if (strtod(tmp, NULL) != f) {
-        snprintf(tmp, sizeof(tmp), "%.16g", f);
-        if (strtod(tmp, NULL) != f) {
-            snprintf(tmp, sizeof(tmp), "%.17g", f);
-        }
-    }
+    pv_float_digits(tmp, sizeof(tmp), f);
     if (!strchr(tmp, '.') && !strchr(tmp, 'e') && !strchr(tmp, 'E')) {
         size_t l = strlen(tmp);
         if (l + 2 < sizeof(tmp)) {
