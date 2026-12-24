@@ -27,6 +27,6 @@ regexes = ['''http_tokens\.c":\s*"[0-9a-f]{64}"''']
 [[allowlists]]
 description = "Synthetic Bearer token examples in gateway README curl snippets"
 condition = "AND"
-paths = ['''^((site/)?examples/gateway/README\.md|(web|site/ide)/projects\.json)$''']
+paths = ['''^((site/)?examples/gateway/README\.md|(web|(site/)?ide)/projects\.json)$''']
 regexTarget = "match"
 regexes = ['''Authorization: Bearer ''']
