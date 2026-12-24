@@ -1,0 +1,17 @@
+[package]
+name = "register_probe"
+version = "0.1.0"
+license = "MIT"
+level = 2
+description = "Read a simulated sensor register and inspect a synthetic external CAN controller ID."
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "slab", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["ack", "spi"]

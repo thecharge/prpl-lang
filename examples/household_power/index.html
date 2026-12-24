@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Household load · PRPL measurements</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:clamp(16px,4vw,48px);background:#101923;color:#edf6fd;font:16px/1.45 system-ui,sans-serif}
+header,form,.axis,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,a,label,footer,p{color:#bbcedc}small{font:600 .8rem monospace;letter-spacing:.13em;color:#82dfc4}
+h1{font-size:clamp(2rem,6vw,4rem);line-height:1;margin:14px 0;letter-spacing:-.05em}
+p{margin:8px 0 18px}input,select{max-width:100%;font:inherit;background:#243545;color:inherit;padding:8px;border:1px solid #496173;border-radius:6px}
+button,input::file-selector-button{background:#9befda;color:#132434;border:0;border-radius:4px;padding:9px 14px;font-weight:bold;cursor:pointer}
+#status{border-top:1px solid #476377;padding-top:16px;margin-top:24px;color:#a6f2de;font-variant-numeric:tabular-nums}
+.axis,.legend{font:13px monospace;color:#c5d5e0;gap:5px}
+#view{position:relative;margin:8px 0}
+canvas{display:block;width:100%;height:clamp(210px,42vh,500px);image-rendering:pixelated;cursor:crosshair}
+#curve{height:245px;image-rendering:auto;cursor:default}
+#signals{margin-top:32px}h2{font-size:1.75rem;margin:10px 0}
+#loss{color:#ffde74} #probe{margin-top:10px;font-variant-numeric:tabular-nums}
+#signals .legend span{font-size:14px}
+#pin{position:absolute;width:15px;height:15px;transform:translate(-50%,-50%);border:2px solid white;box-shadow:0 0 0 2px #111;border-radius:50%;pointer-events:none}
+i{display:inline-block;width:12px;height:12px;vertical-align:middle}
+#scale{width:clamp(75px,18vw,220px);background:linear-gradient(90deg,#172e4b,#31c8b3,#ffde74)}
+form{justify-content:start;padding:22px 0;border-bottom:1px solid #476377}
+label{display:flex;gap:8px;align-items:center}
+#detail{font-variant-numeric:tabular-nums;color:#ffde74}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font:15px/1.6 monospace}
+th,td{text-align:right;padding:8px 11px;border-bottom:1px solid #35485b}
+th{font-size:13px;color:#a6f2de}td:first-child,th:first-child{text-align:left}
+footer{margin-top:24px;font-size:.86rem} :focus-visible{outline:3px solid #ffde74;outline-offset:3px}
+</style>
+<header><div><small>PRPL / ELECTRICITY</small><h1>Household load</h1></div>
+<input type="file" id="file" aria-label="Open a PRPL meter report" accept=".meter,.txt"></header>
+<p>Choose the <code>.meter</code> file from the PRPL reader. Your measurements stay on this device.</p>
+<div id="status" role="status">Waiting for a report.</div>
+<main hidden>
+<p>Each row is a recorded day, earliest at the top. Each column spans one minute.
+Select a point or use the arrow keys to move by minute and day.</p>
+<div class="axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+<div id="view"><canvas id="heat" tabindex="0" aria-label="Load in watts by recorded day and minute"></canvas><div id="pin"></div></div>
+<div class="legend"><span>0 W <i id="scale"></i> ≥ 5 kW</span><span><i style="background:#ea7bac"></i> Missing reading</span><span><i style="background:#081018"></i> No row</span></div>
+<form>
+<label>Day <select id="day"></select></label>
+<label>Start <input type="time" id="minute" step="60" required></label>
+<label>Minutes <select id="span"><option>1</option><option>5</option><option>15</option><option>60</option></select></label>
+</form>
+<p id="detail" aria-live="polite"></p>
+<div class="scroll"><table><thead><tr><th>Time</th><th>Data row</th><th>Total W</th><th>Kitchen W</th><th>Laundry W</th><th>Heat / AC W</th><th>Other W</th></tr></thead><tbody></tbody></table></div>
+<p>Each submeter reports watt-hours per minute. Multiplying by 60 gives mean watts during that minute.
+Other is the signed difference. A negative value can reflect measurement rounding.</p>
+<section id="signals" hidden>
+<small>COMPLETE DAYS / MEAN LOAD</small>
+<h2>Which patterns repeat?</h2>
+<p id="peaks"></p>
+<label>Frequencies to keep <select id="keep"></select></label>
+<p id="loss" aria-live="polite"></p>
+<div class="legend"><span style="color:#e5f1ff">Mean watts</span><span style="color:#ffde74">Restored</span>
+<span style="color:#83f3db">Live average</span><span style="color:#f18dbc">Retrospective</span></div>
+<canvas id="curve" aria-label="Daily mean, reconstruction and two moving averages by minute"></canvas>
+<div class="axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+<p id="probe"></p><p id="windows"></p><p id="detection"></p>
+</section>
+</main>
+<footer>Source for the UCI example · Hebrail &amp; Berard, <a href="https://doi.org/10.24432/C58K54">Individual Household Electric Power Consumption</a> (2006).
+Filtered, converted and aggregated under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</footer>
+<script src="meter.js"></script>
+</html>

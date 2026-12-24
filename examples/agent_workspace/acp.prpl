@@ -1,0 +1,252 @@
+use `std/json`
+use `std/map`
+
+// State belongs to one connection. IDs increase for each request on that connection.
+type Link = { phase: text, session: text, seq: int, resume: bool }
+
+fn action(link: Link, wire: text, output: text): record {
+    return { phase: link.phase, session: link.session, seq: link.seq, resume: link.resume, wire: wire, output: output, kind: `status`, count: -1, capacity: -1 }
+}
+
+fn failed(link: Link, reason: text): record {
+    return action({ ...link, phase: `error` }, ``, reason)
+}
+
+fn begin_session(link: Link, result: any, cwd: text): record {
+    if json.format(map.get(result, `protocolVersion`)) != `1` {
+        return failed(link, `Incompatible ACP version`)
+    }
+    let caps = map.get(result, `agentCapabilities`) or {}
+    let can_load = (map.get(caps, `loadSession`) or false) == true
+    let mut method = `session/new`
+    let mut params: record = { cwd: cwd, mcpServers: [] }
+    if link.session != `` {
+        if !can_load { return failed(link, `Live resume unavailable`) }
+        method = `session/load`
+        params = { cwd: cwd, mcpServers: [], sessionId: link.session }
+    }
+    let request = json.format({ jsonrpc: `2.0`, id: 2, method: method, params: params })
+    return action({ ...link, phase: `opening`, seq: 2, resume: can_load }, request, `ACP 1   loadSession={can_load}`)
+}
+
+fn ready_session(link: Link, result: any): record {
+    if link.session != `` {
+        return action({ ...link, phase: `ready` }, ``, `Resumed {link.session}`)
+    }
+    let sid = map.get(result, `sessionId`) or return failed(link, `Missing session ID`)
+    if !json.format(sid).starts_with(`"`) || len(sid) == 0 || len(sid) > 256 {
+        return failed(link, `Invalid session ID`)
+    }
+    return action({ ...link, phase: `ready`, session: `{sid}` }, ``, `Session {sid}`)
+}
+
+fn counter(obj: any, field: text): int {
+    let raw = map.get(obj, field) or return -1
+    if raw is int { return raw < 0? -1: raw }
+    return -1
+}
+
+fn usage(link: Link, update: any): record {
+    let used = counter(update, `used`)
+    let size = counter(update, `size`)
+    if size <= 0 || used < 0 || used > size { return action(link, ``, `Context unavailable`) }
+    return action(link, ``, `Context {used}/{size} tokens (agent)`)
+}
+
+export fn turn_summary(elapsed: int, first: int, tokens: int, reported: int, tools: int): text {
+    let observed = first < 0? `n/a`: `{first} ms`
+    let generated = reported < 0 || reported > elapsed? `n/a`: `{reported} ms (agent)`
+    let mut rate = `n/a`
+    if tokens >= 0 && elapsed > 0 {
+        let speed = float(tokens) * 1000.0 / float(elapsed)
+        rate = `{speed} tokens/s ({tokens} agent tokens)`
+    }
+    return `First text {observed}   First token {generated}\nTotal {elapsed} ms   {rate}   Tool events {tools}`
+}
+
+export fn timeline_slot(total: int, back: int, capacity: int): int {
+    if back < 0 || back >= capacity || back >= total { return -1 }
+    return (total - back - 1) % capacity
+}
+
+// Keep only conversation content. Transport parameters and credentials stay outside the journal.
+export fn journal_entry(kind: text, body: text): text {
+    return json.format({ role: kind, body: body })
+}
+
+export fn history_line(raw: text, redact: bool): text {
+    let entry = json.decode(raw) or return ``
+    let role = map.get(entry, `role`) or return ``
+    if role != `user` && role != `assistant` && role != `finish` { return `` }
+    let body = map.get(entry, `body`) or return ``
+    if !json.format(body).starts_with(`"`) { return `` }
+    if redact {
+        if role == `finish` { return json.format({ role: `finish` }) }
+        return json.format({ role: role, body: `[redacted]`, characters: len(body) })
+    }
+    if role == `finish` { return `\n---\n` }
+    if role == `user` { return `\nYou > {body}\nAgent > ` }
+    return `{body}`
+}
+
+fn tool_event(link: Link, update: any): record {
+    let title = map.get(update, `title`) or `tool`
+    let status = map.get(update, `status`) or `pending`
+    let id = map.get(update, `toolCallId`) or `?`
+    let line = action(link, ``, `[{status}] {id} {title}`)
+    return { ...line, kind: `tool` }
+}
+
+fn current_session(link: Link, params: any): bool {
+    let sid = map.get(params, `sessionId`) or return false
+    return link.session != `` && sid == link.session
+}
+
+fn receive_update(link: Link, params: any): record {
+    if !current_session(link, params) {
+        return action(link, ``, `Ignored another session`)
+    }
+    if link.phase != `stream` && link.phase != `opening` { return action(link, ``, ``) }
+    let update = map.get(params, `update`) or return failed(link, `Missing update`)
+    let kind = map.get(update, `sessionUpdate`) or return action(link, ``, ``)
+    if kind == `tool_call` || kind == `tool_call_update` {
+        return tool_event(link, update)
+    }
+    if kind == `usage_update` { return usage(link, update) }
+    if kind != `agent_message_chunk` && kind != `user_message_chunk` { return action(link, ``, ``) }
+    return text_update(link, update, kind)
+}
+
+fn text_update(link: Link, update: any, event: text): record {
+    let content = map.get(update, `content`) or return failed(link, `Missing content`)
+    if (map.get(content, `type`) or ``) != `text` { return action(link, ``, `Non-text content`) }
+    let chunk = map.get(content, `text`) or return failed(link, `Missing text`)
+    if !json.format(chunk).starts_with(`"`) { return failed(link, `Invalid text`) }
+    let line = action(link, ``, `{chunk}`)
+    let kind = event == `agent_message_chunk`? `assistant`: `user`
+    return { ...line, kind: kind }
+}
+
+fn review_request(link: Link, id: any, params: any): record {
+    let response = json.format({ jsonrpc: `2.0`, id: id, error: { code: -32602, message: `Edit unavailable` } })
+    let denied = action(link, response, `Denied edit`)
+    if link.phase != `stream` || !current_session(link, params) { return denied }
+    let path = map.get(params, `path`) or return denied
+    let base = map.get(params, `before`) or return denied
+    let proposed = map.get(params, `after`) or return denied
+    if !json.format(base).starts_with(`"`) || !json.format(proposed).starts_with(`"`) { return denied }
+    if !json.format(path).starts_with(`"`) { return denied }
+    if id is int {
+        if id < 0 { return denied }
+        return { ...denied, kind: `review`, path: path, base: base, proposed: proposed, count: id }
+    }
+    return denied
+}
+
+export fn edit_decision(line: text, ticket: text, sid: text, session: text, seq: int, turn: int): text {
+    if line == `/deny` { return `deny` }
+    if line != `/approve {ticket}` || ticket == `` || sid != session || seq != turn { return `stale` }
+    return `apply`
+}
+
+export fn edit_reply(id: int, accepted: bool): text {
+    return json.format({ jsonrpc: `2.0`, id: id, result: { applied: accepted } })
+}
+
+fn receive_message(link: Link, input: text, cwd: text): record {
+    let msg = json.decode(input) or return failed(link, `Malformed agent message`)
+    if (map.get(msg, `jsonrpc`) or ``) != `2.0` { return failed(link, `Expected JSON-RPC 2.0`) }
+    let id = map.get(msg, `id`)
+    let method = map.get(msg, `method`)
+    if method != null {
+        if id != null {
+            if method == `_prpl/review_edit` { return review_request(link, id, map.get(msg, `params`)) }
+            let error = { code: -32601, message: `Client action unavailable` }
+            return action(link, json.format({ jsonrpc: `2.0`, id: id, error: error }), `Denied client action`)
+        }
+        if method == `session/update` { return receive_update(link, map.get(msg, `params`)) }
+        return action(link, ``, ``)
+    }
+    if id == null || id != link.seq { return action(link, ``, `Ignored stale reply`) }
+    return receive_reply(link, msg, cwd)
+}
+
+fn receive_reply(link: Link, msg: any, cwd: text): record {
+    if map.get(msg, `error`) != null { return failed(link, `Agent request failed`) }
+    let result = map.get(msg, `result`) or return failed(link, `Missing agent result`)
+    if link.phase == `init` { return begin_session(link, result, cwd) }
+    if link.phase == `opening` { return ready_session(link, result) }
+    if link.phase == `stream` || link.phase == `cancel` {
+        let reason = map.get(result, `stopReason`) or return failed(link, `Missing stop reason`)
+        let line = action({ ...link, phase: `ready` }, ``, `\n[{reason}]`)
+        let meta = map.get(result, `_meta`) or {}
+        let stats = map.get(meta, `prpl.sndv.xyz/usage`) or {}
+        let tokens = counter(stats, `outputTokens`)
+        let first = counter(stats, `firstTokenMs`)
+        return { ...line, kind: `finished`, count: tokens, capacity: first }
+    }
+    return action(link, ``, ``)
+}
+
+fn user_message(link: Link, input: text, cwd: text): record {
+    if input == `/quit` { return action({ ...link, phase: `quit` }, ``, ``) }
+    if link.phase == `stream` && input == `/cancel` {
+        let params = { sessionId: link.session }
+        let cancel = json.format({ jsonrpc: `2.0`, method: `session/cancel`, params: params })
+        return action({ ...link, phase: `cancel` }, cancel, `Cancelling`)
+    }
+    if link.phase != `ready` || input == `` { return action(link, ``, `Wait for a prompt`) }
+    let id = link.seq + 1
+    if input == `/new` {
+        let fresh = { cwd: cwd, mcpServers: [] }
+        let request = json.format({ jsonrpc: `2.0`, id: id, method: `session/new`, params: fresh })
+        return action({ ...link, phase: `opening`, session: ``, seq: id }, request, `New conversation`)
+    }
+    let params = { sessionId: link.session, prompt: [{ type: `text`, text: input }] }
+    let wire = json.format({ jsonrpc: `2.0`, id: id, method: `session/prompt`, params: params })
+    return action({ ...link, phase: `stream`, seq: id }, wire, ``)
+}
+
+export fn acp_event(phase: text, session: text, seq: int, resume: bool, cwd: text, origin: text, input: text): record {
+    let link: Link = { phase: phase, session: session, seq: seq, resume: resume }
+    if origin == `start` {
+        let params = { protocolVersion: 1, clientCapabilities: {} }
+        let wire = json.format({ jsonrpc: `2.0`, id: 1, method: `initialize`, params: params })
+        return action({ ...link, phase: `init`, seq: 1 }, wire, `Connecting`)
+    }
+    if origin == `user` { return user_message(link, input, cwd) }
+    return receive_message(link, input, cwd)
+}
+
+// Offsets count Unicode scalar values. A selection survives resizing until the next edit.
+fn position(body: text, point: int, anchor: int): record {
+    let low = point < anchor? point: anchor
+    let high = point > anchor? point: anchor
+    let start = point > 20? point - 20: 0
+    let end = point + 20 < body.len? point + 20: body.len
+    let left = low < start? start: low
+    let right = high > end? end: high
+    let marked = low == high? `│`: `⟦{body[left..right]}⟧`
+    let preview = `{body[start..left]}{marked}{body[right..end]}`
+    return { body: body, point: point, anchor: anchor, preview: preview }
+}
+
+fn replace_text(body: text, point: int, anchor: int, inserted: text): record {
+    let low = point < anchor? point: anchor
+    let high = point > anchor? point: anchor
+    let next = `{body[..low]}{inserted}{body[high..]}`
+    return position(next, low + inserted.len, low + inserted.len)
+}
+
+export fn edit_prompt(body: text, point: int, anchor: int, key: text, inserted: text): record {
+    if key == `insert` { return replace_text(body, point, anchor, inserted) }
+    if key == `all` { return position(body, body.len, 0) }
+    let left = point > 0? point - 1: 0
+    let right = point < body.len? point + 1: body.len
+    if key == `erase` { return replace_text(body, point, point == anchor? left: anchor, ``) }
+    if key == `left` { return position(body, left, left) }
+    if key == `right` { return position(body, right, right) }
+    if key == `extend_left` { return position(body, left, anchor) }
+    if key == `extend_right` { return position(body, right, anchor) }
+    return position(body, point, anchor)
+}

@@ -1,0 +1,204 @@
+{
+  "hours": "2c2e237bd528a0742cb9c474ec7aa329ae6a8730a6232daa3cccd3e439ca9831",
+  "platform": "Linux x86_64",
+  "program": "8590a1227099b777375c66b87f2696a55e2bdc8a0bc27093ea4372f2782677c8",
+  "files": {
+    "examples/taxi_demand/main.prpl": "8b68fc8966340d00cdfc167869ea0f6c0cefa9bf59c36fda7d6a97442820e246",
+    "examples/finance_ledger/taxi/main.prpl": "481935e7e72851956865e01510bc9e080a851a4b2d660a5e1bdb7a0fb7b2cf01",
+    "examples/finance_ledger/taxi/partitions.json": "c7a4ce84abaf32d5fe99254b619b4fd7670224c26baefb31fd00dfdcb994cfe8",
+    "crates/prpl-interop/examples/yellow_taxi.rs": "35b7389c1977b19a4dba528377f1baf598d66410768865e47c204c92456dadd6",
+    "crates/prpl-interop/examples/yellow_taxi/pages.rs": "c3e9bf92bde654d23cdf10adf5fee779bb0f1740eeb52762af2dd4ad816c7436",
+    "examples/household_power/main.prpl": "90ffd68e9a31055cc5a57f7010479f69ae536a1bf0fc65acffd1fcbaa568d20e"
+  },
+  "runs": [
+    {
+      "zone": 132,
+      "horizon": 1,
+      "weekly": 76.4390243902439,
+      "ridge": 47.283588636777885,
+      "worst": 29,
+      "local": "2025-01-20 00:00 -05:00",
+      "actual": 444,
+      "yesterday": 64,
+      "last_week": 210,
+      "prediction": 117.07719842414149,
+      "coefficients": [
+        3.3303331170367816,
+        54.85970183610135,
+        37.44602672952373
+      ],
+      "seconds": 0.01,
+      "peak_kib": 11436,
+      "report": "1e6713258dd6a7063b9dd79a1eec02351be804d644421c45fb1f1444cf0e181a",
+      "svg": "48277964f28b59e0b0816623956bedb1fed0338b88ed69beff9277eb161cd720"
+    },
+    {
+      "zone": 132,
+      "horizon": 6,
+      "weekly": 29.682926829268293,
+      "ridge": 21.25278098118869,
+      "worst": 26,
+      "local": "2025-01-17 05:00 -05:00",
+      "actual": 105,
+      "yesterday": 41,
+      "last_week": 78,
+      "prediction": 55.73493873071018,
+      "coefficients": [
+        0.929052574029077,
+        53.23838156179011,
+        42.279679123521994
+      ],
+      "seconds": 0.01,
+      "peak_kib": 11436,
+      "report": "0527acae13426ca72981ec492ac9b68688d10a6b100481f61dab16fcb696fdc5",
+      "svg": "cbb022f1298c1ad81228620727063ddb136f605fc4a49a26cd785e1186f30505"
+    },
+    {
+      "zone": 132,
+      "horizon": 24,
+      "weekly": 86.85365853658537,
+      "ridge": 67.37980901692386,
+      "worst": 4,
+      "local": "2024-12-26 23:00 -05:00",
+      "actual": 347,
+      "yesterday": 107,
+      "last_week": 267,
+      "prediction": 165.7167661321771,
+      "coefficients": [
+        4.292509688216447,
+        41.6666580629363,
+        43.7606488077224
+      ],
+      "seconds": 0.01,
+      "peak_kib": 11436,
+      "report": "50665600426228488b38a44b597e15964e0416be0db26c5d4e056918c9e20afa",
+      "svg": "fc5db72f039e054d96bdf52e16f01ee78fdeaa310cb3b66343780d554905f816"
+    },
+    {
+      "zone": 138,
+      "horizon": 1,
+      "weekly": 64.92682926829268,
+      "ridge": 43.52886504593604,
+      "worst": 29,
+      "local": "2025-01-20 00:00 -05:00",
+      "actual": 173,
+      "yesterday": 41,
+      "last_week": 60,
+      "prediction": 49.54336728695194,
+      "coefficients": [
+        4.511934879404886,
+        56.19616755073258,
+        36.65167285291116
+      ],
+      "seconds": 0.01,
+      "peak_kib": 11436,
+      "report": "6f3c50b847ea5ad4ba943ff3cbeb963ff32f82087223a6e3bee2300bc1d13c86",
+      "svg": "445e5c9e83e74f7e9bb604c272d2bf299364b7d5d0834a0168d3a3b099c004c0"
+    },
+    {
+      "zone": 138,
+      "horizon": 6,
+      "weekly": 1.853658536585366,
+      "ridge": 8.564362680127807,
+      "worst": 39,
+      "local": "2025-01-30 05:00 -05:00",
+      "actual": 0,
+      "yesterday": 2,
+      "last_week": 2,
+      "prediction": 18.297475727232747,
+      "coefficients": [
+        16.588530139516788,
+        27.927811488096008,
+        57.51946789770197
+      ],
+      "seconds": 0.01,
+      "peak_kib": 11052,
+      "report": "6c430ba4e553bd1e5f264bd8a908a8c0eea9b54ea5214aae646af594ab0c0769",
+      "svg": "1a4663a3f65cdfdfba6e733c5a186e88443d6de1942ad40a5c5daf45f2132d48"
+    },
+    {
+      "zone": 138,
+      "horizon": 24,
+      "weekly": 78.04878048780488,
+      "ridge": 54.501170531741494,
+      "worst": 5,
+      "local": "2024-12-27 23:00 -05:00",
+      "actual": 331,
+      "yesterday": 200,
+      "last_week": 163,
+      "prediction": 139.90668015553285,
+      "coefficients": [
+        1.4741350330812895,
+        31.66106571588651,
+        46.080008399189296
+      ],
+      "seconds": 0.01,
+      "peak_kib": 11436,
+      "report": "6972a429ee74b2aee0b2674f1da30bfdd06aff4e3b4cf3fcf42612daf967301e",
+      "svg": "0f3a5fd5d145ef840878d738238f00e11d42b5670939d25f09f3c4a98c51ed1b"
+    },
+    {
+      "zone": 161,
+      "horizon": 1,
+      "weekly": 47.853658536585364,
+      "ridge": 37.23615443262328,
+      "worst": 10,
+      "local": "2025-01-01 00:00 -05:00",
+      "actual": 274,
+      "yesterday": 85,
+      "last_week": 121,
+      "prediction": 86.35846250572355,
+      "coefficients": [
+        3.677440690888491,
+        71.04992646514884,
+        18.420317619387234
+      ],
+      "seconds": 0.01,
+      "peak_kib": 11436,
+      "report": "17ba93116dad5c17aa2a7d2ec189241d5a97478627a4cbc6b4f70c73df256411",
+      "svg": "7f08e0f59775a61df20ef8cc57573705d4ffde21b190e75418ab548d79bbdf01"
+    },
+    {
+      "zone": 161,
+      "horizon": 6,
+      "weekly": 4.975609756097561,
+      "ridge": 5.6243059850986015,
+      "worst": 30,
+      "local": "2025-01-21 05:00 -05:00",
+      "actual": 3,
+      "yesterday": 14,
+      "last_week": 16,
+      "prediction": 22.284582130983623,
+      "coefficients": [
+        6.966049843706118,
+        59.38219926383932,
+        43.78140243962499
+      ],
+      "seconds": 0.01,
+      "peak_kib": 11180,
+      "report": "c5abe63112ef78311dd0d3f921a5c202de4fc204c7673875c36e6a73860e8dcf",
+      "svg": "36d755307ec50e53363d18e050bce82effee1f13fcef6816dd17611b666eb35d"
+    },
+    {
+      "zone": 161,
+      "horizon": 24,
+      "weekly": 54.4390243902439,
+      "ridge": 43.283210809698865,
+      "worst": 3,
+      "local": "2024-12-25 23:00 -05:00",
+      "actual": 80,
+      "yesterday": 125,
+      "last_week": 299,
+      "prediction": 200.1216538457537,
+      "coefficients": [
+        0.15287694248537734,
+        51.83915247946739,
+        45.20730311168364
+      ],
+      "seconds": 0.01,
+      "peak_kib": 11436,
+      "report": "bb4b3a434b8b068e3cd39b876c36a7808c4e385813e280acd98acb069a6bc90f",
+      "svg": "dcb969c7a4b6a83541df49ac10b93031b5e6910d78e4ac6b8c2500c0d142b3c5"
+    }
+  ]
+}

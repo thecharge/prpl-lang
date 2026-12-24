@@ -1,0 +1,9 @@
+use `peripherals`
+
+fn main() {
+    let mixed = peripherals.mac2_i8(peripherals.mac2_i8(0, -128, 127, 1, -1), 2, -3, 3, 5)
+    let energy = peripherals.mac2_i8(peripherals.mac2_i8(0, -128, 127, -128, 127), 2, -3, 2, -3)
+    let low = peripherals.clamp_i8(mixed)
+    let high = peripherals.clamp_i8(energy)
+    print(`{mixed} {energy} {low} {high}`)
+}

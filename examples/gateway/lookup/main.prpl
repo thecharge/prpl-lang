@@ -1,0 +1,105 @@
+use `std/board`
+use `std/fs`
+use `std/http`
+use `std/iso`
+use `std/json`
+use `std/regex`
+
+let storage: Board<text> = board.open()
+
+type Transfer = { source: int(1, 1000000), destination: int(1, 1000000), amount: int(1, 1000000000) }
+
+type Entry = { id: text, key: text, source: int, destination: int, debit: int, credit: int }
+
+fn replay(path: text, key: text, input: Transfer): record {
+    let bytes = read(path) or return http.json(500, { error: `cannot read entry` })
+    let data = json.decode(bytes) or return http.json(500, { error: `invalid journal` })
+    let prior = data as Entry or return http.json(500, { error: `invalid entry` })
+    if prior.key != key || prior.debit != -prior.credit {
+        return http.json(500, { error: `inconsistent entry` })
+    }
+    if prior.source != input.source || prior.destination != input.destination || prior.credit != input.amount {
+        return http.json(409, { error: `key already used for a different transfer` })
+    }
+    return { status: 201, content_type: `application/json`, body: bytes }
+}
+
+// One process owns the directory. Native write handlers run under its exclusive state lock.
+@validate(Transfer)
+@post(`/v1/transfers`)
+fn post_transfer(req: record): record {
+    let root = board.get(storage, `journal`) or return http.json(503, { error: `journal disabled` })
+    let input = req.body as Transfer or return http.json(400, { error: `invalid transfer` })
+    if input.source == input.destination { return http.json(400, { error: `same account` }) }
+    let key = req.headers.get(`idempotency-key`, ``)
+    let id = iso.uuid_v7()
+    let mut name = `once-{id}.json`
+    if req.headers.has(`idempotency-key`) {
+        if !regex.is_match(`^[a-zA-Z0-9_-]\{1,64}$`, key) { return http.json(400, { error: `invalid key` }) }
+        name = `key-{key}.json`
+    }
+    let path = fs.safe_path(root, name) or return http.json(500, { error: `invalid path` })
+    if fs.exists(path) {
+        if key == `` { return http.json(500, { error: `entry collision` }) }
+        return replay(path, key, input)
+    }
+    let entry: Entry = {
+        id: id,
+        key: key,
+        source: input.source,
+        destination: input.destination,
+        debit: -input.amount,
+        credit: input.amount,
+    }
+    let bytes = json.format(entry)
+    write(path, bytes, `atomic`) or return http.json(500, { status: `uncertain` })
+    return { status: 201, content_type: `application/json`, body: bytes }
+}
+
+@get(`/health`)
+fn health(req: record): record {
+    return http.json(200, { status: `ok` })
+}
+
+@get(`/assets/swatch.bin`)
+fn swatch(req: record): record {
+    return {
+        status: 200,
+        content_type: `application/octet-stream`,
+        headers: { `x-request-id`: `swatch`, `cache-control`: `no-store` },
+        body_base64: `AP8QAA==`,
+    }
+}
+
+@get(`/items/:int`)
+fn item(req: record): record {
+    return http.json(200, { path: req.path, query: req.query })
+}
+
+@get(`/v1/priority/:int`)
+fn priority(req: record): record {
+    return http.json(200, { path: req.path, query: req.query })
+}
+
+@get(`/v1/transactions/:int`)
+fn transaction(req: record): record {
+    return http.json(200, { path: req.path, query: req.query })
+}
+
+@get(`/v1/reports/daily`)
+fn daily(req: record): record {
+    return { download: `daily.bin` }
+}
+
+fn main(args: text[]) {
+    let port = args.get(0) or exit `supply a loopback port`
+    let root = args.get(1) or ``
+    if root != `` {
+        assert(fs.is_dir(root), `provide an existing journal directory`)
+        board.put(storage, `journal`, root)
+    }
+    let reports = args.get(2) or ``
+    let options = { stream_json: true, max_body_bytes: 4096, download_dir: reports }
+    let count = http.serve(`127.0.0.1:{port}`, http.app(), 0, options) or exit `upstream failed to listen`
+    print(`upstream served {count}`)
+}

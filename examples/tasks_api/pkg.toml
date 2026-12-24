@@ -8,5 +8,5 @@ license = "MIT"
 
 [capabilities]
 net = true
-fs = true
+fs = "write"
 env = true

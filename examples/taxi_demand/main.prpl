@@ -1,0 +1,150 @@
+use `std/linalg` as la
+use `std/frame` as df
+use `std/plot` as p
+use `std/bytes`
+use `std/time`
+use `std/math`
+
+type Point = { at: int, zone: int, horizon: int, seen: float, week: float, day: float, prediction: float, coefficients: float[] }
+
+fn stamp(hour: int): int {
+    return time.resolve(hour * 3600000, `America/New_York`, `reject`) or exit `Ambiguous or skipped pickup hour`
+}
+
+@allow_mutation(`verify consecutive times while filling the fixed hourly series`)
+fn pickups(path: text, column: int): float[] {
+    let source = read(path) or exit `Supply hourly pickup counts`
+    let lines = source.trim().split(`\n`)
+    assert(lines.len == 1490, `Expected two complete months`)
+    let mut previous = stamp(481391)
+    let mut values = fill(1488, 0.0)
+    for i in 0..1488 {
+        let line = lines[i + 1 + div(i, 744)].split(` `)
+        assert(line.len == 6 && line[0] == `hour`, `Missing pickup coverage`)
+        let hour = int(line[1]) or exit `Invalid hour`
+        let current = stamp(hour)
+        assert(hour == 481392 + i && current - previous == 3600000, `Unexpected clock transition`)
+        let n = int(line[column]) or exit `Invalid pickup count`
+        let total = int(line[2]) or exit `Invalid all-zone count`
+        assert(total > 0 && n >= 0 && n <= total, `Invalid pickup coverage`)
+        values[i] = float(n)
+        previous = current
+    }
+    return values
+}
+
+// Fit on the 336 hours strictly before issue time. Give the two lag slopes
+// unit ridge penalties by appending two rows. Leave the intercept unpenalized.
+fn fit(y: float[], issue: int): float[] {
+    let x = for i in issue - 336..issue {
+        yield [1.0, y[i - 24] / 100.0, y[i - 168] / 100.0]
+    }
+    let design = [...x, [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let qr = la.qr(design)
+    let rhs = for j in 0..3 {
+        let terms = for k in 0..336 { yield qr.q[k][j] * y[issue - 336 + k] }
+        yield sum(terms)
+    }
+    return la.solve(qr.r, rhs)
+}
+
+fn evaluate(y: float[], zone: int, horizon: int): Point[] {
+    let points = for d in 21..62 {
+        let issue = d * 24
+        let at = issue + horizon - 1
+        let beta = fit(y, issue)
+        let day = y[at - 24]
+        let week = y[at - 168]
+        let prediction = beta[0] + beta[1] * (day / 100.0) + beta[2] * (week / 100.0)
+        yield { at: at, zone: zone, horizon: horizon, seen: y[at], week: week, day: day, prediction: prediction, coefficients: beta }
+    }
+    return points
+}
+
+fn name(item: Point): text {
+    let pattern = `%Y-%m-%d %H:%M %z`
+    return time.format(stamp(481392 + item.at), `America/New_York`, pattern) or exit
+}
+
+fn archive(rows: Point[]) {
+    let labels = for row in rows { yield name(row) }
+    let actual = for row in rows { yield int(row.seen) }
+    let base = for row in rows { yield int(row.week) }
+    let fitted = for row in rows { yield row.prediction }
+    let instants = for row in rows { yield stamp(481392 + row.at) }
+    let valid = fill(rows.len, true)
+    let cols = [
+        df.column(`zone`, `i32`, fill(rows.len, rows[0].zone), valid),
+        df.column(`horizon`, `i32`, fill(rows.len, rows[0].horizon), valid),
+        df.column(`pickup_local`, `text`, labels, valid),
+        df.column(`instant_ms`, `i64`, instants, valid),
+        df.column(`observed`, `i32`, actual, valid),
+        df.column(`weekly`, `i32`, base, valid),
+        df.column(`ridge`, `f64`, fitted, valid),
+    ]
+    let table = df.new(labels, [`zone`, `horizon`, `pickup_local`, `instant_ms`, `observed`, `weekly`, `ridge`], cols)
+    let raw = df.to_parquet(table)
+    let saved = df.read_parquet(raw, [`pickup_local`, `instant_ms`])
+    assert(df.values(saved, `pickup_local`) == labels && df.values(saved, `instant_ms`) == instants, `Archive lost a time`)
+    print(`parquet`, bytes.to_hex(raw))
+}
+
+@allow_mutation(`find shared limits for observed and forecast values`)
+fn chart(rows: Point[]) {
+    let x = for i in 0..rows.len { yield float(i) }
+    let y = for row in rows { yield row.seen }
+    let predicted = for row in rows { yield row.prediction }
+    let mut high = 10.0
+    let mut low = 0.0
+    for value in [...y, ...predicted] {
+        if value > high { high = value }
+        if value < low { low = value }
+    }
+    let blank = p.figure(8.0, 4.0, 100, `#ffffff`)
+    let limits = p.ylim(p.xlim(blank, -1.0, 41.0), low - 5.0, high + 5.0)
+    let ticks = p.xticks(limits, [0.0, 11.0, 21.0, 31.0, 40.0], [`Dec 22`, `Jan 2`, `Jan 12`, `Jan 22`, `Jan 31`])
+    let axis = p.yticks(ticks, [0.0, high], [`0`, `{int(high)}`])
+    let title = p.title(axis, `Zone {rows[0].zone} · {rows[0].horizon} h ahead`)
+    let counts = p.plot(p.ylabel(title, `Pickups`), x, y, `Observed`, `#126994`)
+    let model = p.plot(counts, x, predicted, `Ridge`, `#c34318`)
+    let view = p.tight_layout(p.legend(model))
+    print(`svg`, p.save_svg(view))
+    print(`png`, bytes.to_hex(p.save_png(view)))
+}
+
+@allow_mutation(`accumulate errors and keep the first worst prediction`)
+fn score(rows: Point[], selected: int) {
+    let mut best = 0
+    let mut baseline = 0.0
+    let mut total = 0.0
+    let mut worst = -1.0
+    for i in 0..rows.len {
+        let r = rows[i]
+        let error = math.abs(r.seen - r.prediction)
+        baseline += math.abs(r.seen - r.week)
+        total += error
+        if error > worst {
+            best = i
+            worst = error
+        }
+    }
+    print(`mae`, rows[0].zone, rows[0].horizon, baseline / float(rows.len), total / float(rows.len), best)
+    let choice = selected < 0? best: selected
+    let r = rows[choice]
+    print(`trace`, choice, name(r), r.seen, r.day, r.week, r.prediction, r.coefficients)
+}
+
+export fn main(args: text[]) {
+    if args.len != 4 { exit `Supply hourly data, zone 132/138/161, horizon 1/6/24 and day 0 to 40 or worst` }
+    let zone = int(args[1]) or exit `Invalid zone`
+    let horizon = int(args[2]) or exit `Invalid horizon`
+    let selected = args[3] == `worst`? -1: int(args[3]) or exit `Invalid day`
+    assert(zone == 132 || zone == 138 || zone == 161, `Unsupported pickup zone`)
+    assert(horizon == 1 || horizon == 6 || horizon == 24, `Unsupported forecast horizon`)
+    assert(selected >= -1 && selected < 41, `Day outside forecast window`)
+    let column = zone == 132? 3: zone == 138? 4: 5
+    let rows = evaluate(pickups(args[0], column), zone, horizon)
+    score(rows, selected)
+    archive(rows)
+    chart(rows)
+}

@@ -1,0 +1,103 @@
+// Amounts are cents. IDs are unique within each 100-event block.
+// The last ten submissions in mixed mode exercise retry, refusal and revision.
+fn target(slot: int): int {
+    if slot == 90 { return 2 }
+    if slot == 91 { return 89 }
+    if slot == 94 { return 5 }
+    if slot == 95 { return 21 }
+    if slot == 96 { return 1 }
+    if slot == 97 { return 3 }
+    if slot == 98 { return 44 }
+    if slot == 99 { return 80 }
+    return slot
+}
+
+fn price(id: int, seed: int): int {
+    return 100 + (id * 7919 + seed) % 99991
+}
+
+fn expense(amount: int): int {
+    return 1 + amount % 97
+}
+
+fn invalid(amount: int, slot: int, mixed: bool): bool {
+    let cost = mixed && slot == 93? amount + 1: expense(amount)
+    return amount <= 0 || cost > amount
+}
+
+fn charge(amount: int): int {
+    return amount == 0? 0: expense(amount)
+}
+
+fn report(cash: int[], fees: int[], due: int[]) {
+    for i in 0..16 {
+        assert(cash[i] + fees[i] + due[i] == 0, `unbalanced account`)
+        print(i, cash[i], fees[i], due[i])
+    }
+}
+
+// At most two billion payments of at most 100127 cents fit in signed 64 bits.
+// Each block owns disjoint IDs. Expire the original values at the block boundary.
+@allow_mutation(`retain the current block and 16 closing accounts`)
+fn reconcile(first: int, end: int, seed: int, mixed: bool) {
+    let mut before = fill(100, 0)
+    let mut cash = fill(16, 0)
+    let mut fees = fill(16, 0)
+    let mut due = fill(16, 0)
+    let mut accepted = 0
+    let mut duplicate = 0
+    let mut rejected = 0
+    let mut reversed = 0
+    let mut corrected = 0
+    for sequence in first..end {
+        let slot = sequence % 100
+        let extra = mixed && slot >= 90
+        let key = extra? target(slot): slot
+        let id = sequence - slot + key
+        let prior = extra? before[key]: 0
+        let mut amount = price(id, seed)
+        if extra && slot >= 94 {
+            assert(prior > 0, `missing original`)
+            if slot <= 95 {
+                amount = 0
+                reversed += 1
+            } else {
+                amount += 37
+                corrected += 1
+            }
+        } else {
+            if extra && slot == 92 { amount = -1 }
+            if invalid(amount, slot, mixed) {
+                rejected += 1
+                skip
+            }
+            if prior != 0 {
+                assert(prior == amount, `conflicting retry`)
+                duplicate += 1
+                skip
+            }
+            accepted += 1
+        }
+        let delta_fee = charge(amount) - charge(prior)
+        let account = id % 16
+        before[key] = amount
+        cash[account] += amount - prior - delta_fee
+        fees[account] += delta_fee
+        due[account] += prior - amount
+    }
+    print(first, end, accepted, duplicate, rejected, reversed, corrected)
+    report(cash, fees, due)
+}
+
+export fn main(args: text[]) {
+    if args.len != 4 { exit `Supply first, end, seed and mixed or unique` }
+    let first = int(args[0]) or exit `Invalid start`
+    let end = int(args[1]) or exit `Invalid end`
+    let seed = int(args[2]) or exit `Invalid seed`
+    let mode = args[3]
+    assert(first >= 0 && end <= 2000000000 && first < end, `Invalid range`)
+    assert(first % 100 == 0 && end % 100 == 0, `Use complete blocks of 100`)
+    assert(seed >= 0 && seed <= 2147483647, `Invalid seed`)
+    assert(mode == `mixed` || mode == `unique`, `Invalid mode`)
+    reconcile(first, end, seed, mode == `mixed`)
+}

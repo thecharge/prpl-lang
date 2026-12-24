@@ -1,5 +1,6 @@
 use `std/board`
 use `std/json`
+use `std/mem`
 use `std/text`
 use `std/time`
 use `storage`
@@ -238,7 +239,7 @@ fn eval_over_time_subquery(q: text, now_s: int): record {
             let inner = text.trim(q[len(prefix)..(len(q) - 1)])
             let base = strip_subquery_window(inner)
             let agg_op = text.split(op, `_`)[0]
-            let sub = eval_instant(base)
+            let sub = evaluate(base)
             let res_list = sub.data.result
             let mut val = 0.0
             if len(res_list) > 0 {
@@ -263,6 +264,12 @@ fn eval_over_time_subquery(q: text, now_s: int): record {
 
 /// Evaluate a PromQL instant query (`sum`, `avg`, `max`, `min`, `count`, `rate`, `irate`, `increase`, `stddev`, `quantile`, `histogram_quantile`, subqueries, label selectors).
 export fn eval_instant(expr: text): record {
+    return mem.limit(64<MB>) {
+        return evaluate(expr)
+    } or { status: `error`, errorType: `execution`, error: `query memory limit exceeded` }
+}
+
+fn evaluate(expr: text): record {
     let q = text.trim(expr)
     let now_s = div(time.utc_now_ms(), 1000)
     let subq = eval_over_time_subquery(q, now_s)
@@ -273,6 +280,8 @@ export fn eval_instant(expr: text): record {
     if two_arg.matched {
         return two_arg.resp
     }
+    // The sample pair has a numeric Unix timestamp and a string value.
+    let sample_time: int | text = now_s
     for op in [`sum`, `avg`, `max`, `min`, `count`, `rate`, `irate`, `increase`, `stddev`] {
         let prefix = `{op}(`
         if q.starts_with(prefix) && q.ends_with(`)`) {
@@ -283,7 +292,7 @@ export fn eval_instant(expr: text): record {
                 status: `success`,
                 data: {
                     resultType: `vector`,
-                    result: [{ metric: { `__name__`: metric, op: op }, value: [now_s, `{val}`] }],
+                    result: [{ metric: { `__name__`: metric, op: op }, value: [sample_time, `{val}`] }],
                 },
             }
         }
@@ -299,7 +308,7 @@ export fn eval_instant(expr: text): record {
         status: `success`,
         data: {
             resultType: `vector`,
-            result: [{ metric: { `__name__`: clean }, value: [now_s, `{val}`] }],
+            result: [{ metric: { `__name__`: clean }, value: [sample_time, `{val}`] }],
         },
     }
 }
@@ -307,8 +316,9 @@ export fn eval_instant(expr: text): record {
 /// Register a Prometheus recording rule `{ record, expr }` and evaluate it immediately into TSDB storage.
 export fn add_recording_rule(record_name: text, expr: text): record {
     let rule = { record: record_name, expr: expr, kind: `recording` }
-    board.put(RULES_BOARD, record_name, json.format(rule))
     let res = eval_instant(expr)
+    if res.status == `error` { return res }
+    board.put(RULES_BOARD, record_name, json.format(rule))
     let items = res.data.result
     let mut val = 0.0
     if len(items) > 0 {
@@ -339,7 +349,7 @@ export fn eval_range(expr: text): record {
     let pts = storage.get_series(q)
     let mut pairs = []
     for p in pts {
-        let ts_s = div(int(`{p.t}`) or 0, 1000)
+        let ts_s: int | text = div(int(`{p.t}`) or 0, 1000)
         pairs = pairs.push([ts_s, `{p.v}`])
     }
     return {

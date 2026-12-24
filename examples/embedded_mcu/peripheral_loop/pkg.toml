@@ -1,0 +1,17 @@
+[package]
+name = "peripheral_loop"
+version = "0.1.0"
+level = 2
+license = "MIT"
+description = "Replay a peripheral event sequence with explicit backpressure and recovery."
+
+[dependencies]
+peripherals = { path = "../../../runtime/embedded" }
+
+[memory]
+supported = ["tree", "slab", "fixed_slab"]
+preferred = "tree"
+spill_policy = "forbid"
+
+[spell]
+extra_words = ["brs", "dlc", "usb"]

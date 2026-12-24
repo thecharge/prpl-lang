@@ -24,6 +24,7 @@ for p in adults {
 let _ = write_jsonl(adults, `adults.jsonl`) or exit `Cannot write adults.jsonl`
 print(`adults_count={len(adults)} written=adults.jsonl`)
 
+@integration
 test `filters valid adults from CSV and writes validated JSONL` {
     let rows = load_adults(`data/people.csv`)
     assert(len(rows) >= 1, `at least one adult in data/people.csv`)

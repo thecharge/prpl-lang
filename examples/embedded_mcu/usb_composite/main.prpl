@@ -1,0 +1,26 @@
+use `peripherals`
+
+fn configuration(events: int): int[] {
+    // Two vendor interfaces. Commands use bulk OUT and IN. Events use interrupt IN.
+    return [
+        9, 2, 48, 0, 2, 1, 0, 128, 50,
+        9, 4, 0, 0, 2, 255, 0, 0, 0,
+        7, 5, 1, 2, 64, 0, 0,
+        7, 5, 129, 2, 64, 0, 0,
+        9, 4, 1, 0, 1, 255, 0, 0, 0,
+        7, 5, events, 3, 8, 0, 10
+    ]
+}
+
+fn main(): int {
+    let rejected = peripherals.usb_routes(configuration(129)) == null
+    if !rejected { return 1 }
+    let table = peripherals.usb_routes(configuration(130)) or return 2
+    let write = peripherals.usb_route(table, 1) or return 3
+    let read = peripherals.usb_route(table, 129) or return 4
+    let event = peripherals.usb_route(table, 130) or return 5
+    print(`USB conflict rejected={rejected} interfaces={table.interfaces}`)
+    print(`commands OUT={write.address} IN={read.address} interface={read.owner}`)
+    print(`events IN={event.address} interface={event.owner} interval={event.interval}ms`)
+    return 0
+}

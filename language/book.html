@@ -9,17 +9,12 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Learn">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html" aria-current="location">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
-<li><a href="../language/book.html" class="active">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+<li><a href="../language/book.html" class="active" aria-current="page">Complete Single-Page Book</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
 <li><a href="../guides/gpu-and-embedded.html">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,33 +108,32 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>PRPL Language Book</span> / <strong>PRPL Language Book</strong></div>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../language/index.html">Learn</a> / <strong>PRPL Language Book</strong></div>
 <h1 id="prpl-language-book">PRPL Language Book</h1>
 <h2 id="chapter-1-install-and-hello-world">Chapter 1: Install and Hello World</h2>
 <p>Install PRPL with one command, create a project, and run it.</p>
@@ -162,7 +181,7 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 <li>Use <code>div(a, b)</code> for whole-number division because <code>/</code> returns a <code>float</code> or <code>decimal</code>.</li>
 </ol>
 <p>See the <a href="../PRPL-Syntax.html">Language Reference</a> for the full precedence table and all 27 keywords.</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQb3J0ID0gaW50KDEsIDY1NTM1LCBgY2hvb3NlIGEgcG9ydGApCgp0eXBlIFRjcFBvcnQgPSBQb3J0CgpmbiBzZXJ2aWNlX3BvcnQoKTogaW50IHsKICAgIHJldHVybiA0NDMKfQoKZm4gbmV4dF9wb3J0KHBvcnQ6IFRjcFBvcnQpOiBUY3BQb3J0IHsKICAgIHJldHVybiBwb3J0ICsgMQp9Cgp0ZXN0IGBCaW5kaW5ncywgRnVuY3Rpb25zLCBhbmQgQ2hlY2tlZCBNYXRoYCB7CiAgICBsZXQgbXV0IHBvcnQ6IFRjcFBvcnQgPSBzZXJ2aWNlX3BvcnQoKQogICAgYXNzZXJ0KHBvcnQgPT0gNDQzLCBgdGhlIGNvbXB1dGVkIHBvcnQgZml0cyBpdHMgZGVjbGFyZWQgcmFuZ2VgKQogICAgcG9ydCA9IG5leHRfcG9ydChwb3J0KQogICAgcG9ydCArPSAxCiAgICBhc3NlcnQocG9ydCA9PSA0NDUsIGB0aGUgbmV4dCBwb3J0IGZpdHMgdGhlIHNhbWUgcmFuZ2VgKQogICAgbGV0IGNoYW5uZWxzOiBpbnQoMGIwMDAxLCAweDEwKSA9IDBCMTBfMTAKICAgIGxldCBwb3dfdmFsID0gMl4zXjIKICAgIGxldCBwb2x5ID0gMyArIDReMgogICAgbGV0IHNpZ24gPSAtNSA8IDAgPyAtMSA6IDEKICAgIGxldCBoYWxmID0gZGl2KDIwLCAyKQogICAgbGV0IG5lZyA9IC1oYWxmCiAgICBhc3NlcnQoY2hhbm5lbHMgPT0gMTAgJiYgcG93X3ZhbCA9PSA1MTIgJiYgcG9seSA9PSAxOSwgYHBvd2VyIGFuZCBiaW5hcnkgYm91bmRzYCkKICAgIGFzc2VydChzaWduID09IC0xICYmIGhhbGYgPT0gMTAgJiYgbmVnID09IC0xMCwgYHRlcm5hcnksIGRpdiwgYW5kIHVuYXJ5IG1pbnVzYCkKICAgIHByaW50KGBwb3J0PXtwb3J0fSBwb3c9e3Bvd192YWx9IHBvbHk9e3BvbHl9IHNpZ249e3NpZ259YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>, <span class="tok-str">`choose a port`</span>)
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBQb3J0ID0gaW50KDEsIDY1NTM1LCBgY2hvb3NlIGEgcG9ydGApCgp0eXBlIFRjcFBvcnQgPSBQb3J0CgpmbiBzZXJ2aWNlX3BvcnQoKTogaW50IHsKICAgIHJldHVybiA0NDMKfQoKZm4gbmV4dF9wb3J0KHBvcnQ6IFRjcFBvcnQpOiBUY3BQb3J0IHsKICAgIHJldHVybiBwb3J0ICsgMQp9Cgp0ZXN0IGBCaW5kaW5ncywgRnVuY3Rpb25zLCBhbmQgQ2hlY2tlZCBNYXRoYCB7CiAgICBsZXQgbXV0IHBvcnQ6IFRjcFBvcnQgPSBzZXJ2aWNlX3BvcnQoKQogICAgYXNzZXJ0KHBvcnQgPT0gNDQzLCBgdGhlIGNvbXB1dGVkIHBvcnQgZml0cyBpdHMgZGVjbGFyZWQgcmFuZ2VgKQogICAgcG9ydCA9IG5leHRfcG9ydChwb3J0KQogICAgcG9ydCArPSAxCiAgICBhc3NlcnQocG9ydCA9PSA0NDUsIGB0aGUgbmV4dCBwb3J0IGZpdHMgdGhlIHNhbWUgcmFuZ2VgKQogICAgbGV0IGNoYW5uZWxzOiBpbnQoMGIwMDAxLCAweDEwKSA9IDBCMTBfMTAKICAgIGxldCBwb3dfdmFsID0gMiBeIDMgXiAyCiAgICBsZXQgcG9seSA9IDMgKyA0IF4gMgogICAgbGV0IHNpZ24gPSAtNSA8IDA_IC0xOiAxCiAgICBsZXQgaGFsZiA9IGRpdigyMCwgMikKICAgIGxldCBuZWcgPSAtaGFsZgogICAgYXNzZXJ0KGNoYW5uZWxzID09IDEwICYmIHBvd192YWwgPT0gNTEyICYmIHBvbHkgPT0gMTksIGBwb3dlciBhbmQgYmluYXJ5IGJvdW5kc2ApCiAgICBhc3NlcnQoc2lnbiA9PSAtMSAmJiBoYWxmID09IDEwICYmIG5lZyA9PSAtMTAsIGB0ZXJuYXJ5LCBkaXYsIGFuZCB1bmFyeSBtaW51c2ApCiAgICBwcmludChgcG9ydD17cG9ydH0gcG93PXtwb3dfdmFsfSBwb2x5PXtwb2x5fSBzaWduPXtzaWdufWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Port</span> <span class="tok-op">=</span> <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">65535</span>, <span class="tok-str">`choose a port`</span>)
 
 <span class="tok-kw">type</span> <span class="tok-tyid">TcpPort</span> <span class="tok-op">=</span> <span class="tok-tyid">Port</span>
 
@@ -181,9 +200,9 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
     port <span class="tok-op">+</span><span class="tok-op">=</span> <span class="tok-num">1</span>
     <span class="tok-bi">assert</span>(port <span class="tok-op">==</span> <span class="tok-num">445</span>, <span class="tok-str">`the next port fits the same range`</span>)
     <span class="tok-kw">let</span> channels: <span class="tok-ty">int</span>(<span class="tok-num">0b0001</span>, <span class="tok-num">0x10</span>) <span class="tok-op">=</span> 0B10_10
-    <span class="tok-kw">let</span> pow_val <span class="tok-op">=</span> <span class="tok-num">2</span><span class="tok-op">^</span><span class="tok-num">3</span><span class="tok-op">^</span><span class="tok-num">2</span>
-    <span class="tok-kw">let</span> poly <span class="tok-op">=</span> <span class="tok-num">3</span> <span class="tok-op">+</span> <span class="tok-num">4</span><span class="tok-op">^</span><span class="tok-num">2</span>
-    <span class="tok-kw">let</span> sign <span class="tok-op">=</span> <span class="tok-op">-</span><span class="tok-num">5</span> <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">?</span> <span class="tok-op">-</span><span class="tok-num">1</span> : <span class="tok-num">1</span>
+    <span class="tok-kw">let</span> pow_val <span class="tok-op">=</span> <span class="tok-num">2</span> <span class="tok-op">^</span> <span class="tok-num">3</span> <span class="tok-op">^</span> <span class="tok-num">2</span>
+    <span class="tok-kw">let</span> poly <span class="tok-op">=</span> <span class="tok-num">3</span> <span class="tok-op">+</span> <span class="tok-num">4</span> <span class="tok-op">^</span> <span class="tok-num">2</span>
+    <span class="tok-kw">let</span> sign <span class="tok-op">=</span> <span class="tok-op">-</span><span class="tok-num">5</span> <span class="tok-op">&lt;</span> <span class="tok-num">0</span><span class="tok-op">?</span> <span class="tok-op">-</span><span class="tok-num">1</span>: <span class="tok-num">1</span>
     <span class="tok-kw">let</span> half <span class="tok-op">=</span> <span class="tok-bi">div</span>(<span class="tok-num">20</span>, <span class="tok-num">2</span>)
     <span class="tok-kw">let</span> neg <span class="tok-op">=</span> <span class="tok-op">-</span>half
     <span class="tok-bi">assert</span>(channels <span class="tok-op">==</span> <span class="tok-num">10</span> <span class="tok-op">&amp;&amp;</span> pow_val <span class="tok-op">==</span> <span class="tok-num">512</span> <span class="tok-op">&amp;&amp;</span> poly <span class="tok-op">==</span> <span class="tok-num">19</span>, <span class="tok-str">`power and binary bounds`</span>)
@@ -192,7 +211,33 @@ export PATH=&quot;$HOME/.local/bin:$PATH&quot;
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">port=445 pow=512 poly=19 sign=-1</code></pre></div>
-<p>Verified test: <code>Bindings, Functions, and Checked Math</code> (<code>e5858cf82773</code>).</p>
+<p>Verified test: <code>Bindings, Functions, and Checked Math</code> (<code>677686a9ef66</code>).</p>
+<h2 id="check-file-permissions">Check file permissions</h2>
+<p>A permission mask stores several yes or no answers in one integer.</p>
+<p>Assign reading to bit zero and writing to bit one. A file with both permissions has mask three.</p>
+<p>Clear the write bit with <code>&amp; ~write_bit</code>. Check the remaining mask before granting access.</p>
+<p>A plain Boolean combines conditions with <code>or</code> or <code>||</code>. An optional Boolean only takes the default when missing.</p>
+<p>In alpha.7, <code>false or true</code> returned false. Keep just the first operand to preserve the old result.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgQ2hlY2sgZmlsZSBwZXJtaXNzaW9uc2AgewogICAgbGV0IHJlYWRfYml0ID0gMQogICAgbGV0IHdyaXRlX2JpdCA9IDEgPDwgMQogICAgbGV0IGZsYWdzID0gcmVhZF9iaXQgfCB3cml0ZV9iaXQKICAgIGxldCBsaW1pdGVkID0gZmxhZ3MgJiB-d3JpdGVfYml0CiAgICBsZXQgY2FuX3JlYWQgPSAobGltaXRlZCAmIHJlYWRfYml0KSAhPSAwCiAgICBsZXQgY2FuX3dyaXRlID0gKGxpbWl0ZWQgJiB3cml0ZV9iaXQpICE9IDAKICAgIGxldCBvdmVycmlkZTogYm9vbD8gPSBmYWxzZQogICAgbGV0IG1pc3Npbmc6IGJvb2w_ID0gbnVsbAogICAgbGV0IGFsbG93ZWQgPSBjYW5fd3JpdGUgb3IgY2FuX3JlYWQKICAgIGFzc2VydChhbGxvd2VkID09IChjYW5fd3JpdGUgfHwgY2FuX3JlYWQpKQogICAgYXNzZXJ0KChmbGFncyB4b3Igd3JpdGVfYml0KSA9PSBsaW1pdGVkKQogICAgYXNzZXJ0KChvdmVycmlkZSBvciBhbGxvd2VkKSA9PSBmYWxzZSkKICAgIGFzc2VydChtaXNzaW5nIG9yIGFsbG93ZWQpCiAgICBhc3NlcnQoKC04ID4-IDIpID09IC0yICYmICgtMSA-Pj4gNjMpID09IDEpCiAgICBwcmludChgbWFzaz17bGltaXRlZH0gcmVhZD17Y2FuX3JlYWR9IHdyaXRlPXtjYW5fd3JpdGV9IGFsbG93ZWQ9e2FsbG93ZWR9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Check file permissions`</span> {
+    <span class="tok-kw">let</span> read_bit <span class="tok-op">=</span> <span class="tok-num">1</span>
+    <span class="tok-kw">let</span> write_bit <span class="tok-op">=</span> <span class="tok-num">1</span> <span class="tok-op">&lt;&lt;</span> <span class="tok-num">1</span>
+    <span class="tok-kw">let</span> flags <span class="tok-op">=</span> read_bit <span class="tok-op">|</span> write_bit
+    <span class="tok-kw">let</span> limited <span class="tok-op">=</span> flags <span class="tok-op">&amp;</span> <span class="tok-op">~</span>write_bit
+    <span class="tok-kw">let</span> can_read <span class="tok-op">=</span> (limited <span class="tok-op">&amp;</span> read_bit) <span class="tok-op">!=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> can_write <span class="tok-op">=</span> (limited <span class="tok-op">&amp;</span> write_bit) <span class="tok-op">!=</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> override: <span class="tok-ty">bool</span><span class="tok-op">?</span> <span class="tok-op">=</span> <span class="tok-kw">false</span>
+    <span class="tok-kw">let</span> missing: <span class="tok-ty">bool</span><span class="tok-op">?</span> <span class="tok-op">=</span> <span class="tok-kw">null</span>
+    <span class="tok-kw">let</span> allowed <span class="tok-op">=</span> can_write <span class="tok-kw">or</span> can_read
+    <span class="tok-bi">assert</span>(allowed <span class="tok-op">==</span> (can_write <span class="tok-op">||</span> can_read))
+    <span class="tok-bi">assert</span>((flags <span class="tok-op">xor</span> write_bit) <span class="tok-op">==</span> limited)
+    <span class="tok-bi">assert</span>((override <span class="tok-kw">or</span> allowed) <span class="tok-op">==</span> <span class="tok-kw">false</span>)
+    <span class="tok-bi">assert</span>(missing <span class="tok-kw">or</span> allowed)
+    <span class="tok-bi">assert</span>((<span class="tok-op">-</span><span class="tok-num">8</span> <span class="tok-op">&gt;&gt;</span> <span class="tok-num">2</span>) <span class="tok-op">==</span> <span class="tok-op">-</span><span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> (<span class="tok-op">-</span><span class="tok-num">1</span> <span class="tok-op">&gt;&gt;&gt;</span> <span class="tok-num">63</span>) <span class="tok-op">==</span> <span class="tok-num">1</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`mask=<span class="tok-interp">{limited}</span> read=<span class="tok-interp">{can_read}</span> write=<span class="tok-interp">{can_write}</span> allowed=<span class="tok-interp">{allowed}</span>`</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">mask=1 read=true write=false allowed=true</code></pre></div>
+<p>Verified test: <code>Check file permissions</code> (<code>a1528ddeb901</code>).</p>
 <h2 id="chapter-3-unified-backtick-strings">Chapter 3: Unified Backtick Strings</h2>
 <p>PRPL has one string literal form: backticks (<code> `...` </code>).</p>
 <p>Backtick strings span one line or many lines and support <code>{expr}</code> templating.</p>
@@ -262,6 +307,48 @@ Path: <span class="tok-interp">{path}</span>`</span>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">id=99 tail=[2, 3, 4, 5] combined=[10, 20, 99, 40, 50]</code></pre></div>
 <p>Verified test: <code>Lists, Slices, Spreads, and Nested Destructuring</code> (<code>729fcd2d08a1</code>).</p>
+<h2 id="repair-one-bad-reading">Repair one bad reading</h2>
+<p>The sensor reported 300 instead of 30. The third reading has index two because indexing starts at zero.</p>
+<p>Copy the two readings before it with <code>[..2]</code>. Resume at index three with <code>[3..]</code>.</p>
+<p>Spread both slices into a new list with the correction between them. The original stays available for comparison.</p>
+<h3 id="check-the-boundaries">Check the boundaries</h3>
+<p>The end of <code>[..2]</code> is exclusive. Including index two with <code>[..=2]</code> would keep the bad reading.</p>
+<p>Equal endpoints give an empty slice. Omit both endpoints to copy the full list.</p>
+<p>A step of negative two takes every second reading from the end. A zero step causes <code>F003</code>.</p>
+<p>The function checks the index first so an invalid correction leaves the list unchanged.</p>
+<h3 id="record-the-revision">Record the revision</h3>
+<p>Fields after a spread replace earlier values. The revision changes while the nested station stays the same.</p>
+<p>Unpack the station and the readings in one statement. The missing unit defaults to Celsius.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBTdGF0aW9uID0geyBuYW1lOiB0ZXh0LCB1bml0PzogdGV4dCB9CgpmbiBjb3JyZWN0KHZhbHVlczogaW50W10sIGluZGV4OiBpbnQsIHJlcGxhY2VtZW50OiBpbnQpOiBpbnRbXSB7CiAgICBpZiBpbmRleCA8IDAgfHwgaW5kZXggPj0gdmFsdWVzLmxlbiB7IHJldHVybiB2YWx1ZXMgfQogICAgcmV0dXJuIFsuLi52YWx1ZXNbLi5pbmRleF0sIHJlcGxhY2VtZW50LCAuLi52YWx1ZXNbaW5kZXggKyAxLi5dXQp9Cgp0ZXN0IGBSZXBhaXIgb25lIGJhZCByZWFkaW5nYCB7CiAgICBsZXQgcmVhZGluZ3MgPSBbMTAsIDIwLCAzMDAsIDQwLCA1MF0KICAgIGxldCBmaXhlZCA9IGNvcnJlY3QocmVhZGluZ3MsIDIsIDMwKQogICAgYXNzZXJ0KHJlYWRpbmdzWy4uPTJdID09IFsxMCwgMjAsIDMwMF0pCiAgICBhc3NlcnQoZml4ZWQgPT0gWzEwLCAyMCwgMzAsIDQwLCA1MF0pCiAgICBhc3NlcnQoZml4ZWRbMi4uMl0gPT0gW10gJiYgZml4ZWRbLi5dID09IGZpeGVkKQogICAgYXNzZXJ0KGNvcnJlY3QocmVhZGluZ3MsIC0xLCAwKSA9PSByZWFkaW5ncykKICAgIGFzc2VydChjb3JyZWN0KHJlYWRpbmdzLCA1LCAwKSA9PSByZWFkaW5ncykKCiAgICBsZXQgc3RhdGlvbjogU3RhdGlvbiA9IHsgbmFtZTogYHdlc3RgIH0KICAgIGxldCByZXBvcnQgPSB7IHN0YXRpb246IHN0YXRpb24sIHZhbHVlczogcmVhZGluZ3MsIHJldmlzaW9uOiAxIH0KICAgIGxldCB1cGRhdGVkID0geyAuLi5yZXBvcnQsIHZhbHVlczogZml4ZWQsIHJldmlzaW9uOiAyIH0KICAgIGxldCB7IHN0YXRpb246IHsgbmFtZSwgdW5pdCB9LCB2YWx1ZXM6IFtmaXJzdCwgLi4ubWlkZGxlLCBsYXN0XSB9ID0gdXBkYXRlZAogICAgbGV0IHNjYWxlID0gdW5pdCBvciBgQ2AKICAgIGFzc2VydChyZXBvcnQucmV2aXNpb24gPT0gMSAmJiB1cGRhdGVkLnJldmlzaW9uID09IDIpCiAgICBhc3NlcnQobWlkZGxlID09IFsyMCwgMzAsIDQwXSAmJiBzY2FsZSA9PSBgQ2ApCiAgICBwcmludChge25hbWV9IHZ7dXBkYXRlZC5yZXZpc2lvbn0ge2ZpcnN0fS4ue2xhc3R9IHtzY2FsZX1gKQogICAgcHJpbnQoYGNvcnJlY3RlZD17Zml4ZWR9IHJldmVyc2Vfc2FtcGxlPXtmaXhlZFs6Oi0yXX1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Station</span> <span class="tok-op">=</span> { name: <span class="tok-ty">text</span>, unit<span class="tok-op">?</span>: <span class="tok-ty">text</span> }
+
+<span class="tok-kw">fn</span> correct(values: <span class="tok-ty">int</span>[], index: <span class="tok-ty">int</span>, replacement: <span class="tok-ty">int</span>): <span class="tok-ty">int</span>[] {
+    <span class="tok-kw">if</span> index <span class="tok-op">&lt;</span> <span class="tok-num">0</span> <span class="tok-op">||</span> index <span class="tok-op">&gt;=</span> values.len { <span class="tok-kw">return</span> values }
+    <span class="tok-kw">return</span> [<span class="tok-op">...</span>values[<span class="tok-op">..</span>index], replacement, <span class="tok-op">...</span>values[index <span class="tok-op">+</span> <span class="tok-num">1</span><span class="tok-op">..</span>]]
+}
+
+<span class="tok-kw">test</span> <span class="tok-str">`Repair one bad reading`</span> {
+    <span class="tok-kw">let</span> readings <span class="tok-op">=</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">300</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>]
+    <span class="tok-kw">let</span> fixed <span class="tok-op">=</span> correct(readings, <span class="tok-num">2</span>, <span class="tok-num">30</span>)
+    <span class="tok-bi">assert</span>(readings[<span class="tok-op">..=</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">300</span>])
+    <span class="tok-bi">assert</span>(fixed <span class="tok-op">==</span> [<span class="tok-num">10</span>, <span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>, <span class="tok-num">50</span>])
+    <span class="tok-bi">assert</span>(fixed[<span class="tok-num">2</span><span class="tok-op">..</span><span class="tok-num">2</span>] <span class="tok-op">==</span> [] <span class="tok-op">&amp;&amp;</span> fixed[<span class="tok-op">..</span>] <span class="tok-op">==</span> fixed)
+    <span class="tok-bi">assert</span>(correct(readings, <span class="tok-op">-</span><span class="tok-num">1</span>, <span class="tok-num">0</span>) <span class="tok-op">==</span> readings)
+    <span class="tok-bi">assert</span>(correct(readings, <span class="tok-num">5</span>, <span class="tok-num">0</span>) <span class="tok-op">==</span> readings)
+
+    <span class="tok-kw">let</span> station: <span class="tok-tyid">Station</span> <span class="tok-op">=</span> { name: <span class="tok-str">`west`</span> }
+    <span class="tok-kw">let</span> report <span class="tok-op">=</span> { station: station, values: readings, revision: <span class="tok-num">1</span> }
+    <span class="tok-kw">let</span> updated <span class="tok-op">=</span> { <span class="tok-op">...</span>report, values: fixed, revision: <span class="tok-num">2</span> }
+    <span class="tok-kw">let</span> { station: { name, unit }, values: [first, <span class="tok-op">...</span>middle, last] } <span class="tok-op">=</span> updated
+    <span class="tok-kw">let</span> scale <span class="tok-op">=</span> unit <span class="tok-kw">or</span> <span class="tok-str">`C`</span>
+    <span class="tok-bi">assert</span>(report.revision <span class="tok-op">==</span> <span class="tok-num">1</span> <span class="tok-op">&amp;&amp;</span> updated.revision <span class="tok-op">==</span> <span class="tok-num">2</span>)
+    <span class="tok-bi">assert</span>(middle <span class="tok-op">==</span> [<span class="tok-num">20</span>, <span class="tok-num">30</span>, <span class="tok-num">40</span>] <span class="tok-op">&amp;&amp;</span> scale <span class="tok-op">==</span> <span class="tok-str">`C`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`<span class="tok-interp">{name}</span> v<span class="tok-interp">{updated.revision}</span> <span class="tok-interp">{first}</span>..<span class="tok-interp">{last}</span> <span class="tok-interp">{scale}</span>`</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`corrected=<span class="tok-interp">{fixed}</span> reverse_sample=<span class="tok-interp">{fixed[::-2]}</span>`</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">west v2 10..50 C
+corrected=[10, 20, 30, 40, 50] reverse_sample=[50, 30, 10]</code></pre></div>
+<p>Verified test: <code>Repair one bad reading</code> (<code>be8f4ac3d89c</code>).</p>
 <h2 id="chapter-5-typed-schemas-multi-type-spreads-and-safe-validation">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</h2>
 <p>External input from files or HTTP arrives as untrusted <code>Data</code>.</p>
 <p>Compose schemas by spreading multiple types (<code>...Identity</code>, <code>...Contact</code>).</p>
@@ -272,10 +359,6 @@ Path: <span class="tok-interp">{path}</span>`</span>
 <li>Validate untrusted input with <code>value as Schema</code>.</li>
 <li>Recover cleanly with <code>or fallback</code> or <code>if res is ValidationError</code>.</li>
 </ol>
-<div class="mermaid-wrap"><div class="mermaid">flowchart LR
-    Raw[&quot;Untrusted Input&quot;] --&gt; Cast[&quot;as Account&quot;]
-    Cast --&gt;|Valid| Typed[&quot;Typed Account&quot;]
-    Cast --&gt;|Invalid| Safe[&quot;or fallback / is ValidationError&quot;]</div></div>
 <h3 id="verified-schema-and-recovery-example">Verified Schema and Recovery Example</h3>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBJZGVudGl0eSA9IHsKICAgIGlkOiBpbnQoMSwgOTk5OSwgYGlkIG11c3QgYmUgYmV0d2VlbiAxIGFuZCA5OTk5YCkKfQoKdHlwZSBDb250YWN0ID0gewogICAgZW1haWw6IHRleHQoMywgMTIwLCBgZW1haWwgbGVuZ3RoIG91dCBvZiBib3VuZHNgKQp9Cgp0eXBlIEFjY291bnQgPSB7CiAgICAuLi5JZGVudGl0eQogICAgLi4uQ29udGFjdAogICAgYWN0aXZlOiBib29sID0gdHJ1ZQp9Cgp0eXBlIFBlcnNvbiA9IHsKICAgIG5hbWU6IHRleHQoMSwgNTApCiAgICBhZ2U6IGludCgwLCAxNTApCiAgICBjaXR5OiB0ZXh0ID0gYHVua25vd25gCn0KCkBlMmUKCnRlc3QgYE11bHRpLVR5cGUgU3ByZWFkcyBhbmQgQ3VzdG9tIFZhbGlkYXRpb24gTWVzc2FnZXNgIHsKICAgIGxldCBwZW9wbGUgPSByZWFkKGBkYXRhL3Blb3BsZS5jc3ZgKSBhcyBQZXJzb25bXSBvciBbXQogICAgbGV0IG11dCBhZHVsdHMgPSAwCiAgICBmb3IgcCBpbiBwZW9wbGUgewogICAgICAgIGlmIHAuYWdlID49IDE4IHsKICAgICAgICAgICAgYWR1bHRzICs9IDEKICAgICAgICB9CiAgICB9CiAgICBsZXQgYWNjOiBBY2NvdW50ID0geyBpZDogNDIsIGVtYWlsOiBgYWRhQHBycGwuZGV2YCB9CiAgICBsZXQgYmFkID0geyBpZDogMCwgZW1haWw6IGBhZGFAcHJwbC5kZXZgIH0gYXMgQWNjb3VudAogICAgbGV0IG11dCBlcnJfbXNnID0gYG9rYAogICAgaWYgYmFkIGlzIFZhbGlkYXRpb25FcnJvciB7CiAgICAgICAgZXJyX21zZyA9IGJhZC5tZXNzYWdlCiAgICB9CiAgICBsZXQgcmVjb3ZlcmVkID0gYmFkIG9yIHsgaWQ6IDEsIGVtYWlsOiBgZ3Vlc3RAcHJwbC5kZXZgLCBhY3RpdmU6IGZhbHNlIH0KICAgIGFzc2VydChhZHVsdHMgPT0gMiAmJiBhY2MuYWN0aXZlLCBgQ1NWIHJvd3MgYW5kIGRlZmF1bHQgZmllbGRgKQogICAgYXNzZXJ0KGVycl9tc2cgPT0gYGlkIG11c3QgYmUgYmV0d2VlbiAxIGFuZCA5OTk5YCwgYGN1c3RvbSB2YWxpZGF0aW9uIG1lc3NhZ2VgKQogICAgYXNzZXJ0KHJlY292ZXJlZC5pZCA9PSAxLCBgc2FmZSByZWNvdmVyeSB3aXRob3V0IGNyYXNoaW5nYCkKICAgIHByaW50KGBhZHVsdHM9e2FkdWx0c30gZXJyPXtlcnJfbXNnfSByZWNvdmVyZWQ9e3JlY292ZXJlZC5pZH1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Identity</span> <span class="tok-op">=</span> {
     id: <span class="tok-ty">int</span>(<span class="tok-num">1</span>, <span class="tok-num">9999</span>, <span class="tok-str">`id must be between 1 and 9999`</span>)
@@ -322,6 +405,38 @@ Path: <span class="tok-interp">{path}</span>`</span>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">adults=2 err=id must be between 1 and 9999 recovered=1</code></pre></div>
 <p>Verified test: <code>Multi-Type Spreads and Custom Validation Messages</code> (<code>1ecd203dc141</code>).</p>
+<h2 id="choose-keys-for-a-report">Choose keys for a report</h2>
+<p>The index in <code>Test</code> applies to every field. An integer index would reject the text in <code>key_name</code>.</p>
+<p>Widen it to include the literal or separate the counters as in <code>Report</code>.</p>
+<p>A dynamic read can miss. Here a missing counter contributes zero.</p>
+<p>When you know all the keys, list them once in <code>State</code>. The mapped type requires one count per state.</p>
+<p>The patch copies the value types and makes each key optional. Applying it changes only the waiting count.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dHlwZSBUZXN0ID0geyBbYHRlc3RgXTogaW50LCBba2V5OiB0ZXh0XTogaW50IHwgYHZhbHVlYCwgYGtleV9uYW1lYDogYHZhbHVlYCB9Cgp0eXBlIFJlcG9ydCA9IHsgdGVzdDogaW50LCBrZXlfbmFtZTogYHZhbHVlYCwgY291bnRzOiB7IFtrZXk6IHRleHRdOiBpbnQgfSB9Cgp0eXBlIFN0YXRlID0gYHJlYWR5YCB8IGB3YWl0aW5nYCB8IGBmYWlsZWRgCgp0eXBlIENvdW50cyA9IHsgW2tleSBpbiBTdGF0ZV06IGludCB9Cgp0eXBlIFBhdGNoPFQ-ID0geyBba2V5IGluIGtleW9mIFRdPzogVFtrZXldIH0KCnRlc3QgYENob29zZSBrZXlzIGZvciBhIHJlcG9ydGAgewogICAgbGV0IHJvdzogVGVzdCA9IHsgdGVzdDogMiwga2V5X25hbWU6IGB2YWx1ZWAsIHJldHJpZXM6IDMgfQogICAgbGV0IGxhYmVsOiBgdmFsdWVgID0gcm93W2BrZXlfbmFtZWBdCiAgICBsZXQgcmVwb3J0OiBSZXBvcnQgPSB7IHRlc3Q6IDIsIGtleV9uYW1lOiBsYWJlbCwgY291bnRzOiB7IHJldHJpZXM6IDMgfSB9CiAgICBsZXQgcmV0cmllcyA9IHJlcG9ydC5jb3VudHNbYHJldHJpZXNgXSBvciAwCiAgICBsZXQgZXJyb3JzID0gcmVwb3J0LmNvdW50c1tgZXJyb3JzYF0gb3IgMAogICAgbGV0IHNhdmVkOiBDb3VudHMgPSB7IHJlYWR5OiAzLCB3YWl0aW5nOiAxLCBmYWlsZWQ6IDAgfQogICAgbGV0IHBhdGNoOiBQYXRjaDxDb3VudHM-ID0geyB3YWl0aW5nOiAyIH0KICAgIGxldCBuZXh0OiBDb3VudHMgPSB7IC4uLnNhdmVkLCAuLi5wYXRjaCB9CiAgICBhc3NlcnQocmV0cmllcyA9PSAzICYmIGVycm9ycyA9PSAwKQogICAgYXNzZXJ0KG5leHQucmVhZHkgPT0gMyAmJiBuZXh0LndhaXRpbmcgPT0gMiAmJiBuZXh0LmZhaWxlZCA9PSAwKQogICAgcHJpbnQoYGxhYmVsPXtsYWJlbH0gcmV0cmllcz17cmV0cmllc30gZXJyb3JzPXtlcnJvcnN9IHdhaXRpbmc9e25leHQud2FpdGluZ31gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">type</span> <span class="tok-tyid">Test</span> <span class="tok-op">=</span> { [<span class="tok-str">`test`</span>]: <span class="tok-ty">int</span>, [key: <span class="tok-ty">text</span>]: <span class="tok-ty">int</span> <span class="tok-op">|</span> <span class="tok-str">`value`</span>, <span class="tok-str">`key_name`</span>: <span class="tok-str">`value`</span> }
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Report</span> <span class="tok-op">=</span> { <span class="tok-kw">test</span>: <span class="tok-ty">int</span>, key_name: <span class="tok-str">`value`</span>, counts: { [key: <span class="tok-ty">text</span>]: <span class="tok-ty">int</span> } }
+
+<span class="tok-kw">type</span> <span class="tok-tyid">State</span> <span class="tok-op">=</span> <span class="tok-str">`ready`</span> <span class="tok-op">|</span> <span class="tok-str">`waiting`</span> <span class="tok-op">|</span> <span class="tok-str">`failed`</span>
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Counts</span> <span class="tok-op">=</span> { [key <span class="tok-kw">in</span> <span class="tok-tyid">State</span>]: <span class="tok-ty">int</span> }
+
+<span class="tok-kw">type</span> <span class="tok-tyid">Patch</span><span class="tok-op">&lt;</span><span class="tok-tyid">T</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> { [key <span class="tok-kw">in</span> keyof <span class="tok-tyid">T</span>]<span class="tok-op">?</span>: <span class="tok-tyid">T</span>[key] }
+
+<span class="tok-kw">test</span> <span class="tok-str">`Choose keys for a report`</span> {
+    <span class="tok-kw">let</span> row: <span class="tok-tyid">Test</span> <span class="tok-op">=</span> { <span class="tok-kw">test</span>: <span class="tok-num">2</span>, key_name: <span class="tok-str">`value`</span>, retries: <span class="tok-num">3</span> }
+    <span class="tok-kw">let</span> label: <span class="tok-str">`value`</span> <span class="tok-op">=</span> row[<span class="tok-str">`key_name`</span>]
+    <span class="tok-kw">let</span> report: <span class="tok-tyid">Report</span> <span class="tok-op">=</span> { <span class="tok-kw">test</span>: <span class="tok-num">2</span>, key_name: label, counts: { retries: <span class="tok-num">3</span> } }
+    <span class="tok-kw">let</span> retries <span class="tok-op">=</span> report.counts[<span class="tok-str">`retries`</span>] <span class="tok-kw">or</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> errors <span class="tok-op">=</span> report.counts[<span class="tok-str">`errors`</span>] <span class="tok-kw">or</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> saved: <span class="tok-tyid">Counts</span> <span class="tok-op">=</span> { ready: <span class="tok-num">3</span>, waiting: <span class="tok-num">1</span>, failed: <span class="tok-num">0</span> }
+    <span class="tok-kw">let</span> patch: <span class="tok-tyid">Patch</span><span class="tok-op">&lt;</span><span class="tok-tyid">Counts</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> { waiting: <span class="tok-num">2</span> }
+    <span class="tok-kw">let</span> next: <span class="tok-tyid">Counts</span> <span class="tok-op">=</span> { <span class="tok-op">...</span>saved, <span class="tok-op">...</span>patch }
+    <span class="tok-bi">assert</span>(retries <span class="tok-op">==</span> <span class="tok-num">3</span> <span class="tok-op">&amp;&amp;</span> errors <span class="tok-op">==</span> <span class="tok-num">0</span>)
+    <span class="tok-bi">assert</span>(next.ready <span class="tok-op">==</span> <span class="tok-num">3</span> <span class="tok-op">&amp;&amp;</span> next.waiting <span class="tok-op">==</span> <span class="tok-num">2</span> <span class="tok-op">&amp;&amp;</span> next.failed <span class="tok-op">==</span> <span class="tok-num">0</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`label=<span class="tok-interp">{label}</span> retries=<span class="tok-interp">{retries}</span> errors=<span class="tok-interp">{errors}</span> waiting=<span class="tok-interp">{next.waiting}</span>`</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">label=value retries=3 errors=0 waiting=2</code></pre></div>
+<p>Verified test: <code>Choose keys for a report</code> (<code>a3280f725127</code>).</p>
 <h2 id="chapter-6-explicit-errors-enums-and-enum-keyed-maps">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</h2>
 <p>PRPL has no hidden exceptions and no silent null crashes.</p>
 <p>Handle fallible values directly at the call site with <code>or</code>.</p>
@@ -331,7 +446,7 @@ Path: <span class="tok-interp">{path}</span>`</span>
 <li>Unpack payloads safely with <code>if val is ParseOutcome.Ready(v)</code>.</li>
 <li>Map enum keys cleanly with <code>std/map</code> and recover missing keys with <code>or</code>.</li>
 </ol>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWFwYAoKZW51bSBSb2xlIHsKICAgIEFkbWluCiAgICBFZGl0b3IKICAgIFZpZXdlcgp9CgpmbiByb2xlX2tleShyOiBSb2xlKTogdGV4dCB7CiAgICBpZiByIGlzIFJvbGUuQWRtaW4gewogICAgICAgIHJldHVybiBgYWRtaW5gCiAgICB9CiAgICBpZiByIGlzIFJvbGUuRWRpdG9yIHsKICAgICAgICByZXR1cm4gYGVkaXRvcmAKICAgIH0KICAgIHJldHVybiBgdmlld2VyYAp9CgpmbiBzYWZlX2RlbHRhKGE6IGludCwgYjogaW50KTogaW50IHsKICAgIGlmIGIgPD0gMCB7CiAgICAgICAgcmV0dXJuIDAKICAgIH0KICAgIHJldHVybiBhIC0gYgp9CgplbnVtIFBhcnNlT3V0Y29tZSB7CiAgICBSZWFkeShpbnQpCiAgICBNaXNzaW5nKHRleHQpCn0KCnRlc3QgYEV4cGxpY2l0IEVycm9ycywgRW51bXMsIGFuZCBFbnVtLUtleWVkIE1hcHNgIHsKICAgIGxldCBva192YWwgPSBzYWZlX2RlbHRhKDUwLCA4KQogICAgbGV0IGZhbGxiYWNrID0gc2FmZV9kZWx0YSg1MCwgMCkKICAgIGxldCBvdXRjb21lID0gUGFyc2VPdXRjb21lLlJlYWR5KG9rX3ZhbCkKICAgIGxldCBtdXQgZXh0cmFjdGVkID0gMAogICAgaWYgb3V0Y29tZSBpcyBQYXJzZU91dGNvbWUuUmVhZHkodikgewogICAgICAgIGV4dHJhY3RlZCA9IHYKICAgIH0KICAgIGxldCBwZXJtcyA9IG1hcC5uZXcoKQogICAgICAgIHw-IG1hcC5zZXQocm9sZV9rZXkoUm9sZS5BZG1pbiksIGByZWFkLXdyaXRlYCkKICAgICAgICB8PiBtYXAuc2V0KHJvbGVfa2V5KFJvbGUuVmlld2VyKSwgYHJlYWQtb25seWApCiAgICBsZXQgYWRtaW5fcCA9IG1hcC5nZXQocGVybXMsIHJvbGVfa2V5KFJvbGUuQWRtaW4pKSBvciBgbm9uZWAKICAgIGxldCBlZGl0b3JfcCA9IG1hcC5nZXQocGVybXMsIHJvbGVfa2V5KFJvbGUuRWRpdG9yKSkgb3IgYG5vbmVgCiAgICBhc3NlcnQoZXh0cmFjdGVkID09IDQyICYmIGZhbGxiYWNrID09IDAsIGBlbnVtIG1hdGNoaW5nIGFuZCBzYWZlIGZhbGxiYWNrYCkKICAgIGFzc2VydChhZG1pbl9wID09IGByZWFkLXdyaXRlYCAmJiBlZGl0b3JfcCA9PSBgbm9uZWAsIGBlbnVtLWtleWVkIG1hcCBsb29rdXAgYW5kIGZhbGxiYWNrYCkKICAgIHByaW50KGBleHRyYWN0ZWQ9e2V4dHJhY3RlZH0gYWRtaW49e2FkbWluX3B9IGVkaXRvcj17ZWRpdG9yX3B9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWFwYAoKZW51bSBSb2xlIHsKICAgIEFkbWluCiAgICBFZGl0b3IKICAgIFZpZXdlcgp9CgpmbiByb2xlX2tleShyOiBSb2xlKTogdGV4dCB7CiAgICBpZiByIGlzIFJvbGUuQWRtaW4gewogICAgICAgIHJldHVybiBgYWRtaW5gCiAgICB9CiAgICBpZiByIGlzIFJvbGUuRWRpdG9yIHsKICAgICAgICByZXR1cm4gYGVkaXRvcmAKICAgIH0KICAgIHJldHVybiBgdmlld2VyYAp9CgpmbiBzYWZlX2RlbHRhKGE6IGludCwgYjogaW50KTogaW50IHsKICAgIGlmIGIgPD0gMCB7CiAgICAgICAgcmV0dXJuIDAKICAgIH0KICAgIHJldHVybiBhIC0gYgp9CgplbnVtIFBhcnNlT3V0Y29tZSB7CiAgICBSZWFkeShpbnQpCiAgICBNaXNzaW5nKHRleHQpCn0KCnRlc3QgYEV4cGxpY2l0IEVycm9ycywgRW51bXMsIGFuZCBFbnVtLUtleWVkIE1hcHNgIHsKICAgIGxldCBva192YWwgPSBzYWZlX2RlbHRhKDUwLCA4KQogICAgbGV0IGZhbGxiYWNrID0gc2FmZV9kZWx0YSg1MCwgMCkKICAgIGxldCBvdXRjb21lID0gUGFyc2VPdXRjb21lLlJlYWR5KG9rX3ZhbCkKICAgIGxldCBtdXQgZXh0cmFjdGVkID0gMAogICAgaWYgb3V0Y29tZSBpcyBQYXJzZU91dGNvbWUuUmVhZHkodikgewogICAgICAgIGV4dHJhY3RlZCA9IHYKICAgIH0gZWxzZSBpZiBvdXRjb21lIGlzIFBhcnNlT3V0Y29tZS5NaXNzaW5nKHJlYXNvbikgewogICAgICAgIGFzc2VydChyZWFzb24ubGVuID4gMCwgYG1pc3NpbmcgdmFsdWVzIGNhcnJ5IGFuIGV4cGxhbmF0aW9uYCkKICAgICAgICBleHRyYWN0ZWQgPSBmYWxsYmFjawogICAgfQogICAgbGV0IHBlcm1zID0gbWFwLm5ldygpCiAgICAgICAgfD4gbWFwLnNldChyb2xlX2tleShSb2xlLkFkbWluKSwgYHJlYWQtd3JpdGVgKQogICAgICAgIHw-IG1hcC5zZXQocm9sZV9rZXkoUm9sZS5WaWV3ZXIpLCBgcmVhZC1vbmx5YCkKICAgIGxldCBhZG1pbl9wID0gbWFwLmdldChwZXJtcywgcm9sZV9rZXkoUm9sZS5BZG1pbikpIG9yIGBub25lYAogICAgbGV0IGVkaXRvcl9wID0gbWFwLmdldChwZXJtcywgcm9sZV9rZXkoUm9sZS5FZGl0b3IpKSBvciBgbm9uZWAKICAgIGFzc2VydChleHRyYWN0ZWQgPT0gNDIgJiYgZmFsbGJhY2sgPT0gMCwgYGVudW0gbWF0Y2hpbmcgYW5kIHNhZmUgZmFsbGJhY2tgKQogICAgYXNzZXJ0KGFkbWluX3AgPT0gYHJlYWQtd3JpdGVgICYmIGVkaXRvcl9wID09IGBub25lYCwgYGVudW0ta2V5ZWQgbWFwIGxvb2t1cCBhbmQgZmFsbGJhY2tgKQogICAgcHJpbnQoYGV4dHJhY3RlZD17ZXh0cmFjdGVkfSBhZG1pbj17YWRtaW5fcH0gZWRpdG9yPXtlZGl0b3JfcH1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/map`</span>
 
 <span class="tok-kw">enum</span> <span class="tok-tyid">Role</span> {
     <span class="tok-tyid">Admin</span>
@@ -368,6 +483,9 @@ Path: <span class="tok-interp">{path}</span>`</span>
     <span class="tok-kw">let</span> <span class="tok-kw">mut</span> extracted <span class="tok-op">=</span> <span class="tok-num">0</span>
     <span class="tok-kw">if</span> outcome <span class="tok-kw">is</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Ready</span>(v) {
         extracted <span class="tok-op">=</span> v
+    } <span class="tok-kw">else</span> <span class="tok-kw">if</span> outcome <span class="tok-kw">is</span> <span class="tok-tyid">ParseOutcome</span>.<span class="tok-tyid">Missing</span>(reason) {
+        <span class="tok-bi">assert</span>(reason.len <span class="tok-op">&gt;</span> <span class="tok-num">0</span>, <span class="tok-str">`missing values carry an explanation`</span>)
+        extracted <span class="tok-op">=</span> fallback
     }
     <span class="tok-kw">let</span> perms <span class="tok-op">=</span> map.new()
         <span class="tok-op">|&gt;</span> map.set(role_key(<span class="tok-tyid">Role</span>.<span class="tok-tyid">Admin</span>), <span class="tok-str">`read-write`</span>)
@@ -380,21 +498,23 @@ Path: <span class="tok-interp">{path}</span>`</span>
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">extracted=42 admin=read-write editor=none</code></pre></div>
-<p>Verified test: <code>Explicit Errors, Enums, and Enum-Keyed Maps</code> (<code>f6164459e0ce</code>).</p>
+<p>Verified test: <code>Explicit Errors, Enums, and Enum-Keyed Maps</code> (<code>363b4c4734d8</code>).</p>
 <h2 id="chapter-7-zero-gc-memory-backends-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory Backends, <code>mem.limit</code>, <code>Ring</code>, and <code>Board</code></h2>
-<p>PRPL uses zero garbage collection.</p>
-<p>Scoped arenas free every allocation in O(1) time when a block exits.</p>
-<p><code>mem.limit(14&lt;MB&gt;)</code> caps all allocations inside the block.</p>
-<h3 id="swappable-memory-backends-pkg-toml">Swappable Memory Backends (<code>pkg.toml</code>)</h3>
-<p>Choose a backend in <code>[memory]</code> without changing PRPL code.</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Backend</th><th>Best For</th><th>Limits &amp; Spill</th></tr></thead><tbody><tr><td><code>tree</code></td><td>Request-scoped APIs and pipelines</td><td>64 KiB arena pages; O(1) bulk reset; optional disk spill</td></tr><tr><td><code>slab</code></td><td>Long-lived services with mixed object sizes</td><td>Segregated size classes with CLOCK eviction</td></tr><tr><td><code>fixed_slab</code></td><td>Bare-metal embedded MCUs (<code>no_std</code>)</td><td>Static pre-allocated buffer; zero OS heap</td></tr><tr><td><code>heap</code></td><td>FFI interop and standard allocator parity</td><td>Direct OS allocator under <code>mem.limit</code> accounting</td></tr></tbody></table></div>
-<p>&lt;!-- ANIM:memory-backends --&gt;</p>
-<h3 id="step-by-step-bound-memory-ring-and-board">Step-by-Step: Bound Memory, Ring, and Board</h3>
+<p>Keep three recent readings and a separate counter. Which values survive the fourth write?</p>
+<p>A ring has a fixed number of positions. A board associates a value with a name.</p>
+<h3 id="follow-the-writes">Follow the writes</h3>
 <ol>
-<li>Wrap work in <code>mem.limit(14&lt;MB&gt;) { ... } or exit ...</code>.</li>
-<li>Use <code>Ring&lt;T&gt;</code> (<code>queue.ring(N)</code>) for fixed sliding windows.</li>
-<li>Use <code>Board&lt;T&gt;</code> (<code>board.open()</code>) for lock-free MVCC state across workers.</li>
+<li>Add the integers from one through ten. The sum is 55.</li>
+<li>Push 10, 20 and 30 into the ring. All three positions are full.</li>
+<li>Push 40. It replaces 10. Reading from oldest to newest now gives 20, 30 and 40.</li>
+<li>Store 7 under <code>hits</code> on the board. The ring still contains the same three readings.</li>
 </ol>
+<h3 id="limit-the-calculation">Limit the calculation</h3>
+<p><code>mem.limit</code> sets a budget for managed storage inside the block. The example uses 14 MB.</p>
+<p>The fallback ends the program if the calculation exceeds that budget.</p>
+<p>The ring and board are created after the block. They have separate lifetimes.</p>
+<p><a href="../guides/memory-and-cluster.html#replay">Compare four storage engines</a> with two ring sizes.</p>
+<p>Follow the copy of the first reading on the board after it leaves the ring.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWVtYAoKdXNlIGBzdGQvcXVldWVgCgp1c2UgYHN0ZC9ib2FyZGAKCnRlc3QgYEJvdW5kZWQgTWVtb3J5LCBSaW5nIEJ1ZmZlciwgYW5kIE1WQ0MgQm9hcmRgIHsKICAgIGxldCBib3VuZGVkID0gbWVtLmxpbWl0KDE0PE1CPikgewogICAgICAgIGxldCBtdXQgdG90YWwgPSAwCiAgICAgICAgZm9yIGkgaW4gMS4uPTEwIHsKICAgICAgICAgICAgdG90YWwgKz0gaQogICAgICAgIH0KICAgICAgICByZXR1cm4gdG90YWwKICAgIH0gb3IgZXhpdCBgbWVtb3J5IGJ1ZGdldCBleGNlZWRlZGAKCiAgICBsZXQgbXV0IHI6IFJpbmc8aW50PiA9IHF1ZXVlLnJpbmcoMykKICAgIHF1ZXVlLnB1c2gociwgMTApCiAgICBxdWV1ZS5wdXNoKHIsIDIwKQogICAgcXVldWUucHVzaChyLCAzMCkKICAgIHF1ZXVlLnB1c2gociwgNDApCiAgICBsZXQgaXRlbXMgPSBxdWV1ZS5pdGVtcyhyKQoKICAgIGxldCBtdXQgYjogQm9hcmQ8aW50PiA9IGJvYXJkLm9wZW4oKQogICAgYm9hcmQucHV0KGIsIGBoaXRzYCwgNykKICAgIGxldCBoaXRzID0gYm9hcmQuZ2V0KGIsIGBoaXRzYCkgb3IgMAoKICAgIGFzc2VydChib3VuZGVkID09IDU1ICYmIGl0ZW1zID09IFsyMCwgMzAsIDQwXSAmJiBoaXRzID09IDcsIGBtZW0ubGltaXQsIFJpbmcsIGFuZCBCb2FyZGApCiAgICBwcmludChgYm91bmRlZD17Ym91bmRlZH0gcmluZz17aXRlbXN9IGJvYXJkPXtoaXRzfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/mem`</span>
 
 <span class="tok-kw">use</span> <span class="tok-str">`std/queue`</span>
@@ -427,23 +547,56 @@ Path: <span class="tok-interp">{path}</span>`</span>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">bounded=55 ring=[20, 30, 40] board=7</code></pre></div>
 <p>Verified test: <code>Bounded Memory, Ring Buffer, and MVCC Board</code> (<code>b6f3dd1443fa</code>).</p>
-<h2 id="chapter-8-structured-concurrency-cap-distributed-stage-gpu-and-embedded">Chapter 8: Structured Concurrency (<code>cap</code>), Distributed <code>@stage</code>, GPU, and Embedded</h2>
-<p>Run bounded parallel work with <code>for item in items cap N</code>.</p>
-<p><code>cap 1</code> runs on one thread. <code>cap 4</code> runs up to 4 workers. <code>cap auto</code> matches CPU cores.</p>
-<p>Results always return in deterministic input order.</p>
-<h3 id="beyond-one-machine-stage-gpu-and-embedded">Beyond One Machine: <code>@stage</code>, <code>@gpu</code>, and Embedded</h3>
-<ul>
-<li>Mark resumable distributed stages with <code>@stage</code> and configure peers in <code>cluster.toml</code>.</li>
-<li>Mark pure numeric kernels with <code>@gpu</code> for SPIR-V / PTX compilation.</li>
-<li>Target MCUs with <code>--profile embedded</code> and board TOML pin definitions.</li>
-</ul>
-<p>&lt;!-- ANIM:execution-topology --&gt;</p>
-<h3 id="step-by-step-bounded-parallel-map">Step-by-Step: Bounded Parallel Map</h3>
+<h2 id="give-imports-local-names">Give imports local names</h2>
+<p>A report compares a configured limit with a live count.</p>
+<p>A map stores the limit and a board holds the count. Both modules provide a function named <code>get</code>.</p>
+<p>Use <code>as</code> to name each module for its job in this file.</p>
+<p>The first lookup reads the maximum number of requests. The second reads how many arrived.</p>
+<p>Each lookup handles an absent key. Subtract the count from the limit to find the remaining allowance.</p>
+<p>Renaming either import leaves its package path and required permissions unchanged.</p>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvbWFwYCBhcyBsaW1pdHMKCnVzZSBgc3RkL2JvYXJkYCBhcyBjb3VudGVycwoKdGVzdCBgR2l2ZSBpbXBvcnRzIGxvY2FsIG5hbWVzYCB7CiAgICBsZXQgcXVvdGEgPSBsaW1pdHMuc2V0KGxpbWl0cy5uZXcoKSwgYHdlc3RgLCAxMCkKICAgIGxldCBoaXRzOiBCb2FyZDxpbnQ-ID0gY291bnRlcnMub3BlbigpCiAgICBjb3VudGVycy5wdXQoaGl0cywgYHdlc3RgLCA3KQogICAgbGV0IG1heGltdW0gPSBsaW1pdHMuZ2V0KHF1b3RhLCBgd2VzdGApIG9yIDAKICAgIGxldCB1c2VkID0gY291bnRlcnMuZ2V0KGhpdHMsIGB3ZXN0YCkgb3IgMAogICAgbGV0IHJlbWFpbmluZyA9IG1heGltdW0gLSB1c2VkCiAgICBhc3NlcnQocmVtYWluaW5nID09IDMpCiAgICBwcmludChgd2VzdCBoYXMge3JlbWFpbmluZ30gcmVxdWVzdHMgbGVmdGApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/map`</span> <span class="tok-kw">as</span> limits
+
+<span class="tok-kw">use</span> <span class="tok-str">`std/board`</span> <span class="tok-kw">as</span> counters
+
+<span class="tok-kw">test</span> <span class="tok-str">`Give imports local names`</span> {
+    <span class="tok-kw">let</span> quota <span class="tok-op">=</span> limits.set(limits.new(), <span class="tok-str">`west`</span>, <span class="tok-num">10</span>)
+    <span class="tok-kw">let</span> hits: <span class="tok-ty">Board</span><span class="tok-op">&lt;</span><span class="tok-ty">int</span><span class="tok-op">&gt;</span> <span class="tok-op">=</span> counters.<span class="tok-bi">open</span>()
+    counters.put(hits, <span class="tok-str">`west`</span>, <span class="tok-num">7</span>)
+    <span class="tok-kw">let</span> maximum <span class="tok-op">=</span> limits.get(quota, <span class="tok-str">`west`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> used <span class="tok-op">=</span> counters.get(hits, <span class="tok-str">`west`</span>) <span class="tok-kw">or</span> <span class="tok-num">0</span>
+    <span class="tok-kw">let</span> remaining <span class="tok-op">=</span> maximum <span class="tok-op">-</span> used
+    <span class="tok-bi">assert</span>(remaining <span class="tok-op">==</span> <span class="tok-num">3</span>)
+    <span class="tok-bi">print</span>(<span class="tok-str">`west has <span class="tok-interp">{remaining}</span> requests left`</span>)
+}</code></pre></div>
+<p>Output:</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">west has 3 requests left</code></pre></div>
+<p>Verified test: <code>Give imports local names</code> (<code>0503359a3cef</code>).</p>
+<h2 id="chapter-8-run-independent-work-with-cap">Chapter 8: Run independent work with <code>cap</code></h2>
+<p>Imagine calculating a square for every number in a list. Each calculation can start before its neighbor finishes.</p>
+<p><code>cap 2</code> lets two workers share the calculations. The output list keeps the original order.</p>
+<p>The cap sets a maximum. A loop with shared effects can still run sequentially.</p>
+<h3 id="keep-the-results-in-order">Keep the results in order</h3>
 <ol>
 <li>Write a pure function for one work item.</li>
 <li>Loop with <code>cap 2</code> and <code>yield</code> each result.</li>
 <li>Check that output preserves exact input order.</li>
 </ol>
+<h3 id="see-which-cpus-ran-the-workers">See which CPUs ran the workers</h3>
+<p>From the repository root on Linux, build the seven-square example.</p>
+<p>The first setting limits the native pool to two workers. The second prints a startup trace on standard error.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">prpl</span> build <span class="tok-op">--level</span> 3 benchmarks/workers/squares.prpl <span class="tok-op">-o</span> ./squares
+PRPL_THREADS=2 PRPL_TRACE_WORKERS=1 ./squares</code></pre></div>
+<p>The program prints <code>[1, 4, 9, 16, 25, 36, 49]</code>. Look for three kinds of trace lines.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Line</th><th>How to read it</th></tr></thead><tbody><tr><td><code>workers cap=4 allowance=2 active=2 queue=shared</code></td><td>The program asks for four workers. The limit allows two, including the caller. They use one queue.</td></tr><tr><td><code>cpu id=1 socket=0 core=0 node=0 l3=0</code></td><td>Logical CPU 1 belongs to processor package 0, core 0, memory node 0 and level-three cache 0.</td></tr><tr><td><code>worker id=1 cpu=0</code></td><td>Worker 1 started on logical CPU 0. Match the CPU number to its row to find the memory node.</td></tr></tbody></table></div>
+<p>CPU numbers and worker order vary. Two logical CPUs with the same socket and core share a physical core.</p>
+<p>A socket can contain several memory nodes. A value of <code>-1</code> means the operating system did not supply that information.</p>
+<p>The operating system can move workers after startup. The trace cannot tell you where every later allocation lives.</p>
+<p>Try <code>PRPL_THREADS=1</code> and compare the results. Only the caller runs the work.</p>
+<p>With <code>cap auto</code>, the runtime uses the available CPU budget. Process affinity and CPU quotas can lower that budget.</p>
+<h3 id="work-on-other-devices">Work on other devices</h3>
+<p>Use <code>@stage</code> to name distributed stages and configure peers in <code>cluster.toml</code>.</p>
+<p>Use <code>@gpu</code> for supported numeric kernels. Check the target guide before running on a device.</p>
+<p>For microcontrollers, select an embedded profile and verify the pins against your board.</p>
 <div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=Zm4gc3F1YXJlKG46IGludCk6IGludCB7CiAgICByZXR1cm4gbiAqIG4KfQoKdGVzdCBgQm91bmRlZCBQYXJhbGxlbCBMb29wcyB3aXRoIGNhcGAgewogICAgbGV0IGlucHV0cyA9IFsyLCAzLCA0LCA1XQogICAgbGV0IHNxdWFyZXMgPSBmb3IgeCBpbiBpbnB1dHMgY2FwIDIgewogICAgICAgIHlpZWxkIHNxdWFyZSh4KQogICAgfQogICAgYXNzZXJ0KHNxdWFyZXMgPT0gWzQsIDksIDE2LCAyNV0sIGBkZXRlcm1pbmlzdGljIHBhcmFsbGVsIGNhcCBsb29wYCkKICAgIHByaW50KGBzcXVhcmVzPXtzcXVhcmVzfWApCn0">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">fn</span> square(n: <span class="tok-ty">int</span>): <span class="tok-ty">int</span> {
     <span class="tok-kw">return</span> n <span class="tok-op">*</span> n
 }
@@ -534,20 +687,20 @@ Path: <span class="tok-interp">{path}</span>`</span>
 <li>Compute exact invoice totals and <code>a + b^2</code> using <code>d</code> literals.</li>
 <li>Verify <code>0.10d + 0.20d == 0.3d</code> with zero floating-point drift.</li>
 </ol>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgUGh5c2ljYWwgVW5pdHMgYW5kIE5hdGl2ZSBEZWNpbWFsIEVxdWF0aW9uc2AgewogICAgbGV0IGRpc3QgPSAxMDAuMDxtPgogICAgbGV0IGVsYXBzZWQgPSAxMC4wPHM-CiAgICBsZXQgc3BlZWQgPSBkaXN0IC8gZWxhcHNlZAogICAgbGV0IGV4YWN0ID0gMC4xMGQgKyAwLjIwZAogICAgbGV0IGludm9pY2UgPSAoMTkuOTlkICogMykgKiAoMSArIDAuMDhkKQogICAgbGV0IHF1YWQgPSAxLjVkICsgMi41ZF4yCiAgICBhc3NlcnQoc3BlZWQgPT0gMTAuMDxtL3M-LCBgbWV0ZXJzIGRpdmlkZWQgYnkgc2Vjb25kcyBlcXVhbHMgbS9zYCkKICAgIGFzc2VydChleGFjdCA9PSAwLjNkICYmIGludm9pY2UgPT0gNjQuNzY3NmQgJiYgcXVhZCA9PSA3Ljc1ZCwgYGV4YWN0IGJhc2UtMTAgbWF0aGApCiAgICBwcmludChgc3BlZWQ9e3NwZWVkfSBleGFjdD17ZXhhY3R9IGludm9pY2U9e2ludm9pY2V9IHF1YWQ9e3F1YWR9YCkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Physical Units and Native Decimal Equations`</span> {
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dGVzdCBgUGh5c2ljYWwgVW5pdHMgYW5kIE5hdGl2ZSBEZWNpbWFsIEVxdWF0aW9uc2AgewogICAgbGV0IGRpc3QgPSAxMDAuMDxtPgogICAgbGV0IGVsYXBzZWQgPSAxMC4wPHM-CiAgICBsZXQgc3BlZWQgPSBkaXN0IC8gZWxhcHNlZAogICAgbGV0IGV4YWN0ID0gMC4xMGQgKyAwLjIwZAogICAgbGV0IGludm9pY2UgPSAoMTkuOTlkICogMykgKiAoMSArIDAuMDhkKQogICAgbGV0IHF1YWQgPSAxLjVkICsgMi41ZCBeIDIKICAgIGFzc2VydChzcGVlZCA9PSAxMC4wPG0vcz4sIGBtZXRlcnMgZGl2aWRlZCBieSBzZWNvbmRzIGVxdWFscyBtL3NgKQogICAgYXNzZXJ0KGV4YWN0ID09IDAuM2QgJiYgaW52b2ljZSA9PSA2NC43Njc2ZCAmJiBxdWFkID09IDcuNzVkLCBgZXhhY3QgYmFzZS0xMCBtYXRoYCkKICAgIHByaW50KGBzcGVlZD17c3BlZWR9IGV4YWN0PXtleGFjdH0gaW52b2ljZT17aW52b2ljZX0gcXVhZD17cXVhZH1gKQp9">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">test</span> <span class="tok-str">`Physical Units and Native Decimal Equations`</span> {
     <span class="tok-kw">let</span> dist <span class="tok-op">=</span> <span class="tok-num">100.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">&gt;</span>
     <span class="tok-kw">let</span> elapsed <span class="tok-op">=</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>s<span class="tok-op">&gt;</span>
     <span class="tok-kw">let</span> speed <span class="tok-op">=</span> dist <span class="tok-op">/</span> elapsed
     <span class="tok-kw">let</span> exact <span class="tok-op">=</span> <span class="tok-num">0</span>.10d <span class="tok-op">+</span> <span class="tok-num">0</span>.20d
     <span class="tok-kw">let</span> invoice <span class="tok-op">=</span> (<span class="tok-num">19</span>.99d <span class="tok-op">*</span> <span class="tok-num">3</span>) <span class="tok-op">*</span> (<span class="tok-num">1</span> <span class="tok-op">+</span> <span class="tok-num">0</span>.08d)
-    <span class="tok-kw">let</span> quad <span class="tok-op">=</span> <span class="tok-num">1</span>.5d <span class="tok-op">+</span> <span class="tok-num">2</span>.5d<span class="tok-op">^</span><span class="tok-num">2</span>
+    <span class="tok-kw">let</span> quad <span class="tok-op">=</span> <span class="tok-num">1</span>.5d <span class="tok-op">+</span> <span class="tok-num">2</span>.5d <span class="tok-op">^</span> <span class="tok-num">2</span>
     <span class="tok-bi">assert</span>(speed <span class="tok-op">==</span> <span class="tok-num">10.0</span><span class="tok-op">&lt;</span>m<span class="tok-op">/</span>s<span class="tok-op">&gt;</span>, <span class="tok-str">`meters divided by seconds equals m/s`</span>)
     <span class="tok-bi">assert</span>(exact <span class="tok-op">==</span> <span class="tok-num">0</span>.3d <span class="tok-op">&amp;&amp;</span> invoice <span class="tok-op">==</span> <span class="tok-num">64</span>.7676d <span class="tok-op">&amp;&amp;</span> quad <span class="tok-op">==</span> <span class="tok-num">7</span>.75d, <span class="tok-str">`exact base-10 math`</span>)
     <span class="tok-bi">print</span>(<span class="tok-str">`speed=<span class="tok-interp">{speed}</span> exact=<span class="tok-interp">{exact}</span> invoice=<span class="tok-interp">{invoice}</span> quad=<span class="tok-interp">{quad}</span>`</span>)
 }</code></pre></div>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">speed=10.0 m/s exact=0.30 invoice=64.7676 quad=7.75</code></pre></div>
-<p>Verified test: <code>Physical Units and Native Decimal Equations</code> (<code>b8d28d4aad90</code>).</p>
+<p>Verified test: <code>Physical Units and Native Decimal Equations</code> (<code>7c511cbe9370</code>).</p>
 <h2 id="chapter-11-testing-property-tests-fuzzing-smt-proofs-and-targets">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</h2>
 <p>PRPL builds four verification layers directly into the compiler.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Layer</th><th>What It Checks</th><th>Command</th></tr></thead><tbody><tr><td><code>test</code></td><td>Unit, integration, or E2E assertions</td><td><code>prpl test app.prpl</code></td></tr><tr><td><code>test ... for</code></td><td>Parameterized table and property tests</td><td><code>prpl test app.prpl</code></td></tr><tr><td><code>--fuzz</code></td><td>Type-driven boundary fuzzing</td><td><code>prpl test --fuzz app.prpl</code></td></tr><tr><td><code>prove</code></td><td>Formal SMT proof over all inputs (vendored Z3)</td><td><code>prpl prove app.prpl</code></td></tr></tbody></table></div>
@@ -655,12 +808,11 @@ Path: <span class="tok-interp">{path}</span>`</span>
 <p>Output:</p>
 <div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">http app ok: 200 200 201 text/event-stream</code></pre></div>
 <p>Verified test: <code>HTTP Route Decorators, Health, Validation, and Streams</code> (<code>ea0abcbda268</code>).</p>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/12-http-services.html"><span class="dir">← Previous</span><span class="title">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</span></a><a class="next" href="../guides/building-from-source.html"><span class="dir">Next →</span><span class="title">Building PRPL From Source</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../language/12-http-services.html"><span class="dir">← Previous</span><span class="title">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</span></a><div></div></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl1"><a href="#chapter-1-install-and-hello-world">Chapter 1: Install and Hello World</a></li><li class="lvl2"><a href="#install-prpl">Install PRPL</a></li><li class="lvl2"><a href="#create-and-run-your-first-program">Create and Run Your First Program</a></li><li class="lvl2"><a href="#step-by-step-your-first-function-and-test">Step-by-Step: Your First Function and Test</a></li><li class="lvl1"><a href="#chapter-2-variables-functions-operators-and-checked-math">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li><li class="lvl2"><a href="#step-by-step-operators-power-and-ternary">Step-by-Step: Operators, Power, and Ternary</a></li><li class="lvl1"><a href="#chapter-3-unified-backtick-strings">Chapter 3: Unified Backtick Strings</a></li><li class="lvl2"><a href="#step-by-step-writing-and-templating-strings">Step-by-Step: Writing and Templating Strings</a></li><li class="lvl1"><a href="#chapter-4-lists-slices-spreads-records-and-destructuring">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li><li class="lvl2"><a href="#step-by-step-slicing-spreading-and-destructuring">Step-by-Step: Slicing, Spreading, and Destructuring</a></li><li class="lvl1"><a href="#chapter-5-typed-schemas-multi-type-spreads-and-safe-validation">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li><li class="lvl2"><a href="#step-by-step-validate-and-recover-safely">Step-by-Step: Validate and Recover Safely</a></li><li class="lvl2"><a href="#verified-schema-and-recovery-example">Verified Schema and Recovery Example</a></li><li class="lvl1"><a href="#chapter-6-explicit-errors-enums-and-enum-keyed-maps">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li><li class="lvl2"><a href="#step-by-step-enums-pattern-narrowing-and-enum-keyed-maps">Step-by-Step: Enums, Pattern Narrowing, and Enum-Keyed Maps</a></li><li class="lvl1"><a href="#chapter-7-zero-gc-memory-backends-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li><li class="lvl2"><a href="#swappable-memory-backends-pkg-toml">Swappable Memory Backends (pkg.toml)</a></li><li class="lvl2"><a href="#step-by-step-bound-memory-ring-and-board">Step-by-Step: Bound Memory, Ring, and Board</a></li><li class="lvl1"><a href="#chapter-8-structured-concurrency-cap-distributed-stage-gpu-and-embedded">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li><li class="lvl2"><a href="#beyond-one-machine-stage-gpu-and-embedded">Beyond One Machine: @stage, @gpu, and Embedded</a></li><li class="lvl2"><a href="#step-by-step-bounded-parallel-map">Step-by-Step: Bounded Parallel Map</a></li><li class="lvl1"><a href="#chapter-9-lazy-streams-jsonl-pipelines-and-streaming-writers">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li><li class="lvl2"><a href="#true-streaming-validated-file-writers">True Streaming Validated File Writers</a></li><li class="lvl2"><a href="#step-by-step-stream-a-typed-jsonl-file">Step-by-Step: Stream a Typed JSONL File</a></li><li class="lvl1"><a href="#chapter-10-physical-units-and-native-decimal-math">Chapter 10: Physical Units and Native Decimal Math</a></li><li class="lvl2"><a href="#first-class-decimal-literals-and-native-math">First-Class Decimal Literals and Native Math</a></li><li class="lvl2"><a href="#step-by-step-units-and-exact-financial-math">Step-by-Step: Units and Exact Financial Math</a></li><li class="lvl1"><a href="#chapter-11-testing-property-tests-fuzzing-smt-proofs-and-targets">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li><li class="lvl2"><a href="#step-by-step-verify-and-build-for-any-target">Step-by-Step: Verify and Build for Any Target</a></li><li class="lvl1"><a href="#chapter-12-http-services-validation-tls-auth-and-openapi">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li><li class="lvl2"><a href="#built-in-http-capabilities">Built-In HTTP Capabilities</a></li><li class="lvl2"><a href="#step-by-step-test-routes-middleware-and-validation">Step-by-Step: Test Routes, Middleware, and Validation</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl1"><a href="#chapter-1-install-and-hello-world">Chapter 1: Install and Hello World</a></li><li class="lvl2"><a href="#install-prpl">Install PRPL</a></li><li class="lvl2"><a href="#create-and-run-your-first-program">Create and Run Your First Program</a></li><li class="lvl2"><a href="#step-by-step-your-first-function-and-test">Step-by-Step: Your First Function and Test</a></li><li class="lvl1"><a href="#chapter-2-variables-functions-operators-and-checked-math">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li><li class="lvl2"><a href="#step-by-step-operators-power-and-ternary">Step-by-Step: Operators, Power, and Ternary</a></li><li class="lvl1"><a href="#check-file-permissions">Check file permissions</a></li><li class="lvl1"><a href="#chapter-3-unified-backtick-strings">Chapter 3: Unified Backtick Strings</a></li><li class="lvl2"><a href="#step-by-step-writing-and-templating-strings">Step-by-Step: Writing and Templating Strings</a></li><li class="lvl1"><a href="#chapter-4-lists-slices-spreads-records-and-destructuring">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li><li class="lvl2"><a href="#step-by-step-slicing-spreading-and-destructuring">Step-by-Step: Slicing, Spreading, and Destructuring</a></li><li class="lvl1"><a href="#repair-one-bad-reading">Repair one bad reading</a></li><li class="lvl2"><a href="#check-the-boundaries">Check the boundaries</a></li><li class="lvl2"><a href="#record-the-revision">Record the revision</a></li><li class="lvl1"><a href="#chapter-5-typed-schemas-multi-type-spreads-and-safe-validation">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li><li class="lvl2"><a href="#step-by-step-validate-and-recover-safely">Step-by-Step: Validate and Recover Safely</a></li><li class="lvl2"><a href="#verified-schema-and-recovery-example">Verified Schema and Recovery Example</a></li><li class="lvl1"><a href="#choose-keys-for-a-report">Choose keys for a report</a></li><li class="lvl1"><a href="#chapter-6-explicit-errors-enums-and-enum-keyed-maps">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li><li class="lvl2"><a href="#step-by-step-enums-pattern-narrowing-and-enum-keyed-maps">Step-by-Step: Enums, Pattern Narrowing, and Enum-Keyed Maps</a></li><li class="lvl1"><a href="#chapter-7-zero-gc-memory-backends-mem-limit-ring-and-board">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li><li class="lvl2"><a href="#follow-the-writes">Follow the writes</a></li><li class="lvl2"><a href="#limit-the-calculation">Limit the calculation</a></li><li class="lvl1"><a href="#give-imports-local-names">Give imports local names</a></li><li class="lvl1"><a href="#chapter-8-run-independent-work-with-cap">Chapter 8: Run independent work with cap</a></li><li class="lvl2"><a href="#keep-the-results-in-order">Keep the results in order</a></li><li class="lvl2"><a href="#see-which-cpus-ran-the-workers">See which CPUs ran the workers</a></li><li class="lvl2"><a href="#work-on-other-devices">Work on other devices</a></li><li class="lvl1"><a href="#chapter-9-lazy-streams-jsonl-pipelines-and-streaming-writers">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li><li class="lvl2"><a href="#true-streaming-validated-file-writers">True Streaming Validated File Writers</a></li><li class="lvl2"><a href="#step-by-step-stream-a-typed-jsonl-file">Step-by-Step: Stream a Typed JSONL File</a></li><li class="lvl1"><a href="#chapter-10-physical-units-and-native-decimal-math">Chapter 10: Physical Units and Native Decimal Math</a></li><li class="lvl2"><a href="#first-class-decimal-literals-and-native-math">First-Class Decimal Literals and Native Math</a></li><li class="lvl2"><a href="#step-by-step-units-and-exact-financial-math">Step-by-Step: Units and Exact Financial Math</a></li><li class="lvl1"><a href="#chapter-11-testing-property-tests-fuzzing-smt-proofs-and-targets">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li><li class="lvl2"><a href="#step-by-step-verify-and-build-for-any-target">Step-by-Step: Verify and Build for Any Target</a></li><li class="lvl1"><a href="#chapter-12-http-services-validation-tls-auth-and-openapi">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li><li class="lvl2"><a href="#built-in-http-capabilities">Built-In HTTP Capabilities</a></li><li class="lvl2"><a href="#step-by-step-test-routes-middleware-and-validation">Step-by-Step: Test Routes, Middleware, and Validation</a></li></ul></aside>
   </div>
-  <script src="../assets/mermaid.min.js" defer></script>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>
 </body>

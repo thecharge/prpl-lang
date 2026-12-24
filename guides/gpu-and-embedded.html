@@ -4,22 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
-  <title>GPU Kernels and Embedded MCU Boards — PRPL Docs</title>
+  <title>GPU kernels and embedded boards — PRPL Docs</title>
   <link rel="canonical" href="https://prpl.sndv.xyz/guides/gpu-and-embedded.html">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="../assets/site.css">
 </head>
-<body data-prefix="../">
+<body data-prefix="../" data-section="Guides">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="top">
-    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.7</span></a>
-    <nav>
-      <a href="../docs.html">Documentation</a>
-      <a href="../language/index.html">Language Book</a>
-      <a href="../examples/README.html">Examples</a>
-      <a href="../guides/cli-reference.html">CLI &amp; Guides</a>
-      <a href="../benchmarks.html">Benchmarks</a>
-      <a href="../guides/language-comparison.html">Comparison</a>
+    <a class="brand-link" href="../index.html">PRPL <span class="brand-ver">v1.0.0-alpha.8</span></a>
+    <nav aria-label="Sections">
+      <a href="../README.html">Start</a><a href="../language/index.html">Learn</a><a href="../PRPL-Syntax.html">Reference</a><a href="../docs.html" aria-current="location">Guides</a><a href="../examples/README.html">Examples</a><a href="../benchmarks.html">Performance</a>
       <a class="gh-link" href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener" aria-label="PRPL GitHub Repository"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub ↗</a>
       <a class="cta" href="../ide/index.html">Browser IDE ↗</a>
     </nav>
@@ -29,57 +24,82 @@
       <details class="nav-drawer" open>
         <summary>Browse documentation</summary>
 <div class="search-box"><input id="doc-search-input" type="search" placeholder="Search PRPL docs…" aria-label="Search documentation"><div id="doc-search-results" class="search-results" hidden></div></div>
-<div class="nav-group">
-<div class="nav-group-title">Start Here</div>
+<details class="nav-group">
+<summary class="nav-group-title">Start</summary>
 <ul class="nav-list">
-<li><a href="../index.html">Overview</a></li>
-<li><a href="../README.html">Quick Start &amp; Install</a></li>
-<li><a href="../PRPL-Syntax.html">Language Reference</a></li>
-<li><a href="../guides/types-and-conversions.html">Types, Units &amp; Conversions</a></li>
-<li><a href="../guides/stdlib-reference.html">Standard Library (32 Modules)</a></li>
-<li><a href="../guides/diagnostics.html">Diagnostics Catalog (E001–F009)</a></li>
-<li><a href="../design-system.html">Design System &amp; TUI Lab</a></li>
-<li><a href="../pulse.html">PRPL Pulse (Live WASM)</a></li>
-<li><a href="../opentui-rune.html">OpenTUI + Rune Adapter (WASM)</a></li>
-<li><a href="../benchmarks.html">Performance Lab (15 Suites)</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">PRPL Language Book</div>
+<li><a href="../README.html">Install and run</a></li>
+<li><a href="../index.html">Home</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Learn</summary>
 <ul class="nav-list">
 <li><a href="../language/index.html">Language Book Index</a></li>
 <li><a href="../language/01-hello-and-install.html">Chapter 1: Install and Hello World</a></li>
 <li><a href="../language/02-bindings-and-math.html">Chapter 2: Variables, Functions, Operators, and Checked Math</a></li>
+<li><a href="../language/02a-permission-flags.html">Check file permissions</a></li>
 <li><a href="../language/03-strings-and-text.html">Chapter 3: Unified Backtick Strings</a></li>
 <li><a href="../language/04-slices-and-destructuring.html">Chapter 4: Lists, Slices, Spreads, Records, and Destructuring</a></li>
+<li><a href="../language/04a-repair-readings.html">Repair one bad reading</a></li>
 <li><a href="../language/05-schemas-and-validation.html">Chapter 5: Typed Schemas, Multi-Type Spreads, and Safe Validation</a></li>
+<li><a href="../language/05a-counter-keys.html">Choose keys for a report</a></li>
 <li><a href="../language/06-errors-enums-and-is.html">Chapter 6: Explicit Errors, Enums, and Enum-Keyed Maps</a></li>
 <li><a href="../language/07-memory-ring-and-board.html">Chapter 7: Zero-GC Memory Backends, mem.limit, Ring, and Board</a></li>
-<li><a href="../language/08-cap-concurrency.html">Chapter 8: Structured Concurrency (cap), Distributed @stage, GPU, and Embedded</a></li>
+<li><a href="../language/07a-import-names.html">Give imports local names</a></li>
+<li><a href="../language/08-cap-concurrency.html">Chapter 8: Run independent work with cap</a></li>
 <li><a href="../language/09-streams-and-pipelines.html">Chapter 9: Lazy Streams, JSONL Pipelines, and Streaming Writers</a></li>
 <li><a href="../language/10-physical-units.html">Chapter 10: Physical Units and Native Decimal Math</a></li>
 <li><a href="../language/11-proofs-and-targets.html">Chapter 11: Testing, Property Tests, Fuzzing, SMT Proofs, and Targets</a></li>
 <li><a href="../language/12-http-services.html">Chapter 12: HTTP Services, Validation, TLS, Auth, and OpenAPI</a></li>
 <li><a href="../language/book.html">Complete Single-Page Book</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Systems &amp; Production Guides</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Reference</summary>
 <ul class="nav-list">
+<li><a href="../PRPL-Syntax.html">Syntax and operators</a></li>
+<li><a href="../guides/types-and-conversions.html">Types, units and conversions</a></li>
+<li><a href="../guides/stdlib-reference.html">Standard library</a></li>
+<li><a href="../guides/diagnostics.html">Diagnostics</a></li>
+<li><a href="../guides/cli-reference.html">Command line</a></li>
+<li><a href="../guides/config-manifest.html">Compiler configuration</a></li>
+<li><a href="../dev/ARCHITECTURE_AND_DELIVERY.html">PRPL Architecture and Standard Delivery Guide</a></li>
+<li><a href="../dev/LOCAL_SETUP.html">Local Development Setup</a></li>
+<li><a href="../dev/REGEX_ENGINE_RESEARCH.html">Regular expressions in PRPL</a></li>
+<li><a href="../dev/WORKFLOW.html">Local Development Workflow</a></li>
+<li><a href="../dev/feature-tests.html">Language feature tests</a></li>
+<li><a href="../dev/formal-checks.html">What the formal checks cover</a></li>
+<li><a href="../guidelines/CODING_GUIDELINES.html">PRPL Coding Guidelines</a></li>
+<li><a href="../guidelines/THREAT_MODEL.html">PRPL STRIDE Threat Model</a></li>
+<li><a href="../internals/index.html">Internals Index</a></li>
+<li><a href="../internals/01-frontend-cst.html">What the compiler checks</a></li>
+<li><a href="../internals/02-typed-ssa-pir.html">Follow a value through optimization</a></li>
+<li><a href="../internals/03-c11-runtime.html">Follow cleanup through a loop</a></li>
+<li><a href="../internals/04-smt-and-wasm.html">Separate test cases from proofs</a></li>
+</ul></details>
+<details class="nav-group" open>
+<summary class="nav-group-title">Guides</summary>
+<ul class="nav-list">
+<li><a href="../docs.html">Guides by task</a></li>
 <li><a href="../guides/building-from-source.html">Building PRPL From Source</a></li>
-<li><a href="../guides/cli-reference.html">PRPL CLI Reference</a></li>
 <li><a href="../guides/concurrency-models.html">Concurrency model checks</a></li>
-<li><a href="../guides/config-manifest.html">Compiler Config Manifest</a></li>
 <li><a href="../guides/decorators-and-quality.html">Decorators, Code Quality, Spell Check &amp; Profiling</a></li>
-<li><a href="../guides/design-system-and-tui.html">PRPL Design System, Day-0 Kit, and TUI Guide</a></li>
+<li><a href="../guides/design-system-and-tui.html">Build a thermostat with two views</a></li>
 <li><a href="../guides/distributed-stages.html">Distributed @stage &amp; Checkpoints</a></li>
 <li><a href="../guides/editors-and-lsp.html">Editors, LSP &amp; DAP Debugger</a></li>
 <li><a href="../guides/ffi-and-interop.html">FFI &amp; Interop (C / Python)</a></li>
-<li><a href="../guides/gpu-and-embedded.html" class="active">GPU &amp; Embedded MCU Boards</a></li>
-<li><a href="../guides/http-services.html">HTTP Services &amp; APIs</a></li>
+<li><a href="../guides/gpu-and-embedded.html" class="active" aria-current="page">GPU &amp; Embedded MCU Boards</a></li>
+<li><a href="../guides/http-services.html">Web · browser and HTTP server</a></li>
 <li><a href="../guides/incremental-native-builds.html">Rebuild a native workspace</a></li>
-<li><a href="../guides/language-comparison.html">Choosing PRPL for a data tool</a></li>
 <li><a href="../guides/logging-and-observability.html">Logging &amp; Observability (OTel)</a></li>
+<li><a href="../guides/mcu-ch32v003.html">CH32V003 · Calculate a duty cycle</a></li>
+<li><a href="../guides/mcu-ch32v307.html">CH32V307 · Keep four samples</a></li>
+<li><a href="../guides/mcu-esp32c3.html">ESP32-C3 · Encode a sensor packet</a></li>
+<li><a href="../guides/mcu-esp32c6.html">ESP32-C6 · Count missing packets</a></li>
+<li><a href="../guides/mcu-esp32c61.html">ESP32-C61 · Read CAN and USB packets</a></li>
+<li><a href="../guides/mcu-rp2040.html">RP2040 · Adjust a simulated motor</a></li>
+<li><a href="../guides/mcu-stm32f4.html">STM32F4 · Limit a noisy reading</a></li>
+<li><a href="../guides/mcu-stm32h7.html">STM32H7 · Smooth three consecutive readings</a></li>
 <li><a href="../guides/memory-and-cluster.html">Memory Model &amp; Backends</a></li>
-<li><a href="../guides/observability-otel.html">OpenTelemetry Observability Guide</a></li>
+<li><a href="../guides/observability-otel.html">Trace a build and its executable</a></li>
 <li><a href="../guides/opencode-server.html">1:1 OpenCode HTTP and SSE Server in PRPL</a></li>
 <li><a href="../guides/package-spelling.html">Configure package spelling</a></li>
 <li><a href="../guides/packages-and-deps.html">Packages, Private Repos &amp; Secrets Hygiene</a></li>
@@ -88,89 +108,596 @@
 <li><a href="../guides/security-regression-tests.html">Security regression tests</a></li>
 <li><a href="../guides/targets-and-os.html">Targets, OS Interop, SIMD, GPU &amp; Embedded MCUs</a></li>
 <li><a href="../guides/typed-csv.html">Validate a CSV field</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Examples &amp; Patterns</div>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Examples</summary>
 <ul class="nav-list">
 <li><a href="../examples/README.html">Runnable Examples</a></li>
-<li><a href="../hopf-loom.html">Hopf Loom · 3D WASM</a></li>
-<li><a href="../yesterday.html">Yesterday · Life WASM</a></li>
-<li><a href="../bloody-good.html">Bloody Good · Motion WASM</a></li>
-<li><a href="../event-horizon.html">Event Horizon · TUI WASM</a></li>
-<li><a href="../echo-vault.html">Echo Vault · Play WASM</a></li>
 <li><a href="../guides/design-patterns.html">All 23 GoF Design Patterns</a></li>
 <li><a href="../guides/conformance-cases.html">Conformance Cases</a></li>
-</ul></div>
-<div class="nav-group">
-<div class="nav-group-title">Compiler Internals</div>
+<li class="lab-heading"><a href="../examples/README.html#lab">Interactive lab</a></li>
+<li><a href="../design-system.html">Thermostat and terminal</a></li>
+<li><a href="../pulse.html">PRPL Pulse</a></li>
+<li><a href="../opentui-rune.html">OpenTUI and Rune</a></li>
+<li><a href="../hopf-loom.html">Hopf Loom</a></li>
+<li><a href="../yesterday.html">Yesterday</a></li>
+<li><a href="../bloody-good.html">Bloody Good</a></li>
+<li><a href="../event-horizon.html">Event Horizon</a></li>
+<li><a href="../echo-vault.html">Echo Vault</a></li>
+</ul></details>
+<details class="nav-group">
+<summary class="nav-group-title">Performance</summary>
 <ul class="nav-list">
-<li><a href="../internals/index.html">Internals Index</a></li>
-<li><a href="../internals/01-frontend-cst.html">Internals 1: Lossless CST Frontend and Static Checker</a></li>
-<li><a href="../internals/02-typed-ssa-pir.html">Internals 2: Typed SSA PIR and Optimizer</a></li>
-<li><a href="../internals/03-c11-runtime.html">Internals 3: Pure-MIT C11 Runtime Arenas</a></li>
-<li><a href="../internals/04-smt-and-wasm.html">Internals 4: Vendored Z3 SMT and Browser WASM-JIT</a></li>
-</ul></div>
-<div class="nav-group"><div class="nav-group-title">Interactive</div><ul class="nav-list"><li><a href="../ide/index.html">Browser WASM-JIT IDE ↗</a></li><li><a href="../ide/index.html#example=prpl_grep">Try prpl-grep in IDE ↗</a></li><li><a href="../ide/index.html#example=jq_streaming">Try 1 GB jq Stream in IDE ↗</a></li></ul></div>
+<li><a href="../benchmarks.html">Workloads and results</a></li>
+</ul></details>
       </details>
     </aside>
     <main class="content" id="main-content" tabindex="-1">
-      <div class="breadcrumbs"><a href="../index.html">PRPL Docs</a> / <span>Capability Guides</span> / <strong>GPU Kernels and Embedded MCU Boards</strong></div>
-<h1 id="gpu-kernels-and-embedded-mcu-boards">GPU Kernels and Embedded MCU Boards</h1>
-<p>PRPL compiles one language to host CPUs, GPU compute kernels, and freestanding microcontrollers (MCUs).</p>
-<h2 id="1-freestanding-embedded-mcu-targets">1. Freestanding Embedded MCU Targets</h2>
-<p>PRPL builds built-in silicon support for seven MCU families with zero libc heap or POSIX dependencies:</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>MCU Preset</th><th>Architecture</th><th>Typical Target</th><th>Memory Engine</th></tr></thead><tbody><tr><td><code>esp32c3</code></td><td><code>riscv32</code></td><td>ESP32-C3</td><td><code>fixed_slab</code></td></tr><tr><td><code>esp32c6</code></td><td><code>riscv32</code></td><td>ESP32-C6</td><td><code>fixed_slab</code></td></tr><tr><td><code>ch32v003</code></td><td><code>riscv32</code></td><td>WCH CH32V003</td><td><code>fixed_slab</code></td></tr><tr><td><code>ch32v307</code></td><td><code>riscv32</code></td><td>WCH CH32V307</td><td><code>fixed_slab</code></td></tr><tr><td><code>stm32f4</code></td><td><code>arm-cortex-m</code></td><td>STM32F4 series</td><td><code>fixed_slab</code></td></tr><tr><td><code>stm32h7</code></td><td><code>arm-cortex-m</code></td><td>STM32H7 series</td><td><code>fixed_slab</code></td></tr><tr><td><code>rp2040</code></td><td><code>arm-cortex-m</code></td><td>Raspberry Pi Pico</td><td><code>fixed_slab</code></td></tr></tbody></table></div>
-<h2 id="2-external-board-definition-toml-boards-toml">2. External Board Definition TOML (<code>boards/*.toml</code>)</h2>
-<p>Physical pinouts never belong hardcoded inside the compiler.</p>
-<p>Define your board&#x27;s pins and ports in an external TOML file (for example <code>boards/esp32c3-devkitm-1.toml</code>):</p>
-<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[board]
-name = &quot;esp32c3-devkitm-1&quot;
-mcu = &quot;esp32c3&quot;
-arch = &quot;riscv32&quot;
-clock_hz = 160000000
-ram_bytes = 409600
-flash_bytes = 4194304
-
-[pins.led]
-pin = 8
-mode = &quot;output&quot;
-active_low = true
-description = &quot;Onboard status LED&quot;
-
-[ports.uart0]
-kind = &quot;uart&quot;
-tx = 21
-rx = 20
-baud = 115200</code></pre></div>
-<p>Select the board in <code>pkg.toml</code>:</p>
+      <div class="breadcrumbs"><a href="../index.html">PRPL</a> / <a href="../docs.html">Guides</a> / <strong>GPU kernels and embedded boards</strong></div>
+<h1 id="gpu-kernels-and-embedded-boards">GPU kernels and embedded boards</h1>
+<h2 id="where-did-the-examples-run">Where did the examples run?</h2>
+<p>Start with the packet inspector for embedded work or <a href="#5-check-a-vector-calculation-and-inspect-its-shader">calculate four values</a> for GPU work.</p>
+<p>You can check both answers on your computer. Each row separates the available check from the missing measurement.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target</th><th>What you can check here</th><th>Physical device results</th></tr></thead><tbody><tr><td>CAN and USB</td><td>The inspector decodes known bytes in memory.</td><td>Unavailable for bus traffic and enumeration</td></tr><tr><td>Microcontrollers</td><td>Each processor guide compares VM and host output and reports object sizes.</td><td>Unavailable for board output and timing</td></tr><tr><td>WebGPU</td><td>A software adapter ran the shader and returned the values.</td><td>Unavailable for hardware timing</td></tr><tr><td>NVIDIA CUDA</td><td>The assembler accepted PTX. A test driver exercised the loader.</td><td>Unavailable for device readback and timing</td></tr><tr><td>AMD ROCm</td><td>The compiler produced code objects for two architectures.</td><td>Unavailable for device readback and timing</td></tr></tbody></table></div>
+<p>An unavailable result means we have no matching physical run. Keep CPU and emulator measurements separate.</p>
+<h2 id="1-inspect-can-and-usb-packets-on-your-computer">1. Inspect CAN and USB packets on your computer</h2>
+<p>Start with the bus inspector in the alpha.8 checkout. It processes fixed input bytes without opening a device.</p>
+<p>From the repository root, build the local compiler and run the example.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
+target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/bus_inspector/main.prpl
+target/debug/prpl run examples/embedded_mcu/bus_inspector/main.prpl</code></pre></div>
+<p>The first run uses the virtual machine. The second compiles native C11. Both print the same three lines.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">CAN FD id=291 dlc=9 valid=true accepted=true
+USB request=6 value=256 length=18
+USB endpoint offset=9 address=129</code></pre></div>
+<ol>
+<li>The CAN FD frame carries 12 bytes. Its four-bit data length code is 9. The identifier passes the filter for IDs 288 through 303.</li>
+<li>The USB host requests the device descriptor. The setup packet encodes the value 256 as two bytes, low byte first. The host asks for 18 bytes.</li>
+<li>The next sample contains an interface descriptor followed by an endpoint descriptor at byte 9. Address 129 means endpoint 1 sends data to the host.</li>
+</ol>
+<p>Try removing the last payload byte in a copy. Eleven bytes have no exact CAN FD code, so frame validation fails. The ID still passes the filter.</p>
+<p>The example imports <code>peripherals</code> from <code>runtime/embedded</code>. Its package file declares the path relative to the example directory.</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[dependencies]
+peripherals = { path = &quot;../../../runtime/embedded&quot; }</code></pre></div>
+<p>Use <code>can_frame_valid</code> to check a frame and <code>can_prescaler</code> to check whether a proposed timing divides the clock exactly.</p>
+<p>Use <code>usb_setup</code> for requests and <code>usb_descriptor_offset</code> to find a descriptor after checking the whole chain.</p>
+<p>Check the descriptor&#x27;s own length before reading any class-specific field.</p>
+<p>For a LIN serial bus, use <code>lin_id</code> to verify parity and <code>lin_checksum</code> to check the response against the received checksum.</p>
+<p>Run the boundary and recovery cases with <code>target/debug/prpl test runtime/embedded/peripherals_test.prpl</code>.</p>
+<h2 id="2-choose-a-microcontroller-and-declare-its-ports">2. Choose a microcontroller and declare its ports</h2>
+<p>Build the same example for two processors without plugging in a board.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl build <span class="tok-op">--mcu</span> esp32c61 examples/embedded_mcu/bus_inspector/main.prpl <span class="tok-op">-o</span> target/c61.o
+target/debug/prpl build <span class="tok-op">--mcu</span> rp2040 examples/embedded_mcu/bus_inspector/main.prpl <span class="tok-op">-o</span> target/pico.o</code></pre></div>
+<p>Each command writes a relocatable object. Booting a board also requires startup code, a linker script, runtime support and device drivers.</p>
+<p>The eight preset files in <code>boards/</code> describe particular boards. Selecting <code>--mcu esp32c61</code> chooses the RV32IMAC processor.</p>
+<p>The UART console and packet inspector select <code>esp32c61_devkitc1_v2.toml</code> for the DevKitC-1 v2.0 with WROOM-1 N8R2.</p>
+<p>This profile reserves GPIO7–9 for boot strapping and GPIO14–21 for SPI memory. The serial bridge uses TX11 and RX10.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Target</th><th>Integrated CAN declaration</th><th>USB declaration</th></tr></thead><tbody><tr><td><code>esp32c3</code>, <code>esp32c6</code></td><td><code>can</code></td><td><code>usb_serial_jtag</code></td></tr><tr><td><code>esp32c61</code></td><td>None</td><td><code>usb_serial_jtag</code></td></tr><tr><td><code>stm32f4</code>, <code>ch32v307</code></td><td><code>can</code></td><td><code>usb_device</code> or <code>usb_host</code></td></tr><tr><td><code>stm32h7</code></td><td><code>can</code> or <code>can_fd</code></td><td><code>usb_device</code> or <code>usb_host</code></td></tr><tr><td><code>rp2040</code></td><td>None</td><td><code>usb_device</code> or <code>usb_host</code></td></tr><tr><td><code>ch32v003</code></td><td>None</td><td>None</td></tr></tbody></table></div>
+<p>These are compiler checks for the represented parts. Confirm the exact chip, board wiring and driver before using a port.</p>
+<p>A USB serial debug interface cannot implement a custom keyboard. An external USB to UART bridge identifies the bridge alone.</p>
+<p>For CAN on ESP32-C61, plan for an external controller and transceiver. That driver is still pending.</p>
+<h3 id="build-a-complete-example">Build a complete example</h3>
+<p>Each guide shows the source, compiler commands, two observed outputs and the target object sizes.</p>
+<p>The host executable checks the calculation without touching a board.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Processor</th><th>What you can check</th></tr></thead><tbody><tr><td><a href="mcu-esp32c3.html">ESP32-C3</a></td><td>Combine three sensor values into a packet checksum.</td></tr><tr><td><a href="mcu-esp32c6.html">ESP32-C6</a></td><td>Count lost packets across a sequence number wrap.</td></tr><tr><td><a href="mcu-esp32c61.html">ESP32-C61</a></td><td>Decode CAN FD and USB fields from captured bytes.</td></tr><tr><td><a href="mcu-ch32v003.html">CH32V003</a></td><td>Sum a duty cycle ramp and follow reset in a CPU emulator.</td></tr><tr><td><a href="mcu-ch32v307.html">CH32V307</a></td><td>Recover the four latest samples from a circular buffer.</td></tr><tr><td><a href="mcu-rp2040.html">RP2040</a></td><td>Adjust the position of a simulated motor.</td></tr><tr><td><a href="mcu-stm32f4.html">STM32F4</a></td><td>Limit a sensor sample before averaging it.</td></tr><tr><td><a href="mcu-stm32h7.html">STM32H7</a></td><td>Smooth three consecutive readings.</td></tr></tbody></table></div>
+<h3 id="inspect-a-preset-before-building">Inspect a preset before building</h3>
+<p>Use the Markdown report for a quick comparison. Use JSON for the actual pin numbers.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl config <span class="tok-op">--board</span> boards/rp2040_pico.toml <span class="tok-op">--markdown</span>
+target/debug/prpl config <span class="tok-op">--board</span> boards/esp32c6_devkitc1.toml <span class="tok-op">--json</span></code></pre></div>
+<p>The Pico report lists USB host support with zero declared host ports. This means the controller exists but the file supplies no such port.</p>
+<p>The C6 file declares UART transmit on GPIO16 and receive on GPIO17.</p>
+<p>An unknown silicon entry appears as <code>null</code> in JSON. It means the compiler has no specific rule for that controller on this chip.</p>
+<p>Reading a file leaves driver, compilation and physical results unverified.</p>
+<h3 id="select-a-board-for-an-embedded-build">Select a board for an embedded build</h3>
+<p>Copy a matching preset such as <code>boards/esp32c3_devkitm1.toml</code> to <code>board.toml</code> beside your source.</p>
+<p>Alternatively, set <code>board</code> in the package file relative to its directory. This example assumes the preset is in a local <code>boards</code> directory.</p>
 <div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[build]
-board = &quot;boards/esp32c3-devkitm-1.toml&quot;
+board = &quot;boards/esp32c3_devkitm1.toml&quot;
 
 [memory]
-backend = &quot;fixed_slab&quot;
-spill = &quot;forbid&quot;</code></pre></div>
-<h3 id="automatic-validation-and-lsp-support">Automatic Validation and LSP Support</h3>
-<ul>
-<li><strong>Pin conflict detection:</strong> PRPL rejects duplicate GPIO pin claims across <code>[pins]</code> and <code>[ports]</code> before compilation.</li>
-<li><strong>LSP hover and completion:</strong> Hovering <code>board.led</code> or <code>board.uart0</code> shows the physical GPIO pin, polarity, baud rate, and board RAM size.</li>
-</ul>
-<h2 id="3-gpu-compute-kernels-gpu">3. GPU Compute Kernels (<code>@gpu</code>)</h2>
-<p>Mark pure numeric kernels with <code>@gpu</code> for parallel dispatch:</p>
-<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=QGdwdQpmbiBzY2FsZV9hZGQoYTogZmxvYXQsIHg6IGZsb2F0LCB5OiBmbG9hdCk6IGZsb2F0IHsKICAgIHJldHVybiBhICogeCArIHkKfQ">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-dec">@gpu</span>
-<span class="tok-kw">fn</span> scale_add(a: <span class="tok-ty">float</span>, x: <span class="tok-ty">float</span>, y: <span class="tok-ty">float</span>): <span class="tok-ty">float</span> {
-    <span class="tok-kw">return</span> a <span class="tok-op">*</span> x <span class="tok-op">+</span> y
-}</code></pre></div>
-<p>Compile and verify GPU lowering:</p>
-<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">prpl</span> build <span class="tok-op">--backend</span> gpu kernel.prpl <span class="tok-op">-o</span> kernel.wgsl</code></pre></div>
-<ul>
-<li>Pure integer and floating-point arithmetic lowers cleanly to WGSL/SPIR-V kernels.</li>
-<li>Side effects (file I/O, network, dynamic allocation) inside <code>@gpu</code> are rejected at compile time.</li>
-<li>When no hardware GPU is present, tests verify exact parity against the CPU oracle.</li>
-</ul>
-      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/ffi-and-interop.html"><span class="dir">← Previous</span><span class="title">FFI &amp; Interop (C / Python)</span></a><a class="next" href="../guides/http-services.html"><span class="dir">Next →</span><span class="title">HTTP Services &amp; APIs</span></a></nav>
-      <footer class="site-footer">PRPL v1.0.0-alpha.7 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.7" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
+supported = [&quot;tree&quot;, &quot;fixed_slab&quot;]
+preferred = &quot;tree&quot;
+spill_policy = &quot;forbid&quot;</code></pre></div>
+<p>Run <code>prpl build --profile embedded main.prpl -o main.o</code> in that project with the local compiler.</p>
+<p>In each directory the package selection takes precedence over <code>board.toml</code>. A missing selected file stops the build.</p>
+<p>A conflicting <code>--mcu</code> also stops the build. The fixed memory arena must fit below the declared RAM size.</p>
+<p>Open <code>main.h</code> after a successful board build. Compare <code>PRPL_OBJECT_LOAD_BYTES</code> with <code>PRPL_BOARD_FLASH_BYTES</code>.</p>
+<p>Add <code>PRPL_BOARD_STACK_BYTES</code> to <code>PRPL_OBJECT_STATIC_BYTES</code> and compare the sum with <code>PRPL_BOARD_RAM_BYTES</code>.</p>
+<p>The compiler makes both checks before replacing the output. It includes the required driver objects.</p>
+<p>Initialized variables use flash for their initial values and RAM while the program runs.</p>
+<p>Zeroed buffers need only RAM. Set <code>stack_bytes</code> under <code>[board]</code> to reserve stack space.</p>
+<p>Zero in the header means the board declares no reserve.</p>
+<p>Use the final linker map to check alignment, startup code and compiler helpers.</p>
+<h3 id="check-a-driver-before-building">Check a driver before building</h3>
+<p>Imagine your application calls a C function named <code>board_rx</code> to read one byte from <code>uart0</code>.</p>
+<p>The port declaration gives you the pin numbers. You still need code that reads the UART.</p>
+<p>Add these lines to tell the compiler which function the application needs.</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[build.drivers]
+uart0 = [&quot;board_rx&quot;]</code></pre></div>
+<p>Declare <code>board_rx</code> as an external function in your PRPL source.</p>
+<p>In the board file, specify the matching object relative to that file.</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[drivers]
+uart0 = &quot;uart.o&quot;</code></pre></div>
+<p>An embedded build now checks the object before writing C or machine code.</p>
+<p>It checks the CPU family, calling convention flags and exported function name.</p>
+<p>A variable named <code>board_rx</code> fails. A reference to a function in a different object also fails.</p>
+<p>The compiler emits the application object separately. Include the driver object when linking firmware.</p>
+<p>Check the function signature against the generated header. Object symbols alone cannot verify parameter types.</p>
+<p>Run the following test from the checkout. It builds stand-in drivers for RP2040 and ESP32-C6.</p>
+<p>It rejects the incompatible objects and checks that the linker resolves the function with each corrected driver.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli <span class="tok-op">--test</span> embedded_boards require_real_driver_functions_before_emitting_board_code</code></pre></div>
+<h3 id="fit-a-pwm-calculation-in-2-kib">Fit a PWM calculation in 2 KiB</h3>
+<p>The CH32V003 example calculates a duty cycle in thousandths. At step 5 of 10 the output is 500.</p>
+<p>The eleven steps from 0 to 10 add up to 5,500. The example runs the calculation without driving a pin.</p>
+<p>Use Linux with Rust, Zig 0.14.0, GNU binutils, Python 3.11 or later and uv.</p>
+<p>Run these commands from the checkout root. The first uv run downloads the named Python packages if needed.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
+target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/wch_ch32v_pwm_control.prpl
+uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 python <span class="tok-op">-B</span> scripts/link_ch32v.py target/debug/prpl target/pwm
+cat target/pwm/memory.json
+uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 <span class="tok-op">--with</span> unicorn==2.1.4 python <span class="tok-op">-B</span> tests/hooks/test_pwm_firmware.py target/debug/prpl</code></pre></div>
+<p>Look for <code>wch_ch32v_duty_sum=5500</code> from the VM and the RV32 emulator.</p>
+<p>The linker reads the sizes in <code>boards/ch32v003_evt.toml</code> and creates <code>firmware.elf</code>, <code>firmware.ld</code> and <code>firmware.map</code> under <code>target/pwm</code>.</p>
+<p>The map gives each symbol a run address and a load address.</p>
+<p>For example, the initial values for <code>.data</code> live in flash. Reset copies those values to RAM before calling PRPL.</p>
+<p>The first word jumps to <code>reset</code>. It sets the stack pointer, installs the vector table, copies data and clears <code>.bss</code>.</p>
+<p>The code calls <code>prpl_embedded_run</code> with interrupts masked. Unhandled interrupts point to a stop loop.</p>
+<p>The emulator reads the output buffer and two telemetry records at the stop loop. This checks CPU execution only.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Region</th><th>Bytes in this build</th><th>How to check</th></tr></thead><tbody><tr><td>Flash</td><td>9,716</td><td>Read <code>__flash_end</code>. The board allows 16,384 bytes.</td></tr><tr><td>Static RAM</td><td>1,240</td><td>Subtract the RAM base from <code>__bss_end</code>. This includes alignment and the buffers below.</td></tr><tr><td>Stack</td><td>768</td><td>Subtract <code>__stack_bottom</code> from <code>__stack_top</code>. This run used 280 bytes.</td></tr><tr><td>Unused RAM</td><td>40</td><td>Subtract static RAM and reserved stack from 2,048.</td></tr></tbody></table></div>
+<p>Static RAM includes a 1,024-byte slab, four 12-byte telemetry records and two 64-byte text buffers.</p>
+<p>Each text buffer holds up to 63 bytes plus a terminator. Keep the output short.</p>
+<p>The board file names a GPIO output <code>led</code> on logical pin 1 with active-low polarity.</p>
+<p>To drive it, a board driver must configure the pin and translate an on request to a low level.</p>
+<p>This project leaves the GPIO registers untouched.</p>
+<p>Try a larger slab. The first command below should fail because the slab now overlaps the reserved stack.</p>
+<p>The previous image stays intact. The second command restores the working configuration.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 python <span class="tok-op">-B</span> scripts/link_ch32v.py target/debug/prpl target/pwm <span class="tok-op">--slab-bytes</span> 1152
+uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 python <span class="tok-op">-B</span> scripts/link_ch32v.py target/debug/prpl target/pwm <span class="tok-op">--slab-bytes</span> 1024</code></pre></div>
+<p>See the WCH <a href="https://github.com/openwch/ch32v003/blob/main/EVT/EXAM/SRC/Ld/Link.ld">memory layout</a> and <a href="https://github.com/openwch/ch32v003/blob/main/EVT/EXAM/SRC/Startup/startup_ch32v00x.S">vector assignments</a>.</p>
+<h3 id="run-the-esp32-images-in-ram">Run the ESP32 images in RAM</h3>
+<p>The <a href="mcu-esp32c3.html">C3 example</a> checks a sensor message. The <a href="mcu-esp32c6.html">C6 example</a> counts missing packets after a sequence number wraps.</p>
+<p>Build both images on Linux using Zig 0.14.0, GNU binutils and <code>uv</code>. These commands never open a serial port.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">for chip in esp32c3 esp32c6; do
+    uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 <span class="tok-op">--with</span> esptool==5.1.0 python <span class="tok-op">-B</span> scripts/link_esp.py target/debug/prpl &quot;$chip&quot; &quot;target/$chip&quot;
+    uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> esptool==5.1.0 esptool <span class="tok-op">--chip</span> &quot;$chip&quot; image-info &quot;target/$chip/firmware.bin&quot;
+    cat &quot;target/$chip/memory.json&quot;
+done
+uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 <span class="tok-op">--with</span> esptool==5.1.0 <span class="tok-op">--with</span> unicorn==2.1.4 python <span class="tok-op">-B</span> tests/hooks/test_esp_firmware.py target/debug/prpl</code></pre></div>
+<p>Expect two load segments and a valid checksum for each image.</p>
+<p>The emulator loads the <a href="https://docs.espressif.com/projects/esptool/en/latest/esp32c3/advanced-topics/firmware-image-format.html">image</a> and starts at <code>reset</code> with dirty RAM.</p>
+<p>Look for <code>crc=61021</code> on C3 and <code>missing=3</code> on C6.</p>
+<p>The recovery test deliberately overlaps the stack with static storage. Expect a linker error followed by a successful rebuild.</p>
+<p>The <a href="https://github.com/espressif/esp-idf/blob/v5.4.2/components/esp_system/ld/esp32c3/memory.ld.in">C3 memory map</a> gives two addresses to the same RAM.</p>
+<p>The <a href="https://github.com/espressif/esp-idf/blob/v5.4.2/components/esp_system/ld/esp32c6/memory.ld.in">C6 memory map</a> uses a shared address range.</p>
+<p>Both examples reserve the first 64 KiB of a 256 KiB application window for code.</p>
+<p>The next 192 KiB holds constants, data, the slab, output buffers, telemetry and a 4 KiB stack.</p>
+<p>In <code>memory.json</code>, <code>flash</code> counts the complete application image including headers and padding.</p>
+<p>It excludes a bootloader and partition table. Keep these images for local testing.</p>
+<p>The emulator starts after loading. It leaves boot ROM behavior, watchdog timing and physical serial output unverified.</p>
+<h3 id="check-the-four-latest-samples">Check the four latest samples</h3>
+<p>The <a href="mcu-ch32v307.html">CH32V307 example</a> writes eleven samples into four slots.</p>
+<p>Compare its VM output with the linked program in a CPU emulator.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/ch32v307_ring.prpl
+uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 python <span class="tok-op">-B</span> scripts/link_ch32v.py target/debug/prpl target/ring <span class="tok-op">--mcu</span> ch32v307
+cat target/ring/memory.json
+uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 <span class="tok-op">--with</span> unicorn==2.1.4 python <span class="tok-op">-B</span> tests/hooks/test_pwm_firmware.py target/debug/prpl</code></pre></div>
+<p>Expect <code>ch32v307_next=3 samples=8091011</code>. Slot three holds the oldest sample, eight. Slot two holds the newest, eleven.</p>
+<p>The image used 32,452 bytes of flash and 38,560 bytes of static RAM.</p>
+<p>The deepest observed stack used 656 of the reserved 4,096 bytes.</p>
+<p>Check the board configuration before using these figures.</p>
+<p>The preset requires 256 KiB of flash and 64 KiB of RAM.</p>
+<p>See the WCH <a href="https://github.com/openwch/ch32v307/blob/main/EVT/EXAM/SRC/Ld/Link.ld">memory options</a> and <a href="https://github.com/openwch/ch32v307/blob/main/EVT/EXAM/SRC/Startup/startup_ch32v30x_D8C.S">D8C vector table</a>.</p>
+<p>Physical reset and serial output remain unverified.</p>
+<h3 id="run-the-cortex-m-examples-from-reset">Run the Cortex-M examples from reset</h3>
+<p>The <a href="mcu-stm32f4.html">F4 example</a> smooths six sensor values. The <a href="mcu-stm32h7.html">H7 example</a> adds six filtered values.</p>
+<p>The <a href="mcu-rp2040.html">Pico example</a> calculates eight control steps for a simulated motor.</p>
+<p>Build the images on Linux using Zig 0.14.0, GNU binutils and <code>uv</code>.</p>
+<p>The first Pico build downloads <a href="https://docs.rs/rp2040-boot2/0.3.0/rp2040_boot2/">rp2040-boot2 0.3.0</a> into <code>target</code> and checks the archive and boot code.</p>
+<p>Run the test to check the images in a CPU emulator.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh">for chip in stm32f4 stm32h7 rp2040; do
+    uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 python <span class="tok-op">-B</span> scripts/link_cortex_m.py target/debug/prpl &quot;$chip&quot; &quot;target/$chip&quot;
+    cat &quot;target/$chip/memory.json&quot;
+done
+uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 <span class="tok-op">--with</span> unicorn==2.1.4 python <span class="tok-op">-B</span> tests/hooks/test_cortex_firmware.py target/debug/prpl</code></pre></div>
+<p>Open <code>firmware.map</code> beside <code>memory.json</code>. The first vector word gives the initial stack pointer.</p>
+<p>The next word points to <code>reset</code>. Startup copies initialized data from flash and clears the remaining static storage.</p>
+<p>Then <code>prpl_embedded_run</code> calls the program. Check the filter results <code>stm32f4_filtered=153</code> and <code>stm32h7_sum=797</code>.</p>
+<p>The Pico program prints <code>rp2040_measured=510 last_pwm=184</code>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Image</th><th>Flash bytes</th><th>Static RAM bytes</th><th>Stack reserve</th><th>Unused RAM bytes</th><th>Deepest observed stack</th></tr></thead><tbody><tr><td>F446RE</td><td>24,868</td><td>38,560</td><td>4,096</td><td>88,416</td><td>632</td></tr><tr><td>H743ZI</td><td>25,844</td><td>71,328</td><td>4,096</td><td>448,864</td><td>616</td></tr><tr><td>RP2040</td><td>8,488</td><td>21,920</td><td>4,096</td><td>236,128</td><td>416</td></tr></tbody></table></div>
+<p>Static RAM includes a 384-byte event ring and 5,120 bytes for output and errors.</p>
+<p>It also includes a 32 KiB slab on the F4 or a 64 KiB slab on the H7.</p>
+<p>The H7 example uses only the 512 KiB AXI SRAM bank. Other banks have different addresses.</p>
+<p>The Pico uses a 16 KiB slab and leaves both 4 KiB scratch banks outside the application budget.</p>
+<p>Its flash total includes 256 bytes for the second boot stage.</p>
+<p>The emulator runs that stage with memory in place of the SPI registers.</p>
+<p>It checks the <a href="https://github.com/raspberrypi/pico-sdk/blob/2.1.1/src/rp2040/boot_stage2/asminclude/boot2_helpers/exit_from_boot2.S">jump to the vector table</a> at <code>0x10000100</code>. Physical flash startup remains unverified.</p>
+<p>The stack measurements cover these inputs. The examples leave interrupts disabled and never configure the serial ports.</p>
+<p>Check the ST <a href="https://github.com/STMicroelectronics/STM32CubeF4/blob/master/Projects/STM32446E-Nucleo/Examples/UART/UART_Printf/STM32CubeIDE/STM32F446RETX_FLASH.ld">F446RE memory layout</a> and <a href="https://github.com/STMicroelectronics/cmsis-device-h7/blob/master/Include/stm32h743xx.h">H743 memory map</a>.</p>
+<p>Compare <code>vectors.S</code> with the <a href="https://github.com/STMicroelectronics/cmsis-device-f4/blob/master/Source/Templates/gcc/startup_stm32f446xx.s">F446 vectors</a> or <a href="https://github.com/STMicroelectronics/cmsis-device-h7/blob/master/Source/Templates/gcc/startup_stm32h743xx.s">H743 vectors</a>.</p>
+<h3 id="describe-a-controller-in-the-board-file">Describe a controller in the board file</h3>
+<p>Here is a schema example for a classic CAN controller at 500,000 bits per second. The pin numbers are test values.</p>
+<p>Select pins that match the board schematic and check that another port does not own them.</p>
+<div class="code-block"><div class="code-bar"><span>toml</span></div><pre><code class="lang-toml">[ports.bus]
+kind = &quot;can&quot;
+tx = 1
+rx = 2
+bitrate = 500000</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Port kind</th><th>Required fields besides <code>kind</code></th><th>Optional settings</th></tr></thead><tbody><tr><td><code>can</code></td><td><code>tx</code>, <code>rx</code>, <code>bitrate</code></td><td>None</td></tr><tr><td><code>can_fd</code></td><td><code>tx</code>, <code>rx</code>, <code>bitrate</code>, <code>data_bitrate</code></td><td>None</td></tr><tr><td><code>usb_device</code>, <code>usb_host</code>, <code>usb_serial_jtag</code></td><td>None</td><td>None</td></tr><tr><td><code>uart</code></td><td><code>tx</code>, <code>rx</code></td><td><code>baud</code></td></tr><tr><td><code>rs485</code></td><td><code>tx</code>, <code>rx</code>, <code>de</code>, <code>baud</code></td><td>None</td></tr><tr><td><code>i2c</code></td><td><code>sda</code>, <code>scl</code></td><td><code>freq_hz</code></td></tr><tr><td><code>spi</code></td><td><code>sck</code>, <code>mosi</code>, <code>miso</code></td><td><code>cs</code>, <code>freq_hz</code></td></tr><tr><td><code>adc</code>, <code>dac</code></td><td><code>pin</code></td><td>None</td></tr><tr><td><code>pwm</code></td><td><code>pin</code>, <code>freq_hz</code></td><td>None</td></tr></tbody></table></div>
+<p>The editor shows port names, declared signals and rates. The compiler rejects overlapping GPIO assignments.</p>
+<p>On ESP chips, declaring <code>usb_serial_jtag</code> reserves the fixed data pins. On RP2040, only one port can claim the USB controller.</p>
+<p>These declarations describe resources. The packet example runs independently of physical I/O.</p>
+<h2 id="3-follow-a-full-queue-and-a-usb-address-change">3. Follow a full queue and a USB address change</h2>
+<p>Run the same input through both execution paths.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/peripheral_loop/main.prpl
+target/debug/prpl run examples/embedded_mcu/peripheral_loop/main.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">CAN RX full at 1040 us
+CAN TX accepted=true time=1000 us overruns=1
+USB address=0-&gt;37 read=18 reset=0</code></pre></div>
+<p>Three CAN packets arrive 20 microseconds apart. The receive queue holds two.</p>
+<p>It refuses the third packet and increments its overrun counter. The program takes the oldest packet and places it in the transmit queue.</p>
+<p>The timestamp stays at 1000. Acceptance here means a queue has room. A physical bus still needs a controller and driver.</p>
+<p>USB endpoint zero handles setup requests. The example asks for address 37 and keeps address zero until the host acknowledges the status packet.</p>
+<p>The host then reads 18 bytes in packets of 8, 8 and 2. A bus reset clears the address.</p>
+<p>This replay exercises transfer state. To enumerate a real device, supply a USB controller, descriptors and a class driver.</p>
+<h3 id="give-commands-and-notifications-separate-usb-endpoints">Give commands and notifications separate USB endpoints</h3>
+<p>Imagine a sensor with two jobs. It accepts commands and sends replies on interface 0.</p>
+<p>It sends new readings on interface 1. Each interface needs its own addresses for moving data.</p>
+<p>This example checks a proposed configuration before the driver touches the USB controller.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/usb_composite/main.prpl
+target/debug/prpl run examples/embedded_mcu/usb_composite/main.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">USB conflict rejected=true interfaces=2
+commands OUT=1 IN=129 interface=0
+events IN=130 interface=1 interval=10ms</code></pre></div>
+<p>The host sends commands to endpoint 1. It reads replies from the same endpoint number in the opposite direction.</p>
+<p>Setting the direction bit adds 128 to the address. That makes 1 and 129 distinct.</p>
+<p>The example first assigns address 129 to notifications too. <code>usb_routes</code> rejects the whole configuration.</p>
+<p>Changing that address to 130 gives notifications their own endpoint. The host can poll it every ten milliseconds.</p>
+<p>Use <code>usb_route(table, 130)</code> to find the owner and packet limit.</p>
+<p>This parser expects full-speed interfaces in numerical order at alternate setting zero.</p>
+<p>It accepts standard configuration, interface and bulk or interrupt endpoint descriptors.</p>
+<p>It rejects extra class descriptors and alternate settings. A physical controller must also support the chosen endpoints.</p>
+<h3 id="send-a-usb-sensor-reading-only-when-it-is-due">Send a USB sensor reading only when it is due</h3>
+<p>A USB human interface device (HID) can send the host a short message called an input report.</p>
+<p>In this example, the first byte identifies the report and the second holds the sensor reading.</p>
+<p>The host polls the device. It asks for another copy every eight milliseconds even if the reading stays the same.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/hid_input/main.prpl
+target/debug/prpl run examples/embedded_mcu/hid_input/main.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">HID id=7 idle=8ms first=true quiet=false
+busy=true retry=true value=43</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Time</th><th>Input</th><th>What the simulated endpoint does</th></tr></thead><tbody><tr><td>0 ms</td><td>42</td><td>Sends the first reading after the host sets the idle interval.</td></tr><tr><td>7 ms</td><td>42</td><td>Skips the duplicate. The interval has one millisecond left.</td></tr><tr><td>8 ms</td><td>42</td><td>Tries to send. The endpoint is busy, so the report stays due.</td></tr><tr><td>9 ms</td><td>42</td><td>Retries successfully. The timer starts again.</td></tr><tr><td>10 ms</td><td>43</td><td>Sends the change immediately.</td></tr></tbody></table></div>
+<p><code>hid_input</code> takes the interface number, report ID, payload length, endpoint packet limit, idle rate and initial time in milliseconds.</p>
+<p>The idle rate counts four-millisecond units. Zero suppresses duplicates indefinitely.</p>
+<p>Use report ID zero for a format without an ID byte. Include the ID byte in the data passed to <code>hid_poll</code> for any other ID.</p>
+<p>Keep the returned state after each poll, including a failed send.</p>
+<p>This example models absolute readings that fit in one full-speed packet. A real device also needs matching descriptors, a configured controller and a host.</p>
+<p>See <a href="https://www.usb.org/sites/default/files/hid1_11.pdf#page=62">USB HID 1.11, sections 7.2.3 and 7.2.4</a> for the idle requests.</p>
+<h3 id="read-a-sensor-and-identify-an-external-can-controller">Read a sensor and identify an external CAN controller</h3>
+<p>The register example uses two simulated devices. Run it from the checkout.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/register_probe/main.prpl
+target/debug/prpl run examples/embedded_mcu/register_probe/main.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">I2C refused=true sample=300
+SPI header=62,20 device=1 revision=2 matched=true</code></pre></div>
+<p>The sensor refuses I²C address 73. At address 72 the program writes register number 1.</p>
+<p>It sends another start without releasing the bus, then reads bytes 1 and 44.</p>
+<p>The sensor sends its high byte first, so the sample is <code>1 * 256 + 44</code>.</p>
+<p>The second device models an MCP2518FD. The program selects SPI mode 0 and sends the two command bytes 62 and 20.</p>
+<p>It clocks out four response bytes. The first is 18, the value the example chose for this simulated revision.</p>
+<p>Change the expected value to 19 in <code>mcp2518fd_probe</code> and the match becomes false.</p>
+<p>An identity check alone cannot show whether a CAN frame reached another device.</p>
+<p>To supply a board driver, replace the simulated functions in <code>register_probe/main.prpl</code>.</p>
+<p>The library calls the driver once per bus operation. Keep a single deadline for the transaction.</p>
+<p>Return a byte for each read or exchange and zero for other successful operations.</p>
+<p>Use −1 for refusal, −2 for timeout, −3 for lost arbitration and −4 for other failures.</p>
+<p>Check <code>status</code> before using the bytes. A failed transfer can leave a partial response.</p>
+<p>Check <code>cleanup</code> separately to see whether releasing the bus also failed.</p>
+<h3 id="turn-a-voltage-reading-into-a-pulse">Turn a voltage reading into a pulse</h3>
+<p>An analog-to-digital converter (ADC) gives you a count. Pulse-width modulation (PWM) controls how much of each period a signal stays high.</p>
+<p>The following example connects the two with a simulated timer.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/signal_loop/main.prpl
+target/debug/prpl run examples/embedded_mcu/signal_loop/main.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">ADC raw=1024 microvolts=819200
+PWM period=1000 high=256 low=744 ticks</code></pre></div>
+<ol>
+<li>Channel 2 returns 1024. The example maps counts 0 through 4000 to 0 through 3,200,000 microvolts. The reading is 25.6% of that span.</li>
+<li>With a 1 MHz clock, a 1 kHz output takes 1000 ticks per period. The timer holds the output high for 256 ticks. The library rejects rates or duty cycles it cannot represent exactly.</li>
+<li>The first rising edge occurs 100 ticks before the 32-bit counter wraps. The falling edge appears at tick 156. The next rising edge appears at tick 900. The measured high and low intervals add up to 1000.</li>
+</ol>
+<p>Try changing the raw count to 2000. Expect 500 ticks high and 500 low.</p>
+<p>The capture routine needs three distinct edges. A constant output at either end of the range has no pulse to measure.</p>
+<p>For digital pins, <code>gpio_read</code> checks whether a pull resistor is available before calling the driver.</p>
+<p><code>gpio_write</code> converts a logical state into a physical level. Run <code>target/debug/prpl test --vm runtime/embedded/signals_test.prpl</code> to follow an active-low output through a virtual wire and back to the input.</p>
+<p>The same tests follow a rotary encoder in both directions. If both input bits change at once, <code>encoder_step</code> reports a missed transition because it cannot infer the direction.</p>
+<h3 id="deliver-an-interrupt-to-the-main-loop">Deliver an interrupt to the main loop</h3>
+<p>The generated C header includes a small queue for a board driver. Use one queue per interrupt source.</p>
+<p>Give <code>prpl_irq_init</code> a fixed array of events and two functions.</p>
+<p>The first blocks the interrupt. The second restores its previous state.</p>
+<p>The board must provide the memory barriers and any cross-core exclusion. Keep one foreground owner and one producer that cannot interrupt itself.</p>
+<ol>
+<li>Call <code>prpl_irq_subscribe</code> in the main loop. A nonzero return value identifies this subscription.</li>
+<li>Save that value when enabling the interrupt. The handler calls <code>prpl_irq_post</code> with that value, the tick and the captured data.</li>
+<li>Call <code>prpl_irq_dispatch</code> in the main loop to deliver one event after leaving the critical section. Check <code>prpl_irq_dropped</code> for overruns.</li>
+<li>Call <code>prpl_irq_cancel</code> from the foreground to discard pending events. The old subscription cannot send events to its replacement.</li>
+</ol>
+<p>Keep the PRPL runtime in the foreground. The queue tests use a simulated interrupt guard. Real interrupt latency still needs a board measurement.</p>
+<p>The local cross-platform check compares the replay output on ARM, RV32 and RV64 with the VM output.</p>
+<p>It runs Linux programs in QEMU user mode. It also links separate freestanding sensor programs for Cortex-M4 and RV32.</p>
+<p>Neither check boots the board.</p>
+<h2 id="4-change-the-sampling-interval-over-a-virtual-serial-port">4. Change the sampling interval over a virtual serial port</h2>
+<p>The UART console accepts a binary command and replies with the current interval.</p>
+<p>On a POSIX host with Python 3, a C compiler and Zig, run the private terminal test from the checkout.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> tests/hooks/test_embedded_uart.py target/debug/prpl
+target/debug/prpl test runtime/embedded/telemetry_test.prpl</code></pre></div>
+<p>The test builds a C61 object and runs the generated C with the host adapter in <code>examples/embedded_mcu/uart_console</code>.</p>
+<p>It creates a pair of virtual terminals. It leaves attached devices alone.</p>
+<p>The interval starts at 1000 milliseconds. The adapter holds it in memory between commands.</p>
+<p>The console calls <code>with_port</code> to borrow a UART slot for one command.</p>
+<p>Keep one slot per device and serialize callers. A second claim during the callback fails.</p>
+<p>When the callback finishes, a deferred release invalidates every copy of its handle.</p>
+<p>If you keep a copy by mistake, <code>port_transfer</code> returns <code>null</code> before calling the driver.</p>
+<p>The driver still owns interrupt shutdown and physical cleanup.</p>
+<p>Run the handle tests to see an early return, a driver fault and a successful retry.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl test <span class="tok-op">--vm</span> runtime/embedded/handles_test.prpl
+target/debug/prpl test runtime/embedded/handles_test.prpl</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Bytes in hexadecimal</th><th>Meaning</th></tr></thead><tbody><tr><td><code>7e 01 00 ff</code></td><td>Read the current interval.</td></tr><tr><td><code>7e 03 01 00 01 fb</code></td><td>Set the interval to 256 milliseconds. The low byte comes first.</td></tr><tr><td><code>7e 04 81 00 00 01 7a</code></td><td>Reply with status zero and the new interval of 256 milliseconds.</td></tr></tbody></table></div>
+<p>After the marker <code>7e</code>, each frame carries a one-byte payload length, the payload and a check byte.</p>
+<p>The sum of all bytes after the marker must be divisible by 256.</p>
+<p>The console accepts 10 through 60000 milliseconds. A bad checksum or a timeout leaves the previous interval in effect.</p>
+<p>The host waits up to 250 milliseconds for the whole command once input begins.</p>
+<p>For sample data, <code>telemetry_frame</code> packs a boot identifier, a sequence number and a sample.</p>
+<p>Call <code>stream_detach</code> when the port closes. Pass each decoded frame to <code>stream_read</code> and keep its returned cursor.</p>
+<p>A matching boot identifier continues the sequence after reconnecting. A new boot identifier starts a fresh count.</p>
+<p>The replay checks a gap across sequence rollover and excludes duplicate and corrupt readings.</p>
+<p>It uses synthetic samples. A physical sensor and a fresh identifier at each boot remain the driver&#x27;s responsibility.</p>
+<h3 id="replay-a-disconnect-and-a-reset">Replay a disconnect and a reset</h3>
+<p>Start with the <a href="../examples/README.html#embedded-replay">embedded replay workspace</a>.</p>
+<p>Read <code>examples/embedded_mcu/telemetry_replay/main.prpl</code> beside the output.</p>
+<p>The empty row disconnects the receiver. The sensor keeps its boot number.</p>
+<p>After sequence 65,535 the receiver expects zero. It sees one, so it counts one missing reading.</p>
+<p>The filter keeps three quarters of its previous value and adds one quarter of the new reading.</p>
+<p>It rounds down. The first reading after a restart replaces the old value.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Input</th><th>Filtered readings in order</th><th>Missing readings</th></tr></thead><tbody><tr><td>Damaged frame</td><td>1000, 1050, 987, 840, 1700</td><td>2</td></tr><tr><td>Repaired frame</td><td>1000, 1050, 987, 965, 823, 1700</td><td>1</td></tr></tbody></table></div>
+<p>The repair restores the 900 sample. The next output becomes 965 because the filter kept part of 987.</p>
+<p>Both runs end at 1700 when the boot number changes from 11 to 12.</p>
+<p><strong>Host simulation.</strong> The script checks each value against an independent Python calculation.</p>
+<p>It times the generated C function on Linux. It checks the repaired program in the VM and a native executable.</p>
+<p><strong>Linked code.</strong> The ESP32-C61 preset produces a RISC-V object. Zig links it at generic addresses with compiler support routines.</p>
+<p>With pyelftools 0.32 and Unicorn 2.1.4 installed, execute it twice with the same simulated RAM.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> examples/embedded_mcu/telemetry_replay/replay.py <span class="tok-op">--emulate</span></code></pre></div>
+<p>Each run used 38,520 slab bytes at exit. This reading excludes the simulated stack.</p>
+<p>The executable has no board startup or pin configuration. Never flash it.</p>
+<h3 id="replay-a-physical-esp32-c61-capture">Replay a physical ESP32-C61 capture</h3>
+<p>The UART console ran on an ESP32-C61-DevKitC-1 v2.0 with 8 MiB of flash.</p>
+<p>Its boot banner reported 2 MiB of PSRAM. A Linux receiver collected 6,000 readings on one boot</p>
+<p>and 70,000 on another at 115,200 baud. Each reading contains board uptime in milliseconds.</p>
+<p>Each has a matching health frame with the boot number, sequence, deadline count and free memory.</p>
+<p>The longer run crossed the 16-bit sequence wrap with no gaps. The receiver measured 4,000.03 bytes/s.</p>
+<p><a href="../benchmarks.html#c61-uart">Download the two captures, summary and firmware manifest</a>.</p>
+<p>To verify them offline, run these commands from the PRPL source checkout.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> build <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-cli
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> scripts/c61_results.py
+uv run <span class="tok-op">--no-project</span> <span class="tok-op">--with</span> pyelftools==0.32 <span class="tok-op">--with</span> unicorn==2.1.4 python <span class="tok-op">-B</span> tests/hooks/test_c61_filter.py target/debug/prpl</code></pre></div>
+<p>The second command checks the firmware identity, decodes the wire bytes and verifies the timestamps.</p>
+<p>Look for two different <code>boot</code> numbers, zero <code>sequence_gaps</code> and zero <code>missed_in_window</code>.</p>
+<p>The third command runs the same filter as the simulated example in batches of up to 256 readings.</p>
+<p>It compares every filtered value with an independent host calculation.</p>
+<p>The input came from the board timer. The filtering ran in an RV32 model.</p>
+<p>To reproduce the SDK link, follow <code>runtime/esp32c61/README.md</code> in the checkout.</p>
+<p>Compare the linked ELF and each programmed region with the firmware manifest before using</p>
+<p>the timing data. A different image needs a new board run. Opening the serial port can reset the board.</p>
+<h3 id="recover-a-reading-after-the-serial-buffer-fills">Recover a reading after the serial buffer fills</h3>
+<p>Direct memory access (DMA) lets a peripheral move bytes into memory while the CPU does other work.</p>
+<p>A circular buffer starts writing at the beginning again when it reaches the end.</p>
+<p>Without a byte counter, a full turn can look like no new input.</p>
+<p>Run the serial capture example with a simulated four-byte buffer.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl run <span class="tok-op">--vm</span> examples/embedded_mcu/serial_capture/main.prpl
+target/debug/prpl run examples/embedded_mcu/serial_capture/main.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">UART lost=2 discarded=2 idle=true sample=7
+SPI short=1 reply=130,7 received=1,0</code></pre></div>
+<ol>
+<li>The parser holds two bytes from an incomplete message. Six more bytes arrive. Only the last four fit, so the ring loses two.</li>
+<li>The parser discards the old fragment before it reads the four remaining bytes. Their checksum passes and the sample is 7.</li>
+<li>The sender has been quiet for two milliseconds. The receiver reports idle once it has handed over the entire burst.</li>
+<li>An SPI controller requests the sample but stops one byte early. It selects the target again and receives the complete reply, 130 and 7.</li>
+</ol>
+<p>For your own input, call <code>uart_dma_open</code> once after starting the counter.</p>
+<p>Pass <code>uart_dma_poll</code> a stable snapshot that includes the next write position, total byte count and timestamps.</p>
+<p>Keep the returned cursor. If <code>cursor.gap</code> is true, finish earlier messages and discard any incomplete one before polling again.</p>
+<p>If the driver resets its counter, open a new cursor.</p>
+<p>An I²C target handles addresses differently. At address 72 it receives on wire byte 144 and transmits on 145.</p>
+<p>When data needs more time, <code>i2c_target_address</code> can request a brief clock hold.</p>
+<p>The driver must release the clock at the deadline even if your program stops polling.</p>
+<p>Run <code>target/debug/prpl test --vm runtime/embedded/targets_test.prpl</code> to follow the timeout and the next request.</p>
+<h3 id="transfer-a-buffer-between-the-cpu-and-a-device">Transfer a buffer between the CPU and a device</h3>
+<p>The generated C header gives the board driver a way to track buffer ownership.</p>
+<p>Use one foreground owner. Queue interrupt notifications for that owner.</p>
+<ol>
+<li>Call <code>prpl_dma_init</code> once with an exclusive buffer and the driver&#x27;s cache and stop functions.</li>
+<li>Call <code>prpl_dma_acquire</code> with the transfer length and direction. Only start the hardware if the returned token is nonzero.</li>
+<li>Call <code>prpl_dma_release</code> with that token. Pass true to cancel, including after a failed start.</li>
+<li>If release fails, keep the buffer reserved and retry with the same token. Wait until <code>prpl_dma_cpu</code> returns the pointer before accessing it.</li>
+</ol>
+<p>The driver checks alignment and memory visibility. It must confirm that the device has stopped before restoring CPU access.</p>
+<p>The host test models separate CPU and device copies. A physical cache still needs a board-specific test.</p>
+<h3 id="check-a-microphone-signal-and-a-display-pattern">Check a microphone signal and a display pattern</h3>
+<p>Run the stream test from the <a href="../examples/README.html#embedded-replay">embedded replay workspace</a>.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> tests/hooks/test_embedded_streams.py &quot;$(command <span class="tok-op">-v</span> prpl)&quot;</code></pre></div>
+<p>A pulse density microphone represents louder positive samples with more one bits.</p>
+<p><code>pdm_sample</code> combines groups of 8 to 256 bits, in multiples of eight, into signed samples.</p>
+<p>Choose the bit order your device uses. Start with zero carry.</p>
+<p>Save the returned carry for the next group. If the read or output fails, retry with the previous carry.</p>
+<p>The test compares 1,024 samples of a synthetic tone with a separate weighted sum.</p>
+<p><code>display_parallel</code> reads two bytes per pixel, low byte first, and sends the high byte first.</p>
+<p>The test draws two rows of four colors. The source has room for six pixels per row.</p>
+<p>The two unused positions must never reach the display. The test checks each bus word and retries interrupted writes.</p>
+<p>Both tests use host callbacks. Physical microphone timing and panel wiring remain untested.</p>
+<h3 id="write-flash-pages-and-read-card-sectors">Write flash pages and read card sectors</h3>
+<p>A flash chip programs data one page at a time. A memory card reads a sector at a time.</p>
+<p>Your application may need just a few bytes on either side of a boundary.</p>
+<p>Run this Linux example with Python 3, Zig and GCC with address and undefined behavior sanitizers.</p>
+<p>The host driver keeps the entire example in memory. It never opens a drive.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> tests/hooks/test_embedded_media.py target/debug/prpl <span class="tok-op">-v</span></code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>Request</th><th>What the driver does</th></tr></thead><tbody><tr><td>Write 258 bytes starting at byte 255</td><td>Check three 256-byte flash pages. Program 1 byte, then 256, then 1.</td></tr><tr><td>Protect the last page before the check</td><td>Return <code>Protected</code> with zero completed bytes. All three pages stay unchanged.</td></tr><tr><td>Protect the last page after the check</td><td>Return <code>Protected</code> with 257 confirmed bytes. The last byte stays unchanged.</td></tr><tr><td>Read 514 bytes starting at byte 511</td><td>Read three 512-byte sectors. Copy 1 byte, then 512, then 1.</td></tr><tr><td>Fail the second sector read</td><td>Keep the first byte. Leave the rest of the destination buffer unchanged.</td></tr></tbody></table></div>
+<p>Set <code>MediaSpan.unit_bytes</code> and <code>units</code> from the actual driver. The sizes above belong to the example.</p>
+<p><code>start</code> counts bytes from the reserved region, and <code>buffer_bytes</code> describes the separate application buffer.</p>
+<p>Pass the span and a driver function to <code>qspi_program</code> or <code>sdmmc_read</code>.</p>
+<p>The function receives an operation, page or sector number, offset within that unit, byte count and buffer offset.</p>
+<p>It returns the confirmed byte count or a negative error. Flash writes need erased storage.</p>
+<p>After a failed write, inspect the affected page before deciding how to continue.</p>
+<h3 id="recover-settings-after-an-interrupted-write">Recover settings after an interrupted write</h3>
+<p>The restart example keeps two copies of a sampling interval. Each copy occupies its own erase unit.</p>
+<p>The program writes the replacement to the older slot, reads it back and writes the commit marker last.</p>
+<p>If the write stops midway, the current slot still holds the previous interval.</p>
+<p>From a Linux checkout with Python 3, Zig and a C compiler, run the private fixture.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">python3</span> <span class="tok-op">-B</span> tests/hooks/test_embedded_restart.py target/debug/prpl <span class="tok-op">-v</span></code></pre></div>
+<p>The fixture runs the generated C on the host with 16 and 32 KiB of slab storage.</p>
+<p>It starts a new process after each interruption. It checks all 49 boundaries of the first write and both replacement directions.</p>
+<p>An interrupted first write leaves the setting empty until commit.</p>
+<p>For replacement, the initial interval is 250 milliseconds.</p>
+<p>Before commit, the reader still finds 250 milliseconds. After commit, it finds 125. A later write sets 500.</p>
+<p>The fixture uses an unnamed temporary file and refuses a named file.</p>
+<p><code>nv_store</code> returns the verified history. Read <code>current</code> and <code>previous</code> from that result after a successful update.</p>
+<p>If the status is <code>Uncertain</code>, use <code>nv_load</code> before retrying. The write may already have reached storage.</p>
+<p>The watchdog test deliberately stalls a child process. The parent records a watchdog restart only after observing the timer signal.</p>
+<p>A separate test requests 20 milliseconds of sleep and checks the elapsed time and retained value.</p>
+<p>The tests inject a brownout code. They leave attached hardware alone.</p>
+<h2 id="5-check-a-vector-calculation-and-inspect-its-shader">5. Check a vector calculation and inspect its shader</h2>
+<p>Open <code>examples/13_gpu_kernel.prpl</code>. The <code>@gpu</code> function scales each number in a list and adds it to the corresponding number in a second list.</p>
+<p>This operation is called SAXPY. You can check it on a CPU one element at a time.</p>
+<p>For the first element, double 1 and add 10 to get 12. For the last, double 4 and add 40 to get 48.</p>
+<p>Use Level 3 to enable the GPU annotation. Compare your calculation with the VM result and the native run.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl run <span class="tok-op">--vm</span> <span class="tok-op">--level</span> 3 examples/13_gpu_kernel.prpl
+target/debug/prpl run <span class="tok-op">--level</span> 3 examples/13_gpu_kernel.prpl</code></pre></div>
+<p>Both print <code>gpu_saxpy=[12.0, 24.0, 36.0, 48.0]</code>. The numbers alone cannot tell you which processor ran the operation.</p>
+<p>To inspect what a WebGPU implementation would receive, compile the same file to shader source.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu examples/13_gpu_kernel.prpl <span class="tok-op">-o</span> target/scale.wgsl</code></pre></div>
+<p>Open <code>target/scale.wgsl</code>. Binding 0 holds the multiplier, binding 1 reads the input list and binding 2 updates the second list.</p>
+<p>The shader groups 64 invocations together. Its length check prevents invocations beyond the shorter list from accessing either buffer.</p>
+<p>This command writes shader code without launching it.</p>
+<h3 id="compare-the-three-shader-formats">Compare the three shader formats</h3>
+<p>The backend can also produce a binary module for Vulkan and assembly for the NVIDIA toolchain.</p>
+<p>The same input and output buffers have different argument positions in each format.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu examples/13_gpu_kernel.prpl <span class="tok-op">-o</span> target/scale.spv
+target/debug/prpl build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu <span class="tok-op">--arch</span> sm_80 examples/13_gpu_kernel.prpl <span class="tok-op">-o</span> target/scale.ptx
+head <span class="tok-op">-n</span> 6 target/scale.ptx</code></pre></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable table"><table><thead><tr><th>File</th><th>How the shader gets its inputs</th></tr></thead><tbody><tr><td><code>scale.wgsl</code></td><td>Bind the 32-bit float multiplier, then the input and output buffers. The shader reads their lengths.</td></tr><tr><td><code>scale.spv</code></td><td>Bind the two buffers in order. Pass the count and multiplier as two 32-bit push constants.</td></tr><tr><td><code>scale.ptx</code></td><td>Pass the unsigned 32-bit count, a 32-bit float multiplier and two 64-bit addresses.</td></tr><tr><td><code>scale.hip</code></td><td>Pass the same four arguments in that order. Use the symbol printed by the compiler.</td></tr></tbody></table></div>
+<p>The PTX header lists version 8.0, target <code>sm_80</code> and 64-bit addresses.</p>
+<p>Without an architecture flag the default stays at PTX 7.0 for <code>sm_52</code>. Unknown targets stop the build.</p>
+<p>Use the <a href="https://docs.nvidia.com/cuda/archive/12.6.3/parallel-thread-execution/index.html">NVIDIA PTX reference</a> to read the entry parameters and thread dimensions.</p>
+<h3 id="build-a-kernel-for-amd">Build a kernel for AMD</h3>
+<p>HIP is a C++ interface for GPU programs. PRPL emits the part that runs on a device.</p>
+<p>Use <a href="https://clang.llvm.org/docs/HIPSupport.html">Clang with HIP support</a> and LLD to compile that source for one AMD architecture.</p>
+<p>The following commands use LLVM 18 tools on your path. They need no attached GPU.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu examples/13_gpu_kernel.prpl <span class="tok-op">-o</span> target/scale.hip
+clang++ <span class="tok-op">-x</span> hip <span class="tok-op">--offload-arch</span>=gfx90a <span class="tok-op">--offload-device-only</span> <span class="tok-op">--no-gpu-bundle-output</span> \
+    <span class="tok-op">-nogpuinc</span> <span class="tok-op">-nogpulib</span> <span class="tok-op">-O2</span> target/scale.hip <span class="tok-op">-o</span> target/scale.hsaco
+llvm-readobj <span class="tok-op">--file-headers</span> <span class="tok-op">--notes</span> target/scale.hsaco</code></pre></div>
+<p>Look for <code>amdgcn-amd-amdhsa--gfx90a</code> and the symbol <code>prpl_saxpy.kd</code>.</p>
+<p>The arguments start at bytes 0, 4, 8 and 16. The last address ends at byte 24.</p>
+<p>Try <code>gfx9999</code> to see Clang reject the architecture. Replace it with <code>gfx1100</code> and check the new target.</p>
+<p>These commands produce a code object. Running it requires a compatible device, a runtime and a host launcher.</p>
+<h3 id="check-a-partial-group">Check a partial group</h3>
+<p>With 65 elements, launch two groups of 64. Only the first invocation of the second group should write a value.</p>
+<p>To check that boundary, run the browser test on a Linux checkout with Chrome and the web dependencies installed.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">node web/test_gpu_kernels.mjs target/debug/prpl</code></pre></div>
+<p>This test explicitly requests a software <a href="https://www.w3.org/TR/webgpu/">WebGPU adapter</a>.</p>
+<p>It prints the adapter identity, checks the input after dispatch and compares every element of the output.</p>
+<p>It also checks an extra 64 values following the output. They must all stay at −711.</p>
+<p>On the development machine, Google SwiftShader ran the shaders. The test makes no claim about physical GPU speed.</p>
+<h3 id="check-binary32-math">Check binary32 math</h3>
+<p>Suppose your input holds squared distances. Each output should contain the corresponding distance.</p>
+<p>For example, the square root of 9 is 3. Use <code>math.sqrt_f32(x[i])</code> to calculate one distance per invocation.</p>
+<p>The suffix selects 32-bit precision. Removing it asks for 64-bit precision, which this shader cannot provide.</p>
+<p>From the checkout, compile the example and compare the results in Chromium.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl build <span class="tok-op">--level</span> 3 <span class="tok-op">--backend</span> gpu tests/language/math/webgpu2.prpl <span class="tok-op">-o</span> target/distances.wgsl
+node web/test_webgpu_math.mjs target/debug/prpl</code></pre></div>
+<p>Open <code>target/distances_map_sqrt.wgsl</code>. The entry point <code>map_sqrt</code> reads one input word and writes one result word.</p>
+<p>Each word holds the bits of one binary32 number. This preserves very small values and the sign of zero.</p>
+<p>The shader reads no element beyond the shorter buffer.</p>
+<p>The test requests a software adapter and checks 8,193 results per operation. It also checks 64 untouched words after each buffer.</p>
+<p>Look for <code>sqrt binary32 8193 passed including 10 frozen cases</code> in the output.</p>
+<p>The other seven methods cover absolute value, copying a sign, four rounding rules and stepping toward another value.</p>
+<p>Use <code>abs_f32</code>, <code>copysign_f32</code>, <code>floor_f32</code>, <code>ceil_f32</code>, <code>trunc_f32</code>, <code>round_even_f32</code> and <code>nextafter_f32</code>.</p>
+<p>For the two-input methods, <code>x[i]</code> supplies the first operand. The old value of <code>y[i]</code> supplies the second.</p>
+<h3 id="check-native-vulkan-dispatch">Check native Vulkan dispatch</h3>
+<p>Use the Linux checkout with Docker and the local toolchain image.</p>
+<p>The first check runs the compiled kernels and tests cancellation. The second runs PRPL programs through <code>gpu.dispatch</code>.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash"><span class="tok-kw">cargo</span> test <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-backend-gpu <span class="tok-op">--test</span> gpu_spirv_ptx <span class="tok-op">--</span> <span class="tok-op">--nocapture</span>
+<span class="tok-kw">python3</span> <span class="tok-op">-B</span> tests/hooks/test_vulkan_dispatch.py target/debug/prpl <span class="tok-op">-v</span></code></pre></div>
+<p>The test links the optional C adapter in <code>runtime/vulkan</code>. The device name starts with <code>llvmpipe</code> on this software driver.</p>
+<p>Three binary32 inputs and three initial outputs need 24 bytes of uploads. The three results need 12 bytes of readback.</p>
+<p>One test removes driver access. The explicit request fails before publishing an output. Restoring access returns 12, 24 and 36.</p>
+<h3 id="find-out-where-a-kernel-ran">Find out where a kernel ran</h3>
+<p>Use <code>gpu.dispatch</code> when you need the provider and the reason for a fallback.</p>
+<p>Run the same input through both host engines.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">target/debug/prpl run <span class="tok-op">--level</span> 3 <span class="tok-op">--vm</span> tests/language/gpu_dispatch.prpl
+target/debug/prpl run <span class="tok-op">--level</span> 3 tests/language/gpu_dispatch.prpl</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>prpl</span><a href="../ide/index.html#code=dXNlIGBzdGQvZ3B1YAoKQGdwdQpAYWxsb3dfbXV0YXRpb24oYHVwZGF0ZSBvbmUgb3V0cHV0IGVsZW1lbnRgKQpmbiBzY2FsZShpOiBpbnQsIGE6IGZsb2F0LCB4OiBmbG9hdFtdLCBtdXQgeTogZmxvYXRbXSkgewogICAgeVtpXSA9IGEgKiB4W2ldICsgeVtpXQp9CgpsZXQgeCA9IFsxLjAsIDIuMCwgMy4wXQpAYWxsb3dfbXV0YXRpb24oYHN0b3JlIHRoZSBvdXRwdXRgKQpsZXQgbXV0IHkgPSBbMTAuMCwgMjAuMCwgMzAuMF0KbGV0IGRpc3BhdGNoID0gZ3B1LmRpc3BhdGNoKGBhdXRvYCwgc2NhbGUsIDMsIDIuMCwgeCwgeSkKcHJpbnQoZGlzcGF0Y2gucmVxdWVzdGVkLCBkaXNwYXRjaC5wcm92aWRlciwgZGlzcGF0Y2guY291bnQsIGRpc3BhdGNoLnJlYXNvbikKcHJpbnQoeSk">Try in Browser IDE →</a></div><pre><code class="lang-prpl"><span class="tok-kw">use</span> <span class="tok-str">`std/gpu`</span>
+
+<span class="tok-dec">@gpu</span>
+<span class="tok-dec">@allow_mutation</span>(<span class="tok-str">`update one output element`</span>)
+<span class="tok-kw">fn</span> scale(i: <span class="tok-ty">int</span>, a: <span class="tok-ty">float</span>, x: <span class="tok-ty">float</span>[], <span class="tok-kw">mut</span> y: <span class="tok-ty">float</span>[]) {
+    y[i] <span class="tok-op">=</span> a <span class="tok-op">*</span> x[i] <span class="tok-op">+</span> y[i]
+}
+
+<span class="tok-kw">let</span> x <span class="tok-op">=</span> [<span class="tok-num">1.0</span>, <span class="tok-num">2.0</span>, <span class="tok-num">3.0</span>]
+<span class="tok-dec">@allow_mutation</span>(<span class="tok-str">`store the output`</span>)
+<span class="tok-kw">let</span> <span class="tok-kw">mut</span> y <span class="tok-op">=</span> [<span class="tok-num">10.0</span>, <span class="tok-num">20.0</span>, <span class="tok-num">30.0</span>]
+<span class="tok-kw">let</span> dispatch <span class="tok-op">=</span> gpu.dispatch(<span class="tok-str">`auto`</span>, scale, <span class="tok-num">3</span>, <span class="tok-num">2.0</span>, x, y)
+<span class="tok-bi">print</span>(dispatch.requested, dispatch.provider, dispatch.count, dispatch.reason)
+<span class="tok-bi">print</span>(y)</code></pre></div>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">auto cpu 3 no device runtime linked
+[12.0, 24.0, 36.0]</code></pre></div>
+<p>The request was automatic. The CPU ran three iterations because this runtime has no linked device provider.</p>
+<p>The result contains no GPU timing. A machine with a graphics card can still produce this result.</p>
+<p>Replace <code>auto</code> with <code>cpu</code> to select the host directly. The reason is then empty.</p>
+<p>Requesting <code>cuda</code>, <code>hip</code>, <code>webgpu</code> or <code>vulkan</code> explicitly produces F002 in this build before the kernel runs.</p>
+<h3 id="try-the-cuda-loader-on-linux">Try the CUDA loader on Linux</h3>
+<p>The optional C11 loader needs glibc and an NVIDIA driver that exports the <a href="https://docs.nvidia.com/cuda/cuda-driver-api/">CUDA Driver API</a>.</p>
+<p>It checks for driver API version 11.0 or later and compute capability 5.2 or higher on device zero.</p>
+<p>This path has passed tests with a simulated driver. Physical execution still needs verification.</p>
+<p>Use the floating-point example above. Change the provider to <code>cuda</code> and print the transfer counts after the result.</p>
+<p>From the repository root, build and run the example in a temporary directory.</p>
+<div class="code-block"><div class="code-bar"><span>bash</span></div><pre><code class="lang-bash">work=$(mktemp <span class="tok-op">-d</span>)
+sed &#x27;s/`auto`/`cuda`/&#x27; tests/language/gpu_dispatch.prpl &gt; &quot;$work/scale.prpl&quot;
+echo &#x27;print(dispatch.driver, dispatch.upload_bytes, dispatch.download_bytes, dispatch.event_ms)&#x27; &gt;&gt; &quot;$work/scale.prpl&quot;
+target/debug/prpl build <span class="tok-op">--level</span> 3 <span class="tok-op">--emit-c</span> &quot;$work/scale.prpl&quot; <span class="tok-op">-o</span> &quot;$work/scale.c&quot;
+cc <span class="tok-op">-std</span>=c11 <span class="tok-op">-O2</span> <span class="tok-op">-DPRPL_ENABLE_CUDA</span> &quot;$work/scale.c&quot; <span class="tok-op">-lm</span> <span class="tok-op">-pthread</span> <span class="tok-op">-ldl</span> <span class="tok-op">-o</span> &quot;$work/scale&quot;
+&quot;$work/scale&quot;</code></pre></div>
+<p>The program stages two separate arrays as 32-bit floats. Three pairs use 24 upload bytes.</p>
+<p>The loader launches one group of 64 threads. Only three lanes write results.</p>
+<p>After synchronization, it downloads 12 bytes and replaces the first three values of <code>y</code>.</p>
+<p>Check for <code>[12.0, 24.0, 36.0]</code>. Compare <code>event_ms</code> around the launch with <code>wall_ms</code> including staging, transfers and cleanup.</p>
+<p>An unavailable driver stops the program with F002. Explicit selection never retries a failed kernel on the CPU.</p>
+<p>Choose <code>cpu</code> to run the original host calculation. In this build <code>auto</code> keeps execution on the CPU.</p>
+<h3 id="split-seven-elements-between-two-workers">Split seven elements between two workers</h3>
+<p>Run this example from the repository root with Rust and Cargo.</p>
+<p>It calls the Rust scheduling API in <code>prpl_backend_gpu::group</code>. The two workers are host threads.</p>
+<p>The PRPL <code>gpu.run</code> call above still selects one provider.</p>
+<div class="code-block"><div class="code-bar"><span>sh</span></div><pre><code class="lang-sh"><span class="tok-kw">cargo</span> run <span class="tok-op">--quiet</span> <span class="tok-op">--locked</span> <span class="tok-op">-p</span> prpl-backend-gpu <span class="tok-op">--example</span> group</code></pre></div>
+<p>Open <code>crates/prpl-backend-gpu/examples/group.rs</code>. The first call selects workers 0 and 2.</p>
+<p>Only 0 and 1 exist. The example checks that all seven outputs still contain the initial value.</p>
+<p>The next call selects 0 and 1. Each worker doubles its input and adds the corresponding value from the second array.</p>
+<div class="code-block"><div class="code-bar"><span>text</span></div><pre><code class="lang-text">Discarded(Missing(Ordinal(Cpu, 2)))
+Reserved(Device(Cpu, 0), Window { units: 4, input: 32, output: 16, scratch: 0, staging: 48 })
+Reserved(Device(Cpu, 1), Window { units: 3, input: 24, output: 12, scratch: 0, staging: 36 })
+Submitted(Device(Cpu, 0), 0..4)
+Submitted(Device(Cpu, 1), 4..7)
+Completed(Device(Cpu, 1), 4..7, 12)
+Completed(Device(Cpu, 0), 0..4, 16)
+Committed(28)
+[1.0, 4.0, 9.0, 16.0, 25.0, 36.0, 49.0]
+[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]</code></pre></div>
+<p>Worker 0 owns indices 0 through 3. Worker 1 owns indices 4 through 6.</p>
+<p>The reservation counts bytes for each array, temporary calculations and transfers. Each output occupies four bytes.</p>
+<p>The coordinator collects worker 1 first. It places those twelve bytes after the sixteen bytes belonging to worker 0.</p>
+<p>Only <code>Committed(28)</code> makes the result visible. The example then takes square roots on the CPU.</p>
+<p>Try lowering <code>staging</code> from 48 to 24. Each element needs twelve transfer bytes.</p>
+<p>Each worker can now send at most two elements before waiting for completion.</p>
+<p>The result stays in input order. Below twelve bytes the first reservation fails.</p>
+      <nav class="pager" aria-label="Topic navigation"><a class="prev" href="../guides/ffi-and-interop.html"><span class="dir">← Previous</span><span class="title">FFI &amp; Interop (C / Python)</span></a><a class="next" href="../guides/http-services.html"><span class="dir">Next →</span><span class="title">Web · browser and HTTP server</span></a></nav>
+      <footer class="site-footer">PRPL v1.0.0-alpha.8 (created by Radoslav Sandov · <a href="https://sndv.xyz" target="_blank" rel="noopener">sndv.xyz</a>) · <a href="https://github.com/thecharge/prpl-lang" target="_blank" rel="noopener">GitHub</a> · <a href="https://github.com/thecharge/prpl-lang/releases/tag/v1.0.0-alpha.8" target="_blank" rel="noopener">Releases</a> · MIT License</footer>
     </main>
-    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#1-freestanding-embedded-mcu-targets">1. Freestanding Embedded MCU Targets</a></li><li class="lvl2"><a href="#2-external-board-definition-toml-boards-toml">2. External Board Definition TOML (boards/*.toml)</a></li><li class="lvl3"><a href="#automatic-validation-and-lsp-support">Automatic Validation and LSP Support</a></li><li class="lvl2"><a href="#3-gpu-compute-kernels-gpu">3. GPU Compute Kernels (@gpu)</a></li></ul></aside>
+    <aside class="toc"><h4>On this page</h4><ul><li class="lvl2"><a href="#where-did-the-examples-run">Where did the examples run?</a></li><li class="lvl2"><a href="#1-inspect-can-and-usb-packets-on-your-computer">1. Inspect CAN and USB packets on your computer</a></li><li class="lvl2"><a href="#2-choose-a-microcontroller-and-declare-its-ports">2. Choose a microcontroller and declare its ports</a></li><li class="lvl3"><a href="#build-a-complete-example">Build a complete example</a></li><li class="lvl3"><a href="#inspect-a-preset-before-building">Inspect a preset before building</a></li><li class="lvl3"><a href="#select-a-board-for-an-embedded-build">Select a board for an embedded build</a></li><li class="lvl3"><a href="#check-a-driver-before-building">Check a driver before building</a></li><li class="lvl3"><a href="#fit-a-pwm-calculation-in-2-kib">Fit a PWM calculation in 2 KiB</a></li><li class="lvl3"><a href="#run-the-esp32-images-in-ram">Run the ESP32 images in RAM</a></li><li class="lvl3"><a href="#check-the-four-latest-samples">Check the four latest samples</a></li><li class="lvl3"><a href="#run-the-cortex-m-examples-from-reset">Run the Cortex-M examples from reset</a></li><li class="lvl3"><a href="#describe-a-controller-in-the-board-file">Describe a controller in the board file</a></li><li class="lvl2"><a href="#3-follow-a-full-queue-and-a-usb-address-change">3. Follow a full queue and a USB address change</a></li><li class="lvl3"><a href="#give-commands-and-notifications-separate-usb-endpoints">Give commands and notifications separate USB endpoints</a></li><li class="lvl3"><a href="#send-a-usb-sensor-reading-only-when-it-is-due">Send a USB sensor reading only when it is due</a></li><li class="lvl3"><a href="#read-a-sensor-and-identify-an-external-can-controller">Read a sensor and identify an external CAN controller</a></li><li class="lvl3"><a href="#turn-a-voltage-reading-into-a-pulse">Turn a voltage reading into a pulse</a></li><li class="lvl3"><a href="#deliver-an-interrupt-to-the-main-loop">Deliver an interrupt to the main loop</a></li><li class="lvl2"><a href="#4-change-the-sampling-interval-over-a-virtual-serial-port">4. Change the sampling interval over a virtual serial port</a></li><li class="lvl3"><a href="#replay-a-disconnect-and-a-reset">Replay a disconnect and a reset</a></li><li class="lvl3"><a href="#replay-a-physical-esp32-c61-capture">Replay a physical ESP32-C61 capture</a></li><li class="lvl3"><a href="#recover-a-reading-after-the-serial-buffer-fills">Recover a reading after the serial buffer fills</a></li><li class="lvl3"><a href="#transfer-a-buffer-between-the-cpu-and-a-device">Transfer a buffer between the CPU and a device</a></li><li class="lvl3"><a href="#check-a-microphone-signal-and-a-display-pattern">Check a microphone signal and a display pattern</a></li><li class="lvl3"><a href="#write-flash-pages-and-read-card-sectors">Write flash pages and read card sectors</a></li><li class="lvl3"><a href="#recover-settings-after-an-interrupted-write">Recover settings after an interrupted write</a></li><li class="lvl2"><a href="#5-check-a-vector-calculation-and-inspect-its-shader">5. Check a vector calculation and inspect its shader</a></li><li class="lvl3"><a href="#compare-the-three-shader-formats">Compare the three shader formats</a></li><li class="lvl3"><a href="#build-a-kernel-for-amd">Build a kernel for AMD</a></li><li class="lvl3"><a href="#check-a-partial-group">Check a partial group</a></li><li class="lvl3"><a href="#check-binary32-math">Check binary32 math</a></li><li class="lvl3"><a href="#check-native-vulkan-dispatch">Check native Vulkan dispatch</a></li><li class="lvl3"><a href="#find-out-where-a-kernel-ran">Find out where a kernel ran</a></li><li class="lvl3"><a href="#try-the-cuda-loader-on-linux">Try the CUDA loader on Linux</a></li><li class="lvl3"><a href="#split-seven-elements-between-two-workers">Split seven elements between two workers</a></li></ul></aside>
   </div>
   <script src="../assets/site.js" defer></script>
   <script src="../assets/explore.js" defer></script>

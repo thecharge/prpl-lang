@@ -1,0 +1,56 @@
+use `peripherals`
+
+// Synthetic frames. An empty row means the host disconnected.
+// The first boot crosses sequence zero. The sixth row has an invalid checksum.
+fn capture(): int[][] {
+    return [
+        [126, 9, 130, 11, 0, 0, 0, 254, 255, 232, 3, 130],
+        [126, 9, 130, 11, 0, 0, 0, 255, 255, 176, 4, 184],
+        [],
+        [126, 9, 130, 11, 0, 0, 0, 1, 0, 32, 3, 70],
+        [126, 9, 130, 11, 0, 0, 0, 1, 0, 32, 3, 70],
+        [126, 9, 130, 11, 0, 0, 0, 2, 0, 132, 3, 226],
+        [126, 9, 130, 11, 0, 0, 0, 0, 0, 100, 0, 6],
+        [126, 9, 130, 11, 0, 0, 0, 3, 0, 144, 1, 214],
+        [126, 9, 130, 12, 0, 0, 0, 0, 0, 164, 6, 191],
+    ]
+}
+
+fn main(): int {
+    let receiver = peripherals.uart_open(32) or return 1
+    let mut cursor = peripherals.stream_start()
+    let mut accepted = 0
+    let mut missing = 0
+    let mut corrupt = 0
+    let mut duplicate = 0
+    let mut stale = 0
+    let mut reset = 0
+    let mut resumed = 0
+    let mut previous = -1
+    let mut checksum = 0
+    for bytes in capture() {
+        if len(bytes) == 0 {
+            cursor = peripherals.stream_detach(cursor)
+            skip
+        }
+        let feed = peripherals.uart_feed(receiver, bytes)
+        if feed.accepted != 12 { return 2 }
+        let frame = peripherals.uart_read(receiver, 0, 0, 0)
+        let item = peripherals.stream_read(cursor, frame)
+        cursor = item.cursor
+        if item.status is SampleStatus.BadChecksum { corrupt += 1 }
+        if item.status is SampleStatus.Duplicate { duplicate += 1 }
+        if item.status is SampleStatus.Stale { stale += 1 }
+        if item.status is SampleStatus.Reset { reset += 1 }
+        if item.reconnected { resumed += 1 }
+        let value = item.sample or skip
+        previous = filter(previous, value, item.status is SampleStatus.Reset)
+        print(`filtered={previous}`)
+        checksum = (checksum * 31 + previous) % 1000000007
+        accepted += 1
+        missing += item.missing
+    }
+    print(`accepted={accepted} missing={missing} corrupt={corrupt} duplicate={duplicate} stale={stale}`)
+    print(`reconnected={resumed} reset={reset} last={previous} checksum={checksum}`)
+    return 0
+}

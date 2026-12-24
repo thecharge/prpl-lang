@@ -1,0 +1,13 @@
+// Count missing packets across an eight-bit sequence number wrap.
+fn main() {
+    let mut previous = 253
+    let mut missing = 0
+    for sequence in [254, 255, 0, 3, 4, 6] {
+        let distance = (sequence + 256 - previous) % 256
+        if distance > 0 {
+            missing += distance - 1
+            previous = sequence
+        }
+    }
+    print(`esp32c6_last={previous} missing={missing}`)
+}

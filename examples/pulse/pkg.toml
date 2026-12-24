@@ -5,7 +5,7 @@ edition = "2026"
 level = 2
 
 [memory]
-engine = "tree"
+preferred = "tree"
 spill_policy = "forbid"
 
 [spell]

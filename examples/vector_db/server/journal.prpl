@@ -99,7 +99,8 @@ fn persist(root: text, req: Request) {
     }
     let sequence = head.sequence + 1
     let operation = sealed_operation(sequence, req.method, req.path, json.format(req.body))
-    write(`{root}/{sequence}.json`, json.format(operation), `atomic`) or exit `journal write failed`
+    let path = fs.safe_path(root, `{sequence}.json`) or exit `invalid journal path`
+    write(path, json.format(operation), `atomic`) or exit `journal write failed`
     let updated: Head = { sequence: sequence, compacted: head.compacted, live: head.live, retired: [] }
     publish_head(root, updated)
 }
