@@ -59,13 +59,13 @@
       "name": "Koru",
       "compiler": "koruc 0.1.7",
       "status": "blocked_backend_incompat",
-      "blocker": "koruc (latest @korulang/koru) emits Zig 0.15.x code using removed `std.heap.GeneralPurposeAllocator` and `.invalid_event => |_|` capture discards, which fails to compile under latest stable Zig (0.17.1)."
+      "blocker": "koruc emits Zig 0.15 code using removed GPA APIs. Compilation fails on Zig 0.17.1."
     },
     "rattle": {
       "name": "Rattle",
       "compiler": "anthropics/rattle (source-only research preview)",
       "status": "blocked_bootstrap",
-      "blocker": "anthropics/rattle publishes 0 prebuilt binaries and officially requires a 4-6 hour self-hosted AnTT bootstrap on 12 cores / 32 GiB RAM; labeled unmaintained research preview."
+      "blocker": "No prebuilt binaries exist. Requires a 4-6 hour AnTT bootstrap on 12 cores / 32 GiB RAM."
     }
   },
   "prpl_z3_proof": {

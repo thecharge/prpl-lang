@@ -638,7 +638,7 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
       <a href="benchmarks/embedded/c61/boot2.jsonl.gz" download>70,000 readings</a></p></section>
     <section class="bench-panel" id="language-comparison">
       <h2>360° Language Comparison (9 Languages · prpl 1.0.0-alpha.8)</h2>
-      <p>Automated, Docker-reproducible head-to-head benchmark (Baseline / <strong>Optimized</strong> median) across 5 production workloads on AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics · 16 CPUs. Blockers are reported verbatim with zero fabricated numbers. <a class="pill-link" href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Open interactive 360° report &amp; SVG charts</a></p>
+      <p>Automated Docker benchmark across 5 workloads (Baseline / <strong>Optimized</strong> median). Host: AMD Ryzen 7 PRO 8840HS w/ Radeon 780M Graphics · 16 CPUs. Blockers are reported verbatim. <a class="pill-link" href="benchmarks/lang-bench-360/VISUALIZATIONS/report.html">Open interactive 360° report &amp; SVG charts</a></p>
       <div class="table-wrap">
       <table>
         <thead>
@@ -661,8 +661,8 @@ python3 benchmarks/run_all.py --suite=all</code></pre></details>
           <tr><td><strong>Odin</strong></td><td>verified</td><td>1276.08 ms / <strong>347.35 ms</strong></td><td>18.00 ms / <strong>16.59 ms</strong></td><td>11.35 ms / <strong>10.06 ms</strong></td><td>29.17 ms / <strong>4.76 ms</strong></td><td>1.22 ms · 210 KiB · 1.85 MiB</td><td><small>odin version dev-2026-12-nightly:0cb00f8</small></td></tr>
           <tr><td><strong>PRPL</strong></td><td>verified</td><td>3236.38 ms / <strong>1802.85 ms</strong></td><td>41.11 ms / <strong>35.07 ms</strong></td><td>11.86 ms / <strong>10.81 ms</strong></td><td>638.67 ms / <strong>11.32 ms</strong></td><td>0.54 ms · 79 KiB · 0.26 MiB</td><td><small>prpl 1.0.0-alpha.8</small></td></tr>
           <tr><td><strong>Blood</strong></td><td>verified</td><td>587.98 ms / <strong>381.91 ms</strong></td><td>18.30 ms / <strong>19.15 ms</strong></td><td>9.89 ms / <strong>9.66 ms</strong></td><td>11.77 ms / <strong>11.74 ms</strong></td><td>1.14 ms · 85 KiB · 1.72 MiB</td><td><small>blood 0.0.22 (#22a8a91f, store vintage #97</small></td></tr>
-          <tr><td><strong>Koru</strong></td><td>blocked_backend_incompat</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td><small>koruc (latest @korulang/koru) emits Zig 0.15.x code using removed `std.heap.GeneralPurposeAllocator` and `.invalid_event =&gt; |_|` capture discards, which fails to compile under latest stable Zig (0.17.1).</small></td></tr>
-          <tr><td><strong>Rattle</strong></td><td>blocked_bootstrap</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td><small>anthropics/rattle publishes 0 prebuilt binaries and officially requires a 4-6 hour self-hosted AnTT bootstrap on 12 cores / 32 GiB RAM; labeled unmaintained research preview.</small></td></tr>
+          <tr><td><strong>Koru</strong></td><td>blocked_backend_incompat</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td><small>koruc emits Zig 0.15 code using removed GPA APIs. Compilation fails on Zig 0.17.1.</small></td></tr>
+          <tr><td><strong>Rattle</strong></td><td>blocked_bootstrap</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td><small>No prebuilt binaries exist. Requires a 4-6 hour AnTT bootstrap on 12 cores / 32 GiB RAM.</small></td></tr>
         </tbody>
       </table>
       </div>
